@@ -10,8 +10,8 @@ There is one database per device:
 
 | Platform | Path |
 | --- | --- |
-| Linux | `$XDG_DATA_HOME/timeparagon/timeparagon.sqlite3` (normally `~/.local/share/timeparagon/timeparagon.sqlite3`) |
-| Android | `<app files dir>/data/timeparagon/timeparagon.sqlite3` |
+| Linux | `$XDG_DATA_HOME/zenosyne/zenosyne.sqlite3` (normally `~/.local/share/zenosyne/zenosyne.sqlite3`) |
+| Android | `<app files dir>/data/zenosyne/zenosyne.sqlite3` |
 | Tests | A scratch directory per run (see `config::isolated`) |
 
 The path comes from `task_db::path()` (`core/src/task_db.rs`). Next to it,
@@ -38,7 +38,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `19` | Upgraded to 20 on open: see below. |
+| `2` through `20` | Upgraded to 21 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -51,12 +51,13 @@ The schema version is stored in `PRAGMA user_version`.
 | `15` | The habit, brain dump and task work tables are `STRICT` and check that related columns agree. |
 | `16` | Caches and this device's own state leave `documents` for `caches` and `device_state`. |
 | `17` | Drops `counter`, `google_task_backend_state` and the desktop's `routes` cache, which nothing reads. |
-| `18` | Work sessions recorded under a Google Task's Google identity move to the task's TimeParagon ID. |
+| `18` | Work sessions recorded under a Google Task's Google identity move to the task's Zenosyne ID. |
 | `19` | Work sessions and distractions keep a task's and a block's parts in columns of their own (`task_work_sessions` and `task_work_distractions` become `work_sessions` and `work_distractions`). |
-| `20` | Current (`task_db::SCHEMA_VERSION`). Every habit is in a life area: `habits.area_id` is `NOT NULL`. |
-| anything else | Refused: `Unsupported database schema N; expected 20`. |
+| `20` | Every habit is in a life area: `habits.area_id` is `NOT NULL`. |
+| `21` | Current (`task_db::SCHEMA_VERSION`). The app's tables, indexes and triggers are prefixed `zenosyne_` instead of `timeparagon_` (or `timeslay_`), and the built-in calendar sources' IDs are prefixed `zenosyne:` instead of `timeparagon:` (or `timeslay:`). |
+| anything else | Refused: `Unsupported database schema N; expected 21`. |
 
-Builds from before version 5 refuse a version 5 file, so every TimeParagon
+Builds from before version 5 refuse a version 5 file, so every Zenosyne
 process on a device (panel, dock, shortcut daemon, browser host) has to be
 upgraded together, and a device still on an older build stops syncing (it
 refuses the settings rows it receives) until it is upgraded.
@@ -87,7 +88,7 @@ ones. A row whose task or block fits none of the shapes fails the upgrade,
 and the file is left as it was.
 
 **17 → 18** (`relational::rekey_work_sessions`, after the move to 19) moves
-work started on a Google Task before the task had its TimeParagon ID. Such a
+work started on a Google Task before the task had its Zenosyne ID. Such a
 session was kept under the task's Google identity (`task_calendar_id`,
 `task_event_id`), which changes when the task moves. Where that identity is
 in `task_aliases`, the session moves to the task's ID. The moved session is a
@@ -185,7 +186,7 @@ feature to initialize these tables. Builds expecting schema 7 refuse schema 8,
 so upgrade the device's app processes together.
 
 **4 → 5** creates the [settings tables](#settings), their journal triggers and
-change counters, and an index on `timeparagon_sync_edits(clock)`. Then, for the
+change counters, and an index on `zenosyne_sync_edits(clock)`. Then, for the
 device's own database only, it imports `config.toml` once (see
 [Upgrading from `config.toml`](./data-model.md#upgrading-from-configtoml)).
 
@@ -209,10 +210,10 @@ manifest and runs an integrity check before publishing the backup.
 ```mermaid
 erDiagram
     tasks ||--o{ task_aliases : "task_id"
-    documents ||--o{ timeparagon_sync_edits : "journaled by trigger"
-    timeparagon_sync_snapshots ||--o{ timeparagon_sync_edits : "folds (JSON list)"
-    timeparagon_sync_folded }o--|| timeparagon_sync_edits : "tombstone of"
-    settings ||--o{ timeparagon_sync_edits : "journaled by trigger"
+    documents ||--o{ zenosyne_sync_edits : "journaled by trigger"
+    zenosyne_sync_snapshots ||--o{ zenosyne_sync_edits : "folds (JSON list)"
+    zenosyne_sync_folded }o--|| zenosyne_sync_edits : "tombstone of"
+    settings ||--o{ zenosyne_sync_edits : "journaled by trigger"
 
     tasks {
         INTEGER id PK
@@ -244,16 +245,16 @@ erDiagram
         TEXT remote
         TEXT calendar
     }
-    timeparagon_change_counters {
+    zenosyne_change_counters {
         TEXT name PK
         INTEGER value
     }
-    timeparagon_sync_control {
+    zenosyne_sync_control {
         INTEGER singleton PK
         INTEGER projecting
         INTEGER generation
     }
-    timeparagon_sync_edits {
+    zenosyne_sync_edits {
         TEXT id PK
         TEXT document
         TEXT before_json
@@ -261,7 +262,7 @@ erDiagram
         INTEGER clock
         INTEGER uploaded
     }
-    timeparagon_sync_snapshots {
+    zenosyne_sync_snapshots {
         TEXT id PK
         TEXT document
         TEXT after_json
@@ -270,7 +271,7 @@ erDiagram
         INTEGER uploaded
         INTEGER seen_at
     }
-    timeparagon_sync_folded {
+    zenosyne_sync_folded {
         TEXT id PK
         INTEGER remote_deleted
         INTEGER folded_at
@@ -294,8 +295,8 @@ The tables fall into six groups:
 | [Google cache](#google-cache) | `google_sync_events`, `google_task_records`, `google_sync_windows` | `task_db::Database::set_up` |
 | [Google writes](#google-writes) | `google_entities`, `google_id_map` | `task_db::Database::set_up` |
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
-| [Change detection](#change-detection) | `timeparagon_change_counters` + triggers | `local_changes::install` |
-| [Device sync](#device-sync-turso) | `timeparagon_sync_control`, `timeparagon_sync_edits`, `timeparagon_sync_snapshots`, `timeparagon_sync_folded` + triggers | `database_sync::enroll`, `database_sync::install_snapshots` |
+| [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
+| [Device sync](#device-sync-turso) | `zenosyne_sync_control`, `zenosyne_sync_edits`, `zenosyne_sync_snapshots`, `zenosyne_sync_folded` + triggers | `database_sync::enroll`, `database_sync::install_snapshots` |
 
 None of the Google tables, nor `sleep_nights`, are replicated between
 devices. Four `documents` rows, the rows of `settings` and `notes`, and the normalized habit, brain dump and task work tables are. See
@@ -305,9 +306,9 @@ devices. Four `documents` rows, the rows of `settings` and `notes`, and the norm
 
 ## Tasks
 
-TimeParagon gives every task a stable integer ID of its own, separate from
+Zenosyne gives every task a stable integer ID of its own, separate from
 Google's IDs. A task's Google ID changes when it moves between Google Tasks and
-Google Calendar or between task lists, but its TimeParagon ID stays the same.
+Google Calendar or between task lists, but its Zenosyne ID stays the same.
 This ID is what time blocks, work sessions and recurring copies refer to.
 
 New IDs are random 62-bit integers ≥ 100, so two devices cannot pick the same
@@ -319,12 +320,12 @@ sequential.)
 
 ```sql
 CREATE TABLE tasks (
-  id       INTEGER PRIMARY KEY,   -- TimeParagon task ID, >= 100
+  id       INTEGER PRIMARY KEY,   -- Zenosyne task ID, >= 100
   metadata TEXT NOT NULL          -- JSON: timeblocking::Metadata
 );
 ```
 
-A local **cache** of each task's TimeParagon metadata. The authoritative copy is
+A local **cache** of each task's Zenosyne metadata. The authoritative copy is
 kept in Google, alongside the task: in the notes footer for an undated
 Google Task, or in `ttData*` extended properties for a dated Calendar task. See
 [Task metadata](./data-model.md#task-metadata) for the JSON fields.
@@ -340,7 +341,7 @@ CREATE TABLE task_aliases (
 );
 ```
 
-Maps each Google identity a task has had to its TimeParagon ID. For a Google
+Maps each Google identity a task has had to its Zenosyne ID. For a Google
 Task, that is (`tasks:<listId>`, `task:<taskId>`).
 
 A task that moves gets a new alias, and its old aliases stay, so a stale view
@@ -392,7 +393,7 @@ needs (both for `interval`, times only for `times_per_day`, neither for
 `repetitions` exactly when its `mark` is `reps`. The server's tables keep only
 each column's type, since their tombstones leave the other columns empty.
 
-A work session's task is its TimeParagon ID (`task_id`, an `INTEGER`), with
+A work session's task is its Zenosyne ID (`task_id`, an `INTEGER`), with
 the event ID of the one occurrence worked on when the task is a recurring
 dated one (`occurrence_id`). A session from before tasks were given their ID
 when work on them starts may have the task's Google identity
@@ -428,7 +429,7 @@ remove dependent local rows even if another device edited those children.
 Remote tables omit foreign keys and allow NULL non-key columns for tombstones;
 the local projection enforces and validates the relationships transactionally.
 
-`timeparagon_relational_state(table_name,row_key,revision,deleted,dirty)` is a
+`zenosyne_relational_state(table_name,row_key,revision,deleted,dirty)` is a
 coalescing outbox and the last received row token. `row_key` encodes only the
 primary-key tuple. It contains no before/after payload. Triggers replace the
 token on a changed row, acknowledge only the token actually sent, and record
@@ -442,16 +443,16 @@ into a new table, or after the server lost data; rows the server has at
 another revision are left to the ordinary exchange.
 
 The migration decodes the former documents in the schema transaction, copies
-the originals into local-only `timeparagon_relational_legacy(key,value)`, and
+the originals into local-only `zenosyne_relational_legacy(key,value)`, and
 removes their `documents` keys. Invalid or duplicate records abort the upgrade
-and preserve the source. `timeparagon_relational_initialized` prevents an old
+and preserve the source. `zenosyne_relational_initialized` prevents an old
 config import from replacing migrated data. Existing revision history is kept
 for recovery, excluded from normal replay/upload, and old cloud IDs are
-remembered in `timeparagon_relational_ignored` to avoid fetching them repeatedly.
+remembered in `zenosyne_relational_ignored` to avoid fetching them repeatedly.
 
 Before the first row sync, old local/cloud revision history is merged **once**
-to seed the native tables. `timeparagon_relational_cutover` is committed with
-the initial native rows; `timeparagon_relational_servers` records each device's
+to seed the native tables. `zenosyne_relational_cutover` is committed with
+the initial native rows; `zenosyne_relational_servers` records each device's
 preparation per URL. A late-upgrading device starts from native cloud rows and
 preserves only local edits made after importing its legacy snapshot. New sync
 servers are seeded with existing rows, including previously acknowledged ones.
@@ -552,7 +553,7 @@ transaction it reads the confirmed source rows for the requested dates (two
 days either side, since all-day events are matched by their local dates), and
 every task, which shows on every day. It applies local operations once, all of
 them, so an edit that moves an item into the range shows. A Google Task whose
-record has no TimeParagon metadata, but whose identity is in `task_aliases`,
+record has no Zenosyne metadata, but whose identity is in `task_aliases`,
 gets that task's ID and metadata: it was given its ID on this device, as when
 work on it starts, and the record has it only once Google does. Then it filters the
 requested dates exactly and sorts the result. Rows outside the range are not
@@ -763,7 +764,7 @@ item as the apps' `Config` holds it:
 
 | Key | Value |
 | --- | --- |
-| `calendar.sources/<id>` | `{"hidden":true,"position":2,"color":"#RRGGBB"}` for a Google calendar, `tasks:<list>`, `tasks:` or `timeparagon:habits`, …: whether it is switched off in the calendar menu, its left-to-right order for overlapping events (`null` = unordered) and its color (`null` = its own). The apps' `calendar.disabled`, `source_order`, `task_colors` and `calendar_colors` |
+| `calendar.sources/<id>` | `{"hidden":true,"position":2,"color":"#RRGGBB"}` for a Google calendar, `tasks:<list>`, `tasks:` or `zenosyne:habits`, …: whether it is switched off in the calendar menu, its left-to-right order for overlapping events (`null` = unordered) and its color (`null` = its own). The apps' `calendar.disabled`, `source_order`, `task_colors` and `calendar_colors` |
 | `calendar.sleep_schedule/<weekday>` | `{"bedtime":"23:00:00","wakeup":"07:00:00"}`. `0` is Monday: the night ending that day. A weekday at the default has no row |
 | `calendar.sleep_schedule_changes/<from>` | `{"from":"YYYY-MM-DD","previous":{…},"times":{…}}`: from the night `from` on, its weekday has `times` instead of `previous` |
 | `calendar.weekly_task_order/<day>` | The card IDs in a column of the week board, in order |
@@ -793,10 +794,10 @@ processes. Parsing every document on every poll was too expensive, so triggers
 increment counters, and a poll only re-reads what has changed
 (`local_changes::read`).
 
-### `timeparagon_change_counters`
+### `zenosyne_change_counters`
 
 ```sql
-CREATE TABLE timeparagon_change_counters (
+CREATE TABLE zenosyne_change_counters (
   name  TEXT PRIMARY KEY,
   value INTEGER NOT NULL
 );
@@ -819,10 +820,10 @@ A counter that has never been incremented reads as `0`.
 Triggers (`AFTER` each of `INSERT`, `UPDATE`, `DELETE`):
 
 ```
-timeparagon_change_{documents,caches,device_state}_{insert,update,delete}
-timeparagon_change_google_entities_{insert,update,delete}
-timeparagon_change_google_id_map_{insert,update,delete}
-timeparagon_change_<settings table>_{insert,update,delete}
+zenosyne_change_{documents,caches,device_state}_{insert,update,delete}
+zenosyne_change_google_entities_{insert,update,delete}
+zenosyne_change_google_id_map_{insert,update,delete}
+zenosyne_change_<settings table>_{insert,update,delete}
 ```
 
 A trigger body cannot rely on UPSERT or `OR IGNORE`, because the outer
@@ -847,21 +848,21 @@ widget can still read. Schema 10 clients must upgrade before reopening it.
 
 ```mermaid
 flowchart LR
-    A[App writes documents] -- trigger --> E[timeparagon_sync_edits<br/>uploaded=0]
-    E -- worker push --> R[(Turso table<br/>timeparagon_revisions_v1)]
-    R -- worker pull --> E2[timeparagon_sync_edits / snapshots<br/>uploaded=1]
+    A[App writes documents] -- trigger --> E[zenosyne_sync_edits<br/>uploaded=0]
+    E -- worker push --> R[(Turso table<br/>zenosyne_revisions_v1)]
+    R -- worker pull --> E2[zenosyne_sync_edits / snapshots<br/>uploaded=1]
     E2 -- model::project --> P[documents<br/>projecting=1, generation+1]
-    E2 -- compact --> S[timeparagon_sync_snapshots]
-    S -- after GRACE --> F[timeparagon_sync_folded<br/>tombstones]
+    E2 -- compact --> S[zenosyne_sync_snapshots]
+    S -- after GRACE --> F[zenosyne_sync_folded<br/>tombstones]
 ```
 
 Only the sync worker, which holds an OS lock, opens the Turso replica.
 Credentials, Google caches and device preferences are never replicated.
 
-### `timeparagon_sync_control`
+### `zenosyne_sync_control`
 
 ```sql
-CREATE TABLE timeparagon_sync_control (
+CREATE TABLE zenosyne_sync_control (
   singleton  INTEGER PRIMARY KEY CHECK(singleton = 1),
   projecting INTEGER NOT NULL DEFAULT 0,  -- 1 while sync writes documents
   generation INTEGER NOT NULL DEFAULT 0   -- bumped whenever sync changed a document
@@ -878,10 +879,10 @@ The row exists exactly when the file is **enrolled**. Enrollment is atomic and
 happens during schema setup. It also journals the current value of every
 shared document present at that moment as the device's first edit.
 
-### `timeparagon_sync_edits`
+### `zenosyne_sync_edits`
 
 ```sql
-CREATE TABLE timeparagon_sync_edits (
+CREATE TABLE zenosyne_sync_edits (
   id          TEXT PRIMARY KEY,          -- 32 hex chars, random
   document    TEXT NOT NULL,             -- documents.key
   before_json TEXT,                      -- whole document before; NULL = absent
@@ -892,22 +893,22 @@ CREATE TABLE timeparagon_sync_edits (
 ```
 
 There is one row per save of a shared document, written by trigger. `clock`
-is indexed (`timeparagon_sync_edits_clock`), since every trigger reads its maximum:
+is indexed (`zenosyne_sync_edits_clock`), since every trigger reads its maximum:
 
 ```sql
-CREATE TRIGGER timeparagon_sync_update AFTER UPDATE ON documents
+CREATE TRIGGER zenosyne_sync_update AFTER UPDATE ON documents
   WHEN NEW.key IN ('habits','alarms','shared.notepad','shared.brain_dump',
                    'shared.projects','shared.task_work','shared.routines')
    AND (OLD.value IS NOT NEW.value)
-   AND (SELECT projecting FROM timeparagon_sync_control WHERE singleton=1) = 0
+   AND (SELECT projecting FROM zenosyne_sync_control WHERE singleton=1) = 0
 BEGIN
-  INSERT INTO timeparagon_sync_edits VALUES(
+  INSERT INTO zenosyne_sync_edits VALUES(
     lower(hex(randomblob(16))), NEW.key, OLD.value, NEW.value,
-    (SELECT coalesce(max(clock),0)+1 FROM timeparagon_sync_edits), 0);
+    (SELECT coalesce(max(clock),0)+1 FROM zenosyne_sync_edits), 0);
 END;
 ```
 
-`timeparagon_sync_insert` (with `before = NULL`) and `timeparagon_sync_delete`
+`zenosyne_sync_insert` (with `before = NULL`) and `zenosyne_sync_delete`
 (with `after = NULL`) follow the same pattern. Enrollment drops and recreates
 any trigger whose list of keys is not the current one: an old one that still
 mentions `shared.todos`, or one from before a document was shared (such as
@@ -940,7 +941,7 @@ Builds before schema 10 named the rows of their settings tables the same way
 when they are found or arrive (see the [upgrade to 10](#versioning)).
 
 Four triggers per table journal what the apps do (`database_sync::rows`):
-`timeparagon_sync_<table>_insert`, `_update` (when the row changed),
+`zenosyne_sync_<table>_insert`, `_update` (when the row changed),
 `_rekey` (a changed primary key journals a deletion and an insertion) and
 `_delete`. Like the document triggers they skip writes made while
 `projecting = 1`. Enrollment creates them, replacing any that differ from
@@ -952,10 +953,10 @@ journal holds differs from the table (columns the journal lacks, from an
 older build, are not compared), so a settled row is not rewritten every
 cycle.
 
-### `timeparagon_sync_snapshots`
+### `zenosyne_sync_snapshots`
 
 ```sql
-CREATE TABLE timeparagon_sync_snapshots (
+CREATE TABLE zenosyne_sync_snapshots (
   id         TEXT PRIMARY KEY,          -- "snapshot-<32 hex>"
   document   TEXT NOT NULL,
   after_json TEXT,                      -- whole document as of everything folded
@@ -977,10 +978,10 @@ If two devices fold at the same moment, there are two heads. The later one by
 they replay on top of the winner, so nothing is lost. An unsent local snapshot
 that loses a race is withdrawn before it is ever uploaded.
 
-### `timeparagon_sync_folded`
+### `zenosyne_sync_folded`
 
 ```sql
-CREATE TABLE timeparagon_sync_folded (
+CREATE TABLE zenosyne_sync_folded (
   id             TEXT PRIMARY KEY,         -- ID of a deleted edit or snapshot
   remote_deleted INTEGER NOT NULL DEFAULT 0,
   folded_at      INTEGER NOT NULL          -- unix seconds
@@ -998,7 +999,7 @@ with `remote_deleted = 1` are removed after 30 days.
 
 ```sql
 -- in turso/replica.db, replicated to the server
-CREATE TABLE timeparagon_revisions_v1 (
+CREATE TABLE zenosyne_revisions_v1 (
   id      TEXT PRIMARY KEY,
   payload TEXT NOT NULL      -- JSON: database_sync::model::Edit
 );
@@ -1064,7 +1065,7 @@ SELECT calendar_id, event_id, sending_since,
 FROM google_entities WHERE sending_since IS NOT NULL;
 
 -- Local edits not yet sent to the sync server
-SELECT document, count(*) FROM timeparagon_sync_edits
+SELECT document, count(*) FROM zenosyne_sync_edits
 WHERE uploaded = 0 GROUP BY document;
 
 -- A task's metadata by any Google identity
@@ -1082,7 +1083,7 @@ UNION ALL SELECT 'device', key, value FROM device_settings ORDER BY 2;
 
 -- Settings rows not yet sent to the sync server, by table
 SELECT substr(document, 1, instr(document, ':') - 1) AS tbl, count(*)
-FROM timeparagon_sync_edits WHERE uploaded = 0 AND document GLOB '*:*' GROUP BY tbl;
+FROM zenosyne_sync_edits WHERE uploaded = 0 AND document GLOB '*:*' GROUP BY tbl;
 
 -- Habits by name
 SELECT id, name FROM habits ORDER BY position;
@@ -1094,7 +1095,7 @@ FROM work_sessions WHERE stopped_at IS NOT NULL AND task_id IS NOT NULL
 GROUP BY task_id;
 
 -- Native row changes waiting for sync
-SELECT table_name, count(*) FROM timeparagon_relational_state
+SELECT table_name, count(*) FROM zenosyne_relational_state
 WHERE dirty=1 GROUP BY table_name;
 ```
 

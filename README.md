@@ -1,4 +1,4 @@
-# TimeParagon
+# Zenosyne
 
 Easily manage and track your life with a single app. It is designed to improve life satisfaction and minimize friction points in productivity workflows
 
@@ -8,21 +8,21 @@ This section shows the main user interfaces. The screenshots are oudated.
 
 First, docked mode:
 
-![Dock view](./assets/timeparagon-dock.png)
+![Dock view](./assets/zenosyne-dock.png)
 
 It's the feature that I love the most. Your day is always at a glance. You can still hover over and view information about events and tasks.
 
 But, you'll typically plan the day within the larger panel:
 
-![Day view](./assets/timeparagon-schedule.png)
+![Day view](./assets/zenosyne-schedule.png)
 
 Editing details for events, tasks, time blocks, and more is done within a popup overlay:
 
-![Day view](./assets/timeparagon-overlay.png)
+![Day view](./assets/zenosyne-overlay.png)
 
 Of course, there's also week, 2-week, and month views:
 
-![Week view](./assets/timeparagon-week.png)
+![Week view](./assets/zenosyne-week.png)
 
 ## Feature Summary
 
@@ -43,7 +43,7 @@ Of course, there's also week, 2-week, and month views:
 - **View your time:**
 	- By day, week, 2 weeks, or month.
 	- Allow zoom in and zoom out on day/week views.
-	- Toggle visibility of Google Calendars, Google Task Lists, and TimeParagon-specific event categories.
+	- Toggle visibility of Google Calendars, Google Task Lists, and Zenosyne-specific event categories.
 	- Hide individual events from every calendar view until midnight; restore them sooner from View → Other.
 	- Apply custom search or filter:
 		- Show only events that satisfy a filter, like string search, time of day, project, availability, public visibility, location, and more.

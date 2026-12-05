@@ -1,5 +1,5 @@
 use chrono::Duration;
-use timeparagon_core::{calendar, config::CalendarSettings, task_edit, timeblocking};
+use zenosyne_core::{calendar, config::CalendarSettings, task_edit, timeblocking};
 
 #[test]
 fn adding_four_tasks_keeps_all_four_assigned_after_automatic_layout() {
@@ -100,7 +100,7 @@ fn planned_task_survives_reload_moves_with_its_block_and_is_released_on_delete()
 	)
 	.unwrap();
 
-	let path = timeparagon_core::task_db::path().unwrap();
+	let path = zenosyne_core::task_db::path().unwrap();
 	let day = block.start.date_naive();
 	let reload = || {
 		calendar::repository::read(&path, &[day], 1)
@@ -187,7 +187,7 @@ fn planned_habit_keeps_its_link_through_duration_edits_reload_and_unassign() {
 		Some("reading-library-habit")
 	);
 	let restored = calendar::repository::read(
-		&timeparagon_core::task_db::path().unwrap(),
+		&zenosyne_core::task_db::path().unwrap(),
 		&[task.start.date_naive()],
 		1,
 	)

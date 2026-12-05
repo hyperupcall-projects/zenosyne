@@ -1024,7 +1024,7 @@ const DOCK_MENU_WIDTH: f32 = 260.0;
 /// so only it takes clicks.
 pub(super) fn dock_add_menu<'a>(state: &State, metrics: &Metrics) -> Element<'a, Message> {
 	use crate::config::DockSide;
-	use timeparagon_core::footer;
+	use zenosyne_core::footer;
 
 	let label = metrics.label();
 	let icon_size = label + 6.0;
@@ -1284,13 +1284,13 @@ mod tests {
 			state.calendar.events[0]
 				.details
 				.task_data
-				.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+				.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 					id: 100,
 					metadata: Default::default(),
 				})
 				.metadata
 				.deadline = Some(
-				timeparagon_core::calendar::deadline::parse_input(&format!(
+				zenosyne_core::calendar::deadline::parse_input(&format!(
 					"{}",
 					state.calendar.events[0].start.date_naive()
 				))
@@ -1728,7 +1728,7 @@ mod tests {
 
 	#[test]
 	fn the_docks_plus_lists_manual_and_every_multimedia_way_before_a_form() {
-		use timeparagon_core::footer;
+		use zenosyne_core::footer;
 		let mut state = state_with_task("");
 		state.task_creation_window = true;
 		state.popup = Some(crate::app::Popup::NewMenu);

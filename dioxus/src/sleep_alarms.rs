@@ -11,15 +11,15 @@ use chrono::{Datelike, Timelike};
 use dioxus::prelude::*;
 #[cfg(any(target_os = "android", test))]
 use serde::Deserialize;
-use timeparagon_core::sleep_alarms::{Alarm, Settings, SleepAnchor};
-use timeparagon_core::{calendar::sleep, config::Config, reminders::Sound};
+use zenosyne_core::sleep_alarms::{Alarm, Settings, SleepAnchor};
+use zenosyne_core::{calendar::sleep, config::Config, reminders::Sound};
 
 /// Persist a wall-clock weekly schedule and dated changes, rather than a finite
 /// list of timestamps. Native code can advance it indefinitely without Rust.
 fn plan(
 	settings: &Settings,
 	config: &Config,
-	events: Vec<timeparagon_core::calendar::Event>,
+	events: Vec<zenosyne_core::calendar::Event>,
 ) -> serde_json::Value {
 	let minute = |time: chrono::NaiveTime| time.hour() * 60 + time.minute();
 	let overrides: Vec<_> = events
@@ -81,10 +81,10 @@ pub fn publish(_config: &Config) {
 	// Read after acquiring the lock, so a delayed publisher cannot restore an
 	// older setting or night after another publisher has saved its replacement.
 	let config = Config::load();
-	let Some(database) = timeparagon_core::task_db::path() else {
+	let Some(database) = zenosyne_core::task_db::path() else {
 		return;
 	};
-	let Ok(events) = timeparagon_core::calendar::repository::all_events(&database) else {
+	let Ok(events) = zenosyne_core::calendar::repository::all_events(&database) else {
 		return;
 	};
 	let Ok(bytes) = serde_json::to_vec(&plan(&config.sleep_alarms, &config, events)) else {
@@ -94,17 +94,17 @@ pub fn publish(_config: &Config) {
 		if ARMED.swap(true, Ordering::Relaxed) {
 			return;
 		}
-	} else if timeparagon_core::fsutil::write_atomic(
+	} else if zenosyne_core::fsutil::write_atomic(
 		&target,
 		&bytes,
-		timeparagon_core::fsutil::Kind::Private,
+		zenosyne_core::fsutil::Kind::Private,
 	)
 	.is_err()
 	{
 		return;
 	}
 	ARMED.store(true, Ordering::Relaxed);
-	crate::reminders::broadcast_extras("dev.kofler.timeparagon.sleepalarms.SYNC", &[]);
+	crate::reminders::broadcast_extras("dev.kofler.zenosyne.sleepalarms.SYNC", &[]);
 }
 
 pub fn request_permission() {
@@ -112,14 +112,14 @@ pub fn request_permission() {
 	crate::reminders::send(
 		None,
 		&[],
-		Some("dev.kofler.timeparagon.sleepalarms.AlarmPermissionActivity"),
+		Some("dev.kofler.zenosyne.sleepalarms.AlarmPermissionActivity"),
 	);
 }
 
 fn test_alarm(id: u64) {
 	#[cfg(target_os = "android")]
 	crate::reminders::broadcast_extras(
-		"dev.kofler.timeparagon.sleepalarms.TEST",
+		"dev.kofler.zenosyne.sleepalarms.TEST",
 		&[("id", &id.to_string())],
 	);
 	#[cfg(not(target_os = "android"))]
@@ -131,7 +131,7 @@ fn choose_file(id: u64) {
 	crate::reminders::send(
 		None,
 		&[("id", &id.to_string())],
-		Some("dev.kofler.timeparagon.sleepalarms.AlarmSoundActivity"),
+		Some("dev.kofler.zenosyne.sleepalarms.AlarmSoundActivity"),
 	);
 	#[cfg(not(target_os = "android"))]
 	let _ = id;
@@ -139,7 +139,7 @@ fn choose_file(id: u64) {
 
 fn stop_alarms() {
 	#[cfg(target_os = "android")]
-	crate::reminders::broadcast_extras("dev.kofler.timeparagon.sleepalarms.STOP", &[]);
+	crate::reminders::broadcast_extras("dev.kofler.zenosyne.sleepalarms.STOP", &[]);
 }
 
 /// Whether Android's ringing file, read at `now` (Unix milliseconds), says a
@@ -172,7 +172,7 @@ fn consume_wakeups(
 	directory: &Path,
 	mut record: impl FnMut(chrono::NaiveDate, chrono::DateTime<chrono::Local>) -> Result<(), String>,
 ) -> Result<(), String> {
-	timeparagon_core::fsutil::locked(&directory.join("consume"), || {
+	zenosyne_core::fsutil::locked(&directory.join("consume"), || {
 		let entries = match std::fs::read_dir(directory) {
 			Ok(entries) => entries,
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -222,7 +222,7 @@ pub fn record_wakeups(config: &Config) -> Result<(), String> {
 	if consumed {
 		// Re-evaluate after removal too: an ignored early Stop may leave the
 		// plan unchanged, so publish alone need not send a SYNC broadcast.
-		crate::reminders::broadcast_extras("dev.kofler.timeparagon.sleepalarms.SYNC", &[]);
+		crate::reminders::broadcast_extras("dev.kofler.zenosyne.sleepalarms.SYNC", &[]);
 	}
 	result
 }
@@ -262,7 +262,7 @@ fn picked_sounds() -> Result<Option<Settings>, String> {
 	if consumed.is_empty() {
 		return Ok(None);
 	}
-	timeparagon_core::config::update(|config| {
+	zenosyne_core::config::update(|config| {
 		for alarm in &mut config.sleep_alarms.alarms {
 			if consumed.iter().any(|(id, _)| *id == alarm.id)
 				&& let Some(picked) = next.alarms.iter().find(|picked| picked.id == alarm.id)
@@ -312,7 +312,7 @@ pub fn Permissions() -> Element {
 		"Check alarm permissions"
 	};
 	rsx! {
-		p { class: "hint", "Allow notifications, Alarms & reminders, and Modes access so sleep alarms can ring with the app closed and the phone asleep. Modes access lets TimeParagon check and adjust Do Not Disturb so your alarms can ring through it. Keep Alarms allowed in every Do Not Disturb or bedtime mode you use." }
+		p { class: "hint", "Allow notifications, Alarms & reminders, and Modes access so sleep alarms can ring with the app closed and the phone asleep. Modes access lets Zenosyne check and adjust Do Not Disturb so your alarms can ring through it. Keep Alarms allowed in every Do Not Disturb or bedtime mode you use." }
 		AlarmPermissionStatus { state }
 		button { class: "btn", r#type: "button", onclick: move |_| request_permission(), "{button}" }
 	}
@@ -332,16 +332,16 @@ fn alarm_access_ready(state: &crate::reminders::DeviceInfo) -> bool {
 fn access_problems(state: &crate::reminders::DeviceInfo) -> Vec<&'static str> {
 	let mut problems = Vec::new();
 	if state.notifications_enabled == Some(false) {
-		problems.push("Notifications are off. Turn them on in Android’s settings under Apps → TimeParagon → Notifications to see and stop ringing alarms.");
+		problems.push("Notifications are off. Turn them on in Android’s settings under Apps → Zenosyne → Notifications to see and stop ringing alarms.");
 	}
 	if state.exact_alarms_enabled == Some(false) {
 		problems.push("Alarms & reminders access is off, so alarms will not be scheduled. Allow it in Android’s settings under Apps → Special app access → Alarms & reminders.");
 	}
 	if state.alarm_channel_enabled == Some(false) {
-		problems.push("The Sleep alarms notification channel is off. Turn it on in TimeParagon’s notification settings in Android.");
+		problems.push("The Sleep alarms notification channel is off. Turn it on in Zenosyne’s notification settings in Android.");
 	}
 	if state.alarm_dnd_access != Some(true) {
-		problems.push("Modes access (Do Not Disturb access) is off. Allow it for TimeParagon in Android’s settings under Apps → Special app access so alarms can ring through Do Not Disturb.");
+		problems.push("Modes access (Do Not Disturb access) is off. Allow it for Zenosyne in Android’s settings under Apps → Special app access so alarms can ring through Do Not Disturb.");
 	}
 	if state.alarm_dnd_allowed == Some(false) {
 		problems.push("Do Not Disturb is configured to silence alarms. Allow Alarms in Android’s Do Not Disturb or Modes settings, including bedtime modes.");
@@ -420,7 +420,7 @@ fn AlarmSection(
 		}
 	});
 	let mut apply =
-		move |change: Box<dyn FnOnce(&mut Settings)>| match timeparagon_core::config::update(
+		move |change: Box<dyn FnOnce(&mut Settings)>| match zenosyne_core::config::update(
 			|config| change(&mut config.sleep_alarms),
 		) {
 			Ok(()) => {
@@ -466,7 +466,7 @@ fn AlarmSection(
 		div { class: "sleep-alarm-list", {rows} }
 		div { class: "state-actions sleep-alarm-actions",
 			button { class: "btn primary", r#type: "button", onclick: move |_| {
-				match timeparagon_core::config::update(|config| config.sleep_alarms.add()) {
+				match zenosyne_core::config::update(|config| config.sleep_alarms.add()) {
 				Ok(id) => {
 					config.set(Config::load());
 					error.set(None);
@@ -702,7 +702,7 @@ mod tests {
 		PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData, set_event_converter,
 	};
 	use std::{any::Any, rc::Rc};
-	use timeparagon_core::calendar::{self, Details, Event};
+	use zenosyne_core::calendar::{self, Details, Event};
 
 	/// Components with background futures sleep on Tokio, so tests render inside it.
 	fn runtime() -> tokio::runtime::Runtime {
@@ -746,9 +746,9 @@ mod tests {
 			.handle_event(name, dioxus::core::Event::new(data, true), id);
 	}
 
-	/// With `TIMEPARAGON_SLEEP_ALARM_PREVIEW` set, keeps the page to look at.
+	/// With `ZENOSYNE_SLEEP_ALARM_PREVIEW` set, keeps the page to look at.
 	fn save_preview(name: &str, html: &str) {
-		if let Ok(directory) = std::env::var("TIMEPARAGON_SLEEP_ALARM_PREVIEW") {
+		if let Ok(directory) = std::env::var("ZENOSYNE_SLEEP_ALARM_PREVIEW") {
 			std::fs::write(Path::new(&directory).join(name), format!(
 				"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}",
 				crate::style::STYLESHEET.as_str()
@@ -843,7 +843,7 @@ mod tests {
 		);
 		// Each problem says how to fix it.
 		assert!(html.contains(
-			"Allow it for TimeParagon in Android’s settings under Apps → Special app access"
+			"Allow it for Zenosyne in Android’s settings under Apps → Special app access"
 		));
 		assert!(html.contains("Allow Alarms in Android’s Do Not Disturb or Modes settings"));
 		assert!(!html.contains("Check alarm access"));
@@ -1135,11 +1135,11 @@ mod tests {
 		};
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("settings.sqlite3");
-		timeparagon_core::settings::update(&path, |config: &mut Config| {
+		zenosyne_core::settings::update(&path, |config: &mut Config| {
 			config.sleep_alarms = settings.clone()
 		})
 		.unwrap();
-		let read = timeparagon_core::settings::load::<Config>(&path, |_| {})
+		let read = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value
 			.sleep_alarms;

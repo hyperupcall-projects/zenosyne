@@ -1,6 +1,6 @@
 # Calendar
 
-The calendar shows Google Calendar events, Google Tasks, and TimeParagon's own
+The calendar shows Google Calendar events, Google Tasks, and Zenosyne's own
 items (time blocks, habits, scheduled tasks and sleep) on one timeline. What
 each item is, and where it is stored, is described in the
 [data model](./data-model.md#calendar).
@@ -68,9 +68,9 @@ and appear at the foot of that day.
 **View → Calendars** lists:
 
 - **Google Calendars** and **Google Task Lists**, each with a checkbox and a
-  color swatch. A calendar's color can be changed for TimeParagon only;
+  color swatch. A calendar's color can be changed for Zenosyne only;
   **Reset to default** goes back to Google's color.
-- **TimeParagon**: the app's own kinds (Tasks, Time Blocks, Habits and
+- **Zenosyne**: the app's own kinds (Tasks, Time Blocks, Habits and
   Sleep), each of which can be shown or hidden and given its own color.
 - **Travel**: whether trips between events are drawn on the grid.
 
@@ -124,8 +124,8 @@ title and the fields they share:
 
 | Type | Becomes |
 | --- | --- |
-| Event | An event on a Google calendar you choose. The TimeParagon calendar isn't offered |
-| Time Block | A block on the TimeParagon calendar (see [Time blocks](./time-blocks.md)) |
+| Event | An event on a Google calendar you choose. The Zenosyne calendar isn't offered |
+| Time Block | A block on the Zenosyne calendar (see [Time blocks](./time-blocks.md)) |
 | Task | A task planned for the range (see [Tasks](./tasks.md)) |
 | Habit | A repeating habit event (see [Habits](./habits.md)) |
 | Sleep | A planned night of sleep |

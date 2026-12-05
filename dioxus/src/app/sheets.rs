@@ -276,7 +276,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 				settings: settings.clone(),
 				events: notes_events,
 				opening: note_opening,
-				on_follow: move |link: timeparagon_core::notes::Link| {
+				on_follow: move |link: zenosyne_core::notes::Link| {
 					let mut note_opening = note_opening;
 					note_opening.set(None);
 					show_notes.set(false);
@@ -376,7 +376,7 @@ pub(super) fn ViewForm() -> Element {
 			});
 			// Travel is not an event kind, but it is toggled with the sources
 			// that are, as on the desktop.
-			let travel_row = (heading == "TimeParagon").then(|| {
+			let travel_row = (heading == "Zenosyne").then(|| {
 				let swatch = format!("background:{};", css_color(calendar::colors::TRAVEL));
 				rsx! {
 					button {
@@ -473,7 +473,7 @@ pub(super) fn ViewForm() -> Element {
 									}
 									button { class: "btn small",
 										onclick: move |_| {
-											match timeparagon_core::config::unhide_event(&entry.calendar_id, &entry.id) {
+											match zenosyne_core::config::unhide_event(&entry.calendar_id, &entry.id) {
 												Ok(()) => { config.set(day::load_config()); calendars_error.set(None); }
 												Err(error) => calendars_error.set(Some(format!("Could not unhide the event: {error}"))),
 											}

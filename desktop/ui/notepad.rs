@@ -50,7 +50,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.width(Fill)
 		.height(Fill)
 		.style(super::notes::note_surface(
-			timeparagon_core::notes::Pastel::default(),
+			zenosyne_core::notes::Pastel::default(),
 		))
 		.into(),
 	};

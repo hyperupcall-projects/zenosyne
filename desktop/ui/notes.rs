@@ -4,8 +4,8 @@ use iced::widget::{
 	Space, button, column, container, responsive, rich_text, row, span, text, text_editor,
 };
 use iced::{Border, Center, Color, Element, Fill, Font, Length, Theme};
-use timeparagon_core::notes::markdown::{self, Block, Inline, Marker};
-use timeparagon_core::notes::{Link, Note, Pastel};
+use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
+use zenosyne_core::notes::{Link, Note, Pastel};
 
 use super::layout::Metrics;
 use crate::app::{Message, State};
@@ -315,7 +315,7 @@ fn editor_page<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Eleme
 }
 
 fn notes_untitled() -> &'static str {
-	timeparagon_core::notes::UNTITLED
+	zenosyne_core::notes::UNTITLED
 }
 
 /// What the open note is connected to, and a search for more.
@@ -516,7 +516,7 @@ pub fn section<'a>(state: &'a State, target: Link, metrics: &Metrics) -> Element
 pub fn staged_section<'a>(
 	state: &'a State,
 	target: Link,
-	draft: &'a timeparagon_core::calendar::EditDraft,
+	draft: &'a zenosyne_core::calendar::EditDraft,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	notes_section(state, target, Some(draft), metrics)
@@ -525,7 +525,7 @@ pub fn staged_section<'a>(
 fn notes_section<'a>(
 	state: &'a State,
 	target: Link,
-	draft: Option<&'a timeparagon_core::calendar::EditDraft>,
+	draft: Option<&'a zenosyne_core::calendar::EditDraft>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
@@ -596,7 +596,7 @@ fn notes_section<'a>(
 fn attachment_picker<'a>(
 	state: &'a State,
 	target: Link,
-	draft: Option<&'a timeparagon_core::calendar::EditDraft>,
+	draft: Option<&'a zenosyne_core::calendar::EditDraft>,
 	size: f32,
 	height: f32,
 ) -> Element<'a, Message> {
@@ -678,7 +678,7 @@ mod tests {
 	use iced::widget::column;
 	use iced_test::Simulator;
 	use iced_test::core::Settings;
-	use timeparagon_core::notes::LinkKind;
+	use zenosyne_core::notes::LinkKind;
 
 	fn simulator<'a>(
 		view: Element<'a, Message>,
@@ -822,7 +822,7 @@ mod tests {
 		let mut event = crate::calendar::sample_snapshot().events.remove(0);
 		event.id = "e".into();
 		let target = crate::notes::target_of(&state, &event).unwrap();
-		let mut draft = timeparagon_core::calendar::EditDraft::from_event(&event);
+		let mut draft = zenosyne_core::calendar::EditDraft::from_event(&event);
 		draft.stage_note(&id, true);
 		let metrics = metrics(300.0);
 		let mut ui = simulator(
@@ -898,7 +898,7 @@ mod tests {
 		let (state, id) = state_with_note();
 		let event = crate::calendar::sample_snapshot().events.remove(0);
 		let target = crate::notes::target_of(&state, &event).unwrap();
-		let mut draft = timeparagon_core::calendar::EditDraft::from_event(&event);
+		let mut draft = zenosyne_core::calendar::EditDraft::from_event(&event);
 		let mut ui = simulator(
 			attachment_picker(&state, target.clone(), Some(&draft), 13.0, 600.0),
 			Size::new(300.0, 500.0),
@@ -954,7 +954,7 @@ mod tests {
 			);
 			ui.find("New note").unwrap();
 			ui.find("Project notes 29").unwrap();
-			if let Ok(directory) = std::env::var("TIMEPARAGON_NOTE_PREVIEW") {
+			if let Ok(directory) = std::env::var("ZENOSYNE_NOTE_PREVIEW") {
 				ui.snapshot(&Theme::Light)
 					.unwrap()
 					.matches_image(

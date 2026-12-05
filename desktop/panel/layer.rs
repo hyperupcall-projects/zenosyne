@@ -307,7 +307,7 @@ fn measure_screen(panel: &mut Panel) -> Task<Message> {
 				keyboard_interactivity: KeyboardInteractivity::None,
 				output_option: OutputOption::LastOutput,
 				events_transparent: true,
-				namespace: Some("timeparagon-measure".to_owned()),
+				namespace: Some("zenosyne-measure".to_owned()),
 			},
 		},
 	)
@@ -551,19 +551,19 @@ fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 				let (anchor, size, zone, namespace) = if editor_window {
 					let side = panel.app.sidebar.as_ref().map_or(Side::Left, |s| s.side);
 					margin = editor_window_margin(panel);
-					(anchor(side), (width, 0), 0, "timeparagon-editor".to_owned())
+					(anchor(side), (width, 0), 0, "zenosyne-editor".to_owned())
 				} else if popover {
 					panel.id = Some(id);
 					let (anchor, size, margins) = task_popover(&panel.app.config.views);
 					margin = margins;
 					panel.width = size.0;
-					(anchor, size, 0, "timeparagon-task-popover".to_owned())
+					(anchor, size, 0, "zenosyne-task-popover".to_owned())
 				} else if flash {
 					(
 						Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
 						(0, 0),
 						-1,
-						"timeparagon-flash".to_owned(),
+						"zenosyne-flash".to_owned(),
 					)
 				} else {
 					panel.id = Some(id);
@@ -577,7 +577,7 @@ fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 						anchor(side),
 						(width, 0),
 						exclusive_zone(&panel.app.config.views, width),
-						"timeparagon-panel".to_owned(),
+						"zenosyne-panel".to_owned(),
 					)
 				};
 				panel.opening.insert(id, sender);
@@ -776,9 +776,9 @@ fn run_surface(popover: bool, channels: Option<PopoverChannels>) -> iced_layersh
 			(panel, task)
 		},
 		if popover {
-			"timeparagon-task-popover"
+			"zenosyne-task-popover"
 		} else {
-			"timeparagon-panel"
+			"zenosyne-panel"
 		},
 		update,
 		view,
@@ -1135,7 +1135,7 @@ mod tests {
                     && settings.size == Some(expected.1) && settings.margin == Some(expected.2)
                     && settings.exclusive_zone == Some(0) && settings.layer == Layer::Overlay
                     && settings.events_transparent
-                    && settings.namespace.as_deref() == Some("timeparagon-task-popover")));
+                    && settings.namespace.as_deref() == Some("zenosyne-task-popover")));
 			assert!(
 				outputs(update(
 					&mut panel,
@@ -1202,7 +1202,7 @@ mod tests {
 					assert!(matches!(messages.as_slice(),
 						[Message::Layer(LayerShellCustomActionWithId(None, LayerAction::NewLayerShell { id: target, settings }))]
 						if *target == id && settings.layer == Layer::Top
-							&& settings.namespace.as_deref() == Some("timeparagon-editor")
+							&& settings.namespace.as_deref() == Some("zenosyne-editor")
 							&& settings.exclusive_zone == Some(0)
 							&& settings.anchor == anchor(side)
 							&& settings.size == Some((360, 0))

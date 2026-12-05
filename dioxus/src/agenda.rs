@@ -2,9 +2,9 @@
 
 use chrono::{Duration, Months, NaiveDate};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::search::Search;
-use timeparagon_core::calendar::{self, Event};
-use timeparagon_core::config::CalendarSettings;
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::calendar::{self, Event};
+use zenosyne_core::config::CalendarSettings;
 
 use crate::css_color;
 use crate::day;

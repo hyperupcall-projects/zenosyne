@@ -9,11 +9,11 @@
 #[cfg(any(target_os = "android", test))]
 use chrono::NaiveDate;
 use serde::Serialize;
-use timeparagon_core::Color;
-use timeparagon_core::calendar::layout::{self, Span};
-use timeparagon_core::calendar::{self, Event, time_format};
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::marks::{self, Mark};
+use zenosyne_core::Color;
+use zenosyne_core::calendar::layout::{self, Span};
+use zenosyne_core::calendar::{self, Event, time_format};
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::marks::{self, Mark};
 
 use crate::day::{self, DayModel, TimedEvent, TravelBox};
 
@@ -178,8 +178,8 @@ fn write_snapshot(
 	day: Option<&WidgetDay>,
 	load_theme: impl FnOnce() -> day::Theme,
 ) -> std::io::Result<bool> {
-	use timeparagon_core::fsutil::{Kind, write_atomic};
-	timeparagon_core::fsutil::locked(path, || {
+	use zenosyne_core::fsutil::{Kind, write_atomic};
+	zenosyne_core::fsutil::locked(path, || {
 		let current = match std::fs::read(path) {
 			Ok(bytes) => Some(bytes),
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -254,7 +254,7 @@ pub fn notify() {
 		// Borrow the runtime-owned context; do not delete its global reference.
 		let raw_activity = context.context().cast();
 		let activity = unsafe { env.as_cast_raw::<JObject>(&raw_activity) }?;
-		let action = env.new_string("dev.kofler.timeparagon.widget.DATA_CHANGED")?;
+		let action = env.new_string("dev.kofler.zenosyne.widget.DATA_CHANGED")?;
 		let intent = env.new_object(
 			jni_str!("android/content/Intent"),
 			jni_sig!("(Ljava/lang/String;)V"),
@@ -308,16 +308,16 @@ fn refresh() -> bool {
 	let travel = day::travel_boxes(&model, &config.travel);
 	// This runs while the app is closed, so it reads the notes and habits
 	// the icons are looked up in for itself.
-	let notes = timeparagon_core::notes::directory()
-		.map(|directory| timeparagon_core::notes::Library::load(&directory))
+	let notes = zenosyne_core::notes::directory()
+		.map(|directory| zenosyne_core::notes::Library::load(&directory))
 		.unwrap_or_default();
-	let habits = crate::habits::read(timeparagon_core::task_db::path()).library;
+	let habits = crate::habits::read(zenosyne_core::task_db::path()).library;
 	let marks = crate::Marks {
 		notes: &notes,
 		habits: &habits,
 		travel: &config.travel,
 	};
-	let search = timeparagon_core::calendar::search::Search::default();
+	let search = zenosyne_core::calendar::search::Search::default();
 	write(Some(&widget_day(
 		&model,
 		&travel,
@@ -343,7 +343,7 @@ fn refresh() -> bool {
 /// Caches today and tomorrow, so reminders are planned from fresh events even
 /// when the app has not been opened, then re-plans them.
 #[cfg(target_os = "android")]
-fn refresh_reminders(config: &timeparagon_core::config::Config, today: NaiveDate) {
+fn refresh_reminders(config: &zenosyne_core::config::Config, today: NaiveDate) {
 	// Early reminders for tomorrow are due before the next morning's sync.
 	if let Some(tomorrow) = today.succ_opt() {
 		let _ = day::load_day(tomorrow, &config.calendar);
@@ -356,7 +356,7 @@ fn refresh_reminders(config: &timeparagon_core::config::Config, today: NaiveDate
 /// paths, and this cannot collide with the WebView activity doing the same.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_kofler_timeparagon_widget_WidgetRefreshService_nativeRefresh<
+pub extern "system" fn Java_dev_kofler_zenosyne_widget_WidgetRefreshService_nativeRefresh<
 	'local,
 >(
 	mut env: jni::EnvUnowned<'local>,
@@ -377,7 +377,7 @@ pub extern "system" fn Java_dev_kofler_timeparagon_widget_WidgetRefreshService_n
 				);
 			}
 			crate::prepare_android_storage();
-			timeparagon_core::database_sync::start();
+			zenosyne_core::database_sync::start();
 		});
 		Ok(refresh())
 	})
@@ -388,8 +388,8 @@ pub extern "system" fn Java_dev_kofler_timeparagon_widget_WidgetRefreshService_n
 mod tests {
 	use super::*;
 	use chrono::{DateTime, Local, TimeZone};
-	use timeparagon_core::calendar::{Calendar, Details, Snapshot};
-	use timeparagon_core::places::{Place, PlaceSettings, SavedRoute, TravelMode};
+	use zenosyne_core::calendar::{Calendar, Details, Snapshot};
+	use zenosyne_core::places::{Place, PlaceSettings, SavedRoute, TravelMode};
 
 	fn date() -> NaiveDate {
 		NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()

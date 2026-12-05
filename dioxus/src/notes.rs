@@ -1,6 +1,6 @@
 //! Notes: Markdown files in the notes directory, a setting of each device.
 //!
-//! The files are handled in `timeparagon_core::notes`, the same as on the
+//! The files are handled in `zenosyne_core::notes`, the same as on the
 //! desktop. This is the phone's screen for them, and the section that
 //! shows a note's connections in the editors.
 
@@ -9,11 +9,11 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
-use timeparagon_core::calendar::{self, Event};
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::habits::Library as HabitLibrary;
-use timeparagon_core::notes::markdown::{self, Block, Inline, Marker};
-use timeparagon_core::notes::{self, Library, Link, LinkKind, Pastel};
+use zenosyne_core::calendar::{self, Event};
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::habits::Library as HabitLibrary;
+use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
+use zenosyne_core::notes::{self, Library, Link, LinkKind, Pastel};
 
 /// How long typing must pause before the local copy is written.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
@@ -129,7 +129,7 @@ impl NotesStore {
 		if !value.trim().is_empty() && !value.trim().starts_with("content://") {
 			return Err("Use Choose folder to grant access to your notes folder".into());
 		}
-		let settings = timeparagon_core::config::NotesSettings {
+		let settings = zenosyne_core::config::NotesSettings {
 			directory: value.trim().into(),
 		};
 		let path = settings.path();
@@ -154,7 +154,7 @@ impl NotesStore {
 				next.saved(&saved);
 			}
 		}
-		timeparagon_core::config::save_notes_directory(&settings.directory)
+		zenosyne_core::config::save_notes_directory(&settings.directory)
 			.map_err(|e| e.to_string())?;
 		self.library.set(next);
 		self.directory.set(path.clone());
@@ -224,13 +224,13 @@ impl NotesStore {
 /// Folder setup is device-local; sync the chosen folders to share Markdown.
 #[component]
 pub fn NotesSettings(
-	config: Signal<timeparagon_core::config::Config>,
+	config: Signal<zenosyne_core::config::Config>,
 	/// Off where the page around it already says this is about notes.
 	#[props(default = true)]
 	heading: bool,
 ) -> Element {
 	let store = use_context::<NotesStore>();
-	let mut input = use_signal(|| timeparagon_core::config::NotesSettings::load().directory);
+	let mut input = use_signal(|| zenosyne_core::config::NotesSettings::load().directory);
 	let mut problem = use_signal(|| None::<String>);
 	#[cfg(target_os = "android")]
 	use_future(move || async move {
@@ -1039,7 +1039,7 @@ mod tests {
 	fn a_habit_event_shares_the_notes_of_its_habit() {
 		let settings = CalendarSettings::default();
 		let habits = HabitLibrary {
-			habits: vec![timeparagon_core::habits::Habit::new("run", "Run")],
+			habits: vec![zenosyne_core::habits::Habit::new("run", "Run")],
 			..HabitLibrary::default()
 		};
 		let mut habit = event("h", "Morning run");
@@ -1089,7 +1089,7 @@ mod tests {
 	fn a_task_is_known_by_its_task_id_as_on_the_desktop() {
 		let settings = CalendarSettings::default();
 		let mut task = event("task:a", "Write report");
-		task.details.task_data = Some(timeparagon_core::task_db::TaskData {
+		task.details.task_data = Some(zenosyne_core::task_db::TaskData {
 			id: 7,
 			metadata: Default::default(),
 		});
@@ -1238,7 +1238,7 @@ mod tests {
 		assert_eq!(html.matches("note-card-title").count(), 30);
 		assert!(!html.contains("Already attached"));
 		assert!(!html.contains("Waiting for Save"));
-		if let Ok(directory) = std::env::var("TIMEPARAGON_NOTE_PREVIEW") {
+		if let Ok(directory) = std::env::var("ZENOSYNE_NOTE_PREVIEW") {
 			std::fs::write(std::path::Path::new(&directory).join("mobile.html"), format!(
 				"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}",
 				crate::style::STYLESHEET.as_str()

@@ -6,9 +6,9 @@ use iced::{
 	Alignment, Border, Color, Degrees, Element, Fill, Font, Length, Padding, Point, Radians,
 	Rectangle, Renderer, Size, Theme, mouse,
 };
-use timeparagon_core::calendar::colors::on_color;
-use timeparagon_core::more_menu::{Item, ROWS, Shape};
-use timeparagon_core::theme as look;
+use zenosyne_core::calendar::colors::on_color;
+use zenosyne_core::more_menu::{Item, ROWS, Shape};
+use zenosyne_core::theme as look;
 
 use super::controls;
 use super::layout::Metrics;

@@ -8,7 +8,7 @@ use chrono::{Datelike, NaiveDate};
 use iced::font::Weight;
 use iced::widget::{Space, button, column, container, mouse_area, progress_bar, row, text};
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
-use timeparagon_core::notes::Pastel;
+use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
 use crate::config::{LifeArea, Measure, Objective, Pace, ProjectsSettings, Status};
@@ -371,8 +371,7 @@ fn dot<'a>(index: u8, filled: bool, size: f32) -> Element<'a, Message> {
 	container(Space::new().width(size).height(size))
 		.style(move |theme: &Theme| container::Style {
 			background: Some(if filled {
-				timeparagon_core::habits::palette_color(index, theme.extended_palette().is_dark)
-					.into()
+				zenosyne_core::habits::palette_color(index, theme.extended_palette().is_dark).into()
 			} else {
 				controls::edge_color(theme).into()
 			}),

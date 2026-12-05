@@ -4,7 +4,7 @@
 //! A routine is a short series of steps ([`Routine::steps`]) shown one at a
 //! time. What it writes down (the day's highlight, the week's objectives, a
 //! reflection's answers) is kept per period in
-//! [`timeparagon_core::routines::Routines`], which syncs between devices.
+//! [`zenosyne_core::routines::Routines`], which syncs between devices.
 //!
 //! The tasks a routine moves are changed through the same actions as
 //! everywhere else. The app sends one task change at a time (see
@@ -26,7 +26,7 @@ use crate::calendar::{self, Event};
 use crate::timeblocking::{self as tb, BacklogSection, Priority, TaskStatus, UNDATED};
 
 pub use report::{countable, task_day};
-pub use timeparagon_core::routines::{Entry, Highlight, Objective, Period, Routines, Scale};
+pub use zenosyne_core::routines::{Entry, Highlight, Objective, Period, Routines, Scale};
 
 fn msg(action: Action) -> Message {
 	Message::Routines(action)
@@ -1046,7 +1046,7 @@ fn record_refresh(state: &mut State) {
 		.filter(|task| !pending.contains(&tb::task_key(task)))
 		.count() as u32;
 	let _ = save(state, period, |entry| {
-		entry.refreshes.push(timeparagon_core::routines::Refresh {
+		entry.refreshes.push(zenosyne_core::routines::Refresh {
 			recorded_at: crate::clock::utc_now(),
 			decided,
 			remaining,
@@ -1614,7 +1614,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.routines.objective_draft.clear();
 			edit_entry(state, |entry| {
 				entry.objectives.push(Objective {
-					id: timeparagon_core::routines::new_id(),
+					id: zenosyne_core::routines::new_id(),
 					text,
 					done: false,
 				});
@@ -1732,7 +1732,7 @@ fn carry(entry: &mut Entry, objective: &Objective) {
 		return;
 	}
 	entry.objectives.push(Objective {
-		id: timeparagon_core::routines::new_id(),
+		id: zenosyne_core::routines::new_id(),
 		text: objective.text.clone(),
 		done: false,
 	});

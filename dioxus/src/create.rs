@@ -3,12 +3,12 @@
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::all_day::Mode;
-use timeparagon_core::calendar::time_format::TimeFormat;
-use timeparagon_core::calendar::{self, Calendar, Details, Event, sleep};
-use timeparagon_core::config::{CalendarSettings, ProjectsSettings};
-use timeparagon_core::task_input::{self, Value};
-use timeparagon_core::timeblocking as tb;
+use zenosyne_core::calendar::all_day::Mode;
+use zenosyne_core::calendar::time_format::TimeFormat;
+use zenosyne_core::calendar::{self, Calendar, Details, Event, sleep};
+use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
+use zenosyne_core::task_input::{self, Value};
+use zenosyne_core::timeblocking as tb;
 
 use crate::ai_input::{self, Capture, TaskDraft};
 use crate::calendar_gestures::TimeRange;
@@ -133,7 +133,7 @@ fn token_label(value: &Value, projects: &ProjectsSettings) -> String {
 #[component]
 pub fn CreateSheet(
 	settings: CalendarSettings,
-	#[props(default)] models: timeparagon_core::ai_input::Settings,
+	#[props(default)] models: zenosyne_core::ai_input::Settings,
 	projects: ProjectsSettings,
 	calendars: Vec<Calendar>,
 	default_calendar: Option<String>,
@@ -153,7 +153,7 @@ pub fn CreateSheet(
 ) -> Element {
 	let today = day::today(&settings);
 	let (start, end) = range.map_or_else(
-		|| default_times(day, today, timeparagon_core::clock::now().hour()),
+		|| default_times(day, today, zenosyne_core::clock::now().hour()),
 		|range| {
 			(
 				range.start.format("%H:%M").to_string(),
@@ -226,7 +226,7 @@ pub fn CreateSheet(
 	// The kind chip beside the title, in the color chosen so far or else the
 	// kind's own, as an item that exists shows it.
 	let chip = {
-		use timeparagon_core::calendar::colors;
+		use zenosyne_core::calendar::colors;
 		let (name, color) = match kind() {
 			Kind::Task => ("Task", colors::TASK),
 			Kind::Event => (
@@ -329,7 +329,7 @@ pub fn CreateSheet(
 			let result = worker(move || match chosen {
 				Kind::Task => {
 					task.metadata.color =
-						timeparagon_core::calendar::colors::selection(&new.color_input)?;
+						zenosyne_core::calendar::colors::selection(&new.color_input)?;
 					task.save(&task_title, &new.description, &settings)
 				}
 				Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
@@ -391,14 +391,14 @@ pub fn CreateSheet(
 					if capture() != Capture::Manual {
 						ai_input::Controls {
 							settings: models, context: ai_context, capture: capture(), disabled: busy(), active: ai_active,
-							on_patch: move |patch: timeparagon_core::ai_input::voice::Patch| {
+							on_patch: move |patch: zenosyne_core::ai_input::voice::Patch| {
 								let (plain_title, mut draft) = task_details().merge(&title(), today, &patch_projects);
 								draft.apply(&patch);
 								title.set(patch.title.unwrap_or(plain_title));
 								if let Some(value) = patch.description { description.set(value); }
 								task_details.set(draft);
 							},
-							on_events: move |(found, source): (Vec<timeparagon_core::ai_input::events::Found>, &'static str)| {
+							on_events: move |(found, source): (Vec<zenosyne_core::ai_input::events::Found>, &'static str)| {
 								match found.into_iter().map(|found| found_draft(found, source)).collect::<Result<Vec<_>,_>>() {
 									Ok(events) => {
 										if kind() == Kind::Event { review.stash(); }
@@ -687,7 +687,7 @@ impl Review {
 
 /// An event read from a `source` ("picture" or "text"), as a proposal to review.
 fn found_draft(
-	found: timeparagon_core::ai_input::events::Found,
+	found: zenosyne_core::ai_input::events::Found,
 	source: &str,
 ) -> Result<NewEvent, String> {
 	use chrono::{NaiveDate, NaiveTime};
@@ -833,7 +833,7 @@ fn TaskDetails(
 									draft.due_time.clear();
 								} else if draft.due_time.trim().is_empty() {
 									let due = NaiveDate::parse_from_str(&draft.due, "%Y-%m-%d").unwrap_or(today);
-									draft.due_time = default_times(due, today, timeparagon_core::clock::now().hour()).0;
+									draft.due_time = default_times(due, today, zenosyne_core::clock::now().hour()).0;
 								}
 							},
 						}
@@ -1032,7 +1032,7 @@ fn TaskDetails(
 #[cfg(test)]
 mod media_tests {
 	use super::*;
-	use timeparagon_core::ai_input::image::Found;
+	use zenosyne_core::ai_input::image::Found;
 	fn found() -> Found {
 		Found {
 			title: "Talk".into(),

@@ -1,7 +1,7 @@
 //! The More sheet: a picture tile for each of the app's other pages.
 
 use dioxus::prelude::*;
-use timeparagon_core::more_menu::{Item, PHONE_ROWS, Shape};
+use zenosyne_core::more_menu::{Item, PHONE_ROWS, Shape};
 
 #[component]
 pub fn MoreSheet(on_close: EventHandler<()>, on_open: EventHandler<Item>) -> Element {

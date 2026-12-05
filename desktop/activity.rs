@@ -17,7 +17,7 @@ pub const ROTATE_EVERY: Duration = Duration::from_secs(3);
 /// The most log entries kept.
 const LOG_LIMIT: usize = 200;
 /// What the foot of the panel says when nothing is under way.
-pub const IDLE_LABEL: &str = timeparagon_core::footer::LOGS_LABEL;
+pub const IDLE_LABEL: &str = zenosyne_core::footer::LOGS_LABEL;
 
 /// A kind of background work. At most one of each is under way at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +127,7 @@ impl Activity {
 			return item.label.as_str();
 		}
 		if self.unseen_failure {
-			timeparagon_core::footer::ERROR_LABEL
+			zenosyne_core::footer::ERROR_LABEL
 		} else {
 			IDLE_LABEL
 		}
@@ -176,7 +176,7 @@ impl Activity {
 
 	/// Copies in what database sync has done since it was last asked.
 	pub fn pull_database_log(&mut self) {
-		for entry in timeparagon_core::database_sync::log_since(self.database_sequence) {
+		for entry in zenosyne_core::database_sync::log_since(self.database_sequence) {
 			self.database_sequence = self.database_sequence.max(entry.sequence);
 			let failed = !entry.text.starts_with("Sent")
 				&& !entry.text.starts_with("Received")
@@ -190,7 +190,7 @@ impl Activity {
 	/// caller can fetch Google's version of what it changed.
 	pub fn pull_google_log(&mut self) -> bool {
 		let mut refused = false;
-		for entry in timeparagon_core::calendar::operations::log_since(self.google_sequence) {
+		for entry in zenosyne_core::calendar::operations::log_since(self.google_sequence) {
 			self.google_sequence = self.google_sequence.max(entry.sequence);
 			refused |= entry.failed;
 			self.record_at(entry.at, entry.text, entry.failed);
@@ -200,7 +200,7 @@ impl Activity {
 }
 
 /// "Synced 12 events and 24 tasks from Google".
-pub fn synced_text(events: &[timeparagon_core::calendar::Event]) -> String {
+pub fn synced_text(events: &[zenosyne_core::calendar::Event]) -> String {
 	let tasks = events.iter().filter(|event| event.is_task()).count();
 	let timed = events.len() - tasks;
 	let count = |count: usize, noun: &str| {

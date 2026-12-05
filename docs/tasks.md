@@ -1,7 +1,7 @@
 # Tasks
 
 Tasks are stored in Google: undated ones in Google Tasks, and dated ones as
-events on the TimeParagon calendar. A task keeps its TimeParagon ID when it
+events on the Zenosyne calendar. A task keeps its Zenosyne ID when it
 moves between the two, so its history follows it. See
 [Tasks](./data-model.md#tasks) in the data model for how they are stored.
 
@@ -114,7 +114,7 @@ Actions on a task:
 | Action | Effect |
 | --- | --- |
 | **Complete** / **Uncomplete** | Marks it done |
-| **Ignore Task** / **Unignore Task** | Done without doing it. Google sees it as completed; TimeParagon tells the two apart |
+| **Ignore Task** / **Unignore Task** | Done without doing it. Google sees it as completed; Zenosyne tells the two apart |
 | **Delete Task** | Removes it from Google, after asking |
 | **Move to inbox** | Back to the Inbox list, undated |
 | **Move to backlog** | Parks it in a horizon |

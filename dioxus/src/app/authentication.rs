@@ -79,9 +79,9 @@ pub(super) fn CalendarUnavailable(pending: bool, fetch_error: Option<String>) ->
 	let mut client_secret_input = use_signal(String::new);
 	let mut client_error = use_signal(|| None::<String>);
 	let settings = config.read().calendar.clone();
-	let config_hint = timeparagon_core::task_db::path()
+	let config_hint = zenosyne_core::task_db::path()
 		.map(|path| path.display().to_string())
-		.unwrap_or_else(|| "timeparagon.sqlite3".to_owned());
+		.unwrap_or_else(|| "zenosyne.sqlite3".to_owned());
 	match settings.client_id.trim().is_empty() && !pending {
 		true => {
 			let client_error_text = client_error().map(|message| {

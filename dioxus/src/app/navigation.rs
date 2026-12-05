@@ -46,7 +46,7 @@ pub(super) struct Selection {
 	pub calendar_zoom: Signal<f32>,
 }
 
-pub(super) fn use_navigation(config: Signal<timeparagon_core::config::Config>) -> Navigation {
+pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> Navigation {
 	let current_day = use_signal(|| day::today(&config.peek().calendar));
 	let page = use_signal(|| Page::Do);
 	let plan_view = use_signal(|| PlanView::MultiDay);

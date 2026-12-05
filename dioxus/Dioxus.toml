@@ -1,18 +1,18 @@
 [application]
-name = "TimeParagon"
+name = "Zenosyne"
 out_dir = "dist"
 # Opts out of Auto Backup; see the comment in that file.
 android_manifest = "AndroidManifest.xml"
 
 [web.app]
-title = "TimeParagon"
+title = "Zenosyne"
 
 [bundle]
-identifier = "dev.kofler.timeparagon"
-publisher = "TimeParagon"
+identifier = "dev.kofler.zenosyne"
+publisher = "Zenosyne"
 category = "Productivity"
-short_description = "Master the day with TimeParagon"
-long_description = "Master the day with TimeParagon"
+short_description = "Master the day with Zenosyne"
+long_description = "Master the day with Zenosyne"
 
 [android]
 min_sdk = 24

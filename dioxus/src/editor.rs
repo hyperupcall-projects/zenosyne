@@ -9,23 +9,23 @@
 //! somewhere to land. Closing during one waits for it to finish.
 
 use dioxus::prelude::*;
-use timeparagon_core::calendar::all_day::Mode;
-use timeparagon_core::calendar::event_options::{
+use zenosyne_core::calendar::all_day::Mode;
+use zenosyne_core::calendar::event_options::{
 	Action as OptionAction, Availability, EventOptions, Method, Unit, Visibility,
 };
-use timeparagon_core::calendar::meeting;
-use timeparagon_core::calendar::{self, EditDraft, Event, SaveScope};
-use timeparagon_core::config::{CalendarSettings, Config, ProjectsSettings};
-use timeparagon_core::places::{self, Found, Place, PlaceSettings};
-use timeparagon_core::recurrence;
-use timeparagon_core::task_edit::{self, Change};
-use timeparagon_core::timeblocking as tb;
+use zenosyne_core::calendar::meeting;
+use zenosyne_core::calendar::{self, EditDraft, Event, SaveScope};
+use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::places::{self, Found, Place, PlaceSettings};
+use zenosyne_core::recurrence;
+use zenosyne_core::task_edit::{self, Change};
+use zenosyne_core::timeblocking as tb;
 
 use crate::css_color;
 use crate::day::{self, AssignedTask, EditContext, TaskFields, TimeBlock};
 use crate::repeat::RepeatEditor;
 use crate::time_span::{self, AllDay, DateChip, Length, TimeChip, TimeSpan};
-use timeparagon_core::calendar::colors::on_color;
+use zenosyne_core::calendar::colors::on_color;
 
 const NO_PROJECT_COLOR: &str = "#9a9a9e";
 
@@ -634,7 +634,7 @@ fn TaskEditor(
 		current.start.date_naive()
 	} else {
 		calendar::day_at(
-			timeparagon_core::clock::now(),
+			zenosyne_core::clock::now(),
 			context.settings.day_start_hour(),
 		)
 	};
@@ -1308,7 +1308,7 @@ fn EventEditor(
 		}
 		let mut updated = original();
 		updated.completed = !updated.completed;
-		updated.details.habit_completed_at = updated.completed.then(timeparagon_core::clock::now);
+		updated.details.habit_completed_at = updated.completed.then(zenosyne_core::clock::now);
 		completing.set(true);
 		error.set(None);
 		spawn(async move {
@@ -1887,19 +1887,18 @@ fn MeetingEditor(
 		"Unknown".to_owned()
 	};
 
-	let search_contacts =
-		|query: &str, taken: &[String]| -> Vec<timeparagon_core::people::Invitee> {
-			if let Some(store) = people_store {
-				store.read().search_people(&context.events, query, taken)
-			} else {
-				timeparagon_core::people::search_invitees(
-					&[],
-					calendar::event_people(&context.events),
-					query,
-					taken,
-				)
-			}
-		};
+	let search_contacts = |query: &str, taken: &[String]| -> Vec<zenosyne_core::people::Invitee> {
+		if let Some(store) = people_store {
+			store.read().search_people(&context.events, query, taken)
+		} else {
+			zenosyne_core::people::search_invitees(
+				&[],
+				calendar::event_people(&context.events),
+				query,
+				taken,
+			)
+		}
+	};
 
 	// Organizer suggestions when changing organizer.
 	let org_taken = if form.organizer_email.is_empty() {
@@ -2606,7 +2605,7 @@ fn SleepEditor(
 			return;
 		}
 		let night = saved_night();
-		if calendar::sleep::timer(&night, timeparagon_core::clock::now())
+		if calendar::sleep::timer(&night, zenosyne_core::clock::now())
 			== Some(calendar::sleep::Timer::Start)
 			&& crate::reminders::notifications_blocked()
 		{
@@ -2656,7 +2655,7 @@ fn SleepEditor(
 		calendar::sleep::duration(&preview),
 		calendar::event_time_label(&preview)
 	);
-	let now = timeparagon_core::clock::now();
+	let now = zenosyne_core::clock::now();
 	let actual_summary = match (record.actual_start, record.actual_end) {
 		(Some(start), Some(end)) => format!(
 			"Slept {} (planned {})",
@@ -3293,7 +3292,7 @@ pub(crate) fn ProjectsField(
 	let mut open = use_signal(|| false);
 	let mut query = use_signal(String::new);
 
-	let color = |project: Option<&timeparagon_core::config::Project>| {
+	let color = |project: Option<&zenosyne_core::config::Project>| {
 		project
 			.and_then(|project| project.color())
 			.map_or_else(|| NO_PROJECT_COLOR.to_owned(), css_color)
@@ -3798,14 +3797,14 @@ fn NotificationsEditor(
 		Field { label: "Notifications",
 			ReminderDefault {
 				label: "Enable default calendar reminder",
-				help: timeparagon_core::calendar::event_options::CALENDAR_REMINDER_HELP,
+				help: zenosyne_core::calendar::event_options::CALENDAR_REMINDER_HELP,
 				checked: settings.calendar,
 				busy,
 				on_toggle: move |enabled| on_action.call(OptionAction::Defaults(enabled)),
 			}
 			ReminderDefault {
 				label: "Enable default category reminder",
-				help: timeparagon_core::calendar::event_options::CATEGORY_REMINDER_HELP,
+				help: zenosyne_core::calendar::event_options::CATEGORY_REMINDER_HELP,
 				checked: settings.category,
 				busy,
 				on_toggle: move |enabled| on_action.call(OptionAction::CategoryDefault(enabled)),
@@ -3963,10 +3962,10 @@ fn PresenceEditor(
 mod tests {
 	use super::*;
 	use chrono::{Duration, Local, TimeZone};
-	use timeparagon_core::calendar::{Calendar, Details, colors, sleep};
-	use timeparagon_core::config::CalendarSettings;
-	use timeparagon_core::task_db::TaskData;
-	use timeparagon_core::timeblocking::Metadata;
+	use zenosyne_core::calendar::{Calendar, Details, colors, sleep};
+	use zenosyne_core::config::CalendarSettings;
+	use zenosyne_core::task_db::TaskData;
+	use zenosyne_core::timeblocking::Metadata;
 
 	fn at(hour: u32) -> chrono::DateTime<Local> {
 		Local.with_ymd_and_hms(2026, 10, 26, hour, 0, 0).unwrap()
@@ -3974,8 +3973,8 @@ mod tests {
 
 	/// Pins the clock to the year `at` falls in, well clear of its day, so
 	/// dates are written without their year whenever the tests run.
-	fn same_year() -> timeparagon_core::clock::Frozen {
-		timeparagon_core::clock::freeze(
+	fn same_year() -> zenosyne_core::clock::Frozen {
+		zenosyne_core::clock::freeze(
 			(at(12) - chrono::Duration::days(60)).with_timezone(&chrono::Utc),
 		)
 	}
@@ -4817,7 +4816,7 @@ mod tests {
 		night.end = at(9);
 		night.details.sleep = Some(sleep::Record::planned(at(9).date_naive()));
 		// Half an hour before the planned bedtime.
-		let _clock = timeparagon_core::clock::freeze(
+		let _clock = zenosyne_core::clock::freeze(
 			(at(1) - chrono::Duration::minutes(30)).with_timezone(&chrono::Utc),
 		);
 		let html = render(night.clone());
@@ -4838,7 +4837,7 @@ mod tests {
 		night.start = at(1);
 		night.end = at(9);
 		night.details.sleep = Some(sleep::Record::planned(at(9).date_naive()));
-		let _clock = timeparagon_core::clock::freeze(
+		let _clock = zenosyne_core::clock::freeze(
 			(at(1) - chrono::Duration::days(2)).with_timezone(&chrono::Utc),
 		);
 		let html = render(night);
@@ -4877,7 +4876,7 @@ pub(crate) fn ColorField(
 ) -> Element {
 	let selected = calendar::colors::resolve(&value);
 	let custom = selected
-		.map(|color| timeparagon_core::hex::HexColor(color).to_string())
+		.map(|color| zenosyne_core::hex::HexColor(color).to_string())
 		.unwrap_or_else(|| "#336699".to_owned());
 	rsx! {
 		Field { label: "Color",

@@ -10,7 +10,7 @@ use crate::config::CalendarSettings;
 
 pub(super) mod store;
 
-pub const SOURCE_ID: &str = "timeparagon:sleep";
+pub const SOURCE_ID: &str = "zenosyne:sleep";
 pub const NEW_ID: &str = "new-sleep";
 pub const COLOR: Color = Color::from_rgb8(0x7A, 0x80, 0x87);
 
@@ -943,7 +943,7 @@ pub fn save(settings: &CalendarSettings, mut event: Event, new: bool) -> Result<
 		event.calendar_id = settings
 			.app_calendar
 			.clone()
-			.ok_or("Sync Google once to discover the TimeParagon calendar")?;
+			.ok_or("Sync Google once to discover the Zenosyne calendar")?;
 		event.id = event_id(
 			event
 				.details

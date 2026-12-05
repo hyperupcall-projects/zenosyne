@@ -24,9 +24,9 @@ use crate::calendar::Event;
 use crate::config::{MapApp, SavedRoute, TravelMode, TravelSettings};
 use crate::timeblocking as tb;
 #[cfg(test)]
-use timeparagon_core::places::search_url;
-use timeparagon_core::places::unique_legs;
-pub use timeparagon_core::places::{
+use zenosyne_core::places::search_url;
+use zenosyne_core::places::unique_legs;
+pub use zenosyne_core::places::{
 	Found, Hop, Leg, Route, START_OF_DAY, Stop, compute_route, distance_label, duration_label,
 	location_text, parse_places, parse_route, route_label, route_url, saved_matches, search_places,
 };
@@ -694,12 +694,12 @@ fn fetch_missing(state: &mut State, legs: impl IntoIterator<Item = Leg>) -> Task
 /// Google keeps, so it is matched against the saved places' titles and
 /// addresses.
 pub fn place_of(travel: &TravelSettings, event: &Event) -> Option<u64> {
-	timeparagon_core::places::place_of(&travel.places, &travel.event_places, event)
+	zenosyne_core::places::place_of(&travel.places, &travel.event_places, event)
 }
 
 /// The trips a day needs, in order, given its events in the order they happen.
 pub fn hops(travel: &TravelSettings, stops: &[Stop]) -> Vec<Hop> {
-	timeparagon_core::places::hops(&travel.places, travel.home, stops)
+	zenosyne_core::places::hops(&travel.places, travel.home, stops)
 }
 
 /// The trips of one day, between the events the grid draws for it and the
@@ -776,7 +776,7 @@ pub fn summary(state: &State, leg: Leg) -> Summary {
 pub fn short_label(state: &State, leg: Leg) -> String {
 	let mode = state.config.travel.mode_for(leg.from, leg.to);
 	match summary(state, leg) {
-		Summary::Ready(route) => timeparagon_core::places::travel_label(route.seconds, mode),
+		Summary::Ready(route) => zenosyne_core::places::travel_label(route.seconds, mode),
 		Summary::Loading | Summary::Unknown => format!("{mode} · calculating…"),
 		Summary::Failed(_) => format!("{mode} · no route"),
 		Summary::NoKey => "Add a Mapbox token in Settings".to_owned(),
@@ -788,7 +788,7 @@ fn maps_url(travel: &TravelSettings, leg: Leg) -> Option<String> {
 	let from = travel.place(leg.from)?;
 	let to = travel.place(leg.to)?;
 	let mode = travel.mode_for(leg.from, leg.to);
-	Some(timeparagon_core::places::maps_url(
+	Some(zenosyne_core::places::maps_url(
 		travel.map_app,
 		mode,
 		from,

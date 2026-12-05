@@ -1,8 +1,8 @@
 //! All task/event/habit/block editors share one independent window lifecycle.
 use iced::{Size, Task, futures::StreamExt, window};
 use iced_test::runtime::{self, Action, window::Action as WindowAction};
-use timeparagon::app::{EventMessage, NavigationMessage, SettingsMessage, SystemMessage};
-use timeparagon::{
+use zenosyne::app::{EventMessage, NavigationMessage, SettingsMessage, SystemMessage};
+use zenosyne::{
 	app::{self, LayoutField, Message, Screen, Sidebar, State},
 	calendar,
 	config::Config,
@@ -114,7 +114,7 @@ fn closing_a_block_preserves_details_and_resizes_only_the_editor() {
 		let mut state = state(sidebar, Screen::Calendar);
 		let _ = actions(app::update(
 			&mut state,
-			Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+			Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 		));
 		let editor = state.editor_window.unwrap();
 		let _ = actions(app::update(
@@ -145,7 +145,7 @@ fn deleting_an_open_block_closes_its_editor_only_on_success() {
 		let mut state = state(sidebar, Screen::Calendar);
 		let _ = actions(app::update(
 			&mut state,
-			Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+			Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 		));
 		let editor = state.editor_window.unwrap();
 		assert!(
@@ -178,7 +178,7 @@ fn configured_editor_widths_apply_live_and_survive_restart() {
 		let mut state = state(sidebar, Screen::Inbox);
 		let _ = actions(app::update(
 			&mut state,
-			Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+			Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 		));
 		let editor = state.editor_window.unwrap();
 		let original = state.main_size;
@@ -262,7 +262,7 @@ fn switching_tabs_closes_and_reopens_the_editor_surface() {
 #[test]
 fn hiding_and_reopening_a_panel_preserves_only_its_original_reservation() {
 	use std::sync::mpsc;
-	use timeparagon::app::PanelCommand;
+	use zenosyne::app::PanelCommand;
 	let mut state = state(true, Screen::Inbox);
 	state.panel_config = Some(panel::PanelConfig::default());
 	let (tx, rx) = mpsc::channel();
@@ -337,7 +337,7 @@ fn layout_numbers_can_be_cleared_retyped_and_submitted_with_bounds() {
 
 #[test]
 fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
-	use timeparagon::app::Pane;
+	use zenosyne::app::Pane;
 	for sidebar in [false, true] {
 		for screen in [Screen::Calendar, Screen::Today] {
 			let mut state = state(sidebar, screen);
@@ -364,7 +364,7 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 				let mut main = iced_test::Simulator::with_size(
 					iced_test::core::Settings::default(),
 					main_size,
-					timeparagon::ui::view(&state),
+					zenosyne::ui::view(&state),
 				);
 				assert_eq!(
 					main.find("I got distracted").is_ok(),
@@ -374,7 +374,7 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 					let mut ui = iced_test::Simulator::with_size(
 						iced_test::core::Settings::default(),
 						editor_size,
-						timeparagon::ui::editor_window(&state),
+						zenosyne::ui::editor_window(&state),
 					);
 					assert!(ui.find("I got distracted").is_ok());
 					assert!(ui.find("Actions").is_err(), "day timeline was replaced");
@@ -390,7 +390,7 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 				let mut ui = iced_test::Simulator::with_size(
 					iced_test::core::Settings::default(),
 					editor_size,
-					timeparagon::ui::editor_window(&state),
+					zenosyne::ui::editor_window(&state),
 				);
 				assert!(ui.find("Actions").is_ok(), "day timeline returns on Close");
 				assert!(ui.find("I got distracted").is_err());
@@ -401,7 +401,7 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 
 #[test]
 fn a_task_opened_from_the_focus_page_goes_beside_it_and_each_closes_alone() {
-	use timeparagon::app::Pane;
+	use zenosyne::app::Pane;
 	for screen in [Screen::Calendar, Screen::Today] {
 		let mut state = state(true, screen);
 		let _ = actions(app::update(
@@ -418,7 +418,7 @@ fn a_task_opened_from_the_focus_page_goes_beside_it_and_each_closes_alone() {
 			let mut ui = iced_test::Simulator::with_size(
 				iced_test::core::Settings::default(),
 				Size::new(state.overlay_width(), 800.0),
-				timeparagon::ui::editor_window(&state),
+				zenosyne::ui::editor_window(&state),
 			);
 			assert_eq!(ui.find("Pomodoro").is_ok(), state.day_plan_active());
 			assert!(ui.find("Complete task").is_ok(), "task shown on {screen:?}");
@@ -431,7 +431,7 @@ fn a_task_opened_from_the_focus_page_goes_beside_it_and_each_closes_alone() {
 			let mut main = iced_test::Simulator::with_size(
 				iced_test::core::Settings::default(),
 				state.main_size,
-				timeparagon::ui::view(&state),
+				zenosyne::ui::view(&state),
 			);
 			assert_eq!(main.find("Pomodoro").is_ok(), !state.day_plan_active());
 		}
@@ -474,7 +474,7 @@ fn an_available_task_from_another_block_opens_beside_the_current_plan() {
 }
 
 fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
-	use timeparagon::app::Pane;
+	use zenosyne::app::Pane;
 	let task_id = if calendar_task {
 		"calendar-task"
 	} else {
@@ -496,7 +496,7 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 			task.calendar_id = "work".into();
 		}
 		task.title = "Plan pane task".into();
-		task.details.task_data = Some(timeparagon::task_db::TaskData {
+		task.details.task_data = Some(zenosyne::task_db::TaskData {
 			id: 1,
 			metadata: timeblocking::Metadata {
 				block: Some(block),
@@ -524,7 +524,7 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			Size::new(plan_width, 900.0),
-			timeparagon::ui::editor_window(&state),
+			zenosyne::ui::editor_window(&state),
 		);
 		ui.click(title.as_str()).unwrap();
 		let messages: Vec<_> = ui.into_messages().collect();
@@ -550,7 +550,7 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			Size::new(state.overlay_width(), 900.0),
-			timeparagon::ui::editor_window(&state),
+			zenosyne::ui::editor_window(&state),
 		);
 		let plan = ui.find("Planned Tasks").unwrap().bounds();
 		let task = ui.find("Complete task").unwrap().bounds();
@@ -568,8 +568,8 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 				iced_test::core::Settings::default(),
 				Size::new(main_size.width + state.overlay_width(), 900.0),
 				iced::widget::row![
-					iced::widget::container(timeparagon::ui::view(&state)).width(main_size.width),
-					iced::widget::container(timeparagon::ui::editor_window(&state))
+					iced::widget::container(zenosyne::ui::view(&state)).width(main_size.width),
+					iced::widget::container(zenosyne::ui::editor_window(&state))
 						.width(state.overlay_width()),
 				],
 			);

@@ -1,6 +1,6 @@
-//! The palettes live in `timeparagon_core` so the Dioxus app draws from them too.
+//! The palettes live in `zenosyne_core` so the Dioxus app draws from them too.
 
-pub use timeparagon_core::theme::palettes::*;
+pub use zenosyne_core::theme::palettes::*;
 
 #[cfg(test)]
 mod tests {

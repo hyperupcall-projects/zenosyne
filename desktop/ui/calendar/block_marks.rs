@@ -1,12 +1,12 @@
 //! The small icons along the bottom of a block that say what else it holds:
 //! a page for connected notes, then a pin for a location. Their shapes and
 //! spacing are shared with the dock and the phone, in
-//! [`timeparagon_core::marks`].
+//! [`zenosyne_core::marks`].
 
 use super::*;
 use iced::widget::canvas::{LineCap, LineJoin};
-use timeparagon_core::marks::{self as look, Step};
-pub(super) use timeparagon_core::marks::{Mark, marks};
+use zenosyne_core::marks::{self as look, Step};
+pub(super) use zenosyne_core::marks::{Mark, marks};
 
 /// Where each icon goes in the bottom-left corner of `bounds`, below text
 /// that reaches down to `text_bottom`. The icons are the least important part

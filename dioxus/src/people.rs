@@ -4,7 +4,7 @@
 //! two sit side by side.
 //!
 //! What a contact is, how it is searched and how an edit becomes an update are
-//! `timeparagon_core::people`, shared with the desktop. So is the cache, which
+//! `zenosyne_core::people`, shared with the desktop. So is the cache, which
 //! opens the sheet straight away and keeps it useful offline.
 //!
 //! Only the calendar's own sign-in is used here: the desktop's extra accounts
@@ -16,10 +16,10 @@ use std::path::PathBuf;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use serde_json::Value;
-use timeparagon_core::calendar::GoogleClient;
-use timeparagon_core::calendar::oauth;
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::people::{
+use zenosyne_core::calendar::GoogleClient;
+use zenosyne_core::calendar::oauth;
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::people::{
 	self as shared, Book, Contact, Directory, Edit, Field, Group, List, Login, PAGE, Problem, api,
 	cache,
 };
@@ -135,7 +135,7 @@ impl Store {
 	pub fn live() -> Self {
 		Self {
 			live: true,
-			cache_path: timeparagon_core::task_db::path(),
+			cache_path: zenosyne_core::task_db::path(),
 			..Self::default()
 		}
 	}
@@ -563,14 +563,14 @@ impl Store {
 	/// and people seen on loaded calendar events, excluding `taken`.
 	pub fn search_people(
 		&self,
-		events: &[timeparagon_core::calendar::Event],
+		events: &[zenosyne_core::calendar::Event],
 		query: &str,
 		taken: &[String],
 	) -> Vec<shared::Invitee> {
 		let all_books: Vec<Book> = self.books.iter().chain(&self.others).cloned().collect();
 		shared::search_invitees(
 			&all_books,
-			timeparagon_core::calendar::event_people(events),
+			zenosyne_core::calendar::event_people(events),
 			query,
 			taken,
 		)

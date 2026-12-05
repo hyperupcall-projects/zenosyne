@@ -1,11 +1,9 @@
 //! Exercise the dock editor against a real Wayland compositor.
 fn main() {
-	env_logger::Builder::from_env(
-		env_logger::Env::default().default_filter_or("timeparagon=debug"),
-	)
-	.init();
+	env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("zenosyne=debug"))
+		.init();
 	let (created, _rx) = smithay_client_toolkit::reexports::calloop::channel::channel();
-	let editor = timeparagon::panel::layer::spawn_task_popover(created).unwrap();
+	let editor = zenosyne::panel::layer::spawn_task_popover(created).unwrap();
 	std::thread::sleep(std::time::Duration::from_secs(2));
 	for _ in 0..2 {
 		editor.toggle();

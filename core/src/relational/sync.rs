@@ -21,7 +21,7 @@ fn open(path: &Path) -> io::Result<Connection> {
 	Ok(db)
 }
 pub(crate) fn pending(db: &Connection) -> io::Result<Vec<Change>> {
-	let mut q=db.prepare("SELECT table_name,row_key,revision,deleted FROM timeparagon_relational_state WHERE dirty=1 ORDER BY table_name,row_key").map_err(error)?;
+	let mut q=db.prepare("SELECT table_name,row_key,revision,deleted FROM zenosyne_relational_state WHERE dirty=1 ORDER BY table_name,row_key").map_err(error)?;
 	q.query_map([], |r| {
 		Ok((
 			r.get::<_, String>(0)?,
@@ -62,7 +62,7 @@ pub(crate) fn acknowledge(db: &Connection, changes: &[Change]) -> io::Result<()>
 	let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
 		.map_err(error)?;
 	for c in changes {
-		tx.execute("UPDATE timeparagon_relational_state SET dirty=0 WHERE table_name=?1 AND row_key=?2 AND revision=?3",params![TABLES[c.table].name,c.key,c.revision]).map_err(error)?;
+		tx.execute("UPDATE zenosyne_relational_state SET dirty=0 WHERE table_name=?1 AND row_key=?2 AND revision=?3",params![TABLES[c.table].name,c.key,c.revision]).map_err(error)?;
 	}
 	tx.commit().map_err(error)
 }
@@ -73,13 +73,13 @@ pub(crate) fn apply(db: &Connection, changes: &[Change]) -> io::Result<bool> {
 	let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
 		.map_err(error)?;
 	tx.execute(
-		"UPDATE timeparagon_relational_control SET projecting=1 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
 		[],
 	)
 	.map_err(error)?;
 	let mut accepted = Vec::new();
 	for c in changes {
-		let dirty: bool=tx.query_row("SELECT coalesce((SELECT dirty FROM timeparagon_relational_state WHERE table_name=?1 AND row_key=?2),0)",params![TABLES[c.table].name,c.key],|r|r.get(0)).map_err(error)?;
+		let dirty: bool=tx.query_row("SELECT coalesce((SELECT dirty FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2),0)",params![TABLES[c.table].name,c.key],|r|r.get(0)).map_err(error)?;
 		if !dirty {
 			accepted.push(c);
 		}
@@ -132,26 +132,26 @@ pub(crate) fn apply(db: &Connection, changes: &[Change]) -> io::Result<bool> {
 		if !c.deleted && !after.contains_key(&(c.table, c.key.clone())) {
 			continue;
 		}
-		tx.execute("INSERT INTO timeparagon_relational_state VALUES(?1,?2,?3,?4,0) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=0",params![TABLES[c.table].name,c.key,c.revision,c.deleted]).map_err(error)?;
+		tx.execute("INSERT INTO zenosyne_relational_state VALUES(?1,?2,?3,?4,0) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=0",params![TABLES[c.table].name,c.key,c.revision,c.deleted]).map_err(error)?;
 		mark_initialized(&tx, TABLES[c.table].document)?;
 	}
 	// A received parent deletion also retires pending edits to its children.
 	for ((table, key), _) in before.iter().filter(|(key, _)| !after.contains_key(*key)) {
 		tx.execute(
-			"UPDATE timeparagon_relational_state SET dirty=0,deleted=1 WHERE table_name=?1 AND row_key=?2",
+			"UPDATE zenosyne_relational_state SET dirty=0,deleted=1 WHERE table_name=?1 AND row_key=?2",
 			params![TABLES[*table].name, key],
 		)
 		.map_err(error)?;
 	}
 	tx.execute(
-		"UPDATE timeparagon_relational_control SET projecting=0 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=0 WHERE id=1",
 		[],
 	)
 	.map_err(error)?;
 	let changed = before != after;
 	if changed {
 		tx.execute(
-			"UPDATE timeparagon_sync_control SET generation=generation+1 WHERE singleton=1",
+			"UPDATE zenosyne_sync_control SET generation=generation+1 WHERE singleton=1",
 			[],
 		)
 		.map_err(error)?;
@@ -165,11 +165,31 @@ pub(crate) async fn install(conn: &turso::Connection) -> io::Result<()> {
 		conn.execute(&table.create(true), ()).await.map_err(error)?;
 	}
 	conn.execute(
-		"CREATE TABLE IF NOT EXISTS timeparagon_relational_cutover(id INTEGER PRIMARY KEY)",
+		"CREATE TABLE IF NOT EXISTS zenosyne_relational_cutover(id INTEGER PRIMARY KEY)",
 		(),
 	)
 	.await
 	.map_err(error)?;
+	// The server's cutover marker under the project's old name, TimeParagon.
+	// It is copied rather than moved, so a device still running an old build
+	// keeps finding it and never imports the old documents a second time.
+	let mut rows = conn
+		.query(
+			"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='timeparagon_relational_cutover'",
+			(),
+		)
+		.await
+		.map_err(error)?;
+	let legacy = rows.next().await.map_err(error)?.is_some();
+	drop(rows);
+	if legacy {
+		conn.execute(
+			"INSERT OR IGNORE INTO zenosyne_relational_cutover SELECT id FROM timeparagon_relational_cutover",
+			(),
+		)
+		.await
+		.map_err(error)?;
+	}
 	Ok(())
 }
 fn native(value: &Value) -> io::Result<turso::Value> {
@@ -250,7 +270,7 @@ pub(crate) async fn send(conn: &turso::Connection, changes: &[Change]) -> io::Re
 		// The cutover marker is committed with the seed rows. An interrupted
 		// push cannot publish the marker ahead of its migrated data.
 		conn.execute(
-			"INSERT OR IGNORE INTO timeparagon_relational_cutover VALUES(1)",
+			"INSERT OR IGNORE INTO zenosyne_relational_cutover VALUES(1)",
 			(),
 		)
 		.await
@@ -303,7 +323,7 @@ async fn receive_inner(
 			let key = Value::Array(key_values.clone()).to_string();
 			let revision: String = row.get(table.keys).map_err(error)?;
 			let deleted = row.get::<i64>(table.keys + 1).map_err(error)? != 0;
-			let same: bool=db.query_row("SELECT EXISTS(SELECT 1 FROM timeparagon_relational_state WHERE table_name=?1 AND row_key=?2 AND revision=?3 AND dirty=0)",params![table.name,key,revision],|r|r.get(0)).map_err(error)?;
+			let same: bool=db.query_row("SELECT EXISTS(SELECT 1 FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2 AND revision=?3 AND dirty=0)",params![table.name,key,revision],|r|r.get(0)).map_err(error)?;
 			if force || !same {
 				wanted.push((key.clone(), key_values, revision, deleted));
 			}
@@ -373,7 +393,7 @@ fn resend_missing(
 ) -> io::Result<()> {
 	let local = db
 		.prepare(
-			"SELECT row_key,deleted FROM timeparagon_relational_state WHERE table_name=?1 AND dirty=0",
+			"SELECT row_key,deleted FROM zenosyne_relational_state WHERE table_name=?1 AND dirty=0",
 		)
 		.and_then(|mut q| {
 			q.query_map([table.name], |r| {
@@ -388,7 +408,7 @@ fn resend_missing(
 			continue;
 		}
 		db.execute(
-			"UPDATE timeparagon_relational_state SET dirty=1 WHERE table_name=?1 AND row_key=?2 AND dirty=0",
+			"UPDATE zenosyne_relational_state SET dirty=1 WHERE table_name=?1 AND row_key=?2 AND dirty=0",
 			params![table.name, key],
 		)
 		.map_err(error)?;
@@ -417,16 +437,13 @@ pub(crate) async fn bootstrap(
 	let db = open(path)?;
 	let done: bool = db
 		.query_row(
-			"SELECT EXISTS(SELECT 1 FROM timeparagon_relational_servers WHERE url=?1)",
+			"SELECT EXISTS(SELECT 1 FROM zenosyne_relational_servers WHERE url=?1)",
 			[url],
 			|r| r.get(0),
 		)
 		.map_err(error)?;
 	let mut marker = conn
-		.query(
-			"SELECT id FROM timeparagon_relational_cutover WHERE id=1",
-			(),
-		)
+		.query("SELECT id FROM zenosyne_relational_cutover WHERE id=1", ())
 		.await
 		.map_err(error)?;
 	let cutover = marker.next().await.map_err(error)?.is_some();
@@ -437,7 +454,7 @@ pub(crate) async fn bootstrap(
 	let mut history = BTreeMap::<String, Edit>::new();
 	if !cutover {
 		let mut rows = conn
-			.query("SELECT payload FROM timeparagon_revisions_v1", ())
+			.query("SELECT payload FROM zenosyne_revisions_v1", ())
 			.await
 			.map_err(error)?;
 		while let Some(row) = rows.next().await.map_err(error)? {
@@ -447,7 +464,7 @@ pub(crate) async fn bootstrap(
 				history.insert(edit.id.clone(), edit);
 			}
 		}
-		let mut q=db.prepare("SELECT id,document,before_json,after_json,clock FROM timeparagon_sync_edits WHERE document IN ('habits','shared.brain_dump','shared.task_work')").map_err(error)?;
+		let mut q=db.prepare("SELECT id,document,before_json,after_json,clock FROM zenosyne_sync_edits WHERE document IN ('habits','shared.brain_dump','shared.task_work')").map_err(error)?;
 		let local = q
 			.query_map([], |r| {
 				Ok(Edit {
@@ -464,7 +481,7 @@ pub(crate) async fn bootstrap(
 			let edit = edit.map_err(error)?;
 			history.entry(edit.id.clone()).or_insert(edit);
 		}
-		let mut q=db.prepare("SELECT id,document,after_json,clock,folds FROM timeparagon_sync_snapshots WHERE document IN ('habits','shared.brain_dump','shared.task_work')").map_err(error)?;
+		let mut q=db.prepare("SELECT id,document,after_json,clock,folds FROM zenosyne_sync_snapshots WHERE document IN ('habits','shared.brain_dump','shared.task_work')").map_err(error)?;
 		let local = q
 			.query_map([], |r| {
 				Ok((
@@ -501,7 +518,7 @@ pub(crate) async fn bootstrap(
 	for key in ["habits", "shared.brain_dump", "shared.task_work"] {
 		let archive: Option<String> = tx
 			.query_row(
-				"SELECT value FROM timeparagon_relational_legacy WHERE key=?1",
+				"SELECT value FROM zenosyne_relational_legacy WHERE key=?1",
 				[key],
 				|r| r.get(0),
 			)
@@ -547,27 +564,27 @@ pub(crate) async fn bootstrap(
 					|| !wanted.contains_key(&(*i, k.clone()))
 				{
 					tx.execute(
-						"DELETE FROM timeparagon_relational_state WHERE table_name=?1 AND row_key=?2",
+						"DELETE FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2",
 						params![TABLES[*i].name, k],
 					)
 					.map_err(error)?;
 				}
 			}
 			tx.execute(
-				"UPDATE timeparagon_relational_control SET projecting=1 WHERE id=1",
+				"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
 				[],
 			)
 			.map_err(error)?;
 			replace(&tx, &current, &wanted)?;
 			tx.execute(
-				"UPDATE timeparagon_relational_control SET projecting=0 WHERE id=1",
+				"UPDATE zenosyne_relational_control SET projecting=0 WHERE id=1",
 				[],
 			)
 			.map_err(error)?;
 			for c in canonical.iter().filter(|c| TABLES[c.table].document == key) {
-				let dirty: bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM timeparagon_relational_state WHERE table_name=?1 AND row_key=?2 AND dirty=1)",params![TABLES[c.table].name,c.key],|r|r.get(0)).map_err(error)?;
+				let dirty: bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2 AND dirty=1)",params![TABLES[c.table].name,c.key],|r|r.get(0)).map_err(error)?;
 				if !dirty {
-					tx.execute("INSERT INTO timeparagon_relational_state VALUES(?1,?2,?3,?4,0) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=0",params![TABLES[c.table].name,c.key,c.revision,c.deleted]).map_err(error)?;
+					tx.execute("INSERT INTO zenosyne_relational_state VALUES(?1,?2,?3,?4,0) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=0",params![TABLES[c.table].name,c.key,c.revision,c.deleted]).map_err(error)?;
 				}
 			}
 			mark_initialized(&tx, key)?;
@@ -595,11 +612,11 @@ pub(crate) async fn bootstrap(
 	if !cutover {
 		// A new server also receives rows already acknowledged by a previous
 		// server. State tokens remain stable across a retry.
-		tx.execute("UPDATE timeparagon_relational_state SET dirty=1", [])
+		tx.execute("UPDATE zenosyne_relational_state SET dirty=1", [])
 			.map_err(error)?;
 	}
 	tx.execute(
-		"INSERT OR IGNORE INTO timeparagon_relational_servers VALUES(?1)",
+		"INSERT OR IGNORE INTO zenosyne_relational_servers VALUES(?1)",
 		[url],
 	)
 	.map_err(error)?;

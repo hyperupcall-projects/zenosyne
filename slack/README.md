@@ -1,7 +1,7 @@
-# TimeParagon for Slack
+# Zenosyne for Slack
 
-A small Slack app that adds a message to your TimeParagon inbox. It talks to the
-same `timeparagon webextension` native host the browser extension uses, so a
+A small Slack app that adds a message to your Zenosyne inbox. It talks to the
+same `zenosyne webextension` native host the browser extension uses, so a
 Slack task gets the Gmail-aware link handling and the running-app IPC for free.
 
 The task's description holds the **whole message** (text, attachments and file
@@ -28,14 +28,14 @@ in every place Slack offers an app:
 
 - Node **22.18+** (this project runs TypeScript directly, without a build
   step, using Node's type stripping).
-- The `timeparagon` binary built from this repository and reachable on `PATH`,
-  or `TIMEPARAGON_BIN` pointing at it.
+- The `zenosyne` binary built from this repository and reachable on `PATH`,
+  or `ZENOSYNE_BIN` pointing at it.
 
-## 1. Build TimeParagon
+## 1. Build Zenosyne
 
 ```sh
 cargo build --release
-export TIMEPARAGON_BIN="$PWD/target/release/timeparagon"
+export ZENOSYNE_BIN="$PWD/target/release/zenosyne"
 ```
 
 ## 2. Create the Slack app
@@ -67,11 +67,11 @@ Leave it running while you use Slack. Socket Mode receives events over its own c
 uses the HTTPS installation endpoint described below.
 
 For automatic startup, run `scripts/install.sh` from the repository root.
-It installs and enables the **`timeparagon-slack.service`** systemd user service,
+It installs and enables the **`zenosyne-slack.service`** systemd user service,
 copies the current credentials and token cache on first installation, and
 starts the bridge. Stop a manually running `npm start` before switching to
-the service. After installation, edit `~/.config/timeparagon/slack/.env` and
-use `systemctl --user restart timeparagon-slack.service` to apply changes.
+the service. After installation, edit `~/.config/zenosyne/slack/.env` and
+use `systemctl --user restart zenosyne-slack.service` to apply changes.
 See [the installation guide](../scripts/README.md#slack-service) for paths,
 logs, and uninstall behavior.
 
@@ -116,7 +116,7 @@ use the same connection link once per workspace.
    Slack's checklist and click **Activate Public Distribution**. Keep Socket
    Mode enabled. Do not submit a Marketplace listing for this personal setup.
 4. Add to the bridge's `.env` (for the installed service, edit
-   `~/.config/timeparagon/slack/.env`):
+   `~/.config/zenosyne/slack/.env`):
 
    ```dotenv
    SLACK_CLIENT_ID=your-client-id
@@ -126,11 +126,11 @@ use the same connection link once per workspace.
    ```
 
    Keep `SLACK_APP_TOKEN` and its app-level refresh settings. Restart `npm start` or the installed
-   `timeparagon-slack.service` after upgrading it with `scripts/install.sh`.
+   `zenosyne-slack.service` after upgrading it with `scripts/install.sh`.
 5. Open the **private connection link** printed at startup. For the service:
 
    ```sh
-   journalctl --user -u timeparagon-slack.service -n 50 --no-pager
+   journalctl --user -u zenosyne-slack.service -n 50 --no-pager
    ```
 
    Choose a workspace and authorize using **your own Slack account**. The
@@ -149,7 +149,7 @@ app, then finish the connection as your own account.
 
 Tokens and the allowed user for each workspace are saved atomically with
 owner-only permissions in `.slack-installations.json`. For the installed service,
-the file lives in `~/.config/timeparagon/slack/` and survives upgrades and ordinary
+the file lives in `~/.config/zenosyne/slack/` and survives upgrades and ordinary
 uninstall. For manual runs it defaults to the `slack/` directory; override it
 with `SLACK_INSTALLATIONS_FILE` (parent directory must exist). Run only one
 bridge per installation file, and preserve it alongside the app-token cache.
@@ -167,8 +167,8 @@ and [OAuth guide](https://docs.slack.dev/authentication/installing-with-oauth/).
 ```
 Slack (shortcut / command / home)
   └─ app.ts                       (builds the task from the Slack message)
-       └─ timeparagon.ts             (spawns the native host, frames one message)
-            └─ timeparagon webextension
+       └─ zenosyne.ts             (spawns the native host, frames one message)
+            └─ zenosyne webextension
                  ├─ integrations::recognize/fetch   (Gmail subject, if any)
                  ├─ ipc::WINDOW / SIDEBAR / DOCK    (running app writes it)
                  └─ inbox::add                      (fallback if the app is closed)
@@ -192,14 +192,14 @@ npm run typecheck
 - **Menu entry appears, but Slack says “Sorry, that didn’t work. Try again?”**:
   the menu is registered with Slack even when the local bridge is offline.
   Run `cd slack && npm start` from the repository root and check that it prints
-  `TimeParagon Slack app is running (socket mode).` If startup reports missing
+  `Zenosyne Slack app is running (socket mode).` If startup reports missing
   `SLACK_CLIENT_ID` or `SLACK_CLIENT_SECRET`, add both from the app's
   **Basic Information → App Credentials** to `slack/.env` and start again.
   Leave the bridge running while using the shortcut.
-- **`Could not run timeparagon`**: set `TIMEPARAGON_BIN` in `.env`, or put the
+- **`Could not run zenosyne`**: set `ZENOSYNE_BIN` in `.env`, or put the
   binary on `PATH`. The app prints the path it tried in the error trace.
 - **Nothing appears on a message**: the message shortcut must be enabled in the
   app manifest and the app installed after adding it.
 - **A Slack link adds only the link, not the text**: the bot cannot read that
-  channel. Invite it with `/invite @TimeParagon`, or add the `channels:history` /
+  channel. Invite it with `/invite @Zenosyne`, or add the `channels:history` /
   `groups:history` scope and reinstall.

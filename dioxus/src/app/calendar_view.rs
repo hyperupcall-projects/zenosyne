@@ -2,8 +2,8 @@
 use super::authentication::CalendarUnavailable;
 use super::calendar_state::{CalendarEffects, DayData, use_day_data};
 use super::*;
-use timeparagon_core::footer;
-use timeparagon_core::more_menu::Shape;
+use zenosyne_core::footer;
+use zenosyne_core::more_menu::Shape;
 
 #[component]
 pub(super) fn Workspace() -> Element {
@@ -533,7 +533,7 @@ pub(super) fn PanelFooter() -> Element {
 	let sending = google_sending();
 	let unsent = database_unsent();
 	let retrying =
-		unsent > 0 && timeparagon_core::database_sync::waiting_status(&database_sync_status());
+		unsent > 0 && zenosyne_core::database_sync::waiting_status(&database_sync_status());
 	let syncing = unsent > 0 && !retrying;
 	let error = use_context::<warnings::Issues>().has_any();
 	let attention = error;
@@ -654,7 +654,7 @@ mod tests {
 	use crate::ai_input::Capture;
 	use dioxus::prelude::*;
 	use std::{cell::Cell, rc::Rc};
-	use timeparagon_core::calendar::operations::LogEntry;
+	use zenosyne_core::calendar::operations::LogEntry;
 
 	/// What the New list was last told: a way to add, or to close.
 	type Outcome = Rc<Cell<Option<Option<Capture>>>>;

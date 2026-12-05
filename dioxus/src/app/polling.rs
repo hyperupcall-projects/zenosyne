@@ -3,7 +3,7 @@ use super::*;
 /// Settings and the refresh generation shared by calendar consumers.
 #[derive(Clone, Copy)]
 pub(super) struct Session {
-	pub config: Signal<timeparagon_core::config::Config>,
+	pub config: Signal<zenosyne_core::config::Config>,
 	pub revision: Signal<u32>,
 }
 /// Independently observable outputs of the local change poll.
@@ -12,11 +12,11 @@ pub(super) struct SyncState {
 	pub google_log: Signal<Vec<calendar::operations::LogEntry>>,
 	pub google_sending: Signal<usize>,
 	pub local_edits: Signal<u64>,
-	pub habit_names: Signal<timeparagon_core::habits::Library>,
+	pub habit_names: Signal<zenosyne_core::habits::Library>,
 	pub nearby_events: Signal<Vec<Event>>,
 	pub database_sync_status: Signal<String>,
 	pub database_unsent: Signal<usize>,
-	pub database_sync_log: Signal<Vec<timeparagon_core::database_sync::LogEntry>>,
+	pub database_sync_log: Signal<Vec<zenosyne_core::database_sync::LogEntry>>,
 	/// The newest failed log line the log has been open to show. A later
 	/// failure tints Logs until the log is opened again.
 	pub seen_log_failure: Signal<u64>,
@@ -32,11 +32,11 @@ pub(super) fn use_sync_state() -> SyncState {
 	let google_log = use_signal(Vec::<calendar::operations::LogEntry>::new);
 	let google_sending = use_signal(|| 0usize);
 	let local_edits = use_signal(|| 0u64);
-	let habit_names = use_signal(timeparagon_core::habits::Library::default);
+	let habit_names = use_signal(zenosyne_core::habits::Library::default);
 	let nearby_events = use_signal(Vec::<calendar::Event>::new);
-	let database_sync_status = use_signal(timeparagon_core::database_sync::status);
+	let database_sync_status = use_signal(zenosyne_core::database_sync::status);
 	let database_unsent = use_signal(|| 0usize);
-	let database_sync_log = use_signal(Vec::<timeparagon_core::database_sync::LogEntry>::new);
+	let database_sync_log = use_signal(Vec::<zenosyne_core::database_sync::LogEntry>::new);
 	let seen_log_failure = use_signal(|| 0u64);
 	use_context_provider(|| calendar_data::Changes(local_edits));
 	let replies = use_signal(Vec::new);
@@ -137,14 +137,14 @@ pub(super) fn PollLocalChanges() -> Element {
 		// The local edits are only drawn again when the database says they
 		// changed, which is one small query instead of a full read, and the
 		// notes only when their directory's fingerprint moved.
-		let mut changes: Option<timeparagon_core::local_changes::Counters> = None;
-		let mut reader = None::<timeparagon_core::local_changes::Reader>;
+		let mut changes: Option<zenosyne_core::local_changes::Counters> = None;
+		let mut reader = None::<zenosyne_core::local_changes::Reader>;
 		loop {
-			let status = timeparagon_core::database_sync::status();
+			let status = zenosyne_core::database_sync::status();
 			if status != *database_sync_status.peek() {
 				database_sync_status.set(status);
 			}
-			let new_sync = timeparagon_core::database_sync::log_since(
+			let new_sync = zenosyne_core::database_sync::log_since(
 				database_sync_log
 					.peek()
 					.last()
@@ -166,17 +166,17 @@ pub(super) fn PollLocalChanges() -> Element {
 			let hour = config.peek().calendar.day_start_hour();
 			let config_before_read = config.peek().clone();
 			let result = editor::worker(move || {
-				let path = timeparagon_core::task_db::path();
+				let path = zenosyne_core::task_db::path();
 				if reader.is_none() {
 					reader = path
 						.as_ref()
-						.and_then(|path| timeparagon_core::local_changes::Reader::open(path).ok());
+						.and_then(|path| zenosyne_core::local_changes::Reader::open(path).ok());
 				}
 				let counters = reader.as_mut().and_then(|reader| reader.read().ok());
 				if counters.is_none() {
 					reader = None;
 				}
-				let moved = |part: fn(&timeparagon_core::local_changes::Counters) -> i64| {
+				let moved = |part: fn(&zenosyne_core::local_changes::Counters) -> i64| {
 					counters.is_none_or(|now| changes.is_none_or(|seen| part(&seen) != part(&now)))
 				};
 				let nearby = if moved(|c| c.calendar) {
@@ -190,7 +190,7 @@ pub(super) fn PollLocalChanges() -> Element {
 
 				let names = moved(|c| c.habits).then(|| habits::read(path).library);
 				let reloaded = (changes.is_some() && moved(|c| c.config)).then(day::load_config);
-				let unsent = timeparagon_core::database_sync::unsent_edits();
+				let unsent = zenosyne_core::database_sync::unsent_edits();
 				Ok((reader, counters, nearby, names, reloaded, unsent))
 			})
 			.await;
@@ -208,7 +208,7 @@ pub(super) fn PollLocalChanges() -> Element {
 				database_unsent.set(unsent);
 			}
 
-			let moved = |part: fn(&timeparagon_core::local_changes::Counters) -> i64| {
+			let moved = |part: fn(&zenosyne_core::local_changes::Counters) -> i64| {
 				counters.is_none_or(|now| changes.is_none_or(|seen| part(&seen) != part(&now)))
 			};
 			let new = calendar::operations::log_since(

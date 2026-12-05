@@ -98,7 +98,7 @@ impl PhoneMode {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Bedtime => "TimeParagon Bedtime",
+			Self::Bedtime => "Zenosyne Bedtime",
 			Self::AlarmsOnly => "Alarms only",
 			Self::Off => "Off",
 		}
@@ -111,7 +111,7 @@ impl std::fmt::Display for PhoneMode {
 	}
 }
 
-pub const AUTOMATIONS_INFO: &str = "Choose a mode for Go to bed or Wake up. Timing follows your sleep schedule and recorded sleep times. Off clears TimeParagon’s modes. Android’s built-in Bedtime mode belongs to Digital Wellbeing. These settings sync and run on Android 10 or later with Modes access.";
+pub const AUTOMATIONS_INFO: &str = "Choose a mode for Go to bed or Wake up. Timing follows your sleep schedule and recorded sleep times. Off clears Zenosyne’s modes. Android’s built-in Bedtime mode belongs to Digital Wellbeing. These settings sync and run on Android 10 or later with Modes access.";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Automation {

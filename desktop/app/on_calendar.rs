@@ -264,7 +264,7 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			// does not pop back up the next time the menu is opened.
 			state.calendar.color_editor = None;
 			if opened {
-				// The old single TimeParagon toggle is replaced by per-kind
+				// The old single Zenosyne toggle is replaced by per-kind
 				// toggles. Preserve its hidden state without leaving an
 				// invisible calendar-wide switch behind the new controls.
 				let hidden_app_ids: Vec<_> = state
@@ -282,8 +282,8 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 					.cloned()
 					.collect();
 				if !hidden_app_ids.is_empty() {
-					for source in calendar::sources::TimeParagonSource::ALL {
-						if source != calendar::sources::TimeParagonSource::Sleep {
+					for source in calendar::sources::ZenosyneSource::ALL {
+						if source != calendar::sources::ZenosyneSource::Sleep {
 							state
 								.config
 								.calendar

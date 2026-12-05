@@ -2,9 +2,9 @@
 use super::*;
 mod sections;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::config::{Config, WeekRange};
-use timeparagon_core::places::DistanceUnit;
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::config::{Config, WeekRange};
+use zenosyne_core::places::DistanceUnit;
 
 #[derive(Clone, Copy)]
 struct ThemePreferenceState(Signal<Theme>);
@@ -130,7 +130,7 @@ pub(super) fn SettingsPage() -> Element {
 						onsubmit: move |event| {
 							event.prevent_default();
 							sync_url_saved.set(false);
-							match timeparagon_core::config::save_database_sync_url(&sync_url_input()) {
+							match zenosyne_core::config::save_database_sync_url(&sync_url_input()) {
 								Ok(()) => {
 									let saved = day::load_config();
 									sync_url_input.set(saved.database_sync.url.clone());
@@ -322,7 +322,7 @@ enum PreferenceChange {
 
 impl PreferenceChange {
 	fn save(self, path: &std::path::Path) -> Result<Config, String> {
-		timeparagon_core::settings::update(path, |config: &mut Config| {
+		zenosyne_core::settings::update(path, |config: &mut Config| {
 			match self {
 				Self::TimeFormat(value) => config.appearance.time_format = value,
 				Self::FirstDay(value) => {
@@ -347,7 +347,7 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 	let mut error = use_signal(|| None::<String>);
 	let ThemePreferenceState(mut theme) = use_context::<ThemePreferenceState>();
 	let save = use_callback(move |change: PreferenceChange| {
-		let result = timeparagon_core::task_db::path()
+		let result = zenosyne_core::task_db::path()
 			.ok_or_else(|| "Cannot locate the settings database".to_owned())
 			.and_then(|path| change.save(&path));
 		match result {
@@ -701,7 +701,7 @@ mod tests {
 			let menu = select(&html, id);
 			assert_eq!(menu.matches("<option").count(), count, "{id}: {menu}");
 		}
-		if let Ok(directory) = std::env::var("TIMEPARAGON_SETTINGS_PREVIEW_DIR") {
+		if let Ok(directory) = std::env::var("ZENOSYNE_SETTINGS_PREVIEW_DIR") {
 			let page = format!(
 				"<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style></head><body>{html}</body></html>",
 				style::STYLESHEET.as_str()
@@ -715,7 +715,7 @@ mod tests {
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("settings.sqlite3");
 		// Fields outside the phone's appearance model must survive its saves.
-		timeparagon_core::settings::update(&path, |config: &mut serde_json::Value| {
+		zenosyne_core::settings::update(&path, |config: &mut serde_json::Value| {
 			*config = serde_json::json!({"appearance": {"theme": "Dark"}, "calendar": {"client_id": "keep-client"}});
 		}).unwrap();
 		for value in TimeFormat::ALL {
@@ -734,7 +734,7 @@ mod tests {
 		for value in DistanceUnit::ALL {
 			PreferenceChange::DistanceUnit(value).save(&path).unwrap();
 		}
-		let saved = timeparagon_core::settings::load::<Config>(&path, |_| {})
+		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
 		assert_eq!(saved.appearance.time_format, TimeFormat::TwentyFourHour);
@@ -743,7 +743,7 @@ mod tests {
 		assert_eq!(saved.calendar.day_start_hour(), 5);
 		assert_eq!(saved.appearance.distance_unit, DistanceUnit::Miles);
 		assert_eq!(saved.calendar.client_id, "keep-client");
-		let all = timeparagon_core::settings::load::<serde_json::Value>(&path, |_| {})
+		let all = zenosyne_core::settings::load::<serde_json::Value>(&path, |_| {})
 			.unwrap()
 			.value;
 		assert_eq!(all["appearance"]["theme"], "Dark");

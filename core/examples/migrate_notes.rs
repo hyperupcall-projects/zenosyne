@@ -1,7 +1,7 @@
 //! Import legacy note metadata and remove unused front matter in the configured folder.
 use std::io;
 
-use timeparagon_core::notes::{self, Library};
+use zenosyne_core::notes::{self, Library};
 
 fn main() -> io::Result<()> {
 	let directory =

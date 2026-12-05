@@ -1,10 +1,10 @@
 //! The Filter tab of the View sheet, in the same order as the desktop's.
-//! Filtering rules live in `timeparagon_core::calendar::search`.
+//! Filtering rules live in `zenosyne_core::calendar::search`.
 
 use dioxus::prelude::*;
-use timeparagon_core::calendar::projects;
-use timeparagon_core::calendar::search::{Action, AvailabilityFilter, Search};
-use timeparagon_core::config::ProjectsSettings;
+use zenosyne_core::calendar::projects;
+use zenosyne_core::calendar::search::{Action, AvailabilityFilter, Search};
+use zenosyne_core::config::ProjectsSettings;
 
 #[component]
 fn Toggle(label: &'static str, checked: bool, on_change: EventHandler<bool>) -> Element {

@@ -2,7 +2,7 @@
 
 use super::*;
 use iced::widget::{column, svg, tooltip};
-use timeparagon_core::calendar::holidays;
+use zenosyne_core::calendar::holidays;
 
 /// How tall a day is in the month grid. At the default zoom the weeks share the
 /// window unless that would squeeze them; zooming scales from there, and the
@@ -652,7 +652,7 @@ pub(crate) fn kind_chip<'a>(kind: String, color: Color, metrics: &Metrics) -> El
 	.style(move |_| container::Style {
 		background: Some(color.into()),
 		border: iced::Border {
-			color: timeparagon_core::theme::EVENT_EDGE,
+			color: zenosyne_core::theme::EVENT_EDGE,
 			width: 1.0,
 			radius: 999.0.into(),
 		},

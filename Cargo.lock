@@ -8516,95 +8516,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "timeparagon"
-version = "0.99.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "cef-dll-sys",
- "chrono",
- "clap",
- "cosmic-text 0.19.0",
- "directories",
- "env_logger",
- "futures-util",
- "getrandom 0.4.3",
- "iana-time-zone",
- "iced",
- "iced_layershell",
- "iced_runtime",
- "iced_test",
- "iced_webview_v2",
- "linkify",
- "log",
- "notify-rust",
- "pipewire",
- "rfd 0.18.0",
- "rodio",
- "rusqlite",
- "serde",
- "serde_ignored",
- "serde_json",
- "smithay-client-toolkit 0.21.1",
- "tempfile",
- "timeparagon-core",
- "tiny-skia 0.12.0",
- "toml 1.2.3+spec-1.1.0",
- "ureq",
- "url",
- "urlencoding",
- "winit-common",
- "zbus 6.6.0",
-]
-
-[[package]]
-name = "timeparagon-core"
-version = "0.99.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "directories",
- "getrandom 0.4.3",
- "iana-time-zone",
- "iced_core",
- "jni 0.22.4",
- "log",
- "ndk-context",
- "pulldown-cmark",
- "rusqlite",
- "rustls",
- "serde",
- "serde_ignored",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "turso",
- "ureq",
- "urlencoding",
- "webbrowser",
-]
-
-[[package]]
-name = "timeparagon-dioxus"
-version = "0.99.0"
-dependencies = [
- "chrono",
- "dioxus",
- "dioxus-ssr",
- "jni 0.22.4",
- "ndk-context",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "timeparagon-core",
- "tokio",
-]
-
-[[package]]
 name = "tiny-skia"
 version = "0.11.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11108,6 +11019,95 @@ name = "zeno"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
+
+[[package]]
+name = "zenosyne"
+version = "0.99.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "cef-dll-sys",
+ "chrono",
+ "clap",
+ "cosmic-text 0.19.0",
+ "directories",
+ "env_logger",
+ "futures-util",
+ "getrandom 0.4.3",
+ "iana-time-zone",
+ "iced",
+ "iced_layershell",
+ "iced_runtime",
+ "iced_test",
+ "iced_webview_v2",
+ "linkify",
+ "log",
+ "notify-rust",
+ "pipewire",
+ "rfd 0.18.0",
+ "rodio",
+ "rusqlite",
+ "serde",
+ "serde_ignored",
+ "serde_json",
+ "smithay-client-toolkit 0.21.1",
+ "tempfile",
+ "tiny-skia 0.12.0",
+ "toml 1.2.3+spec-1.1.0",
+ "ureq",
+ "url",
+ "urlencoding",
+ "winit-common",
+ "zbus 6.6.0",
+ "zenosyne-core",
+]
+
+[[package]]
+name = "zenosyne-core"
+version = "0.99.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "directories",
+ "getrandom 0.4.3",
+ "iana-time-zone",
+ "iced_core",
+ "jni 0.22.4",
+ "log",
+ "ndk-context",
+ "pulldown-cmark",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_ignored",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "turso",
+ "ureq",
+ "urlencoding",
+ "webbrowser",
+]
+
+[[package]]
+name = "zenosyne-dioxus"
+version = "0.99.0"
+dependencies = [
+ "chrono",
+ "dioxus",
+ "dioxus-ssr",
+ "jni 0.22.4",
+ "ndk-context",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zenosyne-core",
+]
 
 [[package]]
 name = "zerocopy"

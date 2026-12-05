@@ -1,7 +1,7 @@
 //! The mobile editor uses the same alarm document and profiles as desktop.
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
-use timeparagon_core::{
+use zenosyne_core::{
 	alarms::{self, Alarm, Library, SoundChoice, Urgency},
 	calendar::time_format::{self, TimeFormat},
 	config::Config,
@@ -267,7 +267,7 @@ pub fn PlacementControls(config: Signal<Config>) -> Element {
 mod placement_tests {
 	use super::*;
 	use chrono::TimeZone;
-	use timeparagon_core::calendar::{self, Snapshot};
+	use zenosyne_core::calendar::{self, Snapshot};
 
 	#[test]
 	fn selection_uses_wall_clock_minutes_and_the_calendar_day_boundary() {
@@ -326,7 +326,7 @@ mod placement_tests {
 		let context = crate::day::EditContext::new(&config.read(), &snapshot);
 		rsx! {
 			div { class: "app",
-				header { class: "nav-card", div { class: "nav-row", "TimeParagon" } }
+				header { class: "nav-card", div { class: "nav-row", "Zenosyne" } }
 				div { class: "day-header", "Tuesday, November 17" }
 				div { class: "day-body",
 					{crate::timeline(&model, &[], &settings, crate::Marks { notes: &Default::default(), habits: &Default::default(), travel: &Default::default() }, TimeFormat::TwelveHour, open_block, editing, crate::SleepTimer { busy: false, press: Callback::new(|_| {}) }, 1.0, &calendar::search::Search::default())}
@@ -347,7 +347,7 @@ mod placement_tests {
 		assert!(html.contains("aria-valuenow=\"630\""));
 		assert!(html.contains("timeline-scroll"));
 		assert!(!html.contains("modal-backdrop"));
-		if let Ok(path) = std::env::var("TIMEPARAGON_ALARM_PREVIEW") {
+		if let Ok(path) = std::env::var("ZENOSYNE_ALARM_PREVIEW") {
 			std::fs::write(path, format!("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}", crate::style::STYLESHEET.as_str())).unwrap();
 		}
 	}
@@ -442,7 +442,7 @@ mod placement_tests {
 }
 
 fn load() -> Result<Library, String> {
-	let path = timeparagon_core::task_db::path().ok_or("The alarm database is unavailable")?;
+	let path = zenosyne_core::task_db::path().ok_or("The alarm database is unavailable")?;
 	alarms::read(&path).map_err(|e| e.to_string())
 }
 
@@ -474,7 +474,7 @@ fn merge_edit(current: &mut Alarm, desired: &Alarm, before: &Alarm) {
 
 // Read just before changing a single alarm, preserving other devices' edits.
 fn change(id: u64, mut replacement: Option<Alarm>, baseline: Option<Alarm>) -> Result<(), String> {
-	let path = timeparagon_core::task_db::path().ok_or("The alarm database is unavailable")?;
+	let path = zenosyne_core::task_db::path().ok_or("The alarm database is unavailable")?;
 	let mut library = alarms::read(&path).map_err(|e| e.to_string())?;
 	if let (Some(desired), Some(before)) = (replacement.as_mut(), baseline) {
 		let mut current = library

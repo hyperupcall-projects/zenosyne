@@ -920,7 +920,7 @@ pub struct CalendarSettings {
 	/// Whether standalone Google Tasks are visible; tasks inside time blocks stay visible.
 	pub show_tasks: bool,
 	pub hide_overdue_tasks: bool,
-	/// The discovered id of the app-owned TimeParagon calendar. Every event the
+	/// The discovered id of the app-owned Zenosyne calendar. Every event the
 	/// app writes (time blocks and scheduled tasks) lives here. Managed by the
 	/// app from the calendar list; not exposed as a user setting.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -975,23 +975,23 @@ pub struct CalendarSettings {
 	/// Local calendar color overrides, keyed by Google Calendar ID.
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	pub calendar_colors: BTreeMap<String, HexColor>,
-	/// Color of all-day events on the TimeParagon calendar. None uses the
+	/// Color of all-day events on the Zenosyne calendar. None uses the
 	/// built-in event color.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub event_color: Option<HexColor>,
-	/// Color of sleep events on the TimeParagon calendar. None uses the built-in
+	/// Color of sleep events on the Zenosyne calendar. None uses the built-in
 	/// sleep gray.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub sleep_color: Option<HexColor>,
-	/// Color of time-block events on the TimeParagon calendar. None uses the
+	/// Color of time-block events on the Zenosyne calendar. None uses the
 	/// built-in block color.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub time_block_color: Option<HexColor>,
-	/// Color of scheduled task events on the TimeParagon calendar. None uses
+	/// Color of scheduled task events on the Zenosyne calendar. None uses
 	/// Google's task blue.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub task_event_color: Option<HexColor>,
-	/// Color of habit events on the TimeParagon calendar. None uses the built-in
+	/// Color of habit events on the Zenosyne calendar. None uses the built-in
 	/// grape. A habit with its own Google `colorId` keeps that color.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub habit_color: Option<HexColor>,
@@ -1109,11 +1109,16 @@ impl CalendarSettings {
 
 	/// The name of the single calendar every event the app writes lives on.
 	/// Created on first use; not customizable from Settings.
-	pub const APP_CALENDAR_NAME: &str = "TimeParagon";
+	pub const APP_CALENDAR_NAME: &str = "Zenosyne";
+
+	/// The app calendar's name from before the project was called Zenosyne.
+	/// A calendar the app created then is still recognized as its own.
+	pub const LEGACY_APP_CALENDAR_NAME: &str = "TimeParagon";
 
 	/// Whether `name` is the app calendar.
 	pub fn is_app_calendar_name(name: &str) -> bool {
-		name.trim() == Self::APP_CALENDAR_NAME
+		let name = name.trim();
+		name == Self::APP_CALENDAR_NAME || name == Self::LEGACY_APP_CALENDAR_NAME
 	}
 
 	/// How often the apps ask Google for what changed in the background.
@@ -1334,14 +1339,16 @@ pub fn project_dirs() -> Option<ProjectDirs> {
 		return Some(ProjectDirs::under(root));
 	}
 	let dirs = ProjectDirs::from(directories::ProjectDirs::from(
-		"dev",
-		"TimeParagon",
-		"timeparagon",
+		"dev", "Zenosyne", "zenosyne",
 	)?);
 	static MIGRATED: OnceLock<()> = OnceLock::new();
 	MIGRATED.get_or_init(|| {
-		if let Some(legacy) = directories::ProjectDirs::from("dev", "TimeSlay", "timeslay") {
-			migrate_legacy_dirs(&ProjectDirs::from(legacy), &dirs);
+		// The most recent name first: a directory moves only while the new
+		// one does not exist yet.
+		for (application, name) in LEGACY_NAMES {
+			if let Some(legacy) = directories::ProjectDirs::from("dev", application, name) {
+				migrate_legacy_dirs(&ProjectDirs::from(legacy), &dirs, name);
+			}
 		}
 	});
 	Some(dirs)
@@ -1359,15 +1366,16 @@ impl ProjectDirs {
 	}
 }
 
-/// The database's name before the project was renamed from TimeSlay.
-const LEGACY_DATABASE: &str = "timeslay.sqlite3";
+/// The project's earlier names, newest first: it was TimeSlay, then
+/// TimeParagon. Each named its directories and its database file.
+const LEGACY_NAMES: [(&str, &str); 2] = [("TimeParagon", "timeparagon"), ("TimeSlay", "timeslay")];
 
-/// Moves what the app kept under its old name, TimeSlay, to the TimeParagon
-/// directories. A directory is only moved when its new one does not exist
+/// Moves what the app kept under an old name, such as `timeparagon`, to the
+/// Zenosyne directories. A directory is only moved when its new one does not exist
 /// yet, so nothing is ever overwritten; `scripts/install.sh` does the same.
 /// Inside the data directory the database is renamed too, its WAL first so
 /// that an interruption never separates committed pages from the database.
-fn migrate_legacy_dirs(legacy: &ProjectDirs, current: &ProjectDirs) {
+fn migrate_legacy_dirs(legacy: &ProjectDirs, current: &ProjectDirs, name: &str) {
 	let pairs = [
 		(Some(&legacy.config), Some(&current.config)),
 		(Some(&legacy.data), Some(&current.data)),
@@ -1397,16 +1405,17 @@ fn migrate_legacy_dirs(legacy: &ProjectDirs, current: &ProjectDirs) {
 		}
 	}
 	let directory = &current.data_local;
-	let database = directory.join("timeparagon.sqlite3");
-	if database.exists() || !directory.join(LEGACY_DATABASE).exists() {
+	let database = directory.join("zenosyne.sqlite3");
+	let legacy_database = format!("{name}.sqlite3");
+	if database.exists() || !directory.join(&legacy_database).exists() {
 		return;
 	}
 	for suffix in ["-wal", "-shm", "-journal", ""] {
-		let old = directory.join(format!("{LEGACY_DATABASE}{suffix}"));
+		let old = directory.join(format!("{legacy_database}{suffix}"));
 		if !old.exists() {
 			continue;
 		}
-		let new = directory.join(format!("timeparagon.sqlite3{suffix}"));
+		let new = directory.join(format!("zenosyne.sqlite3{suffix}"));
 		if let Err(error) = std::fs::rename(&old, &new) {
 			log::error!(
 				"could not rename {} to {}: {error}",
@@ -1417,7 +1426,7 @@ fn migrate_legacy_dirs(legacy: &ProjectDirs, current: &ProjectDirs) {
 		}
 	}
 	// Only a lock; the sync worker makes a new one under the new name.
-	let _ = std::fs::remove_file(directory.join("timeslay-sync.owner"));
+	let _ = std::fs::remove_file(directory.join(format!("{name}-sync.owner")));
 	log::info!("renamed the database to {}", database.display());
 }
 
@@ -1457,7 +1466,7 @@ fn isolated_root() -> Option<&'static Path> {
 		// Fail closed: never fall back to the user's files if allocation fails.
 		Some(
 			tempfile::Builder::new()
-				.prefix("timeparagon-test-")
+				.prefix("zenosyne-test-")
 				.tempdir()
 				.expect("tests need a scratch directory instead of the real data"),
 		)
@@ -1768,20 +1777,20 @@ mod tests {
 	#[test]
 	fn test_executables_are_recognised_in_both_cargo_build_layouts() {
 		for (path, test) in [
-			("/repo/target/debug/deps/timeparagon-12db440b4b74b397", true),
+			("/repo/target/debug/deps/zenosyne-12db440b4b74b397", true),
 			(
-				"/repo/target/debug/build/timeparagon/12db440b4b74b397/out/timeparagon-12db440b4b74b397",
+				"/repo/target/debug/build/zenosyne/12db440b4b74b397/out/zenosyne-12db440b4b74b397",
 				true,
 			),
 			(
-				"/repo/target/debug/build/timeparagon-core/4c7ea63c90125c2e/out/test_isolation-4c7ea63c90125c2e",
+				"/repo/target/debug/build/zenosyne-core/4c7ea63c90125c2e/out/test_isolation-4c7ea63c90125c2e",
 				true,
 			),
-			("/repo/target/debug/timeparagon", false),
-			("/repo/target/release/timeparagon", false),
-			("/home/me/.local/bin/timeparagon", false),
-			("/srv/out/timeparagon", false),
-			("timeparagon", false),
+			("/repo/target/debug/zenosyne", false),
+			("/repo/target/release/zenosyne", false),
+			("/home/me/.local/bin/zenosyne", false),
+			("/srv/out/zenosyne", false),
+			("zenosyne", false),
 		] {
 			assert_eq!(cargo_test_executable(Path::new(path)), test, "{path}");
 		}
@@ -1878,7 +1887,7 @@ mod tests {
 	#[test]
 	fn legacy_objectives_are_preserved_under_general_goals_only_once() {
 		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("timeparagon.sqlite3");
+		let path = directory.path().join("zenosyne.sqlite3");
 		let legacy = serde_json::json!({
 			"items": [],
 			"areas": [
@@ -1971,9 +1980,9 @@ mod tests {
 		let legacy = ProjectDirs::under(&root.path().join("old"));
 		let current = ProjectDirs::under(&root.path().join("new"));
 		fs::create_dir_all(&legacy.data_local).unwrap();
-		fs::write(legacy.data_local.join(LEGACY_DATABASE), "pages").unwrap();
-		fs::write(legacy.data_local.join("timeslay.sqlite3-wal"), "wal").unwrap();
-		fs::write(legacy.data_local.join("timeslay-sync.owner"), "").unwrap();
+		fs::write(legacy.data_local.join("timeparagon.sqlite3"), "pages").unwrap();
+		fs::write(legacy.data_local.join("timeparagon.sqlite3-wal"), "wal").unwrap();
+		fs::write(legacy.data_local.join("timeparagon-sync.owner"), "").unwrap();
 		fs::create_dir_all(&legacy.config).unwrap();
 		fs::write(legacy.config.join("config.toml.imported"), "old").unwrap();
 		// A directory the new name already has is left alone, both copies intact.
@@ -1981,19 +1990,19 @@ mod tests {
 		fs::write(legacy.state.as_ref().unwrap().join("secrets.json"), "old").unwrap();
 		fs::create_dir_all(current.state.as_ref().unwrap()).unwrap();
 
-		migrate_legacy_dirs(&legacy, &current);
+		migrate_legacy_dirs(&legacy, &current, "timeparagon");
 
 		let local = &current.data_local;
 		assert_eq!(
-			fs::read_to_string(local.join("timeparagon.sqlite3")).unwrap(),
+			fs::read_to_string(local.join("zenosyne.sqlite3")).unwrap(),
 			"pages"
 		);
 		assert_eq!(
-			fs::read_to_string(local.join("timeparagon.sqlite3-wal")).unwrap(),
+			fs::read_to_string(local.join("zenosyne.sqlite3-wal")).unwrap(),
 			"wal"
 		);
-		assert!(!local.join(LEGACY_DATABASE).exists());
-		assert!(!local.join("timeslay-sync.owner").exists());
+		assert!(!local.join("timeparagon.sqlite3").exists());
+		assert!(!local.join("timeparagon-sync.owner").exists());
 		assert!(!legacy.data_local.exists());
 		assert!(current.config.join("config.toml.imported").exists());
 		assert!(legacy.state.as_ref().unwrap().join("secrets.json").exists());
@@ -2007,17 +2016,17 @@ mod tests {
 		);
 
 		// Running again, as every process does, changes nothing.
-		fs::write(local.join("timeparagon.sqlite3"), "newer").unwrap();
-		migrate_legacy_dirs(&legacy, &current);
+		fs::write(local.join("zenosyne.sqlite3"), "newer").unwrap();
+		migrate_legacy_dirs(&legacy, &current, "timeparagon");
 		assert_eq!(
-			fs::read_to_string(local.join("timeparagon.sqlite3")).unwrap(),
+			fs::read_to_string(local.join("zenosyne.sqlite3")).unwrap(),
 			"newer"
 		);
 	}
 
 	fn database() -> (tempfile::TempDir, PathBuf) {
 		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("timeparagon.sqlite3");
+		let path = directory.path().join("zenosyne.sqlite3");
 		(directory, path)
 	}
 
@@ -2381,7 +2390,7 @@ mod tests {
 		let (_directory, path) = database();
 		save_google_client_at(&path, "id", "").unwrap();
 		let settings = CalendarSettings {
-			disabled: vec!["timeparagon:habits".into(), "work".into()],
+			disabled: vec!["work".into(), "zenosyne:habits".into()],
 			show_tasks: false,
 			..CalendarSettings::default()
 		};

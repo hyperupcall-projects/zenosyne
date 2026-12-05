@@ -82,11 +82,11 @@ events from Google Calendar.
 
 ## On the calendar
 
-A habit's calendar events are repeating events on the TimeParagon calendar.
+A habit's calendar events are repeating events on the Zenosyne calendar.
 On the habit's page:
 
 - **Add event** creates a new one.
-- **Connect an existing event…** links one of the TimeParagon calendar's
+- **Connect an existing event…** links one of the Zenosyne calendar's
   repeating events. **Disconnect** unlinks it.
 - **Show on calendar** opens it on the calendar.
 

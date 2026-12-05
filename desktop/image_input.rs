@@ -53,7 +53,7 @@ pub enum Action {
 	Select(usize),
 	Remove(usize),
 }
-pub use timeparagon_core::ai_input::image::Found;
+pub use zenosyne_core::ai_input::image::Found;
 fn msg(a: Action) -> Message {
 	Message::Inbox(inbox::Action::Image(a))
 }
@@ -174,7 +174,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let id = begin(state, Origin::Text);
 			let settings = state.config.voice.clone();
 			return blocking::run(move || {
-				timeparagon_core::ai_input::text::extract(&text, &settings)
+				zenosyne_core::ai_input::text::extract(&text, &settings)
 					.map(Some)
 					.map_err(|e| e.to_string())
 			})
@@ -519,7 +519,7 @@ fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<O
 			output.stdout
 		}
 	};
-	timeparagon_core::ai_input::image::extract(&bytes, settings).map(Some)
+	zenosyne_core::ai_input::image::extract(&bytes, settings).map(Some)
 }
 
 fn draft(f: Found, calendar_id: String, origin: Origin) -> Result<calendar::EditDraft, String> {

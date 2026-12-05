@@ -1,6 +1,6 @@
 //! Calendar ordering, task destinations and distraction habits share desktop's data.
 use super::*;
-use timeparagon_core::habits::store::Storage;
+use zenosyne_core::habits::store::Storage;
 
 #[derive(Clone)]
 enum Change {
@@ -52,7 +52,7 @@ impl Destination {
 
 impl Change {
 	fn save(self, path: &std::path::Path) -> Result<Config, String> {
-		timeparagon_core::settings::update(path, |config: &mut Config| {
+		zenosyne_core::settings::update(path, |config: &mut Config| {
 			let settings = &mut config.calendar;
 			match self {
 				Self::MoveSource(calendars, id, up) => {
@@ -96,7 +96,7 @@ impl Change {
 fn use_save(mut config: Signal<Config>) -> (Callback<Change>, Signal<Option<String>>) {
 	let mut error = use_signal(|| None);
 	let save = use_callback(move |change: Change| {
-		let result = timeparagon_core::task_db::path()
+		let result = zenosyne_core::task_db::path()
 			.ok_or_else(|| "Cannot locate the settings database".to_owned())
 			.and_then(|path| change.save(&path));
 		match result {
@@ -221,7 +221,7 @@ fn set_distraction(
 	path: Option<std::path::PathBuf>,
 	id: &str,
 	value: bool,
-) -> Result<timeparagon_core::habits::Library, String> {
+) -> Result<zenosyne_core::habits::Library, String> {
 	let (storage, mut library) = Storage::load(path)?;
 	let habit = library
 		.habits
@@ -240,7 +240,7 @@ pub(super) fn DistractionHabits() -> Element {
 	} = use_context::<SyncState>();
 	let mut error = use_signal(|| None::<String>);
 	let update = use_callback(move |(id, value): (String, bool)| {
-		match set_distraction(timeparagon_core::task_db::path(), &id, value) {
+		match set_distraction(zenosyne_core::task_db::path(), &id, value) {
 			Ok(library) => {
 				habit_names.set(library);
 				error.set(None);
@@ -293,7 +293,7 @@ mod tests {
 		let mut config = Config::default();
 		config.calendar.client_id = "keep-client".into();
 		config.calendar.source_order = vec!["temporarily-unavailable".into()];
-		timeparagon_core::settings::update(&path, |saved: &mut Config| *saved = config).unwrap();
+		zenosyne_core::settings::update(&path, |saved: &mut Config| *saved = config).unwrap();
 		let calendars = calendar::sample_snapshot().calendars;
 		let sources = calendar::display_sources(&calendars, &Config::default().calendar);
 		let first = sources[0].id.clone();
@@ -312,7 +312,7 @@ mod tests {
 				Some("tasks:custom")
 			);
 		}
-		let saved = timeparagon_core::settings::load::<Config>(&path, |_| {})
+		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
 		assert_eq!(saved.calendar.client_id, "keep-client");
@@ -336,7 +336,7 @@ mod tests {
 
 	#[test]
 	fn distraction_selection_preserves_other_habits_and_can_be_removed() {
-		use timeparagon_core::habits::{Habit, Library};
+		use zenosyne_core::habits::{Habit, Library};
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("habits.sqlite3");
 		let (storage, _) = Storage::load(Some(path.clone())).unwrap();

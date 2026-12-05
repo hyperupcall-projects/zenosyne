@@ -1,8 +1,8 @@
 [package]
-name = "timeparagon-core"
+name = "zenosyne-core"
 version = "0.99.0"
 edition = "2024"
-description = "Master the day with TimeParagon"
+description = "Master the day with Zenosyne"
 license = "MPL-2.0"
 
 [dependencies]

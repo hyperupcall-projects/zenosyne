@@ -513,7 +513,7 @@ pub fn build(state: &State, period: Period, days: &BTreeMap<NaiveDate, Vec<Event
 
 /// How the habits held up on `days`.
 fn habits(state: &State, days: &[NaiveDate]) -> Habits {
-	use timeparagon_core::habits::Status;
+	use zenosyne_core::habits::Status;
 	let mut out = Habits::default();
 	let mut best = Vec::new();
 	for habit in state

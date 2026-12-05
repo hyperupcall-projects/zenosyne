@@ -4,8 +4,8 @@ use crate::calendar::{self, Event};
 use crate::timeblocking::{assigned_all, block_key_of, event};
 use chrono::{Local, NaiveDate, TimeZone};
 use iced::Task;
-use timeparagon_core::task_db::TaskData;
-use timeparagon_core::timeblocking::{TaskStatus, block_key, task_key, task_status};
+use zenosyne_core::task_db::TaskData;
+use zenosyne_core::timeblocking::{TaskStatus, block_key, task_key, task_status};
 
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -37,7 +37,7 @@ pub enum Action {
 	AddDistraction(u32),
 	/// Take back the focused block's latest distraction.
 	UndoDistraction,
-	/// The task with this ID, which had no TimeParagon ID, has been given one
+	/// The task with this ID, which had no Zenosyne ID, has been given one
 	/// to start work under (see [`identify`]). It goes on the loaded task,
 	/// and work on it starts.
 	Identified(String, Result<Box<TaskData>, String>),
@@ -317,7 +317,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	}
 }
 
-/// Work is recorded against a task's TimeParagon ID, which stays the same
+/// Work is recorded against a task's Zenosyne ID, which stays the same
 /// when the task moves, where its Google identity does not. A Google Task
 /// that has no ID yet is given one first, off the interface thread.
 fn identify(task: Event) -> Task<Message> {

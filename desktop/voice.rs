@@ -17,8 +17,8 @@ use std::{
 	time::{Duration, Instant},
 };
 
-pub use timeparagon_core::ai_input::Settings;
-pub use timeparagon_core::ai_input::voice::{Patch, due_start};
+pub use zenosyne_core::ai_input::Settings;
+pub use zenosyne_core::ai_input::voice::{Patch, due_start};
 /// Providers available in the AI input settings.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Provider {
@@ -252,7 +252,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let stop = voice.stop.clone();
 			let cancel = voice.cancel.clone();
 			match std::thread::Builder::new()
-				.name("timeparagon-voice".into())
+				.name("zenosyne-voice".into())
 				.spawn(move || {
 					let result = pipeline(&settings, context, &stop, &cancel, &tx)
 						.map_err(|e| e.to_string());
@@ -413,7 +413,7 @@ fn pipeline(
 	drop(file);
 	let _ = tx.send(Progress::Phase("Transcribing"));
 	let transcript = if !settings.whisper_url.trim().is_empty() {
-		timeparagon_core::ai_input::voice::transcribe(settings, &std::fs::read(&wav)?)?
+		zenosyne_core::ai_input::voice::transcribe(settings, &std::fs::read(&wav)?)?
 	} else {
 		let prefix = dir.path().join("transcript");
 		let mut whisper = Command::new(&settings.binary);
@@ -457,7 +457,7 @@ fn extract(
 	cancel: &AtomicBool,
 	tx: Option<&mpsc::Sender<Progress>>,
 ) -> anyhow::Result<Patch> {
-	timeparagon_core::ai_input::voice::extract(
+	zenosyne_core::ai_input::voice::extract(
 		settings,
 		context,
 		transcript,
@@ -610,7 +610,7 @@ pub fn debug_overlay<'a>(
 }
 
 #[cfg(test)]
-use timeparagon_core::ai_input::voice::validate_patch;
+use zenosyne_core::ai_input::voice::validate_patch;
 
 /// A microphone drawn `size` pixels square.
 pub fn microphone_icon<'a>(size: f32) -> iced::Element<'a, Message> {

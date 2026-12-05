@@ -517,11 +517,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 
 pub const DRAFT_ID: &str = "task:new-draft";
 /// What is still being filled in. None of these ever enter the calendar.
-pub const ENTRY_EVENT_ID: &str = "timeparagon:add-event";
-pub const ENTRY_BLOCK_ID: &str = "timeparagon:add-time-block";
-pub const ENTRY_HABIT_ID: &str = "timeparagon:add-habit";
+pub const ENTRY_EVENT_ID: &str = "zenosyne:add-event";
+pub const ENTRY_BLOCK_ID: &str = "zenosyne:add-time-block";
+pub const ENTRY_HABIT_ID: &str = "zenosyne:add-habit";
 /// An event being filled in from a range chosen on the calendar.
-pub const NEW_EVENT_ID: &str = "timeparagon:new-event";
+pub const NEW_EVENT_ID: &str = "zenosyne:new-event";
 
 fn blank_event() -> Event {
 	let start = calendar::at_clock(UNDATED, 0, 0);
@@ -882,10 +882,10 @@ pub(crate) fn write(
 	}
 	if let Some(rule) = task.repeat {
 		let order = tb::metadata(&event).order;
-		event = timeparagon_core::task_edit::save(
+		event = zenosyne_core::task_edit::save(
 			event,
 			settings,
-			timeparagon_core::task_edit::Change::Repeat(rule),
+			zenosyne_core::task_edit::Change::Repeat(rule),
 			order,
 		)?;
 	}
@@ -916,7 +916,7 @@ pub fn add(
 
 /// Like [`add`], but waits for Google's answer. Blocking: for a short-lived
 /// process that exits immediately afterwards, such as the browser extension's
-/// native host when no TimeParagon window is running.
+/// native host when no Zenosyne window is running.
 pub fn add_blocking(
 	settings: &crate::config::CalendarSettings,
 	title: &str,
@@ -924,7 +924,7 @@ pub fn add_blocking(
 	due: Option<NaiveDate>,
 	deadline: Option<Deadline>,
 ) -> Result<Event, String> {
-	timeparagon_core::task_edit::create_inbox_task_blocking(
+	zenosyne_core::task_edit::create_inbox_task_blocking(
 		settings,
 		title,
 		notes,
@@ -944,7 +944,7 @@ fn create_event_with_metadata(
 	due: Option<NaiveDate>,
 	metadata: Option<tb::Metadata>,
 ) -> Result<Event, String> {
-	timeparagon_core::task_edit::create_inbox_task(settings, title, notes, due, metadata)
+	zenosyne_core::task_edit::create_inbox_task(settings, title, notes, due, metadata)
 }
 
 fn created(state: &mut State, result: Result<Event, String>) -> Task<Message> {
@@ -1518,13 +1518,13 @@ mod tests {
 		overdue
 			.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline = Some(
-			timeparagon_core::calendar::deadline::parse_input(&format!(
+			zenosyne_core::calendar::deadline::parse_input(&format!(
 				"{} 00:00",
 				today.pred_opt().unwrap()
 			))
@@ -1580,26 +1580,26 @@ mod tests {
 		deadline
 			.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline =
-			Some(timeparagon_core::calendar::deadline::parse_input("2026-10-30 11:59").unwrap());
+			Some(zenosyne_core::calendar::deadline::parse_input("2026-10-30 11:59").unwrap());
 		let mut later_deadline = deadline.clone();
 		later_deadline.id = "task:later".into();
 		later_deadline.details.description = "".into();
 		later_deadline
 			.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline =
-			Some(timeparagon_core::calendar::deadline::parse_input("2026-10-30 12:01").unwrap());
+			Some(zenosyne_core::calendar::deadline::parse_input("2026-10-30 12:01").unwrap());
 		let mut done = task("done", "inbox", today.pred_opt().unwrap());
 		done.completed = true;
 		let mut ignored = task("ignored", "inbox", today.pred_opt().unwrap());

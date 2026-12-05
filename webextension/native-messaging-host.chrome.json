@@ -1,7 +1,7 @@
 {
-  "name": "com.timeparagon.webextension",
-  "description": "TimeParagon inbox native host",
-  "path": "/absolute/path/to/timeparagon-webextension",
+  "name": "com.zenosyne.webextension",
+  "description": "Zenosyne inbox native host",
+  "path": "/absolute/path/to/zenosyne-webextension",
   "type": "stdio",
   "allowed_origins": ["chrome-extension://ebhljjjdkfmgagkochllhjanjncnedlo/"]
 }

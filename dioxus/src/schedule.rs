@@ -1,11 +1,11 @@
 //! Phone calendar: a date picker above day grids, a month, or a schedule list.
 use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::first_day::FirstDayOfWeek;
-use timeparagon_core::calendar::search::Search;
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::calendar::{self, Event, Snapshot};
-use timeparagon_core::config::{CalendarSettings, Config};
+use zenosyne_core::calendar::first_day::FirstDayOfWeek;
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::calendar::{self, Event, Snapshot};
+use zenosyne_core::config::{CalendarSettings, Config};
 
 use crate::{HOUR_HEIGHT, day, plan::PlanView};
 
@@ -166,7 +166,7 @@ pub fn Planner(
 
 	// The notes connected to events, for the icons on their blocks.
 	let notes_read = notes_store.as_ref().map(|store| store.library.read());
-	let no_notes = timeparagon_core::notes::Library::default();
+	let no_notes = zenosyne_core::notes::Library::default();
 	let notes_library = notes_read.as_deref().unwrap_or(&no_notes);
 	rsx! {
 		section { class: if full_month { "mobile-planner month-mode" } else { "mobile-planner" }, aria_label: "Planning calendar",
@@ -485,7 +485,7 @@ mod tests {
 
 	fn preview<const MODE: usize>() -> Element {
 		use_context_provider(crate::calendar_data::Loader::default);
-		let names = use_signal(timeparagon_core::habits::Library::default);
+		let names = use_signal(zenosyne_core::habits::Library::default);
 		use_context_provider(|| crate::habits::EventNames(names));
 		let changes = use_signal(|| 0);
 		use_context_provider(|| crate::calendar_data::Changes(changes));
@@ -551,14 +551,14 @@ mod tests {
 			if mode == "schedule" {
 				assert!(html.contains("aria-label=\"Jump to date\""));
 			}
-			if let Ok(directory) = std::env::var("TIMEPARAGON_PLANNER_PREVIEW_DIR") {
+			if let Ok(directory) = std::env::var("ZENOSYNE_PLANNER_PREVIEW_DIR") {
 				let day = date(2026, 11, 8);
 				let snapshot = Snapshot {
 					revision: 0,
 					calendars: vec![],
 					events: vec![],
 					day,
-					fetched_at: timeparagon_core::clock::now(),
+					fetched_at: zenosyne_core::clock::now(),
 					notice: None,
 				};
 				let settings = CalendarSettings::default();

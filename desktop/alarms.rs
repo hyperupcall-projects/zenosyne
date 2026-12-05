@@ -33,11 +33,11 @@ const MISSED_GRACE_MINUTES: i64 = 5;
 /// otherwise, so it never announces itself as a finished timer.
 const DEFAULT_SUMMARY: &str = "Alarm";
 
-pub use timeparagon_core::alarms::{
+pub use zenosyne_core::alarms::{
 	Alarm, can_set, compact, countdown_label, minute_of, minutes_between,
 };
 #[cfg(test)]
-use timeparagon_core::alarms::{local_at, parse_time};
+use zenosyne_core::alarms::{local_at, parse_time};
 
 /// The popup that edits one alarm.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +116,7 @@ impl Alarms {
 
 	/// Adds an alarm and returns its id.
 	pub fn add(&mut self, at: DateTime<Local>, profile: AlarmProfile) -> u64 {
-		let id = timeparagon_core::alarms::new_id();
+		let id = zenosyne_core::alarms::new_id();
 
 		self.items.push(Alarm {
 			id,
@@ -422,7 +422,7 @@ fn set_time(state: &mut State, id: u64, text: String) {
 		.get(id)
 		.map(|alarm| alarm.at.date_naive())
 		.unwrap_or_default();
-	let outcome = timeparagon_core::alarms::retimed(date, &text, crate::clock::now());
+	let outcome = zenosyne_core::alarms::retimed(date, &text, crate::clock::now());
 
 	if let Some(editor) = state.alarms.editor.as_mut() {
 		editor.time_text = text;
@@ -598,7 +598,7 @@ mod tests {
 	#[test]
 	fn alarms_survive_a_restart() {
 		let path = std::env::temp_dir().join(format!(
-			"timeparagon-alarms-{}-{}.sqlite3",
+			"zenosyne-alarms-{}-{}.sqlite3",
 			std::process::id(),
 			line!()
 		));
@@ -621,7 +621,7 @@ mod tests {
 	#[test]
 	fn an_alarm_long_overdue_at_startup_is_dropped() {
 		let path = std::env::temp_dir().join(format!(
-			"timeparagon-alarms-{}-{}.sqlite3",
+			"zenosyne-alarms-{}-{}.sqlite3",
 			std::process::id(),
 			line!()
 		));

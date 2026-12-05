@@ -4,8 +4,8 @@ use iced::widget::{
 	Space, button, column, container, mouse_area, rich_text, row, span, stack, text,
 };
 use iced::{Center, Element, Fill};
-use timeparagon_core::reminders::Sound;
-use timeparagon_core::sleep_alarms::{PhoneMode, SleepAnchor};
+use zenosyne_core::reminders::Sound;
+use zenosyne_core::sleep_alarms::{PhoneMode, SleepAnchor};
 
 use crate::app::{Message, State};
 use crate::sleep_alarms::Action;
@@ -332,15 +332,14 @@ mod tests {
 			metrics.size,
 			editor_overlay(&state, &metrics),
 		);
-		ui.click("TimeParagon Bedtime").unwrap();
+		ui.click("Zenosyne Bedtime").unwrap();
 		let change = ui.into_messages().next().unwrap();
 		let _ = app::update(&mut state, change);
 		let _ = app::update(&mut state, msg(Action::AddAutomation(SleepAnchor::WakeUp)));
-		timeparagon_core::settings::save(&path, &Config::default(), &state.config).unwrap();
-		let phone =
-			timeparagon_core::settings::load::<timeparagon_core::config::Config>(&path, |_| {})
-				.unwrap()
-				.value;
+		zenosyne_core::settings::save(&path, &Config::default(), &state.config).unwrap();
+		let phone = zenosyne_core::settings::load::<zenosyne_core::config::Config>(&path, |_| {})
+			.unwrap()
+			.value;
 		let [bedtime, wake_up] = phone.sleep_automations.rules.as_slice() else {
 			panic!("expected both sleep automations");
 		};
@@ -361,20 +360,16 @@ mod tests {
 		let _ = app::update(&mut state, msg(Action::Direction(1)));
 		let _ = app::update(&mut state, msg(Action::Minutes("15".into())));
 		let _ = app::update(&mut state, msg(Action::Volume(40)));
-		timeparagon_core::settings::save(&path, &Config::default(), &state.config).unwrap();
-		let phone =
-			timeparagon_core::settings::load::<timeparagon_core::config::Config>(&path, |_| {})
-				.unwrap()
-				.value;
+		zenosyne_core::settings::save(&path, &Config::default(), &state.config).unwrap();
+		let phone = zenosyne_core::settings::load::<zenosyne_core::config::Config>(&path, |_| {})
+			.unwrap()
+			.value;
 		assert_eq!(phone.sleep_alarms, state.config.sleep_alarms);
-		timeparagon_core::settings::update(
-			&path,
-			|phone: &mut timeparagon_core::config::Config| {
-				phone.sleep_alarms.alarms[0].enabled = false
-			},
-		)
+		zenosyne_core::settings::update(&path, |phone: &mut zenosyne_core::config::Config| {
+			phone.sleep_alarms.alarms[0].enabled = false
+		})
 		.unwrap();
-		let desktop = timeparagon_core::settings::load::<Config>(&path, |_| {})
+		let desktop = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
 		assert!(!desktop.sleep_alarms.alarms[0].enabled);

@@ -46,7 +46,7 @@ pub(super) fn source_color_picker<'a>(
 		text(if is_tasks {
 			"Task color"
 		} else {
-			"Calendar color in TimeParagon"
+			"Calendar color in Zenosyne"
 		})
 		.size(metrics.label() - 1.0)
 		.style(text::secondary),
@@ -58,9 +58,9 @@ pub(super) fn source_color_picker<'a>(
 	.into()
 }
 
-/// The palette shown under a TimeParagon event kind whose color is being changed.
-pub(super) fn time_paragon_color_picker<'a>(
-	source: calendar::sources::TimeParagonSource,
+/// The palette shown under a Zenosyne event kind whose color is being changed.
+pub(super) fn zenosyne_color_picker<'a>(
+	source: calendar::sources::ZenosyneSource,
 	current: Option<Color>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
@@ -72,7 +72,7 @@ pub(super) fn time_paragon_color_picker<'a>(
 				swatch_button(
 					color,
 					current == Some(color),
-					Message::Settings(SettingsMessage::TimeParagonColorPicked(
+					Message::Settings(SettingsMessage::ZenosyneColorPicked(
 						source.id().to_owned(),
 						Some(color),
 					)),
@@ -89,7 +89,7 @@ pub(super) fn time_paragon_color_picker<'a>(
 			.width(Fill),
 	)
 	.width(Fill)
-	.on_press(Message::Settings(SettingsMessage::TimeParagonColorPicked(
+	.on_press(Message::Settings(SettingsMessage::ZenosyneColorPicked(
 		source.id().to_owned(),
 		None,
 	)))
@@ -260,13 +260,13 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 	}
 
 	let mut section = column![
-		text("TimeParagon")
+		text("Zenosyne")
 			.size(metrics.label())
 			.style(text::secondary)
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
-	for source in calendar::sources::TimeParagonSource::ALL {
+	for source in calendar::sources::ZenosyneSource::ALL {
 		let id = source.id().to_owned();
 		let editing = state.calendar.color_editor.as_deref() == Some(id.as_str());
 		section = section.push(
@@ -290,7 +290,7 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 			.align_y(Alignment::Center),
 		);
 		if editing {
-			section = section.push(time_paragon_color_picker(
+			section = section.push(zenosyne_color_picker(
 				source,
 				source.custom_color(&state.config.calendar),
 				metrics,
@@ -299,7 +299,7 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 	}
 	// Travel is not an event kind, so its row has no color picker: the swatch
 	// only shows the gray its trips are drawn in. It is toggled here with the
-	// other TimeParagon sources, and off means no route is ever worked out.
+	// other Zenosyne sources, and off means no route is ever worked out.
 	section = section.push(
 		row![
 			travel_swatch(),

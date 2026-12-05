@@ -22,7 +22,7 @@ pub(super) fn use_sleep_control() -> SleepControl {
 		}
 		let settings = config.peek().calendar.clone();
 		let format = config.peek().appearance.time_format;
-		if calendar::sleep::timer(&night, timeparagon_core::clock::now())
+		if calendar::sleep::timer(&night, zenosyne_core::clock::now())
 			== Some(calendar::sleep::Timer::Start)
 			&& reminders::notifications_blocked()
 		{

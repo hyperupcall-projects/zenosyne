@@ -1,4 +1,4 @@
-//! The browser native-messaging host (`timeparagon webextension`) and the
+//! The browser native-messaging host (`zenosyne webextension`) and the
 //! inbox request the Slack app shares with it.
 //!
 //! The browser starts this process for one message and expects one answer on
@@ -7,7 +7,7 @@
 //! stdout: logs go to stderr.
 //!
 //! The host prepares the task (a Gmail link is read for its subject, exactly
-//! as a pasted link is in the app), then hands it to a running TimeParagon
+//! as a pasted link is in the app), then hands it to a running Zenosyne
 //! process over [`crate::ipc`]. If no panel or dock is listening it
 //! writes to Google Tasks itself, so the extension still works when the app is
 //! closed. The same [`Prepared`] request is what the Slack app sends.
@@ -28,7 +28,7 @@ use crate::theme::Catalog;
 use crate::{inbox, ipc};
 
 /// The name the extension and the native host manifest agree on.
-pub const HOST_NAME: &str = "com.timeparagon.webextension";
+pub const HOST_NAME: &str = "com.zenosyne.webextension";
 
 /// The command that adds a task.
 pub const COMMAND: &str = "add-to-inbox";
@@ -210,17 +210,17 @@ fn theme_colors_for(catalog: &Catalog, name: &str) -> ThemeColors {
 		text: hex(palette.background.base.text),
 		text_muted: hex(palette.secondary.base.color),
 		primary: hex(accent),
-		primary_edge: hex(timeparagon_core::theme::shade(
+		primary_edge: hex(zenosyne_core::theme::shade(
 			accent,
-			timeparagon_core::theme::FILLED_EDGE_SHADE,
+			zenosyne_core::theme::FILLED_EDGE_SHADE,
 		)),
-		primary_hover: hex(timeparagon_core::theme::shade(
+		primary_hover: hex(zenosyne_core::theme::shade(
 			accent,
-			timeparagon_core::theme::FILLED_HOVER_SHADE,
+			zenosyne_core::theme::FILLED_HOVER_SHADE,
 		)),
-		primary_pressed: hex(timeparagon_core::theme::shade(
+		primary_pressed: hex(zenosyne_core::theme::shade(
 			accent,
-			timeparagon_core::theme::FILLED_PRESS_SHADE,
+			zenosyne_core::theme::FILLED_PRESS_SHADE,
 		)),
 		primary_strong: hex(palette.primary.strong.color),
 		on_primary: hex(palette.primary.base.text),
@@ -274,7 +274,7 @@ pub struct Handled {
 /// Runs the native-messaging host for one message.
 pub fn run() -> anyhow::Result<()> {
 	let _ = env_logger::Builder::from_env(
-		env_logger::Env::default().default_filter_or("timeparagon=info"),
+		env_logger::Env::default().default_filter_or("zenosyne=info"),
 	)
 	.try_init();
 
@@ -385,7 +385,7 @@ pub fn handle_request(request: Request) -> Reply {
 		}
 	}
 
-	trace.step("no running TimeParagon answered; writing to Google Tasks directly");
+	trace.step("no running Zenosyne answered; writing to Google Tasks directly");
 	// Nothing is left running to finish an asynchronous write, so wait for
 	// Google's answer before answering the browser and exiting.
 	match write_task(&settings, &prepared, true) {
@@ -394,7 +394,7 @@ pub fn handle_request(request: Request) -> Reply {
 	}
 }
 
-/// Handles a JSON inbox request on a TimeParagon IPC socket. The caller is a
+/// Handles a JSON inbox request on a Zenosyne IPC socket. The caller is a
 /// running UI process, so the returned event can be added to its calendar.
 pub fn handle_ipc(command: &str) -> Handled {
 	let mut trace = Trace::default();
@@ -450,7 +450,7 @@ pub fn handle_ipc(command: &str) -> Handled {
 ///
 /// `wait` is for the native host: it exits as soon as it has answered the
 /// browser, so it must not hand the write to a worker thread and leave before
-/// Google receives it. A running TimeParagon process keeps its worker alive and
+/// Google receives it. A running Zenosyne process keeps its worker alive and
 /// answers at once, showing the task locally while it is on its way.
 fn write_task(
 	settings: &crate::config::CalendarSettings,
@@ -597,7 +597,7 @@ fn clamp_notes(notes: &str, url: &str) -> String {
 	if notes.chars().count() <= MAX_NOTES {
 		return notes.to_owned();
 	}
-	let marker = "\n\n[truncated by TimeParagon: the message was longer than Google Tasks allows]";
+	let marker = "\n\n[truncated by Zenosyne: the message was longer than Google Tasks allows]";
 	if !url.is_empty()
 		&& let Some(at) = notes.rfind(url)
 	{
@@ -769,7 +769,7 @@ mod tests {
 		let clamped = clamp_notes(&notes, url);
 		assert!(clamped.chars().count() <= MAX_NOTES);
 		assert!(clamped.contains(url));
-		assert!(clamped.contains("truncated by TimeParagon"));
+		assert!(clamped.contains("truncated by Zenosyne"));
 	}
 
 	#[test]

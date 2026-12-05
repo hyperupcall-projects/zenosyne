@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
-use timeparagon_core::calendar::{Snapshot, repository, sleep};
-use timeparagon_core::config::CalendarSettings;
+use zenosyne_core::calendar::{Snapshot, repository, sleep};
+use zenosyne_core::config::CalendarSettings;
 
 #[derive(Clone, Default)]
 pub struct Loader(Arc<Mutex<Refresh>>);
@@ -19,13 +19,13 @@ pub struct Changes(pub Signal<u64>);
 /// Answers to invitations on their way to Google, shared by the sheet that
 /// sends them and the views that draw the events.
 #[derive(Clone, Copy)]
-pub struct Replies(pub Signal<Vec<timeparagon_core::calendar::meeting::PendingReply>>);
+pub struct Replies(pub Signal<Vec<zenosyne_core::calendar::meeting::PendingReply>>);
 
 /// How an event is drawn given the answers on their way: whether it is an
 /// invitation waiting for an answer, and whether it is locked. An answer on its
 /// way leaves the event looking as it did, locked, until Google takes it.
 /// Not a hook, so any view can ask it while drawing.
-pub fn reply_look(event: &timeparagon_core::calendar::Event) -> (bool, bool) {
+pub fn reply_look(event: &zenosyne_core::calendar::Event) -> (bool, bool) {
 	let pending = try_consume_context::<Replies>().and_then(|Replies(replies)| {
 		replies
 			.read()
@@ -51,7 +51,7 @@ impl Loader {
 		settings: &CalendarSettings,
 		revision: u32,
 	) -> Result<(Snapshot, bool), String> {
-		let path = timeparagon_core::task_db::path().ok_or("Cannot locate the local database")?;
+		let path = zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
 		self.load_with(&path, dates, settings, revision, || {
 			if !crate::day::signed_in() {
 				return Err(
@@ -81,7 +81,7 @@ impl Loader {
 		};
 		let due = cached.as_ref().map_or(true, |read| {
 			!read.complete(dates)
-				|| (timeparagon_core::clock::now() - read.snapshot.fetched_at)
+				|| (zenosyne_core::clock::now() - read.snapshot.fetched_at)
 					.to_std()
 					.is_ok_and(|elapsed| elapsed >= CalendarSettings::REFRESH_EVERY)
 		});
@@ -119,7 +119,7 @@ pub fn use_calendar(
 			let options = settings.clone();
 			let saved = crate::editor::worker(move || {
 				let path =
-					timeparagon_core::task_db::path().ok_or("Cannot locate the local database")?;
+					zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
 				repository::read(&path, &wanted, options.day_start_hour()).map(|read| read.snapshot)
 			})
 			.await;
@@ -146,7 +146,7 @@ pub fn use_calendar(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use timeparagon_core::calendar::{at_clock, sample_snapshot};
+	use zenosyne_core::calendar::{at_clock, sample_snapshot};
 
 	fn persist(path: &Path, snapshot: &Snapshot, dates: &[NaiveDate]) {
 		repository::read(path, dates, 0).unwrap();
@@ -183,7 +183,7 @@ mod tests {
 		let path = dir.path().join("calendar.sqlite3");
 		let mut snapshot = sample_snapshot();
 		snapshot.events.clear();
-		snapshot.fetched_at = timeparagon_core::clock::now();
+		snapshot.fetched_at = zenosyne_core::clock::now();
 		let day = snapshot.day;
 		persist(&path, &snapshot, &[day]);
 		let loader = Loader::default();
@@ -222,7 +222,7 @@ mod tests {
 		let path = dir.path().join("calendar.sqlite3");
 		let mut snapshot = sample_snapshot();
 		snapshot.events.clear();
-		snapshot.fetched_at = timeparagon_core::clock::now() - chrono::Duration::days(1);
+		snapshot.fetched_at = zenosyne_core::clock::now() - chrono::Duration::days(1);
 		let dates = [snapshot.day];
 		persist(&path, &snapshot, &dates);
 		let before = repository::read(&path, &dates, 0).unwrap();
@@ -237,7 +237,7 @@ mod tests {
 		let after = repository::read(&path, &dates, 0).unwrap();
 		assert_eq!(before.snapshot.events, after.snapshot.events);
 		assert_eq!(before.snapshot.fetched_at, after.snapshot.fetched_at);
-		snapshot.fetched_at = timeparagon_core::clock::now();
+		snapshot.fetched_at = zenosyne_core::clock::now();
 		loader
 			.load_with(&path, &dates, &CalendarSettings::default(), 2, || {
 				persist(&path, &snapshot, &dates);

@@ -194,11 +194,11 @@ pub(super) fn corners_key(corners: &[layout::Joined]) -> u64 {
 	})
 }
 
-use timeparagon_core::theme::{
+use zenosyne_core::theme::{
 	BLOCK_ACTION, BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, BLOCK_FILLED, EVENT_DROPS,
 	HABIT_RECORD_WIDTH, HOUR_LINE, SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE,
 };
-pub(super) use timeparagon_core::theme::{TRAVEL_LABEL_HEIGHT, TRAVEL_MIN_HEIGHT};
+pub(super) use zenosyne_core::theme::{TRAVEL_LABEL_HEIGHT, TRAVEL_MIN_HEIGHT};
 
 /// The gray boxes for the day's trips, found from the blocks already laid out.
 ///
@@ -2047,7 +2047,7 @@ impl DayCanvas {
 		let palette = theme.extended_palette();
 		let fill = if palette.is_dark {
 			let alpha = if adjustable { 0.18 } else { 0.14 };
-			timeparagon_core::theme::over(
+			zenosyne_core::theme::over(
 				palette.background.base.color,
 				Color::WHITE.scale_alpha(alpha),
 			)

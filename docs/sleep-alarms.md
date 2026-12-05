@@ -24,14 +24,14 @@ play Mobile device default*, with **Edit** on the right. T is the wake-up time:
 Press **Add sleep alarm** to add an alarm and open its editor. **Edit** opens
 the same popup, with timing, sound, volume, enable/disable and delete controls.
 On the phone it also has a **Test alarm** button. Changes save immediately; **Done** closes the popup. Disabled alarms
-show **Off** in their row. Choose from TimeParagon's tones, the
+show **Off** in their row. Choose from Zenosyne's tones, the
 phone's alarm sounds, or **Choose audio file…** to open Android's file picker.
 Selected files (up to 32 MB) are copied into private app storage, so moving the
 original file or losing access to its provider does not break playback. No
 permission to read the whole music library is needed.
 
 The volume slider controls that alarm's volume independently of the phone's
-system alarm volume. While an alarm is ringing, TimeParagon temporarily raises
+system alarm volume. While an alarm is ringing, Zenosyne temporarily raises
 Android's alarm stream to full scale and scales each ringing sound with a
 perceptual curve, then restores the phone's previous alarm volume once playback
 stops (or on restart/sync if the service was interrupted). **Test alarm** plays it
@@ -55,7 +55,7 @@ Playback uses Android's alarm audio stream, so silent/vibrate ringer modes
 do not silence it. Grant **Modes access** (access to Do Not Disturb, so
 alarms can ring through it) and keep **Alarms** allowed
 in every DND, bedtime or other mode you use. During the alarm-access flow,
-TimeParagon enables alarm interruptions where Android permits it and requests
+Zenosyne enables alarm interruptions where Android permits it and requests
 DND bypass for the ringing notification. Other interruption categories and
 the DND on/off state are preserved. The notification bypass alone does not
 unmute the service's audio stream.
@@ -127,7 +127,7 @@ full-screen access off. See
 
 ## Verification
 
-Run the mobile Rust suite with `cargo test -p timeparagon-dioxus`. Native
+Run the mobile Rust suite with `cargo test -p zenosyne-dioxus`. Native
 recurrence has standalone JVM tests for offsets across midnight, independent
 alarms, completed nights, dated changes, long-term recurrence, DST and timezone
 changes. Run `scripts/test-sleep-alarms.sh` with Kotlin's `kotlinc` on PATH, or
@@ -163,7 +163,7 @@ alarms for the finished night stay cancelled.
 ## Sleep automations
 
 Under **Settings → Sleep → Sleep automations**, use **Add sleep automation** in
-**Go to bed** or **Wake up**. For example, set **TimeParagon Bedtime** at
+**Go to bed** or **Wake up**. For example, set **Zenosyne Bedtime** at
 *T-20m* under **Go to bed**, and set **Off** at *T-0* under **Wake up**. Use
 **Edit** to change the mode, move the action before or after its sleep time, or
 disable or delete it. The settings sync between desktop and phone.
@@ -173,9 +173,9 @@ and recorded sleep times. Finishing sleep or stopping a real wake-up alarm can
 move a pending wake-up automation to the recorded wake-up time. Each rule runs
 at most once for the night.
 
-On Android 10 and later, **TimeParagon Bedtime** applies a Do Not Disturb rule
+On Android 10 and later, **Zenosyne Bedtime** applies a Do Not Disturb rule
 that allows alarms. **Alarms only** uses Android's alarms-only filter.
-**Off** clears TimeParagon's rules. Digital Wellbeing controls Android's
+**Off** clears Zenosyne's rules. Digital Wellbeing controls Android's
 built-in Bedtime mode. Use **Allow sleep automations** if **Modes access** or
 **Alarms & reminders** access is missing. Android runs the schedule while the
 app is closed and may defer closely spaced changes while idle.

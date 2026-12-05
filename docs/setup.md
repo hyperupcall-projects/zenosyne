@@ -1,6 +1,6 @@
 # Setup
 
-TimeParagon talks to a few services you set up yourself. This guide explains each one: what it is for, how to get it running, and what to enter in the app.
+Zenosyne talks to a few services you set up yourself. This guide explains each one: what it is for, how to get it running, and what to enter in the app.
 
 | Service | What it is for | Required |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Each device keeps its own local SQLite database. Habits, goals, settings, routin
 Sleep nights come from Google Calendar on each device; they appear after that
 device refreshes Google. The weekly sleep schedule still syncs through Turso.
 When upgrading from a version with separate settings tables, upgrade every
-syncing device and restart all TimeParagon processes on each device.
+syncing device and restart all Zenosyne processes on each device.
 
 Every device needs the server's URL. On Android, setup does not continue until **Connect and sync** has succeeded, which does two things:
 
@@ -80,21 +80,21 @@ Enter that same URL on every device.
 
 ## Google Cloud OAuth client
 
-Calendar, Tasks, Gmail and contacts are read from Google with an OAuth client that lives in **your own** Google Cloud project. Nothing passes through a TimeParagon server; there isn't one. Google's free tier is plenty.
+Calendar, Tasks, Gmail and contacts are read from Google with an OAuth client that lives in **your own** Google Cloud project. Nothing passes through a Zenosyne server; there isn't one. Google's free tier is plenty.
 
 You need one client for all your devices. It is a shared setting: once one device has it and database sync works, other devices receive it, and the Android setup fills it in for you, since the database has finished syncing by the time you reach this page.
 
 To create one:
 
 1. Open the [Google Cloud console](https://console.cloud.google.com) and sign in with the Google account whose calendar you want to use.
-2. Create a project: project picker at the top → **New project**. Any name works, such as `TimeParagon`.
+2. Create a project: project picker at the top → **New project**. Any name works, such as `Zenosyne`.
 3. Enable the APIs the app uses. Go to **APIs & Services → Library**, search for each of these and press **Enable**:
    - **Google Calendar API**
    - **Google Tasks API**
    - **Gmail API** (to read the subject of Gmail links added as tasks)
    - **People API** (for contacts and the directory on the People screen)
 4. Configure the consent screen. Go to **APIs & Services → OAuth consent screen** (called **Google Auth Platform** in newer consoles):
-   - **App name**: anything, such as `TimeParagon`. Use your own email for the support and developer contact addresses.
+   - **App name**: anything, such as `Zenosyne`. Use your own email for the support and developer contact addresses.
    - **Audience / User type**: **External** (or **Internal** if your account is in a Google Workspace organisation and you only use it there).
    - **Test users**: add your own Google address, and any other account you will sign in with. While the app is in *Testing*, only test users can sign in.
    - You do not need to add scopes here, or submit the app for verification.
@@ -118,9 +118,9 @@ Both the ID and the secret are required.
 Each device signs in on its own. Press **Sign in with Google** (or **Connect Google**) and your browser opens on Google's sign-in page:
 
 1. Choose the account you added as a test user.
-2. Google warns that it hasn't verified the app, since the OAuth client is your own. Press **Advanced → Go to TimeParagon (unsafe)**.
+2. Google warns that it hasn't verified the app, since the OAuth client is your own. Press **Advanced → Go to Zenosyne (unsafe)**.
 3. Tick **every** permission (calendar, tasks, Gmail read-only, contacts, directory) and press **Continue**.
-4. The browser shows *Signed in*. On Android, use **Return to TimeParagon**, or switch back to the app yourself.
+4. The browser shows *Signed in*. On Android, use **Return to Zenosyne**, or switch back to the app yourself.
 
 The sign-in tokens stay on the device, in private storage (encrypted on Android), and are never put in the synced database. If sign-in times out (it waits three minutes), try again. Add more Google accounts later from the People screen.
 
@@ -133,7 +133,7 @@ Notes are plain Markdown files, one per note, in a folder you choose on each dev
 3. Pair the devices: on each, **Add remote device** with the other's device ID (Syncthing shows it as a QR code).
 4. Share the notes folder from the first device. Accept it on the others and choose where it goes, such as `Documents/Notes` on a phone.
 5. Wait for the first sync to finish.
-6. Choose that folder in TimeParagon on each device. On Android, press **Choose folder** and pick it in the system folder picker, allowing access when asked; Android only lets the app into folders you grant it, so a typed path does not work there.
+6. Choose that folder in Zenosyne on each device. On Android, press **Choose folder** and pick it in the system folder picker, allowing access when asked; Android only lets the app into folders you grant it, so a typed path does not work there.
 
 > [!TIP]
 > Set the shared folder to *Send & Receive* on every device, so notes written anywhere reach the others.
@@ -144,14 +144,14 @@ A [Mapbox](https://mapbox.com) access token lets you search for places when givi
 
 1. Create a Mapbox account and sign in.
 2. Open [Access tokens](https://account.mapbox.com/access-tokens/).
-3. Use the **Default public token**, or press **Create a token** for one just for TimeParagon (the default public scopes are enough). Public tokens start with `pk.`.
+3. Use the **Default public token**, or press **Create a token** for one just for Zenosyne (the default public scopes are enough). Public tokens start with `pk.`.
 4. Paste it into the app.
 
 The token is **shared between devices**: enter it once, and database sync brings it to the others. Leave it blank to go without.
 
 ## OpenRouter (optional)
 
-An [OpenRouter](https://openrouter.ai) API key gives TimeParagon access to AI models, for turning speech and pictures into text and for pulling event and task details out of text. OpenRouter is paid per use; a few dollars of credit lasts a long time.
+An [OpenRouter](https://openrouter.ai) API key gives Zenosyne access to AI models, for turning speech and pictures into text and for pulling event and task details out of text. OpenRouter is paid per use; a few dollars of credit lasts a long time.
 
 1. Create an OpenRouter account and add some credit under **Settings → Credits**.
 2. Open **Settings → Keys** (or [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)) and press **Create key**. Optionally give it a credit limit.
@@ -165,9 +165,9 @@ Leave it blank to go without AI features.
 
 On Android, reminders for events and tasks, alarms and bedtime notices are shown as notifications, and since Android 13 apps must ask before posting them.
 
-Press **Allow notifications** and accept the prompt. If you said no before, Android may not ask again: turn them on in Android's **Settings → Apps → TimeParagon → Notifications**. The app warns you when notifications are switched off.
+Press **Allow notifications** and accept the prompt. If you said no before, Android may not ask again: turn them on in Android's **Settings → Apps → Zenosyne → Notifications**. The app warns you when notifications are switched off.
 
-On Android 12 only, also allow **Alarms & reminders** for TimeParagon in the same app settings, so alarms ring exactly on time (Android 13 and later grant this to calendar apps). On phones that are aggressive about battery saving, consider setting TimeParagon's battery usage to **Unrestricted**.
+On Android 12 only, also allow **Alarms & reminders** for Zenosyne in the same app settings, so alarms ring exactly on time (Android 13 and later grant this to calendar apps). On phones that are aggressive about battery saving, consider setting Zenosyne's battery usage to **Unrestricted**.
 
 Reminder settings are under **Settings → Reminders**.
 
@@ -180,4 +180,4 @@ investigation.
 
 ## When you are done
 
-Your day loads from Google, and habits, goals and settings arrive from your other devices through database sync; the first sync can take a minute. Every setting here can be changed later in **Settings**. On Android, long-press the home screen and add the **TimeParagon** widget to see the day at a glance.
+Your day loads from Google, and habits, goals and settings arrive from your other devices through database sync; the first sync can take a minute. Every setting here can be changed later in **Settings**. On Android, long-press the home screen and add the **Zenosyne** widget to see the day at a glance.

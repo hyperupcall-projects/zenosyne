@@ -2,7 +2,7 @@
 //! and where its source code lives.
 
 use dioxus::prelude::*;
-use timeparagon_core::about;
+use zenosyne_core::about;
 
 #[component]
 pub fn AboutSheet(on_close: EventHandler<()>) -> Element {
@@ -51,7 +51,7 @@ pub fn AboutSheet(on_close: EventHandler<()>) -> Element {
 fn open_repository() {
 	spawn(async move {
 		let _ = tokio::task::spawn_blocking(|| {
-			timeparagon_core::calendar::oauth::open_in_browser(about::REPOSITORY)
+			zenosyne_core::calendar::oauth::open_in_browser(about::REPOSITORY)
 		})
 		.await;
 	});

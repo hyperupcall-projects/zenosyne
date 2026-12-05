@@ -176,7 +176,7 @@ pub(super) fn update(state: &mut State, message: EventDraftMessage) -> Task<Mess
 		}
 		EventDraftMessage::EventDraftSaved(Ok(event)) => {
 			state.calendar.draft = None;
-			// A block that had to create the TimeParagon calendar makes that
+			// A block that had to create the Zenosyne calendar makes that
 			// calendar the remembered app calendar.
 			let remember = state.config.calendar.app_calendar.is_none();
 			if remember {

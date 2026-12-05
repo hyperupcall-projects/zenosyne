@@ -8,8 +8,8 @@
 
 use chrono::{Datelike, Months, NaiveDate, Weekday};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::{self, first_day::FirstDayOfWeek};
-use timeparagon_core::recurrence::{Action, EndKind, MonthlyMode, RepeatMode, Rule};
+use zenosyne_core::calendar::{self, first_day::FirstDayOfWeek};
+use zenosyne_core::recurrence::{Action, EndKind, MonthlyMode, RepeatMode, Rule};
 
 use crate::time_span::{CalendarIcon, DateChip};
 

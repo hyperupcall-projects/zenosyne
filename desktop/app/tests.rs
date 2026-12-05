@@ -142,7 +142,7 @@ fn a_new_event_from_the_calendar_saves_through_the_edit_form() {
 #[test]
 fn choosing_a_time_block_starts_the_block_write_instead_of_the_event_form() {
 	let mut state = State::blank();
-	state.config.calendar.app_calendar = Some("timeparagon".into());
+	state.config.calendar.app_calendar = Some("zenosyne".into());
 	let start = calendar::at_clock(chrono::NaiveDate::from_ymd_opt(2026, 10, 28).unwrap(), 9, 0);
 	let end = start + chrono::Duration::minutes(45);
 	state.calendar.begin_draft("primary".into(), start, end);
@@ -154,7 +154,7 @@ fn choosing_a_time_block_starts_the_block_write_instead_of_the_event_form() {
 	);
 	let draft = state.calendar.draft.as_ref().unwrap();
 	assert_eq!(draft.kind, calendar::DraftKind::TimeBlock);
-	assert_eq!(draft.calendar_id, "timeparagon");
+	assert_eq!(draft.calendar_id, "zenosyne");
 	assert!(draft.saving, "the block write is already in flight");
 	assert!(
 		state.calendar.open_event.is_none(),
@@ -165,16 +165,16 @@ fn choosing_a_time_block_starts_the_block_write_instead_of_the_event_form() {
 #[test]
 fn a_saved_time_block_opens_its_details() {
 	let mut state = State::blank();
-	state.config.calendar.app_calendar = Some("timeparagon".into());
+	state.config.calendar.app_calendar = Some("zenosyne".into());
 	let start = calendar::at_clock(chrono::NaiveDate::from_ymd_opt(2026, 10, 28).unwrap(), 9, 0);
 	let end = start + chrono::Duration::minutes(45);
-	let mut draft = calendar::Draft::new("timeparagon".into(), start, end);
+	let mut draft = calendar::Draft::new("zenosyne".into(), start, end);
 	draft.kind = calendar::DraftKind::TimeBlock;
 	draft.saving = true;
 	state.calendar.draft = Some(draft);
 	let block = calendar::Event {
 		id: "block-1".into(),
-		calendar_id: "timeparagon".into(),
+		calendar_id: "zenosyne".into(),
 		title: "Deep work".into(),
 		start,
 		end,
@@ -2661,7 +2661,7 @@ fn event_open_with_app_calendar() -> State {
 	let mut snapshot = calendar::sample_snapshot();
 	snapshot.calendars.push(calendar::Calendar {
 		id: "app".into(),
-		name: "TimeParagon".into(),
+		name: "Zenosyne".into(),
 		color: calendar::colors::DEFAULT_EVENT,
 		primary: false,
 		selected_by_google: true,
@@ -2675,7 +2675,7 @@ fn event_open_with_app_calendar() -> State {
 }
 
 #[test]
-fn an_event_can_be_staged_onto_another_calendar_but_not_timeparagon() {
+fn an_event_can_be_staged_onto_another_calendar_but_not_zenosyne() {
 	let mut state = event_open_with_app_calendar();
 	let original = state.calendar.event("standup").unwrap().calendar_id.clone();
 	let other = state
@@ -3816,8 +3816,8 @@ fn an_editors_habit_follows_the_save_scope() {
 	for scope in [calendar::SaveScope::Current, calendar::SaveScope::All] {
 		let mut state = State::blank();
 		state.habits.library.habits = vec![
-			timeparagon_core::habits::Habit::new("run", "Run"),
-			timeparagon_core::habits::Habit::new("read", "Read"),
+			zenosyne_core::habits::Habit::new("run", "Run"),
+			zenosyne_core::habits::Habit::new("read", "Read"),
 		];
 		let occurrences = weekly("habit", 2, true);
 		state.habits.series = vec![crate::habits::Series {

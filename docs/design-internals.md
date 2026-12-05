@@ -1,6 +1,6 @@
 # Design Internals
 
-This document explains how TimeParagon is put together and why. What is
+This document explains how Zenosyne is put together and why. What is
 stored, and in what shape, is in the [data model](./data-model.md); the SQLite
 tables are in the [database schema](./database-schema.md).
 
@@ -15,10 +15,10 @@ tables are in the [database schema](./database-schema.md).
 
 | Path | What it is |
 | --- | --- |
-| `core/` (`timeparagon-core`) | Everything that doesn't draw: Google APIs and OAuth, the calendar repository and write worker, task metadata, time-block membership and reconciliation, habits, life areas, routines, settings, database sync. It has no UI dependencies, so it cross-compiles for Android |
-| `desktop/` (`timeparagon`) | The Iced desktop app. The side panel, the dock and the shortcut daemon are this one binary started with different flags |
-| `dioxus/` (`timeparagon-dioxus`) | The Android app (and a Dioxus desktop build). Its screens arrange data from `core`; it has no business logic of its own. The home-screen widget is drawn natively in Kotlin from a JSON file the app writes |
-| `webextension/` | The browser extension. It sends the current page to the inbox through a native messaging host, `timeparagon webextension` |
+| `core/` (`zenosyne-core`) | Everything that doesn't draw: Google APIs and OAuth, the calendar repository and write worker, task metadata, time-block membership and reconciliation, habits, life areas, routines, settings, database sync. It has no UI dependencies, so it cross-compiles for Android |
+| `desktop/` (`zenosyne`) | The Iced desktop app. The side panel, the dock and the shortcut daemon are this one binary started with different flags |
+| `dioxus/` (`zenosyne-dioxus`) | The Android app (and a Dioxus desktop build). Its screens arrange data from `core`; it has no business logic of its own. The home-screen widget is drawn natively in Kotlin from a JSON file the app writes |
+| `webextension/` | The browser extension. It sends the current page to the inbox through a native messaging host, `zenosyne webextension` |
 | `slack/` | A Slack app that adds a message to the inbox through the same native host |
 
 Both apps write through the same `core` functions, so a task, event or habit
@@ -56,8 +56,8 @@ from it. Navigating doesn't save anything.
 ### Noticing changes
 
 Several processes write the database: the app itself, the Google write worker,
-the Turso sync worker, and other TimeParagon processes. Triggers bump a
-counter in `timeparagon_change_counters` whenever a watched table changes
+the Turso sync worker, and other Zenosyne processes. Triggers bump a
+counter in `zenosyne_change_counters` whenever a watched table changes
 (`core/src/local_changes.rs`). The apps poll every couple of seconds, read
 the counters first, and reread only the parts whose counter moved
 (`desktop/local_poll.rs`, `dioxus/src/app/polling.rs`).
@@ -111,7 +111,7 @@ These are kept in local-only documents (`google_deletes`,
 ### Identities
 
 Google IDs change: a task moving between Google Tasks and Calendar gets a new
-one, and retiming or splitting a series renames its occurrences. TimeParagon's
+one, and retiming or splitting a series renames its occurrences. Zenosyne's
 own task ID never changes, and `google_id_map` maps every remote ID an item has
 had back to the ID the interface already knows it by. Anything that must
 survive a move (work sessions, routines, block membership) refers to the task
@@ -131,7 +131,7 @@ at most every five minutes. It never rewrites the past, and running it twice
 writes nothing the second time. It is tested against an in-memory fake of
 Google. See [Keeping Google in step](./data-model.md#keeping-google-in-step).
 
-`timeparagon --check-time-blocks` prints what it would change without
+`zenosyne --check-time-blocks` prints what it would change without
 changing anything.
 
 ## Sharing between devices

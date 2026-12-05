@@ -2,10 +2,10 @@
 
 use iced::{Size, Task, futures::StreamExt, window};
 use iced_test::runtime::{self, Action, window::Action as WindowAction};
-use timeparagon::app::{
+use zenosyne::app::{
 	self, EventMessage, Message, Pane, ResizeEdge, SettingsMessage, Sidebar, State,
 };
-use timeparagon::{calendar, panel::Side};
+use zenosyne::{calendar, panel::Side};
 
 const SCREEN: f32 = 1800.0;
 

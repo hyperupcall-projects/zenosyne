@@ -102,7 +102,7 @@ const PIXELS_PER_NOTCH: f32 = 15.0;
 /// Runs the dock until its surface is closed or it is told to hide.
 pub fn run() -> Result<()> {
 	crate::database_sync::start();
-	env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("timeparagon=info"))
+	env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("zenosyne=info"))
 		.init();
 
 	anyhow::ensure!(!ipc::is_visible(ipc::DOCK), "the dock is already running");
@@ -129,7 +129,7 @@ pub fn run() -> Result<()> {
 		&qh,
 		surface,
 		Layer::Top,
-		Some(dock_config.animation.namespace("timeparagon-dock")),
+		Some(dock_config.animation.namespace("zenosyne-dock")),
 		None,
 	);
 	// Clicking the dock gives it the keyboard, which is how it hears whether

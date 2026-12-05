@@ -2,11 +2,11 @@
 use std::time::{Duration, Instant};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let watch = std::env::args().skip(1).any(|arg| arg == "--watch");
-	timeparagon_core::database_sync::start();
+	zenosyne_core::database_sync::start();
 	let deadline = Instant::now() + Duration::from_secs(65);
 	let mut previous = String::new();
 	loop {
-		let status = timeparagon_core::database_sync::status();
+		let status = zenosyne_core::database_sync::status();
 		if status != previous {
 			println!("{status}");
 			previous = status.clone();

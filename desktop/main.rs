@@ -1,7 +1,7 @@
-//! TimeParagon: master the day with TimeParagon.
+//! Zenosyne: master the day with Zenosyne.
 
-use timeparagon::cli::{self, Mode};
-use timeparagon::{dock, panel, webextension};
+use zenosyne::cli::{self, Mode};
+use zenosyne::{dock, panel, webextension};
 
 fn main() -> iced::Result {
 	if iced_webview::cef_subprocess_check() {
@@ -19,31 +19,31 @@ fn main() -> iced::Result {
 		Mode::WebExtension => webextension::run(),
 		Mode::Sidebar => {
 			env_logger::Builder::from_env(
-				env_logger::Env::default().default_filter_or("timeparagon=info"),
+				env_logger::Env::default().default_filter_or("zenosyne=info"),
 			)
 			.init();
 			let result = panel::layer::run();
-			timeparagon::window_effect::shutdown();
+			zenosyne::window_effect::shutdown();
 			result.map_err(anyhow::Error::from)
 		}
 		Mode::Add => {
 			env_logger::Builder::from_env(
-				env_logger::Env::default().default_filter_or("timeparagon=info"),
+				env_logger::Env::default().default_filter_or("zenosyne=info"),
 			)
 			.init();
 			let result = panel::layer::run_task_popover();
-			timeparagon::window_effect::shutdown();
+			zenosyne::window_effect::shutdown();
 			result.map_err(anyhow::Error::from)
 		}
 		Mode::CheckTimeBlocks => {
-			let settings = timeparagon_core::config::Config::load().calendar;
-			timeparagon_core::calendar::api::block_sync::report(&settings)
+			let settings = zenosyne_core::config::Config::load().calendar;
+			zenosyne_core::calendar::api::block_sync::report(&settings)
 				.map(|report| print!("{report}"))
 				.map_err(anyhow::Error::msg)
 		}
 	};
 	if let Err(error) = result {
-		eprintln!("timeparagon: {error:#}");
+		eprintln!("zenosyne: {error:#}");
 		std::process::exit(1);
 	}
 	Ok(())

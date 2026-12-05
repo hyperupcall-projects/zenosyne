@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use timeparagon_core::calendar::repository;
-use timeparagon_core::local_changes::Counters;
+use zenosyne_core::calendar::repository;
+use zenosyne_core::local_changes::Counters;
 
 use crate::app::{Message, State, SystemMessage};
 use crate::blocking;
@@ -21,7 +21,7 @@ pub struct Poll {
 	calendar: Option<i64>,
 	habits: Option<i64>,
 	alarms: Option<i64>,
-	/// The notes directory's [`timeparagon_core::notes::fingerprint`].
+	/// The notes directory's [`zenosyne_core::notes::fingerprint`].
 	notes: Option<u64>,
 	/// Read the local edits again even though their counter has not moved,
 	/// because this process just wrote some and wants them shown at once.
@@ -32,15 +32,15 @@ pub struct Poll {
 #[derive(Debug, Clone)]
 pub struct Polled {
 	counters: Counters,
-	alarms: Option<Result<timeparagon_core::alarms::Snapshot, String>>,
+	alarms: Option<Result<zenosyne_core::alarms::Snapshot, String>>,
 	alarms_before: Vec<crate::alarms::Alarm>,
 	calendar: Option<Result<repository::Read, String>>,
 	calendar_dates: Vec<chrono::NaiveDate>,
-	habits: Option<Result<Option<timeparagon_core::habits::Library>, String>>,
+	habits: Option<Result<Option<zenosyne_core::habits::Library>, String>>,
 	/// The habits' and notes' local revisions when the read started.
 	habits_revision: u64,
 	notes_revision: u64,
-	notes: Option<Result<timeparagon_core::notes::Library, String>>,
+	notes: Option<Result<zenosyne_core::notes::Library, String>>,
 	notes_fingerprint: u64,
 	/// Local edits database sync has not sent yet.
 	database_unsent: usize,
@@ -51,7 +51,7 @@ pub fn start(state: &mut State) -> Task<Message> {
 	if state.poll.in_flight {
 		return Task::none();
 	}
-	let Some(database) = timeparagon_core::task_db::path() else {
+	let Some(database) = zenosyne_core::task_db::path() else {
 		return Task::none();
 	};
 	let calendar_path: Option<PathBuf> = state.calendar.local_database().map(Into::into);
@@ -72,7 +72,7 @@ pub fn start(state: &mut State) -> Task<Message> {
 	state.poll.in_flight = true;
 
 	blocking::run(move || {
-		let counters = match timeparagon_core::local_changes::read(&database) {
+		let counters = match zenosyne_core::local_changes::read(&database) {
 			Ok(counters) => counters,
 			Err(error) => {
 				log::warn!("could not read local changes: {error}");
@@ -83,11 +83,11 @@ pub fn start(state: &mut State) -> Task<Message> {
 		let moved = |seen: Option<i64>, now: i64| seen != Some(now);
 		let notes_fingerprint = notes_path
 			.as_deref()
-			.map_or(0, timeparagon_core::notes::fingerprint);
+			.map_or(0, zenosyne_core::notes::fingerprint);
 		Some(Polled {
 			counters,
 			alarms: moved(previous_alarms, counters.alarms)
-				.then(|| timeparagon_core::alarms::poll(&database).map_err(|e| e.to_string())),
+				.then(|| zenosyne_core::alarms::poll(&database).map_err(|e| e.to_string())),
 			alarms_before,
 			calendar: calendar_path
 				.filter(|_| force_calendar || moved(calendar, counters.calendar))
@@ -96,9 +96,9 @@ pub fn start(state: &mut State) -> Task<Message> {
 			habits: habits_path
 				.filter(|_| moved(habits, counters.habits))
 				.map(|path| {
-					timeparagon_core::task_db::read_document(
+					zenosyne_core::task_db::read_document(
 						&path,
-						timeparagon_core::task_db::keys::HABITS,
+						zenosyne_core::task_db::keys::HABITS,
 					)
 					.map_err(|error| error.to_string())
 				}),
@@ -107,10 +107,10 @@ pub fn start(state: &mut State) -> Task<Message> {
 			notes: notes_path
 				.filter(|_| notes != Some(notes_fingerprint))
 				.map(|path| {
-					timeparagon_core::notes::Library::read(&path).map_err(|error| error.to_string())
+					zenosyne_core::notes::Library::read(&path).map_err(|error| error.to_string())
 				}),
 			notes_fingerprint,
-			database_unsent: timeparagon_core::database_sync::unsent_edits(),
+			database_unsent: zenosyne_core::database_sync::unsent_edits(),
 		})
 	})
 	.map(|polled| Message::System(SystemMessage::DatabasePolled(polled.map(Box::new))))
@@ -161,7 +161,7 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 	if state.alarms.accepts_shared() && state.alarms.items() == alarms_before {
 		match alarms {
 			Some(Ok(snapshot)) => {
-				if let Some(path) = timeparagon_core::task_db::path() {
+				if let Some(path) = zenosyne_core::task_db::path() {
 					snapshot.observe(&path);
 				}
 				state.alarms.adopt_shared(snapshot.library.alarms);
@@ -213,11 +213,7 @@ pub fn refresh_calendar(state: &mut State) -> Task<Message> {
 mod tests {
 	use super::*;
 
-	fn polled(
-		state: &State,
-		habits: timeparagon_core::habits::Library,
-		revision: u64,
-	) -> Box<Polled> {
+	fn polled(state: &State, habits: zenosyne_core::habits::Library, revision: u64) -> Box<Polled> {
 		Box::new(Polled {
 			counters: Counters {
 				habits: 7,
@@ -236,11 +232,11 @@ mod tests {
 		})
 	}
 
-	fn renamed(state: &State) -> timeparagon_core::habits::Library {
+	fn renamed(state: &State) -> zenosyne_core::habits::Library {
 		let mut library = state.habits.library.clone();
 		library.score_bucket = match library.score_bucket {
-			timeparagon_core::habits::Bucket::Day => timeparagon_core::habits::Bucket::Week,
-			_ => timeparagon_core::habits::Bucket::Day,
+			zenosyne_core::habits::Bucket::Day => zenosyne_core::habits::Bucket::Week,
+			_ => zenosyne_core::habits::Bucket::Day,
 		};
 		library
 	}

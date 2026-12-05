@@ -385,7 +385,7 @@ mod tests {
 
 	fn database() -> (tempfile::TempDir, std::path::PathBuf) {
 		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("timeparagon.sqlite3");
+		let path = directory.path().join("zenosyne.sqlite3");
 		(directory, path)
 	}
 
@@ -551,9 +551,9 @@ mod tests {
 				.execute_batch(
 					"INSERT INTO settings VALUES('calendar.weekly_day_width','\"often\"');
                      INSERT INTO settings VALUES('future.setting','1');
-                     UPDATE timeparagon_sync_control SET projecting=1;
+                     UPDATE zenosyne_sync_control SET projecting=1;
                      INSERT INTO settings VALUES('calendar.weekly_days','not json');
-                     UPDATE timeparagon_sync_control SET projecting=0;",
+                     UPDATE zenosyne_sync_control SET projecting=0;",
 				)
 				.unwrap();
 		}

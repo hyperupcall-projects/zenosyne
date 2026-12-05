@@ -8,7 +8,7 @@
 //! Best streaks, Frequency and the calendar events, with Back to the list.
 //!
 //! The rules, the add and edit form and the day dialog are
-//! `timeparagon_core::habits` and `timeparagon_core::habit_edit`, the same as on the
+//! `zenosyne_core::habits` and `zenosyne_core::habit_edit`, the same as on the
 //! desktop. Habits sync between devices through the database.
 
 use std::collections::HashMap;
@@ -16,12 +16,12 @@ use std::path::PathBuf;
 
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::calendar::{self, Event};
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::habit_edit::{DayDialog, Form, FormAction, FrequencyKind, Log, SectionEdit};
-use timeparagon_core::habits::store::Storage;
-use timeparagon_core::habits::{
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::calendar::{self, Event};
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::habit_edit::{DayDialog, Form, FormAction, FrequencyKind, Log, SectionEdit};
+use zenosyne_core::habits::store::Storage;
+use zenosyne_core::habits::{
 	self as model, Bucket, Computed, Habit, Icons, Kind, Library, Outcome, PALETTE_SIZE, Section,
 	SortKey, Status,
 };
@@ -34,7 +34,7 @@ const DAY_COLUMNS: i64 = 4;
 
 /// The id of a habit event that is not on Google yet. The event editor
 /// creates it when it is saved.
-pub const NEW_HABIT_ID: &str = "timeparagon:new-habit";
+pub const NEW_HABIT_ID: &str = "zenosyne:new-habit";
 
 /// Calendar renders use the library already loaded by the database watcher.
 #[derive(Clone, Copy)]
@@ -94,7 +94,7 @@ pub fn for_tests(habits: Vec<Habit>) -> Saved {
 /// Resolve occurrence titles from the current library rather than Google's
 /// copy, which may have been created before the habit was renamed.
 pub fn name_events(events: &mut [Event]) {
-	let saved = read(timeparagon_core::task_db::path());
+	let saved = read(zenosyne_core::task_db::path());
 	for event in events {
 		saved.library.name_event(event);
 	}
@@ -103,7 +103,7 @@ pub fn name_events(events: &mut [Event]) {
 /// Completing or reopening a habit event in its editor counts as doing the
 /// habit that day, or undoes it, as it does on the desktop.
 pub fn record_completion(event: &Event) {
-	let mut saved = read(timeparagon_core::task_db::path());
+	let mut saved = read(zenosyne_core::task_db::path());
 	if saved.error.is_some() {
 		return;
 	}
@@ -122,7 +122,7 @@ pub fn record_completion(event: &Event) {
 
 // -------------------------------------------------------------------- events
 
-/// A habit event, as the master event on the TimeParagon calendar.
+/// A habit event, as the master event on the Zenosyne calendar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Series {
 	pub id: String,
@@ -130,7 +130,7 @@ pub struct Series {
 	pub habit_id: Option<String>,
 	pub title: String,
 	pub schedule: String,
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 	pub start: chrono::DateTime<chrono::Local>,
 	pub end: chrono::DateTime<chrono::Local>,
 	/// What opens in the event editor.
@@ -427,7 +427,7 @@ pub fn HabitsScreen(
 	on_open_event: EventHandler<Event>,
 	on_show_calendar: EventHandler<CalendarFilter>,
 ) -> Element {
-	let saved = use_signal(|| read(timeparagon_core::task_db::path()));
+	let saved = use_signal(|| read(zenosyne_core::task_db::path()));
 	let ui = use_signal(Ui::default);
 	let mut series = use_signal(Vec::<Series>::new);
 	let reload_series = use_signal(|| 0_u32);
@@ -449,7 +449,7 @@ pub fn HabitsScreen(
 			if ui.peek().drag.is_some() {
 				continue;
 			}
-			let loaded = read(timeparagon_core::task_db::path());
+			let loaded = read(zenosyne_core::task_db::path());
 			if loaded.error.is_none() && loaded.library != saved.peek().library {
 				saved.set(loaded);
 			}
@@ -515,7 +515,7 @@ pub fn RecordSheet(
 	on_close: EventHandler<()>,
 	on_edit: EventHandler<Event>,
 ) -> Element {
-	let saved = use_signal(|| read(timeparagon_core::task_db::path()));
+	let saved = use_signal(|| read(zenosyne_core::task_db::path()));
 	let ui = use_signal(|| {
 		let saved = saved.peek();
 		Ui {
@@ -1033,7 +1033,7 @@ fn export(
 ) {
 	let name = match single {
 		Some(name) => format!("{} {today}.zip", name.replace('/', "-")),
-		None => format!("TimeParagon Habits {today}.zip"),
+		None => format!("Zenosyne Habits {today}.zip"),
 	};
 	let bytes = model::export_archive(habits, sections, today);
 	let folder = downloads();
@@ -2521,7 +2521,7 @@ mod tests {
 
 	fn tempfile_dir() -> PathBuf {
 		let directory = std::env::temp_dir().join(format!(
-			"timeparagon-habits-{}-{:?}",
+			"zenosyne-habits-{}-{:?}",
 			std::process::id(),
 			std::thread::current().id()
 		));

@@ -12,11 +12,11 @@ mod tests;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
-use timeparagon_core::calendar::first_day::FirstDayOfWeek;
-use timeparagon_core::calendar::search::Search;
-use timeparagon_core::calendar::{self, Event};
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::more_menu::Item;
+use zenosyne_core::calendar::first_day::FirstDayOfWeek;
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::calendar::{self, Event};
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::more_menu::Item;
 
 use crate::day::{DayModel, EditContext, Theme};
 use crate::plan::{PlanView, TaskTab};
@@ -56,7 +56,7 @@ fn Shell() -> Element {
 		let _ = document::eval(include_str!("../month_picker.js"));
 	});
 	rsx! {
-		document::Title { "TimeParagon · Day" }
+		document::Title { "Zenosyne · Day" }
 		document::Style { {style::STYLESHEET.as_str()} }
 		polling::PollLocalChanges {}
 		polling::RefreshCalendar {}

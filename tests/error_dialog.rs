@@ -1,7 +1,7 @@
 use iced::futures::{StreamExt, executor::block_on};
 use iced::{Size, keyboard, window};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::app::{self, Message, State, SystemMessage};
+use zenosyne::app::{self, Message, State, SystemMessage};
 
 const SCHEMA: &str = "Unsupported database schema 7; expected 6";
 
@@ -58,10 +58,7 @@ fn every_global_error_opens_a_dialog_in_each_window() {
 #[test]
 fn global_errors_are_above_existing_dialogs_and_block_background_input() {
 	let mut state = State::blank();
-	update(
-		&mut state,
-		Message::Inbox(timeparagon::inbox::Action::NewTask),
-	);
+	update(&mut state, Message::Inbox(zenosyne::inbox::Action::NewTask));
 	state.config_error = Some(SCHEMA.into());
 	update(&mut state, Message::Ignored);
 	let mut ui = Simulator::with_size(
@@ -114,10 +111,7 @@ fn dock_errors_leave_the_hidden_surface_empty_and_the_open_form_usable() {
 		state.task_creation_window = true;
 		for open in [false, true] {
 			if open {
-				update(
-					&mut state,
-					Message::Inbox(timeparagon::inbox::Action::NewTask),
-				);
+				update(&mut state, Message::Inbox(zenosyne::inbox::Action::NewTask));
 				state.calendar.error = Some("Calendar sync timed out".into());
 				update(&mut state, Message::Ignored);
 			}
@@ -142,7 +136,7 @@ fn dock_errors_leave_the_hidden_surface_empty_and_the_open_form_usable() {
 				assert!(
 					messages
 						.iter()
-						.any(|m| matches!(m, Message::Inbox(timeparagon::inbox::Action::Cancel)))
+						.any(|m| matches!(m, Message::Inbox(zenosyne::inbox::Action::Cancel)))
 				);
 			} else {
 				assert!(
@@ -168,9 +162,7 @@ fn dock_errors_leave_the_hidden_surface_empty_and_the_open_form_usable() {
 		assert!(
 			actions.iter().any(|action| matches!(
 				action,
-				iced_test::runtime::Action::Output(Message::Inbox(
-					timeparagon::inbox::Action::Cancel
-				))
+				iced_test::runtime::Action::Output(Message::Inbox(zenosyne::inbox::Action::Cancel))
 			)),
 			"source {source}"
 		);

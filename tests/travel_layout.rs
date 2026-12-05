@@ -5,14 +5,14 @@ use iced::{Element, Size};
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator as Sim};
 
-use timeparagon::app::NavigationMessage;
-use timeparagon::app::Popup;
-use timeparagon::app::{
+use zenosyne::app::NavigationMessage;
+use zenosyne::app::Popup;
+use zenosyne::app::{
 	self, CalendarView, EventDraftMessage, EventMessage, Message, Pane, Screen, State,
 };
-use timeparagon::calendar::{Store, sample_snapshot};
-use timeparagon::config::TravelMode;
-use timeparagon::travel::{Action, Found, Leg, PickTarget, Route, RouteKey};
+use zenosyne::calendar::{Store, sample_snapshot};
+use zenosyne::config::TravelMode;
+use zenosyne::travel::{Action, Found, Leg, PickTarget, Route, RouteKey};
 
 const WIDTHS: [f32; 4] = [180.0, 200.0, 260.0, 420.0];
 
@@ -54,7 +54,7 @@ fn messages(ui: Simulator<'_>) -> Vec<Message> {
 	ui.into_messages().collect()
 }
 
-/// Travel is toggled from the calendar menu beside the TimeParagon sources, and
+/// Travel is toggled from the calendar menu beside the Zenosyne sources, and
 /// pressing its switch asks for travel to be shown. The header no longer
 /// carries a Toggle Travel button, whatever the width.
 #[test]
@@ -63,23 +63,20 @@ fn travel_is_toggled_from_the_calendar_menu() {
 		let (mut state, ..) = state();
 		state.main_size = Size::new(width, 4000.0);
 
-		// Travel sits in the Calendars tab under the TimeParagon heading, after Sleep.
+		// Travel sits in the Calendars tab under the Zenosyne heading, after Sleep.
 		state.popup = Some(Popup::CalendarMenu);
 		let mut ui = Sim::with_size(
 			Settings::default(),
 			state.main_size,
-			timeparagon::ui::calendar::view(
+			zenosyne::ui::calendar::view(
 				&state,
-				&timeparagon::ui::layout::Metrics::of(state.main_size),
+				&zenosyne::ui::layout::Metrics::of(state.main_size),
 			),
 		);
-		let timeparagon_y = ui.find("TimeParagon").unwrap().bounds().y;
+		let zenosyne_y = ui.find("Zenosyne").unwrap().bounds().y;
 		let sleep_y = ui.find("Sleep").unwrap().bounds().y;
 		let travel = ui.find("Travel").expect("Travel row").bounds();
-		assert!(
-			travel.y > timeparagon_y,
-			"Travel above TimeParagon at {width}px"
-		);
+		assert!(travel.y > zenosyne_y, "Travel above Zenosyne at {width}px");
 		assert!(travel.y > sleep_y, "Travel above Sleep at {width}px");
 		assert!(travel.x >= 0.0 && travel.x + travel.width <= width);
 
@@ -240,10 +237,7 @@ fn the_trip_card_offers_every_method() -> Result<(), Error> {
 			)),
 		);
 
-		let mut ui = at(
-			Size::new(width, 900.0),
-			timeparagon::ui::editor_window(&state),
-		);
+		let mut ui = at(Size::new(width, 900.0), zenosyne::ui::editor_window(&state));
 		for label in ["Home", "Office"] {
 			assert!(ui.find(label).is_ok(), "{label:?} is missing at {width}px");
 		}
@@ -305,7 +299,7 @@ fn travel_uses_the_event_details_pane_in_day_and_week_views() {
 			},
 			900.0,
 		);
-		let mut editor = at(size, timeparagon::ui::editor_window(&state));
+		let mut editor = at(size, zenosyne::ui::editor_window(&state));
 		for label in ["Home", "Office"] {
 			assert!(editor.find(label).is_ok(), "{label:?} missing in {view:?}");
 		}
@@ -340,7 +334,7 @@ fn travel_uses_the_event_details_pane_in_day_and_week_views() {
 		let _ = app::update(
 			&mut state,
 			Message::EventDraft(EventDraftMessage::EventDraftKindSelected(
-				timeparagon::calendar::DraftKind::Event,
+				zenosyne::calendar::DraftKind::Event,
 			)),
 		);
 		assert!(
@@ -466,7 +460,7 @@ fn map_picker_opens_from_search_and_requires_a_selection() -> Result<(), Error> 
 		let _ = ui.click("Choose on map")?;
 		assert!(messages(ui).iter().any(|m| matches!(
 			m,
-			Message::Travel(Action::Map(timeparagon::travel::map::Action::Open))
+			Message::Travel(Action::Map(zenosyne::travel::map::Action::Open))
 		)));
 
 		// Render native controls without initializing CEF in headless tests.
@@ -475,7 +469,7 @@ fn map_picker_opens_from_search_and_requires_a_selection() -> Result<(), Error> 
 		let _ = ui.click("Confirm")?;
 		assert!(!messages(ui).iter().any(|m| matches!(
 			m,
-			Message::Travel(Action::Map(timeparagon::travel::map::Action::Confirm))
+			Message::Travel(Action::Map(zenosyne::travel::map::Action::Confirm))
 		)));
 		state.travel.map.selected = Some(Found {
 			place_id: "cafe".into(),
@@ -488,7 +482,7 @@ fn map_picker_opens_from_search_and_requires_a_selection() -> Result<(), Error> 
 		let _ = ui.click("Confirm")?;
 		assert!(messages(ui).iter().any(|m| matches!(
 			m,
-			Message::Travel(Action::Map(timeparagon::travel::map::Action::Confirm))
+			Message::Travel(Action::Map(zenosyne::travel::map::Action::Confirm))
 		)));
 	}
 	Ok(())
@@ -510,10 +504,7 @@ fn map_picker_is_shown_only_in_the_floating_window() {
 
 	let mut panel = render(&state, Size::new(420.0, 900.0));
 	assert!(panel.find("Confirm").is_err(), "not in the panel");
-	let mut editor = at(
-		Size::new(420.0, 900.0),
-		timeparagon::ui::editor_window(&state),
-	);
+	let mut editor = at(Size::new(420.0, 900.0), zenosyne::ui::editor_window(&state));
 	assert!(editor.find("Confirm").is_ok(), "in the floating window");
 }
 

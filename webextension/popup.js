@@ -1,7 +1,7 @@
 /* global browser, chrome */
 "use strict";
 
-const HOST = "com.timeparagon.webextension";
+const HOST = "com.zenosyne.webextension";
 const api = globalThis.browser ?? globalThis.chrome;
 
 const $ = (id) => document.getElementById(id);
@@ -131,7 +131,7 @@ function setStatus(kind, title, detail, trace, link) {
 
 function showError(message, trace) {
   lastDebug = [
-    "TimeParagon extension error",
+    "Zenosyne extension error",
     `host: ${HOST}`,
     `page: ${page.url}`,
     `title: ${page.title}`,
@@ -167,7 +167,7 @@ async function addToInbox(event) {
     const response = await sendNative(readForm());
     if (!response) {
       throw new Error(
-        "The native host closed without a reply. Check that the host manifest is installed and that the timeparagon binary is built.",
+        "The native host closed without a reply. Check that the host manifest is installed and that the zenosyne binary is built.",
       );
     }
     if (response.ok) {

@@ -5,11 +5,9 @@ use crate::calendar::{self, Event};
 use crate::timeblocking::update as plan;
 use chrono::{DateTime, Local, NaiveDate};
 use iced::Task;
-use timeparagon_core::task_edit::Change;
-use timeparagon_core::timeblocking::BacklogSection;
-use timeparagon_core::timeblocking::{
-	block_key, block_of, in_block, is_assigned, metadata, tasks_in,
-};
+use zenosyne_core::task_edit::Change;
+use zenosyne_core::timeblocking::BacklogSection;
+use zenosyne_core::timeblocking::{block_key, block_of, in_block, is_assigned, metadata, tasks_in};
 
 #[derive(Debug, Clone)]
 pub enum Action {

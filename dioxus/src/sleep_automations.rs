@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use timeparagon_core::{
+use zenosyne_core::{
 	config::Config,
 	sleep_alarms::{AUTOMATIONS_INFO, Automation, Automations, PhoneMode, SleepAnchor},
 };
@@ -21,7 +21,7 @@ pub fn SleepAutomations(mut config: Signal<Config>, device: Option<DeviceInfo>) 
 			state.alarm_dnd_access == Some(false) || state.exact_alarms_enabled == Some(false)
 		});
 	let mut save = move |change: Box<dyn FnOnce(&mut Automations) -> Option<u64>>| {
-		match timeparagon_core::config::update(|config| change(&mut config.sleep_automations)) {
+		match zenosyne_core::config::update(|config| change(&mut config.sleep_automations)) {
 			Ok(next) => {
 				config.set(Config::load());
 				crate::reminders::republish(&config.peek());
@@ -92,7 +92,7 @@ fn request_access() {
 	crate::reminders::send(
 		None,
 		&[("automations", "true")],
-		Some("dev.kofler.timeparagon.sleepalarms.AlarmPermissionActivity"),
+		Some("dev.kofler.zenosyne.sleepalarms.AlarmPermissionActivity"),
 	);
 }
 

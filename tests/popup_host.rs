@@ -2,7 +2,7 @@
 //! and Focus in the main window's day timeline.
 use iced::{Size, window};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::{
+use zenosyne::{
 	app::{self, Message, State},
 	calendar, inbox,
 	ui::controls::Picker,

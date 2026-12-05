@@ -1,4 +1,4 @@
-package dev.kofler.timeparagon.sleepalarms
+package dev.kofler.zenosyne.sleepalarms
 
 import java.text.SimpleDateFormat
 import java.util.Locale

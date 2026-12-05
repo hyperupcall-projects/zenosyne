@@ -103,7 +103,7 @@ const COLLECTIONS: [Collection; 9] = [
 	},
 ];
 
-/// One row per calendar, task list or TimeParagon source that the user hid,
+/// One row per calendar, task list or Zenosyne source that the user hid,
 /// ordered or colored, named `calendar.sources/<id>`: see
 /// [`calendar_sources`].
 pub(crate) const SOURCES: &str = "calendar.sources";

@@ -26,25 +26,25 @@ pub fn read(notes: &str) -> Result<Option<TaskData>, String> {
 	for line in tail.lines() {
 		let (key, value) = line
 			.split_once(": ")
-			.ok_or("Malformed TimeParagon metadata line")?;
+			.ok_or("Malformed Zenosyne metadata line")?;
 		let key = key
 			.strip_prefix("tt-")
-			.ok_or("Unexpected line in TimeParagon metadata")?;
+			.ok_or("Unexpected line in Zenosyne metadata")?;
 		if fields
 			.insert(
 				key.to_owned(),
 				serde_json::from_str(value)
-					.map_err(|e| format!("Invalid TimeParagon metadata: {e}"))?,
+					.map_err(|e| format!("Invalid Zenosyne metadata: {e}"))?,
 			)
 			.is_some()
 		{
-			return Err(format!("Duplicate TimeParagon metadata key: {key}"));
+			return Err(format!("Duplicate Zenosyne metadata key: {key}"));
 		}
 	}
 	if fields.remove("version") != Some(json!(1)) {
-		return Err("Unsupported TimeParagon metadata version".into());
+		return Err("Unsupported Zenosyne metadata version".into());
 	}
-	let id = fields.remove("id").ok_or("Missing TimeParagon task ID")?;
+	let id = fields.remove("id").ok_or("Missing Zenosyne task ID")?;
 	// Written by the removed time block metadata propagation; ignored now.
 	fields.remove("inherited");
 	let allowed = [
@@ -63,12 +63,12 @@ pub fn read(notes: &str) -> Result<Option<TaskData>, String> {
 		"created_at",
 	];
 	if fields.keys().any(|key| !allowed.contains(&key.as_str())) {
-		return Err("Unknown TimeParagon metadata field; update the app before editing".into());
+		return Err("Unknown Zenosyne metadata field; update the app before editing".into());
 	}
 	let data: TaskData = serde_json::from_value(json!({"id":id,"metadata":fields}))
-		.map_err(|e| format!("Invalid TimeParagon metadata: {e}"))?;
+		.map_err(|e| format!("Invalid Zenosyne metadata: {e}"))?;
 	if data.id < 100 {
-		return Err("Invalid TimeParagon task ID".into());
+		return Err("Invalid Zenosyne task ID".into());
 	}
 	Ok(Some(data))
 }
@@ -111,7 +111,7 @@ pub fn load(
 		database.cache_remote(event, &data)?;
 		return Ok(data);
 	}
-	// New Google Tasks receive their first TimeParagon metadata on encounter.
+	// New Google Tasks receive their first Zenosyne metadata on encounter.
 	let data = database.import(event)?;
 	publish(&data)?;
 	Ok(data)

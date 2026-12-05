@@ -6,9 +6,9 @@
 use std::sync::Mutex;
 
 use dioxus::prelude::*;
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::calendar::{self, Event, sleep};
-use timeparagon_core::config::{CalendarSettings, Config};
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::calendar::{self, Event, sleep};
+use zenosyne_core::config::{CalendarSettings, Config};
 
 /// The night whose timer is running among `events`, the latest if several.
 pub fn active<'a>(events: impl IntoIterator<Item = &'a Event>) -> Option<&'a Event> {
@@ -42,7 +42,7 @@ pub fn press(
 	mut event: Event,
 	format: TimeFormat,
 ) -> Result<Event, String> {
-	let now = timeparagon_core::clock::now();
+	let now = zenosyne_core::clock::now();
 	let timer = sleep::timer(&event, now).ok_or("This night's sleep timer is not available now")?;
 	sleep::apply_timer(&mut event, timer, now)?;
 	let saved = sleep::save(settings, event, false)?;
@@ -120,7 +120,7 @@ fn post(state: &str, title: &str, body: &str, since: Option<i64>) {
 	{
 		let since = since.map(|millis| millis.to_string()).unwrap_or_default();
 		crate::reminders::broadcast_extras(
-			"dev.kofler.timeparagon.reminders.SLEEP",
+			"dev.kofler.zenosyne.reminders.SLEEP",
 			&[
 				("state", state),
 				("title", title),
@@ -178,7 +178,7 @@ pub fn SleepStrip(
 	{
 		return rsx! {};
 	}
-	let title = sleep::sleeping_title(&event, timeparagon_core::clock::now(), time_format);
+	let title = sleep::sleeping_title(&event, zenosyne_core::clock::now(), time_format);
 	rsx! {
 		button {
 			class: "sleep-strip",
@@ -213,7 +213,7 @@ pub fn SleepSheet(
 	else {
 		return rsx! {};
 	};
-	let now = timeparagon_core::clock::now();
+	let now = zenosyne_core::clock::now();
 	let Some(progress) = sleep::Progress::of(&event, now) else {
 		return rsx! {};
 	};
@@ -325,7 +325,7 @@ pub fn save_weekday(
 	let time = chrono::NaiveTime::parse_from_str(value, "%H:%M")
 		.map_err(|_| "Enter the time as HH:MM".to_owned())?;
 	let mut config = crate::day::load_config();
-	let from = sleep::next_night(timeparagon_core::clock::now().date_naive(), weekday);
+	let from = sleep::next_night(zenosyne_core::clock::now().date_naive(), weekday);
 	let mut times = config.calendar.sleep_schedule[weekday.num_days_from_monday() as usize];
 	if bedtime {
 		times.bedtime = time;
@@ -346,7 +346,7 @@ pub fn save_from_night(night: &Event, scope: calendar::SaveScope) -> Result<Conf
 		.as_ref()
 		.ok_or("Missing sleep metadata")?;
 	let mut config = crate::day::load_config();
-	let today = timeparagon_core::clock::now().date_naive();
+	let today = zenosyne_core::clock::now().date_naive();
 	let times = sleep::Times {
 		bedtime: night.start.time(),
 		wakeup: night.end.time(),
@@ -367,7 +367,7 @@ pub fn save_from_night(night: &Event, scope: calendar::SaveScope) -> Result<Conf
 }
 
 fn save_schedule(settings: &CalendarSettings) -> Result<(), String> {
-	timeparagon_core::config::save_sleep_schedule(settings)
+	zenosyne_core::config::save_sleep_schedule(settings)
 		.map_err(|error| format!("Could not save the sleep schedule: {error}"))
 }
 
@@ -542,7 +542,7 @@ mod tests {
 	}
 
 	fn render(sheet: bool) -> String {
-		let _clock = timeparagon_core::clock::freeze((at(7) + Duration::minutes(10)).to_utc());
+		let _clock = zenosyne_core::clock::freeze((at(7) + Duration::minutes(10)).to_utc());
 		let props = HarnessProps {
 			event: running_night(),
 			sheet,

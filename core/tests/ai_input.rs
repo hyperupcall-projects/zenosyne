@@ -1,6 +1,6 @@
 //! A reviewed timed task is submitted complete in one write, without a follow-up edit.
 use chrono::{Duration, Local, TimeZone};
-use timeparagon_core::{
+use zenosyne_core::{
 	calendar::{self, operations},
 	config::CalendarSettings,
 	timeblocking::{self, Metadata, Priority},
@@ -88,7 +88,7 @@ fn model_server(response: serde_json::Value) -> (String, std::thread::JoinHandle
 
 #[test]
 fn native_wav_uses_whisper_multipart_and_rejects_an_empty_transcript() {
-	use timeparagon_core::ai_input::{Settings, voice};
+	use zenosyne_core::ai_input::{Settings, voice};
 	let (url, server) = model_server(serde_json::json!({"text":"  Study at nine  "}));
 	let settings = Settings {
 		whisper_url: url,
@@ -125,7 +125,7 @@ fn native_wav_uses_whisper_multipart_and_rejects_an_empty_transcript() {
 #[test]
 fn picture_requests_use_the_configured_vision_model_and_validate_the_response() {
 	use serde_json::json;
-	use timeparagon_core::ai_input::{Settings, image};
+	use zenosyne_core::ai_input::{Settings, image};
 	let event = json!({"title":"Talk","date":"2026-11-17","location":"Library"});
 	let (url, server) =
 		model_server(json!({"message":{"content":json!({"events":[event]}).to_string()}}));
@@ -162,7 +162,7 @@ fn picture_requests_use_the_configured_vision_model_and_validate_the_response() 
 #[test]
 fn text_requests_use_the_configured_extraction_model_and_return_every_event() {
 	use serde_json::json;
-	use timeparagon_core::ai_input::{Settings, text};
+	use zenosyne_core::ai_input::{Settings, text};
 	let events = json!({"events":[
 		{"title":"Dentist","date":"2026-11-20","start_time":"09:00"},
 		{"title":"Book club","date":"2026-11-24","start_time":"19:30","location":"Library"}

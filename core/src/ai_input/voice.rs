@@ -212,7 +212,7 @@ pub fn transcribe(settings: &Settings, wav: &[u8]) -> anyhow::Result<String> {
 		!wav.is_empty() && wav.len() <= 4 * 1024 * 1024,
 		"Invalid recording (maximum 2 minutes)"
 	);
-	let boundary = "timeparagon-whisper-audio";
+	let boundary = "zenosyne-whisper-audio";
 	let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nauto\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"\r\nContent-Type: audio/wav\r\n\r\n").into_bytes();
 	body.extend_from_slice(wav);
 	body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());

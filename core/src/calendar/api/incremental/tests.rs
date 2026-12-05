@@ -219,7 +219,7 @@ struct Harness {
 impl Harness {
 	fn new() -> Self {
 		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("timeparagon.sqlite3");
+		let path = directory.path().join("zenosyne.sqlite3");
 		Self {
 			_directory: directory,
 			path,

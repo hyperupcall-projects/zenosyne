@@ -136,7 +136,7 @@ pub enum Screen {
 	Life,
 	/// The places events happen at, and the trips between them.
 	Travel,
-	/// Recurring events on the TimeParagon calendar: habits and their rules.
+	/// Recurring events on the Zenosyne calendar: habits and their rules.
 	Habits,
 	/// The notepad: a page of free text kept between sessions.
 	Notepad,
@@ -645,8 +645,8 @@ pub enum SettingsMessage {
 	TaskColorPicked(String, Option<iced::Color>),
 	/// Give a regular calendar a local color override, or reset to Google's color.
 	CalendarColorPicked(String, Option<iced::Color>),
-	/// Color one of the TimeParagon calendar's event kinds; `None` resets it.
-	TimeParagonColorPicked(String, Option<iced::Color>),
+	/// Color one of the Zenosyne calendar's event kinds; `None` resets it.
+	ZenosyneColorPicked(String, Option<iced::Color>),
 	GoogleClientIdChanged(String),
 	GoogleClientSecretChanged(String),
 	GoogleConnectRequested,
@@ -1238,11 +1238,9 @@ impl State {
 	/// Background work under way now, in the order it is rotated through.
 	pub fn current_activities(&self) -> Vec<crate::activity::Current> {
 		use crate::activity::{Current, Kind};
-		use timeparagon_core::footer::{
-			LOADING_LABEL, RETRYING_LABEL, SAVING_LABEL, SYNCING_LABEL,
-		};
+		use zenosyne_core::footer::{LOADING_LABEL, RETRYING_LABEL, SAVING_LABEL, SYNCING_LABEL};
 		let mut current = Vec::new();
-		let sending = timeparagon_core::calendar::operations::sending();
+		let sending = zenosyne_core::calendar::operations::sending();
 		if sending > 0 {
 			current.push(Current {
 				kind: Kind::SavingToCloud,
@@ -1256,7 +1254,7 @@ impl State {
 			});
 		}
 		if self.database_unsent > 0 {
-			let label = if timeparagon_core::database_sync::waiting() {
+			let label = if zenosyne_core::database_sync::waiting() {
 				RETRYING_LABEL
 			} else {
 				SYNCING_LABEL
@@ -1531,7 +1529,7 @@ fn boot_state() -> State {
 	state.calendar.apply_task_colors(&state.config.calendar);
 	let database = crate::task_db::path();
 	state.calendar.restore(database.clone());
-	state.notes.go_live(timeparagon_core::notes::directory());
+	state.notes.go_live(zenosyne_core::notes::directory());
 	state.people.go_live(database.clone());
 	let routes = state.config.travel.routes.clone();
 	state.travel.seed(&routes);
@@ -1543,13 +1541,13 @@ fn boot_state() -> State {
 	state
 }
 
-/// The desktop-file basename, `timeparagon.desktop`.
+/// The desktop-file basename, `zenosyne.desktop`.
 ///
 /// On Wayland the title-bar icon is not the pixmap passed to `set_window_icon`
 /// (winit ignores that). KWin looks up this id, finds the desktop entry, and
-/// paints `Icon=timeparagon`. An empty id leaves the generic Wayland logo, the
+/// paints `Icon=zenosyne`. An empty id leaves the generic Wayland logo, the
 /// yellow W, in the corner while the dock still shows the hourglass.
-const APPLICATION_ID: &str = "timeparagon";
+const APPLICATION_ID: &str = "zenosyne";
 
 fn window_platform() -> window::settings::PlatformSpecific {
 	window::settings::PlatformSpecific {
@@ -1811,23 +1809,23 @@ pub fn active_theme(state: &State, window: window::Id) -> Option<Theme> {
 
 pub fn title(state: &State, window: window::Id) -> String {
 	if state.task_creation_window {
-		return "New task — TimeParagon".into();
+		return "New task — Zenosyne".into();
 	}
 	if state
 		.flash
 		.as_ref()
 		.is_some_and(|flash| flash.window == window)
 	{
-		return "TimeParagon".to_owned();
+		return "Zenosyne".to_owned();
 	}
 
 	// The panel carries a stable, distinctive title so a window rule can pick
 	// it out from the main window; see scripts/README.md.
 	if state.sidebar.is_some() {
-		return "TimeParagon Sidebar".to_owned();
+		return "Zenosyne Sidebar".to_owned();
 	}
 
-	"TimeParagon".to_owned()
+	"Zenosyne".to_owned()
 }
 
 pub fn subscription(state: &State) -> Subscription<Message> {
@@ -1956,7 +1954,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 	}
 
 	// Alarms are checked once a second, and only while there is one waiting,
-	// so an idle TimeParagon with nothing set still costs nothing.
+	// so an idle Zenosyne with nothing set still costs nothing.
 	if alarms::needs_poll(&state.alarms) {
 		subscriptions.push(
 			iced::time::every(Duration::from_secs(1))
@@ -2607,14 +2605,14 @@ fn reconcile_completed_task(state: &mut State) -> Task<Message> {
 	}
 }
 
-/// Remembers the id of the app-owned TimeParagon calendar from a fresh calendar
+/// Remembers the id of the app-owned Zenosyne calendar from a fresh calendar
 /// list, so time blocks and scheduled tasks are recognized even after the id
 /// changes (a re-created calendar, or a different account). Returns whether the
 /// id changed and needs saving.
 fn remember_app_calendar(state: &mut State, snapshot: &calendar::Snapshot) -> bool {
 	let app = |calendar: &&calendar::Calendar| {
 		!calendar.is_task_list()
-			&& calendar.name == crate::config::CalendarSettings::APP_CALENDAR_NAME
+			&& crate::config::CalendarSettings::is_app_calendar_name(&calendar.name)
 	};
 	let found = snapshot.calendars.iter().find(app);
 	match found {

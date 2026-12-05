@@ -1,4 +1,4 @@
-//! The desktop's settings, kept in the database by `timeparagon_core::settings`.
+//! The desktop's settings, kept in the database by `zenosyne_core::settings`.
 //!
 //! A setting that cannot be read must never stop the app from starting, so it
 //! is left at its default and reported. It is not lost to that default either:
@@ -17,14 +17,12 @@ use serde::{Deserialize, Serialize};
 use crate::audio::Tone;
 use crate::hex::HexColor;
 
-pub use timeparagon_core::config::{
+pub use zenosyne_core::config::{
 	CalendarSettings, DatabaseSyncSettings, Goal, LifeArea, Measure, Objective, PERSONAL_AREA,
 	Pace, Project, ProjectsSettings, Status, TriageRequirements, WeekRange, config_path,
 	project_dirs,
 };
-pub use timeparagon_core::places::{
-	DistanceUnit, MapApp, Place, RouteMode, SavedRoute, TravelMode,
-};
+pub use zenosyne_core::places::{DistanceUnit, MapApp, Place, RouteMode, SavedRoute, TravelMode};
 
 /// How long to wait after the last change before saving.
 pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -44,18 +42,18 @@ pub struct Config {
 	/// something is changed, so an untouched config stays as it was.
 	#[serde(
 		default,
-		skip_serializing_if = "timeparagon_core::reminders::ReminderSettings::is_default"
+		skip_serializing_if = "zenosyne_core::reminders::ReminderSettings::is_default"
 	)]
-	pub reminders: timeparagon_core::reminders::ReminderSettings,
-	pub sleep_alarms: timeparagon_core::sleep_alarms::Settings,
-	pub sleep_automations: timeparagon_core::sleep_alarms::Automations,
+	pub reminders: zenosyne_core::reminders::ReminderSettings,
+	pub sleep_alarms: zenosyne_core::sleep_alarms::Settings,
+	pub sleep_automations: zenosyne_core::sleep_alarms::Automations,
 	pub database_sync: DatabaseSyncSettings,
 	/// Where the notes are kept. Left out of the file while unset.
 	#[serde(
 		default,
-		skip_serializing_if = "timeparagon_core::config::NotesSettings::is_empty"
+		skip_serializing_if = "zenosyne_core::config::NotesSettings::is_empty"
 	)]
-	pub notes: timeparagon_core::config::NotesSettings,
+	pub notes: zenosyne_core::config::NotesSettings,
 	pub calendar: CalendarSettings,
 	pub projects: ProjectsSettings,
 	/// Places and travel. It is left out of the file until something is set,
@@ -77,9 +75,9 @@ pub struct Config {
 	/// the file until the first one is written.
 	#[serde(
 		default,
-		skip_serializing_if = "timeparagon_core::routines::Routines::is_empty"
+		skip_serializing_if = "zenosyne_core::routines::Routines::is_empty"
 	)]
-	pub routines: timeparagon_core::routines::Routines,
+	pub routines: zenosyne_core::routines::Routines,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -486,7 +484,7 @@ pub struct TravelSettings {
 	/// The map "Open in Maps" opens a trip on.
 	pub map_app: MapApp,
 	/// Whether travel times are shown on the calendar. Toggled from the
-	/// calendar menu beside the TimeParagon sources, and off until then.
+	/// calendar menu beside the Zenosyne sources, and off until then.
 	pub show: bool,
 	pub places: Vec<Place>,
 	/// Trips whose method was chosen by hand.
@@ -511,13 +509,8 @@ impl TravelSettings {
 	}
 
 	/// Where an event's location pin leads, on the map chosen here.
-	pub fn location_url(&self, event: &timeparagon_core::calendar::Event) -> Option<String> {
-		timeparagon_core::places::location_url(
-			self.map_app,
-			&self.places,
-			&self.event_places,
-			event,
-		)
+	pub fn location_url(&self, event: &zenosyne_core::calendar::Event) -> Option<String> {
+		zenosyne_core::places::location_url(self.map_app, &self.places, &self.event_places, event)
 	}
 
 	/// The places in alphabetical order, ignoring case.
@@ -551,7 +544,7 @@ impl TravelSettings {
 		lat: f64,
 		lng: f64,
 	) -> u64 {
-		timeparagon_core::places::add_place(&mut self.places, name, address, place_id, lat, lng)
+		zenosyne_core::places::add_place(&mut self.places, name, address, place_id, lat, lng)
 	}
 
 	/// How the trip from `from` to `to` is made.
@@ -574,9 +567,7 @@ impl TravelSettings {
 	}
 }
 
-pub use timeparagon_core::alarms::{
-	AlarmProfile, Flash, Notification, Sound, SoundChoice, Urgency,
-};
+pub use zenosyne_core::alarms::{AlarmProfile, Flash, Notification, Sound, SoundChoice, Urgency};
 
 impl Config {
 	/// Reads the settings, falling back to defaults for anything unreadable.
@@ -614,8 +605,8 @@ impl Config {
 
 	/// Reads the settings in `database`. Settings this build does not know
 	/// (a newer version's) are reported and left alone.
-	fn read(database: &Path) -> io::Result<timeparagon_core::settings::Loaded<Self>> {
-		let loaded = timeparagon_core::settings::load::<Self>(database, |path| {
+	fn read(database: &Path) -> io::Result<zenosyne_core::settings::Loaded<Self>> {
+		let loaded = zenosyne_core::settings::load::<Self>(database, |path| {
 			log::warn!("ignoring unknown setting: {path}");
 		})?;
 		for problem in &loaded.problems {
@@ -635,7 +626,7 @@ impl Config {
 	}
 
 	fn save_at(&self, database: &Path, baseline: &Config) -> io::Result<()> {
-		timeparagon_core::settings::save(database, baseline, self)
+		zenosyne_core::settings::save(database, baseline, self)
 	}
 
 	/// Changes the stored settings rather than this process's copy of them,
@@ -644,18 +635,18 @@ impl Config {
 		let database = crate::task_db::path().ok_or_else(|| {
 			io::Error::new(io::ErrorKind::NotFound, "no data directory available")
 		})?;
-		timeparagon_core::settings::update(&database, change)
+		zenosyne_core::settings::update(&database, change)
 	}
 
 	/// Whether `other` would be stored the same as this. A reload of this
 	/// process's own save can differ in the order of lists kept as sets.
 	pub fn stored_same(&self, other: &Config) -> bool {
-		timeparagon_core::settings::same_stored(self, other)
+		zenosyne_core::settings::same_stored(self, other)
 	}
 }
 
 /// How often the settings are checked for changes made elsewhere: by another
-/// TimeParagon process, or by database sync bringing another device's.
+/// Zenosyne process, or by database sync bringing another device's.
 const WATCH_INTERVAL: Duration = Duration::from_millis(300);
 
 /// The settings, each time they change. The first is sent at once, which
@@ -701,13 +692,13 @@ fn spawn_watcher_at(
 	mut changed: impl FnMut(Config) -> bool + Send + 'static,
 ) -> io::Result<()> {
 	std::thread::Builder::new()
-		.name("timeparagon-config-watch".into())
+		.name("zenosyne-config-watch".into())
 		.spawn(move || {
 			let mut reader = None;
 			let mut seen = None;
 			loop {
 				if reader.is_none() {
-					reader = timeparagon_core::local_changes::Reader::open(&database)
+					reader = zenosyne_core::local_changes::Reader::open(&database)
 						.map_err(|error| log::warn!("could not watch the settings: {error}"))
 						.ok();
 				}
@@ -742,7 +733,7 @@ fn spawn_watcher_at(
 mod tests {
 	fn database() -> (tempfile::TempDir, PathBuf) {
 		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("timeparagon.sqlite3");
+		let path = directory.path().join("zenosyne.sqlite3");
 		(directory, path)
 	}
 
@@ -755,7 +746,7 @@ mod tests {
 		let (_directory, path) = database();
 		let baseline = read(&path);
 		// Another process changes something meanwhile.
-		timeparagon_core::settings::update(&path, |config: &mut Config| {
+		zenosyne_core::settings::update(&path, |config: &mut Config| {
 			config.views.dock_width = 20.0;
 		})
 		.unwrap();
@@ -779,7 +770,7 @@ mod tests {
 			for _ in 0..4 {
 				scope.spawn(|| {
 					for _ in 0..5 {
-						timeparagon_core::settings::update(&path, |config: &mut Config| {
+						zenosyne_core::settings::update(&path, |config: &mut Config| {
 							config.notepad.text.push('x');
 						})
 						.unwrap();
@@ -802,13 +793,10 @@ mod tests {
 		config.save_at(&path, &baseline).unwrap();
 
 		// The phone's smaller config knows none of these.
-		timeparagon_core::settings::update(
-			&path,
-			|phone: &mut timeparagon_core::config::Config| {
-				phone.calendar.weekly_day_width = 200;
-				phone.travel.show = true;
-			},
-		)
+		zenosyne_core::settings::update(&path, |phone: &mut zenosyne_core::config::Config| {
+			phone.calendar.weekly_day_width = 200;
+			phone.travel.show = true;
+		})
 		.unwrap();
 
 		let saved = read(&path);
@@ -839,21 +827,21 @@ mod tests {
 	#[test]
 	fn unknown_settings_warn_without_discarding_known_settings() {
 		let (_directory, path) = database();
-		timeparagon_core::settings::update(&path, |config: &mut Config| {
+		zenosyne_core::settings::update(&path, |config: &mut Config| {
 			config.appearance.theme = "Ocean".into();
 			config.alarm.sound.volume = 25;
 		})
 		.unwrap();
 		// As a newer version would store them.
-		let mut phone = timeparagon_core::settings::load::<serde_json::Value>(&path, |_| {})
+		let mut phone = zenosyne_core::settings::load::<serde_json::Value>(&path, |_| {})
 			.unwrap()
 			.value;
 		phone["future_section"] = serde_json::json!({"setting": true});
 		phone["appearance"]["future_theme_setting"] = 42.into();
-		timeparagon_core::settings::save(&path, &serde_json::json!({}), &phone).unwrap();
+		zenosyne_core::settings::save(&path, &serde_json::json!({}), &phone).unwrap();
 
 		let mut ignored = Vec::new();
-		let config = timeparagon_core::settings::load::<Config>(&path, |path| ignored.push(path))
+		let config = zenosyne_core::settings::load::<Config>(&path, |path| ignored.push(path))
 			.unwrap()
 			.value;
 		assert_eq!(config.appearance.theme, "Ocean");
@@ -868,7 +856,7 @@ mod tests {
 		changed.window.width = 500.0;
 		changed.save_at(&path, &baseline).unwrap();
 		let mut ignored = Vec::new();
-		timeparagon_core::settings::load::<Config>(&path, |path| ignored.push(path)).unwrap();
+		zenosyne_core::settings::load::<Config>(&path, |path| ignored.push(path)).unwrap();
 		assert_eq!(ignored.len(), 2);
 	}
 
@@ -876,7 +864,7 @@ mod tests {
 	fn the_watcher_sends_the_settings_and_then_each_change() {
 		use iced::futures::StreamExt;
 		let (_directory, path) = database();
-		timeparagon_core::settings::update(&path, |config: &mut Config| {
+		zenosyne_core::settings::update(&path, |config: &mut Config| {
 			config.alarm.sound.volume = 25
 		})
 		.unwrap();
@@ -907,7 +895,7 @@ mod tests {
 		};
 		wait_for_volume(25);
 		for volume in [40, 60] {
-			timeparagon_core::settings::update(&path, |config: &mut Config| {
+			zenosyne_core::settings::update(&path, |config: &mut Config| {
 				config.alarm.sound.volume = volume;
 			})
 			.unwrap();

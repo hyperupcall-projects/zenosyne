@@ -8,8 +8,8 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
-use timeparagon_core::config::{self, Config};
-use timeparagon_core::notes::Pastel;
+use zenosyne_core::config::{self, Config};
+use zenosyne_core::notes::Pastel;
 
 /// How long typing must pause before the file is written.
 const SAVE_AFTER: Duration = Duration::from_millis(800);
@@ -236,7 +236,7 @@ fn BrainDumpList(
 			div { class: "spacer" }
 			button {
 				class: "btn primary",
-				onclick: move |_| on_open.call(timeparagon_core::clock::now().date_naive()),
+				onclick: move |_| on_open.call(zenosyne_core::clock::now().date_naive()),
 				"Add today"
 			}
 		}
@@ -461,7 +461,7 @@ mod tests {
 	#[test]
 	fn search_edit_back_and_add_today_work_through_the_list() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
-		let _clock = timeparagon_core::clock::freeze(
+		let _clock = zenosyne_core::clock::freeze(
 			chrono::DateTime::parse_from_rfc3339("2026-10-31T12:00:00-07:00")
 				.unwrap()
 				.to_utc(),
@@ -524,7 +524,7 @@ mod tests {
 		);
 		let _ = dom.render_immediate_to_vec();
 		let html = dioxus_ssr::render(&dom);
-		let today = timeparagon_core::clock::now()
+		let today = zenosyne_core::clock::now()
 			.date_naive()
 			.format("%A, %B %-d, %Y")
 			.to_string();

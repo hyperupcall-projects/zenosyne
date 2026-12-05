@@ -2,8 +2,8 @@
 //! timed grids.
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::time_format::TimeFormat;
-use timeparagon_core::calendar::{self, Event};
+use zenosyne_core::calendar::time_format::TimeFormat;
+use zenosyne_core::calendar::{self, Event};
 
 use crate::{day, editor::worker};
 
@@ -496,7 +496,7 @@ fn save_move(
 	} else if event.is_task() && scope == calendar::SaveScope::Current {
 		day::save_task(
 			event,
-			timeparagon_core::task_edit::Change::Time(start, end),
+			zenosyne_core::task_edit::Change::Time(start, end),
 			context,
 		)?;
 	} else if event.is_task() {
@@ -539,7 +539,7 @@ mod tests {
 		assert!(asks_scope(&event));
 		assert_eq!(scope_choices(&event)[1].0, "This and following events");
 		let mut task = event.clone();
-		task.details.task_data = Some(timeparagon_core::task_db::TaskData {
+		task.details.task_data = Some(zenosyne_core::task_db::TaskData {
 			id: 100,
 			metadata: Default::default(),
 		});

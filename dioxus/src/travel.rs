@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
-use timeparagon_core::calendar::{self, Snapshot};
-use timeparagon_core::config::{self as saved_config, Config};
-use timeparagon_core::places::{
+use zenosyne_core::calendar::{self, Snapshot};
+use zenosyne_core::config::{self as saved_config, Config};
+use zenosyne_core::places::{
 	self, Found, Leg, MapApp, Place, PlaceSettings, Route, SavedRoute, TravelMode,
 };
 
@@ -252,13 +252,13 @@ pub fn TravelSheet(
 		let config = config();
 		async move {
 			worker(move || {
-				let path = timeparagon_core::task_db::path().ok_or("Cannot locate database")?;
-				let events = timeparagon_core::calendar::repository::all_events(&path)?;
+				let path = zenosyne_core::task_db::path().ok_or("Cannot locate database")?;
+				let events = zenosyne_core::calendar::repository::all_events(&path)?;
 				let days: std::collections::BTreeSet<_> = events
 					.iter()
 					.filter(|event| !event.all_day)
 					.map(|event| {
-						timeparagon_core::calendar::day_at(
+						zenosyne_core::calendar::day_at(
 							event.start,
 							config.calendar.day_start_hour(),
 						)
@@ -269,7 +269,7 @@ pub fn TravelSheet(
 					calendars: Vec::new(),
 					events,
 					day,
-					fetched_at: timeparagon_core::clock::now(),
+					fetched_at: zenosyne_core::clock::now(),
 					notice: None,
 				};
 				let mut legs = Vec::new();
@@ -621,7 +621,7 @@ fn trip_card(
 mod tests {
 	use super::*;
 	use chrono::{Local, TimeZone};
-	use timeparagon_core::calendar::{Details, Event};
+	use zenosyne_core::calendar::{Details, Event};
 
 	const HOME: u64 = 1;
 	const OFFICE: u64 = 2;

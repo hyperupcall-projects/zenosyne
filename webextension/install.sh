@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Registers the TimeParagon native-messaging host for the browsers installed for
-# this user. Run it after building timeparagon and loading the extension.
+# Registers the Zenosyne native-messaging host for the browsers installed for
+# this user. Run it after building zenosyne and loading the extension.
 set -euo pipefail
 
-HOST="com.timeparagon.webextension"
+HOST="com.zenosyne.webextension"
 # Chrome derives this ID from the "key" in manifest.json. Override it if you
 # load a build with a different key.
 CHROME_ID="${CHROME_EXTENSION_ID:-ebhljjjdkfmgagkochllhjanjncnedlo}"
-FIREFOX_ID="${FIREFOX_EXTENSION_ID:-timeparagon@example.org}"
+FIREFOX_ID="${FIREFOX_EXTENSION_ID:-zenosyne@example.org}"
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 
 find_binary() {
-  if [[ -n "${TIMEPARAGON_BIN:-}" ]]; then
-    printf '%s\n' "$TIMEPARAGON_BIN"
+  if [[ -n "${ZENOSYNE_BIN:-}" ]]; then
+    printf '%s\n' "$ZENOSYNE_BIN"
     return
   fi
-  if command -v timeparagon >/dev/null 2>&1; then
-    command -v timeparagon
+  if command -v zenosyne >/dev/null 2>&1; then
+    command -v zenosyne
     return
   fi
   for candidate in \
-    "$repo_root/target/release/timeparagon" \
-    "$repo_root/target/debug/timeparagon"; do
+    "$repo_root/target/release/zenosyne" \
+    "$repo_root/target/debug/zenosyne"; do
     if [[ -x "$candidate" ]]; then
       printf '%s\n' "$candidate"
       return
@@ -34,8 +34,8 @@ find_binary() {
 
 if ! BIN="$(find_binary)"; then
   cat >&2 <<'EOF'
-Could not find the timeparagon binary.
-Build it first (cargo build --release) or set TIMEPARAGON_BIN=/path/to/timeparagon.
+Could not find the zenosyne binary.
+Build it first (cargo build --release) or set ZENOSYNE_BIN=/path/to/zenosyne.
 EOF
   exit 1
 fi
@@ -49,9 +49,9 @@ fi
 # at this tiny wrapper. It is the only thing that adds the webextension command.
 # Chrome and Firefox append the caller's origin to the command line; the host
 # does not need it, so it is dropped rather than forwarded.
-DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/timeparagon"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/zenosyne"
 mkdir -p -- "$DATA_DIR"
-WRAPPER="$DATA_DIR/timeparagon-webextension"
+WRAPPER="$DATA_DIR/zenosyne-webextension"
 cat > "$WRAPPER" <<EOF
 #!/bin/sh
 exec "$BIN" webextension
@@ -64,7 +64,7 @@ write_chrome_manifest() {
   cat > "$directory/$HOST.json" <<EOF
 {
   "name": "$HOST",
-  "description": "TimeParagon inbox native host",
+  "description": "Zenosyne inbox native host",
   "path": "$WRAPPER",
   "type": "stdio",
   "allowed_origins": ["chrome-extension://$CHROME_ID/"]
@@ -79,7 +79,7 @@ write_firefox_manifest() {
   cat > "$directory/$HOST.json" <<EOF
 {
   "name": "$HOST",
-  "description": "TimeParagon inbox native host",
+  "description": "Zenosyne inbox native host",
   "path": "$WRAPPER",
   "type": "stdio",
   "allowed_extensions": ["$FIREFOX_ID"]

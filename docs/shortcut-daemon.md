@@ -1,4 +1,4 @@
-# TimeParagon — shortcut and panel implementation notes
+# Zenosyne — shortcut and panel implementation notes
 
 How the two hard parts of the side panel and dock were built: **(1)** getting a
 global keyboard shortcut on KDE Plasma Wayland, and **(2)** putting a
@@ -8,7 +8,7 @@ finally worked.
 
 The code samples below come from the original standalone `sidepanel` prototype
 (hence names like `sidepanel` in the layer-shell namespace); the current
-implementation lives in `desktop/panel/` (shortcuts, daemon) and `desktop/dock/`. TimeParagon is
+implementation lives in `desktop/panel/` (shortcuts, daemon) and `desktop/dock/`. Zenosyne is
 Wayland-only; there is deliberately no X11 path anywhere.
 
 ---

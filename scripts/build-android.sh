@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the TimeParagon Dioxus day view as an Android APK.
+# Build the Zenosyne Dioxus day view as an Android APK.
 #
 # The debug APK is debug-signed and debuggable. A --release APK is signed with
 # your own keystore and is checked to be non-debuggable.
@@ -32,8 +32,8 @@
 #   ANDROID_NDK_HOME / NDK_HOME       NDK location
 #   JAVA_HOME                         JDK location
 #   For --release (keep the keystore outside the repository):
-#   TIMEPARAGON_KEYSTORE_BASE64       Base64-encoded .jks/.keystore file
-#   TIMEPARAGON_KEYSTORE_PASSWORD     Keystore (and key) password
+#   ZENOSYNE_KEYSTORE_BASE64       Base64-encoded .jks/.keystore file
+#   ZENOSYNE_KEYSTORE_PASSWORD     Keystore (and key) password
 #   Passwords must not contain the characters " ' ` $ \ & < > =
 
 set -eu
@@ -255,17 +255,17 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [ "$profile" = release ]; then
-    keystore_base64=${TIMEPARAGON_KEYSTORE_BASE64:-}
-    keystore_password=${TIMEPARAGON_KEYSTORE_PASSWORD:-}
-    key_alias=timeparagon
+    keystore_base64=${ZENOSYNE_KEYSTORE_BASE64:-}
+    keystore_password=${ZENOSYNE_KEYSTORE_PASSWORD:-}
+    key_alias=zenosyne
     key_password=$keystore_password
 
     [ -n "$keystore_base64" ] && [ -n "$keystore_password" ] || fail \
-        "--release needs TIMEPARAGON_KEYSTORE_BASE64 and TIMEPARAGON_KEYSTORE_PASSWORD (see --help)"
+        "--release needs ZENOSYNE_KEYSTORE_BASE64 and ZENOSYNE_KEYSTORE_PASSWORD (see --help)"
     keystore_tmp=$(mktemp)
     chmod 600 "$keystore_tmp"
     printf '%s' "$keystore_base64" | base64 -d >"$keystore_tmp" 2>/dev/null && [ -s "$keystore_tmp" ] || \
-        fail "TIMEPARAGON_KEYSTORE_BASE64 is not valid base64"
+        fail "ZENOSYNE_KEYSTORE_BASE64 is not valid base64"
     keystore=$(realpath -- "$keystore_tmp")
     for value in "$keystore_password" "$key_alias" "$key_password" "$keystore"; do
         case $value in
@@ -298,9 +298,9 @@ fi
 # The manifest names the widget's classes and resources, and `dx` has no option
 # for extra Android sources, so they must be in its project before it runs
 # Gradle. It writes its own files into this directory without clearing it.
-android_main=$repo_root/target/dx/TimeParagon/$profile/android/app/app/src/main
+android_main=$repo_root/target/dx/Zenosyne/$profile/android/app/app/src/main
 mkdir -p "$android_main/kotlin" "$android_main/res"
-rm -rf "$android_main/kotlin/dev/timeparagon"
+rm -rf "$android_main/kotlin/dev/zenosyne"
 cp -R "$repo_root/dioxus/android/kotlin/." "$android_main/kotlin/"
 cp -R "$repo_root/dioxus/android/res/." "$android_main/res/"
 # `dx` puts its default icons back, which would clash with the PNGs the launcher
@@ -314,8 +314,8 @@ rm -rf "$android_main/jniLibs"
 # Notification channels play sounds by URI, so the tones the app synthesizes are
 # rendered to res/raw here instead of being kept in the repository. This runs
 # on the build machine, not for the Android target.
-rm -f "$android_main"/res/raw/timeparagon_tone_*.wav
-(cd "$repo_root" && cargo run --quiet --package timeparagon-core --example render_sounds -- \
+rm -f "$android_main"/res/raw/zenosyne_tone_*.wav
+(cd "$repo_root" && cargo run --quiet --package zenosyne-core --example render_sounds -- \
     "$android_main/res/raw" >/dev/null) || fail "could not render the reminder sounds"
 
 # --- Build -----------------------------------------------------------------
@@ -325,14 +325,14 @@ if [ "$profile" = release ]; then
     # the home directory (cargo registry, rustup) and the repo so the APK does
     # not leak the build machine's username. The later flag wins on overlap.
     export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build/home --remap-path-prefix=$repo_root=/build/src"
-    dx build --android --package timeparagon-dioxus --target "$triple" --release
+    dx build --android --package zenosyne-dioxus --target "$triple" --release
 else
-    dx build --android --package timeparagon-dioxus --target "$triple"
+    dx build --android --package zenosyne-dioxus --target "$triple"
 fi
 
 # --- Launcher icon ---------------------------------------------------------
 # `dx` always generates its default launcher icon and ignores bundle.icon on
-# Android, so swap in the TimeParagon logo and reassemble with Gradle.
+# Android, so swap in the Zenosyne logo and reassemble with Gradle.
 icon_source=$repo_root/assets/noto-hourglass-done.png
 for app_dir in "$repo_root"/target/dx/*/"$profile"/android/app; do
     [ -f "$app_dir/gradlew" ] || continue
@@ -360,7 +360,7 @@ for app_dir in "$repo_root"/target/dx/*/"$profile"/android/app; do
 done
 
 # --- Locate and copy the APK ----------------------------------------------
-# `dx` names its output directory after the binary target (TimeParagon), not
+# `dx` names its output directory after the binary target (Zenosyne), not
 # after the package, so search every app directory for this profile. Gradle
 # keeps each variant in its own folder, so a --release run cannot pick up a
 # debug APK left over from an earlier build.
@@ -393,7 +393,7 @@ if [ "$profile" = release ]; then
     # Verify the actual signer, rather than accepting any non-debug signature.
     release_cert=$(mktemp)
     "$JAVA_HOME/bin/keytool" -exportcert -keystore "$keystore" -alias "$key_alias" \
-        -storepass:env TIMEPARAGON_KEYSTORE_PASSWORD -file "$release_cert" >/dev/null 2>&1 || \
+        -storepass:env ZENOSYNE_KEYSTORE_PASSWORD -file "$release_cert" >/dev/null 2>&1 || \
         fail "could not read the configured signing certificate"
     expected_digest=$(sha256sum "$release_cert" | cut -d' ' -f1)
     # The label differs between build-tools versions: 34.0.0 prints
@@ -409,7 +409,7 @@ if [ "$profile" = release ]; then
     echo "Verified: release APK is not debuggable and matches the configured signing key"
 fi
 mkdir -p "$output_dir"
-destination=$output_dir/timeparagon-$abi_name-$profile.apk
+destination=$output_dir/zenosyne-$abi_name-$profile.apk
 cp "$apk" "$destination"
 
 echo
@@ -420,5 +420,5 @@ sha256sum "$destination" 2>/dev/null || true
 if [ "$install" -eq 1 ]; then
     adb=$sdk/platform-tools/adb
     "$adb" install -r "$destination"
-    "$adb" shell am start -n dev.kofler.timeparagon/dev.dioxus.main.MainActivity
+    "$adb" shell am start -n dev.kofler.zenosyne/dev.dioxus.main.MainActivity
 fi

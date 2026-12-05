@@ -13,7 +13,7 @@ use crate::integrations::accounts;
 
 use super::controls::with_info;
 use super::layout::{Breakpoint, Metrics};
-pub(super) use timeparagon_core::alarms::repeat_label;
+pub(super) use zenosyne_core::alarms::repeat_label;
 
 const SHORTCUTS_INFO: &str = "Global shortcuts. Each action can have several, and any of them triggers it. Combine Ctrl, Alt, Shift or Super with a letter, number or named key (e.g. Space or F2).";
 const SYNC_URL_INFO: &str = "Leave blank to disable sync.";
@@ -929,7 +929,7 @@ fn sleep<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		),
 		subsection_with_info(
 			"Sleep automations",
-			timeparagon_core::sleep_alarms::AUTOMATIONS_INFO,
+			zenosyne_core::sleep_alarms::AUTOMATIONS_INFO,
 			super::sleep_alarms::automation_section(state, metrics),
 			metrics,
 		),
@@ -1029,7 +1029,7 @@ fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	section = section.push(resync);
 
 	// New plain events use regular Google calendars; task lists and the
-	// calendar reserved for TimeParagon's own kinds are excluded.
+	// calendar reserved for Zenosyne's own kinds are excluded.
 	let options: Vec<calendar::Calendar> = state
 		.calendar
 		.calendars
@@ -1811,7 +1811,7 @@ mod tests {
 			let restored: Config = toml::from_str(&saved).unwrap();
 			assert_eq!(restored.appearance.distance_unit, unit);
 			assert_eq!(restored.travel.routes, cached);
-			let shared: timeparagon_core::config::Config = toml::from_str(&saved).unwrap();
+			let shared: zenosyne_core::config::Config = toml::from_str(&saved).unwrap();
 			assert_eq!(shared.appearance.distance_unit, unit);
 			assert_eq!(shared.travel.routes, cached);
 		}

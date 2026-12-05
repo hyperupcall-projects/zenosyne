@@ -39,7 +39,7 @@ fn android_request(request: Value) -> io::Result<Value> {
 				&[],
 			)?
 			.l()?;
-		let name = env.new_string("dev.kofler.timeparagon.input.MediaInput")?;
+		let name = env.new_string("dev.kofler.zenosyne.input.MediaInput")?;
 		let class = env
 			.call_method(
 				loader,

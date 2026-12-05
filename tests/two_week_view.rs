@@ -1,9 +1,9 @@
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 use iced::{Element, Size};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::app::{CalendarMessage, EventDraftMessage, EventMessage, SettingsMessage};
-use timeparagon::calendar::first_day::FirstDayOfWeek;
-use timeparagon::{
+use zenosyne::app::{CalendarMessage, EventDraftMessage, EventMessage, SettingsMessage};
+use zenosyne::calendar::first_day::FirstDayOfWeek;
+use zenosyne::{
 	app::{self, Message, State},
 	calendar::{self, Store},
 };
@@ -48,7 +48,7 @@ fn state(events_per_day: u32) -> State {
 		events: vec![],
 		..snapshot.clone()
 	});
-	state.view = timeparagon::app::CalendarView::TwoWeek;
+	state.view = zenosyne::app::CalendarView::TwoWeek;
 	state.week_anchor = snapshot.day;
 	let dates = state.calendar_dates();
 	state.calendar.accept_snapshot(snapshot, &dates);
@@ -56,7 +56,7 @@ fn state(events_per_day: u32) -> State {
 }
 
 fn render(state: &State, size: Size) -> Simulator<'_, Message> {
-	let view: Element<'_, Message> = timeparagon::ui::editor_window(state);
+	let view: Element<'_, Message> = zenosyne::ui::editor_window(state);
 	Simulator::with_size(Settings::default(), size, view)
 }
 

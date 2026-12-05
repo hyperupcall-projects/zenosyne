@@ -2,8 +2,8 @@
 
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
 use iced::{Element, Point, Rectangle, Renderer, Size, Theme, mouse};
-use timeparagon_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
-use timeparagon_core::theme::{calendar_page, life_tree, settings_sliders};
+use zenosyne_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
+use zenosyne_core::theme::{calendar_page, life_tree, settings_sliders};
 
 use crate::app::Message;
 

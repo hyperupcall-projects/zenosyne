@@ -59,7 +59,7 @@ pub(crate) const TABLES: &[Table] = &[
         "habit_id"=>"TEXT", "date"=>"TEXT", "id"=>"TEXT", "kind"=>"TEXT NOT NULL CHECK(kind IN ('happened','resisted'))", "position"=>"INTEGER NOT NULL", "at"=>"TEXT", "amount"=>"INTEGER", "note"=>"TEXT NOT NULL"),
 	table!("habit_preferences", "habits", 1, "", "id"=>"INTEGER CHECK(id=1)", "sort"=>"TEXT NOT NULL", "reversed"=>"BOOLEAN NOT NULL", "hide_archived"=>"BOOLEAN NOT NULL", "hide_completed"=>"BOOLEAN NOT NULL", "score_bucket"=>"TEXT NOT NULL", "history_bucket"=>"TEXT NOT NULL"),
 	table!("brain_dump_entries", "shared.brain_dump", 1, "", "date"=>"TEXT", "text"=>"TEXT NOT NULL", "position"=>"INTEGER NOT NULL"),
-	// A session's task is its TimeParagon ID, with the event ID of the one
+	// A session's task is its Zenosyne ID, with the event ID of the one
 	// occurrence worked on when the task is a recurring dated one; or, for a
 	// task that had no ID then, its Google identity instead. A block is its
 	// Google identity. See `codec::task_columns`.
@@ -241,13 +241,13 @@ pub(crate) fn key_for(table: usize, values: &[Value]) -> String {
 }
 
 pub(crate) fn install(db: &Connection) -> io::Result<()> {
-	db.execute_batch("CREATE TABLE IF NOT EXISTS timeparagon_relational_control(id INTEGER PRIMARY KEY CHECK(id=1),projecting INTEGER NOT NULL DEFAULT 0); INSERT OR IGNORE INTO timeparagon_relational_control VALUES(1,0);
-        CREATE TABLE IF NOT EXISTS timeparagon_relational_state(table_name TEXT NOT NULL,row_key TEXT NOT NULL,revision TEXT NOT NULL,deleted INTEGER NOT NULL,dirty INTEGER NOT NULL,PRIMARY KEY(table_name,row_key));
-        CREATE INDEX IF NOT EXISTS timeparagon_relational_dirty ON timeparagon_relational_state(dirty);
-        CREATE TABLE IF NOT EXISTS timeparagon_relational_legacy(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS timeparagon_relational_initialized(key TEXT PRIMARY KEY);
-		CREATE TABLE IF NOT EXISTS timeparagon_relational_ignored(id TEXT PRIMARY KEY);
-        CREATE TABLE IF NOT EXISTS timeparagon_relational_servers(url TEXT PRIMARY KEY);").map_err(error)?;
+	db.execute_batch("CREATE TABLE IF NOT EXISTS zenosyne_relational_control(id INTEGER PRIMARY KEY CHECK(id=1),projecting INTEGER NOT NULL DEFAULT 0); INSERT OR IGNORE INTO zenosyne_relational_control VALUES(1,0);
+        CREATE TABLE IF NOT EXISTS zenosyne_relational_state(table_name TEXT NOT NULL,row_key TEXT NOT NULL,revision TEXT NOT NULL,deleted INTEGER NOT NULL,dirty INTEGER NOT NULL,PRIMARY KEY(table_name,row_key));
+        CREATE INDEX IF NOT EXISTS zenosyne_relational_dirty ON zenosyne_relational_state(dirty);
+        CREATE TABLE IF NOT EXISTS zenosyne_relational_legacy(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS zenosyne_relational_initialized(key TEXT PRIMARY KEY);
+		CREATE TABLE IF NOT EXISTS zenosyne_relational_ignored(id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS zenosyne_relational_servers(url TEXT PRIMARY KEY);").map_err(error)?;
 	for table in TABLES {
 		db.execute_batch(&table.create(false)).map_err(error)?;
 		crate::local_changes::watch(
@@ -282,12 +282,12 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 				String::new()
 			};
 			// A coalescing outbox: one token per row, no before/after copies.
-			db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS timeparagon_relational_{}_{op} AFTER {op} ON {} WHEN (SELECT projecting FROM timeparagon_relational_control WHERE id=1)=0{changed} BEGIN
-                INSERT INTO timeparagon_relational_state(table_name,row_key,revision,deleted,dirty) VALUES('{}',{},lower(hex(randomblob(16))),{deleted},1)
+			db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS zenosyne_relational_{}_{op} AFTER {op} ON {} WHEN (SELECT projecting FROM zenosyne_relational_control WHERE id=1)=0{changed} BEGIN
+                INSERT INTO zenosyne_relational_state(table_name,row_key,revision,deleted,dirty) VALUES('{}',{},lower(hex(randomblob(16))),{deleted},1)
                 ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=1; END;",table.name,table.name,table.name,table.key_sql(prefix))).map_err(error)?;
 		}
-		db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS timeparagon_relational_{}_rekey AFTER UPDATE ON {} WHEN (SELECT projecting FROM timeparagon_relational_control WHERE id=1)=0 AND {} IS NOT {} BEGIN
-            INSERT INTO timeparagon_relational_state VALUES('{}',{},lower(hex(randomblob(16))),1,1) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=1,dirty=1; END;", table.name, table.name, table.key_sql("OLD."), table.key_sql("NEW."), table.name, table.key_sql("OLD."))).map_err(error)?;
+		db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS zenosyne_relational_{}_rekey AFTER UPDATE ON {} WHEN (SELECT projecting FROM zenosyne_relational_control WHERE id=1)=0 AND {} IS NOT {} BEGIN
+            INSERT INTO zenosyne_relational_state VALUES('{}',{},lower(hex(randomblob(16))),1,1) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=1,dirty=1; END;", table.name, table.name, table.key_sql("OLD."), table.key_sql("NEW."), table.name, table.key_sql("OLD."))).map_err(error)?;
 	}
 	db.execute_batch("CREATE INDEX IF NOT EXISTS habit_days_date ON habit_days(date,habit_id);
         CREATE INDEX IF NOT EXISTS habits_section ON habits(section_id);
@@ -311,7 +311,7 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 				}
 			}
 			db.execute(
-				"INSERT OR IGNORE INTO timeparagon_relational_legacy VALUES(?1,?2)",
+				"INSERT OR IGNORE INTO zenosyne_relational_legacy VALUES(?1,?2)",
 				params![key, text],
 			)
 			.map_err(error)?;
@@ -321,14 +321,14 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 			// when importing legacy cloud history at the first connection.
 			let has_control: bool = db
 				.query_row(
-					"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='timeparagon_sync_control')",
+					"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='zenosyne_sync_control')",
 					[],
 					|r| r.get(0),
 				)
 				.map_err(error)?;
 			let projecting: Option<i64> = if has_control {
 				db.query_row(
-					"SELECT projecting FROM timeparagon_sync_control WHERE singleton=1",
+					"SELECT projecting FROM zenosyne_sync_control WHERE singleton=1",
 					[],
 					|r| r.get(0),
 				)
@@ -339,7 +339,7 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 			};
 			if projecting.is_some() {
 				db.execute(
-					"UPDATE timeparagon_sync_control SET projecting=1 WHERE singleton=1",
+					"UPDATE zenosyne_sync_control SET projecting=1 WHERE singleton=1",
 					[],
 				)
 				.map_err(error)?;
@@ -348,7 +348,7 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 				.map_err(error)?;
 			if let Some(projecting) = projecting {
 				db.execute(
-					"UPDATE timeparagon_sync_control SET projecting=?1 WHERE singleton=1",
+					"UPDATE zenosyne_sync_control SET projecting=?1 WHERE singleton=1",
 					[projecting],
 				)
 				.map_err(error)?;
@@ -422,13 +422,13 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 	// The copies are not new edits: their sync state moves with them below.
 	let projecting: i64 = db
 		.query_row(
-			"SELECT projecting FROM timeparagon_relational_control WHERE id=1",
+			"SELECT projecting FROM zenosyne_relational_control WHERE id=1",
 			[],
 			|r| r.get(0),
 		)
 		.map_err(error)?;
 	db.execute(
-		"UPDATE timeparagon_relational_control SET projecting=1 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
 		[],
 	)
 	.map_err(error)?;
@@ -437,7 +437,7 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 	}
 	let states = db
 		.prepare(
-			"SELECT row_key,revision,deleted,dirty FROM timeparagon_relational_state WHERE table_name=?1",
+			"SELECT row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
 		)
 		.and_then(|mut q| {
 			q.query_map([OLD], |r| {
@@ -454,14 +454,14 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 	for (key, revision, deleted, dirty) in states {
 		if let (0, Some(key)) = (deleted, renamed.get(&key)) {
 			db.execute(
-				"INSERT INTO timeparagon_relational_state VALUES(?1,?2,?3,0,?4) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=0,dirty=excluded.dirty",
+				"INSERT INTO zenosyne_relational_state VALUES(?1,?2,?3,0,?4) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=0,dirty=excluded.dirty",
 				params![table.name, key, revision, dirty],
 			)
 			.map_err(error)?;
 		}
 	}
 	db.execute(
-		"DELETE FROM timeparagon_relational_state WHERE table_name=?1",
+		"DELETE FROM zenosyne_relational_state WHERE table_name=?1",
 		[OLD],
 	)
 	.map_err(error)?;
@@ -469,7 +469,7 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 	db.execute_batch(&format!("DROP TABLE {OLD};"))
 		.map_err(error)?;
 	db.execute(
-		"UPDATE timeparagon_relational_control SET projecting=?1 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=?1 WHERE id=1",
 		[projecting],
 	)
 	.map_err(error)?;
@@ -477,7 +477,7 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 }
 
 /// Schema 18: work started on a Google Task before the task had its
-/// TimeParagon ID was kept under the task's Google identity (see
+/// Zenosyne ID was kept under the task's Google identity (see
 /// `timeblocking::task_key`), which changes when the task moves. Each such
 /// session whose identity is an alias of a task moves to that task's ID,
 /// where the task's later work is. The moved session is a new row, with the
@@ -511,7 +511,7 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 		let new = codec::session_id(&task.to_string(), &Value::String(started_at), 0);
 		let revision: Option<String> = db
 			.query_row(
-				"SELECT revision FROM timeparagon_relational_state WHERE table_name=?1 AND row_key=?2 AND deleted=0",
+				"SELECT revision FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2 AND deleted=0",
 				params![TABLE, serde_json::json!([old]).to_string()],
 				|r| r.get(0),
 			)
@@ -536,7 +536,7 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 		.map_err(error)?;
 		if let Some(revision) = revision {
 			db.execute(
-				"UPDATE timeparagon_relational_state SET revision=?3 WHERE table_name=?1 AND row_key=?2",
+				"UPDATE zenosyne_relational_state SET revision=?3 WHERE table_name=?1 AND row_key=?2",
 				params![TABLE, serde_json::json!([new]).to_string(), revision],
 			)
 			.map_err(error)?;
@@ -619,13 +619,13 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 	// The copies are not new edits: their sync state moves with them below.
 	let projecting: i64 = db
 		.query_row(
-			"SELECT projecting FROM timeparagon_relational_control WHERE id=1",
+			"SELECT projecting FROM zenosyne_relational_control WHERE id=1",
 			[],
 			|r| r.get(0),
 		)
 		.map_err(error)?;
 	db.execute(
-		"UPDATE timeparagon_relational_control SET projecting=1 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
 		[],
 	)
 	.map_err(error)?;
@@ -637,13 +637,13 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 			continue;
 		}
 		db.execute(
-			"INSERT OR IGNORE INTO timeparagon_relational_state(table_name,row_key,revision,deleted,dirty)
-             SELECT ?2,row_key,revision,deleted,dirty FROM timeparagon_relational_state WHERE table_name=?1",
+			"INSERT OR IGNORE INTO zenosyne_relational_state(table_name,row_key,revision,deleted,dirty)
+             SELECT ?2,row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
 			params![old, new],
 		)
 		.map_err(error)?;
 		db.execute(
-			"DELETE FROM timeparagon_relational_state WHERE table_name=?1",
+			"DELETE FROM zenosyne_relational_state WHERE table_name=?1",
 			[old],
 		)
 		.map_err(error)?;
@@ -652,7 +652,7 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 			.map_err(error)?;
 	}
 	db.execute(
-		"UPDATE timeparagon_relational_control SET projecting=?1 WHERE id=1",
+		"UPDATE zenosyne_relational_control SET projecting=?1 WHERE id=1",
 		[projecting],
 	)
 	.map_err(error)?;
@@ -708,9 +708,9 @@ pub(crate) fn make_strict(db: &Connection) -> io::Result<()> {
 		for table in loose {
 			let names = table.names();
 			tx.execute_batch(&format!(
-				"{}; INSERT INTO timeparagon_strict_new({names}) SELECT {names} FROM {table};
-                 DROP TABLE {table}; ALTER TABLE timeparagon_strict_new RENAME TO {table};",
-				table.create_as("timeparagon_strict_new", false),
+				"{}; INSERT INTO zenosyne_strict_new({names}) SELECT {names} FROM {table};
+                 DROP TABLE {table}; ALTER TABLE zenosyne_strict_new RENAME TO {table};",
+				table.create_as("zenosyne_strict_new", false),
 				table = table.name,
 			))
 			.map_err(error)?;
@@ -755,7 +755,7 @@ fn nullable(db: &Connection, table: &Table) -> io::Result<bool> {
 
 pub(crate) fn initialized(db: &Connection, key: &str) -> io::Result<bool> {
 	db.query_row(
-		"SELECT EXISTS(SELECT 1 FROM timeparagon_relational_initialized WHERE key=?1)",
+		"SELECT EXISTS(SELECT 1 FROM zenosyne_relational_initialized WHERE key=?1)",
 		[key],
 		|r| r.get(0),
 	)
@@ -763,7 +763,7 @@ pub(crate) fn initialized(db: &Connection, key: &str) -> io::Result<bool> {
 }
 fn mark_initialized(db: &Connection, key: &str) -> io::Result<()> {
 	db.execute(
-		"INSERT OR IGNORE INTO timeparagon_relational_initialized VALUES(?1)",
+		"INSERT OR IGNORE INTO zenosyne_relational_initialized VALUES(?1)",
 		[key],
 	)
 	.map_err(error)?;

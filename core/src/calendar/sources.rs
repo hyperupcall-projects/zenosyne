@@ -1,25 +1,25 @@
-//! Independent visibility controls for the kinds of events on TimeParagon.
+//! Independent visibility controls for the kinds of events on Zenosyne.
 
 use super::{Event, sleep};
 use crate::config::CalendarSettings;
 use iced_core::Color;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TimeParagonSource {
+pub enum ZenosyneSource {
 	Tasks,
 	TimeBlocks,
 	Habits,
 	Sleep,
 }
 
-impl TimeParagonSource {
+impl ZenosyneSource {
 	pub const ALL: [Self; 4] = [Self::Tasks, Self::TimeBlocks, Self::Habits, Self::Sleep];
 
 	pub const fn id(self) -> &'static str {
 		match self {
-			Self::Tasks => "timeparagon:tasks",
-			Self::TimeBlocks => "timeparagon:time-blocks",
-			Self::Habits => "timeparagon:habits",
+			Self::Tasks => "zenosyne:tasks",
+			Self::TimeBlocks => "zenosyne:time-blocks",
+			Self::Habits => "zenosyne:habits",
 			Self::Sleep => sleep::SOURCE_ID,
 		}
 	}

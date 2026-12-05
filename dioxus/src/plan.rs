@@ -4,13 +4,13 @@
 
 use chrono::{DateTime, Local, NaiveDate, NaiveTime};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::search::TextQuery;
-use timeparagon_core::calendar::task_sort::{InboxSort, sort_tasks};
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::calendar::{self, Calendar, Event, deadline, ids};
-use timeparagon_core::config::{CalendarSettings, Config};
-use timeparagon_core::task_edit::Change;
-use timeparagon_core::timeblocking as tb;
+use zenosyne_core::calendar::search::TextQuery;
+use zenosyne_core::calendar::task_sort::{InboxSort, sort_tasks};
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::calendar::{self, Calendar, Event, deadline, ids};
+use zenosyne_core::config::{CalendarSettings, Config};
+use zenosyne_core::task_edit::Change;
+use zenosyne_core::timeblocking as tb;
 
 use crate::css_color;
 use crate::day::{self, EditContext};
@@ -278,7 +278,7 @@ pub fn TaskList(
 	let mut sort_error = use_signal(|| None::<String>);
 	let query = use_signal(String::new);
 	let settings = config.read().calendar.clone();
-	let now = timeparagon_core::clock::now();
+	let now = zenosyne_core::clock::now();
 	let (heading, subtitle, tasks): (String, &str, Vec<&Event>) = match tab {
 		TaskTab::Overdue => (
 			"Unfinished".to_owned(),
@@ -381,7 +381,7 @@ pub fn TaskList(
 									(picked, calendar.overdue_sort)
 								}
 							};
-							match timeparagon_core::config::save_task_sorts(inbox, overdue) {
+							match zenosyne_core::config::save_task_sorts(inbox, overdue) {
 								Ok(()) => {
 									sort_error.set(None);
 									config.set(day::load_config());
@@ -824,7 +824,7 @@ fn backlog_row(
 mod tests {
 	use super::*;
 	use chrono::{Duration, TimeZone};
-	use timeparagon_core::calendar::Details;
+	use zenosyne_core::calendar::Details;
 
 	fn at(day: NaiveDate) -> DateTime<Local> {
 		Local
@@ -861,14 +861,14 @@ mod tests {
 
 	#[test]
 	fn each_list_takes_the_same_tasks_as_the_desktop() {
-		let now = timeparagon_core::clock::now();
+		let now = zenosyne_core::clock::now();
 		let today = now.date_naive();
 		let events = vec![
 			task("waiting", "tasks:inbox", "Waiting", tb::UNDATED),
 			task("planned", "tasks:inbox", "Planned", today),
 			Event {
 				details: calendar::Details {
-					task_data: Some(timeparagon_core::task_db::TaskData {
+					task_data: Some(zenosyne_core::task_db::TaskData {
 						id: 100,
 						metadata: tb::Metadata {
 							deadline: Some(deadline::Deadline {
@@ -912,7 +912,7 @@ mod tests {
 
 	#[test]
 	fn the_backlog_puts_the_soonest_due_first() {
-		let today = timeparagon_core::clock::now().date_naive();
+		let today = zenosyne_core::clock::now().date_naive();
 		let events = vec![
 			task("someday", "tasks:backlog", "Someday", tb::UNDATED),
 			task("later", "tasks:backlog", "Later", today + Duration::days(9)),

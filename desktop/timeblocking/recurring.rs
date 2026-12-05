@@ -8,8 +8,8 @@ use crate::calendar::{self, Event};
 use crate::{blocking, task_operations::BusyKey};
 use chrono::NaiveDate;
 use iced::Task;
-use timeparagon_core::task_edit::Change;
-use timeparagon_core::timeblocking::{
+use zenosyne_core::task_edit::Change;
+use zenosyne_core::timeblocking::{
 	Metadata, block_key, can_repeat_with, is_block, is_follower, membership, metadata,
 };
 

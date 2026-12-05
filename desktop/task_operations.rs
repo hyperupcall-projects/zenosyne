@@ -5,8 +5,8 @@ use crate::calendar::Event;
 use crate::timeblocking::{WeekListPlacement, event, join_series, place_week_card};
 use iced::Task;
 use std::collections::HashMap;
-use timeparagon_core::task_edit::{self, Change};
-use timeparagon_core::timeblocking::{is_block, metadata, task_key};
+use zenosyne_core::task_edit::{self, Change};
+use zenosyne_core::timeblocking::{is_block, metadata, task_key};
 
 #[derive(Debug, Clone)]
 pub enum Action {

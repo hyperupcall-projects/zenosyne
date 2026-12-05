@@ -192,14 +192,14 @@ fn exists(tx: &Connection, table: &str) -> rusqlite::Result<bool> {
 fn retire_sleep(tx: &Connection, at: i64) -> io::Result<()> {
 	for kind in ["insert", "update", "rekey", "delete"] {
 		tx.execute_batch(&format!(
-			"DROP TRIGGER IF EXISTS timeparagon_sync_sleep_nights_{kind};"
+			"DROP TRIGGER IF EXISTS zenosyne_sync_sleep_nights_{kind};"
 		))
 		.map_err(other)?;
 	}
 	let ids: Vec<String> = tx
 		.prepare(
-			"SELECT id FROM timeparagon_sync_edits WHERE document GLOB 'sleep_nights:*'
-			 UNION ALL SELECT id FROM timeparagon_sync_snapshots WHERE document GLOB 'sleep_nights:*'",
+			"SELECT id FROM zenosyne_sync_edits WHERE document GLOB 'sleep_nights:*'
+			 UNION ALL SELECT id FROM zenosyne_sync_snapshots WHERE document GLOB 'sleep_nights:*'",
 		)
 		.and_then(|mut query| query.query_map([], |row| row.get(0))?.collect())
 		.map_err(other)?;
@@ -218,7 +218,7 @@ fn translate_journal(tx: &Connection) -> io::Result<()> {
 		.join(" OR ");
 	let edits: Vec<Edit> = tx
 		.prepare(&format!(
-			"SELECT id,document,before_json,after_json FROM timeparagon_sync_edits WHERE {filter}"
+			"SELECT id,document,before_json,after_json FROM zenosyne_sync_edits WHERE {filter}"
 		))
 		.and_then(|mut query| {
 			query
@@ -236,14 +236,14 @@ fn translate_journal(tx: &Connection) -> io::Result<()> {
 		.map_err(other)?;
 	for edit in edits.iter().filter_map(translate) {
 		tx.execute(
-			"UPDATE timeparagon_sync_edits SET document=?2,before_json=?3,after_json=?4 WHERE id=?1",
+			"UPDATE zenosyne_sync_edits SET document=?2,before_json=?3,after_json=?4 WHERE id=?1",
 			params![edit.id, edit.document, edit.before, edit.after],
 		)
 		.map_err(other)?;
 	}
 	let snapshots: Vec<Edit> = tx
 		.prepare(&format!(
-			"SELECT id,document,after_json FROM timeparagon_sync_snapshots WHERE {filter}"
+			"SELECT id,document,after_json FROM zenosyne_sync_snapshots WHERE {filter}"
 		))
 		.and_then(|mut query| {
 			query
@@ -260,7 +260,7 @@ fn translate_journal(tx: &Connection) -> io::Result<()> {
 		.map_err(other)?;
 	for snapshot in snapshots.iter().filter_map(translate) {
 		tx.execute(
-			"UPDATE timeparagon_sync_snapshots SET document=?2,after_json=?3 WHERE id=?1",
+			"UPDATE zenosyne_sync_snapshots SET document=?2,after_json=?3 WHERE id=?1",
 			params![snapshot.id, snapshot.document, snapshot.after],
 		)
 		.map_err(other)?;
@@ -337,7 +337,7 @@ pub(super) fn migrate(tx: &Connection, at: i64) -> io::Result<()> {
 	tx.execute_batch(crate::settings::schema::CREATE)
 		.map_err(other)?;
 	tx.execute(
-		"UPDATE timeparagon_sync_control SET projecting=1 WHERE singleton=1",
+		"UPDATE zenosyne_sync_control SET projecting=1 WHERE singleton=1",
 		[],
 	)
 	.map_err(other)?;
@@ -345,7 +345,7 @@ pub(super) fn migrate(tx: &Connection, at: i64) -> io::Result<()> {
 		move_rows(tx, retired)?;
 	}
 	tx.execute(
-		"UPDATE timeparagon_sync_control SET projecting=0 WHERE singleton=1",
+		"UPDATE zenosyne_sync_control SET projecting=0 WHERE singleton=1",
 		[],
 	)
 	.map_err(other)?;
@@ -476,7 +476,7 @@ mod tests {
 			.unwrap();
 			let journaled: String = db
 				.query_row(
-					"SELECT document FROM timeparagon_sync_edits ORDER BY rowid DESC LIMIT 1",
+					"SELECT document FROM zenosyne_sync_edits ORDER BY rowid DESC LIMIT 1",
 					[],
 					|row| row.get(0),
 				)
@@ -543,7 +543,7 @@ mod tests {
 				2,
 			);
 			db.execute(
-				"INSERT INTO timeparagon_sync_edits VALUES(?1,?2,NULL,?3,?4,1)",
+				"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,NULL,?3,?4,1)",
 				params![edit.id, edit.document, edit.after, edit.clock],
 			)
 			.unwrap();
@@ -579,11 +579,11 @@ mod tests {
 			old_file(path);
 			let connection = open(path).unwrap();
 			connection
-				.execute("DELETE FROM timeparagon_sync_edits WHERE id='old-7'", [])
+				.execute("DELETE FROM zenosyne_sync_edits WHERE id='old-7'", [])
 				.unwrap();
 			connection
 				.execute(
-					"INSERT INTO timeparagon_sync_snapshots VALUES(?1,?2,?3,?4,?5,1,?6)",
+					"INSERT INTO zenosyne_sync_snapshots VALUES(?1,?2,?3,?4,?5,1,?6)",
 					params![
 						snapshot.id,
 						snapshot.document,
@@ -602,7 +602,7 @@ mod tests {
 			};
 			connection
 				.execute(
-					"INSERT INTO timeparagon_sync_edits VALUES(?1,?2,?3,?4,?5,0)",
+					"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,?3,?4,?5,0)",
 					params![
 						pending.id,
 						pending.document,
@@ -668,7 +668,7 @@ mod tests {
 		assert_eq!(raw, "damaged JSON");
 		let document: String = connection
 			.query_row(
-				"SELECT document FROM timeparagon_sync_edits WHERE id='old-7'",
+				"SELECT document FROM zenosyne_sync_edits WHERE id='old-7'",
 				[],
 				|r| r.get(0),
 			)
@@ -777,9 +777,9 @@ mod tests {
 		let db = open(&path).unwrap();
 		// A schema 9 file journaled nights, and its trigger still does.
 		db.execute_batch(
-			"CREATE TRIGGER timeparagon_sync_sleep_nights_insert AFTER INSERT ON sleep_nights
-			 BEGIN INSERT INTO timeparagon_sync_edits VALUES('night-trigger','sleep_nights:[\"app\",\"n2\"]',NULL,'{}',9,0); END;
-			 INSERT INTO timeparagon_sync_edits VALUES('old-night','sleep_nights:[\"app\",\"n1\"]',NULL,'{}',1,1);",
+			"CREATE TRIGGER zenosyne_sync_sleep_nights_insert AFTER INSERT ON sleep_nights
+			 BEGIN INSERT INTO zenosyne_sync_edits VALUES('night-trigger','sleep_nights:[\"app\",\"n2\"]',NULL,'{}',9,0); END;
+			 INSERT INTO zenosyne_sync_edits VALUES('old-night','sleep_nights:[\"app\",\"n1\"]',NULL,'{}',1,1);",
 		)
 		.unwrap();
 		enroll(&path).unwrap();

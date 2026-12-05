@@ -14,12 +14,12 @@ use std::path::PathBuf;
 
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
-use timeparagon_core::config::Config;
-use timeparagon_core::secrets;
+use zenosyne_core::config::Config;
+use zenosyne_core::secrets;
 
 use crate::day::{self, Theme};
 
-const DOCS: &str = "https://github.com/hyperupcall-projects/timeparagon/blob/main/docs/setup.md";
+const DOCS: &str = "https://github.com/hyperupcall-projects/zenosyne/blob/main/docs/setup.md";
 
 /// The pages, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +88,7 @@ impl Step {
 
 	fn title(self) -> &'static str {
 		match self {
-			Step::Welcome => "Welcome to TimeParagon",
+			Step::Welcome => "Welcome to Zenosyne",
 			Step::GoogleClient => "Google Cloud OAuth client",
 			Step::GoogleSignIn => "Sign in to Google",
 			Step::Sync => "Turso databasee sync",
@@ -145,7 +145,7 @@ pub struct Progress {
 
 /// `setup.json`, kept next to the secrets since drafts can hold them.
 fn path() -> Option<PathBuf> {
-	let directories = timeparagon_core::config::project_dirs()?;
+	let directories = zenosyne_core::config::project_dirs()?;
 	Some(
 		directories
 			.state_dir()
@@ -199,10 +199,10 @@ impl Progress {
 			.map_or(Ok(()), std::fs::create_dir_all)
 			.and_then(|()| serde_json::to_vec_pretty(self).map_err(std::io::Error::other))
 			.and_then(|bytes| {
-				timeparagon_core::fsutil::write_atomic(
+				zenosyne_core::fsutil::write_atomic(
 					&path,
 					&bytes,
-					timeparagon_core::fsutil::Kind::Private,
+					zenosyne_core::fsutil::Kind::Private,
 				)
 			});
 		if let Err(error) = result {
@@ -273,9 +273,9 @@ const FIRST_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1
 /// finish, so the pages after this one find what the server shares.
 /// Blocking.
 fn sync_from_server(url: &str) -> Result<(), String> {
-	use timeparagon_core::database_sync;
+	use zenosyne_core::database_sync;
 	let after = database_sync::synced_cycles();
-	timeparagon_core::config::save_database_sync_url(url)
+	zenosyne_core::config::save_database_sync_url(url)
 		.map_err(|error| format!("Connected, but could not save the URL: {error}"))?;
 	database_sync::wait_for_sync(url, after, FIRST_SYNC_TIMEOUT)
 }
@@ -283,7 +283,7 @@ fn sync_from_server(url: &str) -> Result<(), String> {
 fn open_link(url: String) {
 	spawn(async move {
 		let _ = tokio::task::spawn_blocking(move || {
-			timeparagon_core::calendar::oauth::open_in_browser(&url)
+			zenosyne_core::calendar::oauth::open_in_browser(&url)
 		})
 		.await;
 	});
@@ -314,7 +314,7 @@ fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 			Ok(())
 		}
 		Step::Notes => {
-			if timeparagon_core::config::NotesSettings::load().is_empty() {
+			if zenosyne_core::config::NotesSettings::load().is_empty() {
 				Err("Choose a notes folder first.".into())
 			} else {
 				Ok(())
@@ -325,7 +325,7 @@ fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 			if token.trim().is_empty() {
 				return Ok(());
 			}
-			timeparagon_core::config::save_mapbox_token(&token)
+			zenosyne_core::config::save_mapbox_token(&token)
 				.map_err(|error| format!("Could not save the Mapbox token: {error}"))
 		}
 		Step::OpenRouter => {
@@ -399,7 +399,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 
 	let body = match step {
 		Step::Welcome => rsx! {
-			p { "TimeParagon requires a bit of setup before it can be used. It needs:" }
+			p { "Zenosyne requires a bit of setup before it can be used. It needs:" }
 			ol { class: "setup-list",
 				li { "The address of the Turso sync server" }
 				li { "A Google Cloud OAuth client and secret" }
@@ -519,7 +519,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 							spawn(async move {
 								let tested = url.clone();
 								let result = tokio::task::spawn_blocking(move || {
-									timeparagon_core::database_sync::test_connection(&tested)
+									zenosyne_core::database_sync::test_connection(&tested)
 								})
 								.await
 								.map_err(|error| format!("The connection test stopped: {error}"))
@@ -577,7 +577,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			}
 		},
 		Step::OpenRouter => rsx! {
-			p { "An OpenRouter API key lets TimeParagon turn speech and pictures into text, and pull event and task details out of it." }
+			p { "An OpenRouter API key lets Zenosyne turn speech and pictures into text, and pull event and task details out of it." }
 			p { class: "hint",
 				"The key stays on this phone only. Everything else, such as which models to use, is configured on your computer. Leave it blank to skip."
 			}
@@ -597,7 +597,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::Notifications => rsx! {
 			p { "Reminders and alarms for events, tasks and bedtime are shown as notifications." }
 			if crate::reminders::notifications_blocked() {
-				p { class: "error-text", "Notifications are switched off for TimeParagon. Turn them on in Android's settings under Apps → TimeParagon → Notifications." }
+				p { class: "error-text", "Notifications are switched off for Zenosyne. Turn them on in Android's settings under Apps → Zenosyne → Notifications." }
 			}
 			div { class: "state-actions",
 				button {
@@ -610,7 +610,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			crate::sleep_alarms::Permissions {}
 		},
 		Step::Done => rsx! {
-			p { "TimeParagon is now ready! You have completed setup." }
+			p { "Zenosyne is now ready! You have completed setup." }
 		},
 	};
 
@@ -629,7 +629,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 	let docs = step.docs();
 
 	rsx! {
-		document::Title { "TimeParagon · Setup" }
+		document::Title { "Zenosyne · Setup" }
 		document::Style { {crate::style::STYLESHEET.as_str()} }
 		div { class: "app",
 			div { class: "state-screen setup-screen",

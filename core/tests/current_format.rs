@@ -1,5 +1,5 @@
 use rusqlite::Connection;
-use timeparagon_core::{
+use zenosyne_core::{
 	calendar::task_metadata,
 	habits::Habit,
 	task_db::{Database, SCHEMA_VERSION, TaskData},

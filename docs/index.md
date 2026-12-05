@@ -2,7 +2,7 @@
 
 ## Overview
 
-TimeParagon is a super app for managing your life. The app is designed to:
+Zenosyne is a super app for managing your life. The app is designed to:
 
 - Improve life satisfaction.
 - Maximize flow state.
@@ -25,7 +25,7 @@ To use this app effectively, you must:
 
 ## Installation
 
-There's currently two implementations of TimeParagon:
+There's currently two implementations of Zenosyne:
 
 - An [Iced](https://iced.rs) desktop application.
 - A [Dioxus](https://dioxuslabs.com) mobile application.
@@ -34,7 +34,7 @@ Grab a release binary from GitHub or build it yourself:
 
 ```sh
 # Iced desktop app.
-cargo run -p timeparagon --release
+cargo run -p zenosyne --release
 
 # Install Iced desktop app.
 ./scripts/install.sh
@@ -43,7 +43,7 @@ cargo run -p timeparagon --release
 ./scripts/build-android.sh
 
 # Dioxus desktop app.
-cargo run -p timeparagon-dioxus
+cargo run -p zenosyne-dioxus
 ```
 
 It is recommended to use [Obtainium](https://github.com/ImranR98/Obtainium) to download the Android app.

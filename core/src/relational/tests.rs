@@ -147,12 +147,9 @@ fn schema_10_documents_migrate_atomically_and_reopen_without_journaling_collecti
 	assert_eq!(actual, brain);
 	let raw = db(&path);
 	assert_eq!(
-		raw.query_row(
-			"SELECT count(*) FROM timeparagon_relational_legacy",
-			[],
-			|r| r.get::<_, i64>(0)
-		)
-		.unwrap(),
+		raw.query_row("SELECT count(*) FROM zenosyne_relational_legacy", [], |r| r
+			.get::<_, i64>(0))
+			.unwrap(),
 		3
 	);
 	assert_eq!(
@@ -164,7 +161,7 @@ fn schema_10_documents_migrate_atomically_and_reopen_without_journaling_collecti
 		.unwrap(),
 		0
 	);
-	assert_eq!(raw.query_row("SELECT count(*) FROM timeparagon_sync_edits WHERE document IN ('habits','shared.task_work','shared.brain_dump')",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+	assert_eq!(raw.query_row("SELECT count(*) FROM zenosyne_sync_edits WHERE document IN ('habits','shared.task_work','shared.brain_dump')",[],|r|r.get::<_,i64>(0)).unwrap(),0);
 	assert_eq!(
 		raw.query_row("SELECT count(*) FROM habit_entries", [], |r| r
 			.get::<_, i64>(0))
@@ -250,7 +247,7 @@ fn ticking_one_day_journals_one_small_row_and_repeated_ticks_coalesce() {
 	assert!(crate::local_changes::read(&path).unwrap().habits > counters.habits);
 	let total: i64 = raw
 		.query_row(
-			"SELECT count(*) FROM timeparagon_sync_edits WHERE document='habits'",
+			"SELECT count(*) FROM zenosyne_sync_edits WHERE document='habits'",
 			[],
 			|r| r.get(0),
 		)
@@ -353,7 +350,7 @@ async fn server(path: &Path) -> (turso::Database, turso::Connection) {
 		.unwrap();
 	sync::install(&conn).await.unwrap();
 	conn.execute(
-		"CREATE TABLE timeparagon_revisions_v1(id TEXT PRIMARY KEY,payload TEXT NOT NULL)",
+		"CREATE TABLE zenosyne_revisions_v1(id TEXT PRIMARY KEY,payload TEXT NOT NULL)",
 		(),
 	)
 	.await
@@ -489,7 +486,7 @@ fn old_cloud_history_is_imported_once_then_ignored_after_cutover() {
 			..Default::default()
 		};
 		conn.execute(
-			"INSERT INTO timeparagon_revisions_v1 VALUES(?1,?2)",
+			"INSERT INTO zenosyne_revisions_v1 VALUES(?1,?2)",
 			(edit.id.clone(), serde_json::to_string(&edit).unwrap()),
 		)
 		.await
@@ -524,7 +521,7 @@ fn old_cloud_history_is_imported_once_then_ignored_after_cutover() {
 fn late_upgrades_keep_new_edits_without_restoring_old_cloud_rows() {
 	runtime().block_on(async {
         let (dir,path)=database();let (_server,conn)=server(&dir.path().join("remote.db")).await;
-        conn.execute("INSERT INTO timeparagon_relational_cutover VALUES(1)",()).await.unwrap();
+        conn.execute("INSERT INTO zenosyne_relational_cutover VALUES(1)",()).await.unwrap();
         let old=json!({"entries":[{"date":"2026-11-01","text":"old"},{"date":"2026-11-02","text":"also old"}]});
         let oldpath=dir.path().join("late.db");let raw=db(&oldpath);raw.execute_batch("CREATE TABLE documents(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=10;").unwrap();raw.execute("INSERT INTO documents VALUES('shared.brain_dump',?1)",[old.to_string()]).unwrap();drop(raw);
         let mut old=old;task_db::Database::open(&oldpath).unwrap();let _: Value=task_db::read_document(&oldpath,"shared.brain_dump").unwrap().unwrap();old["entries"][0]["text"]=json!("new local edit");task_db::write_document(&oldpath,"shared.brain_dump",&old).unwrap();
@@ -630,7 +627,7 @@ fn malformed_native_rows_roll_back_the_entire_received_batch() {
 	assert!(sync::pending(&raw).unwrap().is_empty());
 	assert_eq!(
 		raw.query_row(
-			"SELECT projecting FROM timeparagon_relational_control",
+			"SELECT projecting FROM zenosyne_relational_control",
 			[],
 			|r| r.get::<_, i64>(0)
 		)
@@ -821,7 +818,7 @@ fn schema_14_tables_are_rebuilt_strict_with_their_rows_triggers_and_outbox() {
 	let raw = db(&path);
 	let outbox = |raw: &Connection| -> Vec<(String, String, String)> {
 		raw.prepare(
-			"SELECT table_name,row_key,revision FROM timeparagon_relational_state ORDER BY 1,2",
+			"SELECT table_name,row_key,revision FROM zenosyne_relational_state ORDER BY 1,2",
 		)
 		.unwrap()
 		.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -1023,33 +1020,35 @@ fn schema_11_log_entries_move_to_their_new_keys_with_their_sync_state() {
 	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
 	let expected = all(&raw, Some("habits")).unwrap();
 	let tokens = |raw: &Connection| -> BTreeMap<String, (String, i64)> {
-		raw.prepare("SELECT row_key,revision,dirty FROM timeparagon_relational_state WHERE table_name='habit_entries'")
-			.unwrap()
-			.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
-			.unwrap()
-			.collect::<rusqlite::Result<_>>()
-			.unwrap()
+		raw.prepare(
+			"SELECT row_key,revision,dirty FROM zenosyne_relational_state WHERE table_name='habit_entries'",
+		)
+		.unwrap()
+		.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
+		.unwrap()
+		.collect::<rusqlite::Result<_>>()
+		.unwrap()
 	};
 	let synced = tokens(&raw);
 	assert_eq!(synced.len(), 3);
 	// Rebuild the schema 11 table from the current rows, as an old build left it.
 	raw.execute_batch(
-		"UPDATE timeparagon_relational_control SET projecting=1;
+		"UPDATE zenosyne_relational_control SET projecting=1;
 		 CREATE TABLE habit_log_entries(habit_id TEXT NOT NULL,date TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('happened','resisted')),position INTEGER NOT NULL,at TEXT,amount INTEGER,note TEXT NOT NULL,PRIMARY KEY(habit_id,date,kind,position),FOREIGN KEY(habit_id,date) REFERENCES habit_days(habit_id,date) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED);
 		 CREATE TEMP TABLE dense AS SELECT *, row_number() OVER (PARTITION BY habit_id,date,kind ORDER BY at,position) - 1 AS dense FROM habit_entries;
 		 INSERT INTO habit_log_entries SELECT habit_id,date,kind,dense,at,amount,note FROM dense;
-		 UPDATE timeparagon_relational_state SET table_name='habit_log_entries',
+		 UPDATE zenosyne_relational_state SET table_name='habit_log_entries',
 		   row_key=(SELECT json_array(e.habit_id,e.date,e.kind,e.dense) FROM dense e WHERE json_array(e.habit_id,e.date,e.id)=row_key)
 		   WHERE table_name='habit_entries';
 		 DELETE FROM habit_entries;
-		 UPDATE timeparagon_relational_control SET projecting=0;",
+		 UPDATE zenosyne_relational_control SET projecting=0;",
 	)
 	.unwrap();
 	// One entry was edited and another deleted before the upgrade, unsent.
 	raw.execute_batch(
 		"UPDATE habit_log_entries SET note='edited' WHERE kind='resisted';
-		 UPDATE timeparagon_relational_state SET dirty=1,revision='edited' WHERE row_key LIKE '%\"resisted\",0]';
-		 INSERT INTO timeparagon_relational_state VALUES('habit_log_entries','[\"a\",\"2026-11-01\",\"happened\",9]','gone',1,1);
+		 UPDATE zenosyne_relational_state SET dirty=1,revision='edited' WHERE row_key LIKE '%\"resisted\",0]';
+		 INSERT INTO zenosyne_relational_state VALUES('habit_log_entries','[\"a\",\"2026-11-01\",\"happened\",9]','gone',1,1);
 		 PRAGMA user_version=11;",
 	)
 	.unwrap();
@@ -1094,7 +1093,7 @@ fn schema_11_log_entries_move_to_their_new_keys_with_their_sync_state() {
 	}
 	assert_eq!(
 		raw.query_row(
-			"SELECT count(*) FROM timeparagon_relational_state WHERE table_name='habit_log_entries'",
+			"SELECT count(*) FROM zenosyne_relational_state WHERE table_name='habit_log_entries'",
 			[],
 			|r| r.get::<_, i64>(0)
 		)
@@ -1185,16 +1184,16 @@ fn retiring_documents_with_old_triggers_does_not_journal_a_user_deletion() {
 	runtime().block_on(async {
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("old.db");let raw=db(&path);
         raw.execute_batch("CREATE TABLE documents(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-            CREATE TABLE timeparagon_sync_control(singleton INTEGER PRIMARY KEY,projecting INTEGER NOT NULL,generation INTEGER NOT NULL);
-            INSERT INTO timeparagon_sync_control VALUES(1,0,0);
-            CREATE TABLE timeparagon_sync_edits(id TEXT PRIMARY KEY,document TEXT NOT NULL,before_json TEXT,after_json TEXT,clock INTEGER NOT NULL,uploaded INTEGER NOT NULL DEFAULT 0);
-            CREATE TRIGGER timeparagon_sync_delete AFTER DELETE ON documents WHEN OLD.key='habits' AND (SELECT projecting FROM timeparagon_sync_control)=0 BEGIN
-            INSERT INTO timeparagon_sync_edits VALUES('migration-must-not-delete',OLD.key,OLD.value,NULL,2,0); END;
+            CREATE TABLE zenosyne_sync_control(singleton INTEGER PRIMARY KEY,projecting INTEGER NOT NULL,generation INTEGER NOT NULL);
+            INSERT INTO zenosyne_sync_control VALUES(1,0,0);
+            CREATE TABLE zenosyne_sync_edits(id TEXT PRIMARY KEY,document TEXT NOT NULL,before_json TEXT,after_json TEXT,clock INTEGER NOT NULL,uploaded INTEGER NOT NULL DEFAULT 0);
+            CREATE TRIGGER zenosyne_sync_delete AFTER DELETE ON documents WHEN OLD.key='habits' AND (SELECT projecting FROM zenosyne_sync_control)=0 BEGIN
+            INSERT INTO zenosyne_sync_edits VALUES('migration-must-not-delete',OLD.key,OLD.value,NULL,2,0); END;
             PRAGMA user_version=10;").unwrap();
         let l=library();raw.execute("INSERT INTO documents VALUES('habits',?1)",[json!(l).to_string()]).unwrap();
-        raw.execute("INSERT INTO timeparagon_sync_edits VALUES('original','habits',NULL,?1,1,1)",[json!(l).to_string()]).unwrap();
+        raw.execute("INSERT INTO zenosyne_sync_edits VALUES('original','habits',NULL,?1,1,1)",[json!(l).to_string()]).unwrap();
         task_db::Database::open(&path).unwrap();
-        assert_eq!(raw.query_row("SELECT count(*) FROM timeparagon_sync_edits WHERE document='habits' AND after_json IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+        assert_eq!(raw.query_row("SELECT count(*) FROM zenosyne_sync_edits WHERE document='habits' AND after_json IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
         let (_server,conn)=server(&dir.path().join("remote.db")).await;sync::bootstrap(&conn,&path,"test-server").await.unwrap();
         assert_eq!(without_ids(habits::store::Storage::load(Some(path)).unwrap().1),l);
     });
@@ -1223,8 +1222,8 @@ fn old_work_tables(raw: &Connection) {
          INSERT INTO task_work_sessions SELECT id,coalesce(task_id||coalesce('/'||occurrence_id,''),task_calendar_id||'/'||task_event_id),task_title,block_calendar_id||'/'||block_event_id,started_at,stopped_at,position FROM work_sessions;
          INSERT INTO task_work_distractions SELECT id,block_calendar_id||'/'||block_event_id,minutes,recorded_at,position FROM work_distractions;
          DROP TABLE work_sessions; DROP TABLE work_distractions;
-         UPDATE timeparagon_relational_state SET table_name='task_work_sessions' WHERE table_name='work_sessions';
-         UPDATE timeparagon_relational_state SET table_name='task_work_distractions' WHERE table_name='work_distractions';",
+         UPDATE zenosyne_relational_state SET table_name='task_work_sessions' WHERE table_name='work_sessions';
+         UPDATE zenosyne_relational_state SET table_name='task_work_distractions' WHERE table_name='work_distractions';",
 	)
 	.unwrap();
 }
@@ -1232,7 +1231,7 @@ fn old_work_tables(raw: &Connection) {
 /// deleted and still to be sent.
 fn states(raw: &Connection, table: &str) -> BTreeMap<String, (String, bool, bool)> {
 	raw.prepare(
-		"SELECT row_key,revision,deleted,dirty FROM timeparagon_relational_state WHERE table_name=?1",
+		"SELECT row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
 	)
 	.unwrap()
 	.query_map([table], |r| {

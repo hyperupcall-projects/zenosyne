@@ -69,7 +69,7 @@ use crate::calendar::{self, Event};
 
 use super::layout::Metrics;
 
-use timeparagon_core::theme::GUTTER;
+use zenosyne_core::theme::GUTTER;
 const COMPACT_GUTTER: f32 = 28.0;
 /// The gutter of a day column beside another that labels the hours: a
 /// little room before its events, and no labels.
@@ -89,7 +89,7 @@ fn grid_scrollbar() -> scrollable::Scrollbar {
 		.spacing(0)
 }
 
-use timeparagon_core::theme::{
+use zenosyne_core::theme::{
 	BLOCK_PADDING, BLOCK_PADDING_RIGHT, BLOCK_TOP, EVENT_GAP, EVENT_RADIUS, NEEDLE_RADIUS,
 };
 
@@ -99,7 +99,7 @@ fn event_border(hovered: bool) -> iced::Border {
 		color: if hovered {
 			Color::BLACK.scale_alpha(0.65)
 		} else {
-			timeparagon_core::theme::EVENT_EDGE
+			zenosyne_core::theme::EVENT_EDGE
 		},
 		width: if hovered { 2.0 } else { 1.0 },
 		radius: EVENT_RADIUS.into(),

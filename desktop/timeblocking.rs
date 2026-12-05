@@ -9,10 +9,10 @@ use crate::{
 };
 use chrono::{DateTime, Local, NaiveDate, NaiveTime};
 use iced::Task;
-use timeparagon_core::calendar::google::GoogleError;
-use timeparagon_core::task_edit::{self, Change};
+use zenosyne_core::calendar::google::GoogleError;
+use zenosyne_core::task_edit::{self, Change};
 
-pub use timeparagon_core::timeblocking::*;
+pub use zenosyne_core::timeblocking::*;
 
 mod drag;
 mod recurring;
@@ -28,7 +28,7 @@ pub use recurring::{minutes_in_block, repeats_on_its_own};
 
 pub const PANEL_WIDTH: f32 = 400.0;
 pub use crate::task_operations::{Busy, BusyKey};
-use timeparagon_core::task_edit::MAX_TITLE_CHARS as MAX_TODO_CHARS;
+use zenosyne_core::task_edit::MAX_TITLE_CHARS as MAX_TODO_CHARS;
 /// What a recurring item being added to a time block is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurringItem {
@@ -302,7 +302,7 @@ pub enum Action {
 	SavedMany(BusyKey, Result<Vec<Event>, String>),
 }
 /// The tasks in `block`, in the order they are laid out (see
-/// [`timeparagon_core::timeblocking::membership`]).
+/// [`zenosyne_core::timeblocking::membership`]).
 pub fn assigned_all<'a>(state: &'a State, block: &Event) -> Vec<&'a Event> {
 	tasks_in(block, &state.calendar.events, day_start_hour(state))
 }
@@ -1112,7 +1112,7 @@ fn create_and_assign(
 	blocks: Vec<Event>,
 	related: Vec<Event>,
 ) -> Result<Vec<Event>, String> {
-	let task = timeparagon_core::task_edit::create_inbox_task(
+	let task = zenosyne_core::task_edit::create_inbox_task(
 		&settings,
 		&title,
 		&notes,
@@ -1606,14 +1606,13 @@ mod tests {
 		task.details.description = "Notes".into();
 		task.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
-			.deadline = Some(
-			timeparagon_core::calendar::deadline::parse_input(&format!("{yesterday}")).unwrap(),
-		);
+			.deadline =
+			Some(zenosyne_core::calendar::deadline::parse_input(&format!("{yesterday}")).unwrap());
 		assert!(overdue(&task));
 		task.details.task_data.as_mut().unwrap().metadata.deadline = None;
 		task.start = crate::clock::now() - chrono::Duration::days(5);

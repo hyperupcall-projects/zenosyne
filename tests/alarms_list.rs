@@ -1,10 +1,10 @@
 use chrono::Duration;
 use iced::{Size, window};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::alarms::{Action, Alarm};
-use timeparagon::app::Popup;
-use timeparagon::app::{self, Message, NavigationMessage, Screen, State};
-use timeparagon::config::AlarmProfile;
+use zenosyne::alarms::{Action, Alarm};
+use zenosyne::app::Popup;
+use zenosyne::app::{self, Message, NavigationMessage, Screen, State};
+use zenosyne::config::AlarmProfile;
 
 fn render(state: &State, width: f32) -> Simulator<'_, Message> {
 	Simulator::with_size(

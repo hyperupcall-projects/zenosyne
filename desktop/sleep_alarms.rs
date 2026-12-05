@@ -1,8 +1,8 @@
 //! Desktop editing for the sleep alarms and mode changes that run on Android.
 
 use iced::Task;
-use timeparagon_core::reminders::Sound;
-use timeparagon_core::sleep_alarms::{PhoneMode, SleepAnchor};
+use zenosyne_core::reminders::Sound;
+use zenosyne_core::sleep_alarms::{PhoneMode, SleepAnchor};
 
 use crate::app::{self, Message, State};
 

@@ -1,7 +1,7 @@
 use iced::{Size, widget::Id};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::app::{EventMessage, SystemMessage};
-use timeparagon::{
+use zenosyne::app::{EventMessage, SystemMessage};
+use zenosyne::{
 	app::{self, Message, Sidebar, State},
 	calendar, inbox, panel,
 };
@@ -23,7 +23,7 @@ fn panel_add_task_stays_at_the_bottom_and_keeps_its_size_when_panes_open() {
 			let mut ui = Simulator::with_size(
 				Settings::default(),
 				state.main_size,
-				timeparagon::ui::view(&state),
+				zenosyne::ui::view(&state),
 			);
 			let original = ui.find(Id::new("panel-add-task")).unwrap().bounds();
 			let body = ui.find(Id::new("sidebar-body")).unwrap().bounds();
@@ -39,7 +39,7 @@ fn panel_add_task_stays_at_the_bottom_and_keeps_its_size_when_panes_open() {
 				let mut ui = Simulator::with_size(
 					Settings::default(),
 					state.main_size,
-					timeparagon::ui::view(&state),
+					zenosyne::ui::view(&state),
 				);
 				assert_eq!(
 					ui.find(Id::new("panel-add-task")).unwrap().bounds(),
@@ -56,7 +56,7 @@ fn panel_plus_opens_the_inbox_task_form() {
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
-		timeparagon::ui::view(&state),
+		zenosyne::ui::view(&state),
 	);
 	ui.click(Id::new("panel-add-task")).unwrap();
 	let messages: Vec<_> = ui.into_messages().collect();
@@ -80,7 +80,7 @@ fn dock_editor_window_omits_the_application_body() {
 		let mut ui = Simulator::with_size(
 			Settings::default(),
 			Size::new(width, 700.0),
-			timeparagon::ui::view(&state),
+			zenosyne::ui::view(&state),
 		);
 		assert!(ui.find(Id::new("application-body")).is_err());
 	}
@@ -95,7 +95,7 @@ fn dock_task_card_bottom_matches_the_dock_surface_at_short_and_tall_heights() {
 		let mut ui = Simulator::with_size(
 			Settings::default(),
 			Size::new(440.0, height),
-			timeparagon::ui::view(&state),
+			zenosyne::ui::view(&state),
 		);
 		let card = ui.find(Id::new("dock-task-card")).unwrap().bounds();
 		assert!((card.y + card.height - height).abs() < 1.0, "{card:?}");
@@ -117,7 +117,7 @@ fn dock_map_input_region_covers_the_surface_and_returns_to_the_task_card() {
 			// reported by the actual popover view, before events reach CEF.
 			state.travel.map.active = map_open;
 			let mut ui =
-				Simulator::with_size(Settings::default(), size, timeparagon::ui::view(&state));
+				Simulator::with_size(Settings::default(), size, zenosyne::ui::view(&state));
 			let expected = if map_open {
 				iced::Rectangle::with_size(size)
 			} else {
@@ -142,7 +142,7 @@ fn panel_footer_shows_logs_beside_the_plus_and_opens_the_log() {
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
-		timeparagon::ui::view(&state),
+		zenosyne::ui::view(&state),
 	);
 	let status = ui.find(Id::new("activity-status")).unwrap().bounds();
 	let add = ui.find(Id::new("panel-add-task")).unwrap().bounds();
@@ -160,7 +160,7 @@ fn panel_footer_shows_logs_beside_the_plus_and_opens_the_log() {
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
-		timeparagon::ui::view(&state),
+		zenosyne::ui::view(&state),
 	);
 	assert!(ui.find(Id::new("activity-log")).is_ok());
 	assert!(ui.find("Synced 3 events and 24 tasks from Google").is_ok());
@@ -173,7 +173,7 @@ fn loading_shows_in_the_footer_without_moving_the_view() {
 		let mut ui = Simulator::with_size(
 			Settings::default(),
 			state.main_size,
-			timeparagon::ui::view(state),
+			zenosyne::ui::view(state),
 		);
 		ui.find(Id::new("panel-footer")).unwrap().bounds()
 	};
@@ -185,7 +185,7 @@ fn loading_shows_in_the_footer_without_moving_the_view() {
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
-		timeparagon::ui::view(&state),
+		zenosyne::ui::view(&state),
 	);
 	assert!(ui.find("Loading...").is_ok());
 }

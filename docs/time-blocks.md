@@ -3,7 +3,7 @@
 A **time block** is a stretch of time set aside for a kind of work: deep work,
 email, chores. It looks like an event on the calendar, but it holds tasks and
 habits, and it has a focus mode for doing them. Time blocks are timed events
-on the TimeParagon calendar; see [Time blocks](./data-model.md#time-blocks) in
+on the Zenosyne calendar; see [Time blocks](./data-model.md#time-blocks) in
 the data model.
 
 ## Creating a block
@@ -76,7 +76,7 @@ Adding something that already repeats asks which of its occurrences go in:
 without asking.
 
 Moving a repeating block, or a whole series of one, moves the tasks
-repeating with it. TimeParagon keeps them in step with the block on Google,
+repeating with it. Zenosyne keeps them in step with the block on Google,
 including when the block series is split, ended or deleted. Occurrences in
 the past and completed ones are never rewritten.
 

@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use iced::advanced::renderer::Headless;
 use iced::{Element, Font, Pixels, Renderer, Size, Theme, mouse};
 use iced_runtime::user_interface::{self, UserInterface};
-use timeparagon::app::{CalendarMessage, CalendarView, Message, State, SystemMessage};
-use timeparagon::ui::layout::Metrics;
+use zenosyne::app::{CalendarMessage, CalendarView, Message, State, SystemMessage};
+use zenosyne::ui::layout::Metrics;
 
 fn median(mut samples: Vec<Duration>) -> Duration {
 	samples.sort();
@@ -29,11 +29,11 @@ fn time<F: FnMut()>(runs: usize, mut f: F) -> Duration {
 
 fn state(view: CalendarView) -> State {
 	let source = std::env::var("TP_PERF_DB").expect("set TP_PERF_DB");
-	let target = timeparagon::task_db::path().unwrap();
+	let target = zenosyne::task_db::path().unwrap();
 	std::fs::create_dir_all(target.parent().unwrap()).unwrap();
 	std::fs::copy(&source, &target).unwrap();
-	let (config, _) = timeparagon::config::Config::load_checked();
-	let mut state = State::new(config, timeparagon::theme::Catalog::built_in());
+	let (config, _) = zenosyne::config::Config::load_checked();
+	let mut state = State::new(config, zenosyne::theme::Catalog::built_in());
 	state.calendar.apply_task_colors(&state.config.calendar);
 	state.calendar.restore(Some(target));
 	state.view = view;
@@ -51,7 +51,7 @@ fn report(view: CalendarView, renderer: &mut Renderer) {
 	let tasks = events.iter().filter(|e| e.is_task()).count();
 	let blocks = events
 		.iter()
-		.filter(|e| timeparagon::timeblocking::is_block(e, &settings))
+		.filter(|e| zenosyne::timeblocking::is_block(e, &settings))
 		.count();
 	println!(
 		"\n== {view:?}: {} days, {} loaded events ({tasks} tasks, {blocks} blocks), travel.show={}",
@@ -84,8 +84,8 @@ fn report(view: CalendarView, renderer: &mut Renderer) {
 	let metrics = Metrics::of(size);
 	let build_only = time(5, || {
 		let element: Element<'_, Message> = match view {
-			CalendarView::Month => timeparagon::ui::calendar::monthly_view(&state, &metrics),
-			_ => timeparagon::ui::calendar::two_week_view(&state, &metrics),
+			CalendarView::Month => zenosyne::ui::calendar::monthly_view(&state, &metrics),
+			_ => zenosyne::ui::calendar::two_week_view(&state, &metrics),
 		};
 		std::hint::black_box(element);
 	});
@@ -93,18 +93,18 @@ fn report(view: CalendarView, renderer: &mut Renderer) {
 
 	// Cold: a fresh widget tree, so every paragraph is shaped.
 	let cold = time(3, || {
-		let element: Element<'_, Message> = timeparagon::ui::editor_window(&state);
+		let element: Element<'_, Message> = zenosyne::ui::editor_window(&state);
 		let ui = UserInterface::build(element, size, user_interface::Cache::default(), renderer);
 		std::hint::black_box(ui.into_cache());
 	});
 	// Warm: what the runtime does after each message, reusing the tree.
 	let mut cache = {
-		let element: Element<'_, Message> = timeparagon::ui::editor_window(&state);
+		let element: Element<'_, Message> = zenosyne::ui::editor_window(&state);
 		UserInterface::build(element, size, user_interface::Cache::default(), renderer).into_cache()
 	};
 	let mut draw = Vec::new();
 	let warm = time(7, || {
-		let element: Element<'_, Message> = timeparagon::ui::editor_window(&state);
+		let element: Element<'_, Message> = zenosyne::ui::editor_window(&state);
 		let mut ui = UserInterface::build(element, size, std::mem::take(&mut cache), renderer);
 		let start = Instant::now();
 		ui.draw(
@@ -123,14 +123,14 @@ fn report(view: CalendarView, renderer: &mut Renderer) {
 	);
 
 	let update = time(10, || {
-		let _ = timeparagon::app::update(
+		let _ = zenosyne::app::update(
 			&mut state,
 			Message::Calendar(CalendarMessage::CalendarGridScrolled(10.0, 800.0)),
 		);
 	});
 	println!("  app::update(CalendarGridScrolled): {update:?}");
 	let poll = time(10, || {
-		let _ = timeparagon::app::update(
+		let _ = zenosyne::app::update(
 			&mut state,
 			Message::System(SystemMessage::DatabaseSyncPolled),
 		);
@@ -138,7 +138,7 @@ fn report(view: CalendarView, renderer: &mut Renderer) {
 	println!("  app::update(DatabaseSyncPolled):   {poll:?}");
 	state.travel.show = false;
 	let no_travel = time(10, || {
-		let _ = timeparagon::app::update(
+		let _ = zenosyne::app::update(
 			&mut state,
 			Message::Calendar(CalendarMessage::CalendarGridScrolled(10.0, 800.0)),
 		);

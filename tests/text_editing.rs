@@ -4,7 +4,7 @@ use iced::widget::{Id, text_editor};
 use iced::{Event, Renderer, Size, mouse};
 use iced_runtime::{UserInterface, user_interface};
 use iced_test::Simulator;
-use timeparagon::ui::controls;
+use zenosyne::ui::controls;
 
 fn key_press(key: impl Into<Key>, modifiers: Modifiers) -> Event {
 	let key = key.into();

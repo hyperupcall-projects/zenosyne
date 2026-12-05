@@ -8,12 +8,12 @@
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use dioxus::prelude::*;
-use timeparagon_core::calendar::{self, all_day::Mode, span, time_format::TimeFormat};
+use zenosyne_core::calendar::{self, all_day::Mode, span, time_format::TimeFormat};
 
 /// "Nov 30", with the year only when it is not this one.
 pub fn day_caption(day: NaiveDate) -> String {
 	let label = calendar::month_day_label(day);
-	if day.year() == timeparagon_core::clock::now().year() {
+	if day.year() == zenosyne_core::clock::now().year() {
 		label
 	} else {
 		format!("{label}, {}", day.year())

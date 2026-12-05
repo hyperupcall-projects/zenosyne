@@ -1,10 +1,10 @@
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 use iced::Size;
 use iced_test::{Simulator, core::Settings};
-use timeparagon::app::{
+use zenosyne::app::{
 	CalendarMessage, EventDraftMessage, EventEditMessage, EventMessage, SettingsMessage,
 };
-use timeparagon::{
+use zenosyne::{
 	app::{self, Message, State},
 	calendar::{self, sleep},
 	config::Config,
@@ -114,7 +114,7 @@ fn sleep_has_a_fixed_gray_source_and_an_independent_persisted_toggle() {
 		sleep.display_color(&state.config.calendar, &state.calendar.calendars),
 		sleep::COLOR
 	);
-	assert!(!timeparagon::timeblocking::is_block(
+	assert!(!zenosyne::timeblocking::is_block(
 		sleep,
 		&state.config.calendar
 	));
@@ -362,7 +362,7 @@ fn all_days_sleep_changes_from_a_past_night_start_today() {
 	let mut event = state.calendar.event("sleep").unwrap().clone();
 	let day = event.details.sleep.as_ref().unwrap().wake_date;
 	let today = day + Duration::days(2);
-	let _clock = timeparagon::clock::freeze(calendar::at_clock(today, 12, 0).to_utc());
+	let _clock = zenosyne::clock::freeze(calendar::at_clock(today, 12, 0).to_utc());
 	event.start += Duration::hours(1);
 	event.end += Duration::hours(1);
 	event.details.sleep.as_mut().unwrap().automatic = true;
@@ -469,9 +469,8 @@ fn actual_sleep_is_timed_shown_and_editable_beside_the_plan() {
 	let mut state = state();
 	let night = state.calendar.event("sleep").unwrap().clone();
 	// Half an hour before the planned 01:00 bedtime.
-	let _clock = timeparagon::clock::freeze(
-		(night.start - Duration::minutes(30)).with_timezone(&chrono::Utc),
-	);
+	let _clock =
+		zenosyne::clock::freeze((night.start - Duration::minutes(30)).with_timezone(&chrono::Utc));
 	let _ = app::update(
 		&mut state,
 		Message::Event(EventMessage::EventOpened("sleep".into())),
@@ -508,7 +507,7 @@ fn actual_sleep_is_timed_shown_and_editable_beside_the_plan() {
 
 	// What the write hands back: the night with its timer running.
 	let mut started = night.clone();
-	sleep::apply_timer(&mut started, sleep::Timer::Start, timeparagon::clock::now()).unwrap();
+	sleep::apply_timer(&mut started, sleep::Timer::Start, zenosyne::clock::now()).unwrap();
 	let _ = app::update(
 		&mut state,
 		Message::Settings(SettingsMessage::SleepTimerSaved(
@@ -518,7 +517,7 @@ fn actual_sleep_is_timed_shown_and_editable_beside_the_plan() {
 	);
 	let active = state.calendar.active_sleep().expect("timer running");
 	assert_eq!(
-		sleep::timer(active, timeparagon::clock::now()),
+		sleep::timer(active, zenosyne::clock::now()),
 		Some(sleep::Timer::Finish)
 	);
 	let draft = state.calendar.edit_draft.as_ref().unwrap();
@@ -580,7 +579,7 @@ fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 	// Planned 01:00–09:00, started at 00:40, and now 07:10: 6h 30m in.
 	let started = night.start - Duration::minutes(20);
 	sleep::apply_timer(&mut night, sleep::Timer::Start, started).unwrap();
-	let _clock = timeparagon::clock::freeze(
+	let _clock = zenosyne::clock::freeze(
 		(night.start + Duration::minutes(6 * 60 + 10)).with_timezone(&chrono::Utc),
 	);
 	state.calendar.add_event(night.clone());
@@ -644,12 +643,7 @@ fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 	}
 
 	let mut finished = night.clone();
-	sleep::apply_timer(
-		&mut finished,
-		sleep::Timer::Finish,
-		timeparagon::clock::now(),
-	)
-	.unwrap();
+	sleep::apply_timer(&mut finished, sleep::Timer::Finish, zenosyne::clock::now()).unwrap();
 	let _ = app::update(
 		&mut state,
 		Message::Settings(SettingsMessage::SleepTimerSaved(
@@ -670,7 +664,7 @@ fn the_details_close_and_do_not_outlive_their_night() {
 	let start = night.start;
 	sleep::apply_timer(&mut night, sleep::Timer::Start, start).unwrap();
 	let _clock =
-		timeparagon::clock::freeze((night.start + Duration::hours(2)).with_timezone(&chrono::Utc));
+		zenosyne::clock::freeze((night.start + Duration::hours(2)).with_timezone(&chrono::Utc));
 	state.calendar.add_event(night);
 	let metrics = ui::layout::Metrics::of(Size::new(420.0, 900.0));
 	let _ = app::update(

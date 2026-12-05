@@ -1,8 +1,8 @@
 //! Calendar selection and multiline forms exercised through the real widget tree.
 use iced::{Size, widget::text_editor};
 use iced_test::{Simulator, core::Settings};
-use timeparagon::app::{EventDraftMessage, EventEditMessage, EventMessage};
-use timeparagon::{
+use zenosyne::app::{EventDraftMessage, EventEditMessage, EventMessage};
+use zenosyne::{
 	app::{self, Message, State},
 	ui,
 };
@@ -15,10 +15,7 @@ fn state() -> State {
 fn task_dates_open_calendar_and_day_buttons_select_real_dates() {
 	for width in [200.0, 320.0, 720.0] {
 		let mut state = state();
-		let _ = app::update(
-			&mut state,
-			Message::Inbox(timeparagon::inbox::Action::NewTask),
-		);
+		let _ = app::update(&mut state, Message::Inbox(zenosyne::inbox::Action::NewTask));
 		let mut form: Simulator<'_, Message> = Simulator::with_size(
 			Settings::default(),
 			Size::new(width, 700.0),
@@ -44,7 +41,7 @@ fn task_dates_open_calendar_and_day_buttons_select_real_dates() {
 fn multiline_descriptions_survive_editing_a_new_habit() {
 	let mut state = state();
 	let now = chrono::Local::now();
-	state.calendar.draft = Some(timeparagon::calendar::Draft::new(
+	state.calendar.draft = Some(zenosyne::calendar::Draft::new(
 		"calendar".into(),
 		now,
 		now + chrono::Duration::hours(1),
@@ -52,7 +49,7 @@ fn multiline_descriptions_survive_editing_a_new_habit() {
 	let _ = app::update(
 		&mut state,
 		Message::EventDraft(EventDraftMessage::EventDraftKindSelected(
-			timeparagon::calendar::DraftKind::Habit,
+			zenosyne::calendar::DraftKind::Habit,
 		)),
 	);
 	let _ = app::update(
@@ -68,7 +65,7 @@ fn multiline_descriptions_survive_editing_a_new_habit() {
 	let _ = app::update(
 		&mut state,
 		Message::Event(EventMessage::FormEdited(
-			timeparagon::app::FormField::EventEdit,
+			zenosyne::app::FormField::EventEdit,
 			text_editor::Action::Edit(text_editor::Edit::Insert('!')),
 		)),
 	);
@@ -88,7 +85,7 @@ fn multiline_descriptions_survive_editing_a_new_habit() {
 
 #[test]
 fn clock_field_opens_the_dial_in_each_time_format() {
-	use timeparagon::calendar::time_format::TimeFormat;
+	use zenosyne::calendar::time_format::TimeFormat;
 	for (format, caption) in [
 		(TimeFormat::TwentyFourHour, "13:47"),
 		(TimeFormat::TwelveHour, "1:47 PM"),
@@ -114,7 +111,7 @@ fn clock_field_opens_the_dial_in_each_time_format() {
 
 #[test]
 fn clock_period_keeps_noon_midnight_and_minutes() {
-	use timeparagon::calendar::time_format::TimeFormat;
+	use zenosyne::calendar::time_format::TimeFormat;
 	for format in TimeFormat::ALL {
 		for (value, period, expected) in [
 			("14:47", "Day", "02:47"),
@@ -146,7 +143,7 @@ fn clock_period_keeps_noon_midnight_and_minutes() {
 #[test]
 fn clock_minute_readout_changes_the_dial_and_escape_dismisses_it() {
 	let control = ui::controls::clock(
-		timeparagon::calendar::time_format::TimeFormat::Compact,
+		zenosyne::calendar::time_format::TimeFormat::Compact,
 		"13:47",
 		"test:time".into(),
 		Some(false),
@@ -173,7 +170,7 @@ fn clock_minute_readout_changes_the_dial_and_escape_dismisses_it() {
 #[test]
 fn disabled_clock_cannot_open_or_change_time() {
 	let control = ui::controls::clock(
-		timeparagon::calendar::time_format::TimeFormat::Compact,
+		zenosyne::calendar::time_format::TimeFormat::Compact,
 		"13:47",
 		"test:time".into(),
 		Some(false),

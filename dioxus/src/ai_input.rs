@@ -9,7 +9,7 @@ use std::{
 	},
 	time::Duration,
 };
-use timeparagon_core::{
+use zenosyne_core::{
 	ai_input::{self, Settings, voice::Patch},
 	config::{Config, ProjectsSettings},
 	timeblocking as tb,
@@ -31,8 +31,8 @@ impl TaskDraft {
 	) -> (String, Self) {
 		let parsed = day::quick_task(text, today, projects);
 		let mut result = self.clone();
-		for token in timeparagon_core::task_input::detect(text, today, projects) {
-			use timeparagon_core::task_input::Value::*;
+		for token in zenosyne_core::task_input::detect(text, today, projects) {
+			use zenosyne_core::task_input::Value::*;
 			match token.value {
 				Due(day) => result.due = day.to_string(),
 				Deadline(day) => result.deadline = day.to_string(),
@@ -82,7 +82,7 @@ impl TaskDraft {
 		mut self,
 		title: &str,
 		description: &str,
-		settings: &timeparagon_core::config::CalendarSettings,
+		settings: &zenosyne_core::config::CalendarSettings,
 	) -> Result<(), String> {
 		if title.trim().is_empty() || title.chars().count() > 1024 {
 			return Err("Enter a task name (maximum 1024 characters)".into());
@@ -90,12 +90,12 @@ impl TaskDraft {
 		let due = if self.due.is_empty() {
 			None
 		} else {
-			Some(timeparagon_core::calendar::deadline::parse_date(&self.due)?)
+			Some(zenosyne_core::calendar::deadline::parse_date(&self.due)?)
 		};
 		self.metadata.deadline = if self.deadline.is_empty() {
 			None
 		} else {
-			Some(timeparagon_core::calendar::deadline::parse_input(
+			Some(zenosyne_core::calendar::deadline::parse_input(
 				&self.deadline,
 			)?)
 		};
@@ -114,7 +114,7 @@ impl TaskDraft {
 					} as i64),
 			))
 		};
-		timeparagon_core::calendar::operations::create_task_at(
+		zenosyne_core::calendar::operations::create_task_at(
 			settings,
 			title.trim(),
 			description,
@@ -531,7 +531,7 @@ fn save_model_setting(
 	key: &str,
 	value: String,
 ) -> std::io::Result<Settings> {
-	timeparagon_core::settings::update(path, |config: &mut Config| {
+	zenosyne_core::settings::update(path, |config: &mut Config| {
 		*setting(&mut config.voice, key) = value;
 		config.voice.clone()
 	})
@@ -540,7 +540,7 @@ fn save_model_setting(
 #[component]
 pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 	use crate::sleep::InfoTitle;
-	use timeparagon_core::secrets::{self, keys::OPENROUTER_TOKEN};
+	use zenosyne_core::secrets::{self, keys::OPENROUTER_TOKEN};
 
 	let mut voice_tab = use_signal(|| WHISPER.0);
 	let mut error = use_signal(|| None::<String>);
@@ -551,7 +551,7 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 	});
 	let mut token_status = use_signal(|| None::<Result<&'static str, &'static str>>);
 	let save = use_callback(move |(key, value): (&'static str, String)| {
-		let result = timeparagon_core::task_db::path()
+		let result = zenosyne_core::task_db::path()
 			.ok_or_else(|| std::io::Error::other("Cannot locate the settings database"))
 			.and_then(|path| save_model_setting(&path, key, value));
 		match result {
@@ -756,7 +756,7 @@ mod tests {
 		] {
 			save_model_setting(&path, key, value.into()).unwrap();
 		}
-		let saved = timeparagon_core::settings::load::<Config>(&path, |_| {})
+		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value
 			.voice;

@@ -307,7 +307,7 @@ pub const BESIDE_TITLE_ID: &str = "life-beside-title";
 
 /// A number as typed back into a box: no needless `.0`.
 pub fn format_number(value: f64) -> String {
-	timeparagon_core::habits::format_amount(value)
+	zenosyne_core::habits::format_amount(value)
 }
 
 fn parse_number(text: &str) -> Option<f64> {
@@ -1342,12 +1342,12 @@ pub fn habit_score(state: &State, habit: &str) -> Option<f64> {
 
 /// The mean strength of some habits.
 pub fn mean_habit_score<'a>(state: &State, habits: impl Iterator<Item = &'a str>) -> Option<f64> {
-	timeparagon_core::life::mean(habits.filter_map(|habit| habit_score(state, habit)))
+	zenosyne_core::life::mean(habits.filter_map(|habit| habit_score(state, habit)))
 }
 
 /// The open tasks filed under a project, each once.
 pub fn project_tasks(state: &State, project: u64) -> Vec<&crate::calendar::Event> {
-	use timeparagon_core::timeblocking::{TaskStatus, metadata, task_key, task_status};
+	use zenosyne_core::timeblocking::{TaskStatus, metadata, task_key, task_status};
 	let mut seen = std::collections::HashSet::new();
 	state
 		.calendar

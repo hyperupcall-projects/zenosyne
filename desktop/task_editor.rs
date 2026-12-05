@@ -4,9 +4,9 @@ use crate::calendar::{self, Event};
 use crate::timeblocking::event;
 use chrono::NaiveDate;
 use iced::Task;
-pub(crate) use timeparagon_core::task_edit::end_keeping_length;
-use timeparagon_core::task_edit::{self, Change, clean_label};
-use timeparagon_core::timeblocking::{Priority, UNDATED, is_block, metadata};
+pub(crate) use zenosyne_core::task_edit::end_keeping_length;
+use zenosyne_core::task_edit::{self, Change, clean_label};
+use zenosyne_core::timeblocking::{Priority, UNDATED, is_block, metadata};
 
 #[derive(Debug, Clone)]
 pub enum Action {

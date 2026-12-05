@@ -1,16 +1,16 @@
 //! The stylesheet: `assets/day.css`, under the variables it is written in.
 //!
-//! The values come from `timeparagon_core::theme`, the same place the iced app's
+//! The values come from `zenosyne_core::theme`, the same place the iced app's
 //! widget styles get them, so the two apps cannot drift apart.
 
 use std::fmt::Write;
 use std::sync::LazyLock;
 
-use timeparagon_core::Color;
-use timeparagon_core::calendar::colors;
-use timeparagon_core::footer;
-use timeparagon_core::more_menu::PHONE_ROWS;
-use timeparagon_core::theme::{self as look, Elevation, Scheme};
+use zenosyne_core::Color;
+use zenosyne_core::calendar::colors;
+use zenosyne_core::footer;
+use zenosyne_core::more_menu::PHONE_ROWS;
+use zenosyne_core::theme::{self as look, Elevation, Scheme};
 
 use crate::css_color;
 
@@ -165,8 +165,8 @@ fn more_variables(dark: bool) -> String {
 /// with, as the iced app's charts pick them by whether the theme is dark.
 fn habit_variables(dark: bool) -> String {
 	let mut css = String::new();
-	for index in 0..timeparagon_core::habits::PALETTE_SIZE {
-		let color = timeparagon_core::habits::palette_color(index, dark);
+	for index in 0..zenosyne_core::habits::PALETTE_SIZE {
+		let color = zenosyne_core::habits::palette_color(index, dark);
 		let _ = write!(
 			css,
 			"--habit-{index}:{};--habit-ink-{index}:{};",

@@ -8,10 +8,10 @@ use iced::{Element, Size};
 use iced_test::Simulator;
 use iced_test::core::Settings;
 
-use timeparagon::app::{self, Message, Screen, State};
-use timeparagon::config::Config;
-use timeparagon::routines::Routine;
-use timeparagon::theme::Catalog;
+use zenosyne::app::{self, Message, Screen, State};
+use zenosyne::config::Config;
+use zenosyne::routines::Routine;
+use zenosyne::theme::Catalog;
 
 /// The widths the layout is designed around.
 const WIDTHS: [f32; 4] = [180.0, 200.0, 260.0, 420.0];
@@ -47,13 +47,10 @@ fn main() {
 			});
 
 			count += shoot(directory, theme, size, "alarm-popup", |state| {
-				let at = timeparagon::alarms::minute_of(chrono::Local::now())
+				let at = zenosyne::alarms::minute_of(chrono::Local::now())
 					+ chrono::Duration::minutes(45);
 				let id = state.alarms.add(at, state.config.alarm.clone());
-				let _ = app::update(
-					state,
-					Message::Alarms(timeparagon::alarms::Action::Open(id)),
-				);
+				let _ = app::update(state, Message::Alarms(zenosyne::alarms::Action::Open(id)));
 			});
 
 			count += shoot(directory, theme, size, "settings", |state| {
@@ -67,8 +64,8 @@ fn main() {
 				"calendar",
 				|state| {
 					state.screen = Screen::Calendar;
-					state.calendar = timeparagon::calendar::Store::with_snapshot(
-						timeparagon::calendar::sample_snapshot(),
+					state.calendar = zenosyne::calendar::Store::with_snapshot(
+						zenosyne::calendar::sample_snapshot(),
 					);
 				},
 			);
@@ -85,7 +82,7 @@ fn main() {
 				|state| {
 					state.screen = Screen::Calendar;
 
-					let mut snapshot = timeparagon::calendar::sample_snapshot();
+					let mut snapshot = zenosyne::calendar::sample_snapshot();
 					let day = snapshot.day;
 					let at = |hour, minute| {
 						day.and_hms_opt(hour, minute, 0)
@@ -100,7 +97,7 @@ fn main() {
 
 					// A quarter of an hour is barely a line of text, which is
 					// the case that used to spill over the events below it.
-					snapshot.events.push(timeparagon::calendar::Event {
+					snapshot.events.push(zenosyne::calendar::Event {
                         id: "long-title".into(),
                         calendar_id: work.id.clone(),
                         title: "17-4 HW10/22 (Thu)2pm: L18\nReading.Inaka vs Tokai-->Changed\nfrom the L18 department store\nSupercalifragilisticexpialidocious".into(),
@@ -112,7 +109,7 @@ fn main() {
                         details: Default::default(),
                     });
 
-					state.calendar = timeparagon::calendar::Store::with_snapshot(snapshot);
+					state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
 				},
 			);
 
@@ -123,8 +120,8 @@ fn main() {
 				"calendar-month",
 				|state| {
 					state.screen = Screen::Calendar;
-					state.calendar = timeparagon::calendar::Store::with_snapshot(
-						timeparagon::calendar::sample_snapshot(),
+					state.calendar = zenosyne::calendar::Store::with_snapshot(
+						zenosyne::calendar::sample_snapshot(),
 					);
 					state.calendar.month_open = true;
 				},
@@ -152,7 +149,7 @@ fn main() {
 				"notepad-large",
 				|state| {
 					state.screen = Screen::Notepad;
-					state.config.notepad.font_size = timeparagon::config::Notepad::MAX_FONT_SIZE;
+					state.config.notepad.font_size = zenosyne::config::Notepad::MAX_FONT_SIZE;
 					state.set_notepad(
 						"Things to sort out before Friday:\n\n- the draft\n- the numbers"
 							.to_owned(),
@@ -167,7 +164,7 @@ fn main() {
 				"notepad-small",
 				|state| {
 					state.screen = Screen::Notepad;
-					state.config.notepad.font_size = timeparagon::config::Notepad::MIN_FONT_SIZE;
+					state.config.notepad.font_size = zenosyne::config::Notepad::MIN_FONT_SIZE;
 					state.set_notepad(
 						"Things to sort out before Friday:\n\n- the draft\n- the numbers"
 							.to_owned(),
@@ -212,12 +209,12 @@ fn main() {
 					}
 					let _ = app::update(
 						state,
-						Message::Routines(timeparagon::routines::Action::Start(routine)),
+						Message::Routines(zenosyne::routines::Action::Start(routine)),
 					);
 					let action = if routine == Routine::DailyRefresh {
-						timeparagon::routines::Action::Next
+						zenosyne::routines::Action::Next
 					} else {
-						timeparagon::routines::Action::Step(step)
+						zenosyne::routines::Action::Step(step)
 					};
 					let _ = app::update(state, Message::Routines(action));
 				});
@@ -232,14 +229,14 @@ fn main() {
 /// routines wrote down, all relative to today so the figures fill in.
 fn routine_sample(state: &mut State) {
 	use chrono::Duration;
-	use timeparagon::calendar::{self, Event};
-	use timeparagon::routines::{Objective, Period, Scale};
-	use timeparagon::timeblocking as tb;
+	use zenosyne::calendar::{self, Event};
+	use zenosyne::routines::{Objective, Period, Scale};
+	use zenosyne::timeblocking as tb;
 
 	state.screen = Screen::Routines;
 	state.config.calendar.inbox_list = Some("tasks:inbox".into());
 	state.config.calendar.app_calendar = Some("app".into());
-	let today = timeparagon::routines::today(state);
+	let today = zenosyne::routines::today(state);
 	let yesterday = today - Duration::days(1);
 	let work = state
 		.config
@@ -260,7 +257,7 @@ fn routine_sample(state: &mut State) {
 			color: calendar::colors::TASK,
 			completed: false,
 			details: calendar::Details {
-				task_data: Some(timeparagon::task_db::TaskData {
+				task_data: Some(zenosyne::task_db::TaskData {
 					id,
 					metadata: tb::Metadata {
 						minutes,
@@ -325,7 +322,7 @@ fn routine_sample(state: &mut State) {
 		parked,
 	];
 	let at = |hour: u32| calendar::at_clock(today, hour, 0).with_timezone(&chrono::Utc);
-	state.config.task_work.sessions = vec![timeparagon::task_work::Session {
+	state.config.task_work.sessions = vec![zenosyne::task_work::Session {
 		id: String::new(),
 		task_key: "111".into(),
 		task_title: "Review the launch checklist".into(),

@@ -1,7 +1,7 @@
 //! Verify the reactive boundary with real navigation and log consumers.
 use super::*;
 use std::{cell::Cell, rc::Rc};
-use timeparagon_core::config::Config;
+use zenosyne_core::config::Config;
 
 #[derive(Clone, Default)]
 struct Harness {

@@ -55,7 +55,7 @@ use crate::app::{
 	CalendarMessage, CalendarView, NavigationMessage, Pane, PlanTab, ResizeEdge, SystemMessage,
 };
 use crate::app::{Message, Popup, Screen, State};
-use timeparagon_core::footer;
+use zenosyne_core::footer;
 
 use layout::Metrics;
 

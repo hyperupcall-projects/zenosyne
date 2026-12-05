@@ -3,7 +3,7 @@
 
 use iced::widget::{column, container, row, text};
 use iced::{Alignment, Element, Fill, Length};
-use timeparagon_core::about;
+use zenosyne_core::about;
 
 use super::layout::Metrics;
 use crate::app::Message;

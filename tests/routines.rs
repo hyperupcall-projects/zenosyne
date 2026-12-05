@@ -4,8 +4,8 @@ use iced::Size;
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator};
 
-use timeparagon::app::{self, Message, NavigationMessage, Screen, State};
-use timeparagon::routines::{Action, Routine};
+use zenosyne::app::{self, Message, NavigationMessage, Screen, State};
+use zenosyne::routines::{Action, Routine};
 
 fn render(state: &State, size: Size) -> Simulator<'_, Message> {
 	Simulator::with_size(

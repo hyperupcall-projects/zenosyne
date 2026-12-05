@@ -1,24 +1,24 @@
 //! The day view's data model.
 //!
 //! Sync, OAuth, Google Tasks metadata and time-block assignment all come from
-//! the existing `timeparagon` library, so this crate only has to arrange that
+//! the existing `zenosyne` library, so this crate only has to arrange that
 //! data for the screen: which events are timed, which are all-day, which task
 //! belongs to which block, and how overlaps share a column.
 
 use std::collections::{HashMap, HashSet};
-use timeparagon_core::calendar::ids;
+use zenosyne_core::calendar::ids;
 
 use chrono::{DateTime, Duration, Local, NaiveDate, Timelike};
-use timeparagon_core::calendar::layout::{self, Span};
-use timeparagon_core::calendar::search::Search;
-use timeparagon_core::calendar::sources::TimeParagonSource;
-use timeparagon_core::calendar::time_format::TimeFormat;
-use timeparagon_core::calendar::{self, Event, Snapshot};
-use timeparagon_core::config::{CalendarSettings, Config, ProjectsSettings};
-use timeparagon_core::places::{self, Found, Place, PlaceSettings};
-use timeparagon_core::task_edit::{self, Change};
-use timeparagon_core::task_input;
-use timeparagon_core::timeblocking as tb;
+use zenosyne_core::calendar::layout::{self, Span};
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::calendar::sources::ZenosyneSource;
+use zenosyne_core::calendar::time_format::TimeFormat;
+use zenosyne_core::calendar::{self, Event, Snapshot};
+use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::places::{self, Found, Place, PlaceSettings};
+use zenosyne_core::task_edit::{self, Change};
+use zenosyne_core::task_input;
+use zenosyne_core::timeblocking as tb;
 
 /// Reads the same configuration the iced app uses.
 pub fn load_config() -> Config {
@@ -85,11 +85,11 @@ impl Theme {
 	/// A per-device choice, so it is in the database and not the synced config.
 	/// The saved choice, or `System` when nothing has been saved.
 	pub fn load() -> Self {
-		timeparagon_core::task_db::path()
+		zenosyne_core::task_db::path()
 			.and_then(|path| {
-				timeparagon_core::task_db::read_document::<String>(
+				zenosyne_core::task_db::read_document::<String>(
 					&path,
-					timeparagon_core::task_db::keys::THEME,
+					zenosyne_core::task_db::keys::THEME,
 				)
 				.ok()
 				.flatten()
@@ -99,12 +99,12 @@ impl Theme {
 	}
 
 	pub fn save(self) {
-		let Some(path) = timeparagon_core::task_db::path() else {
+		let Some(path) = zenosyne_core::task_db::path() else {
 			return;
 		};
-		let _ = timeparagon_core::task_db::write_document(
+		let _ = zenosyne_core::task_db::write_document(
 			&path,
-			timeparagon_core::task_db::keys::THEME,
+			zenosyne_core::task_db::keys::THEME,
 			self.name(),
 		);
 	}
@@ -112,7 +112,7 @@ impl Theme {
 
 /// The calendar day that `now` belongs to, honoring the configured end of day.
 pub fn today(settings: &CalendarSettings) -> NaiveDate {
-	calendar::day_at(timeparagon_core::clock::now(), settings.day_start_hour())
+	calendar::day_at(zenosyne_core::clock::now(), settings.day_start_hour())
 }
 
 /// The day to load when opening an entry. All-day entries use their calendar
@@ -199,7 +199,7 @@ pub fn display_color(
 	settings: &CalendarSettings,
 	calendars: &[calendar::Calendar],
 	search: &Search,
-) -> timeparagon_core::Color {
+) -> zenosyne_core::Color {
 	if search.hides_details(event) {
 		calendar::search::PRIVATE_COLOR
 	} else {
@@ -334,7 +334,7 @@ pub fn create_time_block(new: &NewEvent, settings: &CalendarSettings) -> Result<
 pub struct AgendaRow {
 	pub event: Event,
 	pub time: String,
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -458,7 +458,7 @@ pub fn save_google_client(client_id: &str, client_secret: &str) -> Result<Config
 	if client_id.trim().is_empty() {
 		return Err("Enter the Google OAuth client ID.".to_owned());
 	}
-	timeparagon_core::config::save_google_client(client_id, client_secret)
+	zenosyne_core::config::save_google_client(client_id, client_secret)
 		.map_err(|error| format!("Could not save the Google client: {error}"))?;
 	Ok(load_config())
 }
@@ -472,7 +472,7 @@ pub fn set_source_enabled(
 ) -> Result<Config, String> {
 	let mut config = load_config();
 	calendar::set_source_enabled(&mut config.calendar, calendars, id, enabled);
-	timeparagon_core::config::save_calendar_visibility(&config.calendar)
+	zenosyne_core::config::save_calendar_visibility(&config.calendar)
 		.map_err(|error| format!("Could not save the calendar settings: {error}"))?;
 	Ok(config)
 }
@@ -539,7 +539,7 @@ pub struct TimedEvent {
 	pub column_span: usize,
 	pub time_block: bool,
 	/// The color to draw it in, with the calendar and kind settings applied.
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 	/// A time block's tasks, in order.
 	pub tasks: Vec<AssignedTask>,
 }
@@ -606,7 +606,7 @@ pub struct BlockRef {
 pub struct SourceRow {
 	pub id: String,
 	pub name: String,
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 	pub enabled: bool,
 }
 
@@ -632,7 +632,7 @@ pub fn source_sections(
 			})
 			.collect()
 	};
-	let time_paragon = TimeParagonSource::ALL
+	let zenosyne = ZenosyneSource::ALL
 		.into_iter()
 		.map(|source| SourceRow {
 			id: source.id().to_owned(),
@@ -644,7 +644,7 @@ pub fn source_sections(
 	vec![
 		("Google Calendars", google(false)),
 		("Google Task Lists", google(true)),
-		("TimeParagon", time_paragon),
+		("Zenosyne", zenosyne),
 	]
 }
 
@@ -713,9 +713,9 @@ pub fn build_model(snapshot: &Snapshot, settings: &CalendarSettings) -> DayModel
 
 	let summary = day_summary(snapshot, &events, settings);
 
-	let today = calendar::day_at(timeparagon_core::clock::now(), hour_start);
+	let today = calendar::day_at(zenosyne_core::clock::now(), hour_start);
 	let now_min = (day == today)
-		.then(|| minutes_into_day(timeparagon_core::clock::now(), day, offset).clamp(0, 24 * 60));
+		.then(|| minutes_into_day(zenosyne_core::clock::now(), day, offset).clamp(0, 24 * 60));
 
 	DayModel {
 		day,
@@ -733,7 +733,7 @@ pub fn build_model(snapshot: &Snapshot, settings: &CalendarSettings) -> DayModel
 }
 
 fn day_summary(snapshot: &Snapshot, events: &[Event], settings: &CalendarSettings) -> DaySummary {
-	let now = timeparagon_core::clock::now();
+	let now = zenosyne_core::clock::now();
 	let tasks = || events.iter().filter(|event| event.is_task());
 	let unslotted = tasks()
 		.filter(|task| tb::unslotted_on(task, snapshot.day, now))
@@ -1012,7 +1012,7 @@ fn task_groups(
 			status: tb::task_status(event),
 			minutes: metadata.minutes,
 			block,
-			overdue: tb::past_due(event, timeparagon_core::clock::now()),
+			overdue: tb::past_due(event, zenosyne_core::clock::now()),
 			inbox: untriaged_in(event, settings, &snapshot.calendars),
 		});
 	}
@@ -1171,7 +1171,7 @@ pub fn joined_corners(
 
 /// Shows or hides travel and returns the config as it now reads.
 pub fn set_travel_shown(show: bool) -> Result<Config, String> {
-	timeparagon_core::config::save_travel_show(show)
+	zenosyne_core::config::save_travel_show(show)
 		.map_err(|error| format!("Could not save the travel setting: {error}"))?;
 	Ok(load_config())
 }
@@ -1208,7 +1208,7 @@ impl EditContext {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
 	pub name: String,
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 }
 
 /// How the editor describes where an item comes from, like the iced details pane.
@@ -1380,7 +1380,7 @@ pub struct HabitRow {
 	pub title: String,
 	pub schedule: String,
 	pub time: String,
-	pub color: timeparagon_core::Color,
+	pub color: zenosyne_core::Color,
 	/// What opens in the editor.
 	pub event: Event,
 }
@@ -1389,11 +1389,11 @@ pub struct HabitRow {
 /// opening it loads the full master through the same path as an occurrence.
 pub fn habit_row(habit: calendar::api::HabitEvent, settings: &CalendarSettings) -> HabitRow {
 	let anchor = habit.start.date_naive();
-	let recurrence = timeparagon_core::recurrence::Recurrence::from_lines(&habit.recurrence);
+	let recurrence = zenosyne_core::recurrence::Recurrence::from_lines(&habit.recurrence);
 	let schedule = if recurrence.is_empty() {
 		"Does not repeat".to_owned()
 	} else {
-		timeparagon_core::recurrence::Rule::from_recurrence(anchor, &recurrence).summary(anchor)
+		zenosyne_core::recurrence::Rule::from_recurrence(anchor, &recurrence).summary(anchor)
 	};
 	let color = habit
 		.color_id
@@ -1528,7 +1528,7 @@ pub fn save_event(
 		&& draft.combined == partner.is_some()
 		&& let Some(hidden) = draft.hidden_today
 	{
-		timeparagon_core::config::set_event_hidden(original, hidden)
+		zenosyne_core::config::set_event_hidden(original, hidden)
 			.map_err(|error| format!("Could not save event visibility: {error}"))?;
 		return Ok(());
 	}
@@ -1564,13 +1564,13 @@ pub fn save_event(
 		event.title.clone_from(&draft.title);
 		event.start = draft.start;
 		event.all_day = draft.all_day;
-		timeparagon_core::config::set_event_hidden(&event, hidden)
+		zenosyne_core::config::set_event_hidden(&event, hidden)
 			.map_err(|error| format!("Could not save event visibility: {error}"))?;
 	}
 	// The place picked is kept for this occurrence, as the desktop keeps it;
 	// the rest of the series reads it from the location written to Google.
 	if let Some(pick) = &draft.place {
-		timeparagon_core::config::save_event_place(&original.id, pick.id)
+		zenosyne_core::config::save_event_place(&original.id, pick.id)
 			.map_err(|error| format!("Could not save the location: {error}"))?;
 	}
 
@@ -1590,7 +1590,7 @@ pub fn save_event(
 
 /// Saves a place Mapbox found, so tasks and events can refer to it.
 pub fn save_found_place(found: &Found) -> Result<Place, String> {
-	let id = timeparagon_core::config::save_found_place(found)
+	let id = zenosyne_core::config::save_found_place(found)
 		.map_err(|error| format!("Could not save the place: {error}"))?;
 	Ok(Place {
 		id,
@@ -1607,9 +1607,9 @@ pub fn save_found_place(found: &Found) -> Result<Place, String> {
 mod tests {
 	use super::*;
 	use chrono::TimeZone;
-	use timeparagon_core::calendar::{Calendar, Details};
-	use timeparagon_core::task_db::TaskData;
-	use timeparagon_core::timeblocking::Metadata;
+	use zenosyne_core::calendar::{Calendar, Details};
+	use zenosyne_core::task_db::TaskData;
+	use zenosyne_core::timeblocking::Metadata;
 
 	fn day() -> NaiveDate {
 		NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()
@@ -1821,17 +1821,14 @@ mod tests {
 		late.details.description = "".into();
 		late.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline = Some(
-			timeparagon_core::calendar::deadline::parse_input(&format!(
-				"{}",
-				late.start.date_naive()
-			))
-			.unwrap(),
+			zenosyne_core::calendar::deadline::parse_input(&format!("{}", late.start.date_naive()))
+				.unwrap(),
 		);
 		let model = build_model(&snapshot(vec![late]), &settings());
 		assert!(model.task_groups[0].tasks[0].overdue);
@@ -1858,17 +1855,14 @@ mod tests {
 		late.details.description = "".into();
 		late.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline = Some(
-			timeparagon_core::calendar::deadline::parse_input(&format!(
-				"{}",
-				late.start.date_naive()
-			))
-			.unwrap(),
+			zenosyne_core::calendar::deadline::parse_input(&format!("{}", late.start.date_naive()))
+				.unwrap(),
 		);
 		let snapshot = snapshot(vec![block, slotted, unslotted, finished, late]);
 
@@ -1885,7 +1879,7 @@ mod tests {
 
 	#[test]
 	fn the_summary_separates_today_unslotted_tasks_from_unfinished_tasks() {
-		let today = timeparagon_core::clock::now().date_naive();
+		let today = zenosyne_core::clock::now().date_naive();
 		let mut open = task("open", "Open", None, 1, 30, false);
 		open.start = calendar::at_clock(today, 0, 0);
 		open.end = open.start + Duration::days(1);
@@ -1894,13 +1888,13 @@ mod tests {
 		late.details.description = "".into();
 		late.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline = Some(
-			timeparagon_core::calendar::deadline::parse_input(&format!(
+			zenosyne_core::calendar::deadline::parse_input(&format!(
 				"{} 00:00",
 				today.pred_opt().unwrap()
 			))
@@ -1920,7 +1914,7 @@ mod tests {
 
 	#[test]
 	fn an_event_is_drawn_in_its_calendars_custom_color() {
-		let custom = timeparagon_core::hex::parse("#123456").unwrap();
+		let custom = zenosyne_core::hex::parse("#123456").unwrap();
 		let mut settings = settings();
 		settings
 			.calendar_colors
@@ -2114,8 +2108,8 @@ mod tests {
 		};
 		let snapshot = snapshot(vec![timed.clone(), all_day.clone()]);
 		let mut settings = settings();
-		let now = timeparagon_core::clock::now();
-		let _clock = timeparagon_core::clock::freeze(now.to_utc());
+		let now = zenosyne_core::clock::now();
+		let _clock = zenosyne_core::clock::freeze(now.to_utc());
 		let before = build_model(&snapshot, &settings);
 		assert_eq!(before.timed.len(), 1);
 		assert_eq!(before.all_day.len(), 1);
@@ -2136,7 +2130,7 @@ mod tests {
 			0
 		);
 		let midnight = calendar::at_clock(now.date_naive().succ_opt().unwrap(), 0, 0);
-		let _next_day = timeparagon_core::clock::freeze(midnight.to_utc());
+		let _next_day = zenosyne_core::clock::freeze(midnight.to_utc());
 		let restored = build_model(&snapshot, &settings);
 		assert_eq!(restored.timed.len(), 1);
 		assert_eq!(restored.all_day.len(), 1);
@@ -2373,14 +2367,14 @@ mod tests {
 	}
 
 	#[test]
-	fn hiding_a_time_paragon_kind_leaves_the_calendar_alone() {
+	fn hiding_a_zenosyne_kind_leaves_the_calendar_alone() {
 		let block = event("b1", "blocks", "Deep work", at(9, 0), at(11, 0));
 		let meeting = event("m1", "work", "Standup", at(12, 0), at(12, 30));
 		let snapshot = snapshot(vec![block, meeting]);
 		let mut settings = settings();
 		settings
 			.disabled
-			.push(TimeParagonSource::TimeBlocks.id().into());
+			.push(ZenosyneSource::TimeBlocks.id().into());
 		let model = build_model(&snapshot, &settings);
 
 		assert!(model.blocks.is_empty());
@@ -2398,9 +2392,7 @@ mod tests {
 		];
 		let mut settings = settings();
 		settings.disabled.push("work".into());
-		settings
-			.disabled
-			.push(TimeParagonSource::Habits.id().into());
+		settings.disabled.push(ZenosyneSource::Habits.id().into());
 		let sections = source_sections(&sources, &settings);
 
 		let names = |rows: &[SourceRow]| -> Vec<String> {
@@ -2412,7 +2404,7 @@ mod tests {
 		assert_eq!(sections[1].0, "Google Task Lists");
 		assert_eq!(names(&sections[1].1), ["Home"]);
 		assert!(sections[1].1[0].enabled);
-		assert_eq!(sections[2].0, "TimeParagon");
+		assert_eq!(sections[2].0, "Zenosyne");
 		assert_eq!(
 			names(&sections[2].1),
 			["Tasks", "Time Blocks", "Habits", "Sleep"]
@@ -2427,7 +2419,7 @@ mod tests {
 		let snapshot = Snapshot {
 			revision: 0,
 			calendars: vec![
-				calendar("scheduled", "TimeParagon"),
+				calendar("scheduled", "Zenosyne"),
 				calendar("tasks:work", "Work"),
 			],
 			events: vec![block],
@@ -2452,7 +2444,7 @@ mod tests {
 			habit.details.habit_id = linked.then(|| "run".into());
 			let snapshot = Snapshot {
 				revision: 0,
-				calendars: vec![calendar("scheduled", "TimeParagon")],
+				calendars: vec![calendar("scheduled", "Zenosyne")],
 				events: vec![habit],
 				day: day(),
 				fetched_at: at(10, 0),
@@ -2547,13 +2539,13 @@ mod tests {
 		timed
 			.details
 			.task_data
-			.get_or_insert_with(|| timeparagon_core::task_db::TaskData {
+			.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
 				id: 100,
 				metadata: Default::default(),
 			})
 			.metadata
 			.deadline =
-			Some(timeparagon_core::calendar::deadline::parse_input("2026-11-05 17:30").unwrap());
+			Some(zenosyne_core::calendar::deadline::parse_input("2026-11-05 17:30").unwrap());
 		let mut fields = TaskFields::new(&timed);
 		assert_eq!(fields.description, "Notes");
 		assert_eq!(fields.estimate, "45");
@@ -2916,7 +2908,7 @@ mod deadline_display_tests {
 			.into_iter()
 			.find(|event| event.id == "standup")
 			.unwrap();
-		task.details.task_data = Some(timeparagon_core::task_db::TaskData {
+		task.details.task_data = Some(zenosyne_core::task_db::TaskData {
 			id: 73,
 			metadata: Default::default(),
 		});

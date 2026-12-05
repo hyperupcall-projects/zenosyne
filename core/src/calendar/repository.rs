@@ -171,7 +171,7 @@ pub(super) fn events(
 		}
 	}
 	operations::read_overlay(connection)?.apply(&mut events);
-	// A Google Task given its TimeParagon ID on this device, as when work on
+	// A Google Task given its Zenosyne ID on this device, as when work on
 	// it starts, keeps that ID until the copy fetched from Google has it too,
 	// so what was recorded against the ID still finds the task.
 	for event in events
@@ -617,7 +617,7 @@ mod tests {
 				.find(|event| event.id == id)
 				.unwrap()
 		};
-		// Stored before it had TimeParagon metadata.
+		// Stored before it had Zenosyne metadata.
 		save_tasks(&path, std::slice::from_ref(&task), false).unwrap();
 		assert!(loaded("task:abc").details.task_data.is_none());
 		// Starting work gives it its ID first, and a view read before Google

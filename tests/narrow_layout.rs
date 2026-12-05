@@ -1,6 +1,6 @@
 //! Regression tests for the narrow layouts.
 //!
-//! The claim that TimeParagon is usable at 200px is easy to break by accident,
+//! The claim that Zenosyne is usable at 200px is easy to break by accident,
 //! so these render the real interface headlessly at each breakpoint and check
 //! that the controls are still there and still reachable. No compositor and
 //! no golden images are involved, which is what makes them worth running on
@@ -11,13 +11,13 @@ use iced::{Element, Point, Size};
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator as Sim};
 
-use timeparagon::app::MonthPicker;
-use timeparagon::app::Popup;
-use timeparagon::app::{self, Message, Screen, State};
-use timeparagon::app::{
+use zenosyne::app::MonthPicker;
+use zenosyne::app::Popup;
+use zenosyne::app::{self, Message, Screen, State};
+use zenosyne::app::{
 	CalendarMessage, EventMessage, NavigationMessage, NotepadMessage, SettingsMessage, TaskMessage,
 };
-use timeparagon::config::Config;
+use zenosyne::config::Config;
 
 /// The widths that matter: the enforced minimum, the width the layout was
 /// designed around, the compact/normal boundary, and the jump to two columns.
@@ -36,7 +36,7 @@ fn render(state: &State, size: Size) -> Simulator<'_> {
 	if state.floating_editors()
 		&& (state.calendar.open_event.is_some() || state.timeblocking.block.is_some())
 	{
-		at(size, timeparagon::ui::editor_window(state))
+		at(size, zenosyne::ui::editor_window(state))
 	} else {
 		at(size, app::view(state, iced::window::Id::unique()))
 	}
@@ -61,7 +61,7 @@ fn set_alarm_is_clickable_at_the_minimum_width() -> Result<(), Error> {
 	assert!(
 		messages.iter().any(|message| matches!(
 			message,
-			Message::Alarms(timeparagon::alarms::Action::ModeToggled)
+			Message::Alarms(zenosyne::alarms::Action::ModeToggled)
 		)),
 		"clicking Set alarm produced {messages:?}"
 	);
@@ -74,15 +74,15 @@ fn set_alarm_is_clickable_at_the_minimum_width() -> Result<(), Error> {
 #[test]
 fn the_alarm_popup_is_usable_at_every_width() -> Result<(), Error> {
 	// The label below is measured from the clock, which must not tick meanwhile.
-	let _clock = timeparagon::clock::freeze(timeparagon::clock::utc_now());
+	let _clock = zenosyne::clock::freeze(zenosyne::clock::utc_now());
 	for width in WIDTHS {
 		let mut state = state();
-		let at = timeparagon::alarms::minute_of(timeparagon::clock::now())
-			+ chrono::Duration::minutes(45);
+		let at =
+			zenosyne::alarms::minute_of(zenosyne::clock::now()) + chrono::Duration::minutes(45);
 		let id = state.alarms.add(at, state.config.alarm.clone());
 		let _ = app::update(
 			&mut state,
-			Message::Alarms(timeparagon::alarms::Action::Open(id)),
+			Message::Alarms(zenosyne::alarms::Action::Open(id)),
 		);
 
 		let mut ui = render(&state, Size::new(width, 700.0));
@@ -96,7 +96,7 @@ fn the_alarm_popup_is_usable_at_every_width() -> Result<(), Error> {
 		assert!(
 			messages.iter().any(|message| matches!(
 				message,
-				Message::Alarms(timeparagon::alarms::Action::Delete(deleted)) if *deleted == id
+				Message::Alarms(zenosyne::alarms::Action::Delete(deleted)) if *deleted == id
 			)),
 			"Delete produced {messages:?} at {width}px"
 		);
@@ -108,16 +108,15 @@ fn the_alarm_popup_is_usable_at_every_width() -> Result<(), Error> {
 /// The popup shows the alarm's own settings, not the timer's.
 #[test]
 fn the_alarm_popup_reflects_the_alarm_being_edited() {
-	let _clock = timeparagon::clock::freeze(timeparagon::clock::utc_now());
+	let _clock = zenosyne::clock::freeze(zenosyne::clock::utc_now());
 	let mut state = state();
-	let at =
-		timeparagon::alarms::minute_of(timeparagon::clock::now()) + chrono::Duration::minutes(150);
+	let at = zenosyne::alarms::minute_of(zenosyne::clock::now()) + chrono::Duration::minutes(150);
 	let mut profile = state.config.alarm.clone();
 	profile.sound.volume = 41;
 	let id = state.alarms.add(at, profile);
 	let _ = app::update(
 		&mut state,
-		Message::Alarms(timeparagon::alarms::Action::Open(id)),
+		Message::Alarms(zenosyne::alarms::Action::Open(id)),
 	);
 
 	let mut ui = render(&state, Size::new(420.0, 900.0));
@@ -234,9 +233,9 @@ fn rendering_never_panics_at_any_size() {
 fn the_calendar_keeps_the_day_while_it_reloads() {
 	let mut state = state();
 	state.screen = Screen::Calendar;
-	let snapshot = timeparagon::calendar::sample_snapshot();
-	state.calendar = timeparagon::calendar::Store::with_snapshot(snapshot);
-	state.calendar.sync = timeparagon::calendar::SyncState::Syncing;
+	let snapshot = zenosyne::calendar::sample_snapshot();
+	state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
+	state.calendar.sync = zenosyne::calendar::SyncState::Syncing;
 
 	for width in WIDTHS {
 		let mut ui = render(&state, Size::new(width, 720.0));
@@ -259,23 +258,17 @@ fn the_overlay_renders_with_and_without_an_active_flash() {
 	let mut state = state();
 
 	{
-		let mut ui = at(
-			Size::new(800.0, 600.0),
-			timeparagon::ui::flash::view(&state),
-		);
+		let mut ui = at(Size::new(800.0, 600.0), zenosyne::ui::flash::view(&state));
 		let _: Result<_, _> = ui.find("nothing");
 	}
 
 	state.flash = Some(app::Flash {
 		window: iced::window::Id::unique(),
 		started: std::time::Instant::now(),
-		settings: timeparagon::config::Flash::default(),
+		settings: zenosyne::config::Flash::default(),
 	});
 
-	let mut ui = at(
-		Size::new(800.0, 600.0),
-		timeparagon::ui::flash::view(&state),
-	);
+	let mut ui = at(Size::new(800.0, 600.0), zenosyne::ui::flash::view(&state));
 	let _: Result<_, _> = ui.find("nothing");
 }
 
@@ -286,14 +279,14 @@ fn the_calendar_offers_a_month_button_instead_of_day_arrows() -> Result<(), Erro
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 
 	let mut ui = render(&state, Size::new(200.0, 500.0));
 
 	// The month picker already shows the date, so no separate day heading takes
 	// a line above the controls.
-	let today = timeparagon::calendar::day_at(Local::now(), state.config.calendar.day_start_hour());
-	let heading = timeparagon::calendar::day_heading(state.calendar.day, today);
+	let today = zenosyne::calendar::day_at(Local::now(), state.config.calendar.day_start_hour());
+	let heading = zenosyne::calendar::day_heading(state.calendar.day, today);
 	assert!(
 		ui.find(heading.as_str()).is_err(),
 		"the redundant day heading is still in the title bar"
@@ -320,10 +313,9 @@ fn the_calendar_offers_a_month_button_instead_of_day_arrows() -> Result<(), Erro
 fn the_month_picker_shows_the_month_and_picks_a_day() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
-	state.config.calendar.first_day_of_week =
-		timeparagon::calendar::first_day::FirstDayOfWeek::Monday;
+	state.config.calendar.first_day_of_week = zenosyne::calendar::first_day::FirstDayOfWeek::Monday;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 	state.calendar.month_open = true;
 
 	let mut ui = render(&state, Size::new(200.0, 700.0));
@@ -360,7 +352,7 @@ fn the_month_picker_can_pick_a_holiday_after_hovering() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 	state.calendar.month_open = true;
 	let mut ui = render(&state, Size::new(200.0, 700.0));
 
@@ -385,8 +377,8 @@ fn the_panel_month_picker_fits_its_contents_beside_an_overview() -> Result<(), E
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
-	state.view = timeparagon::app::CalendarView::Week;
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
+	state.view = zenosyne::app::CalendarView::Week;
 	state.calendar.month_open = true;
 
 	let mut ui = render(&state, Size::new(800.0, 700.0));
@@ -430,7 +422,7 @@ fn text_in<'a>(
 /// right. When Schedule and Plan do not fit they fold behind a calendar icon.
 #[test]
 fn the_tabs_are_one_row_in_two_groups() {
-	use timeparagon::app::CalendarView;
+	use zenosyne::app::CalendarView;
 	for view in [
 		CalendarView::Day,
 		CalendarView::Week,
@@ -441,7 +433,7 @@ fn the_tabs_are_one_row_in_two_groups() {
 		for width in [180.0, 200.0, 260.0, 320.0, 420.0, 640.0, 900.0] {
 			let mut state = state();
 			state.plan_view = view;
-			let plan = timeparagon::ui::plan_view_label(&state);
+			let plan = zenosyne::ui::plan_view_label(&state);
 			let mut ui = render(&state, Size::new(width, 500.0));
 			let mut bounds = if folded(&mut ui) {
 				assert!(
@@ -502,7 +494,7 @@ fn the_tabs_are_one_row_in_two_groups() {
 #[test]
 fn the_tab_text_keeps_its_size() {
 	let mut state = state();
-	state.screen = timeparagon::app::Screen::Inbox;
+	state.screen = zenosyne::app::Screen::Inbox;
 	state.popup = Some(Popup::DoPlanMenu);
 	let widths = [180.0, 220.0, 258.0, 300.0, 420.0, 900.0];
 	let sizes: Vec<(f32, f32, f32)> = widths
@@ -525,7 +517,7 @@ fn the_tab_text_keeps_its_size() {
 /// in the bar.
 #[test]
 fn the_calendar_icon_shows_schedule_and_plan() -> Result<(), Error> {
-	use timeparagon::app::CalendarView;
+	use zenosyne::app::CalendarView;
 	let size = Size::new(180.0, 500.0);
 	let mut state = state();
 	state.plan_view = CalendarView::Schedule;
@@ -591,7 +583,7 @@ fn the_calendar_icon_shows_schedule_and_plan() -> Result<(), Error> {
 /// take another rather than shrinking, and the menus open below them.
 #[test]
 fn the_planning_submenus_wrap_instead_of_shrinking() -> Result<(), Error> {
-	use timeparagon::app::CalendarView;
+	use zenosyne::app::CalendarView;
 	let mut state = state();
 	state.view = CalendarView::Week;
 	state.plan_view = CalendarView::Week;
@@ -633,7 +625,7 @@ fn the_menu_keeps_its_width_when_editors_open() {
 	state.calendar.open_event = Some("all-day".into());
 	for block in [false, true] {
 		state.timeblocking.block = block.then(|| "standup".into());
-		let mut ui = at(Size::new(base, 600.0), timeparagon::ui::view(&state));
+		let mut ui = at(Size::new(base, 600.0), zenosyne::ui::view(&state));
 		let settings = ui
 			.find(iced::widget::Id::from("nav-settings"))
 			.expect("Settings icon")
@@ -658,7 +650,7 @@ fn plan_day_has_task_tabs_and_more_opens_a_menu() -> Result<(), Error> {
 
 	state.screen = Screen::Inbox;
 	let mut ui = render(&state, Size::new(420.0, 600.0));
-	for label in timeparagon::ui::TASKS_LABELS {
+	for label in zenosyne::ui::TASKS_LABELS {
 		assert!(ui.find(label).is_ok(), "{label:?} is missing under Tasks");
 	}
 	drop(ui);
@@ -677,7 +669,7 @@ fn plan_day_has_task_tabs_and_more_opens_a_menu() -> Result<(), Error> {
 	);
 	assert_eq!(state.popup, Some(Popup::MoreMenu));
 	let mut ui = render(&state, Size::new(420.0, 600.0));
-	for label in timeparagon::ui::MORE_LABELS {
+	for label in zenosyne::ui::MORE_LABELS {
 		assert!(ui.find(label).is_ok(), "{label:?} is missing from More");
 	}
 	drop(ui);
@@ -717,8 +709,8 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 
 	let _ = app::update(
 		&mut state,
-		Message::Life(timeparagon::life::Action::ShowPage(
-			timeparagon::life::Page::Areas,
+		Message::Life(zenosyne::life::Action::ShowPage(
+			zenosyne::life::Page::Areas,
 		)),
 	);
 	let mut ui = render(&state, Size::new(200.0, 700.0));
@@ -729,8 +721,8 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 
 	let _ = app::update(
 		&mut state,
-		Message::Life(timeparagon::life::Action::Open(
-			timeparagon::life::Selection::Area(timeparagon::config::PERSONAL_AREA),
+		Message::Life(zenosyne::life::Action::Open(
+			zenosyne::life::Selection::Area(zenosyne::config::PERSONAL_AREA),
 		)),
 	);
 	let mut ui = render(&state, Size::new(200.0, 2400.0));
@@ -764,18 +756,15 @@ fn google_task_lists_can_be_given_individual_colors() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 	state.popup = Some(Popup::CalendarMenu);
-	state
-		.calendar
-		.calendars
-		.push(timeparagon::calendar::Calendar {
-			id: "tasks:errands".into(),
-			name: "Errands".into(),
-			color: timeparagon::calendar::colors::TASK,
-			primary: false,
-			selected_by_google: true,
-		});
+	state.calendar.calendars.push(zenosyne::calendar::Calendar {
+		id: "tasks:errands".into(),
+		name: "Errands".into(),
+		color: zenosyne::calendar::colors::TASK,
+		primary: false,
+		selected_by_google: true,
+	});
 	state.calendar.color_editor = Some("tasks:errands".into());
 	// The menu's height follows the window, as the app would report it.
 	state.main_size = Size::new(200.0, 700.0);
@@ -801,7 +790,7 @@ fn toggling_a_calendar_off_hides_its_events_in_the_day_view() {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 	state
 		.config
 		.calendar
@@ -820,7 +809,7 @@ fn a_task_details_card_has_no_google_tasks_link_or_status() {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 	let task = state
 		.calendar
 		.events
@@ -853,7 +842,7 @@ fn a_long_event_keeps_its_buttons_out_of_the_scroll() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 
 	let standup = state
 		.calendar
@@ -901,7 +890,7 @@ fn clicking_a_top_event_asks_for_the_details_below() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 	state.calendar =
-		timeparagon::calendar::Store::with_snapshot(timeparagon::calendar::sample_snapshot());
+		zenosyne::calendar::Store::with_snapshot(zenosyne::calendar::sample_snapshot());
 
 	let mut ui = render(&state, Size::new(260.0, 600.0));
 	let _ = ui.click("Team offsite")?;
@@ -951,7 +940,7 @@ fn the_calendar_omits_task_counts_and_sync_status() -> Result<(), Error> {
 	task.end = task.start + chrono::Duration::minutes(30);
 	// A Calendar-backed time puts the task on the grid without a time-block
 	// assignment.
-	assert!(timeparagon::timeblocking::in_backlog(&task));
+	assert!(zenosyne::timeblocking::in_backlog(&task));
 	state.calendar.add_event(task);
 	assert!(
 		state
@@ -975,7 +964,7 @@ fn the_calendar_omits_task_counts_and_sync_status() -> Result<(), Error> {
 			state
 				.calendar
 				.last_sync
-				.map(|at| format!("Synced {}", timeparagon::calendar::clock_label(at)))
+				.map(|at| format!("Synced {}", zenosyne::calendar::clock_label(at)))
 				.unwrap_or_else(|| "Not synced yet".into())
 		)
 		.is_err()
@@ -1003,17 +992,17 @@ fn clicking_another_event_switches_the_open_details() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Calendar;
 
-	let mut snapshot = timeparagon::calendar::sample_snapshot();
+	let mut snapshot = zenosyne::calendar::sample_snapshot();
 	let mut second = snapshot.events[0].clone();
 	second.id = "second".into();
 	second.title = "Second thing".into();
 	snapshot.events.push(second);
 
-	state.calendar = timeparagon::calendar::Store::with_snapshot(snapshot);
+	state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
 	state.calendar.open_event = Some("all-day".into());
 	state.calendar.details_below = true;
 
-	let mut ui = at(Size::new(320.0, 700.0), timeparagon::ui::view(&state));
+	let mut ui = at(Size::new(320.0, 700.0), zenosyne::ui::view(&state));
 	let _ = ui.click("Second thing")?;
 
 	let messages: Vec<Message> = ui.into_messages().collect();
@@ -1033,7 +1022,7 @@ fn clicking_another_event_switches_the_open_details() -> Result<(), Error> {
 fn resync_calendar_and_tasks_data_is_offered_once_signed_in() -> Result<(), Error> {
 	let mut state = state();
 	state.screen = Screen::Settings;
-	state.calendar.connection = timeparagon::calendar::Connection::SignedIn;
+	state.calendar.connection = zenosyne::calendar::Connection::SignedIn;
 
 	let mut ui = render(&state, Size::new(420.0, 3200.0));
 
@@ -1070,7 +1059,7 @@ fn the_notepad_is_first_under_more() {
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, HEIGHT));
 		let notepad = ui.find("Notepad").expect("Notepad in More").bounds();
-		for label in timeparagon::ui::MORE_LABELS.into_iter().skip(1) {
+		for label in zenosyne::ui::MORE_LABELS.into_iter().skip(1) {
 			let next = ui.find(label).unwrap().bounds();
 			assert!(notepad.y + notepad.height <= next.y, "{label} at {width}px");
 		}
@@ -1206,9 +1195,9 @@ fn typing_in_the_notepad_is_kept() -> Result<(), Error> {
 }
 
 fn timeblocking_state() -> State {
-	use timeparagon::timeblocking::{Metadata, UNDATED, block_key};
+	use zenosyne::timeblocking::{Metadata, UNDATED, block_key};
 	let mut state = state();
-	let mut snapshot = timeparagon::calendar::sample_snapshot();
+	let mut snapshot = zenosyne::calendar::sample_snapshot();
 	snapshot.day = Local::now().date_naive();
 	state.config.calendar.app_calendar = Some("work".into());
 	// The backlog fixture uses this list as its parked list.
@@ -1260,7 +1249,7 @@ fn timeblocking_state() -> State {
 		&mut task,
 		"",
 		Metadata {
-			deadline: Some(timeparagon_core::calendar::deadline::Deadline {
+			deadline: Some(zenosyne_core::calendar::deadline::Deadline {
 				date: (Local::now() - chrono::Duration::days(8)).date_naive(),
 				time: None,
 			}),
@@ -1270,14 +1259,14 @@ fn timeblocking_state() -> State {
 	task.start = Local::now() - chrono::Duration::days(8);
 	task.end = task.start + chrono::Duration::days(1);
 	snapshot.events.push(task);
-	snapshot.calendars.push(timeparagon::calendar::Calendar {
+	snapshot.calendars.push(zenosyne::calendar::Calendar {
 		id: "tasks:list".into(),
 		name: "Inbox".into(),
 		color: iced::Color::from_rgb8(66, 133, 244),
 		primary: false,
 		selected_by_google: true,
 	});
-	state.calendar = timeparagon::calendar::Store::with_snapshot(snapshot);
+	state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
 	state
 }
 
@@ -1287,7 +1276,7 @@ fn planning_a_time_block_opens_a_panel_and_keeps_it_open_when_switching_blocks()
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	assert_eq!(state.timeblocking.block.as_deref(), Some("standup"));
 	assert!(state.floating_editors());
@@ -1309,13 +1298,13 @@ fn planning_a_time_block_opens_a_panel_and_keeps_it_open_when_switching_blocks()
 	let _ = ui.click("Add task")?;
 	assert!(ui.into_messages().any(|message| matches!(
 		message,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::AddTodo(id)) if id == "standup"
+		Message::TimeBlocking(zenosyne::timeblocking::Action::AddTodo(id)) if id == "standup"
 	)));
 	drop(state);
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let _ = app::update(
 		&mut state,
@@ -1327,11 +1316,11 @@ fn planning_a_time_block_opens_a_panel_and_keeps_it_open_when_switching_blocks()
 
 #[test]
 fn time_block_actions_follow_task_lists_and_delete_requires_confirmation() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 
 	for width in [500.0, 660.0] {
@@ -1384,11 +1373,11 @@ fn time_block_actions_follow_task_lists_and_delete_requires_confirmation() -> Re
 
 #[test]
 fn event_details_sit_to_the_right_of_the_time_block_panel() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let _ = app::update(
 		&mut state,
@@ -1411,13 +1400,13 @@ fn event_details_sit_to_the_right_of_the_time_block_panel() -> Result<(), Error>
 
 #[test]
 fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Result<(), Error> {
-	use timeparagon::timeblocking::{self as tb, TaskStatus};
+	use zenosyne::timeblocking::{self as tb, TaskStatus};
 	let mut state = timeblocking_state();
 	let id = "task:planned";
-	let metrics = timeparagon::ui::layout::Metrics::of(Size::new(400.0, 1200.0));
+	let metrics = zenosyne::ui::layout::Metrics::of(Size::new(400.0, 1200.0));
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let original = state.calendar.event(id).unwrap().clone();
 	for (ignore, expected) in [
@@ -1453,7 +1442,7 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 		let task = state.calendar.event(id).unwrap();
 		let mut actions = at(
 			Size::new(260.0, 240.0),
-			timeparagon::ui::timeblocking::task_actions(&state, task, &metrics),
+			zenosyne::ui::timeblocking::task_actions(&state, task, &metrics),
 		);
 		assert!(
 			actions
@@ -1478,7 +1467,7 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 		);
 		let mut ui = at(
 			metrics.size,
-			timeparagon::ui::timeblocking::panel(&state, &metrics),
+			zenosyne::ui::timeblocking::panel(&state, &metrics),
 		);
 		assert!(ui.find("−").is_ok());
 		match expected {
@@ -1521,7 +1510,7 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 	assert_eq!(state.calendar.error.as_deref(), Some("Offline"));
 	let mut ui = at(
 		metrics.size,
-		timeparagon::ui::timeblocking::panel(&state, &metrics),
+		zenosyne::ui::timeblocking::panel(&state, &metrics),
 	);
 	let _ = ui.click("−")?;
 	assert!(ui.into_messages().any(|m| matches!(m,
@@ -1533,8 +1522,8 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 /// saves it without closing the details.
 #[test]
 fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(), Error> {
-	use timeparagon::timeblocking::{Action, Priority};
-	use timeparagon::travel::{Action as Travel, PickTarget};
+	use zenosyne::timeblocking::{Action, Priority};
+	use zenosyne::travel::{Action as Travel, PickTarget};
 
 	let mut state = timeblocking_state();
 	let _ = app::update(
@@ -1547,16 +1536,16 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	let mut ui = render(&state, size);
 	let _ = ui.click("P1")?;
 	assert!(ui.into_messages().any(|message| matches!(message,
-        Message::TaskEditor(timeparagon::task_editor::Action::Priority(id, Some(Priority::P1))) if id == "task:backlog")));
+        Message::TaskEditor(zenosyne::task_editor::Action::Priority(id, Some(Priority::P1))) if id == "task:backlog")));
 
 	// Projects are added through a picker with its own search box.
 	let mut ui = render(&state, size);
 	let _ = ui.click("Add project")?;
 	assert!(ui.into_messages().any(|message| matches!(message,
-        Message::TaskEditor(timeparagon::task_editor::Action::ProjectPicker(id, true)) if id == "task:backlog")));
+        Message::TaskEditor(zenosyne::task_editor::Action::ProjectPicker(id, true)) if id == "task:backlog")));
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::ProjectPicker(
+		Message::TaskEditor(zenosyne::task_editor::Action::ProjectPicker(
 			"task:backlog".into(),
 			true,
 		)),
@@ -1567,7 +1556,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	assert!(ui.find("Personal/School/Homework").is_err());
 	let _ = ui.click("Personal/School/Calculus")?;
 	assert!(ui.into_messages().any(|message| matches!(message,
-        Message::TaskEditor(timeparagon::task_editor::Action::ProjectAdd(id, 3)) if id == "task:backlog")));
+        Message::TaskEditor(zenosyne::task_editor::Action::ProjectAdd(id, 3)) if id == "task:backlog")));
 
 	// The location button opens the place search for this task.
 	let mut ui = render(&state, size);
@@ -1578,7 +1567,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	// The saved choice comes back on the task, and the details stay open.
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::ProjectAdd(
+		Message::TaskEditor(zenosyne::task_editor::Action::ProjectAdd(
 			"task:backlog".into(),
 			2,
 		)),
@@ -1588,7 +1577,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 		.details
 		.task_data
 		.take()
-		.unwrap_or(timeparagon::task_db::TaskData {
+		.unwrap_or(zenosyne::task_db::TaskData {
 			id: 100,
 			metadata: Default::default(),
 		});
@@ -1602,7 +1591,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	assert_eq!(state.calendar.open_event.as_deref(), Some("task:backlog"));
 
 	let task = state.calendar.event("task:backlog").unwrap();
-	let metadata = timeparagon::timeblocking::metadata(task);
+	let metadata = zenosyne::timeblocking::metadata(task);
 	assert_eq!(
 		(metadata.projects, metadata.priority),
 		(vec![2], Some(Priority::P2))
@@ -1626,12 +1615,12 @@ fn the_task_editor_adds_custom_labels() -> Result<(), Error> {
 	let _ = ui.click("Add label")?;
 	assert!(ui.into_messages().any(|message| matches!(
 		message,
-		Message::TaskEditor(timeparagon::task_editor::Action::LabelPicker(id, true))
+		Message::TaskEditor(zenosyne::task_editor::Action::LabelPicker(id, true))
 			if id == "task:backlog"
 	)));
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::LabelPicker(
+		Message::TaskEditor(zenosyne::task_editor::Action::LabelPicker(
 			"task:backlog".into(),
 			true,
 		)),
@@ -1642,7 +1631,7 @@ fn the_task_editor_adds_custom_labels() -> Result<(), Error> {
 	assert!(ui.find("Search labels…").is_err()); // the typed text replaces the hint
 	let _ = ui.click("Create label")?;
 	assert!(ui.into_messages().any(|message| matches!(message,
-        Message::TaskEditor(timeparagon::task_editor::Action::AddLabel(id, label))
+        Message::TaskEditor(zenosyne::task_editor::Action::AddLabel(id, label))
             if id == "task:backlog" && label == "deep work")));
 	Ok(())
 }
@@ -1709,11 +1698,11 @@ fn task_actions_are_ordered_reachable_and_delete_requires_confirmation() -> Resu
 	}
 	let mut state = timeblocking_state();
 	let task = state.calendar.event("task:planned").unwrap();
-	let key = timeparagon::timeblocking::task_key(task);
+	let key = zenosyne::timeblocking::task_key(task);
 	state.config.task_work.start(
 		key.clone(),
 		task.title.clone(),
-		timeparagon::timeblocking::metadata(task).block,
+		zenosyne::timeblocking::metadata(task).block,
 		chrono::Utc::now(),
 	);
 	let _ = app::update(
@@ -1748,11 +1737,11 @@ fn task_actions_are_ordered_reachable_and_delete_requires_confirmation() -> Resu
 
 #[test]
 fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let _ = app::update(
 		&mut state,
@@ -1799,11 +1788,11 @@ fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), E
 
 #[test]
 fn available_tasks_can_be_filtered_without_hiding_planned_tasks() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let _ = app::update(
 		&mut state,
@@ -1844,7 +1833,7 @@ fn available_tasks_can_be_filtered_without_hiding_planned_tasks() -> Result<(), 
 
 #[test]
 fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let mut task = state.calendar.event("task:backlog").unwrap().clone();
 	task.id = "task:timed".into();
@@ -1866,7 +1855,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 	task.id = "task:undated-timed".into();
 	task.title = "Undated call".into();
 	task.all_day = false;
-	task.start = timeparagon::timeblocking::UNDATED
+	task.start = zenosyne::timeblocking::UNDATED
 		.and_hms_opt(10, 0, 0)
 		.unwrap()
 		.and_local_timezone(Local)
@@ -1875,7 +1864,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 	state.calendar.add_event(task);
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	let _ = app::update(
 		&mut state,
@@ -1884,8 +1873,8 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 
 	// Render just the panel so a task on the calendar cannot mask list filtering.
 	let size = Size::new(400.0, 1500.0);
-	let metrics = timeparagon::ui::layout::Metrics::of(size);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	// "All tasks" means every open task, planned ones included.
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Scheduled call").is_ok());
@@ -1907,7 +1896,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 		&mut state,
 		Message::TimeBlocking(Action::AvailablePlanned(true)),
 	);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Scheduled call").is_ok());
 	assert!(ui.find("Undated call").is_ok());
 	assert!(ui.find("Research outline").is_ok());
@@ -1921,7 +1910,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 		&mut state,
 		Message::TimeBlocking(Action::AvailableQuery("CALL".into())),
 	);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Scheduled call").is_ok());
 	assert!(ui.find("Undated call").is_err());
 	assert!(ui.find("Research outline").is_err());
@@ -1931,7 +1920,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 		&mut state,
 		Message::TimeBlocking(Action::AvailablePlanned(false)),
 	);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Scheduled call").is_err());
 	assert!(ui.find("No matching tasks").is_ok());
 	drop(ui);
@@ -1943,7 +1932,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 	let _ = app::update(&mut state, Message::TimeBlocking(Action::Close));
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	assert!(!state.timeblocking.available_planned);
 	assert!(!state.timeblocking.available_all);
@@ -1952,7 +1941,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 
 #[test]
 fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let today = Local::now().date_naive();
 	let mut later = state.calendar.event("task:backlog").unwrap().clone();
@@ -1975,12 +1964,12 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 	task.end = task.start + chrono::Duration::days(1);
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::Plan("standup".into())),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 
 	let size = Size::new(400.0, 1000.0);
-	let metrics = timeparagon::ui::layout::Metrics::of(size);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(!state.timeblocking.available_all);
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Plan Friday").is_err());
@@ -2001,7 +1990,7 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 		&mut state,
 		Message::TimeBlocking(Action::AvailableAll(true)),
 	);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Plan Friday").is_ok());
 	assert!(ui.find("Send invoice").is_ok());
@@ -2012,7 +2001,7 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 		&mut state,
 		Message::TimeBlocking(Action::AvailableAll(false)),
 	);
-	let mut ui = at(size, timeparagon::ui::timeblocking::panel(&state, &metrics));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Plan Friday").is_err());
 	assert!(ui.find("Send invoice").is_err());
@@ -2040,11 +2029,11 @@ fn backlog_shows_unscheduled_tasks_with_independent_deadline_and_time_editors() 
 	assert_eq!(state.task_editor().title, "Research outline");
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::EditTitle),
+		Message::TaskEditor(zenosyne::task_editor::Action::EditTitle),
 	);
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::Title(
+		Message::TaskEditor(zenosyne::task_editor::Action::Title(
 			"Revised outline".into(),
 		)),
 	);
@@ -2052,26 +2041,23 @@ fn backlog_shows_unscheduled_tasks_with_independent_deadline_and_time_editors() 
 	ui.click(iced::widget::Id::new("task-title"))?;
 	ui.tap_key(iced::keyboard::key::Named::Enter);
 	assert!(ui.into_messages().any(|message| matches!(message,
-		Message::TaskEditor(timeparagon::task_editor::Action::SaveTitle(id)) if id == "task:backlog"
+		Message::TaskEditor(zenosyne::task_editor::Action::SaveTitle(id)) if id == "task:backlog"
 	)));
 	Ok(())
 }
 
 #[test]
 fn backlog_shows_only_the_parked_list_and_filters_by_search() -> Result<(), Error> {
-	use timeparagon::timeblocking::{Action, Metadata};
+	use zenosyne::timeblocking::{Action, Metadata};
 	let mut state = timeblocking_state();
 	state.screen = Screen::Backlog;
-	state
-		.calendar
-		.calendars
-		.push(timeparagon::calendar::Calendar {
-			id: "tasks:errands".into(),
-			name: "Errands".into(),
-			color: iced::Color::from_rgb8(52, 168, 83),
-			primary: false,
-			selected_by_google: true,
-		});
+	state.calendar.calendars.push(zenosyne::calendar::Calendar {
+		id: "tasks:errands".into(),
+		name: "Errands".into(),
+		color: iced::Color::from_rgb8(52, 168, 83),
+		primary: false,
+		selected_by_google: true,
+	});
 	let mut errand = state.calendar.event("task:backlog").unwrap().clone();
 	errand.id = "task:errand".into();
 	errand.calendar_id = "tasks:errands".into();
@@ -2200,7 +2186,7 @@ fn overdue_tasks_can_be_hidden_without_hiding_backlog_or_events() {
 	);
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::HideOverdue(true)),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::HideOverdue(true)),
 	);
 	assert!(
 		!state
@@ -2231,7 +2217,7 @@ fn the_calendar_has_a_backlog_control_and_no_todos_menu() -> Result<(), Error> {
 	assert!(ui.into_messages().any(|m| matches!(
 		m,
 		Message::Navigation(NavigationMessage::PlanTabSelected(
-			timeparagon::app::PlanTab::Backlog
+			zenosyne::app::PlanTab::Backlog
 		))
 	)));
 	Ok(())
@@ -2239,13 +2225,13 @@ fn the_calendar_has_a_backlog_control_and_no_todos_menu() -> Result<(), Error> {
 
 #[test]
 fn task_drag_handles_start_a_drag_and_task_rows_accept_a_drop() -> Result<(), Error> {
-	use timeparagon::timeblocking::Action;
+	use zenosyne::timeblocking::Action;
 	let state = timeblocking_state();
 	let task = state.calendar.event("task:backlog").unwrap();
-	let metrics = timeparagon::ui::layout::Metrics::of(Size::new(400.0, 70.0));
+	let metrics = zenosyne::ui::layout::Metrics::of(Size::new(400.0, 70.0));
 	let mut ui = at(
 		Size::new(400.0, 70.0),
-		timeparagon::ui::timeblocking::task_row(&state, task, &metrics, false),
+		zenosyne::ui::timeblocking::task_row(&state, task, &metrics, false),
 	);
 	let origin = ui.find("⠿")?.bounds().center();
 	ui.point_at(origin);
@@ -2280,7 +2266,7 @@ fn invalid_rescheduling_keeps_the_task_and_reports_the_date_problem() {
 	let before = state.calendar.event("task:backlog").unwrap().clone();
 	let _ = app::update(
 		&mut state,
-		Message::TaskEditor(timeparagon::task_editor::Action::DueDate(
+		Message::TaskEditor(zenosyne::task_editor::Action::DueDate(
 			"task:backlog".into(),
 			"not a date".into(),
 		)),
@@ -2305,7 +2291,7 @@ fn a_sync_started_before_a_task_edit_cannot_replace_the_edited_tasks() {
 		&mut state,
 		Message::Calendar(CalendarMessage::CalendarSyncedAt(
 			1,
-			Ok(timeparagon::calendar::sample_snapshot()),
+			Ok(zenosyne::calendar::sample_snapshot()),
 		)),
 	);
 	assert!(state.calendar.event("task:planned").is_some());
@@ -2313,7 +2299,7 @@ fn a_sync_started_before_a_task_edit_cannot_replace_the_edited_tasks() {
 }
 
 fn focus_state() -> State {
-	use timeparagon::timeblocking::{self as tb, Action};
+	use zenosyne::timeblocking::{self as tb, Action};
 	let mut state = timeblocking_state();
 	let now = chrono::Utc::now();
 	let block = state.calendar.event_mut("standup").unwrap();
@@ -2369,7 +2355,7 @@ fn focused_view_uses_a_modal_without_opening_or_expanding_the_sidebar() {
 	drop(ui);
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(timeparagon::timeblocking::Action::CloseView),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::CloseView),
 	);
 	assert!(state.timeblocking.focus.is_none());
 	assert!(
@@ -2380,7 +2366,7 @@ fn focused_view_uses_a_modal_without_opening_or_expanding_the_sidebar() {
 
 #[test]
 fn work_sessions_stop_on_completion_and_remain_visible_and_saved() {
-	use timeparagon::timeblocking::{self as tb};
+	use zenosyne::timeblocking::{self as tb};
 	let mut state = focus_state();
 	let key = tb::task_key(state.calendar.event("task:planned").unwrap());
 	let _ = app::update(
@@ -2409,7 +2395,7 @@ fn work_sessions_stop_on_completion_and_remain_visible_and_saved() {
 	assert_eq!(restored.task_work, state.config.task_work);
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::StartWork("task:done".into())),
+		Message::WorkTracking(zenosyne::focus::Action::StartWork("task:done".into())),
 	);
 	assert!(
 		state.config.task_work.active().is_none(),
@@ -2419,13 +2405,13 @@ fn work_sessions_stop_on_completion_and_remain_visible_and_saved() {
 
 #[test]
 fn start_and_stop_are_local_and_do_not_change_google_task_status() {
-	use timeparagon::timeblocking::{self as tb};
+	use zenosyne::timeblocking::{self as tb};
 	let mut state = focus_state();
 	let second = state.calendar.event("task:second").unwrap();
 	let key = tb::task_key(second);
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::StartWork("task:second".into())),
+		Message::WorkTracking(zenosyne::focus::Action::StartWork("task:second".into())),
 	);
 	assert!(state.config.task_work.running(&key));
 	assert_eq!(
@@ -2440,7 +2426,7 @@ fn start_and_stop_are_local_and_do_not_change_google_task_status() {
 	);
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::StopWork("task:second".into())),
+		Message::WorkTracking(zenosyne::focus::Action::StopWork("task:second".into())),
 	);
 	assert!(state.config.task_work.active().is_none());
 	assert!(!state.calendar.event("task:second").unwrap().completed);
@@ -2467,7 +2453,7 @@ fn focused_timer_controls_remain_reachable_at_narrow_widths() -> Result<(), Erro
 		let _ = ui.click("Stop")?;
 		assert!(
 			ui.into_messages().any(
-				|m| matches!(m,Message::WorkTracking(timeparagon::focus::Action::StopWork(id)) if id == "task:planned")
+				|m| matches!(m,Message::WorkTracking(zenosyne::focus::Action::StopWork(id)) if id == "task:planned")
 			),
 			"Stop did not work at {width}px"
 		);
@@ -2479,7 +2465,7 @@ fn focused_timer_controls_remain_reachable_at_narrow_widths() -> Result<(), Erro
 /// to be on screen at once with no scrolling, however many tasks there are.
 #[test]
 fn focused_timeline_fits_the_window_without_scrolling() {
-	use timeparagon::timeblocking as tb;
+	use zenosyne::timeblocking as tb;
 	for (width, height) in [
 		(480.0, 900.0),
 		(480.0, 600.0),
@@ -2539,20 +2525,20 @@ fn title_bounds(ui: &mut Simulator<'_>, title: &str) -> Vec<iced::Rectangle> {
 
 #[test]
 fn the_pomodoro_follows_work_on_any_task() {
-	use timeparagon::timeblocking::{self as tb};
+	use zenosyne::timeblocking::{self as tb};
 	let mut state = focus_state();
 	let second = tb::task_key(state.calendar.event("task:second").unwrap());
 	// Work already under way is picked up by the clock on its next tick.
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::WorkTick),
+		Message::WorkTracking(zenosyne::focus::Action::WorkTick),
 	);
 	assert!(state.config.pomodoro.running());
 	// A minute into the interval, so stopping leaves it part spent.
 	state.config.pomodoro.running_since = Some(chrono::Utc::now() - chrono::Duration::seconds(60));
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::StopWork("task:planned".into())),
+		Message::WorkTracking(zenosyne::focus::Action::StopWork("task:planned".into())),
 	);
 	assert!(state.config.task_work.active().is_none());
 	assert!(!state.config.pomodoro.running());
@@ -2563,7 +2549,7 @@ fn the_pomodoro_follows_work_on_any_task() {
 
 	let _ = app::update(
 		&mut state,
-		Message::WorkTracking(timeparagon::focus::Action::StartWork("task:second".into())),
+		Message::WorkTracking(zenosyne::focus::Action::StartWork("task:second".into())),
 	);
 	assert!(state.config.task_work.running(&second));
 	assert!(state.config.pomodoro.running());
@@ -2578,7 +2564,7 @@ fn the_pomodoro_lengths_are_behind_its_settings() -> Result<(), Error> {
 		drop(ui);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::PomodoroMenu(true)),
+			Message::WorkTracking(zenosyne::focus::Action::PomodoroMenu(true)),
 		);
 		let mut ui = render(&state, Size::new(width, 720.0));
 		assert!(ui.find("25 min").is_ok(), "{width}");
@@ -2589,7 +2575,7 @@ fn the_pomodoro_lengths_are_behind_its_settings() -> Result<(), Error> {
 		assert!(
 			ui.into_messages().any(|m| matches!(
 				m,
-				Message::WorkTracking(timeparagon::focus::Action::PomodoroMinutes(true, 1))
+				Message::WorkTracking(zenosyne::focus::Action::PomodoroMinutes(true, 1))
 			)),
 			"{width}"
 		);
@@ -2660,7 +2646,7 @@ fn a_task_opened_from_the_focus_view_sits_beside_it_and_closes_first() {
 #[test]
 fn google_sync_keeps_completed_block_tasks_and_stops_their_running_session() {
 	let mut state = focus_state();
-	let mut snapshot = timeparagon::calendar::sample_snapshot();
+	let mut snapshot = zenosyne::calendar::sample_snapshot();
 	snapshot.day = state.calendar.day;
 	snapshot.events = state.calendar.events.clone();
 	snapshot
@@ -2676,7 +2662,7 @@ fn google_sync_keeps_completed_block_tasks_and_stops_their_running_session() {
 	assert!(state.config.task_work.active().is_none());
 	let block = state.calendar.event("standup").unwrap();
 	assert!(
-		timeparagon::timeblocking::assigned_all(&state, block)
+		zenosyne::timeblocking::assigned_all(&state, block)
 			.iter()
 			.any(|e| e.id == "task:planned" && e.completed)
 	);
@@ -2700,7 +2686,7 @@ fn notes_navigation_and_toolbar_fit_every_width() -> Result<(), Error> {
 		assert!(ui.into_messages().any(|m| matches!(
 			m,
 			Message::Navigation(NavigationMessage::PlanTabSelected(
-				timeparagon::app::PlanTab::Backlog
+				zenosyne::app::PlanTab::Backlog
 			))
 		)));
 	}
@@ -2726,9 +2712,9 @@ fn switching_to_notes_closes_time_block_views() {
 }
 
 fn set_task_metadata(
-	event: &mut timeparagon::calendar::Event,
+	event: &mut zenosyne::calendar::Event,
 	prose: &str,
-	metadata: timeparagon::timeblocking::Metadata,
+	metadata: zenosyne::timeblocking::Metadata,
 ) {
 	let id = match event.id.as_str() {
 		"task:planned" => 100,
@@ -2740,7 +2726,7 @@ fn set_task_metadata(
 		other => panic!("Unknown fixture task: {other}"),
 	};
 	event.details.description = prose.into();
-	event.details.task_data = Some(timeparagon::task_db::TaskData { id, metadata });
+	event.details.task_data = Some(zenosyne::task_db::TaskData { id, metadata });
 }
 
 #[test]
@@ -2751,7 +2737,7 @@ fn deadline_and_time_editors_stay_inside_narrow_backlog_windows() -> Result<(), 
 		let task = state.calendar.event_mut("task:backlog").unwrap();
 		task.details.description = "Notes".into();
 		task.details.task_data.as_mut().unwrap().metadata.deadline =
-			Some(timeparagon_core::calendar::deadline::parse_input("2026-12-31").unwrap());
+			Some(zenosyne_core::calendar::deadline::parse_input("2026-12-31").unwrap());
 		let _ = app::update(
 			&mut state,
 			Message::Event(EventMessage::EventOpened("task:backlog".into())),
@@ -2776,7 +2762,7 @@ fn deadline_and_time_editors_stay_inside_narrow_backlog_windows() -> Result<(), 
 
 #[test]
 fn backlog_sections_are_ordered_and_accept_drops_on_headers_and_tasks() -> Result<(), Error> {
-	use timeparagon::timeblocking::{Action, BacklogSection, Metadata};
+	use zenosyne::timeblocking::{Action, BacklogSection, Metadata};
 	let mut state = timeblocking_state();
 	state.screen = Screen::Backlog;
 	let mut other = state.calendar.event("task:backlog").unwrap().clone();
@@ -2844,7 +2830,7 @@ fn backlog_sections_are_ordered_and_accept_drops_on_headers_and_tasks() -> Resul
 
 #[test]
 fn dropping_in_the_current_backlog_section_is_a_noop() {
-	use timeparagon::timeblocking::{Action, BacklogSection};
+	use zenosyne::timeblocking::{Action, BacklogSection};
 	let mut state = timeblocking_state();
 	state.screen = Screen::Backlog;
 	state.timeblocking.dragging = Some("task:backlog".into());
@@ -2860,7 +2846,7 @@ fn dropping_in_the_current_backlog_section_is_a_noop() {
 
 #[test]
 fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), Error> {
-	use timeparagon::task_work::DISTRACTION_MINUTES;
+	use zenosyne::task_work::DISTRACTION_MINUTES;
 
 	for width in [200.0, 320.0, 480.0, 900.0] {
 		let size = Size::new(width, 900.0);
@@ -2873,13 +2859,13 @@ fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), 
 		assert!(
 			messages.iter().any(|m| matches!(
 				m,
-				Message::WorkTracking(timeparagon::focus::Action::OpenDistraction)
+				Message::WorkTracking(zenosyne::focus::Action::OpenDistraction)
 			)),
 			"{width}"
 		);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::OpenDistraction),
+			Message::WorkTracking(zenosyne::focus::Action::OpenDistraction),
 		);
 
 		let mut ui = render(&state, size);
@@ -2892,13 +2878,13 @@ fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), 
 		assert!(
 			messages.iter().any(|m| matches!(
 				m,
-				Message::WorkTracking(timeparagon::focus::Action::AddDistraction(5))
+				Message::WorkTracking(zenosyne::focus::Action::AddDistraction(5))
 			)),
 			"{width}"
 		);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::AddDistraction(5)),
+			Message::WorkTracking(zenosyne::focus::Action::AddDistraction(5)),
 		);
 
 		let mut ui = render(&state, size);
@@ -2910,8 +2896,8 @@ fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), 
 
 #[test]
 fn a_distraction_habit_is_chosen_from_the_focus_view_at_every_width() -> Result<(), Error> {
-	use timeparagon::habits::Habit;
-	use timeparagon::timeblocking::DistractionCause;
+	use zenosyne::habits::Habit;
+	use zenosyne::timeblocking::DistractionCause;
 	for width in [200.0, 320.0, 480.0, 900.0] {
 		let size = Size::new(width, 900.0);
 		let mut state = focus_state();
@@ -2920,7 +2906,7 @@ fn a_distraction_habit_is_chosen_from_the_focus_view_at_every_width() -> Result<
 		state.habits.library.habits.push(habit);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::OpenDistraction),
+			Message::WorkTracking(zenosyne::focus::Action::OpenDistraction),
 		);
 
 		let mut ui = render(&state, size);
@@ -2934,13 +2920,13 @@ fn a_distraction_habit_is_chosen_from_the_focus_view_at_every_width() -> Result<
 		assert!(
 			ui.into_messages().any(|m| matches!(
 				&m,
-				Message::WorkTracking(timeparagon::focus::Action::ChooseDistraction(chosen)) if *chosen == cause
+				Message::WorkTracking(zenosyne::focus::Action::ChooseDistraction(chosen)) if *chosen == cause
 			)),
 			"{width}"
 		);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::ChooseDistraction(cause)),
+			Message::WorkTracking(zenosyne::focus::Action::ChooseDistraction(cause)),
 		);
 
 		let mut ui = render(&state, size);
@@ -2948,7 +2934,7 @@ fn a_distraction_habit_is_chosen_from_the_focus_view_at_every_width() -> Result<
 		drop(ui);
 		let _ = app::update(
 			&mut state,
-			Message::WorkTracking(timeparagon::focus::Action::AddDistraction(5)),
+			Message::WorkTracking(zenosyne::focus::Action::AddDistraction(5)),
 		);
 
 		// The habit's own dialog comes up over the focus view, ready to save.

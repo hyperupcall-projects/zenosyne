@@ -2,8 +2,8 @@
 //!
 //! The app is not running when most reminders are due, so it cannot deliver
 //! them itself. Instead it plans the next day and a half from the day cache
-//! (`timeparagon_core::reminders`), writes the plan to `reminders.json`, and
-//! `android/kotlin/dev/kofler/timeparagon/reminders` hands each entry to
+//! (`zenosyne_core::reminders`), writes the plan to `reminders.json`, and
+//! `android/kotlin/dev/kofler/zenosyne/reminders` hands each entry to
 //! `AlarmManager` and posts it on a notification channel that plays the
 //! chosen sound. The widget's background sync re-plans while the app is
 //! closed, and the plan is re-armed after a reboot.
@@ -16,8 +16,8 @@ use dioxus::prelude::*;
 #[cfg(target_os = "android")]
 use ::jni;
 use serde::{Deserialize, Serialize};
-use timeparagon_core::config::Config;
-use timeparagon_core::reminders::{Alarm, Category, ReminderSettings, Sound};
+use zenosyne_core::config::Config;
+use zenosyne_core::reminders::{Alarm, Category, ReminderSettings, Sound};
 
 #[cfg(any(target_os = "android", test))]
 use chrono::{DateTime, Local};
@@ -80,7 +80,7 @@ pub(crate) fn sound_plan(sound: &Sound) -> SoundPlan {
 	}
 }
 
-fn hex(color: timeparagon_core::Color) -> String {
+fn hex(color: zenosyne_core::Color) -> String {
 	let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
 	format!(
 		"#{:02x}{:02x}{:02x}",
@@ -91,7 +91,7 @@ fn hex(color: timeparagon_core::Color) -> String {
 }
 
 #[cfg(any(target_os = "android", test))]
-fn plan(config: &Config, due: Vec<timeparagon_core::reminders::Due>) -> Plan {
+fn plan(config: &Config, due: Vec<zenosyne_core::reminders::Due>) -> Plan {
 	let settings = &config.reminders;
 	let mut categories: Vec<_> = Category::ALL
 		.into_iter()
@@ -143,9 +143,9 @@ fn plan(config: &Config, due: Vec<timeparagon_core::reminders::Due>) -> Plan {
 #[cfg(any(target_os = "android", test))]
 fn append_alarms(
 	plan: &mut Plan,
-	library: timeparagon_core::alarms::Library,
+	library: zenosyne_core::alarms::Library,
 	now: DateTime<Local>,
-	format: timeparagon_core::calendar::time_format::TimeFormat,
+	format: zenosyne_core::calendar::time_format::TimeFormat,
 ) {
 	for alarm in library.alarms {
 		if alarm.at < now - chrono::Duration::minutes(5) {
@@ -157,8 +157,8 @@ fn append_alarms(
 			Sound::Silent
 		} else {
 			match profile.sound.choice {
-				timeparagon_core::alarms::SoundChoice::Builtin(tone) => Sound::Tone { tone },
-				timeparagon_core::alarms::SoundChoice::Custom { .. } => Sound::Default,
+				zenosyne_core::alarms::SoundChoice::Builtin(tone) => Sound::Tone { tone },
+				zenosyne_core::alarms::SoundChoice::Custom { .. } => Sound::Default,
 			}
 		};
 		plan.categories.push(CategoryPlan {
@@ -180,15 +180,15 @@ fn append_alarms(
 
 /// Everything due from `now` to the end of the planning horizon.
 #[cfg(target_os = "android")]
-fn due(config: &Config, now: DateTime<Local>) -> Vec<timeparagon_core::reminders::Due> {
-	let Some(database) = timeparagon_core::task_db::path() else {
+fn due(config: &Config, now: DateTime<Local>) -> Vec<zenosyne_core::reminders::Due> {
+	let Some(database) = zenosyne_core::task_db::path() else {
 		return Vec::new();
 	};
 	// A little behind now, so a reminder due this minute is still armed;
 	// the scheduler drops the ones it has already posted.
-	let from = now - chrono::Duration::minutes(timeparagon_core::reminders::LATE_GRACE_MINUTES);
-	let until = now + chrono::Duration::hours(timeparagon_core::reminders::HORIZON_HOURS);
-	timeparagon_core::reminders::plan_from_cache(
+	let from = now - chrono::Duration::minutes(zenosyne_core::reminders::LATE_GRACE_MINUTES);
+	let until = now + chrono::Duration::hours(zenosyne_core::reminders::HORIZON_HOURS);
+	zenosyne_core::reminders::plan_from_cache(
 		&database,
 		&config.reminders,
 		&config.calendar,
@@ -211,7 +211,7 @@ fn files_dir() -> Option<std::path::PathBuf> {
 pub fn publish(config: &Config) {
 	crate::sleep_alarms::publish(config);
 	use std::sync::atomic::{AtomicBool, Ordering};
-	use timeparagon_core::fsutil::{Kind, write_atomic};
+	use zenosyne_core::fsutil::{Kind, write_atomic};
 
 	// The first publish in a process always re-arms, in case the alarms were
 	// lost (an update, a force stop) while the plan on disk stayed the same.
@@ -224,17 +224,17 @@ pub fn publish(config: &Config) {
 	let Some(path) = files_dir().map(|dir| dir.join("reminders.json")) else {
 		return;
 	};
-	let mut plan = plan(config, due(config, timeparagon_core::clock::now()));
-	let Some(database) = timeparagon_core::task_db::path() else {
+	let mut plan = plan(config, due(config, zenosyne_core::clock::now()));
+	let Some(database) = zenosyne_core::task_db::path() else {
 		return;
 	};
-	let Ok(library) = timeparagon_core::alarms::read(&database) else {
+	let Ok(library) = zenosyne_core::alarms::read(&database) else {
 		return;
 	};
 	append_alarms(
 		&mut plan,
 		library,
-		timeparagon_core::clock::now(),
+		zenosyne_core::clock::now(),
 		config.appearance.time_format,
 	);
 	let Ok(json) = serde_json::to_vec(&plan) else {
@@ -253,13 +253,13 @@ pub fn publish(config: &Config) {
 }
 
 #[cfg(target_os = "android")]
-const ACTION_SYNC: &str = "dev.kofler.timeparagon.reminders.SYNC";
+const ACTION_SYNC: &str = "dev.kofler.zenosyne.reminders.SYNC";
 #[cfg(target_os = "android")]
-const ACTION_TEST: &str = "dev.kofler.timeparagon.reminders.TEST";
+const ACTION_TEST: &str = "dev.kofler.zenosyne.reminders.TEST";
 #[cfg(target_os = "android")]
-const ACTION_DEVICE_INFO: &str = "dev.kofler.timeparagon.reminders.DEVICE_INFO";
+const ACTION_DEVICE_INFO: &str = "dev.kofler.zenosyne.reminders.DEVICE_INFO";
 #[cfg(target_os = "android")]
-const PERMISSION_ACTIVITY: &str = "dev.kofler.timeparagon.reminders.PermissionActivity";
+const PERMISSION_ACTIVITY: &str = "dev.kofler.zenosyne.reminders.PermissionActivity";
 
 /// Sends an intent to the app's own reminder receiver, or starts one of its
 /// activities. Only framework classes are looked up, because this runs on
@@ -418,7 +418,7 @@ pub fn notifications_blocked() -> bool {
 
 /// Saves the reminder settings and returns the config as it now reads.
 fn save(settings: &ReminderSettings) -> Result<Config, String> {
-	timeparagon_core::config::save_reminders(settings)
+	zenosyne_core::config::save_reminders(settings)
 		.map_err(|error| format!("Could not save the reminder settings: {error}"))?;
 	Ok(Config::load())
 }
@@ -583,7 +583,7 @@ pub fn ReminderSection(config: Signal<Config>) -> Element {
 		if let Some(message) = error() { p { class: "error-text", role: "alert", "{message}" } }
 		if blocked {
 			div { class: "reminder-blocked",
-				p { class: "hint", "Notifications are turned off for TimeParagon." }
+				p { class: "hint", "Notifications are turned off for Zenosyne." }
 				button { class: "btn", r#type: "button", onclick: move |_| request_permission(), "Allow notifications" }
 			}
 		}
@@ -689,7 +689,7 @@ fn ReminderAlarmEditor(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use timeparagon_core::reminders::Due;
+	use zenosyne_core::reminders::Due;
 
 	#[test]
 	fn a_desktop_sound_file_synced_to_the_phone_plays_the_default_sound() {
@@ -707,13 +707,13 @@ mod tests {
 		});
 		assert_eq!((desktop.kind, desktop.uri.as_str()), ("default", ""));
 	}
-	use timeparagon_core::sounds::Tone;
+	use zenosyne_core::sounds::Tone;
 
 	#[test]
 	fn alarms_are_planned_independently_of_reminders_and_keep_their_sound() {
-		use timeparagon_core::alarms::{Alarm, AlarmProfile, Library, SoundChoice};
+		use zenosyne_core::alarms::{Alarm, AlarmProfile, Library, SoundChoice};
 		let config = Config::default();
-		let now = timeparagon_core::clock::now();
+		let now = zenosyne_core::clock::now();
 		let mut profile = AlarmProfile::default();
 		profile.sound.choice = SoundChoice::Builtin(Tone::Bell);
 		let alarm = Alarm {
@@ -740,7 +740,7 @@ mod tests {
 		);
 		let category = plan.categories.last().unwrap();
 		assert!(category.enabled);
-		assert_eq!(category.sound.resource, "timeparagon_tone_bell");
+		assert_eq!(category.sound.resource, "zenosyne_tone_bell");
 		assert_eq!(plan.reminders[0].title, "Tea");
 		assert_eq!(plan.reminders[0].at, alarm.at.timestamp_millis());
 		let mut expired = alarm;
@@ -855,7 +855,7 @@ mod tests {
 		assert_eq!(json["categories"][1]["sound"]["kind"], "tone");
 		assert_eq!(
 			json["categories"][1]["sound"]["resource"],
-			"timeparagon_tone_kalimba"
+			"zenosyne_tone_kalimba"
 		);
 		assert_eq!(json["categories"][4]["sound"]["kind"], "device");
 		assert_eq!(json["reminders"][0]["at"], 1_800_000_000_000_i64);

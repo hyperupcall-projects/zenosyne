@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Zenosyne
+GenericName=Calendar
+Comment=Master the day with Zenosyne
+Exec=@EXEC@ sidebar
+Icon=zenosyne
+Terminal=false
+Categories=Utility;Clock;
+Keywords=calendar;alarm;
+StartupNotify=true
+StartupWMClass=zenosyne

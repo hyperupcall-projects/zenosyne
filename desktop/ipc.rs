@@ -1,4 +1,4 @@
-//! Tiny request/reply messaging between TimeParagon processes.
+//! Tiny request/reply messaging between Zenosyne processes.
 //!
 //! The side panel, the dock and the shortcut daemon are all this one binary
 //! started with different flags, so they talk over Unix sockets in the runtime
@@ -14,12 +14,12 @@ use anyhow::{Context, Result};
 
 /// The side panel's socket: `show`, `hide`, `status`, [`DAY_WINDOW`] and JSON
 /// inbox requests.
-pub const SIDEBAR: &str = "timeparagon-sidebar.sock";
+pub const SIDEBAR: &str = "zenosyne-sidebar.sock";
 /// Asks the side panel which minutes of the day its grid shows. The reply is
 /// two numbers of minutes into the day, or empty before the grid is laid out.
 pub const DAY_WINDOW: &str = "day-window";
 /// The dock's socket: `hide`, `status` and JSON inbox requests.
-pub const DOCK: &str = "timeparagon-dock.sock";
+pub const DOCK: &str = "zenosyne-dock.sock";
 
 /// What `status` answers while the window or strip is on screen.
 pub const VISIBLE: &str = "visible";
@@ -124,7 +124,7 @@ mod tests {
 
 	#[test]
 	fn a_request_gets_the_reply_of_the_server() {
-		let name = format!("timeparagon-test-{}.sock", std::process::id());
+		let name = format!("zenosyne-test-{}.sock", std::process::id());
 		let listener = bind(&name).unwrap();
 		std::thread::spawn(move || {
 			let _ = serve(listener, |command| match command {

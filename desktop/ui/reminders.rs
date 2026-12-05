@@ -245,7 +245,7 @@ mod tests {
 	use super::*;
 	use crate::{app, config::Config, theme::Catalog};
 	use iced_test::{Simulator, core::Settings};
-	use timeparagon_core::sounds::Tone;
+	use zenosyne_core::sounds::Tone;
 
 	#[test]
 	fn reminder_alarm_editor_adds_saves_cancels_and_deletes_at_both_widths() {

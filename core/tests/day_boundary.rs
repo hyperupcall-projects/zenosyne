@@ -1,5 +1,5 @@
 use chrono::{Duration, NaiveDate};
-use timeparagon_core::{calendar, config::CalendarSettings, task_db::TaskData, timeblocking};
+use zenosyne_core::{calendar, config::CalendarSettings, task_db::TaskData, timeblocking};
 
 #[test]
 fn an_assigned_task_spilling_past_its_block_stays_visible_on_the_next_day() {

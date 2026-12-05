@@ -11,9 +11,9 @@ use jni::{Env, JValue, JavaVM, jni_sig, jni_str};
 
 use super::Tokens;
 
-const ALIAS: &str = "dev.kofler.timeparagon.google-tokens.v1";
+const ALIAS: &str = "dev.kofler.zenosyne.google-tokens.v1";
 const HEADER: &[u8] = b"TTK1";
-const AAD: &[u8] = b"timeparagon-google-tokens-v1";
+const AAD: &[u8] = b"zenosyne-google-tokens-v1";
 const IV_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const MAX_FILE_SIZE: u64 = 64 * 1024;

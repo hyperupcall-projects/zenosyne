@@ -1,4 +1,4 @@
-//! TimeParagon's Dioxus app.
+//! Zenosyne's Dioxus app.
 //!
 //! Do is the day's calendar, Plan shows a day, multiple days or month,
 //! Tasks holds the Unfinished, Inbox, Today and Backlog lists,
@@ -44,14 +44,14 @@ use dioxus::prelude::*;
 // Dioxus's prelude re-exports an older JNI; use our direct dependency.
 #[cfg(target_os = "android")]
 use ::jni;
-use timeparagon_core::calendar::first_day::FirstDayOfWeek;
-use timeparagon_core::calendar::holidays;
-use timeparagon_core::calendar::search::Search;
-use timeparagon_core::calendar::time_format::{self, TimeFormat};
-use timeparagon_core::calendar::{self, Event};
-use timeparagon_core::config::CalendarSettings;
-use timeparagon_core::theme as look;
-use timeparagon_core::timeblocking as tb;
+use zenosyne_core::calendar::first_day::FirstDayOfWeek;
+use zenosyne_core::calendar::holidays;
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
+use zenosyne_core::calendar::{self, Event};
+use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::theme as look;
+use zenosyne_core::timeblocking as tb;
 
 use day::{DayModel, EditContext, TimeBlock, TimedEvent};
 use plan::{PlanView, TaskTab};
@@ -80,13 +80,13 @@ return false;
 
 #[cfg(not(target_os = "android"))]
 fn main() {
-	timeparagon_core::database_sync::start();
+	zenosyne_core::database_sync::start();
 	dioxus::LaunchBuilder::desktop()
 		.with_cfg(
 			dioxus::desktop::Config::new()
 				.with_window(
 					dioxus::desktop::WindowBuilder::new()
-						.with_title("TimeParagon — Day")
+						.with_title("Zenosyne — Day")
 						.with_inner_size(dioxus::desktop::LogicalSize::new(1180.0, 900.0))
 						.with_min_inner_size(dioxus::desktop::LogicalSize::new(760.0, 560.0)),
 				)
@@ -111,7 +111,7 @@ fn window_background() -> (u8, u8, u8, u8) {
 #[cfg(target_os = "android")]
 fn main() {
 	prepare_android_storage();
-	timeparagon_core::database_sync::start();
+	zenosyne_core::database_sync::start();
 	// Dioxus disables the context menu by default in release builds by injecting
 	// a document-wide `contextmenu` handler that calls `preventDefault()`. On
 	// Android the long-press text-selection and paste UI *is* the context menu,
@@ -251,7 +251,7 @@ enum NavIcon {
 /// Navbar icons use the desktop's 24-unit drawings.
 fn nav_icon(icon: NavIcon) -> Element {
 	use look::{life_tree, settings_sliders};
-	use timeparagon_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
+	use zenosyne_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
 
 	let drawing = match icon {
 		NavIcon::Masonry => rsx! {
@@ -391,7 +391,7 @@ impl PlanNav {
 fn task_list(
 	tab: TaskTab,
 	snapshot: &calendar::Snapshot,
-	config: Signal<timeparagon_core::config::Config>,
+	config: Signal<zenosyne_core::config::Config>,
 	signed_in: bool,
 	revision: Signal<u32>,
 	editing: Signal<Option<Event>>,
@@ -696,7 +696,7 @@ fn EventCheck(event: Event) -> Element {
 				let mut updated = saved.clone();
 				updated.completed = next;
 				updated.details.habit_completed_at =
-					updated.completed.then(timeparagon_core::clock::now);
+					updated.completed.then(zenosyne_core::clock::now);
 				spawn(async move {
 					let result = editor::worker(move || {
 						if updated.is_task() {
@@ -1002,8 +1002,8 @@ fn event_label(
 /// One of the icons along the bottom of an event, which opens what it marks:
 /// the note in the notes sheet, or the location on the chosen map. Its touch
 /// area reaches past the icon, as the icon alone is too small for a finger.
-fn mark_button(mark: timeparagon_core::marks::Mark, marked: &BlockMarks) -> Element {
-	use timeparagon_core::marks::Mark;
+fn mark_button(mark: zenosyne_core::marks::Mark, marked: &BlockMarks) -> Element {
+	use zenosyne_core::marks::Mark;
 	let (label, note, url) = match mark {
 		Mark::Note => ("Open note", marked.note.clone(), None),
 		Mark::Location => ("Open location", None, marked.location.clone()),
@@ -1033,7 +1033,7 @@ fn mark_button(mark: timeparagon_core::marks::Mark, marked: &BlockMarks) -> Elem
 }
 
 /// The drawing of one of the icons along the bottom of an event.
-fn mark_icon(mark: timeparagon_core::marks::Mark) -> Element {
+fn mark_icon(mark: zenosyne_core::marks::Mark) -> Element {
 	rsx! {
 		svg {
 			class: "event-mark",
@@ -1055,11 +1055,11 @@ fn mark_icon(mark: timeparagon_core::marks::Mark) -> Element {
 /// connected to it and the places tasks are given.
 #[derive(Clone, Copy)]
 pub(crate) struct Marks<'a> {
-	pub notes: &'a timeparagon_core::notes::Library,
+	pub notes: &'a zenosyne_core::notes::Library,
 	/// The habits whose notes show on their events.
-	pub habits: &'a timeparagon_core::habits::Library,
+	pub habits: &'a zenosyne_core::habits::Library,
 	/// The saved places, and the map a location opens on.
-	pub travel: &'a timeparagon_core::places::PlaceSettings,
+	pub travel: &'a zenosyne_core::places::PlaceSettings,
 }
 
 impl Marks<'_> {
@@ -1102,9 +1102,9 @@ impl BlockMarks {
 	}
 
 	/// The icons, in the order they are drawn from the corner.
-	pub(crate) fn marks(&self) -> impl Iterator<Item = timeparagon_core::marks::Mark> {
+	pub(crate) fn marks(&self) -> impl Iterator<Item = zenosyne_core::marks::Mark> {
 		let (note, location) = self.shown();
-		timeparagon_core::marks::marks(note, location)
+		zenosyne_core::marks::marks(note, location)
 	}
 }
 
@@ -1205,7 +1205,7 @@ fn timed_event_view(
 			}
 		}
 	} else if !search.hides_details(&timed.event)
-		&& let Some(timer) = calendar::sleep::timer(&timed.event, timeparagon_core::clock::now())
+		&& let Some(timer) = calendar::sleep::timer(&timed.event, zenosyne_core::clock::now())
 	{
 		// A night splits like a time block: its label opens it, and the
 		// button beside it starts or finishes the timer.
@@ -1485,7 +1485,7 @@ fn joined_corners(joined: calendar::layout::Joined) -> String {
 /// An event's color and ink, and what the desktop lays over them: its edge,
 /// its dimmer time, the share of a time block its tasks fill, and the buttons
 /// drawn on it. Each is worked out the way the desktop blends it.
-fn event_colors(fill: timeparagon_core::Color) -> String {
+fn event_colors(fill: zenosyne_core::Color) -> String {
 	let ink = calendar::colors::on_color(fill);
 	let filled = look::over(fill, look::BLOCK_FILLED);
 	let action = look::over(fill, look::BLOCK_ACTION);
@@ -1550,7 +1550,7 @@ fn travel_style(trip: &day::TravelBox, joined: calendar::layout::Joined) -> Stri
 	)
 }
 
-pub(crate) fn css_color(color: timeparagon_core::Color) -> String {
+pub(crate) fn css_color(color: zenosyne_core::Color) -> String {
 	let red = (color.r.clamp(0.0, 1.0) * 255.0).round() as u8;
 	let green = (color.g.clamp(0.0, 1.0) * 255.0).round() as u8;
 	let blue = (color.b.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -1563,7 +1563,7 @@ pub(crate) fn css_color(color: timeparagon_core::Color) -> String {
 /// Sync and Google log entries in one list, newest first, as the Log sheet
 /// shows them: time, text, whether it failed, and a key for the list.
 fn merged_log(
-	sync: Vec<timeparagon_core::database_sync::LogEntry>,
+	sync: Vec<zenosyne_core::database_sync::LogEntry>,
 	google: Vec<calendar::operations::LogEntry>,
 ) -> Vec<(String, String, bool, String)> {
 	let mut entries: Vec<(chrono::DateTime<chrono::Local>, String, bool, String)> = sync
@@ -1684,7 +1684,7 @@ mod tests {
 		let at = chrono::Local
 			.with_ymd_and_hms(2026, 11, 18, 9, 0, 0)
 			.unwrap();
-		let sync = timeparagon_core::database_sync::LogEntry {
+		let sync = zenosyne_core::database_sync::LogEntry {
 			sequence: 7,
 			at,
 			text: "Database synced".into(),
@@ -1709,7 +1709,7 @@ mod tests {
 		let mut snapshot = calendar::sample_snapshot();
 		let mut task = snapshot.events.remove(0);
 		task.id = "task:linked".into();
-		task.details.task_data = Some(timeparagon_core::task_db::TaskData {
+		task.details.task_data = Some(zenosyne_core::task_db::TaskData {
 			id: 42,
 			metadata: tb::Metadata {
 				deadline: Some(calendar::deadline::Deadline {
@@ -1758,8 +1758,8 @@ mod tests {
 mod sheet_tests {
 	use super::*;
 	use chrono::{Local, TimeZone};
-	use timeparagon_core::config::{Config, ProjectsSettings};
-	use timeparagon_core::notes::Library;
+	use zenosyne_core::config::{Config, ProjectsSettings};
+	use zenosyne_core::notes::Library;
 
 	fn today() -> NaiveDate {
 		NaiveDate::from_ymd_opt(2026, 11, 4).unwrap()
@@ -2112,8 +2112,8 @@ mod sheet_tests {
 				run,
 			];
 			let settings = CalendarSettings::default();
-			let habits = timeparagon_core::habits::Library {
-				habits: vec![timeparagon_core::habits::Habit::new("run", "Run")],
+			let habits = zenosyne_core::habits::Library {
+				habits: vec![zenosyne_core::habits::Habit::new("run", "Run")],
 				..Default::default()
 			};
 			let mut library = Library::default();
@@ -2189,7 +2189,7 @@ mod sheet_tests {
 			},
 		};
 		let settings = CalendarSettings::default();
-		let habits = timeparagon_core::habits::Library::default();
+		let habits = zenosyne_core::habits::Library::default();
 		let mut library = Library::default();
 		let link = notes::target_of(&event, &settings, &habits).unwrap();
 		library.create("Older", vec![link.clone()]);
@@ -2197,8 +2197,8 @@ mod sheet_tests {
 		for note in &mut library.notes {
 			note.modified_ms = if note.id == newer { 2 } else { 1 };
 		}
-		let mut travel = timeparagon_core::places::PlaceSettings::default();
-		travel.map_app = timeparagon_core::places::MapApp::GoogleMaps;
+		let mut travel = zenosyne_core::places::PlaceSettings::default();
+		travel.map_app = zenosyne_core::places::MapApp::GoogleMaps;
 		let marks = Marks {
 			notes: &library,
 			habits: &habits,
