@@ -1305,9 +1305,18 @@ impl Overlay {
 		let mut deleting = Vec::new();
 		let mut deleted = Vec::new();
 		let mut series = Vec::new();
+		// Items with an edit of their own that no fetch has shown yet, which
+		// a series edit does not move again.
+		let mut own = std::collections::HashSet::new();
 		for entity in entities {
 			if let Some(edit) = &entity.series {
-				series.push(edit);
+				series.push((entity, edit));
+			}
+			if !entity.observed {
+				own.insert((entity.calendar.as_str(), entity.id.as_str()));
+				if let Some(saved) = &entity.event {
+					own.insert((saved.calendar_id.as_str(), saved.id.as_str()));
+				}
 			}
 			if entity.event.is_none() {
 				// A delete on its way leaves the item showing, locked, until
@@ -1357,13 +1366,79 @@ impl Overlay {
 		}
 		// What a series edit changes besides its own item stays locked
 		// until Google's copy of the series is back, as the item itself is
-		// until Google answers.
-		for edit in series {
+		// until Google answers. The other occurrences it retimes are shown
+		// at their new times meanwhile, moved as far as the one edited, so
+		// the whole series in view moves together. Once a fetch has shown
+		// the edit, the occurrences fetched with it already have them.
+		for (entity, edit) in series {
+			let shift = entity
+				.event
+				.as_ref()
+				.filter(|_| !entity.observed)
+				.and_then(|saved| Shift::between(&edit.original, saved));
 			for e in events.iter_mut() {
-				if edit.takes(e, hour) {
-					e.details.sending = true;
+				if !edit.takes(e, hour) {
+					continue;
+				}
+				e.details.sending = true;
+				if let Some(shift) = &shift
+					&& !e.is_task()
+					&& !own.contains(&(e.calendar_id.as_str(), e.id.as_str()))
+					&& occurrence_in_scope(e, &edit.original, edit.scope)
+				{
+					shift.apply(e);
 				}
 			}
+		}
+	}
+}
+
+/// How far a time edit moved an occurrence's start and end, in wall-clock
+/// time, so the rest of its series can be moved as far: Google keeps a
+/// series at the same local time across daylight saving changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shift {
+	start: chrono::TimeDelta,
+	end: chrono::TimeDelta,
+}
+
+impl Shift {
+	/// The move from `before` to `after`; `None` when the times stayed, or
+	/// when either is all-day, which no other occurrence's times follow.
+	fn between(before: &Event, after: &Event) -> Option<Self> {
+		if before.all_day || after.all_day {
+			return None;
+		}
+		let shift = Self {
+			start: after.start.naive_local() - before.start.naive_local(),
+			end: after.end.naive_local() - before.end.naive_local(),
+		};
+		(shift.start != chrono::TimeDelta::zero() || shift.end != chrono::TimeDelta::zero())
+			.then_some(shift)
+	}
+
+	/// Moves `event` as far, unless it is all-day or the new times do not
+	/// exist or would not leave it lasting.
+	fn apply(&self, event: &mut Event) {
+		if event.all_day {
+			return;
+		}
+		let local = |time: chrono::NaiveDateTime| time.and_local_timezone(Local).earliest();
+		let start = event
+			.start
+			.naive_local()
+			.checked_add_signed(self.start)
+			.and_then(local);
+		let end = event
+			.end
+			.naive_local()
+			.checked_add_signed(self.end)
+			.and_then(local);
+		if let (Some(start), Some(end)) = (start, end)
+			&& start < end
+		{
+			event.start = start;
+			event.end = end;
 		}
 	}
 }
@@ -3718,6 +3793,90 @@ mod tests {
 		assert_eq!(sending, ids(&series));
 		assert_eq!(answered, sending);
 		assert!(settled.is_empty());
+	}
+	#[test]
+	fn retiming_part_of_a_series_moves_the_occurrences_it_changes_in_view() {
+		// Moves the middle occurrence an hour later and makes it half an
+		// hour longer with `scope`, alongside an unrelated series, and
+		// returns how far each item shown moved (start and end, in minutes)
+		// while it is sent, once Google has answered, and once a fetch has
+		// brought Google's copy of the series back.
+		let run = |scope| {
+			let (_dir, path) = db();
+			let series = daily_occurrences("series");
+			let cached: Vec<Event> = series
+				.iter()
+				.cloned()
+				.chain(daily_occurrences("other"))
+				.collect();
+			let middle = &series[1];
+			let mut moved = middle.clone();
+			moved.start += chrono::Duration::hours(1);
+			moved.end += chrono::Duration::minutes(90);
+			let mut writes = record_in(
+				&path,
+				retime_job(middle, &moved, scope),
+				Some(&moved),
+				&middle.calendar_id,
+				&middle.id,
+			)
+			.unwrap();
+			let moves = |from: &[Event], fetched| {
+				let mut shown = from.to_vec();
+				overlay(&path, &mut shown, fetched).unwrap();
+				assert_eq!(shown.len(), from.len());
+				from.iter()
+					.map(|before| {
+						let after = shown.iter().find(|e| e.id == before.id).unwrap();
+						(
+							(after.start - before.start).num_minutes(),
+							(after.end - before.end).num_minutes(),
+						)
+					})
+					.collect::<Vec<_>>()
+			};
+			let sending = moves(&cached, None);
+			send_in(&path, writes.remove(0), |_| Ok(None)).unwrap();
+			let answered = moves(&cached, None);
+			// Google's copy, with the occurrences in scope at their new
+			// times, fetched after it answered: not moved a second time.
+			let google: Vec<Event> = cached
+				.iter()
+				.map(|event| {
+					let mut event = event.clone();
+					if event.id == middle.id || occurrence_in_scope(&event, middle, scope) {
+						event.start += chrono::Duration::hours(1);
+						event.end += chrono::Duration::minutes(90);
+					}
+					event
+				})
+				.collect();
+			let fetched = moves(
+				&google,
+				Some(crate::clock::now() + chrono::Duration::seconds(1)),
+			);
+			(sending, answered, fetched)
+		};
+		let still = (0, 0);
+		let retimed = (60, 90);
+
+		let (sending, answered, fetched) = run(SaveScope::Current);
+		let expected = [still, retimed, still, still, still, still];
+		assert_eq!(sending, expected);
+		assert_eq!(answered, expected);
+		assert_eq!(fetched, [still; 6]);
+
+		let (sending, answered, fetched) = run(SaveScope::CurrentAndFuture);
+		let expected = [still, retimed, retimed, still, still, still];
+		assert_eq!(sending, expected);
+		assert_eq!(answered, expected);
+		assert_eq!(fetched, [still; 6]);
+
+		let (sending, answered, fetched) = run(SaveScope::All);
+		let expected = [retimed, retimed, retimed, still, still, still];
+		assert_eq!(sending, expected);
+		assert_eq!(answered, expected);
+		assert_eq!(fetched, [still; 6]);
 	}
 	#[test]
 	fn answering_a_whole_series_locks_every_occurrence_until_it_is_back() {
