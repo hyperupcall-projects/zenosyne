@@ -1,11 +1,175 @@
 # Design Internals
 
+This document explains how TimeParagon is put together and why. What is
+stored, and in what shape, is in the [data model](./data-model.md); the SQLite
+tables are in the [database schema](./database-schema.md).
+
 ## Architecture
 
 - Desktop app uses [Iced](https://iced.rs) for GUI and mobile app mostly uses [Dioxus](https://dioxuslabs.com).
 - Local-first approach; each device has own SQLite database, synced with [Turso](https://turso.tech), which is ran on a separate server.
 	- SQLite database contains cache of calendar, task, and other cloud data, and also app-specific data like habit information.
 - Uses Google to back calendar, tasks, and contact data.
+
+### Crates and programs
+
+| Path | What it is |
+| --- | --- |
+| `core/` (`timeparagon-core`) | Everything that doesn't draw: Google APIs and OAuth, the calendar repository and write worker, task metadata, time-block membership and reconciliation, habits, life areas, routines, settings, database sync. It has no UI dependencies, so it cross-compiles for Android |
+| `desktop/` (`timeparagon`) | The Iced desktop app. The side panel, the dock and the shortcut daemon are this one binary started with different flags |
+| `dioxus/` (`timeparagon-dioxus`) | The Android app (and a Dioxus desktop build). Its screens arrange data from `core`; it has no business logic of its own. The home-screen widget is drawn natively in Kotlin from a JSON file the app writes |
+| `webextension/` | The browser extension. It sends the current page to the inbox through a native messaging host, `timeparagon webextension` |
+| `slack/` | A Slack app that adds a message to the inbox through the same native host |
+
+Both apps write through the same `core` functions, so a task, event or habit
+behaves the same on either. Where the apps differ, it is in what they offer,
+not in the rules: the task lists, for example, are computed by shared code so
+a task is in the same list on both.
+
+### Desktop processes
+
+The panel, the dock and the shortcut daemon talk over Unix sockets in
+`$XDG_RUNTIME_DIR` (`desktop/ipc.rs`). A request is one word and so is the
+reply; the side panel also accepts JSON inbox requests, which is how the
+native messaging host adds tasks to a running app. See
+[Shortcut daemon](./shortcut-daemon.md).
+
+Anything blocking (network calls, sound decoding, D-Bus notifications,
+database writes) runs on a thread through `desktop/blocking.rs`, with its
+result delivered back as a message, so `update` never drops a frame.
+
+## Reading the calendar
+
+Every calendar consumer (both apps, the dock and reminders) reads through
+`calendar::repository`. One database transaction:
+
+1. Assembles the confirmed Google records: calendar events, normalized Google
+   Tasks and stored sleep.
+2. Applies the **overlay** of local edits still on their way to Google (see
+   below), exactly once.
+3. Returns the events together with which dates were covered and a revision
+   number, so an older result can never replace a newer one on screen.
+
+The UI keeps one set of events for the loaded range, and each view selects
+from it. Navigating doesn't save anything.
+
+### Noticing changes
+
+Several processes write the database: the app itself, the Google write worker,
+the Turso sync worker, and other TimeParagon processes. Triggers bump a
+counter in `timeparagon_change_counters` whenever a watched table changes
+(`core/src/local_changes.rs`). The apps poll every couple of seconds, read
+the counters first, and reread only the parts whose counter moved
+(`desktop/local_poll.rs`, `dioxus/src/app/polling.rs`).
+
+### Syncing with Google
+
+Calendar events are fetched incrementally with Google's sync tokens
+(`calendar/api/incremental.rs`), one token per calendar. `google_sync_windows`
+records which dates have been fetched, including empty ones, so a day with no
+events isn't fetched again and again.
+
+## Writing to Google
+
+Writes go to Google straight away; there is no offline queue
+(`core/src/calendar/operations.rs`):
+
+1. The edit is **recorded locally** in `google_entities`: the item's wanted
+   state, marked as sending. The overlay shows it at once, greyed out and
+   locked.
+2. A single **worker thread** sends writes one at a time, in the order they
+   were made, so an edit can't overtake the creation of its item.
+3. On success the mark is cleared. On failure the local copy is dropped, so
+   the item falls back to what Google has, and the failure is logged in the
+   activity log. Nothing is retried.
+4. A fetch that started **after** Google confirmed the write marks it
+   observed. Until then the local copy wins over fetched data, so a fetch that
+   began before the write can't put the old version back. Observed copies are
+   pruned after an hour.
+
+A write cut off by the process quitting is given up on after ten minutes,
+and its item is unlocked.
+
+### Deletes and series edits
+
+Some writes change more than the item they name:
+
+- A **delete** of "this and following" or "all" occurrences takes other
+  occurrences with it. They stay in view, locked, until Google confirms, then
+  leave together.
+- An **edit** of "this and following" or "all" occurrences changes the other
+  occurrences in its scope, and the tasks planned in them when the series is
+  a time block's. They are locked until Google's copy of the series has been
+  fetched back (`calendar::series::refresh`). Meanwhile, when the edit moved
+  the occurrence in time, the overlay moves the others in scope by the same
+  wall-clock amount, so a whole series in view moves together the moment it
+  is saved.
+
+These are kept in local-only documents (`google_deletes`,
+`google_series_edits`) beside the rows in `google_entities`.
+
+### Identities
+
+Google IDs change: a task moving between Google Tasks and Calendar gets a new
+one, and retiming or splitting a series renames its occurrences. TimeParagon's
+own task ID never changes, and `google_id_map` maps every remote ID an item has
+had back to the ID the interface already knows it by. Anything that must
+survive a move (work sessions, routines, block membership) refers to the task
+ID or a block key, never a Google ID. See [Identifiers](./data-model.md#identifiers).
+
+## Time blocks
+
+`timeblocking::membership` is the only code that decides which block a task
+is in. Both apps, the dock, search and layout ask it rather than comparing
+keys, because keys of recurring blocks hold Google instance IDs, which change.
+
+Tasks repeating with a block are their own Google series. Rather than copying
+every block change to them, `timeblocking::reconcile` reads what Google has
+and makes the writes that bring the tasks back in step: after the write
+worker's queue empties following a calendar or task write, and after a sync
+at most every five minutes. It never rewrites the past, and running it twice
+writes nothing the second time. It is tested against an in-memory fake of
+Google. See [Keeping Google in step](./data-model.md#keeping-google-in-step).
+
+`timeparagon --check-time-blocks` prints what it would change without
+changing anything.
+
+## Sharing between devices
+
+Each device talks to Google itself. Everything else that is shared goes
+through Turso (`core/src/database_sync`):
+
+- Habits, brain dumps, work sessions and distractions are normalized tables,
+  replicated as native Turso rows. Simultaneous edits to the same row have
+  one winner.
+- Four JSON documents (alarms, notepad, projects and routines), settings and
+  note metadata go through an edit journal and merge **field by field**, so
+  two devices editing different parts of the same document both keep their
+  changes. Old journal entries are folded into snapshots so the history stays
+  bounded.
+
+Only the process holding an OS lock opens the Turso replica; the SQLite file
+stays readable by everything else, including the Android widget. Credentials,
+Google caches and device preferences are never replicated. See
+[Device sync](./database-schema.md#device-sync-turso) and
+[Merge rules](./database-schema.md#merge-rules).
+
+Notes are Markdown files, synced by whatever syncs the folder (Syncthing, for
+example); only their metadata goes through Turso. See [Notes](./notes.md).
+
+## Safety rules
+
+- **Never overwrite data that couldn't be parsed.** A document, task footer,
+  `ttData` property or secrets file from a newer build is refused rather than
+  replaced with an empty one. Task metadata rejects unknown fields for the
+  same reason.
+- **Empty shared sections are not stored**, so a new device can't sync away
+  existing data.
+- **Settings are saved against a baseline**, so writing them doesn't put back
+  what another device changed.
+- **Test runs never touch real data.** `config::isolated()` points every path
+  at a scratch directory, and writes are answered locally instead of being
+  sent to Google or the sync server.
 
 ## Design Constraints
 

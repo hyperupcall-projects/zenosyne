@@ -1,0 +1,130 @@
+# Life areas, goals, objectives and projects
+
+The **Life** screen connects day-to-day work with what you want from life. It
+is reached from the Life icon in the desktop's top bar. Android has a
+read-only Life page listing each area, its summary and its goals; everything
+below is edited on the desktop. How these are stored is described in
+[the data model](./data-model.md#life-areas-goals-objectives-and-projects).
+
+```mermaid
+flowchart TB
+    Area[Life area<br/>with a vision] --> Goal
+    Goal --> Objective
+    Objective --> Habit
+    Objective --> Project
+    Area --> Project
+    Project --> Task[Tasks and events]
+```
+
+| Item | What it is |
+| --- | --- |
+| **Life area** | A part of your life, such as Health or Work, with a written vision |
+| **Goal** | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: its progress is that of its objectives |
+| **Objective** | How a goal will be reached: specific, measurable and time-bound, like a SMART goal or a key result |
+| **Project** | A body of work that tasks and events are filed under |
+
+## Pages
+
+The Life screen has three pages: **Areas**, **Timeline** and **Review**.
+Opening an area, goal, objective or project shows it in the side panel. A
+goal or project picked from an area's page opens beside it; with no room for
+both, it takes the area's place until it is closed.
+
+### Areas
+
+Each area is a card. Type a name and choose **Add area** to add one; blank
+and repeated names are refused. Drag cards to reorder them.
+
+The **Personal** area always exists. New projects and habits go in it, and a
+removed area's projects and habits move to it. It can be renamed and
+recolored but not removed. Removing any other area removes its goals and
+objectives.
+
+An area's page has:
+
+- **Vision**: a picture of this part of your life a few years from now, in
+  Markdown. Choose **Edit** to write it.
+- **Goals** and **Objectives**, with their progress.
+- **Projects** and **Habits** in the area.
+
+The name is edited in place, and the kind chip in the top-right corner opens
+the area's color.
+
+### Timeline
+
+Active objectives laid out by due date: **Overdue**, **This week**, **This
+month**, **Next three months**, **Later**, and **No due date**.
+
+### Review
+
+A weekly review: "Take ten minutes: check in on what you are working towards,
+pick next week's focus, and write down what you learned." It lists the
+objectives to check in on, a reflection to write, and **Finish review**.
+**Earlier reviews** lists past weeks.
+
+The [weekly and monthly routines](./routines.md) also plan and review
+objectives for the period.
+
+## Goals
+
+Add a goal from an area's page. A goal has a name, a description, **Why it
+matters**, and a status:
+
+| Status | Meaning |
+| --- | --- |
+| Active | Being worked towards (the default) |
+| Paused | Set aside for now |
+| Done | Achieved |
+| Dropped | No longer wanted |
+
+A goal's objectives must be moved to another goal or removed before the goal
+can be removed.
+
+## Objectives
+
+Objectives are added from a goal, and belong to a goal in the same area. An
+objective can move to another goal in its area.
+
+| Field | Notes |
+| --- | --- |
+| Details | What, how much, by when |
+| Goal | The goal it serves |
+| Status | As for goals. Only active objectives can be in focus |
+| **Focus this week** | Pins it to the week's focus |
+| Time frame | A **Start** and **Due** date, or **Due by end of** the week, month, quarter or year |
+| Measure | See below |
+| Habits, Projects | Those that carry it out |
+
+### Measures
+
+| Measure | Progress |
+| --- | --- |
+| None | Done or not: "it is done when you say so" |
+| Number | The latest check-in, between a start value and a target, in a unit. The target can be above or below the start. **Check in** records today's value, with an optional note; one check-in per day |
+| Milestones | The share of milestones ticked off |
+| Habits | The average strength of the linked habits |
+
+### Pace
+
+An objective with dates compares its progress with the share of its time
+frame gone by. More than 10 points behind is **Behind**; past its due date is
+**Overdue**.
+
+## Projects
+
+A project has a name, a color, a life area and a **Directory** where its
+files are kept. A `/` in the name nests it: `School/Calculus` sits under
+`School`.
+
+A project's page lists the **Objectives it serves** and its **Open tasks**.
+Removing a project takes it off the tasks filed under it.
+
+Tasks and events are given projects in their details, or with `#Project` when
+a task is typed (see [Quick-add keywords](./tasks.md#quick-add-keywords)). The
+calendar can be [filtered](./calendar.md#filtering) by project.
+
+## Habits
+
+A [habit](./habits.md) belongs to a life area and can carry out an objective.
+Linking it to an objective moves it into that objective's area. An area's
+page shows each habit's last seven days.

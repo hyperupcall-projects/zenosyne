@@ -1,0 +1,249 @@
+# Calendar
+
+The calendar shows Google Calendar events, Google Tasks, and TimeParagon's own
+items (time blocks, habits, scheduled tasks and sleep) on one timeline. What
+each item is, and where it is stored, is described in the
+[data model](./data-model.md#calendar).
+
+## Views
+
+The desktop's top bar has two calendar destinations:
+
+- **Schedule** is the day timeline in the side panel. The **1 day / 2 days /
+  3 days** dropdown above it shows up to three days side by side, starting
+  from the day in view.
+- **Plan** opens a larger window. Its ▾ menu picks the planning view, and the
+  button is labelled with the one chosen:
+
+| View | Shows |
+| --- | --- |
+| Multi-day view | The day timeline, beside the planning panels |
+| Week view | A timed grid for each day of the week. **Show task list** turns it into a board of each day's task cards, which can be dragged between and within days |
+| 2 Weeks view | Two weeks as rows of days |
+| Month view | The month as a grid. Clicking a date opens its timeline; clicking empty space adds an event |
+| Schedule view | A list of events by day, with a red line marking now |
+
+Beneath Plan are the task lists: **Schedule**, **Unfinished**, **Inbox**,
+**Today** and **Backlog** (see [Tasks](./tasks.md)).
+
+On Android, **Do** is the day's calendar and **Plan** shows a day, several
+days or a month. Both use a date picker above the grid. The phone also has
+compact agenda lists for one, two or three days, or a month.
+
+### Moving through time
+
+The header above a grid has:
+
+- The **date button** (the day, or the week's range, with ▾), which opens a
+  month picker. In the picker, the arrow keys move the selection, Enter picks
+  a day and Escape closes it.
+- **Back**, **Today** and **Forward** buttons.
+- **View**, a sheet with three tabs: **Calendars**, **Filter** and **Other**.
+- **Actions**: **Sync now** and **Set alarm**.
+
+The range the week view covers and the first day of the week are set in
+Settings.
+
+### Zoom
+
+Day and week grids can be zoomed:
+
+| Desktop | Android |
+| --- | --- |
+| Ctrl + mouse wheel, centred on the pointer | Pinch |
+| Ctrl + `+` / `-` to zoom in or out, Ctrl + `0` to reset | Zoom in, Reset zoom and Zoom out buttons |
+| View → Other → Zoom | |
+
+The mouse wheel on its own scrolls; Shift + wheel doesn't zoom. In the month
+and 2-week views, Ctrl + wheel makes the rows taller or shorter.
+
+### The day boundary
+
+A planning day doesn't have to end at midnight. With a later day boundary
+(set in Settings), the small hours after midnight belong to the evening before
+and appear at the foot of that day.
+
+## Choosing what is shown
+
+**View → Calendars** lists:
+
+- **Google Calendars** and **Google Task Lists**, each with a checkbox and a
+  color swatch. A calendar's color can be changed for TimeParagon only;
+  **Reset to default** goes back to Google's color.
+- **TimeParagon**: the app's own kinds (Tasks, Time Blocks, Habits and
+  Sleep), each of which can be shown or hidden and given its own color.
+- **Travel**: whether trips between events are drawn on the grid.
+
+The Inbox, Triaged and Backlog task lists hold the task workflow, so they
+aren't listed as calendar sources.
+
+### Hiding one event
+
+An event's editor has **Hide from day view**. A hidden event leaves every
+calendar view until midnight. **View → Other → Hidden** lists the day's hidden
+events, each with **Unhide** to bring it back sooner.
+
+## Filtering
+
+**View → Filter** narrows every calendar view down to what matches. It only
+changes what is drawn: the dock, reminders and travel routes still see every
+event.
+
+| Field | Matches |
+| --- | --- |
+| **Search** | Text in the title. **Search description** looks in descriptions too |
+| **Time of day** | Events under way at that time, counting the minutes they start and end. All-day events cover the whole day. **Any time** clears it |
+| **Projects** | Events and tasks in the chosen projects |
+| **Labels** | Events and tasks with the chosen labels, from those on the events loaded so far |
+| **Show events that are** | Busy or free, Busy, or Free |
+| **Only show events with public visibility** | Events explicitly marked public |
+| **Location** | One location, from those on the events loaded so far |
+
+A time block stays on screen when one of its tasks matches, since its tasks
+are drawn inside it.
+
+**Show details by visibility** keeps every event in place but blanks out
+those not explicitly marked public: their title, color and details are hidden,
+and they can't be opened. Tasks have no visibility, and an event on default
+visibility may be private, so both count as private. This is useful for
+sharing your screen.
+
+**Clear search** puts everything back. Closing the sheet leaves the filter on.
+Android's View sheet has the same Filter tab, in the same order.
+
+## Creating
+
+On a timed grid, click empty space for a default-length range, or drag to
+draw one; dragging upwards works too. The ends snap to the quarter hour, and a
+range never runs past the end of the day. The range can still be moved and
+resized; **Confirm time** (or Enter) keeps it and **Cancel** (or Escape)
+drops it.
+
+The form that follows creates one of these, and switching type keeps the
+title and the fields they share:
+
+| Type | Becomes |
+| --- | --- |
+| Event | An event on a Google calendar you choose. The TimeParagon calendar isn't offered |
+| Time Block | A block on the TimeParagon calendar (see [Time blocks](./time-blocks.md)) |
+| Task | A task planned for the range (see [Tasks](./tasks.md)) |
+| Habit | A repeating habit event (see [Habits](./habits.md)) |
+| Sleep | A planned night of sleep |
+
+New items can also be added from the **+** button, by text, voice or picture;
+see [Tasks](./tasks.md#capturing-tasks) and [Voice input](./voice-input.md).
+
+On Android, hold empty grid space to draw a range, then adjust it and choose
+**Confirm time**. The **+** button adds a task, event, time block or night of
+sleep. A new event starts at the next hour today, or at 9:00 on another day.
+
+## Editing
+
+Clicking an item opens its details. On the desktop, the card opens below the
+click when it was in the top half of the window, and above it otherwise. An
+event is edited in place: there's no separate Edit step.
+
+### Fields
+
+| Field | Notes |
+| --- | --- |
+| Title | Click to rename, Enter to save |
+| Start, End | Day and time. The **All-day** control is described below |
+| Repeat | See [Repeating](#repeating) |
+| Calendar | Which Google calendar the event is on. Moving a single occurrence of a repeating event to another calendar is refused |
+| Projects, Labels | Shared with tasks. Labels can be created from the picker |
+| Location | A saved place or an address (see [Travel](./data-model.md#places-and-travel)) |
+| Notifications | Reminders by popup or email, or the calendar's defaults |
+| Availability | Busy or Free |
+| Visibility | Default, public, private or confidential |
+| Color | Google's event colors, or the calendar's |
+| Meeting | Video calls, guests and invitations; see [Meetings](./meetings.md) |
+| Notes | Connected Markdown notes; see [Notes](./notes.md) |
+
+Changes to an event wait for **Save**. On Android a task saves each field as
+it changes, and an event stages its fields until Save, apart from its location
+and a habit's completion.
+
+### All-day
+
+The **All-day** control has three positions:
+
+| Position | Result |
+| --- | --- |
+| **Intraday** | Clock times only |
+| **All-day combined** | The timed event, plus an all-day event over the same days with the same title, description, color, projects, labels, reminders and repeat |
+| **All-day only** | Whole days only |
+
+The two halves of an All-day combined pair are separate events on Google,
+but they open and save as one, whichever half you click. When one half is
+dragged to another day, the app asks whether the other half moves too.
+
+### Repeating
+
+Events, time blocks, habits and tasks share the same repeat controls:
+
+- **Repeat** turns repeating on.
+- **When** says how often: every N days, weeks, months or years. Weeks choose
+  their weekdays, and months repeat on a date or on a weekday ("the second
+  Tuesday").
+- **Finishes**: **Forever**, **After** a number of times, or **Until** a date.
+- **Preview** shows the days the repeat falls on, a month at a time.
+
+A schedule that these controls can't show (an imported rule, say) is kept as
+it is, with an offer to **Use a simple schedule** instead.
+
+Saving a change to an occurrence of a repeating event offers **Save current
+event**, **Save current and future events** or **Save all events**.
+
+## Dragging and resizing
+
+On the desktop, drag the middle of an item to move it, or its top or bottom
+edge to resize it. Moving keeps the length and snaps to the quarter hour.
+Resizing the top keeps the end, and resizing the bottom keeps the start. In
+the week view an item can be dragged to another day. Escape puts a dragged
+item back.
+
+What happens on release depends on the item:
+
+| Item | On release |
+| --- | --- |
+| An ordinary event | Moved straight away |
+| An occurrence of a repeating event | **Apply this change to…** asks: this event, this and following events, or all events. The other occurrences in view move with it at once |
+| A meeting you manage that has guests | Asks whether to email guests about the new time: **Send**, **Don't send** or **Cancel** |
+| Half of an All-day combined pair, moved to another day | **Move both** or **Only this one** |
+| A night of sleep | The whole night, or either edge. Asks whether the change is for this night, matching weekdays, or all nights |
+| A task or habit let go over a time block | Goes into the block instead of moving (see [Time blocks](./time-blocks.md)) |
+
+**Cancel** in any of these prompts puts the item back.
+
+On Android, hold an item to select it, then drag it, or drag the start and
+end handles to resize it. Moves go in five-minute steps. The same questions
+are asked afterwards.
+
+While a change is being saved, the item is drawn lighter and can't be
+clicked. Changes are sent to Google immediately; one Google refuses is undone
+and logged in the activity log.
+
+## Completing and deleting
+
+Tasks and habit events have a checkbox on the grid that completes them without
+opening anything. Deadline markers and ordinary events don't.
+
+Deleting asks for confirmation. On a repeating event it offers the current
+event, current and future events, or all events. A time block with planned
+tasks also offers to delete those tasks with it; otherwise the tasks stay in
+view, out of the block. Deleting a meeting with guests offers to **Email
+guests about the cancellation**.
+
+## Other things on the grid
+
+- **Travel**: a gray box before an event shows the trip to it, as tall as the
+  trip takes. Clicking it opens the trip, not the event.
+- **Marks**: an item with connected notes or a location has a mark in its
+  bottom-left corner, which opens the note or the map.
+- **Alarms**: **Actions → Set alarm**, then click a time on the grid. Escape
+  cancels. Alarms can't be set on past days. See
+  [Sleep alarms](./sleep-alarms.md).
+- **Invitations** you haven't answered are painted in the theme's primary
+  color and ask for an answer at the top of their details. See
+  [Meetings](./meetings.md#invitations).

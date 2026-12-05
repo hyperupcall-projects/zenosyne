@@ -98,12 +98,17 @@ To use all features, a bit of setup is required. See [Setup](./setup.md) for ste
 
 AI-generated product documentation:
 
+- [Calendar](./calendar.md)
+- [Habits](./habits.md)
+- [Life areas, goals, objectives and projects](./life-goals-projects.md)
 - [Meetings](./meetings.md)
 - [Notes](./notes.md)
 - [Reminders](./reminders.md)
 - [Routines](./routines.md)
 - [Shortcut daemon](./shortcut-daemon.md)
 - [Sleep alarms](./sleep-alarms.md)
+- [Tasks](./tasks.md)
+- [Time blocks and focus](./time-blocks.md)
 - [Voice input](./voice-input.md)
 
 ## Technical Documentation

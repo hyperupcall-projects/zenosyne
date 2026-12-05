@@ -1,0 +1,124 @@
+# Habits
+
+A habit is something you want to do regularly, or to avoid, with a
+day-by-day record. Habits are modelled on
+[Loop Habit Tracker](https://github.com/isoron/uhabits), and scores and streaks
+are worked out the same way Loop works them out. A habit doesn't need to be on
+the calendar, but any number of calendar events can count towards it. See
+[Habits](./data-model.md#habits) in the data model for how they are stored.
+
+Habits are under **More → Habits** on both the desktop and Android.
+
+## The list
+
+Each row shows a score ring, the habit's name, and marks for today and the
+three days before it. Clicking a mark opens that day; clicking the name opens
+the habit's page.
+
+- **+** adds a habit.
+- **Sort and filter** sorts the list by hand, by name, color, score or status,
+  and can **Hide archived** and **Hide completed** habits.
+- **Sections** group habits, such as "Morning". Add one from the menu; a
+  section can be renamed, folded away or deleted (its habits stay in the
+  list). Drag a row to reorder the list, or onto a section to move it there.
+- **Export as CSV** exports the record.
+
+## Kinds of habit
+
+| Kind | Meaning |
+| --- | --- |
+| A habit to do | "Tick it off when you do it." |
+| A habit to avoid | "Something to avoid. Every day you don't do it counts as a success." It counts from the day it was created |
+
+## Recording a day
+
+Clicking a day's mark opens a popup for that day. Nothing changes until you
+save it.
+
+For a habit to do, the answers are **Did it**, **Didn't**, **Not sure**, and
+**Skipped** when skip days are on. A habit done more than once a day records
+how many times.
+
+For a habit to avoid, the day is answered by its log: each **slip** and each
+**resisted urge**, with the time it happened and, optionally, an amount and a
+note. Resisted urges are kept but don't change the score.
+
+A value recorded on a habit to do means it was done, unless you change it
+back.
+
+## The habit's page
+
+The page opens in the floating window on the desktop. It shows:
+
+| Card | Shows |
+| --- | --- |
+| Overview | The score now, its change over the last month and year, and the total |
+| Score | The score over time, by day, week, month, quarter or year |
+| History | How often it was done, per period |
+| Calendar | A square per day, a column per week |
+| Best streaks | The longest runs |
+| Frequency | A dot per weekday per month, sized by how often it was done on that weekday |
+| Value | For a habit tracking a value, the numbers recorded, added up over the target's period, with the target as a line across them |
+| Calendar events | The events counting towards the habit |
+
+## The habit form
+
+| Field | Notes |
+| --- | --- |
+| Name | |
+| Type | To do, or to avoid |
+| Question | Asked when recording, such as "Did you meditate today?" |
+| Frequency | **Every day**, N **times per day**, **Every** N **days**, N **times per week**, N **times per month**, N **times in** M **days**, or **On these days** of the week |
+| Color, Icons | Symbols or faces |
+| **Enable skip days** | Offers **Skipped** for a day |
+| **Show question mark for missing data** | Days with nothing recorded show `?` rather than ✗ |
+| **Track a value** | Record a number each day with a **Unit** and an optional **Target** **Per day**, **Per week** or **Per month**. For a habit to do, the target is what you aim to reach; for a habit to avoid, it is the most you aim to stay under. The number never changes the score |
+| Section | |
+| Notes | |
+
+A habit can be **archived** to hide it while keeping its record, or
+**deleted**, which removes its whole record. Deleting can also delete its
+events from Google Calendar.
+
+## On the calendar
+
+A habit's calendar events are repeating events on the TimeParagon calendar.
+On the habit's page:
+
+- **Add event** creates a new one.
+- **Connect an existing event…** links one of the TimeParagon calendar's
+  repeating events. **Disconnect** unlinks it.
+- **Show on calendar** opens it on the calendar.
+
+You can also create a habit event from the calendar by drawing a range and
+choosing **Habit** (see [Creating](./calendar.md#creating)).
+
+Ticking a habit event's checkbox on the calendar records one repetition for
+the day; unticking takes it away. A habit event's details also have a
+**Record habit** button. Saving a habit event for the current occurrence only
+can make it count towards a different habit.
+
+Renaming a habit renames its events.
+
+Habits can be planned in [time blocks](./time-blocks.md), where they can
+repeat with the block. A habit planned in a block counts once, and ignoring it
+removes the repetition.
+
+## Distraction habits
+
+Habits to avoid can be marked as **distraction habits** in Settings. Focus
+mode's **I got distracted** offers them, and records a slip on the one you
+choose (see [Distractions](./time-blocks.md#distractions)).
+
+## Objectives
+
+A habit can carry out an [objective](./life-goals-projects.md#objectives). An
+objective measured by its habits is as far along as their average strength.
+A habit belongs to a life area, Personal by default, and moves into the area
+of an objective it is linked to.
+
+## Android
+
+The phone's Habits screen is laid out the same way, with the same marks and
+charts. Each chart is as wide as its history and scrolls sideways, starting at
+the newest.
