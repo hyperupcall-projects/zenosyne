@@ -427,18 +427,27 @@ pub(super) fn DayScreen() -> Element {
 	}
 }
 
-/// What the background work says at the foot of every page. Saving and
-/// loading briefly replace Logs, then the warning or error waiting in the
-/// log, or Logs itself, comes back.
-fn activity_label(sending: usize, loading: bool, issue: Option<String>) -> String {
-	if sending > 0 {
-		"Saving...".to_owned()
+/// What the background work says at the foot of every page. Work briefly
+/// replaces Logs, then an error waiting in the log, or Logs itself, comes back.
+fn activity_label(
+	saving: bool,
+	loading: bool,
+	syncing: bool,
+	retrying: bool,
+	error: bool,
+) -> &'static str {
+	if saving {
+		footer::SAVING_LABEL
 	} else if loading {
-		"Loading...".to_owned()
-	} else if let Some(issue) = issue {
-		format!("⚠ {issue}")
+		footer::LOADING_LABEL
+	} else if syncing {
+		footer::SYNCING_LABEL
+	} else if retrying {
+		footer::RETRYING_LABEL
+	} else if error {
+		footer::ERROR_LABEL
 	} else {
-		"Logs".to_owned()
+		footer::LOGS_LABEL
 	}
 }
 
@@ -487,6 +496,8 @@ pub(super) fn PanelFooter() -> Element {
 	let SyncState {
 		google_sending,
 		google_log,
+		database_sync_status,
+		database_unsent,
 		mut seen_log_failure,
 		..
 	} = use_context::<SyncState>();
@@ -520,10 +531,14 @@ pub(super) fn PanelFooter() -> Element {
 	}
 	let loading = matches!(*data.state().read(), UseResourceState::Pending);
 	let sending = google_sending();
-	let issue = use_context::<warnings::Issues>().summary();
-	let attention = issue.is_some();
-	let label = activity_label(sending, loading, issue);
-	let busy = sending > 0 || loading;
+	let unsent = database_unsent();
+	let retrying =
+		unsent > 0 && timeparagon_core::database_sync::waiting_status(&database_sync_status());
+	let syncing = unsent > 0 && !retrying;
+	let error = use_context::<warnings::Issues>().has_any();
+	let attention = error;
+	let label = activity_label(sending > 0, loading, syncing, retrying, error);
+	let busy = sending > 0 || loading || syncing || retrying;
 	let unseen_error = logs_tinted(show_log(), &google_log(), seen_log_failure());
 	let can_create = snapshot_memo.read().is_some();
 
@@ -707,16 +722,30 @@ mod tests {
 
 	#[test]
 	fn the_footer_says_logs_unless_work_is_under_way() {
-		assert_eq!(activity_label(0, false, None), "Logs");
-		assert_eq!(activity_label(0, true, None), "Loading...");
-		assert_eq!(activity_label(2, true, None), "Saving...");
+		assert_eq!(activity_label(false, false, false, false, false), "Logs");
+		assert_eq!(
+			activity_label(false, true, false, false, false),
+			"Loading..."
+		);
+		assert_eq!(activity_label(true, true, false, false, false), "Saving...");
+		assert_eq!(
+			activity_label(false, false, true, false, false),
+			"Syncing..."
+		);
+		assert_eq!(
+			activity_label(false, false, false, true, false),
+			"Retrying..."
+		);
 	}
 
 	#[test]
-	fn the_footer_points_at_waiting_issues_when_idle() {
-		let issue = || Some("Sync failed".to_owned());
-		assert_eq!(activity_label(0, false, issue()), "⚠ Sync failed");
-		assert_eq!(activity_label(0, true, issue()), "Loading...");
+	fn the_footer_says_error_when_idle_with_an_issue() {
+		assert_eq!(activity_label(false, false, false, false, true), "Error");
+		assert_eq!(
+			activity_label(false, true, false, false, true),
+			"Loading..."
+		);
+		assert_eq!(activity_label(true, false, false, false, true), "Saving...");
 	}
 
 	fn failed(sequence: u64) -> LogEntry {

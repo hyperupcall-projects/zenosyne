@@ -60,14 +60,10 @@ impl Issues {
 		use_context_provider(|| Self(Signal::new(State::default())))
 	}
 
-	/// What the footer says instead of Logs while something needs a look.
-	pub fn summary(&self) -> Option<String> {
-		let visible = self.0.read().visible();
-		match visible.as_slice() {
-			[] => None,
-			[issue] => Some(issue.title.to_owned()),
-			many => Some(format!("{} warnings and errors", many.len())),
-		}
+	/// Whether something needs a look, so the footer says Error instead of
+	/// Logs.
+	pub fn has_any(&self) -> bool {
+		!self.0.read().visible().is_empty()
 	}
 }
 
@@ -209,29 +205,23 @@ mod tests {
 	}
 
 	#[test]
-	fn the_summary_names_one_issue_and_counts_several() {
-		fn summary(issues: Vec<Issue>) -> Option<String> {
+	fn an_issue_is_reported_until_it_is_dismissed() {
+		fn has_any(issues: Vec<Issue>) -> bool {
 			let mut dom = VirtualDom::new(|| rsx! {});
 			dom.rebuild_in_place();
 			dom.in_runtime(|| {
 				let mut state = State::default();
 				state.reconcile(issues);
-				Issues(Signal::new_in_scope(state, ScopeId::ROOT)).summary()
+				Issues(Signal::new_in_scope(state, ScopeId::ROOT)).has_any()
 			})
 		}
-		assert_eq!(summary(vec![]), None);
-		assert_eq!(
-			summary(vec![issue("Failure")]).as_deref(),
-			Some("Sync failed")
-		);
+		assert!(!has_any(vec![]));
+		assert!(has_any(vec![issue("Failure")]));
 		let warning = Issue {
 			title: "Calendar warning",
 			message: "Notice".into(),
 		};
-		assert_eq!(
-			summary(vec![issue("Failure"), warning]).as_deref(),
-			Some("2 warnings and errors")
-		);
+		assert!(has_any(vec![issue("Failure"), warning]));
 	}
 
 	#[test]

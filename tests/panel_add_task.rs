@@ -180,12 +180,12 @@ fn loading_shows_in_the_footer_without_moving_the_view() {
 	let idle = footer(&state);
 	state.calendar.sync = calendar::SyncState::Syncing;
 	let _ = app::update(&mut state, Message::System(SystemMessage::ActivityTick));
-	assert_eq!(state.activity.label(), "Loading from cloud");
+	assert_eq!(state.activity.label(), "Loading...");
 	assert_eq!(footer(&state), idle);
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
 		timeparagon::ui::view(&state),
 	);
-	assert!(ui.find("Loading from cloud").is_ok());
+	assert!(ui.find("Loading...").is_ok());
 }

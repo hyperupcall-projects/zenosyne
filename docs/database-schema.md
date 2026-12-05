@@ -652,9 +652,10 @@ fetch deletes it, so the item shows what Google has.
 
 **The log.** Each write is logged when it is sent, saved, or refused
 (`operations::log_since`; also `log::info!`/`log::warn!`). The desktop shows
-these in **Logs** at the bottom left of the panel, the phone under
-**More → Logs**. While writes are in flight, the desktop's activity label reads
-"Saving to cloud (n)" and the phone shows "Saving…".
+these in **Logs** at the bottom left of the panel; the phone opens the same log
+from its footer button. While writes are in flight, both activity labels read
+"Saving...". Database sync reads "Syncing...", or "Retrying..." while it is
+offline or waiting for another attempt, and an unread failure reads "Error".
 
 **Offline.** With no connection, or signed out, a write fails at once and the
 change is undone. Nothing is kept to send later.

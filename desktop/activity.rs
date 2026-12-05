@@ -17,7 +17,7 @@ pub const ROTATE_EVERY: Duration = Duration::from_secs(3);
 /// The most log entries kept.
 const LOG_LIMIT: usize = 200;
 /// What the foot of the panel says when nothing is under way.
-pub const IDLE_LABEL: &str = "Logs";
+pub const IDLE_LABEL: &str = timeparagon_core::footer::LOGS_LABEL;
 
 /// A kind of background work. At most one of each is under way at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,9 +120,17 @@ impl Activity {
 
 	/// What the foot of the panel says.
 	pub fn label(&self) -> &str {
-		self.shown
+		if let Some(item) = self
+			.shown
 			.and_then(|shown| self.current.iter().find(|item| item.kind == shown))
-			.map_or(IDLE_LABEL, |item| item.label.as_str())
+		{
+			return item.label.as_str();
+		}
+		if self.unseen_failure {
+			timeparagon_core::footer::ERROR_LABEL
+		} else {
+			IDLE_LABEL
+		}
 	}
 
 	/// Notes that something happened. A failure while the log is closed
@@ -315,9 +323,11 @@ mod tests {
 
 		activity.record("Google sync failed: offline", true);
 		assert!(activity.unseen_failure);
+		assert_eq!(activity.label(), "Error");
 		// A later success does not mean the failure was looked at.
 		activity.record("Saved 1 change to Google", false);
 		assert!(activity.unseen_failure);
+		assert_eq!(activity.label(), "Error");
 		// The same failure again, still unread, stays tinted.
 		activity.record("Google sync failed: offline", true);
 		assert!(activity.unseen_failure);
@@ -325,6 +335,7 @@ mod tests {
 		activity.toggle_log();
 		assert!(activity.open);
 		assert!(!activity.unseen_failure);
+		assert_eq!(activity.label(), IDLE_LABEL);
 
 		// Looking at the log already, so a new failure does not tint the button.
 		activity.record("Google sync failed: still offline", true);

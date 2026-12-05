@@ -347,8 +347,8 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			}
 			// Apply the result in this update rather than handing it to a
 			// follow-up message. The follow-up arrived (and cleared the
-			// footer's "Loading from cloud") a frame later, so the label
-			// lingered after the data was already in.
+			// footer's "Loading...") a frame later, so the label lingered
+			// after the data was already in.
 			update(state, CalendarMessage::CalendarSynced(result))
 		}
 		CalendarMessage::CalendarRangeSynced(revision, dates, result) => {

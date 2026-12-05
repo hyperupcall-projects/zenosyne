@@ -9,6 +9,19 @@ use iced_core::Color;
 /// What the footer's two New buttons say beside their pictures.
 pub const NEW_LABEL: &str = "New";
 
+/// What the activity segment says when nothing is under way. It opens the log.
+pub const LOGS_LABEL: &str = "Logs";
+/// Cloud writes in flight.
+pub const SAVING_LABEL: &str = "Saving...";
+/// A cloud read in flight.
+pub const LOADING_LABEL: &str = "Loading...";
+/// Local edits being sent to the database sync server.
+pub const SYNCING_LABEL: &str = "Syncing...";
+/// Sync is offline or waiting to retry.
+pub const RETRYING_LABEL: &str = "Retrying...";
+/// Something failed and its log entry has not been looked at yet.
+pub const ERROR_LABEL: &str = "Error";
+
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View application logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";

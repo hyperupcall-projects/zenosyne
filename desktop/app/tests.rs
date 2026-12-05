@@ -1329,7 +1329,7 @@ fn the_footer_returns_to_logs_as_soon_as_a_day_sync_result_arrives() {
 	state.calendar.last_sync = Some(crate::clock::now());
 	state.calendar.sync = SyncState::Syncing;
 	let _ = update(&mut state, Message::System(SystemMessage::ActivityTick));
-	assert_eq!(state.activity.label(), "Loading from cloud");
+	assert_eq!(state.activity.label(), "Loading...");
 
 	// The result has landed: the data is in, so the label must say Logs in
 	// this very update, not one deferred message later.
@@ -1345,7 +1345,7 @@ fn the_footer_returns_to_logs_as_soon_as_a_day_sync_result_arrives() {
 	// Tests running alongside may have their own writes in flight, which the
 	// footer counts process-wide, so only check that loading is gone.
 	assert!(!loading(&state));
-	assert_ne!(state.activity.label(), "Loading from cloud");
+	assert_ne!(state.activity.label(), "Loading...");
 }
 
 /// Whether the footer counts a calendar fetch among its activities.
@@ -1369,7 +1369,7 @@ fn a_queued_fetch_does_not_keep_the_footer_on_loading() {
 	state
 		.activity
 		.observe(state.current_activities(), Instant::now());
-	assert_ne!(state.activity.label(), "Loading from cloud");
+	assert_ne!(state.activity.label(), "Loading...");
 }
 
 #[test]

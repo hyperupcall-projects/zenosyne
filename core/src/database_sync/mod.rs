@@ -122,14 +122,15 @@ pub fn unsent_edits() -> usize {
 		.map_or(0, |count| usize::try_from(count).unwrap_or(0))
 }
 
-/// Whether sync is currently stuck: connecting, offline, or waiting to retry.
-/// Edits are kept locally meanwhile.
+/// Whether sync is currently stuck: offline or waiting to retry. Edits are
+/// kept locally meanwhile; a normal connect is still syncing, not retrying.
 pub fn waiting() -> bool {
-	let status = status();
-	status.starts_with("Database sync waiting")
-		|| status.starts_with("Database sync offline")
-		|| status.starts_with("Database sync connecting")
-		|| status.starts_with("Database sync starting")
+	waiting_status(&status())
+}
+
+/// Whether `status` says sync is offline or waiting to retry.
+pub fn waiting_status(status: &str) -> bool {
+	status.starts_with("Database sync waiting") || status.starts_with("Database sync offline")
 }
 
 /// "3 habit and note edits": a count and what the edits were to.
@@ -1157,6 +1158,19 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn only_offline_or_waiting_counts_as_retrying() {
+		assert!(waiting_status(
+			"Database sync offline; edits saved locally: connection refused"
+		));
+		assert!(waiting_status(
+			"Database sync waiting; local data saved: connection refused"
+		));
+		assert!(!waiting_status("Database sync connecting…"));
+		assert!(!waiting_status("Database sync starting…"));
+		assert!(!waiting_status("Database synced"));
+	}
 
 	#[test]
 	fn waiting_for_sync_ends_only_with_a_new_cycle_on_the_same_server() {

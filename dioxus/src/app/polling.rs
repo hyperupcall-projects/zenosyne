@@ -15,6 +15,7 @@ pub(super) struct SyncState {
 	pub habit_names: Signal<timeparagon_core::habits::Library>,
 	pub nearby_events: Signal<Vec<Event>>,
 	pub database_sync_status: Signal<String>,
+	pub database_unsent: Signal<usize>,
 	pub database_sync_log: Signal<Vec<timeparagon_core::database_sync::LogEntry>>,
 	/// The newest failed log line the log has been open to show. A later
 	/// failure tints Logs until the log is opened again.
@@ -34,6 +35,7 @@ pub(super) fn use_sync_state() -> SyncState {
 	let habit_names = use_signal(timeparagon_core::habits::Library::default);
 	let nearby_events = use_signal(Vec::<calendar::Event>::new);
 	let database_sync_status = use_signal(timeparagon_core::database_sync::status);
+	let database_unsent = use_signal(|| 0usize);
 	let database_sync_log = use_signal(Vec::<timeparagon_core::database_sync::LogEntry>::new);
 	let seen_log_failure = use_signal(|| 0u64);
 	use_context_provider(|| calendar_data::Changes(local_edits));
@@ -47,6 +49,7 @@ pub(super) fn use_sync_state() -> SyncState {
 		habit_names,
 		nearby_events,
 		database_sync_status,
+		database_unsent,
 		database_sync_log,
 		seen_log_failure,
 	}
@@ -121,6 +124,7 @@ pub(super) fn PollLocalChanges() -> Element {
 		mut habit_names,
 		mut nearby_events,
 		mut database_sync_status,
+		mut database_unsent,
 		mut database_sync_log,
 		..
 	} = use_context::<SyncState>();
@@ -186,10 +190,11 @@ pub(super) fn PollLocalChanges() -> Element {
 
 				let names = moved(|c| c.habits).then(|| habits::read(path).library);
 				let reloaded = (changes.is_some() && moved(|c| c.config)).then(day::load_config);
-				Ok((reader, counters, nearby, names, reloaded))
+				let unsent = timeparagon_core::database_sync::unsent_edits();
+				Ok((reader, counters, nearby, names, reloaded, unsent))
 			})
 			.await;
-			let (next_reader, counters, nearby, names, reloaded) = match result {
+			let (next_reader, counters, nearby, names, reloaded, unsent) = match result {
 				Ok(result) => result,
 				Err(error) => {
 					eprintln!("Could not poll local changes: {error}");
@@ -199,6 +204,9 @@ pub(super) fn PollLocalChanges() -> Element {
 				}
 			};
 			reader = next_reader;
+			if unsent != *database_unsent.peek() {
+				database_unsent.set(unsent);
+			}
 
 			let moved = |part: fn(&timeparagon_core::local_changes::Counters) -> i64| {
 				counters.is_none_or(|now| changes.is_none_or(|seen| part(&seen) != part(&now)))

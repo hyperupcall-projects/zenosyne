@@ -1222,9 +1222,9 @@ impl State {
 
 	/// A calendar fetch is actually under way, for the footer and the month
 	/// view. Days merely queued in `calendar_fetch_pending` do not count: no
-	/// request is running yet, and saying "Loading from cloud" while the
-	/// queue waits on something else (a pending move, a time block write)
-	/// left the footer stuck on loading after the fetch had finished.
+	/// request is running yet, and saying "Loading..." while the queue waits
+	/// on something else (a pending move, a time block write) left the footer
+	/// stuck on loading after the fetch had finished.
 	pub(crate) fn calendar_loading(&self) -> bool {
 		self.calendar.is_busy()
 	}
@@ -1238,29 +1238,32 @@ impl State {
 	/// Background work under way now, in the order it is rotated through.
 	pub fn current_activities(&self) -> Vec<crate::activity::Current> {
 		use crate::activity::{Current, Kind};
+		use timeparagon_core::footer::{
+			LOADING_LABEL, RETRYING_LABEL, SAVING_LABEL, SYNCING_LABEL,
+		};
 		let mut current = Vec::new();
 		let sending = timeparagon_core::calendar::operations::sending();
 		if sending > 0 {
 			current.push(Current {
 				kind: Kind::SavingToCloud,
-				label: format!("Saving to cloud ({sending})"),
+				label: SAVING_LABEL.into(),
 			});
 		}
 		if self.calendar_loading() {
 			current.push(Current {
 				kind: Kind::LoadingFromCloud,
-				label: "Loading from cloud".into(),
+				label: LOADING_LABEL.into(),
 			});
 		}
 		if self.database_unsent > 0 {
 			let label = if timeparagon_core::database_sync::waiting() {
-				format!("Waiting for database sync ({})", self.database_unsent)
+				RETRYING_LABEL
 			} else {
-				format!("Syncing database ({})", self.database_unsent)
+				SYNCING_LABEL
 			};
 			current.push(Current {
 				kind: Kind::DatabaseSync,
-				label,
+				label: label.into(),
 			});
 		}
 		current

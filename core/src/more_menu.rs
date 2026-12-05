@@ -32,14 +32,14 @@ pub const ROWS: [&[Item]; 6] = [
 ];
 
 /// The phone's tiles: the desktop's without routines, which the phone does
-/// not have, then the logs beside About.
+/// not have.
 pub const PHONE_ROWS: [&[Item]; 6] = [
 	ROWS[0],
 	ROWS[1],
 	ROWS[2],
 	ROWS[3],
 	&[Item::Alarms],
-	&[Item::Logs, Item::About],
+	&[Item::About],
 ];
 
 /// The navbar's masonry tiles, in (x, y, width, height) on a 24-unit square.
@@ -326,7 +326,7 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn every_destination_appears_once_and_only_the_phone_has_logs() {
+	fn every_destination_appears_once_and_neither_menu_has_logs() {
 		let items: Vec<Item> = PHONE_ROWS
 			.iter()
 			.flat_map(|row| row.iter().copied())
@@ -341,11 +341,11 @@ mod tests {
 				Item::Travel,
 				Item::BrainDump,
 				Item::Alarms,
-				Item::Logs,
 				Item::About,
 			]
 		);
 		assert!(!ROWS.iter().any(|row| row.contains(&Item::Logs)));
+		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
 	}
 
 	#[test]
