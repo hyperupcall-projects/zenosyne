@@ -6,3 +6,7 @@
 -keep class dev.kofler.zenosyne.input.MediaInput {
     public static java.lang.String run(android.content.Context, java.lang.String);
 }
+
+-keep class dev.kofler.zenosyne.assist.Assist {
+    public static java.lang.String run(android.content.Context, java.lang.String);
+}
