@@ -4330,8 +4330,8 @@ mod tests {
 		assert_offers(
 			&html,
 			&[
-				"aria-checked=\"true\" aria-label=\"All-day only\"",
-				"aria-label=\"All-day combined\"",
+				"aria-checked=\"true\" aria-label=\"All-day\"",
+				"aria-label=\"Intraday &#38; All-day\"",
 				"aria-label=\"Due date\"",
 			],
 		);
@@ -4339,7 +4339,7 @@ mod tests {
 			assert!(!html.contains(gone), "{gone}");
 		}
 
-		// One on "All-day combined" is timed, with the middle chosen.
+		// One on "Intraday & All-day" is timed, with the middle chosen.
 		let mut combined = task();
 		combined.all_day = false;
 		combined.end = combined.start + Duration::minutes(45);
@@ -4354,7 +4354,7 @@ mod tests {
 		assert_offers(
 			&html,
 			&[
-				"aria-checked=\"true\" aria-label=\"All-day combined\"",
+				"aria-checked=\"true\" aria-label=\"Intraday &#38; All-day\"",
 				"aria-label=\"Start time\"",
 			],
 		);
@@ -4641,8 +4641,8 @@ mod tests {
 		assert_offers(
 			&html,
 			&[
-				"aria-checked=\"true\" aria-label=\"All-day only\"",
-				">All-day only<",
+				"aria-checked=\"true\" aria-label=\"All-day\"",
+				">All-day<",
 				"aria-label=\"Start date\"",
 				// The last day covered, not Google's exclusive end.
 				"aria-label=\"End date\" value=\"2026-10-27\"",

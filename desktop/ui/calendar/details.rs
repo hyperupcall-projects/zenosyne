@@ -286,9 +286,11 @@ pub(crate) fn move_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Elem
 	.spacing(metrics.spacing);
 	if pair_needed {
 		body = body.push(
-			text("This event is All-day combined. Its other half can move to the new day with it.")
-				.size(metrics.label() - 1.0)
-				.style(text::secondary),
+			text(
+				"This event uses Intraday & All-day. Its other half can move to the new day with it.",
+			)
+			.size(metrics.label() - 1.0)
+			.style(text::secondary),
 		);
 		body = body.push(
 			choice("Move both".into(), EventMessage::EventMovePaired(true))

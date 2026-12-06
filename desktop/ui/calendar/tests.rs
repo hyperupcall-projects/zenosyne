@@ -862,7 +862,7 @@ fn a_habit_uses_the_shared_end_clock_and_duration_controls() {
 }
 
 #[test]
-fn the_all_day_control_offers_intraday_combined_and_only() {
+fn the_all_day_control_offers_intraday_and_all_day_modes() {
 	use calendar::all_day::Mode;
 	let mut state = State::blank();
 	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
@@ -892,7 +892,7 @@ fn the_all_day_control_offers_intraday_combined_and_only() {
 				Message::EventEdit(EventEditMessage::EventEditAllDayMode(Mode::Combined))
 			)
 		})
-		.expect("pressing the middle picks All-day combined");
+		.expect("pressing the middle picks Intraday & All-day");
 	let _ = crate::app::update(&mut state, message);
 
 	// Combined keeps the timed event's times.
@@ -900,17 +900,17 @@ fn the_all_day_control_offers_intraday_combined_and_only() {
 	assert_eq!(draft.all_day_mode(), Mode::Combined);
 	assert!(!draft.all_day);
 	let mut ui = render(&state, &metrics);
-	assert!(ui.find("All-day combined").is_ok());
+	assert!(ui.find("Intraday & All-day").is_ok());
 	assert!(ui.find("30 min").is_ok());
 	drop(ui);
 
-	// All-day only has no clock times.
+	// All-day has no clock times.
 	let _ = crate::app::update(
 		&mut state,
 		Message::EventEdit(EventEditMessage::EventEditAllDayMode(Mode::Only)),
 	);
 	let mut ui = render(&state, &metrics);
-	assert!(ui.find("All-day only").is_ok());
+	assert!(ui.find("All-day").is_ok());
 	assert!(ui.find("30 min").is_err());
 }
 

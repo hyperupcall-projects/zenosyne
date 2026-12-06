@@ -612,7 +612,7 @@ mod tests {
 		.unwrap();
 		assert!(dragged.all_day_combined());
 
-		// Intraday turns it off; All-day only leaves nothing to combine.
+		// Intraday turns it off; All-day leaves nothing to combine.
 		let intraday = apply(
 			combined.clone(),
 			&settings(),

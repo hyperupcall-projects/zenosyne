@@ -171,10 +171,10 @@ The **All-day** control has three positions:
 | Position | Result |
 | --- | --- |
 | **Intraday** | Clock times only |
-| **All-day combined** | The timed event, plus an all-day event over the same days with the same title, description, color, projects, labels, reminders and repeat |
-| **All-day only** | Whole days only |
+| **Intraday & All-day** | The timed event, plus an all-day event over the same days with the same title, description, color, projects, labels, reminders and repeat |
+| **All-day** | Whole days only |
 
-The two halves of an All-day combined pair are separate events on Google,
+The two halves of an Intraday & All-day pair are separate events on Google,
 but they open and save as one, whichever half you click. When one half is
 dragged to another day, the app asks whether the other half moves too.
 
@@ -210,7 +210,7 @@ What happens on release depends on the item:
 | An ordinary event | Moved straight away |
 | An occurrence of a repeating event | **Apply this change to…** asks: this event, this and following events, or all events. The other occurrences in view move with it at once |
 | A meeting you manage that has guests | Asks whether to email guests about the new time: **Send**, **Don't send** or **Cancel** |
-| Half of an All-day combined pair, moved to another day | **Move both** or **Only this one** |
+| Half of an Intraday & All-day pair, moved to another day | **Move both** or **Only this one** |
 | A night of sleep | The whole night, or either edge. Asks whether the change is for this night, matching weekdays, or all nights |
 | A task or habit let go over a time block | Goes into the block instead of moving (see [Time blocks](./time-blocks.md)) |
 

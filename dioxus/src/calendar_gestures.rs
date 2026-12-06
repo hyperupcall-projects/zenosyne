@@ -343,7 +343,7 @@ pub fn Gestures(
 					h2 { class: "modal-title",
 						if pending.event.all_day { "Move its timed event too?" } else { "Move its all-day event too?" }
 					}
-					p { class: "hint", "{pending.event.title} is All-day combined. Its other half can move to the new day with it." }
+					p { class: "hint", "{pending.event.title} uses Intraday & All-day. Its other half can move to the new day with it." }
 					button { class: "btn primary editor-wide", onclick: move |_| answer(Some(true)), "Move both" }
 					button { class: "btn editor-wide", onclick: move |_| answer(Some(false)), "Only this one" }
 					button { class: "btn editor-wide", onclick: move |_| answer(None), "Cancel" }

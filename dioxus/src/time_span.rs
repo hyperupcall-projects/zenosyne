@@ -209,7 +209,7 @@ pub fn Length(
 pub fn AllDay(
 	mode: Mode,
 	/// Which modes can be picked. A task is one item, so it offers only
-	/// Intraday and All-day only.
+	/// Intraday and All-day.
 	#[props(default = Mode::ALL.to_vec())]
 	modes: Vec<Mode>,
 	disabled: bool,

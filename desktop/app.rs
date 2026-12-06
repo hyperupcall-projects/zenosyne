@@ -953,8 +953,8 @@ pub enum EventEditMessage {
 	EventEditEndChanged(String),
 	/// The edited event's length was stepped, in minutes; the end follows.
 	EventEditLengthChanged(i64),
-	/// The edited event's All-day control was moved: Intraday, All-day
-	/// combined or All-day only.
+	/// The edited event's All-day control was moved: Intraday, Intraday &
+	/// All-day or All-day.
 	EventEditAllDayMode(calendar::all_day::Mode),
 	/// A change was made in the edited event's shared repeat controls.
 	EventEditRecurrence(crate::recurrence::Action),

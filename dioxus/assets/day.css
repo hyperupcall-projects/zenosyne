@@ -2443,8 +2443,8 @@ textarea {
     padding: 16px;
 }
 
-/* The All-day control: Intraday, All-day combined and All-day only as
-   icons in one track, the chosen one raised on the card color. */
+/* The All-day control: Intraday, Intraday & All-day and All-day as icons
+   in one track, the chosen one raised on the card color. */
 .all-day {
     display: flex;
     align-items: center;

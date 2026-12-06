@@ -31,8 +31,8 @@ impl Mode {
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::Intraday => "Intraday",
-			Self::Combined => "All-day combined",
-			Self::Only => "All-day only",
+			Self::Combined => "Intraday & All-day",
+			Self::Only => "All-day",
 		}
 	}
 

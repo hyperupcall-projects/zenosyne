@@ -49,7 +49,7 @@ Of course, there's also week, 2-week, and month views:
 		- Show only events that satisfy a filter, like string search, time of day, project, availability, public visibility, location, and more.
 - **Manage your calendar:**
 	- Manage the standard event metdata, plus projects, tags, and notes.
-	- _All event types support an "All-day combined" option._
+	- _All event types support an "Intraday & All-day" option._
 	- Improved location handling:
 		- Estimate and visualize travel time and distance based on event locations.
 		- Open locations or trip in Google Maps or OpenStreetMap.
