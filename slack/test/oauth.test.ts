@@ -7,11 +7,12 @@ import type { IncomingMessage, ServerResponse, RequestListener } from "node:http
 import type { WebClient } from "@slack/web-api";
 import type { App } from "@slack/bolt";
 import { Installations, authorizeInstallation, type Installation } from "../src/installations.ts";
-import { oauthHandler, BOT_SCOPES } from "../src/oauth.ts";
+import { oauthHandler, BOT_SCOPES, USER_SCOPES } from "../src/oauth.ts";
 import { actorId, installOwnerGuard } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 
-const entry: Installation = { teamId: "T1", ownerUserId: "U1", botToken: "bot-one", botUserId: "UB1", botId: "B1" };
+const entry: Installation = { teamId: "T1", ownerUserId: "U1", botToken: "bot-one", botUserId: "UB1", botId: "B1", userToken: "user-one" };
+const authedUser = { id: "U1", token_type: "user", access_token: "user-one", scope: USER_SCOPES.join(",") };
 const config = { clientId: "client", clientSecret: "secret", redirectUri: "https://example.org/slack/oauth/callback", port: 3000, installationsFile: "unused" };
 function fixture(t: test.TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "zenosyne-oauth-"));
@@ -33,13 +34,14 @@ async function begin(handler: RequestListener) {
   assert.equal(url.origin, "https://slack.com");
   assert.equal(url.searchParams.get("redirect_uri"), config.redirectUri);
   assert.equal(url.searchParams.get("scope"), BOT_SCOPES.join(","));
+  assert.equal(url.searchParams.get("user_scope"), USER_SCOPES.join(","));
   return { state: url.searchParams.get("state")!, cookie: res.headers["Set-Cookie"].split(";")[0] };
 }
 function slackStub(overrides = {}) {
   const exchanges: unknown[] = [];
   const client = { oauth: { v2: { access: async (args: unknown) => {
     exchanges.push(args);
-    return { ok: true, token_type: "bot", team: { id: "T1" }, authed_user: { id: "U1" }, access_token: "bot-one", bot_user_id: "UB1", ...overrides };
+    return { ok: true, token_type: "bot", team: { id: "T1" }, authed_user: authedUser, access_token: "bot-one", bot_user_id: "UB1", ...overrides };
   } } }, auth: { test: async () => ({ ok: true, team_id: "T1", user_id: "UB1", bot_id: "B1" }) } } as unknown as WebClient;
   return { client, exchanges };
 }
@@ -89,7 +91,8 @@ test("expired state, denial, rotating bot tokens, and org installations never sa
   assert.equal(stub.exchanges.length, 0);
   const denied = await begin(handler);
   assert.equal((await request(handler, `/slack/oauth/callback?state=${denied.state}&error=access_denied`, denied.cookie)).statusCode, 400);
-  for (const overrides of [{ refresh_token: "refresh", expires_in: 100 }, { is_enterprise_install: true }, { authed_user: {} }]) {
+  for (const overrides of [{ refresh_token: "refresh", expires_in: 100 }, { is_enterprise_install: true }, { authed_user: {} },
+    { authed_user: { id: "U1" } }, { authed_user: { ...authedUser, scope: "users.profile:write" } }]) {
     const bad = oauthHandler(config, store, "private", slackStub(overrides).client);
     const { state, cookie } = await begin(bad);
     assert.equal((await request(bad, `/slack/oauth/callback?state=${state}&code=x`, cookie)).statusCode, 400);
@@ -100,12 +103,12 @@ test("expired state, denial, rotating bot tokens, and org installations never sa
 test("OAuth errors do not disclose credentials or replace existing installations", async (t) => {
   const { store } = fixture(t);
   store.save(entry);
-  const stub = slackStub({ authed_user: { id: "attacker" } });
+  const stub = slackStub({ authed_user: { ...authedUser, id: "attacker", access_token: "user-attacker" } });
   const handler = oauthHandler(config, store, "private", stub.client);
   const { state, cookie } = await begin(handler);
   const response = await request(handler, `/slack/oauth/callback?state=${state}&code=x`, cookie);
   assert.equal(response.statusCode, 500);
-  assert.doesNotMatch(response.body, /bot-one|attacker|secret/);
+  assert.doesNotMatch(response.body, /bot-one|user-|attacker|secret/);
   assert.deepEqual(store.get("T1"), entry);
 });
 
@@ -145,6 +148,7 @@ test("authorization selects workspace tokens and rejects unknown or org-wide ins
   const authorize = authorizeInstallation(store);
   const source = { teamId: "T1", userId: "U1", enterpriseId: undefined, isEnterpriseInstall: false };
   assert.equal((await authorize(source)).botToken, "bot-one");
+  assert.equal("userToken" in (await authorize(source)), false, "the user token never answers Slack's requests");
   assert.equal((await authorize({ ...source, teamId: "T2" })).botToken, "bot-two");
   await assert.rejects(authorize({ ...source, teamId: "unknown" }));
   await assert.rejects(authorize({ ...source, isEnterpriseInstall: true }));

@@ -6,7 +6,7 @@ use iced::widget::{button, column, container, row, text};
 use iced::{Center, Element, Fill, Length};
 
 use crate::app::{CalendarMessage, SettingsMessage};
-use crate::app::{LayoutField, Message, State};
+use crate::app::{LayoutField, Message, SlackMoment, State};
 use crate::calendar;
 use crate::config;
 use crate::integrations::accounts;
@@ -30,6 +30,7 @@ const SLEEP_INFO: &str = "Each row is the night ending on that weekday. Bedtimes
 const GOOGLE_OAUTH_INFO: &str = "Create a Desktop OAuth client in Google Cloud; enable the Calendar API, Tasks API, and the Gmail API. Allow http://127.0.0.1 as a redirect.";
 const TASKS_INFO: &str = "A task cannot leave the Inbox until every required field is filled in.";
 const DISTRACTION_INFO: &str = "\"I got distracted\" in a time block asks which of these it was, then records it on that habit.";
+const SLACK_INFO: &str = "Done through the Zenosyne Slack bridge, which must be running. Connect each workspace with the bridge's private link so it may change your status and notifications. Changes end with the time block, and are undone when the routine ends or Zenosyne closes.";
 const GMAIL_INFO: &str = "Use to fetch the title and description of Gmail emails from their URL, and to list contacts under People.";
 
 /// A calendar offered in the default-calendar picker. The name is shown to
@@ -170,6 +171,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			integrations(state, metrics),
 			metrics
 		),
+		section_with_info("Slack", SLACK_INFO, slack(state, metrics), metrics),
 		section("Application", application(metrics), metrics),
 	]
 	.spacing(metrics.spacing)
@@ -1323,6 +1325,109 @@ fn integrations<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	indent(section.into(), metrics)
 }
 
+/// Checkboxes for the moments a Slack change applies in: either, both or
+/// neither can be ticked.
+fn slack_moments<'a>(
+	label: &'a str,
+	when: zenosyne_core::slack::When,
+	on_toggle: fn(SlackMoment, bool) -> SettingsMessage,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let mut boxes = column![text(label).size(metrics.label())].spacing(metrics.spacing);
+	for moment in SlackMoment::ALL {
+		boxes = boxes.push(
+			crate::ui::controls::checkbox(moment.get(when))
+				.label(moment.label())
+				.text_size(metrics.label())
+				.on_toggle(move |on| Message::Settings(on_toggle(moment, on))),
+		);
+	}
+	indent(boxes.into(), metrics)
+}
+
+fn slack<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	use zenosyne_core::slack::{DEFAULT_STATUS_TEXT, StatusEmoji};
+	let settings = &state.config.slack;
+
+	let mut status = column![
+		slack_moments(
+			"Change Slack message when",
+			settings.status_when,
+			SettingsMessage::SlackStatusWhenToggled,
+			metrics,
+		),
+		switch(
+			"Customize status text and emoji",
+			settings.custom_status,
+			|on| Message::Settings(SettingsMessage::SlackCustomStatusToggled(on)),
+			metrics,
+		),
+	]
+	.spacing(metrics.spacing);
+
+	if settings.custom_status {
+		let emojis = StatusEmoji::ALL.into_iter().map(|emoji| {
+			button(text(emoji.glyph()).size(metrics.label() + 4.0).center())
+				.style(if emoji == settings.status_emoji {
+					crate::ui::controls::primary
+				} else {
+					crate::ui::controls::secondary
+				})
+				.on_press(Message::Settings(
+					SettingsMessage::SlackStatusEmojiSelected(emoji),
+				))
+				.into()
+		});
+		let mut reset = crate::ui::controls::quiet_button(text("Reset").size(metrics.label()));
+		if settings.status_text != DEFAULT_STATUS_TEXT {
+			reset = reset.on_press(Message::Settings(SettingsMessage::SlackStatusTextReset));
+		}
+		let input = crate::ui::controls::text_input(DEFAULT_STATUS_TEXT, &settings.status_text)
+			.on_input(|value| Message::Settings(SettingsMessage::SlackStatusTextChanged(value)))
+			.size(metrics.label());
+		let text_field: Element<'a, Message> = if metrics.breakpoint.is_compact() {
+			column![input, reset].spacing(2.0).width(Fill).into()
+		} else {
+			row![input, reset]
+				.spacing(metrics.spacing)
+				.align_y(Center)
+				.into()
+		};
+		status = status.push(indent(
+			column![
+				text("Emoji").size(metrics.label()),
+				container(
+					iced::widget::Row::with_children(emojis)
+						.spacing(metrics.spacing)
+						.wrap()
+				)
+				.id("slack-status-emoji"),
+				text("Text").size(metrics.label()),
+				text_field,
+			]
+			.spacing(metrics.spacing)
+			.into(),
+			metrics,
+		));
+	}
+
+	column![
+		subsection("Status message", status.into(), metrics),
+		subsection(
+			"Notifications",
+			slack_moments(
+				"Pause Slack notifications when",
+				settings.pause_notifications_when,
+				SettingsMessage::SlackPauseNotificationsWhenToggled,
+				metrics,
+			),
+			metrics,
+		),
+	]
+	.spacing(metrics.spacing * 2.0)
+	.into()
+}
+
 pub(super) fn switch<'a>(
 	label: &'a str,
 	value: bool,
@@ -1399,6 +1504,77 @@ mod tests {
 			let (_, selected) = task_list_options(&lists, default_name, Some("tasks:custom"));
 			assert_eq!(selected.unwrap().id, "tasks:custom");
 		}
+	}
+
+	#[test]
+	fn slack_moments_are_independent_and_custom_status_is_revealed_by_its_switch() {
+		use crate::app;
+		use iced_test::{Simulator, core::Settings};
+		use zenosyne_core::slack::{DEFAULT_STATUS_TEXT, StatusEmoji};
+
+		let mut state = State::blank();
+		let size = iced::Size::new(420.0, 1200.0);
+		let metrics = Metrics::of(size);
+		{
+			let mut ui = Simulator::with_size(Settings::default(), size, slack(&state, &metrics));
+			let message = ui.find("Change Slack message when").unwrap().bounds();
+			let pause = ui.find("Pause Slack notifications when").unwrap().bounds();
+			assert!(message.y < pause.y);
+			assert!(
+				ui.find("🚀").is_err(),
+				"the emoji stay hidden until customized"
+			);
+		}
+
+		let send = |state: &mut State, message: SettingsMessage| {
+			let _ = app::update(state, Message::Settings(message));
+		};
+		send(
+			&mut state,
+			SettingsMessage::SlackStatusWhenToggled(SlackMoment::Routine, true),
+		);
+		send(
+			&mut state,
+			SettingsMessage::SlackPauseNotificationsWhenToggled(SlackMoment::TimeBlock, true),
+		);
+		send(
+			&mut state,
+			SettingsMessage::SlackPauseNotificationsWhenToggled(SlackMoment::Routine, true),
+		);
+		let slack_settings = &state.config.slack;
+		assert!(!slack_settings.status_when.time_block && slack_settings.status_when.routine);
+		assert!(
+			slack_settings.pause_notifications_when.time_block
+				&& slack_settings.pause_notifications_when.routine
+		);
+
+		send(&mut state, SettingsMessage::SlackCustomStatusToggled(true));
+		let mut ui = Simulator::with_size(Settings::default(), size, slack(&state, &metrics));
+		for emoji in StatusEmoji::ALL {
+			ui.find(emoji.glyph()).unwrap();
+		}
+		ui.click("📚").unwrap();
+		let messages: Vec<_> = ui.into_messages().collect();
+		for message in messages {
+			let _ = app::update(&mut state, message);
+		}
+		assert_eq!(state.config.slack.status_emoji, StatusEmoji::Books);
+
+		send(
+			&mut state,
+			SettingsMessage::SlackStatusTextChanged("Heads down".into()),
+		);
+		assert_eq!(
+			state.config.slack.status(),
+			(StatusEmoji::Books, "Heads down")
+		);
+		let mut ui = Simulator::with_size(Settings::default(), size, slack(&state, &metrics));
+		ui.click("Reset").unwrap();
+		let messages: Vec<_> = ui.into_messages().collect();
+		for message in messages {
+			let _ = app::update(&mut state, message);
+		}
+		assert_eq!(state.config.slack.status_text, DEFAULT_STATUS_TEXT);
 	}
 
 	#[test]

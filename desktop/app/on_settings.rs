@@ -311,6 +311,30 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 				Task::none()
 			}
 		},
+		SettingsMessage::SlackStatusWhenToggled(moment, on) => {
+			moment.set(&mut state.config.slack.status_when, on);
+			queue_save(state)
+		}
+		SettingsMessage::SlackPauseNotificationsWhenToggled(moment, on) => {
+			moment.set(&mut state.config.slack.pause_notifications_when, on);
+			queue_save(state)
+		}
+		SettingsMessage::SlackCustomStatusToggled(on) => {
+			state.config.slack.custom_status = on;
+			queue_save(state)
+		}
+		SettingsMessage::SlackStatusEmojiSelected(emoji) => {
+			state.config.slack.status_emoji = emoji;
+			queue_save(state)
+		}
+		SettingsMessage::SlackStatusTextChanged(text) => {
+			state.config.slack.status_text = text;
+			queue_save(state)
+		}
+		SettingsMessage::SlackStatusTextReset => {
+			state.config.slack.status_text = zenosyne_core::slack::DEFAULT_STATUS_TEXT.to_owned();
+			queue_save(state)
+		}
 		SettingsMessage::DockHourLinesToggled(on) => {
 			state.config.views.dock_hour_lines = on;
 			queue_save(state)

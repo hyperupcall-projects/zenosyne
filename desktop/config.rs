@@ -78,6 +78,13 @@ pub struct Config {
 		skip_serializing_if = "zenosyne_core::routines::Routines::is_empty"
 	)]
 	pub routines: zenosyne_core::routines::Routines,
+	/// The Slack status and notifications. Left out of the file until
+	/// something is changed.
+	#[serde(
+		default,
+		skip_serializing_if = "zenosyne_core::slack::SlackSettings::is_default"
+	)]
+	pub slack: zenosyne_core::slack::SlackSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

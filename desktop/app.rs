@@ -391,6 +391,8 @@ pub struct State {
 	/// The alarms set on the calendar, and the state of setting them.
 	pub alarms: alarms::Alarms,
 	pub reminders: crate::reminders::Reminders,
+	/// What the Slack bridge was last told.
+	pub slack: crate::slack::Presence,
 	pub sleep_alarm_editor: Option<crate::sleep_alarms::Editor>,
 	/// The running night whose details are open from the sleep strip.
 	pub sleep_details: Option<SleepDetails>,
@@ -532,6 +534,7 @@ pub enum Message {
 	People(crate::people::Action),
 	Alarms(alarms::Action),
 	Reminders(crate::reminders::Action),
+	Slack(crate::slack::Action),
 	SleepAlarms(crate::sleep_alarms::Action),
 	Life(crate::life::Action),
 	Travel(crate::travel::Action),
@@ -672,6 +675,47 @@ pub enum SettingsMessage {
 
 	/// The calendar new events are created on was changed.
 	DefaultCalendarSelected(String),
+
+	/// Whether the Slack status changes in a time block or a routine.
+	SlackStatusWhenToggled(SlackMoment, bool),
+	SlackCustomStatusToggled(bool),
+	SlackStatusEmojiSelected(zenosyne_core::slack::StatusEmoji),
+	SlackStatusTextChanged(String),
+	SlackStatusTextReset,
+	/// Whether Slack notifications pause in a time block or a routine.
+	SlackPauseNotificationsWhenToggled(SlackMoment, bool),
+}
+
+/// Which moment a Slack setting's checkbox is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlackMoment {
+	TimeBlock,
+	Routine,
+}
+
+impl SlackMoment {
+	pub const ALL: [Self; 2] = [Self::TimeBlock, Self::Routine];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::TimeBlock => "In a time block",
+			Self::Routine => "In a routine",
+		}
+	}
+
+	pub fn get(self, when: zenosyne_core::slack::When) -> bool {
+		match self {
+			Self::TimeBlock => when.time_block,
+			Self::Routine => when.routine,
+		}
+	}
+
+	pub fn set(self, when: &mut zenosyne_core::slack::When, on: bool) {
+		match self {
+			Self::TimeBlock => when.time_block = on,
+			Self::Routine => when.routine = on,
+		}
+	}
 }
 
 /// Windows, timers, the config file and other things the app reacts to.
@@ -1017,6 +1061,7 @@ impl State {
 			sidebar: None,
 			alarms: alarms::Alarms::default(),
 			reminders: crate::reminders::Reminders::default(),
+			slack: crate::slack::Presence::default(),
 			sleep_alarm_editor: None,
 			sleep_details: None,
 			screen: Screen::Calendar,
@@ -1441,6 +1486,7 @@ pub fn boot_sidebar() -> (State, Task<Message>) {
 
 	state.panel_config = Some(panel.clone());
 	state.reminders.active = true;
+	state.slack.active = true;
 
 	let (tx, rx) = mpsc::channel();
 	state.panel_command_rx = Some(rx);
@@ -1735,6 +1781,7 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::People(action) => crate::people::update(state, action),
 		Message::Alarms(action) => alarms::update(state, action),
 		Message::Reminders(action) => crate::reminders::update(state, action),
+		Message::Slack(action) => crate::slack::update(state, action),
 		Message::SleepAlarms(action) => crate::sleep_alarms::update(state, action),
 		Message::Life(action) => crate::life::update(state, action),
 		Message::Travel(action) => crate::travel::update(state, action),
@@ -1967,6 +2014,12 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 		subscriptions.push(
 			iced::time::every(crate::reminders::POLL_INTERVAL)
 				.map(|_| Message::Reminders(crate::reminders::Action::Poll)),
+		);
+	}
+	if crate::slack::needs_poll(state) {
+		subscriptions.push(
+			iced::time::every(crate::slack::POLL_INTERVAL)
+				.map(|_| Message::Slack(crate::slack::Action::Poll)),
 		);
 	}
 	if alarms::needs_flush(&state.alarms) {

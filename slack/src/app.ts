@@ -24,6 +24,7 @@ import { loadConfig, type Config } from "./config.ts";
 import { AppTokens } from "./tokens.ts";
 import { Installations, authorizeInstallation } from "./installations.ts";
 import { startOAuth } from "./oauth.ts";
+import { Focus, slackUser, socketPath, startFocusSocket } from "./focus.ts";
 import {
   buildTask,
   messageBody,
@@ -481,6 +482,12 @@ if (invokedDirectly) {
   }
   const installations = new Installations(config.oauth.installationsFile, config.oauth.clientId);
   await startOAuth(config.oauth, installations);
+  const focus = new Focus(() => installations.all(), slackUser());
+  await startFocusSocket(socketPath(), focus);
+  const withoutUser = installations.all().filter((entry) => !entry.userToken).map((entry) => entry.teamId);
+  if (withoutUser.length > 0) {
+    console.log(`Connect these workspaces again with the private link to let Zenosyne change your status and pause notifications: ${withoutUser.join(", ")}`);
+  }
   let app = createApp(config, installations);
   await app.start();
   console.log("Zenosyne Slack app is running (socket mode).");

@@ -8,12 +8,19 @@ export type Installation = {
   botToken: string;
   botUserId: string;
   botId: string;
+  /**
+   * The owner's own token, which changes their status and pauses their
+   * notifications. Workspaces connected before this existed lack it until
+   * they are connected again.
+   */
+  userToken?: string;
 };
 
 function valid(value: unknown): value is Installation {
   const v = value as Installation | null;
   return !!v && [v.teamId, v.ownerUserId, v.botToken, v.botUserId, v.botId]
-    .every((s) => typeof s === "string" && s.length > 0);
+    .every((s) => typeof s === "string" && s.length > 0) &&
+    (v.userToken === undefined || (typeof v.userToken === "string" && v.userToken.length > 0));
 }
 
 /** One bridge process owns this file. Writes complete before new tokens are used. */
@@ -41,6 +48,11 @@ export class Installations {
     return this.entries.find((entry) => entry.teamId === teamId);
   }
 
+  /** Every connected workspace. */
+  all(): readonly Installation[] {
+    return this.entries;
+  }
+
   save(entry: Installation): void {
     if (!valid(entry)) throw new Error("Invalid Slack installation");
     const previous = this.get(entry.teamId);
@@ -65,6 +77,9 @@ export function authorizeInstallation(store: Installations): Authorize<boolean> 
   return async ({ teamId, isEnterpriseInstall }) => {
     const entry = !isEnterpriseInstall && teamId && store.get(teamId);
     if (!entry) throw new Error("Slack workspace is not connected to Zenosyne.");
-    return { ...entry };
+    // The user token is only for the status and notifications, never for
+    // answering Slack's requests.
+    const { userToken: _, ...bot } = entry;
+    return bot;
   };
 }

@@ -6,6 +6,8 @@ import { Installations } from "./installations.ts";
 
 export const BOT_SCOPES = ["chat:write", "commands", "im:write", "channels:history",
   "groups:history", "im:history", "mpim:history", "users:read"];
+/** On the owner's behalf: their status while they focus, and pausing their notifications. */
+export const USER_SCOPES = ["users.profile:read", "users.profile:write", "dnd:read", "dnd:write"];
 const COOKIE = "zenosyne_oauth_state";
 const random = () => randomBytes(32).toString("hex");
 function matches(a: string, b: string): boolean {
@@ -39,7 +41,7 @@ export function oauthHandler(config: OAuthConfig, store: Installations, setupKey
         res.setHeader("Set-Cookie", `${COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/slack; Max-Age=600`);
         const authorize = new URL("https://slack.com/oauth/v2/authorize");
         authorize.search = new URLSearchParams({ client_id: config.clientId,
-          scope: BOT_SCOPES.join(","), redirect_uri: config.redirectUri, state }).toString();
+          scope: BOT_SCOPES.join(","), user_scope: USER_SCOPES.join(","), redirect_uri: config.redirectUri, state }).toString();
         res.setHeader("Location", authorize.href);
         finish(302, "Continue to Slack to connect a workspace."); return;
       }
@@ -63,12 +65,19 @@ export function oauthHandler(config: OAuthConfig, store: Installations, setupKey
           result.refresh_token || result.expires_in) {
         finish(400, "A workspace bot installation without bot token rotation is required."); return;
       }
+      const user = result.authed_user;
+      const granted = new Set((user.scope ?? "").split(","));
+      if (user.token_type !== "user" || !user.access_token || user.refresh_token || user.expires_in ||
+          !USER_SCOPES.every((scope) => granted.has(scope))) {
+        finish(400, "Your Slack account must allow Zenosyne to set your status and pause notifications. Check that the app manifest lists the user scopes, then retry the private link."); return;
+      }
       const auth = await client.auth.test({ token: result.access_token });
       if (!auth.ok || auth.team_id !== result.team.id || !auth.bot_id || auth.user_id !== result.bot_user_id) {
         throw new Error("Unexpected bot identity");
       }
       store.save({ teamId: result.team.id, ownerUserId: result.authed_user.id,
-        botToken: result.access_token, botUserId: result.bot_user_id, botId: auth.bot_id });
+        botToken: result.access_token, botUserId: result.bot_user_id, botId: auth.bot_id,
+        userToken: user.access_token });
       finish(200, "Workspace connected to your Zenosyne inbox. Only the Slack account you just authorized can add tasks. You can close this tab and connect another workspace using the same private link.");
     } catch {
       // SDK errors can contain request credentials: never echo or log them.

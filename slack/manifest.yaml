@@ -37,6 +37,11 @@ oauth_config:
       - im:history
       - mpim:history
       - users:read
+    user:
+      - users.profile:read
+      - users.profile:write
+      - dnd:read
+      - dnd:write
 
 settings:
   event_subscriptions:

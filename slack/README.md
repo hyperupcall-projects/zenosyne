@@ -24,6 +24,38 @@ in every place Slack offers an app:
 | Slash command | `/add-to-inbox <link> [note]` |
 | App Home | A **Home** tab with the same instructions |
 
+## Focus status and notifications
+
+While a time block or a routine is under way, Zenosyne can change your Slack
+status and pause your Slack notifications in every connected workspace.
+Choose when in Zenosyne's **Settings → Slack**: "Change Slack message when"
+and "Pause Slack notifications when" each take "In a time block", "In a
+routine", or both. The status is 🧘 "Focusing with Zenosyne" unless you
+customize its emoji and text.
+
+The side panel tells the bridge what it wants over a private Unix socket,
+`$XDG_RUNTIME_DIR/zenosyne-slack.sock`, whenever that changes and every 20
+seconds while it wants anything. The bridge then calls Slack with your own
+user token:
+
+- The status is set with the time block's end as its expiry. A routine has
+  no end time, so its status is held 15–25 minutes at a time and renewed
+  while the routine stays open.
+- Notifications are snoozed until the same end. A longer snooze you already
+  had is left as it is.
+- When it is over, the status you had before comes back (unless it has
+  expired), and the snooze ends. A status or snooze you changed by hand in
+  the meantime is left alone.
+- If Zenosyne stops reporting for a minute (it was closed, or crashed),
+  everything is undone. If the bridge stops too, Slack clears the status and
+  the snooze by itself at their end times.
+
+This needs the user scopes `users.profile:read`, `users.profile:write`,
+`dnd:read` and `dnd:write`, which `manifest.yaml` lists. **Workspaces
+connected before these scopes existed must be connected again**: update the
+app from the manifest, then open the private connection link once per
+workspace. The bridge lists the workspaces still missing them at startup.
+
 ## Requirements
 
 - Node **22.18+** (this project runs TypeScript directly, without a build
