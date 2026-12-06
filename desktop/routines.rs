@@ -1565,9 +1565,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			match result {
 				Ok(event) => {
 					state.routines.quick_add.clear();
-					state.task_operations.revision += 1;
 					state.calendar.replace_task(&event.id, &event);
-					Task::done(Message::Calendar(CalendarMessage::CalendarSyncRequested))
+					crate::app::refresh_week_after_write(state)
 				}
 				Err(error) => {
 					state.routines.error = Some(error);

@@ -6,8 +6,7 @@
 //! both use a four-byte native-endian length). Nothing else may be written to
 //! stdout: logs go to stderr.
 //!
-//! The host prepares the task (a Gmail link is read for its subject, exactly
-//! as a pasted link is in the app), then hands it to a running Zenosyne
+//! The host prepares the task, then hands it to a running Zenosyne
 //! process over [`crate::ipc`]. If no panel or dock is listening it
 //! writes to Google Tasks itself, so the extension still works when the app is
 //! closed. The same [`Prepared`] request is what the Slack app sends.
@@ -33,6 +32,8 @@ pub const HOST_NAME: &str = "com.zenosyne.webextension";
 /// The command that adds a task.
 pub const COMMAND: &str = "add-to-inbox";
 
+const BROWSER_SOURCE: &str = "webextension";
+
 /// The command that answers with the colors of the app's chosen theme, so the
 /// extension's popup can wear the same palette.
 pub const COMMAND_THEME: &str = "theme";
@@ -41,8 +42,7 @@ pub const COMMAND_THEME: &str = "theme";
 /// memory. Chrome's own limit is far higher; this is only a guard.
 const MAX_NATIVE_MESSAGE: usize = 8 * 1024 * 1024;
 
-/// Adding a task waits on Google's API, so it gets longer than a visibility
-/// check. The browser's own timeout is longer still.
+/// Give the app time to record the task even if the local database is busy.
 const IPC_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Google Tasks allows 8192 characters in a task's notes. Leave a little room
@@ -62,7 +62,8 @@ pub struct Request {
 	pub description: String,
 	#[serde(default)]
 	pub source: Option<String>,
-	/// Set to false to skip reading a recognized link (Gmail) for its title.
+	/// Whether to read a recognized link. Browser captures use the tab title
+	/// by default, and other callers can opt out of the lookup.
 	#[serde(default)]
 	pub fetch: Option<bool>,
 	/// The day the task is due, as `YYYY-MM-DD`. Google Tasks stores this.
@@ -330,13 +331,12 @@ pub fn handle_request(request: Request) -> Reply {
 		}
 	}
 
-	let settings = Config::load().calendar;
 	let mut trace = Trace::default();
 	trace.step(format!(
 		"request: url={:?}, title={:?}, source={:?}, due={:?}, deadline={:?}",
 		request.url, request.title, request.source, request.due, request.deadline
 	));
-	let prepared = match prepare(&request, &settings) {
+	let prepared = match prepare(&request) {
 		Ok(prepared) => prepared,
 		Err(error) => return Reply::failure(error.clone(), trace.finish(&error)),
 	};
@@ -352,20 +352,21 @@ pub fn handle_request(request: Request) -> Reply {
 		}
 	};
 
-	// A running panel or dock owns the Google session and the local task
-	// database, so ask it first. Only one can be listening on each socket, but
-	// both can be running at once (the panel stays alive while hidden), so ask
-	// whichever one is on screen first: it is the one the person will look at
-	// for the new task. A hidden shape catches up when it is shown.
-	let sidebar_visible = ipc::is_visible(ipc::SIDEBAR);
-	let dock_visible = !sidebar_visible && ipc::is_visible(ipc::DOCK);
-	trace.step(format!(
-		"visible: sidebar={sidebar_visible}, dock={dock_visible}"
-	));
-	let sockets = if dock_visible {
-		[ipc::DOCK, ipc::SIDEBAR]
-	} else {
+	let sockets = if prepared.source.as_deref() == Some(BROWSER_SOURCE) {
+		// The panel owns the Inbox view, even while hidden. Send straight
+		// there so the capture reaches the view without a status round trip.
 		[ipc::SIDEBAR, ipc::DOCK]
+	} else {
+		let sidebar_visible = ipc::is_visible(ipc::SIDEBAR);
+		let dock_visible = !sidebar_visible && ipc::is_visible(ipc::DOCK);
+		trace.step(format!(
+			"visible: sidebar={sidebar_visible}, dock={dock_visible}"
+		));
+		if dock_visible {
+			[ipc::DOCK, ipc::SIDEBAR]
+		} else {
+			[ipc::SIDEBAR, ipc::DOCK]
+		}
 	};
 	for socket in sockets {
 		trace.step(format!("asking {socket}"));
@@ -388,7 +389,7 @@ pub fn handle_request(request: Request) -> Reply {
 	trace.step("no running Zenosyne answered; writing to Google Tasks directly");
 	// Nothing is left running to finish an asynchronous write, so wait for
 	// Google's answer before answering the browser and exiting.
-	match write_task(&settings, &prepared, true) {
+	match write_task(&Config::load().calendar, &prepared, true) {
 		Ok(event) => Reply::success(&event, "direct"),
 		Err(error) => Reply::failure(error.clone(), trace.finish(&error)),
 	}
@@ -490,12 +491,8 @@ fn failure_json(error: &str, trace: String) -> String {
 }
 
 /// Turns a raw request into the exact title, notes, due day and deadline to
-/// write. A recognized link (Gmail) is read for its subject, just like a
-/// pasted link in the app.
-fn prepare(
-	request: &Request,
-	settings: &crate::config::CalendarSettings,
-) -> Result<Prepared, String> {
+/// write. Callers can use a recognized link (Gmail) to fill empty fields.
+fn prepare(request: &Request) -> Result<Prepared, String> {
 	let url = request.url.trim();
 	let description = request.description.trim();
 	if url.is_empty() && description.is_empty() && request.title.trim().is_empty() {
@@ -519,12 +516,15 @@ fn prepare(
 		None => None,
 	};
 
-	if request.fetch.unwrap_or(true)
+	let fetch_link = request
+		.fetch
+		.unwrap_or(request.source.as_deref() != Some(BROWSER_SOURCE));
+	if fetch_link
 		&& !url.is_empty()
 		&& let Some(source) = integrations::recognize(url)
 	{
 		let auth = Auth {
-			settings: settings.clone(),
+			settings: Config::load().calendar,
 		};
 		let details = integrations::fetch(&source, &auth)
 			.map_err(|error| format!("Could not read {url}: {error}"))?;
@@ -666,10 +666,6 @@ mod tests {
 	use super::*;
 	use std::io::Cursor;
 
-	fn settings() -> crate::config::CalendarSettings {
-		crate::config::CalendarSettings::default()
-	}
-
 	#[test]
 	fn native_messages_round_trip() {
 		let reply = Reply {
@@ -710,10 +706,24 @@ mod tests {
 			description: "Read this".into(),
 			..Default::default()
 		};
-		let prepared = prepare(&request, &settings()).unwrap();
+		let prepared = prepare(&request).unwrap();
 		assert_eq!(prepared.title, "An article");
 		assert_eq!(prepared.notes, "Read this\n\nhttps://example.org/article");
 		assert_eq!(prepared.command, COMMAND);
+	}
+
+	#[test]
+	fn a_browser_capture_of_a_gmail_thread_uses_the_tab_title_and_link() {
+		let request = Request {
+			url: "https://mail.google.com/mail/u/0/#inbox/FMfcgzQgLjNPlfJCVRfnNkPGkLhWClCW".into(),
+			title: "Reply to Sam".into(),
+			source: Some(BROWSER_SOURCE.into()),
+			..Default::default()
+		};
+		assert!(integrations::recognize(&request.url).is_some());
+		let prepared = prepare(&request).unwrap();
+		assert_eq!(prepared.title, request.title);
+		assert_eq!(prepared.notes, request.url);
 	}
 
 	#[test]
@@ -722,7 +732,7 @@ mod tests {
 			url: "https://example.org/".into(),
 			..Default::default()
 		};
-		let prepared = prepare(&request, &settings()).unwrap();
+		let prepared = prepare(&request).unwrap();
 		assert_eq!(prepared.title, "https://example.org/");
 		assert_eq!(prepared.notes, "https://example.org/");
 	}
@@ -737,7 +747,7 @@ mod tests {
 			source: Some("slack".into()),
 			..Default::default()
 		};
-		let prepared = prepare(&request, &settings()).unwrap();
+		let prepared = prepare(&request).unwrap();
 		assert_eq!(
 			prepared
 				.notes
@@ -750,7 +760,7 @@ mod tests {
 	#[test]
 	fn a_request_with_nothing_to_add_is_rejected() {
 		let request = Request::default();
-		assert!(prepare(&request, &settings()).is_err());
+		assert!(prepare(&request).is_err());
 	}
 
 	#[test]
@@ -759,7 +769,7 @@ mod tests {
 			url: "javascript:alert(1)".into(),
 			..Default::default()
 		};
-		assert!(prepare(&request, &settings()).is_err());
+		assert!(prepare(&request).is_err());
 	}
 
 	#[test]
@@ -822,7 +832,7 @@ mod tests {
 			deadline: Some("2026-11-02T17:00".into()),
 			..Default::default()
 		};
-		let prepared = prepare(&request, &settings()).unwrap();
+		let prepared = prepare(&request).unwrap();
 		assert_eq!(prepared.due.as_deref(), Some("2026-11-02"));
 		assert_eq!(prepared.deadline.as_deref(), Some("2026-11-02 17:00"));
 	}
@@ -835,7 +845,7 @@ mod tests {
 			deadline: Some("2026-11-02".into()),
 			..Default::default()
 		};
-		let prepared = prepare(&request, &settings()).unwrap();
+		let prepared = prepare(&request).unwrap();
 		assert_eq!(prepared.due, None);
 		assert_eq!(prepared.deadline.as_deref(), Some("2026-11-02"));
 	}
@@ -856,7 +866,7 @@ mod tests {
 				..Default::default()
 			},
 		] {
-			let error = prepare(&request, &settings()).unwrap_err();
+			let error = prepare(&request).unwrap_err();
 			assert!(error.contains("YYYY-MM-DD"), "{error}");
 		}
 	}

@@ -153,6 +153,9 @@ fn upsert_with(
 /// The name of the list new tasks go to, unless another is chosen in Settings.
 pub const DEFAULT_LIST: &str = "Inbox";
 
+/// The calendar ID used locally until the default Inbox list is resolved.
+pub const LOCAL_INBOX: &str = "tasks:local-inbox";
+
 /// The Google Tasks list new tasks land in until they are triaged. An explicit
 /// choice wins; otherwise the list called "Inbox" is reused, or created the
 /// first time a task is added.

@@ -235,7 +235,7 @@ pub fn apply(
 				task.calendar_id = ids::calendar_id(list.unwrap_or(match change {
 					Change::Triaged => "local-triaged",
 					Change::Backlog(_) => "local-backlog",
-					_ => "local-inbox",
+					_ => scheduled::LOCAL_INBOX,
 				}));
 			}
 		}
@@ -359,7 +359,7 @@ pub fn persist(
 				"title",
 				CalendarSettings::DEFAULT_BACKLOG_LIST,
 			)?,
-			"tasks:local-inbox" => {
+			scheduled::LOCAL_INBOX => {
 				scheduled::inbox_destination(token, settings.inbox_list.as_deref())?
 			}
 			_ => ids::bare_list(&saved.calendar_id).to_owned(),

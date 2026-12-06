@@ -12,7 +12,6 @@ use chrono::{Duration, Local, NaiveDate};
 use iced::Task;
 use iced::widget::{Id, operation};
 
-use crate::app::CalendarMessage;
 use crate::app::{Message, State};
 use crate::calendar::deadline::{self, Deadline};
 use crate::calendar::{self, Event};
@@ -245,7 +244,8 @@ pub fn is_inbox_list(state: &State, calendar_id: &str) -> bool {
 	if let Some(chosen) = &state.config.calendar.inbox_list {
 		return ids::bare_list(chosen) == ids::bare_list(calendar_id);
 	}
-	state.inbox.created_list.as_deref() == Some(calendar_id)
+	calendar_id == calendar::scheduled::LOCAL_INBOX
+		|| state.inbox.created_list.as_deref() == Some(calendar_id)
 		|| state.calendar.calendars.iter().any(|calendar| {
 			calendar.id == calendar_id
 				&& calendar.is_task_list()
@@ -966,14 +966,13 @@ fn created(state: &mut State, result: Result<Event, String>) -> Task<Message> {
 			if let Some(link) = zoom {
 				crate::app::open_zoom_setup(state, &link);
 			}
-			state.task_operations.revision += 1;
 			if event.is_task() {
 				state.calendar.replace_task(&event.id, &event);
 			} else {
 				state.calendar.add_event(event);
 			}
 			// Brings the Inbox list itself, if this made it, into the app.
-			Task::done(Message::Calendar(CalendarMessage::CalendarSyncRequested))
+			crate::app::refresh_week_after_write(state)
 		}
 		Err(error) => {
 			if let Some(draft) = creation::entry_mut(state) {
@@ -1882,14 +1881,20 @@ mod tests {
 	}
 
 	#[test]
-	fn a_created_task_joins_the_inbox_and_closes_the_popup() {
+	fn a_manually_created_task_joins_the_inbox_pending_and_closes_the_popup() {
 		let mut state = state();
 		let _ = update(&mut state, Action::NewTask);
+		let _ = update(&mut state, Action::Title("File the receipt".into()));
+		let (settings, task) = prepare_create(&mut state).unwrap();
+		let saved = write(&settings, task);
 		let revision = state.task_operations.revision;
-		let _ = created(&mut state, Ok(task("new", "inbox", UNDATED)));
+		let _ = created(&mut state, saved);
 		assert!(state.inbox.draft.is_none());
 		assert_eq!(state.task_operations.revision, revision + 1);
-		assert_eq!(tasks(&state).len(), 1);
+		let shown = tasks(&state);
+		assert_eq!(shown.len(), 1);
+		assert_eq!(shown[0].title, "File the receipt");
+		assert!(shown[0].details.sending);
 
 		let _ = update(&mut state, Action::NewTask);
 		let _ = created(&mut state, Err("Google: nope".into()));

@@ -1124,7 +1124,8 @@ pub struct Details {
 	pub color_id: Option<String>,
 	/// A change to this item is on its way to Google. The interface shows it
 	/// greyed out and does not let it be changed again until Google answers.
-	/// Set by [`operations::Overlay::apply`]; never stored.
+	/// Set on new local tasks and projected by [`operations::Overlay::apply`].
+	/// Never stored on the event itself.
 	#[serde(skip)]
 	pub sending: bool,
 	/// The key an All-day combined pair's two events share, from their

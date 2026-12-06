@@ -1214,6 +1214,36 @@ mod tests {
 	}
 
 	#[test]
+	fn a_webextension_task_is_visible_in_the_inbox_on_ipc_delivery() {
+		use crate::app::{Screen, SystemMessage};
+
+		let mut state = State::blank();
+		state.screen = Screen::Inbox;
+		let request = serde_json::json!({
+			"command": "add-to-inbox",
+			"source": "webextension",
+			"title": "Read the release notes",
+			"notes": "https://example.org/releases",
+			"url": "https://example.org/releases",
+		});
+		let handled = crate::webextension::handle_ipc(&request.to_string());
+		let event = handled.event.expect(&handled.reply);
+		assert_eq!(event.calendar_id, calendar::scheduled::LOCAL_INBOX);
+		let (tx, rx) = std::sync::mpsc::channel();
+		tx.send(event).unwrap();
+		state.inbox_added_rx = Some(rx);
+
+		let _ = crate::app::update(&mut state, Message::System(SystemMessage::InboxAddedPolled));
+
+		assert!(inbox::tasks(&state)[0].details.sending);
+		assert!(
+			simulator(&state, 400.0)
+				.find("Read the release notes")
+				.is_ok()
+		);
+	}
+
+	#[test]
 	fn opening_an_inbox_task_exposes_its_actions_in_the_details_pane() {
 		let mut state = state_with_task("");
 		let _ = crate::app::update(

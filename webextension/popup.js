@@ -161,7 +161,7 @@ async function addToInbox(event) {
   const button = $("add");
   button.disabled = true;
   lastDebug = "";
-  setStatus("busy", "Adding…", "Reading the link and writing it to your inbox.");
+  setStatus("busy", "Adding…", "Saving the page to your inbox.");
 
   try {
     const response = await sendNative(readForm());

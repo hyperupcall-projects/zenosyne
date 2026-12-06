@@ -1443,14 +1443,17 @@ pub(crate) fn untriaged_in(
 ) -> bool {
 	let inbox = match &settings.inbox_list {
 		Some(chosen) => ids::bare_list(chosen) == ids::bare_list(&task.calendar_id),
-		None => calendars.iter().any(|calendar| {
-			calendar.id == task.calendar_id
-				&& calendar.is_task_list()
-				&& calendar
-					.name
-					.trim()
-					.eq_ignore_ascii_case(calendar::scheduled::DEFAULT_LIST)
-		}),
+		None => {
+			task.calendar_id == calendar::scheduled::LOCAL_INBOX
+				|| calendars.iter().any(|calendar| {
+					calendar.id == task.calendar_id
+						&& calendar.is_task_list()
+						&& calendar
+							.name
+							.trim()
+							.eq_ignore_ascii_case(calendar::scheduled::DEFAULT_LIST)
+				})
+		}
 	};
 	inbox && task.start.date_naive() == tb::UNDATED && tb::in_backlog(task)
 }
@@ -2665,6 +2668,10 @@ mod tests {
 			time_format: TimeFormat::TwelveHour,
 		};
 		assert!(untriaged(&waiting, &context));
+		let mut local = waiting.clone();
+		local.calendar_id = calendar::scheduled::LOCAL_INBOX.into();
+		local.details.sending = true;
+		assert!(untriaged(&local, &context));
 
 		let mut dated = waiting.clone();
 		dated.start = at(0, 0);

@@ -1992,8 +1992,7 @@ fn create_task_at_with(
 	let list = settings
 		.inbox_list
 		.as_deref()
-		.unwrap_or("local-inbox")
-		.trim_start_matches("tasks:");
+		.unwrap_or(scheduled::LOCAL_INBOX);
 	let start = at_clock(due.unwrap_or(crate::timeblocking::UNDATED), 0, 0);
 	let mut task = Event {
 		id: format!("task:{}", new_id()?),
@@ -2006,6 +2005,7 @@ fn create_task_at_with(
 		completed: false,
 		details: Details {
 			description: notes.into(),
+			sending: !wait,
 			..Default::default()
 		},
 	};
@@ -2322,6 +2322,47 @@ mod tests {
 		}
 		events
 	}
+
+	#[test]
+	fn new_tasks_return_pending_and_the_repository_clears_it_on_confirmation() {
+		let settings = CalendarSettings::default();
+		let day = crate::clock::now().date_naive();
+		let start = at_clock(day, 10, 0);
+		let created = [
+			create_task(&settings, "Undated task", "", None, None).unwrap(),
+			create_task(&settings, "Dated task", "", Some(day), None).unwrap(),
+			create_task_at(
+				&settings,
+				"Timed task",
+				"",
+				None,
+				None,
+				Some((start, start + chrono::Duration::minutes(30))),
+			)
+			.unwrap(),
+		];
+		assert!(created.iter().all(|task| task.details.sending));
+		let blocking = create_task_blocking(&settings, "Confirmed task", "", None, None).unwrap();
+		assert!(!blocking.details.sending);
+
+		// In isolated tests the worker settles each write with a simulated
+		// Google acknowledgement, which the repository projects on read.
+		let path = task_db::path().unwrap();
+		let read = super::super::repository::read(&path, &[day], 0).unwrap();
+		for task in created {
+			let confirmed = read
+				.snapshot
+				.events
+				.iter()
+				.find(|event| event.id == task.id);
+			assert!(
+				confirmed.is_some_and(|event| !event.details.sending),
+				"{}",
+				task.title
+			);
+		}
+	}
+
 	#[test]
 	fn an_edit_is_shown_locked_at_once_and_unlocked_when_google_accepts_it() {
 		let (_dir, path) = db();

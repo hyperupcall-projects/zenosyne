@@ -16,13 +16,11 @@ as CSS variables, so it matches the app even after you switch themes. Its
 surfaces, edges, corner radii, shadows and filled-button shades follow the app's
 shared controls, so it reads as another floating card from the same app.
 
-The form sends the task to the `zenosyne webextension` native host. The host
-reads a Gmail link for its subject (the same way a pasted link is read in the
-app), then asks a running Zenosyne panel or dock to write the task. The shape
-that is on screen is asked first, so the task appears there immediately; the
-other shape catches up on its next sync. If no Zenosyne process is running,
-the host writes to Google Tasks itself and waits for Google's answer before it
-exits, so the task is not lost with the short-lived host.
+The form sends the task to the `zenosyne webextension` native host. A running
+Zenosyne panel saves the task locally and shows it in the Inbox immediately
+while Google Tasks syncs in the background. The dock handles the save if the
+panel is closed. If neither is running, the host writes to Google Tasks and
+waits for Google's answer before it exits.
 
 The popup shows **Success!** with the new task, or the error and the complete
 debug trace if anything fails.
@@ -31,7 +29,7 @@ debug trace if anything fails.
 
 | Field | Stored as |
 | --- | --- |
-| Title | The task's title (the page title is prefilled; a Gmail link's subject replaces a blank or bare-link title) |
+| Title | The task's title, prefilled with the browser tab title. A blank field uses the first line of the description or the page URL |
 | Description | The task's notes, with the page's URL appended |
 
 ## 1. Build Zenosyne
@@ -91,8 +89,7 @@ popup.js
   │    └─ zenosyne webextension          (the app's chosen theme as hex colors)
   └─ chrome.runtime.sendNativeMessage("com.zenosyne.webextension", {command:"add-to-inbox", …})
        └─ zenosyne webextension          (length-prefixed JSON on stdin/stdout)
-            ├─ integrations::recognize/fetch  (Gmail subject)
-            ├─ ipc::SIDEBAR / DOCK            (running app writes the task)
+            ├─ ipc::SIDEBAR / DOCK            (running app saves and syncs the task)
             └─ inbox::add_blocking            (fallback when the app is closed)
 ```
 
