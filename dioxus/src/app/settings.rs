@@ -120,6 +120,11 @@ pub(super) fn SettingsPage() -> Element {
 				section { class: "settings-section", aria_label: "Reminders",
 					reminders::ReminderSection { config }
 				}
+				if crate::assist::SUPPORTED {
+					section { class: "settings-section", aria_label: "Power button",
+						crate::assist::PowerButtonSettings { heading: true }
+					}
+				}
 				section {
 					class: "settings-section",
 					aria_label: "Database sync",

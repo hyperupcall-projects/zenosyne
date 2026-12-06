@@ -5802,3 +5802,41 @@ textarea {
     padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--hairline);
 }
+
+/* ------------------------------------------------------------ power button */
+
+/* The quick look the power button opens: the app slid down under a bar that
+ * dismisses it, as a sheet over whatever was on screen. */
+html.assist-peek body {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+html.assist-peek .app {
+    margin-top: 64px;
+    height: calc(100vh - 64px);
+    height: calc(100dvh - 64px);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    background: var(--bg);
+}
+
+.assist-peek-bar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 200;
+    height: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.assist-peek-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.8);
+}

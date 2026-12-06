@@ -11,6 +11,7 @@ mod agenda;
 mod ai_input;
 mod alarms;
 mod app;
+mod assist;
 mod calendar_data;
 mod calendar_gestures;
 mod create;
@@ -219,7 +220,10 @@ fn App() -> Element {
 	let mut finished = use_signal(|| setup::Progress::load().finished);
 	use_context_provider(|| setup::Finished(finished));
 	if finished() {
-		rsx! { app::Main {} }
+		rsx! {
+			app::Main {}
+			assist::Peek {}
+		}
 	} else {
 		rsx! { setup::SetupFlow { on_finish: move |_| finished.set(true) } }
 	}

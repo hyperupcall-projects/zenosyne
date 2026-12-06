@@ -59,6 +59,24 @@
             android:authorities="dev.kofler.zenosyne.ai-input"
             android:exported="false" android:grantUriPermissions="true" />
 
+        <!-- Holding the power button. Disabled until the user turns it on in
+             Settings, so Zenosyne is only offered as a digital assistant then.
+             Sources in android/kotlin/dev/kofler/zenosyne/assist. -->
+        <activity android:name="dev.kofler.zenosyne.assist.AssistActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="dev.kofler.zenosyne.assist"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- The day view widget. Its sources are in android/; scripts/build-android.sh
              adds them to the project `dx` generates. -->
         <receiver android:name="dev.kofler.zenosyne.widget.DayWidgetProvider"

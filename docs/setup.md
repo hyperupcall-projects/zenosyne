@@ -11,6 +11,7 @@ Zenosyne talks to a few services you set up yourself. This guide explains each o
 | [Mapbox](#mapbox-optional) | Place search and travel time | No |
 | [OpenRouter](#openrouter-optional) | AI for voice, images and extraction | No |
 | [Notifications](#notifications-optional) | Reminders and alarms on Android | No |
+| [Power button](#power-button-optional) | Opening Zenosyne by holding the power button on Android | No |
 
 Set up your first device (usually the desktop) completely before adding others. Settings that are shared between devices, such as the Google client and the Mapbox token, then reach every later device through database sync, so only device-specific things need entering again.
 
@@ -177,6 +178,23 @@ prompts. Adding or re-enabling an alarm under **Settings → Sleep → Sleep ala
 automatically requests any missing access. See [Sleep alarms](sleep-alarms.md)
 for sounds, per-alarm volumes, background delivery and the custom alarm-screen
 investigation.
+
+## Power button (optional)
+
+On Android, pressing and holding the power button can open Zenosyne instead of Google's assistant:
+
+- **Unlocked**, the whole app opens as a quick look over what you were doing. Tap the bar at the top to dismiss it, or tap anything in the app to keep it open as usual.
+- **Locked**, today's schedule is shown read-only over the lock screen, as the home-screen widget draws it. Nothing else is visible until you unlock; **Unlock to open Zenosyne** asks for your PIN or fingerprint and then opens the app.
+
+Android only lets the digital assistant use that gesture, so Zenosyne becomes your digital assistant while this is on:
+
+1. Turn on **Open Zenosyne with the power button**. Android's digital assistant page opens.
+2. Choose **Zenosyne** as the **Digital assistant app**.
+3. If holding the power button still opens the power menu, set **Settings → System → Gestures → Press and hold power button** to **Digital assistant**. On Samsung phones, the side key is set under **Settings → Advanced features → Side button**.
+
+To go back to another assistant, turn the switch off under **Settings → Power button** and choose it on the page that opens.
+
+The lock screen shows the schedule from the last time the app or the widget synced. It cannot show anything after a restart until the phone has been unlocked once, because Android keeps app data encrypted until then.
 
 ## When you are done
 

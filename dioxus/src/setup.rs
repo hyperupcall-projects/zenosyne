@@ -32,11 +32,12 @@ pub enum Step {
 	Mapbox,
 	OpenRouter,
 	Notifications,
+	PowerButton,
 	Done,
 }
 
 impl Step {
-	pub const ALL: [Step; 9] = [
+	pub const ALL: [Step; 10] = [
 		Step::Welcome,
 		Step::Sync,
 		Step::GoogleClient,
@@ -45,6 +46,7 @@ impl Step {
 		Step::Mapbox,
 		Step::OpenRouter,
 		Step::Notifications,
+		Step::PowerButton,
 		Step::Done,
 	];
 
@@ -59,6 +61,7 @@ impl Step {
 			Step::Mapbox => "mapbox",
 			Step::OpenRouter => "openrouter",
 			Step::Notifications => "notifications",
+			Step::PowerButton => "power-button",
 			Step::Done => "done",
 		}
 	}
@@ -75,15 +78,31 @@ impl Step {
 		Self::ALL.iter().position(|step| *step == self).unwrap_or(0)
 	}
 
+	/// The power button page is only for phones.
+	fn available(self) -> bool {
+		self != Step::PowerButton || crate::assist::SUPPORTED
+	}
+
+	/// The pages this device walks through, in order.
+	fn shown() -> impl Iterator<Item = Step> {
+		Self::ALL.into_iter().filter(|step| step.available())
+	}
+
 	fn next(self) -> Self {
-		Self::ALL
-			.get(self.index() + 1)
+		Self::ALL[self.index() + 1..]
+			.iter()
 			.copied()
+			.find(|step| step.available())
 			.unwrap_or(Step::Done)
 	}
 
 	fn previous(self) -> Self {
-		Self::ALL[self.index().saturating_sub(1)]
+		Self::ALL[..self.index()]
+			.iter()
+			.rev()
+			.copied()
+			.find(|step| step.available())
+			.unwrap_or(Step::Welcome)
 	}
 
 	fn title(self) -> &'static str {
@@ -96,13 +115,17 @@ impl Step {
 			Step::Mapbox => "Mapbox",
 			Step::OpenRouter => "OpenRouter",
 			Step::Notifications => "Notifications",
+			Step::PowerButton => "Power button",
 			Step::Done => "Done!",
 		}
 	}
 
 	/// Pages that can be skipped.
 	fn optional(self) -> bool {
-		matches!(self, Step::Mapbox | Step::OpenRouter | Step::Notifications)
+		matches!(
+			self,
+			Step::Mapbox | Step::OpenRouter | Step::Notifications | Step::PowerButton
+		)
 	}
 
 	/// Its section of `docs/setup.md`.
@@ -116,6 +139,7 @@ impl Step {
 			Step::Mapbox => ("Mapbox", "mapbox-optional"),
 			Step::OpenRouter => ("OpenRouter", "openrouter-optional"),
 			Step::Notifications => ("notifications", "notifications-optional"),
+			Step::PowerButton => ("the power button", "power-button-optional"),
 		};
 		Some((label, format!("{DOCS}#{anchor}")))
 	}
@@ -292,7 +316,7 @@ fn open_link(url: String) {
 /// Saves what `step` asks for, or says why it cannot be left yet.
 fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 	match step {
-		Step::Welcome | Step::Notifications | Step::Done => Ok(()),
+		Step::Welcome | Step::Notifications | Step::PowerButton | Step::Done => Ok(()),
 		Step::GoogleClient => {
 			let secret = progress.draft(keys::CLIENT_SECRET);
 			if secret.trim().is_empty() {
@@ -404,7 +428,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 				li { "The address of the Turso sync server" }
 				li { "A Google Cloud OAuth client and secret" }
 				li { "A folder for Markdown notes" }
-				li { "Optionally, Mapbox, OpenRouter tokens, and notification access" }
+				li { "Optionally, Mapbox, OpenRouter tokens, notification access, and the power button shortcut" }
 			}
 		},
 		Step::GoogleClient => rsx! {
@@ -609,14 +633,21 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			h3 { "Sleep alarm access" }
 			crate::sleep_alarms::Permissions {}
 		},
+		Step::PowerButton => rsx! {
+			p { "Zenosyne can open when you press and hold the power button, in place of Google's assistant. Turn it on below, then choose Zenosyne as the digital assistant on the page that opens." }
+			p { class: "hint",
+				"You can turn this on or off later in Settings → Power button."
+			}
+			crate::assist::PowerButtonSettings { heading: false }
+		},
 		Step::Done => rsx! {
 			p { "Zenosyne is now ready! You have completed setup." }
 		},
 	};
 
-	let total = Step::ALL.len();
-	let number = step.index() + 1;
-	let dots = Step::ALL.into_iter().map(|each| {
+	let total = Step::shown().count();
+	let number = Step::shown().take_while(|each| *each != step).count() + 1;
+	let dots = Step::shown().map(|each| {
 		let class = if each == step {
 			"setup-dot current"
 		} else if each.index() < step.index() {
@@ -708,18 +739,32 @@ mod tests {
 	fn steps_run_in_order_and_stop_at_done() {
 		assert_eq!(Step::Welcome.previous(), Step::Welcome);
 		assert_eq!(Step::Done.next(), Step::Done);
-		for pair in Step::ALL.windows(2) {
+		let shown: Vec<Step> = Step::shown().collect();
+		for pair in shown.windows(2) {
 			assert_eq!(pair[0].next(), pair[1]);
 			assert_eq!(pair[1].previous(), pair[0]);
 		}
 	}
 
 	#[test]
-	fn only_mapbox_openrouter_and_notifications_can_be_skipped() {
+	fn the_power_button_page_is_only_shown_on_android() {
+		assert_eq!(
+			Step::shown().any(|step| step == Step::PowerButton),
+			cfg!(target_os = "android")
+		);
+	}
+
+	#[test]
+	fn only_the_optional_services_and_device_shortcuts_can_be_skipped() {
 		let optional: Vec<Step> = Step::ALL.into_iter().filter(|s| s.optional()).collect();
 		assert_eq!(
 			optional,
-			[Step::Mapbox, Step::OpenRouter, Step::Notifications]
+			[
+				Step::Mapbox,
+				Step::OpenRouter,
+				Step::Notifications,
+				Step::PowerButton
+			]
 		);
 	}
 
