@@ -220,6 +220,8 @@ fn fixed_variables() -> String {
 	css.push_str("--event-corners:var(--event-radius);--gesture-corners:initial;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
 	css.push_str("--footer-height:30px;");
+	// The width a checkable event's check button takes from its right edge.
+	css.push_str("--check-lane:min(32px, 40%);");
 	// What a time block, habit or night leaves to its label beside its button.
 	let _ = write!(
 		css,

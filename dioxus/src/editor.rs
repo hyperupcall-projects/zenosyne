@@ -4757,7 +4757,17 @@ mod tests {
 				.unwrap()
 				.to_owned()
 		};
-		assert_eq!(scheduling(&html), scheduling(&event_html));
+		// The same time fields; only a habit's repeat is locked on.
+		let times = |html: &str| {
+			scheduling(html)
+				.split("<div class=\"repeat\">")
+				.next()
+				.unwrap()
+				.to_owned()
+		};
+		assert_eq!(times(&html), times(&event_html));
+		assert!(scheduling(&html).contains("repeat-switch locked"));
+		assert!(!scheduling(&event_html).contains("repeat-switch locked"));
 		// A habit is always timed.
 		assert!(!html.contains("class=\"all-day\""));
 	}

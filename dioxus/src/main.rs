@@ -388,6 +388,7 @@ impl PlanNav {
 }
 
 /// One of the task lists, over everything loaded with its local edits.
+#[allow(clippy::too_many_arguments)]
 fn task_list(
 	tab: TaskTab,
 	snapshot: &calendar::Snapshot,
@@ -556,7 +557,7 @@ pub(crate) fn month_picker(
 					span {
 						class: "month-holiday-icon",
 						aria_hidden: "true",
-						style: "--holiday-ink: {css_color(holiday.color)}",
+						style: "color: {css_color(holiday.color)}",
 						dangerous_inner_html: holiday.svg,
 					}
 					span { class: "month-holiday-number", "{number}" }
@@ -2197,8 +2198,10 @@ mod sheet_tests {
 		for note in &mut library.notes {
 			note.modified_ms = if note.id == newer { 2 } else { 1 };
 		}
-		let mut travel = zenosyne_core::places::PlaceSettings::default();
-		travel.map_app = zenosyne_core::places::MapApp::GoogleMaps;
+		let travel = zenosyne_core::places::PlaceSettings {
+			map_app: zenosyne_core::places::MapApp::GoogleMaps,
+			..Default::default()
+		};
 		let marks = Marks {
 			notes: &library,
 			habits: &habits,

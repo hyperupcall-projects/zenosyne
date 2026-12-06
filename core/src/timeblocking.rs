@@ -10,7 +10,7 @@ pub mod membership;
 pub mod reconcile;
 pub use membership::{
 	block_of, can_repeat_with, holding_blocks, in_block, is_assigned, is_follower, layout, lineage,
-	original_start, repeats_with_block, tasks_in,
+	names_block, original_start, repeats_with_block, tasks_in,
 };
 
 pub const UNDATED: NaiveDate = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
@@ -198,15 +198,6 @@ pub fn is_block(event: &Event, settings: &CalendarSettings) -> bool {
 		&& !event.is_calendar_task()
 		&& !event.all_day
 		&& settings.app_calendar.as_deref() == Some(&event.calendar_id)
-}
-
-/// Whether a task names a time block to be in, read without copying its
-/// metadata, for checks that run over every task. The block need not be
-/// loaded; [`block_of`] says which one it is.
-pub fn names_block(event: &Event) -> bool {
-	event.is_task()
-		&& metadata_ref(event)
-			.is_some_and(|metadata| metadata.block.is_some() || metadata.block_series.is_some())
 }
 
 /// A task that still needs a time: unscheduled, or waiting on a schedule write.

@@ -72,7 +72,23 @@ fn state() -> State {
 	state
 }
 
+/// The simulator draws text in Fira Sans, while the app measures text in the
+/// default sans-serif, which is whatever the machine has. Measure in Fira Sans
+/// too, so layout decisions agree with what is drawn on every machine.
+fn measure_as_drawn() {
+	static ONCE: std::sync::Once = std::sync::Once::new();
+	ONCE.call_once(|| {
+		iced::advanced::graphics::text::font_system()
+			.write()
+			.unwrap()
+			.raw()
+			.db_mut()
+			.set_sans_serif_family("Fira Sans");
+	});
+}
+
 fn render(state: &State, size: Size) -> Simulator<'_, Message> {
+	measure_as_drawn();
 	let view: Element<'_, Message> = if state.range_view_active() {
 		zenosyne::ui::editor_window(state)
 	} else {
@@ -82,6 +98,7 @@ fn render(state: &State, size: Size) -> Simulator<'_, Message> {
 }
 
 fn render_main(state: &State, size: Size) -> Simulator<'_, Message> {
+	measure_as_drawn();
 	Simulator::with_size(
 		Settings::default(),
 		size,
@@ -513,7 +530,7 @@ fn plan_split_button_remembers_and_opens_the_selected_period() -> Result<(), Err
 			("Week view", CalendarView::Week, "Week view"),
 			("2 Weeks view", CalendarView::TwoWeek, "2 Weeks view"),
 			("Month view", CalendarView::Month, "Month view"),
-			("Day view", CalendarView::Day, "Day view"),
+			("Multi-day view", CalendarView::Day, "Multi-day view"),
 		] {
 			let before = (state.screen, state.view);
 			open_plan(&mut state, size)?;
@@ -578,7 +595,7 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 			Screen::Settings,
 		] {
 			for (label, view) in [
-				("Day view", CalendarView::Day),
+				("Multi-day view", CalendarView::Day),
 				("Week view", CalendarView::Week),
 				("2 Weeks view", CalendarView::TwoWeek),
 				("Month view", CalendarView::Month),
@@ -590,7 +607,7 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 				show_do_and_plan(&mut state, size)?;
 				let mut ui = render_main(&state, size);
 				let do_tab = ui.find("Schedule")?.bounds();
-				let plan = ui.find("Day view")?.bounds();
+				let plan = ui.find("Multi-day view")?.bounds();
 				// Side by side in the bar; stacked in the calendar icon's popup.
 				if ui.find(iced::widget::Id::new("nav-do-plan")).is_ok() {
 					assert!(do_tab.y + do_tab.height <= plan.y);
@@ -811,7 +828,7 @@ fn plan_day_subtabs_keep_the_day_and_have_no_schedule() -> Result<(), Error> {
 		] {
 			let mut panel = render_main(&state, size);
 			assert!(
-				panel.find("Day view").is_ok()
+				panel.find("Multi-day view").is_ok()
 					|| panel.find(iced::widget::Id::new("nav-do-plan")).is_ok()
 			);
 			let subtabs = panel.find(iced::widget::Id::new("plan-tabs"))?.bounds();
@@ -1386,7 +1403,7 @@ fn picker_hover_survives_gaps_between_days_but_not_leaving_the_grid() -> Result<
 	let mut ui = render(&state, Size::new(900.0, 700.0));
 	let fourteen = ui.find("14")?.bounds();
 	let fifteen = ui.find("15")?.bounds();
-	let weekday = ui.find("M")?.bounds().center();
+	let weekday = ui.find("Mon")?.bounds().center();
 	let gap = iced::Point::new(
 		(fourteen.x + fourteen.width + fifteen.x) / 2.0,
 		fifteen.center_y(),

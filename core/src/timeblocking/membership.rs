@@ -25,7 +25,7 @@
 
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 
-use super::{block_key, metadata};
+use super::{block_key, metadata, metadata_ref};
 use crate::calendar::{self, Event};
 
 /// Google's ID for one occurrence: the series ID, `_`, then the original
@@ -163,6 +163,15 @@ pub fn can_repeat_with(task: &Event, block: &Event, day_start_hour: u32) -> bool
 /// The task belongs in some block, whether or not that block is loaded.
 pub fn is_assigned(task: &Event) -> bool {
 	task.is_task() && (metadata(task).block.is_some() || is_follower(task))
+}
+
+/// Whether a task names a time block to be in, read without copying its
+/// metadata, for checks that run over every task. The block need not be
+/// loaded; [`block_of`] says which one it is.
+pub fn names_block(event: &Event) -> bool {
+	event.is_task()
+		&& metadata_ref(event)
+			.is_some_and(|metadata| metadata.block.is_some() || metadata.block_series.is_some())
 }
 
 /// Whether the stored key names `block` exactly.

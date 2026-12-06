@@ -47,10 +47,10 @@ fn sound_choices(state: &State) -> Vec<Sound> {
 			}
 		}
 	}
-	if let Some(editor) = &state.reminders.editor {
-		if !sounds.contains(&editor.alarm.sound) {
-			sounds.push(editor.alarm.sound.clone());
-		}
+	if let Some(editor) = &state.reminders.editor
+		&& !sounds.contains(&editor.alarm.sound)
+	{
+		sounds.push(editor.alarm.sound.clone());
 	}
 	sounds
 }

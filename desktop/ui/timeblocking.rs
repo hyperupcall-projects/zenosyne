@@ -2618,9 +2618,7 @@ mod tests {
 			Size::new(450.0, 900.0),
 			due_fields(&state, task, &metrics),
 		);
-		for label in ["30 min"] {
-			assert!(ui.find(label).is_ok(), "{label}");
-		}
+		assert!(ui.find("30 min").is_ok(), "30 min");
 		use crate::calendar::all_day::Mode;
 		assert!(ui.find("Intraday").is_ok());
 		for mode in Mode::ALL {

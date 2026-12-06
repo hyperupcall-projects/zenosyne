@@ -478,7 +478,6 @@ textarea {
 
 .month-holiday-icon {
     width: min(28px, calc(100% - 4px));
-    color: var(--holiday-ink);
     opacity: .32;
     pointer-events: none;
 }
@@ -4878,7 +4877,6 @@ textarea {
 .event-check:focus-visible .event-check-box { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .grid-event.has-check {
-    --check-lane: min(32px, 40%);
     padding: 0;
     cursor: default;
 }

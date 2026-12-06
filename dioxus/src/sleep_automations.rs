@@ -20,8 +20,10 @@ pub fn SleepAutomations(mut config: Signal<Config>, device: Option<DeviceInfo>) 
 		&& device.as_ref().is_some_and(|state| {
 			state.alarm_dnd_access == Some(false) || state.exact_alarms_enabled == Some(false)
 		});
-	let mut save = move |change: Box<dyn FnOnce(&mut Automations) -> Option<u64>>| {
-		match zenosyne_core::config::update(|config| change(&mut config.sleep_automations)) {
+	let mut save =
+		move |change: Box<AutomationChange>| match zenosyne_core::config::update(|config| {
+			change(&mut config.sleep_automations)
+		}) {
 			Ok(next) => {
 				config.set(Config::load());
 				crate::reminders::republish(&config.peek());
@@ -29,8 +31,7 @@ pub fn SleepAutomations(mut config: Signal<Config>, device: Option<DeviceInfo>) 
 				error.set(None);
 			}
 			Err(message) => error.set(Some(format!("Could not save sleep automations: {message}"))),
-		}
-	};
+		};
 	rsx! {
 		crate::sleep::InfoTitle { title: "Sleep automations", info: AUTOMATIONS_INFO, sub: true }
 		if device.as_ref().is_some_and(|state| state.sleep_automations_supported == Some(false)) {
@@ -111,6 +112,9 @@ fn AutomationRow(rule: Automation, on_edit: EventHandler<u64>) -> Element {
 		}
 	}
 }
+
+/// A change to the automations; returns the rule to keep editing, if any.
+type AutomationChange = dyn FnOnce(&mut Automations) -> Option<u64>;
 
 type AutomationEdit = Box<dyn FnOnce(&mut Automation)>;
 

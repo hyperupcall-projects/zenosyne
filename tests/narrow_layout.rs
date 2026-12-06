@@ -32,7 +32,23 @@ fn state() -> State {
 
 type Simulator<'a> = Sim<'a, Message>;
 
+/// The simulator draws text in Fira Sans, while the app measures text in the
+/// default sans-serif, which is whatever the machine has. Measure in Fira Sans
+/// too, so layout decisions agree with what is drawn on every machine.
+fn measure_as_drawn() {
+	static ONCE: std::sync::Once = std::sync::Once::new();
+	ONCE.call_once(|| {
+		iced::advanced::graphics::text::font_system()
+			.write()
+			.unwrap()
+			.raw()
+			.db_mut()
+			.set_sans_serif_family("Fira Sans");
+	});
+}
+
 fn render(state: &State, size: Size) -> Simulator<'_> {
+	measure_as_drawn();
 	if state.floating_editors()
 		&& (state.calendar.open_event.is_some() || state.timeblocking.block.is_some())
 	{
@@ -43,6 +59,7 @@ fn render(state: &State, size: Size) -> Simulator<'_> {
 }
 
 fn at<'a>(size: Size, element: Element<'a, Message>) -> Simulator<'a> {
+	measure_as_drawn();
 	Sim::with_size(Settings::default(), size, element)
 }
 
@@ -501,7 +518,7 @@ fn the_tab_text_keeps_its_size() {
 		.iter()
 		.map(|&width| {
 			let mut ui = render(&state, Size::new(width, 500.0));
-			let plan = ui.find("Day view").unwrap().bounds();
+			let plan = ui.find("Multi-day view").unwrap().bounds();
 			let inbox = ui.find("Unfinished").unwrap().bounds();
 			let settings = nav(&mut ui, "nav-settings");
 			(plan.width, inbox.width, settings.height)
@@ -2208,7 +2225,7 @@ fn the_calendar_has_a_backlog_control_and_no_todos_menu() -> Result<(), Error> {
 	}
 	let mut ui = render(&state, Size::new(320.0, 600.0));
 	let menu = ui.find(iced::widget::Id::new("plan-menu"))?.bounds();
-	ui.click(text_in("Day view", menu))?;
+	ui.click(text_in("Multi-day view", menu))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}

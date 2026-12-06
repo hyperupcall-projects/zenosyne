@@ -683,7 +683,9 @@ mod tests {
 		let html = dioxus_ssr::render(&dom);
 		let mut from = 0;
 		for capture in Capture::MULTIMEDIA {
-			let at = html[from..].find(capture.label()).expect(capture.label());
+			let at = html[from..]
+				.find(capture.label())
+				.unwrap_or_else(|| panic!("{}", capture.label()));
 			from += at;
 		}
 
