@@ -19,6 +19,10 @@ use super::config::{Action, PanelConfig};
 /// Component (application) id used with KGlobalAccel.
 pub const COMPONENT: &str = "zenosyne";
 const COMPONENT_FRIENDLY: &str = "Zenosyne";
+/// The component ids used before the rename to Zenosyne. KGlobalAccel keeps
+/// their saved bindings, and while it does those keys stay grabbed by the old
+/// component, so ours cannot claim them.
+const LEGACY_COMPONENTS: [(&str, &str); 1] = [("timeparagon", "TimeParagon")];
 
 /// `KGlobalAccelD::SetShortcutFlag` values (see `kglobalacceld.h`).
 ///
@@ -165,6 +169,14 @@ async fn blocked_by(
 	blocked
 }
 
+/// Drops the empty sequences KGlobalAccel reports for an action with no
+/// binding (it answers `[[0, 0, 0, 0]]`, not an empty list).
+fn bound(keys: Vec<(Vec<i32>,)>) -> Vec<(Vec<i32>,)> {
+	keys.into_iter()
+		.filter(|(seq,)| seq.iter().any(|&code| code != 0))
+		.collect()
+}
+
 /// Whether `applied` holds exactly the `wanted` sequences, in any order.
 fn same_keys(applied: &[(Vec<i32>,)], wanted: &[(Vec<i32>,)]) -> bool {
 	applied.len() == wanted.len() && wanted.iter().all(|key| applied.contains(key))
@@ -222,18 +234,27 @@ async fn run(sender: Sender<Action>, config: &PanelConfig) -> Result<()> {
 			.context("failed to register the component with KGlobalAccel")?;
 
 		let wanted = encode_all(config.shortcuts(action))?;
+		let legacy = take_legacy_keys(&kga, action).await;
 
 		// A binding that is already saved (maybe edited in System Settings)
 		// wins over the config, which only fills in an action with none.
-		let saved = kga.shortcut_keys(&id).await.unwrap_or_default();
-		let keys = if !saved.is_empty() {
-			saved
+		// Bindings saved under the old name count as saved.
+		let saved = bound(kga.shortcut_keys(&id).await.unwrap_or_default());
+		let (keys, flags) = if !saved.is_empty() {
+			(saved, SET_PRESENT)
 		} else {
-			wanted.clone()
+			// Without `NoAutoloading` the daemon keeps the saved empty entry
+			// and ignores the keys passed here.
+			let keys = if legacy.is_empty() {
+				wanted.clone()
+			} else {
+				legacy
+			};
+			(keys, SET_PRESENT | NO_AUTOLOADING)
 		};
 
 		let applied = kga
-			.set_shortcut_keys(&id, &keys, SET_PRESENT)
+			.set_shortcut_keys(&id, &keys, flags)
 			.await
 			.context("failed to set the global shortcut")?;
 
@@ -273,6 +294,35 @@ async fn run(sender: Sender<Action>, config: &PanelConfig) -> Result<()> {
 		}
 	}
 	Ok(())
+}
+
+/// Removes `action` from the components used under the project's old names,
+/// releasing its keys, and returns the bindings that were saved there.
+async fn take_legacy_keys(kga: &KGlobalAccelProxy<'_>, action: Action) -> Vec<(Vec<i32>,)> {
+	let mut keys = Vec::new();
+	for (component, friendly) in LEGACY_COMPONENTS {
+		let id = [component, action.id(), friendly, action.label()];
+		let Ok(saved) = kga.shortcut_keys(&id).await else {
+			continue;
+		};
+		match kga.unregister(component, action.id()).await {
+			Ok(true) => log::info!(
+				"moved the '{}' shortcuts from the old '{component}' component",
+				action.label()
+			),
+			Ok(false) => continue,
+			Err(err) => {
+				log::warn!("could not remove the old '{component}' shortcut: {err:#}");
+				continue;
+			}
+		}
+		for key in bound(saved) {
+			if !keys.contains(&key) {
+				keys.push(key);
+			}
+		}
+	}
+	keys
 }
 
 /// Parses a `Modifier+Key` shortcut into a Qt "combined" key code.
@@ -464,6 +514,13 @@ mod tests {
 		] {
 			assert!(parse_shortcut(spec).is_err(), "{spec:?} should be rejected");
 		}
+	}
+
+	#[test]
+	fn empty_sequences_are_not_bindings() {
+		let f = (encode_sequence(0x1000_0046),);
+		assert!(bound(vec![(vec![0, 0, 0, 0],)]).is_empty());
+		assert_eq!(bound(vec![(vec![0, 0, 0, 0],), f.clone()]), vec![f]);
 	}
 
 	#[test]
