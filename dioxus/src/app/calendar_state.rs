@@ -109,7 +109,6 @@ pub(super) fn CalendarEffects() -> Element {
 	let Navigation {
 		current_day,
 		page,
-		plan_view,
 		task_tab,
 		mut scrolled,
 		mut pending_open,
@@ -143,9 +142,10 @@ pub(super) fn CalendarEffects() -> Element {
 	// on every later refresh.
 	use_effect(move || {
 		// Retry when the grid comes into view, if the day loaded on another page.
-		let _ = page();
-		let _ = plan_view();
-		let _ = task_tab();
+		if page() == Page::Plan {
+			return;
+		}
+		task_tab();
 		let pending = matches!(*data.state().read(), UseResourceState::Pending);
 		let loaded_day = match data.read().as_ref() {
 			Some(Ok((_, snapshot))) => Some(snapshot.day),

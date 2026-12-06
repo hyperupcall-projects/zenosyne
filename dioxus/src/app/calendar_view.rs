@@ -187,7 +187,15 @@ pub(super) fn DayBody() -> Element {
 		mut revision,
 		..
 	} = use_context::<Session>();
-	let Navigation { page, task_tab, .. } = use_context::<Navigation>();
+	let Navigation {
+		page,
+		task_tab,
+		current_day,
+		mut scrolled,
+		follow_today,
+		pending_open,
+		..
+	} = use_context::<Navigation>();
 	let Panels {
 		show_create,
 		create_capture,
@@ -210,8 +218,59 @@ pub(super) fn DayBody() -> Element {
 	let settings = config.read().calendar.clone();
 	let notes_store = use_context::<notes::NotesStore>();
 	let habits::EventNames(habit_names) = use_context();
-	let snapshot = snapshot_memo();
-	let (model, travel) = display();
+	let selected_day = current_day();
+	let swipable = page() == Page::Do;
+	let previous = selected_day.pred_opt().unwrap_or(selected_day);
+	let next = selected_day.succ_opt().unwrap_or(selected_day);
+	let cache = calendar_data::use_swipe_cache(
+		if swipable {
+			vec![previous, selected_day, next]
+		} else {
+			Vec::new()
+		},
+		settings.day_start_hour(),
+		revision,
+	);
+	let cached = cache.read();
+	let search = search_state.read();
+	let config_read = config.read();
+	let names = habit_names.read();
+	let notes = notes_store.library.read();
+	let marks = crate::Marks {
+		notes: &notes,
+		habits: &names,
+		travel: &config_read.travel,
+	};
+	let cached_day = |date| {
+		let mut snapshot =
+			calendar_data::swipe_snapshot(cached.as_ref()?.as_ref(), &[date])?.clone();
+		snapshot.day = date;
+		for event in &mut snapshot.events {
+			names.name_event(event);
+		}
+		Some(snapshot)
+	};
+	let snapshot = snapshot_memo().or_else(|| swipable.then(|| cached_day(selected_day)).flatten());
+	let (mut model, mut travel) = display();
+	let display_day = |snapshot: &calendar::Snapshot| {
+		let model = day::build_model(
+			&day::filter_snapshot(snapshot, &search, &settings),
+			&settings,
+		);
+		let travel = if search.is_modified() {
+			Vec::new()
+		} else {
+			day::travel_boxes(&model, &config_read.travel)
+		};
+		(model, travel)
+	};
+	if model.is_none()
+		&& let Some(snapshot) = &snapshot
+	{
+		let (local_model, local_travel) = display_day(snapshot);
+		model = Some(local_model);
+		travel = local_travel;
+	}
 	let time_format = config.read().appearance.time_format;
 	let pending = matches!(*data.state().read(), UseResourceState::Pending);
 	let fetch_error = data
@@ -248,6 +307,58 @@ pub(super) fn DayBody() -> Element {
 					)
 				});
 			let view = if lists.is_some() { "tasks" } else { "calendar" };
+			let current = timeline(
+				model,
+				&travel,
+				&settings,
+				marks,
+				time_format,
+				selected_block,
+				editing,
+				sleep_timer,
+				calendar_zoom(),
+				&search,
+				false,
+			);
+			let render_preview = |date| {
+				let Some(snapshot) = cached_day(date).or_else(|| {
+					snapshot.as_ref().map(|snapshot| calendar::Snapshot {
+						day: date,
+						events: Vec::new(),
+						..snapshot.clone()
+					})
+				}) else {
+					return rsx! {};
+				};
+				let (model, travel) = display_day(&snapshot);
+				timeline(
+					&model,
+					&travel,
+					&settings,
+					marks,
+					time_format,
+					selected_block,
+					editing,
+					sleep_timer,
+					calendar_zoom(),
+					&search,
+					true,
+				)
+			};
+			let content = if swipable {
+				rsx! {
+					calendar_gestures::SwipePages { swipe_key: selected_day.to_string(), previous: render_preview(previous), next: render_preview(next), {current} }
+				}
+			} else {
+				current
+			};
+			let day_nav = DayNav {
+				current_day,
+				selected_block,
+				scrolled,
+				follow_today,
+				pending_open,
+			};
 			rsx! {
 				div { class: "day-body", "data-view": view,
 					if let Some(lists) = lists {
@@ -255,12 +366,20 @@ pub(super) fn DayBody() -> Element {
 							div { class: "sidebar-scroll", {lists} }
 						}
 					}
-					{timeline(model, &travel, &settings, crate::Marks { notes: &notes_store.library.read(), habits: &habit_names.read(), travel: &config.read().travel }, time_format, selected_block, editing, sleep_timer, calendar_zoom(), &search_state.read())}
+					{content}
 					if let Some(snapshot) = &snapshot {
 						calendar_gestures::Gestures {
 							context: EditContext::new(&config.read(), snapshot),
 							zoom: calendar_zoom,
 							on_saved: move |_| revision.set(revision() + 1),
+							on_swipe: move |swipe: calendar_gestures::Swipe| {
+								if *page.peek() != Page::Do || swipe.swipe_key != current_day.peek().to_string() {
+									return;
+								}
+								let date = if swipe.forward { next } else { previous };
+								day_nav.go_to(date, date == day::today(&config.peek().calendar));
+								scrolled.set(true);
+							},
 						}
 					}
 				}

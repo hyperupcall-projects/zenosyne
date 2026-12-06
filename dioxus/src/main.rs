@@ -70,8 +70,8 @@ const TIME_ALPHA: f32 = 0.85;
 
 const SCROLL_SCRIPT: &str = r#"
 await new Promise(resolve => requestAnimationFrame(resolve));
-const scroller = document.querySelector('.timeline-scroll');
-const anchor = document.querySelector('.alarm-needle') || document.getElementById('now-line') || document.getElementById('timeline-anchor');
+const scroller = [...document.querySelectorAll('.timeline-scroll')].find(el => !el.closest('[data-swipe-preview]'));
+const anchor = scroller?.querySelector('.alarm-needle') || scroller?.querySelector('#now-line') || scroller?.querySelector('#timeline-anchor');
 if (scroller && anchor && scroller.clientHeight) {
     scroller.scrollTop += anchor.getBoundingClientRect().top
         - scroller.getBoundingClientRect().top - scroller.clientHeight / 2;
@@ -817,6 +817,7 @@ fn timeline(
 	sleep_timer: SleepTimer,
 	zoom: f32,
 	search: &Search,
+	preview: bool,
 ) -> Element {
 	let grid_height = scaled_px(24.0 * HOUR_HEIGHT);
 	let hours: Vec<Element> = (0..24u32)
@@ -870,7 +871,7 @@ fn timeline(
 	let now_line = model.now_min.map(|minutes| {
 		let top = scaled_px(minutes as f32 * HOUR_HEIGHT / 60.0);
 		rsx! {
-			div { id: "now-line", class: "now-line", style: "top: {top};",
+			div { id: (!preview).then_some("now-line"), class: "now-line", style: "top: {top};",
 				span { class: "now-dot" }
 			}
 		}
@@ -892,7 +893,7 @@ fn timeline(
 	};
 
 	rsx! {
-		section { id: "calendar-pane", class: "timeline-pane", aria_label: "Schedule",
+		section { id: (!preview).then_some("calendar-pane"), class: "timeline-pane", aria_label: "Schedule",
 			div { class: "day-overview",
 				p { class: "{summary_class}",
 					"{summary.unfinished} unfinished. \u{a0}{summary.inbox} in inbox. \u{a0}{summary.unslotted} not slotted in"
@@ -918,7 +919,7 @@ fn timeline(
 							alarms::AlarmNeedle { day: model.day, hour_start: model.hour_start, time_format }
 							{empty}
 							div {
-								id: "timeline-anchor",
+								id: (!preview).then_some("timeline-anchor"),
 								class: "anchor",
 								style: "top: {anchor_top};"
 							}
@@ -2040,6 +2041,7 @@ mod sheet_tests {
 				},
 				1.0,
 				&search,
+				false,
 			)
 		}
 		let html = render(app);
@@ -2167,6 +2169,7 @@ mod sheet_tests {
 				},
 				1.0,
 				&Search::default(),
+				false,
 			)
 		}
 		let html = render(app);
@@ -2443,6 +2446,7 @@ mod sheet_tests {
 				},
 				1.0,
 				&search,
+				false,
 			)
 		}
 		let html = render(app);

@@ -115,6 +115,28 @@ pub fn can_drag(event: &Event) -> bool {
 	!event.all_day && !event.details.sending && !calendar::deadline::is_marker(event)
 }
 
+#[derive(Clone, serde::Deserialize)]
+pub struct Swipe {
+	pub swipe_key: String,
+	pub forward: bool,
+}
+
+#[component]
+pub fn SwipePages(
+	swipe_key: String,
+	previous: Element,
+	next: Element,
+	children: Element,
+) -> Element {
+	rsx! {
+		div { class: "calendar-swipe-pages", "data-calendar-swipe": swipe_key,
+			div { class: "calendar-swipe-page", "data-swipe-preview": "previous", inert: true, {previous} }
+			div { class: "calendar-swipe-page", {children} }
+			div { class: "calendar-swipe-page", "data-swipe-preview": "next", inert: true, {next} }
+		}
+	}
+}
+
 #[derive(Clone, PartialEq, serde::Deserialize)]
 struct Move {
 	id: String,
@@ -128,6 +150,7 @@ struct Move {
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum Gesture {
+	Swipe(Swipe),
 	Zoom {
 		zoom: f32,
 	},
@@ -160,13 +183,16 @@ const MAX_GROUP: usize = 200;
 
 #[component]
 pub fn Gestures(
-	context: day::EditContext,
+	context: Option<day::EditContext>,
 	mut zoom: Signal<f32>,
 	on_saved: EventHandler<()>,
+	on_swipe: Option<EventHandler<Swipe>>,
 ) -> Element {
 	let seed = context.clone();
 	let mut latest = use_signal(move || seed);
 	use_effect(use_reactive!(|context| latest.set(context)));
+	let mut navigation = use_signal(move || on_swipe);
+	use_effect(use_reactive!(|on_swipe| navigation.set(on_swipe)));
 	let mut error = use_signal(|| None::<String>);
 	// A drag of half an All-day combined pair to another day, waiting to
 	// hear whether the other half goes too.
@@ -188,6 +214,12 @@ pub fn Gestures(
 		let mut eval = document::eval(include_str!("calendar_gestures.js"));
 		while let Ok(gesture) = eval.recv::<Gesture>().await {
 			let change = match gesture {
+				Gesture::Swipe(swipe) => {
+					if let Some(navigate) = *navigation.peek() {
+						navigate.call(swipe);
+					}
+					continue;
+				}
 				Gesture::Alarm {
 					alarm_day,
 					hour_start,
@@ -195,7 +227,10 @@ pub fn Gestures(
 				} => {
 					if let Some(crate::alarms::Placement(mut placement)) = placement
 						&& placement.peek().is_some()
-						&& hour_start == latest.peek().settings.day_start_hour()
+						&& latest
+							.peek()
+							.as_ref()
+							.is_some_and(|context| hour_start == context.settings.day_start_hour())
 						&& let Some(at) =
 							crate::alarms::placement_time(alarm_day, hour_start, minute)
 					{
@@ -239,7 +274,9 @@ pub fn Gestures(
 					continue;
 				}
 				Gesture::Moves { moves } => {
-					let context = latest.peek().clone();
+					let Some(context) = latest.peek().clone() else {
+						continue;
+					};
 					error.set(None);
 					let result = worker(move || save_group(moves, &context)).await;
 					match result {
@@ -255,7 +292,9 @@ pub fn Gestures(
 				}
 				Gesture::Move(change) => change,
 			};
-			let context = latest.peek().clone();
+			let Some(context) = latest.peek().clone() else {
+				continue;
+			};
 			let event = context
 				.events
 				.iter()
@@ -322,7 +361,9 @@ pub fn Gestures(
 			scope_prompt.set(Some(moved));
 			return;
 		}
-		let context = latest.peek().clone();
+		let Some(context) = latest.peek().clone() else {
+			return;
+		};
 		error.set(None);
 		spawn(async move {
 			let result =
@@ -343,7 +384,9 @@ pub fn Gestures(
 			let _ = document::eval("window.__calendarGesture?.saved();");
 			return;
 		};
-		let context = latest.peek().clone();
+		let Some(context) = latest.peek().clone() else {
+			return;
+		};
 		error.set(None);
 		spawn(async move {
 			let result = worker(move || save_scoped(pending, scope, &context)).await;

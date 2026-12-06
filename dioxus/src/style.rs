@@ -225,6 +225,7 @@ fn fixed_variables() -> String {
 	// Each event supplies its corners; a gesture temporarily overrides them.
 	// `initial` leaves the fallback to the event's own corners active.
 	css.push_str("--event-corners:var(--event-radius);--gesture-corners:initial;");
+	css.push_str("--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
 	css.push_str("--footer-height:30px;");
 	// The width a checkable event's check button takes from its right edge.

@@ -5,6 +5,7 @@ const controller = new AbortController(), signal = controller.signal;
 let pending = null, timer = null, selected = null, drag = null, quietUntil = 0, raf = 0;
 let pinch = null, pinching = false;
 let alarmDrag = null, alarmTap = null;
+let swipe = null;
 const cornerOverrides = new Set();
 let zoom = +(document.documentElement.style.getPropertyValue('--calendar-zoom') || 1);
 // Only the timeline's vertical geometry scales; text and controls stay readable.
@@ -16,7 +17,7 @@ function setZoom(value) {
     value = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
     if (value === zoom) return;
     settle();
-    const anchors = [...document.querySelectorAll('.timeline-scroll')].map(scroller => {
+    const anchors = [...document.querySelectorAll('.timeline-scroll')].filter(scroller => !scroller.closest('[data-swipe-preview]')).map(scroller => {
         const timeline = scroller.querySelector('.timeline');
         const rect = scroller.getBoundingClientRect();
         const center = (rect.top + rect.bottom) / 2;
@@ -29,7 +30,8 @@ function setZoom(value) {
         scroller.scrollTop += timeline.getBoundingClientRect().top + fraction * timeline.clientHeight - center;
     }
 }
-const grids = () => [...document.querySelectorAll('.grid[data-calendar-day]')];
+const grids = () => [...document.querySelectorAll('.grid[data-calendar-day]')]
+    .filter(grid => !grid.closest('[data-swipe-preview]'));
 // The held event first, then any others held after it to move them together.
 const members = () => selected ? [selected, ...(selected.others || [])] : [];
 const clearHold = () => { clearTimeout(timer); timer = null; pending = null; };
@@ -405,8 +407,93 @@ function finishPinch() {
     // Refit event labels once, keeping the native bridge out of animation frames.
     dioxus.send({zoom});
 }
+function clearSwipe() {
+    if (!swipe) return;
+    const {surface, timer, observer} = swipe;
+    clearTimeout(timer);
+    observer?.disconnect();
+    surface.classList.remove('calendar-swiping', 'calendar-swipe-settling');
+    surface.style.removeProperty('--calendar-swipe-x');
+    surface.style.removeProperty('--calendar-swipe-duration');
+    swipe = null;
+}
+function beginSwipe(target, touch) {
+    if (swipe?.settling || drag || placingAlarm() || selected?.saving || document.querySelector('.modal-backdrop')) return;
+    const surface = target.closest('[data-calendar-swipe]');
+    if (!surface || target.closest('[data-swipe-preview]')) return;
+    const key = surface.dataset.calendarSwipe;
+    swipe = {surface, key, id: touch.identifier, x: touch.clientX, y: touch.clientY,
+        lastX: touch.clientX, lastTime: performance.now(), speed: 0, offset: 0};
+}
+const swipeScroller = '.timeline-scroll, .full-month';
+function moveSwipe(event, touch) {
+    const s = swipe;
+    if (!s || s.settling || s.id !== touch.identifier) return false;
+    if (!s.surface.isConnected || s.surface.dataset.calendarSwipe !== s.key || drag || selected?.saving ||
+        placingAlarm() || document.querySelector('.modal-backdrop') || !event.cancelable) {
+        clearSwipe();
+        return false;
+    }
+    const dx = touch.clientX - s.x, dy = touch.clientY - s.y;
+    if (!s.distance) {
+        if (Math.hypot(dx, dy) < 9) return false;
+        if (Math.abs(dx) < 1.2 * Math.abs(dy)) { clearSwipe(); return false; }
+        const columns = s.surface.querySelector('.timeline .planner-swipe-window');
+        s.distance = columns ? columns.getBoundingClientRect().width / +s.surface.dataset.days : s.surface.clientWidth;
+        if (!s.distance) { clearSwipe(); return false; }
+        const current = s.surface.querySelector('.calendar-swipe-page:not([data-swipe-preview])');
+        s.scroller = (current || s.surface).querySelector(swipeScroller);
+        for (const preview of s.surface.querySelectorAll('.calendar-swipe-page[data-swipe-preview]')) {
+            const scroller = preview.querySelector(swipeScroller);
+            if (scroller && s.scroller) scroller.scrollTop = s.scroller.scrollTop;
+        }
+        deselect();
+        s.surface.classList.add('calendar-swiping');
+    }
+    event.preventDefault();
+    const now = performance.now();
+    s.speed = (touch.clientX - s.lastX) / Math.max(1, now - s.lastTime);
+    s.lastTime = now;
+    s.lastX = touch.clientX;
+    s.offset = Math.max(-s.distance, Math.min(s.distance, dx));
+    s.surface.style.setProperty('--calendar-swipe-x', `${s.offset}px`);
+    return true;
+}
+function finishSwipe(cancelled, id) {
+    const s = swipe;
+    if (!s || s.id !== id || s.settling) return false;
+    if (!s.distance || !s.surface.isConnected || s.surface.dataset.calendarSwipe !== s.key) {
+        clearSwipe();
+        return false;
+    }
+    const flick = Math.abs(s.offset) >= Math.min(25, s.distance * .2) &&
+        performance.now() - s.lastTime < 80 && Math.sign(s.offset) * s.speed > .45;
+    const commit = !cancelled && (Math.abs(s.offset) >= Math.min(100, s.distance * .32) || flick);
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+    s.settling = true;
+    quietUntil = Date.now() + duration + 250;
+    s.surface.style.setProperty('--calendar-swipe-duration', `${duration}ms`);
+    s.surface.classList.add('calendar-swipe-settling');
+    s.surface.style.setProperty('--calendar-swipe-x', `${commit ? Math.sign(s.offset) * s.distance : 0}px`);
+    s.timer = setTimeout(() => {
+        if (!commit || !s.surface.isConnected || s.surface.dataset.calendarSwipe !== s.key) return clearSwipe();
+        // Keep the destination in place until Dioxus updates the date and
+        // its children together. Reset the track before the browser paints.
+        const scrollTop = s.scroller?.scrollTop;
+        s.observer = new MutationObserver(() => {
+            if (s.surface.isConnected && s.surface.dataset.calendarSwipe === s.key) return;
+            clearSwipe();
+            if (s.scroller?.isConnected) s.scroller.scrollTop = scrollTop;
+        });
+        s.observer.observe(s.surface, {attributes: true, attributeFilter: ['data-calendar-swipe']});
+        s.timer = setTimeout(clearSwipe, 500);
+        dioxus.send({swipe_key: s.key, forward: s.offset < 0});
+    }, duration);
+    return true;
+}
 document.addEventListener('touchstart', e => {
     if (e.touches.length > 1) {
+        clearSwipe();
         alarmDrag = null; alarmTap = null;
         startPinch(e);
         if (pinching) { e.preventDefault(); pinch = e.touches.length === 2 ? pinch : null; }
@@ -414,10 +501,15 @@ document.addEventListener('touchstart', e => {
     }
     if (pinching) { e.preventDefault(); return; }
     if (e.touches.length !== 1) { settle(); return; }
-    const t = e.changedTouches[0]; begin(e.target, t.clientX, t.clientY, t.identifier);
+    if (swipe?.settling && swipe.surface.contains(e.target)) { e.preventDefault(); return; }
+    const t = e.changedTouches[0];
+    begin(e.target, t.clientX, t.clientY, t.identifier);
+    beginSwipe(e.target, t);
 }, {signal, passive: false});
 document.addEventListener('touchmove', e => {
     if (pinching) { e.preventDefault(); movePinch(e); return; }
+    const swiping = [...e.touches].find(t => t.identifier === swipe?.id);
+    if (swiping && moveSwipe(e, swiping)) return;
     const t = [...e.touches].find(t => t.identifier === (alarmDrag?.id ?? alarmTap?.id ?? drag?.id ?? pending?.id));
     if (!t) return;
     if (drag || alarmDrag) e.preventDefault();
@@ -429,7 +521,9 @@ for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, 
         if (!e.touches.length) finishPinch();
         return;
     }
-    for (const t of e.changedTouches) finish(type === 'touchcancel', t.identifier);
+    for (const t of e.changedTouches) {
+        if (!finishSwipe(type === 'touchcancel', t.identifier)) finish(type === 'touchcancel', t.identifier);
+    }
 }, {signal});
 document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' && e.button === 0) begin(e.target, e.clientX, e.clientY, e.pointerId);
@@ -461,8 +555,9 @@ document.addEventListener('keydown', e => {
     const grid = needle.closest('.grid[data-calendar-day]');
     alarmAt(grid, grid.getBoundingClientRect().top + (+needle.dataset.minute + delta) / 1440 * grid.clientHeight);
 }, {signal});
-window.addEventListener('blur', () => { finishPinch(); settle(); alarmDrag = null; alarmTap = null; }, {signal});
+window.addEventListener('blur', () => { clearSwipe(); finishPinch(); settle(); alarmDrag = null; alarmTap = null; }, {signal});
+window.addEventListener('resize', clearSwipe, {signal});
 window.__calendarGesture = { setZoom, saved: () => deselect(), revealDraft,
     dismissDraft: () => { if (selected?.draft) deselect(true); },
-    abort: () => { finishPinch(); deselect(true); alarmDrag = null; alarmTap = null; controller.abort(); } };
+    abort: () => { clearSwipe(); finishPinch(); deselect(true); alarmDrag = null; alarmTap = null; controller.abort(); } };
 await new Promise(() => {});

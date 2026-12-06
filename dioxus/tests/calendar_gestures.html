@@ -3,13 +3,13 @@
      --virtual-time-budget=10000 --dump-dom file:///absolute/path/to/this/file.
      The result element reports passed/failed; no packages or server are needed. -->
 <meta charset="utf-8">
-<title>Calendar gesture corner regressions</title>
+<title>Calendar gesture regressions</title>
 <link rel="stylesheet" href="../assets/day.css">
 <style>
     :root { --event-radius: 6px; --event-corners: var(--event-radius); --gesture-corners: initial; }
     body { width: 600px; height: 1800px; }
     .timeline-scroll { height: 1600px; }
-    .timeline { display: flex; height: 1440px; }
+    .timeline:not(.planner-timeline) { display: flex; height: 1440px; }
     .grid { flex: 1; position: relative; height: 1440px; }
     #result { position: fixed; top: 0; z-index: 100; background: white; color: black; }
 </style>
@@ -58,6 +58,26 @@
             target.dispatchEvent(new PointerEvent('pointer' + ({start: 'down', end: 'up'}[type] || type),
                 {bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, clientX, clientY}));
         }
+    }
+    function swipeContact(type, target, x, y) {
+        const point = new Touch({identifier: 8, target, clientX: x, clientY: y});
+        const active = type === 'start' || type === 'move';
+        const event = new TouchEvent('touch' + type, {bubbles: true, cancelable: true,
+            touches: active ? [point] : [], changedTouches: [point]});
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+    }
+    const swipeOffset = surface => parseFloat(surface.style.getPropertyValue('--calendar-swipe-x')) || 0;
+    const closeTo = (actual, expected) => Math.abs(actual - expected) < 1;
+    function swipeSurface(className, key, html) {
+        const surface = document.createElement('div');
+        surface.className = className;
+        surface.dataset.calendarSwipe = key;
+        surface.style.cssText = 'width:360px;height:300px;position:fixed;top:0;left:0';
+        surface.innerHTML = html;
+        document.body.append(surface);
+        messages.length = 0;
+        return surface;
     }
     async function hold(source, touch = false) {
         contact('start', source, days[0], 555, touch);
@@ -202,8 +222,83 @@
             }
             days[0].dataset.clock = '24';
         }
+        for (const mode of ['timeline', 'month']) {
+            const scroller = mode === 'timeline' ? 'timeline-scroll' : 'full-month';
+            const content = label => `<div class="${scroller}" style="flex:1;overflow-y:auto"><div style="height:1440px">${label}</div></div>`;
+            const surface = swipeSurface('calendar-swipe-pages', mode, `
+                <div class="calendar-swipe-page" data-swipe-preview="previous" inert>${content('Previous')}</div>
+                <div class="calendar-swipe-page">${content('Current')}</div>
+                <div class="calendar-swipe-page" data-swipe-preview="next" inert>${content('Next')}</div>`);
+            const [previous, current, next] = surface.children;
+            current.firstElementChild.scrollTop = 250;
+            const left = current.getBoundingClientRect().left;
+            swipeContact('start', current, 200, 100);
+            assert(swipeContact('move', current, 165, 102), 'Horizontal motion takes over the gesture');
+            assert(closeTo(current.getBoundingClientRect().left, left - 35), 'A 35px drag moves the current page 35px');
+            assert(closeTo(next.getBoundingClientRect().left, left + 325), 'The adjacent page enters alongside it');
+            assert(next.firstElementChild.scrollTop === 250, 'The neighbour starts at the current scroll position');
+            swipeContact('move', current, 85, 102);
+            assert(closeTo(current.getBoundingClientRect().left, left - 115), 'Motion continues in proportion to the drag');
+            assert(messages.length === 0, 'The selected date stays put while dragging');
+            swipeContact('end', current, 85, 102);
+            await delay(240);
+            assert(messages[0]?.swipe_key === mode && messages[0].forward, 'Releasing a left swipe requests the next date');
+            assert(swipeOffset(surface) === -360, 'The destination stays in place while the app updates');
+            surface.dataset.calendarSwipe = mode + '-next';
+            await delay(0);
+            assert(swipeOffset(surface) === 0 && !surface.classList.contains('calendar-swiping'), 'Updating the date resets the track');
+            assert(current.firstElementChild.scrollTop === 250, 'Updating the date preserves vertical scroll');
+
+            messages.length = 0;
+            swipeContact('start', current, 120, 100);
+            swipeContact('move', current, 145, 101);
+            assert(closeTo(previous.getBoundingClientRect().right, left + 25), 'A right drag reveals the previous page');
+            await delay(90);
+            swipeContact('end', current, 145, 101);
+            await delay(240);
+            assert(swipeOffset(surface) === 0 && messages.length === 0, 'A short drag returns to the same date');
+
+            swipeContact('start', current, 120, 100);
+            assert(!swipeContact('move', current, 125, 145), 'Vertical movement stays with the scroller');
+            swipeContact('move', current, 255, 160);
+            swipeContact('end', current, 255, 160);
+            assert(swipeOffset(surface) === 0 && messages.length === 0, 'A vertical gesture cannot turn into paging');
+
+            swipeContact('start', current, 120, 100);
+            swipeContact('move', current, 255, 100);
+            swipeContact('end', current, 255, 100);
+            await delay(240);
+            assert(messages[0]?.forward === false, 'Releasing a right swipe requests the previous date');
+            surface.dataset.calendarSwipe = mode;
+            await delay(0);
+            surface.remove();
+        }
+        for (const count of [1, 2, 3]) {
+            const columns = Array.from({length: count + 2}, (_, day) => `<div>Day ${day}</div>`).join('');
+            const track = `<div class="planner-swipe-window"><div class="planner-swipe-track">${columns}</div></div>`;
+            const surface = swipeSurface('planner-schedule', 'multi', `
+                <div class="planner-column-heads" style="grid-template-columns:60px minmax(0, 1fr)"><span>All-day</span>${track}</div>
+                <div class="timeline planner-timeline" style="grid-template-columns:60px minmax(0, 1fr)"><span>Hours</span>${track}</div>`);
+            surface.dataset.days = count;
+            surface.style.setProperty('--planner-days', count);
+            const [header, grid] = surface.querySelectorAll('.planner-swipe-track');
+            const left = grid.children[1].getBoundingClientRect().left;
+            assert(closeTo(left, 60), 'The active columns start after the fixed gutter');
+            swipeContact('start', grid, 210, 100);
+            swipeContact('move', grid, 160, 100);
+            assert(closeTo(grid.children[1].getBoundingClientRect().left, left - 50), 'Timed columns track the finger');
+            assert(closeTo(header.children[1].getBoundingClientRect().left, left - 50), 'All-day headers track the timed columns');
+            swipeContact('move', grid, 65, 100);
+            swipeContact('end', grid, 65, 100);
+            await delay(240);
+            assert(messages[0]?.forward && closeTo(swipeOffset(surface), -300 / count), 'A multi-day swipe travels one column');
+            surface.dataset.calendarSwipe = 'multi-next';
+            await delay(0);
+            assert(swipeOffset(surface) === 0, 'Multi-day track resets with the new date');
+            surface.remove();
+        }
         result.dataset.status = 'passed';
-        result.textContent = 'PASS: mouse drag, touch drag across days, partial joins, travel, resize, cancel, save, corner reset and group moves';
+        result.textContent = 'PASS: proportional calendar swipes, snapback, vertical scrolling, mouse and touch editing, and event joins';
     } catch (error) {
         result.dataset.status = 'failed';
         result.textContent = 'FAIL: ' + error.stack;

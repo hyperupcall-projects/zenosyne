@@ -571,6 +571,39 @@ textarea {
     display: flex;
 }
 
+.calendar-swipe-pages {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    position: relative;
+    overflow: clip;
+    touch-action: pan-y;
+}
+
+.calendar-swipe-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    transform: translate3d(var(--calendar-swipe-x, 0px), 0, 0);
+}
+
+.calendar-swipe-page[data-swipe-preview] {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+}
+
+.calendar-swipe-page[data-swipe-preview="previous"] { left: -100%; right: 100%; }
+.calendar-swipe-page[data-swipe-preview="next"] { left: 100%; right: -100%; }
+.calendar-swiping .calendar-swipe-page[data-swipe-preview] { visibility: visible; }
+.calendar-swipe-settling .calendar-swipe-page,
+.calendar-swipe-settling .planner-swipe-track {
+    transition: transform var(--calendar-swipe-duration) cubic-bezier(.2, .7, .2, 1);
+}
+
 .day-body[data-view="calendar"] .sidebar,
 .day-body[data-view="tasks"] .timeline-pane {
     display: none;
@@ -592,6 +625,7 @@ textarea {
     max-height: 30dvh;
     overflow-y: auto;
     overscroll-behavior-y: contain;
+    touch-action: pan-y;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -4923,7 +4957,18 @@ textarea {
 .planner-handle { width: 28px; height: 4px; border-radius: 9px; background: var(--edge); }
 .planner-message { padding: 8px; margin: 0; }
 .planner-schedule { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.planner-column-heads { flex: none; display: grid; max-height: 22dvh; overflow-y: auto; border-bottom: 1px solid var(--edge); }
+.planner-schedule[data-calendar-swipe] { touch-action: pan-y; }
+.planner-column-heads { flex: none; display: grid; max-height: 22dvh; overflow-y: auto; border-bottom: 1px solid var(--edge); touch-action: pan-y; }
+.planner-swipe-window { min-width: 0; overflow: clip; }
+.planner-swipe-track {
+    display: grid;
+    height: 100%;
+    grid-auto-flow: column;
+    grid-auto-columns: calc(100% / var(--planner-days));
+}
+.planner-schedule[data-calendar-swipe] .planner-swipe-track {
+    transform: translate3d(calc(-100% / var(--planner-days) + var(--calendar-swipe-x, 0px)), 0, 0);
+}
 .planner-column-head { min-width: 0; padding: 4px 3px; border-left: 1px solid var(--edge); }
 .planner-day-title { display: block; text-align: center; font-size: 12px; font-weight: 600; padding-bottom: 3px; }
 .planner-all-label { font-size: 10px; padding: 8px 2px; }
@@ -5045,7 +5090,7 @@ textarea {
     cursor: pointer;
 }
 .agenda-line .event-check { width: 40px; }
-.month-mode .full-month { flex: 1; min-height: 0; grid-auto-rows: minmax(60px, 1fr); overflow-y: auto; padding-bottom: 64px; }
+.month-mode .full-month { flex: 1; min-height: 0; grid-auto-rows: minmax(60px, 1fr); overflow-y: auto; padding-bottom: 64px; touch-action: pan-y; }
 .full-month .planner-date { align-items: stretch; border-top: 1px solid var(--edge); border-right: 1px solid var(--edge); }
 .full-month .planner-number { align-self: center; flex: none; }
 .month-preview { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 2px solid; padding-left: 3px; text-align: left; font-size: 10px; }

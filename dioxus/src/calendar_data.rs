@@ -99,6 +99,43 @@ impl Loader {
 pub type CachedView = Signal<Option<(Vec<NaiveDate>, Snapshot)>>;
 pub type CalendarResource = Resource<Result<(Vec<NaiveDate>, Snapshot), String>>;
 
+/// Read the local events on either side of the view ahead of a swipe. The
+/// regular loader still owns network sync for the dates the user has opened.
+pub fn use_swipe_cache(
+	dates: Vec<NaiveDate>,
+	hour: u32,
+	revision: Signal<u32>,
+) -> Resource<Option<(Vec<NaiveDate>, Snapshot)>> {
+	let Changes(changes) = use_context::<Changes>();
+	use_resource(use_reactive!(|(dates, hour)| {
+		revision();
+		changes();
+		async move {
+			if dates.is_empty() {
+				return None;
+			}
+			crate::editor::worker(move || {
+				let path =
+					zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
+				let snapshot = repository::read(&path, &dates, hour)?.snapshot;
+				Ok((dates, snapshot))
+			})
+			.await
+			.ok()
+		}
+	}))
+}
+
+/// A swipe can land before the regular loader has read the new selection.
+pub fn swipe_snapshot<'a>(
+	cache: Option<&'a (Vec<NaiveDate>, Snapshot)>,
+	dates: &[NaiveDate],
+) -> Option<&'a Snapshot> {
+	cache
+		.filter(|(cached, _)| dates.iter().all(|date| cached.binary_search(date).is_ok()))
+		.map(|(_, snapshot)| snapshot)
+}
+
 /// Publish the disk copy before waiting for the network. Retain it through a
 /// refresh failure, and key it by the requested dates to prevent stale headings.
 pub fn use_calendar(

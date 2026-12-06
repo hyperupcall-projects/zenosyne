@@ -83,7 +83,30 @@ pub fn Planner(
 	let days_count = count();
 	let full_month = period == PlanView::Month;
 	let agenda_mode = period == PlanView::Schedule;
-	let dates = schedule_dates(period, selected, days_count, settings.first_day_of_week);
+	let first = settings.first_day_of_week;
+	let dates = schedule_dates(period, selected, days_count, first);
+	let previous = step(period, selected, false);
+	let next = step(period, selected, true);
+	let previous_dates = if full_month {
+		calendar::month_grid(previous, first)
+	} else {
+		vec![previous]
+	};
+	let next_dates = if full_month {
+		calendar::month_grid(next, first)
+	} else {
+		vec![selected + Duration::days(i64::from(days_count))]
+	};
+	let mut swipe_dates = Vec::new();
+	if !agenda_mode {
+		swipe_dates.extend(&previous_dates);
+		swipe_dates.extend(&dates);
+		swipe_dates.extend(&next_dates);
+		swipe_dates.sort_unstable();
+		swipe_dates.dedup();
+	}
+	let swipe_cache =
+		crate::calendar_data::use_swipe_cache(swipe_dates, settings.day_start_hour(), revision);
 	let (loaded, disk_view) =
 		crate::calendar_data::use_calendar(dates.clone(), settings.clone(), revision, true);
 	// Keep Add and event sheets on the planner's selected date.
@@ -126,6 +149,15 @@ pub fn Planner(
 				.as_ref()
 				.filter(|(wanted, _)| *wanted == dates)
 				.map(|(_, snapshot)| snapshot.clone())
+		})
+		.or_else(|| {
+			let mut snapshot = crate::calendar_data::swipe_snapshot(
+				swipe_cache.read().as_ref()?.as_ref(),
+				&dates,
+			)?
+			.clone();
+			snapshot.day = dates[0];
+			Some(snapshot)
 		})));
 	// Cached grids remain interactive while refreshing or offline. Keep the
 	// complete snapshot for edits, before narrowing what is drawn to a search.
@@ -138,6 +170,23 @@ pub fn Planner(
 			}
 			day::filter_snapshot(&snapshot, &search, &settings)
 		})
+	}));
+	let filtered_cache = use_memo(use_reactive!(|search, settings| {
+		swipe_cache
+			.read()
+			.as_ref()?
+			.as_ref()
+			.map(|(dates, snapshot)| {
+				let mut snapshot = snapshot.clone();
+				let names = names.read();
+				for event in &mut snapshot.events {
+					names.name_event(event);
+				}
+				(
+					dates.clone(),
+					day::filter_snapshot(&snapshot, &search, &settings),
+				)
+			})
 	}));
 	let error = loaded
 		.read()
@@ -162,7 +211,18 @@ pub fn Planner(
 	}));
 	let snapshot = snapshot.read();
 	let month_rows = month_rows.read();
-	let shown_count = days_count;
+	let preview = filtered_cache.read();
+	let preview_for =
+		|dates: &[NaiveDate]| crate::calendar_data::swipe_snapshot(preview.as_ref(), dates);
+	let swipe_key = format!("{period:?}/{days_count}/{selected}");
+	let edit_context = (period == PlanView::MultiDay)
+		.then(|| {
+			raw_snapshot
+				.read()
+				.as_ref()
+				.map(|snapshot| day::EditContext::new(&config.read(), snapshot))
+		})
+		.flatten();
 
 	// The notes connected to events, for the icons on their blocks.
 	let notes_read = notes_store.as_ref().map(|store| store.library.read());
@@ -227,45 +287,31 @@ pub fn Planner(
 				}
 			}
 			if full_month || (agenda_mode && expanded()) {
-			div { class: "planner-weekdays",
-				for weekday in settings.first_day_of_week.short_labels() {
-					span { key: "{weekday}", "{weekday}" }
-				}
-			}
-			div { class: if full_month { "planner-dates full-month" } else { "planner-dates" },
-				for date in calendar::month_grid(selected, settings.first_day_of_week) {
-					{
-						let mut class = String::from("planner-date");
-						if date.month() != selected.month() { class.push_str(" outside"); }
-						if date == today { class.push_str(" today"); }
-						if date == selected { class.push_str(" selected"); }
-						let preview = month_rows.iter().find(|(day, _)| *day == date).map(|(_, preview)| preview);
-						rsx! {
-							button {
-								key: "{date}", class: "{class}",
-								aria_label: date.format("%A, %B %-d, %Y").to_string(),
-								aria_pressed: (date == selected).to_string(),
-								aria_current: if date == today { "date" } else { "false" },
-								onclick: move |_| {
-									anchor.set(date);
-									if agenda_mode { expanded.set(false); }
-									if full_month { view.set(PlanView::MultiDay); }
-								},
-								span { class: "planner-number", "{date.day()}" }
-								if full_month {
-									for row in preview.into_iter().flat_map(|preview| &preview.rows) {
-										{
-											let color = if search.hides_details(&row.event) { calendar::search::PRIVATE_COLOR } else { row.color };
-											rsx! { span { class: "month-preview", style: "border-left-color: {crate::css_color(color)};", "{day::display_title(&row.event, &search)}" } }
-										}
-									}
-									if let Some(preview) = preview.filter(|preview| preview.total > 2) { span { class: "month-more", "+{preview.total - 2} more" } }
-								}
-							}
-						}
+				div { class: "planner-weekdays",
+					for weekday in first.short_labels() {
+						span { key: "{weekday}", "{weekday}" }
 					}
 				}
 			}
+			if full_month {
+				{
+					let month_preview = |date, dates: &[NaiveDate]| {
+						let rows = preview_for(dates)
+							.map(|snapshot| day::month_previews(snapshot, dates, &settings))
+							.unwrap_or_default();
+						month_grid(date, today, dates, &rows, &search, anchor, view, expanded, true)
+					};
+					rsx! {
+						crate::calendar_gestures::SwipePages {
+							swipe_key: swipe_key.clone(),
+							previous: month_preview(previous, &previous_dates),
+							next: month_preview(next, &next_dates),
+							{month_grid(selected, today, &dates, &month_rows, &search, anchor, view, expanded, true)}
+						}
+					}
+				}
+			} else if agenda_mode && expanded() {
+				{month_grid(selected, today, &calendar::month_grid(selected, first), &[], &search, anchor, view, expanded, false)}
 			}
 			if let Some(message) = error {
 				div { class: "planner-message", role: "alert",
@@ -280,16 +326,88 @@ pub fn Planner(
 					ScheduleList { days: agenda_days, format: time_format, search: search.clone(), on_open, anchor }
 				}
 			}
-			if !full_month && !agenda_mode {
-				if let Some(context) = raw_snapshot.read().as_ref().map(|snapshot| day::EditContext::new(&config.read(), snapshot)) {
-					crate::calendar_gestures::Gestures { context, zoom, on_saved: move |_| revision.set(revision() + 1) }
+			if !agenda_mode {
+				crate::calendar_gestures::Gestures {
+					context: edit_context,
+					zoom,
+					on_saved: move |_| revision.set(revision() + 1),
+					on_swipe: move |swipe: crate::calendar_gestures::Swipe| {
+						if swipe.swipe_key != format!("{:?}/{}/{}", *view.peek(), *count.peek(), *anchor.peek()) {
+							return;
+						}
+						let date = if swipe.forward { next } else { previous };
+						if period == PlanView::MultiDay {
+							scrolled_for.set(Some((date, period, days_count)));
+						}
+						anchor.set(date);
+					},
 				}
+			}
+			if !full_month && !agenda_mode {
 				if let Some(snapshot) = snapshot.as_ref() {
-					{schedule_grid(snapshot, &dates, &settings, crate::Marks { notes: notes_library, habits: &names.read(), travel: &config.read().travel }, time_format, zoom(), shown_count, on_open, on_block, (!search.is_modified()).then(|| config.read().clone()).as_ref(), &search)}
+					{schedule_grid(snapshot, &dates, &settings, crate::Marks { notes: notes_library, habits: &names.read(), travel: &config.read().travel }, time_format, zoom(), days_count, on_open, on_block, (!search.is_modified()).then(|| config.read().clone()).as_ref(), &search, Some(SwipeColumns {
+						key: &swipe_key,
+						neighbors: [(previous_dates[0], preview_for(&previous_dates)), (next_dates[0], preview_for(&next_dates))],
+					}))}
+				}
+			}
+
+		}
+	}
+}
+
+#[allow(clippy::too_many_arguments)]
+fn month_grid(
+	selected: NaiveDate,
+	today: NaiveDate,
+	dates: &[NaiveDate],
+	month_rows: &[(NaiveDate, day::MonthPreview)],
+	search: &Search,
+	mut anchor: Signal<NaiveDate>,
+	mut view: Signal<PlanView>,
+	mut expanded: Signal<bool>,
+	full_month: bool,
+) -> Element {
+	rsx! {
+		div { class: if full_month { "planner-dates full-month" } else { "planner-dates" },
+			for &date in dates {
+				{
+					let mut class = String::from("planner-date");
+					if date.month() != selected.month() { class.push_str(" outside"); }
+					if date == today { class.push_str(" today"); }
+					if date == selected { class.push_str(" selected"); }
+					let preview = month_rows.iter().find(|(day, _)| *day == date).map(|(_, preview)| preview);
+					rsx! {
+						button {
+							key: "{date}", class: "{class}",
+							aria_label: date.format("%A, %B %-d, %Y").to_string(),
+							aria_pressed: (date == selected).to_string(),
+							aria_current: if date == today { "date" } else { "false" },
+							onclick: move |_| {
+								anchor.set(date);
+								if full_month { view.set(PlanView::MultiDay); } else { expanded.set(false); }
+							},
+							span { class: "planner-number", "{date.day()}" }
+							if full_month {
+								for row in preview.into_iter().flat_map(|preview| &preview.rows) {
+									{
+										let color = if search.hides_details(&row.event) { calendar::search::PRIVATE_COLOR } else { row.color };
+										rsx! { span { class: "month-preview", style: "border-left-color: {crate::css_color(color)};", "{day::display_title(&row.event, &search)}" } }
+									}
+								}
+								if let Some(preview) = preview.filter(|preview| preview.total > 2) { span { class: "month-more", "+{preview.total - 2} more" } }
+							}
+						}
+					}
 				}
 			}
 		}
 	}
+}
+
+struct SwipeColumns<'a> {
+	key: &'a str,
+	neighbors: [(NaiveDate, Option<&'a Snapshot>); 2],
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -305,25 +423,38 @@ fn schedule_grid(
 	on_block: EventHandler<Event>,
 	travel_config: Option<&Config>,
 	search: &Search,
+	swipe: Option<SwipeColumns<'_>>,
 ) -> Element {
-	let models: Vec<_> = dates
+	let mut columns = dates
 		.iter()
-		.map(|date| {
-			let mut snapshot = snapshot.clone();
-			snapshot.day = *date;
-			day::build_model(&snapshot, settings)
+		.map(|&date| (date, Some(snapshot), false))
+		.collect::<Vec<_>>();
+	if let Some(swipe) = &swipe {
+		let [(previous, before), (next, after)] = swipe.neighbors;
+		columns.insert(0, (previous, before, true));
+		columns.push((next, after, true));
+	}
+	let models: Vec<_> = columns
+		.into_iter()
+		.map(|(date, source, preview)| {
+			let mut model_data = source.unwrap_or(snapshot).clone();
+			model_data.day = date;
+			if source.is_none() {
+				model_data.events.clear();
+			}
+			(day::build_model(&model_data, settings), preview)
 		})
 		.collect();
 	// Each day's trips, and the corners where its events and trips meet.
 	let days: Vec<_> = models
 		.iter()
-		.map(|model| {
+		.map(|(model, preview)| {
 			let trips = travel_config
 				.map_or_else(Vec::new, |config| day::travel_boxes(model, &config.travel));
 			let (event_joins, trip_joins) =
 				day::joined_corners(&model.timed, &trips, HOUR_HEIGHT * zoom / 60.0);
 			(
-				model,
+				(model, *preview),
 				event_joins,
 				trips.into_iter().zip(trip_joins).collect::<Vec<_>>(),
 			)
@@ -332,34 +463,38 @@ fn schedule_grid(
 	let height = crate::scaled_px(24.0 * HOUR_HEIGHT);
 	let hour_start = settings.day_start_hour();
 	rsx! {
-		div { class: "planner-schedule", "data-days": "{count}",
-			div { class: "planner-column-heads", style: "grid-template-columns:var(--gutter) repeat({count}, minmax(0, 1fr));",
+		div { class: "planner-schedule", "data-days": "{count}", "data-calendar-swipe": swipe.as_ref().map(|swipe| swipe.key), style: "--planner-days:{count};",
+			div { class: "planner-column-heads", style: "grid-template-columns:var(--gutter) minmax(0, 1fr);",
 				span { class: "hint planner-all-label", "All-day" }
-				for model in &models {
-					div { class: "planner-column-head",
-						span { class: "planner-day-title", "{model.day.format(\"%a %-d\")}" }
-						for event in &model.all_day {
-							{
-								let opened = event.clone();
-								let color = day::display_color(event, settings, &model.calendars, search);
-								let title = day::display_title(event, search);
-								let completable = crate::shows_completion(event, search);
-								let (invitation, replying) = crate::calendar_data::reply_look(event);
-								let sending = event.details.sending || replying;
-								let chip_class = if invitation && !search.hides_details(event) { "all-day-chip invitation" } else { "all-day-chip" };
-								let task = event.clone();
-								let open_task = opened.clone();
-								rsx! {
-									if completable {
-										div { class: "all-day-chip has-check", "data-sending": sending, style: "{crate::event_colors(color)}",
-											button { class: "event-open", r#type: "button", disabled: sending,
-												onclick: move |_| on_open.call(open_task.clone()), "{title}"
+				div { class: "planner-swipe-window",
+					div { class: "planner-swipe-track",
+						for (model, preview) in &models {
+							div { key: "{model.day}", class: "planner-column-head", "data-swipe-preview": preview.then_some(""), inert: preview.then_some(true),
+								span { class: "planner-day-title", "{model.day.format(\"%a %-d\")}" }
+								for event in &model.all_day {
+									{
+										let opened = event.clone();
+										let color = day::display_color(event, settings, &model.calendars, search);
+										let title = day::display_title(event, search);
+										let completable = crate::shows_completion(event, search);
+										let (invitation, replying) = crate::calendar_data::reply_look(event);
+										let sending = event.details.sending || replying;
+										let chip_class = if invitation && !search.hides_details(event) { "all-day-chip invitation" } else { "all-day-chip" };
+										let task = event.clone();
+										let open_task = opened.clone();
+										rsx! {
+											if completable {
+												div { class: "all-day-chip has-check", "data-sending": sending, style: "{crate::event_colors(color)}",
+													button { class: "event-open", r#type: "button", disabled: sending,
+														onclick: move |_| on_open.call(open_task.clone()), "{title}"
+													}
+													{crate::completion_control(&task)}
+												}
+											} else {
+												button { class: chip_class, "data-sending": sending, disabled: sending, style: "{crate::event_colors(color)}",
+													onclick: move |_| on_open.call(opened.clone()), "{title}"
+												}
 											}
-											{crate::completion_control(&task)}
-										}
-									} else {
-										button { class: chip_class, "data-sending": sending, disabled: sending, style: "{crate::event_colors(color)}",
-											onclick: move |_| on_open.call(opened.clone()), "{title}"
 										}
 									}
 								}
@@ -369,7 +504,7 @@ fn schedule_grid(
 				}
 			}
 			div { class: "timeline-scroll",
-				div { class: "timeline planner-timeline", style: "height:{height};grid-template-columns:var(--gutter) repeat({count}, minmax(0, 1fr));",
+				div { class: "timeline planner-timeline", style: "height:{height};grid-template-columns:var(--gutter) minmax(0, 1fr);",
 					div { class: "gutter",
 						for row in 0..24u32 {
 							span { class: "hour-label", style: "top:calc({crate::scaled_px(row as f32 * HOUR_HEIGHT)} + 2px);",
@@ -377,99 +512,106 @@ fn schedule_grid(
 							}
 						}
 					}
-					for (index, (model, event_joins, trips)) in days.iter().enumerate() {
-						div { key: "{model.day}", class: "grid planner-day-grid", aria_label: model.day.to_string(),
-							"data-calendar-day": model.day.to_string(),
-							"data-hour-start": model.hour_start,
-							"data-clock": crate::calendar_gestures::clock_attr(time_format),
-							for row in 0..48 {
-								div { class: if row % 2 == 0 { "hour-line" } else { "hour-line half-hour" }, style: "top:{crate::scaled_px(row as f32 * HOUR_HEIGHT / 2.0)};" }
-							}
-							crate::alarms::AlarmLines { day: model.day, hour_start: model.hour_start }
-							for (timed, joined) in model.timed.iter().zip(event_joins) {
-								{
-									let opened = timed.event.clone();
-									let is_block = timed.time_block;
-									let filled = if is_block { crate::block_filled(timed) } else { 0.0 };
-									let is_habit = timed.event.is_habit() && !search.hides_details(&timed.event);
-									let edit_habit = timed.event.clone();
-									let marked = marks.of(&timed.event, settings, search);
-									let completable = !is_block && !is_habit && crate::shows_completion(&timed.event, search);
-									let (invitation, replying) = crate::calendar_data::reply_look(&timed.event);
-									let sending = timed.event.details.sending || replying;
-									let class = if is_block {
-										"grid-event block"
-									} else if is_habit {
-										"grid-event habit"
-									} else if invitation && !search.hides_details(&timed.event) {
-										"grid-event invitation"
-									} else {
-										"grid-event"
-									};
-									let task = timed.event.clone();
-									let open_task = opened.clone();
-									rsx! {
-										if completable {
-											div { key: "{timed.event.id}", class: "grid-event has-check", "data-sending": sending,
-												style: "{crate::event_style(timed, *joined, search)}",
-												"data-calendar-event": timed.event.id.clone(),
-												"data-event-calendar": timed.event.calendar_id.clone(),
-												"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
-												"data-start-min": timed.scheduled_start_min,
-												"data-end-min": timed.scheduled_end_min,
-												"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-												"data-before-start": timed.event.start.timestamp(),
-												"data-before-end": timed.event.end.timestamp(),
-												title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
-												button { class: "event-open", r#type: "button", disabled: sending,
-													onclick: move |_| on_open.call(open_task.clone()),
-													{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
-												}
-												{crate::completion_control(&task)}
-											}
-										} else {
-											button { key: "{timed.event.id}", class, "data-sending": sending, disabled: sending,
-												style: "{crate::event_style(timed, *joined, search)}--filled-share:{filled:.2};",
-												"data-calendar-event": timed.event.id.clone(),
-												"data-event-calendar": timed.event.calendar_id.clone(),
-												"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
-												"data-start-min": timed.scheduled_start_min,
-												"data-end-min": timed.scheduled_end_min,
-												"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-												"data-before-start": timed.event.start.timestamp(),
-												"data-before-end": timed.event.end.timestamp(),
-												title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
-												onclick: move |_| { if is_block || is_habit { on_block.call(opened.clone()); } else { on_open.call(opened.clone()); } },
-												if is_block { div { class: "block-filled", style: "height:{filled:.2}%;" } }
-												if is_habit {
-													div { class: "block-label", onclick: move |event| { event.stop_propagation(); on_open.call(edit_habit.clone()); },
-														{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
-													}
-												} else if is_block {
-													div { class: "block-label",
-														{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+					div { class: "planner-swipe-window",
+						div { class: "planner-swipe-track",
+							for ((model, preview), event_joins, trips) in &days {
+								div { key: "{model.day}", class: "grid planner-day-grid", aria_label: model.day.to_string(),
+									"data-swipe-preview": preview.then_some(""), inert: preview.then_some(true),
+									"data-calendar-day": model.day.to_string(),
+									"data-hour-start": model.hour_start,
+									"data-clock": crate::calendar_gestures::clock_attr(time_format),
+									for row in 0..48 {
+										div { class: if row % 2 == 0 { "hour-line" } else { "hour-line half-hour" }, style: "top:{crate::scaled_px(row as f32 * HOUR_HEIGHT / 2.0)};" }
+									}
+									crate::alarms::AlarmLines { day: model.day, hour_start: model.hour_start }
+									for (timed, joined) in model.timed.iter().zip(event_joins) {
+										{
+											let opened = timed.event.clone();
+											let is_block = timed.time_block;
+											let filled = if is_block { crate::block_filled(timed) } else { 0.0 };
+											let is_habit = timed.event.is_habit() && !search.hides_details(&timed.event);
+											let edit_habit = timed.event.clone();
+											let marked = marks.of(&timed.event, settings, search);
+											let completable = !is_block && !is_habit && crate::shows_completion(&timed.event, search);
+											let (invitation, replying) = crate::calendar_data::reply_look(&timed.event);
+											let sending = timed.event.details.sending || replying;
+											let class = if is_block {
+												"grid-event block"
+											} else if is_habit {
+												"grid-event habit"
+											} else if invitation && !search.hides_details(&timed.event) {
+												"grid-event invitation"
+											} else {
+												"grid-event"
+											};
+											let task = timed.event.clone();
+											let open_task = opened.clone();
+											rsx! {
+												if completable {
+													div { key: "{timed.event.id}", class: "grid-event has-check", "data-sending": sending,
+														style: "{crate::event_style(timed, *joined, search)}",
+														"data-calendar-event": timed.event.id.clone(),
+														"data-event-calendar": timed.event.calendar_id.clone(),
+														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
+														"data-start-min": timed.scheduled_start_min,
+														"data-end-min": timed.scheduled_end_min,
+														"data-duration": (timed.event.end - timed.event.start).num_minutes(),
+														"data-before-start": timed.event.start.timestamp(),
+														"data-before-end": timed.event.end.timestamp(),
+														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
+														button { class: "event-open", r#type: "button", disabled: sending,
+															onclick: move |_| on_open.call(open_task.clone()),
+															{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+														}
+														{crate::completion_control(&task)}
 													}
 												} else {
-													{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+													button { key: "{timed.event.id}", class, "data-sending": sending, disabled: sending,
+														style: "{crate::event_style(timed, *joined, search)}--filled-share:{filled:.2};",
+														"data-calendar-event": timed.event.id.clone(),
+														"data-event-calendar": timed.event.calendar_id.clone(),
+														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
+														"data-start-min": timed.scheduled_start_min,
+														"data-end-min": timed.scheduled_end_min,
+														"data-duration": (timed.event.end - timed.event.start).num_minutes(),
+														"data-before-start": timed.event.start.timestamp(),
+														"data-before-end": timed.event.end.timestamp(),
+														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
+														onclick: move |_| { if is_block || is_habit { on_block.call(opened.clone()); } else { on_open.call(opened.clone()); } },
+														if is_block { div { class: "block-filled", style: "height:{filled:.2}%;" } }
+														if is_habit {
+															div { class: "block-label", onclick: move |event| { event.stop_propagation(); on_open.call(edit_habit.clone()); },
+																{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+															}
+														} else if is_block {
+															div { class: "block-label",
+																{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+															}
+														} else {
+															{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+														}
+														if is_block { span { class: "block-plan", "Plan" } }
+														if is_habit { span { class: "block-plan", "Record" } }
+													}
 												}
-												if is_block { span { class: "block-plan", "Plan" } }
-												if is_habit { span { class: "block-plan", "Record" } }
 											}
 										}
 									}
+									for (trip, joined) in trips {
+										{crate::travel_view(trip, *joined, zoom)}
+									}
+									if let Some(minutes) = model.now_min {
+										div { id: (!preview).then_some("now-line"), class: "now-line", style: "top:{crate::scaled_px(minutes as f32 * HOUR_HEIGHT / 60.0)};", span { class: "now-dot" } }
+									}
+									if model.day == dates[0] {
+										div { id: "timeline-anchor", class: "anchor", style: "top:{crate::scaled_px(8.0 * HOUR_HEIGHT)};" }
+									}
+									crate::alarms::AlarmMarks { day: model.day, hour_start: model.hour_start, time_format }
+									if !preview {
+										crate::alarms::AlarmNeedle { day: model.day, hour_start: model.hour_start, time_format }
+									}
 								}
 							}
-							for (trip, joined) in trips {
-								{crate::travel_view(trip, *joined, zoom)}
-							}
-							if let Some(minutes) = model.now_min {
-								div { id: "now-line", class: "now-line", style: "top:{crate::scaled_px(minutes as f32 * HOUR_HEIGHT / 60.0)};", span { class: "now-dot" } }
-							}
-							if index == 0 {
-								div { id: "timeline-anchor", class: "anchor", style: "top:{crate::scaled_px(8.0 * HOUR_HEIGHT)};" }
-							}
-							crate::alarms::AlarmMarks { day: model.day, hour_start: model.hour_start, time_format }
-							crate::alarms::AlarmNeedle { day: model.day, hour_start: model.hour_start, time_format }
 						}
 					}
 				}
@@ -681,6 +823,7 @@ mod tests {
 			EventHandler::new(|_| {}),
 			None,
 			&Search::default(),
+			None,
 		)
 	}
 
