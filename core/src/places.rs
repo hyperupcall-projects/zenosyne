@@ -395,12 +395,11 @@ impl PlaceSettings {
 		places
 	}
 
-	/// The token to send to Mapbox: the one in settings, or else the
-	/// `MAPBOX_ACCESS_TOKEN` environment variable.
+	/// The token to send to Mapbox: the one in settings, decrypted, or else
+	/// the `MAPBOX_ACCESS_TOKEN` environment variable.
 	pub fn key(&self) -> Option<String> {
-		let key = self.api_key.trim();
-		if !key.is_empty() {
-			return Some(key.to_owned());
+		if let Some(key) = crate::sealed::reveal(&self.api_key).token() {
+			return Some(key);
 		}
 		std::env::var("MAPBOX_ACCESS_TOKEN")
 			.ok()

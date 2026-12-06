@@ -11077,6 +11077,7 @@ dependencies = [
  "log",
  "ndk-context",
  "pulldown-cmark",
+ "ring",
  "rusqlite",
  "rustls",
  "serde",

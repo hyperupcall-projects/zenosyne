@@ -93,6 +93,19 @@ pub struct Workspace {
 	pub rename: Option<(u64, String)>,
 	/// Counts searches, so a slow answer to an old one is thrown away.
 	serial: u64,
+	/// The Mapbox token's settings fields.
+	pub mapbox: MapboxEntry,
+}
+
+#[derive(Debug)]
+pub struct MapboxEntry(pub crate::sealed_token::Entry);
+
+impl Default for MapboxEntry {
+	fn default() -> Self {
+		Self(crate::sealed_token::Entry::new(
+			zenosyne_core::sealed::Token::Mapbox,
+		))
+	}
 }
 
 impl Workspace {
@@ -131,7 +144,10 @@ pub enum Action {
 	Map(map::Action),
 	/// Show or hide travel on the day view.
 	Toggle,
-	ApiKey(String),
+	ApiKey(crate::sealed_token::Secret),
+	ApiKeyPassword(crate::sealed_token::Secret),
+	SaveApiKey,
+	ApiKeySaved(Result<&'static str, String>),
 	DefaultMode(TravelMode),
 	SetMapApp(MapApp),
 
@@ -187,13 +203,30 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 
 		Action::ApiKey(key) => {
-			state.config.travel.api_key = key;
-			// A key that was wrong may be right now.
-			state
-				.travel
-				.routes
-				.retain(|_, route| !matches!(route, RouteState::Failed(_)));
-			queue_save(state)
+			state.travel.mapbox.0.value = key;
+			Task::none()
+		}
+		Action::ApiKeyPassword(password) => {
+			state.travel.mapbox.0.password = password;
+			Task::none()
+		}
+		Action::SaveApiKey => state
+			.travel
+			.mapbox
+			.0
+			.submit()
+			.map(|result| Message::Travel(Action::ApiKeySaved(result))),
+		Action::ApiKeySaved(result) => {
+			if result.is_ok() {
+				// A key that was wrong may be right now. The settings watcher
+				// brings the saved key.
+				state
+					.travel
+					.routes
+					.retain(|_, route| !matches!(route, RouteState::Failed(_)));
+			}
+			state.travel.mapbox.0.submitted(result);
+			Task::none()
 		}
 
 		Action::DefaultMode(mode) => {
@@ -442,7 +475,8 @@ fn search(state: &mut State) -> Task<Message> {
 }
 
 /// What is shown when a key is needed and there is none.
-pub const NO_KEY: &str = "Add a Mapbox access token in Settings first.";
+pub const NO_KEY: &str =
+	"Add a Mapbox access token in Settings first, or unlock it there with its password.";
 
 fn choose(state: &mut State, index: usize) -> Task<Message> {
 	let Some(picker) = state.travel.picker.take() else {

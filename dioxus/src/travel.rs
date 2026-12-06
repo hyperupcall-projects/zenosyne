@@ -1324,31 +1324,20 @@ fn HomeField(mut config: Signal<Config>, mut error: Signal<Option<String>>) -> E
 /// Travel settings, matching the desktop section and saved as they change.
 #[component]
 pub fn TravelSettings(mut config: Signal<Config>) -> Element {
-	let mut token = use_signal(|| config.peek().travel.api_key.clone());
-	let error = use_signal(|| None::<String>);
+	let mut error = use_signal(|| None::<String>);
 	let mode = config.read().travel.default_mode;
 	let map = config.read().travel.map_app;
 	rsx! {
 		h3 { class: "settings-heading", "Travel" }
-		div { class: "settings-field",
-			label { r#for: "travel-api-token", "Mapbox access token" }
-			input {
-				id: "travel-api-token",
-				class: "client-input",
-				r#type: "password",
-				autocomplete: "off",
-				autocapitalize: "off",
-				spellcheck: "false",
-				value: "{token}",
-				oninput: move |event| {
-					let value = event.value();
-					token.set(value.clone());
-					if value.trim() == config.peek().travel.api_key {
-						return;
-					}
-					persist(config, error, saved_config::save_mapbox_token(&value), "the Mapbox access token");
-				},
-			}
+		crate::sealed_token::SealedTokenField {
+			token: zenosyne_core::sealed::Token::Mapbox,
+			id: "travel-api-token".to_owned(),
+			label: "Mapbox access token",
+			placeholder: "pk.…",
+			on_saved: move |()| {
+				config.set(day::load_config());
+				error.set(None);
+			},
 		}
 		p { class: "hint",
 			"Create a public access token from your Mapbox account. It is used to search for places and to calculate trip durations. Saved places and connections are in More → Travel."

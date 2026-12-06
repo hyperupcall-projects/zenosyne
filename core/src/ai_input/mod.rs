@@ -44,3 +44,25 @@ impl Default for Settings {
 		}
 	}
 }
+
+/// The OpenRouter API key, sealed (see [`crate::sealed`]). It is a shared
+/// setting, so database sync brings it to every device.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpenRouterSettings {
+	pub api_key: String,
+}
+
+impl OpenRouterSettings {
+	pub fn is_empty(&self) -> bool {
+		self.api_key.is_empty()
+	}
+}
+
+/// The saved OpenRouter API key, decrypted, or empty when there is none or
+/// this device cannot open it. See [`crate::sealed`].
+pub fn openrouter_token() -> String {
+	crate::sealed::read(crate::sealed::Token::OpenRouter)
+		.token()
+		.unwrap_or_default()
+}

@@ -25,6 +25,8 @@ use iced_core::Color;
 #[serde(default)]
 pub struct Config {
 	pub voice: crate::ai_input::Settings,
+	/// Shared with every device, unlike `voice`.
+	pub openrouter: crate::ai_input::OpenRouterSettings,
 	pub alarm: crate::alarms::AlarmProfile,
 	pub database_sync: DatabaseSyncSettings,
 	pub notes: NotesSettings,
@@ -1507,13 +1509,6 @@ fn save_google_client_at(database: &Path, client_id: &str, client_secret: &str) 
 	update_at(database, |config| {
 		config.calendar.client_id = client_id.trim().to_owned();
 		config.calendar.client_secret = client_secret.trim().to_owned();
-	})
-}
-
-/// Stores the Mapbox access token, which is shared with every device.
-pub fn save_mapbox_token(token: &str) -> io::Result<()> {
-	update_at(&database()?, |config| {
-		config.travel.api_key = token.trim().to_owned();
 	})
 }
 

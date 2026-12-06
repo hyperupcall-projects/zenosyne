@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use zenosyne_core::config::Config;
-use zenosyne_core::secrets;
+use zenosyne_core::sealed::{self, Token};
 
 use crate::day::{self, Theme};
 
@@ -154,6 +154,8 @@ mod keys {
 	pub const SYNC_TESTED: &str = "sync_tested";
 	pub const MAPBOX: &str = "mapbox";
 	pub const OPENROUTER: &str = "openrouter";
+	/// The password a token is encrypted with. One opens both tokens.
+	pub const TOKEN_PASSWORD: &str = "token_password";
 }
 
 /// How far setup has got on this device.
@@ -252,8 +254,8 @@ impl Progress {
 				(keys::CLIENT_SECRET, config.calendar.client_secret.clone()),
 			],
 			Step::Sync => vec![(keys::SYNC_URL, config.database_sync.url.clone())],
-			Step::Mapbox => vec![(keys::MAPBOX, config.travel.api_key.clone())],
-			Step::OpenRouter => vec![(keys::OPENROUTER, openrouter_token())],
+			Step::Mapbox => vec![(keys::MAPBOX, saved_token(Token::Mapbox))],
+			Step::OpenRouter => vec![(keys::OPENROUTER, saved_token(Token::OpenRouter))],
 			_ => Vec::new(),
 		};
 		let untouched = saved
@@ -271,20 +273,21 @@ impl Progress {
 #[derive(Clone, Copy)]
 pub struct Finished(pub Signal<bool>);
 
-fn openrouter_token() -> String {
-	secrets::path()
-		.and_then(|path| {
-			secrets::read::<String>(&path, secrets::keys::OPENROUTER_TOKEN)
-				.ok()
-				.flatten()
-		})
-		.unwrap_or_default()
+fn saved_token(token: Token) -> String {
+	sealed::read(token).token().unwrap_or_default()
 }
 
-fn save_openrouter_token(token: &str) -> Result<(), String> {
-	let path = secrets::path().ok_or("No place to keep the token on this device")?;
-	secrets::write(&path, secrets::keys::OPENROUTER_TOKEN, token.trim())
-		.map_err(|error| format!("Could not save the OpenRouter token: {error}"))
+/// Saves the token typed on a token page with the password typed there, or
+/// unlocks the saved tokens with the password alone. Nothing typed, or the
+/// saved token left as it is, skips the page.
+fn save_token(token: Token, progress: &Progress, key: &str) -> Result<(), String> {
+	let value = progress.draft(key);
+	let password = progress.draft(keys::TOKEN_PASSWORD);
+	let unchanged = !value.trim().is_empty() && value.trim() == saved_token(token);
+	if unchanged || (value.trim().is_empty() && password.is_empty()) {
+		return Ok(());
+	}
+	sealed::submit(token, &value, &password).map(|_| ())
 }
 
 const TESTING: &str = "Testing the connection…";
@@ -344,21 +347,8 @@ fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 				Ok(())
 			}
 		}
-		Step::Mapbox => {
-			let token = progress.draft(keys::MAPBOX);
-			if token.trim().is_empty() {
-				return Ok(());
-			}
-			zenosyne_core::config::save_mapbox_token(&token)
-				.map_err(|error| format!("Could not save the Mapbox token: {error}"))
-		}
-		Step::OpenRouter => {
-			let token = progress.draft(keys::OPENROUTER);
-			if token.trim().is_empty() {
-				return Ok(());
-			}
-			save_openrouter_token(&token)
-		}
+		Step::Mapbox => save_token(Token::Mapbox, progress, keys::MAPBOX),
+		Step::OpenRouter => save_token(Token::OpenRouter, progress, keys::OPENROUTER),
 	}
 }
 
@@ -585,7 +575,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::Mapbox => rsx! {
 			p { "A Mapbox access token lets you search for places and see travel time between events." }
 			p { class: "hint",
-				"This setting is shared: if your computer already has a token, database sync brings it here. Leave it blank to skip."
+				"The token is shared with your other devices, encrypted with a password that stays on each device. If your computer already has a token, enter only its password to unlock it here. Leave both blank to skip."
 			}
 			label { r#for: "setup-mapbox", "Mapbox access token" }
 			input {
@@ -599,11 +589,22 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 				value: "{draft(keys::MAPBOX)}",
 				oninput: move |event| set_draft(keys::MAPBOX, event.value()),
 			}
+			label { r#for: "setup-mapbox-password", "Encryption password" }
+			input {
+				id: "setup-mapbox-password",
+				class: "client-input",
+				r#type: "password",
+				autocomplete: "new-password",
+				autocapitalize: "off",
+				spellcheck: "false",
+				value: "{draft(keys::TOKEN_PASSWORD)}",
+				oninput: move |event| set_draft(keys::TOKEN_PASSWORD, event.value()),
+			}
 		},
 		Step::OpenRouter => rsx! {
 			p { "An OpenRouter API key lets Zenosyne turn speech and pictures into text, and pull event and task details out of it." }
 			p { class: "hint",
-				"The key stays on this phone only. Everything else, such as which models to use, is configured on your computer. Leave it blank to skip."
+				"The key is shared with your other devices, encrypted with the same password as the Mapbox token. If your computer already has a key, enter only its password to unlock it here. Which models to use is set in Settings → AI. Leave both blank to skip."
 			}
 			label { r#for: "setup-openrouter", "OpenRouter API key" }
 			input {
@@ -616,6 +617,17 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 				placeholder: "sk-or-v1-…",
 				value: "{draft(keys::OPENROUTER)}",
 				oninput: move |event| set_draft(keys::OPENROUTER, event.value()),
+			}
+			label { r#for: "setup-openrouter-password", "Encryption password" }
+			input {
+				id: "setup-openrouter-password",
+				class: "client-input",
+				r#type: "password",
+				autocomplete: "new-password",
+				autocapitalize: "off",
+				spellcheck: "false",
+				value: "{draft(keys::TOKEN_PASSWORD)}",
+				oninput: move |event| set_draft(keys::TOKEN_PASSWORD, event.value()),
 			}
 		},
 		Step::Notifications => rsx! {

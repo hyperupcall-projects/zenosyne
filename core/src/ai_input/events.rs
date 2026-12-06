@@ -56,15 +56,13 @@ pub fn ask(
 		.into();
 	let mut request = agent.post(url);
 	if openrouter {
-		let token = crate::secrets::path()
-			.and_then(|p| {
-				crate::secrets::read(&p, crate::secrets::keys::OPENROUTER_TOKEN)
-					.ok()
-					.flatten()
-			})
-			.filter(|s: &String| !s.trim().is_empty())
-			.ok_or_else(|| anyhow::anyhow!("Save an OpenRouter token in Settings → AI"))?;
-		request = request.header("Authorization", &format!("Bearer {}", token.trim()));
+		let token = super::openrouter_token();
+		if token.is_empty() {
+			anyhow::bail!(
+				"Save an OpenRouter token in Settings → AI, or unlock it there with its password"
+			);
+		}
+		request = request.header("Authorization", &format!("Bearer {token}"));
 	}
 	let response = request.send_json(body).map_err(|error| {
 		let status = match error {

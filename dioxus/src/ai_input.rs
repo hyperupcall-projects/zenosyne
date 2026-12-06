@@ -540,16 +540,9 @@ fn save_model_setting(
 #[component]
 pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 	use crate::sleep::InfoTitle;
-	use zenosyne_core::secrets::{self, keys::OPENROUTER_TOKEN};
 
 	let mut voice_tab = use_signal(|| WHISPER.0);
 	let mut error = use_signal(|| None::<String>);
-	let mut token = use_signal(|| {
-		secrets::path()
-			.and_then(|path| secrets::read(&path, OPENROUTER_TOKEN).ok().flatten())
-			.unwrap_or_default()
-	});
-	let mut token_status = use_signal(|| None::<Result<&'static str, &'static str>>);
 	let save = use_callback(move |(key, value): (&'static str, String)| {
 		let result = zenosyne_core::task_db::path()
 			.ok_or_else(|| std::io::Error::other("Cannot locate the settings database"))
@@ -561,24 +554,6 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 			}
 			Err(cause) => error.set(Some(format!("Could not save AI settings: {cause}"))),
 		}
-	});
-	let save_token = use_callback(move |value: String| {
-		let trimmed = value.trim();
-		let result = secrets::path()
-			.ok_or_else(|| std::io::Error::other("No secrets directory"))
-			.and_then(|path| {
-				if trimmed.is_empty() {
-					secrets::remove(&path, OPENROUTER_TOKEN)
-				} else {
-					secrets::write(&path, OPENROUTER_TOKEN, trimmed)
-				}
-			});
-		token_status.set(Some(match result {
-			Ok(()) if trimmed.is_empty() => Ok("Token removed"),
-			Ok(()) => Ok("Token saved"),
-			Err(_) => Err("Could not save token. Check the private secrets file and try again."),
-		}));
-		token.set(value);
 	});
 	let mut settings = config.read().voice.clone();
 	let field = |settings: &mut Settings, key: &'static str, label, placeholder: &str, info| {
@@ -599,22 +574,14 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 		}
 	};
 	let openrouter = |settings: &mut Settings, key: &'static str| {
-		let id = format!("settings-ai-{key}-token");
 		rsx! {
-			{field_label(&id, "API token", Some("Stored privately on this device as you type or paste. Clear the field to remove it. The same token is used for voice, image, and text extraction."))}
-			input {
-				id: "{id}",
-				class: "client-input",
-				r#type: "password",
-				value: "{token}",
+			p { class: "hint", "The same OpenRouter token is used for voice, image, and text extraction." }
+			crate::sealed_token::SealedTokenField {
+				token: zenosyne_core::sealed::Token::OpenRouter,
+				id: format!("settings-ai-{key}-token"),
+				label: "API token",
 				placeholder: "OpenRouter API token",
-				autocomplete: "off",
-				oninput: move |event| save_token.call(event.value()),
-			}
-			match token_status() {
-				Some(Ok(message)) => rsx! { p { class: "hint", role: "status", "{message}" } },
-				Some(Err(message)) => rsx! { p { class: "error-text", role: "alert", "{message}" } },
-				None => rsx! {},
+				on_saved: move |()| {},
 			}
 			{field(settings, key, "Model ID", "provider/model", None)}
 		}

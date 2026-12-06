@@ -258,8 +258,11 @@ pasted text; **Find events** proposes its events in the same review list.
 
 Configure **Settings → AI** with the same Ollama/OpenRouter text extraction model
 and Ollama/OpenRouter image model as desktop. Both apps use the same settings type,
-model parameters, schemas and extraction code. As before, these settings and the
-OpenRouter token are stored per device; they are not copied by database sync.
+model parameters, schemas and extraction code. As before, these settings are
+stored per device and not copied by database sync. The OpenRouter token is the
+exception: it is a shared setting, so database sync brings it to every device,
+encrypted with a password kept on each device (see
+[sealed tokens](./data-model.md#sealed-tokens)).
 
 Android records 16 kHz mono PCM natively and requests microphone permission when
 first used. It sends the WAV to a `whisper-server` instance using the same GGML

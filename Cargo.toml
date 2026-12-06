@@ -116,6 +116,10 @@ opt-level = 3
 [profile.release.package.iced_webview_v2]
 opt-level = 3
 
+# Deriving the token key (see `zenosyne_core::sealed`) takes seconds unoptimized.
+[profile.dev.package.ring]
+opt-level = 3
+
 [profile.dev.package.tiny-skia]
 opt-level = 3
 [profile.dev.package.tiny-skia-path]

@@ -28,6 +28,7 @@ mod reminders;
 mod repeat;
 mod schedule;
 mod scratch;
+mod sealed_token;
 mod search;
 mod setup;
 mod sleep;

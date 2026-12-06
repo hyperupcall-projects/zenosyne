@@ -527,12 +527,14 @@ pub(super) fn settings_section<'a>(state: &'a State, metrics: &Metrics) -> Eleme
 	column![
         super::settings::field_with_info(
             "Mapbox access token",
-            "Create a public access token from your Mapbox account. It is used to search for places and to calculate trip durations.",
-            crate::ui::controls::text_input("Access token", &settings.api_key)
-                .on_input(|key| msg(Action::ApiKey(key)))
-                .secure(true)
-                .size(metrics.label())
-                .into(),
+            "Create a public access token from your Mapbox account. It is used to search for places and to calculate trip durations. It is shared with your other devices, encrypted with the password. The password is kept on this device only, and the same one opens the OpenRouter token. On another device, enter only the password to unlock a saved token. Clear both fields and press Save to remove the token.",
+            state.travel.mapbox.0.view(
+                metrics.label(),
+                metrics.spacing,
+                |key| msg(Action::ApiKey(key)),
+                |password| msg(Action::ApiKeyPassword(password)),
+                msg(Action::SaveApiKey),
+            ),
             metrics,
         ),
         super::settings::choice(

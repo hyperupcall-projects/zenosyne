@@ -1,4 +1,5 @@
-//! Credentials: Google sign-in, Gmail accounts, and the OpenRouter API token.
+//! Credentials: Google sign-in, Gmail accounts, and the password that opens
+//! the OpenRouter and Mapbox tokens (see `sealed`).
 //!
 //! They are kept out of the database, in `$XDG_STATE_HOME/zenosyne/secrets.json`,
 //! readable by this user only. Each kind is one key of a JSON object. Android
@@ -12,7 +13,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 pub mod keys {
-	pub const OPENROUTER_TOKEN: &str = "openrouter_token";
+	pub const TOKEN_PASSWORD: &str = "token_password";
 	pub const GOOGLE_TOKENS: &str = "google_tokens";
 	pub const GMAIL_ACCOUNTS: &str = "gmail_accounts";
 }
@@ -84,15 +85,15 @@ mod tests {
 		let path = directory.path().join("state").join("secrets.json");
 		write(&path, keys::GOOGLE_TOKENS, &"google").unwrap();
 		write(&path, keys::GMAIL_ACCOUNTS, &"gmail").unwrap();
-		write(&path, keys::OPENROUTER_TOKEN, &"openrouter").unwrap();
+		write(&path, keys::TOKEN_PASSWORD, &"password").unwrap();
 		assert_eq!(
-			read::<String>(&path, keys::OPENROUTER_TOKEN)
+			read::<String>(&path, keys::TOKEN_PASSWORD)
 				.unwrap()
 				.as_deref(),
-			Some("openrouter")
+			Some("password")
 		);
-		remove(&path, keys::OPENROUTER_TOKEN).unwrap();
-		assert_eq!(read::<String>(&path, keys::OPENROUTER_TOKEN).unwrap(), None);
+		remove(&path, keys::TOKEN_PASSWORD).unwrap();
+		assert_eq!(read::<String>(&path, keys::TOKEN_PASSWORD).unwrap(), None);
 
 		remove(&path, keys::GOOGLE_TOKENS).unwrap();
 		assert_eq!(read::<String>(&path, keys::GOOGLE_TOKENS).unwrap(), None);

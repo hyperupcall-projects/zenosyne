@@ -34,6 +34,7 @@ pub mod recurrence;
 pub mod relational;
 pub mod reminders;
 pub mod routines;
+pub mod sealed;
 pub mod secrets;
 pub mod settings;
 pub mod shared_data;

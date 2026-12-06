@@ -146,9 +146,9 @@ A [Mapbox](https://mapbox.com) access token lets you search for places when givi
 1. Create a Mapbox account and sign in.
 2. Open [Access tokens](https://account.mapbox.com/access-tokens/).
 3. Use the **Default public token**, or press **Create a token** for one just for Zenosyne (the default public scopes are enough). Public tokens start with `pk.`.
-4. Paste it into the app.
+4. Paste it into the app, choose an encryption password, and press **Save**.
 
-The token is **shared between devices**: enter it once, and database sync brings it to the others. Leave it blank to go without.
+The token is **shared between devices**, encrypted with the password: enter it once, and database sync brings it to the others. The password stays on each device, so on the others enter only the password and press **Save** to unlock the token. The same password opens the OpenRouter key. Leave it blank to go without.
 
 ## OpenRouter (optional)
 
@@ -156,9 +156,9 @@ An [OpenRouter](https://openrouter.ai) API key gives Zenosyne access to AI model
 
 1. Create an OpenRouter account and add some credit under **Settings → Credits**.
 2. Open **Settings → Keys** (or [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)) and press **Create key**. Optionally give it a credit limit.
-3. Copy the key, which starts with `sk-or-v1-`, and paste it into the app. On the desktop, that is **Settings → AI**.
+3. Copy the key, which starts with `sk-or-v1-`, paste it into the app with an encryption password, and press **Save**. On the desktop, that is **Settings → AI**.
 
-The key is a secret: it is kept in private storage on the device it was entered on and is **never** synced, so each device needs its own copy. The rest of the AI configuration, such as which model handles voice, images and extraction, is set on the computer in **Settings → AI**.
+Like the Mapbox token, the key is shared between devices through database sync, encrypted with the password, so it only needs entering once. The same password opens both. On other devices, enter only the password and press **Save** to unlock it. The rest of the AI configuration, such as which model handles voice, images and extraction, is set on each device in **Settings → AI**.
 
 Leave it blank to go without AI features.
 

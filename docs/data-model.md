@@ -38,7 +38,7 @@ flowchart TB
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
 | **SQLite** `zenosyne.sqlite3` | Habits, alarms, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | Turso, for normalized rows, four documents, settings and note metadata |
-| **`secrets.json`** | Google tokens, connected Gmail accounts, OpenRouter token | Not shared |
+| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
 Google is authoritative for everything it stores. SQLite holds a cache of that
@@ -726,7 +726,7 @@ Shared between devices as settings, one row per item (see
 | `travel.modes/<from>/<to>` | `{from, to, mode}` | Per-trip overrides of the default mode |
 | `travel.routes/<from>/<to>/<mode>` | `{from, to, mode, seconds, meters}` | Trips any device has calculated, so the others need not ask Mapbox again |
 
-and the settings `travel.api_key` (Mapbox token), `travel.home` (place ID),
+and the settings `travel.api_key` (Mapbox token, [sealed](#sealed-tokens)), `travel.home` (place ID),
 `travel.default_mode` (`walk` / `bike` / `car`), `travel.show` (show travel
 on the calendar) and `travel.map_app` (which map to open, chosen on the desktop).
 
@@ -962,7 +962,8 @@ setup and the timer running on it. Another device would be broken by them.
 | Weekly bedtime and wake-up times, and dated changes to them | `settings`, a row per weekday and per change | ✅ |
 | Card order on the week board | `settings`, a row per day | ✅ |
 | Places, the place of each event, trip modes, calculated trips | `settings`, a row per item | ✅ |
-| `travel.*`: Mapbox token, home, default mode, map app, show travel | `settings` | ✅ |
+| `travel.*`: Mapbox token ([sealed](#sealed-tokens)), home, default mode, map app, show travel | `settings` | ✅ |
+| `openrouter.api_key`: the OpenRouter API key ([sealed](#sealed-tokens)) | `settings` | ✅ |
 | `reminders.*`: the switches, and each kind of reminder | `settings` | ✅ |
 | `alarm.*`: the default alarm profile | `settings` | ✅ |
 | `appearance.*`: theme, time format, distance unit | `settings` | ✅ |
@@ -1027,7 +1028,24 @@ reading it is an error, so nothing can overwrite it.
 | --- | --- |
 | `google_tokens` | Google OAuth access and refresh tokens (desktop; Android keeps them in its encrypted file) |
 | `gmail_accounts` | Extra Google accounts connected for Gmail and People |
-| `openrouter_token` | API key for voice and image transcription |
+| `token_password` | The password the [sealed tokens](#sealed-tokens) are encrypted with |
+
+### Sealed tokens
+
+The OpenRouter and Mapbox tokens (`openrouter.api_key`, `travel.api_key`) are
+shared settings, so database sync brings them to every device, but they are
+stored encrypted (`sealed::seal`): `sealed1:` and then, in base64, a 16-byte
+random salt, a 12-byte random nonce, and the AES-256-GCM ciphertext and tag.
+The key is derived from a password with PBKDF2-HMAC-SHA256 (600,000
+iterations, the salt).
+
+The password is chosen when a token is saved, and kept in `secrets.json` as
+`token_password`. It is never synced. Saving a token with a new password also
+re-encrypts the other token, when this device can open it, so one password
+opens both. A device without the password sees the tokens as locked; entering
+the password alone and pressing Save checks that it opens a saved token and
+keeps it. A value without the `sealed1:` prefix (typed into the database by
+hand) is used as it is.
 
 The Slack companion app (`slack/`) keeps its own files,
 `.slack-installations.json` and `.slack-app-tokens.json` (mode `0600`). To

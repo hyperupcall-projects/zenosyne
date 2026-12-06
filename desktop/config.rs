@@ -32,6 +32,13 @@ pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 #[derive(Default)]
 pub struct Config {
 	pub voice: crate::voice::Settings,
+	/// The OpenRouter API key, shared with every device. Read and saved
+	/// through `zenosyne_core::ai_input`; here so it is not an unknown setting.
+	#[serde(
+		default,
+		skip_serializing_if = "zenosyne_core::ai_input::OpenRouterSettings::is_empty"
+	)]
+	pub openrouter: zenosyne_core::ai_input::OpenRouterSettings,
 	pub appearance: Appearance,
 	pub window: Window,
 	pub views: ViewSettings,
@@ -527,12 +534,11 @@ impl TravelSettings {
 		places
 	}
 
-	/// The token to send to Mapbox: the one in settings, or else the
-	/// `MAPBOX_ACCESS_TOKEN` environment variable.
+	/// The token to send to Mapbox: the one in settings, decrypted, or else
+	/// the `MAPBOX_ACCESS_TOKEN` environment variable.
 	pub fn key(&self) -> Option<String> {
-		let key = self.api_key.trim();
-		if !key.is_empty() {
-			return Some(key.to_owned());
+		if let Some(key) = zenosyne_core::sealed::reveal(&self.api_key).token() {
+			return Some(key);
 		}
 		std::env::var("MAPBOX_ACCESS_TOKEN")
 			.ok()

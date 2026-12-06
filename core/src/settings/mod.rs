@@ -35,6 +35,7 @@ use serde_json::{Map, Value};
 pub use import::import_file;
 pub(crate) use import::import_once;
 use mapping::Rows;
+use schema::{DEVICE_SETTINGS, SETTINGS};
 
 use crate::task_db::Database;
 
@@ -364,11 +365,21 @@ pub fn same_stored<T: Serialize>(a: &T, b: &T) -> bool {
 /// One of this device's settings by its `section.field` name, without reading
 /// the rest.
 pub fn device_value(path: &Path, key: &str) -> io::Result<Option<Value>> {
+	value_in(path, DEVICE_SETTINGS.name, key)
+}
+
+/// One of the shared settings by its `section.field` name, without reading
+/// the rest.
+pub fn shared_value(path: &Path, key: &str) -> io::Result<Option<Value>> {
+	value_in(path, SETTINGS.name, key)
+}
+
+fn value_in(path: &Path, table: &str, key: &str) -> io::Result<Option<Value>> {
 	let mut db = Database::open(path).map_err(other)?;
 	let text: Option<String> = db
 		.connection()
 		.query_row(
-			"SELECT value FROM device_settings WHERE key=?1",
+			&format!("SELECT value FROM {table} WHERE key=?1"),
 			[key],
 			|row| row.get(0),
 		)

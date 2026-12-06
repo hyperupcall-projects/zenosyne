@@ -33,25 +33,13 @@ pub enum InputSection {
 	Image,
 	Extraction,
 }
-/// Keep credentials out of debug representations, including UI messages.
-#[derive(Clone)]
-pub struct Token(String);
-impl std::fmt::Debug for Token {
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.write_str("[REDACTED]")
-	}
-}
-impl Default for Token {
+use crate::sealed_token::{Entry, Secret};
+/// The OpenRouter token's settings fields.
+#[derive(Debug)]
+pub struct OpenRouterEntry(pub Entry);
+impl Default for OpenRouterEntry {
 	fn default() -> Self {
-		Self(
-			crate::secrets::path()
-				.and_then(|path| {
-					crate::secrets::read(&path, crate::secrets::keys::OPENROUTER_TOKEN)
-						.ok()
-						.flatten()
-				})
-				.unwrap_or_default(),
-		)
+		Self(Entry::new(zenosyne_core::sealed::Token::OpenRouter))
 	}
 }
 #[derive(Debug, Clone)]
@@ -71,13 +59,15 @@ pub enum Action {
 	ImageModel(String),
 	ExtractionUrl(String),
 	ExtractionModel(String),
-	OpenRouterToken(Token),
+	OpenRouterToken(Secret),
+	OpenRouterPassword(Secret),
+	SaveOpenRouterToken,
+	OpenRouterTokenSaved(Result<&'static str, String>),
 }
 #[derive(Default)]
 pub struct Session {
 	voice_tab: Provider,
-	openrouter_token: Token,
-	token_status: Option<&'static str>,
+	openrouter: OpenRouterEntry,
 	rx: Option<mpsc::Receiver<Progress>>,
 	stop: Arc<AtomicBool>,
 	cancel: Arc<AtomicBool>,
@@ -183,28 +173,25 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			return Task::none();
 		}
-		Action::OpenRouterToken(token) => {
-			let token = token.0.trim().to_string();
-			if state.inbox.voice.openrouter_token.0 == token {
-				return Task::none();
-			}
-			let result = crate::secrets::path()
-				.ok_or_else(|| std::io::Error::other("No secrets directory"))
-				.and_then(|path| {
-					if token.is_empty() {
-						crate::secrets::remove(&path, crate::secrets::keys::OPENROUTER_TOKEN)
-					} else {
-						crate::secrets::write(&path, crate::secrets::keys::OPENROUTER_TOKEN, &token)
-					}
-				});
-			state.inbox.voice.token_status = Some(match &result {
-				Ok(()) if token.is_empty() => "Token removed",
-				Ok(()) => "Token saved",
-				Err(_) => "Could not save token. Check the private secrets file and try again.",
-			});
-			if result.is_ok() {
-				state.inbox.voice.openrouter_token = Token(token);
-			}
+		Action::OpenRouterToken(value) => {
+			state.inbox.voice.openrouter.0.value = value;
+			return Task::none();
+		}
+		Action::OpenRouterPassword(password) => {
+			state.inbox.voice.openrouter.0.password = password;
+			return Task::none();
+		}
+		Action::SaveOpenRouterToken => {
+			return state
+				.inbox
+				.voice
+				.openrouter
+				.0
+				.submit()
+				.map(|result| msg(Action::OpenRouterTokenSaved(result)));
+		}
+		Action::OpenRouterTokenSaved(result) => {
+			state.inbox.voice.openrouter.0.submitted(result);
 			return Task::none();
 		}
 		Action::OpenRouterModel(section, model) => match section {
@@ -745,8 +732,7 @@ fn providers_for(section: InputSection) -> &'static [Provider] {
 fn openrouter_fields<'a>(
 	section: InputSection,
 	model: &'a str,
-	token: &'a str,
-	token_status: Option<&'static str>,
+	entry: &'a Entry,
 	size: f32,
 	spacing: f32,
 ) -> iced::Element<'a, Message> {
@@ -754,22 +740,21 @@ fn openrouter_fields<'a>(
 	use iced::Fill;
 	use iced::widget::{column, text};
 	let label = |value| text(value).size(size);
-	let mut fields = column![
+	column![
 		with_info(
 			label("API token").width(Fill),
-			"Stored privately on this device as you type or paste. Clear the field to remove it. The same token is used for voice, image, and text extraction.",
+			"The same token is used for voice, image, and text extraction. It is shared with your other devices, encrypted with the password. The password is kept on this device only, and the same one opens the Mapbox token. On another device, enter only the password to unlock a saved token. Clear both fields and press Save to remove the token.",
 			size,
 		),
-		text_input("OpenRouter API token", token)
-			.size(size)
-			.secure(true)
-			.on_input(|value| msg(Action::OpenRouterToken(Token(value)))),
+		entry.view(
+			size,
+			spacing,
+			|value| msg(Action::OpenRouterToken(value)),
+			|password| msg(Action::OpenRouterPassword(password)),
+			msg(Action::SaveOpenRouterToken),
+		),
 	]
-	.spacing(spacing);
-	if let Some(status) = token_status {
-		fields = fields.push(label(status).style(text::secondary));
-	}
-	fields
+	.spacing(spacing)
 		.push(label("Model ID"))
 		.push(
 			text_input("provider/model", model)
@@ -795,14 +780,7 @@ pub fn settings<'a>(
 	let label = |label| text(label).size(size);
 	let input = |placeholder: &str, value: &str| text_input(placeholder, value).size(size);
 	let openrouter = |section, model: &'a str| {
-		openrouter_fields(
-			section,
-			model,
-			&voice.openrouter_token.0,
-			voice.token_status,
-			size,
-			metrics.spacing,
-		)
+		openrouter_fields(section, model, &voice.openrouter.0, size, metrics.spacing)
 	};
 	let voice_heading: iced::Element<'a, Message> = if voice.voice_tab == Provider::Whisper {
 		with_info(
@@ -1022,7 +1000,7 @@ model = "granite"
 
 	#[test]
 	fn token_messages_redact_credentials() {
-		let action = msg(Action::OpenRouterToken(Token("test-private-token".into())));
+		let action = msg(Action::OpenRouterToken(Secret("test-private-token".into())));
 		let debug = format!("{action:?}");
 		assert!(debug.contains("[REDACTED]"));
 		assert!(!debug.contains("test-private-token"));

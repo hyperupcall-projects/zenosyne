@@ -17,6 +17,8 @@ iced_core = { version = "0.14", default-features = false }
 log = "0.4.35"
 # Parses note bodies; the HTML renderer is not needed.
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# Encrypts the shared tokens (see `sealed`). Already built for rustls.
+ring = "0.17.14"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 turso = { version = "=0.8.4", default-features = false, features = ["sync"] }
