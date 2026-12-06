@@ -248,7 +248,6 @@ pub fn run() -> Result<()> {
 		hovered_overlap: None,
 		pinned: None,
 		pinned_overlap: None,
-		list_open: false,
 		opening,
 		fading: false,
 		button_hovered: false,
@@ -551,8 +550,6 @@ struct Dock {
 	/// The overlap that click landed in, whose events the card switches
 	/// between.
 	pinned_overlap: Option<usize>,
-	/// Whether the pinned card's list of overlapping events is open.
-	list_open: bool,
 	opening: animation::Opening,
 	/// Whether the fade-in is still running, so the loop keeps drawing.
 	fading: bool,
@@ -608,7 +605,6 @@ impl Dock {
 			}),
 			_ => None,
 		};
-		self.list_open &= self.pinned_overlap.is_some();
 		(self.hovered, self.hovered_overlap) = match (self.layout(), self.pointer_position) {
 			(Some(layout), Some((x, y))) => self.hover_at(&layout, x, y),
 			_ => (None, None),
@@ -697,7 +693,6 @@ impl Dock {
 			hovered_overlap: self.hovered_overlap,
 			pinned: self.pinned,
 			pinned_overlap: self.pinned_overlap,
-			list_open: self.list_open,
 			day_offset_min: self.app_config.calendar.day_end_minutes(),
 			hour_lines: self.config.hour_lines,
 			button_hovered: self.button_hovered,
@@ -851,19 +846,26 @@ impl Dock {
 				self.join();
 				false
 			}
-			Control::Dropdown => {
-				self.list_open = !self.list_open;
-				true
-			}
-			Control::Tab(place) | Control::Choice(place) => {
-				let chosen = self
+			Control::Tab(_) | Control::Prev | Control::Next => {
+				let Some(overlap) = self
 					.pinned_overlap
 					.and_then(|index| self.overlaps.get(index))
-					.and_then(|overlap| overlap.members.get(place));
-				if let Some(&chosen) = chosen {
+				else {
+					return false;
+				};
+				let members = &overlap.members;
+				let at = self
+					.pinned
+					.and_then(|pinned| members.iter().position(|&member| member == pinned))
+					.unwrap_or(0);
+				let place = match control {
+					Control::Tab(place) => place,
+					Control::Prev => (at + members.len() - 1) % members.len().max(1),
+					_ => (at + 1) % members.len().max(1),
+				};
+				if let Some(&chosen) = members.get(place) {
 					self.pinned = Some(chosen);
 				}
-				self.list_open = false;
 				true
 			}
 		}
@@ -882,7 +884,6 @@ impl Dock {
 		} else {
 			(Some(hovered), self.hovered_overlap)
 		};
-		self.list_open = false;
 	}
 
 	/// Zooms the strip with Ctrl held, scrolls it otherwise, and says whether

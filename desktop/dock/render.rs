@@ -26,6 +26,10 @@ use super::config::DockConfig;
 use super::model::{CLICK_HINT, Card, DAY_MINUTES, DayWindow, Join, Overlap, Segment};
 use crate::config::DockSide;
 
+#[path = "card.rs"]
+mod card;
+use card::{Dots, Extras};
+
 /// Shortest a segment is ever drawn, so a five-minute task is still hoverable.
 const MIN_SEGMENT_HEIGHT: f32 = 3.0;
 /// Space between each button and the day, which holds a rule a pixel in from
@@ -37,17 +41,9 @@ const DIVIDER: f32 = 1.0;
 const NOW_HEIGHT: f32 = 2.0;
 /// Past events fade to this opacity.
 const PAST_ALPHA: f32 = 0.5;
-const CARD_PADDING: f32 = 10.0;
-const CARD_RADIUS: f32 = 8.0;
-const TITLE_SIZE: f32 = 14.0;
-const BODY_SIZE: f32 = 12.0;
 const LINE_SPACING: f32 = 1.3;
-const BLOCK_GAP: f32 = 4.0;
 /// Height of the button on a clicked card that joins its call.
 const JOIN_HEIGHT: f32 = 28.0;
-/// The blocks a card starts with, its title and its time, which a join button
-/// goes under.
-const HEADING_BLOCKS: usize = 2;
 /// Hour lines are a faint gray.
 const HOUR_GRAY: Color = Color {
 	r: 0.6,
@@ -56,13 +52,6 @@ const HOUR_GRAY: Color = Color {
 	a: 0.55,
 };
 const HOUR_LINE_HEIGHT: f32 = 1.0;
-/// Height of each row in a card's list of overlapping events.
-const ROW_HEIGHT: f32 = 22.0;
-/// Width of the colour dot that starts a row or a tab.
-const DOT: f32 = 8.0;
-/// Roughly how wide one character is at the body size, used to keep a long
-/// title on a single row.
-const CHAR_WIDTH: f32 = 7.0;
 /// Corner radius of a segment on the strip.
 const SEGMENT_RADIUS: f32 = 2.0;
 /// The hair of background left between back-to-back segments.
@@ -75,12 +64,6 @@ const MAX_STRIPE: f32 = 8.0;
 /// How much darker each repeat of a colour is drawn in an overlap, so two
 /// events from the same calendar still read as two stripes.
 const REPEAT_SHADE: f32 = 0.28;
-/// Height of the row of tabs, or the dropdown, on a card over an overlap.
-const TAB_HEIGHT: f32 = 24.0;
-const TAB_GAP: f32 = 4.0;
-const TAB_RADIUS: f32 = 5.0;
-/// Up to this many overlapping events get a tab each; more get a dropdown.
-pub const MAX_TABS: usize = 3;
 
 /// The theme colors the dock paints with.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -528,12 +511,11 @@ impl Layout {
 pub enum Control {
 	/// The button that joins the event's call.
 	Join,
-	/// The tab of the overlapping event at this place, front to back.
+	/// The dot of the overlapping event at this place, front to back.
 	Tab(usize),
-	/// The button that opens the list of overlapping events.
-	Dropdown,
-	/// The overlapping event at this place in that open list.
-	Choice(usize),
+	/// The arrows either side of the dots, which step through them.
+	Prev,
+	Next,
 }
 
 /// A control, and where on the surface the last frame drew it.
@@ -553,8 +535,6 @@ pub struct Scene<'a> {
 	/// The overlap that card was opened from, whose events it switches
 	/// between.
 	pub pinned_overlap: Option<usize>,
-	/// Whether the pinned card's list of overlapping events is open.
-	pub list_open: bool,
 	/// Minutes past midnight at which the strip's day begins, which places
 	/// the hour lines.
 	pub day_offset_min: i32,
@@ -585,10 +565,6 @@ pub fn over_pinned(
 			None => hovered_overlap.is_none() && hovered == pinned,
 		}
 }
-
-/// How many laid-out cards are kept, so hovering back and forth between
-/// segments does not shape the same text again.
-const CARD_CACHE: usize = 12;
 
 /// A rectangle in surface pixels, as damage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -650,6 +626,9 @@ struct ImageKey {
 	card: Card,
 	tabs: Option<TabsKey>,
 	join: Option<(Join, bool)>,
+	/// The minute of the day it was drawn at, for the time left and the
+	/// red line at now.
+	now: Option<i32>,
 	width: f32,
 	/// How tall a card may be, which cuts a long one short.
 	room: f32,
@@ -663,12 +642,11 @@ struct TabsKey {
 	items: Vec<(Color, String)>,
 	selected: usize,
 	interactive: bool,
-	open: bool,
 	hovered: Option<Control>,
 }
 
 impl TabsKey {
-	fn new(tabs: &Tabs) -> Self {
+	fn new(tabs: &Dots) -> Self {
 		Self {
 			items: tabs
 				.items
@@ -677,20 +655,10 @@ impl TabsKey {
 				.collect(),
 			selected: tabs.selected,
 			interactive: tabs.interactive,
-			open: tabs.open,
 			// Only a card that takes clicks shows what is under the pointer.
 			hovered: tabs.hovered.filter(|_| tabs.interactive),
 		}
 	}
-}
-
-/// What a laid-out card depends on.
-#[derive(PartialEq)]
-struct CardKey {
-	card: Card,
-	width: f32,
-	scale: f32,
-	palette: Palette,
 }
 
 type TextSystem = (FontSystem, SwashCache);
@@ -728,7 +696,6 @@ pub fn warm_up_text() -> mpsc::Receiver<TextSystem> {
 pub struct Renderer {
 	text: Option<TextSystem>,
 	warmup: Option<mpsc::Receiver<TextSystem>>,
-	cards: Vec<(CardKey, Vec<Block>)>,
 	/// Where the last card landed, to be wiped before the next frame.
 	last_card: Option<PixelRect>,
 	/// Where the last frame drew the pinned card's controls.
@@ -882,28 +849,13 @@ impl Renderer {
 		}
 
 		let card = if scene.add_hovered {
-			let card = Card {
-				title: "Add something".into(),
-				when: "Manually or from multimedia".into(),
-				lines: Vec::new(),
-			};
-			Some(self.paint_card(
-				layout,
-				palette,
-				&card,
-				None,
-				None,
-				layout.axis_start() + layout.day_length(),
-				pixmap,
-			))
+			let card = Card::note("Add something", "Manually or from multimedia");
+			let anchor = layout.axis_start() + layout.day_length();
+			Some(self.paint_card(layout, palette, &card, None, None, None, anchor, pixmap))
 		} else if scene.button_hovered {
-			let card = Card {
-				title: scene.back_label.to_owned(),
-				when: "Click to switch".to_owned(),
-				lines: Vec::new(),
-			};
+			let card = Card::note(scene.back_label, "Click to switch");
 			let anchor = layout.axis_start();
-			Some(self.paint_card(layout, palette, &card, None, None, anchor, pixmap))
+			Some(self.paint_card(layout, palette, &card, None, None, None, anchor, pixmap))
 		} else {
 			// Hovering shows the short card, except over what is pinned, which
 			// keeps showing everything. With nothing hovered, the pinned card
@@ -925,7 +877,7 @@ impl Renderer {
 					Some(overlap) => layout.overlap_rect(overlap),
 					None => layout.segment_rect(segment),
 				});
-				let tabs = overlap.map(|overlap| Tabs {
+				let tabs = overlap.map(|overlap| Dots {
 					items: overlap
 						.members
 						.iter()
@@ -938,7 +890,6 @@ impl Renderer {
 						.position(|&member| member == index)
 						.unwrap_or(0),
 					interactive: full,
-					open: full && scene.list_open,
 					hovered: scene.hovered_control,
 				});
 				let mut card = if full {
@@ -946,14 +897,10 @@ impl Renderer {
 				} else {
 					segment.card.clone()
 				};
-				if let Some(tabs) = &tabs
-					&& let Some(hint) = card.lines.last_mut().filter(|line| *line == CLICK_HINT)
+				if tabs.is_some()
+					&& let Some(hint) = card.hint.as_mut().filter(|hint| *hint == CLICK_HINT)
 				{
-					*hint = if tabs.items.len() > MAX_TABS {
-						"Click, then pick another from the list".to_owned()
-					} else {
-						"Click, then pick another tab".to_owned()
-					};
+					*hint = "Click, then pick another with the dots".to_owned();
 				}
 				// Only the clicked card can be reached, so only it can join.
 				let join = segment
@@ -961,7 +908,17 @@ impl Renderer {
 					.as_ref()
 					.filter(|_| full)
 					.map(|join| (join, scene.hovered_control == Some(Control::Join)));
-				Some(self.paint_card(layout, palette, &card, tabs.as_ref(), join, anchor, pixmap))
+				let now = scene.now_minute;
+				Some(self.paint_card(
+					layout,
+					palette,
+					&card,
+					tabs.as_ref(),
+					join,
+					now,
+					anchor,
+					pixmap,
+				))
 			})
 		};
 
@@ -976,9 +933,10 @@ impl Renderer {
 	}
 
 	/// Paints a card beside the strip, aligned with `anchor` along the strip,
-	/// and returns the patch it covers. `tabs` for the events overlapping
-	/// there go along its top. A `join` button, with whether it is hovered,
-	/// goes under the title and time, where it is never cut off.
+	/// and returns the patch it covers. `tabs`, a dot for each event
+	/// overlapping there, go beside its title. A `join` button, with whether
+	/// it is hovered, goes under the event's time. `now` places the red line
+	/// and says how much time is left.
 	///
 	/// A card is drawn once into an image of its own and copied in after
 	/// that, so moving between events does not shape and blend its text
@@ -989,16 +947,20 @@ impl Renderer {
 		layout: &Layout,
 		palette: &Palette,
 		card: &Card,
-		tabs: Option<&Tabs>,
+		tabs: Option<&Dots>,
 		join: Option<(&Join, bool)>,
+		now: Option<f32>,
 		anchor: f32,
 		pixmap: &mut Pixmap,
 	) -> PixelRect {
 		let width = layout.card_size.min(layout.width).max(0.0);
+		// A note on a button does not change with the time.
+		let now = now.filter(|_| card.body != super::model::Body::None);
 		let key = ImageKey {
 			card: card.clone(),
 			tabs: tabs.map(TabsKey::new),
 			join: join.map(|(join, hovered)| (join.clone(), hovered)),
+			now: now.map(|now| now.floor() as i32),
 			width,
 			room: layout.card_room(),
 			scale: layout.scale,
@@ -1008,8 +970,15 @@ impl Renderer {
 		let index = match found {
 			Some(index) => index,
 			None => {
+				let extras = Extras {
+					dots: tabs,
+					join,
+					now: now.map(f32::floor),
+					width,
+					room: layout.card_room(),
+				};
 				let Some((image, height, controls)) =
-					self.render_card(layout, palette, card, tabs, join, width)
+					self.render_card(layout, palette, card, &extras)
 				else {
 					return PixelRect::from_logical(layout, (0.0, 0.0, 0.0, 0.0), 0.0);
 				};
@@ -1045,362 +1014,21 @@ impl Renderer {
 		PixelRect::from_logical(layout, (x, y, width, height), 2.0)
 	}
 
-	/// Draws a card `width` wide into an image of its own, a margin in from
-	/// its top left. Returns the image, the card's height, and where its
-	/// controls went in the image.
+	/// Draws a card into an image of its own, a margin in from its top left.
+	/// Returns the image, the card's height, and where its controls went in
+	/// the image.
 	#[allow(clippy::type_complexity)]
 	fn render_card(
 		&mut self,
 		layout: &Layout,
 		palette: &Palette,
 		card: &Card,
-		tabs: Option<&Tabs>,
-		join: Option<(&Join, bool)>,
-		width: f32,
+		extras: &Extras,
 	) -> Option<(Pixmap, f32, Vec<Placed>)> {
-		let Self {
-			text,
-			warmup,
-			cards,
-			..
-		} = self;
+		let Self { text, warmup, .. } = self;
 		let (font_system, swash) = text_system(text, warmup);
-
-		let inner = (width - 2.0 * CARD_PADDING).max(10.0);
-		let key = CardKey {
-			card: card.clone(),
-			width: inner,
-			scale: layout.scale,
-			palette: *palette,
-		};
-		let index = match cards.iter().position(|(cached, _)| *cached == key) {
-			Some(index) => index,
-			None => {
-				let blocks = card_blocks(font_system, layout, palette, card, inner);
-				if cards.len() >= CARD_CACHE {
-					cards.remove(0);
-				}
-				cards.push((key, blocks));
-				cards.len() - 1
-			}
-		};
-		let blocks = &mut cards[index].1;
-
-		// An open list of the overlapping events takes the place of the
-		// details until one is picked.
-		let listing = tabs.filter(|tabs| tabs.open);
-		let mut parts: Vec<f32> = Vec::new();
-		if let Some(tabs) = tabs {
-			parts.push(TAB_HEIGHT);
-			if tabs.open {
-				parts.push(ROW_HEIGHT * tabs.items.len() as f32);
-			}
-		}
-		if listing.is_none() {
-			parts.extend(blocks.iter().map(|block| block.height));
-			if join.is_some() {
-				parts.push(JOIN_HEIGHT);
-			}
-		}
-		let content: f32 =
-			parts.iter().sum::<f32>() + BLOCK_GAP * parts.len().saturating_sub(1) as f32;
-		let height = content + 2.0 * CARD_PADDING;
-
-		// The card is drawn at its own top left, a margin in for its border.
-		let height = height.min(layout.card_room()).max(0.0);
-		let rect = (CARD_MARGIN, CARD_MARGIN, width, height);
-		let (card_x, card_y, _, _) = rect;
-		let s = layout.scale;
-		let mut image = Pixmap::new(
-			((width + 2.0 * CARD_MARGIN) * s).ceil().max(1.0) as u32,
-			((height + 2.0 * CARD_MARGIN) * s).ceil().max(1.0) as u32,
-		)?;
-		let pixmap = &mut image;
-		let mut controls = Vec::new();
-
-		fill_rounded(pixmap, layout, rect, CARD_RADIUS, palette.card, 1.0);
-		stroke_rounded(pixmap, layout, rect, CARD_RADIUS, palette.border, 1.0);
-
-		let bottom = card_y + height - CARD_PADDING + 0.5;
-		let mut cursor = card_y + CARD_PADDING;
-		if let Some(tabs) = tabs {
-			let row = (card_x + CARD_PADDING, cursor, inner, TAB_HEIGHT);
-			let drawn = paint_tabs(pixmap, layout, font_system, swash, palette, tabs, row);
-			cursor += TAB_HEIGHT + BLOCK_GAP;
-			if tabs.interactive {
-				controls.extend(drawn);
-			}
-			if tabs.open {
-				let list = (card_x + CARD_PADDING, cursor, inner, bottom - cursor);
-				controls.extend(paint_choices(
-					pixmap,
-					layout,
-					font_system,
-					swash,
-					palette,
-					tabs,
-					list,
-				));
-				return Some((image, height, controls));
-			}
-		}
-		// The title and the time come first, then the button, then the rest.
-		let split = HEADING_BLOCKS.min(blocks.len());
-		let (heading, rest) = blocks.split_at_mut(split);
-		for block in heading {
-			draw_block(
-				pixmap,
-				layout,
-				font_system,
-				swash,
-				block,
-				card_x + CARD_PADDING,
-				cursor,
-			);
-			cursor += block.height + BLOCK_GAP;
-		}
-		if let Some((join, hovered)) = join
-			&& cursor + JOIN_HEIGHT <= bottom
-		{
-			let button = (card_x + CARD_PADDING, cursor, inner, JOIN_HEIGHT);
-			paint_join(
-				pixmap,
-				layout,
-				font_system,
-				swash,
-				palette,
-				&join.label,
-				hovered,
-				button,
-			);
-			controls.push((Control::Join, button));
-			cursor += JOIN_HEIGHT + BLOCK_GAP;
-		}
-		for block in rest {
-			if cursor + block.height > bottom {
-				break;
-			}
-			draw_block(
-				pixmap,
-				layout,
-				font_system,
-				swash,
-				block,
-				card_x + CARD_PADDING,
-				cursor,
-			);
-			cursor += block.height + BLOCK_GAP;
-		}
-
-		Some((image, height, controls))
+		card::draw(font_system, swash, layout, palette, card, extras)
 	}
-}
-
-/// One row of a list of events: a highlight under the pointer, the event's
-/// colour as a dot, and its title, in bold when `bold`.
-fn paint_row(
-	pixmap: &mut Pixmap,
-	layout: &Layout,
-	(font_system, swash, palette): (&mut FontSystem, &mut SwashCache, &Palette),
-	(row_x, row_y, row_w, row_h): (f32, f32, f32, f32),
-	(color, title, bold): (Color, &str, bool),
-	hovered: bool,
-	text_width: f32,
-) {
-	if hovered {
-		let row = (row_x, row_y, row_w, row_h);
-		fill_rounded(pixmap, layout, row, 4.0, palette.accent, 0.18);
-	}
-
-	let dot = DOT.min(row_h);
-	fill_rounded(
-		pixmap,
-		layout,
-		(row_x + 4.0, row_y + (row_h - dot) / 2.0, dot, dot),
-		dot / 2.0,
-		color,
-		1.0,
-	);
-
-	let text_x = row_x + 4.0 + dot + 6.0;
-	let label = row_label(title, text_width);
-	let weight = if bold { Weight::BOLD } else { Weight::NORMAL };
-	let ink = text_color(palette.text);
-	let mut block = text_block(
-		font_system,
-		layout,
-		&label,
-		BODY_SIZE,
-		weight,
-		ink,
-		text_width,
-	);
-	let text_y = row_y + (row_h - block.height) / 2.0;
-	draw_block(
-		pixmap,
-		layout,
-		font_system,
-		swash,
-		&mut block,
-		text_x,
-		text_y,
-	);
-}
-
-/// The events overlapping where a card was opened, which it switches between.
-struct Tabs<'a> {
-	/// Each event's colour and title, front to back.
-	items: Vec<(Color, &'a str)>,
-	/// The one the card describes.
-	selected: usize,
-	/// Whether they take clicks, which only a pinned card's do.
-	interactive: bool,
-	/// Whether the dropdown's list is open.
-	open: bool,
-	/// The control under the pointer.
-	hovered: Option<Control>,
-}
-
-/// Paints the row along the top of a card naming every overlapping event: a
-/// tab each for a few, a dropdown showing the chosen one for more. Returns
-/// where each control went.
-fn paint_tabs(
-	pixmap: &mut Pixmap,
-	layout: &Layout,
-	font_system: &mut FontSystem,
-	swash: &mut SwashCache,
-	palette: &Palette,
-	tabs: &Tabs,
-	(x, y, width, height): (f32, f32, f32, f32),
-) -> Vec<Placed> {
-	let count = tabs.items.len();
-	let hovered = |control| tabs.interactive && tabs.hovered == Some(control);
-	if count > MAX_TABS {
-		let Some(&(color, title)) = tabs.items.get(tabs.selected) else {
-			return Vec::new();
-		};
-		let rect = (x, y, width, height);
-		let arrow = if tabs.open { "▴" } else { "▾" };
-		let note = format!("{} of {count} {arrow}", tabs.selected + 1);
-		let state = (true, hovered(Control::Dropdown));
-		let text = (font_system, swash, palette);
-		paint_chip(
-			pixmap,
-			layout,
-			text,
-			rect,
-			(color, title),
-			state,
-			Some(&note),
-		);
-		return vec![(Control::Dropdown, rect)];
-	}
-
-	let gaps = TAB_GAP * count.saturating_sub(1) as f32;
-	let tab_width = ((width - gaps) / count.max(1) as f32).max(0.0);
-	let mut drawn = Vec::with_capacity(count);
-	for (index, &item) in tabs.items.iter().enumerate() {
-		let rect = (
-			x + index as f32 * (tab_width + TAB_GAP),
-			y,
-			tab_width,
-			height,
-		);
-		let state = (index == tabs.selected, hovered(Control::Tab(index)));
-		let text = (&mut *font_system, &mut *swash, palette);
-		paint_chip(pixmap, layout, text, rect, item, state, None);
-		drawn.push((Control::Tab(index), rect));
-	}
-	drawn
-}
-
-/// One tab, or the dropdown: a rounded box holding an event's colour as a
-/// dot and its title, with a `note` at the far end. The chosen one is tinted
-/// with the accent and its title is bold.
-fn paint_chip(
-	pixmap: &mut Pixmap,
-	layout: &Layout,
-	(font_system, swash, palette): (&mut FontSystem, &mut SwashCache, &Palette),
-	rect: (f32, f32, f32, f32),
-	(color, title): (Color, &str),
-	(selected, hovered): (bool, bool),
-	note: Option<&str>,
-) {
-	let (x, y, w, h) = rect;
-	match (selected, hovered) {
-		(true, hovered) => {
-			let tint = if hovered { 0.3 } else { 0.18 };
-			fill_rounded(pixmap, layout, rect, TAB_RADIUS, palette.accent, tint);
-			stroke_rounded(pixmap, layout, rect, TAB_RADIUS, palette.accent, 1.0);
-		}
-		(false, hovered) => {
-			if hovered {
-				fill_rounded(pixmap, layout, rect, TAB_RADIUS, palette.text, 0.08);
-			}
-			stroke_rounded(pixmap, layout, rect, TAB_RADIUS, palette.border, 1.0);
-		}
-	}
-
-	let dot = DOT.min(h);
-	let dot_rect = (x + 6.0, y + (h - dot) / 2.0, dot, dot);
-	fill_rounded(pixmap, layout, dot_rect, dot / 2.0, color, 1.0);
-
-	let text_x = x + 6.0 + dot + 5.0;
-	let mut right = x + w - 6.0;
-	if let Some(note) = note {
-		let ink = text_color(palette.muted);
-		let mut block = text_block(font_system, layout, note, BODY_SIZE, Weight::NORMAL, ink, w);
-		right -= shaped_width(&block, layout);
-		let top = y + (h - block.height) / 2.0;
-		draw_block(pixmap, layout, font_system, swash, &mut block, right, top);
-		right -= 6.0;
-	}
-	let room = (right - text_x).max(CHAR_WIDTH);
-	let label = row_label(title, room);
-	let weight = if selected {
-		Weight::BOLD
-	} else {
-		Weight::NORMAL
-	};
-	let ink = text_color(palette.text);
-	let mut block = text_block(font_system, layout, &label, BODY_SIZE, weight, ink, room);
-	let top = y + (h - block.height) / 2.0;
-	draw_block(pixmap, layout, font_system, swash, &mut block, text_x, top);
-}
-
-/// Paints the open dropdown's list of every overlapping event, as far down
-/// `area` as there is room, and returns where each row went.
-fn paint_choices(
-	pixmap: &mut Pixmap,
-	layout: &Layout,
-	font_system: &mut FontSystem,
-	swash: &mut SwashCache,
-	palette: &Palette,
-	tabs: &Tabs,
-	(x, y, width, height): (f32, f32, f32, f32),
-) -> Vec<Placed> {
-	let mut drawn = Vec::new();
-	for (index, &(color, title)) in tabs.items.iter().enumerate() {
-		let top = y + ROW_HEIGHT * index as f32;
-		if top + ROW_HEIGHT > y + height {
-			break;
-		}
-		let row = (x, top, width, ROW_HEIGHT);
-		let hovered = tabs.hovered == Some(Control::Choice(index));
-		let text = (&mut *font_system, &mut *swash, palette);
-		let entry = (color, title, index == tabs.selected);
-		paint_row(
-			pixmap,
-			layout,
-			text,
-			row,
-			entry,
-			hovered,
-			width - DOT - 10.0,
-		);
-		drawn.push((Control::Choice(index), row));
-	}
-	drawn
 }
 
 /// How wide a laid-out block's longest line is, in logical pixels.
@@ -1976,44 +1604,6 @@ fn paint_button(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Optio
 	);
 }
 
-/// Paints the button that joins a pinned card's call: the accent colour,
-/// stronger under the pointer, with the service's name centred on it.
-#[allow(clippy::too_many_arguments)]
-fn paint_join(
-	pixmap: &mut Pixmap,
-	layout: &Layout,
-	font_system: &mut FontSystem,
-	swash: &mut SwashCache,
-	palette: &Palette,
-	label: &str,
-	hovered: bool,
-	rect: (f32, f32, f32, f32),
-) {
-	let alpha = if hovered { 1.0 } else { 0.85 };
-	fill_rounded(pixmap, layout, rect, 6.0, palette.accent, alpha);
-	let (x, y, width, height) = rect;
-	let mut block = text_block(
-		font_system,
-		layout,
-		label,
-		BODY_SIZE,
-		Weight::BOLD,
-		text_color(palette.background),
-		width,
-	);
-	let shaped = shaped_width(&block, layout);
-	let top = y + (height - block.height) / 2.0;
-	draw_block(
-		pixmap,
-		layout,
-		font_system,
-		swash,
-		&mut block,
-		x + ((width - shaped) / 2.0).max(0.0),
-		top,
-	);
-}
-
 /// Draws a laid-out block with its top-left corner at a logical position.
 fn draw_block(
 	pixmap: &mut Pixmap,
@@ -2040,49 +1630,6 @@ struct Block {
 	color: TextColor,
 	/// Logical height of the laid-out text.
 	height: f32,
-}
-
-fn card_blocks(
-	font_system: &mut FontSystem,
-	layout: &Layout,
-	palette: &Palette,
-	card: &Card,
-	width: f32,
-) -> Vec<Block> {
-	let mut blocks = vec![
-		text_block(
-			font_system,
-			layout,
-			&card.title,
-			TITLE_SIZE,
-			Weight::BOLD,
-			text_color(palette.text),
-			width,
-		),
-		text_block(
-			font_system,
-			layout,
-			&card.when,
-			BODY_SIZE,
-			Weight::NORMAL,
-			text_color(palette.muted),
-			width,
-		),
-	];
-
-	for line in &card.lines {
-		blocks.push(text_block(
-			font_system,
-			layout,
-			line,
-			BODY_SIZE,
-			Weight::NORMAL,
-			text_color(palette.text),
-			width,
-		));
-	}
-
-	blocks
 }
 
 fn text_block(
@@ -2118,17 +1665,6 @@ fn text_block(
 fn text_color(color: Color) -> TextColor {
 	let [r, g, b, a] = color.into_rgba8();
 	TextColor::rgba(b, g, r, a)
-}
-
-/// Trims a title so it stays on one row at the body size.
-fn row_label(text: &str, width: f32) -> String {
-	let limit = (width / CHAR_WIDTH).floor().max(1.0) as usize;
-	if text.chars().count() <= limit {
-		return text.to_owned();
-	}
-	let mut short: String = text.chars().take(limit.saturating_sub(1)).collect();
-	short.push('…');
-	short
 }
 
 fn paint_for(color: Color, alpha: f32) -> Paint<'static> {
@@ -2345,9 +1881,15 @@ mod tests {
 
 	fn segment(start_min: i32, end_min: i32) -> Segment {
 		let card = Card {
-			title: "Standup".into(),
-			when: "09:00 – 09:30".into(),
-			lines: vec!["Room 4".into()],
+			kind: crate::dock::model::Kind::Event,
+			color: Color::from_rgb(0.2, 0.4, 0.9),
+			body: crate::dock::model::Body::Track,
+			rows: vec![crate::dock::model::Row {
+				icon: crate::dock::model::Icon::Pin,
+				text: "Room 4".into(),
+				muted: false,
+			}],
+			..Card::note("Standup", CLICK_HINT)
 		};
 		Segment {
 			id: format!("{start_min}-{end_min}"),
@@ -2357,7 +1899,7 @@ mod tests {
 			completed: false,
 			priority: 0,
 			full: Card {
-				lines: vec!["Room 4".into(), "Everything else".into()],
+				hint: None,
 				..card.clone()
 			},
 			card,
@@ -2371,7 +1913,9 @@ mod tests {
 		segment.id = id.into();
 		segment.color = color;
 		segment.card.title = id.into();
-		segment.card.lines.push(CLICK_HINT.into());
+		segment.card.color = color;
+		segment.full.title = id.into();
+		segment.full.color = color;
 		segment
 	}
 
@@ -2386,7 +1930,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -2545,11 +2088,11 @@ mod tests {
 		renderer.paint(&layout, &hovering, &mut pixmap);
 		// A hover card cannot be reached, so it says how to switch instead.
 		assert!(renderer.controls().is_empty());
-		let shown = &renderer.cards.last().unwrap().0.card;
+		let shown = &renderer.images.last().unwrap().key.card;
 		assert_eq!(shown.title, "front");
 		assert_eq!(
-			shown.lines.last().map(String::as_str),
-			Some("Click, then pick another tab")
+			shown.hint.as_deref(),
+			Some("Click, then pick another with the dots")
 		);
 
 		let pinned = Scene {
@@ -2558,7 +2101,7 @@ mod tests {
 			..plain(&segments, &overlaps)
 		};
 		renderer.paint(&layout, &pinned, &mut pixmap);
-		assert_eq!(renderer.cards.last().unwrap().0.card, segments[0].full);
+		assert_eq!(renderer.images.last().unwrap().key.card, segments[0].full);
 		let (tx, ty, tw, th) = renderer.control_rect(Control::Tab(1)).unwrap();
 		let (front_x, _, _, _) = renderer.control_rect(Control::Tab(0)).unwrap();
 		assert!(front_x < tx);
@@ -2567,7 +2110,10 @@ mod tests {
 		assert!(tx > card_x && ty >= card_y);
 		let (cx, cy) = ((tx + tw / 2.0) as f64, (ty + th / 2.0) as f64);
 		assert_eq!(renderer.hit_control(cx, cy), Some(Control::Tab(1)));
-		assert_eq!(renderer.control_rect(Control::Dropdown), None);
+		// Arrows either side of the dots step through them.
+		let (prev_x, _, _, _) = renderer.control_rect(Control::Prev).unwrap();
+		let (next_x, _, _, _) = renderer.control_rect(Control::Next).unwrap();
+		assert!(prev_x < front_x && tx < next_x);
 	}
 
 	#[test]
@@ -2606,46 +2152,42 @@ mod tests {
 	}
 
 	#[test]
-	fn more_than_three_overlapping_events_get_a_dropdown() {
+	fn many_overlapping_events_get_a_dot_each_in_a_row() {
 		let layout = Layout::new(&DockConfig::default(), 316, 1440, 1);
 		let (width, height) = layout.pixel_size();
-		let segments: Vec<_> = ["a", "b", "c", "d"]
+		let segments: Vec<_> = ["a", "b", "c", "d", "e"]
 			.iter()
 			.map(|id| colored(id, 600, 660, RED))
 			.collect();
 		let overlaps = crate::dock::model::overlaps(&segments);
-		assert_eq!(overlaps[0].members.len(), MAX_TABS + 1);
 		let mut renderer = Renderer::default();
 		let mut pixmap = Pixmap::new(width, height).unwrap();
-		let pinned = |list_open| Scene {
-			pinned: Some(3),
+		let pinned = Scene {
+			pinned: Some(4),
 			pinned_overlap: Some(0),
-			list_open,
 			..plain(&segments, &overlaps)
 		};
 
-		renderer.paint(&layout, &pinned(false), &mut pixmap);
-		let closed: Vec<_> = renderer.controls().iter().map(|(c, _)| *c).collect();
-		assert_eq!(closed, [Control::Dropdown]);
-
-		renderer.paint(&layout, &pinned(true), &mut pixmap);
-		let open: Vec<_> = renderer.controls().iter().map(|(c, _)| *c).collect();
+		renderer.paint(&layout, &pinned, &mut pixmap);
+		let controls: Vec<_> = renderer.controls().iter().map(|(c, _)| *c).collect();
 		assert_eq!(
-			open,
+			controls,
 			[
-				Control::Dropdown,
-				Control::Choice(0),
-				Control::Choice(1),
-				Control::Choice(2),
-				Control::Choice(3),
+				Control::Prev,
+				Control::Next,
+				Control::Tab(0),
+				Control::Tab(1),
+				Control::Tab(2),
+				Control::Tab(3),
+				Control::Tab(4),
 			]
 		);
-		// The list sits under the dropdown, one row after another.
-		let (_, dropdown_y, _, dropdown_h) = renderer.control_rect(Control::Dropdown).unwrap();
-		let (_, first_y, _, first_h) = renderer.control_rect(Control::Choice(0)).unwrap();
-		let (_, second_y, _, _) = renderer.control_rect(Control::Choice(1)).unwrap();
-		assert!(first_y >= dropdown_y + dropdown_h);
-		assert_eq!(second_y, first_y + first_h);
+		// The dots share a row, left to right.
+		let (_, first_y, _, _) = renderer.control_rect(Control::Tab(0)).unwrap();
+		let (last_x, last_y, _, _) = renderer.control_rect(Control::Tab(4)).unwrap();
+		let (first_x, _, _, _) = renderer.control_rect(Control::Tab(0)).unwrap();
+		assert_eq!(first_y, last_y);
+		assert!(first_x < last_x);
 	}
 
 	#[test]
@@ -2689,7 +2231,6 @@ mod tests {
 					hovered_overlap: None,
 					pinned: None,
 					pinned_overlap: None,
-					list_open: false,
 					day_offset_min: 0,
 					hour_lines: true,
 					button_hovered: false,
@@ -2788,7 +2329,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines,
 			button_hovered: false,
@@ -2826,7 +2366,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -2841,11 +2380,11 @@ mod tests {
 
 		renderer.paint(&layout, &scene(None, Some(0)), &mut pixmap);
 		assert_eq!(pixmap.pixel(150, 615).unwrap().alpha(), 255);
-		let shown = renderer.cards.last().unwrap().0.card.clone();
+		let shown = renderer.images.last().unwrap().key.card.clone();
 		assert_eq!(shown, segments[0].full);
 
 		renderer.paint(&layout, &scene(Some(0), None), &mut pixmap);
-		assert_eq!(renderer.cards.last().unwrap().0.card, segments[0].card);
+		assert_eq!(renderer.images.last().unwrap().key.card, segments[0].card);
 
 		renderer.paint(&layout, &scene(None, None), &mut pixmap);
 		assert_eq!(pixmap.pixel(150, 615).unwrap().alpha(), 0);
@@ -2868,7 +2407,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -2895,8 +2433,8 @@ mod tests {
 		);
 		let (x, y, w, h) = renderer.control_rect(Control::Join).unwrap();
 		let (card_x, card_y, _, _) = layout.card_rect(layout.segment_rect(&segments[0]).1, 0.0);
-		assert_eq!(x, card_x + CARD_PADDING);
-		assert!(y > card_y + CARD_PADDING + TITLE_SIZE);
+		assert_eq!(x, card_x + card::INSET);
+		assert!(y > card_y + card::PADDING + 15.0);
 		assert_eq!(h, JOIN_HEIGHT);
 		let (cx, cy) = ((x + w / 2.0) as f64, (y + 2.0) as f64);
 		assert_eq!(renderer.hit_control(cx, cy), Some(Control::Join));
@@ -2986,7 +2524,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -3101,7 +2638,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines,
 			button_hovered: false,
@@ -3172,7 +2708,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: true,
@@ -3215,7 +2750,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -3261,7 +2795,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -3292,7 +2825,6 @@ mod tests {
 			hovered_overlap: None,
 			pinned: None,
 			pinned_overlap: None,
-			list_open: false,
 			day_offset_min: 0,
 			hour_lines: false,
 			button_hovered: false,
@@ -3341,7 +2873,6 @@ mod tests {
 				hovered_overlap: None,
 				pinned: None,
 				pinned_overlap: None,
-				list_open: false,
 				day_offset_min: 0,
 				hour_lines: false,
 				button_hovered: false,
@@ -3354,8 +2885,8 @@ mod tests {
 			renderer.paint(&layout, &scene, &mut pixmap);
 		}
 
-		// Both segments carry identical card text, so one entry serves both.
-		assert_eq!(renderer.cards.len(), 1);
+		// Both segments carry identical cards, so one image serves both.
+		assert_eq!(renderer.images.len(), 1);
 	}
 
 	#[test]
