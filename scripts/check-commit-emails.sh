@@ -7,7 +7,8 @@
 # not yet pushed to any remote.
 set -euo pipefail
 
-pattern='@anthropic\.com|@cursor\.com|cursoragent|otternaut-bot|@users.noreply.github.com'
+pattern='^Co-Authored-By:.*<((noreply@anthropic\.com)|(copilot@github\.com)|(noreply@github\.com)|(198982749\+Copilot@users\.noreply\.github\.com)|(cursoragent@cursor\.com)|(noreply@cursor\.sh)|(noreply@openai\.com)|(codex@openai\.com)|(noreply@aider\.chat)|(aider@aider\.chat)|(noreply@google\.com)|(gemini-cli@google\.com)|(noreply@cognition\.ai)|([^<>[:space:]]+\[bot\]@users\.noreply\.github\.com))>'
+
 if [ $# -gt 0 ]; then
 	if ! git rev-parse --quiet --verify "$1^{commit}" >/dev/null; then
 		echo "check-commit-emails.sh: Not a commit: $1" >&2
