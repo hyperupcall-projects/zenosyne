@@ -130,6 +130,61 @@
             corners(source, [6, 6, 6, 6], 'Layout patch resets all formerly square corners');
         }
         {
+            const {source, before, after} = fixture();
+            await hold(source, true);
+            contact('end', source, days[0], 555, true);
+            // A tap on another event lets go of the selection.
+            contact('start', after, days[0], 630, true);
+            contact('end', after, days[0], 630, true);
+            assert(!preview(), 'A tap on another event dismisses the selection');
+            await hold(source, true);
+            contact('end', source, days[0], 555, true);
+            contact('start', after, days[0], 630, true);
+            await delay(450);
+            contact('end', after, days[0], 630, true);
+            const previews = () => [...document.querySelectorAll('.calendar-selection')];
+            assert(previews().length === 2, 'A second hold adds to the selection');
+            assert(!document.querySelector('.calendar-resize'), 'A group has no resize handles');
+            assert(!document.querySelector('.calendar-drag-time'), 'A group has no time label');
+            assert(messages.length === 0, 'Selecting saves nothing');
+            const held = previews().find(element => element.textContent === 'after');
+            contact('start', held, days[0], 630, true);
+            contact('move', held, days[0], 645, true);
+            assert(previews().every(element => element.parentNode === days[0]), 'The group stays on its day');
+            assert(parseFloat(previews().find(element => element.textContent === 'held').style.top) === 555,
+                'Dragging one selected event moves the others');
+            contact('move', held, days[1], 645, true);
+            assert(previews().every(element => element.parentNode === days[1]), 'The group changes day together');
+            contact('move', held, days[0], 660, true);
+            contact('end', held, days[0], 660, true);
+            const moves = messages[0]?.moves;
+            assert(moves?.length === 2, 'The group saves as one message');
+            assert(moves.every(move => move.start_delta === 30 && move.end_delta === 30), 'Every event keeps its length');
+            assert(JSON.stringify(moves.map(move => move.id).sort()) === '["after","held"]', 'Both events move');
+            window.__calendarGesture.saved();
+            assert(!preview(), 'Save removes every preview');
+            assert(![source, after, before].some(element => element.classList.contains('gesture-source')), 'Save restores the sources');
+        }
+        {
+            const {source} = fixture();
+            piece(days[1], 'late', 1380, 1440);
+            await hold(source, true);
+            contact('end', source, days[0], 555, true);
+            const late = days[1].querySelector('[data-calendar-event="late"]');
+            const rect = days[1].getBoundingClientRect();
+            const touch = (type, y) => {
+                const point = new Touch({identifier: 7, target: late, clientX: rect.left + rect.width / 2, clientY: rect.top + y});
+                late.dispatchEvent(new TouchEvent('touch' + type, {bubbles: true, cancelable: true,
+                    touches: type === 'end' ? [] : [point], changedTouches: [point]}));
+            };
+            touch('start', 1400);
+            await delay(450);
+            touch('move', 1460);
+            touch('end', 1460);
+            assert(messages.length === 0, 'A group already at the end of the day cannot move later');
+            window.__calendarGesture.saved();
+        }
+        {
             for (const [clockMode, startMin, expected] of [
                 ['compact', 900, '3 – 4p'],
                 ['compact', 690, '11:30a – 12:30p'],
@@ -148,7 +203,7 @@
             days[0].dataset.clock = '24';
         }
         result.dataset.status = 'passed';
-        result.textContent = 'PASS: mouse drag, touch drag across days, partial joins, travel, resize, cancel, save and corner reset';
+        result.textContent = 'PASS: mouse drag, touch drag across days, partial joins, travel, resize, cancel, save, corner reset and group moves';
     } catch (error) {
         result.dataset.status = 'failed';
         result.textContent = 'FAIL: ' + error.stack;

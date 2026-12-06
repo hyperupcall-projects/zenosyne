@@ -28,6 +28,8 @@ mod on_event_edit;
 pub(crate) use on_event_edit::open_zoom_setup;
 mod on_navigation;
 mod on_notepad;
+mod on_selection;
+pub use on_selection::{SelectMode, Selection};
 mod on_settings;
 mod on_system;
 mod on_task;
@@ -365,6 +367,8 @@ pub struct State {
 	pub draft_dragging: bool,
 	/// Whether an event or time block is being dragged on a calendar grid.
 	pub calendar_dragging: bool,
+	/// Events picked out on the day grid with Ctrl or Shift, to move together.
+	pub calendar_selection: Selection,
 	/// Bumped when Escape cancels a calendar drag. The canvas clears its
 	/// preview when it sees a token it has not handled yet.
 	pub drag_cancel: u64,
@@ -791,6 +795,15 @@ pub enum CalendarMessage {
 	CalendarDragStarted,
 	/// Escape put the dragged event or time block back where it started.
 	CalendarDragCancelled,
+	/// Ctrl or Shift and a click on an event on the day grid.
+	EventSelected(String, SelectMode),
+	/// The selected events are being dragged this many minutes from where
+	/// they are, or no longer.
+	SelectionDragged(Option<i32>),
+	/// The selected events were let go this many minutes from where they were.
+	SelectionMoved(i32),
+	/// Let go of the selected events.
+	SelectionCleared,
 
 	CalendarMenuToggled,
 	/// The Actions button in the calendar header.
@@ -1052,6 +1065,7 @@ impl State {
 			database_unsent: 0,
 			draft_dragging: false,
 			calendar_dragging: false,
+			calendar_selection: Selection::default(),
 			drag_cancel: 0,
 			task_description: text_editor::Content::new(),
 			task_creation_window: false,
@@ -1638,6 +1652,8 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	// Task changes a routine queued go out one at a time, as each save
 	// before them finishes.
 	let routine = crate::routines::pump(state);
+	// Tasks moved with a selection are saved one at a time too.
+	let selection = on_selection::pump(state);
 	crate::routines::sync_editors(state);
 	let edit = state.calendar.edit_draft.as_ref();
 	let task_desc = state.task_editor.description.as_str();
@@ -1678,7 +1694,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	let activities = state.current_activities();
 	state.activity.observe(activities, Instant::now());
 	errors::capture(state);
-	Task::batch([task, routine, editor, travel, fetch])
+	Task::batch([task, routine, selection, editor, travel, fetch])
 }
 
 /// Keep the floating range view/editor separate from panel geometry and reservation.
@@ -2256,6 +2272,9 @@ pub(crate) fn key_message(
 	// drag instead of closing the view underneath it.
 	if state.calendar_dragging {
 		return escape(Message::Calendar(CalendarMessage::CalendarDragCancelled));
+	}
+	if escape_pressed && !state.calendar_selection.ids.is_empty() {
+		return Some(Message::Calendar(CalendarMessage::SelectionCleared));
 	}
 
 	// A task that is in the air is put back where it started before anything

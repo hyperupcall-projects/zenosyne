@@ -460,6 +460,8 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		cancel_token: state.drag_cancel,
 		drop_preview,
 		drop_block,
+		selected: state.calendar_selection.ids.clone(),
+		group_shift: state.calendar_selection.shift,
 	})
 	.width(Fill)
 	.height(Length::Fixed(height))

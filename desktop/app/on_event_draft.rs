@@ -5,6 +5,7 @@ use super::*;
 pub(super) fn update(state: &mut State, message: EventDraftMessage) -> Task<Message> {
 	match message {
 		EventDraftMessage::EventDraftStarted { start, end } => {
+			state.calendar_selection.clear();
 			// The sidebar owns the active creation draft until Add or Cancel.
 			if state.inbox.draft.is_some() {
 				return Task::none();

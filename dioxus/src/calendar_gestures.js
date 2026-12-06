@@ -30,6 +30,8 @@ function setZoom(value) {
     }
 }
 const grids = () => [...document.querySelectorAll('.grid[data-calendar-day]')];
+// The held event first, then any others held after it to move them together.
+const members = () => selected ? [selected, ...(selected.others || [])] : [];
 const clearHold = () => { clearTimeout(timer); timer = null; pending = null; };
 // `quiet` is for when Rust already knows the draft is gone or being replaced.
 function deselect(quiet) {
@@ -37,8 +39,11 @@ function deselect(quiet) {
     if (!selected) return;
     const draft = selected.draft;
     clearCorners();
-    selected.source?.classList.remove('gesture-source');
-    selected.preview.remove(); selected = null;
+    for (const member of members()) {
+        member.source?.classList.remove('gesture-source');
+        member.preview.remove();
+    }
+    selected = null;
     if (draft && !quiet) dioxus.send({cancel_range: true});
 }
 // Scrolling, zooming and leaving the app keep a draft; only its unfinished drag is dropped.
@@ -70,17 +75,45 @@ function revealDraft() {
     if (above > 0) scroller.scrollTop -= above;
     else if (below > 0) scroller.scrollTop += Math.min(below, -above);
 }
-function select(source) {
-    deselect();
+// The held event's times and identity, read from its block on the grid.
+const eventFields = source => ({
+    source, start: +source.dataset.startMin, end: +source.dataset.endMin,
+    id: source.dataset.calendarEvent, calendar: source.dataset.eventCalendar,
+    before_start: +source.dataset.beforeStart, before_end: +source.dataset.beforeEnd });
+function clonePreview(source) {
     const preview = source.cloneNode(true);
     preview.removeAttribute('disabled');
     preview.removeAttribute('data-calendar-event');
     source.classList.add('gesture-source');
-    lift(preview, source.closest('.grid'), 'Selected event. Drag to move, or drag the start and end handles to resize.', {
-        source, start: +source.dataset.startMin, end: +source.dataset.endMin,
-        id: source.dataset.calendarEvent, calendar: source.dataset.eventCalendar,
-        before_start: +source.dataset.beforeStart, before_end: +source.dataset.beforeEnd,
-        duration: +source.dataset.duration });
+    return preview;
+}
+function select(source) {
+    deselect();
+    lift(clonePreview(source), source.closest('.grid'), 'Selected event. Drag to move, or drag the start and end handles to resize.',
+        {...eventFields(source), duration: +source.dataset.duration});
+}
+// Holding another event while one is selected adds it, and the group moves
+// together. Only their starts change, so the selection loses its handles and
+// time label.
+function extend(source) {
+    const s = selected;
+    if (!s.multi) {
+        s.multi = true;
+        for (const element of s.preview.querySelectorAll('[data-resize], .calendar-drag-time')) element.remove();
+        s.when = null;
+    }
+    const grid = source.closest('.grid');
+    const member = {...eventFields(source), preview: clonePreview(source), grid};
+    member.preview.classList.add('calendar-selection');
+    s.others.push(member);
+    grid.append(member.preview);
+    const all = members();
+    for (const {preview} of all) {
+        preview.setAttribute('aria-label', `${all.length} selected events. Drag any of them to move them together.`);
+    }
+    render();
+    navigator.vibrate?.(20);
+    return member;
 }
 function drawDraft(grid, y) {
     deselect(true);
@@ -107,7 +140,7 @@ function lift(preview, grid, description, fields) {
     const when = document.createElement('span');
     when.className = 'calendar-drag-time'; when.setAttribute('role', 'status');
     preview.append(when);
-    selected = { ...fields, preview, grid, when, startDelta: 0, endDelta: 0, saving: false };
+    selected = { ...fields, preview, grid, when, startDelta: 0, endDelta: 0, saving: false, others: [] };
     grid.append(preview);
     render();
     navigator.vibrate?.(20);
@@ -149,11 +182,16 @@ function alarmAt(grid, y) {
 }
 function render() {
     const s = selected;
-    const start = Math.max(0, s.start + s.startDelta), end = Math.min(1440, s.end + s.endDelta);
-    s.preview.style.top = start / 1440 * s.grid.clientHeight + 'px';
-    s.preview.style.height = Math.max(22, (end - start) / 1440 * s.grid.clientHeight) + 'px';
-    s.when.classList[s.start + s.startDelta < 45 ? 'add' : 'remove']('below');
-    s.when.textContent = clockRange(s.start + s.startDelta, s.end + s.endDelta);
+    for (const member of members()) {
+        const start = Math.max(0, member.start + s.startDelta), end = Math.min(1440, member.end + s.endDelta);
+        const height = member.grid.clientHeight;
+        member.preview.style.top = start / 1440 * height + 'px';
+        member.preview.style.height = Math.max(22, (end - start) / 1440 * height) + 'px';
+    }
+    if (s.when) {
+        s.when.classList[s.start + s.startDelta < 45 ? 'add' : 'remove']('below');
+        s.when.textContent = clockRange(s.start + s.startDelta, s.end + s.endDelta);
+    }
     if (!s.draft) renderCorners();
 }
 function clearCorners() {
@@ -201,9 +239,11 @@ function begin(target, x, y, id) {
         return;
     }
     const handle = target.closest('[data-resize]');
-    if (selected && selected.preview.contains(target)) {
-        drag = { x, y, id, mode: handle?.dataset.resize || 'move', grid: selected.grid,
-            startDelta: selected.startDelta, endDelta: selected.endDelta, scroll: selected.grid.getBoundingClientRect().top };
+    // Any event in the selection drags the whole selection.
+    const member = members().find(member => member.preview.contains(target));
+    if (member) {
+        drag = { x, y, id, mode: handle?.dataset.resize || 'move', grid: member.grid,
+            startDelta: selected.startDelta, endDelta: selected.endDelta, scroll: member.grid.getBoundingClientRect().top };
         quietUntil = Date.now() + 600;
         return;
     }
@@ -211,19 +251,27 @@ function begin(target, x, y, id) {
     if (target.closest('.event-check')) return;
     // A draft stays while the grid scrolls under it; a tap on the grid dismisses it.
     const draft = selected?.draft;
-    if (!draft) deselect();
     const grid = target.closest('.grid[data-calendar-day]');
     const movable = target.closest('[data-calendar-event][data-draggable="true"]');
     const source = movable && (movable.disabled || movable.dataset.sending === 'true') ? null : movable;
+    // Holding another event while events are selected adds it to them; a tap
+    // on it still dismisses the selection.
+    const extending = !!(selected && !draft && source);
+    if (!draft && !extending) deselect();
     const empty = grid && !target.closest('.grid-event') && !target.closest('.alarm-tap');
     if (!source && !empty && !(draft && grid)) return;
-    pending = { source, grid: empty ? grid : null, x, y, id, dismiss: draft && !!grid };
+    pending = { source, grid: empty ? grid : null, x, y, id, dismiss: draft && !!grid, extend: extending };
     timer = setTimeout(() => {
         const p = pending;
         if (!(p?.source || p?.grid)?.isConnected) return clearHold();
-        if (p.source) select(p.source); else drawDraft(p.grid, p.y);
-        drag = { x: p.x, y: p.y, id: p.id, mode: 'move', grid: selected.grid,
-            startDelta: 0, endDelta: 0, scroll: selected.grid.getBoundingClientRect().top };
+        let held;
+        // Letting go after the hold is no longer a tap that dismisses.
+        const extending = p.extend; p.extend = false;
+        if (extending && selected && !selected.draft && !selected.saving) held = extend(p.source);
+        else if (p.source) held = (select(p.source), selected);
+        else held = (drawDraft(p.grid, p.y), selected);
+        drag = { x: p.x, y: p.y, id: p.id, mode: 'move', grid: held.grid,
+            startDelta: selected.startDelta, endDelta: selected.endDelta, scroll: held.grid.getBoundingClientRect().top };
         quietUntil = Date.now() + 600;
     }, 400);
 }
@@ -237,7 +285,7 @@ function update(x, y, id) {
         return;
     }
     if (alarmTap?.id === id && Math.hypot(x - alarmTap.x, y - alarmTap.y) > 8) alarmTap = null;
-    if (selected && !(selected.source || selected.grid).isConnected) return deselect();
+    if (members().some(member => !(member.source || member.grid).isConnected)) return deselect();
     if (!drag) {
         if (pending && Math.hypot(x - pending.x, y - pending.y) > 8) clearHold();
         return;
@@ -247,13 +295,22 @@ function update(x, y, id) {
     const s = selected;
     const delta = Math.round((y - drag.y + drag.scroll - drag.grid.getBoundingClientRect().top) / drag.grid.clientHeight * 1440 / 5) * 5;
     if (drag.mode === 'move') {
-        const columns = grids();
-        const target = columns.find(grid => { const r = grid.getBoundingClientRect(); return x >= r.left && x <= r.right; }) || s.grid;
-        const days = columns.indexOf(target) - columns.indexOf(drag.grid);
-        const shift = Math.max(-Math.max(0, s.start), Math.min(1440 - Math.min(1440, s.end), delta));
+        const columns = grids(), all = members();
+        const target = columns.find(grid => { const r = grid.getBoundingClientRect(); return x >= r.left && x <= r.right; }) || drag.grid;
+        let days = columns.indexOf(target) - columns.indexOf(drag.grid);
+        // Every selected event needs a visible day to go to.
+        const column = (member, days) => columns[columns.indexOf(member.grid) + days];
+        if (all.some(member => !column(member, days))) days = (s.dayDelta || 0) / 1440;
+        // None of them may leave its day's window.
+        const lower = Math.max(...all.map(member => -Math.max(0, member.start)));
+        const upper = Math.min(...all.map(member => 1440 - Math.min(1440, member.end)));
+        const shift = Math.max(lower, Math.min(upper, delta));
         s.startDelta = shift; s.endDelta = shift;
         s.dayDelta = days * 1440;
-        if (s.preview.parentNode !== target) target.append(s.preview);
+        for (const member of all) {
+            const to = column(member, days);
+            if (to && member.preview.parentNode !== to) to.append(member.preview);
+        }
     } else if (drag.mode === 'start') {
         s.startDelta = Math.max(-Math.max(0, s.start), Math.min(s.end - s.start + s.endDelta - 5, drag.startDelta + delta));
     } else {
@@ -276,8 +333,11 @@ function autoScroll() {
 }
 function finish(cancelled, id) {
     const dismissed = !cancelled && pending?.dismiss && pending.id === id;
+    // A tap on another event lets go of the selection and opens that event.
+    const tapped = !cancelled && pending?.extend && pending.id === id;
     clearHold();
     if (dismissed) { quietUntil = Date.now() + 600; return deselect(); }
+    if (tapped) return deselect();
     if (alarmTap?.id === id) {
         if (!cancelled && placingAlarm()) alarmAt(alarmTap.grid, alarmTap.y);
         alarmTap = null;
@@ -302,8 +362,12 @@ function finish(cancelled, id) {
     if (cancelled) return deselect();
     const start_delta = s.startDelta + (s.dayDelta || 0), end_delta = s.endDelta + (s.dayDelta || 0);
     if (!start_delta && !end_delta) return; // Keep handles after a stationary hold.
-    s.saving = true; s.preview.classList.add('saving'); s.when.textContent = 'Saving…';
-    dioxus.send({ id: s.id, calendar: s.calendar, before_start: s.before_start, before_end: s.before_end, start_delta, end_delta });
+    s.saving = true;
+    for (const member of members()) member.preview.classList.add('saving');
+    if (s.when) s.when.textContent = 'Saving…';
+    const change = member => ({ id: member.id, calendar: member.calendar,
+        before_start: member.before_start, before_end: member.before_end, start_delta, end_delta });
+    dioxus.send(s.multi ? {moves: members().map(change)} : change(s));
 }
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 function startPinch(e) {

@@ -148,8 +148,15 @@ enum Gesture {
 	CancelRange {
 		cancel_range: bool,
 	},
+	/// Several selected events dragged together.
+	Moves {
+		moves: Vec<Move>,
+	},
 	Move(Move),
 }
+
+/// The most events one drag moves together. Bounds untrusted webview input.
+const MAX_GROUP: usize = 200;
 
 #[component]
 pub fn Gestures(
@@ -229,6 +236,21 @@ pub fn Gestures(
 					if value.is_finite() {
 						zoom.set(value.clamp(MIN_ZOOM, MAX_ZOOM));
 					}
+					continue;
+				}
+				Gesture::Moves { moves } => {
+					let context = latest.peek().clone();
+					error.set(None);
+					let result = worker(move || save_group(moves, &context)).await;
+					match result {
+						Ok(()) => on_saved.call(()),
+						Err(message) => {
+							// Whatever did move is shown where it went.
+							on_saved.call(());
+							error.set(Some(message));
+						}
+					}
+					let _ = document::eval("window.__calendarGesture?.saved();");
 					continue;
 				}
 				Gesture::Move(change) => change,
@@ -464,6 +486,38 @@ fn pair_partner(event: &Event, change: &Move, context: &day::EditContext) -> Opt
 		.cloned()
 }
 
+/// Moves each of a group of selected events by the same amount. Only these
+/// occurrences move, without asking: a choice of occurrences or of an
+/// All-day pair's other half is for one event at a time.
+fn save_group(moves: Vec<Move>, context: &day::EditContext) -> Result<(), String> {
+	if moves.is_empty() || moves.len() > MAX_GROUP {
+		return Err("That selection can't be moved together.".into());
+	}
+	// Find them all first, so a stale selection moves nothing.
+	let events = moves
+		.iter()
+		.map(|change| {
+			context
+				.events
+				.iter()
+				.find(|event| {
+					event.id == change.id && event.calendar_id == change.calendar && can_drag(event)
+				})
+				.cloned()
+				.ok_or_else(|| {
+					"An event changed. Try again after refreshing the calendar.".to_owned()
+				})
+		})
+		.collect::<Result<Vec<_>, _>>()?;
+	let mut failed = None;
+	for (event, change) in events.into_iter().zip(moves) {
+		if let Err(message) = save_move(event, change, calendar::SaveScope::Current, context) {
+			failed.get_or_insert(message);
+		}
+	}
+	failed.map_or(Ok(()), Err)
+}
+
 fn save_move(
 	event: Event,
 	change: Move,
@@ -650,6 +704,45 @@ mod tests {
 			serde_json::from_value(cancel).unwrap(),
 			Gesture::CancelRange { cancel_range: true }
 		));
+	}
+
+	#[test]
+	fn the_webview_message_for_a_group_moves_each_of_its_events() {
+		let change = serde_json::json!({
+			"id": "a", "calendar": "cal", "start_delta": 30, "end_delta": 30,
+			"before_start": 0, "before_end": 0,
+		});
+		let group = serde_json::json!({ "moves": [change.clone(), change.clone()] });
+		assert!(matches!(
+			serde_json::from_value(group).unwrap(),
+			Gesture::Moves { moves } if moves.len() == 2
+		));
+		assert!(matches!(
+			serde_json::from_value(change).unwrap(),
+			Gesture::Move(_)
+		));
+	}
+
+	#[test]
+	fn a_group_with_an_unknown_event_moves_nothing() {
+		let context = day::EditContext {
+			settings: Default::default(),
+			projects: Default::default(),
+			places: Default::default(),
+			calendars: Vec::new(),
+			events: Vec::new(),
+			time_format: TimeFormat::TwelveHour,
+		};
+		let change = Move {
+			id: "gone".into(),
+			calendar: "cal".into(),
+			start_delta: 30,
+			end_delta: 30,
+			before_start: 0,
+			before_end: 0,
+		};
+		assert!(save_group(vec![change], &context).is_err());
+		assert!(save_group(Vec::new(), &context).is_err());
 	}
 
 	#[test]

@@ -8,6 +8,9 @@ with editors and other tools opening in sheets:
   or drag the circular top/bottom handles to change just the start/end. Times
   snap to five minutes; tap elsewhere to dismiss the handles. A gesture changes
   only that occurrence; use the editor to change a repeating series.
+- With one event selected, hold others to add them. Drag any selected event to
+  move them all together, keeping their lengths; the group has no handles or
+  time label. Tap elsewhere to let go of them.
 - In Do, Day and Multi-day, hold an empty part of the timed grid to draw a gray
   one-hour range. Drag it to move it (including between visible days) or drag its
   handles to change the start and end, then press **Confirm time** to add a task,

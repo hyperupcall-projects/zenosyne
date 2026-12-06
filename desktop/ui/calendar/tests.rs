@@ -1877,7 +1877,123 @@ fn canvas_with_one_block() -> DayCanvas {
 		cancel_token: 0,
 		drop_preview: None,
 		drop_block: None,
+		selected: Vec::new(),
+		group_shift: None,
 	}
+}
+
+/// The messages from pressing at `from`, with `modifiers` held, moving to
+/// `to` and letting go.
+fn drag_with(
+	canvas: DayCanvas,
+	modifiers: iced::keyboard::Modifiers,
+	from: Point,
+	to: Point,
+) -> Vec<Message> {
+	let element: Element<'_, Message> = canvas_widget(canvas).width(600).height(1440).into();
+	let mut ui = iced_test::Simulator::with_size(
+		iced_test::core::Settings::default(),
+		Size::new(600.0, 1440.0),
+		element,
+	);
+	ui.point_at(from);
+	ui.simulate([
+		iced::Event::Keyboard(iced::keyboard::Event::ModifiersChanged(modifiers)),
+		iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+	]);
+	ui.point_at(to);
+	ui.simulate([
+		iced::Event::Mouse(mouse::Event::CursorMoved { position: to }),
+		iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+	]);
+	ui.into_messages().collect()
+}
+
+/// [`canvas_with_one_block`] with a 12:00–13:00 lunch too.
+fn canvas_with_two_blocks() -> DayCanvas {
+	let mut canvas = canvas_with_one_block();
+	canvas.blocks.push(Block {
+		id: "lunch".into(),
+		title: "Lunch".into(),
+		start_min: 12 * 60,
+		end_min: 13 * 60,
+		..canvas.blocks[0].clone()
+	});
+	canvas
+}
+
+#[test]
+fn ctrl_or_shift_and_a_click_select_an_event_instead_of_opening_it() {
+	use iced::keyboard::Modifiers;
+	let at = Point::new(300.0, 555.0);
+	let selected = |modifiers| {
+		drag_with(canvas_with_one_block(), modifiers, at, at)
+			.into_iter()
+			.filter_map(|message| match message {
+				Message::Calendar(CalendarMessage::EventSelected(id, mode)) => Some((id, mode)),
+				Message::Event(EventMessage::EventOpened(_)) => panic!("opened"),
+				_ => None,
+			})
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(
+		selected(Modifiers::COMMAND),
+		[("standup".to_owned(), crate::app::SelectMode::Toggle)]
+	);
+	assert_eq!(
+		selected(Modifiers::SHIFT),
+		[("standup".to_owned(), crate::app::SelectMode::Range)]
+	);
+}
+
+#[test]
+fn dragging_a_selected_event_moves_the_selection_and_never_resizes() {
+	let mut canvas = canvas_with_two_blocks();
+	canvas.selected = vec!["standup".into(), "lunch".into()];
+	// The bottom edge would resize the event on its own.
+	let messages = drag_with(
+		canvas,
+		Default::default(),
+		Point::new(300.0, 568.0),
+		Point::new(300.0, 598.0),
+	);
+	assert!(messages.iter().any(|message| matches!(
+		message,
+		Message::Calendar(CalendarMessage::SelectionDragged(Some(30)))
+	)));
+	assert!(
+		messages.iter().any(|message| matches!(
+			message,
+			Message::Calendar(CalendarMessage::SelectionMoved(30))
+		)),
+		"{messages:?}"
+	);
+	assert!(!messages.iter().any(|message| matches!(
+		message,
+		Message::Event(EventMessage::EventTimeChanged { .. })
+	)));
+}
+
+#[test]
+fn a_click_on_a_selected_event_opens_it_and_a_click_away_lets_go() {
+	let mut canvas = canvas_with_two_blocks();
+	canvas.selected = vec!["standup".into(), "lunch".into()];
+	let messages = click_at(canvas, Point::new(300.0, 555.0));
+	assert!(messages.iter().any(
+		|message| matches!(message, Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+	));
+	let mut canvas = canvas_with_two_blocks();
+	canvas.selected = vec!["standup".into(), "lunch".into()];
+	let messages = click_at(canvas, Point::new(300.0, 300.0));
+	assert!(messages.iter().any(|message| matches!(
+		message,
+		Message::Calendar(CalendarMessage::SelectionCleared)
+	)));
+	assert!(
+		!messages
+			.iter()
+			.any(|message| matches!(message, Message::EventDraft(_)))
+	);
 }
 
 /// A canvas showing `day`, with its alarm mode on or off, for the alarm

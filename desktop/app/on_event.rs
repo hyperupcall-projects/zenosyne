@@ -266,6 +266,10 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 		}
 		EventMessage::EventOpened(id) => {
 			state.calendar_dragging = false;
+			// A plain click lets go of the selection and is where a
+			// Shift-click range starts.
+			state.calendar_selection.ids.clear();
+			state.calendar_selection.anchor = Some(id.clone());
 			state.clock_open = None;
 			state.notes.attach_target = None;
 			let id = calendar::deadline::source_id(&id).to_owned();
@@ -399,6 +403,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			state.notes.attach_target = None;
 			state.calendar.open_event = None;
 			state.travel.open = None;
+			state.calendar_selection.clear();
 			if state.timeblocking.block.is_none() && state.timeblocking.focus.is_none() {
 				state.calendar.edit_draft = None;
 			}
@@ -683,7 +688,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 }
 
 /// Sends a time already showing on the chip to Google.
-fn write_event_time(
+pub(super) fn write_event_time(
 	state: &mut State,
 	original: calendar::Event,
 	start: chrono::DateTime<chrono::Local>,

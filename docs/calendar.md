@@ -220,6 +220,25 @@ On Android, hold an item to select it, then drag it, or drag the start and
 end handles to resize it. Moves go in five-minute steps. The same questions
 are asked afterwards.
 
+### Moving several items at once
+
+Select several items to move them together. Each keeps its length; only when
+they start changes.
+
+| | Desktop | Android |
+| --- | --- | --- |
+| Select | **Ctrl**-click each item. Ctrl-click a selected item to take it out again. With an item's details open, a Ctrl-click selects that item too | Hold an item, then hold each of the others |
+| Select a range | **Shift**-click: every item from the one clicked before to this one, by start time, like a range of spreadsheet cells | — |
+| Move | Drag any selected item up or down | Drag any selected item up or down, or to another visible day |
+| Let go of the selection | Click elsewhere, or press Escape | Tap elsewhere |
+
+A selection has no resize handles or time label. Letting go moves only these
+occurrences, without the questions above: repeating events aren't asked
+about, guests aren't emailed, and the other half of an Intraday & All-day
+pair stays where it is. Tasks inside a time block move with the block and
+aren't selected on their own. On the desktop the items stay selected after a
+move, so they can be moved again.
+
 While a change is being saved, the item is drawn lighter and can't be
 clicked. Changes are sent to Google immediately; one Google refuses is undone
 and logged in the activity log.

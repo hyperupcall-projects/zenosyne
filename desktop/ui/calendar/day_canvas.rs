@@ -283,6 +283,12 @@ pub(super) struct DayCanvas {
 	pub(super) drop_preview: Option<Block>,
 	/// The time block the task in the air would join if let go now.
 	pub(super) drop_block: Option<String>,
+	/// The events picked out with Ctrl or Shift and a click, which a drag
+	/// on any of them moves together.
+	pub(super) selected: Vec<String>,
+	/// How many minutes the selection is being dragged in another day's
+	/// column, so this one's selected events follow.
+	pub(super) group_shift: Option<i32>,
 }
 
 /// A drag on empty grid space that is drawing out a new event.
@@ -374,6 +380,11 @@ pub(super) struct DrawState {
 	pub(super) key: std::cell::Cell<u64>,
 	/// Whether Ctrl is held, which turns the wheel into a zoom.
 	pub(super) zoom_held: std::cell::Cell<bool>,
+	/// Whether Shift is held, which turns a click into a range selection.
+	pub(super) shift_held: std::cell::Cell<bool>,
+	/// Whether the drag in progress carries the whole selection. It only
+	/// moves, so the time a group starts changes and never its length.
+	pub(super) group_drag: std::cell::Cell<bool>,
 	/// Event and control under the pointer. Kept out of the grid cache.
 	pub(super) hovered: std::cell::Cell<Option<HoverTarget>>,
 	/// The drag in progress, if any. Kept out of the grid cache so the preview
@@ -448,6 +459,8 @@ impl Default for DrawState {
 			grid: canvas::Cache::new(),
 			key: std::cell::Cell::new(0),
 			zoom_held: std::cell::Cell::new(false),
+			shift_held: std::cell::Cell::new(false),
+			group_drag: std::cell::Cell::new(false),
 			hovered: std::cell::Cell::new(None),
 			drag: std::cell::RefCell::new(None),
 			create: std::cell::RefCell::new(None),
@@ -518,6 +531,7 @@ impl canvas::Program<Message> for DayCanvas {
 		match event {
 			iced::Event::Keyboard(iced::keyboard::Event::ModifiersChanged(modifiers)) => {
 				state.zoom_held.set(modifiers.command());
+				state.shift_held.set(modifiers.shift());
 				None
 			}
 			iced::Event::Mouse(mouse::Event::WheelScrolled { delta })
@@ -564,7 +578,13 @@ impl canvas::Program<Message> for DayCanvas {
 					// the app is only told about a drag once the pointer moves.
 					let announce = !state.drag_announced.replace(true);
 					let mut moved = false;
+					let group = state.group_drag.get();
 					let next = match cursor.position_in(bounds) {
+						// A group only moves in time.
+						Some(point) if group => Drag {
+							into: None,
+							..self.preview(&drag, point.y)
+						},
 						Some(point) => Drag {
 							into: self.block_to_join(&drag, point, bounds.width),
 							..self.preview(&drag, point.y)
@@ -579,8 +599,20 @@ impl canvas::Program<Message> for DayCanvas {
 						|| next.preview_end != drag.preview_end
 						|| next.into != drag.into
 					{
-						state.set_drag(Some(next));
+						state.set_drag(Some(next.clone()));
 						moved = true;
+					}
+					// The other days' columns are told how far it has gone, so
+					// their selected events follow.
+					if group && (announce || moved) {
+						return Some(
+							canvas::Action::publish(Message::Calendar(
+								CalendarMessage::SelectionDragged(Some(
+									next.preview_start - next.start_min,
+								)),
+							))
+							.and_capture(),
+						);
 					}
 					if announce {
 						return Some(
@@ -673,6 +705,27 @@ impl canvas::Program<Message> for DayCanvas {
 					return Some(canvas::Action::capture());
 				}
 
+				// Ctrl or Shift and a click picks the event out instead of
+				// opening it, wherever on the event the click lands.
+				let modifiers = (state.zoom_held.get(), state.shift_held.get());
+				if (modifiers.0 || modifiers.1)
+					&& let Some(index) = self.hit(Some(point), bounds.width)
+					&& self.draggable(index)
+				{
+					let mode = if modifiers.1 {
+						crate::app::SelectMode::Range
+					} else {
+						crate::app::SelectMode::Toggle
+					};
+					return Some(
+						canvas::Action::publish(Message::Calendar(CalendarMessage::EventSelected(
+							self.blocks[index].id.clone(),
+							mode,
+						)))
+						.and_capture(),
+					);
+				}
+
 				// The note and location icons open what they mark rather than
 				// the event.
 				if let Some(message) = self.mark_at(point, bounds.width) {
@@ -733,9 +786,12 @@ impl canvas::Program<Message> for DayCanvas {
 					&& self.draggable(index)
 				{
 					let block = self.blocks.get(index)?;
+					// Any selected event drags the whole selection.
+					let group = self.in_group(&block.id);
+					state.group_drag.set(group);
 					state.set_drag_start(Drag {
 						id: block.id.clone(),
-						mode,
+						mode: if group { DragMode::Move } else { mode },
 						origin_y: point.y,
 						start_min: block.start_min,
 						end_min: block.end_min,
@@ -757,6 +813,13 @@ impl canvas::Program<Message> for DayCanvas {
 								.and_capture(),
 						)
 					}
+					// A click away from the selection lets go of it.
+					None if !self.selected.is_empty() => Some(
+						canvas::Action::publish(Message::Calendar(
+							CalendarMessage::SelectionCleared,
+						))
+						.and_capture(),
+					),
 					None if self.can_create => {
 						let anchor = self.snap_minute(point.y);
 						state.set_create(Some(CreateDrag {
@@ -806,6 +869,18 @@ impl canvas::Program<Message> for DayCanvas {
 				}
 
 				let drag = state.drag.take()?;
+
+				if state.group_drag.replace(false) {
+					let minutes = drag.preview_start - drag.start_min;
+					// A press that never moved opens the event, which lets go
+					// of the selection.
+					let message = if minutes == 0 {
+						Message::Event(EventMessage::EventOpened(drag.id))
+					} else {
+						Message::Calendar(CalendarMessage::SelectionMoved(minutes))
+					};
+					return Some(canvas::Action::publish(message).and_capture());
+				}
 
 				// Let go over a time block, a task or habit goes into it and
 				// keeps out of the time it was dragged to.
@@ -928,6 +1003,9 @@ impl canvas::Program<Message> for DayCanvas {
 			.position_in(bounds)
 			.and_then(|point| self.grab(point, bounds.width))
 		{
+			Some((index, _)) if self.draggable(index) && self.in_group(&self.blocks[index].id) => {
+				mouse::Interaction::Grab
+			}
 			Some((index, mode)) if self.draggable(index) => match mode {
 				DragMode::Move => mouse::Interaction::Grab,
 				DragMode::ResizeStart | DragMode::ResizeEnd => {
@@ -954,10 +1032,13 @@ impl canvas::Program<Message> for DayCanvas {
 		// instead, so the preview can follow the pointer without retracing the
 		// day. Retrace stationary blocks only when their joined corners change.
 		let drag = state.drag();
-		let corners = drag.as_ref().map(|drag| self.preview_corners(drag));
-		let dragging = drag
-			.as_ref()
-			.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
+		// A group leaves every event where it was until it lands, so its
+		// events are drawn over the grid rather than taken out of it.
+		let group = state.group_drag.get() && drag.is_some();
+		let solo = drag.as_ref().filter(|_| !group);
+		let corners = solo.map(|drag| self.preview_corners(drag));
+		let dragging =
+			solo.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
 		let key = cache_key(
 			&self.blocks,
 			self.hour_height,
@@ -1080,18 +1161,27 @@ impl canvas::Program<Message> for DayCanvas {
 		} else if let Some((start, end)) = self.selection {
 			let frame = top.get_or_insert_with(|| Frame::new(renderer, bounds.size()));
 			self.draw_create(frame, theme, start, end, false);
-		} else if let Some(drag) = drag {
+		} else if let Some(drag) = drag.as_ref().filter(|_| !group) {
 			let frame = top.get_or_insert_with(|| Frame::new(renderer, bounds.size()));
 			if let Some(block) = &drag.into {
-				self.draw_into(frame, theme, &drag, block);
+				self.draw_into(frame, theme, drag, block);
 			} else {
 				let joined = dragging
 					.and_then(|index| corners.as_ref().map(|corners| corners[index]))
 					.unwrap_or_default();
-				self.draw_drag(frame, theme, &drag, joined);
+				self.draw_drag(frame, theme, drag, joined);
 			}
 		} else if let Some(target) = hover {
 			self.draw_hover(&mut overlay, theme, target);
+		}
+
+		if !self.selected.is_empty() {
+			let shift = match &drag {
+				Some(drag) if group => Some(drag.preview_start - drag.start_min),
+				_ => self.group_shift,
+			};
+			let frame = top.get_or_insert_with(|| Frame::new(renderer, bounds.size()));
+			self.draw_selected(frame, theme, shift.filter(|minutes| *minutes != 0));
 		}
 
 		let mut layers = vec![grid, overlay.into_geometry()];
@@ -1103,6 +1193,45 @@ impl canvas::Program<Message> for DayCanvas {
 }
 
 impl DayCanvas {
+	/// Whether `id` is one of several selected events, which move together.
+	pub(super) fn in_group(&self, id: &str) -> bool {
+		self.selected.len() > 1 && self.selected.iter().any(|other| other == id)
+	}
+
+	/// Outlines the selected events, or draws them `shift` minutes on while
+	/// the selection is dragged.
+	fn draw_selected(&self, frame: &mut Frame, theme: &Theme, shift: Option<i32>) {
+		let accent = theme.extended_palette().primary.strong.color;
+		for block in &self.blocks {
+			if !self.selected.contains(&block.id) {
+				continue;
+			}
+			if let Some(minutes) = shift {
+				let drag = Drag {
+					id: block.id.clone(),
+					mode: DragMode::Move,
+					origin_y: 0.0,
+					start_min: block.start_min,
+					end_min: block.end_min,
+					preview_start: block.start_min + minutes,
+					preview_end: block.end_min + minutes,
+					into: None,
+				};
+				self.draw_drag(frame, theme, &drag, layout::Joined::default());
+				continue;
+			}
+			let bounds = self.block_rect(block, frame.width());
+			frame.stroke(
+				&Path::rounded_rectangle(bounds.position(), bounds.size(), block.radius()),
+				Stroke {
+					style: Style::Solid(accent),
+					width: 2.0,
+					..Stroke::default()
+				},
+			);
+		}
+	}
+
 	/// Joins at the preview's times, keeping the columns drawn during the drag.
 	pub(super) fn preview_corners(&self, drag: &Drag) -> Vec<layout::Joined> {
 		let spans: Vec<_> = self

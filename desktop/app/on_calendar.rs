@@ -455,8 +455,16 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			state.calendar_dragging = true;
 			Task::none()
 		}
+		CalendarMessage::EventSelected(id, mode) => super::on_selection::select(state, id, mode),
+		CalendarMessage::SelectionDragged(minutes) => super::on_selection::dragged(state, minutes),
+		CalendarMessage::SelectionMoved(minutes) => super::on_selection::moved(state, minutes),
+		CalendarMessage::SelectionCleared => {
+			state.calendar_selection.clear();
+			Task::none()
+		}
 		CalendarMessage::CalendarDragCancelled => {
 			state.calendar_dragging = false;
+			state.calendar_selection.shift = None;
 			state.drag_cancel = state.drag_cancel.wrapping_add(1);
 			Task::none()
 		}
