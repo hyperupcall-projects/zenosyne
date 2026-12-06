@@ -3066,6 +3066,18 @@ textarea {
     /* A press, and a button whose popup is up, darken the segment (lighten
        it on a dark theme) enough to see under a finger. */
     --footer-pressed: color-mix(in srgb, var(--on-card) 12%, var(--card));
+    container-type: inline-size;
+}
+
+/* Each button gets a third of the bar and needs about 104px for its
+   picture and its widest label ("Retrying..."), so on a bar narrower than
+   that the labels go and only the pictures are left. The buttons keep
+   their names in aria-label. */
+@container (max-width: 320px) {
+    .panel-activity > span,
+    .panel-add > span {
+        display: none;
+    }
 }
 
 .panel-activity,

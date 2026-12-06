@@ -1356,6 +1356,10 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 /// the bar's height.
 fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let compact = available_width < 320.0;
+	// Each button gets a third of the bar. In the compact layout one needs
+	// about 97px for its picture and its widest label ("Retrying..."), so on
+	// a narrower bar the labels go and only the pictures are left.
+	let labels = available_width >= 300.0;
 	let font_size = NAV_LABEL;
 	let icon_size = FOOTER_ICON;
 	let gap = if compact { 4.0 } else { 6.0 };
@@ -1363,14 +1367,14 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 
 	let new_menu_open = state.popup == Some(Popup::NewMenu);
 	let entry_button = |id: &'static str, icon, tip: &'static str, message, open: bool| {
-		let content = row![
-			footer_icon(icon, icon_size),
-			text(footer::NEW_LABEL)
-				.size(font_size)
-				.wrapping(text::Wrapping::None),
-		]
-		.spacing(gap)
-		.align_y(Alignment::Center);
+		let content = row![footer_icon(icon, icon_size)]
+			.push(labels.then(|| {
+				text(footer::NEW_LABEL)
+					.size(font_size)
+					.wrapping(text::Wrapping::None)
+			}))
+			.spacing(gap)
+			.align_y(Alignment::Center);
 		container(
 			tooltip(
 				button(
@@ -1399,7 +1403,7 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 	};
 
 	let buttons = row![
-		activity_button(state, font_size, icon_size, gap, pad),
+		activity_button(state, labels, font_size, icon_size, gap, pad),
 		Space::new().width(1),
 		entry_button(
 			"panel-add-multimedia",
@@ -1461,6 +1465,7 @@ fn footer_status(status: iced::widget::button::Status, open: bool) -> iced::widg
 /// says. A failure left unread tints the button until that press.
 fn activity_button<'a>(
 	state: &State,
+	labels: bool,
 	font_size: f32,
 	icon_size: f32,
 	gap: f32,
@@ -1468,10 +1473,13 @@ fn activity_button<'a>(
 ) -> Element<'a, Message> {
 	let unseen = state.activity.unseen_failure;
 	let open = state.activity.open;
-	let label = text(state.activity.label().to_owned())
-		.size(font_size)
-		.wrapping(text::Wrapping::None);
-	let content = row![footer_icon(FooterIcon::Logs, icon_size), label]
+	let label = labels.then(|| {
+		text(state.activity.label().to_owned())
+			.size(font_size)
+			.wrapping(text::Wrapping::None)
+	});
+	let content = row![footer_icon(FooterIcon::Logs, icon_size)]
+		.push(label)
 		.spacing(gap)
 		.align_y(Alignment::Center);
 	let button = button(
