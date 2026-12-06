@@ -1,6 +1,6 @@
 [package]
 name = "zenosyne"
-version = "0.101.2"
+version = "0.102.0"
 edition = "2024"
 publish = false
 description = "Master the day with Zenosyne"
