@@ -368,7 +368,11 @@ pub fn due(event: &Event) -> Option<calendar::deadline::Deadline> {
 		return Some(deadline);
 	}
 	let date = event.start.date_naive();
-	(date != UNDATED).then_some(calendar::deadline::Deadline { date, time: None })
+	(date != UNDATED).then_some(calendar::deadline::Deadline {
+		date,
+		time: None,
+		each: None,
+	})
 }
 
 /// Backlog order: soonest due first, then later ones, then tasks with no due

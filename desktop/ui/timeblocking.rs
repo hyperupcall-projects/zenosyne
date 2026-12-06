@@ -551,18 +551,9 @@ fn repeat_field<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Ele
 	if tb::is_assigned(task) || task.details.recurring_event_id.is_some() {
 		return iced::widget::Space::new().into();
 	}
-	let draft = state
-		.inbox
-		.draft
-		.as_ref()
-		.filter(|_| task.id == crate::inbox::DRAFT_ID);
-	let rule = match draft {
-		Some(draft) => draft.repeat.as_ref(),
-		None => state.task_editor().repeat.as_ref(),
-	}
-	.unwrap_or(&NEVER);
-	let busy =
-		state.task_operations.busy.contains_task(&task.id) || draft.is_some_and(|d| d.saving);
+	let rule = crate::task_editor::shown_repeat(state, task).unwrap_or(&NEVER);
+	let busy = schedule_busy(state, task);
+	let (anchor, _) = crate::task_editor::repeat_rule(state, task);
 	let id = task.id.clone();
 	super::recurrence::editor(
 		rule,
@@ -570,7 +561,10 @@ fn repeat_field<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Ele
 		metrics,
 		busy,
 		false,
-		None,
+		Some(msg(crate::task_editor::Action::Preview(Some((
+			crate::task_editor::Preview::Repeat,
+			crate::calendar::first_of_month(anchor),
+		))))),
 		move |action| msg(crate::task_editor::Action::Repeat(id.clone(), action)),
 	)
 }
@@ -786,12 +780,16 @@ fn due_fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 	.into()
 }
 
-/// The day a task has to be done by, with an optional time.
+/// The day a task has to be done by, with an optional time. A repeating
+/// task's is chosen once for every occurrence, in the terms of its repeat.
 fn deadline_field<'a>(
 	state: &'a State,
 	task: &'a Event,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
+	if let Some(rule) = crate::task_editor::simple_repeat(state, task) {
+		return repeat_deadline_field(state, task, rule, metrics);
+	}
 	let id = task.id.clone();
 	column![
 		field_label("Deadline", metrics),
@@ -808,6 +806,65 @@ fn deadline_field<'a>(
 	.spacing(6)
 	.width(Fill)
 	.into()
+}
+
+/// The deadline of a repeating task: when each occurrence is due, and at
+/// what time if any.
+fn repeat_deadline_field<'a>(
+	state: &'a State,
+	task: &'a Event,
+	rule: &crate::recurrence::Rule,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	use crate::calendar::deadline::Deadline;
+	let (anchor, _) = crate::task_editor::repeat_rule(state, task);
+	let current = crate::task_editor::repeat_deadline(state, task, rule.repeat, anchor);
+	let busy = schedule_busy(state, task);
+	let id = task.id.clone();
+	let change = move |deadline: Option<Deadline>| {
+		msg(crate::task_editor::Action::RepeatDeadline(
+			id.clone(),
+			deadline,
+		))
+	};
+	let clock = current.map(|deadline| {
+		let key = format!("{}:deadline", task.id);
+		let open = super::controls::clock_state(state, &key);
+		let value = deadline
+			.time
+			.map(|time| time.format("%H:%M").to_string())
+			.unwrap_or_default();
+		let change = change.clone();
+		super::controls::clock(
+			state.config.appearance.time_format,
+			&value,
+			key,
+			open,
+			!busy,
+			metrics.label(),
+			move |value: String| {
+				let time = crate::calendar::deadline::parse_time(&value).ok();
+				change(Some(Deadline {
+					time: time.or(deadline.time),
+					..deadline
+				}))
+			},
+		)
+	});
+	super::recurrence::deadline_editor(
+		rule,
+		anchor,
+		current,
+		state.config.calendar.first_day_of_week,
+		clock,
+		metrics,
+		busy,
+		msg(crate::task_editor::Action::Preview(Some((
+			crate::task_editor::Preview::Deadline,
+			crate::calendar::first_of_month(anchor),
+		)))),
+		change,
+	)
 }
 
 fn schedule_busy(state: &State, task: &Event) -> bool {
@@ -2605,6 +2662,110 @@ mod tests {
 		state.task_editor_mut().start_time = "09:00".into();
 		state.task_editor_mut().end_time = "09:30".into();
 		state
+	}
+
+	#[test]
+	fn a_repeating_task_previews_its_repeat_and_chooses_a_deadline_for_each_occurrence() {
+		use crate::calendar::deadline::{Deadline, Each};
+		use crate::recurrence::{Action as Repeat, RepeatMode, Rule};
+		use crate::task_editor::{Action, Preview};
+		let size = Size::new(450.0, 900.0);
+		let metrics = Metrics::of(size);
+		let mut state = dated_task_state();
+		// 2026-10-29 is a Thursday, and its deadline the Friday after.
+		let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 29).unwrap();
+		state.calendar.event_mut("task:deep").unwrap().start = crate::calendar::at_clock(day, 9, 0);
+		let mut rule = Rule::weekly(day);
+		state.task_editor_mut().repeat = Some(rule.clone());
+		let october = chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+		let sent = |ui: iced_test::Simulator<'_, Message>| {
+			ui.into_messages()
+				.filter_map(|m| match m {
+					Message::TaskEditor(action) => Some(action),
+					_ => None,
+				})
+				.collect::<Vec<_>>()
+		};
+
+		let task = state.calendar.event("task:deep").unwrap();
+		let mut ui = iced_test::Simulator::with_size(
+			Default::default(),
+			size,
+			repeat_field(&state, task, &metrics),
+		);
+		ui.click("Preview").unwrap();
+		assert!(sent(ui).iter().any(|a| matches!(
+			a,
+			Action::Preview(Some((Preview::Repeat, month))) if *month == october
+		)));
+
+		// Weekly: by a weekday.
+		let task = state.calendar.event("task:deep").unwrap();
+		let mut ui = iced_test::Simulator::with_size(
+			Default::default(),
+			size,
+			deadline_field(&state, task, &metrics),
+		);
+		// Dropdowns draw their choice themselves, so the first deadline says it.
+		for shown in [
+			"Due by",
+			"The first is due Fri, Oct 30.",
+			"Set time",
+			"Preview",
+		] {
+			assert!(ui.find(shown).is_ok(), "{shown}");
+		}
+		ui.click("Preview").unwrap();
+		ui.click("Remove deadline").unwrap();
+		let actions = sent(ui);
+		assert!(actions.iter().any(|a| matches!(
+			a,
+			Action::Preview(Some((Preview::Deadline, month))) if *month == october
+		)));
+		assert!(actions.iter().any(|a| matches!(
+			a,
+			Action::RepeatDeadline(id, None) if id == "task:deep"
+		)));
+
+		// Daily, monthly and yearly each in their own terms, all keeping
+		// the first deadline.
+		for (mode, shown, not) in [
+			(RepeatMode::Daily, "Due", Some("Due by")),
+			(RepeatMode::Monthly, "of the month", None),
+			(RepeatMode::Yearly, "Due by", Some("of the month")),
+		] {
+			rule.apply_action(Repeat::Repeat(mode), day);
+			state.task_editor_mut().repeat = Some(rule.clone());
+			let task = state.calendar.event("task:deep").unwrap();
+			let mut ui = iced_test::Simulator::with_size(
+				Default::default(),
+				size,
+				deadline_field(&state, task, &metrics),
+			);
+			assert!(ui.find(shown).is_ok(), "{mode:?}: {shown}");
+			assert!(
+				not.is_none_or(|not| ui.find(not).is_err()),
+				"{mode:?}: {not:?}"
+			);
+			assert!(ui.find("The first is due Fri, Oct 30.").is_ok(), "{mode:?}");
+			assert!(ui.find("Set time").is_ok(), "{mode:?}");
+		}
+
+		// Without one, a deadline is added on the occurrence's own day.
+		state.task_editor_mut().deadline.clear();
+		let task = state.calendar.event("task:deep").unwrap();
+		let mut ui = iced_test::Simulator::with_size(
+			Default::default(),
+			size,
+			deadline_field(&state, task, &metrics),
+		);
+		assert!(ui.find("Preview").is_err());
+		ui.click("Add deadline").unwrap();
+		assert!(sent(ui).iter().any(|a| matches!(
+			a,
+			Action::RepeatDeadline(_, Some(Deadline { date, time: None, each: Some(Each::YearDay { month: 10, day: 29 }) }))
+				if *date == day
+		)));
 	}
 
 	#[test]

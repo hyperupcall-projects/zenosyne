@@ -2987,9 +2987,10 @@ pub fn save_event_scope(
 	event.details.projects = draft.projects.ids.clone();
 	event.details.labels = draft.labels.clone();
 	event.details.all_day_pair = draft.all_day_pair.clone();
+	let deadline = deadline::edited(original, draft.deadline()?);
 	if let Some(data) = &mut event.details.task_data {
 		data.metadata.color = colors::selection(&draft.color_input)?;
-		data.metadata.deadline = draft.deadline()?;
+		data.metadata.deadline = deadline;
 		data.metadata.projects = draft.projects.ids.clone();
 		data.metadata.labels = draft.labels.clone();
 		if !draft.all_day {
@@ -4912,6 +4913,7 @@ mod tests {
 				deadline: Some(deadline::Deadline {
 					date: day + chrono::Duration::days(1),
 					time: None,
+					each: None,
 				}),
 				..Default::default()
 			},

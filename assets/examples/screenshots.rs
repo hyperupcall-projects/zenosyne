@@ -290,6 +290,7 @@ fn routine_sample(state: &mut State) {
 		.deadline = Some(calendar::deadline::Deadline {
 		date: yesterday,
 		time: None,
+		each: None,
 	});
 	let mut finished = task(111, "Review the launch checklist", "work", Some(today), 45);
 	finished.completed = true;

@@ -1126,6 +1126,7 @@ fn changes_for(
 					DeadlinePolicy::Follow => changes.push(Change::Deadline(Some(Deadline {
 						date: day,
 						time: None,
+						each: None,
 					}))),
 					DeadlinePolicy::Clear => changes.push(Change::Deadline(None)),
 					DeadlinePolicy::Keep => {}

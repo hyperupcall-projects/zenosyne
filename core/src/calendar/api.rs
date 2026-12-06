@@ -1620,7 +1620,7 @@ pub fn save_event_scope(
 			.clone()
 			.ok_or("Missing calendar task metadata")?;
 		data.metadata.color = colors::selection(&draft.color_input)?;
-		data.metadata.deadline = draft.deadline()?;
+		data.metadata.deadline = super::deadline::edited(original, draft.deadline()?);
 		data.metadata.projects = draft.projects.ids.clone();
 		data.metadata.labels = draft.labels.clone();
 		data.metadata.minutes = if draft.all_day {

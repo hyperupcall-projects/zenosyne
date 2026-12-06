@@ -1729,6 +1729,7 @@ mod tests {
 				deadline: Some(calendar::deadline::Deadline {
 					date: snapshot.day.succ_opt().unwrap(),
 					time: None,
+					each: None,
 				}),
 				..Default::default()
 			},

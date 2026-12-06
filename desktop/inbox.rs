@@ -758,6 +758,12 @@ pub(crate) fn validate(draft: &Draft) -> Result<NewTask, String> {
 		"" => None,
 		text => Some(deadline::parse_input(text)?),
 	};
+	// A deadline chosen for each occurrence of a repeat keeps how it follows
+	// them, while the field still shows it.
+	let deadline = match &draft.event {
+		Some(event) => deadline::edited(event, deadline),
+		None => deadline,
+	};
 	let due = match draft.due.trim() {
 		"" => None,
 		text => Some(

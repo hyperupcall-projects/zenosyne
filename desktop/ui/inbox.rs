@@ -1303,6 +1303,7 @@ mod tests {
 					deadline: Some(calendar::deadline::Deadline {
 						date: state.calendar.events[0].start.date_naive(),
 						time: None,
+						each: None,
 					}),
 					minutes: 90,
 					..Default::default()

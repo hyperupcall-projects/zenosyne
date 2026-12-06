@@ -49,6 +49,7 @@ fn refresh_state() -> State {
 		.deadline = Some(Deadline {
 		date: yesterday,
 		time: None,
+		each: None,
 	});
 	let mut done = task(104, "Done already", "inbox", None);
 	done.completed = true;
@@ -116,7 +117,8 @@ fn decisions_wait_their_turn_and_go_out_as_each_save_finishes() {
 			key: "100".into(),
 			change: Change::Deadline(Some(Deadline {
 				date: today,
-				time: None
+				time: None,
+				each: None,
 			})),
 		})
 	);

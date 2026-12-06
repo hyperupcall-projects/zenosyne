@@ -2256,6 +2256,11 @@ pub(crate) fn key_message(
 			_ => None,
 		};
 	}
+	if state.task_editor().preview.is_some() {
+		return escape(Message::TaskEditor(crate::task_editor::Action::Preview(
+			None,
+		)));
+	}
 	if state
 		.calendar
 		.edit_draft

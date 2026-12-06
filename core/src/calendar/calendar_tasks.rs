@@ -184,6 +184,11 @@ pub fn apply(
 			} else {
 				rule.lines_at(anchor, task.start.time())?
 			};
+			// A repeating task's deadline follows each occurrence.
+			if let Some(deadline) = data.metadata.deadline {
+				data.metadata.deadline =
+					Some(super::deadline::for_repeat(deadline, rule.repeat, anchor));
+			}
 		}
 		Change::Reorder(block, order, day) => {
 			data.metadata.block = block.clone();

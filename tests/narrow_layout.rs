@@ -1269,6 +1269,7 @@ fn timeblocking_state() -> State {
 			deadline: Some(zenosyne_core::calendar::deadline::Deadline {
 				date: (Local::now() - chrono::Duration::days(8)).date_naive(),
 				time: None,
+				each: None,
 			}),
 			..Default::default()
 		},

@@ -60,11 +60,37 @@ pub enum Action {
 	/// A change in this task's repeat controls. A task without a day yet
 	/// starts repeating today.
 	Repeat(String, crate::recurrence::Action),
+	/// Set or clear the deadline of this repeating task, as its deadline
+	/// controls choose it for each occurrence.
+	RepeatDeadline(String, Option<calendar::deadline::Deadline>),
+	/// Show this calendar preview of the open task from the given month, or
+	/// close it with `None`.
+	Preview(Option<(Preview, NaiveDate)>),
+}
+
+/// What a task's calendar preview shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preview {
+	/// The days the task repeats on.
+	Repeat,
+	/// The days it repeats on and each occurrence's deadline.
+	Deadline,
 }
 
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	state.inbox.error = None;
 	let (id, change) = match action {
+		Action::Preview(preview) => {
+			state.task_editor_mut().preview = preview;
+			return Task::none();
+		}
+		Action::RepeatDeadline(id, deadline) => {
+			if schedule_locked(state, &id) {
+				return Task::none();
+			}
+			state.task_editor_mut().deadline = deadline.map(|d| d.value()).unwrap_or_default();
+			(id, Change::Deadline(deadline))
+		}
 		Action::Repeat(id, action) => {
 			if id == crate::inbox::DRAFT_ID {
 				return repeat_draft(state, action);
@@ -457,6 +483,57 @@ pub(crate) fn repeat_rule(state: &State, task: &Event) -> (NaiveDate, crate::rec
 	(anchor, rule)
 }
 
+/// The repeat the open task's controls show, when it shows them: neither a
+/// task in a time block nor one occurrence of a series has one of its own.
+pub(crate) fn shown_repeat<'a>(
+	state: &'a State,
+	task: &Event,
+) -> Option<&'a crate::recurrence::Rule> {
+	if zenosyne_core::timeblocking::is_assigned(task) || task.details.recurring_event_id.is_some() {
+		return None;
+	}
+	match state
+		.inbox
+		.draft
+		.as_ref()
+		.filter(|_| task.id == crate::inbox::DRAFT_ID)
+	{
+		Some(draft) => draft.repeat.as_ref(),
+		None => state.task_editor().repeat.as_ref(),
+	}
+}
+
+/// The task's repeat, when it repeats by a rule its controls can show.
+pub(crate) fn simple_repeat<'a>(
+	state: &'a State,
+	task: &Event,
+) -> Option<&'a crate::recurrence::Rule> {
+	use crate::recurrence::RepeatMode;
+	shown_repeat(state, task)
+		.filter(|rule| !matches!(rule.repeat, RepeatMode::Never | RepeatMode::Custom))
+}
+
+/// The deadline a repeating task's deadline controls show: the one in the
+/// deadline field, following each occurrence in the terms `mode` chooses it.
+pub(crate) fn repeat_deadline(
+	state: &State,
+	task: &Event,
+	mode: crate::recurrence::RepeatMode,
+	anchor: NaiveDate,
+) -> Option<calendar::deadline::Deadline> {
+	let typed = calendar::deadline::parse_input(state.task_editor().deadline.trim()).ok();
+	calendar::deadline::edited(task, typed)
+		.map(|deadline| calendar::deadline::for_repeat(deadline, mode, anchor))
+}
+
+/// The task the open details or the add popup show.
+pub(crate) fn open_task(state: &State) -> Option<&Event> {
+	match &state.inbox.draft {
+		Some(draft) => draft.event.as_ref(),
+		None => event(state, state.calendar.open_event.as_deref()?),
+	}
+}
+
 /// The repeat being chosen for the task being written. Turning it on for a
 /// task with no due date yet puts it on today, the day it starts repeating.
 fn repeat_draft(state: &mut State, action: crate::recurrence::Action) -> Task<Message> {
@@ -494,7 +571,7 @@ fn schedule_locked(state: &State, id: &str) -> bool {
 	id != crate::inbox::DRAFT_ID && !state.task_operations.busy.is_empty()
 }
 
-fn due_task<'a>(state: &'a State, id: &str) -> Option<&'a Event> {
+pub(crate) fn due_task<'a>(state: &'a State, id: &str) -> Option<&'a Event> {
 	if id == crate::inbox::DRAFT_ID {
 		state.inbox.draft.as_ref().and_then(|d| d.event.as_ref())
 	} else {
@@ -570,6 +647,8 @@ pub struct Editor {
 	pub keep_open: Option<String>,
 	/// How the open task repeats, as its repeat controls show it.
 	pub repeat: Option<crate::recurrence::Rule>,
+	/// The calendar preview open over the task, and the month it shows from.
+	pub preview: Option<(Preview, NaiveDate)>,
 }
 
 impl Editor {
@@ -601,6 +680,9 @@ pub(crate) fn edit_draft(state: &mut State, change: Change) -> Task<Message> {
 		Change::Location(v) => data.metadata.location = v,
 		Change::Deadline(v) => {
 			draft.deadline = v.map(|v| v.value()).unwrap_or_default();
+			// Kept whole, so a repeating task's deadline keeps following
+			// each occurrence. See `inbox::validate`.
+			data.metadata.deadline = v;
 		}
 		Change::Day(day) => {
 			task.start = calendar::at_clock(day, 0, 0);

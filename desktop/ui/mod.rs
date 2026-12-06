@@ -257,8 +257,36 @@ fn repeat_preview<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a,
 		draft.start.date_naive(),
 		draft.repeat_preview?,
 		state.config.calendar.first_day_of_week,
+		None,
 		metrics,
 		|month| Message::EventEdit(crate::app::EventEditMessage::EventEditRepeatPreview(month)),
+	))
+}
+
+/// The calendar preview of the open task's repeat, or of its deadlines.
+fn task_preview<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Message>> {
+	use crate::task_editor::{Action, Preview};
+	let (kind, month) = state.task_editor().preview?;
+	let task = crate::task_editor::open_task(state)?;
+	let rule = crate::task_editor::simple_repeat(state, task)?;
+	let (anchor, _) = crate::task_editor::repeat_rule(state, task);
+	let deadline = match kind {
+		Preview::Repeat => None,
+		Preview::Deadline => Some(crate::task_editor::repeat_deadline(
+			state,
+			task,
+			rule.repeat,
+			anchor,
+		)?),
+	};
+	Some(recurrence::preview(
+		rule,
+		anchor,
+		month,
+		state.config.calendar.first_day_of_week,
+		deadline,
+		metrics,
+		move |month| Message::TaskEditor(Action::Preview(month.map(|month| (kind, month)))),
 	))
 }
 
@@ -310,6 +338,7 @@ fn push_dialogs<'a>(layers: &mut Vec<Element<'a, Message>>, state: &'a State, me
 		layers.push(habits::day_dialog(state, metrics));
 	}
 	layers.extend(repeat_preview(state, metrics));
+	layers.extend(task_preview(state, metrics));
 	if let Some(picker) = &state.picker {
 		layers.push(controls::overlay(
 			picker,

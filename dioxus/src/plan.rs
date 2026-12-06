@@ -189,7 +189,11 @@ fn due(event: &Event) -> Option<deadline::Deadline> {
 		return Some(deadline);
 	}
 	let date = event.start.date_naive();
-	(date != tb::UNDATED).then_some(deadline::Deadline { date, time: None })
+	(date != tb::UNDATED).then_some(deadline::Deadline {
+		date,
+		time: None,
+		each: None,
+	})
 }
 
 /// Soonest due first, then later ones, then tasks with no due date. Ties keep
@@ -874,6 +878,7 @@ mod tests {
 							deadline: Some(deadline::Deadline {
 								date: today - Duration::days(3),
 								time: None,
+								each: None,
 							}),
 							..Default::default()
 						},

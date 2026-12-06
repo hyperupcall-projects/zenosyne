@@ -15,6 +15,7 @@ use iced::{
 };
 
 use crate::app::Message;
+use crate::calendar::deadline::{self, Deadline, Each};
 use crate::calendar::first_day::FirstDayOfWeek;
 use crate::recurrence::{self, EndKind, MonthlyMode, RepeatMode};
 
@@ -196,19 +197,7 @@ where
 		&& !custom
 		&& let Some(on_preview) = on_preview
 	{
-		header = header.push(
-			button(
-				row![
-					controls::calendar_icon(size + 2.0),
-					text("Preview").size(size)
-				]
-				.spacing(6)
-				.align_y(Alignment::Center),
-			)
-			.padding([4, 8])
-			.style(controls::ghost)
-			.on_press(on_preview),
-		);
+		header = header.push(preview_button(size, on_preview));
 	}
 	let body = column![header].spacing(10).width(Fill);
 	if !repeating {
@@ -361,6 +350,256 @@ where
 	);
 
 	body.push(lines.view()).into()
+}
+
+/// The button that opens a calendar preview.
+fn preview_button<'a>(size: f32, on_press: Message) -> Element<'a, Message> {
+	button(
+		row![
+			controls::calendar_icon(size + 2.0),
+			text("Preview").size(size)
+		]
+		.spacing(6)
+		.align_y(Alignment::Center),
+	)
+	.padding([4, 8])
+	.style(controls::ghost)
+	.on_press(on_press)
+	.into()
+}
+
+/// A choice in a dropdown: compared by its value, shown by its words.
+#[derive(Debug, Clone)]
+struct Labeled<T> {
+	value: T,
+	label: String,
+}
+
+impl<T: PartialEq> PartialEq for Labeled<T> {
+	fn eq(&self, other: &Self) -> bool {
+		self.value == other.value
+	}
+}
+
+impl<T> std::fmt::Display for Labeled<T> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(&self.label)
+	}
+}
+
+/// The option showing `value`, so a dropdown reads its words.
+fn chosen<T: PartialEq + Clone>(options: &[Labeled<T>], value: T) -> Labeled<T> {
+	options
+		.iter()
+		.find(|option| option.value == value)
+		.cloned()
+		.unwrap_or(Labeled {
+			value,
+			label: String::new(),
+		})
+}
+
+/// The deadline of a repeating item, chosen once for every occurrence in the
+/// terms its repeat is chosen in: some days after a daily one's day, a
+/// weekday for a weekly one, a day of the month for a monthly one and a date
+/// for a yearly one. Each lands on or after the occurrence's day. `anchor`
+/// is the series' first day and `clock` the field for the deadline's time,
+/// shown once there is a deadline. `change` gets the whole deadline.
+#[allow(clippy::too_many_arguments)]
+pub fn deadline_editor<'a, F>(
+	rule: &recurrence::Rule,
+	anchor: NaiveDate,
+	current: Option<Deadline>,
+	first_day: FirstDayOfWeek,
+	clock: Option<Element<'a, Message>>,
+	metrics: &Metrics,
+	busy: bool,
+	on_preview: Message,
+	change: F,
+) -> Element<'a, Message>
+where
+	F: Fn(Option<Deadline>) -> Message + Clone + 'a,
+{
+	let size = metrics.label();
+	let enabled = !busy;
+	let mode = rule.repeat;
+	let set = {
+		let change = change.clone();
+		move |each: Each, time: Option<chrono::NaiveTime>| {
+			change(Some(Deadline {
+				date: each.resolve(anchor),
+				time,
+				each: Some(each),
+			}))
+		}
+	};
+	let mut header = row![
+		controls::field_label("Deadline", size),
+		Space::new().width(Fill)
+	]
+	.height(size * 2.0)
+	.align_y(Alignment::Center);
+	let Some(current) = current else {
+		let add = button(text("Add deadline").size(size))
+			.padding([4, 10])
+			.style(controls::secondary)
+			.on_press_maybe(enabled.then(|| set(Each::natural(mode, anchor, anchor), None)));
+		return column![
+			header,
+			row![
+				text("Not due by any time")
+					.size(size)
+					.style(text::secondary)
+					.width(Fill),
+				add
+			]
+			.spacing(8)
+			.align_y(Alignment::Center),
+		]
+		.spacing(6)
+		.width(Fill)
+		.into();
+	};
+	header = header.push(preview_button(size, on_preview));
+	let time = current.time;
+	let each = current
+		.each
+		.unwrap_or_else(|| Each::natural(mode, anchor, current.date));
+	let pick = {
+		let set = set.clone();
+		move |options: Vec<Labeled<Each>>| {
+			let set = set.clone();
+			let selected = chosen(&options, each);
+			select(options, selected, size, move |chosen: Labeled<Each>| {
+				set(chosen.value, time)
+			})
+		}
+	};
+	let words = |words: &'static str| -> Element<'a, Message> { text(words).size(size).into() };
+	let due: Element<'a, Message> = match each {
+		Each::DaysAfter(after) => {
+			let every = rule.interval.trim().parse::<u16>().unwrap_or(1);
+			let most = every.max(7).max(after);
+			let options = (0..=most)
+				.map(|days| Labeled {
+					value: Each::DaysAfter(days),
+					label: Each::DaysAfter(days).describe(),
+				})
+				.collect();
+			sentence(vec![words("Due"), pick(options)])
+		}
+		Each::Weekday(_) => {
+			let options = first_day
+				.weekdays()
+				.into_iter()
+				.map(|weekday| {
+					let day = weekday.num_days_from_monday() as u8;
+					Labeled {
+						value: Each::Weekday(day),
+						label: deadline::weekday_name(day).into(),
+					}
+				})
+				.collect();
+			sentence(vec![words("Due by"), pick(options)])
+		}
+		Each::MonthDay(_) => {
+			let options = (1..=31u8)
+				.map(|day| Labeled {
+					value: Each::MonthDay(day),
+					label: deadline::ordinal(u32::from(day)),
+				})
+				.collect();
+			sentence(vec![
+				words("Due by the"),
+				pick(options),
+				words("of the month"),
+			])
+		}
+		Each::YearDay { month, day } => {
+			// Counted in a leap year, so February 29 can be chosen.
+			let days_in = |month: u8| {
+				NaiveDate::from_ymd_opt(2024, u32::from(month), 1)
+					.and_then(|first| first.checked_add_months(Months::new(1)))
+					.and_then(|next| next.pred_opt())
+					.map_or(31, |last| last.day() as u8)
+			};
+			let months = (1..=12u8)
+				.map(|month| Labeled {
+					value: Each::YearDay {
+						month,
+						day: day.min(days_in(month)),
+					},
+					label: NaiveDate::from_ymd_opt(2024, u32::from(month), 1)
+						.map(|first| first.format("%B").to_string())
+						.unwrap_or_default(),
+				})
+				.collect::<Vec<_>>();
+			let set_month = set.clone();
+			let selected = chosen(&months, each);
+			let month_pick = select(months, selected, size, move |chosen: Labeled<Each>| {
+				set_month(chosen.value, time)
+			});
+			let days = (1..=days_in(month))
+				.map(|day| Labeled {
+					value: Each::YearDay { month, day },
+					label: day.to_string(),
+				})
+				.collect();
+			sentence(vec![words("Due by"), month_pick, pick(days)])
+		}
+	};
+	let inline = fits_inline(metrics);
+	let mut lines = Lines::new(inline, size);
+	lines.push(Some("When"), due);
+	let mut at = row![].spacing(6).align_y(Alignment::Center);
+	if let Some(clock) = clock {
+		at = at.push(clock);
+	}
+	if time.is_some() {
+		let set = set.clone();
+		at = at.push(
+			button(text("Any time").size(size - 1.0))
+				.padding([4, 8])
+				.style(controls::ghost)
+				.on_press_maybe(enabled.then(|| set(each, None))),
+		);
+	} else {
+		at = at.push(
+			text("or any time that day")
+				.size(size - 1.0)
+				.style(text::secondary),
+		);
+	}
+	lines.push(Some("At"), at.into());
+	let first = format!(
+		"The first is due {}{}.",
+		each.resolve(anchor).format("%a, %b %-d"),
+		if time.is_some() {
+			", at the time above"
+		} else {
+			""
+		},
+	);
+	let remove = button(text("Remove deadline").size(size - 1.0))
+		.padding([4, 8])
+		.style(controls::ghost)
+		.on_press_maybe(enabled.then(|| change(None)));
+	column![
+		header,
+		lines.view(),
+		row![
+			text(first)
+				.size(size - 1.0)
+				.style(text::secondary)
+				.width(Fill),
+			remove
+		]
+		.spacing(8)
+		.align_y(Alignment::Center),
+	]
+	.spacing(10)
+	.width(Fill)
+	.into()
 }
 
 /// "Every [1] [week]".
@@ -687,6 +926,7 @@ pub fn preview<'a>(
 	anchor: NaiveDate,
 	month: NaiveDate,
 	first_day: FirstDayOfWeek,
+	deadline: Option<Deadline>,
 	metrics: &Metrics,
 	on_month: impl Fn(Option<NaiveDate>) -> Message,
 ) -> Element<'a, Message> {
@@ -701,6 +941,22 @@ pub fn preview<'a>(
 		.and_then(|next| next.pred_opt())
 		.unwrap_or(first);
 	let days = rule.occurrences(anchor, through);
+	// Each occurrence's deadline, in the order of the days, so the months
+	// can look them up. One falling after the last month shown is left out.
+	let mut deadlines: Vec<NaiveDate> = deadline
+		.map(|deadline| {
+			days.iter()
+				.map(|&day| {
+					deadline
+						.each
+						.map_or(deadline.date, |each| each.resolve(day))
+				})
+				.filter(|&day| day <= through)
+				.collect()
+		})
+		.unwrap_or_default();
+	deadlines.sort_unstable();
+	deadlines.dedup();
 	// Nothing comes before the first day, so there is nothing to go back to.
 	let earlier = (first > crate::calendar::first_of_month(anchor))
 		.then(|| first.checked_sub_months(Months::new(1)))
@@ -717,18 +973,42 @@ pub fn preview<'a>(
 	for pair in months.chunks(columns) {
 		let mut line = row![].spacing(10);
 		for &month in pair {
-			line = line.push(month_card(month, &days, anchor, first_day, size));
+			line = line.push(month_card(
+				month, &days, &deadlines, anchor, first_day, size,
+			));
 		}
 		grid = grid.push(line);
 	}
+	let (title, summary) = match deadline {
+		Some(deadline) => (
+			"Deadline preview",
+			format!(
+				"{} · due by {}{}",
+				rule.summary(anchor),
+				deadline.each.map_or_else(
+					|| deadline.date.format("%b %-d, %Y").to_string(),
+					Each::describe
+				),
+				deadline
+					.time
+					.map(|time| format!(", {}", time.format("%H:%M")))
+					.unwrap_or_default(),
+			),
+		),
+		None => ("Preview", rule.summary(anchor)),
+	};
+	let mut heading = column![
+		text(title).size(size + 3.0),
+		text(summary).size(size).style(text::secondary),
+	]
+	.spacing(2)
+	.width(Fill);
+	if deadline.is_some() {
+		heading = heading.push(legend(size));
+	}
 	let body = column![
 		row![
-			column![
-				text("Preview").size(size + 3.0),
-				text(rule.summary(anchor)).size(size).style(text::secondary),
-			]
-			.spacing(2)
-			.width(Fill),
+			heading,
 			button(text("×"))
 				.style(button::text)
 				.on_press(on_month(None)),
@@ -772,11 +1052,47 @@ pub fn preview<'a>(
 	.into()
 }
 
-/// One month of the preview: its days, those the series falls on filled in
-/// and its first day ringed.
+/// What the marks in a deadline preview mean.
+fn legend<'a>(size: f32) -> Element<'a, Message> {
+	let swatch = |deadline: bool| {
+		container(Space::new())
+			.width(12)
+			.height(12)
+			.style(move |theme: &Theme| {
+				let palette = theme.extended_palette();
+				container::Style {
+					background: (!deadline).then(|| palette.primary.base.color.into()),
+					border: Border {
+						color: if deadline {
+							palette.danger.base.color
+						} else {
+							Color::TRANSPARENT
+						},
+						width: if deadline { 2.0 } else { 0.0 },
+						radius: controls::RADIUS_SMALL.into(),
+					},
+					..Default::default()
+				}
+			})
+	};
+	row![
+		swatch(false),
+		text("Repeats").size(size - 1.0).style(text::secondary),
+		Space::new().width(6),
+		swatch(true),
+		text("Deadline").size(size - 1.0).style(text::secondary),
+	]
+	.spacing(4)
+	.align_y(Alignment::Center)
+	.into()
+}
+
+/// One month of the preview: its days, those the series falls on filled in,
+/// deadlines ringed in red and, where no deadline is, its first day ringed.
 fn month_card<'a>(
 	month: NaiveDate,
 	days: &[NaiveDate],
+	deadlines: &[NaiveDate],
 	anchor: NaiveDate,
 	first_day: FirstDayOfWeek,
 	size: f32,
@@ -798,6 +1114,7 @@ fn month_card<'a>(
 				return Space::new().width(Fill).height(CELL).into();
 			}
 			let on = days.binary_search(&day).is_ok();
+			let due = deadlines.binary_search(&day).is_ok();
 			let first = day == anchor;
 			container(
 				text(day.day().to_string())
@@ -817,8 +1134,14 @@ fn month_card<'a>(
 						ink.scale_alpha(0.75)
 					}),
 					border: Border {
-						color: if first { ink } else { Color::TRANSPARENT },
-						width: if first { 2.0 } else { 0.0 },
+						color: if due {
+							palette.danger.base.color
+						} else if first {
+							ink
+						} else {
+							Color::TRANSPARENT
+						},
+						width: if due || first { 2.0 } else { 0.0 },
 						radius: controls::RADIUS_SMALL.into(),
 					},
 					..Default::default()
@@ -1076,6 +1399,7 @@ mod tests {
 				day,
 				month(11),
 				FirstDayOfWeek::Sunday,
+				None,
 				&Metrics::of(size),
 				open,
 			),
@@ -1088,5 +1412,47 @@ mod tests {
 		let messages: Vec<_> = ui.into_messages().map(|m| format!("{m:?}")).collect();
 		assert!(messages.contains(&format!("{:?}", open(Some(month(12))))));
 		assert!(messages.contains(&format!("{:?}", open(None))));
+	}
+
+	#[test]
+	fn a_dropdown_shows_the_words_of_its_chosen_option() {
+		use crate::calendar::deadline::Each;
+		let options: Vec<_> = (1..=3u8)
+			.map(|day| Labeled {
+				value: Each::MonthDay(day),
+				label: crate::calendar::deadline::ordinal(u32::from(day)),
+			})
+			.collect();
+		assert_eq!(chosen(&options, Each::MonthDay(2)).label, "2nd");
+		assert_eq!(chosen(&options, Each::MonthDay(9)).label, "");
+	}
+
+	#[test]
+	fn the_deadline_preview_says_when_each_occurrence_is_due() {
+		use crate::calendar::deadline::{Deadline, Each};
+		let size = iced::Size::new(400.0, 900.0);
+		let day = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+		let rule = recurrence::Rule::weekly(day);
+		let deadline = Deadline {
+			date: NaiveDate::from_ymd_opt(2026, 11, 6).unwrap(),
+			time: None,
+			each: Some(Each::Weekday(4)),
+		};
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			size,
+			preview(
+				&rule,
+				day,
+				day,
+				FirstDayOfWeek::Sunday,
+				Some(deadline),
+				&Metrics::of(size),
+				|_| Message::Ignored,
+			),
+		);
+		assert!(ui.find("Deadline preview").is_ok());
+		assert!(ui.find("Weekly on Tuesday · due by Friday").is_ok());
+		assert!(ui.find("Deadline").is_ok());
 	}
 }
