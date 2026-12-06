@@ -116,13 +116,20 @@ fn scheme_variables(scheme: Scheme) -> String {
 	for (name, elevation) in shadows {
 		let _ = write!(css, "--{name}:{};", shadow(elevation, dark));
 	}
+	for (kind, picture) in footer::LAYERED {
+		for (index, layer) in picture(dark).into_iter().enumerate() {
+			let _ = write!(
+				css,
+				"--footer-{kind}-{index}:{};",
+				css_color(layer.paint.color())
+			);
+		}
+	}
 	css.push_str(&habit_variables(dark));
 	css.push_str(&more_variables(dark));
 	let _ = write!(
 		css,
-		"--footer-logs:{};--footer-multimedia:{};--footer-manual:{};--footer-manual-fill:{};",
-		css_color(footer::logs_color(dark)),
-		css_color(footer::multimedia_color(dark)),
+		"--footer-manual:{};--footer-manual-fill:{};",
 		css_color(footer::manual_color(dark)),
 		css_color(footer::MANUAL_FILL),
 	);

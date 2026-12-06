@@ -17,7 +17,6 @@ pub fn AboutSheet(on_close: EventHandler<()>) -> Element {
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
 					h2 { class: "modal-title", "About" }
-					div { class: "spacer" }
 					button {
 						class: "modal-close",
 						title: "Close",

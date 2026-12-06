@@ -363,7 +363,7 @@ pub fn CreateSheet(
 				div { class: "modal-head create-head",
 					// How the item is being taken in, as chosen from the footer's New buttons.
 					span { class: "capture-heading",
-						{capture().icon()}
+						{capture().colored_icon()}
 						span { class: "capture-label", "{capture().label()}" }
 					}
 					div { class: "modal-titles" }

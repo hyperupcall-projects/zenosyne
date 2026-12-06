@@ -339,10 +339,7 @@ pub fn TravelSheet(
 				aria_label: "Travel",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					div { class: "modal-titles",
-						h2 { class: "modal-title", "Travel" }
-						p { class: "modal-sub", "Places and routes between your events" }
-					}
+					h2 { class: "modal-title", "Travel" }
 					button {
 						class: "modal-close",
 						title: "Close",
@@ -851,8 +848,9 @@ mod tests {
 			rename: None,
 		});
 
+		assert!(!html.contains("class=\"modal-sub\""), "{html}");
 		for text in [
-			"Places and routes between your events",
+			">Travel</h2>",
 			"Locations",
 			"500 Market St",
 			"Rename",

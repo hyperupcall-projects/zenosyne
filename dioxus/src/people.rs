@@ -854,7 +854,6 @@ pub fn PeopleSheet(
 
 	let shown = store.read();
 	let busy = shown.busy();
-	let total = shown.total();
 	let has_open = shown.open.is_some();
 	let saving = shown.open.as_ref().is_some_and(|open| open.saving);
 	drop(shown);
@@ -863,13 +862,7 @@ pub fn PeopleSheet(
 		div { class: "modal-backdrop editor-backdrop",
 			div { class: "modal editor people-sheet", role: "dialog", aria_label: "People",
 				div { class: "modal-head",
-					div { class: "modal-titles",
-						div { class: "modal-title-row",
-							h2 { class: "modal-title", "People" }
-							span { class: "count-pill", "{total}" }
-						}
-						p { class: "modal-sub", "Contacts from your Google account" }
-					}
+					h2 { class: "modal-title", "People" }
 					button {
 						class: "btn small",
 						disabled: busy,
@@ -907,6 +900,7 @@ fn ContactList(
 ) -> Element {
 	let shown = store.read();
 	let query = shown.query.clone();
+	let total = shown.total();
 	let accounts: Vec<String> = shown.books.iter().map(|b| b.account().to_owned()).collect();
 	let chosen = shown.account.clone().unwrap_or_default();
 	let domains = shown.directory_domains();
@@ -916,13 +910,16 @@ fn ContactList(
 	let books: Vec<Book> = shown.shown_books().cloned().collect();
 	drop(shown);
 	rsx! {
-		input {
-			class: "client-input",
-			r#type: "search",
-			placeholder: "Search names, notes and labels…",
-			aria_label: "Search people",
-			value: "{query}",
-			oninput: move |event| search(store, settings.clone(), event.value()),
+		div { class: "sheet-row",
+			input {
+				class: "client-input",
+				r#type: "search",
+				placeholder: "Search names, notes and labels…",
+				aria_label: "Search people",
+				value: "{query}",
+				oninput: move |event| search(store, settings.clone(), event.value()),
+			}
+			span { class: "count-pill", "{total}" }
 		}
 		if accounts.len() > 1 {
 			select {

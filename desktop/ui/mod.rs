@@ -460,7 +460,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			_ => {}
 		}
 		if state.activity.open {
-			layers.push(activity_log(state, &nav_metrics));
+			layers.push(activity_log(state, &nav_metrics, footer_width));
 		}
 		layers.extend(sleep::details(state, &metrics));
 		// The day timeline lives in the main panel unless planning puts it
@@ -638,6 +638,10 @@ fn drag_ghost<'a>(
 
 /// Height of the bottom footer bar.
 const PANEL_ACTION_HEIGHT: f32 = 26.0;
+/// The footer's pictures, and the smallest the New list's may be.
+pub(super) const FOOTER_ICON: f32 = 23.0;
+/// The space around the Logs card, between it and the footer and window edges.
+const ACTIVITY_LOG_GAP: f32 = 4.0;
 
 /// The Schedule destination opens the day panel.
 pub fn calendar_view_label(_state: &State) -> &'static str {
@@ -1228,8 +1232,8 @@ fn below_nav<'a>(top: f32, left: f32, card: Element<'a, Message>) -> Element<'a,
 	.into()
 }
 
-/// The footer's pictures, each in its own ink. The hand is filled in, the
-/// way an emoji's is.
+/// The footer's pictures: the logs and the multimedia picture painted in
+/// layers of color, and the hand filled in, the way an emoji's is.
 #[derive(Clone, Copy)]
 enum FooterIcon {
 	Logs,
@@ -1237,7 +1241,10 @@ enum FooterIcon {
 	Manual,
 }
 
-impl iced::widget::canvas::Program<Message> for FooterIcon {
+/// The hand of the manual New button.
+struct Hand;
+
+impl iced::widget::canvas::Program<Message> for Hand {
 	type State = ();
 
 	fn draw(
@@ -1252,42 +1259,85 @@ impl iced::widget::canvas::Program<Message> for FooterIcon {
 		let mut frame = Frame::new(renderer, bounds.size());
 		let scale = bounds.width.min(bounds.height) / 24.0;
 		let dark = theme.extended_palette().is_dark;
-		let (picture, color) = match self {
-			FooterIcon::Logs => (footer::LOGS, footer::logs_color(dark)),
-			FooterIcon::Multimedia => (footer::MULTIMEDIA, footer::multimedia_color(dark)),
-			FooterIcon::Manual => (footer::MANUAL, footer::manual_color(dark)),
-		};
-		if let FooterIcon::Manual = self {
-			let palm = Path::new(|builder| {
-				for (index, (x, y)) in footer::outline(footer::MANUAL_PALM).into_iter().enumerate()
-				{
-					let point = iced::Point::new(x * scale, y * scale);
-					if index == 0 {
-						builder.move_to(point);
-					} else {
-						builder.line_to(point);
-					}
+		let palm = Path::new(|builder| {
+			for (index, (x, y)) in footer::outline(footer::MANUAL_PALM).into_iter().enumerate() {
+				let point = iced::Point::new(x * scale, y * scale);
+				if index == 0 {
+					builder.move_to(point);
+				} else {
+					builder.line_to(point);
 				}
-				builder.close();
-			});
-			frame.fill(&palm, footer::MANUAL_FILL);
-		}
-		let stroke = Stroke {
-			style: canvas::Style::Solid(color),
+			}
+			builder.close();
+		});
+		frame.fill(&palm, footer::MANUAL_FILL);
+		let ink = Stroke {
+			style: canvas::Style::Solid(footer::manual_color(dark)),
 			width: 2.0 * scale,
 			line_cap: LineCap::Round,
 			line_join: LineJoin::Round,
 			..Default::default()
 		};
-		for shape in picture {
-			frame.stroke(&more_menu::path(*shape, scale), stroke);
+		for shape in footer::MANUAL {
+			frame.stroke(&more_menu::path(*shape, scale), ink);
 		}
 		vec![frame.into_geometry()]
 	}
 }
 
+/// A picture painted in layers of color, back to front, in the theme's
+/// light or dark colors.
+#[derive(Clone, Copy)]
+pub(super) struct Layered(pub footer::Picture);
+
+impl iced::widget::canvas::Program<Message> for Layered {
+	type State = ();
+
+	fn draw(
+		&self,
+		_state: &(),
+		renderer: &iced::Renderer,
+		theme: &iced::Theme,
+		bounds: iced::Rectangle,
+		_cursor: iced::mouse::Cursor,
+	) -> Vec<iced::widget::canvas::Geometry> {
+		use iced::widget::canvas::{self, Frame, LineCap, LineJoin, Stroke};
+		let mut frame = Frame::new(renderer, bounds.size());
+		let scale = bounds.width.min(bounds.height) / 24.0;
+		for layer in (self.0)(theme.extended_palette().is_dark) {
+			let path = more_menu::path(layer.shape, scale);
+			match layer.paint {
+				footer::Paint::Fill(color) => frame.fill(&path, color),
+				footer::Paint::Stroke { color, width } => frame.stroke(
+					&path,
+					Stroke {
+						style: canvas::Style::Solid(color),
+						width: width * scale,
+						line_cap: LineCap::Round,
+						line_join: LineJoin::Round,
+						..Default::default()
+					},
+				),
+			}
+		}
+		vec![frame.into_geometry()]
+	}
+}
+
+/// A layered picture drawn `size` pixels square.
+pub(super) fn layered_icon<'a>(picture: footer::Picture, size: f32) -> Element<'a, Message> {
+	iced::widget::canvas(Layered(picture))
+		.width(size)
+		.height(size)
+		.into()
+}
+
 fn footer_icon<'a>(icon: FooterIcon, size: f32) -> Element<'a, Message> {
-	iced::widget::canvas(icon).width(size).height(size).into()
+	match icon {
+		FooterIcon::Logs => layered_icon(footer::logs, size),
+		FooterIcon::Multimedia => layered_icon(footer::multimedia, size),
+		FooterIcon::Manual => iced::widget::canvas(Hand).width(size).height(size).into(),
+	}
 }
 
 fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
@@ -1307,11 +1357,12 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let compact = available_width < 320.0;
 	let font_size = NAV_LABEL;
-	let icon_size = if compact { 16.0 } else { 18.0 };
+	let icon_size = FOOTER_ICON;
 	let gap = if compact { 4.0 } else { 6.0 };
 	let pad = if compact { [0, 4] } else { [0, 6] };
 
-	let entry_button = |id: &'static str, icon, tip: &'static str, message| {
+	let new_menu_open = state.popup == Some(Popup::NewMenu);
+	let entry_button = |id: &'static str, icon, tip: &'static str, message, open: bool| {
 		let content = row![
 			footer_icon(icon, icon_size),
 			text(footer::NEW_LABEL)
@@ -1333,7 +1384,9 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 				.width(Fill)
 				.height(Fill)
 				.padding(pad)
-				.style(crate::ui::controls::footer_neutral)
+				.style(move |theme: &iced::Theme, status| {
+					crate::ui::controls::footer_neutral(theme, footer_status(status, open))
+				})
 				.on_press(message),
 				text(tip).size(12),
 				tooltip::Position::Top,
@@ -1353,6 +1406,7 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 			FooterIcon::Multimedia,
 			footer::MULTIMEDIA_TIP,
 			Message::Navigation(NavigationMessage::NewMenuToggled),
+			new_menu_open,
 		),
 		Space::new().width(1),
 		entry_button(
@@ -1360,6 +1414,7 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 			FooterIcon::Manual,
 			footer::MANUAL_TIP,
 			Message::Inbox(crate::inbox::Action::NewTask),
+			false,
 		),
 	]
 	.spacing(0)
@@ -1390,6 +1445,17 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 	.into()
 }
 
+/// A footer button whose popup is open stays drawn pressed, so it is plain
+/// which button the card above belongs to.
+fn footer_status(status: iced::widget::button::Status, open: bool) -> iced::widget::button::Status {
+	use iced::widget::button::Status;
+	if open && status != Status::Disabled {
+		Status::Pressed
+	} else {
+		status
+	}
+}
+
 /// The foot of the panel's left side: what is happening in the background,
 /// or "Logs" when nothing is. It opens the log either way, as its tooltip
 /// says. A failure left unread tints the button until that press.
@@ -1401,6 +1467,7 @@ fn activity_button<'a>(
 	pad: [u16; 2],
 ) -> Element<'a, Message> {
 	let unseen = state.activity.unseen_failure;
+	let open = state.activity.open;
 	let label = text(state.activity.label().to_owned())
 		.size(font_size)
 		.wrapping(text::Wrapping::None);
@@ -1419,6 +1486,7 @@ fn activity_button<'a>(
 	.height(Fill)
 	.padding(pad)
 	.style(move |theme: &iced::Theme, status| {
+		let status = footer_status(status, open);
 		if unseen {
 			crate::ui::controls::footer_alert(theme, status)
 		} else {
@@ -1440,8 +1508,14 @@ fn activity_button<'a>(
 	.into()
 }
 
-/// The log of background work, in a card rising from the foot of the panel.
-fn activity_log<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+/// The log of background work, in a card floating just above the foot of the
+/// panel, inset from its edges the way the New list is, so its rounded
+/// corners and border never land on the footer's rule or the window's edge.
+fn activity_log<'a>(
+	state: &'a State,
+	metrics: &Metrics,
+	footer_width: f32,
+) -> Element<'a, Message> {
 	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
 		.on_press(Message::Navigation(NavigationMessage::ActivityLogToggled));
 	let time_format = state.config.appearance.time_format;
@@ -1502,10 +1576,12 @@ fn activity_log<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		Space::new().height(Fill),
 		container(iced::widget::opaque(card))
 			.padding(Padding {
-				bottom: PANEL_ACTION_HEIGHT,
+				bottom: PANEL_ACTION_HEIGHT + ACTIVITY_LOG_GAP,
+				left: ACTIVITY_LOG_GAP,
+				right: ACTIVITY_LOG_GAP,
 				..Default::default()
 			})
-			.width(Fill),
+			.width(footer_width),
 	]
 	.width(Fill)
 	.height(Fill);

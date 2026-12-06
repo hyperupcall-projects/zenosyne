@@ -64,6 +64,40 @@ fn picture(item: Item, size: u32) -> Element {
 	}
 }
 
+/// A picture painted in layers of color, each taken from the theme's
+/// `--footer-{name}-{index}` so it follows light and dark. Its `layers` give
+/// the shapes, which are the same on either theme.
+pub(crate) fn layered_icon(
+	class: &'static str,
+	name: &'static str,
+	layers: Vec<zenosyne_core::footer::Layer>,
+) -> Element {
+	use zenosyne_core::footer::Paint;
+	rsx! {
+		svg {
+			class: "{class} {name}", width: "20", height: "20", view_box: "0 0 24 24",
+			stroke_linecap: "round", stroke_linejoin: "round",
+			"aria-hidden": "true", "focusable": "false",
+			for (index, layer) in layers.into_iter().enumerate() {
+				match layer.paint {
+					Paint::Fill(_) => rsx! {
+						path {
+							d: svg_path(layer.shape),
+							fill: "var(--footer-{name}-{index})", stroke: "none",
+						}
+					},
+					Paint::Stroke { width, .. } => rsx! {
+						path {
+							d: svg_path(layer.shape),
+							fill: "none", stroke: "var(--footer-{name}-{index})", stroke_width: "{width}",
+						}
+					},
+				}
+			}
+		}
+	}
+}
+
 /// The stroke as SVG path data.
 pub(crate) fn svg_path(shape: Shape) -> String {
 	let through = |points: &[(f32, f32)]| {

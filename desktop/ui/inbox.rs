@@ -925,14 +925,15 @@ fn creation_form<'a>(
 		.into()
 }
 
-/// The icon each way of capturing an item is shown with; typing it in by hand
-/// has none.
+/// The colored picture each way of capturing an item is shown with; typing
+/// it in by hand has none.
 fn capture_icon<'a>(capture: Capture, size: f32) -> Option<Element<'a, Message>> {
 	match capture {
 		Capture::Manual => None,
-		Capture::Voice => Some(crate::voice::microphone_icon(size)),
-		Capture::Text => Some(crate::image_input::text_icon(size)),
-		Capture::Picture | Capture::Upload => Some(crate::image_input::picture_icon(size)),
+		Capture::Voice => Some(super::layered_icon(zenosyne_core::footer::voice, size)),
+		Capture::Text => Some(super::layered_icon(zenosyne_core::footer::paste_text, size)),
+		Capture::Picture => Some(super::layered_icon(zenosyne_core::footer::camera, size)),
+		Capture::Upload => Some(super::layered_icon(zenosyne_core::footer::upload, size)),
 	}
 }
 
@@ -1003,7 +1004,7 @@ fn multimedia_items<'a>(
 	let label = metrics.label();
 	for capture in Capture::MULTIMEDIA {
 		list = list.push(menu_item(
-			capture_icon(capture, label + 6.0),
+			capture_icon(capture, (label + 6.0).max(super::FOOTER_ICON)),
 			capture.label(),
 			label,
 			indent,

@@ -187,7 +187,22 @@ impl Capture {
 		matches!(self, Capture::Text | Capture::Picture | Capture::Upload)
 	}
 
-	/// The icon it is shown with; typing it in by hand has none.
+	/// The colored picture it is shown with in the New list and atop the
+	/// creation sheet; typing it in by hand has none.
+	pub fn colored_icon(self) -> Element {
+		use zenosyne_core::footer;
+		let (name, layers): (&'static str, footer::Picture) = match self {
+			Capture::Manual => return rsx! {},
+			Capture::Voice => ("voice", footer::voice),
+			Capture::Text => ("text", footer::paste_text),
+			Capture::Picture => ("camera", footer::camera),
+			Capture::Upload => ("upload", footer::upload),
+		};
+		crate::more::layered_icon("capture-icon", name, layers(false))
+	}
+
+	/// The icon it is shown with on its buttons, in their ink; typing it in
+	/// by hand has none.
 	pub fn icon(self) -> Element {
 		match self {
 			Capture::Manual => rsx! {},

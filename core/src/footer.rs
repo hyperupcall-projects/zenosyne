@@ -30,15 +30,396 @@ pub const MANUAL_TIP: &str = "Add manually";
 /// Logs: a terminal, as on the phone's More tile.
 pub const LOGS: &[Shape] = crate::more_menu::LOGS;
 
-/// Each picture's ink, deep on a light theme and bright on a dark one: the
-/// logs in a terminal's green and the multimedia picture in a sky's blue.
-pub fn logs_color(dark: bool) -> Color {
-	rgb(if dark { 0x68_D3_91 } else { 0x2F_85_5A })
+/// How one layer of a colored picture is put down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+	Fill(Color),
+	Stroke { color: Color, width: f32 },
 }
 
-pub fn multimedia_color(dark: bool) -> Color {
-	rgb(if dark { 0x63_B3_ED } else { 0x2B_6C_B0 })
+/// One shape of a picture drawn in its own color, painted back to front.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layer {
+	pub shape: Shape,
+	pub paint: Paint,
 }
+
+impl Paint {
+	pub fn color(self) -> Color {
+		match self {
+			Self::Fill(color) | Self::Stroke { color, .. } => color,
+		}
+	}
+}
+
+/// The square both colored pictures sit in, and their frame's weight.
+const FRAME: Shape = Shape::RoundedRect {
+	x: 3.0,
+	y: 3.0,
+	width: 18.0,
+	height: 18.0,
+	radius: 2.5,
+};
+const FRAME_WIDTH: f32 = 2.0;
+
+/// Everything inside [`FRAME`] below the line `y`, following its rounded
+/// bottom corners so a fill never pokes out past the frame.
+macro_rules! inside_below {
+	($(($x:expr, $y:expr)),* $(,)?) => {
+		Shape::Polygon(&[
+			$(($x, $y),)*
+			(21.0, 18.5),
+			(20.27, 20.27),
+			(18.5, 21.0),
+			(5.5, 21.0),
+			(3.73, 20.27),
+			(3.0, 18.5),
+		])
+	};
+}
+
+fn fill(shape: Shape, rgb: u32) -> Layer {
+	Layer {
+		shape,
+		paint: Paint::Fill(self::rgb(rgb)),
+	}
+}
+
+fn stroke(shape: Shape, rgb: u32, width: f32) -> Layer {
+	Layer {
+		shape,
+		paint: Paint::Stroke {
+			color: self::rgb(rgb),
+			width,
+		},
+	}
+}
+
+/// Logs: a little terminal window, with a grey title bar and its three
+/// colored buttons over a dark screen, a green prompt and a light cursor.
+pub fn logs(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	vec![
+		fill(FRAME, pick(0xCB_D5_E0, 0x5A_67_78)),
+		fill(
+			inside_below!((3.0, 8.0), (21.0, 8.0)),
+			pick(0x1E_2A_38, 0x10_17_22),
+		),
+		fill(
+			Shape::Circle {
+				x: 6.4,
+				y: 6.0,
+				radius: 0.95,
+			},
+			0xFF_5F_57,
+		),
+		fill(
+			Shape::Circle {
+				x: 9.0,
+				y: 6.0,
+				radius: 0.95,
+			},
+			0xFE_BC_2E,
+		),
+		fill(
+			Shape::Circle {
+				x: 11.6,
+				y: 6.0,
+				radius: 0.95,
+			},
+			0x28_C8_40,
+		),
+		stroke(
+			Shape::Lines(&[(7.0, 11.0), (9.5, 13.5), (7.0, 16.0)]),
+			pick(0x4A_DE_80, 0x68_D3_91),
+			1.8,
+		),
+		stroke(
+			Shape::Lines(&[(11.5, 16.0), (16.0, 16.0)]),
+			pick(0xE2_E8_F0, 0xF7_FA_FC),
+			1.8,
+		),
+		stroke(FRAME, pick(0x4A_55_68, 0xA0_AE_C0), FRAME_WIDTH),
+	]
+}
+
+/// Multimedia entry: a slate-framed picture of a sun and a cloud in a blue
+/// sky, over two rolling green hills, the nearer one lighter.
+pub fn multimedia(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	vec![
+		fill(FRAME, pick(0x9B_D8_F5, 0x4A_9F_D8)),
+		fill(
+			Shape::Circle {
+				x: 8.5,
+				y: 8.5,
+				radius: 2.4,
+			},
+			0xFF_D5_4A,
+		),
+		stroke(
+			Shape::Circle {
+				x: 8.5,
+				y: 8.5,
+				radius: 2.4,
+			},
+			0xF5_A6_23,
+			1.0,
+		),
+		fill(
+			Shape::Circle {
+				x: 15.2,
+				y: 7.6,
+				radius: 1.4,
+			},
+			0xFF_FF_FF,
+		),
+		fill(
+			Shape::Circle {
+				x: 17.0,
+				y: 6.8,
+				radius: 1.8,
+			},
+			0xFF_FF_FF,
+		),
+		fill(
+			Shape::Circle {
+				x: 18.6,
+				y: 7.8,
+				radius: 1.3,
+			},
+			0xFF_FF_FF,
+		),
+		fill(
+			inside_below!(
+				(3.0, 17.0),
+				(8.0, 13.0),
+				(11.5, 16.0),
+				(15.0, 11.5),
+				(21.0, 17.0)
+			),
+			pick(0x1D_76_3A, 0x3B_A0_5E),
+		),
+		fill(
+			inside_below!(
+				(3.0, 19.0),
+				(7.5, 16.8),
+				(12.0, 18.6),
+				(17.0, 16.2),
+				(21.0, 18.0)
+			),
+			pick(0x7C_C2_42, 0x8B_D0_5A),
+		),
+		stroke(FRAME, pick(0x71_80_96, 0xCB_D5_E0), FRAME_WIDTH),
+	]
+}
+
+/// Record voice: a silver microphone on its stand, beside a red light that
+/// says it is recording.
+pub fn voice(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let ink = pick(0x4A_55_68, 0xA0_AE_C0);
+	let capsule = Shape::RoundedRect {
+		x: 8.5,
+		y: 2.0,
+		width: 7.0,
+		height: 12.5,
+		radius: 3.5,
+	};
+	vec![
+		fill(capsule, pick(0xCB_D5_E0, 0xE2_E8_F0)),
+		stroke(Shape::Lines(&[(9.8, 5.5), (14.2, 5.5)]), 0x71_80_96, 1.0),
+		stroke(Shape::Lines(&[(9.8, 8.0), (14.2, 8.0)]), 0x71_80_96, 1.0),
+		stroke(Shape::Lines(&[(9.8, 10.5), (14.2, 10.5)]), 0x71_80_96, 1.0),
+		stroke(capsule, ink, 1.5),
+		stroke(
+			Shape::Arc {
+				x: 12.0,
+				y: 11.0,
+				radius: 6.5,
+				from: 0.0,
+				to: 180.0,
+			},
+			ink,
+			2.0,
+		),
+		stroke(Shape::Lines(&[(12.0, 17.5), (12.0, 21.0)]), ink, 2.0),
+		stroke(Shape::Lines(&[(8.5, 21.5), (15.5, 21.5)]), ink, 2.0),
+		fill(
+			Shape::Circle {
+				x: 20.0,
+				y: 4.0,
+				radius: 2.0,
+			},
+			0xE5_3E_3E,
+		),
+		fill(
+			Shape::Circle {
+				x: 19.4,
+				y: 3.4,
+				radius: 0.6,
+			},
+			0xFE_B2_B2,
+		),
+	]
+}
+
+/// Paste text: a sheet of written lines on a wooden clipboard, under a
+/// steel clip.
+pub fn paste_text(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let board = Shape::RoundedRect {
+		x: 4.5,
+		y: 4.0,
+		width: 15.0,
+		height: 18.0,
+		radius: 2.0,
+	};
+	let clip = Shape::RoundedRect {
+		x: 8.5,
+		y: 2.5,
+		width: 7.0,
+		height: 4.0,
+		radius: 1.2,
+	};
+	vec![
+		fill(board, pick(0xC9_8A_4B, 0xD6_9E_5E)),
+		stroke(board, pick(0x8B_5A_2B, 0xA8_6F_3A), 1.5),
+		fill(
+			Shape::RoundedRect {
+				x: 7.0,
+				y: 6.5,
+				width: 10.0,
+				height: 13.5,
+				radius: 1.0,
+			},
+			0xFF_FF_FF,
+		),
+		stroke(Shape::Lines(&[(9.0, 10.5), (15.0, 10.5)]), 0x42_99_E1, 1.3),
+		stroke(Shape::Lines(&[(9.0, 13.0), (15.0, 13.0)]), 0x42_99_E1, 1.3),
+		stroke(Shape::Lines(&[(9.0, 15.5), (13.0, 15.5)]), 0x42_99_E1, 1.3),
+		fill(clip, 0xA0_AE_C0),
+		stroke(clip, 0x4A_55_68, 1.2),
+	]
+}
+
+/// Take picture: a camera with a blue glass lens in a silver ring, and a red
+/// shutter button.
+pub fn camera(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let body = Shape::RoundedRect {
+		x: 2.5,
+		y: 6.5,
+		width: 19.0,
+		height: 14.0,
+		radius: 2.5,
+	};
+	vec![
+		fill(
+			Shape::RoundedRect {
+				x: 8.0,
+				y: 4.0,
+				width: 8.0,
+				height: 4.5,
+				radius: 1.2,
+			},
+			pick(0x2D_37_48, 0x71_80_96),
+		),
+		fill(body, pick(0x4A_55_68, 0x8A_96_A8)),
+		stroke(body, pick(0x2D_37_48, 0xCB_D5_E0), 1.2),
+		fill(
+			Shape::Circle {
+				x: 18.5,
+				y: 9.3,
+				radius: 1.0,
+			},
+			0xF5_65_65,
+		),
+		fill(
+			Shape::Circle {
+				x: 12.0,
+				y: 13.5,
+				radius: 4.8,
+			},
+			0xE2_E8_F0,
+		),
+		fill(
+			Shape::Circle {
+				x: 12.0,
+				y: 13.5,
+				radius: 3.4,
+			},
+			0x2B_6C_B0,
+		),
+		fill(
+			Shape::Circle {
+				x: 12.0,
+				y: 13.5,
+				radius: 1.8,
+			},
+			0x1A_36_5D,
+		),
+		fill(
+			Shape::Circle {
+				x: 10.8,
+				y: 12.3,
+				radius: 0.9,
+			},
+			0xFF_FF_FF,
+		),
+	]
+}
+
+/// Upload a file or screenshot: a page with its corner folded down, and a
+/// green badge with an arrow rising out of it.
+pub fn upload(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let edge = pick(0x71_80_96, 0xA0_AE_C0);
+	let page = Shape::Polygon(&[
+		(5.0, 2.5),
+		(14.0, 2.5),
+		(19.0, 7.5),
+		(19.0, 21.5),
+		(5.0, 21.5),
+	]);
+	let fold = Shape::Polygon(&[(14.0, 2.5), (14.0, 7.5), (19.0, 7.5)]);
+	vec![
+		fill(page, 0xFF_FF_FF),
+		stroke(page, edge, 1.5),
+		fill(fold, 0xCB_D5_E0),
+		stroke(fold, edge, 1.5),
+		stroke(Shape::Lines(&[(8.0, 9.0), (11.5, 9.0)]), 0xA0_AE_C0, 1.3),
+		stroke(Shape::Lines(&[(8.0, 12.0), (14.0, 12.0)]), 0xA0_AE_C0, 1.3),
+		fill(
+			Shape::Circle {
+				x: 17.0,
+				y: 17.5,
+				radius: 4.8,
+			},
+			pick(0x38_A1_69, 0x48_BB_78),
+		),
+		stroke(Shape::Lines(&[(17.0, 20.0), (17.0, 15.0)]), 0xFF_FF_FF, 1.7),
+		stroke(
+			Shape::Lines(&[(14.8, 17.2), (17.0, 15.0), (19.2, 17.2)]),
+			0xFF_FF_FF,
+			1.7,
+		),
+	]
+}
+
+/// Draws a picture's layers for a dark or light theme.
+pub type Picture = fn(bool) -> Vec<Layer>;
+
+/// Every picture painted in layers, by the name the phone's stylesheet gives
+/// its colors: `--footer-{name}-{layer}`.
+pub const LAYERED: [(&str, Picture); 6] = [
+	("logs", logs),
+	("multimedia", multimedia),
+	("voice", voice),
+	("text", paste_text),
+	("camera", camera),
+	("upload", upload),
+];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in
 /// a deeper gold that keeps its fingers apart.
@@ -215,6 +596,30 @@ mod tests {
 	#[test]
 	fn the_logs_fill_the_same_square_as_the_multimedia_picture() {
 		assert_eq!(LOGS[0], MULTIMEDIA[0]);
+		assert_eq!(logs(false)[0].shape, MULTIMEDIA[0]);
+		assert_eq!(multimedia(false)[0].shape, MULTIMEDIA[0]);
+	}
+
+	#[test]
+	fn the_colored_pictures_keep_their_shapes_on_either_theme() {
+		for (_, pictures) in LAYERED {
+			let shapes = |dark| {
+				pictures(dark)
+					.into_iter()
+					.map(|layer| layer.shape)
+					.collect::<Vec<_>>()
+			};
+			assert_eq!(shapes(false), shapes(true));
+		}
+	}
+
+	#[test]
+	fn the_colored_pictures_end_on_their_frame() {
+		for layers in [logs(false), multimedia(false)] {
+			let last = layers.last().unwrap();
+			assert_eq!(last.shape, FRAME);
+			assert!(matches!(last.paint, Paint::Stroke { .. }));
+		}
 	}
 
 	#[test]

@@ -1296,15 +1296,15 @@ textarea {
     position: relative;
     flex: none;
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 12px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--hairline);
 }
 
-.modal-head h2 {
-    margin: 0;
-    font-size: 16px;
+.modal-head .modal-title {
+    font-size: 30px;
+    line-height: 1.15;
 }
 
 .modal-mark {
@@ -1413,7 +1413,7 @@ textarea {
 }
 
 .modal-sub {
-    margin-top: 2px;
+    margin: 2px 0 0;
     font-size: 13px;
     color: var(--muted);
 }
@@ -1836,7 +1836,8 @@ textarea {
     z-index: 4;
 }
 
-.editor .modal-title {
+.editor .modal-title-row .modal-title,
+.people-detail-head .modal-title {
     font-size: 22px;
     font-weight: 700;
     line-height: 1.25;
@@ -3062,6 +3063,9 @@ textarea {
     box-sizing: content-box;
     background: var(--card);
     border-top: 1px solid var(--edge);
+    /* A press, and a button whose popup is up, darken the segment (lighten
+       it on a dark theme) enough to see under a finger. */
+    --footer-pressed: color-mix(in srgb, var(--on-card) 12%, var(--card));
 }
 
 .panel-activity,
@@ -3085,6 +3089,10 @@ textarea {
     white-space: nowrap;
     text-overflow: ellipsis;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    /* A tap is over before the press could be seen, so the shade fades out
+       after it rather than vanishing with it. */
+    transition: background-color 220ms ease-out;
 }
 
 .panel-activity + .panel-add,
@@ -3097,18 +3105,12 @@ textarea {
     color: var(--on-warning-soft);
 }
 
-/* The pictures nearly fill the bar, each in its own ink; the hand is
-   filled in an emoji's yellow. */
+/* The pictures nearly fill the bar: the logs and the multimedia picture
+   are painted in layers of color; the hand is filled in an emoji's yellow. */
 .panel-footer-icon {
     flex: none;
-}
-
-.panel-footer-icon.logs {
-    color: var(--footer-logs);
-}
-
-.panel-footer-icon.multimedia {
-    color: var(--footer-multimedia);
+    width: 23px;
+    height: 23px;
 }
 
 .panel-footer-icon.manual {
@@ -3119,8 +3121,10 @@ textarea {
     fill: var(--footer-manual-fill);
 }
 
-.panel-activity:active {
-    background: var(--pressed);
+.panel-activity:active,
+.panel-activity[aria-expanded="true"] {
+    background: var(--footer-pressed);
+    transition: none;
 }
 
 /* A failure is in the log and has not been opened yet. */
@@ -3128,12 +3132,14 @@ textarea {
     background: color-mix(in srgb, var(--danger) 15%, var(--card));
 }
 
-.panel-activity.error:active {
-    background: color-mix(in srgb, var(--danger) 15%, var(--pressed));
+.panel-activity.error:active,
+.panel-activity.error[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--danger) 15%, var(--footer-pressed));
 }
 
 .panel-add:enabled:active {
-    background: var(--pressed);
+    background: var(--footer-pressed);
+    transition: none;
 }
 
 .panel-add:disabled {
@@ -3154,7 +3160,79 @@ textarea {
 }
 
 .panel-add[aria-expanded="true"] {
-    background: var(--pressed);
+    background: var(--footer-pressed);
+}
+
+/* The log, in a card floating just above the footer as on the desktop. It
+   stands clear of the footer's rule and the screen's edges so its rounded
+   corners never meet another border. A tap anywhere else puts it away. */
+.log-dismiss {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+}
+
+.log-popover {
+    position: fixed;
+    z-index: 46;
+    left: 6px;
+    right: 6px;
+    bottom: calc(var(--footer-height) + 1px + env(safe-area-inset-bottom, 0px) + 6px);
+    max-width: 560px;
+    max-height: 60vh;
+    max-height: 60dvh;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.log-title {
+    flex: none;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.log-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.log-entry {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.log-time {
+    flex: none;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.log-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.log-entry.failed .log-text {
+    color: var(--danger);
 }
 
 /* The ways to add from voice, text or a picture, rising from the
@@ -5669,6 +5747,9 @@ textarea {
 .capture-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .capture-option:hover { background: var(--hover); }
 .capture-icon-slot { display: inline-flex; width: 20px; height: 20px; flex: none; }
+/* The New list's pictures are as big as the footer's. */
+.new-menu .capture-icon-slot,
+.new-menu .capture-icon { width: 23px; height: 23px; }
 .capture-icon { flex: none; }
 .ai-source { gap: 8px; padding-inline: 14px; }
 /* A new item's title looks like the heading it becomes, with its kind chip

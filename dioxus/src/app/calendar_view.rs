@@ -555,8 +555,10 @@ pub(super) fn PanelFooter() -> Element {
 				class: "{activity_class(busy, attention, unseen_error)}",
 				title: footer::LOGS_TIP,
 				aria_label: "{label}. {footer::LOGS_TIP}",
-				onclick: move |_| show_log.set(true),
-				{footer_picture("logs", footer::LOGS)}
+				aria_haspopup: "dialog",
+				aria_expanded: show_log().to_string(),
+				onclick: move |_| show_log.set(!show_log()),
+				{crate::more::layered_icon("panel-footer-icon", "logs", footer::logs(false))}
 				span { "{label}" }
 			}
 			button {
@@ -567,7 +569,7 @@ pub(super) fn PanelFooter() -> Element {
 				aria_expanded: menu_open.to_string(),
 				disabled: !can_create,
 				onclick: move |_| new_menu.set(!new_menu()),
-				{footer_picture("multimedia", footer::MULTIMEDIA)}
+				{crate::more::layered_icon("panel-footer-icon", "multimedia", footer::multimedia(false))}
 				span { {footer::NEW_LABEL} }
 			}
 			button {
@@ -613,7 +615,7 @@ fn NewMenu(
 					r#type: "button",
 					role: "menuitem",
 					onclick: move |_| on_choose.call(option),
-					span { class: "capture-icon-slot", {option.icon()} }
+					span { class: "capture-icon-slot", {option.colored_icon()} }
 					"{option.label()}"
 				}
 			}

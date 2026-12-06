@@ -502,7 +502,9 @@ pub(super) fn ViewForm() -> Element {
 		}
 	}
 }
-/// The log, beneath whatever warnings and errors are waiting in `children`.
+/// The log, beneath whatever warnings and errors are waiting in `children`,
+/// in a card rising from just above the footer as on the desktop. Tapping
+/// anywhere else, the Logs button included, puts it away.
 #[component]
 pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 	let SyncState {
@@ -513,24 +515,23 @@ pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 	let Panels { mut show_log, .. } = use_context::<Panels>();
 	let log_entries = move || merged_log(database_sync_log(), google_log());
 	rsx! {
-			if show_log() {
-				div { class: "modal-backdrop", onclick: move |_| show_log.set(false),
-					div { class: "modal", onclick: move |event| event.stop_propagation(),
-						div { class: "modal-head", h2 { class: "modal-title", "Logs" }
-							button { class: "btn", onclick: move |_| show_log.set(false), "Close" }
-						}
-						div { class: "modal-body",
-							{children}
-							if log_entries().is_empty() {p { "Nothing has been logged yet." }}
-							for (time, text, failed, key) in log_entries() {
-								p { key: "{key}", class: if failed { "editor-error" } else { "" },
-									span { class: "hint", "{time} " }
-									"{text}"
-								}
-							}
+		if show_log() {
+			div { class: "log-dismiss", onclick: move |_| show_log.set(false) }
+			div { class: "log-popover", role: "dialog", aria_label: "Logs",
+				h2 { class: "log-title", "Logs" }
+				div { class: "log-body",
+					{children}
+					if log_entries().is_empty() {
+						p { class: "log-entry hint", "Nothing has been logged yet." }
+					}
+					for (time, text, failed, key) in log_entries() {
+						p { key: "{key}", class: if failed { "log-entry failed" } else { "log-entry" },
+							span { class: "log-time hint", "{time}" }
+							span { class: "log-text", "{text}" }
 						}
 					}
 				}
 			}
+		}
 	}
 }
