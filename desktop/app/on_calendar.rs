@@ -447,6 +447,10 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			publish_day_window(state);
 			Task::none()
 		}
+		CalendarMessage::CalendarGridStepped(hours) => {
+			let delta = hours as f32 * state.calendar.hour_height;
+			ui::calendar::scroll_by(state.view, delta)
+		}
 		CalendarMessage::CalendarDragStarted => {
 			state.calendar_dragging = true;
 			Task::none()

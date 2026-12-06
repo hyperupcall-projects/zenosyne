@@ -2559,6 +2559,53 @@ fn command_key(state: &mut State, character: &str) -> Option<Message> {
 	)
 }
 
+fn arrow_key(state: &State, named: keyboard::key::Named) -> Option<Message> {
+	key_message(state, Key::Named(named), keyboard::Modifiers::empty())
+}
+
+#[test]
+fn the_arrow_keys_step_the_hour_grid_an_hour_at_a_time() {
+	use keyboard::key::Named;
+	for view in [CalendarView::Day, CalendarView::Week] {
+		let mut state = State::blank();
+		state.screen = Screen::Calendar;
+		state.view = view;
+		assert!(
+			matches!(
+				arrow_key(&state, Named::ArrowUp),
+				Some(Message::Calendar(CalendarMessage::CalendarGridStepped(-1)))
+			),
+			"{view:?}"
+		);
+		assert!(
+			matches!(
+				arrow_key(&state, Named::ArrowDown),
+				Some(Message::Calendar(CalendarMessage::CalendarGridStepped(1)))
+			),
+			"{view:?}"
+		);
+	}
+}
+
+#[test]
+fn the_arrow_keys_leave_grids_without_hours_alone() {
+	use keyboard::key::Named;
+	for view in [
+		CalendarView::TwoWeek,
+		CalendarView::Month,
+		CalendarView::Schedule,
+	] {
+		let mut state = State::blank();
+		state.screen = Screen::Calendar;
+		state.view = view;
+		assert!(arrow_key(&state, Named::ArrowDown).is_none(), "{view:?}");
+	}
+
+	let mut state = State::blank();
+	state.screen = Screen::Notepad;
+	assert!(arrow_key(&state, Named::ArrowDown).is_none());
+}
+
 #[test]
 fn the_zoom_keys_step_in_and_out_and_reset() {
 	let mut state = State::blank();

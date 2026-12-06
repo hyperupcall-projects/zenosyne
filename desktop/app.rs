@@ -785,6 +785,8 @@ pub enum CalendarMessage {
 	WeekScrolled(f32),
 	/// The vertical scroll of whichever grid is showing: its top and height.
 	CalendarGridScrolled(f32, f32),
+	/// Scroll the hour grid by a number of hours, from the arrow keys.
+	CalendarGridStepped(i32),
 	/// An event or time block is being dragged on a grid.
 	CalendarDragStarted,
 	/// Escape put the dragged event or time block back where it started.
@@ -2425,7 +2427,23 @@ pub(crate) fn key_message(
 		};
 	}
 
+	// The hour grid of the day and week views moves an hour at a time under
+	// the arrow keys. The month and two-week grids are not laid out by the
+	// hour, so they are left alone.
+	let hour_grid_showing = match state.view {
+		CalendarView::Week => true,
+		CalendarView::Day => state.screen == Screen::Calendar || state.day_plan_active(),
+		CalendarView::TwoWeek | CalendarView::Month | CalendarView::Schedule => false,
+	};
+	let step = |hours| {
+		Some(Message::Calendar(CalendarMessage::CalendarGridStepped(
+			hours,
+		)))
+	};
+
 	match key.as_ref() {
+		Key::Named(Named::ArrowUp) if hour_grid_showing => step(-1),
+		Key::Named(Named::ArrowDown) if hour_grid_showing => step(1),
 		// The clock no longer has a place on the calendar, so a space only
 		// has something to do while an alarm is ringing.
 		Key::Named(Named::Space) if state.alarm_active => {
