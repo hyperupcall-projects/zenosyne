@@ -1,6 +1,6 @@
 [package]
 name = "zenosyne-dioxus"
-version = "0.103.0"
+version = "0.104.0"
 edition = "2024"
 description = "Master the day with Zenosyne"
 license = "MPL-2.0"
