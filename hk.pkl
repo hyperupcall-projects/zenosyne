@@ -20,6 +20,14 @@ hooks {
     stash = "git"
     steps = linters
   }
+  ["pre-push"] {
+    steps {
+      // No glob, so it always runs. Only checks commits not yet on a remote.
+      ["no-bad-emails"] {
+        check = "scripts/check-commit-emails.sh"
+      }
+    }
+  }
   ["check"] {
     fix = false
     stage = false

@@ -829,9 +829,11 @@ textarea {
     padding: 0;
 }
 
-/* Its height is what the button's shading is measured against. */
+/* Its height is what the button's shading is measured against. Only the
+   part its tasks fill takes the block's own color; the rest is washed out. */
 .grid-event.block {
     container-type: size;
+    background: var(--ev-empty) !important;
 }
 
 .block-filled {
@@ -884,7 +886,7 @@ textarea {
     background: linear-gradient(
         to bottom,
         var(--ev-action-filled) calc(var(--filled-share) * 1cqh - var(--action-inset)),
-        var(--ev-action) 0
+        var(--ev-action-empty) 0
     );
 }
 

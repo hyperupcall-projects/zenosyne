@@ -244,8 +244,7 @@ fn fixed_variables() -> String {
 	// a gesture's preview, which has none, falls back to the plain overlays.
 	let _ = write!(
 		css,
-		"--ev-edge:var(--event-edge);--ev-time:currentColor;--ev-filled:{};--ev-action:{action};--ev-action-filled:{action};--ev-action-edge:var(--event-edge);--filled-share:0;--action-width:var(--action-share);",
-		css_color(look::BLOCK_FILLED),
+		"--ev-edge:var(--event-edge);--ev-time:currentColor;--ev-filled:transparent;--ev-empty:transparent;--ev-action:{action};--ev-action-filled:{action};--ev-action-empty:{action};--ev-action-edge:var(--event-edge);--filled-share:0;--action-width:var(--action-share);",
 		action = css_color(look::BLOCK_ACTION),
 	);
 	// A habit's own color and the ink on it, which each habit sets for itself,

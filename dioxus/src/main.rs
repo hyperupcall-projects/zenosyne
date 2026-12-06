@@ -1159,11 +1159,7 @@ fn timed_event_view(
 
 	if timed.time_block {
 		let mut open = open_block;
-		let planned: u32 = timed.tasks.iter().map(|task| task.minutes).sum();
-		let duration = (timed.end_min - timed.start_min).max(1) as f32;
-		let occupied_end =
-			(timed.scheduled_start_min as f32 + planned as f32).min(timed.end_min as f32);
-		let filled = ((occupied_end - timed.start_min as f32).max(0.0) / duration).min(1.0) * 100.0;
+		let filled = block_filled(timed);
 		rsx! {
 			button {
 				key: "{id}",
@@ -1454,6 +1450,15 @@ fn column_width(span: f32) -> String {
 	format!("calc({span:.4}% - {}px)", look::EVENT_GAP)
 }
 
+/// How much of a time block its tasks fill, as a percentage of its height.
+fn block_filled(timed: &TimedEvent) -> f32 {
+	let planned: u32 = timed.tasks.iter().map(|task| task.minutes).sum();
+	let duration = (timed.end_min - timed.start_min).max(1) as f32;
+	let occupied_end =
+		(timed.scheduled_start_min as f32 + planned as f32).min(timed.end_min as f32);
+	((occupied_end - timed.start_min as f32).max(0.0) / duration).min(1.0) * 100.0
+}
+
 fn event_style(timed: &TimedEvent, joined: calendar::layout::Joined, search: &Search) -> String {
 	let top = scaled_px(timed.start_min as f32 * HOUR_HEIGHT / 60.0);
 	let duration = scaled_px((timed.end_min - timed.start_min) as f32 * HOUR_HEIGHT / 60.0);
@@ -1488,21 +1493,24 @@ fn joined_corners(joined: calendar::layout::Joined) -> String {
 }
 
 /// An event's color and ink, and what the desktop lays over them: its edge,
-/// its dimmer time, the share of a time block its tasks fill, and the buttons
-/// drawn on it. Each is worked out the way the desktop blends it.
+/// its dimmer time, the washed-out part of a time block its tasks don't fill
+/// yet, and the buttons drawn on it. Each is worked out the way the desktop
+/// blends it.
 fn event_colors(fill: zenosyne_core::Color) -> String {
 	let ink = calendar::colors::on_color(fill);
-	let filled = look::over(fill, look::BLOCK_FILLED);
+	let empty = look::over(fill, look::BLOCK_EMPTY);
 	let action = look::over(fill, look::BLOCK_ACTION);
 	format!(
-		"background:{};color:{};--ev-edge:{};--ev-time:{};--ev-filled:{};--ev-action:{};--ev-action-filled:{};--ev-action-edge:{};",
+		"background:{};color:{};--ev-edge:{};--ev-time:{};--ev-filled:{};--ev-empty:{};--ev-action:{};--ev-action-filled:{};--ev-action-empty:{};--ev-action-edge:{};",
 		css_color(fill),
 		css_color(ink),
 		css_color(look::over(fill, look::EVENT_EDGE)),
 		css_color(look::over(fill, ink.scale_alpha(TIME_ALPHA))),
-		css_color(filled),
+		css_color(fill),
+		css_color(empty),
 		css_color(action),
-		css_color(look::over(filled, look::BLOCK_ACTION)),
+		css_color(action),
+		css_color(look::over(empty, look::BLOCK_ACTION)),
 		css_color(look::over(action, look::EVENT_EDGE)),
 	)
 }

@@ -195,8 +195,10 @@ pub const PENDING_BORDER: Color = Color::from_rgb8(0x80, 0x80, 0x80);
 pub const EVENT_CHIP: Elevation = elevation(0.12, 1.0, 3.0);
 /// Two faint offset copies stand in for an event's shadow on the grid.
 pub const EVENT_DROPS: [(f32, f32); 2] = [(1.0, 0.10), (2.5, 0.05)];
-/// The part of a time block its tasks have already taken up.
-pub const BLOCK_FILLED: Color = Color::from_rgba(0.15, 0.15, 0.15, 0.28);
+/// The part of a time block its tasks haven't taken up yet: the block's
+/// color washed out almost to white, so the part its tasks fill stands out in
+/// the block's own color, and the rest still reads apart from the grid.
+pub const BLOCK_EMPTY: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.75);
 /// A time block's action buttons, over the block's own color.
 pub const BLOCK_ACTION: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.27);
 

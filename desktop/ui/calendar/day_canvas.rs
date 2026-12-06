@@ -195,8 +195,8 @@ pub(super) fn corners_key(corners: &[layout::Joined]) -> u64 {
 }
 
 use zenosyne_core::theme::{
-	BLOCK_ACTION, BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, BLOCK_FILLED, EVENT_DROPS,
-	HABIT_RECORD_WIDTH, HOUR_LINE, SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE,
+	BLOCK_ACTION, BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, BLOCK_EMPTY, EVENT_DROPS,
+	HABIT_RECORD_WIDTH, HOUR_LINE, SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE, over,
 };
 pub(super) use zenosyne_core::theme::{TRAVEL_LABEL_HEIGHT, TRAVEL_MIN_HEIGHT};
 
@@ -1239,8 +1239,10 @@ impl DayCanvas {
 					Color::BLACK.scale_alpha(alpha),
 				);
 			}
-			frame.fill(&shape, fill);
 			if block.time_block {
+				// Washed out where its tasks don't reach, in its own color
+				// where they do.
+				frame.fill(&shape, over(fill, BLOCK_EMPTY));
 				let total: u32 = block.tasks.iter().map(|t| t.2).sum();
 				let visible_start = block.start_min.max(0) as f32;
 				let visible_end = block.end_min.min(DAY_MINUTES) as f32;
@@ -1248,11 +1250,20 @@ impl DayCanvas {
 				let occupied = ((occupied_end - visible_start).max(0.0)
 					/ (visible_end - visible_start).max(1.0))
 				.min(1.0);
-				frame.fill_rectangle(
-					Point::new(block_bounds.x, block_bounds.y),
-					Size::new(block_bounds.width, block_bounds.height * occupied),
-					BLOCK_FILLED,
-				);
+				if occupied >= 1.0 {
+					frame.fill(&shape, fill);
+				} else if occupied > 0.0 {
+					frame.fill(
+						&Path::rounded_rectangle(
+							Point::new(block_bounds.x, block_bounds.y),
+							Size::new(block_bounds.width, block_bounds.height * occupied),
+							radius.bottom(0.0),
+						),
+						fill,
+					);
+				}
+			} else {
+				frame.fill(&shape, fill);
 			}
 			// An unconfirmed write is outlined in grey with an italic label,
 			// so the block reads as not yet final until Google answers.
