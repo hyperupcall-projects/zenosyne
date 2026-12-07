@@ -22,15 +22,12 @@ pub fn task_row<'a>(
 	let overdue = tb::overdue(task);
 	let over_capacity = tb::block_of(task, &state.calendar.events, tb::day_start_hour(state))
 		.is_some_and(|block| {
-			let tasks = tb::assigned(state, block);
-			let mut total = 0u64;
-			for item in tasks {
-				total += u64::from(tb::metadata(item).minutes);
-				if item.id == task.id {
-					break;
-				}
-			}
-			total > (block.end - block.start).num_minutes().max(0) as u64
+			let tasks = tb::assigned_all(state, block);
+			let slots = tb::layout(block, &tasks);
+			tasks
+				.iter()
+				.zip(slots)
+				.any(|(item, (_, end))| item.id == task.id && end > block.end)
 		});
 	let busy = state.task_operations.busy.contains_task(&task.id)
 		|| (task.id == crate::inbox::DRAFT_ID
@@ -1315,10 +1312,7 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		)
 	};
 
-	let tasks = tb::assigned(state, block);
-	let capacity = (block.end - block.start).num_minutes().max(0) as u32;
 	let block_id = block.id.clone();
-	let compact_weekly = state.weekly() && metrics.size.width < 240.0;
 	let delete = button(text("Delete").size(metrics.label()).center().width(Fill))
 		.width(Fill)
 		.on_press(Message::Event(EventMessage::EventDeleteRequested(
@@ -1329,16 +1323,13 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.width(Fill)
 		.on_press(msg(Action::Close))
 		.style(crate::ui::controls::secondary);
-	let mut body = column![
-		super::calendar::titled(
-			state,
-			block,
-			text(block.title.clone()).size(18),
-			Some(color_picker),
-			metrics
-		),
-		super::controls::section_heading("Planned Tasks", None, 16.0),
-	]
+	let mut body = column![super::calendar::titled(
+		state,
+		block,
+		text(block.title.clone()).size(18),
+		Some(color_picker),
+		metrics
+	),]
 	.spacing(10);
 	if tb::block_repeats(block) {
 		body = body.push(repeat_choice(state, metrics));
@@ -1346,62 +1337,48 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if let Some(target) = crate::notes::target_of(state, block) {
 		body = body.push(super::notes::section(state, target, metrics));
 	}
-	let mut elapsed = 0;
-	for task in tasks {
-		elapsed += tb::metadata(task).minutes;
-		let mut remove = crate::ui::controls::quiet_button("−");
-		if state.task_operations.busy.is_empty() {
-			remove = remove.on_press(msg(Action::Unassign(task.id.clone())));
-		}
-		let card: Element<'a, Message> = if compact_weekly {
-			column![
-				super::calendar::weekly_task_chip(state, task, metrics),
-				remove
-			]
-			.into()
-		} else {
-			row![task_row(state, task, metrics, false), remove].into()
-		};
-		let card: Element<'a, Message> = if tb::is_follower(task) {
-			column![card, repeating_note(state, task, metrics)]
-				.spacing(2)
-				.into()
-		} else if tb::can_repeat_with(task, block, tb::day_start_hour(state)) {
-			column![card, one_off_note(state, task, block, metrics)]
-				.spacing(2)
-				.into()
-		} else {
-			card
-		};
-		body = body.push(if elapsed > capacity {
-			container(card)
-				.style(|_| container::Style {
-					background: Some(Color::from_rgba(0.9, 0.2, 0.15, 0.22).into()),
-					..Default::default()
-				})
-				.into()
-		} else {
-			card
-		});
-	}
-	body = body.push(planned_slot(state, &block_id, metrics)).push(
-		container(super::controls::section_heading(
-			"Available tasks",
-			None,
-			16.0,
-		))
-		.padding(iced::Padding::ZERO.top(12)),
-	);
-	body = body.push(
+	body = body.push(super::clock_rail::view(
+		state,
+		block,
+		|| picker(state, block, metrics),
+		metrics,
+	));
+	body = body.push(row![delete, close].spacing(metrics.spacing));
+	mouse_area(
+		container(crate::ui::controls::scrollable(body))
+			.padding(16)
+			.width(Fill)
+			.height(Fill),
+	)
+	.on_release(msg(Action::DropBlock(block_id)))
+	.into()
+}
+
+fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<'a, Message> {
+	let block_id = block.id.clone();
+	let compact_weekly = state.weekly() && metrics.size.width < 240.0;
+	let all_tasks = !state.timeblocking.available_today_only;
+	let mut body = column![
+		row![
+			text("Add to block").size(metrics.label() + 2.0).width(Fill),
+			crate::ui::controls::quiet_button("×").on_press(msg(Action::ClockRail(
+				crate::timeblocking::clock_rail::Action::CloseInline
+			))),
+		],
+		planned_slot(state, &block_id, metrics),
+		crate::ui::controls::text_input(
+			"Search tasks and habits",
+			&state.timeblocking.available_query,
+		)
+		.on_input(|value| msg(Action::AvailableQuery(value)))
+		.size(metrics.label())
+		.width(Fill),
 		row![
 			text("All tasks").size(metrics.label()).width(Fill),
-			crate::ui::controls::toggler(state.timeblocking.available_all)
-				.on_toggle(|all| msg(Action::AvailableAll(all))),
+			crate::ui::controls::toggler(all_tasks).on_toggle(|all| msg(Action::AvailableAll(all))),
 		]
 		.spacing(8)
 		.align_y(iced::Center),
-	);
-	body = body.push(
 		row![
 			text("Show planned tasks").size(metrics.label()).width(Fill),
 			crate::ui::controls::toggler(state.timeblocking.available_planned)
@@ -1409,18 +1386,14 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		]
 		.spacing(8)
 		.align_y(iced::Center),
-	);
-	body = body.push(
-		crate::ui::controls::text_input(
-			"Search available tasks…",
-			&state.timeblocking.available_query,
-		)
-		.on_input(|value| msg(Action::AvailableQuery(value)))
-		.size(metrics.label())
-		.width(Fill),
-	);
+		container(super::controls::section_heading(
+			"Available tasks",
+			None,
+			16.0
+		))
+		.padding(iced::Padding::ZERO.top(12)),
+	];
 	let query = state.timeblocking.available_query.trim().to_lowercase();
-	let all_tasks = state.timeblocking.available_all;
 	let hour = tb::day_start_hour(state);
 	let available: Vec<_> = state
 		.calendar
@@ -1453,20 +1426,10 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			body = body.push(row![task_row(state, task, metrics, false), add]);
 		}
 	}
-	body = body
-		.push(
-			container(available_habits(state, block, metrics)).padding(iced::Padding::ZERO.top(12)),
-		)
-		.push(column![delete, close].spacing(metrics.spacing));
-	// A release anywhere on the panel assigns the dragged task, including on the
-	// add-task box. A release on a task row is captured first and reorders instead.
-	mouse_area(
-		container(crate::ui::controls::scrollable(body))
-			.padding(16)
-			.width(Fill)
-			.height(Fill),
+	body.push(
+		container(available_habits(state, block, &query, metrics))
+			.padding(iced::Padding::ZERO.top(12)),
 	)
-	.on_release(msg(Action::DropBlock(block_id)))
 	.into()
 }
 
@@ -1474,28 +1437,19 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 fn available_habits<'a>(
 	state: &'a State,
 	block: &Event,
+	query: &str,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let query = state
-		.timeblocking
-		.available_habit_query
-		.trim()
-		.to_lowercase();
 	let planned = tb::assigned_all(state, block);
-	let mut body = column![
-		super::controls::section_heading("Available habits", None, 16.0),
-		crate::ui::controls::text_input(
-			"Search all habits…",
-			&state.timeblocking.available_habit_query
-		)
-		.on_input(|value| msg(Action::AvailableHabitQuery(value)))
-		.size(metrics.label())
-		.width(Fill),
-	]
+	let mut body = column![super::controls::section_heading(
+		"Available habits",
+		None,
+		16.0
+	)]
 	.spacing(8);
 	let mut count = 0;
 	for habit in &state.habits.library.habits {
-		if !habit.name.to_lowercase().contains(&query)
+		if !habit.name.to_lowercase().contains(query)
 			|| planned
 				.iter()
 				.any(|task| tb::metadata(task).habit_id.as_deref() == Some(&habit.id))
@@ -1579,7 +1533,11 @@ fn repeat_choice<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message
 
 /// Under a task repeating with its block: says so, and offers to stop it
 /// from this occurrence on.
-fn repeating_note<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Element<'a, Message> {
+pub(super) fn repeating_note<'a>(
+	state: &'a State,
+	task: &Event,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
 	item_note(
 		state,
 		"↻ Repeats with this block",
@@ -1591,7 +1549,7 @@ fn repeating_note<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Elem
 
 /// Under a one-off in a repeating block: says so, and offers to have it
 /// repeat with the block from this occurrence on.
-fn one_off_note<'a>(
+pub(super) fn one_off_note<'a>(
 	state: &'a State,
 	task: &Event,
 	block: &Event,
@@ -2148,7 +2106,7 @@ fn offers_available(
 	}
 	!tb::is_assigned(event)
 		&& (show_planned || (event.all_day && tb::in_backlog(event)))
-		&& (all_tasks || tb::on_today(event))
+		&& tb::on_today(event)
 }
 
 #[cfg(test)]
@@ -2292,6 +2250,23 @@ mod tests {
 				..Default::default()
 			},
 		});
+		let title = task.title.clone();
+		let mut rail = iced_test::Simulator::with_size(
+			iced_test::core::Settings::default(),
+			size,
+			panel(&state, &metrics),
+		);
+		let _ = rail.click(title.as_str()).unwrap();
+		let action = rail
+			.into_messages()
+			.find_map(|message| match message {
+				Message::TimeBlocking(
+					action @ Action::ClockRail(crate::timeblocking::clock_rail::Action::Item(_)),
+				) => Some(action),
+				_ => None,
+			})
+			.expect("task opens inline on the rail");
+		let _ = tb::update(&mut state, action);
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			size,
@@ -2299,6 +2274,8 @@ mod tests {
 		);
 		assert!(ui.find("Link task frequency with time block").is_ok());
 		assert!(ui.find("↻ Repeats with this block").is_ok());
+		assert!(ui.find("↑ Move earlier").is_ok());
+		assert!(ui.find("↓ Move later").is_ok());
 		let _ = ui.click("Stop from this day").unwrap();
 		assert!(ui.into_messages().any(|message| matches!(
 			message,
@@ -2490,16 +2467,15 @@ mod tests {
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			size,
-			available_habits(&state, block, &metrics),
+			available_habits(&state, block, "", &metrics),
 		);
 		assert!(ui.find("Read a book").is_ok());
 		assert!(ui.find("Take a walk").is_ok());
 		drop(ui);
-		state.timeblocking.available_habit_query = "  BOOK  ".into();
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			size,
-			available_habits(&state, state.calendar.event("standup").unwrap(), &metrics),
+			available_habits(&state, block, "book", &metrics),
 		);
 		assert!(ui.find("Take a walk").is_err());
 		ui.click("+").unwrap();
@@ -2519,7 +2495,12 @@ mod tests {
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			size,
-			available_habits(&state, state.calendar.event("standup").unwrap(), &metrics),
+			available_habits(
+				&state,
+				state.calendar.event("standup").unwrap(),
+				"book",
+				&metrics,
+			),
 		);
 		assert!(ui.find("Read a book").is_err());
 		assert!(ui.find("No matching habits").is_ok());

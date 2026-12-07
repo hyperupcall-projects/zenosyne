@@ -117,6 +117,20 @@ pub fn apply(
 				task.end = task.start + Duration::minutes(i64::from(*v));
 			}
 		}
+		Change::BlockPlan(plan) => {
+			if let Some(block) = &plan.block {
+				data.metadata.block = Some(block.clone());
+			}
+			data.metadata.block_stream = plan.stream;
+			data.metadata.block_gap = plan.gap;
+			data.metadata.order = plan.order;
+			data.metadata.minutes = plan.minutes;
+			if !task.completed {
+				task.start = plan.start;
+				task.end = plan.start + Duration::minutes(i64::from(plan.minutes));
+				task.all_day = false;
+			}
+		}
 		Change::Projects(v) => data.metadata.projects = v.clone(),
 		Change::Labels(v) => data.metadata.labels = v.clone(),
 		Change::Priority(v) => data.metadata.priority = *v,

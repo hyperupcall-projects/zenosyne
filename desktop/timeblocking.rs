@@ -14,6 +14,7 @@ use zenosyne_core::task_edit::{self, Change};
 
 pub use zenosyne_core::timeblocking::*;
 
+pub(crate) mod clock_rail;
 mod drag;
 mod recurring;
 #[cfg(test)]
@@ -66,6 +67,7 @@ pub use crate::focus::DistractionCause;
 
 #[derive(Default)]
 pub struct Workspace {
+	pub planner: clock_rail::Workspace,
 	/// The recurring item whose move into a block is being confirmed.
 	pub pending_recurring: Option<PendingRecurring>,
 	/// The repeating item dragged onto a block whose scope is being chosen.
@@ -82,11 +84,10 @@ pub struct Workspace {
 	pub todo_error: Option<String>,
 	/// The planned-tasks box is open so a task title can be typed.
 	pub todo_open: bool,
-	/// Text that narrows the available tasks under the open time block.
+	/// Text that narrows the available tasks and habits in the block picker.
 	pub available_query: String,
-	pub available_habit_query: String,
-	/// Include tasks from all dates instead of only the current day.
-	pub available_all: bool,
+	/// Limit the available tasks to the current day.
+	pub available_today_only: bool,
 	/// Include tasks that already have a due time or calendar schedule.
 	pub available_planned: bool,
 	pub dragging: Option<String>,
@@ -127,6 +128,7 @@ pub struct DropHover {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum Action {
+	ClockRail(clock_rail::Action),
 	ColorInput(String, String),
 	SaveColor(String, String),
 	/// Move the recurring item being confirmed into its block. `true` also
@@ -266,9 +268,8 @@ pub enum Action {
 	TodoDraft(String),
 	/// Save the typed line as a Google Task in this time block.
 	AddTodo(String),
-	/// The available-tasks search box changed.
+	/// The block picker's search box changed.
 	AvailableQuery(String),
-	AvailableHabitQuery(String),
 	AddHabit(String, String),
 	/// Include available tasks from all dates, or only tasks dated today.
 	AvailableAll(bool),
@@ -400,6 +401,7 @@ pub fn close(state: &mut State) -> Task<Message> {
 		state.calendar.edit_draft = None;
 	}
 	state.timeblocking.block = None;
+	state.timeblocking.planner = Default::default();
 	state.timeblocking.focus = None;
 	state.work_tracking.distraction_open = false;
 	state.work_tracking.pomodoro_menu = false;
@@ -408,8 +410,7 @@ pub fn close(state: &mut State) -> Task<Message> {
 	state.timeblocking.dragging = None;
 	state.timeblocking.drag_pointer = None;
 	state.timeblocking.available_query.clear();
-	state.timeblocking.available_habit_query.clear();
-	state.timeblocking.available_all = false;
+	state.timeblocking.available_today_only = false;
 	state.timeblocking.available_planned = false;
 	// A save still in flight keeps the draft so its result can land on the same field.
 	if !state.task_operations.busy.adding_todo() {
@@ -420,16 +421,16 @@ pub fn close(state: &mut State) -> Task<Message> {
 	Task::none()
 }
 pub fn open(state: &mut State, id: String) -> Task<Message> {
-	if state.timeblocking.block.as_deref() != Some(id.as_str())
-		&& !state.task_operations.busy.adding_todo()
-	{
-		state.timeblocking.todo_open = false;
-		state.timeblocking.todo_draft.clear();
-		state.timeblocking.todo_error = None;
+	if state.timeblocking.block.as_deref() != Some(id.as_str()) {
+		state.timeblocking.planner = Default::default();
 		state.timeblocking.available_query.clear();
-		state.timeblocking.available_habit_query.clear();
-		state.timeblocking.available_all = false;
+		state.timeblocking.available_today_only = false;
 		state.timeblocking.available_planned = false;
+		if !state.task_operations.busy.adding_todo() {
+			state.timeblocking.todo_open = false;
+			state.timeblocking.todo_draft.clear();
+			state.timeblocking.todo_error = None;
+		}
 	}
 	state.timeblocking.focus = None;
 	state.work_tracking.distraction_open = false;
@@ -650,7 +651,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			return crate::app::queue_save(state);
 		}
 		Action::Close => return close(state),
-		Action::CancelDrag => return drag::update(state, drag::Action::CancelDrag),
+		Action::ClockRail(action) => return clock_rail::update(state, action),
+		Action::CancelDrag => {
+			state.timeblocking.planner.resizing = None;
+			return drag::update(state, drag::Action::CancelDrag);
+		}
 		Action::Details(id) => {
 			state.calendar.open_event = Some(id);
 			return Task::none();
@@ -768,12 +773,35 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				});
 				return Task::none();
 			}
+			if state.timeblocking.block.as_deref() == Some(&block)
+				&& let Some((stream, offset, _)) = state.timeblocking.planner.gap
+				&& let Some(task) = self::event(state, &id)
+					.filter(|task| task.is_task())
+					.cloned()
+			{
+				return clock_rail::update(
+					state,
+					clock_rail::Action::Apply(zenosyne_core::timeblocking::planner::Edit::Insert {
+						task: Box::new(task),
+						stream,
+						offset,
+					}),
+				);
+			}
 			if block_repeats(event) && !state.timeblocking.one_off {
 				join = Change::join_block_series(event);
 			}
 			(id, Change::Block(key, event.start, event.end))
 		}
 		Action::CancelRecurring => {
+			if state
+				.timeblocking
+				.planner
+				.gap
+				.is_some_and(|(_, start, end)| start == end)
+			{
+				state.timeblocking.planner.gap = None;
+			}
 			return recurring::update(state, recurring::Action::CancelRecurring);
 		}
 		Action::OneOff(one_off) => {
@@ -941,16 +969,12 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				repeat,
 			);
 		}
-		Action::AvailableHabitQuery(query) => {
-			state.timeblocking.available_habit_query = query;
-			return Task::none();
-		}
 		Action::AvailableQuery(query) => {
 			state.timeblocking.available_query = query;
 			return Task::none();
 		}
 		Action::AvailableAll(all) => {
-			state.timeblocking.available_all = all;
+			state.timeblocking.available_today_only = !all;
 			return Task::none();
 		}
 		Action::AvailablePlanned(show) => {
@@ -1043,6 +1067,11 @@ pub(crate) fn add_block_item(
 		return Task::none();
 	};
 	let key = block_key(&block);
+	let gap = state
+		.timeblocking
+		.planner
+		.gap
+		.filter(|_| state.timeblocking.block.as_deref() == Some(block_id));
 	let start = block.start;
 	let end = block.end;
 	let join = repeat.then(|| Change::join_block_series(&block)).flatten();
@@ -1077,18 +1106,38 @@ pub(crate) fn add_block_item(
 		forget_occurrences(state, calendar_id, id, *scope);
 	}
 	blocking::run(move || {
-		let changed = create_and_assign(
-			title,
-			notes,
-			initial_metadata,
-			settings.clone(),
-			key,
-			start,
-			end,
-			order,
-			blocks,
-			related,
-		)?;
+		let changed = if let Some((stream, offset, _)) = gap {
+			let task = task_edit::create_inbox_task(
+				&settings,
+				&title,
+				&notes,
+				Some(start.date_naive()),
+				initial_metadata,
+			)?;
+			zenosyne_core::timeblocking::planner::save(
+				&block,
+				&related,
+				&settings,
+				zenosyne_core::timeblocking::planner::Edit::Insert {
+					task: Box::new(task),
+					stream,
+					offset,
+				},
+			)?
+		} else {
+			create_and_assign(
+				title,
+				notes,
+				initial_metadata,
+				settings.clone(),
+				key,
+				start,
+				end,
+				order,
+				blocks,
+				related,
+			)?
+		};
 		let changed = join_series(changed, &settings, join)?;
 		for (calendar_id, id, scope) in deletions {
 			calendar::delete_event_scope(&calendar_id, &id, scope, false)?;

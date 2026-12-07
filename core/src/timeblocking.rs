@@ -7,6 +7,7 @@ use crate::calendar::{self, Event};
 use crate::config::CalendarSettings;
 
 pub mod membership;
+pub mod planner;
 pub mod reconcile;
 pub use membership::{
 	block_of, can_repeat_with, holding_blocks, in_block, is_assigned, is_follower, layout, lineage,
@@ -39,6 +40,11 @@ pub struct Metadata {
 	pub backlog_section: BacklogSection,
 	pub block: Option<String>,
 	pub minutes: u32,
+	#[serde(default, skip_serializing_if = "planner::is_zero")]
+	pub block_stream: u8,
+	/// Deliberate free time before this item in its stream.
+	#[serde(default, skip_serializing_if = "planner::is_zero")]
+	pub block_gap: u32,
 	#[serde(default)]
 	pub order: i64,
 	#[serde(default)]

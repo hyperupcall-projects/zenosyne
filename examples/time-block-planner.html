@@ -1,0 +1,1502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time Map · TimeParagon</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 15px/1.45 "Inter", "Segoe UI", system-ui, sans-serif;
+    --ink: #22231f;
+    --muted: #5f6058;
+    --line: #e2e0d7;
+    --paper: #fffefa;
+    --canvas: #f6f5ef;
+    --gold: #e9bf4e;
+    --now: #ad1731;
+    --accent: #3c493e;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body, h1, h2, h3, p { margin: 0; }
+  body { color: var(--ink); background: var(--canvas); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid #765900; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .topbar { background: var(--paper); border-bottom: 1px solid var(--line); }
+  .topbar-inner, main { width: min(100%, 1550px); margin-inline: auto; padding-inline: clamp(17px, 4vw, 58px); }
+  .topbar-inner { min-height: 61px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .brand { display: flex; gap: 9px; align-items: center; font-weight: 760; letter-spacing: -.025em; }
+  .brand small { color: var(--muted); border-left: 1px solid var(--line); padding-left: 11px; margin-left: 3px; font-size: .75rem; font-weight: 550; letter-spacing: 0; }
+  .stack-icon { position: relative; display: inline-block; width: 22px; height: 22px; flex-shrink: 0; }
+  .stack-icon i { position: absolute; left: 5px; width: 12px; height: 12px; border: 1.5px solid currentColor; transform: rotate(45deg) skew(-9deg, -9deg) scaleY(.75); border-radius: 2px; }
+  .stack-icon i:nth-child(1) { top: 7px; }
+  .stack-icon i:nth-child(2) { top: 3px; background: var(--icon-background, var(--paper)); }
+  .brand-mark { --icon-background: #343d31; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; background: var(--icon-background); color: #f5df9a; }
+
+  main { padding-block: clamp(27px, 4.2vw, 61px) 45px; }
+  .intro { margin-bottom: 29px; }
+  .intro h1 { font: 500 clamp(2.55rem, 5vw, 4.35rem)/.98 Georgia, serif; letter-spacing: -.06em; }
+  .intro p { margin-top: 10px; color: var(--muted); font-size: .97rem; }
+  .workbench { display: grid; grid-template-columns: minmax(155px, 188px) minmax(0, 1fr) minmax(168px, 208px); gap: clamp(14px, 1.65vw, 24px); align-items: start; }
+  .section-title { margin-bottom: 9px; font-size: .79rem; font-weight: 760; }
+  .preview-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .preview-caption a { display: none; color: var(--muted); font-size: .75rem; }
+  .layout-options { display: grid; gap: 7px; }
+  .layout-option { display: grid; grid-template-columns: 35px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; min-height: 66px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; text-align: left; background: var(--paper); }
+  .layout-option:hover { border-color: #a99c78; }
+  .layout-option[aria-pressed="true"] { background: #f8efcf; border-color: #cdb568; }
+  .layout-option strong, .layout-option small { display: block; }
+  .layout-option strong { font-size: .81rem; line-height: 1.2; }
+  .layout-option small { color: var(--muted); font-size: .7rem; line-height: 1.3; margin-top: 4px; }
+  .mini { width: 34px; height: 28px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; background: #fffefa; padding: 4px; border: 1px solid #dcd4ba; border-radius: 5px; }
+  .mini i { background: #d5bc70; border-radius: 1px; }
+  .mini i:nth-child(even) { background: #b5c1ac; }
+  .mini.rail i:first-child { grid-row: 1 / -1; width: 2px; background: #988970; }
+  .mini.rail i:nth-child(2) { grid-row: span 2; }
+  .mini.cards { grid-template-columns: 1fr 1fr; }
+  .mini.cards i { grid-row: span 3; border: 2px solid #f5f0dc; }
+  .mini.runway i { grid-column: 1 / -1; }
+  .mini.runway i:nth-child(2) { width: 75%; }
+  .mini.now i { grid-column: span 3; }
+  .mini.now i:first-child { height: 2px; background: var(--now); }
+  .mini.now i:last-child { width: 68%; }
+
+  .button, .plain, .icon-button { border-radius: 6px; background: var(--paper); border: 1px solid #d9d7cc; font-size: .78rem; font-weight: 670; }
+  .button, .plain { padding: 5px 9px; }
+  .plain { background: transparent; border-color: transparent; }
+  .button:hover:not(:disabled), .plain:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: #eeece4; }
+  .primary { background: var(--accent); border-color: var(--accent); color: white; }
+  .primary:hover:not(:disabled) { background: #526251; }
+  .icon-button { width: 26px; height: 26px; padding: 0; flex: 0 0 auto; }
+  .small-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+  .settings-card { padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 9px; }
+  .setting + .setting { margin-top: 15px; }
+  .setting label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1px 6px; font-size: .77rem; font-weight: 690; }
+  .setting output { font-size: .73rem; font-weight: 620; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .setting input { width: 100%; display: block; margin: 6px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .setting small { display: block; margin-top: 3px; font-size: .68rem; color: var(--muted); line-height: 1.35; }
+
+  .preview-region { min-width: 0; }
+  .stage { padding: clamp(8px, 1.25vw, 16px); border: 1px solid #ebe7da; border-radius: 13px; background: radial-gradient(#e6e1d1 1px, transparent 1px) 0 0 / 13px 13px, #f0eee5; }
+  .preview { width: min(100%, var(--width)); margin-inline: auto; }
+  .planner { background: #faf9f6; border: 1px solid #b5b3aa; border-left: 4px solid var(--gold); border-radius: 12px; box-shadow: 0 4px 13px #24251e14; }
+  .block-header { padding: 14px 15px 10px; }
+  .block-heading { display: flex; gap: 7px 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .block-identity { display: flex; gap: 7px; align-items: center; }
+  .block-identity .stack-icon { --icon-background: #faf9f6; color: #42433d; }
+  .block-identity h2 { font-size: clamp(1.15rem, 2.3vw, 1.52rem); line-height: 1.2; letter-spacing: -.032em; }
+  .block-meta { color: var(--muted); font-size: .77rem; font-variant-numeric: tabular-nums; }
+  .note-line { display: flex; align-items: flex-start; gap: 7px; margin-top: 8px; min-width: 0; }
+  .note-line .plain { color: #554827; background: #f2eee2; flex: 0 0 auto; }
+  .note-line .plain:hover { background: #ebe3cc; }
+  .note-text { font-size: .77rem; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; align-self: center; }
+  .scroll-controls { display: flex; gap: 3px; margin-left: auto; align-self: center; }
+  .scroll-controls .icon-button { width: 22px; height: 22px; line-height: 1; }
+  .map { --chart-line: #e8e5dc; --axis: 53px; min-width: 0; overflow: hidden; border-top: 1px solid var(--line); border-radius: 0 0 11px 8px; }
+  .lane[data-color="0"] { --lane-accent: #dfb43b; --lane-wash: #f8f0d4; --lane-text: #65501f; }
+  .lane[data-color="1"] { --lane-accent: #829475; --lane-wash: #edf1e8; --lane-text: #465a3e; }
+  .lane[data-color="2"] { --lane-accent: #9986ab; --lane-wash: #f2edf6; --lane-text: #624d75; }
+  .lane[data-color="3"] { --lane-accent: #748da9; --lane-wash: #e9eff5; --lane-text: #405c76; }
+  .lane-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; min-width: 0; padding: 3px 8px; }
+  .lane-head h3 { font-size: .96rem; line-height: 1.12; min-width: 0; }
+  .lane-title { display: flex; align-items: baseline; text-align: left; gap: 6px; border: 0; padding: 0; background: transparent; font-weight: 750; overflow-wrap: anywhere; }
+  .lane-title:hover { text-decoration: underline; }
+  .lane-title::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--lane-accent); flex: 0 0 auto; align-self: start; margin-top: .34em; }
+  .lane-summary { display: block; color: var(--muted); margin-top: 2px; font-size: .68rem; font-weight: 550; overflow-wrap: anywhere; }
+  .lane-summary.over { color: var(--now); }
+  .stream-menu-button { width: 24px; height: 24px; border: 0; background: transparent; font-size: 1.1rem; line-height: 1; }
+  .stream-menu { inset: auto; margin: 0; min-width: 148px; padding: 4px; border: 1px solid #d5d2c6; border-radius: 8px; background: var(--paper); color: var(--ink); box-shadow: 0 4px 14px #22251f26; }
+  .stream-menu button { display: block; width: 100%; border: 0; padding: 6px 8px; text-align: left; white-space: nowrap; }
+
+  .item { position: relative; display: flex; align-items: stretch; gap: 4px; min-width: 0; min-height: 33px; border-left: 4px solid var(--lane-accent); border-radius: 5px; background: var(--lane-wash); }
+  .item:hover { box-shadow: inset 0 0 0 1px var(--lane-accent); }
+  .item[data-active="true"] { border-left-width: 6px; }
+  .item[data-done="true"] .item-title { text-decoration: line-through; color: var(--muted); }
+  .item[data-drop] { outline: 2px solid #765900; outline-offset: 1px; }
+  [data-lane][data-drop] { box-shadow: inset 0 0 0 2px #9c8654; }
+  .item-check { width: 14px; height: 14px; flex: 0 0 auto; margin: 7px 0 0 5px; accent-color: #4d493e; cursor: pointer; }
+  .item-open { display: grid; align-content: start; gap: 1px; min-width: 0; width: 100%; padding: 4px 5px; border: 0; border-radius: 4px; background: transparent; text-align: left; }
+  .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; font-weight: 700; line-height: 1.25; }
+  .item-estimate { flex: 0 0 auto; color: var(--muted); font-size: .72rem; font-weight: 620; }
+  .item-line { display: flex; justify-content: space-between; align-items: baseline; gap: 5px; min-width: 0; }
+  .item-meta { color: var(--lane-text); font-size: .63rem; font-weight: 780; line-height: 1.15; letter-spacing: .01em; text-transform: uppercase; }
+  .item-open:focus-visible { outline-offset: -2px; }
+  .item-details { font-size: .69rem; color: var(--muted); line-height: 1.2; }
+  .item .item-open[draggable="true"] { cursor: grab; }
+  .item .item-open[draggable="true"]:active { cursor: grabbing; }
+
+  .rail-scroll, .runway-scroll { overflow: auto; }
+  .rail-scroll { max-height: 478px; }
+  .rail-grid { position: relative; display: grid; grid-template-columns: var(--axis) repeat(var(--streams), minmax(0, 1fr)); min-width: calc(var(--axis) + var(--streams) * 145px); --inline-space: 0px; --gesture-space: 0px; }
+  .rail-heading { position: sticky; top: 0; z-index: 8; background: #faf9f6; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .rail-heading.axis-head { left: 0; z-index: 9; }
+  .rail-heading .lane-title { max-width: 100%; }
+  .rail-heading .lane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-heading .lane-summary:not(.over) { display: none; }
+  .rail-axis, .rail-track { position: relative; height: calc(var(--rail-height) + var(--inline-space) + var(--gesture-space) + 19px); border-right: 1px solid var(--chart-line); }
+  .rail-axis { position: sticky; left: 0; z-index: 3; background: #faf9f6; }
+  .rail-track { background: #fffefa; }
+  .rail-track:last-child, .rail-heading:last-of-type { border-right: 0; }
+  .rail-mark, .rail-tick, .rail-now, .rail-event, .rail-gap, .rail-over { position: absolute; top: calc(11px + var(--offset) + var(--inline-space) * var(--below, 0)); }
+  .rail-mark { right: 9px; color: var(--muted); font-size: .69rem; line-height: 1; transform: translateY(-45%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rail-mark.end { color: var(--ink); font-weight: 760; }
+  .rail-tick { width: 100%; border-top: 1px dotted var(--chart-line); }
+  .rail-tick.end { border-top: 1px dashed #969385; z-index: 1; }
+  .rail-over { right: 0; bottom: 0; left: 0; background: repeating-linear-gradient(135deg, #f9f4ef, #f9f4ef 6px, #fffefa 6px, #fffefa 12px); }
+  .rail-now { height: 1.5px; background: var(--now); z-index: 1; right: 0; left: 0; }
+  .rail-axis .rail-now { left: auto; width: 12px; }
+  .rail-axis .rail-now::before { content: ""; position: absolute; left: -2px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); }
+  .rail-event { left: 7px; right: 7px; z-index: 2; height: calc(var(--size) + var(--inline-space) * var(--crossing, 0) - 2px); min-height: 0; overflow: hidden; }
+  .rail-event .item-open { padding-top: 4px; cursor: grab; touch-action: none; user-select: none; }
+  .rail-event[data-armed] { outline: 1px solid #88733d; outline-offset: -1px; }
+  .rail-event[data-armed] .item-open { cursor: grabbing; }
+  .rail-event[data-moving] { opacity: .4; }
+  .resize-edge { display: none; position: absolute; inset-inline: 34%; height: 12px; padding: 0; background: transparent; border: 0; z-index: 2; cursor: ns-resize; touch-action: none; }
+  .rail-event[data-armed] .resize-edge { display: grid; place-items: center; }
+  .resize-edge[data-resize="start"] { top: 0; }
+  .resize-edge[data-resize="end"] { bottom: 0; }
+  .resize-edge::after { content: ""; width: 22px; height: 3px; border-radius: 4px; background: var(--lane-text); }
+  .rail-ghost { position: absolute; inset-inline: 7px; z-index: 5; display: grid; align-content: start; padding: 2px 5px; border: 1px dashed var(--lane-text); border-radius: 5px; background: var(--lane-wash); color: var(--lane-text); font-size: .71rem; font-weight: 650; pointer-events: none; overflow: hidden; }
+  .rail-event.brief .item-meta, .rail-event.brief .item-details { display: none; }
+  .rail-event.brief .item-check { align-self: center; margin-top: 0; }
+  .rail-event.brief .item-open, .rail-event.brief .item-title { font-size: .7rem; line-height: 1; padding-block: 0; align-content: center; }
+  .gap-button { color: var(--muted); border: 0; background: transparent; text-align: left; font-size: .69rem; overflow: hidden; }
+  .gap-button:hover, .gap-button:focus-visible { color: #594722; background: #f6efd9; }
+  .gap-button:focus-visible { outline-offset: -2px; }
+  .gap-plus { opacity: .68; font-weight: 780; }
+  .rail-gap { left: 9px; right: 5px; display: flex; align-items: flex-start; gap: 3px; z-index: 1; border-left: 2px dotted #cbc9be; height: calc(var(--size) + var(--inline-space) * var(--crossing, 0)); padding: 2px 6px; white-space: nowrap; }
+
+  .cards-grid, .now-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr)); gap: 7px; padding: 9px; align-items: start; }
+  .stream-card, .now-card { border: 1px solid #dfddd3; border-radius: 8px; background: var(--paper); min-width: 0; }
+  .stream-card .lane-head, .now-card .lane-head { border-bottom: 1px solid var(--line); background: #f7f6f0; border-radius: 8px 8px 0 0; }
+  .stream-list { list-style: none; margin: 0; padding: 9px 6px; display: grid; gap: 5px; }
+  .stream-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 5px; align-items: start; }
+  .list-time { font-size: .69rem; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 5px; }
+  .stream-list .gap-line { border-left: 2px dotted #cbc9be; padding: 3px 6px; }
+  .stream-list .item-open { padding-inline: 3px; }
+  .stream-list .item-title, .now-card .item-title { white-space: normal; overflow-wrap: anywhere; }
+  .stream-list .item-line, .now-card .item-line { flex-wrap: wrap; }
+  .stream-list .item-estimate, .now-card .item-estimate { margin-left: auto; }
+  .stream-list .block-end { border-top: 1px dashed #c6c2b4; margin-top: 3px; padding-top: 4px; }
+  .stream-list .block-end strong { font-size: .72rem; padding-top: 5px; }
+
+  .runway-scroll { max-height: 430px; }
+  .runway-grid { display: grid; grid-template-columns: 122px 1fr; min-width: calc(155px + var(--extent) * var(--px)); background: var(--paper); }
+  .runway-grid .lane-head, .runway-corner { position: sticky; left: 0; z-index: 3; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #faf9f6; }
+  .runway-axis, .runway-track { position: relative; min-height: 64px; border-bottom: 1px solid var(--line); }
+  .runway-axis { min-height: 31px; }
+  .runway-mark, .runway-tick, .runway-now, .runway-event, .runway-over, .runway-gap { position: absolute; left: calc(8px + var(--at) * var(--px)); }
+  .runway-mark { top: 7px; color: var(--muted); font-size: .69rem; font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateX(-50%); }
+  .runway-mark:first-of-type { transform: none; }
+  .runway-mark.end { color: var(--ink); font-weight: 760; }
+  .runway-tick { height: 100%; border-left: 1px dotted var(--chart-line); }
+  .runway-tick.end { border-left: 1px dashed #969385; }
+  .runway-now { top: 0; bottom: 0; border-left: 1.5px solid var(--now); z-index: 1; }
+  .runway-axis .runway-now::after { content: ""; position: absolute; bottom: -3px; left: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); }
+  .runway-over { top: 0; bottom: 0; right: 0; background: #fcf6f1; }
+  .runway-event { top: 8px; bottom: 8px; z-index: 2; width: calc(var(--length) * var(--px) - 3px); overflow: hidden; }
+  .runway-event .item-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .runway-event.brief .item-check, .runway-event.brief .item-meta, .runway-event.brief .item-estimate { display: none; }
+  .runway-gap { top: 8px; bottom: 8px; width: calc(var(--length) * var(--px) - 3px); padding: 3px; border: 1px dashed #e2dfd4; border-radius: 5px; white-space: nowrap; }
+
+  .now-banner { display: flex; align-items: center; gap: 9px; margin: 12px 10px 0; font-size: .75rem; }
+  .now-banner span { color: var(--now); font-weight: 780; }
+  .now-banner::after { content: ""; flex: 1; height: 1px; background: #d6a4ad; }
+  .now-body { padding: 8px; display: grid; gap: 6px; }
+  .now-body h4 { margin: 4px 0 0; color: var(--muted); font-size: .68rem; }
+  .now-idle, .now-body details { color: var(--muted); font-size: .74rem; }
+  .now-idle.gap-button { padding: 4px; border: 1px dashed #e2dfd4; border-radius: 5px; }
+  .now-body details summary { cursor: pointer; }
+  .now-history { display: grid; gap: 5px; margin-top: 6px; }
+
+  dialog { width: min(430px, calc(100% - 24px)); max-height: min(720px, 90vh); border-radius: 12px; border: 1px solid #c7c4b8; background: var(--paper); color: var(--ink); padding: 17px; box-shadow: 0 14px 65px #22251f36; }
+  dialog::backdrop { background: #22251f65; }
+  dialog h2 { font-size: 1.17rem; overflow-wrap: anywhere; }
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dialog-fields { margin-block: 13px; display: grid; gap: 9px; }
+  .dialog-fields label { display: grid; gap: 4px; font-size: .78rem; font-weight: 670; }
+  .dialog-fields input, .dialog-fields select, .dialog-fields textarea, .library-search { width: 100%; border: 1px solid #d5d2c6; border-radius: 6px; padding: 6px 8px; background: #fff; }
+  .dialog-fields textarea { min-height: 100px; resize: vertical; }
+  .dialog-fields small, .dialog-help { color: var(--muted); font-size: .72rem; font-weight: 500; }
+  .dialog-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+  .dialog-actions.secondary-actions { justify-content: flex-start; padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line); }
+  .danger { color: #952c35; }
+  .library-slot { margin-block: 7px 8px; color: #65501f; font-size: .74rem; }
+  .library-tabs { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-block: 7px 3px; }
+  .library-tabs [aria-pressed="true"] { background: #f7edce; border-color: #e5d7a8; }
+  .library-results { list-style: none; margin: 0; padding: 0; max-height: 250px; overflow: auto; }
+  .library-results li { display: flex; align-items: center; justify-content: space-between; padding: 6px 3px; gap: 8px; border-top: 1px solid var(--line); font-size: .82rem; }
+  .library-results li span:first-child { overflow-wrap: anywhere; }
+  .library-results small { color: var(--muted); }
+  .library-empty, .library-feedback { font-size: .73rem; color: var(--muted); margin-top: 5px; }
+  .library-feedback { min-height: 1.45em; }
+  .library-bottom { border-top: 1px solid var(--line); margin-top: 7px; padding-top: 6px; }
+  .inline-panel, .note-panel { background: var(--paper); color: var(--ink); padding: 10px 12px; border-block: 1px solid #d4c7a5; }
+  .inline-panel h2, .note-panel h3 { font-size: .96rem; line-height: 1.3; }
+  .inline-panel .library-results { max-height: 118px; }
+  .inline-panel .dialog-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); margin-block: 8px; }
+  .inline-panel .dialog-actions.secondary-actions { padding-top: 5px; margin-top: 5px; }
+  .inline-panel .dialog-actions { justify-content: flex-start; }
+  .rail-inline { position: absolute; left: 0; top: calc(var(--inline-top) + 11px); width: var(--visible-width, 100%); z-index: 7; }
+  .inline-panel .library-feedback:empty, .inline-panel .library-bottom:has(.library-feedback:empty) { display: none; }
+  .stream-list .inline-slot { display: block; }
+  .runway-grid .inline-slot { grid-column: 1 / -1; position: sticky; left: 0; width: var(--visible-width, 100%); }
+  .note-panel { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .note-panel input, .note-panel textarea { width: 100%; padding: 5px 7px; border: 1px solid #d5d2c6; border-radius: 5px; font: inherit; }
+  .note-panel textarea { resize: vertical; }
+  .note-panel .library-results { max-height: 140px; }
+  .note-result { width: 100%; border: 0; background: transparent; text-align: left; font-size: .78rem; padding: 3px; }
+  .note-result:hover { background: #f3eddb; }
+  .note-result small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-panel .small-actions { margin-top: 7px; }
+
+  @media (max-width: 1120px) {
+    .workbench { grid-template-columns: minmax(0, 1fr) 178px; }
+    .layouts { grid-column: 1 / -1; }
+    .layout-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 690px) {
+    .brand small { display: none; }
+    .workbench { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .intro { margin-bottom: 17px; }
+    .layout-options { gap: 5px; }
+    .layout-option { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 61px; gap: 5px; padding: 6px; }
+    .layout-option small { display: none; }
+    .layout-option strong { font-size: .73rem; }
+    .mini { width: 27px; height: 20px; padding: 2px; }
+    .preview-caption a { display: inline; }
+    .block-header { padding-inline: 10px; }
+    .stage { padding: 5px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><span class="stack-icon"><i></i><i></i></span></span>
+      <span>TimeParagon</span><small>Planner playground</small>
+    </div>
+    <button class="plain" type="button" id="reset">Reset preview</button>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <h1>Time Map</h1>
+    <p>Plan up to four parallel streams inside the same time block.</p>
+  </div>
+
+  <div class="workbench">
+    <nav class="layouts" aria-labelledby="layouts-title">
+      <h2 class="section-title" id="layouts-title">Layouts</h2>
+      <div class="layout-options">
+        <button class="layout-option" type="button" data-layout="rail" aria-pressed="true">
+          <span class="mini rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <span><strong>Clock rail</strong><small>One vertical clock for every stream</small></span>
+        </button>
+        <button class="layout-option" type="button" data-layout="cards" aria-pressed="false">
+          <span class="mini cards" aria-hidden="true"><i></i><i></i></span>
+          <span><strong>Stream cards</strong><small>A calendar card for each stream</small></span>
+        </button>
+        <button class="layout-option" type="button" data-layout="runway" aria-pressed="false">
+          <span class="mini runway" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><strong>Runway</strong><small>Compare overlap across rows</small></span>
+        </button>
+        <button class="layout-option" type="button" data-layout="now" aria-pressed="false">
+          <span class="mini now" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><strong>Now &amp; next</strong><small>See what’s active and coming up</small></span>
+        </button>
+      </div>
+    </nav>
+
+    <section class="preview-region" aria-labelledby="preview-title">
+      <div class="preview-caption">
+        <h2 class="section-title" id="preview-title">Live preview</h2>
+        <a href="#settings-title">Preview settings</a>
+      </div>
+      <div class="stage">
+        <div class="preview" id="preview" style="--width: 820px">
+          <article class="planner" aria-labelledby="block-title">
+            <header class="block-header">
+              <div class="block-heading">
+                <div class="block-identity">
+                  <span class="stack-icon" aria-hidden="true"><i></i><i></i></span>
+                  <h2 id="block-title">Home Chores</h2>
+                </div>
+                <p class="block-meta" id="block-meta"></p>
+              </div>
+              <div class="note-line">
+                <button class="plain" type="button" id="edit-note" aria-expanded="false" aria-controls="note-panel">+ Add note</button>
+                <p class="note-text" id="note-preview" hidden></p>
+                <div class="scroll-controls" id="scroll-controls" hidden>
+                  <button class="icon-button" id="scroll-left" type="button" aria-label="Scroll timeline left">‹</button>
+                  <button class="icon-button" id="scroll-right" type="button" aria-label="Scroll timeline right">›</button>
+                </div>
+              </div>
+              <section class="note-panel" id="note-panel" aria-labelledby="notes-heading" hidden>
+                <div class="dialog-head">
+                  <h3 id="notes-heading">Attach a note</h3>
+                  <button class="icon-button" id="close-note" type="button" aria-label="Close note picker">×</button>
+                </div>
+                <label class="sr-only" for="note-search">Search existing notes</label>
+                <input id="note-search" type="search" placeholder="Search existing notes…">
+                <ul class="library-results" id="note-results" aria-label="Existing notes"></ul>
+                <p class="library-empty" id="no-notes" hidden>No matching notes.</p>
+                <div class="small-actions">
+                  <button type="button" class="button" id="write-note">+ New note</button>
+                  <button type="button" class="plain" id="edit-attached" hidden>Edit attached note</button>
+                  <button type="button" class="plain danger" id="detach-note" hidden>Detach</button>
+                </div>
+                <form id="note-form" hidden>
+                  <div class="dialog-fields">
+                    <label>Title <input name="titleText" maxlength="90" required></label>
+                    <label>Note <textarea name="bodyText" maxlength="1500"></textarea></label>
+                  </div>
+                  <button type="submit" class="button primary">Save and attach</button>
+                </form>
+              </section>
+            </header>
+            <div class="map" id="map"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <aside aria-labelledby="settings-title">
+      <h2 class="section-title" id="settings-title">Preview settings</h2>
+      <div class="settings-card">
+        <div class="setting">
+          <label for="width">Max card width <output id="width-value" for="width"></output></label>
+          <input id="width" type="range" min="320" max="1000" step="10" value="820">
+        </div>
+        <div class="setting">
+          <label for="duration">Block length <output id="duration-value" for="duration"></output></label>
+          <input id="duration" type="range" min="30" max="180" step="5" value="105">
+        </div>
+        <div class="setting">
+          <label for="playhead">Preview time <output id="playhead-value" for="playhead"></output></label>
+          <input id="playhead" type="range" min="0" max="105" step="1" value="1">
+          <small>Move the red playhead.</small>
+        </div>
+      </div>
+      <p class="library-feedback" id="hold-hint">Hold a task in Clock rail to move it or show the resize handles.</p>
+    </aside>
+  </div>
+  <p class="sr-only" id="announcement" role="status"></p>
+</main>
+
+<div id="stream-menu" class="stream-menu" popover role="group" aria-label="Work stream actions">
+  <button class="plain" id="menu-add-stream" type="button">Add work stream</button>
+  <button class="plain danger" id="menu-remove-stream" type="button">Remove this stream</button>
+</div>
+
+<div id="inline-parking" hidden>
+<section id="inline-panel" class="inline-panel">
+<section id="library" aria-labelledby="library-title">
+  <div class="dialog-head">
+    <h2 id="library-title">Add to Home Chores</h2>
+    <button class="icon-button" id="close-library" type="button" aria-label="Close item picker">×</button>
+  </div>
+  <p class="library-slot" id="library-slot"></p>
+  <input class="library-search" id="search" type="search" placeholder="Search tasks or habits…" aria-label="Search tasks or habits">
+  <div class="library-tabs">
+    <div class="small-actions" role="group" aria-label="Available item type">
+      <button class="button" type="button" data-kind="Task" aria-pressed="true">Tasks</button>
+      <button class="button" type="button" data-kind="Habit" aria-pressed="false">Habits</button>
+    </div>
+    <button class="plain" id="new-task" type="button">+ New task</button>
+  </div>
+  <ul class="library-results" id="results" aria-label="Available items"></ul>
+  <p class="library-empty" id="empty-results" hidden>No matching items fit this gap.</p>
+  <div class="library-bottom">
+    <p class="library-feedback" id="library-feedback" role="status"></p>
+  </div>
+</section>
+<div id="inline-form"></div>
+</section>
+</div>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="editor-form">
+    <h2 id="editor-title"></h2>
+    <div class="dialog-fields">
+      <label id="name-field">Name <input name="nameText" maxlength="90"></label>
+      <label id="estimate-field">Estimate in minutes <input name="estimate" type="number" min="5" step="5"></label>
+      <label id="start-field">Minutes after block start <input name="start" type="number" min="0" step="5"></label>
+      <label id="stream-field">Stream <select name="stream"></select></label>
+      <label id="transfer-field" hidden>Move items to <select name="transfer"></select></label>
+    </div>
+    <p id="dialog-help" class="dialog-help" hidden></p>
+    <div class="dialog-actions">
+      <button class="button" id="cancel-editor" type="button">Cancel</button>
+      <button class="button primary" id="save-editor" type="submit">Save</button>
+    </div>
+    <div class="dialog-actions secondary-actions" id="item-actions" hidden>
+      <button class="plain" type="button" data-move="-1">Move earlier</button>
+      <button class="plain" type="button" data-move="1">Move later</button>
+      <button class="plain danger" id="remove-item" type="button">Remove item</button>
+    </div>
+  </form>
+</dialog>
+<script>
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const map = $('#map');
+  const library = $('#library');
+  const search = $('#search');
+  const results = $('#results');
+  const inlinePanel = $('#inline-panel');
+  const inlineForm = $('#inline-form');
+  const noteForm = $('#note-form');
+  const editor = $('#editor');
+  const streamMenu = $('#stream-menu');
+  const form = $('#editor-form');
+  const fields = form.elements;
+  const blockStart = 13 * 60 + 15;
+  const runwayScale = 6;
+  const streamColors = [0, 1, 2, 3];
+  const notes = [
+    { id: 'cleaning', title: 'Cleaning checklist', body: 'Clear the counters, vacuum the living room, and take the recycling out.' },
+    { id: 'laundry-note', title: 'Laundry care', body: 'Wash delicates on cold. Hang the wool sweaters to dry.' },
+    { id: 'weekend-note', title: 'Weekend reset', body: 'Refill household supplies and make a short errands list.' },
+    { id: 'kitchen-note', title: 'Kitchen supplies', body: 'Dish soap, sponges, and recycling bags are under the sink.' },
+  ];
+
+  const examples = [
+    { id: 'laundry', title: 'Laundry', kind: 'Task', minutes: 50 },
+    { id: 'fold', title: 'Fold and put away', kind: 'Task', minutes: 15 },
+    { id: 'counters', title: 'Wipe kitchen counters', kind: 'Task', minutes: 15 },
+    { id: 'recycling', title: 'Take out recycling', kind: 'Task', minutes: 15 },
+    { id: 'vacuum', title: 'Vacuum living room', kind: 'Task', minutes: 25 },
+    { id: 'sheets', title: 'Change the sheets', kind: 'Task', minutes: 20 },
+    { id: 'pantry', title: 'Organize the pantry', kind: 'Task', minutes: 35 },
+    { id: 'water', title: 'Water the plants', kind: 'Task', minutes: 10 },
+    { id: 'weekend', title: 'Weekend Ritual', kind: 'Habit', minutes: 20 },
+    { id: 'reflection', title: 'Night Reflection Ritual', kind: 'Habit', minutes: 15 },
+    { id: 'weigh', title: 'Weigh Myself', kind: 'Habit', minutes: 5 },
+    { id: 'maintenance', title: 'Daily Digital Maintenance', kind: 'Habit', minutes: 15 },
+  ];
+
+  function initialState() {
+    const catalog = examples.map((item) => ({ ...item }));
+    function seed(id, gap = 0) {
+      return { ...catalog.find((item) => item.id === id), gap, done: false };
+    }
+    return {
+      layout: 'rail',
+      width: 820,
+      duration: 105,
+      now: 1,
+      note: null,
+      notes: notes.map((note) => ({ ...note })),
+      kind: 'Task',
+      catalog,
+      streams: [
+        { id: 'stream-1', color: 0, name: 'Laundry', items: [seed('laundry'), seed('fold', 25)] },
+        { id: 'stream-2', color: 1, name: 'House reset', items: [seed('counters', 15), seed('recycling')] },
+      ],
+    };
+  }
+
+  let state = initialState();
+  let nextStream = 3;
+  let nextTask = 1;
+  let nextNote = 1;
+  let editing;
+  let draggedId;
+  let placement;
+  let inlineItem;
+  let armedItem;
+  let menuTrigger;
+  let gesture;
+  let quietItem;
+  let quietUntil = 0;
+
+  function escapeText(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(value).replace(/[&<>"']/g, (character) => entities[character]);
+  }
+
+  function duration(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return [hours && hours + 'h', remainder && remainder + 'm'].filter(Boolean).join(' ') || '0m';
+  }
+
+  function time(offset, style = 'full') {
+    const minutes = (blockStart + offset) % (24 * 60);
+    const hour = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    const clock = (hour % 12 || 12) + ':' + String(remainder).padStart(2, '0');
+    if (style === 'short') return (remainder ? clock : hour % 12 || 12) + (hour < 12 ? 'a' : 'p');
+    return style === 'bare' ? clock : clock + (hour < 12 ? ' AM' : ' PM');
+  }
+
+  function getStream(id) {
+    return state.streams.find((stream) => stream.id === id);
+  }
+
+  function locate(id) {
+    const stream = state.streams.find((lane) => lane.items.some((item) => item.id === id));
+    const index = stream.items.findIndex((item) => item.id === id);
+    return { stream, index, item: stream.items[index] };
+  }
+
+  function getSchedules() {
+    return state.streams.map((stream) => {
+      let end = 0;
+      let planned = 0;
+      const entries = stream.items.map((item) => {
+        const start = end + item.gap;
+        end = start + item.minutes;
+        planned += Math.max(0, Math.min(end, state.duration) - start);
+        return { ...item, start, end };
+      });
+      return { ...stream, entries, end, free: state.duration - planned, overrun: Math.max(0, end - state.duration) };
+    });
+  }
+
+  function planTiming(schedules, id, laneId, start, minutes) {
+    const source = schedules.find((lane) => lane.entries.some((item) => item.id === id));
+    const item = { ...source.entries.find((entry) => entry.id === id), start: Math.max(0, start), minutes };
+    const updates = schedules.filter((lane) => lane.id === source.id || lane.id === laneId).map((lane) => {
+      const entries = lane.entries.filter((entry) => entry.id !== id);
+      if (lane.id === laneId) {
+        const insertAt = entries.findIndex((entry) => entry.start >= item.start);
+        entries.splice(insertAt < 0 ? entries.length : insertAt, 0, item);
+      }
+      let end = 0;
+      return { laneId: lane.id, entries: entries.map((entry) => {
+        const start = Math.max(end, entry.start);
+        const gap = start - end;
+        end = start + entry.minutes;
+        return { ...entry, gap, start, end };
+      }) };
+    });
+    return { updates, item: updates.find((lane) => lane.laneId === laneId).entries.find((entry) => entry.id === id) };
+  }
+
+  function commitTiming(change) {
+    for (const { laneId, entries } of change.updates) {
+      getStream(laneId).items = entries.map(({ start, end, ...item }) => item);
+    }
+    state.catalog.find((entry) => entry.id === change.item.id).minutes = change.item.minutes;
+  }
+
+  function gapEntries(schedule) {
+    const slots = [];
+    let end = 0;
+    for (const item of schedule.entries) {
+      const freeUntil = Math.min(item.start, state.duration);
+      if (freeUntil > end) slots.push({ start: end, end: freeUntil, before: item.id, type: 'gap' });
+      slots.push({ ...item, type: 'item' });
+      end = item.end;
+    }
+    if (end < state.duration) slots.push({ start: end, end: state.duration, type: 'gap' });
+    return slots;
+  }
+
+  function laneHead(lane, extraClass = '') {
+    const name = escapeText(lane.name);
+    const summary = lane.overrun ? duration(lane.overrun) + ' past block' : duration(lane.free) + ' free';
+    return `<header class="lane lane-head ${extraClass}" data-color="${lane.color}">
+      <h3><button class="lane-title" type="button" data-edit-stream="${lane.id}" title="Edit ${name}"><span class="lane-name">${name}</span></button>
+      <span class="lane-summary ${lane.overrun ? 'over' : ''}">${summary}</span></h3>
+      <button class="icon-button stream-menu-button" type="button" data-stream-menu="${lane.id}"
+        aria-label="Work stream actions for ${name}" aria-controls="stream-menu" aria-expanded="false" title="Work stream actions">⋯</button>
+    </header>`;
+  }
+
+  function itemCard(item, layout, project) {
+    const name = escapeText(item.title);
+    const active = item.start <= state.now && state.now < item.end && state.now < state.duration;
+    const status = active ? 'Now · ' + duration(item.end - state.now) + ' left' : item.kind === 'Habit' ? 'Habit' : '';
+    const label = name + ', ' + time(item.start) + ' to ' + time(item.end) + (status ? ', ' + status : '');
+    const brief = project ? project(item.end) - project(item.start) < 34
+      : layout === 'runway' && item.minutes * runwayScale < 105;
+    const position = project || layout === 'runway' ? ` style="${slotPosition(item, project)}"` : '';
+    const detail = layout === 'now' ? `<span class="item-details">${time(item.start, 'short')}–${time(item.end, 'short')}</span>` : '';
+    const handles = layout === 'rail' ? `<button type="button" class="resize-edge" data-resize="start" tabindex="-1" aria-label="Resize start"></button>
+      <button type="button" class="resize-edge" data-resize="end" tabindex="-1" aria-label="Resize end"></button>` : '';
+    return `<div class="item ${layout}-event${brief ? ' brief' : ''}" data-item="${item.id}" data-active="${active}" data-done="${item.done}" ${armedItem === item.id ? 'data-armed' : ''}${position}>
+      <input type="checkbox" class="item-check" aria-label="Complete ${name}" ${item.done ? 'checked' : ''}>
+      <button class="item-open" type="button" data-edit-item="${item.id}" aria-expanded="${inlineItem === item.id}" aria-controls="inline-panel" aria-label="Edit ${label}" title="${label}" draggable="${layout !== 'rail'}">
+        ${status ? '<span class="item-meta">' + status + '</span>' : ''}
+        <span class="item-line"><span class="item-title">${name}</span><span class="item-estimate">${duration(item.minutes)}</span></span>
+        ${detail}
+      </button>
+      ${handles}
+    </div>`;
+  }
+
+  function gapButton(slot, lane, className, showLength = true, label, project) {
+    const minutes = slot.end - slot.start;
+    const accessible = 'Add to the ' + duration(minutes) + ' gap at ' + time(slot.start) + ' in ' + lane.name;
+    return `<button type="button" class="gap-button ${className}" data-gap-start="${slot.start}" data-gap-end="${slot.end}"
+      data-gap-before="${slot.before ?? ''}" aria-expanded="${matchesInline(slot, lane)}" aria-controls="inline-panel" aria-label="${escapeText(accessible)}" title="${escapeText(accessible)}"
+      style="${slotPosition(slot, project)}"><span class="gap-plus" aria-hidden="true">+</span>
+      ${showLength ? label ?? duration(minutes) + ' free' : ''}</button>`;
+  }
+
+  function matchesInline(slot, lane) {
+    return slot.id ? inlineItem === slot.id : Boolean(placement && placement.laneId === lane.id && placement.start === slot.start);
+  }
+
+  function inlineMarker(slot, lane) {
+    return matchesInline(slot, lane) ? '<div class="inline-slot"></div>' : '';
+  }
+
+  function getTicks(extent) {
+    const ticks = [0];
+    for (let offset = 30; offset < extent; offset += 30) {
+      if (Math.abs(state.duration - offset) >= 13) ticks.push(offset);
+    }
+    ticks.push(state.duration);
+    return ticks.sort((a, b) => a - b);
+  }
+
+  function axisPosition(minute, project) {
+    if (!project) return '--at:' + minute;
+    const offset = project(minute);
+    return '--offset:' + offset + 'px;--below:' + Number(offset >= project.split);
+  }
+
+  function slotPosition(slot, project) {
+    const size = project ? '--size:' + (project(slot.end) - project(slot.start)) + 'px' : '--length:' + (slot.end - slot.start);
+    const crossing = project && project(slot.start) < project.split && project(slot.end) > project.split;
+    return axisPosition(slot.start, project) + ';' + size + ';--crossing:' + Number(Boolean(crossing));
+  }
+
+  function laneGrid(layout, ticks, project) {
+    return ticks.map((tick) => `<i class="${layout}-tick ${tick === state.duration ? 'end' : ''}" style="${axisPosition(tick, project)}" aria-hidden="true"></i>`).join('');
+  }
+
+  function ruler(layout, ticks, project) {
+    return ticks.map((tick) => `<time class="${layout}-mark ${tick === state.duration ? 'end' : ''}" style="${axisPosition(tick, project)}" datetime="${String(Math.floor((blockStart + tick) / 60) % 24).padStart(2, '0')}:${String((blockStart + tick) % 60).padStart(2, '0')}">${time(tick, 'short')}</time>`).join('');
+  }
+
+  function railProjection(lanes, extent) {
+    const regular = (minute) => 0.96 * minute + 101 * Math.log1p(minute / 42);
+    const slots = lanes.flatMap(gapEntries);
+    const boundaries = [...new Set([0, state.duration, extent, ...slots.flatMap((slot) => [slot.start, slot.end])])].sort((a, b) => a - b);
+    const positions = new Map([[0, 0]]);
+    // Apply minimum label heights on a single shared clock so matching times still line up.
+    for (let index = 1; index < boundaries.length; index++) {
+      const minute = boundaries[index];
+      const previous = boundaries[index - 1];
+      let position = positions.get(previous) + regular(minute) - regular(previous);
+      for (const slot of slots) {
+        if (slot.end === minute) position = Math.max(position, positions.get(slot.start) + 20);
+      }
+      positions.set(minute, position);
+    }
+    return (minute) => {
+      if (positions.has(minute)) return positions.get(minute);
+      if (minute > extent) return positions.get(extent) + regular(minute) - regular(extent);
+      const index = boundaries.findIndex((boundary) => boundary > minute);
+      const before = boundaries[index - 1];
+      const after = boundaries[index];
+      const fraction = (regular(minute) - regular(before)) / (regular(after) - regular(before));
+      return positions.get(before) + fraction * (positions.get(after) - positions.get(before));
+    };
+  }
+
+  function rail(lanes, extent) {
+    const project = railProjection(lanes, extent);
+    project.split = Infinity;
+    for (const lane of lanes) {
+      const selected = gapEntries(lane).find((slot) => matchesInline(slot, lane));
+      if (selected) {
+        project.split = selected.type === 'item' ? project(selected.end) : Math.min(project(selected.end), project(selected.start) + 20);
+      }
+    }
+    const ticks = getTicks(extent);
+    const playhead = `<i class="rail-now" style="${axisPosition(state.now, project)}" aria-hidden="true"></i>`;
+    const headings = lanes.map((lane) => laneHead(lane, 'rail-heading')).join('');
+    const shade = extent > state.duration ? `<i class="rail-over" style="${axisPosition(state.duration, project)}" aria-hidden="true"></i>` : '';
+    const tracks = lanes.map((lane) => {
+      const content = gapEntries(lane).map((slot) => slot.type === 'item'
+        ? itemCard(slot, 'rail', project)
+        : gapButton(slot, lane, 'rail-gap', true, null, project)).join('');
+      return `<div class="lane rail-track" data-color="${lane.color}" data-lane="${lane.id}">${shade}${laneGrid('rail', ticks, project)}${playhead}${content}</div>`;
+    }).join('');
+    return `<div class="rail-scroll map-scroll" tabindex="0" role="region" aria-label="Vertical timeline">
+      <div class="rail-grid" style="--streams:${lanes.length};--rail-height:${project(extent)}px">
+        <div class="rail-heading axis-head"></div>${headings}
+        <div class="rail-axis">${ruler('rail', ticks, project)}${playhead}
+          ${Number.isFinite(project.split) ? `<div class="inline-slot rail-inline" style="--inline-top:${project.split}px"></div>` : ''}
+        </div>${tracks}
+      </div>
+    </div>`;
+  }
+
+  function streamCards(lanes) {
+    const cards = lanes.map((lane) => {
+      const slots = gapEntries(lane);
+      const firstOutside = slots.findIndex((slot) => slot.start >= state.duration);
+      slots.splice(firstOutside < 0 ? slots.length : firstOutside, 0, { start: state.duration, type: 'end' });
+      const list = slots.map((slot) => {
+        if (slot.type === 'end') return `<li class="block-end"><span class="list-time">${time(slot.start, 'short')}</span><strong>Block ends</strong></li>`;
+        const content = slot.type === 'item' ? itemCard(slot, 'cards') : gapButton(slot, lane, 'gap-line');
+        return `<li><span class="list-time">${time(slot.start, 'short')}</span>${content}</li>` +
+          (matchesInline(slot, lane) ? '<li class="inline-slot"></li>' : '');
+      }).join('');
+      return `<section class="lane stream-card" data-color="${lane.color}">
+        ${laneHead(lane)}
+        <ol class="stream-list" data-lane="${lane.id}">${list}</ol>
+      </section>`;
+    }).join('');
+    return `<div class="cards-grid">${cards}</div>`;
+  }
+
+  function runway(lanes, extent) {
+    const ticks = getTicks(extent);
+    const playhead = `<i class="runway-now" style="--at:${state.now}" aria-hidden="true"></i>`;
+    const tracks = lanes.map((lane) => {
+      const shade = lane.overrun ? `<i class="runway-over" style="--at:${state.duration}" aria-hidden="true"></i>` : '';
+      const items = gapEntries(lane).map((slot) => slot.type === 'item'
+        ? itemCard(slot, 'runway')
+        : gapButton(slot, lane, 'runway-gap', (slot.end - slot.start) * runwayScale >= 82)).join('');
+      return `${laneHead(lane)}<div class="lane runway-track" data-color="${lane.color}" data-lane="${lane.id}">${shade}${laneGrid('runway', ticks)}${playhead}${items}</div>` +
+        (gapEntries(lane).some((slot) => matchesInline(slot, lane)) ? '<div class="inline-slot"></div>' : '');
+    }).join('');
+    return `<div class="runway-scroll map-scroll" tabindex="0" role="region" aria-label="Horizontal timeline">
+      <div class="runway-grid" style="--px:${runwayScale}px;--extent:${extent}">
+        <div class="runway-corner"></div><div class="runway-axis">${ruler('runway', ticks)}${playhead}</div>${tracks}
+      </div>
+    </div>`;
+  }
+
+  function nowNext(lanes, expanded) {
+    const cards = lanes.map((lane) => {
+      const inBlock = state.now < state.duration;
+      const current = inBlock && lane.entries.find((item) => item.start <= state.now && state.now < item.end);
+      const future = lane.entries.filter((item) => item.start > state.now || (!inBlock && item.end > state.now));
+      const earlier = lane.entries.filter((item) => item.end <= state.now);
+      const freeSlot = !current && inBlock && gapEntries(lane).find((slot) => slot.type === 'gap' && slot.start <= state.now && state.now < slot.end);
+      const showItem = (item) => itemCard(item, 'now') + inlineMarker(item, lane);
+      const idle = inBlock
+        ? future[0]?.start < state.duration ? 'Free until ' + time(future[0].start) : 'Free until block ends'
+        : 'Block ended';
+      const history = earlier.length ? `<details data-history="${lane.id}" ${expanded.has(lane.id) ? 'open' : ''}>
+        <summary>${earlier.length} earlier</summary><div class="now-history">${earlier.map(showItem).join('')}</div>
+      </details>` : '';
+      return `<section class="lane now-card" data-color="${lane.color}">
+        ${laneHead(lane)}
+        <div class="now-body" data-lane="${lane.id}">
+          ${current ? showItem(current) : freeSlot ? gapButton(freeSlot, lane, 'now-idle', true, idle) + inlineMarker(freeSlot, lane) : '<p class="now-idle">' + idle + '</p>'}
+          ${future.length ? '<h4>Coming up</h4>' + future.map(showItem).join('') : ''}
+          ${history}
+        </div>
+      </section>`;
+    }).join('');
+    return `<div class="now-banner"><span>Now</span><strong>${time(state.now)}</strong></div><div class="now-grid">${cards}</div>`;
+  }
+
+  function renderMap() {
+    if (streamMenu.matches(':popover-open')) streamMenu.hidePopover();
+    const oldScroll = map.querySelector('.map-scroll');
+    const focused = inlinePanel.contains(document.activeElement) ? document.activeElement : null;
+    $('#inline-parking').append(inlinePanel);
+    const scrollTop = oldScroll?.scrollTop ?? 0;
+    const scrollLeft = oldScroll?.scrollLeft ?? 0;
+    const expanded = new Set([...map.querySelectorAll('[data-history][open]')].map((section) => section.dataset.history));
+    const lanes = getSchedules();
+    const extent = Math.max(state.duration, ...lanes.map((lane) => lane.end));
+    const views = {
+      rail: () => rail(lanes, extent),
+      cards: () => streamCards(lanes),
+      runway: () => runway(lanes, extent),
+      now: () => nowNext(lanes, expanded),
+    };
+    map.innerHTML = views[state.layout]();
+    map.querySelector('.inline-slot')?.append(inlinePanel);
+    syncInlineGeometry();
+    const scroller = map.querySelector('.map-scroll');
+    if (scroller) scroller.scrollTo(scrollLeft, scrollTop);
+    if (focused && map.contains(focused)) focused.focus({ preventScroll: true });
+    updateScrollControls();
+
+    $('#block-meta').textContent = 'Saturday · ' + time(0, 'bare') + '–' + time(state.duration);
+  }
+
+  function syncInlineGeometry() {
+    const scroller = map.querySelector('.map-scroll');
+    if (scroller) map.style.setProperty('--visible-width', scroller.clientWidth + 'px');
+    const railGrid = map.querySelector('.rail-grid');
+    if (railGrid) railGrid.style.setProperty('--inline-space', map.contains(inlinePanel) ? inlinePanel.offsetHeight + 'px' : '0px');
+  }
+
+  function revealInline(control) {
+    syncInlineGeometry();
+    control.focus({ preventScroll: true });
+    inlinePanel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function renderNote() {
+    $('#edit-note').textContent = state.note ? 'Change note' : '+ Add note';
+    $('#note-preview').hidden = !state.note;
+    $('#note-preview').textContent = state.note ? [state.note.title, state.note.body].filter(Boolean).join(' · ') : '';
+    $('#edit-attached').hidden = !state.note;
+    $('#detach-note').hidden = !state.note;
+  }
+
+  function renderNotes() {
+    const query = $('#note-search').value.trim().toLowerCase();
+    const matches = state.notes.filter((note) => (note.title + ' ' + note.body).toLowerCase().includes(query));
+    $('#note-results').innerHTML = matches.map((note) => `<li><button class="note-result" data-note-id="${note.id}" type="button">
+      <strong>${escapeText(note.title)}</strong><small>${escapeText(note.body)}</small></button></li>`).join('');
+    $('#no-notes').hidden = matches.length > 0;
+  }
+
+  function toggleNotes(open) {
+    $('#note-panel').hidden = !open;
+    $('#edit-note').setAttribute('aria-expanded', String(open));
+    noteForm.hidden = true;
+    if (open) {
+      $('#note-search').value = '';
+      renderNotes();
+      $('#note-search').focus();
+    } else {
+      $('#edit-note').focus();
+    }
+  }
+
+  function attachNote(note) {
+    state.note = note;
+    renderNote();
+    toggleNotes(false);
+    announce(note ? 'Attached ' + note.title + '.' : 'Detached the note.');
+  }
+
+  function writeNote(note) {
+    noteForm.dataset.noteId = note?.id ?? '';
+    noteForm.elements.titleText.value = note?.title ?? '';
+    noteForm.elements.bodyText.value = note?.body ?? '';
+    noteForm.elements.titleText.setCustomValidity('');
+    noteForm.hidden = false;
+    noteForm.elements.titleText.focus();
+  }
+
+  function renderControls() {
+    $('#preview').style.setProperty('--width', state.width + 'px');
+    $('#width').value = state.width;
+    $('#width-value').textContent = state.width + ' px';
+    $('#duration').value = state.duration;
+    $('#duration-value').textContent = duration(state.duration);
+    $('#duration').setAttribute('aria-valuetext', duration(state.duration));
+    $('#playhead').max = state.duration;
+    $('#playhead').value = state.now;
+    $('#playhead-value').textContent = time(state.now);
+    $('#playhead').setAttribute('aria-valuetext', time(state.now));
+    for (const button of $$('.layout-option')) button.setAttribute('aria-pressed', String(state.layout === button.dataset.layout));
+  }
+
+  function openStreamMenu(trigger) {
+    if (streamMenu.matches(':popover-open')) {
+      streamMenu.hidePopover();
+      if (trigger === menuTrigger) return;
+      menuTrigger.setAttribute('aria-expanded', 'false');
+    }
+    menuTrigger = trigger;
+    const add = $('#menu-add-stream');
+    const remove = $('#menu-remove-stream');
+    add.hidden = state.streams.length === streamColors.length;
+    remove.disabled = state.streams.length === 1;
+    streamMenu.showPopover({ source: trigger });
+    trigger.setAttribute('aria-expanded', 'true');
+    const bounds = trigger.getBoundingClientRect();
+    const { offsetWidth, offsetHeight } = streamMenu;
+    const left = Math.max(8, Math.min(bounds.right - offsetWidth, document.documentElement.clientWidth - offsetWidth - 8));
+    const top = bounds.bottom + offsetHeight + 12 <= window.innerHeight ? bounds.bottom + 4 : bounds.top - offsetHeight - 4;
+    streamMenu.style.left = left + 'px';
+    streamMenu.style.top = top + 'px';
+    (add.hidden ? remove : add).focus();
+  }
+
+  function updateScrollControls() {
+    const scroller = map.querySelector('.map-scroll');
+    const remaining = scroller ? scroller.scrollWidth - scroller.clientWidth : 0;
+    $('#scroll-controls').hidden = remaining <= 1;
+    $('#scroll-left').disabled = !scroller || scroller.scrollLeft < 1;
+    $('#scroll-right').disabled = !scroller || remaining - scroller.scrollLeft < 1;
+  }
+
+  function announce(message) {
+    $('#announcement').textContent = message;
+  }
+
+  function optionsForStreams(excluded) {
+    return state.streams.filter((lane) => lane.id !== excluded).map((lane) => (
+      `<option value="${lane.id}">${escapeText(lane.name)}</option>`
+    )).join('');
+  }
+
+  function focusItem(id) {
+    const button = map.querySelector('[data-edit-item="' + id + '"]');
+    const history = button?.closest('details');
+    if (history) history.open = true;
+    (button ?? $('#edit-note')).focus();
+  }
+
+  function clearInline() {
+    if (form.parentElement === inlineForm) editor.append(form);
+    placement = null;
+    inlineItem = undefined;
+    library.hidden = false;
+  }
+
+  function closeInline() {
+    const gap = placement;
+    const item = inlineItem;
+    clearInline();
+    renderMap();
+    if (item) focusItem(item);
+    else if (gap) map.querySelector(`[data-lane="${gap.laneId}"] [data-gap-start="${gap.start}"]`)?.focus();
+  }
+
+  function renderLibrary() {
+    const query = search.value.trim().toLowerCase();
+    const assigned = new Set(state.streams.flatMap((lane) => lane.items.map((item) => item.id)));
+    const capacity = placement.end - placement.start;
+    const items = state.catalog.filter((item) => item.kind === state.kind && !assigned.has(item.id)
+      && item.minutes <= capacity && item.title.toLowerCase().includes(query));
+    results.innerHTML = items.map((item) => `<li>
+      <span>${escapeText(item.title)} <small>· ${duration(item.minutes)}</small></span>
+      <button class="icon-button" type="button" data-pick="${item.id}" aria-label="Add ${escapeText(item.title)}">+</button>
+    </li>`).join('');
+    $('#empty-results').hidden = items.length > 0;
+    $('#library-slot').textContent = [
+      getStream(placement.laneId).name, duration(capacity) + ' available',
+      time(placement.start, 'bare') + '–' + time(placement.end),
+    ].join(' · ');
+    for (const button of $$('[data-kind]')) button.setAttribute('aria-pressed', String(state.kind === button.dataset.kind));
+  }
+
+  function openLibrary(source) {
+    const { gapStart, gapEnd, gapBefore } = source.dataset;
+    const laneId = source.closest('[data-lane]').dataset.lane;
+    if (placement?.laneId === laneId && placement.start === Number(gapStart)) return closeInline();
+    clearInline();
+    armedItem = undefined;
+    placement = { laneId, start: Number(gapStart), end: Number(gapEnd), before: gapBefore };
+    $('#library-feedback').textContent = '';
+    search.value = '';
+    renderLibrary();
+    renderMap();
+    revealInline(search);
+  }
+
+  function addToStream(item) {
+    const lane = getStream(placement.laneId);
+    const index = placement.before ? lane.items.findIndex((entry) => entry.id === placement.before) : lane.items.length;
+    if (placement.before) lane.items[index].gap -= item.minutes;
+    lane.items.splice(index, 0, { ...item, gap: 0, done: false });
+    placement.start += item.minutes;
+    if (placement.start >= placement.end) clearInline();
+    renderMap();
+    const message = 'Added ' + item.title + ' to ' + lane.name + '.';
+    if (placement) {
+      renderLibrary();
+      $('#library-feedback').textContent = message;
+    } else {
+      focusItem(item.id);
+      announce(message);
+    }
+  }
+
+  function relocate(id, destination, relativeTo, after = false) {
+    const { stream, index, item } = locate(id);
+    if (relativeTo === id) return;
+    stream.items.splice(index, 1);
+    const target = relativeTo ? destination.items.findIndex((entry) => entry.id === relativeTo) + Number(after) : destination.items.length;
+    destination.items.splice(target, 0, item);
+    clearInline();
+    renderMap();
+    focusItem(id);
+    announce(item.title + ' moved to position ' + (target + 1) + ' in ' + destination.name + '.');
+  }
+
+  function showEditor(mode, id) {
+    const itemMode = mode === 'item';
+    const taskMode = mode === 'task';
+    const lane = ['stream', 'transfer'].includes(mode) ? getStream(id) : null;
+    const location = itemMode ? locate(id) : null;
+    const item = itemMode ? getSchedules().find((lane) => lane.id === location.stream.id).entries[location.index] : null;
+    const showName = ['task', 'create', 'stream'].includes(mode);
+    if (!itemMode && !taskMode && (inlineItem || placement)) {
+      clearInline();
+      renderMap();
+    }
+    editing = { mode, id };
+    const titles = {
+      create: 'New work stream',
+      stream: 'Edit ' + (lane?.name ?? ''),
+      transfer: 'Remove ' + (lane?.name ?? ''),
+      item: item?.title,
+      task: 'New task',
+    };
+    $('#editor-title').textContent = titles[mode];
+    $('#name-field').hidden = !showName;
+    $('#estimate-field').hidden = !(taskMode || itemMode);
+    $('#start-field').hidden = !itemMode;
+    $('#stream-field').hidden = !itemMode;
+    $('#transfer-field').hidden = mode !== 'transfer' || !lane.items.length;
+    $('#item-actions').hidden = !itemMode;
+    $('#dialog-help').hidden = mode !== 'transfer';
+    $('#dialog-help').textContent = mode === 'transfer' && lane.items.length
+      ? 'Items are appended to the selected stream.'
+      : 'This removes the empty stream from the block.';
+    $('[data-move="-1"]').disabled = !itemMode || location.index === 0;
+    $('[data-move="1"]').disabled = !itemMode || location.index === location.stream.items.length - 1;
+    $('#save-editor').textContent = { create: 'Create stream', task: 'Add to gap', transfer: 'Remove stream' }[mode] ?? 'Save';
+
+    fields.nameText.value = mode === 'create' ? 'Stream ' + nextStream : lane?.name ?? '';
+    fields.nameText.disabled = !showName;
+    fields.nameText.required = showName;
+    fields.nameText.setCustomValidity('');
+    const maxEstimate = taskMode ? placement.end - placement.start : Infinity;
+    fields.estimate.max = taskMode ? maxEstimate : '';
+    fields.estimate.value = item?.minutes ?? Math.min(15, maxEstimate);
+    fields.estimate.disabled = !(taskMode || itemMode);
+    fields.estimate.required = taskMode || itemMode;
+    fields.start.value = item?.start ?? 0;
+    fields.start.disabled = !itemMode;
+    fields.start.required = itemMode;
+    fields.stream.innerHTML = optionsForStreams();
+    fields.stream.value = location?.stream.id ?? state.streams[0].id;
+    fields.stream.disabled = !itemMode;
+    fields.transfer.innerHTML = optionsForStreams(id);
+    fields.transfer.disabled = mode !== 'transfer' || !lane.items.length;
+    const focus = showName ? fields.nameText : itemMode ? fields.estimate : lane.items.length ? fields.transfer : $('#cancel-editor');
+    if (itemMode || taskMode) {
+      library.hidden = true;
+      inlineForm.append(form);
+      renderMap();
+      revealInline(focus);
+    } else {
+      if (!editor.open) editor.showModal();
+      focus.focus();
+    }
+    if (focus === fields.nameText || focus === fields.estimate) focus.select();
+  }
+
+  function saveEditor(event) {
+    event.preventDefault();
+    const { mode, id } = editing;
+    const title = fields.nameText.value.trim();
+    if (!fields.nameText.disabled && !title) {
+      fields.nameText.setCustomValidity('Enter a name.');
+      fields.nameText.reportValidity();
+      return;
+    }
+    const targetId = fields.stream.value;
+    const minutes = fields.estimate.valueAsNumber;
+    const start = fields.start.valueAsNumber;
+    if (editor.open) editor.close();
+
+    if (mode === 'create') {
+      const color = streamColors.find((candidate) => state.streams.every((lane) => lane.color !== candidate));
+      const stream = { id: 'stream-' + nextStream++, color, name: title, items: [] };
+      state.streams.push(stream);
+      renderMap();
+      map.querySelector('[data-stream-menu="' + stream.id + '"]').focus();
+      announce('Created the ' + title + ' stream.');
+    } else if (mode === 'stream') {
+      getStream(id).name = title;
+      renderMap();
+      map.querySelector('[data-edit-stream="' + id + '"]').focus();
+      announce('Stream renamed to ' + title + '.');
+    } else if (mode === 'transfer') {
+      const stream = getStream(id);
+      if (stream.items.length) getStream(fields.transfer.value).items.push(...stream.items);
+      state.streams = state.streams.filter((lane) => lane.id !== id);
+      renderMap();
+      map.querySelector('[data-stream-menu]').focus();
+      announce('Removed the ' + stream.name + ' stream.');
+    } else if (mode === 'task') {
+      const task = { id: 'task-' + nextTask++, title, minutes, kind: 'Task' };
+      state.catalog.push(task);
+      editor.append(form);
+      library.hidden = false;
+      addToStream(task);
+      if (placement) revealInline(search);
+    } else {
+      const change = planTiming(getSchedules(), id, targetId, start, minutes);
+      commitTiming(change);
+      clearInline();
+      renderMap();
+      focusItem(id);
+      announce('Updated ' + change.item.title + '.');
+    }
+  }
+
+  for (const button of $$('.layout-option')) button.addEventListener('click', () => {
+    if (state.layout === button.dataset.layout) return;
+    stopGesture(false);
+    clearInline();
+    armedItem = undefined;
+    state.layout = button.dataset.layout;
+    renderControls();
+    renderMap();
+  });
+  $('#reset').addEventListener('click', () => {
+    stopGesture(false);
+    clearInline();
+    armedItem = undefined;
+    $('#note-panel').hidden = true;
+    $('#edit-note').setAttribute('aria-expanded', 'false');
+    state = initialState();
+    nextStream = 3;
+    nextTask = 1;
+    nextNote = 1;
+    renderControls();
+    renderMap();
+    renderNote();
+    announce('Preview reset.');
+  });
+  $('#width').addEventListener('input', ({ target }) => {
+    state.width = target.valueAsNumber;
+    renderControls();
+  });
+  new ResizeObserver(() => {
+    updateScrollControls();
+    syncInlineGeometry();
+  }).observe($('#preview'));
+  new ResizeObserver(syncInlineGeometry).observe(inlinePanel);
+  map.addEventListener('scroll', updateScrollControls, true);
+  for (const [id, direction] of [['scroll-left', -1], ['scroll-right', 1]]) {
+    $('#' + id).addEventListener('click', () => {
+      const scroller = map.querySelector('.map-scroll');
+      scroller?.scrollBy({ left: direction * 145, behavior: 'smooth' });
+    });
+  }
+  $('#duration').addEventListener('input', ({ target }) => {
+    stopGesture(false);
+    clearInline();
+    state.duration = target.valueAsNumber;
+    state.now = Math.min(state.now, state.duration);
+    renderControls();
+    renderMap();
+  });
+  $('#playhead').addEventListener('input', ({ target }) => {
+    stopGesture(false);
+    if (state.layout === 'now') clearInline();
+    state.now = target.valueAsNumber;
+    renderControls();
+    renderMap();
+  });
+  $('#edit-note').addEventListener('click', () => toggleNotes($('#note-panel').hidden));
+  $('#close-note').addEventListener('click', () => toggleNotes(false));
+  $('#note-search').addEventListener('input', renderNotes);
+  $('#note-results').addEventListener('click', ({ target }) => {
+    const button = target.closest('[data-note-id]');
+    if (button) attachNote(state.notes.find((note) => note.id === button.dataset.noteId));
+  });
+  $('#write-note').addEventListener('click', () => writeNote());
+  $('#edit-attached').addEventListener('click', () => writeNote(state.note));
+  $('#detach-note').addEventListener('click', () => attachNote(null));
+  noteForm.elements.titleText.addEventListener('input', ({ target }) => target.setCustomValidity(''));
+  noteForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = noteForm.elements.titleText.value.trim();
+    if (!title) {
+      noteForm.elements.titleText.setCustomValidity('Enter a title.');
+      noteForm.elements.titleText.reportValidity();
+      return;
+    }
+    let note = state.notes.find((entry) => entry.id === noteForm.dataset.noteId);
+    if (!note) {
+      note = { id: 'note-' + nextNote++ };
+      state.notes.push(note);
+    }
+    note.title = title;
+    note.body = noteForm.elements.bodyText.value.trim();
+    attachNote(note);
+  });
+  streamMenu.addEventListener('toggle', () => {
+    if (!streamMenu.matches(':popover-open')) menuTrigger?.setAttribute('aria-expanded', 'false');
+  });
+  $('#menu-add-stream').addEventListener('click', () => {
+    streamMenu.hidePopover();
+    menuTrigger.focus();
+    showEditor('create');
+  });
+  $('#menu-remove-stream').addEventListener('click', () => {
+    streamMenu.hidePopover();
+    menuTrigger.focus();
+    showEditor('transfer', menuTrigger.dataset.streamMenu);
+  });
+  $('#close-library').addEventListener('click', closeInline);
+  $('#new-task').addEventListener('click', () => showEditor('task'));
+  $('#cancel-editor').addEventListener('click', () => {
+    if (editor.open) editor.close();
+    else if (editing.mode === 'task') {
+      editor.append(form);
+      library.hidden = false;
+      revealInline(search);
+    } else closeInline();
+  });
+  fields.nameText.addEventListener('input', () => fields.nameText.setCustomValidity(''));
+  form.addEventListener('submit', saveEditor);
+
+  search.addEventListener('input', renderLibrary);
+  for (const button of $$('[data-kind]')) button.addEventListener('click', () => {
+    state.kind = button.dataset.kind;
+    renderLibrary();
+  });
+  results.addEventListener('click', ({ target }) => {
+    const button = target.closest('[data-pick]');
+    if (!button) return;
+    const index = [...results.children].indexOf(button.closest('li'));
+    const item = state.catalog.find((entry) => entry.id === button.dataset.pick);
+    addToStream(item);
+    if (!placement) return;
+    const remaining = [...results.querySelectorAll('[data-pick]')];
+    (remaining[Math.min(index, remaining.length - 1)] ?? search).focus();
+  });
+  map.addEventListener('click', ({ target, detail }) => {
+    const button = target.closest('button');
+    if (!button) return;
+    const { streamMenu: menu, editItem, editStream, gapStart } = button.dataset;
+    if (menu) openStreamMenu(button);
+    const afterHold = state.layout === 'rail' && detail > 0 && editItem === quietItem && performance.now() < quietUntil;
+    if (editItem && !afterHold) {
+      if (inlineItem === editItem) return closeInline();
+      clearInline();
+      armedItem = undefined;
+      inlineItem = editItem;
+      showEditor('item', editItem);
+    }
+    if (editStream) showEditor('stream', editStream);
+    if (gapStart !== undefined) openLibrary(button);
+  });
+  map.addEventListener('change', ({ target }) => {
+    if (!target.matches('.item-check')) return;
+    const { item } = locate(target.closest('[data-item]').dataset.item);
+    item.done = target.checked;
+    target.closest('[data-item]').dataset.done = item.done;
+  });
+  for (const button of $$('[data-move]')) button.addEventListener('click', () => {
+    const { id } = editing;
+    const { stream, index } = locate(id);
+    const direction = Number(button.dataset.move);
+    const other = stream.items[index + direction];
+    relocate(id, stream, other.id, direction > 0);
+  });
+  $('#remove-item').addEventListener('click', () => {
+    const { stream, index, item } = locate(editing.id);
+    stream.items.splice(index, 1);
+    clearInline();
+    renderMap();
+    map.querySelector('[data-stream-menu="' + stream.id + '"]').focus();
+    announce('Removed ' + item.title + ' from the block.');
+  });
+
+  function minuteAt(project, offset, extent) {
+    if (offset <= 0) return 0;
+    let low = 0;
+    let high = Math.max(extent, Math.ceil(offset / 0.96));
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (project(middle) < offset) low = middle + 1;
+      else high = middle;
+    }
+    const minute = low > 0 && offset - project(low - 1) < project(low) - offset ? low - 1 : low;
+    return Math.round(minute / 5) * 5;
+  }
+
+  function activateGesture() {
+    if (!gesture) return;
+    const { id, mode, laneId, pointerId } = gesture;
+    if (placement || inlineItem) {
+      clearInline();
+      renderMap();
+    }
+    const source = map.querySelector(`[data-item="${id}"]`);
+    if (!source) return stopGesture(false);
+    armedItem = id;
+    map.querySelectorAll('[data-armed]').forEach((card) => card.removeAttribute('data-armed'));
+    source.setAttribute('data-armed', '');
+    const schedules = getSchedules();
+    const lane = schedules.find((entry) => entry.id === laneId);
+    const index = lane.entries.findIndex((item) => item.id === id);
+    const item = lane.entries[index];
+    const extent = Math.max(state.duration, ...schedules.map((entry) => entry.end));
+    const project = railProjection(schedules, extent);
+    const track = source.closest('.rail-track');
+    Object.assign(gesture, {
+      active: true, schedules, item, extent, project, track, source,
+      trackTop: track.getBoundingClientRect().top,
+      offset: project(mode === 'end' ? item.end : item.start),
+      earliest: index ? lane.entries[index - 1].end : 0,
+    });
+    if (map.hasPointerCapture(pointerId) === false) map.setPointerCapture(pointerId);
+    announce('Selected ' + item.title + '. Drag the task to move it or use either edge to resize.');
+  }
+
+  function previewGesture() {
+    const { id, mode, laneId, schedules, project, item, track, lastX, lastY } = gesture;
+    const frame = track.closest('.rail-scroll').getBoundingClientRect();
+    const rulerEnd = map.querySelector('.rail-axis').getBoundingClientRect().right;
+    const hovered = mode === 'move' && lastX >= rulerEnd && lastX < frame.right
+      ? [...map.querySelectorAll('.rail-track')].find((lane) => {
+        const bounds = lane.getBoundingClientRect();
+        return lastX >= bounds.left && lastX < bounds.right;
+      }) : null;
+    const target = hovered ?? track;
+    const minute = minuteAt(project, gesture.offset + lastY - gesture.y + gesture.trackTop - track.getBoundingClientRect().top, gesture.extent);
+    const start = mode === 'start' ? Math.min(item.end - 5, Math.max(gesture.earliest, minute))
+      : mode === 'move' ? minute : item.start;
+    const end = mode === 'end' ? Math.max(item.start + 5, minute) : mode === 'start' ? item.end : start + item.minutes;
+    const destination = target.dataset.lane || laneId;
+    gesture.change = planTiming(schedules, id, destination, start, end - start);
+    const draft = gesture.change.item;
+    if (!gesture.ghost) {
+      gesture.ghost = document.createElement('div');
+      gesture.ghost.className = 'rail-ghost';
+      gesture.ghost.setAttribute('aria-hidden', 'true');
+      gesture.source.setAttribute('data-moving', '');
+    }
+    if (gesture.ghost.parentElement !== target) target.append(gesture.ghost);
+    gesture.ghost.textContent = time(draft.start, 'short') + '–' + time(draft.end, 'short') + ' · ' + duration(draft.minutes);
+    gesture.ghost.style.top = 11 + project(draft.start) + 'px';
+    gesture.ghost.style.height = Math.max(18, project(draft.end) - project(draft.start) - 2) + 'px';
+    track.closest('.rail-grid').style.setProperty('--gesture-space', Math.max(38, project(draft.end) - project(gesture.extent) + 38) + 'px');
+  }
+
+  function scrollGesture() {
+    if (!gesture?.active || !gesture.change) return;
+    const scroller = gesture.track.closest('.rail-scroll');
+    const bounds = scroller.getBoundingClientRect();
+    const speed = gesture.lastY > bounds.bottom - 32 ? 7 : gesture.lastY < bounds.top + 34 ? -7 : 0;
+    if (speed && scroller.scrollHeight > scroller.clientHeight) {
+      const previous = scroller.scrollTop;
+      scroller.scrollTop += speed;
+      if (previous !== scroller.scrollTop) previewGesture();
+    }
+    gesture.frame = requestAnimationFrame(scrollGesture);
+  }
+
+  function stopGesture(commit) {
+    if (!gesture) return;
+    const { active, id, change, source, track, ghost, timer, frame, pointerId } = gesture;
+    gesture = undefined;
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    if (!active) return;
+    quietItem = id;
+    quietUntil = performance.now() + 350;
+    if (map.hasPointerCapture(pointerId)) map.releasePointerCapture(pointerId);
+    ghost?.remove();
+    source.removeAttribute('data-moving');
+    track.closest('.rail-grid')?.style.removeProperty('--gesture-space');
+    if (commit && change) {
+      commitTiming(change);
+      renderMap();
+      focusItem(id);
+      announce(change.item.title + ' · ' + time(change.item.start) + ' to ' + time(change.item.end) + '.');
+    }
+  }
+
+  map.addEventListener('pointerdown', (event) => {
+    if (state.layout !== 'rail' || gesture || !event.isPrimary || event.button !== 0) return;
+    const handle = event.target.closest('[data-resize]');
+    const card = event.target.closest('.rail-event');
+    if (!card || (!handle && !event.target.closest('.item-open'))) return;
+    quietItem = undefined;
+    const id = card.dataset.item;
+    gesture = { id, mode: handle?.dataset.resize ?? 'move', laneId: card.closest('[data-lane]').dataset.lane,
+      pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    if (handle) activateGesture();
+    else gesture.timer = setTimeout(activateGesture, 365);
+  });
+  map.addEventListener('contextmenu', (event) => {
+    if (event.target.closest('.rail-event')) event.preventDefault();
+  });
+  document.addEventListener('pointermove', (event) => {
+    if (gesture?.pointerId !== event.pointerId) return;
+    const distance = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
+    if (!gesture.active) {
+      if (distance > 8) stopGesture(false);
+      return;
+    }
+    if (distance < 4 && !gesture.change) return;
+    gesture.lastX = event.clientX;
+    gesture.lastY = event.clientY;
+    previewGesture();
+    if (!gesture.frame) gesture.frame = requestAnimationFrame(scrollGesture);
+  });
+  document.addEventListener('pointerup', (event) => {
+    if (gesture?.pointerId === event.pointerId) stopGesture(true);
+  });
+  document.addEventListener('pointercancel', (event) => {
+    if (gesture?.pointerId === event.pointerId) stopGesture(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || editor.open) return;
+    if (gesture) stopGesture(false);
+    else if (placement || inlineItem) closeInline();
+    else if (!$('#note-panel').hidden) toggleNotes(false);
+    else if (armedItem) {
+      map.querySelector('[data-armed]')?.removeAttribute('data-armed');
+      armedItem = undefined;
+    }
+  });
+
+  function clearDropTargets() {
+    for (const target of map.querySelectorAll('[data-drop]')) target.removeAttribute('data-drop');
+  }
+
+  map.addEventListener('dragstart', (event) => {
+    const item = event.target.closest('[data-edit-item]');
+    if (!item) return;
+    draggedId = item.dataset.editItem;
+    event.dataTransfer.setData('text/plain', draggedId);
+    event.dataTransfer.effectAllowed = 'move';
+  });
+  map.addEventListener('dragover', (event) => {
+    if (!draggedId) return;
+    const lane = event.target.closest('[data-lane]');
+    const item = event.target.closest('[data-item]');
+    clearDropTargets();
+    if (!lane || item?.dataset.item === draggedId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    (item ?? lane).dataset.drop = '';
+  });
+  map.addEventListener('dragleave', (event) => {
+    if (!map.contains(event.relatedTarget)) clearDropTargets();
+  });
+  map.addEventListener('drop', (event) => {
+    const lane = event.target.closest('[data-lane]');
+    const item = event.target.closest('[data-item]');
+    if (!draggedId || !lane) return;
+    event.preventDefault();
+    const bounds = item?.getBoundingClientRect();
+    const after = bounds && (state.layout === 'runway'
+      ? event.clientX >= bounds.left + bounds.width / 2
+      : event.clientY >= bounds.top + bounds.height / 2);
+    relocate(draggedId, getStream(lane.dataset.lane), item?.dataset.item, after);
+    clearDropTargets();
+    draggedId = undefined;
+  });
+  document.addEventListener('dragend', () => {
+    clearDropTargets();
+    draggedId = undefined;
+  });
+
+  renderControls();
+  renderMap();
+  renderNote();
+</script>
+</body>
+</html>

@@ -1809,6 +1809,56 @@ pub fn edit_task(
 	Ok(shown)
 }
 
+/// A stream edit can change several tasks. Publish the whole local plan in
+/// one transaction before dispatching its calendar writes in order.
+pub(crate) fn save_block_plan(
+	block: &Event,
+	streams: Option<Vec<crate::timeblocking::planner::Stream>>,
+	placements: Vec<(Event, crate::timeblocking::planner::Placement)>,
+	settings: &CalendarSettings,
+) -> Result<Vec<Event>, String> {
+	let path = task_db::path().ok_or("Cannot locate database")?;
+	let mut edits = Vec::new();
+	for (task, placement) in placements {
+		let source = (task.calendar_id.clone(), task.id.clone());
+		let (shown, job) =
+			task_edit_job(task, settings, task_edit::Change::BlockPlan(placement), 0)?;
+		edits.push((shown, job, source));
+	}
+	if let Some(streams) = streams {
+		let mut draft = EditDraft::from_event(block);
+		draft.options.block_streams = streams;
+		let mut shown = block.clone();
+		shown.details.options = draft.options.clone();
+		let job = Job::Edit {
+			original: Box::new(block.clone()),
+			description: block.details.description.clone(),
+			draft,
+			scope: SaveScope::Current,
+			color: None,
+		};
+		edits.push((shown, job, (block.calendar_id.clone(), block.id.clone())));
+	}
+	let mut db = task_db::Database::open(&path)?;
+	let tx = db
+		.connection()
+		.transaction_with_behavior(TransactionBehavior::Immediate)
+		.map_err(|error| error.to_string())?;
+	let mut writes = Vec::new();
+	let mut shown = Vec::new();
+	for (mut event, job, (calendar, id)) in edits {
+		writes.push(record_tx(&tx, job, Some(&event), &calendar, &id)?);
+		event.details.sending = true;
+		shown.push(event);
+	}
+	tx.commit().map_err(|error| error.to_string())?;
+	for write in &writes {
+		begin(&path, &write.entity);
+	}
+	dispatch(&path, writes)?;
+	Ok(shown)
+}
+
 /// The task as `change` leaves it, to show until Google answers, and the job
 /// that sends the change.
 ///

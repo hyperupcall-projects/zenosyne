@@ -874,14 +874,6 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 	stack![backdrop, foreground].into()
 }
 
-/// The room a task takes on the timeline: its estimate, or a short default.
-fn slot_seconds(task: &Event) -> f32 {
-	match tb::metadata(task).minutes {
-		0 => 15.0 * 60.0,
-		minutes => minutes as f32 * 60.0,
-	}
-}
-
 /// Pixels per second that fit the block and every task into `height`. Tasks
 /// estimated past the block's end shrink the scale rather than overflowing.
 fn fit_scale(height: f32, duration: f32, slots: &[f32]) -> f32 {
@@ -898,8 +890,14 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 	}
 	let tasks = tb::assigned_all(state, block);
 	let duration = (block.end - block.start).num_seconds().max(60) as f32;
-	let slots: Vec<f32> = tasks.iter().map(|task| slot_seconds(task)).collect();
-	let scale = fit_scale(size.height, duration, &slots);
+	let streams = tb::planner::lanes(block, &tasks);
+	let extent = streams
+		.iter()
+		.flat_map(|lane| &lane.items)
+		.map(|item| item.end * 60)
+		.max()
+		.unwrap_or(0) as f32;
+	let scale = fit_scale(size.height, duration, &[extent]);
 	let height = Length::Fixed(size.height);
 	let now = state
 		.work_tracking
@@ -912,10 +910,8 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 		SESSION_LANE + SESSION_GAP
 	};
 	let mut marks = vec![0.0, duration];
-	let mut elapsed = 0.0;
-	for seconds in &slots {
-		elapsed += seconds;
-		marks.push(elapsed);
+	for item in streams.iter().flat_map(|lane| &lane.items) {
+		marks.extend([(item.start * 60) as f32, (item.end * 60) as f32]);
 	}
 	marks.sort_by(f32::total_cmp);
 	marks.dedup();
@@ -944,23 +940,36 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 		);
 	}
 	let gutter = if size.width < 280.0 { 47 } else { 67 };
-	let mut offset = TIMELINE_INSET;
-	for (task, seconds) in tasks.iter().zip(slots.iter()) {
-		layers.push(
-			column![
-				Space::new().height(Length::Fixed(offset)),
-				row![
-					Space::new().width(gutter),
-					crate::ui::controls::locked(
-						timeline_card(state, task, (seconds * scale - 2.0).max(1.0)),
-						task.details.sending,
-					),
-					Space::new().width(8.0 + lane)
+	for (column, stream) in streams.iter().enumerate() {
+		for item in &stream.items {
+			let y = TIMELINE_INSET + (item.start * 60) as f32 * scale;
+			let height = (((item.end - item.start) * 60) as f32 * scale - 2.0).max(1.0);
+			let cards = row((0..streams.len()).map(|index| {
+				if index == column {
+					container(crate::ui::controls::locked(
+						timeline_card(state, item.task, height),
+						item.task.details.sending,
+					))
+					.padding([0, 2])
+					.width(Fill)
+					.into()
+				} else {
+					Space::new().width(Fill).into()
+				}
+			}))
+			.width(Fill);
+			layers.push(
+				column![
+					Space::new().height(Length::Fixed(y)),
+					row![
+						Space::new().width(gutter),
+						cards,
+						Space::new().width(8.0 + lane)
+					]
 				]
-			]
-			.into(),
-		);
-		offset += seconds * scale;
+				.into(),
+			);
+		}
 	}
 	layers.push(
 		canvas(Timeline {

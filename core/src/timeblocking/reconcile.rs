@@ -78,6 +78,20 @@ impl Series {
 			minutes => i64::from(minutes),
 		}
 	}
+
+	fn stream(&self) -> u8 {
+		super::planner::stream(
+			self.task
+				.as_ref()
+				.map_or(0, |data| data.metadata.block_stream),
+		)
+	}
+
+	fn gap(&self) -> i64 {
+		self.task
+			.as_ref()
+			.map_or(0, |data| i64::from(data.metadata.block_gap))
+	}
 }
 
 /// What Google holds on one calendar over a stretch of time.
@@ -493,8 +507,7 @@ fn series_fixes(
 			fixes.extend(end_here());
 			continue;
 		}
-		let order = series.order();
-		let place = offset(&tracked, &span.series.lineage(), order, first_day);
+		let place = offset(&tracked, &span.series.lineage(), series, first_day);
 		let anchor = original_start(&first_block);
 		let start = repeat_start(anchor, anchor + Duration::minutes(place), day_start_hour);
 		let end = start + Duration::minutes(series.minutes());
@@ -578,7 +591,7 @@ fn series_fixes(
 			continue;
 		};
 		let next_day = planning_day(original_start(&next_first), day_start_hour);
-		let place = offset(&tracked, &next_span.series.lineage(), order, next_day);
+		let place = offset(&tracked, &next_span.series.lineage(), series, next_day);
 		let anchor = original_start(&next_first);
 		let start = repeat_start(anchor, anchor + Duration::minutes(place), day_start_hour);
 		let (skip, done) = carried(listing, series, next_day, day_start_hour);
@@ -630,7 +643,7 @@ fn governing(spans: &[Span], name: &str, day: NaiveDate) -> Option<usize> {
 
 /// How far into its block a task series starts on `day`: after the tasks
 /// repeating with the same block series that come before it.
-fn offset(tracked: &[Follower], lineage: &[String], order: (i64, &str), day: NaiveDate) -> i64 {
+fn offset(tracked: &[Follower], lineage: &[String], series: &Series, day: NaiveDate) -> i64 {
 	tracked
 		.iter()
 		.filter(|other| {
@@ -640,10 +653,12 @@ fn offset(tracked: &[Follower], lineage: &[String], order: (i64, &str), day: Nai
 				.is_some_and(|name| lineage.iter().any(|known| known == name))
 				&& other.first <= day
 				&& other.last.is_none_or(|last| day <= last)
-				&& other.series.order() < order
+				&& other.series.stream() == series.stream()
+				&& other.series.order() < series.order()
 		})
-		.map(|other| other.series.minutes())
-		.sum()
+		.map(|other| other.series.gap() + other.series.minutes())
+		.sum::<i64>()
+		+ series.gap()
 }
 
 /// The days from `from` on that a task series skipped or was done on, so a

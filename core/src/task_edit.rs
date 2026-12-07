@@ -127,6 +127,8 @@ pub enum Change {
 	},
 	/// Automatic layout changes times without changing membership or estimate.
 	Reflow(DateTime<Local>, DateTime<Local>),
+	/// Planning within a block, including its actual schedule and stream.
+	BlockPlan(crate::timeblocking::planner::Placement),
 	/// Repeat with a recurring time block, from its occurrence starting at
 	/// `from`. The rule is read from Google when the change is sent.
 	JoinBlockSeries {
@@ -173,6 +175,10 @@ impl Change {
 pub(crate) fn reset_repeat_source(metadata: &mut crate::timeblocking::Metadata, change: &Change) {
 	let moved = match change {
 		Change::Block(key, _, _) => metadata.block.as_ref() != Some(key),
+		Change::BlockPlan(plan) => plan
+			.block
+			.as_ref()
+			.is_some_and(|key| metadata.block.as_ref() != Some(key)),
 		Change::Reorder(block, _, _) => block != &metadata.block,
 		Change::Unassign
 		| Change::Day(_)
@@ -187,6 +193,8 @@ pub(crate) fn reset_repeat_source(metadata: &mut crate::timeblocking::Metadata, 
 	if moved {
 		metadata.repeat_source = None;
 		metadata.block_series = None;
+		metadata.block_stream = 0;
+		metadata.block_gap = 0;
 	}
 }
 

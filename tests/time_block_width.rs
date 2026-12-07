@@ -507,8 +507,7 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 		let main_size = state.main_size;
 		let _ = actions(app::update(&mut state, opening("standup")));
 		if other_block {
-			state.timeblocking.available_all = true;
-			state.timeblocking.available_planned = true;
+			state.timeblocking.planner.gap = Some((0, 0, 10));
 		}
 		let editor = state.editor_window.unwrap();
 		let plan_width = state.overlay_width();
@@ -552,7 +551,7 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 			Size::new(state.overlay_width(), 900.0),
 			zenosyne::ui::editor_window(&state),
 		);
-		let plan = ui.find("Planned Tasks").unwrap().bounds();
+		let plan = ui.find("Stream 1").unwrap().bounds();
 		let task = ui.find("Complete task").unwrap().bounds();
 		assert!(plan.x + plan.width < task.x);
 		assert_eq!(ui.find("View").is_ok(), state.day_plan_active());

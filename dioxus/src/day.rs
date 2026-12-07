@@ -1068,11 +1068,6 @@ pub fn duration_label(minutes: u32) -> String {
 	}
 }
 
-pub fn capacity_label(minutes: i64) -> String {
-	let minutes = minutes.max(0) as u32;
-	duration_label(minutes)
-}
-
 /// The day's stops in the order the desktop walks them, so both find the
 /// same trips: its timed events, and the timed tasks and habits planned in
 /// its time blocks. Each comes with the event on the grid that draws it,

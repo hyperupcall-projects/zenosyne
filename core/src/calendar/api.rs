@@ -1587,6 +1587,9 @@ pub fn save_event_scope(
 	if draft.options.notification_settings == original.details.options.notification_settings {
 		private.remove(super::event_options::NOTIFICATIONS_PROPERTY);
 	}
+	if draft.options.block_streams == original.details.options.block_streams {
+		private.remove(crate::timeblocking::planner::PROPERTY);
+	}
 	if draft.all_day_pair != original.details.all_day_pair {
 		private.insert(
 			super::all_day::PROPERTY.into(),
@@ -2479,6 +2482,11 @@ fn details_of(entry: &EventEntry) -> crate::calendar::Details {
 				[super::event_options::NOTIFICATIONS_PROPERTY]
 				.as_str()
 				.and_then(|value| serde_json::from_str(value).ok());
+			options.block_streams = entry.extended_properties["private"]
+				[crate::timeblocking::planner::PROPERTY]
+				.as_str()
+				.and_then(|value| serde_json::from_str(value).ok())
+				.unwrap_or_default();
 			options
 		},
 		task_updated_at: None,

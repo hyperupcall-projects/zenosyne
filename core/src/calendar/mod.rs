@@ -632,6 +632,7 @@ impl EditDraft {
 				o.notification_settings.clone(),
 				o.transparency,
 				o.visibility,
+				o.block_streams.clone(),
 			)
 		};
 		self.title != saved.title

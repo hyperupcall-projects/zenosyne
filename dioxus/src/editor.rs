@@ -2842,14 +2842,34 @@ pub fn BlockTasks(
 	on_saved: EventHandler<()>,
 ) -> Element {
 	let mut busy = busy;
-	let mut adding = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
+	let mut gap = use_signal(|| None::<crate::block_planner::Gap>);
+	let mut selected = use_signal(|| None::<String>);
+	let mut query = use_signal(String::new);
+	let mut browse_habits = use_signal(|| false);
+	let mut new_title = use_signal(String::new);
+	let habits = use_resource(move || {
+		let browse = gap().is_some() && browse_habits();
+		async move {
+			if browse {
+				worker(|| {
+					Ok(Some(
+						crate::habits::read(zenosyne_core::task_db::path()).library,
+					))
+				})
+				.await
+			} else {
+				Ok(None)
+			}
+		}
+	});
 	// An item in a repeating block either repeats with it or is a one-off.
 	let mut repeat = use_signal(|| true);
 	let block_repeats = block.event.details.recurring_event_id.is_some();
 	let join = Change::join_block_series(&block.event);
 
 	let write_context = context.clone();
+	let write_block = block.event.clone();
 	let apply = use_callback(move |(task, change): (Event, Change)| {
 		if busy() {
 			return;
@@ -2857,6 +2877,8 @@ pub fn BlockTasks(
 		busy.set(true);
 		error.set(None);
 		let context = write_context.clone();
+		let block = write_block.clone();
+		let slot = gap().filter(|_| matches!(change, Change::Block(..)));
 		// A task that does not repeat yet repeats with a repeating block
 		// when asked to; one that repeats already only goes in this day.
 		let join = join
@@ -2864,7 +2886,11 @@ pub fn BlockTasks(
 			.filter(|_| matches!(change, Change::Block(..)) && repeat() && !task.is_recurring());
 		spawn(async move {
 			let result = worker(move || {
-				let saved = day::save_task(task, change, &context)?;
+				let saved = if let Some(slot) = slot {
+					put_in_gap(task, &block, &context, slot)?
+				} else {
+					day::save_task(task, change, &context)?
+				};
 				match join {
 					Some(join) => day::save_task(saved, join, &context),
 					None => Ok(saved),
@@ -2873,11 +2899,117 @@ pub fn BlockTasks(
 			.await;
 			busy.set(false);
 			match result {
-				Ok(_) => on_saved.call(()),
+				Ok(_) => {
+					gap.set(None);
+					selected.set(None);
+					on_saved.call(());
+				}
 				Err(message) => error.set(Some(message)),
 			}
 		});
 	});
+	let plan_context = context.clone();
+	let plan_block = block.event.clone();
+	let save_plan = use_callback(move |edit: tb::planner::Edit| {
+		if busy() {
+			return;
+		}
+		busy.set(true);
+		error.set(None);
+		let block = plan_block.clone();
+		let context = plan_context.clone();
+		spawn(async move {
+			let result =
+				worker(move || tb::planner::save(&block, &context.events, &context.settings, edit))
+					.await;
+			busy.set(false);
+			match result {
+				Ok(_) => {
+					gap.set(None);
+					selected.set(None);
+					on_saved.call(());
+				}
+				Err(message) => {
+					error.set(Some(message));
+					on_saved.call(());
+				}
+			}
+		});
+	});
+	let mut confirming = use_signal(|| None::<(Event, Vec<(String, String)>)>);
+	let hour = context.settings.day_start_hour();
+	let from = calendar::at_clock(
+		tb::membership::planning_day(block.event.start, hour),
+		hour.min(23),
+		0,
+	);
+	let create_context = context.clone();
+	let create_block = block.event.clone();
+	let create = use_callback(
+		move |(title, habit): (String, Option<zenosyne_core::habits::Habit>)| {
+			let Some(slot) = gap() else {
+				return;
+			};
+			if busy() || title.trim().is_empty() {
+				return;
+			}
+			busy.set(true);
+			error.set(None);
+			let block = create_block.clone();
+			let context = create_context.clone();
+			let repeat = repeat();
+			spawn(async move {
+				let result = worker(move || {
+					let (description, meta) = habit.map_or_else(
+						|| (String::new(), None),
+						|habit| {
+							(
+								habit.notes,
+								Some(tb::Metadata {
+									habit_id: Some(habit.id),
+									minutes: 30,
+									..Default::default()
+								}),
+							)
+						},
+					);
+					let task = task_edit::create_inbox_task(
+						&context.settings,
+						title.trim(),
+						&description,
+						Some(block.start.date_naive()),
+						meta,
+					)?;
+					let saved = put_in_gap(task, &block, &context, slot)?;
+					if repeat && let Some(join) = Change::join_block_series(&block) {
+						if let Some(habit) = tb::metadata(&saved).habit_id {
+							let ended =
+								calendar::habit_repeats_from(&context.settings, &habit, from)?;
+							if !ended.is_empty() {
+								return Ok(Some((saved, ended)));
+							}
+						}
+						day::save_task(saved, join, &context)?;
+					}
+					Ok(None)
+				})
+				.await;
+				busy.set(false);
+				match result {
+					Ok(question) => {
+						confirming.set(question);
+						gap.set(None);
+						new_title.set(String::new());
+						on_saved.call(());
+					}
+					Err(message) => {
+						error.set(Some(message));
+						on_saved.call(());
+					}
+				}
+			});
+		},
+	);
 	let stop = use_callback(move |task: Event| {
 		if busy() {
 			return;
@@ -2904,13 +3036,6 @@ pub fn BlockTasks(
 	// A one-off starts repeating with the block from this occurrence on. A
 	// habit with a repeating event of its own is asked about first, since
 	// that event then ends from this day: these are its next occurrences.
-	let mut confirming = use_signal(|| None::<(Event, Vec<(String, String)>)>);
-	let hour = context.settings.day_start_hour();
-	let from = calendar::at_clock(
-		tb::membership::planning_day(block.event.start, hour),
-		hour.min(23),
-		0,
-	);
 	let repeat_context = context.clone();
 	let repeat_join = Change::join_block_series(&block.event);
 	let repeat_with_block = use_callback(
@@ -2972,11 +3097,15 @@ pub fn BlockTasks(
 		series_choice.set(None);
 		let context = series_context.clone();
 		let block = series_block.clone();
+		let slot = gap();
 		spawn(async move {
-			let result = worker(move || move_series_into_block(task, &block, &context)).await;
+			let result = worker(move || move_series_into_block(task, &block, &context, slot)).await;
 			busy.set(false);
 			match result {
-				Ok(()) => on_saved.call(()),
+				Ok(()) => {
+					gap.set(None);
+					on_saved.call(());
+				}
 				Err(message) => error.set(Some(message)),
 			}
 		});
@@ -2987,6 +3116,85 @@ pub fn BlockTasks(
 	let (start, end) = (block.event.start, block.event.end);
 	let assignable = day::assignable_tasks(&context.events);
 	let one_day_key = key.clone();
+	let selected_id = selected();
+	let item_actions = block
+		.tasks
+		.iter()
+		.find(|task| selected_id.as_deref() == Some(task.event.id.as_str()))
+		.map(|task| {
+			let task = task.clone();
+			rsx! {
+				AssignedRow {
+					can_repeat: tb::can_repeat_with(&task.event, &block.event, hour),
+					task, busy: is_busy, on_open,
+					on_remove: move |event: Event| apply.call((event, Change::Unassign)),
+					on_stop: move |event: Event| stop.call(event),
+					on_repeat: move |event: Event| repeat_with_block.call((event, None)),
+				}
+			}
+		})
+		.unwrap_or_else(|| rsx! {});
+	let search_text = query().trim().to_lowercase();
+	let browsing_habits = browse_habits();
+	let picker = rsx! {
+		div { class: "editor-row",
+			strong { class: "editor-grow", "Add to block" }
+			button { class: "btn small", aria_label: "Close picker", onclick: move |_| gap.set(None), "×" }
+		}
+		input { class: "client-input", r#type: "search", aria_label: "Search tasks and habits", placeholder: "Search tasks or habits…",
+			value: "{query}", oninput: move |event| query.set(event.value()) }
+		div { class: "editor-row",
+			button { class: "btn small", aria_pressed: (!browsing_habits).to_string(), onclick: move |_| browse_habits.set(false), "Tasks" }
+			button { class: "btn small", aria_pressed: browsing_habits.to_string(), onclick: move |_| browse_habits.set(true), "Habits" }
+		}
+		if block_repeats {
+			label { class: "editor-check",
+				input { r#type: "checkbox", checked: repeat(), disabled: is_busy,
+					onchange: move |event: FormEvent| repeat.set(event.checked()) }
+				span { "Repeat new items with this block" }
+			}
+		}
+		if browsing_habits {
+			if let Some(Ok(Some(library))) = habits.read().as_ref() {
+				for habit in library.habits.iter().filter(|habit| {
+					habit.name.to_lowercase().contains(&search_text)
+					&& !block.tasks.iter().any(|task| tb::metadata(&task.event).habit_id.as_deref() == Some(habit.id.as_str()))
+				}) {
+					button { key: "{habit.id}", class: "btn editor-wide editor-choice", disabled: is_busy,
+						onclick: {
+							let habit = habit.clone();
+							move |_| create.call((habit.name.clone(), Some(habit.clone())))
+						},
+						"{habit.name}"
+					}
+				}
+			}
+		} else {
+			for task in assignable.into_iter().filter(|task| task.title.to_lowercase().contains(&search_text)) {
+				button { key: "{task.id}", class: "btn editor-wide editor-choice", disabled: is_busy,
+					onclick: {
+						let key = key.clone();
+						move |_| {
+							if task.is_recurring() {
+								series_choice.set(Some(task.clone()));
+							} else {
+								apply.call((task.clone(), Change::Block(key.clone(), start, end)));
+							}
+						}
+					},
+					"{task.title}"
+				}
+			}
+			form { class: "editor-row", onsubmit: move |event| {
+				event.prevent_default();
+				create.call((new_title(), None));
+			},
+				input { class: "client-input editor-grow", aria_label: "New task", placeholder: "New task", maxlength: task_edit::MAX_TITLE_CHARS as i64,
+					value: "{new_title}", oninput: move |event| new_title.set(event.value()) }
+				button { class: "btn small", r#type: "submit", disabled: is_busy || new_title().trim().is_empty(), "Add task" }
+			}
+		}
+	};
 
 	rsx! {
 		if let Some(message) = error() {
@@ -3056,79 +3264,27 @@ pub fn BlockTasks(
 				}
 			}
 		}
-		if block.tasks.is_empty() {
-			div { class: "modal-empty",
-				p { "No tasks are assigned to this time block yet." }
-				span { "Add one below." }
-			}
-		} else {
-			div { class: "assigned-list",
-				for task in block.tasks.iter().cloned() {
-					AssignedRow {
-						key: "{task.event.id}",
-						can_repeat: tb::can_repeat_with(&task.event, &block.event, hour),
-						task,
-						busy: is_busy,
-						on_open,
-						on_remove: move |event: Event| apply.call((event, Change::Unassign)),
-						on_stop: move |event: Event| stop.call(event),
-						on_repeat: move |event: Event| repeat_with_block.call((event, None)),
-					}
-				}
-			}
-		}
-		button {
-			class: "btn editor-wide",
-			aria_expanded: adding().to_string(),
-			disabled: is_busy,
-			onclick: move |_| adding.toggle(),
-			if adding() { "Done" } else { "+ Add task" }
-		}
-		if adding() && block_repeats {
-			label { class: "editor-check",
-				input {
-					r#type: "checkbox",
-					checked: repeat(),
-					disabled: is_busy,
-					onchange: move |event: FormEvent| repeat.set(event.checked()),
-				}
-				span { "Repeat with this block" }
-			}
-			p { class: "empty-note",
-				if repeat() {
-					"Tasks added here come back every time the block does. Ones that already repeat ask first."
-				} else {
-					"Tasks added here are for this day only."
-				}
-			}
-		}
-		if adding() {
-			if assignable.is_empty() {
-				p { class: "empty-note", "Every open task of this day already has a block." }
-			}
-			div { class: "editor-choices",
-				for task in assignable {
-					{
-						let chosen = task.clone();
-						let key = key.clone();
-						rsx! {
-							button {
-								key: "{task.id}",
-								class: "btn editor-wide editor-choice",
-								disabled: is_busy,
-								onclick: move |_| {
-									if chosen.is_recurring() {
-										series_choice.set(Some(chosen.clone()));
-									} else {
-										apply.call((chosen.clone(), Change::Block(key.clone(), start, end)));
-									}
-								},
-								"{task.title}"
-							}
-						}
-					}
-				}
-			}
+		crate::block_planner::ClockRail {
+			block: block.event.clone(),
+			tasks: block.tasks.iter().map(|task| task.event.clone()).collect::<Vec<_>>(),
+			format: context.time_format,
+			busy: is_busy,
+			selected: selected_id,
+			gap: gap(),
+			picker,
+			item_actions,
+			on_edit: move |edit| save_plan.call(edit),
+			on_close: move |_| { gap.set(None); selected.set(None); },
+			on_gap: move |slot| {
+				selected.set(None);
+				gap.set((gap() != Some(slot)).then_some(slot));
+				query.set(String::new());
+				browse_habits.set(false);
+			},
+			on_item: move |id: String| {
+				gap.set(None);
+				selected.set((selected().as_deref() != Some(id.as_str())).then_some(id));
+			},
 		}
 	}
 }
@@ -3138,7 +3294,12 @@ pub fn BlockTasks(
 /// the block repeats, and is this day's one-off otherwise.
 ///
 /// Blocking: callers run this on a worker thread.
-fn move_series_into_block(task: Event, block: &Event, context: &EditContext) -> Result<(), String> {
+fn move_series_into_block(
+	task: Event,
+	block: &Event,
+	context: &EditContext,
+	slot: Option<crate::block_planner::Gap>,
+) -> Result<(), String> {
 	let mut metadata = tb::metadata(&task);
 	metadata.block = None;
 	metadata.block_series = None;
@@ -3151,11 +3312,15 @@ fn move_series_into_block(task: Event, block: &Event, context: &EditContext) -> 
 		Some(block.start.date_naive()),
 		Some(metadata),
 	)?;
-	let planned = day::save_task(
-		created,
-		Change::Block(tb::block_key(block), block.start, block.end),
-		context,
-	)?;
+	let planned = if let Some(slot) = slot {
+		put_in_gap(created, block, context, slot)?
+	} else {
+		day::save_task(
+			created,
+			Change::Block(tb::block_key(block), block.start, block.end),
+			context,
+		)?
+	};
 	if let Some(join) = Change::join_block_series(block) {
 		day::save_task(planned, join, context)?;
 	}
@@ -3165,6 +3330,57 @@ fn move_series_into_block(task: Event, block: &Event, context: &EditContext) -> 
 		SaveScope::CurrentAndFuture,
 		false,
 	)
+}
+
+/// Uses the ordinary recurrence-aware assignment before moving a detached occurrence.
+fn put_in_gap(
+	task: Event,
+	block: &Event,
+	context: &EditContext,
+	(stream, offset, _): crate::block_planner::Gap,
+) -> Result<Event, String> {
+	if task.is_recurring() {
+		let old = task.id.clone();
+		let mut saved = day::save_task(
+			task,
+			Change::Block(tb::block_key(block), block.start, block.end),
+			context,
+		)?;
+		saved.details.sending = false;
+		let mut events: Vec<_> = context
+			.events
+			.iter()
+			.filter(|task| task.id != old)
+			.cloned()
+			.collect();
+		events.push(saved.clone());
+		return Ok(tb::planner::save(
+			block,
+			&events,
+			&context.settings,
+			tb::planner::Edit::Move {
+				id: saved.id.clone(),
+				stream,
+				offset,
+			},
+		)?
+		.into_iter()
+		.find(|task| task.id == saved.id)
+		.unwrap_or(saved));
+	}
+	tb::planner::save(
+		block,
+		&context.events,
+		&context.settings,
+		tb::planner::Edit::Insert {
+			task: Box::new(task),
+			stream,
+			offset,
+		},
+	)?
+	.into_iter()
+	.next()
+	.ok_or_else(|| "Task could not be added".into())
 }
 
 #[component]
@@ -4228,6 +4444,12 @@ mod tests {
 
 	/// A repeating block holding `task`, as its block task list shows it.
 	fn render_block(task: Event) -> String {
+		use dioxus::core::{AttributeValue, Mutation};
+		use dioxus::html::{
+			PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+			set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
 		let mut block = event("b_20261026T160000Z", "blocks", "Deep work");
 		block.details.recurring_event_id = Some("b".into());
 		let block = TimeBlock {
@@ -4242,8 +4464,39 @@ mod tests {
 			planned_minutes: 45,
 		};
 		let mut dom = VirtualDom::new_with_props(BlockHarness, BlockHarnessProps { block });
-		dom.rebuild_in_place();
-		dioxus_ssr::render(&dom)
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mounted = dom.rebuild_to_vec();
+		let card = mounted
+			.edits
+			.iter()
+			.find_map(|edit| match edit {
+				Mutation::SetAttribute {
+					name: "aria-label",
+					value: AttributeValue::Text(label),
+					id,
+					..
+				} if label == "Edit Write report timing" => Some(*id),
+				_ => None,
+			})
+			.expect("planned card");
+		let click =
+			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>;
+		dom.runtime()
+			.handle_event("click", dioxus::core::Event::new(click, true), card);
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert_offers(
+			&html,
+			&[
+				"Edit planned item",
+				"Move earlier",
+				"Move later",
+				"Start date",
+				"End date",
+			],
+		);
+		assert!(!html.contains("<select"));
+		html
 	}
 
 	#[test]

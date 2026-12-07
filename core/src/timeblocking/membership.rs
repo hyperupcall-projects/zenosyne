@@ -431,13 +431,16 @@ pub fn task_minutes(task: &Event) -> i64 {
 /// Where each of `tasks` (already in block order) goes: end to end from the
 /// block's start.
 pub fn layout(block: &Event, tasks: &[&Event]) -> Vec<(DateTime<Local>, DateTime<Local>)> {
-	let mut start = block.start;
+	let mut ends = [block.start; super::planner::MAX_STREAMS as usize];
 	tasks
 		.iter()
 		.map(|task| {
+			let meta = metadata(task);
+			let next = &mut ends[super::planner::block_stream(block, meta.block_stream) as usize];
+			let start = *next + chrono::Duration::minutes(i64::from(meta.block_gap));
 			let end = start + chrono::Duration::minutes(task_minutes(task));
 			let slot = (start, end);
-			start = end;
+			*next = end;
 			slot
 		})
 		.collect()

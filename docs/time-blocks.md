@@ -19,17 +19,19 @@ On the desktop calendar a block has two buttons on its right: **Plan** and
 **Focus**. Clicking elsewhere on the block opens its details as for any
 event.
 
-**Plan** opens the block's panel beside the calendar:
+**Plan** opens the block's clock rail beside the desktop calendar. On Android,
+tap the block to open the same planner. All work streams share the block's
+start and end. Use a stream's **⋯** menu to add, rename, or remove a stream.
+A block can have up to four.
 
-- **Planned Tasks**: the tasks and habits in the block, in order. Drag them
-  to reorder them. They are laid end to end from the block's start, each as
-  long as its estimate.
-- A box to write a new task straight into the block.
-- **Available tasks**: tasks to add. By default only today's unplanned tasks
-  are offered; **Show planned tasks** adds those already given a time or a
-  block, and **All tasks** offers every open task on any list. Each list
-  has a search box.
-- **Available habits**: habits from your library to plan in the block.
+Select a free gap to search for tasks or habits or create a task there. Select
+a planned item to change its start, length, or end using the usual date and
+time controls. **Move earlier** and **Move later** reorder it within its stream.
+Increasing its length moves the following items directly after it. You can
+also drag items along the rail or between streams, and use the edge handles
+to resize them. On Android, hold an item to lift it and show its handles.
+Items can run past the block end. Use **Attach note** at the top of the planner
+to search existing notes.
 
 Tasks can also be dragged onto a block from any task list, or from elsewhere
 on the calendar grid. A task let go over a block goes into it rather than
@@ -37,9 +39,8 @@ moving; resizing over a block only changes the time. Only open tasks and
 habits can go in: ordinary events, other blocks, nights of sleep and finished
 items are moved in time instead.
 
-A task in a block shows its schedule grayed out: the block decides when it
-happens. Taking it out of the block, or giving it a time of its own, leaves
-the block.
+The planner controls a task's schedule while it's in a block. To schedule
+it separately, first take it out of the block.
 
 ### Repeating blocks
 
@@ -135,7 +136,7 @@ to Google.
 
 ## Android
 
-Tapping a time block on the phone lists its assigned tasks first, then its
-details. Tasks can be added to a block and repeat with it the same way. Focus
+Tapping a time block on the phone opens the clock rail. Tasks can be added
+to a block and repeat with it the same way. Focus
 mode, the Pomodoro and distraction recording are desktop only; distraction
 habits can be chosen in the phone's Settings. The brain dump is under More.

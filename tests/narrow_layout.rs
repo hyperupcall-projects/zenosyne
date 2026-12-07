@@ -1901,23 +1901,92 @@ fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), E
 }
 
 #[test]
-fn available_tasks_can_be_filtered_without_hiding_planned_tasks() -> Result<(), Error> {
-	use zenosyne::timeblocking::Action;
+fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Error> {
+	use zenosyne::ui::{
+		controls::{clock_caption, day_caption},
+		layout::Metrics,
+		timeblocking::panel,
+	};
 	let mut state = timeblocking_state();
+	let block = state.calendar.event_mut("standup").unwrap();
+	block.start = block
+		.start
+		.date_naive()
+		.and_hms_opt(23, 0, 0)
+		.unwrap()
+		.and_local_timezone(Local)
+		.unwrap();
+	block.end = block.start + chrono::Duration::hours(1);
 	let _ = app::update(
 		&mut state,
 		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
+	let size = Size::new(400.0, 1000.0);
+	let mut ui = at(size, panel(&state, &Metrics::of(size)));
+	ui.click("Write proposal")?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	let draft = state.timeblocking.planner.draft.as_ref().unwrap();
+	let format = state.config.appearance.time_format;
+	let start_clock = clock_caption(draft.start.time(), format);
+	let end_clock = clock_caption(draft.end.time(), format);
+	let start_day = day_caption(draft.start.date_naive());
+	let end_day = day_caption(draft.end.date_naive());
+
+	for width in [180.0, 260.0, 400.0] {
+		let size = Size::new(width, 1000.0);
+		let mut ui = at(size, panel(&state, &Metrics::of(size)));
+		let start = ui.find("Start")?.visible_bounds().unwrap();
+		let end = ui.find("End")?.visible_bounds().unwrap();
+		let start_date = ui.find(start_day.as_str())?.visible_bounds().unwrap();
+		let end_date = ui.find(end_day.as_str())?.visible_bounds().unwrap();
+		let start_time = ui.find(start_clock.as_str())?.visible_bounds().unwrap();
+		let end_time = ui.find(end_clock.as_str())?.visible_bounds().unwrap();
+		assert!(start.y + start.height <= end.y, "at {width}px");
+		assert!(
+			start_date.y + start_date.height <= end_date.y,
+			"at {width}px"
+		);
+		assert!(
+			start_time.y + start_time.height <= end_time.y,
+			"at {width}px"
+		);
+		let cancel = ui.find("Cancel")?.visible_bounds().unwrap();
+		let save = ui.find("Save")?.visible_bounds().unwrap();
+		let remove = ui.find("Remove")?.visible_bounds().unwrap();
+		assert_eq!(cancel.size(), save.size());
+		assert_eq!(save.size(), remove.size());
+		assert!(end_time.y + end_time.height <= cancel.y, "at {width}px");
+	}
+	Ok(())
+}
+
+#[test]
+fn one_search_filters_available_tasks_and_habits_without_hiding_the_rail() -> Result<(), Error> {
+	use zenosyne::timeblocking::Action;
+	let mut state = timeblocking_state();
+	state.habits.library.habits.extend([
+		zenosyne::habits::Habit::new("invoice", "File invoices"),
+		zenosyne::habits::Habit::new("walk", "Take a walk"),
+	]);
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(Action::AvailableAll(true)),
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
-	let mut ui = render(&state, Size::new(900.0, 1000.0));
+	let size = Size::new(400.0, 1000.0);
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	ui.click("+ Add after block")?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Send invoice").is_ok());
-	let search = ui.find("Search available tasks…")?;
-	ui.point_at(search.bounds().center());
-	ui.simulate(iced_test::simulator::click());
+	assert!(ui.find("File invoices").is_ok());
+	assert!(ui.find("Take a walk").is_ok());
+	ui.click("Search tasks and habits")?;
 	ui.typewrite("invoice");
 	assert!(ui.into_messages().any(|message| matches!(
 		message,
@@ -1926,11 +1995,13 @@ fn available_tasks_can_be_filtered_without_hiding_planned_tasks() -> Result<(), 
 
 	let _ = app::update(
 		&mut state,
-		Message::TimeBlocking(Action::AvailableQuery("INVOICE".into())),
+		Message::TimeBlocking(Action::AvailableQuery("  INVOICE  ".into())),
 	);
-	let mut ui = render(&state, Size::new(900.0, 1000.0));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("Send invoice").is_ok());
+	assert!(ui.find("File invoices").is_ok());
 	assert!(ui.find("Research outline").is_err());
+	assert!(ui.find("Take a walk").is_err());
 	assert!(ui.find("Write proposal").is_ok());
 	drop(ui);
 
@@ -1938,8 +2009,9 @@ fn available_tasks_can_be_filtered_without_hiding_planned_tasks() -> Result<(), 
 		&mut state,
 		Message::TimeBlocking(Action::AvailableQuery("nope".into())),
 	);
-	let mut ui = render(&state, Size::new(900.0, 1000.0));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(ui.find("No matching tasks").is_ok());
+	assert!(ui.find("No matching habits").is_ok());
 	assert!(ui.find("Research outline").is_err());
 	assert!(ui.find("Write proposal").is_ok());
 	Ok(())
@@ -1980,10 +2052,7 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 		&mut state,
 		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
-	let _ = app::update(
-		&mut state,
-		Message::TimeBlocking(Action::AvailableAll(true)),
-	);
+	state.timeblocking.planner.gap = Some((0, 90, 100));
 
 	// Render just the panel so a task on the calendar cannot mask list filtering.
 	let size = Size::new(400.0, 1500.0);
@@ -2049,12 +2118,13 @@ fn available_tasks_show_timed_tasks_with_all_tasks_or_show_planned() -> Result<(
 		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
 	assert!(!state.timeblocking.available_planned);
-	assert!(!state.timeblocking.available_all);
+	assert!(!state.timeblocking.available_today_only);
+	assert!(state.timeblocking.available_query.is_empty());
 	Ok(())
 }
 
 #[test]
-fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error> {
+fn available_tasks_default_to_all_dates_and_can_show_only_today() -> Result<(), Error> {
 	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let today = Local::now().date_naive();
@@ -2080,14 +2150,15 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 		&mut state,
 		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
+	state.timeblocking.planner.gap = Some((0, 90, 100));
 
 	let size = Size::new(400.0, 1000.0);
 	let metrics = zenosyne::ui::layout::Metrics::of(size);
 	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
-	assert!(!state.timeblocking.available_all);
 	assert!(ui.find("Research outline").is_ok());
-	assert!(ui.find("Plan Friday").is_err());
-	assert!(ui.find("Send invoice").is_err());
+	assert!(ui.find("Plan Friday").is_ok());
+	assert!(ui.find("Send invoice").is_ok());
+	assert!(ui.find("Write proposal").is_ok());
 	let label = ui.find("All tasks")?;
 	let bounds = label.bounds();
 	ui.point_at(Point::new(
@@ -2097,19 +2168,8 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 	ui.simulate(iced_test::simulator::click());
 	assert!(
 		ui.into_messages()
-			.any(|message| matches!(message, Message::TimeBlocking(Action::AvailableAll(true))))
+			.any(|message| matches!(message, Message::TimeBlocking(Action::AvailableAll(false))))
 	);
-
-	let _ = app::update(
-		&mut state,
-		Message::TimeBlocking(Action::AvailableAll(true)),
-	);
-	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
-	assert!(ui.find("Research outline").is_ok());
-	assert!(ui.find("Plan Friday").is_ok());
-	assert!(ui.find("Send invoice").is_ok());
-	assert!(ui.find("Write proposal").is_ok());
-	drop(ui);
 
 	let _ = app::update(
 		&mut state,
@@ -2119,6 +2179,16 @@ fn available_tasks_default_to_today_and_can_show_all_dates() -> Result<(), Error
 	assert!(ui.find("Research outline").is_ok());
 	assert!(ui.find("Plan Friday").is_err());
 	assert!(ui.find("Send invoice").is_err());
+	drop(ui);
+
+	let _ = app::update(
+		&mut state,
+		Message::TimeBlocking(Action::AvailableAll(true)),
+	);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	assert!(ui.find("Research outline").is_ok());
+	assert!(ui.find("Plan Friday").is_ok());
+	assert!(ui.find("Send invoice").is_ok());
 	Ok(())
 }
 

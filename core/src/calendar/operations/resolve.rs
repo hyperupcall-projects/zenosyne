@@ -138,6 +138,11 @@ impl Resolver<'_> {
 		use task_edit::Change;
 		match change {
 			Change::Block(key, ..) => self.key(key)?,
+			Change::BlockPlan(plan) => {
+				if let Some(block) = &mut plan.block {
+					self.key(block)?;
+				}
+			}
 			Change::Reorder(Some(key), ..) => self.key(key)?,
 			Change::JoinBlockSeries {
 				calendar, series, ..

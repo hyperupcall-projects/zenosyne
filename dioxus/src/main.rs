@@ -12,6 +12,7 @@ mod ai_input;
 mod alarms;
 mod app;
 mod assist;
+mod block_planner;
 mod calendar_data;
 mod calendar_gestures;
 mod create;
@@ -1366,39 +1367,7 @@ fn time_block_modal(
 			.event
 			.display_color(&context.settings, &context.calendars),
 	);
-	let planned = block.planned_minutes as i64;
-	let capacity = block.capacity_minutes.max(1);
-	let pct = (planned as f32 / capacity as f32 * 100.0).clamp(0.0, 100.0);
-	let over_by = (planned - capacity).max(0);
-	let fill_class = if over_by > 0 {
-		"capacity-fill over"
-	} else {
-		"capacity-fill"
-	};
-	let planned_label = if block.planned_minutes == 0 {
-		"0m".to_owned()
-	} else {
-		day::duration_label(block.planned_minutes)
-	};
-	let summary = if over_by > 0 {
-		format!(
-			"{planned_label} planned of {} · over by {}",
-			day::capacity_label(block.capacity_minutes),
-			day::duration_label(over_by as u32)
-		)
-	} else {
-		format!(
-			"{planned_label} planned of {}",
-			day::capacity_label(block.capacity_minutes)
-		)
-	};
-	// A time block is never a habit's, so it needs no habits to find.
 	let note_target = notes::target_of(&block.event, &context.settings, &Default::default());
-	let task_word = if block.tasks.len() == 1 {
-		"task"
-	} else {
-		"tasks"
-	};
 
 	rsx! {
 		// Close on the press that starts outside the sheet. Using pointerdown
@@ -1431,28 +1400,16 @@ fn time_block_modal(
 					}
 				}
 				div { class: "modal-body",
+					if let Some(target) = note_target {
+						notes::LinkedNotes { target }
+					}
 					button {
 						class: "btn editor-wide",
 						onclick: move |_| editing.set(Some(edited_block.clone())),
 						"Edit block"
 					}
-					div { class: "block-summary",
-						div { class: "summary-line",
-							span { "{summary}" }
-							span { class: "summary-tasks", "{block.tasks.len()} {task_word}" }
-						}
-						div { class: "capacity",
-							div { class: "{fill_class}", style: "width: {pct}%;" }
-						}
-					}
-					if let Some(target) = note_target {
-						notes::LinkedNotes { target }
-					}
-					div { class: "assigned-head",
-						span { class: "section-title", "Assigned tasks" }
-						span { class: "count-pill", "{block.tasks.len()}" }
-					}
 					editor::BlockTasks {
+						key: "{planner.event.id}",
 						block: planner,
 						context: planner_context,
 						busy: writing,

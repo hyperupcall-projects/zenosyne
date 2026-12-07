@@ -98,6 +98,7 @@ pub fn view<'a>(
 		endpoint(&mut lines, end, true);
 	}
 	column(lines.into_iter().map(|(rail, content)| {
+		// The rail fills each row, whose height comes from its fields.
 		row![
 			rail,
 			container(content)
@@ -105,6 +106,7 @@ pub fn view<'a>(
 				.width(Fill)
 				.align_y(Alignment::Center)
 		]
+		.height(Length::Shrink)
 		.spacing(if inline { 10 } else { 8 })
 		.into()
 	}))

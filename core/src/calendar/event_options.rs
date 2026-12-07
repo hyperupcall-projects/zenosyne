@@ -94,6 +94,9 @@ pub struct NotificationSettings {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EventOptions {
+	/// Active work streams for a time block occurrence.
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	pub block_streams: Vec<crate::timeblocking::planner::Stream>,
 	/// Calendar defaults returned by events.list, retained for display and caching.
 	pub default_reminders: Vec<Reminder>,
 	pub reminders: Reminders,
@@ -263,6 +266,12 @@ impl EventOptions {
 		if let Some(settings) = &self.notification_settings {
 			body["extendedProperties"]["private"][NOTIFICATIONS_PROPERTY] =
 				serde_json::to_string(settings)
+					.map_err(|e| e.to_string())?
+					.into();
+		}
+		if !self.block_streams.is_empty() {
+			body["extendedProperties"]["private"][crate::timeblocking::planner::PROPERTY] =
+				serde_json::to_string(&self.block_streams)
 					.map_err(|e| e.to_string())?
 					.into();
 		}

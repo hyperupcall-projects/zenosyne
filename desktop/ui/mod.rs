@@ -10,6 +10,7 @@ mod anchored_menu;
 pub mod brain_dump;
 pub mod calendar;
 pub(crate) mod clock_dial;
+mod clock_rail;
 mod color_picker;
 pub mod controls;
 mod description;

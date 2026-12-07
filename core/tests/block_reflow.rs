@@ -206,3 +206,78 @@ fn planned_habit_keeps_its_link_through_duration_edits_reload_and_unassign() {
 		Some("reading-library-habit")
 	);
 }
+
+#[test]
+fn parallel_stream_names_and_item_times_survive_reloading() {
+	use timeblocking::planner::{self, Edit};
+
+	let settings = CalendarSettings::default();
+	let mut block = calendar::sample_snapshot().events.remove(0);
+	block.id = "parallel-reload-block".into();
+	block.calendar_id = "app".into();
+	block.details = Default::default();
+	block.all_day = false;
+	block.start = calendar::at_clock(block.start.date_naive(), 12, 0);
+	block.end = block.start + Duration::minutes(30);
+
+	let path = zenosyne_core::task_db::path().unwrap();
+	let day = block.start.date_naive();
+	let read = || {
+		calendar::repository::read(&path, &[day], 1)
+			.unwrap()
+			.snapshot
+			.events
+	};
+	planner::save(&block, &[], &settings, Edit::AddStream).unwrap();
+	block = read()
+		.into_iter()
+		.find(|event| event.id == block.id)
+		.unwrap();
+	planner::save(
+		&block,
+		&[],
+		&settings,
+		Edit::NameStream(1, "House reset".into()),
+	)
+	.unwrap();
+	block = read()
+		.into_iter()
+		.find(|event| event.id == block.id)
+		.unwrap();
+	for (stream, name, offset) in [(0, "Laundry", 0), (1, "Counters", 5)] {
+		let task = task_edit::create_inbox_task(
+			&settings,
+			name,
+			"",
+			Some(day),
+			Some(timeblocking::Metadata {
+				minutes: 45,
+				..Default::default()
+			}),
+		)
+		.unwrap();
+		planner::save(
+			&block,
+			&read(),
+			&settings,
+			Edit::Insert {
+				task: Box::new(task),
+				stream,
+				offset,
+			},
+		)
+		.unwrap();
+	}
+	let all = read();
+	let block = all.iter().find(|event| event.id == block.id).unwrap();
+	let items = timeblocking::tasks_in(block, &all, settings.day_start_hour());
+	let lanes = planner::lanes(block, &items);
+	assert_eq!(lanes.len(), 2);
+	assert_eq!(lanes[1].name, "House reset");
+	assert_eq!((lanes[0].items[0].start, lanes[0].items[0].end), (0, 45));
+	assert_eq!((lanes[1].items[0].start, lanes[1].items[0].end), (5, 50));
+	assert_eq!(
+		lanes[1].items[0].task.start,
+		block.start + Duration::minutes(5)
+	);
+}
