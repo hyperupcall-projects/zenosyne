@@ -116,8 +116,7 @@ pub(super) fn CalendarOrder(config: Signal<Config>, calendars: Vec<calendar::Cal
 	let sources = calendar::display_sources(&calendars, &config.read().calendar);
 	let count = sources.len();
 	rsx! {
-		h4 { class: "settings-subheading", "Calendar view order" }
-		p { class: "hint", "Top to bottom sets left to right when events overlap. App-managed task lists are omitted." }
+		sleep::InfoTitle { title: "Calendar view order", info: "Top to bottom sets left to right when events overlap. App-managed task lists are omitted.", sub: true }
 		for (index, source) in sources.into_iter().enumerate() {
 			div { class: "settings-field", key: "{source.id}",
 				span { "{source.name}" }
@@ -182,8 +181,7 @@ pub(super) fn Tasks(config: Signal<Config>, calendars: Vec<calendar::Calendar>) 
 	let triage = &settings.calendar.triage;
 	rsx! {
 		section { class: "settings-section", aria_label: "Tasks",
-			h3 { class: "settings-heading", "Tasks" }
-			p { class: "hint", "A task cannot leave the Inbox until every required field is filled in." }
+			sleep::InfoTitle { title: "Tasks", info: "A task cannot leave the Inbox until every required field is filled in." }
 			for (label, checked, change) in [
 				("Require an estimated time", triage.estimate, Change::Estimate as fn(bool) -> Change),
 				("Require a project", triage.project, Change::Project as fn(bool) -> Change),
@@ -257,8 +255,7 @@ pub(super) fn DistractionHabits() -> Element {
 		.collect();
 	rsx! {
 		section { class: "settings-section", aria_label: "Distraction habits",
-			h3 { class: "settings-heading", "Distraction habits" }
-			p { class: "hint", "\"I got distracted\" in a time block asks which of these it was, then records it on that habit." }
+			sleep::InfoTitle { title: "Distraction habits", info: "\"I got distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page." }
 			for habit in chosen.iter() {
 				div { class: "settings-field", key: "{habit.id}",
 					span { "{habit.name}" }
@@ -274,8 +271,6 @@ pub(super) fn DistractionHabits() -> Element {
 					option { value: "", selected: true, disabled: true, "Add a habit" }
 					for habit in available { option { key: "{habit.id}", value: "{habit.id}", "{habit.name}" } }
 				}
-			} else if chosen.is_empty() {
-				p { class: "hint", "Create a habit on the Habits page to add it here." }
 			}
 			if let Some(message) = error() { p { class: "error-text", role: "alert", "{message}" } }
 		}

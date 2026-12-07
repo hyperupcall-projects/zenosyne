@@ -1,9 +1,7 @@
-//! The settings fields for a token kept sealed in the shared settings (the
-//! OpenRouter and Mapbox tokens): the token, the password it is encrypted
-//! with, and Save. See `zenosyne_core::sealed`.
+//! Settings controls for the shared tokens and their device-local password.
 
 use iced::widget::{button, column, text};
-use iced::{Element, Task};
+use iced::{Element, Fill, Task};
 use zenosyne_core::sealed::{self, Reveal, Token};
 
 /// Text kept out of debug output, including messages.
@@ -20,46 +18,53 @@ impl std::fmt::Debug for Secret {
 #[derive(Debug)]
 pub struct Entry {
 	token: Token,
-	pub value: Secret,
-	pub password: Secret,
+	pub draft: Option<Secret>,
+	saved: Secret,
+	locked: bool,
 	pub status: Option<Result<&'static str, String>>,
 	pub busy: bool,
 }
 
-const LOCKED: &str =
-	"A token was saved on another device. Enter its password and press Save to unlock it here.";
-
 impl Entry {
 	/// The fields for `token`, starting from what is saved.
 	pub fn new(token: Token) -> Self {
-		let saved = sealed::read(token);
-		Self {
+		let mut entry = Self {
 			token,
-			status: (saved == Reveal::Locked).then_some(Ok(LOCKED)),
-			value: Secret(saved.token().unwrap_or_default()),
-			password: Secret::default(),
+			draft: None,
+			saved: Secret::default(),
+			locked: false,
+			status: None,
 			busy: false,
-		}
+		};
+		entry.refresh();
+		entry
 	}
 
-	/// Saves, removes or unlocks, as [`sealed::submit`] does, off the UI
-	/// thread since deriving the key is slow on purpose.
+	pub fn refresh(&mut self) {
+		let saved = sealed::read(self.token);
+		self.locked = saved == Reveal::Locked;
+		self.saved = Secret(saved.token().unwrap_or_default());
+	}
+
+	/// Deriving the key is deliberately slow, so save off the UI thread.
 	pub fn submit(&mut self) -> Task<Result<&'static str, String>> {
 		if self.busy {
 			return Task::none();
 		}
+		let Some(value) = self.draft.clone() else {
+			return Task::none();
+		};
 		self.busy = true;
-		let (token, value, password) = (self.token, self.value.0.clone(), self.password.0.clone());
-		crate::blocking::run(move || sealed::submit(token, &value, &password))
+		let token = self.token;
+		crate::blocking::run(move || sealed::submit_token(token, &value.0))
 	}
 
 	/// Takes in what Save did.
 	pub fn submitted(&mut self, result: Result<&'static str, String>) {
 		self.busy = false;
 		if result.is_ok() {
-			let saved = sealed::read(self.token);
-			self.value = Secret(saved.token().unwrap_or_default());
-			self.password = Secret::default();
+			self.draft = None;
+			self.refresh();
 		}
 		self.status = Some(result);
 	}
@@ -69,32 +74,100 @@ impl Entry {
 		size: f32,
 		spacing: f32,
 		on_value: impl Fn(Secret) -> M + 'a,
-		on_password: impl Fn(Secret) -> M + 'a,
 		on_save: M,
 	) -> Element<'a, M> {
 		use crate::ui::controls::text_input;
-		let label = |value| text(value).size(size);
-		let mut fields = column![
-			text_input("Token", &self.value.0)
-				.size(size)
-				.secure(true)
-				.on_input(move |value| on_value(Secret(value))),
-			label("Encryption password"),
-			text_input("Password", &self.password.0)
-				.size(size)
-				.secure(true)
-				.on_input(move |value| on_password(Secret(value)))
-				.on_submit(on_save.clone()),
-			button(label(if self.busy { "Saving…" } else { "Save" }).center())
-				.on_press_maybe((!self.busy).then_some(on_save))
-				.style(crate::ui::controls::primary),
-		]
-		.spacing(spacing);
-		match &self.status {
-			Some(Ok(message)) => fields = fields.push(label(message).style(text::secondary)),
-			Some(Err(message)) => fields = fields.push(label(message).style(text::danger)),
-			None => {}
+		let placeholder = if self.locked { "Locked token" } else { "Token" };
+		let mut input = text_input(placeholder, &self.draft.as_ref().unwrap_or(&self.saved).0)
+			.size(size)
+			.secure(true);
+		if !self.busy {
+			input = input
+				.on_input(move |value| on_value(Secret(value)))
+				.on_submit(on_save.clone());
 		}
-		fields.into()
+		column![
+			input,
+			save_button(size, self.busy, self.draft.is_some().then_some(on_save)),
+		]
+		.extend(status(&self.status, size))
+		.spacing(spacing)
+		.into()
 	}
+}
+
+#[derive(Debug, Default)]
+pub struct PasswordEntry {
+	pub draft: Secret,
+	status: Option<Result<&'static str, String>>,
+	busy: bool,
+}
+
+impl PasswordEntry {
+	pub fn submit(&mut self) -> Task<Result<&'static str, String>> {
+		if self.busy || self.draft.0.is_empty() {
+			return Task::none();
+		}
+		self.busy = true;
+		let password = self.draft.clone();
+		crate::blocking::run(move || sealed::submit_password(&password.0))
+	}
+
+	pub fn submitted(&mut self, result: Result<&'static str, String>) {
+		self.busy = false;
+		if result.is_ok() {
+			self.draft = Secret::default();
+		}
+		self.status = Some(result);
+	}
+
+	pub fn view<'a>(&'a self, size: f32, spacing: f32) -> Element<'a, crate::app::Message> {
+		use crate::app::{Message, SettingsMessage};
+		use crate::ui::controls::{text_input, with_info};
+		let save = Message::Settings(SettingsMessage::SaveEncryptionPassword);
+		let mut input = text_input("Password", &self.draft.0)
+			.id("settings-encryption-password")
+			.size(size)
+			.secure(true);
+		if !self.busy {
+			input = input
+				.on_input(|value| {
+					Message::Settings(SettingsMessage::EncryptionPassword(Secret(value)))
+				})
+				.on_submit(save.clone());
+		}
+		column![
+			with_info(
+				text("Encryption password").size(size).width(Fill),
+				sealed::PASSWORD_INFO,
+				size
+			),
+			input,
+			save_button(size, self.busy, (!self.draft.0.is_empty()).then_some(save)),
+		]
+		.extend(status(&self.status, size))
+		.spacing(spacing)
+		.into()
+	}
+}
+
+fn save_button<'a, M: Clone + 'a>(size: f32, busy: bool, save: Option<M>) -> Element<'a, M> {
+	button(
+		text(if busy { "Saving…" } else { "Save" })
+			.size(size)
+			.center(),
+	)
+	.on_press_maybe(save.filter(|_| !busy))
+	.style(crate::ui::controls::primary)
+	.into()
+}
+
+fn status<'a, M: 'a>(
+	status: &'a Option<Result<&'static str, String>>,
+	size: f32,
+) -> Option<Element<'a, M>> {
+	status.as_ref().map(|result| match result {
+		Ok(message) => text(*message).size(size).style(text::success).into(),
+		Err(message) => text(message).size(size).style(text::danger).into(),
+	})
 }

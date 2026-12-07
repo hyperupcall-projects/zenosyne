@@ -2,9 +2,10 @@
 
 Click the microphone to the right of “Task, or paste a link”, speak, then click
 again to finish. Recording stops after two minutes. While models run, a **Transcribing...** or **Extracting...** button opens a live
-debug popup. It shows the Whisper command, stdout/stderr, transcript, exit status
-and elapsed time, plus Ollama discovery, full chat request/response (including
-model timing/token statistics), validated patch, and errors. Closing the popup
+debug popup. It shows model requests and responses, the validated patch, and
+errors. The whisper.cpp workflow also shows the transcript and local command
+output when applicable. Direct audio requests log the model and recording size.
+Closing the popup
 leaves processing running; Escape or clicking outside also closes it. **Copy debug
 log** copies the details. After completion or failure, **Model debug** reopens the
 log. Logs live in memory and reset on a new recording or closing the draft.
@@ -12,36 +13,36 @@ log. Logs live in memory and reset on a new recording or closing the draft.
 Quiet input keeps the normal
 button background; louder input progressively lightens it, with a 50 ms ease-in-out
 transition in both directions. The microphone has no hover tooltip. Status text distinguishes
-listening, transcription and extraction. The transcript is available in the model debug popup; the task form shows the
+listening, transcription and extraction. The task form shows the
 extracted title and metadata without a completion message or transcript caption. Click again to refine the same draft; save
 with the existing task creation controls when ready.
 
 ## Setup
 
-In Settings → Voice input:
+Choose a provider in **Settings → AI → Voice input**. The choice is saved on
+each device.
 
-- Set the whisper.cpp executable: `whisper-cli` is resolved through PATH; an
-  absolute executable path works too. This is a filename, not a shell command.
-- Set the local Whisper GGML model file, for example `/models/ggml-base.bin`.
-  Models are not downloaded automatically.
-- Set the Ollama URL (default `http://localhost:11434`).
-- Discover installed models, filter by name, and select one. `qwen3.5:4b` is
-  preferred by default. Discovery also runs when the first task draft opens.
-  If it is absent, select another installed text/chat model. Nothing is pulled
-  automatically; embedding-only models cannot perform extraction.
+- **OpenRouter** sends the recording and draft context to an
+  [audio-capable chat model](https://openrouter.ai/blog/announcements/audio-inputs-and-pdf-urls-for-apps/).
+  Enter its model ID and save an OpenRouter API token. Manage the encryption
+  password under **Settings → Application**.
+- **Ollama** sends the recording and draft context to the configured Ollama
+  server. Select a chat model that supports WAV input and structured output.
+- **whisper.cpp** transcribes the recording, then sends the transcript and draft
+  context to the configured Ollama extraction model. Set a Whisper server URL
+  or, on Linux, the `whisper-cli` executable and a local GGML model file.
 
 Linux recording requires `arecord` from `alsa-utils` and a working default ALSA
 microphone. This initial implementation uses the system's default capture device;
-configure its routing in the system sound settings. It does not change the playback
-or alarm settings. Whisper and Ollama are independent models; both are required.
+configure its routing in the system sound settings.
 
 ## Mini-pipeline
 
 ```text
 Microphone (16 kHz, mono, signed 16-bit PCM)
   → temporary WAV + RMS volume meter
-  → whisper.cpp CLI → transcript
-  → Ollama chat + JSON schema + current draft + local clock + project catalog
+  → OpenRouter or Ollama audio chat, or whisper.cpp followed by Ollama text chat
+  → JSON schema + current draft + local clock + project catalog
   → strict Rust deserialization and semantic validation
   → atomic patch of the open draft
   → user can correct fields, record another patch, or save
@@ -226,10 +227,9 @@ times use a one-hour duration. Location text is retained in the editable notes.
 The text button, right beside the microphone, opens a box for typing or pasting
 text such as an email, a chat message or a schedule. Event creation also has a
 text button. **Find events** sends the text to the provider chosen in **Settings →
-AI → Text extraction**: Ollama uses the extraction server and model (the same
-model voice input uses); OpenRouter uses its text model and saved API token. The
-provider selection persists across restarts. Voice input always uses the Ollama
-extraction model.
+AI → Text extraction**. Ollama uses the text extraction server and model.
+OpenRouter uses its text model and saved API token. The selection persists
+across restarts.
 
 Up to 50,000 characters are read at once. The request uses the same prompt rules,
 JSON schema and validation as pictures, so a single text can yield many events
@@ -256,17 +256,15 @@ between them. Add saves the selected event and keeps the remaining proposals ope
 A missing date must be entered before saving. The text button opens a box for
 pasted text; **Find events** proposes its events in the same review list.
 
-Configure **Settings → AI** with the same Ollama/OpenRouter text extraction model
-and Ollama/OpenRouter image model as desktop. Both apps use the same settings type,
-model parameters, schemas and extraction code. As before, these settings are
-stored per device and not copied by database sync. The OpenRouter token is the
-exception: it is a shared setting, so database sync brings it to every device,
+OpenRouter and Ollama model IDs sync across devices. Provider choices and server
+addresses are saved per device. Database sync also shares the OpenRouter token,
 encrypted with a password kept on each device (see
 [sealed tokens](./data-model.md#sealed-tokens)).
 
 Android records 16 kHz mono PCM natively and requests microphone permission when
-first used. It sends the WAV to a `whisper-server` instance using the same GGML
-model you use with `whisper-cli`. Start the server on your computer, for example:
+first used. If you choose **whisper.cpp**, it sends the WAV to a
+`whisper-server` instance using the same GGML model as `whisper-cli`. Start the
+server on your computer, for example:
 
 ```sh
 whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-base.bin
@@ -280,7 +278,6 @@ when its URL is blank, desktop continues using its configured local executable
 and model file. See the [whisper.cpp server documentation](https://github.com/ggml-org/whisper.cpp/tree/master/examples/server).
 
 Audio and image files stay in the private cache only while being processed and
-are removed afterward. The configured Whisper server receives audio, Ollama
-receives transcript and draft context, the image provider receives pictures, and
-the text extraction provider receives text you ask it to read.
-Use servers you trust. No recording or image is attached to the saved item.
+are removed afterward. The selected voice provider handles recordings as
+described above. The image and text providers receive the pictures and text you
+ask them to read. Saved items contain the fields you confirm.

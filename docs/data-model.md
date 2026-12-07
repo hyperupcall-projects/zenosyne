@@ -972,7 +972,8 @@ setup and the timer running on it. Another device would be broken by them.
 | `database_sync.url`. Empty disables sync | `device_settings` | — |
 | `notes.directory` | `device_settings` | — |
 | `window.*`, `views.*`, `panel.*`: sizes, dock and panel geometry, borders, animation, shortcuts | `device_settings` | — |
-| `voice.*`: speech-to-text and image input backends | `device_settings` | — |
+| `voice.*`: OpenRouter and Ollama model IDs for voice, images and text extraction | `settings` | Yes |
+| Other `voice.*` fields, including server addresses and Whisper paths | `device_settings` | — |
 | `pomodoro.*`: timer lengths and state | `device_settings` | — |
 | `notepad.font_size` | `device_settings` | — |
 

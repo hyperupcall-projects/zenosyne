@@ -383,10 +383,7 @@ pub fn InfoTitle(title: &'static str, info: &'static str, #[props(default)] sub:
 			} else {
 				h3 { class: "settings-heading", "{title}" }
 			}
-			details { class: "settings-info",
-				summary { aria_label: "About {title}", title: "About {title}", "ⓘ" }
-				p { "{info}" }
-			}
+			crate::app::settings::Info { title, text: info }
 		}
 	}
 }

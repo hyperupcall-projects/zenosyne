@@ -5,6 +5,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Migration seeds use clock 1 and sort before normal, hexadecimal edit IDs.
+pub(crate) const SEED_ID_PREFIX: &str = "0-seed-";
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 enum Part {
 	Field(String),
@@ -249,6 +252,11 @@ pub fn heads<'a>(edits: &'a [Edit], document: &str) -> Vec<&'a Edit> {
 pub fn project(edits: &[Edit]) -> Result<BTreeMap<String, Option<String>>, serde_json::Error> {
 	let mut documents = BTreeMap::<String, Cells>::new();
 	for (edit, whole) in replay(edits) {
+		// A seed supplies a value only before any history, including a
+		// snapshot of a deletion. A late migration cannot revive a row.
+		if !whole && edit.id.starts_with(SEED_ID_PREFIX) && documents.contains_key(&edit.document) {
+			continue;
+		}
 		let mut before = Cells::new();
 		let mut after = Cells::new();
 		// The snapshot a document starts from is the whole document.

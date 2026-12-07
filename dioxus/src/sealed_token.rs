@@ -1,49 +1,52 @@
-//! A field for a token kept sealed in the shared settings (the OpenRouter and
-//! Mapbox tokens): the token, the password it is encrypted with, and Save.
-//! See `zenosyne_core::sealed`.
+//! Settings controls for the shared tokens and their device-local password.
 
+use crate::app::settings::Info;
 use dioxus::prelude::*;
-use zenosyne_core::sealed::{self, Reveal, Token};
+use zenosyne_core::{
+	config::Config,
+	sealed::{self, Reveal, Token},
+};
+
+#[derive(Clone, Copy)]
+struct PasswordChanges(Signal<u64>);
+
+pub fn provide_password_changes() {
+	let changes = use_signal(|| 0);
+	use_context_provider(|| PasswordChanges(changes));
+}
 
 #[component]
 pub fn SealedTokenField(
+	config: Signal<Config>,
 	token: Token,
 	id: String,
 	label: &'static str,
 	placeholder: &'static str,
-	/// Called after a save, removal or unlock.
+	info: &'static str,
 	on_saved: EventHandler<()>,
 ) -> Element {
-	let mut value = use_signal(|| sealed::read(token).token().unwrap_or_default());
-	let mut locked = use_signal(|| sealed::read(token) == Reveal::Locked);
-	let mut password = use_signal(String::new);
+	let password_changes = try_use_context::<PasswordChanges>();
+	let saved = use_memo(move || {
+		if let Some(changes) = password_changes {
+			changes.0.read();
+		}
+		let config = config.read();
+		sealed::reveal(match token {
+			Token::OpenRouter => &config.openrouter.api_key,
+			Token::Mapbox => &config.travel.api_key,
+		})
+	});
+	let mut draft = use_signal(|| None::<String>);
 	let mut status = use_signal(|| None::<Result<&'static str, String>>);
 	let mut busy = use_signal(|| false);
-	let save = move |_| {
-		if busy() {
-			return;
-		}
-		busy.set(true);
-		let (typed, typed_password) = (value(), password());
-		spawn(async move {
-			let result =
-				tokio::task::spawn_blocking(move || sealed::submit(token, &typed, &typed_password))
-					.await
-					.unwrap_or_else(|error| Err(error.to_string()));
-			busy.set(false);
-			if result.is_ok() {
-				password.set(String::new());
-				value.set(sealed::read(token).token().unwrap_or_default());
-				locked.set(sealed::read(token) == Reveal::Locked);
-				on_saved.call(());
-			}
-			status.set(Some(result));
-		});
-	};
-	let password_id = format!("{id}-password");
+	let value = draft().or_else(|| saved().token()).unwrap_or_default();
+	let locked = saved() == Reveal::Locked;
 	rsx! {
 		div { class: "settings-field",
-			label { r#for: "{id}", "{label}" }
+			div { class: "settings-title",
+				label { r#for: "{id}", "{label}" }
+				Info { title: label, text: if locked { sealed::LOCKED_INFO } else { info } }
+			}
 			input {
 				id: "{id}",
 				class: "client-input",
@@ -51,45 +54,93 @@ pub fn SealedTokenField(
 				autocomplete: "off",
 				autocapitalize: "off",
 				spellcheck: "false",
-				placeholder: "{placeholder}",
+				placeholder: if locked { "Locked token" } else { placeholder },
 				value: "{value}",
-				oninput: move |event| value.set(event.value()),
+				disabled: busy(),
+				oninput: move |event| draft.set(Some(event.value())),
 			}
 		}
-		div { class: "settings-field",
-			label { r#for: "{password_id}", "Encryption password" }
+		div { class: "state-actions",
+			button {
+				class: "btn",
+				r#type: "button",
+				disabled: busy() || draft().is_none(),
+				onclick: move |_| {
+					let Some(value) = draft() else { return; };
+					busy.set(true);
+					spawn(async move {
+						let result = tokio::task::spawn_blocking(move || sealed::submit_token(token, &value))
+							.await.unwrap_or_else(|error| Err(error.to_string()));
+						busy.set(false);
+						if result.is_ok() {
+							on_saved.call(());
+							draft.set(None);
+						}
+						status.set(Some(result));
+					});
+				},
+				if busy() { "Saving…" } else { "Save" }
+			}
+		}
+		{save_status(status())}
+	}
+}
+
+#[component]
+pub fn EncryptionPasswordField(mut config: Signal<Config>) -> Element {
+	let PasswordChanges(mut changes) = use_context::<PasswordChanges>();
+	let mut password = use_signal(String::new);
+	let mut status = use_signal(|| None::<Result<&'static str, String>>);
+	let mut busy = use_signal(|| false);
+	rsx! {
+		form {
+			class: "settings-form encryption-password",
+			onsubmit: move |event| {
+				event.prevent_default();
+				if busy() || password().is_empty() { return; }
+				busy.set(true);
+				let typed = password();
+				spawn(async move {
+					let result = tokio::task::spawn_blocking(move || sealed::submit_password(&typed))
+						.await.unwrap_or_else(|error| Err(error.to_string()));
+					busy.set(false);
+					if result.is_ok() {
+						config.set(crate::day::load_config());
+						password.set(String::new());
+						changes += 1;
+					}
+					status.set(Some(result));
+				});
+			},
+			div { class: "settings-title",
+				label { r#for: "settings-encryption-password", "Encryption password" }
+				Info { title: "Encryption password", text: sealed::PASSWORD_INFO }
+			}
 			input {
-				id: "{password_id}",
+				id: "settings-encryption-password",
 				class: "client-input",
 				r#type: "password",
 				autocomplete: "new-password",
 				autocapitalize: "off",
 				spellcheck: "false",
 				value: "{password}",
+				disabled: busy(),
 				oninput: move |event| password.set(event.value()),
 			}
-		}
-		if locked() {
-			p { class: "hint",
-				"A token was saved on another device. Enter its password and press Save to unlock it here."
+			div { class: "state-actions",
+				button { class: "btn", r#type: "submit", disabled: busy() || password().is_empty(),
+					if busy() { "Saving…" } else { "Save" }
+				}
 			}
+			{save_status(status())}
 		}
-		p { class: "hint",
-			"The token is shared with your other devices, encrypted with this password. The password is kept on this device only. Clear both fields and press Save to remove the token."
-		}
-		div { class: "state-actions",
-			button {
-				class: "btn",
-				r#type: "button",
-				disabled: busy(),
-				onclick: save,
-				if busy() { "Saving…" } else { "Save" }
-			}
-		}
-		match status() {
-			Some(Ok(message)) => rsx! { p { class: "hint", role: "status", "{message}" } },
-			Some(Err(message)) => rsx! { p { class: "error-text", role: "alert", "{message}" } },
-			None => rsx! {},
-		}
+	}
+}
+
+fn save_status(status: Option<Result<&'static str, String>>) -> Element {
+	match status {
+		Some(Ok(message)) => rsx! { p { class: "hint", role: "status", "{message}" } },
+		Some(Err(message)) => rsx! { p { class: "error-text", role: "alert", "{message}" } },
+		None => rsx! {},
 	}
 }

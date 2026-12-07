@@ -1144,9 +1144,9 @@ fn HomeField(mut config: Signal<Config>, mut error: Signal<Option<String>>) -> E
 
 	rsx! {
 		div { class: "travel-home",
-			label { r#for: "travel-home", "Home" }
-			p { class: "hint",
-				"Your day’s travel starts and ends at Home. Place searches favor results near this address."
+			div { class: "settings-title",
+				label { r#for: "travel-home", "Home" }
+				crate::app::settings::Info { title: "Home", text: "Your day’s travel starts and ends at Home. Place searches favor results near this address." }
 			}
 			if open() {
 				form {
@@ -1328,17 +1328,16 @@ pub fn TravelSettings(mut config: Signal<Config>) -> Element {
 	rsx! {
 		h3 { class: "settings-heading", "Travel" }
 		crate::sealed_token::SealedTokenField {
+			config,
 			token: zenosyne_core::sealed::Token::Mapbox,
 			id: "travel-api-token".to_owned(),
 			label: "Mapbox access token",
 			placeholder: "pk.…",
+			info: "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
 			on_saved: move |()| {
 				config.set(day::load_config());
 				error.set(None);
 			},
-		}
-		p { class: "hint",
-			"Create a public access token from your Mapbox account. It is used to search for places and to calculate trip durations. Saved places and connections are in More → Travel."
 		}
 		{
 			setting_select(

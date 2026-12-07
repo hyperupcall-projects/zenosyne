@@ -145,7 +145,6 @@ pub enum Action {
 	/// Show or hide travel on the day view.
 	Toggle,
 	ApiKey(crate::sealed_token::Secret),
-	ApiKeyPassword(crate::sealed_token::Secret),
 	SaveApiKey,
 	ApiKeySaved(Result<&'static str, String>),
 	DefaultMode(TravelMode),
@@ -186,6 +185,13 @@ pub enum Action {
 	EventLocationSaved(Result<(), String>),
 }
 
+pub(crate) fn retry_failed_routes(state: &mut State) {
+	state
+		.travel
+		.routes
+		.retain(|_, route| !matches!(route, RouteState::Failed(_)));
+}
+
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	match action {
 		Action::Map(action) => map::update(state, action),
@@ -203,11 +209,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 
 		Action::ApiKey(key) => {
-			state.travel.mapbox.0.value = key;
-			Task::none()
-		}
-		Action::ApiKeyPassword(password) => {
-			state.travel.mapbox.0.password = password;
+			state.travel.mapbox.0.draft = Some(key);
 			Task::none()
 		}
 		Action::SaveApiKey => state
@@ -220,10 +222,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			if result.is_ok() {
 				// A key that was wrong may be right now. The settings watcher
 				// brings the saved key.
-				state
-					.travel
-					.routes
-					.retain(|_, route| !matches!(route, RouteState::Failed(_)));
+				retry_failed_routes(state);
 			}
 			state.travel.mapbox.0.submitted(result);
 			Task::none()

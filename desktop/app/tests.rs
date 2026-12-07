@@ -262,6 +262,39 @@ fn own_save_echo_does_not_undo_newer_unsaved_edits() {
 }
 
 #[test]
+fn a_synced_model_does_not_discard_a_pending_voice_provider_selection() {
+	use crate::voice::{Action, InputSection, Provider};
+	let mut state = State::blank();
+	let _ = update(
+		&mut state,
+		Message::Inbox(crate::inbox::Action::Voice(Action::ProviderTab(
+			InputSection::Voice,
+			Provider::OpenRouter,
+		))),
+	);
+	let mut incoming = state.disk_config.clone();
+	incoming.voice.voice_openrouter_model = "owner/audio-model".into();
+	let _ = update(
+		&mut state,
+		Message::System(SystemMessage::ConfigReloaded(incoming)),
+	);
+	assert_eq!(state.config.voice.voice_provider, Provider::OpenRouter);
+	assert_eq!(
+		state.config.voice.voice_openrouter_model,
+		"owner/audio-model"
+	);
+	assert!(state.save_queued);
+
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("settings.sqlite3");
+	zenosyne_core::settings::save(&path, &state.disk_config, &state.config).unwrap();
+	let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
+		.unwrap()
+		.value;
+	assert_eq!(saved.voice.voice_provider, Provider::OpenRouter);
+}
+
+#[test]
 fn the_window_icon_decodes() {
 	assert!(window_icon().is_some(), "the embedded icon should decode");
 }

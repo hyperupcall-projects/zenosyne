@@ -453,9 +453,9 @@ fn AlarmSection(
 		AlarmHeading {}
 		if let Some(state) = access {
 			if state.alarm_full_screen_allowed == Some(false) {
-				p { class: "hint", "{FULL_SCREEN_ACCESS_HINT}" }
-				div { class: "state-actions sleep-alarm-actions",
+				div { class: "state-actions sleep-alarm-actions settings-title",
 					button { class: "btn", r#type: "button", onclick: move |_| request_permission(), "Allow full-screen alarms" }
+					crate::app::settings::Info { title: "Full-screen alarms", text: FULL_SCREEN_ACCESS_HINT }
 				}
 			}
 			AlarmAccessWarning { state }

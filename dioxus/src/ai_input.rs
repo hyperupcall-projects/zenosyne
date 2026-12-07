@@ -3,6 +3,7 @@ use crate::{day, editor::worker, media_input};
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 use std::{
+	collections::BTreeMap,
 	sync::{
 		Arc,
 		atomic::{AtomicBool, AtomicU64, Ordering},
@@ -10,7 +11,7 @@ use std::{
 	time::Duration,
 };
 use zenosyne_core::{
-	ai_input::{self, Settings, voice::Patch},
+	ai_input::{self, ModelId, Settings, VoiceProvider, voice::Patch},
 	config::{Config, ProjectsSettings},
 	timeblocking as tb,
 };
@@ -296,22 +297,24 @@ pub fn Controls(
 		let context = context.clone();
 		let id = session.id.clone();
 		let cancel = session.cancel.clone();
-		let missing = if source == "voice" && settings.whisper_url.trim().is_empty() {
-			Some("Set the Whisper server URL in Settings → AI → Voice input")
-		} else if source == "voice" && settings.model.trim().is_empty() {
-			Some("Set the Ollama extraction model in Settings → AI → Voice input → Ollama")
-		} else if source != "voice"
-			&& (if settings.image_provider == "openrouter" {
-				settings.image_openrouter_model.trim().is_empty()
-			} else {
-				settings.image_ollama_model.trim().is_empty()
-			}) {
-			Some("Set the image model in Settings → AI → Image input")
+		let missing = if source == "voice" {
+			ai_input::voice::check_settings(&settings, false)
+				.err()
+				.map(|error| error.to_string())
 		} else {
-			None
+			let model = if settings.image_provider == "openrouter" {
+				ModelId::ImageOpenRouter
+			} else {
+				ModelId::ImageOllama
+			};
+			model
+				.value(&settings)
+				.trim()
+				.is_empty()
+				.then(|| "Set the image model in Settings → AI → Image input".to_owned())
 		};
 		if let Some(message) = missing {
-			error.set(Some(message.into()));
+			error.set(Some(message));
 			return;
 		}
 		error.set(None);
@@ -337,30 +340,49 @@ pub fn Controls(
 				};
 				level.set(0.0);
 				if source == "voice" {
-					phase.set("Transcribing…".into());
+					enum VoiceSample {
+						Transcript(String),
+						Recording(Vec<u8>),
+					}
+					if settings.voice_provider == VoiceProvider::Whisper {
+						phase.set("Transcribing…".into());
+					}
 					let options = settings.clone();
-					let (transcript, patch_context) = worker(move || {
+					let sample = worker(move || {
 						let bytes = std::fs::read(&path).map_err(|e| e.to_string());
 						let _ = std::fs::remove_file(&path);
-						let transcript = ai_input::voice::transcribe(&options, &bytes?)
-							.map_err(|e| e.to_string())?;
-						Ok((transcript, context))
+						let bytes = bytes?;
+						if options.voice_provider == VoiceProvider::Whisper {
+							ai_input::voice::transcribe(&options, &bytes)
+								.map(VoiceSample::Transcript)
+								.map_err(|e| e.to_string())
+						} else {
+							Ok(VoiceSample::Recording(bytes))
+						}
 					})
 					.await?;
-					log.set(format!("Whisper transcript\n{transcript}\n\n"));
+					if let VoiceSample::Transcript(transcript) = &sample {
+						log.set(format!("Whisper transcript\n{transcript}\n\n"));
+					}
 					phase.set("Extracting…".into());
 					let (tx, rx) = std::sync::mpsc::channel();
 					let job = tokio::task::spawn_blocking(move || {
-						ai_input::voice::extract(
-							&settings,
-							patch_context,
-							&transcript,
-							&cancel,
-							&mut |label, body| {
-								let _ = tx.send(format!("{label}\n{body}\n\n"));
-							},
-						)
-						.map_err(|e| e.to_string())
+						let mut log = |label: &str, body: &str| {
+							let _ = tx.send(format!("{label}\n{body}\n\n"));
+						};
+						match sample {
+							VoiceSample::Transcript(transcript) => ai_input::voice::extract(
+								&settings,
+								context,
+								&transcript,
+								&cancel,
+								&mut log,
+							),
+							VoiceSample::Recording(wav) => ai_input::voice::extract_audio(
+								&settings, context, &wav, &cancel, &mut log,
+							),
+						}
+						.map_err(|error| error.to_string())
 					});
 					while !job.is_finished() {
 						for entry in rx.try_iter() {
@@ -475,53 +497,45 @@ fn setting<'a>(settings: &'a mut Settings, key: &str) -> &'a mut String {
 		"whisper_url" => &mut settings.whisper_url,
 		"whisper_model" => &mut settings.whisper_model,
 		"ollama_url" => &mut settings.ollama_url,
-		"model" => &mut settings.model,
-		"voice_openrouter_model" => &mut settings.voice_openrouter_model,
 		"image_provider" => &mut settings.image_provider,
 		"image_ollama_url" => &mut settings.image_ollama_url,
-		"image_ollama_model" => &mut settings.image_ollama_model,
-		"image_openrouter_model" => &mut settings.image_openrouter_model,
 		"extraction_provider" => &mut settings.extraction_provider,
 		"extraction_ollama_url" => &mut settings.extraction_ollama_url,
-		"extraction_ollama_model" => &mut settings.extraction_ollama_model,
-		"extraction_openrouter_model" => &mut settings.extraction_openrouter_model,
 		_ => unreachable!(),
 	}
 }
 
-const OPENROUTER: (&str, &str) = ("openrouter", "OpenRouter");
-const OLLAMA: (&str, &str) = ("ollama", "Ollama");
-const WHISPER: (&str, &str) = ("whisper", "whisper.cpp");
+use VoiceProvider::{Ollama, OpenRouter, Whisper};
 const OLLAMA_URL: &str = "http://localhost:11434";
 
 #[component]
 fn ProviderButtons(
-	providers: &'static [(&'static str, &'static str)],
-	selected: &'static str,
+	providers: &'static [VoiceProvider],
+	selected: VoiceProvider,
 	label: &'static str,
-	on_select: EventHandler<&'static str>,
+	on_select: EventHandler<VoiceProvider>,
 ) -> Element {
 	rsx! {
 		div { class: "settings-choices", role: "group", aria_label: "{label}",
-			for &(provider, name) in providers {
+			for &provider in providers {
 				button {
-					key: "{provider}",
+					key: "{provider.key()}",
 					class: if selected == provider { "btn primary" } else { "btn" },
 					r#type: "button",
 					aria_pressed: (selected == provider).to_string(),
 					onclick: move |_| on_select.call(provider),
-					"{name}"
+					{provider.label()}
 				}
 			}
 		}
 	}
 }
 
-fn selected_provider(value: &str) -> &'static str {
-	if value == OPENROUTER.0 {
-		OPENROUTER.0
+fn selected_provider(value: &str) -> VoiceProvider {
+	if value == OpenRouter.key() {
+		OpenRouter
 	} else {
-		OLLAMA.0
+		Ollama
 	}
 }
 
@@ -530,10 +544,7 @@ fn field_label(id: &str, label: &str, info: Option<&str>) -> Element {
 		if let Some(info) = info {
 			div { class: "settings-title",
 				label { r#for: "{id}", "{label}" }
-				details { class: "settings-info",
-					summary { aria_label: "About {label}", title: "About {label}", "ⓘ" }
-					p { "{info}" }
-				}
+				crate::app::settings::Info { title: label, text: info }
 			}
 		} else {
 			label { r#for: "{id}", "{label}" }
@@ -541,35 +552,87 @@ fn field_label(id: &str, label: &str, info: Option<&str>) -> Element {
 	}
 }
 
-fn save_model_setting(
+fn save_ai_setting(
 	path: &std::path::Path,
-	key: &str,
-	value: String,
+	change: impl FnOnce(&mut Settings),
 ) -> std::io::Result<Settings> {
 	zenosyne_core::settings::update(path, |config: &mut Config| {
-		*setting(&mut config.voice, key) = value;
+		change(&mut config.voice);
 		config.voice.clone()
 	})
+}
+
+#[derive(Clone, Copy)]
+struct SettingsEdits {
+	fields: Signal<BTreeMap<ModelId, (u64, String)>>,
+	edit: Callback<(ModelId, String)>,
+	save: Callback<SettingEdit, bool>,
+	error: Signal<Option<String>>,
+}
+
+type SettingEdit = Box<dyn FnOnce(&mut Settings)>;
+
+pub(crate) fn provide_model_settings(config: Signal<Config>) {
+	provide_model_settings_at(config, zenosyne_core::task_db::path());
+}
+
+fn provide_model_settings_at(mut config: Signal<Config>, path: Option<std::path::PathBuf>) {
+	let mut fields = use_signal(BTreeMap::<ModelId, (u64, String)>::new);
+	let mut revision = use_signal(|| 0_u64);
+	let mut error = use_signal(|| None::<String>);
+	let save = use_callback(move |change: SettingEdit| {
+		let result = path
+			.as_deref()
+			.ok_or_else(|| std::io::Error::other("Cannot locate the settings database"))
+			.and_then(|path| save_ai_setting(path, change));
+		match result {
+			Ok(saved) => {
+				config.write().voice = saved;
+				error.set(None);
+				true
+			}
+			Err(cause) => {
+				error.set(Some(format!("Could not save AI settings: {cause}")));
+				false
+			}
+		}
+	});
+	// The settings provider stays mounted when switching screens or providers.
+	let edit = use_callback(move |(id, value): (ModelId, String)| {
+		let version = *revision.peek() + 1;
+		revision.set(version);
+		fields.write().insert(id, (version, value));
+		spawn(async move {
+			tokio::time::sleep(ModelId::SAVE_DELAY).await;
+			let Some(value) = fields
+				.peek()
+				.get(&id)
+				.filter(|(edited, _)| *edited == version)
+				.map(|(_, value)| value.clone())
+			else {
+				return;
+			};
+			if save.call(Box::new(move |settings| id.set(settings, value))) {
+				fields.write().remove(&id);
+			}
+		});
+	});
+	use_context_provider(|| SettingsEdits {
+		fields,
+		edit,
+		save,
+		error,
+	});
 }
 
 #[component]
 pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 	use crate::sleep::InfoTitle;
 
-	let mut voice_tab = use_signal(|| WHISPER.0);
-	let mut error = use_signal(|| None::<String>);
-	let save = use_callback(move |(key, value): (&'static str, String)| {
-		let result = zenosyne_core::task_db::path()
-			.ok_or_else(|| std::io::Error::other("Cannot locate the settings database"))
-			.and_then(|path| save_model_setting(&path, key, value));
-		match result {
-			Ok(saved) => {
-				config.write().voice = saved;
-				error.set(None);
-			}
-			Err(cause) => error.set(Some(format!("Could not save AI settings: {cause}"))),
-		}
-	});
+	let drafts = use_context::<SettingsEdits>();
+	let save = move |change| {
+		drafts.save.call(change);
+	};
 	let mut settings = config.read().voice.clone();
 	let field = |settings: &mut Settings, key: &'static str, label, placeholder: &str, info| {
 		let value = setting(settings, key);
@@ -584,21 +647,46 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 				placeholder: "{placeholder}",
 				autocapitalize: "off",
 				spellcheck: "false",
-				oninput: move |event| save.call((key, event.value())),
+				oninput: move |event| {
+					let value = event.value();
+					save(Box::new(move |settings| *setting(settings, key) = value));
+				},
 			}
 		}
 	};
-	let openrouter = |settings: &mut Settings, key: &'static str| {
+	let voice_provider = settings.voice_provider;
+	let model_field = |model: ModelId, label, placeholder| {
+		let id = format!("settings-ai-{}", model.key());
+		let value = drafts.fields.read().get(&model).map_or_else(
+			|| model.value(&config.read().voice).to_owned(),
+			|(_, value)| value.clone(),
+		);
 		rsx! {
-			p { class: "hint", "The same OpenRouter token is used for voice, image, and text extraction." }
+			label { r#for: "{id}", "{label}" }
+			input {
+				id: "{id}",
+				class: "client-input",
+				r#type: "text",
+				value: "{value}",
+				placeholder,
+				autocapitalize: "off",
+				spellcheck: "false",
+				oninput: move |event| drafts.edit.call((model, event.value())),
+			}
+		}
+	};
+	let openrouter = |model: ModelId| {
+		rsx! {
 			crate::sealed_token::SealedTokenField {
+				config,
 				token: zenosyne_core::sealed::Token::OpenRouter,
-				id: format!("settings-ai-{key}-token"),
+				id: format!("settings-ai-{}-token", model.key()),
 				label: "API token",
 				placeholder: "OpenRouter API token",
-				on_saved: move |()| {},
+				info: "The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
+				on_saved: move |()| config.set(day::load_config()),
 			}
-			{field(settings, key, "Model ID", "provider/model", None)}
+			{model_field(model, "Model ID", "provider/model")}
 		}
 	};
 	let image_tab = selected_provider(&settings.image_provider);
@@ -606,31 +694,25 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 	rsx! {
 		h3 { class: "settings-heading", "AI" }
 		div { class: "ai-settings-group",
-			if voice_tab() == WHISPER.0 {
-				InfoTitle {
-					title: "Voice input",
-					info: "Tap the microphone again to finish. Recordings stop after 2 minutes.",
-					sub: true,
-				}
-			} else {
-				h4 { class: "settings-subheading", "Voice input" }
-			}
+			InfoTitle { title: "Voice input", info: voice_provider.help(), sub: true }
 			ProviderButtons {
 				label: "Voice input",
-				providers: &[OPENROUTER, OLLAMA, WHISPER],
-				selected: voice_tab(),
-				on_select: move |provider| voice_tab.set(provider),
+				providers: &[OpenRouter, Ollama, Whisper],
+				selected: voice_provider,
+				on_select: move |provider| save(Box::new(move |settings| settings.voice_provider = provider)),
 			}
-			match voice_tab() {
-				"openrouter" => openrouter(&mut settings, "voice_openrouter_model"),
-				"ollama" => rsx! {
+			match voice_provider {
+				OpenRouter => openrouter(ModelId::VoiceOpenRouter),
+				Ollama => rsx! {
 					{field(&mut settings, "ollama_url", "Ollama server", OLLAMA_URL, None)}
-					{field(&mut settings, "model", "Ollama extraction model", "", None)}
+					{model_field(ModelId::VoiceOllama, "Ollama audio model", "")}
 				},
-				_ => rsx! {
+				Whisper => rsx! {
 					{field(&mut settings, "whisper_url", "Whisper server URL", "http://server:8080", Some("Android uses the model loaded on the server. Enter an address reachable from this phone."))}
 					{field(&mut settings, "binary", "whisper.cpp binary", "whisper-cli", Some("Desktop only. A name on PATH or a full path."))}
 					{field(&mut settings, "whisper_model", "Whisper model file", "/path/to/ggml-base.bin", Some("Desktop only. A ggml .bin file."))}
+					{field(&mut settings, "ollama_url", "Ollama server", OLLAMA_URL, None)}
+					{model_field(ModelId::VoiceOllama, "Ollama extraction model", "")}
 				},
 			}
 		}
@@ -638,33 +720,33 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 			h4 { class: "settings-subheading", "Image input" }
 			ProviderButtons {
 				label: "Image input",
-				providers: &[OPENROUTER, OLLAMA],
+				providers: &[OpenRouter, Ollama],
 				selected: image_tab,
-				on_select: move |provider: &str| save.call(("image_provider", provider.into())),
+				on_select: move |provider: VoiceProvider| save(Box::new(move |settings| settings.image_provider = provider.key().into())),
 			}
-			if image_tab == OPENROUTER.0 {
-				{openrouter(&mut settings, "image_openrouter_model")}
+			if image_tab == OpenRouter {
+				{openrouter(ModelId::ImageOpenRouter)}
 			} else {
 				{field(&mut settings, "image_ollama_url", "Ollama server", OLLAMA_URL, None)}
-				{field(&mut settings, "image_ollama_model", "Ollama image model", "", None)}
+				{model_field(ModelId::ImageOllama, "Ollama image model", "")}
 			}
 		}
 		div { class: "ai-settings-group",
 			InfoTitle { title: "Text extraction", info: "Reads events from typed or pasted text.", sub: true }
 			ProviderButtons {
 				label: "Text extraction",
-				providers: &[OPENROUTER, OLLAMA],
+				providers: &[OpenRouter, Ollama],
 				selected: extraction_tab,
-				on_select: move |provider: &str| save.call(("extraction_provider", provider.into())),
+				on_select: move |provider: VoiceProvider| save(Box::new(move |settings| settings.extraction_provider = provider.key().into())),
 			}
-			if extraction_tab == OPENROUTER.0 {
-				{openrouter(&mut settings, "extraction_openrouter_model")}
+			if extraction_tab == OpenRouter {
+				{openrouter(ModelId::ExtractionOpenRouter)}
 			} else {
 				{field(&mut settings, "extraction_ollama_url", "Ollama server", OLLAMA_URL, None)}
-				{field(&mut settings, "extraction_ollama_model", "Ollama extraction model", "", None)}
+				{model_field(ModelId::ExtractionOllama, "Ollama extraction model", "")}
 			}
 		}
-		if let Some(message) = error() {
+		if let Some(message) = (drafts.error)() {
 			p { class: "error-text", role: "alert", "{message}" }
 		}
 	}
@@ -682,6 +764,7 @@ mod tests {
 				config.voice.image_provider = "openrouter".into();
 				config
 			});
+			provide_model_settings(config);
 			rsx! { ModelSettings { config } }
 		}
 		let mut dom = VirtualDom::new(preview);
@@ -723,21 +806,26 @@ mod tests {
 		}
 		assert!(groups.next().is_none());
 		assert!(!html.contains("Save AI settings"));
+		assert!(!html.contains("Encryption password"));
+		assert!(!html.contains("class=\"hint\""));
 	}
 
 	#[test]
 	fn model_settings_edits_save_independently() {
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("settings.sqlite3");
-		for (key, value) in [
-			("model", "voice-model"),
-			("extraction_ollama_model", "text-model"),
-			("image_provider", "openrouter"),
-			("image_openrouter_model", "owner/image-model"),
-			("extraction_ollama_model", ""),
+		for (id, value) in [
+			(ModelId::VoiceOllama, "voice-model"),
+			(ModelId::ExtractionOllama, "text-model"),
+			(ModelId::ImageOpenRouter, "owner/image-model"),
+			(ModelId::ExtractionOllama, ""),
 		] {
-			save_model_setting(&path, key, value.into()).unwrap();
+			save_ai_setting(&path, |settings| id.set(settings, value.into())).unwrap();
 		}
+		save_ai_setting(&path, |settings| {
+			settings.image_provider = "openrouter".into()
+		})
+		.unwrap();
 		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value
@@ -746,6 +834,159 @@ mod tests {
 		assert!(saved.extraction_ollama_model.is_empty());
 		assert_eq!(saved.image_provider, "openrouter");
 		assert_eq!(saved.image_openrouter_model, "owner/image-model");
+	}
+
+	#[test]
+	fn voice_provider_selection_persists_and_shows_its_own_fields() {
+		use dioxus::core::Mutation;
+		use dioxus::html::{
+			PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+			set_event_converter,
+		};
+		use std::{any::Any, path::PathBuf, rc::Rc};
+
+		fn preview(path: PathBuf) -> Element {
+			let config = use_signal(|| {
+				zenosyne_core::settings::load::<Config>(&path, |_| {})
+					.unwrap()
+					.value
+			});
+			provide_model_settings_at(config, Some(path));
+			rsx! { ModelSettings { config } }
+		}
+
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("settings.sqlite3");
+		let mut dom = VirtualDom::new_with_props(preview, path.clone());
+		let buttons = dom
+			.rebuild_to_vec()
+			.edits
+			.into_iter()
+			.filter_map(|edit| match edit {
+				Mutation::NewEventListener { name, id } if name == "click" => Some(id),
+				_ => None,
+			})
+			.take(3)
+			.collect::<Vec<_>>();
+		for ((provider, field), button) in [
+			(OpenRouter, "API token"),
+			(Ollama, "Ollama audio model"),
+			(Whisper, "Whisper server URL"),
+		]
+		.into_iter()
+		.zip(buttons)
+		{
+			let data = Rc::new(PlatformEventData::new(Box::new(
+				SerializedMouseData::default(),
+			))) as Rc<dyn Any>;
+			dom.runtime()
+				.handle_event("click", dioxus::core::Event::new(data, true), button);
+			let _ = dom.render_immediate_to_vec();
+			let mut reopened = VirtualDom::new_with_props(preview, path.clone());
+			reopened.rebuild_in_place();
+			let html = dioxus_ssr::render(&reopened);
+			let voice = html.split("class=\"ai-settings-group\"").nth(1).unwrap();
+			assert!(
+				voice.contains(&format!(
+					"aria-pressed=\"true\">{}</button>",
+					provider.label()
+				)),
+				"{voice}"
+			);
+			assert!(voice.contains(&format!(">{field}</label>")), "{voice}");
+			assert_eq!(voice.contains("Whisper server URL"), provider == Whisper);
+			assert_eq!(voice.contains("Ollama server"), provider != OpenRouter);
+		}
+	}
+
+	#[test]
+	fn model_ids_save_the_latest_edit_even_after_leaving_settings() {
+		use dioxus::core::{AttributeValue, Mutation};
+		use dioxus::html::{
+			PlatformEventData, SerializedFormData, SerializedHtmlEventConverter,
+			SerializedMouseData, set_event_converter,
+		};
+		use std::{any::Any, path::PathBuf, rc::Rc};
+
+		fn preview(path: PathBuf) -> Element {
+			let config = use_signal(|| {
+				let mut config = Config::default();
+				config.voice.image_provider = "openrouter".into();
+				config
+			});
+			provide_model_settings_at(config, Some(path));
+			let mut show_settings = use_signal(|| true);
+			rsx! {
+				button { onclick: move |_| show_settings.set(false), "Leave settings" }
+				if show_settings() {
+					ModelSettings { config }
+				}
+			}
+		}
+
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("settings.sqlite3");
+		tokio::runtime::Builder::new_current_thread()
+			.enable_time()
+			.build()
+			.unwrap()
+			.block_on(async {
+				let mut dom = VirtualDom::new_with_props(preview, path.clone());
+				let initial = dom.rebuild_to_vec();
+				let input_id = |wanted| {
+					initial
+						.edits
+						.iter()
+						.find_map(|edit| match edit {
+							Mutation::SetAttribute {
+								name: "id",
+								value: AttributeValue::Text(value),
+								id,
+								..
+							} if value == wanted => Some(*id),
+							_ => None,
+						})
+						.unwrap()
+				};
+				let dispatch = |name, id, data: Box<dyn Any>| {
+					let data = Rc::new(PlatformEventData::new(data)) as Rc<dyn Any>;
+					dom.runtime()
+						.handle_event(name, dioxus::core::Event::new(data, true), id);
+				};
+				for (id, value) in [
+					("settings-ai-image_openrouter_model", "owner/"),
+					("settings-ai-extraction_ollama_model", "text:latest"),
+					("settings-ai-image_openrouter_model", "owner/vision"),
+				] {
+					dispatch(
+						"input",
+						input_id(id),
+						Box::new(SerializedFormData::new(value.into(), Vec::new())),
+					);
+				}
+				let leave = initial
+					.edits
+					.iter()
+					.find_map(|edit| match edit {
+						Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
+						_ => None,
+					})
+					.unwrap();
+				dispatch("click", leave, Box::new(SerializedMouseData::default()));
+				let _ = dom.render_immediate_to_vec();
+				assert!(!dioxus_ssr::render(&dom).contains("settings-ai-image_openrouter_model"));
+				assert!(!path.exists());
+				tokio::time::sleep(ModelId::SAVE_DELAY + Duration::from_millis(50)).await;
+				let _ = dom.render_immediate_to_vec();
+				let settings = zenosyne_core::settings::load::<Config>(&path, |_| {})
+					.unwrap()
+					.value
+					.voice;
+				assert_eq!(settings.image_openrouter_model, "owner/vision");
+				assert_eq!(settings.extraction_ollama_model, "text:latest");
+			});
 	}
 
 	#[test]

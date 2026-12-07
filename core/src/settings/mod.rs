@@ -39,6 +39,42 @@ use schema::{DEVICE_SETTINGS, SETTINGS};
 
 use crate::task_db::Database;
 
+/// Promotes device-local model IDs to the shared settings journal.
+pub(crate) fn share_model_ids(db: &Connection) -> io::Result<()> {
+	let tx =
+		rusqlite::Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(other)?;
+	let journaled_before: i64 = tx
+		.query_row(
+			"SELECT coalesce(max(rowid),0) FROM zenosyne_sync_edits",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(other)?;
+	for id in crate::ai_input::ModelId::ALL {
+		let key = format!("voice.{}", id.key());
+		let document = format!("settings:{}", serde_json::json!([key]));
+		tx.execute(
+			"INSERT OR IGNORE INTO settings(key,value)
+			 SELECT key,value FROM device_settings WHERE key=?1 AND value<>'\"\"'
+			 AND NOT EXISTS (SELECT 1 FROM zenosyne_sync_edits WHERE document=?2
+			                 UNION ALL SELECT 1 FROM zenosyne_sync_snapshots WHERE document=?2)",
+			rusqlite::params![key, document],
+		)
+		.map_err(other)?;
+		tx.execute("DELETE FROM device_settings WHERE key=?1", [&key])
+			.map_err(other)?;
+	}
+	tx.execute(
+		"UPDATE zenosyne_sync_edits SET clock=1,id=?2 || id WHERE rowid>?1",
+		rusqlite::params![
+			journaled_before,
+			crate::database_sync::model::SEED_ID_PREFIX
+		],
+	)
+	.map_err(other)?;
+	tx.commit().map_err(other)
+}
+
 fn other(error: impl std::fmt::Display) -> io::Error {
 	io::Error::other(error.to_string())
 }

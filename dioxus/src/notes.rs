@@ -263,7 +263,10 @@ pub fn NotesSettings(
 	let picker: Element = rsx! {};
 	rsx! {
 		if heading { h3 { class: "settings-heading", "Notes" } }
-		label { r#for: "settings-notes-folder", "Notes folder" }
+		div { class: "settings-title",
+			label { r#for: "settings-notes-folder", "Notes folder" }
+			crate::app::settings::Info { title: "Notes folder", text: "Sync this folder with your desktop notes folder to see the same Markdown notes on both devices. Colors and connections use database sync." }
+		}
 		input {
 			id: "settings-notes-folder", class: "client-input", value: "{input}",
 			placeholder: "Notes folder", oninput: move |event| input.set(event.value()),
@@ -277,7 +280,6 @@ pub fn NotesSettings(
 				}
 			}, "Apply" }
 		}
-		p { class: "hint", "Sync this folder with your desktop notes folder to see the same Markdown notes on both devices. Colors and connections use database sync." }
 		if let Some(error) = problem() { p { class: "error-text", role: "alert", "{error}" } }
 	}
 }

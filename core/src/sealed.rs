@@ -26,6 +26,11 @@ use crate::secrets::keys::TOKEN_PASSWORD;
 const PREFIX: &str = "sealed1:";
 const SALT_LEN: usize = 16;
 const ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
+static TOKEN_WRITE: Mutex<()> = Mutex::new(());
+
+pub const PASSWORD_INFO: &str = "This password stays on this device and encrypts your OpenRouter and Mapbox tokens. Enter the same password on each device to unlock synced tokens.";
+pub const LOCKED_INFO: &str =
+	"Enter the encryption password in Application to unlock the synced token.";
 
 /// A token kept sealed in the shared settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,8 +224,104 @@ pub fn read(token: Token) -> Reveal {
 /// password, unlocks the tokens another device saved. With neither, removes
 /// the token. Says what it did.
 pub fn submit(token: Token, value: &str, password: &str) -> Result<&'static str, String> {
+	let _write = TOKEN_WRITE.lock().unwrap();
 	let (database, secrets) = paths()?;
 	submit_at(&database, &secrets, token, value, password)
+}
+
+/// Save or remove one token using the password configured in Application.
+pub fn submit_token(token: Token, value: &str) -> Result<&'static str, String> {
+	let _write = TOKEN_WRITE.lock().unwrap();
+	let (database, secrets) = paths()?;
+	submit_token_at(&database, &secrets, token, value)
+}
+
+fn submit_token_at(
+	database: &Path,
+	secrets: &Path,
+	token: Token,
+	value: &str,
+) -> Result<&'static str, String> {
+	let value = value.trim();
+	if value.is_empty() {
+		return submit_at(database, secrets, token, "", "");
+	}
+	let password = read_password(secrets)
+		.map_err(|error| error.to_string())?
+		.ok_or("Set the encryption password in Application first.")?;
+	let sealed = seal(value, &password).map_err(|error| error.to_string())?;
+	crate::settings::update(database, |config: &mut Config| {
+		*token.field(config) = sealed
+	})
+	.map_err(|error| format!("Could not save the token: {error}"))?;
+	Ok("Token saved")
+}
+
+/// Set the initial password, unlock synced tokens, or change the password
+/// already kept on this device.
+pub fn submit_password(password: &str) -> Result<&'static str, String> {
+	let _write = TOKEN_WRITE.lock().unwrap();
+	let (database, secrets) = paths()?;
+	submit_password_at(&database, &secrets, password)
+}
+
+fn submit_password_at(
+	database: &Path,
+	secrets: &Path,
+	password: &str,
+) -> Result<&'static str, String> {
+	if password.is_empty() {
+		return Err("Enter an encryption password.".into());
+	}
+	let previous = read_password(secrets).map_err(|error| error.to_string())?;
+	let mut password_written = false;
+	let result = crate::settings::update(database, |config: &mut Config| {
+		let mut resealed = Vec::new();
+		let mut unlocked = false;
+		let mut locked = false;
+		for token in Token::ALL {
+			let value = token.field(config);
+			if is_sealed(value) && matches!(reveal_with(value, Some(password)), Reveal::Open(_)) {
+				unlocked = true;
+				continue;
+			}
+			match reveal_with(value, previous.as_deref()) {
+				Reveal::Open(plain) => resealed.push((
+					token,
+					seal(&plain, password).map_err(|error| error.to_string())?,
+				)),
+				Reveal::Locked => locked = true,
+				Reveal::Empty => {}
+			}
+		}
+		if locked && !unlocked {
+			return Err("That password does not open the saved tokens.".into());
+		}
+		crate::secrets::write(secrets, TOKEN_PASSWORD, password)
+			.map_err(|error| format!("Could not keep the password: {error}"))?;
+		password_written = true;
+		for (token, value) in resealed {
+			*token.field(config) = value;
+		}
+		Ok("Encryption password saved")
+	});
+	match result {
+		Ok(result) => result,
+		Err(error) => {
+			if password_written {
+				let restored = match previous {
+					Some(previous) => crate::secrets::write(secrets, TOKEN_PASSWORD, &previous),
+					None => crate::secrets::remove(secrets, TOKEN_PASSWORD),
+				};
+				if let Err(restore_error) = restored {
+					return Err(format!(
+						"Could not save the encryption password: {error}. Could not restore the previous password: {restore_error}"
+					));
+				}
+			}
+			Err(format!("Could not save the encryption password: {error}"))
+		}
+	}
 }
 
 fn submit_at(
@@ -400,5 +501,33 @@ mod tests {
 		assert_eq!(second.read(Token::Mapbox), Reveal::Locked);
 		assert_eq!(second.submit(Token::OpenRouter, "", "pw"), Ok("Unlocked"));
 		assert_eq!(second.read(Token::Mapbox), Reveal::Open("pk.1".into()));
+	}
+
+	#[test]
+	fn application_password_sets_unlocks_and_rotates_both_tokens() {
+		let first = Device::new();
+		let second = Device::new();
+		let change = |device: &Device, password| {
+			submit_password_at(&device.database, &device.secrets, password)
+		};
+		assert!(
+			submit_token_at(&first.database, &first.secrets, Token::OpenRouter, "sk-or").is_err()
+		);
+		change(&first, "initial").unwrap();
+		for (token, value) in [(Token::OpenRouter, "sk-or"), (Token::Mapbox, "pk.map")] {
+			submit_token_at(&first.database, &first.secrets, token, value).unwrap();
+			let sealed = stored(&first.database, token).unwrap();
+			crate::settings::update(&second.database, |config: &mut Config| {
+				*token.field(config) = sealed
+			})
+			.unwrap();
+			assert_eq!(second.read(token), Reveal::Locked);
+		}
+		assert!(change(&second, "wrong").is_err());
+		change(&second, "initial").unwrap();
+		change(&second, "new").unwrap();
+		assert_eq!(second.read(Token::OpenRouter), Reveal::Open("sk-or".into()));
+		assert_eq!(second.read(Token::Mapbox), Reveal::Open("pk.map".into()));
+		assert!(open(&stored(&second.database, Token::Mapbox).unwrap(), "initial").is_none());
 	}
 }

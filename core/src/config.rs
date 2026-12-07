@@ -25,7 +25,7 @@ use iced_core::Color;
 #[serde(default)]
 pub struct Config {
 	pub voice: crate::ai_input::Settings,
-	/// Shared with every device, unlike `voice`.
+	/// The OpenRouter API key, shared with every device.
 	pub openrouter: crate::ai_input::OpenRouterSettings,
 	pub alarm: crate::alarms::AlarmProfile,
 	pub database_sync: DatabaseSyncSettings,

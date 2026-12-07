@@ -4,7 +4,7 @@ mod calendar_state;
 mod calendar_view;
 mod navigation;
 mod polling;
-mod settings;
+pub(crate) mod settings;
 mod sheets;
 mod sleep_controls;
 #[cfg(test)]

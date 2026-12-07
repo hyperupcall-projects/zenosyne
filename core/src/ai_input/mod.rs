@@ -5,9 +5,108 @@ pub mod image;
 pub mod text;
 pub mod voice;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceProvider {
+	#[default]
+	Whisper,
+	Ollama,
+	OpenRouter,
+}
+
+impl VoiceProvider {
+	pub fn key(self) -> &'static str {
+		match self {
+			Self::Whisper => "whisper",
+			Self::Ollama => "ollama",
+			Self::OpenRouter => "openrouter",
+		}
+	}
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Whisper => "whisper.cpp",
+			Self::Ollama => "Ollama",
+			Self::OpenRouter => "OpenRouter",
+		}
+	}
+
+	pub fn help(self) -> &'static str {
+		match self {
+			Self::Whisper => {
+				"Whisper transcribes recordings and Ollama extracts task details. Tap the microphone again to finish, or record for up to 2 minutes."
+			}
+			Self::Ollama => {
+				"Use an Ollama chat model that accepts WAV audio and returns structured output. Recordings go to your configured Ollama server."
+			}
+			Self::OpenRouter => {
+				"Use an OpenRouter chat model that accepts WAV audio and returns structured output. Recordings and the current task draft go to OpenRouter for processing."
+			}
+		}
+	}
+}
+
+/// Model IDs use the same settings keys on desktop and mobile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ModelId {
+	VoiceOllama,
+	VoiceOpenRouter,
+	ImageOllama,
+	ImageOpenRouter,
+	ExtractionOllama,
+	ExtractionOpenRouter,
+}
+
+impl ModelId {
+	pub const ALL: [Self; 6] = [
+		Self::VoiceOllama,
+		Self::VoiceOpenRouter,
+		Self::ImageOllama,
+		Self::ImageOpenRouter,
+		Self::ExtractionOllama,
+		Self::ExtractionOpenRouter,
+	];
+
+	pub const SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+
+	pub fn key(self) -> &'static str {
+		match self {
+			Self::VoiceOllama => "model",
+			Self::VoiceOpenRouter => "voice_openrouter_model",
+			Self::ImageOllama => "image_ollama_model",
+			Self::ImageOpenRouter => "image_openrouter_model",
+			Self::ExtractionOllama => "extraction_ollama_model",
+			Self::ExtractionOpenRouter => "extraction_openrouter_model",
+		}
+	}
+
+	pub fn value(self, settings: &Settings) -> &str {
+		match self {
+			Self::VoiceOllama => &settings.model,
+			Self::VoiceOpenRouter => &settings.voice_openrouter_model,
+			Self::ImageOllama => &settings.image_ollama_model,
+			Self::ImageOpenRouter => &settings.image_openrouter_model,
+			Self::ExtractionOllama => &settings.extraction_ollama_model,
+			Self::ExtractionOpenRouter => &settings.extraction_openrouter_model,
+		}
+	}
+
+	pub fn set(self, settings: &mut Settings, value: String) {
+		match self {
+			Self::VoiceOllama => settings.model = value,
+			Self::VoiceOpenRouter => settings.voice_openrouter_model = value,
+			Self::ImageOllama => settings.image_ollama_model = value,
+			Self::ImageOpenRouter => settings.image_openrouter_model = value,
+			Self::ExtractionOllama => settings.extraction_ollama_model = value,
+			Self::ExtractionOpenRouter => settings.extraction_openrouter_model = value,
+		}
+	}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+	pub voice_provider: VoiceProvider,
 	pub binary: String,
 	pub whisper_url: String,
 	pub whisper_model: String,
@@ -27,6 +126,7 @@ pub struct Settings {
 impl Default for Settings {
 	fn default() -> Self {
 		Self {
+			voice_provider: VoiceProvider::Whisper,
 			binary: "whisper-cli".into(),
 			whisper_url: String::new(),
 			whisper_model: String::new(),
@@ -65,4 +165,13 @@ pub fn openrouter_token() -> String {
 	crate::sealed::read(crate::sealed::Token::OpenRouter)
 		.token()
 		.unwrap_or_default()
+}
+
+fn require_openrouter_token() -> anyhow::Result<String> {
+	let token = openrouter_token();
+	anyhow::ensure!(
+		!token.is_empty(),
+		"Save an OpenRouter token in Settings → AI, or enter its encryption password in Settings → Application to unlock it."
+	);
+	Ok(token)
 }

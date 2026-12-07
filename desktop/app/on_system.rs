@@ -74,12 +74,26 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			state.activity.tick(Instant::now());
 			Task::none()
 		}
-		SystemMessage::ConfigReloaded(config) => {
+		SystemMessage::ConfigReloaded(mut config) => {
+			if config.openrouter != state.disk_config.openrouter {
+				state.inbox.voice.refresh_token();
+			}
+			if config.travel.api_key != state.disk_config.travel.api_key {
+				state.travel.mapbox.0.refresh();
+			}
 			// This process's own save, coming back.
 			if config.stored_same(&state.disk_config) {
 				return Task::none();
 			}
 			let disk_before = std::mem::replace(&mut state.disk_config, config.clone());
+			// A model can sync while the provider selection is waiting to save.
+			let provider = state.config.voice.voice_provider;
+			let provider_pending = state.save_queued
+				&& provider != disk_before.voice.voice_provider
+				&& config.voice.voice_provider == disk_before.voice.voice_provider;
+			if provider_pending {
+				config.voice.voice_provider = provider;
+			}
 			if config.stored_same(&state.config) {
 				return Task::none();
 			}
@@ -95,8 +109,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 				state.view_layout_input = None;
 				state.border_color_input = None;
 			}
-			// An external edit wins over a save that has not started yet.
-			state.save_queued = false;
+			state.save_queued = provider_pending;
 			// The phone can flip this switch too, through the synced config.
 			state.travel.show = state.config.travel.show;
 			if previous.notepad.text != state.config.notepad.text {

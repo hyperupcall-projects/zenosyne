@@ -4,6 +4,23 @@ use super::*;
 
 pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Message> {
 	match message {
+		SettingsMessage::EncryptionPassword(value) => {
+			state.encryption_password.draft = value;
+			Task::none()
+		}
+		SettingsMessage::SaveEncryptionPassword => state
+			.encryption_password
+			.submit()
+			.map(|result| Message::Settings(SettingsMessage::EncryptionPasswordSaved(result))),
+		SettingsMessage::EncryptionPasswordSaved(result) => {
+			if result.is_ok() {
+				state.inbox.voice.refresh_token();
+				state.travel.mapbox.0.refresh();
+				crate::travel::retry_failed_routes(state);
+			}
+			state.encryption_password.submitted(result);
+			Task::none()
+		}
 		SettingsMessage::NotesDirectoryChanged(value) => {
 			state.notes.directory_input = value;
 			Task::none()

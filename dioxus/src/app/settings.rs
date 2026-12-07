@@ -6,6 +6,16 @@ use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::places::DistanceUnit;
 
+#[component]
+pub(crate) fn Info(title: String, text: String) -> Element {
+	rsx! {
+		details { class: "settings-info",
+			summary { aria_label: "About {title}", title: "About {title}", "ⓘ" }
+			p { "{text}" }
+		}
+	}
+}
+
 #[derive(Clone, Copy)]
 struct ThemePreferenceState(Signal<Theme>);
 
@@ -81,6 +91,7 @@ pub(super) fn SettingsPage() -> Element {
 		mut revision,
 		..
 	} = use_context::<Session>();
+	crate::sealed_token::provide_password_changes();
 	let SyncState {
 		database_sync_status,
 		..
@@ -129,7 +140,10 @@ pub(super) fn SettingsPage() -> Element {
 					class: "settings-section",
 					aria_label: "Database sync",
 					h3 { class: "settings-heading", "Database sync" }
-					label { r#for: "settings-sync-url", "Sync server URL (blank disables sync)" }
+					div { class: "settings-title",
+						label { r#for: "settings-sync-url", "Sync server URL" }
+						Info { title: "Sync server URL", text: "Leave blank to disable sync." }
+					}
 					form {
 						class: "client-form settings-form",
 						onsubmit: move |event| {
@@ -217,20 +231,19 @@ pub(super) fn SettingsPage() -> Element {
 							value: "{settings_id}",
 							oninput: move |event| settings_id.set(event.value()),
 						}
-						label { r#for: "settings-client-secret", "Client secret" }
+						div { class: "settings-title",
+							label { r#for: "settings-client-secret", "Client secret" }
+							Info { title: "Client secret", text: "Leave blank to keep the current secret. After changing the client, use Connect Google to sign in again." }
+						}
 						input {
 							id: "settings-client-secret",
 							class: "client-input",
 							r#type: "password",
-							placeholder: "Leave blank to keep the current secret",
 							autocomplete: "off",
 							autocapitalize: "off",
 							spellcheck: "false",
 							value: "{settings_secret}",
 							oninput: move |event| settings_secret.set(event.value()),
-						}
-						p { class: "hint",
-							"After changing the client, use Connect Google to sign in again."
 						}
 						div { class: "state-actions",
 							button { class: "btn primary", r#type: "submit", "Save" }
@@ -253,16 +266,13 @@ pub(super) fn SettingsPage() -> Element {
 				}
 				section { class: "settings-section", aria_label: "Account integrations",
 					h3 { class: "settings-heading", "Account integrations" }
-					h4 { class: "settings-subheading", "Google" }
-					p { class: "hint", "Use your connected Google account for Calendar, Tasks and People." }
-					// Always offered: a token on disk may still have been
-					// expired or revoked by Google, and this is the way back.
-					p { class: "hint",
-						if signed_in() {
-							"Connect again if Google says the sign-in expired or was revoked."
-						} else {
-							"Not signed in to Google on this device."
-						}
+					sleep::InfoTitle {
+						title: "Google",
+						info: "Use your connected Google account for Calendar, Tasks and People. Connect again if Google says the sign-in expired or was revoked.",
+						sub: true,
+					}
+					if !signed_in() {
+						p { class: "hint", role: "status", "Not signed in to Google on this device." }
 					}
 					if let Some(message) = connect_error() {
 						p { class: "error-text", role: "alert", "{message}" }
@@ -308,6 +318,7 @@ pub(super) fn SettingsPage() -> Element {
 					if let Some(message) = full_sync_error() {
 						p { class: "error-text", role: "alert", "{message}" }
 					}
+					crate::sealed_token::EncryptionPasswordField { config }
 				}
 			}
 		}
@@ -501,6 +512,7 @@ fn preference_choice<T: Copy + std::fmt::Display + 'static>(
 pub(super) fn SettingsProvider(children: Element) -> Element {
 	provide_theme();
 	provide_full_sync();
+	ai_input::provide_model_settings(use_context::<Session>().config);
 	children
 }
 
@@ -532,6 +544,7 @@ mod tests {
 		let config = use_signal(move || initial);
 		let revision = use_signal(|| 0);
 		use_context_provider(|| Session { config, revision });
+		ai_input::provide_model_settings(config);
 		let navigation = navigation::use_navigation(config);
 		use_context_provider(|| navigation);
 		let mut page = navigation.page;
@@ -633,6 +646,14 @@ mod tests {
 			assert!(position > previous, "{title} out of order in {html}");
 			previous = position;
 		}
+		let password = html.find("id=\"settings-encryption-password\"").unwrap();
+		assert_eq!(
+			html.matches("id=\"settings-encryption-password\"").count(),
+			1
+		);
+		assert!(password > previous);
+		assert!(password > html.find(">Run setup</button>").unwrap());
+		assert!(html[previous..password].contains("<details class=\"settings-info\">"));
 		assert!(
 			!html.contains("aria-label=\"Calendar view order\""),
 			"{html}"

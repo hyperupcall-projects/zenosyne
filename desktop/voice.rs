@@ -1,4 +1,4 @@
-//! Local microphone -> whisper.cpp -> constrained Ollama patch.
+//! Microphone recording and task extraction with the selected voice provider.
 use crate::app::SystemMessage;
 use crate::{
 	app::{Message, State},
@@ -7,6 +7,7 @@ use crate::{
 use iced::Task;
 use serde_json::{Value, json};
 use std::{
+	collections::BTreeMap,
 	io::{Read, Write},
 	process::{Command, Stdio},
 	sync::{
@@ -17,16 +18,9 @@ use std::{
 	time::{Duration, Instant},
 };
 
-pub use zenosyne_core::ai_input::Settings;
+use zenosyne_core::ai_input::ModelId;
 pub use zenosyne_core::ai_input::voice::{Patch, due_start};
-/// Providers available in the AI input settings.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Provider {
-	#[default]
-	Whisper,
-	Ollama,
-	OpenRouter,
-}
+pub use zenosyne_core::ai_input::{Settings, VoiceProvider as Provider};
 #[derive(Debug, Clone, Copy)]
 pub enum InputSection {
 	Voice,
@@ -52,22 +46,22 @@ pub enum Action {
 	WhisperModel(String),
 	WhisperUrl(String),
 	Url(String),
-	Model(String),
 	ProviderTab(InputSection, Provider),
-	OpenRouterModel(InputSection, String),
+	Model(ModelId, String),
+	SaveModels,
+	ModelsSaved(Vec<(ModelId, String)>, Result<(), String>),
 	ImageUrl(String),
-	ImageModel(String),
 	ExtractionUrl(String),
-	ExtractionModel(String),
 	OpenRouterToken(Secret),
-	OpenRouterPassword(Secret),
 	SaveOpenRouterToken,
 	OpenRouterTokenSaved(Result<&'static str, String>),
 }
 #[derive(Default)]
 pub struct Session {
-	voice_tab: Provider,
 	openrouter: OpenRouterEntry,
+	model_drafts: BTreeMap<ModelId, ModelDraft>,
+	saving_models: bool,
+	model_error: Option<String>,
 	rx: Option<mpsc::Receiver<Progress>>,
 	stop: Arc<AtomicBool>,
 	cancel: Arc<AtomicBool>,
@@ -81,7 +75,31 @@ pub struct Session {
 	pub transcript: String,
 	pub error: Option<String>,
 }
+
+struct ModelDraft {
+	value: String,
+	save_at: Option<Instant>,
+}
+
 impl Session {
+	pub fn refresh_token(&mut self) {
+		self.openrouter.0.refresh();
+	}
+
+	pub fn models_waiting(&self) -> bool {
+		!self.saving_models
+			&& self
+				.model_drafts
+				.values()
+				.any(|draft| draft.save_at.is_some())
+	}
+
+	fn model_value<'a>(&'a self, id: ModelId, settings: &'a Settings) -> &'a str {
+		self.model_drafts
+			.get(&id)
+			.map_or(id.value(settings), |draft| &draft.value)
+	}
+
 	fn reset_level(&mut self) {
 		self.level = 0.0;
 		self.level_from = 0.0;
@@ -148,37 +166,19 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			return Task::none();
 		}
 		Action::CopyDebug => return iced::clipboard::write(state.inbox.voice.debug_log.clone()),
-		Action::ProviderTab(section, provider) => {
-			let session = &mut state.inbox.voice;
-			match section {
-				InputSection::Voice => session.voice_tab = provider,
-				InputSection::Image => {
-					state.config.voice.image_provider = if provider == Provider::OpenRouter {
-						"openrouter"
-					} else {
-						"ollama"
-					}
-					.into();
-					return crate::app::queue_save(state);
-				}
-				InputSection::Extraction => {
-					state.config.voice.extraction_provider = if provider == Provider::OpenRouter {
-						"openrouter"
-					} else {
-						"ollama"
-					}
-					.into();
-					return crate::app::queue_save(state);
-				}
+		Action::ProviderTab(section, provider) => match section {
+			InputSection::Voice => state.config.voice.voice_provider = provider,
+			InputSection::Image => {
+				state.config.voice.image_provider =
+					image_or_extraction_provider(provider).key().into();
 			}
-			return Task::none();
-		}
+			InputSection::Extraction => {
+				state.config.voice.extraction_provider =
+					image_or_extraction_provider(provider).key().into();
+			}
+		},
 		Action::OpenRouterToken(value) => {
-			state.inbox.voice.openrouter.0.value = value;
-			return Task::none();
-		}
-		Action::OpenRouterPassword(password) => {
-			state.inbox.voice.openrouter.0.password = password;
+			state.inbox.voice.openrouter.0.draft = Some(value);
 			return Task::none();
 		}
 		Action::SaveOpenRouterToken => {
@@ -194,20 +194,63 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.inbox.voice.openrouter.0.submitted(result);
 			return Task::none();
 		}
-		Action::OpenRouterModel(section, model) => match section {
-			InputSection::Voice => state.config.voice.voice_openrouter_model = model,
-			InputSection::Image => state.config.voice.image_openrouter_model = model,
-			InputSection::Extraction => state.config.voice.extraction_openrouter_model = model,
-		},
+		Action::Model(id, value) => {
+			state.inbox.voice.model_drafts.insert(
+				id,
+				ModelDraft {
+					value,
+					save_at: Some(Instant::now() + ModelId::SAVE_DELAY),
+				},
+			);
+			return Task::none();
+		}
+		Action::SaveModels => {
+			let voice = &mut state.inbox.voice;
+			if voice.saving_models {
+				return Task::none();
+			}
+			let now = Instant::now();
+			let mut edits = Vec::new();
+			for (&id, draft) in &mut voice.model_drafts {
+				if draft.save_at.is_some_and(|deadline| deadline <= now) {
+					draft.save_at = None;
+					edits.push((id, draft.value.clone()));
+				}
+			}
+			if edits.is_empty() {
+				return Task::none();
+			}
+			voice.saving_models = true;
+			let saving = edits.clone();
+			return crate::blocking::run(move || {
+				crate::config::Config::update_stored(|config| {
+					for (id, value) in saving {
+						id.set(&mut config.voice, value);
+					}
+				})
+				.map_err(|error| format!("Could not save model IDs: {error}"))
+			})
+			.map(move |result| msg(Action::ModelsSaved(edits.clone(), result)));
+		}
+		Action::ModelsSaved(edits, result) => {
+			state.inbox.voice.saving_models = false;
+			if result.is_ok() {
+				for (id, value) in edits {
+					let drafts = &mut state.inbox.voice.model_drafts;
+					if drafts.get(&id).is_some_and(|draft| draft.value == value) {
+						drafts.remove(&id);
+					}
+				}
+			}
+			state.inbox.voice.model_error = result.err();
+			return Task::none();
+		}
 		Action::ImageUrl(url) => state.config.voice.image_ollama_url = url,
-		Action::ImageModel(model) => state.config.voice.image_ollama_model = model,
 		Action::ExtractionUrl(url) => state.config.voice.extraction_ollama_url = url,
-		Action::ExtractionModel(model) => state.config.voice.extraction_ollama_model = model,
 		Action::Binary(v) => state.config.voice.binary = v,
 		Action::WhisperModel(v) => state.config.voice.whisper_model = v,
 		Action::WhisperUrl(v) => state.config.voice.whisper_url = v,
 		Action::Url(v) => state.config.voice.ollama_url = v,
-		Action::Model(v) => state.config.voice.model = v,
 		Action::Toggle => {
 			if state.inbox.voice.recording() {
 				state.inbox.voice.stop.store(true, Ordering::Relaxed);
@@ -301,6 +344,14 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	}
 	crate::app::queue_save(state)
 }
+
+fn image_or_extraction_provider(provider: Provider) -> Provider {
+	match provider {
+		Provider::OpenRouter => provider,
+		Provider::Whisper | Provider::Ollama => Provider::Ollama,
+	}
+}
+
 fn pipeline(
 	settings: &Settings,
 	context: Value,
@@ -308,14 +359,7 @@ fn pipeline(
 	cancel: &Arc<AtomicBool>,
 	tx: &mpsc::Sender<Progress>,
 ) -> anyhow::Result<Patch> {
-	anyhow::ensure!(
-		!settings.model.trim().is_empty(),
-		"Set the Ollama extraction model in Settings → Voice input first"
-	);
-	anyhow::ensure!(
-		!settings.whisper_model.trim().is_empty() || !settings.whisper_url.trim().is_empty(),
-		"Set the whisper.cpp model file in Settings → Voice input first"
-	);
+	zenosyne_core::ai_input::voice::check_settings(settings, true)?;
 	let dir = tempfile::tempdir()?;
 	let wav = dir.path().join("recording.wav");
 	// arecord negotiates the default ALSA microphone as signed 16-bit mono PCM.
@@ -398,6 +442,16 @@ fn pipeline(
 	file.write_all(&n.to_le_bytes())?;
 	file.write_all(&pcm)?;
 	drop(file);
+	if settings.voice_provider != Provider::Whisper {
+		let _ = tx.send(Progress::Phase("Extracting task details"));
+		return zenosyne_core::ai_input::voice::extract_audio(
+			settings,
+			context,
+			&std::fs::read(&wav)?,
+			cancel,
+			&mut |label, body| debug(Some(tx), label, body),
+		);
+	}
 	let _ = tx.send(Progress::Phase("Transcribing"));
 	let transcript = if !settings.whisper_url.trim().is_empty() {
 		zenosyne_core::ai_input::voice::transcribe(settings, &std::fs::read(&wav)?)?
@@ -702,12 +756,7 @@ fn provider_tabs<'a>(
 	use iced::widget::{button, row, text};
 	let providers = providers_for(section);
 	row(providers.iter().map(|&provider| {
-		let label = match provider {
-			Provider::Whisper => "whisper.cpp",
-			Provider::Ollama => "Ollama",
-			Provider::OpenRouter => "OpenRouter",
-		};
-		button(text(label).size(size))
+		button(text(provider.label()).size(size))
 			.on_press(msg(Action::ProviderTab(section, provider)))
 			.style(if provider == selected {
 				crate::ui::controls::primary
@@ -730,7 +779,7 @@ fn providers_for(section: InputSection) -> &'static [Provider] {
 
 /// API token and model for one OpenRouter tab. Every tab edits the same token.
 fn openrouter_fields<'a>(
-	section: InputSection,
+	id: ModelId,
 	model: &'a str,
 	entry: &'a Entry,
 	size: f32,
@@ -743,14 +792,13 @@ fn openrouter_fields<'a>(
 	column![
 		with_info(
 			label("API token").width(Fill),
-			"The same token is used for voice, image, and text extraction. It is shared with your other devices, encrypted with the password. The password is kept on this device only, and the same one opens the Mapbox token. On another device, enter only the password to unlock a saved token. Clear both fields and press Save to remove the token.",
+			"The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
 			size,
 		),
 		entry.view(
 			size,
 			spacing,
 			|value| msg(Action::OpenRouterToken(value)),
-			|password| msg(Action::OpenRouterPassword(password)),
 			msg(Action::SaveOpenRouterToken),
 		),
 	]
@@ -758,8 +806,9 @@ fn openrouter_fields<'a>(
 		.push(label("Model ID"))
 		.push(
 			text_input("provider/model", model)
+				.id(format!("settings-ai-{}", id.key()))
 				.size(size)
-				.on_input(move |value| msg(Action::OpenRouterModel(section, value))),
+				.on_input(move |value| msg(Action::Model(id, value))),
 		)
 		.into()
 }
@@ -779,69 +828,76 @@ pub fn settings<'a>(
 	let heading = |label| crate::ui::settings::subsection_title(label, metrics);
 	let label = |label| text(label).size(size);
 	let input = |placeholder: &str, value: &str| text_input(placeholder, value).size(size);
-	let openrouter = |section, model: &'a str| {
-		openrouter_fields(section, model, &voice.openrouter.0, size, metrics.spacing)
-	};
-	let voice_heading: iced::Element<'a, Message> = if voice.voice_tab == Provider::Whisper {
-		with_info(
-			heading("Voice input").width(Fill),
-			"Uses the default microphone via arecord (alsa-utils). Click the microphone again to finish; maximum recording is 2 minutes.",
+	let openrouter = |id| {
+		openrouter_fields(
+			id,
+			voice.model_value(id, settings),
+			&voice.openrouter.0,
 			size,
+			metrics.spacing,
 		)
-	} else {
-		heading("Voice input").into()
+	};
+	let ollama_model = |id| {
+		input("", voice.model_value(id, settings))
+			.id(format!("settings-ai-{}", id.key()))
+			.on_input(move |value| msg(Action::Model(id, value)))
+	};
+	let voice_provider = settings.voice_provider;
+	let ollama_voice_fields = |label_text| -> [iced::Element<'a, Message>; 4] {
+		[
+			label("Ollama server").into(),
+			input("http://localhost:11434", &settings.ollama_url)
+				.on_input(|s| msg(Action::Url(s)))
+				.into(),
+			label(label_text).into(),
+			ollama_model(ModelId::VoiceOllama).into(),
+		]
 	};
 	let mut voice_fields = column![
-		voice_heading,
-		provider_tabs(InputSection::Voice, voice.voice_tab, size)
+		with_info(
+			heading("Voice input").width(Fill),
+			voice_provider.help(),
+			size
+		),
+		provider_tabs(InputSection::Voice, voice_provider, size)
 	]
 	.spacing(metrics.spacing);
-	match voice.voice_tab {
+	match voice_provider {
 		Provider::Whisper => {
-			voice_fields = voice_fields.extend([
-				with_info(
-					label("Whisper server URL").width(Fill),
-					"Optional. Uses the model loaded on the server.",
-					size,
-				),
-				input("http://server:8080", &settings.whisper_url)
-					.on_input(|s| msg(Action::WhisperUrl(s)))
-					.into(),
-				with_info(
-					label("whisper.cpp binary").width(Fill),
-					"A name on PATH or a full path.",
-					size,
-				),
-				input("whisper-cli", &settings.binary)
-					.on_input(|s| msg(Action::Binary(s)))
-					.into(),
-				with_info(
-					label("Whisper model file").width(Fill),
-					"A ggml .bin file.",
-					size,
-				),
-				input("/path/to/ggml-base.bin", &settings.whisper_model)
-					.on_input(|s| msg(Action::WhisperModel(s)))
-					.into(),
-			]);
+			voice_fields = voice_fields
+				.extend([
+					with_info(
+						label("Whisper server URL").width(Fill),
+						"Optional. Uses the model loaded on the server.",
+						size,
+					),
+					input("http://server:8080", &settings.whisper_url)
+						.on_input(|s| msg(Action::WhisperUrl(s)))
+						.into(),
+					with_info(
+						label("whisper.cpp binary").width(Fill),
+						"A name on PATH or a full path.",
+						size,
+					),
+					input("whisper-cli", &settings.binary)
+						.on_input(|s| msg(Action::Binary(s)))
+						.into(),
+					with_info(
+						label("Whisper model file").width(Fill),
+						"A ggml .bin file.",
+						size,
+					),
+					input("/path/to/ggml-base.bin", &settings.whisper_model)
+						.on_input(|s| msg(Action::WhisperModel(s)))
+						.into(),
+				])
+				.extend(ollama_voice_fields("Ollama extraction model"));
 		}
 		Provider::Ollama => {
-			voice_fields = voice_fields.extend([
-				label("Ollama server").into(),
-				input("http://localhost:11434", &settings.ollama_url)
-					.on_input(|s| msg(Action::Url(s)))
-					.into(),
-				label("Ollama extraction model").into(),
-				input("", &settings.model)
-					.on_input(|s| msg(Action::Model(s)))
-					.into(),
-			]);
+			voice_fields = voice_fields.extend(ollama_voice_fields("Ollama audio model"));
 		}
 		Provider::OpenRouter => {
-			voice_fields = voice_fields.push(openrouter(
-				InputSection::Voice,
-				&settings.voice_openrouter_model,
-			));
+			voice_fields = voice_fields.push(openrouter(ModelId::VoiceOpenRouter));
 		}
 	}
 	if let Some(error) = &voice.error {
@@ -858,10 +914,7 @@ pub fn settings<'a>(
 	]
 	.spacing(metrics.spacing);
 	if image_tab == Provider::OpenRouter {
-		image = image.push(openrouter(
-			InputSection::Image,
-			&settings.image_openrouter_model,
-		));
+		image = image.push(openrouter(ModelId::ImageOpenRouter));
 	} else {
 		image = image.extend([
 			label("Ollama server").into(),
@@ -869,9 +922,7 @@ pub fn settings<'a>(
 				.on_input(|s| msg(Action::ImageUrl(s)))
 				.into(),
 			label("Ollama image model").into(),
-			input("", &settings.image_ollama_model)
-				.on_input(|s| msg(Action::ImageModel(s)))
-				.into(),
+			ollama_model(ModelId::ImageOllama).into(),
 		]);
 	}
 	let extraction_tab = if settings.extraction_provider == "openrouter" {
@@ -889,10 +940,7 @@ pub fn settings<'a>(
 	]
 	.spacing(metrics.spacing);
 	if extraction_tab == Provider::OpenRouter {
-		extraction = extraction.push(openrouter(
-			InputSection::Extraction,
-			&settings.extraction_openrouter_model,
-		));
+		extraction = extraction.push(openrouter(ModelId::ExtractionOpenRouter));
 	} else {
 		extraction = extraction.extend([
 			label("Ollama server").into(),
@@ -900,12 +948,16 @@ pub fn settings<'a>(
 				.on_input(|s| msg(Action::ExtractionUrl(s)))
 				.into(),
 			label("Ollama extraction model").into(),
-			input("", &settings.extraction_ollama_model)
-				.on_input(|s| msg(Action::ExtractionModel(s)))
-				.into(),
+			ollama_model(ModelId::ExtractionOllama).into(),
 		]);
 	}
 	column![voice_fields, image, extraction]
+		.extend(
+			voice
+				.model_error
+				.as_ref()
+				.map(|error| label(error).style(text::danger).into()),
+		)
 		.spacing(metrics.spacing * 2.0)
 		.into()
 }

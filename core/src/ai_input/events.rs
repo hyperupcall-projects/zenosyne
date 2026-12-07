@@ -56,12 +56,7 @@ pub fn ask(
 		.into();
 	let mut request = agent.post(url);
 	if openrouter {
-		let token = super::openrouter_token();
-		if token.is_empty() {
-			anyhow::bail!(
-				"Save an OpenRouter token in Settings → AI, or unlock it there with its password"
-			);
-		}
+		let token = super::require_openrouter_token()?;
 		request = request.header("Authorization", &format!("Bearer {token}"));
 	}
 	let response = request.send_json(body).map_err(|error| {

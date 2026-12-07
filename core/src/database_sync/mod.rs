@@ -1555,6 +1555,94 @@ mod tests {
 	}
 
 	#[test]
+	fn model_ids_migrate_and_sync_with_live_values_and_compacted_deletions() {
+		use crate::{ai_input::ModelId, config::Config, settings};
+		let (_desktop_dir, desktop) = db();
+		let (_phone_dir, phone) = db();
+		let raw = open(&desktop).unwrap();
+		for id in ModelId::ALL {
+			raw.execute(
+				"INSERT INTO device_settings VALUES(?1, ?2)",
+				params![
+					format!("voice.{}", id.key()),
+					serde_json::json!(id.key()).to_string()
+				],
+			)
+			.unwrap();
+		}
+		raw.execute(
+			"INSERT INTO device_settings VALUES('voice.ollama_url', '\"http://desktop:11434\"')",
+			[],
+		)
+		.unwrap();
+		raw.execute_batch("PRAGMA user_version=21").unwrap();
+		drop(raw);
+
+		let mut server = HashMap::new();
+		settings::update(&phone, |config: &mut Config| {
+			ModelId::VoiceOpenRouter.set(&mut config.voice, "owner/new-model".into());
+			ModelId::ImageOpenRouter.set(&mut config.voice, "owner/old-model".into());
+		})
+		.unwrap();
+		send(&phone, &mut server);
+		settings::update(&phone, |config: &mut Config| {
+			ModelId::ImageOpenRouter.set(&mut config.voice, String::new());
+		})
+		.unwrap();
+		send(&phone, &mut server);
+		let image = "settings:[\"voice.image_openrouter_model\"]";
+		let history = server.values().cloned().collect::<Vec<_>>();
+		let mut deletion = model::plan_snapshot(&history, image, 0, |_| true)
+			.unwrap()
+			.unwrap();
+		assert!(deletion.after.is_none());
+		deletion.id = "image-model-deletion-snapshot".into();
+		server.retain(|_, edit| edit.document != image);
+		server.insert(deletion.id.clone(), deletion);
+
+		let load = |path: &Path| settings::load::<Config>(path, |_| {}).unwrap().value.voice;
+		let migrated = load(&desktop);
+		for id in ModelId::ALL {
+			assert_eq!(id.value(&migrated), id.key());
+			assert_eq!(
+				settings::device_value(&desktop, &format!("voice.{}", id.key())).unwrap(),
+				None
+			);
+		}
+		let sync_down = |path: &Path, server: &HashMap<String, Edit>| {
+			let incoming = server.values().cloned().collect::<Vec<_>>();
+			apply(path, &incoming, None, now()).unwrap();
+		};
+		sync_down(&desktop, &server);
+		send(&desktop, &mut server);
+		sync_down(&phone, &server);
+		for path in [&desktop, &phone] {
+			let synced = load(path);
+			for id in ModelId::ALL {
+				let expected = match id {
+					ModelId::VoiceOpenRouter => "owner/new-model",
+					ModelId::ImageOpenRouter => "",
+					_ => id.key(),
+				};
+				assert_eq!(id.value(&synced), expected);
+			}
+		}
+		assert_eq!(load(&desktop).ollama_url, "http://desktop:11434");
+		assert_eq!(load(&phone).ollama_url, "http://localhost:11434");
+
+		settings::update(&phone, |config: &mut Config| {
+			ModelId::ExtractionOllama.set(&mut config.voice, String::new());
+			ModelId::ImageOllama.set(&mut config.voice, "vision:new".into());
+		})
+		.unwrap();
+		send(&phone, &mut server);
+		sync_down(&desktop, &server);
+		let synced = load(&desktop);
+		assert_eq!(synced.image_ollama_model, "vision:new");
+		assert!(synced.extraction_ollama_model.is_empty());
+	}
+
+	#[test]
 	fn settings_rows_merge_column_by_column_between_devices() {
 		use crate::config::Config;
 		use crate::settings::{load, update};

@@ -246,12 +246,12 @@ await new Promise(() => {});
 		Err(message) => error.set(Some(message)),
 	};
 	let current = status();
+	const HOW_IT_WORKS: &str = "Press and hold the power button to open Zenosyne. When your phone is locked, it shows today's schedule without unlocking.";
 	rsx! {
 		if heading {
-			h3 { class: "settings-heading", "Power button" }
-		}
-		p { class: "hint",
-			"Press and hold the power button to open Zenosyne. When your phone is locked, it shows today's schedule without unlocking."
+			crate::sleep::InfoTitle { title: "Power button", info: HOW_IT_WORKS }
+		} else {
+			p { class: "hint", "{HOW_IT_WORKS}" }
 		}
 		label { class: "settings-field",
 			span { "Open Zenosyne with the power button" }
@@ -264,32 +264,25 @@ await new Promise(() => {});
 		if current.enabled && current.held {
 			p { class: "setup-ok", "✓ Zenosyne is your digital assistant." }
 		} else if current.enabled {
-			p { class: "hint",
-				"Choose Zenosyne as the "
-				b { "Digital assistant app" }
-				" on the page that opened. If the power button still opens the power menu, set "
-				b { "Settings → System → Gestures → Press and hold power button" }
-				" to "
-				b { "Digital assistant" }
-				" (on Samsung, "
-				b { "Advanced features → Side button" }
-				")."
-			}
-			div { class: "state-actions",
+			div { class: "state-actions settings-title",
 				button {
 					class: "btn",
 					r#type: "button",
 					onclick: move |_| apply(open_assistant_settings()),
 					"Choose digital assistant"
 				}
+				crate::app::settings::Info {
+					title: "Choose digital assistant",
+					text: "Choose Zenosyne as the Digital assistant app. If the power button still opens the power menu, set Settings → System → Gestures → Press and hold power button to Digital assistant. On Samsung, use Advanced features → Side button."
+				}
 			}
 		} else if current.held {
-			p { class: "hint",
-				"Choose another digital assistant on the page that opened, such as Google's."
-			}
-		} else {
-			p { class: "hint",
-				"Off, so the power button opens your usual assistant. Zenosyne replaces it while this is on."
+			div { class: "settings-title",
+				p { class: "setup-ok", role: "status", "Zenosyne is still your digital assistant." }
+				crate::app::settings::Info {
+					title: "Digital assistant",
+					text: "Choose another digital assistant on the Android settings page that opened."
+				}
 			}
 		}
 		if let Some(message) = error() {

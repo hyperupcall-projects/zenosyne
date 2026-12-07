@@ -486,6 +486,7 @@ pub struct State {
 	save_queued: bool,
 	/// Last disk snapshot, including our own writes, to ignore save echoes.
 	disk_config: Config,
+	pub encryption_password: crate::sealed_token::PasswordEntry,
 	/// Why settings are not reaching the disk.
 	pub config_error: Option<String>,
 	pub(crate) errors: errors::Errors,
@@ -594,6 +595,9 @@ pub enum NotepadMessage {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SettingsMessage {
+	EncryptionPassword(crate::sealed_token::Secret),
+	SaveEncryptionPassword,
+	EncryptionPasswordSaved(Result<&'static str, String>),
 	NotesDirectoryChanged(String),
 	NotesDirectoryApply,
 	NotesDirectoryBrowse,
@@ -1125,6 +1129,7 @@ impl State {
 			pane_resize: None,
 			save_queued: false,
 			disk_config: config.clone(),
+			encryption_password: Default::default(),
 			config_error: None,
 			errors: errors::Errors::default(),
 			catalog,
@@ -2090,6 +2095,13 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 			iced::time::every(config::SAVE_DEBOUNCE)
 				.map(|_| Message::System(SystemMessage::SaveRequested)),
 		);
+	}
+	if state.inbox.voice.models_waiting() {
+		subscriptions.push(iced::time::every(Duration::from_millis(100)).map(|_| {
+			Message::Inbox(crate::inbox::Action::Voice(
+				crate::voice::Action::SaveModels,
+			))
+		}));
 	}
 
 	// The side panel hears of show/hide commands from the panel daemon, and

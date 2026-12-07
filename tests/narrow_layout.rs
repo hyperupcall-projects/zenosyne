@@ -767,6 +767,26 @@ fn the_settings_tab_opens_the_settings() -> Result<(), Error> {
 	Ok(())
 }
 
+#[test]
+fn settings_put_the_encryption_password_at_the_end_of_application() -> Result<(), Error> {
+	for width in WIDTHS {
+		let mut state = state();
+		state.screen = Screen::Settings;
+		state.config.voice.image_provider = "openrouter".into();
+		let mut ui = render(&state, Size::new(width, 7000.0));
+		let model = ui
+			.find(iced::widget::Id::from("settings-ai-image_openrouter_model"))?
+			.bounds();
+		let application = ui.find("Application")?.bounds();
+		let restart = ui.find("Restart and load the latest version")?.bounds();
+		let password = ui
+			.find(iced::widget::Id::from("settings-encryption-password"))?
+			.bounds();
+		assert!(model.y < application.y && application.y < restart.y && restart.y < password.y);
+	}
+	Ok(())
+}
+
 /// Each task list swatch offers its own color and a reset.
 #[test]
 fn google_task_lists_can_be_given_individual_colors() -> Result<(), Error> {

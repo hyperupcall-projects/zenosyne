@@ -29,7 +29,7 @@ const CALENDAR_ORDER_INFO: &str =
 const SLEEP_INFO: &str = "Each row is the night ending on that weekday. Bedtimes later than wake-up are on the preceding evening. Changes apply from today through four weeks ahead.";
 const GOOGLE_OAUTH_INFO: &str = "Create a Desktop OAuth client in Google Cloud; enable the Calendar API, Tasks API, and the Gmail API. Allow http://127.0.0.1 as a redirect.";
 const TASKS_INFO: &str = "A task cannot leave the Inbox until every required field is filled in.";
-const DISTRACTION_INFO: &str = "\"I got distracted\" in a time block asks which of these it was, then records it on that habit.";
+const DISTRACTION_INFO: &str = "\"I got distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.";
 const SLACK_INFO: &str = "Done through the Zenosyne Slack bridge, which must be running. Connect each workspace with the bridge's private link so it may change your status and notifications. Changes end with the time block, and are undone when the routine ends or Zenosyne closes.";
 const GMAIL_INFO: &str = "Use to fetch the title and description of Gmail emails from their URL, and to list contacts under People.";
 
@@ -172,7 +172,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			metrics
 		),
 		section_with_info("Slack", SLACK_INFO, slack(state, metrics), metrics),
-		section("Application", application(metrics), metrics),
+		section("Application", application(state, metrics), metrics),
 	]
 	.spacing(metrics.spacing)
 	.padding(iced::Padding {
@@ -607,7 +607,7 @@ fn border_color_input<'a>(
 	field(label, input.into(), metrics)
 }
 
-fn application<'a>(metrics: &Metrics) -> Element<'a, Message> {
+fn application<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
 		crate::ui::controls::action_button(
 			text("Full sync").size(metrics.label()).center().width(Fill),
@@ -615,6 +615,9 @@ fn application<'a>(metrics: &Metrics) -> Element<'a, Message> {
 		.width(Fill)
 		.on_press(Message::Settings(SettingsMessage::FullSyncRequested)),
 		restart(metrics),
+		state
+			.encryption_password
+			.view(metrics.label(), metrics.spacing),
 	]
 	.spacing(metrics.spacing)
 	.into()
@@ -1255,12 +1258,6 @@ fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 			.placeholder("Add a habit")
 			.text_size(metrics.label())
 			.width(Fill),
-		);
-	} else if chosen.is_empty() {
-		section = section.push(
-			text("Create a habit on the Habits page to add it here.")
-				.size(metrics.label())
-				.style(text::secondary),
 		);
 	}
 	indent(section.into(), metrics)

@@ -2045,6 +2045,11 @@ textarea {
     font-size: 13px;
 }
 
+.encryption-password .settings-info p {
+    bottom: 100%;
+    margin: 0 0 4px;
+}
+
 .editor-wrap {
     display: flex;
     flex-wrap: wrap;

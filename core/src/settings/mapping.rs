@@ -41,9 +41,16 @@ pub(crate) const DEVICE_SECTIONS: [&str; 7] = [
 	"window",
 ];
 
-/// Whether `section.field` stays on this device. The notepad's font size is
-/// sized for this screen, while its text is shared.
+/// Whether `section.field` stays on this device. Model IDs are shared even
+/// though server addresses and speech-to-text paths are device-specific.
 pub(crate) fn device_local(section: &str, field: &str) -> bool {
+	if section == "voice"
+		&& crate::ai_input::ModelId::ALL
+			.iter()
+			.any(|id| id.key() == field)
+	{
+		return false;
+	}
 	DEVICE_SECTIONS.contains(&section) || (section, field) == ("notepad", "font_size")
 }
 
