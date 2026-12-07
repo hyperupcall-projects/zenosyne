@@ -1098,7 +1098,7 @@ fn do_and_plan<'a>(
 	.id("plan-switch")
 	.style(view_button_style(active));
 	let tasks = icon_tab(
-		nav_icon::Icon::Checklist,
+		nav_icon::Icon::Tasks,
 		"Tasks",
 		"nav-tasks",
 		state.standalone_tasks,
