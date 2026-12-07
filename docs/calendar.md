@@ -260,11 +260,11 @@ guests about the cancellation**.
   trip takes. Clicking it opens the trip, not the event.
 - **Marks**: an item with connected notes or a location has a mark in its
   bottom-left corner, which opens the note or the map.
-- **Alarms**: in the [Clock](./clock.md)'s **Alarm** tool, **Pick on
+- **Alarms**: in the [Time](./clock.md) window, open **Alarm**, choose **Pick on
   timeline**, then click a time on the grid. Escape cancels. Alarms can't be
   set on past days. The clock can also set them by time.
 - **Timers**: a running timer's end is a dashed purple needle with its label
-  at the left. See [Clock](./clock.md).
+  at the left. See [Time](./clock.md).
 - **Invitations** you haven't answered are painted in the theme's primary
   color and ask for an answer at the top of their details. See
   [Meetings](./meetings.md#invitations).

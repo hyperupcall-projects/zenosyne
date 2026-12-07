@@ -170,7 +170,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		}
 	} else if state.calendar.draft.is_some() {
 		draft_overlay(state, metrics, true)
-	} else if state.alarms.editor.is_some() {
+	} else if state.alarms.editor.is_some() && state.popup != Some(crate::app::Popup::Clock) {
 		super::alarms::editor_overlay(state, metrics)
 	} else if state.calendar.month_open {
 		month_overlay(state, MonthPicker::Panel, metrics)

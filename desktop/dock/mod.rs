@@ -723,7 +723,7 @@ impl Dock {
 			add_hovered: self.add_hovered,
 			clock: ClockButton {
 				hovered: self.clock_hovered,
-				lit: self.clock_status.showing,
+				pinned: self.clock_status.pinned,
 				active: self.clock_status.active || self.clock_status.ringing,
 			},
 			hovered_control: self.hovered_control,
@@ -949,7 +949,7 @@ impl Dock {
 		if clock_hovered != self.clock_hovered {
 			self.clock_hovered = clock_hovered;
 			self.task_editor.clock(ClockCommand::Hover(clock_hovered));
-			// Lit at once, without waiting for the popover to say so.
+			// Show hover immediately, without waiting for the popover.
 			self.draw();
 		}
 		let changed = hovered != (self.hovered, self.hovered_overlap)
@@ -1158,7 +1158,7 @@ impl PointerHandler for Dock {
 				PointerEventKind::Press { button, .. }
 					if button == BTN_LEFT && self.clock_hovered =>
 				{
-					self.task_editor.clock(ClockCommand::Toggle);
+					self.task_editor.clock(ClockCommand::TogglePin);
 				}
 				PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
 					if let Some(control) = self.hovered_control {

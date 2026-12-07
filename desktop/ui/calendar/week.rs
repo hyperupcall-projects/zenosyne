@@ -243,7 +243,7 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	}
 	let overlay = if state.calendar.draft.is_some() {
 		draft_overlay(state, metrics, !state.config.calendar.weekly_task_list)
-	} else if state.alarms.editor.is_some() {
+	} else if state.alarms.editor.is_some() && state.popup != Some(crate::app::Popup::Clock) {
 		super::super::alarms::editor_overlay(state, metrics)
 	} else if state.overview_month_open {
 		month_overlay(state, MonthPicker::Overview, metrics)

@@ -99,7 +99,7 @@ To use all features, a bit of setup is required. See [Setup](./setup.md) for ste
 AI-generated product documentation:
 
 - [Calendar](./calendar.md)
-- [Clock](./clock.md)
+- [Time](./clock.md)
 - [Habits](./habits.md)
 - [Life areas, goals, objectives and projects](./life-goals-projects.md)
 - [Meetings](./meetings.md)

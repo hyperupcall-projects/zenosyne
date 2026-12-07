@@ -515,6 +515,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		if state.editor_window.is_none() || state.inbox.draft.is_some() {
 			push_dialogs(&mut layers, state, &metrics);
 		}
+		if state.popup == Some(Popup::Clock) && state.alarms.editor.is_some() {
+			layers.push(alarms::editor_overlay(state, &nav_metrics));
+		}
 		// The floating task card is drawn last so it is never hidden, and it is
 		// only added while a task is actually in the air.
 		if let Some(task) = state
@@ -893,7 +896,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	);
 	let clock = icon_tab(
 		nav_icon::Icon::Clock(timekeeping::sweep(state)),
-		"Clock",
+		timekeeping::TITLE,
 		"nav-clock",
 		state.popup == Some(Popup::Clock),
 		Message::Navigation(NavigationMessage::ClockToggled),

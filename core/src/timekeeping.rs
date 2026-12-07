@@ -26,7 +26,7 @@ pub struct Library {
 	pub stopwatch: Stopwatch,
 	pub timers: Vec<Timer>,
 	pub zones: Vec<Zone>,
-	/// Whether the dock keeps its condensed view up without being hovered.
+	/// Whether the dock keeps the clock visible when the pointer or keyboard leaves.
 	pub pinned: bool,
 	/// The world clock whose hours the day view shows beside its own.
 	pub gutter_zone: Option<u64>,
@@ -422,6 +422,11 @@ pub fn window_state(window: &Window, now: &ZoneTime) -> WindowState {
 	WindowState::Closed { opens_in: 0 }
 }
 
+/// Where a window falls on `weekday` (Monday is 0) in its city's own time.
+pub fn zone_runs(window: &Window, weekday: u32) -> Vec<(u16, u16)> {
+	day_runs(window, weekday, 0)
+}
+
 /// Where a window of the city `tz` falls in the local day that begins at
 /// `local_midnight`, as `[start, end)` minutes into that day.
 ///
@@ -432,12 +437,16 @@ pub fn local_runs(tz: &str, window: &Window, local_midnight: DateTime<Utc>) -> V
 		return Vec::new();
 	};
 	let at_midnight = (city.hour * 60 + city.minute) as i32;
+	day_runs(window, city.weekday, at_midnight)
+}
+
+fn day_runs(window: &Window, weekday: u32, at_midnight: i32) -> Vec<(u16, u16)> {
 	let (start, length) = (i32::from(window.start_min), window.length());
 	let mut runs = Vec::new();
-	// The city's day at local midnight, and the ones either side of it,
-	// can each hold part of the local day.
+	// The city's day at midnight on the dial, and the ones either side of
+	// it, can each hold part of the displayed day.
 	for days in -1..=1 {
-		if !window.runs_on((city.weekday as i32 + 7 + days) as u32 % 7) {
+		if !window.runs_on((weekday as i32 + 7 + days) as u32 % 7) {
 			continue;
 		}
 		let opens = days * DAY + start - at_midnight;
@@ -758,12 +767,15 @@ mod tests {
 			..saturday
 		};
 		assert!(window_state(&night, &saturday_small_hours).is_open());
+		assert_eq!(zone_runs(&night, 5), [(0, 120)]);
 		let sunday_small_hours = ZoneTime {
 			hour: 1,
 			weekday: 6,
 			..saturday
 		};
 		assert!(!window_state(&night, &sunday_small_hours).is_open());
+		assert!(zone_runs(&night, 6).is_empty());
+		assert_eq!(zone_runs(&night, 0), [(1_320, 1_440)]);
 	}
 
 	#[test]

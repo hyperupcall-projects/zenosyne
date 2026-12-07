@@ -586,8 +586,8 @@ pub struct Scene<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClockButton {
 	pub hovered: bool,
-	/// Its popup or condensed view is up.
-	pub lit: bool,
+	/// Its clock card stays visible on its own.
+	pub pinned: bool,
 	/// Something is running, or an alarm is set: a dot in its corner.
 	pub active: bool,
 }
@@ -1582,12 +1582,14 @@ fn paint_dividers(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Opt
 	}
 }
 
-/// The clock button: a stopwatch like the side panel's, accent-filled while
-/// its popup or condensed view is up, as the other buttons are while hovered,
-/// with a purple dot in its corner while something is going on.
+/// The clock button has an accent outline while hovered and an accent fill
+/// while pinned, with a purple dot while something is going on.
 fn paint_clock(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Option<&Mask>) {
 	let rect = layout.clock_rect();
-	let (fill, ink) = button_colors(&scene.palette, scene.clock.hovered || scene.clock.lit);
+	let (fill, mut ink) = button_colors(&scene.palette, scene.clock.pinned);
+	if scene.clock.hovered && !scene.clock.pinned {
+		ink = scene.palette.accent;
+	}
 	if let Some(fill) = fill {
 		fill_rounded_in(pixmap, layout, rect, 2.0, fill, 1.0, clip);
 	}

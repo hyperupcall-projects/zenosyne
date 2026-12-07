@@ -403,50 +403,68 @@ impl canvas::Program<Message> for SkyIcon {
 		_cursor: mouse::Cursor,
 	) -> Vec<canvas::Geometry> {
 		let mut frame = Frame::new(renderer, bounds.size());
-		let s = bounds.width.min(bounds.height) / 16.0;
-		let center = Point::new(8.0 * s, 8.0 * s);
-		let palette = theme.extended_palette();
-		match self.0 {
-			Half::Day => {
-				// Warm, like the sun, in either theme.
-				let color = Color::from_rgb8(0xe0, 0x9a, 0x2b);
-				frame.fill(&Path::circle(center, 3.2 * s), color);
-				let stroke = Stroke::default()
-					.with_color(color)
-					.with_width(1.4 * s)
-					.with_line_cap(LineCap::Round);
-				for i in 0..8 {
-					let angle = i as f32 * std::f32::consts::FRAC_PI_4;
-					let (sin, cos) = angle.sin_cos();
-					frame.stroke(
-						&Path::line(
-							Point::new(center.x + 5.2 * s * cos, center.y + 5.2 * s * sin),
-							Point::new(center.x + 7.0 * s * cos, center.y + 7.0 * s * sin),
-						),
-						stroke,
-					);
-				}
-			}
-			Half::Night => {
-				let color = if palette.is_dark {
-					Color::from_rgb8(0xc9, 0xc4, 0xf2)
-				} else {
-					Color::from_rgb8(0x4a, 0x48, 0x7a)
-				};
-				// A full moon with a disc of whatever is behind it taken out.
-				let behind = if self.1 {
-					card_color(theme).color
-				} else {
-					soft(theme)
-				};
-				frame.fill(&Path::circle(center, 6.0 * s), color);
-				frame.fill(
-					&Path::circle(Point::new(center.x + 3.4 * s, center.y - 2.6 * s), 5.2 * s),
-					behind,
-				);
-			}
-		}
+		let day = self.0 == Half::Day;
+		let size = bounds.width.min(bounds.height);
+		let behind = if self.1 {
+			card_color(theme).color
+		} else {
+			soft(theme)
+		};
+		draw_sky_icon(
+			&mut frame,
+			Point::new(size / 2.0, size / 2.0),
+			size,
+			day,
+			sky_color(day, theme.extended_palette().is_dark),
+			behind,
+		);
 		vec![frame.into_geometry()]
+	}
+}
+
+pub(super) fn sky_color(day: bool, dark: bool) -> Color {
+	if day {
+		Color::from_rgb8(0xe0, 0x9a, 0x2b)
+	} else if dark {
+		Color::from_rgb8(0xc9, 0xc4, 0xf2)
+	} else {
+		Color::from_rgb8(0x4a, 0x48, 0x7a)
+	}
+}
+
+pub(super) fn draw_sky_icon(
+	frame: &mut Frame,
+	center: Point,
+	size: f32,
+	day: bool,
+	color: Color,
+	behind: Color,
+) {
+	let s = size / 16.0;
+	if day {
+		frame.fill(&Path::circle(center, 3.2 * s), color);
+		let stroke = Stroke::default()
+			.with_color(color)
+			.with_width(1.4 * s)
+			.with_line_cap(LineCap::Round);
+		for i in 0..8 {
+			let angle = i as f32 * std::f32::consts::FRAC_PI_4;
+			let (sin, cos) = angle.sin_cos();
+			frame.stroke(
+				&Path::line(
+					Point::new(center.x + 5.2 * s * cos, center.y + 5.2 * s * sin),
+					Point::new(center.x + 7.0 * s * cos, center.y + 7.0 * s * sin),
+				),
+				stroke,
+			);
+		}
+	} else {
+		// A full moon with a disc of whatever is behind it taken out.
+		frame.fill(&Path::circle(center, 6.0 * s), color);
+		frame.fill(
+			&Path::circle(Point::new(center.x + 3.4 * s, center.y - 2.6 * s), 5.2 * s),
+			behind,
+		);
 	}
 }
 

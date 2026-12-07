@@ -58,8 +58,7 @@ struct Panel {
 	>,
 	/// When the dock's plus was last pressed.
 	pressed_at: Option<Instant>,
-	/// When the popover last closed for losing the keyboard, and what it was
-	/// showing then.
+	/// When the popover last lost the keyboard, and what it was showing then.
 	blurred: Option<(Instant, Showing)>,
 	/// Tells the dock what its clock button should show.
 	status: Option<ClockSignal>,
@@ -72,11 +71,11 @@ struct Panel {
 
 type ClockSignal = smithay_client_toolkit::reexports::calloop::channel::Sender<ClockStatus>;
 
-/// What the dock's clock button shows: lit while the clock's popup or
-/// condensed view is up, with a dot while anything is going on.
+/// What the dock's clock button shows: lit when pinned, with a dot while
+/// anything is going on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClockStatus {
-	pub showing: bool,
+	pub pinned: bool,
 	pub active: bool,
 	pub ringing: bool,
 }
@@ -84,8 +83,8 @@ pub struct ClockStatus {
 /// What the dock's clock button asks of the popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockCommand {
-	/// Opens the popup, or closes it.
-	Toggle,
+	/// Keeps the clock visible when the pointer or keyboard leaves.
+	TogglePin,
 	/// The pointer came onto the button, or left it.
 	Hover(bool),
 }
@@ -115,9 +114,9 @@ fn showing(app: &State) -> Showing {
 	}
 }
 
-/// Clicking the dock's plus gives the dock the keyboard, which closes the
-/// popover. The two arrive from different connections in either order, so
-/// a press and a loss of focus this close together are taken as one click.
+/// Clicking a dock button gives the dock the keyboard. The two messages
+/// arrive from different connections in either order, so allow time for
+/// both before settling what the popover should show.
 const CLICK_GRACE: Duration = Duration::from_millis(400);
 
 enum PopoverCommand {
@@ -231,47 +230,6 @@ fn plus_pressed(panel: &mut Panel, now: Instant) -> Task<Message> {
 	}
 }
 
-/// Answers a press of the dock's clock button: the popup opens in place of
-/// whatever the plus opened, or closes if it was already open.
-fn clock_pressed(panel: &mut Panel, now: Instant) -> Task<Message> {
-	panel.pressed_at = Some(now);
-	let before = match panel.blurred.take() {
-		Some((at, before)) if now.saturating_duration_since(at) < CLICK_GRACE => before,
-		_ => showing(&panel.app),
-	};
-	if before == Showing::Clock {
-		return update_app(
-			panel,
-			app::Message::Timekeeping(crate::timekeeping::Action::Close),
-		);
-	}
-	// A task being saved stays up to show whether the save worked.
-	if panel
-		.app
-		.inbox
-		.draft
-		.as_ref()
-		.is_some_and(|draft| draft.saving)
-	{
-		return Task::none();
-	}
-	// Opened first, so putting the plus's list or form away does not hide
-	// the surface.
-	let open = update_app(
-		panel,
-		app::Message::Timekeeping(crate::timekeeping::Action::Expand(None)),
-	);
-	let away = match showing_task(&panel.app) {
-		Showing::Menu => update_app(
-			panel,
-			app::Message::Navigation(app::NavigationMessage::PopupDismissed),
-		),
-		Showing::Form => update_app(panel, app::Message::Inbox(crate::inbox::Action::Cancel)),
-		_ => Task::none(),
-	};
-	Task::batch([open, away])
-}
-
 /// The plus's list or form, if either is up, whatever the clock shows.
 fn showing_task(app: &State) -> Showing {
 	if app.inbox.draft.is_some() {
@@ -330,7 +288,7 @@ fn sync_clock(panel: &mut Panel) -> Task<Message> {
 	}
 	let visible = crate::timekeeping::showing(&panel.app);
 	let status = ClockStatus {
-		showing: visible,
+		pinned: panel.app.timekeeping.library.pinned,
 		active: crate::timekeeping::active(&panel.app),
 		ringing: crate::timekeeping::ringing(&panel.app),
 	};
@@ -362,16 +320,20 @@ fn close(panel: &mut Panel) -> Task<Message> {
 	}
 }
 
-/// The popover lost the keyboard: it closes, unless that was the dock's plus
-/// being pressed, which says itself what is to happen.
+/// The popover lost the keyboard. Give a clock-button press time to arrive
+/// before dismissing the expanded clock.
 fn blurred(panel: &mut Panel, now: Instant) -> Task<Message> {
+	let before = showing(&panel.app);
+	if panel.commands.is_some() && before == Showing::Clock {
+		panel.blurred = Some((now, before));
+		return Task::none();
+	}
 	if panel
 		.pressed_at
 		.is_some_and(|at| now.saturating_duration_since(at) < CLICK_GRACE)
 	{
 		return Task::none();
 	}
-	let before = showing(&panel.app);
 	if before == Showing::Nothing {
 		return Task::none();
 	}
@@ -522,7 +484,7 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 		app::Message::System(app::SystemMessage::WindowClosed(id)) => Some(*id),
 		_ => None,
 	};
-	let was_open = showing(&panel.app) != Showing::Nothing;
+	let before = showing(&panel.app);
 	let task = if panel.commands.is_some() {
 		if let app::Message::Inbox(action) = message {
 			if let crate::inbox::Action::Created(Ok(event)) = &action
@@ -539,6 +501,10 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 	};
 	app::errors::capture(&mut panel.app);
 	let now_showing = showing(&panel.app);
+	if before == Showing::Clock && now_showing != Showing::Clock {
+		panel.blurred = None;
+	}
+	let was_open = before != Showing::Nothing;
 	let hide = if panel.commands.is_some() && was_open && now_showing == Showing::Nothing {
 		panel.task_bounds = None;
 		panel
@@ -653,19 +619,31 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 			for command in commands {
 				match command {
 					PopoverCommand::Toggle => tasks.push(plus_pressed(panel, Instant::now())),
-					PopoverCommand::Clock(ClockCommand::Toggle) => {
-						tasks.push(clock_pressed(panel, Instant::now()));
-					}
+					PopoverCommand::Clock(ClockCommand::TogglePin) => tasks.push(update_app(
+						panel,
+						app::Message::Timekeeping(crate::timekeeping::Action::TogglePin),
+					)),
 					PopoverCommand::Clock(ClockCommand::Hover(on)) => {
 						crate::timekeeping::button_hovered(&mut panel.app, on);
 					}
 					PopoverCommand::Stop => return iced::exit(),
 				}
 			}
-			crate::timekeeping::expire_hover(&mut panel.app, Instant::now());
+			let now = Instant::now();
+			crate::timekeeping::expire_hover(&mut panel.app, now);
+			if let Some((at, Showing::Clock)) = panel.blurred
+				&& now.saturating_duration_since(at) >= CLICK_GRACE
+				&& !panel.app.timekeeping.library.pinned
+				&& showing(&panel.app) == Showing::Clock
+			{
+				tasks.push(close(panel));
+			}
 			Task::batch(tasks)
 		}
 		Message::Focused(id) => {
+			if Some(id) == panel.id && matches!(panel.blurred, Some((_, Showing::Clock))) {
+				panel.blurred = None;
+			}
 			if panel.app.task_creation_window
 				&& Some(id) == panel.id
 				&& showing(&panel.app) == Showing::Nothing
@@ -1212,6 +1190,39 @@ mod tests {
 		let messages = outputs(update_app(&mut panel, escape));
 		assert_eq!(showing(&panel.app), Showing::Nothing);
 		assert!(hides(&messages, id));
+	}
+
+	#[test]
+	fn the_dock_button_toggles_pinning_in_both_clock_views() {
+		use crate::timekeeping::{self, Action};
+		let mut panel = resident();
+		let (tx, rx) = std::sync::mpsc::channel();
+		panel.commands = Some(rx);
+		let press = |panel: &mut Panel| {
+			tx.send(PopoverCommand::Clock(ClockCommand::TogglePin))
+				.unwrap();
+			let _ = outputs(update(panel, Message::PopoverPolled));
+		};
+
+		press(&mut panel);
+		assert!(panel.app.timekeeping.condensed(false));
+		assert!(panel.last_status.unwrap().pinned);
+		press(&mut panel);
+		assert!(!timekeeping::showing(&panel.app));
+		assert!(!panel.last_status.unwrap().pinned);
+
+		// Losing focus can arrive before the press that pins the expanded view.
+		let _ = outputs(update_app(
+			&mut panel,
+			app::Message::Timekeeping(Action::Expand(None)),
+		));
+		let _ = outputs(blurred(&mut panel, earlier()));
+		press(&mut panel);
+		assert_eq!(showing(&panel.app), Showing::Clock);
+		assert!(!panel.app.timekeeping.condensed(false));
+		assert!(panel.last_status.unwrap().pinned);
+		press(&mut panel);
+		assert!(!timekeeping::showing(&panel.app));
 	}
 
 	#[test]

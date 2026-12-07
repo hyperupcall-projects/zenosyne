@@ -2,8 +2,8 @@
 //!
 //! The side panel opens it from its own icon between More and Life. The dock
 //! has a button for it under the one that opens the side panel: hovering it
-//! shows a condensed view of what is running, which can be pinned, and
-//! clicking it opens the same popup the side panel has.
+//! shows a condensed view of what is running, and clicking it toggles
+//! pinning. The card's arrows switch between the condensed and full views.
 //!
 //! What it keeps lives in [`zenosyne_core::timekeeping`]. Alarms are the
 //! calendar's own (see [`crate::alarms`]); the clock is another way to set
@@ -140,6 +140,10 @@ pub struct Timekeeping {
 	pub focus: Option<u64>,
 	/// The world clock the dial shows; `None` for this computer's.
 	pub zone: Option<u64>,
+	/// Whether the world clock dial shows scheduled regions.
+	pub show_schedule: bool,
+	/// The expanded region for the selected world clock.
+	pub window: Option<u64>,
 	pub timer_draft: TimerDraft,
 	pub alarm_draft: AlarmDraft,
 	pub window_form: Option<WindowForm>,
@@ -187,6 +191,10 @@ impl Timekeeping {
 	/// Takes in what another process wrote.
 	pub fn adopt_shared(&mut self, library: Library) {
 		self.library = library;
+		self.zone = self.zone.filter(|&id| self.library.zone(id).is_some());
+		if self.selected_window().is_none() {
+			self.window = None;
+		}
 		if self
 			.window_form
 			.as_ref()
@@ -206,6 +214,11 @@ impl Timekeeping {
 			.or_else(|| timers.first())
 	}
 
+	pub fn selected_window(&self) -> Option<(&Zone, &Window)> {
+		let zone = self.library.zone(self.zone?)?;
+		Some((zone, zone.window(self.window?)?))
+	}
+
 	/// Whether a timer has finished and is waiting to be stopped.
 	pub fn timer_finished(&self, now: DateTime<Utc>) -> bool {
 		self.library.timers.iter().any(|timer| timer.is_done(now))
@@ -214,7 +227,11 @@ impl Timekeeping {
 	/// Whether the condensed view is up in the dock.
 	pub fn condensed(&self, ringing: bool) -> bool {
 		!self.dock.popup
-			&& (self.dock.hovered || self.dock.card_hovered || self.library.pinned || ringing)
+			&& (self.dock.hovered
+				|| self.dock.card_hovered
+				|| self.dock.hide_at.is_some()
+				|| self.library.pinned
+				|| ringing)
 	}
 }
 
@@ -226,6 +243,23 @@ pub fn ringing(state: &State) -> bool {
 /// Whether anything is going on: something counting, or an alarm set.
 pub fn active(state: &State) -> bool {
 	state.timekeeping.library.counting() || !state.alarms.is_empty() || ringing(state)
+}
+
+/// The alarm being edited, or the next one due.
+pub fn focused_alarm(state: &State, now: DateTime<chrono::Local>) -> Option<&crate::alarms::Alarm> {
+	state
+		.alarms
+		.editor
+		.as_ref()
+		.and_then(|editor| state.alarms.get(editor.id))
+		.or_else(|| {
+			state
+				.alarms
+				.items()
+				.iter()
+				.filter(|alarm| alarm.at > now)
+				.min_by_key(|alarm| alarm.at)
+		})
 }
 
 /// Whether the clock is on screen in this process.
@@ -273,7 +307,6 @@ pub enum Action {
 	TimerToggle(u64),
 	/// A minute more, or a minute again once it has finished.
 	TimerMore(u64),
-	TimerLap(u64),
 	TimerRemove(u64),
 	/// Shows the timer on the dial.
 	TimerFocus(u64),
@@ -293,19 +326,22 @@ pub enum Action {
 	StopRinging,
 	/// Shows a world clock on the dial, or this computer's with `None`.
 	ZoneShown(Option<u64>),
+	ShowSchedule(bool),
 	City(String),
 	AddCity,
 	RemoveZone(u64),
 	/// Shows the world clock's hours beside the day view's, or stops.
 	Gutter(u64),
+	/// Expands or collapses a region in the world clock.
+	WindowShown(u64, u64),
 	WindowNew(u64),
 	WindowEdit(u64, u64),
 	WindowDelete(u64, u64),
 	WindowField(WindowField),
 	WindowSave,
 	WindowCancel,
-	/// Keeps the dock's condensed view up, or stops keeping it.
-	Pin,
+	/// Toggles whether the dock's clock stays visible.
+	TogglePin,
 	/// Shrinks the dock's popup back to the condensed view.
 	Shrink,
 	/// Opens the dock's popup, on a tool if one is given.
@@ -353,7 +389,12 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			clock.library.stopwatch.reset();
 			save(state)
 		}
-		Action::Preset(minutes) => start(state, i64::from(minutes) * 60_000),
+		Action::Preset(minutes) => {
+			if clock.tab == Tab::Stopwatch {
+				clock.tab = Tab::Timer;
+			}
+			start(state, i64::from(minutes) * 60_000)
+		}
 		Action::Start => {
 			let ms = clock.timer_draft.ms();
 			start(state, ms)
@@ -373,7 +414,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::TimerToggle(id) => timer(state, id, |timer| timer.toggle(now)),
 		Action::TimerMore(id) => timer(state, id, |timer| timer.extend(60_000, now)),
-		Action::TimerLap(id) => timer(state, id, |timer| timer.lap(now)),
 		Action::TimerRemove(id) => {
 			clock.library.timers.retain(|timer| timer.id != id);
 			if clock.focus == Some(id) {
@@ -442,10 +482,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			};
 			screen.chain(mode)
 		}
-		Action::EditAlarm(id) => {
-			state.close_popup(Popup::Clock);
-			crate::alarms::update(state, crate::alarms::Action::Open(id))
-		}
+		Action::EditAlarm(id) => crate::alarms::update(state, crate::alarms::Action::Open(id)),
 		Action::DeleteAlarm(id) => crate::alarms::update(state, crate::alarms::Action::Delete(id)),
 		Action::StopRinging => {
 			let finished = clock.timer_finished(now);
@@ -467,6 +504,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				clock.window_form = None;
 			}
 			clock.zone = zone;
+			clock.window = None;
+			Task::none()
+		}
+		Action::ShowSchedule(show) => {
+			clock.show_schedule = show;
 			Task::none()
 		}
 		Action::City(city) => {
@@ -486,6 +528,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			let zone = Zone::new(city, tz);
 			clock.zone = Some(zone.id);
+			clock.window = None;
 			clock.library.zones.push(zone);
 			clock.city = None;
 			save(state)
@@ -494,6 +537,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			clock.library.zones.retain(|zone| zone.id != id);
 			if clock.zone == Some(id) {
 				clock.zone = None;
+				clock.window = None;
 			}
 			if clock.library.gutter_zone == Some(id) {
 				clock.library.gutter_zone = None;
@@ -512,12 +556,32 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			*gutter = (*gutter != Some(id)).then_some(id);
 			save(state)
 		}
+		Action::WindowShown(zone, id) => {
+			if clock
+				.library
+				.zone(zone)
+				.and_then(|zone| zone.window(id))
+				.is_none()
+			{
+				return Task::none();
+			}
+			let collapse = clock.zone == Some(zone) && clock.window == Some(id);
+			clock.zone = Some(zone);
+			clock.window =
+				(!collapse || (state.task_creation_window && !clock.dock.popup)).then_some(id);
+			if state.task_creation_window && !clock.dock.popup {
+				update(state, Action::Expand(Some(Tab::World)))
+			} else {
+				Task::none()
+			}
+		}
 		Action::WindowNew(zone) => {
 			let used = clock
 				.library
 				.zone(zone)
 				.map_or(0, |zone| zone.windows.len());
 			clock.zone = Some(zone);
+			clock.window = None;
 			clock.window_form = Some(WindowForm {
 				zone,
 				id: None,
@@ -552,6 +616,9 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			if clock.window_form.as_ref().and_then(|form| form.id) == Some(id) {
 				clock.window_form = None;
+			}
+			if clock.window == Some(id) {
+				clock.window = None;
 			}
 			save(state)
 		}
@@ -602,22 +669,20 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			clock.window_form = None;
 			Task::none()
 		}
-		Action::Pin => {
+		Action::TogglePin => {
 			clock.library.pinned = !clock.library.pinned;
 			save(state)
 		}
 		Action::Shrink => {
 			clock.dock.popup = false;
 			clock.window_form = None;
-			// The pointer is where the popup was, which is where the condensed
-			// view comes up; it stays while it is pointed at.
-			clock.dock.hovered = true;
+			// Give the pointer time to reach the smaller card.
 			clock.dock.hide_at = Some(Instant::now() + SHRINK_GRACE);
 			Task::none()
 		}
 		Action::Expand(tab) => {
 			clock.dock.popup = true;
-			clock.dock.hovered = false;
+			clock.dock.card_hovered = false;
 			clock.dock.hide_at = None;
 			if let Some(tab) = tab {
 				clock.tab = tab;
@@ -630,8 +695,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 		Action::CardHovered(on) => {
-			clock.dock.card_hovered = on;
-			clock.dock.hide_at = (!on).then(|| Instant::now() + HOVER_GRACE);
+			if !clock.dock.popup {
+				clock.dock.card_hovered = on;
+				clock.dock.hide_at = (!on).then(|| Instant::now() + HOVER_GRACE);
+			}
 			Task::none()
 		}
 		Action::Tick => {
@@ -665,33 +732,16 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 /// The dock's button was hovered, or the pointer left it.
 pub fn button_hovered(state: &mut State, on: bool) {
 	let dock = &mut state.timekeeping.dock;
-	if on {
-		dock.hovered = true;
-		dock.hide_at = None;
-	} else {
-		dock.hide_at = Some(Instant::now() + HOVER_GRACE);
-	}
-}
-
-/// The dock's button was clicked: the popup opens, or closes if it was open.
-pub fn button_pressed(state: &mut State, open: bool) {
-	let clock = &mut state.timekeeping;
-	clock.dock.popup = !open;
-	clock.dock.hovered = false;
-	clock.dock.hide_at = None;
-	if open {
-		clock.window_form = None;
+	dock.hovered = on;
+	if !dock.popup {
+		dock.hide_at = (!on).then(|| Instant::now() + HOVER_GRACE);
 	}
 }
 
 /// Puts the condensed view away once the pointer has been gone long enough.
 pub fn expire_hover(state: &mut State, now: Instant) {
 	let dock = &mut state.timekeeping.dock;
-	if dock.card_hovered {
-		return;
-	}
 	if dock.hide_at.is_some_and(|at| now >= at) {
-		dock.hovered = false;
 		dock.hide_at = None;
 	}
 }
@@ -932,7 +982,7 @@ mod tests {
 		expire_hover(&mut state, Instant::now() + Duration::from_secs(5));
 		assert!(!showing(&state));
 		// Pinned, it stays.
-		run(&mut state, Action::Pin);
+		run(&mut state, Action::TogglePin);
 		assert!(showing(&state));
 	}
 
@@ -940,8 +990,12 @@ mod tests {
 	fn shrinking_the_popup_leaves_the_condensed_view_up_for_a_moment() {
 		let mut state = State::blank();
 		state.task_creation_window = true;
-		button_pressed(&mut state, false);
+		button_hovered(&mut state, true);
+		button_hovered(&mut state, false);
+		run(&mut state, Action::CardHovered(true));
+		run(&mut state, Action::Expand(None));
 		assert!(state.timekeeping.dock.popup);
+		assert!(!state.timekeeping.condensed(true));
 		run(&mut state, Action::Shrink);
 		assert!(!state.timekeeping.dock.popup);
 		assert!(state.timekeeping.condensed(false));
