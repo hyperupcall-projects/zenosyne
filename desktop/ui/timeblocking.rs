@@ -399,8 +399,7 @@ pub fn fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 		.as_ref()
 		.filter(|_| task.id == crate::inbox::DRAFT_ID);
 	let title: Element<'a, Message> = if let Some(draft) = draft {
-		let mut input =
-			super::calendar::creation_title_input("Task, or paste a link", &draft.title, metrics);
+		let mut input = super::calendar::creation_title_input("Add title", &draft.title, metrics);
 		if !draft.saving {
 			input = input
 				.on_input(|v| Message::Inbox(crate::inbox::Action::Title(v)))
@@ -1980,7 +1979,7 @@ pub fn recurring_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Elemen
 			.on_press_maybe((!busy).then_some(msg(Action::MoveRecurring(future))))
 	};
 	let body = column![
-		text(format!("Move recurring {kind}?")).size(20),
+		text(format!("Move recurring {kind}?")).size(super::controls::popup_title_size(metrics)),
 		text(detail).size(size),
 		choice("Just this day".to_owned(), false),
 		choice(
@@ -2014,7 +2013,7 @@ pub fn join_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'a,
 	let busy = !state.task_operations.busy.is_empty();
 	let size = metrics.label();
 	let body = column![
-        text("Repeat with this block?").size(20),
+        text("Repeat with this block?").size(super::controls::popup_title_size(metrics)),
         text(format!(
             "“{name}” also has a repeating event of its own. Repeating with the time block ends that one from this day on, so the habit is not on the calendar twice."
         ))
@@ -2075,7 +2074,8 @@ pub fn into_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'a,
 			.on_press_maybe((!busy).then_some(msg(Action::IntoBlockScoped(scope))))
 	};
 	let body = column![
-		text(format!("Move repeating {kind} into the time block?")).size(20),
+		text(format!("Move repeating {kind} into the time block?"))
+			.size(super::controls::popup_title_size(metrics)),
 		text(detail).size(size),
 		choice(format!("This {kind}"), SaveScope::Current),
 		choice(

@@ -18,7 +18,7 @@ fn popup(kind: &str) -> (State, &'static str) {
 		}
 		"task" => {
 			let _ = app::update(&mut state, Message::Inbox(inbox::Action::NewTask));
-			"Task, or paste a link"
+			"Add title"
 		}
 		"focus" => {
 			state.timeblocking.focus = Some("standup".into());

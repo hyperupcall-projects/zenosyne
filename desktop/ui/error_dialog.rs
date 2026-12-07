@@ -15,7 +15,9 @@ pub(crate) fn host<'a>(state: &'a State, content: Element<'a, Message>) -> Eleme
 		let details = state.errors.messages.join("\n\n");
 		let card = container(
 			column![
-				text("Error").size(18),
+				text("Error").size(crate::ui::controls::popup_title_size(
+					&crate::ui::layout::Metrics::of(size)
+				)),
 				container(crate::ui::controls::scrollable(
 					text(details).size(14).wrapping(text::Wrapping::WordOrGlyph)
 				))

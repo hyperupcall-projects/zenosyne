@@ -816,10 +816,9 @@ fn creation_form<'a>(
 	let capture = draft.capture;
 	// How the item is being taken in, as chosen from the footer's New buttons.
 	let mut title = row![].spacing(8).align_y(Center);
-	if let Some(icon) = capture_icon(capture, label + 6.0) {
-		title = title.push(icon);
-	}
-	let title = title.push(text(capture.label()).size(label + 2.0).font(iced::Font {
+	let title_size = crate::ui::controls::popup_title_size(metrics);
+	title = title.push(capture_icon(capture, title_size + 4.0));
+	let title = title.push(text(capture.label()).size(title_size).font(iced::Font {
 		weight: iced::font::Weight::Bold,
 		..iced::Font::DEFAULT
 	}));
@@ -842,19 +841,23 @@ fn creation_form<'a>(
 			.style(crate::ui::controls::nav(kind == value))
 			.on_press_maybe((!busy).then_some(msg(Action::KindSelected(value))))
 	};
-	let mut form = column![heading]
-		.spacing(metrics.spacing)
-		.width(Fill)
-		.height(Fill);
+	let mut form = column![].spacing(metrics.spacing).width(Fill).height(Fill);
 	match capture {
 		// Sleep is recorded from the calendar itself, so it is not offered here.
 		Capture::Manual => {
+			// Two by two, so no label has to wrap to fit.
 			form = form.push(
-				row![
-					type_button("Task", calendar::DraftKind::Task),
-					type_button("Event", calendar::DraftKind::Event),
-					type_button("Time Block", calendar::DraftKind::TimeBlock),
-					type_button("Habit", calendar::DraftKind::Habit),
+				column![
+					row![
+						type_button("Task", calendar::DraftKind::Task),
+						type_button("Event", calendar::DraftKind::Event),
+					]
+					.spacing(4),
+					row![
+						type_button("Time Block", calendar::DraftKind::TimeBlock),
+						type_button("Habit", calendar::DraftKind::Habit),
+					]
+					.spacing(4),
 				]
 				.spacing(4),
 			);
@@ -917,23 +920,36 @@ fn creation_form<'a>(
 		.spacing(metrics.spacing)
 		.align_y(Center),
 	);
-	// The same insets as the preview, so moving between them shifts nothing.
-	container(form)
-		.padding([8, 12])
-		.width(Fill)
-		.height(Fill)
-		.into()
+	// The heading sits apart from the rest, over a rule that runs the card's
+	// full width, with room under it before the form begins. The sides and
+	// top keep the preview's insets, so moving between them shifts nothing.
+	column![
+		container(heading).padding([8, 12]).width(Fill),
+		iced::widget::rule::horizontal(1).style(super::footer_divider),
+		container(form)
+			.padding(iced::Padding {
+				top: 12.0,
+				right: 12.0,
+				bottom: 8.0,
+				left: 12.0,
+			})
+			.width(Fill)
+			.height(Fill),
+	]
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
-/// The colored picture each way of capturing an item is shown with; typing
-/// it in by hand has none.
-fn capture_icon<'a>(capture: Capture, size: f32) -> Option<Element<'a, Message>> {
+/// The picture each way of capturing an item is shown with: the footer's
+/// hand for typing it in, or the colored picture of its multimedia source.
+fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Message> {
 	match capture {
-		Capture::Manual => None,
-		Capture::Voice => Some(super::layered_icon(zenosyne_core::footer::voice, size)),
-		Capture::Text => Some(super::layered_icon(zenosyne_core::footer::paste_text, size)),
-		Capture::Picture => Some(super::layered_icon(zenosyne_core::footer::camera, size)),
-		Capture::Upload => Some(super::layered_icon(zenosyne_core::footer::upload, size)),
+		Capture::Manual => super::footer_icon(super::FooterIcon::Manual, size),
+		Capture::Voice => super::layered_icon(zenosyne_core::footer::voice, size),
+		Capture::Text => super::layered_icon(zenosyne_core::footer::paste_text, size),
+		Capture::Picture => super::layered_icon(zenosyne_core::footer::camera, size),
+		Capture::Upload => super::layered_icon(zenosyne_core::footer::upload, size),
 	}
 }
 
@@ -1004,7 +1020,7 @@ fn multimedia_items<'a>(
 	let label = metrics.label();
 	for capture in Capture::MULTIMEDIA {
 		list = list.push(menu_item(
-			capture_icon(capture, (label + 6.0).max(super::FOOTER_ICON)),
+			Some(capture_icon(capture, (label + 6.0).max(super::FOOTER_ICON))),
 			capture.label(),
 			label,
 			indent,
@@ -1589,7 +1605,7 @@ mod tests {
 			let _ = crate::app::update(&mut state, message);
 
 			let mut main = simulator(&state, 400.0);
-			assert!(main.find("Manual entry").is_ok(), "{view:?}");
+			assert!(main.find(Capture::Manual.label()).is_ok(), "{view:?}");
 			assert!(main.find("Cancel").is_ok(), "{view:?}");
 			for hidden in ["Schedule", "Multi-day view", "Settings", "Reply to Sam"] {
 				assert!(
@@ -1606,7 +1622,7 @@ mod tests {
 				Size::new(900.0, 700.0),
 				crate::ui::editor_window(&state),
 			);
-			assert!(editor.find("Manual entry").is_err(), "{view:?}");
+			assert!(editor.find(Capture::Manual.label()).is_err(), "{view:?}");
 			drop(main);
 			drop(editor);
 
@@ -1645,7 +1661,7 @@ mod tests {
 		let mut state = sidebar_state();
 		{
 			let mut ui = simulator(&state, 400.0);
-			assert!(ui.find("Manual entry").is_ok());
+			assert!(ui.find(Capture::Manual.label()).is_ok());
 			assert!(ui.find("Time Block").is_ok());
 			assert!(ui.find("Record voice").is_err());
 			assert!(ui.find("Start recording").is_err());
@@ -1657,11 +1673,11 @@ mod tests {
 			let mut ui = simulator(&state, 400.0);
 			assert!(ui.find("Record voice").is_ok());
 			assert!(ui.find("Start recording").is_ok());
-			assert!(ui.find("Task, or paste a link").is_ok());
+			assert!(ui.find("Add title").is_ok());
 			for other in [Capture::Text, Capture::Picture, Capture::Upload] {
 				assert!(ui.find(other.label()).is_err(), "{other:?} offered");
 			}
-			assert!(ui.find("Manual entry").is_err());
+			assert!(ui.find(Capture::Manual.label()).is_err());
 		}
 		let _ = crate::app::update(&mut state, msg(Action::Cancel));
 		let _ = crate::app::update(&mut state, msg(Action::NewMultimedia(Capture::Text)));
@@ -1771,7 +1787,7 @@ mod tests {
 			for capture in Capture::MULTIMEDIA {
 				assert!(ui.find(capture.label()).is_ok(), "{capture:?}");
 			}
-			assert!(ui.find("Manual entry").is_err(), "no form yet");
+			assert!(ui.find("Time Block").is_err(), "no form yet");
 		}
 		for (label, expected) in [
 			(footer::MANUAL_TIP, Capture::Manual),
@@ -1922,7 +1938,7 @@ mod tests {
 	#[test]
 	fn the_sidebar_selector_opens_every_creation_form_without_saving() {
 		use crate::app::{CalendarView, Sidebar};
-		let heading = "Manual entry";
+		let heading = Capture::Manual.label();
 		for (label, kind) in [
 			("Event", calendar::DraftKind::Event),
 			("Time Block", calendar::DraftKind::TimeBlock),

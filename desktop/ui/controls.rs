@@ -685,15 +685,17 @@ pub fn page_title<'a>(
 	count: Option<usize>,
 	metrics: &Metrics,
 ) -> iced::widget::Row<'a, Message> {
-	section_heading(
-		title,
-		count,
-		if metrics.breakpoint.is_compact() {
-			16.0
-		} else {
-			21.0
-		},
-	)
+	section_heading(title, count, popup_title_size(metrics))
+}
+
+/// How big a page's title is, as on About. Every popup's heading is drawn
+/// at this size too, so they all read alike.
+pub fn popup_title_size(metrics: &Metrics) -> f32 {
+	if metrics.breakpoint.is_compact() {
+		16.0
+	} else {
+		21.0
+	}
 }
 
 pub fn page_heading<'a>(

@@ -745,7 +745,7 @@ fn NewMenu(
 
 /// One of the footer's pictures, in the ink its `kind` picks out in the
 /// stylesheet. The hand is filled in, the way an emoji's is.
-fn footer_picture(kind: &'static str, picture: &'static [Shape]) -> Element {
+pub(crate) fn footer_picture(kind: &'static str, picture: &'static [Shape]) -> Element {
 	let palm = (kind == "manual").then(|| {
 		let points = footer::outline(footer::MANUAL_PALM).into_iter().enumerate();
 		let mut d: String = points

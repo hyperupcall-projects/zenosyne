@@ -1,9 +1,10 @@
 //! Navbar line icons, drawn independently of the installed fonts.
 
-use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
-use iced::{Element, Point, Rectangle, Renderer, Size, Theme, mouse};
-use zenosyne_core::more_menu::{Item, MASONRY_TILE_RADIUS, MASONRY_TILES, Shape};
-use zenosyne_core::theme::{calendar_page, life_tree, plan_layout::PlanLayout, settings_sliders};
+use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke, gradient};
+use iced::{Color, Element, Point, Rectangle, Renderer, Size, Theme, mouse};
+use zenosyne_core::more_menu::{Item, MASONRY_TILE_RADIUS, MASONRY_TILES};
+use zenosyne_core::theme::plan_layout::{self, PlanLayout};
+use zenosyne_core::theme::{calendar_page, life_tree, settings_sliders};
 
 use crate::app::Message;
 
@@ -205,41 +206,14 @@ impl canvas::Program<Message> for NavIcon {
 				frame.fill(&Path::circle(center, 1.5 * scale), amber);
 			}
 			Icon::Plan(layout) => {
-				let (outlines, marks) = layout.shapes();
-				for &shape in outlines {
-					frame.stroke(&super::more_menu::path(shape, scale), stroke);
-				}
-				for &shape in marks {
-					frame.fill(
-						&super::more_menu::path(shape, scale),
-						calendar_page::Accent::Today.color(palette.is_dark),
-					);
+				for &(shape, paint) in layout.parts() {
+					let fill = paint
+						.accent(palette.is_dark)
+						.unwrap_or(color.scale_alpha(plan_layout::PLAIN_ALPHA));
+					frame.fill(&super::more_menu::path(shape, scale), fill);
 				}
 			}
-			Icon::Checklist => {
-				let check = Shape::Lines(&[(3.0, 8.0), (5.4, 10.3), (9.4, 5.3)]);
-				let box_outline = Shape::RoundedRect {
-					x: 3.0,
-					y: 13.5,
-					width: 6.0,
-					height: 6.0,
-					radius: 1.3,
-				};
-				for (shape, item, width) in
-					[(check, Item::Habits, 2.4), (box_outline, Item::Notes, 1.9)]
-				{
-					frame.stroke(
-						&super::more_menu::path(shape, scale),
-						Stroke {
-							style: canvas::Style::Solid(item.color(palette.is_dark)),
-							width: width * scale,
-							..stroke
-						},
-					);
-				}
-				frame.stroke(&Path::line(point(13.0, 8.0), point(21.0, 8.0)), stroke);
-				frame.stroke(&Path::line(point(13.0, 16.5), point(19.0, 16.5)), stroke);
-			}
+			Icon::Checklist => checklist(&mut frame, scale),
 			Icon::Calendar => {
 				// A filled page with no outline: a red header held by two
 				// rings in the icon's ink, over day tiles where today and an
@@ -270,4 +244,72 @@ impl canvas::Program<Message> for NavIcon {
 		}
 		vec![frame.into_geometry()]
 	}
+}
+
+/// An apricot notepad, bound by three short rings, with one item ticked off
+/// and two still to do. It is drawn in its own colors, the way an emoji is,
+/// so it reads the same on every theme.
+fn checklist(frame: &mut Frame, scale: f32) {
+	let point = |x: f32, y: f32| Point::new(x * scale, y * scale);
+	let rgb = |rgb: u32| Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+	let rounded = |x: f32, y: f32, width: f32, height: f32, radius: f32| {
+		Path::rounded_rectangle(
+			point(x, y),
+			Size::new(width * scale, height * scale),
+			(radius * scale).into(),
+		)
+	};
+	let line = |paint: Color, width: f32| Stroke {
+		style: canvas::Style::Solid(paint),
+		width: width * scale,
+		line_cap: LineCap::Round,
+		line_join: LineJoin::Round,
+		..Default::default()
+	};
+
+	// The pad, lifted off the page by a soft shadow below and to its right.
+	frame.fill(
+		&rounded(3.2, 4.4, 18.8, 17.6, 2.8),
+		rgb(0xBD623B).scale_alpha(0.33),
+	);
+	let (left, top, width, height) = (2.0, 3.0, 19.0, 18.0);
+	frame.fill(
+		&rounded(left, top, width, height, 2.8),
+		gradient::Linear::new(point(left, top), point(left + width, top + height))
+			.add_stop(0.0, rgb(0xFFE28D))
+			.add_stop(1.0, rgb(0xFFB25D)),
+	);
+	frame.stroke(
+		&Path::line(point(left, 7.6), point(left + width, 7.6)),
+		Stroke {
+			line_cap: LineCap::Butt,
+			..line(rgb(0x9F5A32).scale_alpha(0.45), 0.6)
+		},
+	);
+	for x in [7.0, 11.5, 16.0] {
+		frame.stroke(
+			&Path::line(point(x, 2.8), point(x, 6.2)),
+			line(rgb(0x72433F), 1.5),
+		);
+	}
+
+	// The items: ticked, then two empty boxes, each beside its line.
+	let rows = [11.0, 14.8, 18.6];
+	for (y, end) in rows.into_iter().zip([17.5, 17.5, 15.0]) {
+		frame.stroke(
+			&Path::line(point(10.0, y), point(end, y)),
+			line(rgb(0x98583E), 1.1),
+		);
+	}
+	for y in &rows[1..] {
+		let check_box = rounded(4.6, y - 1.4, 2.8, 2.8, 0.6);
+		frame.fill(&check_box, rgb(0xFFF2CC));
+		frame.stroke(&check_box, line(rgb(0xA5603E), 0.5));
+	}
+	let tick = Path::new(|builder| {
+		builder.move_to(point(4.5, 10.9));
+		builder.line_to(point(5.5, 12.0));
+		builder.line_to(point(7.6, 9.6));
+	});
+	frame.stroke(&tick, line(rgb(0x246A53), 1.2));
 }

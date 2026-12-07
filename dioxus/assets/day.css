@@ -59,7 +59,7 @@ textarea {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 6px 10px;
+    padding: 4px 8px;
     background: var(--card);
     color: var(--on-card);
     border-bottom: 1px solid var(--edge);
@@ -69,7 +69,7 @@ textarea {
 .nav-row {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
 }
 
@@ -113,7 +113,7 @@ textarea {
 .plan-main,
 .plan-toggle {
     appearance: none;
-    padding: 0 10px;
+    padding: 0 7px;
     border: none;
     background: transparent;
     color: inherit;
@@ -124,7 +124,7 @@ textarea {
 /* The chevron keeps its own full-size target beside the label. */
 .plan-toggle {
     flex: none;
-    min-width: 38px;
+    min-width: 34px;
     min-height: 38px;
     padding: 0;
     border-left: 1px solid var(--hairline);
@@ -184,7 +184,7 @@ textarea {
 .nav-tab {
     appearance: none;
     min-height: 38px;
-    padding: 0 10px;
+    padding: 0 7px;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
@@ -197,8 +197,8 @@ textarea {
     flex: none;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-width: 38px;
+    gap: 4px;
+    min-width: 34px;
     font-size: 13px;
 }
 
@@ -221,7 +221,7 @@ textarea {
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 38px;
+    width: 34px;
     padding: 0;
 }
 
@@ -1362,7 +1362,8 @@ textarea {
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    border-bottom: 1px solid var(--hairline);
+    /* Sets the title and close apart from the rest, across the whole card. */
+    border-bottom: 1px solid var(--edge);
 }
 
 .modal-head .modal-title {
@@ -1901,9 +1902,9 @@ textarea {
 
 .editor .modal-title-row .modal-title,
 .people-detail-head .modal-title {
-    font-size: 22px;
+    font-size: 30px;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.15;
 }
 
 .editor-title-button {
@@ -3275,7 +3276,8 @@ textarea {
 .log-title {
     flex: none;
     margin: 0;
-    font-size: 15px;
+    font-size: 30px;
+    line-height: 1.15;
     font-weight: 600;
 }
 
@@ -3354,6 +3356,11 @@ textarea {
 .sheet-tabs {
     flex: none;
     padding: 4px 12px;
+}
+
+/* The add sheet's type tabs come straight after its heading's line. */
+.modal-head + .sheet-tabs {
+    padding-top: 12px;
 }
 
 .sheet-check {
@@ -4493,8 +4500,9 @@ textarea {
 
 .habit-dialog-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 30px;
     font-weight: 400;
+    line-height: 1.15;
 }
 
 .habit-outcomes {
@@ -4842,7 +4850,7 @@ textarea {
 /* Drop the captions before moving buttons into More. */
 @media (max-width: 520px) {
     .nav-card {
-        padding-inline: 8px;
+        padding-inline: 6px;
     }
 
     .nav-row {
@@ -4855,11 +4863,11 @@ textarea {
 
     .nav-card .nav-tab:not(.nav-icon),
     .plan-main {
-        padding-inline: 5px;
+        padding-inline: 4px;
     }
 
     .plan-toggle {
-        min-width: 32px;
+        min-width: 30px;
     }
 }
 
@@ -4916,7 +4924,7 @@ textarea {
 
 @media (max-width: 270px) {
     .nav-card {
-        padding-inline: 6px;
+        padding-inline: 4px;
     }
 
     .nav-card .nav-icon,
@@ -5861,7 +5869,10 @@ textarea {
 
 /* Media entry follows the desktop draft: compact controls and a review queue. */
 /* The add sheet's heading: how the item is being captured. */
-.capture-heading { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 40px; font-weight: 700; }
+/* Its words are a popup title's, the size of About's, beside their picture. */
+.capture-heading { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 40px; font-size: 30px; line-height: 1.15; font-weight: 700; }
+.capture-heading .capture-icon,
+.capture-heading .panel-footer-icon { width: 32px; height: 32px; }
 .capture-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .capture-option:hover { background: var(--hover); }
 .capture-icon-slot { display: inline-flex; width: 20px; height: 20px; flex: none; }
@@ -5870,12 +5881,11 @@ textarea {
 .new-menu .capture-icon { width: 23px; height: 23px; }
 .capture-icon { flex: none; }
 .ai-source { gap: 8px; padding-inline: 14px; }
-/* A new item's title looks like the heading it becomes, with its kind chip
-   pinned right; the chip opens the color controls. */
-.create-title-row { position: relative; display: flex; align-items: center; gap: 8px; }
-.create-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; background: transparent; border-color: transparent; }
-.create-title:hover { border-color: var(--edge); background: var(--hover); }
-.create-title:focus { background: var(--card); }
+/* A new item's title, boxed like any input with only a sliver of room
+   beneath it, and its kind chip pinned right; the chip opens the color
+   controls. */
+.create-title-row { position: relative; display: flex; align-items: center; gap: 8px; margin-bottom: -10px; }
+.create-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; }
 .create-title-row .color-menu { right: 0; }
 .ai-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ai-toolbar .btn { min-height: 42px; min-width: 42px; display: inline-flex; align-items: center; justify-content: center; }

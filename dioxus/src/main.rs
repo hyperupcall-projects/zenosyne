@@ -291,13 +291,20 @@ fn nav_icon(icon: NavIcon) -> Element {
 			}
 		}
 		NavIcon::Plan(layout) => {
-			let (outlines, marks) = layout.shapes();
+			use look::plan_layout::{PLAIN_ALPHA, Paint};
 			rsx! {
-				for &shape in outlines {
-					path { d: more::svg_path(shape), stroke_width: "1.8" }
-				}
-				for &shape in marks {
-					path { d: more::svg_path(shape), fill: "var(--calendar-today)", stroke: "none" }
+				for &(shape, paint) in layout.parts() {
+					path {
+						d: more::svg_path(shape),
+						stroke: "none",
+						fill: match paint {
+							Paint::Plain => "currentColor",
+							Paint::Header => "var(--calendar-header)",
+							Paint::Today => "var(--calendar-today)",
+							Paint::Event => "var(--calendar-event)",
+						},
+						opacity: if paint == Paint::Plain { PLAIN_ALPHA } else { 1.0 },
+					}
 				}
 			}
 		}
@@ -342,7 +349,7 @@ fn nav_icon(icon: NavIcon) -> Element {
 	};
 	rsx! {
 		svg {
-			width: "20", height: "20", view_box: "0 0 24 24",
+			width: "24", height: "24", view_box: "0 0 24 24",
 			fill: "none", stroke: "currentColor",
 			stroke_linecap: "round", stroke_linejoin: "round",
 			"aria-hidden": "true", "focusable": "false",
@@ -1922,7 +1929,7 @@ mod sheet_tests {
 				">Task<",
 				">Event<",
 				">Time block<",
-				"@home ~30m",
+				"placeholder=\"Add title\"",
 				"goes to the Inbox",
 			],
 		);

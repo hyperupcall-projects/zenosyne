@@ -174,7 +174,7 @@ impl Capture {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Capture::Manual => "Manual entry",
+			Capture::Manual => zenosyne_core::footer::MANUAL_TIP,
 			Capture::Voice => "Record voice",
 			Capture::Text => "Paste text",
 			Capture::Picture => "Take picture",
@@ -189,11 +189,11 @@ impl Capture {
 	}
 
 	/// The colored picture it is shown with in the New list and atop the
-	/// creation sheet; typing it in by hand has none.
+	/// creation sheet: the footer's hand for typing it in by hand.
 	pub fn colored_icon(self) -> Element {
 		use zenosyne_core::footer;
 		let (name, layers): (&'static str, footer::Picture) = match self {
-			Capture::Manual => return rsx! {},
+			Capture::Manual => return crate::app::footer_picture("manual", footer::MANUAL),
 			Capture::Voice => ("voice", footer::voice),
 			Capture::Text => ("text", footer::paste_text),
 			Capture::Picture => ("camera", footer::camera),
@@ -478,7 +478,7 @@ pub fn Controls(
 			if debug() {
 				div {class:"modal-backdrop ai-debug",onpointerdown:move |event| { event.stop_propagation(); debug.set(false); },onkeydown:move |event| {if event.key() == Key::Escape { debug.set(false); }},
 					div {class:"modal",role:"dialog",aria_label:"Model debug",onpointerdown:move |event|event.stop_propagation(),
-						div {class:"modal-head",h2 {"Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
+						div {class:"modal-head",h2 {class:"modal-title","Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
 						pre {class:"ai-debug-log","{log}"}
 						button {class:"btn",r#type:"button",onclick:move |_| { #[cfg(target_os = "android")]
 								if let Err(message) = media_input::request(json!({"op":"copy","id":"debug","text":log()})) {error.set(Some(message));}

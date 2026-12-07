@@ -705,7 +705,7 @@ pub fn distraction_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 			} else {
 				"How long were you distracted?"
 			})
-			.size(16)
+			.size(crate::ui::controls::popup_title_size(metrics))
 			.width(Fill),
 			button(text("Cancel").size(13))
 				.on_press(msg(crate::focus::Action::CloseDistraction))
@@ -789,7 +789,7 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 				.on_press(msg(crate::focus::Action::CloseSession))
 				.style(crate::ui::controls::ghost),
 		],
-		text(session.task_title.clone()).size(if width < 360.0 { 18 } else { 23 }),
+		text(session.task_title.clone()).size(crate::ui::controls::popup_title_size(metrics)),
 		text(date).size(13).style(text::secondary),
 		row![
 			column![

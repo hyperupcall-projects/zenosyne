@@ -21,7 +21,7 @@ The desktop's top bar has two calendar destinations:
 | Week | A timed grid for each day of the week. **Show task list** turns it into a board of each day's task cards, which can be dragged between and within days |
 | Two weeks | Two weeks as rows of days |
 | Month | The month as a grid. Clicking a date opens its timeline; clicking empty space adds an event |
-| Agenda list | A list of events by day, with a red line marking now |
+| Agenda | A list of events by day, with a red line marking now |
 
 The checklist icon beside the planning chevron opens **Unfinished** on its
 own. The row beneath the navbar lets you switch between
@@ -29,7 +29,7 @@ own. The row beneath the navbar lets you switch between
 it also has a **Schedule** tab (see [Tasks](./tasks.md)).
 
 On Android, **Agenda** opens the day timeline. The planning button switches
-between **Multi-day**, **Month**, and **Agenda list**.
+between **Multi-day**, **Month**, and **Agenda**.
 
 As the navbar narrows, the Agenda label disappears first, followed by the
 planning label. On narrower bars, Clock and then Life move to the top of More,

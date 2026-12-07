@@ -429,7 +429,7 @@ pub fn CreateSheet(
 							input {
 								class: "client-input create-title",
 								r#type: "text",
-								placeholder: if kind() == Kind::Task { "Pay rent tomorrow p1 @home ~30m" } else { "Title" },
+								placeholder: "Add title",
 								aria_label: "Title",
 								value: "{title}",
 								oninput: move |event| title.set(event.value()),
@@ -442,9 +442,11 @@ pub fn CreateSheet(
 					}
 					if awaiting {}
 					else if kind() == Kind::Task {
-						div { class: "token-row",
-							for token in tokens {
-								span { key: "{token}", class: "meta-pill", "{token}" }
+						if !tokens.is_empty() {
+							div { class: "token-row",
+								for token in tokens {
+									span { key: "{token}", class: "meta-pill", "{token}" }
+								}
 							}
 						}
 						TaskDetails {
@@ -1177,7 +1179,7 @@ mod media_tests {
 		let mut dom = VirtualDom::new(app);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		let chooser = html.find("Manual entry").unwrap();
+		let chooser = html.find(zenosyne_core::footer::MANUAL_TIP).unwrap();
 		let tabs = html.find("sheet-tabs").unwrap();
 		let title = html.find("aria-label=\"Title\"").unwrap();
 		let chip = html.find("aria-label=\"Change color for Task\"").unwrap();

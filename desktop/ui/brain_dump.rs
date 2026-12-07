@@ -127,11 +127,8 @@ pub fn editor_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 	let header = row![
 		column![
 			text("BRAIN DUMP").size(11).style(text::secondary),
-			text(date.format("%A, %B %-d, %Y").to_string()).size(if width < 360.0 {
-				19
-			} else {
-				24
-			}),
+			text(date.format("%A, %B %-d, %Y").to_string())
+				.size(crate::ui::controls::popup_title_size(metrics)),
 		]
 		.width(Fill),
 		button("Delete")

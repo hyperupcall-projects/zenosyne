@@ -2,6 +2,7 @@
 mod authentication;
 mod calendar_state;
 mod calendar_view;
+pub(crate) use calendar_view::footer_picture;
 mod navigation;
 mod polling;
 pub(crate) mod settings;

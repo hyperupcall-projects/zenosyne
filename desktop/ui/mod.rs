@@ -731,7 +731,7 @@ pub const MORE_LABELS: [&str; 8] = [
 ];
 
 /// A little breathing room between the menu and the top of the window.
-const TAB_TOP_MARGIN: f32 = 6.0;
+const TAB_TOP_MARGIN: f32 = 4.0;
 /// The gap between the top menu and the planning submenus.
 const TASKS_ROW_GAP: f32 = 2.0;
 
@@ -740,8 +740,8 @@ const TAB_GROUP_GAP: f32 = 8.0;
 
 const NAV_LABEL: f32 = 13.0;
 const NAV_TAB_HEIGHT: f32 = 30.0;
-const NAV_ICON: f32 = 18.0;
-const NAV_CAPTION_GAP: f32 = 5.0;
+const NAV_ICON: f32 = 22.0;
+const NAV_CAPTION_GAP: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CalendarNavSize {
@@ -754,12 +754,12 @@ impl CalendarNavSize {
 	const STANDARD: Self = Self {
 		icon: NAV_TAB_HEIGHT,
 		arrow: 24.0,
-		gap: 4.0,
+		gap: 3.0,
 	};
 	const TIGHT: Self = Self {
-		icon: 22.0,
+		icon: 24.0,
 		arrow: 18.0,
-		gap: 2.0,
+		gap: 1.0,
 	};
 
 	fn icon_row_width(self) -> f32 {
@@ -818,18 +818,18 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 
 /// Space to each side of a tab's label.
 fn tab_pad(_metrics: &Metrics) -> f32 {
-	6.0
+	4.0
 }
 
 /// Space between neighbouring tabs.
 fn tab_gap(_metrics: &Metrics) -> f32 {
-	4.0
+	3.0
 }
 
 /// Space between the icons at the right of the bar.
 fn icon_gap(metrics: &Metrics) -> f32 {
 	if metrics.size.width < 200.0 {
-		2.0
+		1.0
 	} else {
 		tab_gap(metrics)
 	}

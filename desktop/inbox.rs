@@ -99,7 +99,7 @@ impl Capture {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Capture::Manual => "Manual entry",
+			Capture::Manual => zenosyne_core::footer::MANUAL_TIP,
 			Capture::Voice => "Record voice",
 			Capture::Text => "Paste text",
 			Capture::Picture => "Take picture",

@@ -910,7 +910,7 @@ mod tests {
 	fn the_plan_button_names_its_period() {
 		assert_eq!(
 			PlanView::ALL.map(|view| view.layout().label()),
-			["Multi-day", "Month", "Agenda list"]
+			["Multi-day", "Month", "Agenda"]
 		);
 	}
 }

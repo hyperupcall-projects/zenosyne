@@ -1655,7 +1655,7 @@ pub fn delete_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 	.width(Fill);
 
 	let mut body = column![
-		text("Delete this habit?").size(metrics.label() + 1.0),
+		text("Delete this habit?").size(crate::ui::controls::popup_title_size(metrics)),
 		text(&habit.name)
 			.size(metrics.label())
 			.style(text::secondary),
