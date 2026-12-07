@@ -128,6 +128,7 @@ object Reminders {
         (0 until length()).map { read(this, it) }
 
     /** Replaces every scheduled reminder with the ones in the current plan. */
+    @Synchronized
     fun sync(context: Context) {
         val plan = load(context)
         val alarms = context.getSystemService(AlarmManager::class.java)
@@ -174,6 +175,10 @@ object Reminders {
 
         // Posted keys only need remembering while they are still in the plan.
         val planned = plan.reminders.mapTo(HashSet()) { it.key }
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        for (key in posted) {
+            if (key.startsWith("timer:") && key !in planned) notifications.cancel(key.hashCode())
+        }
         prefs.edit()
             .putStringSet(PREF_SCHEDULED, scheduled)
             .putStringSet(PREF_POSTED, posted.filterTo(HashSet()) { it in planned })
@@ -199,6 +204,7 @@ object Reminders {
             .setData(Uri.fromParts(SCHEME, key, null))
 
     /** Posts a reminder that came due, unless it was switched off since. */
+    @Synchronized
     fun fire(context: Context, intent: Intent) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
         val plan = load(context) ?: return

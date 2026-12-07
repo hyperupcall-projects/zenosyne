@@ -251,7 +251,6 @@ enum NavIcon {
 	Masonry,
 	Calendar,
 	Plan(look::plan_layout::PlanLayout),
-	Clock,
 	Life,
 	Settings,
 }
@@ -308,11 +307,6 @@ fn nav_icon(icon: NavIcon) -> Element {
 				}
 			}
 		}
-		NavIcon::Clock => rsx! {
-			path { d: "M9.5 2.5h5M12 2.5v3m6.5 1 1.5-1.5", stroke: "var(--more-notepad)", stroke_width: "2" }
-			circle { cx: "12", cy: "14", r: "8.4", stroke_width: "1.8" }
-			path { d: "M12 9v5l3 1.5", stroke: "var(--calendar-today)", stroke_width: "1.8" }
-		},
 		NavIcon::Life => rsx! {
 			path { d: "M11 23H12.9L12.4 9H11.6Z", fill: "currentColor", stroke: "none" }
 			path { d: "M11.9 18.2Q9 17.6 7.6 13.6M12.3 17.2Q15 16.8 16.6 13.4", stroke_width: "1.1" }
@@ -952,6 +946,7 @@ fn timeline(
 				div { class: "timeline-scroll",
 					div { class: "timeline", style: "height: {grid_height};",
 						div { class: "gutter", style: "height: {grid_height};", {hours.into_iter()} }
+						app::timekeeping::Gutter { day: model.day, hour_start: model.hour_start, format: time_format }
 						div { class: "grid", style: "height: {grid_height};",
 							"data-calendar-day": model.day.to_string(),
 							"data-hour-start": model.hour_start,

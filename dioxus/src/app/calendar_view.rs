@@ -11,6 +11,7 @@ pub(super) fn Workspace() -> Element {
 	use_context_provider(|| data);
 	warnings::Issues::provide();
 	rsx! {
+		navigation::Topbar {}
 		navigation::SelectionLifetime {}
 		IssueTracker {}
 		CalendarEffects {}

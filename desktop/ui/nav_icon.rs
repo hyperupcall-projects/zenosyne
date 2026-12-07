@@ -7,7 +7,7 @@ use iced::widget::svg;
 use iced::{Element, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::more_menu::{Item, MASONRY_TILE_RADIUS, MASONRY_TILES};
 use zenosyne_core::theme::plan_layout::{self, PlanLayout};
-use zenosyne_core::theme::{calendar_page, life_tree, settings_sliders};
+use zenosyne_core::theme::{calendar_page, clock_icon, life_tree, settings_sliders};
 
 use crate::app::Message;
 
@@ -147,61 +147,50 @@ impl canvas::Program<Message> for NavIcon {
 				}
 			}
 			Icon::Clock(sweep) => {
+				use clock_icon::*;
 				let dark = palette.is_dark;
 				let amber = Item::Notepad.color(dark);
-				let center = point(12.0, 14.0);
-				// The crown on top and the button at its shoulder.
+				let [x, y] = CENTER;
+				let center = point(x, y);
+				let [x, y, width, height] = CROWN;
 				frame.fill(
 					&Path::rounded_rectangle(
-						point(9.3, 1.2),
-						Size::new(5.4 * scale, 2.6 * scale),
-						(1.1 * scale).into(),
+						point(x, y),
+						Size::new(width * scale, height * scale),
+						(CROWN_RADIUS * scale).into(),
 					),
 					amber,
 				);
+				let [x, y, width, height] = NECK;
 				frame.fill(
-					&Path::rectangle(point(11.15, 3.4), Size::new(1.7 * scale, 2.4 * scale)),
+					&Path::rectangle(point(x, y), Size::new(width * scale, height * scale)),
 					amber,
 				);
+				let [[x1, y1], [x2, y2]] = SHOULDER;
 				frame.stroke(
-					&Path::line(point(17.9, 5.5), point(19.6, 3.8)),
+					&Path::line(point(x1, y1), point(x2, y2)),
 					Stroke {
 						style: canvas::Style::Solid(amber),
 						width: 2.4 * scale,
 						..stroke
 					},
 				);
-				// A face tinted like the More menu's tiles, ringed in ink.
-				frame.fill(
-					&Path::circle(center, 8.6 * scale),
-					Item::Notes.color(dark).scale_alpha(0.24),
-				);
-				frame.stroke(&Path::circle(center, 8.6 * scale), stroke);
-				let share = sweep.unwrap_or(0.2).clamp(0.0, 1.0);
-				if share > 0.005 {
-					let radius = 6.4 * scale;
+				let face = Path::circle(center, FACE_RADIUS * scale);
+				frame.fill(&face, Item::Notes.color(dark).scale_alpha(0.24));
+				frame.stroke(&face, stroke);
+				if let Some(points) = sweep_points(sweep) {
 					let wedge = Path::new(|builder| {
 						builder.move_to(center);
-						let steps = (share * 60.0).ceil().max(2.0) as usize;
-						for step in 0..=steps {
-							let angle = std::f32::consts::TAU * share * step as f32 / steps as f32;
-							builder.line_to(Point::new(
-								center.x + radius * angle.sin(),
-								center.y - radius * angle.cos(),
-							));
+						for [x, y] in points {
+							builder.line_to(point(x, y));
 						}
 						builder.close();
 					});
 					frame.fill(&wedge, Item::BrainDump.color(dark));
 				}
-				for (from, to) in [
-					((12.0, 7.0), (12.0, 8.3)),
-					((19.0, 14.0), (17.7, 14.0)),
-					((12.0, 21.0), (12.0, 19.7)),
-					((5.0, 14.0), (6.3, 14.0)),
-				] {
+				for [[x1, y1], [x2, y2]] in TICKS {
 					frame.stroke(
-						&Path::line(point(from.0, from.1), point(to.0, to.1)),
+						&Path::line(point(x1, y1), point(x2, y2)),
 						Stroke {
 							style: canvas::Style::Solid(color.scale_alpha(0.6)),
 							width: 1.4 * scale,

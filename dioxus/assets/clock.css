@@ -1,0 +1,181 @@
+.clock-dismiss {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 100dvh;
+    z-index: 20;
+}
+
+.clock-popup {
+    --clock-track: var(--edge);
+    --clock-sun: #e09a2b;
+    --clock-night: color-mix(in srgb, var(--card) 84%, var(--clock-moon));
+    --clock-day: color-mix(in srgb, var(--card) 84%, var(--clock-sun));
+    --clock-picker-face: color-mix(in srgb, var(--card) 75%, var(--edge));
+    position: absolute;
+    z-index: 21;
+    top: calc(100% + 4px);
+    right: 6px;
+    width: min(320px, calc(100% - 12px));
+    max-height: calc(100dvh - 62px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px;
+    border: 1px solid var(--nav-edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+    background: var(--card);
+    color: var(--on-card);
+}
+
+.nav-card:has(.task-tabs) .clock-popup { max-height: calc(100dvh - 106px); }
+.clock-popup > * { flex: none; }
+.nav-clock[aria-pressed="false"] .clock-nav-drawing { color: var(--text); }
+
+.clock-top { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; }
+.clock-rail { display: grid; align-content: start; gap: 4px; }
+.clock-stopwatch { --tool-color: var(--more-notepad); }
+.clock-timer { --tool-color: var(--more-notes); }
+.clock-alarm { --tool-color: var(--clock-purple); }
+.clock-world { --tool-color: var(--more-travel); }
+
+.clock-tab {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    cursor: pointer;
+}
+
+.clock-tab[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--tool-color) 62%, var(--edge));
+    background: color-mix(in srgb, var(--tool-color) 24%, var(--card));
+}
+
+.clock-busy {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tool-color);
+}
+
+.clock-dial-area { display: grid; justify-items: center; align-content: start; gap: 3px; }
+.clock-status-dial { display: block; width: min(172px, 100%); aspect-ratio: 1; }
+.clock-dial-reading { font-weight: 300; font-variant-numeric: tabular-nums; }
+.clock-popup .btn { min-width: 0; min-height: 34px; padding: 4px 8px; font-size: 12px; }
+.clock-popup button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.clock-stopwatch-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.clock-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.clock-quick > span { margin-inline: 2px; color: var(--muted); font-size: 11px; }
+
+.clock-laps { max-height: 190px; overflow: auto; }
+.clock-lap { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; padding: 4px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.clock-lap span + span { text-align: end; }
+.clock-lap.current { border-radius: var(--radius-small); background: color-mix(in srgb, var(--more-notepad) 14%, var(--card)); }
+.clock-lap.best .clock-lap-length { color: var(--success); }
+.clock-lap.worst .clock-lap-length { color: var(--danger); }
+.clock-muted { color: var(--muted); }
+
+.clock-list, .clock-world-list, .clock-regions { display: grid; gap: 5px; }
+.clock-list { padding-bottom: 8px; border-bottom: 1px solid var(--edge); }
+.clock-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+}
+
+.clock-item[data-selected="true"] {
+    border-color: color-mix(in srgb, var(--tool-color) 55%, var(--edge));
+    background: color-mix(in srgb, var(--tool-color) 14%, var(--card));
+}
+
+.clock-item-main {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+}
+
+.clock-item-main > span, .clock-city span, .clock-region-details { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.clock-reading { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.clock-progress { --left: 0; position: relative; overflow: hidden; height: 4px; border-radius: 4px; background: var(--clock-track); }
+.clock-progress::after { content: ""; display: block; height: 100%; width: calc(var(--left) * 100%); background: var(--tool-color); }
+
+.clock-form, .clock-picker, .clock-region-form { display: grid; gap: 8px; }
+.clock-form-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.clock-form-row > .client-input, .clock-form-row > label { flex: 1; width: 0; min-width: 0; }
+.clock-form .client-input, .clock-world-list ~ .clock-form-row .client-input, .clock-region-form .client-input { min-height: 34px; font-size: 13px; }
+.clock-picker { justify-items: center; }
+.clock-period { display: flex; gap: 4px; width: 100%; border-radius: 999px; padding: 3px; background: var(--clock-picker-face); }
+.clock-period button, .clock-picker-readout button, .clock-picker-dial button {
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+}
+
+.clock-period button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border-radius: 999px; }
+.clock-period button[aria-pressed="true"] { border-color: var(--edge); background: var(--card); box-shadow: var(--shadow-nav); }
+.clock-picker-readout { position: relative; width: 100%; display: grid; place-items: center; padding-inline: 26px; }
+.clock-picker-numbers { display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.clock-picker-numbers button { border-radius: var(--radius-control); min-width: 39px; font-size: 21px; padding: 2px; }
+.clock-picker-numbers button[aria-pressed="true"], .clock-picker-dial button[aria-pressed="true"] { background: var(--accent-soft); color: var(--on-accent-soft); border-color: var(--accent); }
+.clock-step { position: absolute; right: max(0px, calc(50% - 104px)); display: grid; }
+.clock-step button { width: 26px; height: 23px; border-radius: var(--radius-small); }
+.clock-step button:active { background: var(--pressed); }
+
+.clock-picker-dial { position: relative; width: min(150px, 100%); aspect-ratio: 1; }
+.clock-picker-dial > svg { display: block; width: 100%; height: 100%; }
+.clock-picker-dial button { position: absolute; transform: translate(-50%, -50%); padding: 0; width: 26px; height: 26px; border-radius: 50%; font-size: 11px; }
+.clock-picker-dial button:active { background: var(--accent-soft); }
+
+.clock-city { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
+.clock-city span { font-size: 12px; }
+.clock-city small { display: block; }
+.clock-band { position: relative; display: flex; height: 6px; overflow: hidden; border-radius: 3px; }
+.clock-band-hour { flex: 1; background: var(--clock-track); }
+.clock-band-hour.awake { background: color-mix(in srgb, var(--tool-color) 25%, var(--clock-track)); }
+.clock-band-hour.working { background: color-mix(in srgb, var(--tool-color) 60%, var(--clock-track)); }
+.clock-band-window, .clock-band-now { position: absolute; top: 0; bottom: 0; }
+.clock-band-now { width: 2px; background: var(--needle); }
+
+.clock-region, .clock-window-colors button, .clock-band-window, .clock-gutter-window, .clock-window-arc {
+    --window-light: var(--more-travel);
+    --window-dark: var(--more-travel);
+    --window-color: color-mix(in srgb, var(--window-dark) var(--clock-dark), var(--window-light));
+}
+.clock-band-window, .clock-gutter-window, .clock-window-colors button { background: var(--window-color); }
+.clock-regions { padding-inline-start: 6px; }
+.clock-region { border-inline-start: 3px solid var(--window-color); padding: 3px 5px; background: var(--clock-picker-face); border-radius: var(--radius-small); }
+.clock-region-details { padding: 0 4px 4px; }
+.clock-region-details p { margin: 4px 0; }
+.clock-region-form label:not(.clock-intervals) { display: grid; gap: 4px; font-size: 12px; }
+.clock-region-form label > .client-input { width: 100%; }
+.clock-intervals { display: flex; gap: 5px; align-items: center; font-size: 11px; }
+.clock-window-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.clock-window-colors button { border-radius: 50%; border: 2px solid var(--card); width: 28px; height: 28px; cursor: pointer; }
+.clock-window-colors button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--on-card); }
+.clock-item .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--on-accent-soft); }
+
+.clock-gutter { position: relative; width: var(--gutter); flex: none; border-inline-end: 1px solid var(--edge); }
+.clock-gutter-hour { color: var(--more-travel); }
+.clock-gutter-window { position: absolute; right: 0; width: 3px; }
+.planner-schedule:has(.clock-gutter) { --planner-gutter: calc(var(--gutter) * 2); }
+.planner-hour-columns { display: flex; }

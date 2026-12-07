@@ -1,8 +1,9 @@
 # Time
 
-Time holds a stopwatch, countdown timers, alarms and world clocks. In
-the side panel it opens from its icon between **More** and **Life**. In the
-dock it has a button of its own, under the one that opens the side panel.
+Time holds a stopwatch, countdown timers, alarms and world clocks. In the
+side panel and on Android it opens from its icon between **More** and **Life**.
+On a narrow navbar it appears at the top of **More**. In the dock it has a
+button of its own, under the one that opens the side panel.
 
 ## The popup
 

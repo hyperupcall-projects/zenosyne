@@ -286,6 +286,7 @@ pub(super) fn SessionProvider(children: Element) -> Element {
 	let sync = use_sync_state();
 	use_context_provider(|| sync);
 	alarms::use_shared();
+	timekeeping::provide();
 	use_context_provider(notes::NotesStore::new);
 	let people_store = use_signal(people::Store::live);
 	use_context_provider(|| people_store);

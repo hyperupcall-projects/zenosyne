@@ -173,7 +173,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 		mut show_scratch,
 		mut show_more,
 		mut show_people,
-		mut show_alarms,
+		mut show_clock,
 		mut show_travel,
 		mut show_log,
 		mut show_about,
@@ -200,7 +200,6 @@ pub(super) fn AuxiliarySheets() -> Element {
 	let settings = config.read().calendar.clone();
 	let selected_day = current_day();
 	let snapshot = snapshot_memo();
-	let begin_alarm = navigation::use_begin_alarm();
 	let people_store = use_context::<Signal<people::Store>>();
 	let notes_store = use_context::<notes::NotesStore>();
 	let scratch_sheet = show_scratch().map(|page| {
@@ -220,7 +219,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 				on_open: move |item| {
 					show_more.set(false);
 					match item {
-						Item::Clock | Item::Alarms => show_alarms.set(true),
+						Item::Clock | Item::Alarms => show_clock.set(true),
 						Item::Tree => page.set(Page::Life),
 						Item::Notepad => show_scratch.set(Some(scratch::Page::Notepad)),
 						Item::Habits => page.set(Page::Habits),
@@ -293,11 +292,6 @@ pub(super) fn AuxiliarySheets() -> Element {
 
 	rsx! {
 		{scratch_sheet} {more_sheet} {travel_sheet} {people_sheet} {notes_sheet}
-		if show_alarms() { alarms::AlarmsSheet {
-			config, day: selected_day,
-			on_place: snapshot.as_ref().map(|_| begin_alarm),
-			on_close: move |_| show_alarms.set(false),
-		} }
 		if show_about() { about::AboutSheet { on_close: move |()| show_about.set(false) } }
 		alarms::AlarmEditor { config }
 	}

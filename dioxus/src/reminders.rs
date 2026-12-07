@@ -153,20 +153,12 @@ fn append_alarms(
 		}
 		let profile = alarm.firing_profile(format);
 		let category = format!("alarm-{}", alarm.id);
-		let sound = if !profile.sound.enabled {
-			Sound::Silent
-		} else {
-			match profile.sound.choice {
-				zenosyne_core::alarms::SoundChoice::Builtin(tone) => Sound::Tone { tone },
-				zenosyne_core::alarms::SoundChoice::Custom { .. } => Sound::Default,
-			}
-		};
 		plan.categories.push(CategoryPlan {
 			id: category.clone(),
 			label: "Alarm",
 			enabled: profile.notification.enabled || profile.sound.enabled,
 			color: "#A855F7".into(),
-			sound: sound_plan(&sound),
+			sound: alarm_sound(&profile.sound),
 		});
 		plan.reminders.push(Item {
 			key: format!("alarm:{}:{}", alarm.id, alarm.at.timestamp_millis()),
@@ -175,6 +167,50 @@ fn append_alarms(
 			body: profile.notification.body,
 			at: alarm.at.timestamp_millis(),
 		});
+	}
+}
+
+#[cfg(any(target_os = "android", test))]
+fn alarm_sound(sound: &zenosyne_core::alarms::Sound) -> SoundPlan {
+	use zenosyne_core::alarms::SoundChoice;
+	sound_plan(&match sound.choice {
+		_ if !sound.enabled => Sound::Silent,
+		SoundChoice::Builtin(tone) => Sound::Tone { tone },
+		SoundChoice::Custom { .. } => Sound::Default,
+	})
+}
+
+#[cfg(any(target_os = "android", test))]
+fn append_timers(plan: &mut Plan, library: zenosyne_core::timekeeping::Library, config: &Config) {
+	use zenosyne_core::timekeeping::timer_label;
+	let profile = &config.alarm;
+	let timers = library
+		.timers
+		.into_iter()
+		.filter_map(|timer| {
+			let end = timer.ends_at()?.timestamp_millis();
+			let title = match timer.label.trim() {
+				"" => "Timer",
+				label => label,
+			};
+			Some(Item {
+				key: format!("timer:{}:{end}", timer.id),
+				category: "timer".into(),
+				title: title.to_owned(),
+				body: format!("Time's up ({})", timer_label(timer.duration_ms)),
+				at: end,
+			})
+		})
+		.collect::<Vec<_>>();
+	if !timers.is_empty() {
+		plan.categories.push(CategoryPlan {
+			id: "timer".into(),
+			label: "Timer",
+			enabled: profile.notification.enabled || profile.sound.enabled,
+			color: hex(zenosyne_core::more_menu::Item::Notes.color(false)),
+			sound: alarm_sound(&profile.sound),
+		});
+		plan.reminders.extend(timers);
 	}
 }
 
@@ -237,6 +273,9 @@ pub fn publish(config: &Config) {
 		zenosyne_core::clock::now(),
 		config.appearance.time_format,
 	);
+	if let Ok(clock) = zenosyne_core::timekeeping::read(&database) {
+		append_timers(&mut plan, clock, config);
+	}
 	let Ok(json) = serde_json::to_vec(&plan) else {
 		return;
 	};
@@ -708,6 +747,45 @@ mod tests {
 		assert_eq!((desktop.kind, desktop.uri.as_str()), ("default", ""));
 	}
 	use zenosyne_core::sounds::Tone;
+
+	#[test]
+	fn running_timers_have_their_own_schedule_and_alarm_sound() {
+		use zenosyne_core::timekeeping::{Library, Timer};
+		let mut config = Config::default();
+		config.alarm.sound.choice = zenosyne_core::alarms::SoundChoice::Builtin(Tone::Bell);
+		let now = zenosyne_core::clock::utc_now();
+		let timer = Timer::new(300_000, "Tea", now);
+		let mut paused = Timer::new(60_000, "Paused", now);
+		paused.toggle(now);
+		let mut extended = timer.clone();
+		extended.extend(60_000, now);
+		let make_plan = |timer| {
+			let mut plan = plan(&config, vec![]);
+			let timers = vec![timer, paused.clone()];
+			append_timers(
+				&mut plan,
+				Library {
+					timers,
+					..Library::default()
+				},
+				&config,
+			);
+			plan
+		};
+		let plan = make_plan(timer.clone());
+		assert_eq!(plan.reminders.len(), 1);
+		assert_eq!(plan.reminders[0].title, "Tea");
+		assert_eq!(
+			plan.reminders[0].at,
+			timer.ends_at().unwrap().timestamp_millis()
+		);
+		let category = plan.categories.last().unwrap();
+		assert!(category.enabled);
+		assert_eq!(category.sound.resource, "zenosyne_tone_bell");
+		let rescheduled = make_plan(extended);
+		assert_ne!(plan.reminders[0].key, rescheduled.reminders[0].key);
+		assert_eq!(rescheduled.reminders[0].at - plan.reminders[0].at, 60_000);
+	}
 
 	#[test]
 	fn alarms_are_planned_independently_of_reminders_and_keep_their_sound() {

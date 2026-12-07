@@ -19,6 +19,29 @@ use std::path::Path;
 use chrono::{DateTime, Local, NaiveDate, Offset, Utc};
 use serde::{Deserialize, Serialize};
 
+/// The four tools, in the order of the clock's rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+	#[default]
+	Stopwatch,
+	Timer,
+	Alarm,
+	World,
+}
+
+impl Tab {
+	pub const ALL: [Self; 4] = [Self::Stopwatch, Self::Timer, Self::Alarm, Self::World];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Stopwatch => "Stopwatch",
+			Self::Timer => "Timer",
+			Self::Alarm => "Alarm",
+			Self::World => "World clock",
+		}
+	}
+}
+
 /// Everything the clock keeps.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -52,6 +75,20 @@ impl Library {
 	/// Whether a timer or the stopwatch is counting.
 	pub fn counting(&self) -> bool {
 		self.stopwatch.running() || self.timers.iter().any(Timer::running)
+	}
+
+	/// The progress shown in the navbar when a timer or stopwatch is running.
+	pub fn sweep(&self, now: DateTime<Utc>) -> Option<f32> {
+		let soonest = self
+			.timers
+			.iter()
+			.filter(|timer| timer.running())
+			.min_by_key(|timer| timer.remaining_ms(now));
+		soonest.map(|timer| timer.left(now)).or_else(|| {
+			self.stopwatch
+				.running()
+				.then(|| (self.stopwatch.elapsed_ms(now) % 60_000) as f32 / 60_000.0)
+		})
 	}
 }
 

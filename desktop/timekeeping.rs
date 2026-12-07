@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use iced::Task;
+pub use zenosyne_core::timekeeping::Tab;
 use zenosyne_core::timekeeping::{self as model, Library, Timer, Window, Zone};
 
 use crate::app::{self, Message, NavigationMessage, Popup, Screen, State, SystemMessage};
@@ -35,29 +36,6 @@ const HOVER_GRACE: Duration = Duration::from_millis(450);
 
 /// How long it stays after the full popup is shrunk back to it.
 const SHRINK_GRACE: Duration = Duration::from_millis(1_500);
-
-/// The four tools, in the order of the popup's rail.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
-	#[default]
-	Stopwatch,
-	Timer,
-	Alarm,
-	World,
-}
-
-impl Tab {
-	pub const ALL: [Self; 4] = [Self::Stopwatch, Self::Timer, Self::Alarm, Self::World];
-
-	pub fn label(self) -> &'static str {
-		match self {
-			Self::Stopwatch => "Stopwatch",
-			Self::Timer => "Timer",
-			Self::Alarm => "Alarm",
-			Self::World => "World clock",
-		}
-	}
-}
 
 /// A timer being set up.
 #[derive(Debug, Clone, PartialEq, Eq)]

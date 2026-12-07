@@ -44,8 +44,10 @@ with editors and other tools opening in sheets:
   and filters (hold a row to drag it in manual order), each habit's page with its
   charts, notes and calendar events, the add and edit form, the day dialog with
   its logs, archiving, deleting and CSV export (to the Download folder).
-- Alarms (**More → Alarms**): add, edit and delete dated alarms with a label and
-  sound. **Actions → Set alarm**, or **Add alarm** in the Alarms sheet, opens a
+- **Clock** in the navbar opens the stopwatch, countdown timers, alarms and
+  world clocks. On narrow screens it moves into **More**. See [Time](../docs/clock.md).
+- **Clock → Alarm** lets you add, edit and delete dated alarms with a label and
+  sound. **Actions → Set alarm**, or **Pick on timeline** in the Clock popup, opens a
   purple needle on the calendar. Drag it to the exact minute or tap a time,
   then press **Set alarm** in the bottom bar to confirm; **Cancel** discards the
   selection. One finger still scrolls away from the needle, and two fingers
@@ -274,7 +276,8 @@ lists beneath the navigation. The lists take the same tasks as the desktop's and
 sort settings; Backlog has a picker on each task for its planning horizon in
 place of dragging. At widths above 820px, Tasks keeps the grid beside
 its list. **More** is a set of picture tiles: **Notepad**, **Habits** beside **Notes**,
-**People**, **Travel** beside **Brain dump**, **Alarms**, and **About**. Life stays on the desktop.
+**People**, **Travel** beside **Brain dump**, and **About**. On narrower screens
+**Clock** and **Tree** can also appear at the top of **More**.
 
 ## What the day view shows
 

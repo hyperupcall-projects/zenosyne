@@ -464,7 +464,7 @@ fn schedule_grid(
 	let hour_start = settings.day_start_hour();
 	rsx! {
 		div { class: "planner-schedule", "data-days": "{count}", "data-calendar-swipe": swipe.as_ref().map(|swipe| swipe.key), style: "--planner-days:{count};",
-			div { class: "planner-column-heads", style: "grid-template-columns:var(--gutter) minmax(0, 1fr);",
+			div { class: "planner-column-heads", style: "grid-template-columns:var(--planner-gutter, var(--gutter)) minmax(0, 1fr);",
 				span { class: "hint planner-all-label", "All-day" }
 				div { class: "planner-swipe-window",
 					div { class: "planner-swipe-track",
@@ -504,12 +504,17 @@ fn schedule_grid(
 				}
 			}
 			div { class: "timeline-scroll",
-				div { class: "timeline planner-timeline", style: "height:{height};grid-template-columns:var(--gutter) minmax(0, 1fr);",
-					div { class: "gutter",
-						for row in 0..24u32 {
-							span { class: "hour-label", style: "top:calc({crate::scaled_px(row as f32 * HOUR_HEIGHT)} + 2px);",
-								"{time_format::hour(day::hour_at(hour_start, row), time_format)}"
+				div { class: "timeline planner-timeline", style: "height:{height};grid-template-columns:var(--planner-gutter, var(--gutter)) minmax(0, 1fr);",
+					div { class: "planner-hour-columns",
+						div { class: "gutter",
+							for row in 0..24u32 {
+								span { class: "hour-label", style: "top:calc({crate::scaled_px(row as f32 * HOUR_HEIGHT)} + 2px);",
+									"{time_format::hour(day::hour_at(hour_start, row), time_format)}"
+								}
 							}
+						}
+						if let Some(&day) = dates.first() {
+							crate::app::timekeeping::Gutter { day, hour_start, format: time_format }
 						}
 					}
 					div { class: "planner-swipe-window",

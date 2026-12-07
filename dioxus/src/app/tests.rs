@@ -75,6 +75,12 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 	};
 	use std::any::Any;
 
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let _runtime = runtime.enter();
+
 	fn navigation_only(handle: Rc<Cell<Option<(Navigation, Panels)>>>) -> Element {
 		let config = use_signal(Config::default);
 		let revision = use_signal(|| 0);
@@ -85,6 +91,8 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		use_context_provider(|| navigation);
 		let panels = navigation::use_panels();
 		use_context_provider(|| panels);
+		alarms::use_shared();
+		timekeeping::provide();
 		handle.set(Some((navigation, panels)));
 		rsx! {
 			navigation::Topbar {}
@@ -136,8 +144,14 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		dom.runtime().handle_event("click", event, button);
 		dom.render_immediate_to_vec();
 		let (mut navigation, panels) = handle.get().unwrap();
-		if *panels.show_alarms.peek() {
+		if *panels.show_clock.peek() {
 			assert_eq!(*navigation.page.peek(), Page::Tasks);
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains("id=\"clock-popup\""));
+			for tool in zenosyne_core::timekeeping::Tab::ALL {
+				assert!(html.contains(&format!("aria-label=\"{}\"", tool.label())));
+			}
+			assert!(html.contains("class=\"clock-status-dial clock-stopwatch\""));
 			opened_clock = true;
 		}
 		if *navigation.page.peek() == Page::Life {
@@ -180,7 +194,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			break;
 		}
 	}
-	assert!(opened_clock, "Clock button did not open alarms");
+	assert!(opened_clock, "Clock button did not open Time");
 	assert!(opened_life, "Life button did not select the Life page");
 	assert!(
 		opened_settings,

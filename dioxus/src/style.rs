@@ -15,9 +15,10 @@ use zenosyne_core::theme::{self as look, Elevation, Scheme};
 use crate::css_color;
 
 const LAYOUT: &str = include_str!("../assets/day.css");
+const CLOCK: &str = include_str!("../assets/clock.css");
 
 pub static STYLESHEET: LazyLock<String> =
-	LazyLock::new(|| format!("{}{}\n{LAYOUT}", fixed_variables(), scheme_rules(),));
+	LazyLock::new(|| format!("{}{}\n{LAYOUT}\n{CLOCK}", fixed_variables(), scheme_rules(),));
 
 fn shadow(elevation: Elevation, is_dark: bool) -> String {
 	format!(
@@ -105,6 +106,13 @@ fn scheme_variables(scheme: Scheme) -> String {
 	let mut css = format!("color-scheme: {};", if dark { "dark" } else { "light" });
 	for (name, color) in colors {
 		let _ = write!(css, "--{name}:{};", css_color(color));
+	}
+	if dark {
+		css.push_str(
+			"--clock-dark:100%;--clock-purple:var(--more-braindump);--clock-moon:#c9c4f2;",
+		);
+	} else {
+		css.push_str("--clock-dark:0%;--clock-purple:var(--alarm);--clock-moon:#4a487a;");
 	}
 	for (name, color) in ["header", "today", "event"]
 		.into_iter()
@@ -314,10 +322,10 @@ mod tests {
 
 	#[test]
 	fn every_variable_the_layout_uses_is_defined_by_every_theme() {
-		let mut used: Vec<&str> = LAYOUT
-			.split("var(--")
-			.skip(1)
-			.map(|rest| rest.split([')', ',']).next().unwrap())
+		let mut used: Vec<&str> = [LAYOUT, CLOCK]
+			.into_iter()
+			.flat_map(|css| css.split("var(--").skip(1))
+			.map(|rest| rest.split([')', ',', ' ']).next().unwrap())
 			.collect();
 		used.sort_unstable();
 		used.dedup();
@@ -329,7 +337,10 @@ mod tests {
 			for name in &used {
 				let declared = format!("--{name}:");
 				assert!(
-					variables.contains(&declared) || fixed.contains(&declared),
+					variables.contains(&declared)
+						|| fixed.contains(&declared)
+						|| LAYOUT.contains(&declared)
+						|| CLOCK.contains(&declared),
 					"{name} is not defined for {}",
 					scheme.name()
 				);

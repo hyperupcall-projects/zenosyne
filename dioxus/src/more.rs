@@ -48,7 +48,13 @@ pub fn MoreSheet(on_close: EventHandler<()>, on_open: EventHandler<Item>) -> Ele
 								if wide {
 									span { class: "more-backdrop", {picture(item, 92)} }
 								}
-								span { class: "more-badge", {picture(item, 26)} }
+								span { class: "more-badge",
+									if item == Item::Clock {
+										crate::app::timekeeping::NavbarIcon { size: 26 }
+									} else {
+										{picture(item, 26)}
+									}
+								}
 								span { class: "more-label", "{item.label()}" }
 							}
 						}

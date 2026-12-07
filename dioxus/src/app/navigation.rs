@@ -29,7 +29,7 @@ pub(super) struct Panels {
 	pub show_scratch: Signal<Option<scratch::Page>>,
 	pub show_more: Signal<bool>,
 	pub show_people: Signal<bool>,
-	pub show_alarms: Signal<bool>,
+	pub show_clock: Signal<bool>,
 	pub show_travel: Signal<bool>,
 	pub show_log: Signal<bool>,
 	pub show_about: Signal<bool>,
@@ -85,7 +85,7 @@ pub(super) fn use_panels() -> Panels {
 	let show_scratch = use_signal(|| None::<scratch::Page>);
 	let show_more = use_signal(|| false);
 	let show_people = use_signal(|| false);
-	let show_alarms = use_signal(|| false);
+	let show_clock = use_signal(|| false);
 	let show_travel = use_signal(|| false);
 	let show_log = use_signal(|| false);
 	let show_about = use_signal(|| false);
@@ -103,7 +103,7 @@ pub(super) fn use_panels() -> Panels {
 		show_scratch,
 		show_more,
 		show_people,
-		show_alarms,
+		show_clock,
 		show_travel,
 		show_log,
 		show_about,
@@ -176,7 +176,7 @@ pub(super) fn Topbar() -> Element {
 		show_notes,
 		show_scratch,
 		mut show_more,
-		mut show_alarms,
+		mut show_clock,
 		show_travel,
 		show_log,
 		show_about,
@@ -184,6 +184,7 @@ pub(super) fn Topbar() -> Element {
 	} = use_context::<Panels>();
 	let mut open_settings = move || {
 		show_more.set(false);
+		show_clock.set(false);
 		plan_menu_open.set(false);
 		scrolled.set(false);
 		page.set(Page::Settings);
@@ -240,6 +241,7 @@ pub(super) fn Topbar() -> Element {
 					aria_label: AGENDA_LABEL,
 					aria_pressed: (page() == Page::Do).to_string(),
 					onclick: move |_| {
+						show_clock.set(false);
 						plan_menu_open.set(false);
 						page.set(Page::Do);
 					},
@@ -253,7 +255,10 @@ pub(super) fn Topbar() -> Element {
 							title: layout.label(),
 							aria_label: layout.label(),
 							aria_pressed: (page() == Page::Plan).to_string(),
-							onclick: move |_| plan_nav.choose(plan_view()),
+							onclick: move |_| {
+								show_clock.set(false);
+								plan_nav.choose(plan_view());
+							},
 							{nav_icon(NavIcon::Plan(layout))}
 							span { class: "plan-label", "{layout.label()}" }
 						}
@@ -262,13 +267,17 @@ pub(super) fn Topbar() -> Element {
 							title: "Choose what to plan",
 							aria_label: "Choose what to plan",
 							aria_expanded: plan_menu_open().to_string(),
-							onclick: move |_| plan_menu_open.set(!plan_menu_open()),
+							onclick: move |_| {
+								show_clock.set(false);
+								plan_menu_open.toggle();
+							},
 							"▾"
 						}
 					}
 					{plan_menu}
 				}
 				{nav_tab("Tasks", page() == Page::Tasks, "", move |_| {
+					show_clock.set(false);
 					plan_menu_open.set(false);
 					page.set(Page::Tasks);
 				})}
@@ -280,6 +289,7 @@ pub(super) fn Topbar() -> Element {
 					aria_pressed: more_active.to_string(),
 					aria_expanded: show_more().to_string(),
 					onclick: move |_| {
+						show_clock.set(false);
 						plan_menu_open.set(false);
 						show_more.set(true);
 					},
@@ -289,12 +299,15 @@ pub(super) fn Topbar() -> Element {
 					class: "nav-tab nav-icon nav-clock",
 					title: Item::Clock.label(),
 					aria_label: Item::Clock.label(),
-					aria_pressed: show_alarms().to_string(),
+					aria_pressed: show_clock().to_string(),
+					aria_expanded: show_clock().to_string(),
+					aria_haspopup: "dialog",
+					aria_controls: show_clock().then_some("clock-popup"),
 					onclick: move |_| {
 						plan_menu_open.set(false);
-						show_alarms.set(true);
+						show_clock.toggle();
 					},
-					{nav_icon(NavIcon::Clock)}
+					timekeeping::NavbarIcon {}
 				}
 				button {
 					class: "nav-tab nav-icon nav-life",
@@ -303,6 +316,7 @@ pub(super) fn Topbar() -> Element {
 					aria_pressed: (page() == Page::Life).to_string(),
 					onclick: move |_| {
 						show_more.set(false);
+						show_clock.set(false);
 						plan_menu_open.set(false);
 						page.set(Page::Life);
 					},
@@ -320,6 +334,9 @@ pub(super) fn Topbar() -> Element {
 			if page() == Page::Tasks {
 				div { class: "nav-row task-tabs", {task_tabs} }
 			}
+			if show_clock() {
+				timekeeping::Popup { on_close: move |()| show_clock.set(false) }
+			}
 		}
 	}
 }
@@ -336,7 +353,7 @@ pub(super) fn use_begin_alarm() -> Callback<()> {
 	} = use_context::<Navigation>();
 	let Panels {
 		mut show_actions,
-		mut show_alarms,
+		mut show_clock,
 		..
 	} = use_context::<Panels>();
 	let Selection {
@@ -356,7 +373,7 @@ pub(super) fn use_begin_alarm() -> Callback<()> {
 		let at = alarms::default_placement(*current_day.peek(), hour_start);
 		let day = (at - chrono::Duration::hours(i64::from(hour_start))).date();
 		show_actions.set(false);
-		show_alarms.set(false);
+		show_clock.set(false);
 		page.set(Page::Do);
 		day_nav.go_to(day, day == day::today(&config.peek().calendar));
 		alarm_placement.set(Some(at));

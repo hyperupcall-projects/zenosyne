@@ -10,6 +10,7 @@ mod sheets;
 mod sleep_controls;
 #[cfg(test)]
 mod tests;
+pub(crate) mod timekeeping;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
@@ -63,7 +64,6 @@ fn Shell() -> Element {
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
 		div { class: "app",
-			navigation::Topbar {}
 			calendar_view::Workspace {}
 		}
 	}

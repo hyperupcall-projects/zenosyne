@@ -6,6 +6,7 @@
 
 pub mod all_day_icons;
 pub mod calendar_page;
+pub mod clock_icon;
 pub mod life_tree;
 pub mod palettes;
 pub mod plan_layout;

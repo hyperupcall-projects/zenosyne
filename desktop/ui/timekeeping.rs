@@ -1877,16 +1877,8 @@ pub fn sweep(state: &State) -> Option<f32> {
 	}
 	let library = &state.timekeeping.library;
 	let now = crate::clock::utc_now();
-	let soonest = library
-		.timers
-		.iter()
-		.filter(|timer| timer.running())
-		.min_by_key(|timer| timer.remaining_ms(now));
-	if let Some(timer) = soonest {
-		return Some(timer.left(now));
-	}
-	if library.stopwatch.running() {
-		return Some((library.stopwatch.elapsed_ms(now) % 60_000) as f32 / 60_000.0);
+	if let Some(sweep) = library.sweep(now) {
+		return Some(sweep);
 	}
 	let next = state.alarms.items().iter().map(|alarm| alarm.at).min()?;
 	let minutes = crate::alarms::minutes_between(crate::clock::now(), next);
