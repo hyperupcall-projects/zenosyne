@@ -99,9 +99,11 @@ object SleepAlarms {
             (0 until overrides.length()).map { overrides.getJSONObject(it).let { o ->
                 WakeOverride(o.getString("date"), o.optLong("at", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
                     o.optBoolean("finished"), o.optLong("bedtime", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
-                    o.optLong("stopped_at", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE })
+                    o.optLong("stopped_at", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
+                    o.optLong("planned_at", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE })
             } }, now, fired, anchor,
             plan.optJSONArray("bedtimes")?.let { values -> (0 until values.length()).map(values::getInt) }.orEmpty(),
+            anchor == SleepAnchor.WAKE_ALARM && plan.optBoolean("always_play_all"),
         )
     }
 

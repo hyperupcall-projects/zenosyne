@@ -16,6 +16,7 @@ pub struct Editor {
 #[derive(Debug, Clone)]
 pub enum Action {
 	Add,
+	AlwaysPlayAll(bool),
 	AddAutomation(SleepAnchor),
 	Edit(u64),
 	EditAutomation(u64),
@@ -40,6 +41,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				automation: false,
 			});
 		}
+		Action::AlwaysPlayAll(on) => state.config.sleep_alarms.always_play_all = on,
 		Action::AddAutomation(anchor) => {
 			let id = state.config.sleep_automations.add(anchor);
 			state.sleep_alarm_editor = Some(Editor {

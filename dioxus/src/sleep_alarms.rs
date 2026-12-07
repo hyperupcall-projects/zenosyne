@@ -11,7 +11,9 @@ use chrono::{Datelike, Timelike};
 use dioxus::prelude::*;
 #[cfg(any(target_os = "android", test))]
 use serde::Deserialize;
-use zenosyne_core::sleep_alarms::{Alarm, Settings, SleepAnchor};
+use zenosyne_core::sleep_alarms::{
+	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, Alarm, Settings, SleepAnchor,
+};
 use zenosyne_core::{calendar::sleep, config::Config, reminders::Sound};
 
 /// Persist a wall-clock weekly schedule and dated changes, rather than a finite
@@ -37,6 +39,7 @@ fn plan(
 				"finished": record.actual_end.is_some(),
 				"at": wake.timestamp_millis(),
 				"bedtime": sleep::prediction_start(&event).timestamp_millis(),
+				"planned_at": (sleep::prediction_start(&event) + (event.end - event.start)).timestamp_millis(),
 			}))
 		})
 		.collect();
@@ -60,6 +63,7 @@ fn plan(
 		})).collect::<Vec<_>>(),
 		"weekly": config.calendar.sleep_schedule.map(|times| minute(times.wakeup)),
 		"bedtimes": config.calendar.sleep_schedule.map(|times| minute(times.bedtime)),
+		"always_play_all": settings.always_play_all,
 		"automations": config.sleep_automations.rules,
 		"changes": changes, "overrides": overrides,
 	})
@@ -464,6 +468,13 @@ fn AlarmSection(
 			if let Some(message) = error() { p { class: "error-text", role: "alert", "{message}" } }
 		}
 		div { class: "sleep-alarm-list", {rows} }
+		div { class: "settings-field",
+			label { r#for: "sleep-alarms-play-all", "{ALWAYS_PLAY_ALL_LABEL}" }
+			crate::app::settings::Info { title: ALWAYS_PLAY_ALL_LABEL, text: ALWAYS_PLAY_ALL_INFO }
+			input { id: "sleep-alarms-play-all", r#type: "checkbox", checked: config().sleep_alarms.always_play_all,
+				onchange: move |event| { let on = event.checked(); apply(Box::new(move |s| s.always_play_all = on)); }
+			}
+		}
 		div { class: "state-actions sleep-alarm-actions",
 			button { class: "btn primary", r#type: "button", onclick: move |_| {
 				match zenosyne_core::config::update(|config| config.sleep_alarms.add()) {
@@ -500,7 +511,7 @@ fn AlarmSection(
 	}
 }
 
-const INFO: &str = "Alarm settings sync between devices. Alarms ring on your phone and follow your sleep schedule or current sleep target. Stopping a morning alarm records your wake-up time and cancels later alarms that night. Each alarm uses its own volume, independent of your phone’s alarm volume. Allow Modes access so alarms can ring through Do Not Disturb, and keep Alarms allowed in every mode you use. Test with that mode on.";
+const INFO: &str = "Alarm settings sync between devices. Alarms ring on your phone and follow your sleep schedule or current sleep target. Stopping a morning alarm records your wake-up time and cancels later alarms that night, unless Always play all sleep alarms is on. Each alarm uses its own volume, independent of your phone’s alarm volume. Allow Modes access so alarms can ring through Do Not Disturb, and keep Alarms allowed in every mode you use. Test with that mode on.";
 
 #[component]
 fn AlarmHeading() -> Element {
@@ -1107,6 +1118,7 @@ mod tests {
 	#[test]
 	fn multiple_alarms_keep_their_offsets_device_sounds_and_independent_volume() {
 		let settings = Settings {
+			always_play_all: false,
 			alarms: vec![
 				Alarm {
 					id: 12,
@@ -1186,6 +1198,7 @@ mod tests {
 		sleep::apply_timer(&mut event, sleep::Timer::Start, at(1)).unwrap();
 		let settings = Settings {
 			alarms: vec![Alarm::default()],
+			..Settings::default()
 		};
 		let mut config = Config::default();
 		config.sleep_automations.add(SleepAnchor::Bedtime);
@@ -1210,6 +1223,12 @@ mod tests {
 			finished["overrides"][0]["at"],
 			(at(7) + Duration::minutes(45)).timestamp_millis()
 		);
+		// The planned wake-up survives finishing, so later alarms can keep it.
+		assert_eq!(
+			finished["overrides"][0]["planned_at"],
+			running["overrides"][0]["at"]
+		);
+		assert_eq!(finished["always_play_all"], false);
 	}
 
 	#[test]

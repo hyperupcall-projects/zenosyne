@@ -5,7 +5,9 @@ use iced::widget::{
 };
 use iced::{Center, Element, Fill};
 use zenosyne_core::reminders::Sound;
-use zenosyne_core::sleep_alarms::{PhoneMode, SleepAnchor};
+use zenosyne_core::sleep_alarms::{
+	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, PhoneMode, SleepAnchor,
+};
 
 use crate::app::{Message, State};
 use crate::sleep_alarms::Action;
@@ -13,7 +15,7 @@ use crate::sleep_alarms::Action;
 use super::layout::Metrics;
 use super::settings::{choice, field, switch};
 
-pub const INFO: &str = "Alarm settings sync to your phone, where the alarms ring. They follow your sleep schedule or current sleep target. Stopping a morning alarm records your wake-up time and cancels later alarms for that night. Each alarm uses its own volume, independent of the phone’s alarm volume. Choose phone sounds, audio files and test alarms on your phone.";
+pub const INFO: &str = "Alarm settings sync to your phone, where the alarms ring. They follow your sleep schedule or current sleep target. Stopping a morning alarm records your wake-up time and cancels later alarms for that night, unless Always play all sleep alarms is on. Each alarm uses its own volume, independent of the phone’s alarm volume. Choose phone sounds, audio files and test alarms on your phone.";
 
 fn msg(action: Action) -> Message {
 	Message::SleepAlarms(action)
@@ -31,7 +33,17 @@ pub fn settings_section<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, 
 			metrics,
 		));
 	}
-	body.push(
+	body.push(super::controls::with_info(
+		switch(
+			ALWAYS_PLAY_ALL_LABEL,
+			state.config.sleep_alarms.always_play_all,
+			|on| msg(Action::AlwaysPlayAll(on)),
+			metrics,
+		),
+		ALWAYS_PLAY_ALL_INFO,
+		metrics.label(),
+	))
+	.push(
 		button(text("Add sleep alarm").size(metrics.label()))
 			.style(super::controls::primary)
 			.on_press(msg(Action::Add)),

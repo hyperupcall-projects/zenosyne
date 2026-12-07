@@ -163,7 +163,14 @@ fn next_id(ids: impl Iterator<Item = u64>) -> u64 {
 #[serde(default)]
 pub struct Settings {
 	pub alarms: Vec<Alarm>,
+	/// Keep ringing the night's later alarms after one is stopped or the
+	/// sleep is ended, instead of cancelling them.
+	pub always_play_all: bool,
 }
+
+pub const ALWAYS_PLAY_ALL_LABEL: &str = "Always play all sleep alarms";
+
+pub const ALWAYS_PLAY_ALL_INFO: &str = "Normally, stopping a morning alarm or ending your sleep records your wake-up time and cancels the rest of that night’s alarms. Turn this on to keep every enabled alarm ringing at its planned time anyway, for example as backups in case you fall back asleep. Only the first Stop records your wake-up time.";
 
 impl Settings {
 	pub fn any_enabled(&self) -> bool {
@@ -258,6 +265,7 @@ mod tests {
 		let path = directory.path().join("settings.sqlite3");
 		let legacy = directory.path().join("sleep-alarm-settings.json");
 		let old = Settings {
+			always_play_all: false,
 			alarms: vec![
 				Alarm {
 					id: 12,

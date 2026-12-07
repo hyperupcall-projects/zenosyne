@@ -11,6 +11,8 @@ internal data class WakeChange(
 internal data class WakeOverride(
     val date: String, val at: Long?, val finished: Boolean,
     val bedtime: Long? = null, val stoppedAt: Long? = null,
+    /** Target wake-up time, unchanged when the sleep finishes early or late. */
+    val plannedAt: Long? = null,
 )
 internal enum class SleepAnchor { WAKE_ALARM, BEDTIME, WAKE_UP }
 
@@ -24,6 +26,7 @@ internal object SleepAlarmSchedule {
         id: String, offsetMinutes: Int, weekly: List<Int>, changes: List<WakeChange>,
         overrides: List<WakeOverride>, now: Long, fired: Set<String>,
         anchor: SleepAnchor = SleepAnchor.WAKE_ALARM, bedtimes: List<Int> = emptyList(),
+        playAll: Boolean = false,
     ): Pair<String, Long>? {
         val day = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DATE, -2) }
         var best: Pair<String, Long>? = null
@@ -35,17 +38,19 @@ internal object SleepAlarmSchedule {
             val minute = applicable.lastOrNull { it.from <= date }?.minute
                 ?: applicable.firstOrNull()?.previous ?: weekly[weekday]
             val override = overrides.lastOrNull { it.date == date }
-            val scheduledWake = override?.at ?: wallTime(day, minute)
             val offset = offsetMinutes.coerceIn(-1440, 1440) * 60_000L
             val at = when (anchor) {
-                SleepAnchor.WAKE_ALARM -> scheduledWake.plus(offset)
-                    .takeUnless { override?.finished == true || override?.stoppedAt != null }
+                // With playAll, a Stop or a finished sleep keeps the night's
+                // later alarms at their planned times instead of cancelling them.
+                SleepAnchor.WAKE_ALARM -> if (playAll) ((override?.plannedAt ?: override?.at) ?: wallTime(day, minute)) + offset
+                    else (override?.at ?: wallTime(day, minute)).plus(offset)
+                        .takeUnless { override?.finished == true || override?.stoppedAt != null }
                 else -> {
                     val bedtimeMinute = applicable.lastOrNull { it.from <= date }?.bedtime
                         ?: applicable.firstOrNull()?.previousBedtime ?: bedtimes[weekday]
                     val bedtime = override?.bedtime ?: wallTime(day, bedtimeMinute, bedtimeMinute >= minute)
                     val stop = override?.stoppedAt?.takeIf { it >= bedtime && override.finished != true }
-                    val wake = stop ?: scheduledWake
+                    val wake = stop ?: override?.at ?: wallTime(day, minute)
                     if (anchor == SleepAnchor.WAKE_UP) wake + offset
                     else (bedtime + offset).takeUnless { (override?.finished == true || stop != null) && it >= wake }
                 }

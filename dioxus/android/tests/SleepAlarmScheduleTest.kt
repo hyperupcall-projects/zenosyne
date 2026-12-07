@@ -33,7 +33,16 @@ fun main() {
     check(next("2030-11-02 09:00")?.second == at("2030-11-03 08:00"))
     TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
     check(next("2030-11-04 07:00")?.second == at("2030-11-04 08:00"))
-    println("Sleep alarm recurrence: 16 checks passed")
+    // Always play all: a Stop or finished sleep keeps the night's other alarms.
+    fun playAll(now: String, offset: Int, overrides: List<WakeOverride>, fired: Set<String> = emptySet()) =
+        SleepAlarmSchedule.next("2", offset, List(7) { 480 }, emptyList(), overrides, at(now), fired, playAll = true)
+    val stoppedEarly = WakeOverride("2030-11-04", at("2030-11-04 08:00"), false, stoppedAt = at("2030-11-04 08:01"))
+    check(next("2030-11-04 08:01", 10, overrides = listOf(stoppedEarly))?.first == "2030-11-05")
+    check(playAll("2030-11-04 08:01", 10, listOf(stoppedEarly))?.second == at("2030-11-04 08:10"))
+    val finishedEarly = WakeOverride("2030-11-04", at("2030-11-04 08:01"), true, plannedAt = at("2030-11-04 08:00"))
+    check(playAll("2030-11-04 08:01", 10, listOf(finishedEarly))?.second == at("2030-11-04 08:10"))
+    check(playAll("2030-11-04 08:01", 10, listOf(finishedEarly), setOf("2:2030-11-04"))?.first == "2030-11-05")
+    println("Sleep alarm recurrence: 20 checks passed")
 
     fun automation(now: String, anchor: SleepAnchor, offset: Int = 0,
         changes: List<WakeChange> = emptyList(), overrides: List<WakeOverride> = emptyList(),
