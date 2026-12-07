@@ -655,7 +655,7 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 		}
 	};
 	let voice_provider = settings.voice_provider;
-	let model_field = |model: ModelId, label, placeholder| {
+	let model_field = |model: ModelId, label: &str, placeholder: &str| {
 		let id = format!("settings-ai-{}", model.key());
 		let value = drafts.fields.read().get(&model).map_or_else(
 			|| model.value(&config.read().voice).to_owned(),
