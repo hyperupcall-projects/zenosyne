@@ -1154,7 +1154,9 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 			assert_eq!(clock.x, notepad.x, "Clock uses the full-width tile inset");
 			assert!(clock.y < following.y);
 			if tree {
-				assert!(((following.y - clock.y) - (notepad.y - following.y)).abs() < 1.0);
+				let first_gap = following.center().y - clock.center().y;
+				let second_gap = notepad.center().y - following.center().y;
+				assert!((first_gap - second_gap).abs() < 1.0);
 			}
 			ui.click("Clock")?;
 		}

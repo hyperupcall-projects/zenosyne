@@ -12,6 +12,7 @@ use zenosyne_core::theme as look;
 
 use super::controls;
 use super::layout::Metrics;
+use super::{nav_icon, timekeeping};
 use crate::app::{Message, NavigationMessage, Screen, State};
 
 const CARD_WIDTH: f32 = 320.0;
@@ -103,14 +104,26 @@ fn tile<'a>(
 	height: f32,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
+	let destination = screen(item);
+	let active = destination == Some(state.screen);
 	let stacked = !wide && height >= STACKED_HEIGHT;
 	let badge_size = if stacked {
 		(height * 0.46).clamp(20.0, 30.0)
 	} else {
 		(height - 10.0).clamp(20.0, 36.0)
 	};
+	let overflow_icon = match item {
+		Item::Clock => Some(nav_icon::Icon::Clock(timekeeping::sweep(state))),
+		Item::Tree => Some(nav_icon::Icon::Tree),
+		_ => None,
+	};
+	let icon = match overflow_icon {
+		Some(icon) => nav_icon::view(icon, badge_size, active),
+		None => badge(item, badge_size),
+	};
+	let label_size = if wide { 16.0 } else { metrics.label() };
 	let label = text(item.label())
-		.size(metrics.label())
+		.size(label_size)
 		.font(Font {
 			weight: iced::font::Weight::Semibold,
 			..Font::DEFAULT
@@ -118,12 +131,12 @@ fn tile<'a>(
 		.line_height(1.1);
 
 	let content: Element<'a, Message> = if stacked {
-		column![badge(item, badge_size), label.center()]
+		column![icon, label.center()]
 			.spacing(3)
 			.align_x(Alignment::Center)
 			.into()
 	} else {
-		row![badge(item, badge_size), label]
+		row![icon, label]
 			.spacing(if wide { 10 } else { 5 })
 			.align_y(Alignment::Center)
 			.into()
@@ -138,20 +151,24 @@ fn tile<'a>(
 		content.width(Fill)
 	};
 
-	let face: Element<'a, Message> = if wide && metrics.size.width >= BACKDROP_MIN_WIDTH {
-		let backdrop = container(picture(item, height - 8.0, Ink::Backdrop))
-			.height(Fill)
-			.width(Fill)
-			.padding([0, 10])
-			.align_right(Fill)
-			.center_y(Fill);
-		stack![backdrop, content].width(Fill).height(Fill).into()
+	let button_height = if wide {
+		(height - 4.0).max(TILE_MIN_HEIGHT)
 	} else {
-		content.into()
+		height
 	};
+	let face: Element<'a, Message> =
+		if overflow_icon.is_none() && wide && metrics.size.width >= BACKDROP_MIN_WIDTH {
+			let backdrop = container(picture(item, button_height - 8.0, Ink::Backdrop))
+				.height(Fill)
+				.width(Fill)
+				.padding([0, 10])
+				.align_right(Fill)
+				.center_y(Fill);
+			stack![backdrop, content].width(Fill).height(Fill).into()
+		} else {
+			content.into()
+		};
 
-	let destination = screen(item);
-	let active = destination == Some(state.screen);
 	let action = if item == Item::Clock {
 		Some(NavigationMessage::ClockToggled)
 	} else {
@@ -159,7 +176,7 @@ fn tile<'a>(
 	};
 	button(face)
 		.width(Fill)
-		.height(height)
+		.height(button_height)
 		.padding(0)
 		.on_press_maybe(action.map(Message::Navigation))
 		.style(move |theme, status| tile_style(theme, status, item, active))

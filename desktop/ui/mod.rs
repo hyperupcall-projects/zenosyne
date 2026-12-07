@@ -732,6 +732,8 @@ pub const MORE_LABELS: [&str; 8] = [
 
 /// A little breathing room between the menu and the top of the window.
 const TAB_TOP_MARGIN: f32 = 4.0;
+/// Inset from the left and right edges of the navigation card.
+const TAB_SIDE_MARGIN: f32 = 6.0;
 /// The gap between the top menu and the planning submenus.
 const TASKS_ROW_GAP: f32 = 2.0;
 
@@ -791,7 +793,7 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 	let side = tab_height(metrics);
 	let gap = icon_gap(metrics);
 	let right = 4.0 * side + 3.0 * gap;
-	let chrome = TAB_GROUP_GAP + 2.0 * metrics.padding;
+	let chrome = TAB_GROUP_GAP + 2.0 * TAB_SIDE_MARGIN;
 	let standard = CalendarNavSize::STANDARD;
 	let room = metrics.size.width - (standard.icon_row_width() + chrome + right);
 	let plan_width = PlanLayout::ALL
@@ -866,8 +868,8 @@ fn subtab_labels(state: &State) -> Vec<&'static str> {
 }
 
 /// How many submenus go on each row, so none runs past the window.
-fn subtab_rows(labels: &[&str], metrics: &Metrics, margin: f32) -> Vec<usize> {
-	let available = metrics.size.width - 2.0 * margin;
+fn subtab_rows(labels: &[&str], metrics: &Metrics) -> Vec<usize> {
+	let available = metrics.size.width - 2.0 * TAB_SIDE_MARGIN;
 	let gap = tab_gap(metrics);
 	let mut rows: Vec<usize> = Vec::new();
 	let mut used = f32::INFINITY;
@@ -969,8 +971,8 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			.align_y(Center),
 	)
 	.padding(Padding {
-		left: metrics.padding,
-		right: metrics.padding,
+		left: TAB_SIDE_MARGIN,
+		right: TAB_SIDE_MARGIN,
 		top: TAB_TOP_MARGIN,
 		bottom: 0.0,
 	})
@@ -1001,7 +1003,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	let labels: Vec<&str> = subtabs.iter().map(|(label, _, _)| *label).collect();
 	let mut rows = column![].spacing(TASKS_ROW_GAP);
 	let mut items = subtabs.into_iter();
-	for count in subtab_rows(&labels, metrics, metrics.padding) {
+	for count in subtab_rows(&labels, metrics) {
 		rows = rows.push(
 			row(items.by_ref().take(count).map(|(label, target, screen)| {
 				tab(
@@ -1019,8 +1021,8 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		column![
 			bar,
 			container(rows).id("plan-tabs").padding(Padding {
-				left: metrics.padding,
-				right: metrics.padding,
+				left: TAB_SIDE_MARGIN,
+				right: TAB_SIDE_MARGIN,
 				top: TASKS_ROW_GAP,
 				bottom: 0.0,
 			}),
@@ -1081,7 +1083,10 @@ fn do_and_plan<'a>(
 	let plan = container(
 		row![
 			nav_target(period, label, "nav-plan", !show_plan),
-			iced::widget::rule::vertical(1),
+			iced::widget::rule::vertical(1).style(|theme| iced::widget::rule::Style {
+				color: controls::nav_edge_color(theme),
+				..iced::widget::rule::default(theme)
+			}),
 			container(
 				button(text("▾").size(NAV_LABEL).center())
 					.width(size.arrow)
@@ -1135,7 +1140,7 @@ fn nav_caption<'a>(
 
 /// The height `tabs` takes, including planning submenus when shown.
 fn tabs_height(state: &State, metrics: &Metrics) -> f32 {
-	let rows = subtab_rows(&subtab_labels(state), metrics, metrics.padding).len() as f32;
+	let rows = subtab_rows(&subtab_labels(state), metrics).len() as f32;
 	TAB_TOP_MARGIN
 		+ tab_height(metrics)
 		+ rows * (TASKS_ROW_GAP + tab_height(metrics))
@@ -1214,11 +1219,7 @@ fn view_button_style(active: bool) -> impl Fn(&iced::Theme) -> container::Style 
 			background: Some(base.color.into()),
 			text_color: Some(base.text),
 			border: iced::Border {
-				color: if active {
-					palette.primary.base.color
-				} else {
-					palette.background.strong.color.scale_alpha(0.65)
-				},
+				color: controls::nav_edge_color(theme),
 				width: 1.0,
 				radius: controls::RADIUS_CONTROL.into(),
 			},
@@ -1334,7 +1335,7 @@ fn do_plan_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		dismiss.into(),
 		below_nav(
 			tabs_height(state, metrics) + metrics.spacing,
-			metrics.padding,
+			TAB_SIDE_MARGIN,
 			card.into(),
 		),
 	];
@@ -1347,9 +1348,9 @@ const POPUP_PAD: f32 = 6.0;
 /// The Plan button's left edge, beside or beneath Agenda.
 fn plan_button_x(metrics: &Metrics, fit: NavFit) -> f32 {
 	if fit.folded {
-		metrics.padding + POPUP_PAD
+		TAB_SIDE_MARGIN + POPUP_PAD
 	} else {
-		metrics.padding
+		TAB_SIDE_MARGIN
 			+ fit
 				.calendar_size
 				.button_width(AGENDA_LABEL, fit.agenda_label, metrics)

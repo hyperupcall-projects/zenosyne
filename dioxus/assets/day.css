@@ -53,17 +53,22 @@ textarea {
 
 /* Agenda, Plan and Tasks, then More, Clock, Life and Settings. */
 .nav-card {
+    --nav-edge: var(--edge);
     flex: none;
     position: relative;
     z-index: 5;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     background: var(--card);
     color: var(--on-card);
     border-bottom: 1px solid var(--edge);
     box-shadow: var(--shadow-card);
+}
+
+:root[data-theme$="high-contrast"] .nav-card {
+    --nav-edge: var(--edge-strong);
 }
 
 .nav-row {
@@ -97,7 +102,7 @@ textarea {
     min-height: 38px;
     background: transparent;
     color: var(--on-card);
-    border: 1px solid transparent;
+    border: 1px solid var(--nav-edge);
     border-radius: var(--radius-control);
     overflow: hidden;
 }
@@ -105,7 +110,6 @@ textarea {
 /* Lit like the other tabs, so Plan reads as one of them. */
 .plan-switch.active {
     background: var(--accent-soft);
-    border-color: var(--accent);
     color: var(--on-accent-soft);
     box-shadow: var(--shadow-nav);
 }
@@ -127,13 +131,9 @@ textarea {
     min-width: 34px;
     min-height: 38px;
     padding: 0;
-    border-left: 1px solid var(--hairline);
+    border-left: 1px solid var(--nav-edge);
     font-size: 16px;
     line-height: 1;
-}
-
-.plan-switch.active .plan-toggle {
-    border-left-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .plan-main:active,
@@ -211,7 +211,8 @@ textarea {
 }
 
 .plan-main:focus-visible,
-.plan-toggle:focus-visible {
+.plan-toggle:focus-visible,
+.nav-card .nav-tab:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -3px;
 }
@@ -245,14 +246,8 @@ textarea {
     box-shadow: var(--shadow-nav);
 }
 
-:root[data-theme$="high-contrast"] .nav-card .nav-tab,
-:root[data-theme$="high-contrast"] .nav-card .plan-switch {
-    border-color: var(--edge-strong);
-}
-
-:root[data-theme$="high-contrast"] .nav-card .nav-tab[aria-pressed="true"],
-:root[data-theme$="high-contrast"] .nav-card .plan-switch.active {
-    border-color: var(--on-accent-soft);
+.nav-card .nav-tab {
+    border-color: var(--nav-edge);
 }
 
 .nav-tab:focus-visible,
@@ -4850,7 +4845,7 @@ textarea {
 /* Drop the captions before moving buttons into More. */
 @media (max-width: 520px) {
     .nav-card {
-        padding-inline: 6px;
+        padding-inline: 4px;
     }
 
     .nav-row {
@@ -4913,18 +4908,13 @@ textarea {
     .nav-card .nav-more.life-selected {
         background: var(--accent-soft);
         color: var(--on-accent-soft);
-        border-color: var(--accent);
         box-shadow: var(--shadow-nav);
-    }
-
-    :root[data-theme$="high-contrast"] .nav-card .nav-more.life-selected {
-        border-color: var(--on-accent-soft);
     }
 }
 
 @media (max-width: 270px) {
     .nav-card {
-        padding-inline: 4px;
+        padding-inline: 2px;
     }
 
     .nav-card .nav-icon,
