@@ -9,6 +9,9 @@ use zenosyne::app::{self, Message, Popup, Screen, State};
 use zenosyne::config::AlarmProfile;
 use zenosyne::timekeeping::{Action, Tab};
 
+// Keep the two alarm captions distinct even when CI runs during a repeated hour.
+const ALARM_TEST_NOW: &str = "2026-01-15T12:00:00Z";
+
 fn render(state: &State, size: Size) -> Simulator<'_, Message> {
 	Simulator::with_size(
 		Settings::default(),
@@ -28,9 +31,9 @@ fn more_has_no_alarms_any_more() {
 
 #[test]
 fn the_alarm_tool_lists_alarms_in_time_order_and_deletes_only_the_chosen_one() {
-	let _clock = zenosyne::clock::freeze(zenosyne::clock::utc_now());
+	let _clock = zenosyne::clock::freeze(ALARM_TEST_NOW.parse().unwrap());
 	let mut state = State::blank();
-	let now = zenosyne::alarms::minute_of(zenosyne::clock::now());
+	let now = zenosyne::clock::now();
 	let alarm = |id, label: &str, minutes| Alarm {
 		id,
 		label: label.to_owned(),
@@ -82,6 +85,7 @@ fn alarm_quick_adds_are_above_the_picker_and_timeline_is_inline() {
 
 #[test]
 fn an_alarm_editor_opens_over_the_clock_and_returns_to_the_list() {
+	let _clock = zenosyne::clock::freeze(ALARM_TEST_NOW.parse().unwrap());
 	let mut state = State::blank();
 	state.screen = Screen::Today;
 	state.popup = Some(Popup::Clock);

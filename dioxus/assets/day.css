@@ -3102,9 +3102,6 @@ textarea {
     box-sizing: content-box;
     background: var(--card);
     border-top: 1px solid var(--edge);
-    /* A press, and a button whose popup is up, darken the segment (lighten
-       it on a dark theme) enough to see under a finger. */
-    --footer-pressed: color-mix(in srgb, var(--on-card) 12%, var(--card));
     container-type: inline-size;
 }
 

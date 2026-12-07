@@ -168,7 +168,7 @@ fn panel_footer_shows_logs_beside_the_plus_and_opens_the_log() {
 
 #[test]
 fn loading_shows_in_the_footer_without_moving_the_view() {
-	let mut state = state(panel::Side::Left, 260.0);
+	let mut state = state(panel::Side::Left, 340.0);
 	let footer = |state: &State| {
 		let mut ui = Simulator::with_size(
 			Settings::default(),

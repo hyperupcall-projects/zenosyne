@@ -1004,21 +1004,20 @@ mod tests {
 	}
 
 	#[test]
-	fn an_alarm_is_set_today_or_tomorrow_whichever_comes_first() {
+	fn an_alarm_for_a_time_that_has_passed_is_set_for_tomorrow() {
+		// Half an hour after midnight on the fall-back day in Los Angeles.
+		let _clock = crate::clock::freeze("2026-11-01T07:30:00Z".parse().unwrap());
 		let mut state = State::blank();
 		let now = crate::clock::now();
 		use chrono::Timelike;
-		// A minute ago is tomorrow; two hours ahead is today, unless that
-		// crosses midnight.
-		run(
-			&mut state,
-			Action::AlarmTime(now.hour(), now.minute().saturating_sub(1)),
-		);
+		let (hour, minute) = (now.hour(), now.minute().saturating_sub(1));
+		run(&mut state, Action::AlarmTime(hour, minute));
 		run(&mut state, Action::AlarmLabel("Wake".into()));
 		run(&mut state, Action::AlarmSet);
 		let alarm = &state.alarms.items()[0];
-		assert!(alarm.at > now);
-		assert!(alarm.at - now <= chrono::Duration::days(1));
+		let tomorrow = now.date_naive().succ_opt().unwrap();
+		assert_eq!(alarm.at.date_naive(), tomorrow);
+		assert_eq!((alarm.at.hour(), alarm.at.minute()), (hour, minute));
 		assert_eq!(alarm.label, "Wake");
 	}
 }

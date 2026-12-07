@@ -228,6 +228,8 @@ fn fixed_variables() -> String {
 	css.push_str("--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
 	css.push_str("--footer-height:30px;");
+	// A press or an open popup shades the footer button toward its text color.
+	css.push_str("--footer-pressed:color-mix(in srgb, var(--on-card) 12%, var(--card));");
 	// The width a checkable event's check button takes from its right edge.
 	css.push_str("--check-lane:min(32px, 40%);");
 	// What a time block, habit or night leaves to its label beside its button.
