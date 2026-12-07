@@ -47,6 +47,8 @@ Of course, there's also week, 2-week, and month views:
 	- Hide individual events from a calendar view.
 	- Apply custom search or filter:
 		- Show only events that satisfy a filter, like string search, time of day, project, availability, public visibility, location, and more.
+- **Time:**
+  - Stopwatch, count-down timer, alarm, and world clock
 - **Manage your calendar:**
 	- Manage the standard event metdata, plus projects, tags, and notes.
 	- _All event types support an "Intraday & All-day" option._
@@ -138,8 +140,12 @@ Of course, there's also week, 2-week, and month views:
 	- WebExtension
 	- Gmail
 - **Other:**
-  - Stopwatch, count-down timer, alarm, and world clock.
-  - 
+  - Stopwatch with laps
+  - Count-down timer (multiple)
+  - Alarms (multiple)
+  - World clock
+    - Manage time intervals for other time zones.
+    - Select a time zone to their hours in the timeline view.
 - **Track data:** (TODO)
 	- Journaling (voice to text)
 	- Project allocation
