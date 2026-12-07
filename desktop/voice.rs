@@ -53,8 +53,11 @@ pub enum Action {
 	ImageUrl(String),
 	ExtractionUrl(String),
 	OpenRouterToken(Secret),
+	/// Saves the typed token, once typing has stopped for a moment.
 	SaveOpenRouterToken,
 	OpenRouterTokenSaved(Result<&'static str, String>),
+	/// Whether OpenRouter takes the saved token.
+	OpenRouterTokenChecked(Secret, Result<(), String>),
 }
 #[derive(Default)]
 pub struct Session {
@@ -84,6 +87,25 @@ struct ModelDraft {
 impl Session {
 	pub fn refresh_token(&mut self) {
 		self.openrouter.0.refresh();
+	}
+
+	/// Whether a typed token is waiting to save.
+	pub fn token_waiting(&self) -> bool {
+		self.openrouter.0.waiting()
+	}
+
+	/// Asks OpenRouter whether the saved token works, unless it has been
+	/// asked already.
+	pub fn check_token(&mut self) -> Task<Message> {
+		self.openrouter
+			.0
+			.check()
+			.map(|(value, result)| msg(Action::OpenRouterTokenChecked(value, result)))
+	}
+
+	/// Forgets what OpenRouter said, so the next check asks again.
+	pub fn recheck_token(&mut self) {
+		self.openrouter.0.recheck();
 	}
 
 	pub fn models_waiting(&self) -> bool {
@@ -178,7 +200,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		},
 		Action::OpenRouterToken(value) => {
-			state.inbox.voice.openrouter.0.draft = Some(value);
+			state.inbox.voice.openrouter.0.edit(value);
 			return Task::none();
 		}
 		Action::SaveOpenRouterToken => {
@@ -187,11 +209,15 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				.voice
 				.openrouter
 				.0
-				.submit()
+				.save_due()
 				.map(|result| msg(Action::OpenRouterTokenSaved(result)));
 		}
 		Action::OpenRouterTokenSaved(result) => {
 			state.inbox.voice.openrouter.0.submitted(result);
+			return state.inbox.voice.check_token();
+		}
+		Action::OpenRouterTokenChecked(value, result) => {
+			state.inbox.voice.openrouter.0.checked(value, result);
 			return Task::none();
 		}
 		Action::Model(id, value) => {
@@ -777,6 +803,8 @@ fn providers_for(section: InputSection) -> &'static [Provider] {
 	}
 }
 
+const OPENROUTER_TOKEN_INFO: &str = "The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. It saves as you type; clear it to remove it.";
+
 /// API token and model for one OpenRouter tab. Every tab edits the same token.
 fn openrouter_fields<'a>(
 	id: ModelId,
@@ -790,27 +818,18 @@ fn openrouter_fields<'a>(
 	use iced::widget::{column, text};
 	let label = |value| text(value).size(size);
 	column![
-		with_info(
-			label("API token").width(Fill),
-			"The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
-			size,
-		),
-		entry.view(
-			size,
-			spacing,
-			|value| msg(Action::OpenRouterToken(value)),
-			msg(Action::SaveOpenRouterToken),
-		),
+		with_info(label("API token").width(Fill), OPENROUTER_TOKEN_INFO, size),
+		entry.view(size, spacing, |value| msg(Action::OpenRouterToken(value))),
 	]
 	.spacing(spacing)
-		.push(label("Model ID"))
-		.push(
-			text_input("provider/model", model)
-				.id(format!("settings-ai-{}", id.key()))
-				.size(size)
-				.on_input(move |value| msg(Action::Model(id, value))),
-		)
-		.into()
+	.push(label("Model ID"))
+	.push(
+		text_input("provider/model", model)
+			.id(format!("settings-ai-{}", id.key()))
+			.size(size)
+			.on_input(move |value| msg(Action::Model(id, value))),
+	)
+	.into()
 }
 
 /// The AI section of the settings page, sized and spaced like its other

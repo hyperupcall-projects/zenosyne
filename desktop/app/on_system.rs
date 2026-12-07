@@ -75,15 +75,25 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			Task::none()
 		}
 		SystemMessage::ConfigReloaded(mut config) => {
+			let mut tokens_changed = false;
 			if config.openrouter != state.disk_config.openrouter {
 				state.inbox.voice.refresh_token();
+				tokens_changed = true;
 			}
 			if config.travel.api_key != state.disk_config.travel.api_key {
 				state.travel.mapbox.0.refresh();
+				tokens_changed = true;
 			}
+			// A token synced from another device is checked once Settings
+			// shows it.
+			let check = if tokens_changed && state.screen == Screen::Settings {
+				super::on_settings::check_tokens(state)
+			} else {
+				Task::none()
+			};
 			// This process's own save, coming back.
 			if config.stored_same(&state.disk_config) {
-				return Task::none();
+				return check;
 			}
 			let disk_before = std::mem::replace(&mut state.disk_config, config.clone());
 			// A model can sync while the provider selection is waiting to save.
@@ -95,7 +105,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 				config.voice.voice_provider = provider;
 			}
 			if config.stored_same(&state.config) {
-				return Task::none();
+				return check;
 			}
 			let previous = std::mem::replace(&mut state.config, config);
 			crate::travel::adopt_routes(state, &disk_before.travel.routes);
@@ -138,7 +148,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 					.set_day_end_hour(state.config.calendar.day_start_hour());
 				state.calendar.set_day(day, day);
 			}
-			let mut tasks = Vec::new();
+			let mut tasks = vec![check];
 			if state.screen == Screen::Life {
 				let page = state.life.page;
 				tasks.push(crate::life::update(

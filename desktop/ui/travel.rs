@@ -527,12 +527,11 @@ pub(super) fn settings_section<'a>(state: &'a State, metrics: &Metrics) -> Eleme
 	column![
         super::settings::field_with_info(
             "Mapbox access token",
-            "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
+            "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. It saves as you type; clear it to remove it.",
             state.travel.mapbox.0.view(
                 metrics.label(),
                 metrics.spacing,
                 |key| msg(Action::ApiKey(key)),
-                msg(Action::SaveApiKey),
             ),
             metrics,
         ),

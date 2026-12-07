@@ -5574,6 +5574,18 @@ textarea {
     font-weight: 600;
 }
 
+/* Whether a token works. The marks are emoji, drawn plain like text. */
+.token-status {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-variant-emoji: text;
+}
+
+.token-status.works {
+    color: var(--success);
+    font-weight: 600;
+}
+
 .setup-actions {
     align-items: center;
 }

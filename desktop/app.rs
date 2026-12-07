@@ -2133,6 +2133,20 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 			))
 		}));
 	}
+	// A typed token saves once typing stops; these ask whether it is time.
+	if state.inbox.voice.token_waiting() {
+		subscriptions.push(iced::time::every(Duration::from_millis(100)).map(|_| {
+			Message::Inbox(crate::inbox::Action::Voice(
+				crate::voice::Action::SaveOpenRouterToken,
+			))
+		}));
+	}
+	if state.travel.mapbox.0.waiting() {
+		subscriptions.push(
+			iced::time::every(Duration::from_millis(100))
+				.map(|_| Message::Travel(crate::travel::Action::SaveApiKey)),
+		);
+	}
 
 	// The side panel hears of show/hide commands from the panel daemon, and
 	// of tasks added by the extension or the Slack app, as they arrive. A

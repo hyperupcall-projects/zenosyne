@@ -8,6 +8,7 @@ Zenosyne talks to a few services you set up yourself. This guide explains each o
 | [Google Cloud OAuth client](#google-cloud-oauth-client) | Calendar, Tasks, Gmail and contacts | Yes |
 | [Google sign-in](#google-sign-in) | Using that client with your account | Yes |
 | [Notes folder](#notes-folder) | Markdown notes | Yes |
+| [Encryption password](#encryption-password-optional) | Encrypting the Mapbox and OpenRouter tokens | With either token |
 | [Mapbox](#mapbox-optional) | Place search and travel time | No |
 | [OpenRouter](#openrouter-optional) | AI for voice, images and extraction | No |
 | [Notifications](#notifications-optional) | Reminders and alarms on Android | No |
@@ -139,6 +140,15 @@ Notes are plain Markdown files, one per note, in a folder you choose on each dev
 > [!TIP]
 > Set the shared folder to *Send & Receive* on every device, so notes written anywhere reach the others.
 
+## Encryption password (optional)
+
+The Mapbox token and the OpenRouter key are shared settings, so database sync brings them to every device. They are synced encrypted, with a password you choose. The password itself is never synced: each device keeps its own copy, in private storage beside the Google sign-in.
+
+- **First device**: choose a password under **Settings → Application → Encryption password** and press **Save**, before entering either token.
+- **Each other device**: enter the same password. On Android, the setup flow asks for it on its own page, just before the Mapbox and OpenRouter pages. Since database sync has finished by then, the password unlocks the tokens your other devices saved, and the next two pages show them as they are, already filled in, with whether each one works. Nothing needs typing again.
+
+A wrong password is refused rather than saved. Changing the password on a device that can already open the tokens encrypts them again with the new one; enter the new one on your other devices too. Skip this page if you use neither Mapbox nor OpenRouter.
+
 ## Mapbox (optional)
 
 A [Mapbox](https://mapbox.com) access token lets you search for places when giving an event or task a location, and work out travel time between events. Without one, locations are plain text and there is no travel time. Mapbox's free tier is plenty for one person.
@@ -146,9 +156,9 @@ A [Mapbox](https://mapbox.com) access token lets you search for places when givi
 1. Create a Mapbox account and sign in.
 2. Open [Access tokens](https://account.mapbox.com/access-tokens/).
 3. Use the **Default public token**, or press **Create a token** for one just for Zenosyne (the default public scopes are enough). Public tokens start with `pk.`.
-4. Save an encryption password under **Settings → Application**, then paste the token under **Settings → Travel** and press **Save**.
+4. Save an [encryption password](#encryption-password-optional), then paste the token under **Settings → Travel**. It saves by itself once you stop typing; clear the field to remove the token.
 
-Database sync shares the encrypted token between devices. On each additional device, save the same password under **Settings → Application** to unlock the token and the OpenRouter key.
+Below the field, the app says **✔ Token works** or **✖ Token fails** with the reason. It asks Mapbox's [token lookup](https://docs.mapbox.com/api/accounts/tokens/#retrieve-a-token), which is free and changes nothing. Database sync shares the encrypted token between devices; on each additional device, the same encryption password unlocks it.
 
 ## OpenRouter (optional)
 
@@ -156,9 +166,9 @@ An [OpenRouter](https://openrouter.ai) API key gives Zenosyne access to AI model
 
 1. Create an OpenRouter account and add some credit under **Settings → Credits**.
 2. Open **Settings → Keys** (or [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)) and press **Create key**. Optionally give it a credit limit.
-3. Save an encryption password under **Settings → Application**, then paste the key, which starts with `sk-or-v1-`, into an OpenRouter tab under **Settings → AI** and press **Save**.
+3. Save an [encryption password](#encryption-password-optional), then paste the key, which starts with `sk-or-v1-`, into an OpenRouter tab under **Settings → AI**. It saves by itself once you stop typing; clear the field to remove the key.
 
-Database sync shares the encrypted key and the OpenRouter and Ollama model IDs for voice, images and text extraction. Model IDs save automatically after you finish typing. Set server addresses and Whisper paths for each device under **Settings → AI**.
+Below the field, the app says **✔ Token works** or **✖ Token fails** with the reason. It asks for the key's details at OpenRouter's `/api/v1/key`, which is free and uses no credit. Database sync shares the encrypted key and the OpenRouter and Ollama model IDs for voice, images and text extraction. Model IDs save automatically after you finish typing. Set server addresses and Whisper paths for each device under **Settings → AI**.
 
 Leave it blank to go without AI features.
 

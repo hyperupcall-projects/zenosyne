@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// Asks OpenRouter and Mapbox whether the saved tokens work, for the ones
+/// not yet asked about.
+pub(super) fn check_tokens(state: &mut State) -> Task<Message> {
+	Task::batch([
+		state.inbox.voice.check_token(),
+		crate::travel::check_key(state),
+	])
+}
+
 pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Message> {
 	match message {
 		SettingsMessage::EncryptionPassword(value) => {
@@ -13,13 +22,15 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			.submit()
 			.map(|result| Message::Settings(SettingsMessage::EncryptionPasswordSaved(result))),
 		SettingsMessage::EncryptionPasswordSaved(result) => {
-			if result.is_ok() {
-				state.inbox.voice.refresh_token();
-				state.travel.mapbox.0.refresh();
-				crate::travel::retry_failed_routes(state);
-			}
+			let unlocked = result.is_ok();
 			state.encryption_password.submitted(result);
-			Task::none()
+			if !unlocked {
+				return Task::none();
+			}
+			state.inbox.voice.refresh_token();
+			state.travel.mapbox.0.refresh();
+			crate::travel::retry_failed_routes(state);
+			check_tokens(state)
 		}
 		SettingsMessage::NotesDirectoryChanged(value) => {
 			state.notes.directory_input = value;

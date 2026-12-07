@@ -1,5 +1,7 @@
 //! Settings controls for the shared tokens and their device-local password.
 
+use std::time::Duration;
+
 use crate::app::settings::Info;
 use dioxus::prelude::*;
 use zenosyne_core::{
@@ -15,6 +17,13 @@ pub fn provide_password_changes() {
 	use_context_provider(|| PasswordChanges(changes));
 }
 
+/// How long a typed token waits before it saves, unless typed in again.
+const SAVE_DELAY: Duration = Duration::from_millis(500);
+/// How long a token waits before it is checked, unless it changes again.
+const CHECK_DELAY: Duration = Duration::from_millis(400);
+
+/// A token's field in Settings. What is typed saves by itself shortly after
+/// typing stops, and below it the field says whether the token works.
 #[component]
 pub fn SealedTokenField(
 	config: Signal<Config>,
@@ -37,10 +46,24 @@ pub fn SealedTokenField(
 		})
 	});
 	let mut draft = use_signal(|| None::<String>);
-	let mut status = use_signal(|| None::<Result<&'static str, String>>);
-	let mut busy = use_signal(|| false);
+	// Counts edits, so only the last one in a burst of typing saves.
+	let mut edits = use_signal(|| 0u64);
+	// Saves under way. Typing during one starts another, after it.
+	let mut saving = use_signal(|| 0u32);
+	let mut error = use_signal(|| None::<String>);
 	let value = draft().or_else(|| saved().token()).unwrap_or_default();
 	let locked = saved() == Reveal::Locked;
+	let status = if saving() > 0 {
+		rsx! { p { class: "hint token-status", role: "status", "Saving…" } }
+	} else if let Some(message) = error() {
+		rsx! { p { class: "error-text", role: "alert", "{message}" } }
+	} else if draft().is_some() {
+		rsx! {}
+	} else if locked {
+		rsx! { p { class: "error-text token-status", role: "status", "{sealed::LOCKED}" } }
+	} else {
+		rsx! { TokenCheck { token, value: saved().token().unwrap_or_default() } }
+	};
 	rsx! {
 		div { class: "settings-field",
 			div { class: "settings-title",
@@ -54,35 +77,87 @@ pub fn SealedTokenField(
 				autocomplete: "off",
 				autocapitalize: "off",
 				spellcheck: "false",
-				placeholder: if locked { "Locked token" } else { placeholder },
+				placeholder,
 				value: "{value}",
-				disabled: busy(),
-				oninput: move |event| draft.set(Some(event.value())),
-			}
-		}
-		div { class: "state-actions",
-			button {
-				class: "btn",
-				r#type: "button",
-				disabled: busy() || draft().is_none(),
-				onclick: move |_| {
-					let Some(value) = draft() else { return; };
-					busy.set(true);
+				oninput: move |event| {
+					draft.set(Some(event.value()));
+					error.set(None);
+					let edit = *edits.peek() + 1;
+					edits.set(edit);
 					spawn(async move {
-						let result = tokio::task::spawn_blocking(move || sealed::submit_token(token, &value))
-							.await.unwrap_or_else(|error| Err(error.to_string()));
-						busy.set(false);
-						if result.is_ok() {
-							on_saved.call(());
-							draft.set(None);
+						tokio::time::sleep(SAVE_DELAY).await;
+						if *edits.peek() != edit {
+							return;
 						}
-						status.set(Some(result));
+						let Some(typed) = draft.peek().clone() else { return; };
+						// A locked token reads as empty here, so clearing the
+						// field leaves it alone rather than removing it for
+						// every device.
+						let unchanged = saved.peek().clone().token().unwrap_or_default();
+						if typed.trim() == unchanged.trim() {
+							draft.set(None);
+							return;
+						}
+						saving += 1;
+						let value = typed.clone();
+						let result = tokio::task::spawn_blocking(move || sealed::submit_token(token, &value))
+							.await
+							.unwrap_or_else(|error| Err(error.to_string()));
+						saving -= 1;
+						match result {
+							Ok(_) => {
+								// Unless typed in again meanwhile.
+								if draft.peek().as_deref() == Some(typed.as_str()) {
+									draft.set(None);
+								}
+								on_saved.call(());
+							}
+							Err(message) => error.set(Some(message)),
+						}
 					});
 				},
-				if busy() { "Saving…" } else { "Save" }
 			}
+			{status}
 		}
-		{save_status(status())}
+	}
+}
+
+/// Says whether OpenRouter or Mapbox takes `value`, asking once it has
+/// stopped changing for a moment. Nothing for an empty token.
+#[component]
+pub fn TokenCheck(token: Token, value: String) -> Element {
+	let shown = value.trim().to_owned();
+	let answer = use_resource(use_reactive!(|(token, value)| async move {
+		let value = value.trim().to_owned();
+		if value.is_empty() {
+			return None;
+		}
+		tokio::time::sleep(CHECK_DELAY).await;
+		let asked = value.clone();
+		let result = tokio::task::spawn_blocking(move || sealed::check(token, &asked))
+			.await
+			.unwrap_or_else(|error| Err(error.to_string()));
+		Some((value, result))
+	}));
+	if shown.is_empty() {
+		return rsx! {};
+	}
+	// An answer about what was there before is no answer.
+	let current = answer
+		.read()
+		.clone()
+		.flatten()
+		.filter(|(asked, _)| *asked == shown);
+	match current {
+		Some((_, Ok(()))) => rsx! {
+			p { class: "token-status works", role: "status", "{sealed::WORKS}" }
+		},
+		Some((_, Err(reason))) => rsx! {
+			p { class: "error-text token-status", role: "status", "{sealed::fails(&reason)}" }
+		},
+		None => rsx! {
+			p { class: "hint token-status", role: "status", "Checking the token…" }
+		},
 	}
 }
 

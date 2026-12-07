@@ -145,8 +145,11 @@ pub enum Action {
 	/// Show or hide travel on the day view.
 	Toggle,
 	ApiKey(crate::sealed_token::Secret),
+	/// Saves the typed key, once typing has stopped for a moment.
 	SaveApiKey,
 	ApiKeySaved(Result<&'static str, String>),
+	/// Whether Mapbox takes the saved key.
+	ApiKeyChecked(crate::sealed_token::Secret, Result<(), String>),
 	DefaultMode(TravelMode),
 	SetMapApp(MapApp),
 
@@ -185,6 +188,16 @@ pub enum Action {
 	EventLocationSaved(Result<(), String>),
 }
 
+/// Asks Mapbox whether the saved key works, unless it has been asked already.
+pub(crate) fn check_key(state: &mut State) -> Task<Message> {
+	state
+		.travel
+		.mapbox
+		.0
+		.check()
+		.map(|(key, result)| Message::Travel(Action::ApiKeyChecked(key, result)))
+}
+
 pub(crate) fn retry_failed_routes(state: &mut State) {
 	state
 		.travel
@@ -209,14 +222,14 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 
 		Action::ApiKey(key) => {
-			state.travel.mapbox.0.draft = Some(key);
+			state.travel.mapbox.0.edit(key);
 			Task::none()
 		}
 		Action::SaveApiKey => state
 			.travel
 			.mapbox
 			.0
-			.submit()
+			.save_due()
 			.map(|result| Message::Travel(Action::ApiKeySaved(result))),
 		Action::ApiKeySaved(result) => {
 			if result.is_ok() {
@@ -225,6 +238,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				retry_failed_routes(state);
 			}
 			state.travel.mapbox.0.submitted(result);
+			check_key(state)
+		}
+		Action::ApiKeyChecked(key, result) => {
+			state.travel.mapbox.0.checked(key, result);
 			Task::none()
 		}
 

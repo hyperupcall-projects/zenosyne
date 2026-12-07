@@ -772,7 +772,7 @@ pub fn get(url: &str) -> Result<Value, String> {
 }
 
 /// What went wrong, without the error's own text, which can quote the URL.
-fn transport_kind(error: &ureq::Error) -> &'static str {
+pub(crate) fn transport_kind(error: &ureq::Error) -> &'static str {
 	match error {
 		ureq::Error::Timeout(_) => "timed out",
 		ureq::Error::HostNotFound => "host not found",

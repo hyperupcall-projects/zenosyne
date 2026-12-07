@@ -29,6 +29,9 @@ pub enum Step {
 	GoogleClient,
 	GoogleSignIn,
 	Notes,
+	/// The password the Mapbox and OpenRouter tokens are encrypted with,
+	/// asked before them so that tokens synced from another device open.
+	Encryption,
 	Mapbox,
 	OpenRouter,
 	Notifications,
@@ -37,12 +40,13 @@ pub enum Step {
 }
 
 impl Step {
-	pub const ALL: [Step; 10] = [
+	pub const ALL: [Step; 11] = [
 		Step::Welcome,
 		Step::Sync,
 		Step::GoogleClient,
 		Step::GoogleSignIn,
 		Step::Notes,
+		Step::Encryption,
 		Step::Mapbox,
 		Step::OpenRouter,
 		Step::Notifications,
@@ -58,6 +62,7 @@ impl Step {
 			Step::GoogleSignIn => "google-sign-in",
 			Step::Sync => "database-sync",
 			Step::Notes => "notes-folder",
+			Step::Encryption => "encryption-password",
 			Step::Mapbox => "mapbox",
 			Step::OpenRouter => "openrouter",
 			Step::Notifications => "notifications",
@@ -112,6 +117,7 @@ impl Step {
 			Step::GoogleSignIn => "Sign in to Google",
 			Step::Sync => "Turso databasee sync",
 			Step::Notes => "Notes folder",
+			Step::Encryption => "Encryption password",
 			Step::Mapbox => "Mapbox",
 			Step::OpenRouter => "OpenRouter",
 			Step::Notifications => "Notifications",
@@ -124,7 +130,11 @@ impl Step {
 	fn optional(self) -> bool {
 		matches!(
 			self,
-			Step::Mapbox | Step::OpenRouter | Step::Notifications | Step::PowerButton
+			Step::Encryption
+				| Step::Mapbox
+				| Step::OpenRouter
+				| Step::Notifications
+				| Step::PowerButton
 		)
 	}
 
@@ -136,6 +146,7 @@ impl Step {
 			Step::GoogleSignIn => ("Google sign-in", "google-sign-in"),
 			Step::Sync => ("Turso database sync", "database-sync"),
 			Step::Notes => ("a notes folder", "notes-folder"),
+			Step::Encryption => ("the encryption password", "encryption-password-optional"),
 			Step::Mapbox => ("Mapbox", "mapbox-optional"),
 			Step::OpenRouter => ("OpenRouter", "openrouter-optional"),
 			Step::Notifications => ("notifications", "notifications-optional"),
@@ -154,7 +165,8 @@ mod keys {
 	pub const SYNC_TESTED: &str = "sync_tested";
 	pub const MAPBOX: &str = "mapbox";
 	pub const OPENROUTER: &str = "openrouter";
-	/// The password a token is encrypted with. One opens both tokens.
+	/// The password the tokens are encrypted with. One opens both. Forgotten
+	/// once it is saved, since the device then keeps it with its secrets.
 	pub const TOKEN_PASSWORD: &str = "token_password";
 }
 
@@ -277,17 +289,60 @@ fn saved_token(token: Token) -> String {
 	sealed::read(token).token().unwrap_or_default()
 }
 
-/// Saves the token typed on a token page with the password typed there, or
-/// unlocks the saved tokens with the password alone. Nothing typed, or the
-/// saved token left as it is, skips the page.
+/// What the encryption password page and the token pages need to know
+/// about the tokens on this device.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Tokens {
+	/// This device keeps an encryption password.
+	password: bool,
+	/// Another device saved a token, encrypted.
+	synced: bool,
+	/// The token of the page shown is saved but does not open here.
+	locked: bool,
+}
+
+impl Tokens {
+	fn load(step: Step) -> Self {
+		let token = match step {
+			Step::Mapbox => Some(Token::Mapbox),
+			Step::OpenRouter => Some(Token::OpenRouter),
+			_ => None,
+		};
+		Self {
+			password: sealed::password().is_some(),
+			synced: sealed::any_sealed(),
+			locked: token.is_some_and(|token| sealed::read(token) == sealed::Reveal::Locked),
+		}
+	}
+}
+
+/// Keeps the password typed on the encryption password page on this device,
+/// after checking that it opens the tokens other devices saved. Nothing
+/// typed is fine once the device has a password.
+fn save_password(progress: &Progress) -> Result<(), String> {
+	let password = progress.draft(keys::TOKEN_PASSWORD);
+	if password.is_empty() {
+		return match sealed::password() {
+			Some(_) => Ok(()),
+			None => Err("Enter the encryption password, or press Skip to go without the Mapbox and OpenRouter tokens.".into()),
+		};
+	}
+	sealed::submit_password(&password).map(|_| ())
+}
+
+/// Saves the token typed on a token page, encrypted with the password from
+/// the page before. Nothing typed, or the saved token left as it is, skips
+/// the page.
 fn save_token(token: Token, progress: &Progress, key: &str) -> Result<(), String> {
 	let value = progress.draft(key);
-	let password = progress.draft(keys::TOKEN_PASSWORD);
-	let unchanged = !value.trim().is_empty() && value.trim() == saved_token(token);
-	if unchanged || (value.trim().is_empty() && password.is_empty()) {
+	let value = value.trim();
+	if value.is_empty() || value == saved_token(token) {
 		return Ok(());
 	}
-	sealed::submit(token, &value, &password).map(|_| ())
+	if sealed::password().is_none() {
+		return Err("Go back and enter the encryption password first, since the token is saved encrypted with it. Or clear the token to skip this page.".into());
+	}
+	sealed::submit_token(token, value).map(|_| ())
 }
 
 const TESTING: &str = "Testing the connection…";
@@ -347,8 +402,33 @@ fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 				Ok(())
 			}
 		}
+		Step::Encryption => save_password(progress),
 		Step::Mapbox => save_token(Token::Mapbox, progress, keys::MAPBOX),
 		Step::OpenRouter => save_token(Token::OpenRouter, progress, keys::OPENROUTER),
+	}
+}
+
+/// What a token page says above its field: where the token shown came from,
+/// or why none is.
+fn token_hint(tokens: Tokens, value: &str) -> Element {
+	if tokens.locked {
+		return rsx! {
+			p { class: "error-text",
+				"A token from your other devices is saved but locked. Go back and enter the encryption password to unlock it, or enter a new token."
+			}
+		};
+	}
+	if tokens.synced && !value.trim().is_empty() {
+		return rsx! {
+			p { class: "hint",
+				"Unlocked from your other devices with the encryption password. Leave it as it is, or enter another token."
+			}
+		};
+	}
+	rsx! {
+		p { class: "hint",
+			"The token is shared with your other devices, encrypted with the password from the page before. Leave it blank to skip."
+		}
 	}
 }
 
@@ -368,6 +448,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 	let mut signed_in = use_signal(day::signed_in);
 	// What the sync page is waiting for, while it waits.
 	let mut sync_phase = use_signal(|| None::<&'static str>);
+	let mut tokens = use_signal(|| Tokens::load(Step::parse(&progress.peek().step)));
 
 	use_effect(move || {
 		let name = Theme::load().name();
@@ -391,14 +472,34 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		progress.prefill(to, &saved);
 		progress.save();
 		config.set(saved);
+		tokens.set(Tokens::load(to));
 	};
+	// Off the UI thread: opening the tokens with a password is slow on purpose.
 	let next = move |_| {
-		let current = Step::parse(&progress.peek().step);
-		let result = complete(current, &progress.peek());
-		match result {
-			Ok(()) => go(current.next()),
-			Err(message) => error.set(Some(message)),
+		if busy() {
+			return;
 		}
+		let current = Step::parse(&progress.peek().step);
+		let typed = progress.peek().clone();
+		busy.set(true);
+		error.set(None);
+		spawn(async move {
+			let result = tokio::task::spawn_blocking(move || complete(current, &typed))
+				.await
+				.unwrap_or_else(|error| Err(format!("Setup stopped: {error}")));
+			busy.set(false);
+			match result {
+				Ok(()) => {
+					if current == Step::Encryption {
+						let mut progress = progress.write();
+						progress.drafts.remove(keys::TOKEN_PASSWORD);
+						progress.save();
+					}
+					go(current.next());
+				}
+				Err(message) => error.set(Some(message)),
+			}
+		});
 	};
 	let finish = move |_| {
 		let done = Progress {
@@ -418,7 +519,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 				li { "The address of the Turso sync server" }
 				li { "A Google Cloud OAuth client and secret" }
 				li { "A folder for Markdown notes" }
-				li { "Optionally, Mapbox, OpenRouter tokens, notification access, and the power button shortcut" }
+				li { "Optionally, an encryption password with Mapbox and OpenRouter tokens, notification access, and the power button shortcut" }
 			}
 		},
 		Step::GoogleClient => rsx! {
@@ -572,64 +673,82 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			}
 			crate::notes::NotesSettings { config, heading: false }
 		},
-		Step::Mapbox => rsx! {
-			p { "A Mapbox access token lets you search for places and see travel time between events." }
-			p { class: "hint",
-				"The token is shared with your other devices, encrypted with a password that stays on each device. If your computer already has a token, enter only its password to unlock it here. Leave both blank to skip."
+		Step::Encryption => {
+			let Tokens {
+				password, synced, ..
+			} = tokens();
+			let typed = draft(keys::TOKEN_PASSWORD);
+			rsx! {
+				p { "Your Mapbox and OpenRouter tokens are shared with your other devices, encrypted with a password that stays on each device." }
+				if synced {
+					p { class: "hint",
+						"Tokens from your other devices have synced here. Enter the password you chose on them to unlock the tokens, so you don't have to type them in again."
+					}
+				} else {
+					p { class: "hint",
+						"Choose a password, and enter the same one on your other devices. Press Skip if you won't use Mapbox or OpenRouter."
+					}
+				}
+				label { r#for: "setup-token-password", "Encryption password" }
+				input {
+					id: "setup-token-password",
+					class: "client-input",
+					r#type: "password",
+					autocomplete: if synced { "current-password" } else { "new-password" },
+					autocapitalize: "off",
+					spellcheck: "false",
+					value: "{typed}",
+					oninput: move |event| set_draft(keys::TOKEN_PASSWORD, event.value()),
+				}
+				if busy() {
+					p { class: "hint", role: "status",
+						if synced { "Unlocking the tokens…" } else { "Saving the password…" }
+					}
+				} else if password && typed.is_empty() {
+					p { class: "setup-ok", "✓ This device already has the encryption password." }
+				}
 			}
-			label { r#for: "setup-mapbox", "Mapbox access token" }
-			input {
-				id: "setup-mapbox",
-				class: "client-input",
-				r#type: "password",
-				autocomplete: "off",
-				autocapitalize: "off",
-				spellcheck: "false",
-				placeholder: "pk.…",
-				value: "{draft(keys::MAPBOX)}",
-				oninput: move |event| set_draft(keys::MAPBOX, event.value()),
+		}
+		Step::Mapbox => {
+			let value = draft(keys::MAPBOX);
+			rsx! {
+				p { "A Mapbox access token lets you search for places and see travel time between events." }
+				{token_hint(tokens(), &value)}
+				label { r#for: "setup-mapbox", "Mapbox access token" }
+				input {
+					id: "setup-mapbox",
+					class: "client-input",
+					r#type: "text",
+					autocomplete: "off",
+					autocapitalize: "off",
+					spellcheck: "false",
+					placeholder: "pk.…",
+					value: "{value}",
+					oninput: move |event| set_draft(keys::MAPBOX, event.value()),
+				}
+				crate::sealed_token::TokenCheck { token: Token::Mapbox, value: value.clone() }
 			}
-			label { r#for: "setup-mapbox-password", "Encryption password" }
-			input {
-				id: "setup-mapbox-password",
-				class: "client-input",
-				r#type: "password",
-				autocomplete: "new-password",
-				autocapitalize: "off",
-				spellcheck: "false",
-				value: "{draft(keys::TOKEN_PASSWORD)}",
-				oninput: move |event| set_draft(keys::TOKEN_PASSWORD, event.value()),
+		}
+		Step::OpenRouter => {
+			let value = draft(keys::OPENROUTER);
+			rsx! {
+				p { "An OpenRouter API key lets Zenosyne turn speech and pictures into text, and pull event and task details out of it. Which models to use is set in Settings → AI." }
+				{token_hint(tokens(), &value)}
+				label { r#for: "setup-openrouter", "OpenRouter API key" }
+				input {
+					id: "setup-openrouter",
+					class: "client-input",
+					r#type: "text",
+					autocomplete: "off",
+					autocapitalize: "off",
+					spellcheck: "false",
+					placeholder: "sk-or-v1-…",
+					value: "{value}",
+					oninput: move |event| set_draft(keys::OPENROUTER, event.value()),
+				}
+				crate::sealed_token::TokenCheck { token: Token::OpenRouter, value: value.clone() }
 			}
-		},
-		Step::OpenRouter => rsx! {
-			p { "An OpenRouter API key lets Zenosyne turn speech and pictures into text, and pull event and task details out of it." }
-			p { class: "hint",
-				"The key is shared with your other devices, encrypted with the same password as the Mapbox token. If your computer already has a key, enter only its password to unlock it here. Which models to use is set in Settings → AI. Leave both blank to skip."
-			}
-			label { r#for: "setup-openrouter", "OpenRouter API key" }
-			input {
-				id: "setup-openrouter",
-				class: "client-input",
-				r#type: "password",
-				autocomplete: "off",
-				autocapitalize: "off",
-				spellcheck: "false",
-				placeholder: "sk-or-v1-…",
-				value: "{draft(keys::OPENROUTER)}",
-				oninput: move |event| set_draft(keys::OPENROUTER, event.value()),
-			}
-			label { r#for: "setup-openrouter-password", "Encryption password" }
-			input {
-				id: "setup-openrouter-password",
-				class: "client-input",
-				r#type: "password",
-				autocomplete: "new-password",
-				autocapitalize: "off",
-				spellcheck: "false",
-				value: "{draft(keys::TOKEN_PASSWORD)}",
-				oninput: move |event| set_draft(keys::TOKEN_PASSWORD, event.value()),
-			}
-		},
+		}
 		Step::Notifications => rsx! {
 			p { "Reminders and alarms for events, tasks and bedtime are shown as notifications." }
 			if crate::reminders::notifications_blocked() {
@@ -772,6 +891,7 @@ mod tests {
 		assert_eq!(
 			optional,
 			[
+				Step::Encryption,
 				Step::Mapbox,
 				Step::OpenRouter,
 				Step::Notifications,

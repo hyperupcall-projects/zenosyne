@@ -32,6 +32,21 @@ pub const PASSWORD_INFO: &str = "This password stays on this device and encrypts
 pub const LOCKED_INFO: &str =
 	"Enter the encryption password in Application to unlock the synced token.";
 
+/// What a token field says once the service has taken its token.
+pub const WORKS: &str = "✔ Token works";
+/// What a token field says about a synced token this device cannot open.
+pub const LOCKED: &str =
+	"✖ Token fails: it is locked. Enter the encryption password in Application.";
+
+/// What a token field says once the service has refused its token, or could
+/// not be asked.
+pub fn fails(reason: &str) -> String {
+	format!("✖ Token fails: {reason}")
+}
+
+const OPENROUTER_KEY_URL: &str = "https://openrouter.ai/api/v1/key";
+const MAPBOX_TOKEN_URL: &str = "https://api.mapbox.com/tokens/v2";
+
 /// A token kept sealed in the shared settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Token {
@@ -87,6 +102,98 @@ impl Reveal {
 
 pub fn is_sealed(stored: &str) -> bool {
 	stored.trim().starts_with(PREFIX)
+}
+
+/// Asks the service whether it takes `value`, of an endpoint that is free
+/// and changes nothing: OpenRouter's details of the key, and Mapbox's lookup
+/// of the token. Says why not, if not. Blocking.
+pub fn check(token: Token, value: &str) -> Result<(), String> {
+	let value = value.trim();
+	if value.is_empty() {
+		return Err("no token entered".into());
+	}
+	let agent = crate::calendar::api::agent();
+	let (service, sent) = match token {
+		Token::OpenRouter => (
+			"OpenRouter",
+			agent
+				.get(OPENROUTER_KEY_URL)
+				.header("Authorization", &format!("Bearer {value}"))
+				.call(),
+		),
+		Token::Mapbox => (
+			"Mapbox",
+			agent
+				.get(&format!(
+					"{MAPBOX_TOKEN_URL}?access_token={}",
+					urlencoding::encode(value)
+				))
+				.call(),
+		),
+	};
+	// Not the error's own text, which can quote the URL and so the token.
+	let response = sent.map_err(|error| {
+		format!(
+			"could not reach {service} ({})",
+			crate::places::transport_kind(&error)
+		)
+	})?;
+	let status = response.status().as_u16();
+	let body = response
+		.into_body()
+		.read_json::<serde_json::Value>()
+		.unwrap_or_default();
+	match token {
+		Token::OpenRouter => openrouter_answer(status, &body),
+		Token::Mapbox => mapbox_answer(status, &body),
+	}
+}
+
+/// What OpenRouter's key details say: refused with 401, or else the key's
+/// usage and limits.
+fn openrouter_answer(status: u16, body: &serde_json::Value) -> Result<(), String> {
+	match status {
+		200..=299 => Ok(()),
+		401 | 403 => Err("OpenRouter does not accept it".into()),
+		_ => Err(body["error"]["message"]
+			.as_str()
+			.filter(|message| !message.is_empty())
+			.map_or_else(
+				|| format!("OpenRouter answered HTTP {status}"),
+				|message| format!("OpenRouter: {message}"),
+			)),
+	}
+}
+
+/// What Mapbox's token lookup says. It answers 200 even for a bad token, with
+/// a `code` saying what is wrong with it.
+fn mapbox_answer(status: u16, body: &serde_json::Value) -> Result<(), String> {
+	match body["code"].as_str() {
+		Some("TokenValid") => Ok(()),
+		Some("TokenMalformed") => Err("it is not a Mapbox token".into()),
+		Some("TokenInvalid") => Err("Mapbox does not accept it".into()),
+		Some("TokenExpired") => Err("it has expired".into()),
+		Some("TokenRevoked") => Err("it was revoked".into()),
+		Some(code) => Err(format!("Mapbox: {code}")),
+		None => Err(body["message"]
+			.as_str()
+			.filter(|message| !message.is_empty())
+			.map_or_else(
+				|| format!("Mapbox answered HTTP {status}"),
+				|message| format!("Mapbox: {message}"),
+			)),
+	}
+}
+
+/// Whether a token from another device is saved here encrypted. Quick: it
+/// opens nothing.
+pub fn any_sealed() -> bool {
+	let Some(database) = crate::task_db::path() else {
+		return false;
+	};
+	Token::ALL
+		.into_iter()
+		.any(|token| stored(&database, token).is_ok_and(|stored| is_sealed(&stored)))
 }
 
 fn key(password: &str, salt: &[u8]) -> LessSafeKey {
@@ -435,6 +542,59 @@ mod tests {
 			let password = read_password(&self.secrets).unwrap();
 			reveal_with(&stored(&self.database, token).unwrap(), password.as_deref())
 		}
+	}
+
+	#[test]
+	fn openrouter_answers_say_whether_the_key_works() {
+		use serde_json::json;
+		assert_eq!(
+			openrouter_answer(200, &json!({ "data": { "label": "sk-or-v1-abc" } })),
+			Ok(())
+		);
+		assert_eq!(
+			openrouter_answer(
+				401,
+				&json!({ "error": { "message": "User not found.", "code": 401 } })
+			),
+			Err("OpenRouter does not accept it".into())
+		);
+		assert_eq!(
+			openrouter_answer(500, &json!({ "error": { "message": "Internal error" } })),
+			Err("OpenRouter: Internal error".into())
+		);
+		assert_eq!(
+			openrouter_answer(502, &serde_json::Value::Null),
+			Err("OpenRouter answered HTTP 502".into())
+		);
+	}
+
+	#[test]
+	fn mapbox_answers_say_whether_the_token_works() {
+		use serde_json::json;
+		assert_eq!(
+			mapbox_answer(
+				200,
+				&json!({ "code": "TokenValid", "token": { "usage": "pk" } })
+			),
+			Ok(())
+		);
+		assert_eq!(
+			mapbox_answer(200, &json!({ "code": "TokenInvalid" })),
+			Err("Mapbox does not accept it".into())
+		);
+		assert_eq!(
+			mapbox_answer(200, &json!({ "code": "TokenMalformed" })),
+			Err("it is not a Mapbox token".into())
+		);
+		assert_eq!(
+			mapbox_answer(429, &json!({ "message": "Too many requests" })),
+			Err("Mapbox: Too many requests".into())
+		);
+	}
+
+	#[test]
+	fn an_empty_token_fails_without_asking() {
+		assert_eq!(check(Token::Mapbox, "  "), Err("no token entered".into()));
 	}
 
 	#[test]

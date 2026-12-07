@@ -1,5 +1,7 @@
 //! Settings controls for the shared tokens and their device-local password.
 
+use std::time::{Duration, Instant};
+
 use iced::widget::{button, column, text};
 use iced::{Element, Fill, Task};
 use zenosyne_core::sealed::{self, Reveal, Token};
@@ -14,15 +16,33 @@ impl std::fmt::Debug for Secret {
 	}
 }
 
-/// What has been typed, and what the last Save said.
+/// How long a typed token waits before it saves, unless typed in again.
+const SAVE_DELAY: Duration = Duration::from_millis(500);
+
+/// What the service last said about the saved token.
+#[derive(Debug)]
+enum Check {
+	/// Not asked yet, or asked about a token that is no longer saved.
+	Unasked,
+	Asking(Secret),
+	Answered(Secret, Result<(), String>),
+}
+
+/// What has been typed, whether it saved, and whether the saved token works.
+/// What is typed saves by itself shortly after typing stops.
 #[derive(Debug)]
 pub struct Entry {
 	token: Token,
-	pub draft: Option<Secret>,
+	draft: Option<Secret>,
+	/// When the draft saves, unless typed in again first.
+	save_at: Option<Instant>,
+	/// The draft being saved, while it is.
+	saving: Option<Secret>,
 	saved: Secret,
 	locked: bool,
-	pub status: Option<Result<&'static str, String>>,
-	pub busy: bool,
+	/// Why the last save failed.
+	error: Option<String>,
+	check: Check,
 }
 
 impl Entry {
@@ -31,10 +51,12 @@ impl Entry {
 		let mut entry = Self {
 			token,
 			draft: None,
+			save_at: None,
+			saving: None,
 			saved: Secret::default(),
 			locked: false,
-			status: None,
-			busy: false,
+			error: None,
+			check: Check::Unasked,
 		};
 		entry.refresh();
 		entry
@@ -46,27 +68,84 @@ impl Entry {
 		self.saved = Secret(saved.token().unwrap_or_default());
 	}
 
-	/// Deriving the key is deliberately slow, so save off the UI thread.
-	pub fn submit(&mut self) -> Task<Result<&'static str, String>> {
-		if self.busy {
+	/// Takes in what was typed, to save once typing stops.
+	pub fn edit(&mut self, value: Secret) {
+		self.draft = Some(value);
+		self.save_at = Some(Instant::now() + SAVE_DELAY);
+		self.error = None;
+	}
+
+	/// Whether a draft is waiting to save, so something should call
+	/// [`Entry::save_due`] until it has.
+	pub fn waiting(&self) -> bool {
+		self.saving.is_none() && self.save_at.is_some()
+	}
+
+	/// Saves the draft once typing has stopped for a moment. Deriving the key
+	/// is deliberately slow, so this saves off the UI thread.
+	pub fn save_due(&mut self) -> Task<Result<&'static str, String>> {
+		if !self.waiting() || self.save_at.is_some_and(|at| at > Instant::now()) {
 			return Task::none();
 		}
+		self.save_at = None;
 		let Some(value) = self.draft.clone() else {
 			return Task::none();
 		};
-		self.busy = true;
+		// A locked token reads as empty here, so clearing the field leaves
+		// it alone rather than removing it for every device.
+		if value.0.trim() == self.saved.0.trim() {
+			self.draft = None;
+			return Task::none();
+		}
+		self.saving = Some(value.clone());
 		let token = self.token;
 		crate::blocking::run(move || sealed::submit_token(token, &value.0))
 	}
 
-	/// Takes in what Save did.
+	/// Takes in what saving did. Anything typed meanwhile saves next.
 	pub fn submitted(&mut self, result: Result<&'static str, String>) {
-		self.busy = false;
-		if result.is_ok() {
-			self.draft = None;
-			self.refresh();
+		let saved = self.saving.take();
+		match result {
+			Ok(_) => {
+				if self.draft == saved {
+					self.draft = None;
+				}
+				self.refresh();
+			}
+			Err(message) => self.error = Some(message),
 		}
-		self.status = Some(result);
+	}
+
+	/// Forgets what the service said, so [`Entry::check`] asks again.
+	pub fn recheck(&mut self) {
+		if let Check::Answered(..) = self.check {
+			self.check = Check::Unasked;
+		}
+	}
+
+	/// Asks the service whether the saved token works, unless it has been
+	/// asked about this token already. Off the UI thread.
+	pub fn check(&mut self) -> Task<(Secret, Result<(), String>)> {
+		let asked = match &self.check {
+			Check::Asking(value) | Check::Answered(value, _) => Some(value),
+			Check::Unasked => None,
+		};
+		if self.locked || self.saved.0.trim().is_empty() || asked == Some(&self.saved) {
+			return Task::none();
+		}
+		let value = self.saved.clone();
+		self.check = Check::Asking(value.clone());
+		let token = self.token;
+		let asked = value.clone();
+		crate::blocking::run(move || sealed::check(token, &asked.0))
+			.map(move |result| (value.clone(), result))
+	}
+
+	/// Takes in what the service said about `value`.
+	pub fn checked(&mut self, value: Secret, result: Result<(), String>) {
+		if matches!(&self.check, Check::Asking(asking) if *asking == value) {
+			self.check = Check::Answered(value, result);
+		}
 	}
 
 	pub fn view<'a, M: Clone + 'a>(
@@ -74,25 +153,47 @@ impl Entry {
 		size: f32,
 		spacing: f32,
 		on_value: impl Fn(Secret) -> M + 'a,
-		on_save: M,
 	) -> Element<'a, M> {
 		use crate::ui::controls::text_input;
-		let placeholder = if self.locked { "Locked token" } else { "Token" };
-		let mut input = text_input(placeholder, &self.draft.as_ref().unwrap_or(&self.saved).0)
+		let input = text_input("Token", &self.draft.as_ref().unwrap_or(&self.saved).0)
 			.size(size)
-			.secure(true);
-		if !self.busy {
-			input = input
-				.on_input(move |value| on_value(Secret(value)))
-				.on_submit(on_save.clone());
+			.secure(true)
+			.on_input(move |value| on_value(Secret(value)));
+		column![input]
+			.extend(self.status(size))
+			.spacing(spacing)
+			.into()
+	}
+
+	/// Whether the saved token works, or why it did not save.
+	fn status<'a, M: 'a>(&'a self, size: f32) -> Option<Element<'a, M>> {
+		let line = |message: String, style: fn(&iced::Theme) -> text::Style| {
+			Some(text(message).size(size).style(style).into())
+		};
+		if self.saving.is_some() {
+			return line("Saving…".into(), text::secondary);
 		}
-		column![
-			input,
-			save_button(size, self.busy, self.draft.is_some().then_some(on_save)),
-		]
-		.extend(status(&self.status, size))
-		.spacing(spacing)
-		.into()
+		if let Some(message) = &self.error {
+			return line(message.clone(), text::danger);
+		}
+		if self.draft.is_some() {
+			return None;
+		}
+		if self.locked {
+			return line(sealed::LOCKED.into(), text::danger);
+		}
+		if self.saved.0.trim().is_empty() {
+			return None;
+		}
+		match &self.check {
+			Check::Answered(value, Ok(())) if *value == self.saved => {
+				line(sealed::WORKS.into(), text::success)
+			}
+			Check::Answered(value, Err(reason)) if *value == self.saved => {
+				line(sealed::fails(reason), text::danger)
+			}
+			_ => line("Checking the token…".into(), text::secondary),
+		}
 	}
 }
 

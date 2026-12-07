@@ -161,6 +161,11 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 			close,
 			crate::life::update(state, crate::life::Action::ShowPage(page)),
 		])
+	} else if screen == Screen::Settings {
+		// Settings says whether the tokens work, as of now.
+		state.inbox.voice.recheck_token();
+		state.travel.mapbox.0.recheck();
+		Task::batch([close, super::on_settings::check_tokens(state)])
 	} else {
 		close
 	}

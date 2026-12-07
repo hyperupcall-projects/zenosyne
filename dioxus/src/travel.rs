@@ -1333,7 +1333,7 @@ pub fn TravelSettings(mut config: Signal<Config>) -> Element {
 			id: "travel-api-token".to_owned(),
 			label: "Mapbox access token",
 			placeholder: "pk.…",
-			info: "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
+			info: "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. It saves as you type; clear it to remove it.",
 			on_saved: move |()| {
 				config.set(day::load_config());
 				error.set(None);

@@ -683,7 +683,7 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 				id: format!("settings-ai-{}-token", model.key()),
 				label: "API token",
 				placeholder: "OpenRouter API token",
-				info: "The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. Clear the token and press Save to remove it.",
+				info: "The same token is used for voice, image, and text extraction. Set the encryption password in Application to save or unlock this token. It saves as you type; clear it to remove it.",
 				on_saved: move |()| config.set(day::load_config()),
 			}
 			{model_field(model, "Model ID", "provider/model")}
