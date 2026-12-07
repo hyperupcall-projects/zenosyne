@@ -185,18 +185,12 @@ fn zoom_section<'a>(state: &State, metrics: &Metrics) -> Element<'a, Message> {
 	.into()
 }
 
-/// The calendar popup on show, if any. `alarm` is false where there is no
-/// grid to set an alarm on.
-pub(super) fn popup_overlay<'a>(
-	state: &'a State,
-	metrics: &Metrics,
-	alarm: bool,
-) -> Element<'a, Message> {
+/// The calendar popup on show, if any.
+pub(super) fn popup_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	match state.popup {
 		Some(Popup::CalendarMenu) => menu_overlay(state, metrics),
 		Some(Popup::CalendarSearch) => search_overlay(state, metrics),
 		Some(Popup::CalendarOther) => other_overlay(state, metrics),
-		Some(Popup::CalendarActions) => actions_overlay(state, metrics, alarm),
 		_ => Space::new().width(0.0).height(0.0).into(),
 	}
 }
@@ -327,6 +321,23 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 }
 
 pub(super) fn other_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	let sync_label = if state.calendar.is_busy() {
+		"Syncing…"
+	} else {
+		"Sync now"
+	};
+	let sync = column![
+		text("Sync").size(metrics.label()).style(text::secondary),
+		button(text(sync_label).size(metrics.label()).center().width(Fill))
+			.width(Fill)
+			.on_press_maybe(
+				(state.calendar.is_signed_in() && !state.calendar.is_busy())
+					.then_some(Message::Calendar(CalendarMessage::CalendarSyncRequested)),
+			)
+			.style(crate::ui::controls::secondary),
+	]
+	.spacing(metrics.spacing)
+	.width(Fill);
 	let mut hidden = column![
 		text("Hidden").size(metrics.label()).style(text::secondary),
 		text("Hidden until midnight. Unhide an event to show it again.")
@@ -384,7 +395,7 @@ pub(super) fn other_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<
 		state,
 		metrics,
 		ViewTab::Other,
-		column![hidden, zoom_section(state, metrics)]
+		column![sync, hidden, zoom_section(state, metrics)]
 			.spacing(metrics.spacing * 2.0)
 			.width(Fill),
 		Message::Calendar(CalendarMessage::CalendarOtherToggled),
@@ -425,20 +436,6 @@ pub(super) fn view_button<'a>(state: &State, metrics: &Metrics) -> Element<'a, M
 		} else {
 			crate::ui::controls::secondary
 		})
-		.into()
-}
-
-/// The Actions button, the way into Sync now and Set alarm.
-pub(super) fn actions_button<'a>(state: &State, metrics: &Metrics) -> Element<'a, Message> {
-	header_button("Actions", metrics)
-		.on_press(Message::Calendar(CalendarMessage::CalendarActionsToggled))
-		.style(
-			if state.popup == Some(Popup::CalendarActions) || state.alarms.mode {
-				crate::ui::controls::primary
-			} else {
-				crate::ui::controls::secondary
-			},
-		)
 		.into()
 }
 
@@ -507,65 +504,6 @@ pub(super) fn view_sheet<'a>(
 
 	let aligned = column![
 		// Keep the header row tappable; the sheet starts below it.
-		Space::new().height(header_offset(state, metrics)),
-		container(iced::widget::opaque(card))
-			.padding(metrics.padding)
-			.width(Fill),
-	]
-	.width(Fill);
-
-	stack![dismiss, aligned].into()
-}
-
-/// How wide the Actions popup is: room for its labels and no more.
-const ACTIONS_WIDTH: f32 = 220.0;
-
-/// The Actions popup: Sync now above Set alarm, as alike as two buttons.
-/// `alarm` is false where there is no grid to set an alarm on.
-pub(super) fn actions_overlay<'a>(
-	state: &'a State,
-	metrics: &Metrics,
-	alarm: bool,
-) -> Element<'a, Message> {
-	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
-		.on_press(Message::Calendar(CalendarMessage::CalendarActionsToggled));
-
-	let sync_label = if state.calendar.is_busy() {
-		"Syncing…"
-	} else {
-		"Sync now"
-	};
-	let sync = button(text(sync_label).size(metrics.label()).center().width(Fill))
-		.width(Fill)
-		.on_press_maybe(
-			(state.calendar.is_signed_in() && !state.calendar.is_busy())
-				.then_some(Message::Calendar(CalendarMessage::CalendarSyncRequested)),
-		)
-		.style(crate::ui::controls::secondary);
-
-	let mut panel = column![sync].spacing(metrics.spacing).width(Fill);
-	if alarm {
-		// Alarm setting mode turns the day view into a place to click a time,
-		// so the button that enters it is lit for as long as it lasts.
-		panel = panel.push(
-			button(text("Set alarm").size(metrics.label()).center().width(Fill))
-				.width(Fill)
-				.on_press(Message::Alarms(crate::alarms::Action::ModeToggled))
-				.style(if state.alarms.mode {
-					crate::ui::controls::primary
-				} else {
-					crate::ui::controls::secondary
-				}),
-		);
-	}
-
-	let card = container(panel)
-		.max_width(ACTIONS_WIDTH)
-		.padding(metrics.padding)
-		.width(Fill)
-		.style(crate::ui::controls::surface);
-
-	let aligned = column![
 		Space::new().height(header_offset(state, metrics)),
 		container(iced::widget::opaque(card))
 			.padding(metrics.padding)

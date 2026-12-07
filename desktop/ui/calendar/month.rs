@@ -269,7 +269,7 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	range_layers(state, metrics, content.into())
 }
 
-/// The month picker, back/today/forward, View and Actions above a
+/// The month picker, back/today/forward and View above a
 /// month-shaped grid, all at the left.
 pub(super) fn range_heading<'a>(
 	state: &'a State,
@@ -283,20 +283,19 @@ pub(super) fn range_heading<'a>(
 		.style(crate::ui::controls::secondary);
 	let steps = step_buttons(metrics);
 	let view = view_button(state, metrics);
-	let actions = actions_button(state, metrics);
 	if header_lines(metrics, false) == 2 {
 		column![
 			row![title, steps, Space::new().width(Fill)]
 				.spacing(metrics.spacing)
 				.align_y(Alignment::Center),
-			row![view, actions, Space::new().width(Fill)]
+			row![view, Space::new().width(Fill)]
 				.spacing(metrics.spacing)
 				.align_y(Alignment::Center),
 		]
 		.spacing(metrics.spacing)
 		.into()
 	} else {
-		row![title, steps, view, actions, Space::new().width(Fill)]
+		row![title, steps, view, Space::new().width(Fill)]
 			.spacing(metrics.spacing)
 			.align_y(Alignment::Center)
 			.into()
@@ -359,7 +358,7 @@ pub(super) fn range_layers<'a>(
 	} else if state.overview_month_open {
 		month_overlay(state, MonthPicker::Overview, metrics)
 	} else {
-		popup_overlay(state, metrics, false)
+		popup_overlay(state, metrics)
 	};
 	layers.push(overlay);
 	iced::widget::Stack::with_children(layers).into()

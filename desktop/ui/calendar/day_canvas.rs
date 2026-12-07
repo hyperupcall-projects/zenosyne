@@ -97,6 +97,50 @@ pub(super) struct AlarmMark {
 	pub(super) label: String,
 }
 
+/// What the clock adds to a day: where running timers end, and a world
+/// clock's hours and time windows beside the day's own.
+#[derive(Debug, Clone, Default)]
+pub(super) struct ClockMarks {
+	pub(super) timers: Vec<TimerMark>,
+	pub(super) zone: Option<ZoneHours>,
+}
+
+/// A running timer's end, drawn as a dashed purple needle.
+#[derive(Debug, Clone)]
+pub(super) struct TimerMark {
+	/// Minutes from the top of the day.
+	pub(super) minutes: i32,
+	pub(super) label: String,
+}
+
+/// A world clock's hours, one for each row of the grid, and its time windows
+/// as minutes from the top of the day.
+#[derive(Debug, Clone)]
+pub(super) struct ZoneHours {
+	pub(super) labels: Vec<String>,
+	/// From and to, and which of the window colours.
+	pub(super) windows: Vec<(i32, i32, u8)>,
+}
+
+/// A time window's colour, as the clock draws it.
+fn window_color(index: u8, dark: bool) -> Color {
+	use zenosyne_core::timekeeping::WINDOW_COLORS;
+	let (light, night) = WINDOW_COLORS[usize::from(index) % WINDOW_COLORS.len()];
+	let rgb = if dark { night } else { light };
+	Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
+impl ZoneHours {
+	/// What the cached grid depends on.
+	fn key(&self) -> u64 {
+		use std::hash::{Hash, Hasher};
+		let mut hasher = std::collections::hash_map::DefaultHasher::new();
+		self.labels.hash(&mut hasher);
+		self.windows.hash(&mut hasher);
+		hasher.finish()
+	}
+}
+
 /// A trip drawn beside the events it joins: in a gray box just before the
 /// event it leads to, or just after the day's last event for the trip home.
 #[derive(Debug, Clone)]
@@ -248,6 +292,7 @@ pub(super) struct DayCanvas {
 	pub(super) needle: Option<i32>,
 	/// The alarms that fall on this day.
 	pub(super) alarms: Vec<AlarmMark>,
+	pub(super) clock: ClockMarks,
 	/// Whether the grid is in alarm setting mode: a purple needle follows the
 	/// pointer, and a click sets an alarm where it is.
 	pub(super) alarm_mode: bool,
@@ -1054,7 +1099,9 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_mul(31)
 		.wrapping_add(corners.as_deref().map_or(0, corners_key))
 		.wrapping_mul(31)
-		.wrapping_add(invitation_key(&self.blocks, theme));
+		.wrapping_add(invitation_key(&self.blocks, theme))
+		.wrapping_mul(31)
+		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key));
 		if state.key.get() != key {
 			state.grid.clear();
 			state.key.set(key);
@@ -1110,6 +1157,7 @@ impl canvas::Program<Message> for DayCanvas {
 			self.draw_block_drop(&mut overlay, theme, block);
 		}
 		self.draw_needle(&mut overlay);
+		self.draw_timers(&mut overlay);
 		self.draw_alarms(&mut overlay, cursor.position_in(bounds));
 		let hover = if !self.alarm_mode
 			&& state.create().is_none()
@@ -1300,6 +1348,47 @@ impl DayCanvas {
 					max_width: self.gutter - 8.0,
 				},
 			);
+			// The world clock's hour under the day's own.
+			if let Some(zone) = &self.clock.zone
+				&& let Some(label) = zone.labels.get(hour as usize)
+				&& self.hour_height >= label_size * 3.0
+			{
+				fill_glyphs(
+					frame,
+					Text {
+						content: label.clone(),
+						position: Point::new(self.gutter - 6.0, y + 3.0 + label_size * 1.2),
+						// The world clock's teal, as in the clock.
+						color: zenosyne_core::more_menu::Item::Travel
+							.color(theme.extended_palette().is_dark),
+						size: Pixels(label_size - 1.5),
+						font: Font::DEFAULT,
+						align_x: iced::alignment::Horizontal::Right.into(),
+						align_y: iced::alignment::Vertical::Top,
+						line_height: text::LineHeight::default(),
+						shaping: text::Shaping::Basic,
+						max_width: self.gutter - 8.0,
+					},
+				);
+			}
+		}
+		// The world clock's time windows run down the edge of the labels.
+		if self.gutter > BARE_GUTTER
+			&& let Some(zone) = &self.clock.zone
+		{
+			let dark = theme.extended_palette().is_dark;
+			for &(start, end, color) in &zone.windows {
+				let color = window_color(color, dark);
+				let (top, bottom) = (self.y_of(start), self.y_of(end));
+				frame.fill(
+					&Path::rounded_rectangle(
+						Point::new(self.gutter - 3.5, top),
+						Size::new(2.5, (bottom - top).max(1.0)),
+						1.0.into(),
+					),
+					color,
+				);
+			}
 		}
 
 		for (index, block) in self.blocks.iter().enumerate() {
@@ -1604,6 +1693,39 @@ impl DayCanvas {
 				}
 			}
 			_ => None,
+		}
+	}
+
+	/// Draws where each running timer ends: a dashed purple needle with what
+	/// it is at its left, so it reads apart from an alarm's.
+	pub(super) fn draw_timers(&self, frame: &mut Frame) {
+		for mark in &self.clock.timers {
+			let y = self.y_of(mark.minutes).clamp(0.0, frame.height());
+			frame.stroke(
+				&Path::line(Point::new(self.gutter, y), Point::new(frame.width(), y)),
+				Stroke {
+					style: Style::Solid(colors::ALARM.scale_alpha(0.8)),
+					width: 2.0,
+					line_dash: canvas::LineDash {
+						segments: &[5.0, 4.0],
+						offset: 0,
+					},
+					..Stroke::default()
+				},
+			);
+			let width = self.alarm_pill_width(&mark.label, frame.width());
+			let pill = Rectangle {
+				x: self.gutter + 4.0,
+				y: if y >= ALARM_PILL_HEIGHT + 2.0 {
+					y - ALARM_PILL_HEIGHT - 1.0
+				} else {
+					y + 2.0
+				},
+				width,
+				height: ALARM_PILL_HEIGHT,
+			};
+			let label = fit_line(&mark.label, ALARM_PILL_TEXT, pill.width - 8.0);
+			draw_pill(frame, pill, &label, colors::ALARM.scale_alpha(0.8));
 		}
 	}
 

@@ -39,7 +39,7 @@ The header above a grid has:
   a day and Escape closes it.
 - **Back**, **Today** and **Forward** buttons.
 - **View**, a sheet with three tabs: **Calendars**, **Filter** and **Other**.
-- **Actions**: **Sync now** and **Set alarm**.
+  **Other** holds **Sync now**, above the hidden events.
 
 The range the week view covers and the first day of the week are set in
 Settings.
@@ -260,9 +260,11 @@ guests about the cancellation**.
   trip takes. Clicking it opens the trip, not the event.
 - **Marks**: an item with connected notes or a location has a mark in its
   bottom-left corner, which opens the note or the map.
-- **Alarms**: **Actions → Set alarm**, then click a time on the grid. Escape
-  cancels. Alarms can't be set on past days. See
-  [Sleep alarms](./sleep-alarms.md).
+- **Alarms**: in the [Clock](./clock.md)'s **Alarm** tool, **Pick on
+  timeline**, then click a time on the grid. Escape cancels. Alarms can't be
+  set on past days. The clock can also set them by time.
+- **Timers**: a running timer's end is a dashed purple needle with its label
+  at the left. See [Clock](./clock.md).
 - **Invitations** you haven't answered are painted in the theme's primary
   color and ask for an answer at the top of their details. See
   [Meetings](./meetings.md#invitations).

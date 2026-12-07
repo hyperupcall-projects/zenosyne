@@ -37,6 +37,8 @@ const MIN_SEGMENT_HEIGHT: f32 = 3.0;
 const BUTTON_GAP: f32 = 2.0 + DIVIDER;
 /// Thickness of the rule between each button and the day.
 const DIVIDER: f32 = 1.0;
+/// Space between the back button and the clock button under it.
+const BUTTON_SPACING: f32 = 1.0;
 /// Thickness of the red "now" line.
 const NOW_HEIGHT: f32 = 2.0;
 /// Past events fade to this opacity.
@@ -211,9 +213,10 @@ impl Layout {
 		}
 	}
 
-	/// Length of the band at the start of the day that holds the back button.
+	/// Length of the band at the start of the day that holds the back button
+	/// and the clock button.
 	fn header(&self) -> f32 {
-		self.button_size() + BUTTON_GAP
+		2.0 * self.button_size() + BUTTON_SPACING + BUTTON_GAP
 	}
 
 	/// The length of the strip the day is laid out across.
@@ -254,6 +257,33 @@ impl Layout {
 		} else {
 			(self.content_x, self.content_y, size, self.content_height)
 		}
+	}
+
+	/// The clock button, just after the back button.
+	pub fn clock_rect(&self) -> (f32, f32, f32, f32) {
+		let size = self.button_size();
+		let along = size + BUTTON_SPACING;
+		if self.vertical() {
+			(
+				self.content_x,
+				self.content_y + along,
+				self.content_width,
+				size,
+			)
+		} else {
+			(
+				self.content_x + along,
+				self.content_y,
+				size,
+				self.content_height,
+			)
+		}
+	}
+
+	pub fn hit_clock(&self, x: f64, y: f64) -> bool {
+		let (left, top, width, height) = self.clock_rect();
+		let (x, y) = (x as f32, y as f32);
+		x >= left && x < left + width && y >= top && y < top + height
 	}
 
 	/// The task button at the opposite end of the strip.
@@ -542,6 +572,7 @@ pub struct Scene<'a> {
 	/// Whether the pointer is on the back button.
 	pub button_hovered: bool,
 	pub add_hovered: bool,
+	pub clock: ClockButton,
 	/// The pinned card's control under the pointer.
 	pub hovered_control: Option<Control>,
 	/// What the back button says when hovered.
@@ -549,6 +580,16 @@ pub struct Scene<'a> {
 	/// Which way the back button's chevron points: toward the screen.
 	pub side: DockSide,
 	pub palette: Palette,
+}
+
+/// How the clock button looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClockButton {
+	pub hovered: bool,
+	/// Its popup or condensed view is up.
+	pub lit: bool,
+	/// Something is running, or an alarm is set: a dot in its corner.
+	pub active: bool,
 }
 
 /// Whether the pointer, over `hovered` segment and overlap, is over what is
@@ -781,6 +822,7 @@ impl Renderer {
 				palette: scene.palette,
 				button_hovered: scene.button_hovered,
 				add_hovered: scene.add_hovered,
+				clock: scene.clock,
 			};
 			if !matches!(&self.frame, Some((drawn, _)) if *drawn == frame_key) {
 				self.frame = paint_frame(&strip_layout, scene).map(|image| (frame_key, image));
@@ -1055,6 +1097,7 @@ struct FrameKey {
 	palette: Palette,
 	button_hovered: bool,
 	add_hovered: bool,
+	clock: ClockButton,
 }
 
 /// Everything the strip's image depends on, so it is only drawn again when
@@ -1069,6 +1112,7 @@ struct StripKey {
 	hour_lines: bool,
 	button_hovered: bool,
 	add_hovered: bool,
+	clock: ClockButton,
 	palette: Palette,
 }
 
@@ -1087,6 +1131,7 @@ impl StripKey {
 			hour_lines: scene.hour_lines,
 			button_hovered: scene.button_hovered,
 			add_hovered: scene.add_hovered,
+			clock: scene.clock,
 			palette: scene.palette,
 		}
 	}
@@ -1130,6 +1175,7 @@ fn paint_frame(layout: &Layout, scene: &Scene) -> Option<Pixmap> {
 	// Controls are square, so they are kept inside the rounded outline.
 	let clip = strip_mask(layout);
 	paint_button(pixmap, layout, scene, clip.as_ref());
+	paint_clock(pixmap, layout, scene, clip.as_ref());
 	paint_add(pixmap, layout, scene, clip.as_ref());
 	paint_dividers(pixmap, layout, scene, clip.as_ref());
 	Some(image)
@@ -1523,7 +1569,7 @@ fn stroke_glyph(
 /// task button.
 fn paint_dividers(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Option<&Mask>) {
 	// Each rule has a pixel of background either side of it.
-	let after_back = layout.axis_start() + layout.button_size() + 1.0;
+	let after_back = layout.axis_start() + 2.0 * layout.button_size() + BUTTON_SPACING + 1.0;
 	let before_add =
 		layout.axis_start() + layout.day_length() - layout.button_size() - 1.0 - DIVIDER;
 	for along in [after_back, before_add] {
@@ -1533,6 +1579,63 @@ fn paint_dividers(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Opt
 			(along, layout.content_y, DIVIDER, layout.content_height)
 		};
 		fill_rect_in(pixmap, layout, rect, scene.palette.border, 1.0, clip);
+	}
+}
+
+/// The clock button: a stopwatch like the side panel's, accent-filled while
+/// its popup or condensed view is up, as the other buttons are while hovered,
+/// with a purple dot in its corner while something is going on.
+fn paint_clock(pixmap: &mut Pixmap, layout: &Layout, scene: &Scene, clip: Option<&Mask>) {
+	let rect = layout.clock_rect();
+	let (fill, ink) = button_colors(&scene.palette, scene.clock.hovered || scene.clock.lit);
+	if let Some(fill) = fill {
+		fill_rounded_in(pixmap, layout, rect, 2.0, fill, 1.0, clip);
+	}
+	let (x, y, w, h) = rect;
+	let side = w.min(h);
+	let (centre_x, centre_y) = (x + w / 2.0, y + h / 2.0 + side * 0.06);
+	let radius = side * 0.25;
+	let width = glyph_width(side);
+	let s = layout.scale;
+	if let Some(face) = PathBuilder::from_circle(centre_x * s, centre_y * s, radius * s) {
+		pixmap.stroke_path(
+			&face,
+			&paint_for(ink, 1.0),
+			&Stroke {
+				width: width * s,
+				..Stroke::default()
+			},
+			Transform::identity(),
+			clip,
+		);
+	}
+	let crown = centre_y - radius - side * 0.1;
+	stroke_glyph(
+		pixmap,
+		layout,
+		&[
+			&[
+				(centre_x - radius * 0.45, crown),
+				(centre_x + radius * 0.45, crown),
+			],
+			&[(centre_x, centre_y), (centre_x, centre_y - radius * 0.6)],
+		],
+		ink,
+		width,
+		clip,
+	);
+	if scene.clock.active {
+		let dot = (side * 0.24).max(3.0);
+		let inset = side * 0.06;
+		fill_rounded_in(
+			pixmap,
+			layout,
+			(x + w - dot - inset, y + inset, dot, dot),
+			dot / 2.0,
+			crate::calendar::colors::ALARM,
+			1.0,
+			clip,
+		);
 	}
 }
 
@@ -1934,6 +2037,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "",
 			side: DockSide::Left,
@@ -2235,6 +2339,7 @@ mod tests {
 					hour_lines: true,
 					button_hovered: false,
 					add_hovered: false,
+					clock: ClockButton::default(),
 					hovered_control: None,
 					back_label: "",
 					side,
@@ -2333,6 +2438,7 @@ mod tests {
 			hour_lines,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "",
 			side: DockSide::Left,
@@ -2370,6 +2476,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "",
 			side: DockSide::Left,
@@ -2411,6 +2518,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: join_hovered.then_some(Control::Join),
 			back_label: "",
 			side: DockSide::Left,
@@ -2528,6 +2636,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "",
 			side: DockSide::Left,
@@ -2642,6 +2751,7 @@ mod tests {
 			hour_lines,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "",
 			side: DockSide::Left,
@@ -2712,6 +2822,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: true,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "Open the side panel",
 			side: DockSide::Left,
@@ -2754,6 +2865,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "Open the side panel",
 			side: DockSide::Left,
@@ -2799,6 +2911,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "Open the side panel",
 			side: DockSide::Left,
@@ -2829,6 +2942,7 @@ mod tests {
 			hour_lines: false,
 			button_hovered: false,
 			add_hovered: false,
+			clock: ClockButton::default(),
 			hovered_control: None,
 			back_label: "Open the side panel",
 			side: DockSide::Left,
@@ -2877,6 +2991,7 @@ mod tests {
 				hour_lines: false,
 				button_hovered: false,
 				add_hovered: false,
+				clock: ClockButton::default(),
 				hovered_control: None,
 				back_label: "Open the side panel",
 				side: DockSide::Left,

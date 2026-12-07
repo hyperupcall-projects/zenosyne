@@ -21,6 +21,7 @@ pub struct Poll {
 	calendar: Option<i64>,
 	habits: Option<i64>,
 	alarms: Option<i64>,
+	clock: Option<i64>,
 	/// The notes directory's [`zenosyne_core::notes::fingerprint`].
 	notes: Option<u64>,
 	/// Read the local edits again even though their counter has not moved,
@@ -34,6 +35,9 @@ pub struct Polled {
 	counters: Counters,
 	alarms: Option<Result<zenosyne_core::alarms::Snapshot, String>>,
 	alarms_before: Vec<crate::alarms::Alarm>,
+	clock: Option<Result<zenosyne_core::timekeeping::Library, String>>,
+	/// The clock as it was when the read started.
+	clock_before: zenosyne_core::timekeeping::Library,
 	calendar: Option<Result<repository::Read, String>>,
 	calendar_dates: Vec<chrono::NaiveDate>,
 	habits: Option<Result<Option<zenosyne_core::habits::Library>, String>>,
@@ -63,6 +67,9 @@ pub fn start(state: &mut State) -> Task<Message> {
 		.map(PathBuf::from);
 	let previous = (state.poll.calendar, state.poll.habits, state.poll.notes);
 	let previous_alarms = state.poll.alarms;
+	let previous_clock = state.poll.clock;
+	let clock_path = state.timekeeping.path().map(PathBuf::from);
+	let clock_before = state.timekeeping.library.clone();
 	let calendar_dates = state.calendar.loaded_days();
 	let hour = state.calendar.day_end_hour();
 	let alarms_before = state.alarms.items().to_vec();
@@ -89,6 +96,10 @@ pub fn start(state: &mut State) -> Task<Message> {
 			alarms: moved(previous_alarms, counters.alarms)
 				.then(|| zenosyne_core::alarms::poll(&database).map_err(|e| e.to_string())),
 			alarms_before,
+			clock: clock_path
+				.filter(|_| moved(previous_clock, counters.clock))
+				.map(|path| zenosyne_core::timekeeping::read(&path).map_err(|e| e.to_string())),
+			clock_before,
 			calendar: calendar_path
 				.filter(|_| force_calendar || moved(calendar, counters.calendar))
 				.map(|path| repository::read(&path, &calendar_dates, hour)),
@@ -126,6 +137,8 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 		counters,
 		alarms,
 		alarms_before,
+		clock,
+		clock_before,
 		calendar,
 		calendar_dates,
 		habits,
@@ -168,6 +181,19 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 				state.poll.alarms = Some(counters.alarms);
 			}
 			Some(Err(error)) => log::warn!("could not reload alarms: {error}"),
+			None => {}
+		}
+	}
+
+	// The side panel and the dock both keep the clock; an edit here since
+	// the read started waits for the next tick.
+	if state.timekeeping.accepts_shared() && state.timekeeping.library == clock_before {
+		match clock {
+			Some(Ok(library)) => {
+				state.timekeeping.adopt_shared(library);
+				state.poll.clock = Some(counters.clock);
+			}
+			Some(Err(error)) => log::warn!("could not reload the clock: {error}"),
 			None => {}
 		}
 	}
@@ -221,6 +247,8 @@ mod tests {
 			},
 			alarms: None,
 			alarms_before: state.alarms.items().to_vec(),
+			clock: None,
+			clock_before: state.timekeeping.library.clone(),
 			calendar: None,
 			calendar_dates: state.calendar.loaded_days(),
 			habits: Some(Ok(Some(habits))),

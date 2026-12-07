@@ -31,19 +31,22 @@ pub mod keys {
 	/// Writes to Google in progress: see `calendar::operations`.
 	pub const GOOGLE_DELETES: &str = "google_deletes";
 	pub const GOOGLE_SERIES_EDITS: &str = "google_series_edits";
+	/// The stopwatch, timers and world clocks: see `timekeeping`.
+	pub const CLOCK: &str = "clock";
 
 	/// Kept in `caches`: copies of what Google, Mapbox and the People API
 	/// hold, fetched again when missing.
 	pub const CACHED: [&str; 2] = [CONTACTS, SYNC_STATE];
 	/// Kept in `device_state`: what this device keeps about itself and its
 	/// own writes in progress. Never replicated, and not rebuilt if lost.
-	pub const DEVICE: [&str; 6] = [
+	pub const DEVICE: [&str; 7] = [
 		THEME,
 		SETTINGS_IMPORTED_AT,
 		SLEEP_ALARMS_IMPORTED,
 		SHARED_MODIFIED,
 		GOOGLE_DELETES,
 		GOOGLE_SERIES_EDITS,
+		CLOCK,
 	];
 }
 

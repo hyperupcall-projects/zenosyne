@@ -248,7 +248,7 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	} else if state.overview_month_open {
 		month_overlay(state, MonthPicker::Overview, metrics)
 	} else {
-		popup_overlay(state, metrics, true)
+		popup_overlay(state, metrics)
 	};
 	pointer_watch(stack![content, overlay])
 }

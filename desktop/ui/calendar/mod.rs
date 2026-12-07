@@ -175,7 +175,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	} else if state.calendar.month_open {
 		month_overlay(state, MonthPicker::Panel, metrics)
 	} else {
-		popup_overlay(state, metrics, true)
+		popup_overlay(state, metrics)
 	};
 
 	pointer_watch(stack![content, overlay])

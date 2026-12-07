@@ -3,6 +3,10 @@
 //!
 //! The dial has twelve positions. A 24-hour clock shows the half of the day
 //! that Day or Night picks, 00–11 or 12–23.
+//!
+//! The same readout and dial make up [`picker`], which the clock also uses to
+//! set a timer's length (hours, minutes and seconds, with no Day or Night)
+//! and an alarm's time.
 
 use super::controls::{Action, card_color, edge_color};
 use crate::app::Message;
@@ -19,6 +23,33 @@ use iced::{
 pub const WIDTH: f32 = 228.0;
 const DIAL: f32 = 184.0;
 
+/// What the dial is picking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Unit {
+	#[default]
+	Hour,
+	Minute,
+	Second,
+}
+
+/// How a [`picker`] is laid out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spec {
+	/// Whether Day and Night choose the half of the day. Without them the
+	/// hours are a length of time, 0 to 23.
+	pub day_night: bool,
+	/// Whether there are seconds to set as well.
+	pub seconds: bool,
+	pub time_format: TimeFormat,
+	/// The dial's side.
+	pub dial: f32,
+	/// Whether the arrows beside the readout step whichever unit is chosen,
+	/// rather than always the minutes.
+	pub step_chosen: bool,
+	/// Smaller numbers, for a narrow panel.
+	pub compact: bool,
+}
+
 /// The popover for a field showing `time`, picking minutes rather than hours
 /// when `minutes`. Each change is sent through `change` as `HH:MM`.
 pub fn popover<'a>(
@@ -28,78 +59,141 @@ pub fn popover<'a>(
 	change: impl Fn(String) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
 	let time = time.unwrap_or_else(|| NaiveTime::from_hms_opt(9, 0, 0).unwrap());
-	let (hour, minute) = (time.hour(), time.minute());
-	let at = {
-		let change = change.clone();
-		move |hour: u32, minute: u32| change(format!("{hour:02}:{minute:02}"))
+	let spec = Spec {
+		day_night: true,
+		seconds: false,
+		time_format,
+		dial: DIAL,
+		step_chosen: false,
+		compact: false,
 	};
-	let night = hour >= 12;
-	let period = container(
-		row![
-			half(Half::Day, !night, at(hour % 12, minute)),
-			half(Half::Night, night, at(hour % 12 + 12, minute)),
-		]
-		.spacing(4),
-	)
-	.padding(3)
-	.width(Fill)
-	.style(|theme: &Theme| container::Style {
-		background: Some(soft(theme).into()),
-		border: Border {
-			radius: 999.0.into(),
-			..Border::default()
-		},
-		..Default::default()
-	});
-	let shown_hour = if time_format.is_24_hour() {
-		hour
-	} else {
-		(hour + 11) % 12 + 1
-	};
-	let step = |delta: i32| {
-		let minute = (minute as i32 + delta).rem_euclid(60) as u32;
-		button(canvas(Chevron { up: delta > 0 }).width(10).height(10))
-			.padding([5, 7])
-			.style(quiet)
-			.on_press(at(hour, minute))
-	};
-	let steps = column![step(1), step(-1)].align_x(Alignment::Center);
-	let readout = row![
-		// Balances the minute arrows so the colon sits over the dial's center.
-		Space::new().width(STEPS_WIDTH),
-		number(
-			format!("{shown_hour:02}"),
-			!minutes,
-			Message::Picker(Action::ClockMinutes(false)),
-		),
-		text(":").size(24).style(muted_text),
-		number(
-			format!("{minute:02}"),
-			minutes,
-			Message::Picker(Action::ClockMinutes(true)),
-		),
-		container(steps).width(STEPS_WIDTH),
-	]
-	.spacing(4)
-	.align_y(Alignment::Center);
-	let dial = iced::widget::canvas(Dial {
-		hour,
-		minute,
-		minutes,
-		twenty_four: time_format.is_24_hour(),
-		change,
-	})
-	.width(DIAL)
-	.height(DIAL);
-	container(
-		column![period, readout, dial]
-			.spacing(10)
-			.align_x(Alignment::Center),
-	)
+	container(picker(
+		spec,
+		(time.hour(), time.minute(), 0),
+		if minutes { Unit::Minute } else { Unit::Hour },
+		move |hour, minute, _| change(format!("{hour:02}:{minute:02}")),
+		|unit| Message::Picker(Action::ClockMinutes(unit != Unit::Hour)),
+	))
 	.padding(12)
 	.width(Fill)
 	.style(super::controls::surface)
 	.into()
+}
+
+/// The readout and the dial: `value` is the hour, minute and second, and
+/// `unit` the one the dial is picking. Each change is sent through `change`,
+/// and pressing a number in the readout, or letting go of the dial, through
+/// `select`.
+pub fn picker<'a>(
+	spec: Spec,
+	(hour, minute, second): (u32, u32, u32),
+	unit: Unit,
+	change: impl Fn(u32, u32, u32) -> Message + Clone + 'a,
+	select: impl Fn(Unit) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+	let at = {
+		let change = change.clone();
+		move |hour: u32, minute: u32, second: u32| change(hour, minute, second)
+	};
+	let shown_hour = if !spec.day_night || spec.time_format.is_24_hour() {
+		hour
+	} else {
+		(hour + 11) % 12 + 1
+	};
+	// The arrows step the unit being picked, or always the minutes.
+	let stepped = if spec.step_chosen { unit } else { Unit::Minute };
+	let step = |delta: i32| {
+		let (hour, minute, second) = match stepped {
+			Unit::Hour => ((hour as i32 + delta).rem_euclid(24) as u32, minute, second),
+			Unit::Minute => (hour, (minute as i32 + delta).rem_euclid(60) as u32, second),
+			Unit::Second => (hour, minute, (second as i32 + delta).rem_euclid(60) as u32),
+		};
+		button(canvas(Chevron { up: delta > 0 }).width(10).height(10))
+			.padding([5, 7])
+			.style(quiet)
+			.on_press(at(hour, minute, second))
+	};
+	let steps = column![step(1), step(-1)].align_x(Alignment::Center);
+	// Three numbers have to fit where two did.
+	let (size, width) = match (spec.seconds, spec.compact) {
+		(true, false) => (24.0, 46.0),
+		(true, true) => (19.0, 34.0),
+		(false, false) => (28.0, 54.0),
+		(false, true) => (23.0, 42.0),
+	};
+	let colon = || text(":").size(size - 4.0).style(muted_text);
+	let mut readout = row![
+		// Balances the arrows so the readout sits over the dial's center.
+		Space::new().width(STEPS_WIDTH),
+		number(
+			if spec.day_night {
+				format!("{shown_hour:02}")
+			} else {
+				shown_hour.to_string()
+			},
+			unit == Unit::Hour,
+			select(Unit::Hour),
+			size,
+			width,
+		),
+		colon(),
+		number(
+			format!("{minute:02}"),
+			unit == Unit::Minute,
+			select(Unit::Minute),
+			size,
+			width,
+		),
+	]
+	.spacing(4)
+	.align_y(Alignment::Center);
+	if spec.seconds {
+		readout = readout.push(colon()).push(number(
+			format!("{second:02}"),
+			unit == Unit::Second,
+			select(Unit::Second),
+			size,
+			width,
+		));
+	}
+	let readout = readout.push(container(steps).width(STEPS_WIDTH));
+	let dial = iced::widget::canvas(Dial {
+		hour,
+		minute,
+		second,
+		unit,
+		twenty_four: spec.time_format.is_24_hour(),
+		length: !spec.day_night,
+		seconds: spec.seconds,
+		change,
+		select,
+	})
+	.width(spec.dial)
+	.height(spec.dial);
+	// As wide as it is allowed, so the readout and the dial are centred in it.
+	let mut parts = column![].spacing(10).align_x(Alignment::Center).width(Fill);
+	if spec.day_night {
+		let night = hour >= 12;
+		let period = container(
+			row![
+				half(Half::Day, !night, at(hour % 12, minute, second)),
+				half(Half::Night, night, at(hour % 12 + 12, minute, second)),
+			]
+			.spacing(4),
+		)
+		.padding(3)
+		.width(Fill)
+		.style(|theme: &Theme| container::Style {
+			background: Some(soft(theme).into()),
+			border: Border {
+				radius: 999.0.into(),
+				..Border::default()
+			},
+			..Default::default()
+		});
+		parts = parts.push(period);
+	}
+	parts.push(readout).push(dial).into()
 }
 
 const STEPS_WIDTH: f32 = 24.0;
@@ -171,10 +265,16 @@ fn half<'a>(which: Half, chosen: bool, message: Message) -> Element<'a, Message>
 }
 
 /// The hour or minute in the readout, tinted while the dial is picking it.
-fn number<'a>(value: String, on: bool, message: Message) -> Element<'a, Message> {
+fn number<'a>(
+	value: String,
+	on: bool,
+	message: Message,
+	size: f32,
+	width: f32,
+) -> Element<'a, Message> {
 	button(
 		text(value)
-			.size(28)
+			.size(size)
 			.font(Font {
 				weight: Weight::Semibold,
 				..Font::DEFAULT
@@ -183,7 +283,7 @@ fn number<'a>(value: String, on: bool, message: Message) -> Element<'a, Message>
 			.width(Fill),
 	)
 	.padding([3, 0])
-	.width(54)
+	.width(width)
 	.style(move |theme: &Theme, status| {
 		let palette = theme.extended_palette();
 		let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -351,13 +451,19 @@ impl canvas::Program<Message> for SkyIcon {
 }
 
 /// The dial. Pressing or dragging on it picks the number nearest the
-/// pointer; letting go of an hour moves on to the minutes.
-struct Dial<F> {
+/// pointer; letting go of an hour moves on to the minutes, and of the minutes
+/// to the seconds when there are any.
+struct Dial<F, G> {
 	hour: u32,
 	minute: u32,
-	minutes: bool,
+	second: u32,
+	unit: Unit,
 	twenty_four: bool,
+	/// Whether the hours are a length of time rather than a time of day.
+	length: bool,
+	seconds: bool,
 	change: F,
+	select: G,
 }
 
 // The dial is drawn on a 240-unit square and scaled to fit.
@@ -368,28 +474,35 @@ const R_HAND: f32 = 64.0;
 const R_TICK_OUT: f32 = 110.0;
 const R_TICK_IN: f32 = 102.0;
 
-impl<F> Dial<F> {
-	/// The hour or minute the dial position at `angle` degrees picks, as a
-	/// new time.
-	fn pick(&self, angle: f32) -> (u32, u32) {
+impl<F, G> Dial<F, G> {
+	/// The hour, minute and second the dial position at `angle` degrees
+	/// picks.
+	fn pick(&self, angle: f32) -> (u32, u32, u32) {
 		let index = (angle / 30.0).round() as u32 % 12;
-		if self.minutes {
-			(self.hour, index * 5)
-		} else {
+		match self.unit {
+			Unit::Minute => (self.hour, index * 5, self.second),
+			Unit::Second => (self.hour, self.minute, index * 5),
 			// The dial keeps the half of the day Day or Night chose.
-			(self.hour / 12 * 12 + index, self.minute)
+			Unit::Hour => (self.hour / 12 * 12 + index, self.minute, self.second),
 		}
 	}
 
 	fn label(&self, index: u32) -> String {
-		if self.minutes {
-			format!("{:02}", index * 5)
-		} else if self.twenty_four {
-			format!("{:02}", self.hour / 12 * 12 + index)
-		} else if index == 0 {
-			"12".into()
-		} else {
-			index.to_string()
+		match self.unit {
+			Unit::Minute | Unit::Second => format!("{:02}", index * 5),
+			Unit::Hour if self.length => (self.hour / 12 * 12 + index).to_string(),
+			Unit::Hour if self.twenty_four => format!("{:02}", self.hour / 12 * 12 + index),
+			Unit::Hour if index == 0 => "12".into(),
+			Unit::Hour => index.to_string(),
+		}
+	}
+
+	/// What the dial moves on to once it is let go of.
+	fn next(&self) -> Option<Unit> {
+		match self.unit {
+			Unit::Hour => Some(Unit::Minute),
+			Unit::Minute if self.seconds => Some(Unit::Second),
+			_ => None,
 		}
 	}
 }
@@ -406,7 +519,9 @@ struct DialState {
 	dragging: bool,
 }
 
-impl<F: Fn(String) -> Message> canvas::Program<Message> for Dial<F> {
+impl<F: Fn(u32, u32, u32) -> Message, G: Fn(Unit) -> Message> canvas::Program<Message>
+	for Dial<F, G>
+{
 	type State = DialState;
 
 	fn update(
@@ -435,10 +550,9 @@ impl<F: Fn(String) -> Message> canvas::Program<Message> for Dial<F> {
 		);
 		if released && state.dragging {
 			state.dragging = false;
-			return Some(if self.minutes {
-				canvas::Action::capture()
-			} else {
-				canvas::Action::publish(Message::Picker(Action::ClockMinutes(true))).and_capture()
+			return Some(match self.next() {
+				Some(unit) => canvas::Action::publish((self.select)(unit)).and_capture(),
+				None => canvas::Action::capture(),
 			});
 		}
 		let point = match event {
@@ -460,11 +574,11 @@ impl<F: Fn(String) -> Message> canvas::Program<Message> for Dial<F> {
 				.position()
 				.map(|p| p - Vector::new(bounds.x, bounds.y))
 		})?;
-		let (hour, minute) = self.pick(angle_of(point, bounds));
-		if (hour, minute) == (self.hour, self.minute) {
+		let (hour, minute, second) = self.pick(angle_of(point, bounds));
+		if (hour, minute, second) == (self.hour, self.minute, self.second) {
 			return Some(canvas::Action::capture());
 		}
-		Some(canvas::Action::publish((self.change)(format!("{hour:02}:{minute:02}"))).and_capture())
+		Some(canvas::Action::publish((self.change)(hour, minute, second)).and_capture())
 	}
 
 	fn draw(
@@ -500,13 +614,16 @@ impl<F: Fn(String) -> Message> canvas::Program<Message> for Dial<F> {
 					.with_line_cap(LineCap::Round),
 			);
 		}
-		let (degrees, chosen) = if self.minutes {
-			(
+		let (degrees, chosen) = match self.unit {
+			Unit::Minute => (
 				self.minute as f32 * 6.0,
 				self.minute.is_multiple_of(5).then_some(self.minute / 5),
-			)
-		} else {
-			((self.hour % 12) as f32 * 30.0, Some(self.hour % 12))
+			),
+			Unit::Second => (
+				self.second as f32 * 6.0,
+				self.second.is_multiple_of(5).then_some(self.second / 5),
+			),
+			Unit::Hour => ((self.hour % 12) as f32 * 30.0, Some(self.hour % 12)),
 		};
 		let accent_fill = palette.primary.base.color;
 		if let Some(index) = chosen {
@@ -566,29 +683,35 @@ impl<F: Fn(String) -> Message> canvas::Program<Message> for Dial<F> {
 mod tests {
 	use super::*;
 
-	fn dial(hour: u32, minutes: bool, twenty_four: bool) -> Dial<fn(String) -> Message> {
+	type Test = Dial<fn(u32, u32, u32) -> Message, fn(Unit) -> Message>;
+
+	fn dial(hour: u32, minutes: bool, twenty_four: bool) -> Test {
 		Dial {
 			hour,
 			minute: 30,
-			minutes,
+			second: 0,
+			unit: if minutes { Unit::Minute } else { Unit::Hour },
 			twenty_four,
-			change: |_| Message::Ignored,
+			length: false,
+			seconds: false,
+			change: |_, _, _| Message::Ignored,
+			select: |_| Message::Ignored,
 		}
 	}
 
 	#[test]
 	fn the_dial_keeps_the_half_of_the_day() {
 		// Three o'clock is three in the morning or fifteen in the afternoon.
-		assert_eq!(dial(9, false, true).pick(90.0), (3, 30));
-		assert_eq!(dial(21, false, true).pick(90.0), (15, 30));
-		assert_eq!(dial(21, false, false).pick(0.0), (12, 30));
-		assert_eq!(dial(9, false, false).pick(0.0), (0, 30));
+		assert_eq!(dial(9, false, true).pick(90.0), (3, 30, 0));
+		assert_eq!(dial(21, false, true).pick(90.0), (15, 30, 0));
+		assert_eq!(dial(21, false, false).pick(0.0), (12, 30, 0));
+		assert_eq!(dial(9, false, false).pick(0.0), (0, 30, 0));
 	}
 
 	#[test]
 	fn minutes_snap_to_fives() {
-		assert_eq!(dial(9, true, false).pick(100.0), (9, 15));
-		assert_eq!(dial(9, true, false).pick(355.0), (9, 0));
+		assert_eq!(dial(9, true, false).pick(100.0), (9, 15, 0));
+		assert_eq!(dial(9, true, false).pick(355.0), (9, 0, 0));
 	}
 
 	#[test]
@@ -597,6 +720,43 @@ mod tests {
 		assert_eq!(dial(21, false, true).label(3), "15");
 		assert_eq!(dial(21, false, false).label(0), "12");
 		assert_eq!(dial(21, true, false).label(3), "15");
+	}
+
+	#[test]
+	fn a_length_counts_hours_from_nought_and_goes_on_to_seconds() {
+		let length = Dial {
+			length: true,
+			seconds: true,
+			unit: Unit::Second,
+			..dial(2, false, false)
+		};
+		assert_eq!(length.pick(90.0), (2, 30, 15));
+		assert_eq!(
+			Dial {
+				unit: Unit::Hour,
+				..length
+			}
+			.label(0),
+			"0"
+		);
+		assert_eq!(
+			Dial {
+				unit: Unit::Hour,
+				..length
+			}
+			.next(),
+			Some(Unit::Minute)
+		);
+		assert_eq!(
+			Dial {
+				unit: Unit::Minute,
+				..length
+			}
+			.next(),
+			Some(Unit::Second)
+		);
+		assert_eq!(length.next(), None);
+		assert_eq!(dial(9, true, false).next(), None);
 	}
 
 	#[test]

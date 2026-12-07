@@ -148,8 +148,6 @@ pub enum Screen {
 	Notes,
 	/// Contacts from every signed-in Google account, and their directories.
 	People,
-	/// Pending alarms, with an action to cancel each one.
-	Alarms,
 	/// The app's name, version, author and source code.
 	About,
 	Settings,
@@ -326,8 +324,9 @@ pub enum Popup {
 	CalendarSearch,
 	/// Hidden events and zoom controls in the View sheet.
 	CalendarOther,
-	/// The Actions popup in the calendar header: Sync now and Set alarm.
-	CalendarActions,
+	/// The clock, beside the More menu: stopwatch, timers, alarms and world
+	/// clocks.
+	Clock,
 }
 
 impl Popup {
@@ -335,7 +334,7 @@ impl Popup {
 	pub fn is_calendar(self) -> bool {
 		matches!(
 			self,
-			Self::CalendarMenu | Self::CalendarSearch | Self::CalendarOther | Self::CalendarActions
+			Self::CalendarMenu | Self::CalendarSearch | Self::CalendarOther
 		)
 	}
 }
@@ -394,6 +393,8 @@ pub struct State {
 
 	/// The alarms set on the calendar, and the state of setting them.
 	pub alarms: alarms::Alarms,
+	/// The stopwatch, timers and world clocks.
+	pub timekeeping: crate::timekeeping::Timekeeping,
 	pub reminders: crate::reminders::Reminders,
 	/// What the Slack bridge was last told.
 	pub slack: crate::slack::Presence,
@@ -538,6 +539,7 @@ pub enum Message {
 	Accounts(crate::integrations::accounts::Action),
 	People(crate::people::Action),
 	Alarms(alarms::Action),
+	Timekeeping(crate::timekeeping::Action),
 	Reminders(crate::reminders::Action),
 	Slack(crate::slack::Action),
 	SleepAlarms(crate::sleep_alarms::Action),
@@ -570,6 +572,8 @@ pub enum NavigationMessage {
 	/// The calendar icon standing in for Do and Plan was pressed.
 	DoPlanMenuToggled,
 	MoreMenuToggled,
+	/// The clock icon, between More and Life.
+	ClockToggled,
 	/// The log of background work, opened from the foot of the panel.
 	ActivityLogToggled,
 	/// The multimedia New button at the foot of the panel was pressed.
@@ -732,6 +736,9 @@ impl SlackMoment {
 #[derive(Debug, Clone)]
 pub enum SystemMessage {
 	TaskPopoverBounds(iced::Rectangle),
+	/// Where the clock's popup or condensed view is in the dock's popover, so
+	/// only it takes clicks. Empty once it has gone.
+	ClockPopoverBounds(iced::Rectangle),
 	FlashFrame(Instant),
 	Dismiss,
 
@@ -810,8 +817,6 @@ pub enum CalendarMessage {
 	SelectionCleared,
 
 	CalendarMenuToggled,
-	/// The Actions button in the calendar header.
-	CalendarActionsToggled,
 	/// The Filter tab of the View sheet.
 	CalendarSearchToggled,
 	CalendarOtherToggled,
@@ -1080,6 +1085,7 @@ impl State {
 			now: Instant::now(),
 			sidebar: None,
 			alarms: alarms::Alarms::default(),
+			timekeeping: crate::timekeeping::Timekeeping::default(),
 			reminders: crate::reminders::Reminders::default(),
 			slack: crate::slack::Presence::default(),
 			sleep_alarm_editor: None,
@@ -1602,6 +1608,7 @@ fn boot_state() -> State {
 	state.travel.seed(&routes);
 
 	state.alarms.keep_in(database.clone());
+	state.timekeeping.keep_in(database.clone());
 	state.habits.keep_in(database);
 	errors::capture(&mut state);
 
@@ -1803,6 +1810,7 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::Accounts(action) => crate::integrations::accounts::update(state, action),
 		Message::People(action) => crate::people::update(state, action),
 		Message::Alarms(action) => alarms::update(state, action),
+		Message::Timekeeping(action) => crate::timekeeping::update(state, action),
 		Message::Reminders(action) => crate::reminders::update(state, action),
 		Message::Slack(action) => crate::slack::update(state, action),
 		Message::SleepAlarms(action) => crate::sleep_alarms::update(state, action),
@@ -2045,6 +2053,18 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 				.map(|_| Message::Slack(crate::slack::Action::Poll)),
 		);
 	}
+	if let Some(every) = crate::timekeeping::tick_every(state) {
+		subscriptions.push(
+			iced::time::every(every)
+				.map(|_| Message::Timekeeping(crate::timekeeping::Action::Tick)),
+		);
+	}
+	if crate::timekeeping::needs_flush(state) {
+		subscriptions.push(
+			iced::time::every(config::SAVE_DEBOUNCE)
+				.map(|_| Message::Timekeeping(crate::timekeeping::Action::Flush)),
+		);
+	}
 	if alarms::needs_flush(&state.alarms) {
 		subscriptions.push(
 			iced::time::every(config::SAVE_DEBOUNCE)
@@ -2210,6 +2230,15 @@ pub(crate) fn key_message(
 	// Most of what can be open takes every key, and answers only to Escape.
 	let escape_pressed = key == Key::Named(Named::Escape);
 	let escape = |message: Message| escape_pressed.then_some(message);
+	// The dock's clock popup goes first, unless the plus opened its list over
+	// it.
+	if state.task_creation_window
+		&& state.timekeeping.dock.popup
+		&& state.popup != Some(Popup::NewMenu)
+		&& state.inbox.draft.is_none()
+	{
+		return escape(Message::Timekeeping(crate::timekeeping::Action::Close));
+	}
 	// The dock's list of ways to add is all its popover shows before a form.
 	if state.task_creation_window && state.inbox.draft.is_none() {
 		return escape(Message::Navigation(NavigationMessage::PopupDismissed));

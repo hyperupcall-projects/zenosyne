@@ -61,6 +61,33 @@ struct Panel {
 	/// When the popover last closed for losing the keyboard, and what it was
 	/// showing then.
 	blurred: Option<(Instant, Showing)>,
+	/// Tells the dock what its clock button should show.
+	status: Option<ClockSignal>,
+	last_status: Option<ClockStatus>,
+	/// Where the plus's list or form is, and where the clock's popup or
+	/// condensed view is: the only parts of the popover that take clicks.
+	task_bounds: Option<iced::Rectangle>,
+	clock_bounds: Option<iced::Rectangle>,
+}
+
+type ClockSignal = smithay_client_toolkit::reexports::calloop::channel::Sender<ClockStatus>;
+
+/// What the dock's clock button shows: lit while the clock's popup or
+/// condensed view is up, with a dot while anything is going on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClockStatus {
+	pub showing: bool,
+	pub active: bool,
+	pub ringing: bool,
+}
+
+/// What the dock's clock button asks of the popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockCommand {
+	/// Opens the popup, or closes it.
+	Toggle,
+	/// The pointer came onto the button, or left it.
+	Hover(bool),
 }
 
 /// What the dock's popover is showing.
@@ -71,6 +98,9 @@ enum Showing {
 	Menu,
 	/// The form for adding something.
 	Form,
+	/// The clock's full popup. Its condensed view takes no keyboard and is
+	/// not counted here.
+	Clock,
 }
 
 fn showing(app: &State) -> Showing {
@@ -78,6 +108,8 @@ fn showing(app: &State) -> Showing {
 		Showing::Form
 	} else if app.popup == Some(app::Popup::NewMenu) {
 		Showing::Menu
+	} else if app.timekeeping.dock.popup {
+		Showing::Clock
 	} else {
 		Showing::Nothing
 	}
@@ -90,6 +122,7 @@ const CLICK_GRACE: Duration = Duration::from_millis(400);
 
 enum PopoverCommand {
 	Toggle,
+	Clock(ClockCommand),
 	Stop,
 }
 
@@ -100,6 +133,13 @@ impl TaskPopover {
 	/// of any form that was open, or closes if it was already open.
 	pub fn toggle(&self) {
 		if self.0.send(PopoverCommand::Toggle).is_err() {
+			log::error!("dock task editor runtime is no longer running");
+		}
+	}
+
+	/// The dock's clock button was pressed, or hovered.
+	pub fn clock(&self, command: ClockCommand) {
+		if self.0.send(PopoverCommand::Clock(command)).is_err() {
 			log::error!("dock task editor runtime is no longer running");
 		}
 	}
@@ -114,12 +154,13 @@ pub fn spawn_task_popover(
 	created: smithay_client_toolkit::reexports::calloop::channel::Sender<
 		Result<crate::calendar::Event, String>,
 	>,
+	status: ClockSignal,
 ) -> std::io::Result<TaskPopover> {
 	let (tx, rx) = std::sync::mpsc::channel();
 	std::thread::Builder::new()
 		.name("dock-task-editor".into())
 		.spawn(move || {
-			if let Err(error) = run_surface(true, Some((rx, created))) {
+			if let Err(error) = run_surface(true, Some((rx, created, status))) {
 				log::error!("dock task editor stopped: {error}");
 			}
 		})?;
@@ -161,11 +202,16 @@ fn plus_pressed(panel: &mut Panel, now: Instant) -> Task<Message> {
 		{
 			Task::none()
 		}
-		Showing::Form | Showing::Nothing => {
+		Showing::Form | Showing::Nothing | Showing::Clock => {
 			// Opened first, so the form closing does not hide the surface.
 			panel.app.popup = Some(app::Popup::NewMenu);
 			let cancel = if panel.app.inbox.draft.is_some() {
 				update_app(panel, app::Message::Inbox(crate::inbox::Action::Cancel))
+			} else if panel.app.timekeeping.dock.popup {
+				update_app(
+					panel,
+					app::Message::Timekeeping(crate::timekeeping::Action::Close),
+				)
 			} else {
 				Task::none()
 			};
@@ -185,10 +231,129 @@ fn plus_pressed(panel: &mut Panel, now: Instant) -> Task<Message> {
 	}
 }
 
+/// Answers a press of the dock's clock button: the popup opens in place of
+/// whatever the plus opened, or closes if it was already open.
+fn clock_pressed(panel: &mut Panel, now: Instant) -> Task<Message> {
+	panel.pressed_at = Some(now);
+	let before = match panel.blurred.take() {
+		Some((at, before)) if now.saturating_duration_since(at) < CLICK_GRACE => before,
+		_ => showing(&panel.app),
+	};
+	if before == Showing::Clock {
+		return update_app(
+			panel,
+			app::Message::Timekeeping(crate::timekeeping::Action::Close),
+		);
+	}
+	// A task being saved stays up to show whether the save worked.
+	if panel
+		.app
+		.inbox
+		.draft
+		.as_ref()
+		.is_some_and(|draft| draft.saving)
+	{
+		return Task::none();
+	}
+	// Opened first, so putting the plus's list or form away does not hide
+	// the surface.
+	let open = update_app(
+		panel,
+		app::Message::Timekeeping(crate::timekeeping::Action::Expand(None)),
+	);
+	let away = match showing_task(&panel.app) {
+		Showing::Menu => update_app(
+			panel,
+			app::Message::Navigation(app::NavigationMessage::PopupDismissed),
+		),
+		Showing::Form => update_app(panel, app::Message::Inbox(crate::inbox::Action::Cancel)),
+		_ => Task::none(),
+	};
+	Task::batch([open, away])
+}
+
+/// The plus's list or form, if either is up, whatever the clock shows.
+fn showing_task(app: &State) -> Showing {
+	if app.inbox.draft.is_some() {
+		Showing::Form
+	} else if app.popup == Some(app::Popup::NewMenu) {
+		Showing::Menu
+	} else {
+		Showing::Nothing
+	}
+}
+
+/// The parts of the popover that take clicks: the plus's list or form and
+/// the clock, whichever are up. Nothing takes clicks when neither is.
+fn apply_region(panel: &Panel) -> Task<Message> {
+	let Some(id) = panel.id else {
+		return Task::none();
+	};
+	let task = panel
+		.task_bounds
+		.filter(|_| showing_task(&panel.app) != Showing::Nothing);
+	let clock = panel
+		.clock_bounds
+		.filter(|_| crate::timekeeping::showing(&panel.app));
+	let rects: Vec<_> = task
+		.into_iter()
+		.chain(clock)
+		.map(|bounds| {
+			(
+				bounds.x.floor() as i32,
+				bounds.y.floor() as i32,
+				bounds.width.ceil() as i32,
+				bounds.height.ceil() as i32,
+			)
+		})
+		.collect();
+	if rects.is_empty() {
+		return clear_input(id);
+	}
+	layer(
+		id,
+		LayerAction::SetInputRegion(iced_layershell::actions::ActionCallback::new(
+			move |region| {
+				for &(x, y, width, height) in &rects {
+					region.add(x, y, width, height);
+				}
+			},
+		)),
+	)
+}
+
+/// Tells the dock what its clock button shows, and forgets where the clock
+/// was once it has gone.
+fn sync_clock(panel: &mut Panel) -> Task<Message> {
+	if panel.commands.is_none() {
+		return Task::none();
+	}
+	let visible = crate::timekeeping::showing(&panel.app);
+	let status = ClockStatus {
+		showing: visible,
+		active: crate::timekeeping::active(&panel.app),
+		ringing: crate::timekeeping::ringing(&panel.app),
+	};
+	if panel.last_status != Some(status) {
+		panel.last_status = Some(status);
+		if let Some(signal) = &panel.status {
+			let _ = signal.send(status);
+		}
+	}
+	if !visible && panel.clock_bounds.take().is_some() {
+		return apply_region(panel);
+	}
+	Task::none()
+}
+
 /// Puts away whatever the popover is showing.
 fn close(panel: &mut Panel) -> Task<Message> {
 	match showing(&panel.app) {
 		Showing::Nothing => Task::none(),
+		Showing::Clock => update_app(
+			panel,
+			app::Message::Timekeeping(crate::timekeeping::Action::Close),
+		),
 		Showing::Menu => update_app(
 			panel,
 			app::Message::Navigation(app::NavigationMessage::PopupDismissed),
@@ -373,7 +538,9 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 		app::update(&mut panel.app, message)
 	};
 	app::errors::capture(&mut panel.app);
-	let hide = if panel.commands.is_some() && was_open && showing(&panel.app) == Showing::Nothing {
+	let now_showing = showing(&panel.app);
+	let hide = if panel.commands.is_some() && was_open && now_showing == Showing::Nothing {
+		panel.task_bounds = None;
 		panel
 			.id
 			.map(|id| {
@@ -381,7 +548,19 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 					id,
 					LayerAction::KeyboardInteractivityChange(KeyboardInteractivity::None),
 				)
-				.chain(clear_input(id))
+				.chain(apply_region(panel))
+			})
+			.unwrap_or_else(Task::none)
+	} else if panel.commands.is_some() && !was_open && now_showing == Showing::Clock {
+		// The clock's popup has text to type into, so it takes the keyboard
+		// the way the plus's list does.
+		panel
+			.id
+			.map(|id| {
+				layer(
+					id,
+					LayerAction::KeyboardInteractivityChange(KeyboardInteractivity::Exclusive),
+				)
 			})
 			.unwrap_or_else(Task::none)
 	} else {
@@ -424,6 +603,11 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 }
 
 fn update(panel: &mut Panel, message: Message) -> Task<Message> {
+	let task = handle(panel, message);
+	Task::batch([task, sync_clock(panel)])
+}
+
+fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 	match message {
 		Message::App(app::Message::System(app::SystemMessage::TaskPopoverBounds(bounds)))
 		| Message::Runtime(Action::Output(app::Message::System(
@@ -432,22 +616,32 @@ fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 			// A sensor callback may still be queued when Cancel, Escape, a
 			// save, or loss of focus hides the editor. It must not make the
 			// now-invisible surface intercept clicks again.
-			if let Some(id) = panel.id.filter(|_| {
-				panel.app.task_creation_window && showing(&panel.app) != Showing::Nothing
-			}) {
-				let x = bounds.x.floor() as i32;
-				let y = bounds.y.floor() as i32;
-				let width = bounds.width.ceil() as i32;
-				let height = bounds.height.ceil() as i32;
-				layer(
-					id,
-					LayerAction::SetInputRegion(iced_layershell::actions::ActionCallback::new(
-						move |region| region.add(x, y, width, height),
-					)),
-				)
+			if panel.id.is_some()
+				&& panel.app.task_creation_window
+				&& showing_task(&panel.app) != Showing::Nothing
+			{
+				panel.task_bounds = Some(bounds);
+				apply_region(panel)
 			} else {
 				Task::none()
 			}
+		}
+		Message::App(app::Message::System(app::SystemMessage::ClockPopoverBounds(bounds)))
+		| Message::Runtime(Action::Output(app::Message::System(
+			app::SystemMessage::ClockPopoverBounds(bounds),
+		))) => {
+			if panel.commands.is_none() || panel.id.is_none() {
+				return Task::none();
+			}
+			// Empty when it has gone out of sight.
+			let bounds = (bounds.width > 0.0 && bounds.height > 0.0)
+				.then_some(bounds)
+				.filter(|_| crate::timekeeping::showing(&panel.app));
+			if panel.clock_bounds == bounds {
+				return Task::none();
+			}
+			panel.clock_bounds = bounds;
+			apply_region(panel)
 		}
 		Message::PopoverPolled => {
 			let commands: Vec<_> = panel
@@ -459,9 +653,16 @@ fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 			for command in commands {
 				match command {
 					PopoverCommand::Toggle => tasks.push(plus_pressed(panel, Instant::now())),
+					PopoverCommand::Clock(ClockCommand::Toggle) => {
+						tasks.push(clock_pressed(panel, Instant::now()));
+					}
+					PopoverCommand::Clock(ClockCommand::Hover(on)) => {
+						crate::timekeeping::button_hovered(&mut panel.app, on);
+					}
 					PopoverCommand::Stop => return iced::exit(),
 				}
 			}
+			crate::timekeeping::expire_hover(&mut panel.app, Instant::now());
 			Task::batch(tasks)
 		}
 		Message::Focused(id) => {
@@ -717,6 +918,10 @@ fn boot_surface(popover: bool) -> (Panel, Task<Message>) {
 			created: None,
 			pressed_at: None,
 			blurred: None,
+			status: None,
+			last_status: None,
+			task_bounds: None,
+			clock_bounds: None,
 		},
 		adapt(task),
 	)
@@ -762,16 +967,18 @@ type PopoverChannels = (
 	smithay_client_toolkit::reexports::calloop::channel::Sender<
 		Result<crate::calendar::Event, String>,
 	>,
+	ClockSignal,
 );
 fn run_surface(popover: bool, channels: Option<PopoverChannels>) -> iced_layershell::Result {
 	let channels = std::sync::Mutex::new(channels);
 	iced_layershell::daemon(
 		move || {
 			let (mut panel, task) = if popover { boot_task_popover() } else { boot() };
-			if let Some((rx, created)) = channels.lock().unwrap().take() {
+			if let Some((rx, created, status)) = channels.lock().unwrap().take() {
 				let _ = crate::inbox::update(&mut panel.app, crate::inbox::Action::Cancel);
 				panel.commands = Some(rx);
 				panel.created = Some(created);
+				panel.status = Some(status);
 			}
 			(panel, task)
 		},
@@ -841,6 +1048,10 @@ mod tests {
 			created: None,
 			pressed_at: None,
 			blurred: None,
+			status: None,
+			last_status: None,
+			task_bounds: None,
+			clock_bounds: None,
 		}
 	}
 

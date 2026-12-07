@@ -35,6 +35,8 @@ pub struct Counters {
 	pub calendar: i64,
 	pub habits: i64,
 	pub alarms: i64,
+	/// The stopwatch, timers and world clocks.
+	pub clock: i64,
 	pub overlay: i64,
 	/// Moves whenever anything the apps' `Config` holds changes: a setting,
 	/// or one of the shared documents laid into it.
@@ -148,6 +150,7 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 			+ value(&document(crate::calendar::operations::SERIES_EDITS))?
 			+ value(&document(crate::task_db::keys::GOOGLE_DELETES))?,
 		alarms: value(&document(crate::task_db::keys::ALARMS))?,
+		clock: value(&document(crate::task_db::keys::CLOCK))?,
 		habits: value(&document(crate::task_db::keys::HABITS))?,
 		// Settling a series edit unlocks the occurrences it locked, which
 		// only its record in the documents tells.

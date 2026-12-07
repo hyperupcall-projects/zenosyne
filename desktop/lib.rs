@@ -43,6 +43,7 @@ pub mod sealed_token;
 pub mod slack;
 pub mod sleep_alarms;
 pub mod theme;
+pub mod timekeeping;
 pub mod travel;
 pub mod ui;
 pub mod webextension;

@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message> {
 	match message {
-		SystemMessage::TaskPopoverBounds(_) => Task::none(),
+		SystemMessage::TaskPopoverBounds(_) | SystemMessage::ClockPopoverBounds(_) => Task::none(),
 		SystemMessage::SystemThemeMode(mode) => {
 			state.system_theme = mode;
 			Task::none()

@@ -864,6 +864,41 @@ Stored as the `alarms` document (shared), type `alarms::Library`:
 
 ---
 
+## Clock
+
+The stopwatch, timers and world clocks are the `clock` document in
+`device_state`, type `timekeeping::Library`. It is never replicated: two
+computers sharing it would both ring the same timer.
+
+```json
+{
+  "stopwatch": {"started_at": "2026-12-06T10:00:00Z", "accumulated_ms": 0,
+                "laps": [31200, 64900]},
+  "timers": [{"id": 1234, "label": "Tea", "duration_ms": 300000,
+              "accumulated_ms": 0, "started_at": "2026-12-06T10:01:00Z",
+              "laps": []}],
+  "zones": [{"id": 5678, "city": "Beijing", "tz": "Asia/Shanghai",
+             "windows": [{"id": 9, "label": "Peak", "description": "",
+                          "start_min": 510, "end_min": 30,
+                          "weekdays_only": false, "color": 1}]}],
+  "pinned": true,
+  "gutter_zone": 5678
+}
+```
+
+- Time is kept as moments, not counters: a stopwatch or timer is running
+  while `started_at` is set, and `accumulated_ms` is what it had counted
+  before then. A timer is finished once that adds up to `duration_ms`.
+- `laps` are running totals in milliseconds: the stopwatch's elapsed time, or
+  how much of a timer was used, at each lap.
+- `tz` is an IANA name, read from the system's tz database. A window's
+  `start_min` and `end_min` are minutes into the city's day; an end before
+  the start runs over midnight. `color` indexes `timekeeping::WINDOW_COLORS`.
+- `pinned` keeps the dock's condensed view up; `gutter_zone` is the world
+  clock shown beside the day view's hours.
+
+---
+
 ## Reminders
 
 Notifications for upcoming items are configured in the shared `reminders.*`
@@ -1048,8 +1083,9 @@ the password alone and pressing Save checks that it opens a saved token and
 keeps it. A value without the `sealed1:` prefix (typed into the database by
 hand) is used as it is.
 
-The Slack companion app (`slack/`) keeps its own files,
-`.slack-installations.json` and `.slack-app-tokens.json` (mode `0600`). To
+The Slack companion app (`slack/`) keeps `.slack-installations.json` and
+`.slack-app-tokens.json` (mode `0600`) under the XDG data directory
+`zenosyne/slack/` (normally `~/.local/share/zenosyne/slack/`). To
 add a message to the inbox, it runs `zenosyne webextension`, the same
 native-messaging host the browser extension uses. That host forwards the
 request to the running app over its IPC socket.

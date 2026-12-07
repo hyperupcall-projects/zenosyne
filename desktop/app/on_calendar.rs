@@ -252,12 +252,6 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			state.config.calendar.unhide_event(&calendar_id, &id);
 			queue_save(state)
 		}
-		CalendarMessage::CalendarActionsToggled => {
-			if state.toggle_popup(Popup::CalendarActions) {
-				clear_behind_sheet(state);
-			}
-			Task::none()
-		}
 		CalendarMessage::CalendarMenuToggled => {
 			let opened = state.toggle_popup(Popup::CalendarMenu);
 			// Dismissing the menu also puts away any open color picker, so it

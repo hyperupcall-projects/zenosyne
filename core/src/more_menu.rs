@@ -21,18 +21,18 @@ pub enum Item {
 }
 
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
-/// Its logs are at the bottom left of the panel instead.
-pub const ROWS: [&[Item]; 6] = [
+/// Its logs are at the bottom left of the panel instead, and its alarms are
+/// in the clock beside this menu.
+pub const ROWS: [&[Item]; 5] = [
 	&[Item::Notepad],
 	&[Item::Habits, Item::Notes],
 	&[Item::People],
 	&[Item::Travel, Item::BrainDump],
-	&[Item::Routines, Item::Alarms],
-	&[Item::About],
+	&[Item::Routines, Item::About],
 ];
 
 /// The phone's tiles: the desktop's without routines, which the phone does
-/// not have.
+/// not have, and with alarms, which it has no clock for.
 pub const PHONE_ROWS: [&[Item]; 6] = [
 	ROWS[0],
 	ROWS[1],
@@ -349,7 +349,7 @@ mod tests {
 	}
 
 	#[test]
-	fn only_the_desktop_has_routines() {
+	fn only_the_desktop_has_routines_and_only_the_phone_has_alarms() {
 		let items: Vec<Item> = ROWS.iter().flat_map(|row| row.iter().copied()).collect();
 		assert_eq!(
 			items,
@@ -361,11 +361,11 @@ mod tests {
 				Item::Travel,
 				Item::BrainDump,
 				Item::Routines,
-				Item::Alarms,
 				Item::About,
 			]
 		);
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Routines)));
+		assert!(PHONE_ROWS.iter().any(|row| row.contains(&Item::Alarms)));
 	}
 
 	#[test]

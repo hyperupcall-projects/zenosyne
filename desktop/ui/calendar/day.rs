@@ -445,6 +445,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		travel,
 		needle,
 		alarms: alarm_marks,
+		clock: clock_marks(state, day, offset, day_start_hour),
 		alarm_mode: state.alarms.mode,
 		hour_height,
 		gutter,
@@ -486,6 +487,70 @@ pub(super) const DAY_MINUTES: i32 = 24 * 60;
 /// 1am lands at the foot of the day that ends at 3am. The event's own date and
 /// time are never touched; only this offset moves. Values outside the window
 /// come back negative or past 24h and are clamped away by the caller.
+/// What the clock adds to `day`: where its running timers end, and the hours
+/// and time windows of the world clock chosen to show beside the day's.
+fn clock_marks(state: &State, day: NaiveDate, offset: i32, day_start_hour: u32) -> ClockMarks {
+	use zenosyne_core::timekeeping as model;
+	let library = &state.timekeeping.library;
+	let time_format = state.config.appearance.time_format;
+	let now = crate::clock::utc_now();
+	let timers = library
+		.timers
+		.iter()
+		.filter(|timer| !timer.is_done(now))
+		.filter_map(|timer| {
+			let end = timer.ends_at()?.with_timezone(&Local);
+			let minutes = minutes_into_day(end, day, offset);
+			let name = match timer.label.trim() {
+				"" => model::timer_label(timer.duration_ms),
+				label => label.to_owned(),
+			};
+			(0..=DAY_MINUTES).contains(&minutes).then(|| TimerMark {
+				minutes,
+				label: format!(
+					"{name} · {}",
+					calendar::time_format::clock(end, time_format)
+				),
+			})
+		})
+		.collect();
+	let zone = library
+		.gutter_zone
+		.and_then(|id| library.zone(id))
+		.and_then(|zone| {
+			// The grid's first row, as an instant.
+			let top = zenosyne_core::alarms::local_at(day, chrono::NaiveTime::MIN)?
+				.with_timezone(&chrono::Utc)
+				+ chrono::Duration::hours(i64::from(day_start_hour));
+			let labels = (0..24)
+				.map(|hour| {
+					let at = top + chrono::Duration::hours(hour);
+					model::zone_time(&zone.tz, at).map_or_else(String::new, |time| {
+						let clock = chrono::NaiveTime::from_hms_opt(time.hour, time.minute, 0)
+							.unwrap_or_default();
+						if time.minute == 0 {
+							calendar::time_format::hour(time.hour, time_format)
+						} else {
+							crate::ui::controls::clock_caption(clock, time_format)
+						}
+					})
+				})
+				.collect();
+			let windows = zone
+				.windows
+				.iter()
+				.flat_map(|window| {
+					let color = window.color;
+					model::local_runs(&zone.tz, window, top)
+						.into_iter()
+						.map(move |(start, end)| (i32::from(start), i32::from(end), color))
+				})
+				.collect();
+			Some(ZoneHours { labels, windows })
+		});
+	ClockMarks { timers, zone }
+}
+
 pub(super) fn minutes_into_day(when: DateTime<Local>, day: chrono::NaiveDate, offset: i32) -> i32 {
 	let days = (when.date_naive() - day).num_days() as i32;
 	days * DAY_MINUTES + calendar::minutes_from_midnight(when) - offset

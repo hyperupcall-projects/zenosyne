@@ -9,7 +9,7 @@ pub mod alarms;
 mod anchored_menu;
 pub mod brain_dump;
 pub mod calendar;
-mod clock_dial;
+pub(crate) mod clock_dial;
 mod color_picker;
 pub mod controls;
 mod description;
@@ -45,6 +45,7 @@ mod task_input;
 pub mod time_span;
 pub mod timeblocking;
 mod timeblocking_focus;
+pub mod timekeeping;
 pub mod travel;
 mod weekly_task_list;
 
@@ -378,11 +379,20 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		let metrics = Metrics::of(size);
 
 		if state.task_creation_window {
+			// The clock's popup or condensed view sits at the end of the dock
+			// where its button is, apart from whatever the plus opened.
+			let clock = timekeeping::dock(state, &metrics);
 			// The dock's plus offers the ways to add before any form opens.
 			if state.inbox.draft.is_none() && state.popup == Some(Popup::NewMenu) {
-				return inbox::dock_add_menu(state, &metrics);
+				return iced::widget::stack![inbox::dock_add_menu(state, &metrics), clock].into();
 			}
-			let mut layers = vec![inbox::add_something_overlay(state, &metrics)];
+			// A stack is as big as its first layer, and the form is nothing
+			// while it is closed, so the whole surface goes first.
+			let mut layers = vec![
+				Space::new().width(Fill).height(Fill).into(),
+				inbox::add_something_overlay(state, &metrics),
+				clock,
+			];
 			if state.task_editor().estimate_task.is_some() {
 				layers.push(timeblocking::estimate_overlay(state, &metrics));
 			}
@@ -423,7 +433,6 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			// somewhere to write, not somewhere to watch the clock from.
 			(Screen::Notes, _) => notes::view(state, &metrics),
 			(Screen::People, _) => people::view(state, &metrics),
-			(Screen::Alarms, _) => alarms::view(state, &metrics),
 			(Screen::About, _) => about::view(&metrics),
 			(Screen::Notepad, _) => notepad::view(state, &metrics),
 			(Screen::BrainDump, _) => brain_dump::view(state, &metrics),
@@ -485,6 +494,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 				layers.push(do_plan_menu(state, &nav_metrics));
 			}
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
+			Some(Popup::Clock) => layers.push(timekeeping::popup(state, &nav_metrics)),
 			Some(Popup::NewMenu) => layers.push(inbox::new_menu(&nav_metrics, footer_width)),
 			_ => {}
 		}
@@ -697,7 +707,7 @@ fn planning_period_label(view: CalendarView) -> &'static str {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 9] = [
+pub const MORE_LABELS: [&str; 8] = [
 	"Notepad",
 	"Habits",
 	"Notes",
@@ -705,7 +715,6 @@ pub const MORE_LABELS: [&str; 9] = [
 	"Travel",
 	"Brain dump",
 	"Routines",
-	"Alarms",
 	"About",
 ];
 
@@ -735,8 +744,8 @@ struct NavFit {
 
 fn nav_fit(state: &State, metrics: &Metrics) -> NavFit {
 	let side = tab_height(metrics);
-	// More, Life and Settings.
-	let right = 3.0 * side + 2.0 * tab_gap(metrics);
+	// More, Clock, Life and Settings.
+	let right = 4.0 * side + 3.0 * icon_gap(metrics);
 	let margin = metrics.padding;
 	let unfolded = do_plan_width(state, metrics) + TAB_GROUP_GAP + right + 2.0 * margin;
 	NavFit {
@@ -753,6 +762,16 @@ fn tab_pad(_metrics: &Metrics) -> f32 {
 /// Space between neighbouring tabs.
 fn tab_gap(_metrics: &Metrics) -> f32 {
 	4.0
+}
+
+/// Space between the icons at the right of the bar: tighter on the narrowest
+/// bars, so all four still fit beside the calendar icon.
+fn icon_gap(metrics: &Metrics) -> f32 {
+	if metrics.size.width < 200.0 {
+		2.0
+	} else {
+		tab_gap(metrics)
+	}
 }
 
 /// The width a tab labelled `label` takes.
@@ -845,7 +864,6 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 				| Screen::People
 				| Screen::BrainDump
 				| Screen::Routines
-				| Screen::Alarms
 				| Screen::About
 		);
 
@@ -873,6 +891,14 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		Message::Navigation(NavigationMessage::MoreMenuToggled),
 		metrics,
 	);
+	let clock = icon_tab(
+		nav_icon::Icon::Clock(timekeeping::sweep(state)),
+		"Clock",
+		"nav-clock",
+		state.popup == Some(Popup::Clock),
+		Message::Navigation(NavigationMessage::ClockToggled),
+		metrics,
+	);
 	let life = icon_tab(
 		nav_icon::Icon::Tree,
 		"Life",
@@ -893,7 +919,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	let bar = container(
 		row![
 			container(left).width(Fill),
-			row![more, life, settings].spacing(gap),
+			row![more, clock, life, settings].spacing(icon_gap(metrics)),
 		]
 		.spacing(TAB_GROUP_GAP)
 		.align_y(Center),

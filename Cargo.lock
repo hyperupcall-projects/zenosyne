@@ -4286,6 +4286,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -11073,6 +11074,7 @@ dependencies = [
  "getrandom 0.4.3",
  "iana-time-zone",
  "iced_core",
+ "jiff",
  "jni 0.22.4",
  "log",
  "ndk-context",

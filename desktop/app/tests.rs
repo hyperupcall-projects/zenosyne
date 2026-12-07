@@ -3564,8 +3564,8 @@ fn opening_a_popup_replaces_the_one_on_show() {
 			Popup::CalendarOther,
 		),
 		(
-			Message::Calendar(CalendarMessage::CalendarActionsToggled),
-			Popup::CalendarActions,
+			Message::Navigation(NavigationMessage::ClockToggled),
+			Popup::Clock,
 		),
 	];
 	for (message, popup) in toggles {
@@ -3586,7 +3586,7 @@ fn escape_puts_away_the_popup_on_show() {
 		Popup::CalendarMenu,
 		Popup::CalendarSearch,
 		Popup::CalendarOther,
-		Popup::CalendarActions,
+		Popup::Clock,
 	] {
 		let mut state = State::blank();
 		state.popup = Some(popup);
@@ -3638,10 +3638,10 @@ fn the_log_opens_alongside_a_calendar_popup_and_escape_closes_it_first() {
 	let mut state = State::blank();
 	let logs = || Message::Navigation(NavigationMessage::ActivityLogToggled);
 
-	state.popup = Some(Popup::CalendarActions);
+	state.popup = Some(Popup::CalendarOther);
 	let _ = update(&mut state, logs());
 	assert!(state.activity.open);
-	assert_eq!(state.popup, Some(Popup::CalendarActions));
+	assert_eq!(state.popup, Some(Popup::CalendarOther));
 
 	let escape = key_message(
 		&state,
@@ -3651,7 +3651,7 @@ fn the_log_opens_alongside_a_calendar_popup_and_escape_closes_it_first() {
 	.expect("Escape closes the log");
 	let _ = update(&mut state, escape);
 	assert!(!state.activity.open);
-	assert_eq!(state.popup, Some(Popup::CalendarActions));
+	assert_eq!(state.popup, Some(Popup::CalendarOther));
 
 	// A calendar popup opening leaves the log where it is.
 	state.popup = None;
@@ -3675,6 +3675,7 @@ fn the_log_and_the_navigation_menus_keep_their_own_rules() {
 		Popup::DoPlanMenu,
 		Popup::MoreMenu,
 		Popup::NewMenu,
+		Popup::Clock,
 	] {
 		state.popup = Some(popup);
 		state.activity.open = false;
@@ -3724,7 +3725,11 @@ fn calendar_work_leaves_the_navigation_menus_open() {
 	state.close_calendar_popup();
 	assert_eq!(state.popup, Some(Popup::MoreMenu));
 
-	state.popup = Some(Popup::CalendarActions);
+	state.popup = Some(Popup::Clock);
+	state.close_calendar_popup();
+	assert_eq!(state.popup, Some(Popup::Clock));
+
+	state.popup = Some(Popup::CalendarOther);
 	state.close_calendar_popup();
 	assert_eq!(state.popup, None);
 }

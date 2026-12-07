@@ -8,7 +8,11 @@
 //! beside the strip, level with the span.
 //!
 //! A small button at the start of the strip brings back the window the dock
-//! replaced (see [`launch`]). The plus at the opposite end opens a list beside
+//! replaced (see [`launch`]). Under it is the clock's button: hovering it shows
+//! the clock's condensed view beside the strip, which can be pinned to stay,
+//! and clicking it opens the clock's popup (see [`crate::timekeeping`]). Both
+//! are drawn by the same popover the plus uses. The plus at the opposite end
+//! opens a list beside
 //! the strip of the ways to add, manually or from multimedia, and choosing one
 //! opens the shared task editor there. Each button is ruled off from the day.
 //!
@@ -77,7 +81,8 @@ use crate::config::{CalendarSettings, Config, DockSide};
 use crate::ipc;
 use crate::theme::Catalog;
 
-use render::{Control, Layout, Palette, PixelRect, Renderer, Scene};
+use crate::panel::layer::{ClockCommand, ClockStatus};
+use render::{ClockButton, Control, Layout, Palette, PixelRect, Renderer, Scene};
 use tiny_skia::Pixmap;
 
 /// Linux evdev code of the left mouse button, which is what Wayland reports.
@@ -220,6 +225,19 @@ pub fn run() -> Result<()> {
 		})
 		.map_err(|error| anyhow!("could not listen for new tasks: {error}"))?;
 
+	// The popover says what the clock button should show.
+	let (clock_tx, clock_rx) = channel::channel::<ClockStatus>();
+	handle
+		.insert_source(clock_rx, |event, _, dock| {
+			if let channel::Event::Msg(status) = event
+				&& status != dock.clock_status
+			{
+				dock.clock_status = status;
+				dock.draw();
+			}
+		})
+		.map_err(|error| anyhow!("could not listen to the clock: {error}"))?;
+
 	let pool = SlotPool::new(4096, &shm).context("could not allocate shared memory")?;
 	let opening = animation::Opening::new(dock_config.animation, dock_config.fade_duration_ms);
 	let mut dock = Dock {
@@ -235,7 +253,9 @@ pub fn run() -> Result<()> {
 		keyboard: None,
 		add_hovered: false,
 		hovered_control: None,
-		task_editor: crate::panel::layer::spawn_task_popover(created_tx.clone())?,
+		task_editor: crate::panel::layer::spawn_task_popover(created_tx.clone(), clock_tx)?,
+		clock_hovered: false,
+		clock_status: ClockStatus::default(),
 		window: day_window(&dock_config),
 		config: dock_config,
 		app_config,
@@ -530,6 +550,10 @@ struct Dock {
 	/// The pinned card's control under the pointer.
 	hovered_control: Option<Control>,
 	task_editor: crate::panel::layer::TaskPopover,
+	/// Whether the pointer is on the clock button.
+	clock_hovered: bool,
+	/// What the popover last said about the clock.
+	clock_status: ClockStatus,
 
 	config: config::DockConfig,
 	app_config: Config,
@@ -697,6 +721,11 @@ impl Dock {
 			hour_lines: self.config.hour_lines,
 			button_hovered: self.button_hovered,
 			add_hovered: self.add_hovered,
+			clock: ClockButton {
+				hovered: self.clock_hovered,
+				lit: self.clock_status.showing,
+				active: self.clock_status.active || self.clock_status.ringing,
+			},
 			hovered_control: self.hovered_control,
 			back_label: "Open the side panel",
 			side: self.config.side,
@@ -906,15 +935,23 @@ impl Dock {
 	fn pointer_moved(&mut self, position: Option<(f64, f64)>) -> bool {
 		self.pointer_position = position;
 		let layout = self.layout();
-		let (hovered, button_hovered, add_hovered, hovered_control) = match (layout, position) {
-			(Some(layout), Some((x, y))) => (
-				self.hover_at(&layout, x, y),
-				layout.hit_button(x, y),
-				layout.hit_add(x, y),
-				self.renderer.hit_control(x, y),
-			),
-			_ => ((None, None), false, false, None),
-		};
+		let (hovered, button_hovered, add_hovered, clock_hovered, hovered_control) =
+			match (layout, position) {
+				(Some(layout), Some((x, y))) => (
+					self.hover_at(&layout, x, y),
+					layout.hit_button(x, y),
+					layout.hit_add(x, y),
+					layout.hit_clock(x, y),
+					self.renderer.hit_control(x, y),
+				),
+				_ => ((None, None), false, false, false, None),
+			};
+		if clock_hovered != self.clock_hovered {
+			self.clock_hovered = clock_hovered;
+			self.task_editor.clock(ClockCommand::Hover(clock_hovered));
+			// Lit at once, without waiting for the popover to say so.
+			self.draw();
+		}
 		let changed = hovered != (self.hovered, self.hovered_overlap)
 			|| button_hovered != self.button_hovered
 			|| add_hovered != self.add_hovered
@@ -1117,6 +1154,11 @@ impl PointerHandler for Dock {
 					if button == BTN_LEFT && self.button_hovered =>
 				{
 					self.go_back();
+				}
+				PointerEventKind::Press { button, .. }
+					if button == BTN_LEFT && self.clock_hovered =>
+				{
+					self.task_editor.clock(ClockCommand::Toggle);
 				}
 				PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
 					if let Some(control) = self.hovered_control {

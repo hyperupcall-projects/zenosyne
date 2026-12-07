@@ -244,12 +244,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			}
 
-			let mut profile = state.config.alarm.clone();
-			if profile.notification.summary == config::Notification::default().summary {
-				profile.notification.summary = DEFAULT_SUMMARY.to_owned();
-			}
-
-			let id = state.alarms.add(at, profile);
+			let id = state.alarms.add(at, new_profile(state));
 			state.alarms.mode = false;
 			open(state, id);
 
@@ -344,6 +339,29 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 	}
+}
+
+/// What a new alarm does when it goes off: the default profile, announced as
+/// an alarm rather than a finished timer.
+fn new_profile(state: &State) -> AlarmProfile {
+	let mut profile = state.config.alarm.clone();
+	if profile.notification.summary == config::Notification::default().summary {
+		profile.notification.summary = DEFAULT_SUMMARY.to_owned();
+	}
+	profile
+}
+
+/// Sets an alarm at `at` with `label`, as the clock does, without opening
+/// its editor. A time that is not still to come is refused.
+pub fn set(state: &mut State, at: DateTime<Local>, label: String) -> Task<Message> {
+	if !can_set(crate::clock::now(), at) {
+		return Task::none();
+	}
+	let id = state.alarms.add(at, new_profile(state));
+	if let Some(alarm) = state.alarms.get_mut(id) {
+		alarm.label = label;
+	}
+	save(state)
 }
 
 /// Opens the popup on an alarm.
@@ -459,6 +477,10 @@ fn ring_due(state: &mut State) -> Task<Message> {
 		}
 
 		if minutes_between(crate::clock::now(), alarm.at) <= -MISSED_GRACE_MINUTES {
+			continue;
+		}
+		// The side panel and the dock both keep the alarms; only one rings.
+		if !crate::timekeeping::claim(&format!("alarm-{}-{}", alarm.id, alarm.at.timestamp())) {
 			continue;
 		}
 		tasks.push(app::fire(

@@ -62,7 +62,6 @@ pub(super) fn header<'a>(
 		});
 
 	let view = view_button(state, metrics);
-	let actions = actions_button(state, metrics);
 
 	let steps = step_buttons(metrics);
 	// The day view chooses how many days it shows; the week view's range is
@@ -75,7 +74,7 @@ pub(super) fn header<'a>(
 		day_header_lines(metrics)
 	};
 	if lines == 1 {
-		row![month, steps, view, actions]
+		row![month, steps, view]
 			.push(days)
 			.push(Space::new().width(Fill))
 			.spacing(metrics.spacing)
@@ -86,7 +85,7 @@ pub(super) fn header<'a>(
 			row![month, steps, Space::new().width(Fill)]
 				.spacing(metrics.spacing)
 				.align_y(Alignment::Center),
-			row![view, actions]
+			row![view]
 				.push(days)
 				.push(Space::new().width(Fill))
 				.spacing(metrics.spacing)

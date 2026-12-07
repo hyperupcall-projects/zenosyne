@@ -63,24 +63,46 @@ fn at<'a>(size: Size, element: Element<'a, Message>) -> Simulator<'a> {
 	Sim::with_size(Settings::default(), size, element)
 }
 
-/// Set alarm has to be there, and has to work, at the narrowest size: it is
-/// the one way into alarm setting mode. It lives in the Actions popup.
+/// Picking an alarm on the timeline has to be there, and has to work, at the
+/// narrowest size: it is the way into alarm setting mode. It lives in the
+/// clock's Alarm tool.
 #[test]
-fn set_alarm_is_clickable_at_the_minimum_width() -> Result<(), Error> {
+fn pick_on_timeline_is_clickable_at_the_minimum_width() -> Result<(), Error> {
 	let mut state = state();
-	state.popup = Some(Popup::CalendarActions);
-	let mut ui = render(&state, Size::new(180.0, 240.0));
+	state.popup = Some(Popup::Clock);
+	state.timekeeping.tab = zenosyne::timekeeping::Tab::Alarm;
+	let mut ui = render(&state, Size::new(180.0, 1_000.0));
 
-	let _ = ui.click("Set alarm")?;
-
+	let _ = ui.click("Pick on timeline")?;
 	let messages: Vec<Message> = ui.into_messages().collect();
-
+	assert!(
+		messages.iter().any(|message| matches!(
+			message,
+			Message::Timekeeping(zenosyne::timekeeping::Action::PickOnTimeline)
+		)),
+		"clicking Pick on timeline produced {messages:?}"
+	);
+	let mut tasks = Vec::new();
+	for message in messages {
+		tasks.push(app::update(&mut state, message));
+	}
+	// The popup goes, and what it asked for follows.
+	assert_ne!(state.popup, Some(Popup::Clock));
+	let messages: Vec<Message> = tasks
+		.into_iter()
+		.filter_map(iced_runtime::task::into_stream)
+		.flat_map(iced::futures::executor::block_on_stream)
+		.filter_map(|action| match action {
+			iced_runtime::Action::Output(message) => Some(message),
+			_ => None,
+		})
+		.collect();
 	assert!(
 		messages.iter().any(|message| matches!(
 			message,
 			Message::Alarms(zenosyne::alarms::Action::ModeToggled)
 		)),
-		"clicking Set alarm produced {messages:?}"
+		"picking on the timeline produced {messages:?}"
 	);
 
 	Ok(())
@@ -467,7 +489,7 @@ fn the_tabs_are_one_row_in_two_groups() {
 				]
 			};
 			let left = bounds.len();
-			for id in ["nav-more", "nav-life", "nav-settings"] {
+			for id in ["nav-more", "nav-clock", "nav-life", "nav-settings"] {
 				bounds.push(nav(&mut ui, id));
 			}
 			for found in &bounds {
@@ -497,8 +519,9 @@ fn the_tabs_are_one_row_in_two_groups() {
 				gap(left - 1, left) > gap(left, left + 1),
 				"{plan}: groups at {width}px"
 			);
-			// Wide windows always have room for Schedule and Plan.
-			assert!(left > 1 || width < 320.0, "{plan} folded at {width}px");
+			// Wide windows always have room for Schedule and Plan. Four icons
+			// at the right (More, Clock, Life, Settings) fold them below 360px.
+			assert!(left > 1 || width < 360.0, "{plan} folded at {width}px");
 		}
 	}
 	// The narrowest window has no room for the longest Plan label.
@@ -1104,8 +1127,8 @@ fn the_notepad_is_first_under_more() {
 }
 
 /// More reads top to bottom as Notepad, Habits and Notes, People, Travel and
-/// Brain dump, Routines and Alarms, then About, and every tile stays inside the
-/// window.
+/// Brain dump, then Routines and About, and every tile stays inside the
+/// window. Its alarms are in the clock.
 #[test]
 fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 	for width in WIDTHS {
@@ -1118,8 +1141,7 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 			vec![at("Habits"), at("Notes")],
 			vec![at("People")],
 			vec![at("Travel"), at("Brain dump")],
-			vec![at("Routines"), at("Alarms")],
-			vec![at("About")],
+			vec![at("Routines"), at("About")],
 		];
 		for pair in rows.windows(2) {
 			let bottom = pair[0].iter().map(|b| b.y + b.height).fold(0.0, f32::max);
@@ -2239,18 +2261,18 @@ fn overdue_tasks_can_be_hidden_without_hiding_backlog_or_events() {
 #[test]
 fn the_calendar_has_a_backlog_control_and_no_todos_menu() -> Result<(), Error> {
 	let mut state = state();
-	let mut ui = render(&state, Size::new(320.0, 600.0));
+	let mut ui = render(&state, Size::new(360.0, 600.0));
 	ui.click(iced::widget::Id::new("plan-menu-toggle"))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}
-	let mut ui = render(&state, Size::new(320.0, 600.0));
+	let mut ui = render(&state, Size::new(360.0, 600.0));
 	let menu = ui.find(iced::widget::Id::new("plan-menu"))?.bounds();
 	ui.click(text_in("Multi-day view", menu))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}
-	let mut ui = render(&state, Size::new(320.0, 600.0));
+	let mut ui = render(&state, Size::new(360.0, 600.0));
 	ui.click("Backlog")?;
 	assert!(ui.into_messages().any(|m| matches!(
 		m,
@@ -2475,11 +2497,11 @@ fn start_and_stop_are_local_and_do_not_change_google_task_status() {
 fn the_focus_overlay_blocks_controls_in_the_underlying_calendar() -> Result<(), Error> {
 	let state = focus_state();
 	let mut ui = render(&state, Size::new(900.0, 720.0));
-	let _ = ui.click("Actions")?;
-	assert!(!ui.into_messages().any(|m| matches!(
-		m,
-		Message::Calendar(CalendarMessage::CalendarActionsToggled)
-	)));
+	let _ = ui.click("View")?;
+	assert!(
+		!ui.into_messages()
+			.any(|m| matches!(m, Message::Calendar(CalendarMessage::CalendarMenuToggled)))
+	);
 	Ok(())
 }
 

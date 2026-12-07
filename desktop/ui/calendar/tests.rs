@@ -22,9 +22,7 @@ fn calendar_toolbar_buttons_share_a_height() {
 			let mut ui = iced_test::Simulator::with_size(Default::default(), size, toolbar);
 			let date = ui.find(date_label).unwrap().bounds();
 			assert_eq!(date.height, height);
-			for label in ["View", "Actions"] {
-				assert_eq!(ui.find(label).unwrap().bounds().height, height);
-			}
+			assert_eq!(ui.find("View").unwrap().bounds().height, height);
 			for step in [
 				crate::ui::step_icon::Step::Back,
 				crate::ui::step_icon::Step::Today,
@@ -1862,6 +1860,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		travel: Vec::new(),
 		needle: None,
 		alarms: Vec::new(),
+		clock: ClockMarks::default(),
 		alarm_mode: false,
 		hour_height: 60.0,
 		gutter: GUTTER,
@@ -3463,7 +3462,7 @@ fn search_popup_and_the_other_sheets_replace_each_other() {
 }
 
 #[test]
-fn the_view_sheet_switches_tabs_and_actions_offers_sync_above_set_alarm() {
+fn the_view_sheet_switches_tabs_and_its_other_tab_offers_sync_above_hidden() {
 	let mut state = search_state();
 	let metrics = Metrics::of(state.main_size);
 	let clicked = |element: Element<'_, Message>, label: &str| -> Vec<Message> {
@@ -3495,22 +3494,28 @@ fn the_view_sheet_switches_tabs_and_actions_offers_sync_above_set_alarm() {
 	assert!(ui.find("Calendars").is_ok());
 	drop(ui);
 
-	// Actions puts the View sheet away and holds Sync now above Set alarm.
+	// Other holds Sync now above the hidden events, and the header has no
+	// Actions button any more.
 	let _ = crate::app::update(
 		&mut state,
-		Message::Calendar(CalendarMessage::CalendarActionsToggled),
+		Message::Calendar(CalendarMessage::CalendarOtherToggled),
 	);
-	assert_eq!(state.popup, Some(Popup::CalendarActions));
-	assert_ne!(state.popup, Some(Popup::CalendarSearch));
+	assert_eq!(state.popup, Some(Popup::CalendarOther));
 	let mut ui = iced_test::Simulator::with_size(
 		Default::default(),
 		metrics.size,
-		actions_overlay(&state, &metrics, true),
+		other_overlay(&state, &metrics),
 	);
 	let sync = ui.find("Sync now").unwrap().bounds();
-	let alarm = ui.find("Set alarm").unwrap().bounds();
-	assert!(sync.y < alarm.y, "Sync now sits above Set alarm");
-	assert!((sync.width - alarm.width).abs() < 0.5, "the two look alike");
+	let hidden = ui.find("Hidden").unwrap().bounds();
+	assert!(sync.y < hidden.y, "Sync now sits above Hidden");
+	drop(ui);
+	let mut ui = iced_test::Simulator::with_size(
+		Default::default(),
+		metrics.size,
+		header(&state, &metrics, false),
+	);
+	assert!(ui.find("Actions").is_err());
 	drop(ui);
 	let mut ui = iced_test::Simulator::with_size(
 		Default::default(),
