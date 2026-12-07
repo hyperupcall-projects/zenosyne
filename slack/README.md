@@ -1,8 +1,4 @@
-# Zenosyne for Slack
-
-A small Slack app that adds a message to your Zenosyne inbox. It talks to the
-same `zenosyne webextension` native host the browser extension uses, so a
-Slack task gets the Gmail-aware link handling and the running-app IPC for free.
+# Zenosyne Slack App
 
 The task's description holds the **whole message** (text, attachments and file
 links) plus a link that opens the message in Slack. Slack redirects that link
@@ -92,17 +88,16 @@ cp .env.example .env   # fill in tokens, client ID, and client secret
 npm start
 ```
 
-`npm start` runs `src/app.ts` with `node --experimental-strip-types`. There is
-no compile step: `.ts` files run as-is.
-
 Leave it running while you use Slack. Socket Mode receives events over its own connection. Connecting workspaces
 uses the HTTPS installation endpoint described below.
 
-For automatic startup, run `scripts/install.sh` from the repository root.
-It installs and enables the **`zenosyne-slack.service`** systemd user service,
-copies the current credentials and token cache on first installation, and
-starts the bridge. Stop a manually running `npm start` before switching to
-the service. After installation, edit `~/.config/zenosyne/slack/.env` and
+For automatic startup, run `scripts/install.sh --slack-only` from the repository
+root. This installs and enables the **`zenosyne-slack.service`** systemd user service,
+copies the current `.env` on first installation, migrates saved credentials,
+and starts the bridge. The bridge uses `~/.local/bin/zenosyne` to add tasks. Pass
+`--prefix DIR` if your existing binary is at `DIR/bin/zenosyne`.
+Stop a manually running `npm start` before switching to the service.
+After installation, edit `~/.config/zenosyne/slack/.env` and
 use `systemctl --user restart zenosyne-slack.service` to apply changes.
 See [the installation guide](../scripts/README.md#slack-service) for paths,
 logs, and uninstall behavior.
@@ -116,12 +111,12 @@ then refreshes five minutes before expiration, using Slack's `expires_in`.
 It reconnects Socket Mode with each replacement access token.
 
 Every new access/refresh pair is saved atomically to `.slack-app-tokens.json`
-in this directory, with owner-only permissions. This ignored file takes
-precedence over the original tokens in `.env` on later starts: refresh tokens
-are single-use. Keep this file across restarts and run only one instance per
-token cache. Use `SLACK_APP_TOKEN_FILE` to choose a different persistent path
-(its parent directory must already exist). When replacing the app credentials
-with a newly generated pair, stop the app and remove the old cache first.
+with owner-only permissions. Manual and systemd launches share
+`$XDG_DATA_HOME/zenosyne/slack/` (normally `~/.local/share/zenosyne/slack/`).
+The cache takes precedence over the original tokens in `.env` on later starts
+because refresh tokens are single-use. Keep this file across restarts and run
+only one bridge. When replacing the app credentials with a newly generated
+pair, stop the app and remove the old cache first.
 
 The bot token and the Socket Mode app token have separate lifecycles. This
 refresh token rotates only the app-level token; the manifest's bot OAuth
@@ -157,8 +152,9 @@ use the same connection link once per workspace.
    # SLACK_OAUTH_PORT=3000
    ```
 
-   Keep `SLACK_APP_TOKEN` and its app-level refresh settings. Restart `npm start` or the installed
-   `zenosyne-slack.service` after upgrading it with `scripts/install.sh`.
+   Keep `SLACK_APP_TOKEN` and its app-level refresh settings. Restart the
+   manual bridge or the systemd service after editing `.env`. To upgrade and
+   restart the installed bridge, run `scripts/install.sh --slack-only`.
 5. Open the **private connection link** printed at startup. For the service:
 
    ```sh
@@ -180,11 +176,12 @@ policies still apply. If approval requires another person, have them approve the
 app, then finish the connection as your own account.
 
 Tokens and the allowed user for each workspace are saved atomically with
-owner-only permissions in `.slack-installations.json`. For the installed service,
-the file lives in `~/.config/zenosyne/slack/` and survives upgrades and ordinary
-uninstall. For manual runs it defaults to the `slack/` directory; override it
-with `SLACK_INSTALLATIONS_FILE` (parent directory must exist). Run only one
-bridge per installation file, and preserve it alongside the app-token cache.
+owner-only permissions in `.slack-installations.json` alongside the app-token
+cache. Both files survive upgrades and ordinary uninstall. On upgrade, the
+bridge migrates files from the previous XDG config directory or the checkout
+when the corresponding files are missing from the data directory. If you
+previously used custom paths, stop the bridge and move those files to
+`$XDG_DATA_HOME/zenosyne/slack/` before starting the upgraded bridge.
 A reinstall by the same user updates tokens; a different user cannot replace
 an existing workspace's owner. To disconnect a workspace, stop the bridge,
 uninstall the app from that workspace in Slack, remove its entry from the
@@ -221,6 +218,31 @@ npm run typecheck
 
 ## Troubleshooting
 
+- **`Failed to retrieve a new WSS URL` with `invalid_auth`.** Slack rejected
+  the app-level token used to open Socket Mode. If the bridge exits at startup,
+  restore Socket Mode before opening the workspace connection link.
+  [Slack API reference](https://docs.slack.dev/reference/methods/apps.connections.open/)
+
+  Stop the bridge and generate a fresh rotating app-level token with
+  `connections:write` under **Basic Information → App-Level Tokens**. Set both
+  `SLACK_APP_TOKEN` and `SLACK_APP_REFRESH_TOKEN` in `slack/.env` for a manual
+  run or `~/.config/zenosyne/slack/.env` for the installed service. Confirm that
+  `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` are from the same Slack app.
+  Move `.slack-app-tokens.json` out of the XDG data directory so the bridge
+  uses the new credentials. Keep `.slack-installations.json` to preserve your
+  workspace connections. Restart the bridge and check for
+  `Zenosyne Slack app is running (socket mode).`
+- **`Connect a workspace` and `Forward HTTPS /slack/*`.** These are OAuth
+  setup messages. Forward HTTPS `/slack/*` through your proxy or tunnel to the
+  loopback address printed at startup (default `http://127.0.0.1:3000`). If the
+  tunnel hostname changes, update `SLACK_REDIRECT_URI` and Slack's registered
+  **OAuth & Permissions → Redirect URLs** to match, then restart the bridge.
+  Use the latest link from startup and keep it private.
+- **`Connect these workspaces again`.** The listed workspaces are missing the
+  user token Zenosyne needs to change your status and pause notifications.
+  Update the Slack app from `manifest.yaml`, then open the latest private link
+  once per listed workspace and authorize again with the Slack account that
+  connected it originally.
 - **Menu entry appears, but Slack says “Sorry, that didn’t work. Try again?”**:
   the menu is registered with Slack even when the local bridge is offline.
   Run `cd slack && npm start` from the repository root and check that it prints

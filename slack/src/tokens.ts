@@ -57,7 +57,7 @@ export class AppTokens {
       await rename(temp, path);
       this.dirty = false;
     } catch {
-      throw new Error("Could not save rotated Slack tokens. Check SLACK_APP_TOKEN_FILE permissions; keep this process running to retry saving.");
+      throw new Error("Could not save rotated Slack tokens. Check the token cache permissions and keep this process running to retry saving.");
     } finally {
       await unlink(temp).catch(() => {});
     }
@@ -74,7 +74,7 @@ export class AppTokens {
         this.pair = saved;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw new Error("Could not load Slack app token cache. Check SLACK_APP_TOKEN_FILE.");
+          throw new Error("Could not load Slack app token cache. Check the cache file and client ID.");
         }
       }
       this.loaded = true;

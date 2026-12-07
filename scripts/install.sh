@@ -1,22 +1,22 @@
 #!/bin/sh
-# Install Zenosyne as a desktop application.
+# Install the Zenosyne desktop application and Slack bridge.
 #
-# This builds the debug binary, drops it on your PATH, registers a desktop
-# entry and icon so it shows up in the application menu, and installs systemd
+# A full install builds the debug binary, drops it on your PATH, registers a
+# desktop entry and icon so it shows up in the application menu, and installs systemd
 # *user* services so the app and the shortcut daemon start with your graphical
 # session and the Slack bridge starts at login. Requires Node 22.18+ and npm.
 # There is one `zenosyne` binary: the side panel, the dock and the
 # shortcut daemon are its sidebar, dock and daemon subcommands.
 #
 # Everything lands under your home directory by default; nothing needs root.
-# An installation from when the project was called TimeParagon (or, before
-# that, TimeSlay) is stopped and removed, and its data directories are moved
-# to their Zenosyne names.
+# A full install removes old TimeParagon and TimeSlay installations and moves
+# their data directories to their Zenosyne names.
 #
 # Usage:
-#   scripts/install.sh [--prefix DIR] [--no-build] [--no-enable] [--help]
+#   scripts/install.sh [--prefix DIR] [--slack-only] [--no-build] [--no-enable] [--help]
 #
-#   --prefix DIR   Install the binary under DIR/bin (default: ~/.local)
+#   --prefix DIR   Set the Zenosyne installation prefix (default: ~/.local)
+#   --slack-only   Install only the Slack bridge and its systemd user service
 #   --no-build     Use an existing target/debug/zenosyne instead of
 #                  building it
 #   --no-enable    Do not enable units or start inactive services; services
@@ -32,6 +32,7 @@ resources_dir=$repo_root/resources
 
 # --- Defaults and argument parsing -----------------------------------------
 prefix=${PREFIX:-$HOME/.local}
+slack_only=0
 build=1
 enable=1
 
@@ -44,6 +45,10 @@ while [ $# -gt 0 ]; do
             ;;
         --prefix=*)
             prefix=${1#--prefix=}
+            shift
+            ;;
+        --slack-only)
+            slack_only=1
             shift
             ;;
         --no-build)
@@ -67,7 +72,16 @@ done
 
 # --- XDG locations ---------------------------------------------------------
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+case $data_home in
+    /*) ;;
+    *) data_home=$HOME/.local/share ;;
+esac
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+state_home=${XDG_STATE_HOME:-$HOME/.local/state}
+case $state_home in
+    /*) ;;
+    *) state_home=$HOME/.local/state ;;
+esac
 
 bin_dir=$prefix/bin
 app_dir=$data_home/applications
@@ -76,12 +90,83 @@ unit_dir=$config_home/systemd/user
 
 binary=$bin_dir/zenosyne
 slack_dir=$data_home/zenosyne/slack
-slack_config=$config_home/zenosyne/slack
-slack_env=$slack_config/.env
-slack_tokens=$slack_config/.slack-app-tokens.json
-slack_installations=$slack_config/.slack-installations.json
+slack_state=$state_home/zenosyne/slack
+slack_env=$slack_state/.env
+legacy_slack_env=$config_home/zenosyne/slack/.env
 
 say() { printf '%s\n' "$*"; }
+
+# Stop services before replacing their runtime. Remember active services even
+# with --no-enable so an upgrade can restore them.
+active_units=""
+stop_active_units() {
+    if command -v systemctl >/dev/null 2>&1; then
+        for unit do
+            if systemctl --user is-active --quiet "$unit"; then
+                active_units="$active_units $unit"
+                systemctl --user stop "$unit"
+            fi
+        done
+    fi
+}
+
+# Escape paths for quoted systemd values and sed replacement strings.
+unit_value() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/%/%%/g' | sed 's/[\\&|]/\\&/g'
+}
+# Single-path directives take the complete value literally, without quotes.
+unit_path() { printf '%s' "$1" | sed 's/%/%%/g; s/[\\&|]/\\&/g'; }
+
+# Install the Slack runtime and preserve credentials across upgrades.
+install_slack() {
+    mkdir -p "$slack_dir/src" "$slack_state" "$unit_dir"
+    chmod 0700 "$slack_state"
+    install -m 0644 "$repo_root/slack/package.json" "$slack_dir/package.json"
+    install -m 0644 "$repo_root/slack/src/"*.ts "$slack_dir/src/"
+    if [ -f "$repo_root/slack/package-lock.json" ]; then
+        install -m 0644 "$repo_root/slack/package-lock.json" "$slack_dir/package-lock.json"
+        ( cd "$slack_dir" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund )
+    else
+        ( cd "$slack_dir" && npm install --omit=dev --ignore-scripts --no-audit --no-fund )
+    fi
+    install -m 0600 "$repo_root/slack/.env.example" "$slack_state/.env.example"
+    if [ ! -e "$slack_env" ]; then
+        if [ -f "$legacy_slack_env" ]; then
+            install -m 0600 "$legacy_slack_env" "$slack_env"
+        elif [ -f "$repo_root/slack/.env" ]; then
+            install -m 0600 "$repo_root/slack/.env" "$slack_env"
+        fi
+    fi
+    # Migrate credentials from previous storage locations.
+    (
+        cd "$repo_root/slack"
+        XDG_STATE_HOME="$state_home" XDG_DATA_HOME="$data_home" XDG_CONFIG_HOME="$config_home" \
+            "$node_bin" --experimental-strip-types --input-type=module \
+            -e 'import { prepareStorage } from "./src/config.ts"; prepareStorage();'
+    )
+
+    sed -e "s|@NODE@|$(unit_value "$node_bin")|g" \
+        -e "s|@EXEC@|$(unit_value "$binary")|g" \
+        -e "s|@SLACK_DIR@|$(unit_value "$slack_dir")|g" \
+        -e "s|@ENV_FILE@|$(unit_value "$slack_env")|g" \
+        -e "s|@DATA_HOME@|$(unit_value "$data_home")|g" \
+        -e "s|@STATE_HOME@|$(unit_value "$state_home")|g" \
+        -e "s|@ENV_PATH@|$(unit_path "$slack_env")|g" \
+        -e "s|@WORKDIR@|$(unit_path "$slack_dir")|g" \
+        "$resources_dir/zenosyne-slack.service.in" > "$unit_dir/zenosyne-slack.service"
+    chmod 0644 "$unit_dir/zenosyne-slack.service"
+    say "Installed unit:    $unit_dir/zenosyne-slack.service"
+    if [ ! -f "$slack_env" ]; then
+        say "Slack setup: copy $slack_state/.env.example to $slack_env and fill in the credentials."
+        say "Then run: systemctl --user start zenosyne-slack.service"
+    fi
+}
+
+enable_slack_service() {
+    systemctl --user enable zenosyne-slack.service
+    systemctl --user restart zenosyne-slack.service
+    say "Enabled for login and restarted (when configured): zenosyne-slack.service"
+}
 
 # Resolve Node now: systemd does not load shell version-manager setup.
 node_bin=$(command -v node) || { echo "install.sh: Node 22.18+ is required for the Slack bridge" >&2; exit 1; }
@@ -90,6 +175,24 @@ command -v npm >/dev/null 2>&1 || { echo "install.sh: npm is required for the Sl
     echo "install.sh: Node 22.18+ is required for the Slack bridge" >&2
     exit 1
 }
+
+if [ "$slack_only" -eq 1 ]; then
+    stop_active_units zenosyne-slack.service
+    install_slack
+    if command -v systemctl >/dev/null 2>&1; then
+        if [ "$enable" -eq 1 ]; then
+            systemctl --user daemon-reload
+            enable_slack_service
+        elif [ -n "$active_units" ]; then
+            systemctl --user daemon-reload
+            systemctl --user restart zenosyne-slack.service
+        fi
+    elif [ "$enable" -eq 1 ]; then
+        say "systemctl not found; enable the Slack service yourself with:"
+        say "  systemctl --user enable --now zenosyne-slack.service"
+    fi
+    exit 0
+fi
 
 # --- Build -----------------------------------------------------------------
 if [ "$build" -eq 1 ]; then
@@ -118,18 +221,8 @@ if [ -z "$cef_runtime" ] || [ ! -f "$cef_runtime/libcef.so" ]; then
 fi
 
 # --- Stop the current installation before changing its runtime --------------
-# Stop services first so Restart=on-failure cannot race the upgrade. Remember
-# active services even with --no-enable (which suppresses new activation).
-active_units=""
-current_units="zenosyne.service zenosyne-shortcuts.service zenosyne-database-sync.service zenosyne-slack.service"
-if command -v systemctl >/dev/null 2>&1; then
-    for unit in $current_units; do
-        if systemctl --user is-active --quiet "$unit"; then
-            active_units="$active_units $unit"
-            systemctl --user stop "$unit"
-        fi
-    done
-fi
+stop_active_units zenosyne.service zenosyne-shortcuts.service \
+    zenosyne-database-sync.service zenosyne-slack.service
 
 # CEF children use the same executable, but may change their process name.
 # Match executable paths in argv instead of the truncated Linux comm field.
@@ -185,7 +278,7 @@ stop_app_processes
 # The app moves these itself on first start too; doing it here means the
 # Slack bridge finds its credentials when it is restarted below.
 for legacy in timeparagon timeslay; do
-    for base in "$config_home" "$data_home" "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CACHE_HOME:-$HOME/.cache}"; do
+    for base in "$config_home" "$data_home" "$state_home" "${XDG_CACHE_HOME:-$HOME/.cache}"; do
         old=$base/$legacy
         new=$base/zenosyne
         [ -d "$old" ] || continue
@@ -197,18 +290,6 @@ for legacy in timeparagon timeslay; do
         fi
     done
 done
-# The Slack .env may name the old credential paths and variables.
-if [ -f "$slack_env" ] && grep -qiE 'timeparagon|timeslay' "$slack_env"; then
-    sed -e 's#/\(timeparagon\|timeslay\)/#/zenosyne/#g' \
-        -e 's#/\(timeparagon\|timeslay\)\(["'"'"']*\)$#/zenosyne\2#' \
-        -e 's/\(TIMEPARAGON\|TIMESLAY\)_/ZENOSYNE_/g' \
-        -e 's/`\(timeparagon\|timeslay\)`/`zenosyne`/g' \
-        -e 's/\(TimeParagon\|TimeSlay\)/Zenosyne/g' \
-        "$slack_env" > "$slack_env.new"
-    chmod 0600 "$slack_env.new"
-    mv -f "$slack_env.new" "$slack_env"
-    say "Updated old paths: $slack_env"
-fi
 # Old browser native-host wrappers; the manifests pointing at them go below.
 rm -f "$data_home/zenosyne/timeparagon-webextension" \
     "$data_home/zenosyne/timeslay-webextension" "$data_home/zenosyne/time-slay-webextension"
@@ -316,57 +397,25 @@ sed "s|@EXEC@|$binary|g" "$resources_dir/zenosyne-shortcuts.service.in" \
 chmod 0644 "$unit_dir/zenosyne-shortcuts.service"
 say "Installed unit:    $unit_dir/zenosyne-shortcuts.service"
 
-# --- Install the Slack runtime and preserve credentials across upgrades ----
-mkdir -p "$slack_dir/src" "$slack_config"
-chmod 0700 "$slack_config"
-install -m 0644 "$repo_root/slack/package.json" "$slack_dir/package.json"
-install -m 0644 "$repo_root/slack/src/"*.ts "$slack_dir/src/"
-if [ -f "$repo_root/slack/package-lock.json" ]; then
-    install -m 0644 "$repo_root/slack/package-lock.json" "$slack_dir/package-lock.json"
-    ( cd "$slack_dir" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund )
-else
-    ( cd "$slack_dir" && npm install --omit=dev --ignore-scripts --no-audit --no-fund )
-fi
-install -m 0600 "$repo_root/slack/.env.example" "$slack_config/.env.example"
-if [ ! -e "$slack_env" ] && [ -f "$repo_root/slack/.env" ]; then
-    install -m 0600 "$repo_root/slack/.env" "$slack_env"
-fi
-# The original refresh token may already be consumed. Migrate the latest pair,
-# and never overwrite the installed cache on subsequent installs.
-if [ ! -e "$slack_tokens" ] && [ -f "$repo_root/slack/.slack-app-tokens.json" ]; then
-    install -m 0600 "$repo_root/slack/.slack-app-tokens.json" "$slack_tokens"
+install_slack
+
+# The Slack .env may name the old credential paths and variables.
+if [ -f "$slack_env" ] && grep -qiE 'timeparagon|timeslay' "$slack_env"; then
+    sed -e 's#/\(timeparagon\|timeslay\)/#/zenosyne/#g' \
+        -e 's#/\(timeparagon\|timeslay\)\(["'"'"']*\)$#/zenosyne\2#' \
+        -e 's/\(TIMEPARAGON\|TIMESLAY\)_/ZENOSYNE_/g' \
+        -e 's/`\(timeparagon\|timeslay\)`/`zenosyne`/g' \
+        -e 's/\(TimeParagon\|TimeSlay\)/Zenosyne/g' \
+        "$slack_env" > "$slack_env.new"
+    chmod 0600 "$slack_env.new"
+    mv -f "$slack_env.new" "$slack_env"
+    say "Updated old paths: $slack_env"
 fi
 
-# Preserve connected workspaces across upgrades and copy a development store once.
-if [ ! -e "$slack_installations" ] && [ -f "$repo_root/slack/.slack-installations.json" ]; then
-    install -m 0600 "$repo_root/slack/.slack-installations.json" "$slack_installations"
-fi
-
-# Escape paths for quoted systemd values and sed replacement strings.
-unit_value() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/%/%%/g' | sed 's/[\\&|]/\\&/g'
-}
-# Single-path directives take the complete value literally, without quotes.
-unit_path() { printf '%s' "$1" | sed 's/%/%%/g; s/[\\&|]/\\&/g'; }
-sed -e "s|@NODE@|$(unit_value "$node_bin")|g" \
-    -e "s|@EXEC@|$(unit_value "$binary")|g" \
-    -e "s|@SLACK_DIR@|$(unit_value "$slack_dir")|g" \
-    -e "s|@ENV_FILE@|$(unit_value "$slack_env")|g" \
-    -e "s|@TOKEN_FILE@|$(unit_value "$slack_tokens")|g" \
-    -e "s|@INSTALLATIONS_FILE@|$(unit_value "$slack_installations")|g" \
-    -e "s|@ENV_PATH@|$(unit_path "$slack_env")|g" \
-    -e "s|@WORKDIR@|$(unit_path "$slack_dir")|g" \
-    "$resources_dir/zenosyne-slack.service.in" > "$unit_dir/zenosyne-slack.service"
-chmod 0644 "$unit_dir/zenosyne-slack.service"
 if [ "$sync_installed" -eq 1 ]; then
     sed "s|@SYNC_BINARY@|$(unit_value "$sync_binary")|g" \
         "$resources_dir/zenosyne-database-sync.service.in" > "$unit_dir/zenosyne-database-sync.service"
     chmod 0644 "$unit_dir/zenosyne-database-sync.service"
-fi
-say "Installed unit:    $unit_dir/zenosyne-slack.service"
-if [ ! -f "$slack_env" ]; then
-    say "Slack setup: copy $slack_config/.env.example to $slack_env and fill in the credentials."
-    say "Then run: systemctl --user start zenosyne-slack.service"
 fi
 
 # --- Pin the panel with a KWin window rule --------------------------------
@@ -432,11 +481,9 @@ if [ "$enable" -eq 1 ]; then
         systemctl --user enable zenosyne.service
         systemctl --user enable zenosyne-shortcuts.service
         systemctl --user restart zenosyne-shortcuts.service
-        systemctl --user enable zenosyne-slack.service
-        systemctl --user restart zenosyne-slack.service
+        enable_slack_service
         say "Enabled for the next graphical session: zenosyne.service"
         say "Enabled and restarted: zenosyne-shortcuts.service"
-        say "Enabled for login and restarted (when configured): zenosyne-slack.service"
     else
         say "systemctl not found; enable the units yourself with:"
         say "  systemctl --user enable zenosyne.service zenosyne-shortcuts.service zenosyne-slack.service"

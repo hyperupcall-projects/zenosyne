@@ -20,7 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { App, type RespondFn } from "@slack/bolt";
 import type { WebClient } from "@slack/web-api";
 
-import { loadConfig, type Config } from "./config.ts";
+import { loadConfig, prepareStorage, type Config } from "./config.ts";
 import { AppTokens } from "./tokens.ts";
 import { Installations, authorizeInstallation } from "./installations.ts";
 import { startOAuth } from "./oauth.ts";
@@ -470,6 +470,7 @@ const invokedDirectly =
 
 if (invokedDirectly) {
   const config = loadConfig();
+  prepareStorage();
   const tokens = new AppTokens(config.appRotation);
   while (true) {
     try {

@@ -5,7 +5,7 @@
 #   scripts/uninstall.sh [--prefix DIR] [--purge] [--help]
 #
 #   --prefix DIR   The prefix the binary was installed under (default: ~/.local)
-#   --purge        Also delete the user's config and cache
+#   --purge        Also delete the user's config, cache, and Slack data
 #   --help         Show this message
 
 set -eu
@@ -40,7 +40,18 @@ while [ $# -gt 0 ]; do
 done
 
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+case $data_home in
+    /*) ;;
+    *) data_home=$HOME/.local/share ;;
+esac
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+state_home=${XDG_STATE_HOME:-$HOME/.local/state}
+case $state_home in
+    /*) ;;
+    *) state_home=$HOME/.local/state ;;
+esac
+slack_dir=$data_home/zenosyne/slack
+slack_state=$state_home/zenosyne/slack
 
 say() { printf '%s\n' "$*"; }
 
@@ -56,7 +67,9 @@ fi
 rm -f "$config_home/systemd/user/zenosyne.service"
 rm -f "$config_home/systemd/user/zenosyne-shortcuts.service"
 rm -f "$config_home/systemd/user/zenosyne-slack.service"
-rm -rf "$data_home/zenosyne/slack"
+rm -rf "$slack_dir/src" "$slack_dir/node_modules"
+rm -f "$slack_dir/package.json" "$slack_dir/package-lock.json"
+rmdir "$slack_dir" 2>/dev/null || true
 rm -f "$data_home/applications/zenosyne.desktop"
 rm -f "$data_home/icons/hicolor/512x512/apps/zenosyne.png"
 rm -f "$prefix/bin/zenosyne"
@@ -101,7 +114,8 @@ fi
 if [ "$purge" -eq 1 ]; then
     rm -rf "$config_home/zenosyne"
     rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/zenosyne"
-    say "Purged config and cache."
+    rm -rf "$slack_dir" "$slack_state"
+    say "Purged config, cache, and Slack data."
 fi
 
 say "Done."

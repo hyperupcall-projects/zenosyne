@@ -39,7 +39,7 @@ export class Installations {
       chmodSync(path, 0o600);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw new Error("Could not load Slack installations; check SLACK_INSTALLATIONS_FILE and client ID.");
+        throw new Error("Could not load Slack installations. Check the installation file and client ID.");
       }
     }
   }

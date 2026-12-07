@@ -8,8 +8,8 @@ Type=simple
 WorkingDirectory=@WORKDIR@
 ExecStart="@NODE@" --experimental-strip-types "--env-file=@ENV_FILE@" "@SLACK_DIR@/src/app.ts"
 Environment="ZENOSYNE_BIN=@EXEC@"
-Environment="SLACK_APP_TOKEN_FILE=@TOKEN_FILE@"
-Environment="SLACK_INSTALLATIONS_FILE=@INSTALLATIONS_FILE@"
+Environment="XDG_DATA_HOME=@DATA_HOME@"
+Environment="XDG_STATE_HOME=@STATE_HOME@"
 Restart=on-failure
 RestartSec=10
 UMask=0077

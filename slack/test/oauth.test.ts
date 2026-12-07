@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse, RequestListener } from "node:http";
@@ -9,7 +9,7 @@ import type { App } from "@slack/bolt";
 import { Installations, authorizeInstallation, type Installation } from "../src/installations.ts";
 import { oauthHandler, BOT_SCOPES, USER_SCOPES } from "../src/oauth.ts";
 import { actorId, installOwnerGuard } from "../src/app.ts";
-import { loadConfig } from "../src/config.ts";
+import { loadConfig, prepareStorage } from "../src/config.ts";
 
 const entry: Installation = { teamId: "T1", ownerUserId: "U1", botToken: "bot-one", botUserId: "UB1", botId: "B1", userToken: "user-one" };
 const authedUser = { id: "U1", token_type: "user", access_token: "user-one", scope: USER_SCOPES.join(",") };
@@ -131,14 +131,63 @@ test("owner guard blocks commands, shortcuts, forms, and events before any liste
   }
 });
 
+const configEnv = { SLACK_APP_TOKEN: "xoxe.xapp-example", SLACK_APP_REFRESH_TOKEN: "refresh", SLACK_REDIRECT_URI: config.redirectUri, SLACK_CLIENT_ID: "client", SLACK_CLIENT_SECRET: "secret" };
+
 test("configuration requires OAuth and rotating app tokens", () => {
   assert.throws(() => loadConfig({ SLACK_APP_TOKEN: "xapp-local", SLACK_BOT_TOKEN: "bot-local" }));
-  const env = { SLACK_APP_TOKEN: "xoxe.xapp-example", SLACK_APP_REFRESH_TOKEN: "refresh", SLACK_REDIRECT_URI: config.redirectUri, SLACK_CLIENT_ID: "client", SLACK_CLIENT_SECRET: "secret" };
+  const env = configEnv;
   assert.equal(loadConfig(env).oauth.port, 3000);
   assert.throws(() => loadConfig({ ...env, SLACK_REDIRECT_URI: "" }));
   assert.throws(() => loadConfig({ ...env, SLACK_REDIRECT_URI: "http://example.org/slack/oauth/callback" }));
   assert.throws(() => loadConfig({ ...env, SLACK_OAUTH_PORT: "0" }));
   assert.throws(() => loadConfig({ ...env, SLACK_CLIENT_SECRET: "" }));
+});
+
+test("Slack stores use XDG state paths and ignore per-file environment settings", () => {
+  const env = {
+    ...configEnv,
+    HOME: "/test-home",
+    XDG_DATA_HOME: "/custom-data",
+    SLACK_APP_TOKEN_FILE: "/custom-cache",
+    SLACK_INSTALLATIONS_FILE: "/custom-installations",
+  };
+  for (const [xdgState, stateHome] of [
+    ["/custom-state", "/custom-state"],
+    [undefined, "/test-home/.local/state"],
+    ["", "/test-home/.local/state"],
+    ["relative-state", "/test-home/.local/state"],
+  ] as const) {
+    const configured = loadConfig({ ...env, XDG_STATE_HOME: xdgState });
+    assert.equal(configured.appRotation.tokenFile, join(stateHome, "zenosyne/slack/.slack-app-tokens.json"));
+    assert.equal(configured.oauth.installationsFile, join(stateHome, "zenosyne/slack/.slack-installations.json"));
+  }
+});
+
+test("Slack storage migrates legacy credentials and preserves existing state", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "zenosyne-slack-storage-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const env = { ...configEnv, HOME: home, XDG_DATA_HOME: join(home, "data"), XDG_STATE_HOME: join(home, "state") };
+  const legacyData = join(env.XDG_DATA_HOME, "zenosyne/slack");
+  const legacyConfig = join(home, ".config/zenosyne/slack");
+  const legacyCache = join(legacyData, ".slack-app-tokens.json");
+  const legacyInstallations = join(legacyConfig, ".slack-installations.json");
+  const configured = loadConfig(env);
+  mkdirSync(legacyData, { recursive: true });
+  mkdirSync(legacyConfig, { recursive: true });
+  writeFileSync(legacyCache, "saved token pair");
+  writeFileSync(legacyInstallations, "saved workspaces");
+
+  prepareStorage(env);
+  assert.equal(readFileSync(configured.appRotation.tokenFile, "utf8"), "saved token pair");
+  assert.equal(readFileSync(configured.oauth.installationsFile, "utf8"), "saved workspaces");
+  assert.equal(statSync(configured.appRotation.tokenFile).mode & 0o777, 0o600);
+  assert.equal(statSync(configured.oauth.installationsFile).mode & 0o777, 0o600);
+  assert.equal(existsSync(legacyCache), false);
+  assert.equal(existsSync(legacyInstallations), false);
+
+  writeFileSync(legacyCache, "stale token pair");
+  prepareStorage(env);
+  assert.equal(readFileSync(configured.appRotation.tokenFile, "utf8"), "saved token pair");
 });
 
 test("authorization selects workspace tokens and rejects unknown or org-wide installations", async (t) => {

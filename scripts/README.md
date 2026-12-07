@@ -34,6 +34,7 @@ Nothing needs root; everything lives under your home directory.
 
 ```sh
 scripts/install.sh              # build, install and enable for future sessions
+scripts/install.sh --slack-only  # install the Slack bridge and its user service
 scripts/install.sh --no-build   # reuse binaries in target/debug
 scripts/install.sh --no-enable  # install the units without enabling or starting
 scripts/install.sh --prefix /usr/local   # install the binary elsewhere
@@ -59,7 +60,7 @@ To remove it again:
 
 ```sh
 scripts/uninstall.sh            # remove binary, entry, icon and unit
-scripts/uninstall.sh --purge    # also delete config and cache
+scripts/uninstall.sh --purge    # also delete config, cache, and Slack data
 ```
 
 ## The systemd unit
@@ -84,26 +85,30 @@ journalctl --user -u zenosyne.service -f
 
 ### Slack service
 
+Use `scripts/install.sh --slack-only` to install or upgrade the Slack bridge
+and its systemd user service. Adding tasks from Slack requires an existing
+`~/.local/bin/zenosyne` binary. If it lives at `DIR/bin/zenosyne`, pass
+`--prefix DIR`.
+
 The installer copies the Slack runtime to
 `~/.local/share/zenosyne/slack` (or `$XDG_DATA_HOME/zenosyne/slack`).
 The service uses an absolute Node path and the installed `zenosyne` binary;
 it does not need a shell, an open terminal, or this checkout after installation.
 It starts with the systemd user manager at login, independently of the GUI.
 
-Credentials and the rotating token cache live under
-`~/.config/zenosyne/slack/` (or `$XDG_CONFIG_HOME/zenosyne/slack/`):
+The service reads `.env` from `~/.config/zenosyne/slack/` (or
+`$XDG_CONFIG_HOME/zenosyne/slack/`). The app-token cache
+(`.slack-app-tokens.json`) and workspace installations
+(`.slack-installations.json`) live in the Slack runtime's XDG data directory,
+which is also used by manual launches.
 
-- `.env`: Slack tokens, client ID, and client secret.
-- `.slack-app-tokens.json`: the current access/refresh pair; retain it across
-  restarts because the original refresh token is consumed after use.
-
-On first installation, the installer copies `slack/.env` and the latest
-`slack/.slack-app-tokens.json` from the checkout if present. Later installs
-preserve the installed credentials and cache. Stop any manually started
-checkout bridge before installing; use the service afterward so only one
-process owns the rotating tokens. For a fresh setup, fill in the installed
-`.env.example` and save it as `.env`; the service waits until `.env` exists.
-The service sets `ZENOSYNE_BIN` and `SLACK_APP_TOKEN_FILE` itself.
+The installer copies `slack/.env` from the checkout if the service has no
+`.env` yet. It migrates the cache and workspace installations from the
+previous XDG config directory or the checkout when the destination files are
+missing. Stop any manually started bridge before installing so only one
+process owns the rotating tokens. For a fresh setup, copy the installed
+`.env.example` to `.env` and fill in the credentials. The service waits until
+`.env` exists.
 
 ```sh
 systemctl --user status zenosyne-slack.service
@@ -111,7 +116,8 @@ systemctl --user restart zenosyne-slack.service
 journalctl --user -u zenosyne-slack.service -f
 ```
 
-`--no-enable` installs the service without enabling or starting it.
+`--no-enable` skips enabling the service and restarts it only if it was already
+running.
 Uninstalling removes the service and runtime; credentials and token state
 remain unless `scripts/uninstall.sh --purge` is used.
 
@@ -287,10 +293,8 @@ The bridge supports one unlisted Slack app connected to multiple workspaces.
 Follow the [multi-workspace setup](../slack/README.md#connect-multiple-workspaces-with-one-app)
 to configure its HTTPS OAuth endpoint and authorize each workspace. The service
 keeps workspace bot tokens and permitted user IDs in
-`~/.config/zenosyne/slack/.slack-installations.json`, separately from its
-app-level token cache. Installation copies a development installation file only
-when the destination does not exist; upgrades preserve it. Ordinary uninstall
-preserves credentials; `--purge` removes them.
+`$XDG_DATA_HOME/zenosyne/slack/.slack-installations.json` alongside its
+app-level token cache.
 
 ## Embedded location map
 

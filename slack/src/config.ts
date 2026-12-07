@@ -1,4 +1,62 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const tokenFilename = ".slack-app-tokens.json";
+const installationsFilename = ".slack-installations.json";
+const runtimeDirectory = fileURLToPath(new URL("../", import.meta.url));
+
+function xdgDirectory(path: string | undefined, home: string, fallback: string): string {
+  return path && isAbsolute(path) ? path : join(home, fallback);
+}
+
+function storageDirectory(env: NodeJS.ProcessEnv): string {
+  return join(xdgDirectory(env.XDG_STATE_HOME, env.HOME || homedir(), ".local/state"), "zenosyne", "slack");
+}
+
+function migrateFile(source: string, destination: string): boolean {
+  let contents: Buffer;
+  try {
+    contents = readFileSync(source);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+
+  const temp = `${destination}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temp, contents, { mode: 0o600, flag: "wx" });
+    // Publish the completed copy without replacing a file created concurrently.
+    linkSync(temp, destination);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return true;
+    throw error;
+  } finally {
+    rmSync(temp, { force: true });
+  }
+  unlinkSync(source);
+  return true;
+}
+
+/** Create the data directory and move state from earlier releases on first use. */
+export function prepareStorage(env: NodeJS.ProcessEnv = process.env): void {
+  const directory = storageDirectory(env);
+  const home = env.HOME || homedir();
+  const legacyData = join(xdgDirectory(env.XDG_DATA_HOME, home, ".local/share"), "zenosyne", "slack");
+  const legacyConfig = join(xdgDirectory(env.XDG_CONFIG_HOME, home, ".config"), "zenosyne", "slack");
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+
+  for (const filename of [tokenFilename, installationsFilename]) {
+    const destination = join(directory, filename);
+    if (existsSync(destination)) continue;
+    for (const sourceDirectory of [legacyData, legacyConfig, runtimeDirectory]) {
+      const source = join(sourceDirectory, filename);
+      if (source !== destination && migrateFile(source, destination)) break;
+    }
+  }
+}
 
 export type Config = {
   oauth: {
@@ -48,6 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const clientId = required(env, "SLACK_CLIENT_ID");
   const clientSecret = required(env, "SLACK_CLIENT_SECRET");
   const redirectUri = required(env, "SLACK_REDIRECT_URI");
+  const directory = storageDirectory(env);
   let oauth: Config["oauth"];
   {
     const url = new URL(redirectUri);
@@ -63,8 +122,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       clientId: clientId,
       clientSecret: clientSecret,
       redirectUri, port,
-      installationsFile: env.SLACK_INSTALLATIONS_FILE?.trim() ||
-        fileURLToPath(new URL("../.slack-installations.json", import.meta.url)),
+      installationsFile: join(directory, installationsFilename),
     };
   }
   return {
@@ -74,8 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         refreshToken,
         clientId: clientId,
         clientSecret: clientSecret,
-        tokenFile: env.SLACK_APP_TOKEN_FILE?.trim() ||
-          fileURLToPath(new URL("../.slack-app-tokens.json", import.meta.url)),
+        tokenFile: join(directory, tokenFilename),
     },
     zenosyneBin: env.ZENOSYNE_BIN?.trim() || "zenosyne",
     zenosyneTimeoutMs: timeout(env),
