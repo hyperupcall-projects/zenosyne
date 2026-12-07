@@ -96,6 +96,38 @@ fun main() {
     check(SleepAlarmVolume.gain(150) == 1f)
     check(SleepAlarmVolume.gain(50, independent = false) == 0.5f)
 
+    // Fade-in starts silent, rises evenly through the slider's taper, then holds the alarm's volume.
+    check(SleepAlarmVolume.fadedGain(80, true, 0, 4_000) == 0f)
+    check(SleepAlarmVolume.fadedGain(100, true, 2_000, 4_000) == 0.25f)
+    check(SleepAlarmVolume.fadedGain(100, false, 2_000, 4_000) == 0.5f)
+    check(SleepAlarmVolume.fadedGain(80, true, 4_000, 4_000) == SleepAlarmVolume.gain(80))
+    check(SleepAlarmVolume.fadedGain(80, true, 60_000, 4_000) == SleepAlarmVolume.gain(80))
+    check(SleepAlarmVolume.fadedGain(80, true, 0, 0) == SleepAlarmVolume.gain(80))
+    check(SleepAlarmVolume.fadedGain(80, true, -5, 4_000) == 0f)
+    val steps = (0..40).map { SleepAlarmVolume.fadedGain(70, true, it * 100L, 4_000) }
+    check(steps.zipWithNext().all { (a, b) -> a <= b })
+
+    // Vibration strengths, from the plan's names.
+    check(SleepAlarmVibration.from("less") == SleepAlarmVibration.LESS)
+    check(SleepAlarmVibration.from("standard") == SleepAlarmVibration.STANDARD)
+    check(SleepAlarmVibration.from("more") == SleepAlarmVibration.MORE)
+    check(SleepAlarmVibration.from(null) == null)
+    check(SleepAlarmVibration.from("null") == null) // JSONObject.optString on a JSON null.
+    check(SleepAlarmVibration.from("") == null)
+    for (vibration in SleepAlarmVibration.entries) {
+        check(vibration.timings.size == vibration.amplitudes.size)
+        check(vibration.timings[0] == 0L && vibration.amplitudes[0] == 0)
+        check(vibration.amplitudes.all { it in 0..255 })
+    }
+    fun share(vibration: SleepAlarmVibration): Double {
+        val on = vibration.timings.indices.filter { vibration.amplitudes[it] > 0 }.sumOf { vibration.timings[it] }
+        return on.toDouble() / vibration.timings.sum()
+    }
+    check(share(SleepAlarmVibration.LESS) < share(SleepAlarmVibration.STANDARD))
+    check(share(SleepAlarmVibration.STANDARD) < share(SleepAlarmVibration.MORE))
+    check(SleepAlarmVibration.LESS < SleepAlarmVibration.MORE)
+    println("Sleep alarm fade-in and vibration: 20 checks passed")
+
     var stream = 2
     var saved: Int? = null
     var min = 0

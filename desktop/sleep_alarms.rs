@@ -2,7 +2,7 @@
 
 use iced::Task;
 use zenosyne_core::reminders::Sound;
-use zenosyne_core::sleep_alarms::{PhoneMode, SleepAnchor};
+use zenosyne_core::sleep_alarms::{PhoneMode, SleepAnchor, Vibration};
 
 use crate::app::{self, Message, State};
 
@@ -28,6 +28,10 @@ pub enum Action {
 	Minutes(String),
 	Sound(Sound),
 	Volume(u8),
+	Vibrate(bool),
+	Vibration(Vibration),
+	FadeIn(bool),
+	FadeInMs(u32),
 	Mode(PhoneMode),
 }
 
@@ -153,6 +157,22 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 					}
 					Action::Volume(volume) => {
 						alarm.volume = volume.min(100);
+						true
+					}
+					Action::Vibrate(on) => {
+						alarm.vibrate = on;
+						true
+					}
+					Action::Vibration(strength) => {
+						alarm.vibration = strength;
+						true
+					}
+					Action::FadeIn(on) => {
+						alarm.fade_in = on;
+						true
+					}
+					Action::FadeInMs(ms) => {
+						alarm.fade_in_ms = zenosyne_core::sleep_alarms::fade_in_ms(ms);
 						true
 					}
 					change => change_timing(

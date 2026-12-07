@@ -15,6 +15,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import dev.kofler.zenosyne.R
 import org.json.JSONObject
@@ -23,11 +28,19 @@ import java.io.File
 /**
  * Temporarily pins Android's alarm stream to full scale while ringing so each
  * alarm's own volume slider is independent of the phone's global alarm volume,
- * then restores the previous alarm volume once playback stops.
+ * then restores the previous alarm volume once playback stops. Alarms may also
+ * fade their sound in and vibrate; when several ring at once, the phone
+ * vibrates as hard as the strongest of them asks.
  */
 class SleepAlarmService : Service() {
     private val players = mutableMapOf<String, MediaPlayer>()
     private val deadlines = mutableMapOf<String, Long>()
+    private val vibrations = mutableMapOf<String, SleepAlarmVibration>()
+    private var vibrating: SleepAlarmVibration? = null
+    private val vibrator: Vibrator? by lazy {
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
+    }
     private val alarmEndListeners = mutableSetOf<() -> Unit>()
     private val ringing = SleepAlarmRinging()
     private val handler = Handler(Looper.getMainLooper())
@@ -82,6 +95,10 @@ class SleepAlarmService : Service() {
             val id = alarm.getString("id") + if (intent.getBooleanExtra("test", false)) ":test" else ""
             ringing.start(id, if (intent.getBooleanExtra("test", false)) null else intent.getStringExtra("date"))
             play(alarm, id)
+            // Vibration is separate from the sound, so a silent alarm can still buzz.
+            SleepAlarmVibration.from(alarm.optString("vibration"))
+                ?.let { vibrations[id] = it } ?: vibrations.remove(id)
+            updateVibration()
             val duration = if (intent.getBooleanExtra("test", false)) 10_000L else 10 * 60_000L
             val deadline = android.os.SystemClock.uptimeMillis() + duration
             deadlines[id] = deadline
@@ -93,6 +110,8 @@ class SleepAlarmService : Service() {
                     ringing.finish(id)
                     players.remove(id)?.release()
                     if (players.isEmpty()) releaseVolume()
+                    vibrations.remove(id)
+                    updateVibration()
                     publishRinging()
                     if (deadlines.isEmpty()) stopSelf()
                 }
@@ -135,6 +154,7 @@ class SleepAlarmService : Service() {
         players.remove(id)?.release()
         val sound = alarm.getJSONObject("sound")
         val percent = alarm.optInt("volume", 80).coerceIn(0, 100)
+        val fadeMs = alarm.optLong("fade_in_ms", 0).coerceIn(0, MAX_FADE_MS)
         if (sound.getString("kind") == "silent" || percent == 0) {
             if (players.isEmpty()) releaseVolume()
             return
@@ -159,9 +179,10 @@ class SleepAlarmService : Service() {
                 }
                 player.prepare()
                 val independent = acquireVolume()
-                val gain = SleepAlarmVolume.gain(percent, independent)
+                val gain = SleepAlarmVolume.fadedGain(percent, independent, 0, fadeMs)
                 player.setVolume(gain, gain)
                 player.start()
+                if (fadeMs > 0) fadeIn(id, player, percent, independent, fadeMs)
                 player
             } catch (error: Exception) {
                 Log.w("SleepAlarms", "Could not play alarm sound", error)
@@ -172,8 +193,55 @@ class SleepAlarmService : Service() {
         if (players.isEmpty()) releaseVolume()
     }
 
+    /**
+     * Raises [player] from silence to the alarm's volume over [fadeMs]. The
+     * first step runs after [play] has registered the player, and the fade
+     * gives up as soon as the player is stopped or replaced.
+     */
+    private fun fadeIn(id: String, player: MediaPlayer, percent: Int, independent: Boolean, fadeMs: Long) {
+        val start = SystemClock.uptimeMillis()
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (players[id] !== player) return
+                val elapsed = SystemClock.uptimeMillis() - start
+                val gain = SleepAlarmVolume.fadedGain(percent, independent, elapsed, fadeMs)
+                runCatching { player.setVolume(gain, gain) }
+                    .onFailure { Log.w("SleepAlarms", "Could not fade in alarm sound", it); return }
+                if (elapsed < fadeMs) handler.postDelayed(this, FADE_STEP_MS)
+            }
+        }, FADE_STEP_MS)
+    }
+
+    /** Vibrates as hard as the strongest ringing alarm asks, or stops once none does. */
+    private fun updateVibration() {
+        val wanted = vibrations.values.maxOrNull()
+        if (wanted == vibrating) return
+        val vibrator = vibrator ?: return
+        vibrating = wanted
+        vibrator.cancel()
+        if (wanted == null || !vibrator.hasVibrator()) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) {
+                // Without amplitude control any strength is simply "on"; the
+                // patterns' rhythm still tells Less, Standard and More apart.
+                val amplitudes = if (vibrator.hasAmplitudeControl()) wanted.amplitudes
+                    else wanted.amplitudes.map { if (it == 0) 0 else VibrationEffect.DEFAULT_AMPLITUDE }.toIntArray()
+                val effect = VibrationEffect.createWaveform(wanted.timings, amplitudes, 0)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+                } else {
+                    @Suppress("DEPRECATION") vibrator.vibrate(effect, attributes)
+                }
+            } else {
+                @Suppress("DEPRECATION") vibrator.vibrate(wanted.timings, 0, attributes)
+            }
+        }.onFailure { Log.w("SleepAlarms", "Could not vibrate", it) }
+    }
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        vibrations.clear()
+        updateVibration()
         ringing.stop()
         deadlines.clear()
         clearRinging(this)
@@ -193,6 +261,8 @@ class SleepAlarmService : Service() {
     companion object {
         const val STOP = "dev.kofler.zenosyne.sleepalarms.STOP"
         const val RINGING = "sleep-alarm-ringing.json"
+        private const val FADE_STEP_MS = 50L
+        private const val MAX_FADE_MS = 10_000L
         private const val VOLUME_PREFS = "sleep-alarm-volume"
         private const val SAVED_VOLUME = "saved"
         private val volumeLock = Any()

@@ -6,8 +6,9 @@ Alarm settings sync between desktop and phone through database sync. Alarms
 ring on the phone, following its sleep schedule or current sleep target;
 ordinary bedtime reminders are separate.
 
-On desktop, add or edit alarms to change their timing, sound, volume and
-enabled state, or delete them. Changes take effect on the phone after sync.
+On desktop, add or edit alarms to change their timing, sound, volume,
+vibration, fade-in and enabled state, or delete them. Changes take effect on
+the phone after sync.
 Choose phone alarm sounds and audio files, grant permissions, and test alarms
 on the phone. Audio files stay on the phone where they were selected; another
 phone that cannot open a selected sound uses its default alarm sound.
@@ -22,7 +23,8 @@ Each alarm has one compact row, such as *At T-20m, play Morning* or *At T-0,
 play Mobile device default*, with **Edit** on the right. T is the wake-up time:
 *T-20m* is 20 minutes before it, *T-0* is on wake-up and *T+5m* is 5 minutes after.
 Press **Add sleep alarm** to add an alarm and open its editor. **Edit** opens
-the same popup, with timing, sound, volume, enable/disable and delete controls.
+the same popup, with timing, sound, volume, vibration, fade-in, enable/disable
+and delete controls.
 On the phone it also has a **Test alarm** button. Changes save immediately; **Done** closes the popup. Disabled alarms
 show **Off** in their row. Choose from Zenosyne's tones, the
 phone's alarm sounds, or **Choose audio file…** to open Android's file picker.
@@ -34,7 +36,23 @@ The volume slider controls that alarm's volume independently of the phone's
 system alarm volume. While an alarm is ringing, Zenosyne temporarily raises
 Android's alarm stream to full scale and scales each ringing sound with a
 perceptual curve, then restores the phone's previous alarm volume once playback
-stops (or on restart/sync if the service was interrupted). **Test alarm** plays it
+stops (or on restart/sync if the service was interrupted).
+
+Turn on **Vibrate** to have the phone vibrate while the alarm rings, then choose
+**Less** (a light tap every two seconds), **Standard** (a firm half-second buzz
+every one and a half seconds) or **More** (two long, full-strength buzzes with
+short gaps). Vibration is separate from the sound, so an alarm with a silent
+sound or zero volume can still vibrate. Phones without vibration strength
+control vibrate at their usual strength, and the three settings differ only
+in rhythm. When several alarms ring at once, the phone uses the strongest
+vibration among them.
+
+Turn on **Fade-in sound** to start the sound silent and raise it to the alarm's
+volume over 1 to 10 seconds, in half-second steps. The fade rises evenly
+on the same perceptual curve as the volume slider. Turning either switch off
+keeps its strength or length for the next time it is turned on.
+
+**Test alarm** plays it
 for ten seconds. While any sleep alarm is ringing, that same button turns
 primary and reads **Stop ringing**; press it to silence the alarm. It follows
 what the phone reports, so it returns to **Test alarm** when a test ends by

@@ -13,6 +13,16 @@ pub struct Alarm {
 	pub offset_minutes: i32,
 	pub sound: Sound,
 	pub volume: u8,
+	/// Vibrate the phone while the alarm rings.
+	pub vibrate: bool,
+	/// How hard to vibrate. Kept while vibration is off, so turning it back on
+	/// restores the last choice.
+	pub vibration: Vibration,
+	/// Start the sound silent and raise it to `volume` over `fade_in_ms`.
+	pub fade_in: bool,
+	/// How long the fade-in takes. Read it through [`fade_in_ms`], which keeps
+	/// it within the slider's range and steps.
+	pub fade_in_ms: u32,
 }
 
 impl Default for Alarm {
@@ -23,11 +33,74 @@ impl Default for Alarm {
 			offset_minutes: 0,
 			sound: Sound::Default,
 			volume: 80,
+			vibrate: false,
+			vibration: Vibration::default(),
+			fade_in: false,
+			fade_in_ms: 5_000,
 		}
 	}
 }
 
+/// How hard the phone vibrates while an alarm rings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vibration {
+	Less,
+	#[default]
+	Standard,
+	More,
+}
+
+impl Vibration {
+	pub const ALL: [Self; 3] = [Self::Less, Self::Standard, Self::More];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Less => "Less",
+			Self::Standard => "Standard",
+			Self::More => "More",
+		}
+	}
+}
+
+impl std::fmt::Display for Vibration {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(self.label())
+	}
+}
+
+/// The shortest and longest fade-in, and the step between choices.
+pub const FADE_IN_MIN_MS: u32 = 1_000;
+pub const FADE_IN_MAX_MS: u32 = 10_000;
+pub const FADE_IN_STEP_MS: u32 = 500;
+
+/// A fade-in length moved into 1–10 seconds and onto the nearest half second,
+/// so a hand-edited or out-of-date setting still rings sensibly.
+pub fn fade_in_ms(ms: u32) -> u32 {
+	let clamped = ms.clamp(FADE_IN_MIN_MS, FADE_IN_MAX_MS);
+	(clamped + FADE_IN_STEP_MS / 2) / FADE_IN_STEP_MS * FADE_IN_STEP_MS
+}
+
+/// The fade-in slider's label, such as `Fade-in · 2.5 s`.
+pub fn fade_in_label(ms: u32) -> String {
+	format!("Fade-in · {} s", fade_in_ms(ms) as f32 / 1000.0)
+}
+
 impl Alarm {
+	/// How the phone should vibrate while this alarm rings, if at all.
+	pub fn ringing_vibration(&self) -> Option<Vibration> {
+		self.vibrate.then_some(self.vibration)
+	}
+
+	/// How long the phone should take to fade the sound in; zero for no fade.
+	pub fn ringing_fade_in_ms(&self) -> u32 {
+		if self.fade_in {
+			fade_in_ms(self.fade_in_ms)
+		} else {
+			0
+		}
+	}
+
 	/// Time relative to wake-up (T), e.g. "T-20m", "T-0" or "T+5m".
 	pub fn timing_label(&self) -> String {
 		timing_label(self.offset_minutes)
@@ -205,6 +278,48 @@ mod tests {
 			at(5).summary(),
 			format!("At T+5m, play {}", Sound::Default.label())
 		);
+	}
+
+	#[test]
+	fn alarms_saved_before_vibration_and_fade_in_ring_as_they_did() {
+		let old: Alarm = serde_json::from_value(serde_json::json!({
+			"id": 7, "enabled": true, "offset_minutes": -10, "sound": {"kind": "default"}, "volume": 40,
+		}))
+		.unwrap();
+		assert_eq!(old.ringing_vibration(), None);
+		assert_eq!(old.ringing_fade_in_ms(), 0);
+		assert_eq!(old.volume, 40);
+	}
+
+	#[test]
+	fn vibration_and_fade_in_only_apply_while_switched_on() {
+		let mut alarm = Alarm {
+			vibration: Vibration::More,
+			fade_in_ms: 2_500,
+			..Alarm::default()
+		};
+		assert_eq!(alarm.ringing_vibration(), None);
+		assert_eq!(alarm.ringing_fade_in_ms(), 0);
+		alarm.vibrate = true;
+		alarm.fade_in = true;
+		assert_eq!(alarm.ringing_vibration(), Some(Vibration::More));
+		assert_eq!(alarm.ringing_fade_in_ms(), 2_500);
+		let json = serde_json::to_value(&alarm).unwrap();
+		assert_eq!(json["vibration"], "more");
+		assert_eq!(serde_json::from_value::<Alarm>(json).unwrap(), alarm);
+	}
+
+	#[test]
+	fn fade_in_stays_between_one_and_ten_seconds_in_half_seconds() {
+		assert_eq!(fade_in_ms(0), 1_000);
+		assert_eq!(fade_in_ms(1_000), 1_000);
+		assert_eq!(fade_in_ms(1_240), 1_000);
+		assert_eq!(fade_in_ms(1_250), 1_500);
+		assert_eq!(fade_in_ms(9_800), 10_000);
+		assert_eq!(fade_in_ms(60_000), 10_000);
+		assert_eq!(fade_in_label(1_000), "Fade-in · 1 s");
+		assert_eq!(fade_in_label(2_500), "Fade-in · 2.5 s");
+		assert_eq!(fade_in_label(10_000), "Fade-in · 10 s");
 	}
 
 	#[test]

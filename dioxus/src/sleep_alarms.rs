@@ -12,7 +12,8 @@ use dioxus::prelude::*;
 #[cfg(any(target_os = "android", test))]
 use serde::Deserialize;
 use zenosyne_core::sleep_alarms::{
-	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, Alarm, Settings, SleepAnchor,
+	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, Alarm, FADE_IN_MAX_MS, FADE_IN_MIN_MS,
+	FADE_IN_STEP_MS, Settings, SleepAnchor, Vibration, fade_in_label, fade_in_ms,
 };
 use zenosyne_core::{calendar::sleep, config::Config, reminders::Sound};
 
@@ -60,6 +61,7 @@ fn plan(
 			"id": alarm.id.to_string(), "enabled": alarm.enabled,
 			"offset_minutes": alarm.offset_minutes.clamp(-1440, 1440),
 			"volume": alarm.volume.min(100), "sound": crate::reminders::sound_plan(&alarm.sound),
+			"vibration": alarm.ringing_vibration(), "fade_in_ms": alarm.ringing_fade_in_ms(),
 		})).collect::<Vec<_>>(),
 		"weekly": config.calendar.sleep_schedule.map(|times| minute(times.wakeup)),
 		"bedtimes": config.calendar.sleep_schedule.map(|times| minute(times.bedtime)),
@@ -572,6 +574,8 @@ fn AlarmEditor(
 			}
 		})
 		.collect::<Vec<_>>();
+	let fade_ms = fade_in_ms(alarm.fade_in_ms);
+	let seconds = |ms: u32| ms as f32 / 1000.0;
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
 			div { class: "modal sleep-alarm-editor", role: "dialog", aria_modal: "true", aria_labelledby: "sleep-alarm-title",
@@ -586,13 +590,11 @@ fn AlarmEditor(
 				}
 				div { class: "modal-body",
 					if let Some(message) = error { p { class: "error-text", role: "alert", "{message}" } }
-					button { class: "source-row", r#type: "button", role: "switch", aria_checked: "{alarm.enabled}",
-						onclick: move |_| {
+					Switch { label: "Enabled", on: alarm.enabled,
+						on_toggle: move |_| {
 							on_change.call(Box::new(|alarm| alarm.enabled = !alarm.enabled));
 							if !alarm.enabled { request_permission(); }
 						},
-						span { class: "source-name", "Enabled" }
-						span { class: "source-switch", aria_hidden: "true", span { class: "source-knob" } }
 					}
 					SleepTiming { anchor: SleepAnchor::WakeUp, minutes: alarm.offset_minutes,
 						on_change: move |offset| on_change.call(Box::new(move |alarm| alarm.offset_minutes = offset))
@@ -615,6 +617,40 @@ fn AlarmEditor(
 							} },
 						}
 					}
+					Switch { label: "Vibrate", on: alarm.vibrate,
+						on_toggle: move |_| on_change.call(Box::new(|alarm| alarm.vibrate = !alarm.vibrate)),
+					}
+					if alarm.vibrate {
+						label { class: "alarm-field",
+							span { "Vibration" }
+							select { class: "client-input", aria_label: "Vibration", value: "{alarm.vibration}",
+								onchange: move |event: FormEvent| {
+									if let Some(strength) = Vibration::ALL.into_iter().find(|strength| strength.label() == event.value()) {
+										on_change.call(Box::new(move |alarm| alarm.vibration = strength));
+									}
+								},
+								for strength in Vibration::ALL {
+									option { key: "{strength}", value: "{strength}", selected: strength == alarm.vibration, "{strength}" }
+								}
+							}
+						}
+					}
+					Switch { label: "Fade-in sound", on: alarm.fade_in,
+						on_toggle: move |_| on_change.call(Box::new(|alarm| alarm.fade_in = !alarm.fade_in)),
+					}
+					if alarm.fade_in {
+						label { class: "alarm-field",
+							span { "{fade_in_label(fade_ms)}" }
+							input { r#type: "range", aria_label: "Fade-in seconds",
+								min: "{seconds(FADE_IN_MIN_MS)}", max: "{seconds(FADE_IN_MAX_MS)}", step: "{seconds(FADE_IN_STEP_MS)}",
+								value: "{seconds(fade_ms)}",
+								oninput: move |event: FormEvent| { if let Ok(seconds) = event.value().parse::<f32>() {
+									let ms = fade_in_ms((seconds.max(0.0) * 1000.0).round() as u32);
+									on_change.call(Box::new(move |alarm| alarm.fade_in_ms = ms));
+								} },
+							}
+						}
+					}
 					TestAlarm { id }
 					if let Some(state) = device { AlarmAccessWarning { state } }
 				}
@@ -623,6 +659,18 @@ fn AlarmEditor(
 					button { class: "btn primary", r#type: "button", onclick: move |_| on_close.call(()), "Done" }
 				}
 			}
+		}
+	}
+}
+
+/// An on/off row in the alarm editor.
+#[component]
+fn Switch(label: &'static str, on: bool, on_toggle: EventHandler<()>) -> Element {
+	rsx! {
+		button { class: "source-row", r#type: "button", role: "switch", aria_checked: "{on}", aria_label: "{label}",
+			onclick: move |_| on_toggle.call(()),
+			span { class: "source-name", "{label}" }
+			span { class: "source-switch", aria_hidden: "true", span { class: "source-knob" } }
 		}
 	}
 }
@@ -1083,6 +1131,82 @@ mod tests {
 	}
 
 	#[test]
+	fn vibration_and_fade_in_open_their_settings_and_edit_the_alarm() {
+		use dioxus::html::SerializedFormData;
+		let runtime = runtime();
+		let _runtime = runtime.enter();
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		fn editor() -> Element {
+			let mut alarm = use_signal(Alarm::default);
+			let saved = format!(
+				"{:?} {}",
+				alarm().ringing_vibration(),
+				alarm().ringing_fade_in_ms()
+			);
+			rsx! {
+				AlarmEditor { alarm: alarm(), error: None,
+					on_change: move |change: AlarmEdit| change(&mut alarm.write()),
+					on_close: |_| {}, on_delete: |_| {},
+				}
+				p { id: "saved", "{saved}" }
+			}
+		}
+		let mut dom = VirtualDom::new(editor);
+		let mounted = dom.rebuild_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(
+			html.contains("Vibrate") && html.contains("Fade-in sound"),
+			"{html}"
+		);
+		assert!(
+			!html.contains("Vibration") && !html.contains("Fade-in ·"),
+			"{html}"
+		);
+		assert!(html.contains("None 0"), "{html}");
+
+		dispatch(
+			&dom,
+			"click",
+			labelled(&mounted, "Vibrate"),
+			SerializedMouseData::default(),
+		);
+		let vibrating = dom.render_immediate_to_vec();
+		dispatch(
+			&dom,
+			"change",
+			listener(&vibrating, "change", 0),
+			SerializedFormData::new("Less".into(), Vec::new()),
+		);
+		dom.render_immediate_to_vec();
+		dispatch(
+			&dom,
+			"click",
+			labelled(&mounted, "Fade-in sound"),
+			SerializedMouseData::default(),
+		);
+		let fading = dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Fade-in · 5 s"), "{html}");
+		assert!(
+			html.contains("min=\"1\"")
+				&& html.contains("max=\"10\"")
+				&& html.contains("step=\"0.5\""),
+			"{html}"
+		);
+		dispatch(
+			&dom,
+			"input",
+			listener(&fading, "input", 0),
+			SerializedFormData::new("7.5".into(), Vec::new()),
+		);
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Fade-in · 7.5 s"), "{html}");
+		assert!(html.contains("Some(Less) 7500"), "{html}");
+		save_preview("editor-vibrate-fade.html", &html);
+	}
+
+	#[test]
 	fn alarm_stop_receipts_keep_the_original_date_and_time_until_a_successful_save() {
 		let directory = tempfile::tempdir().unwrap();
 		let date = NaiveDate::from_ymd_opt(2030, 11, 4).unwrap();
@@ -1128,6 +1252,10 @@ mod tests {
 						name: "Morning".into(),
 						uri: "content://media/internal/audio/media/12".into(),
 					},
+					vibrate: true,
+					vibration: Vibration::More,
+					fade_in: true,
+					fade_in_ms: 3_500,
 					..Alarm::default()
 				},
 				Alarm {
@@ -1166,6 +1294,11 @@ mod tests {
 		assert_eq!(plan["alarms"][1]["volume"], 50);
 		assert_eq!(plan["alarms"][2]["volume"], 100);
 		assert_eq!(plan["alarms"][2]["enabled"], false);
+		assert_eq!(plan["alarms"][0]["vibration"], "more");
+		assert_eq!(plan["alarms"][0]["fade_in_ms"], 3_500);
+		// Switched off, the phone neither vibrates nor fades.
+		assert!(plan["alarms"][1]["vibration"].is_null());
+		assert_eq!(plan["alarms"][1]["fade_in_ms"], 0);
 		assert_eq!(
 			plan["alarms"]
 				.as_array()

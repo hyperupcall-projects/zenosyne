@@ -6,7 +6,8 @@ use iced::widget::{
 use iced::{Center, Element, Fill};
 use zenosyne_core::reminders::Sound;
 use zenosyne_core::sleep_alarms::{
-	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, PhoneMode, SleepAnchor,
+	ALWAYS_PLAY_ALL_INFO, ALWAYS_PLAY_ALL_LABEL, FADE_IN_MAX_MS, FADE_IN_MIN_MS, FADE_IN_STEP_MS,
+	PhoneMode, SleepAnchor, Vibration, fade_in_label, fade_in_ms,
 };
 
 use crate::app::{Message, State};
@@ -174,18 +175,68 @@ pub fn editor_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 		if !sounds.contains(&alarm.sound) {
 			sounds.push(alarm.sound.clone());
 		}
-		("Sleep alarm".to_owned(), SleepAnchor::WakeUp, alarm.enabled, alarm.offset_minutes,
-			column![
-				choice("Sound", sounds, Some(alarm.sound.clone()), |sound| msg(Action::Sound(sound)), metrics),
-				field(
-					format!("Volume · {}%", alarm.volume),
-					super::controls::slider(0..=100_u8, alarm.volume.min(100), |volume| msg(Action::Volume(volume))).into(),
-					metrics,
-				),
-				text("Alarms ring on your phone after settings sync. Choose phone sounds, audio files and test alarms there.")
-					.size(metrics.label())
-					.style(text::secondary),
-			])
+		let mut fields = column![
+			choice(
+				"Sound",
+				sounds,
+				Some(alarm.sound.clone()),
+				|sound| msg(Action::Sound(sound)),
+				metrics
+			),
+			field(
+				format!("Volume · {}%", alarm.volume),
+				super::controls::slider(0..=100_u8, alarm.volume.min(100), |volume| msg(
+					Action::Volume(volume)
+				))
+				.into(),
+				metrics,
+			),
+			switch(
+				"Vibrate",
+				alarm.vibrate,
+				|on| msg(Action::Vibrate(on)),
+				metrics
+			),
+		];
+		if alarm.vibrate {
+			fields = fields.push(choice(
+				"Vibration",
+				Vibration::ALL.to_vec(),
+				Some(alarm.vibration),
+				|strength| msg(Action::Vibration(strength)),
+				metrics,
+			));
+		}
+		fields = fields.push(switch(
+			"Fade-in sound",
+			alarm.fade_in,
+			|on| msg(Action::FadeIn(on)),
+			metrics,
+		));
+		if alarm.fade_in {
+			let ms = fade_in_ms(alarm.fade_in_ms);
+			fields = fields.push(field(
+				fade_in_label(ms),
+				super::controls::slider(FADE_IN_MIN_MS..=FADE_IN_MAX_MS, ms, |ms| {
+					msg(Action::FadeInMs(ms))
+				})
+				.step(FADE_IN_STEP_MS)
+				.into(),
+				metrics,
+			));
+		}
+		fields = fields.push(
+			text("Alarms ring on your phone after settings sync. Choose phone sounds, audio files and test alarms there.")
+				.size(metrics.label())
+				.style(text::secondary),
+		);
+		(
+			"Sleep alarm".to_owned(),
+			SleepAnchor::WakeUp,
+			alarm.enabled,
+			alarm.offset_minutes,
+			fields,
+		)
 	};
 	let mut body = column![
 		switch(
@@ -328,6 +379,47 @@ mod tests {
 			let _ = app::update(&mut state, action);
 			assert!(state.config.sleep_alarms.alarms.is_empty());
 		}
+	}
+
+	#[test]
+	fn vibration_and_fade_in_controls_show_only_while_switched_on() {
+		let mut state = State::new(Config::default(), Catalog::built_in());
+		let _ = app::update(&mut state, msg(Action::Add));
+		let metrics = Metrics::of(iced::Size::new(560.0, 900.0));
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			metrics.size,
+			editor_overlay(&state, &metrics),
+		);
+		assert!(ui.find("Vibration").is_err());
+		assert!(ui.find("Fade-in · 5 s").is_err());
+		drop(ui);
+		let _ = app::update(&mut state, msg(Action::Vibrate(true)));
+		let _ = app::update(&mut state, msg(Action::Vibration(Vibration::Less)));
+		let _ = app::update(&mut state, msg(Action::FadeIn(true)));
+		// The slider's steps are half seconds; anything else is snapped.
+		let _ = app::update(&mut state, msg(Action::FadeInMs(2_600)));
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			metrics.size,
+			editor_overlay(&state, &metrics),
+		);
+		assert!(ui.find("Vibration").is_ok());
+		assert!(ui.find("Fade-in · 2.5 s").is_ok());
+		drop(ui);
+		let alarm = &state.config.sleep_alarms.alarms[0];
+		assert_eq!(alarm.ringing_vibration(), Some(Vibration::Less));
+		assert_eq!(alarm.ringing_fade_in_ms(), 2_500);
+		// Switching off keeps the choices for next time.
+		let _ = app::update(&mut state, msg(Action::Vibrate(false)));
+		let _ = app::update(&mut state, msg(Action::FadeIn(false)));
+		let alarm = &state.config.sleep_alarms.alarms[0];
+		assert_eq!(alarm.ringing_vibration(), None);
+		assert_eq!(alarm.ringing_fade_in_ms(), 0);
+		assert_eq!(
+			(alarm.vibration, alarm.fade_in_ms),
+			(Vibration::Less, 2_500)
+		);
 	}
 
 	#[test]
