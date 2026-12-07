@@ -51,7 +51,7 @@ textarea {
 
 /* ---------------------------------------------------------------- navigation */
 
-/* Do, Plan and Tasks, then More, Life and Settings. Tasks owns the second row. */
+/* Agenda, Plan and Tasks, then More, Clock, Life and Settings. */
 .nav-card {
     flex: none;
     position: relative;
@@ -136,11 +136,6 @@ textarea {
     border-left-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 
-.plan-label-short,
-.plan-label-tiny {
-    display: none;
-}
-
 .plan-main:active,
 .plan-toggle:active {
     background: var(--pressed);
@@ -197,6 +192,30 @@ textarea {
     cursor: pointer;
 }
 
+.nav-caption {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 38px;
+    font-size: 13px;
+}
+
+.nav-caption svg {
+    flex: none;
+}
+
+.plan-menu .nav-caption {
+    justify-content: flex-start;
+}
+
+.plan-main:focus-visible,
+.plan-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
 .nav-card .nav-icon {
     display: inline-flex;
     flex: none;
@@ -224,6 +243,16 @@ textarea {
     color: var(--on-accent-soft);
     border-color: var(--accent);
     box-shadow: var(--shadow-nav);
+}
+
+:root[data-theme$="high-contrast"] .nav-card .nav-tab,
+:root[data-theme$="high-contrast"] .nav-card .plan-switch {
+    border-color: var(--edge-strong);
+}
+
+:root[data-theme$="high-contrast"] .nav-card .nav-tab[aria-pressed="true"],
+:root[data-theme$="high-contrast"] .nav-card .plan-switch.active {
+    border-color: var(--on-accent-soft);
 }
 
 .nav-tab:focus-visible,
@@ -3064,20 +3093,21 @@ textarea {
 
 /* ---------------------------------------------------------------- wide windows */
 
-/* The Dioxus desktop build has room to keep the tasks beside the grid. */
+/* The Dioxus desktop build has room to keep the tasks beside the grid. The
+   Tasks page still shows only its lists. */
 @media (min-width: 821px) {
-    .day-header.wide-only {
-        display: flex;
-    }
-
-    .day-body[data-view] .sidebar,
-    .day-body[data-view] .timeline-pane {
+    .day-body[data-view="calendar"] .sidebar {
         display: flex;
     }
 
     .sidebar {
         flex: none;
         width: 344px;
+    }
+
+    .day-body[data-view="tasks"] .sidebar {
+        flex: 1;
+        width: auto;
     }
 
     .modal-backdrop {
@@ -3390,6 +3420,11 @@ textarea {
     justify-content: flex-start;
     gap: 12px;
     min-height: 72px;
+}
+
+.more-tile.more-clock,
+.more-tile.more-tree {
+    display: none;
 }
 
 .more-badge {
@@ -4619,11 +4654,6 @@ textarea {
 
 /* ------------------------------------------------------------------ planning */
 
-/* Planning a day shows the grid beside its lists only where there is room. */
-.day-header.wide-only {
-    display: none;
-}
-
 .plan-page {
     flex: 1;
     min-height: 0;
@@ -4809,45 +4839,8 @@ textarea {
     gap: 8px;
 }
 
-/* A phone keeps every tab on one line with tighter spacing. */
-@media (max-width: 480px) {
-    .nav-card .nav-tab,
-    .plan-main {
-        padding: 0 5px;
-        font-size: 13px;
-    }
-
-    .plan-anchor,
-    .plan-switch {
-        flex: 0 1 auto;
-        min-width: 0;
-    }
-
-    .plan-main {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .plan-label-full {
-        display: none;
-    }
-
-    .plan-label-short {
-        display: inline;
-    }
-}
-
-/* Between the usual breakpoints, the short label needs a little more room. */
-@media (max-width: 400px) {
-    .plan-main {
-        padding: 0 4px;
-        font-size: 12px;
-    }
-}
-
-/* Keep every destination visible on small phones. */
-@media (max-width: 360px) {
+/* Drop the captions before moving buttons into More. */
+@media (max-width: 520px) {
     .nav-card {
         padding-inline: 8px;
     }
@@ -4856,25 +4849,91 @@ textarea {
         gap: 2px;
     }
 
-    .nav-card .nav-icon {
-        width: 32px;
+    .nav-card .nav-tab {
+        font-size: 13px;
     }
 
-    .nav-card .nav-tab,
+    .nav-card .nav-tab:not(.nav-icon),
     .plan-main {
-        padding: 0 3px;
-        font-size: 12px;
+        padding-inline: 5px;
+    }
+
+    .plan-toggle {
+        min-width: 32px;
     }
 }
 
-/* On the narrowest phones only Plan itself fits beside the chevron. */
-@media (max-width: 340px) {
-    .plan-label-short {
+@media (max-width: 485px) {
+    .agenda-label {
         display: none;
     }
 
-    .plan-label-tiny {
-        display: inline;
+    .nav-card .nav-agenda {
+        padding-inline: 0;
+    }
+}
+
+@media (max-width: 405px) {
+    .plan-label {
+        display: none;
+    }
+
+    .plan-main {
+        padding-inline: 0;
+    }
+}
+
+@media (max-width: 345px) {
+    .nav-card .nav-clock {
+        display: none;
+    }
+
+    .more-tile.more-clock {
+        display: flex;
+    }
+}
+
+@media (max-width: 308px) {
+    .nav-card .nav-life {
+        display: none;
+    }
+
+    .more-tile.more-tree {
+        display: flex;
+    }
+
+    .nav-card .nav-more.life-selected {
+        background: var(--accent-soft);
+        color: var(--on-accent-soft);
+        border-color: var(--accent);
+        box-shadow: var(--shadow-nav);
+    }
+
+    :root[data-theme$="high-contrast"] .nav-card .nav-more.life-selected {
+        border-color: var(--on-accent-soft);
+    }
+}
+
+@media (max-width: 270px) {
+    .nav-card {
+        padding-inline: 6px;
+    }
+
+    .nav-card .nav-icon,
+    .nav-card .nav-caption,
+    .plan-toggle {
+        min-width: 30px;
+        width: 30px;
+    }
+
+    .plan-menu .nav-caption {
+        width: 100%;
+    }
+}
+
+@media (max-width: 219px) {
+    .nav-card > .nav-row:not(.task-tabs) {
+        flex-wrap: wrap;
     }
 }
 

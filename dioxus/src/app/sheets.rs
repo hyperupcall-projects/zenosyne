@@ -220,13 +220,14 @@ pub(super) fn AuxiliarySheets() -> Element {
 				on_open: move |item| {
 					show_more.set(false);
 					match item {
+						Item::Clock | Item::Alarms => show_alarms.set(true),
+						Item::Tree => page.set(Page::Life),
 						Item::Notepad => show_scratch.set(Some(scratch::Page::Notepad)),
 						Item::Habits => page.set(Page::Habits),
 						Item::Notes => show_notes.set(true),
 						Item::People => show_people.set(true),
 						Item::Travel => show_travel.set(true),
 						Item::BrainDump => show_scratch.set(Some(scratch::Page::BrainDump)),
-						Item::Alarms => show_alarms.set(true),
 						Item::Logs => show_log.set(true),
 						Item::About => show_about.set(true),
 						// The phone's More menu has no routines tile.

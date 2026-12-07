@@ -4,6 +4,19 @@ use super::*;
 
 pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Message> {
 	match message {
+		NavigationMessage::TaskListsSelected => {
+			let screen = if state.screen.is_task_list() {
+				state.screen
+			} else {
+				Screen::Overdue
+			};
+			if !state.standalone_tasks {
+				state.calendar.open_event = None;
+				state.travel.open = None;
+			}
+			state.standalone_tasks = true;
+			select_top_level_screen(state, screen)
+		}
 		NavigationMessage::PlanTabSelected(tab) => {
 			if tab == PlanTab::Schedule && !state.range_view_active() {
 				return Task::none();
@@ -20,6 +33,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			)
 		}
 		NavigationMessage::PlanDaySelected => {
+			state.standalone_tasks = false;
 			state.plan_view = CalendarView::Day;
 			let was_planning = state.range_view_active();
 			state.view = CalendarView::Day;
@@ -79,13 +93,15 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			state.popup = None;
 			Task::none()
 		}
-		NavigationMessage::ScreenSelected(screen) => {
-			let was_planning = state.range_view_active();
-			state.view = CalendarView::Day;
-			let close = range_view_transition(state, was_planning, Task::none());
-			Task::batch([close, select_screen(state, screen)])
-		}
+		NavigationMessage::ScreenSelected(screen) => select_top_level_screen(state, screen),
 	}
+}
+
+fn select_top_level_screen(state: &mut State, screen: Screen) -> Task<Message> {
+	let was_planning = state.range_view_active();
+	state.view = CalendarView::Day;
+	let close = range_view_transition(state, was_planning, Task::none());
+	Task::batch([close, select_screen(state, screen)])
 }
 
 /// Change sidebar content without changing the planning range.
@@ -99,17 +115,7 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 	state.alarms.mode = false;
 	state.alarms.editor = None;
 	// Each task list opens its own selection in the details pane.
-	let tasks_screen = |screen| {
-		matches!(
-			screen,
-			Screen::Overdue
-				| Screen::Inbox
-				| Screen::Today
-				| Screen::Triaged
-				| Screen::Backlog
-				| Screen::Routines
-		)
-	};
+	let tasks_screen = |screen: Screen| screen.is_task_list() || screen == Screen::Routines;
 	if screen != state.screen && (tasks_screen(screen) || tasks_screen(state.screen)) {
 		state.calendar.open_event = None;
 		state.travel.open = None;
@@ -132,6 +138,9 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 		Task::none()
 	};
 	state.screen = screen;
+	if !screen.is_task_list() {
+		state.standalone_tasks = false;
+	}
 	if screen != Screen::BrainDump {
 		state.brain_dump.open = None;
 	}

@@ -153,6 +153,15 @@ pub enum Screen {
 	Settings,
 }
 
+impl Screen {
+	pub(crate) fn is_task_list(self) -> bool {
+		matches!(
+			self,
+			Self::Overdue | Self::Inbox | Self::Today | Self::Triaged | Self::Backlog
+		)
+	}
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutField {
 	CalendarWidth,
@@ -403,6 +412,8 @@ pub struct State {
 	pub sleep_details: Option<SleepDetails>,
 
 	pub screen: Screen,
+	/// The checklist opens task lists independently of the planning calendar.
+	pub(crate) standalone_tasks: bool,
 	pub view: CalendarView,
 	/// Last period chosen for the Plan split button.
 	pub plan_view: CalendarView,
@@ -566,6 +577,7 @@ pub enum Message {
 #[derive(Debug, Clone)]
 pub enum NavigationMessage {
 	ScreenSelected(Screen),
+	TaskListsSelected,
 	PlanTabSelected(PlanTab),
 	PlanDaySelected,
 	ViewMenuToggled,
@@ -1091,6 +1103,7 @@ impl State {
 			sleep_alarm_editor: None,
 			sleep_details: None,
 			screen: Screen::Calendar,
+			standalone_tasks: false,
 			view: CalendarView::default(),
 			plan_view: CalendarView::Day,
 			week_anchor: calendar::day_at(crate::clock::now(), day_end_hour),
@@ -1376,10 +1389,7 @@ impl State {
 	pub fn day_plan_active(&self) -> bool {
 		!self.task_creation_window
 			&& self.view == CalendarView::Day
-			&& (matches!(
-				self.screen,
-				Screen::Overdue | Screen::Inbox | Screen::Today | Screen::Triaged | Screen::Backlog
-			) || self.routine_timeboxing())
+			&& ((self.screen.is_task_list() && !self.standalone_tasks) || self.routine_timeboxing())
 	}
 
 	/// The daily plan's timebox step, which shows the day beside the panel

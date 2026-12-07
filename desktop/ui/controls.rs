@@ -1123,6 +1123,28 @@ pub fn nav(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
 	}
 }
 
+pub(super) fn high_contrast_nav_edge(theme: &Theme, active: bool) -> Option<Color> {
+	crate::theme::is_high_contrast(theme).then(|| {
+		let palette = theme.extended_palette();
+		if active {
+			palette.primary.weak.text
+		} else {
+			palette.background.stronger.color
+		}
+	})
+}
+
+pub(super) fn top_nav(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+	let nav = nav(active);
+	move |theme, status| {
+		let mut style = nav(theme, status);
+		if let Some(edge) = high_contrast_nav_edge(theme, active) {
+			style.border.color = edge;
+		}
+		style
+	}
+}
+
 fn field_border(theme: &Theme, emphasis: bool) -> Border {
 	Border {
 		color: if emphasis {

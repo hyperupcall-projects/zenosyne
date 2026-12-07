@@ -10,6 +10,7 @@ use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::calendar::{self, Calendar, Event, deadline, ids};
 use zenosyne_core::config::{CalendarSettings, Config};
 use zenosyne_core::task_edit::Change;
+use zenosyne_core::theme::plan_layout::PlanLayout;
 use zenosyne_core::timeblocking as tb;
 
 use crate::css_color;
@@ -27,34 +28,11 @@ pub enum PlanView {
 impl PlanView {
 	pub const ALL: [Self; 3] = [Self::MultiDay, Self::Month, Self::Schedule];
 
-	/// The Plan button's label, and the same wording in its menu.
-	pub fn label(self) -> &'static str {
+	pub fn layout(self) -> PlanLayout {
 		match self {
-			Self::MultiDay => "Multi-day view",
-			Self::Month => "Month view",
-			Self::Schedule => "Schedule view",
-		}
-	}
-
-	/// The label in the Plan menu.
-	pub fn menu_label(self) -> &'static str {
-		self.label()
-	}
-
-	/// The label on a narrow screen, where the full one would be clipped.
-	pub fn short_label(self) -> &'static str {
-		match self {
-			Self::MultiDay => "Multi-day",
-			Self::Month => "Month",
-			Self::Schedule => "Schedule",
-		}
-	}
-
-	/// The label on the narrowest phones, where even the short one is too wide.
-	pub fn tiny_label(self) -> &'static str {
-		match self {
-			Self::MultiDay => "Plan",
-			Self::Month | Self::Schedule => self.short_label(),
+			Self::MultiDay => PlanLayout::MultiDay,
+			Self::Month => PlanLayout::Month,
+			Self::Schedule => PlanLayout::AgendaList,
 		}
 	}
 }
@@ -930,18 +908,9 @@ mod tests {
 
 	#[test]
 	fn the_plan_button_names_its_period() {
-		assert_eq!(PlanView::MultiDay.label(), "Multi-day view");
 		assert_eq!(
-			PlanView::ALL.map(PlanView::menu_label),
-			["Multi-day view", "Month view", "Schedule view"]
-		);
-		assert_eq!(
-			PlanView::ALL.map(PlanView::short_label),
-			["Multi-day", "Month", "Schedule"]
-		);
-		assert_eq!(
-			PlanView::ALL.map(PlanView::tiny_label),
-			["Plan", "Month", "Schedule"]
+			PlanView::ALL.map(|view| view.layout().label()),
+			["Multi-day", "Month", "Agenda list"]
 		);
 	}
 }

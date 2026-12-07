@@ -9,7 +9,7 @@ each item is, and where it is stored, is described in the
 
 The desktop's top bar has two calendar destinations:
 
-- **Schedule** is the day timeline in the side panel. The **1 day / 2 days /
+- **Agenda** is the day timeline in the side panel. The **1 day / 2 days /
   3 days** dropdown above it shows up to three days side by side, starting
   from the day in view.
 - **Plan** opens a larger window. Its ▾ menu picks the planning view, and the
@@ -17,18 +17,23 @@ The desktop's top bar has two calendar destinations:
 
 | View | Shows |
 | --- | --- |
-| Multi-day view | The day timeline, beside the planning panels |
-| Week view | A timed grid for each day of the week. **Show task list** turns it into a board of each day's task cards, which can be dragged between and within days |
-| 2 Weeks view | Two weeks as rows of days |
-| Month view | The month as a grid. Clicking a date opens its timeline; clicking empty space adds an event |
-| Schedule view | A list of events by day, with a red line marking now |
+| Multi-day | The day timeline, beside the planning panels |
+| Week | A timed grid for each day of the week. **Show task list** turns it into a board of each day's task cards, which can be dragged between and within days |
+| Two weeks | Two weeks as rows of days |
+| Month | The month as a grid. Clicking a date opens its timeline; clicking empty space adds an event |
+| Agenda list | A list of events by day, with a red line marking now |
 
-Beneath Plan are the task lists: **Schedule**, **Unfinished**, **Inbox**,
-**Today** and **Backlog** (see [Tasks](./tasks.md)).
+The checklist icon beside the planning chevron opens **Unfinished** on its
+own. The row beneath the navbar lets you switch between
+**Unfinished**, **Inbox**, **Today**, and **Backlog**. In a planning overview,
+it also has a **Schedule** tab (see [Tasks](./tasks.md)).
 
-On Android, **Do** is the day's calendar and **Plan** shows a day, several
-days or a month. Both use a date picker above the grid. The phone also has
-compact agenda lists for one, two or three days, or a month.
+On Android, **Agenda** opens the day timeline. The planning button switches
+between **Multi-day**, **Month**, and **Agenda list**.
+
+As the navbar narrows, the Agenda label disappears first, followed by the
+planning label. On narrower bars, Clock and then Life move to the top of More,
+where Life appears as **Tree**. On Android, Clock opens the alarm tools.
 
 ### Moving through time
 

@@ -2,8 +2,8 @@
 
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
 use iced::{Element, Point, Rectangle, Renderer, Size, Theme, mouse};
-use zenosyne_core::more_menu::{Item, MASONRY_TILE_RADIUS, MASONRY_TILES};
-use zenosyne_core::theme::{calendar_page, life_tree, settings_sliders};
+use zenosyne_core::more_menu::{Item, MASONRY_TILE_RADIUS, MASONRY_TILES, Shape};
+use zenosyne_core::theme::{calendar_page, life_tree, plan_layout::PlanLayout, settings_sliders};
 
 use crate::app::Message;
 
@@ -14,8 +14,10 @@ pub(super) enum Icon {
 	Info,
 	/// Life: a tree.
 	Tree,
-	/// Do and Plan, when the bar is too narrow to spell them out.
+	/// The day timeline.
 	Calendar,
+	Plan(PlanLayout),
+	Checklist,
 	/// The clock: a stopwatch whose purple sweep follows what is going on,
 	/// the share of the soonest timer still to run, say. `None` when
 	/// nothing is, which leaves a short sweep standing still.
@@ -201,6 +203,42 @@ impl canvas::Program<Message> for NavIcon {
 					);
 				}
 				frame.fill(&Path::circle(center, 1.5 * scale), amber);
+			}
+			Icon::Plan(layout) => {
+				let (outlines, marks) = layout.shapes();
+				for &shape in outlines {
+					frame.stroke(&super::more_menu::path(shape, scale), stroke);
+				}
+				for &shape in marks {
+					frame.fill(
+						&super::more_menu::path(shape, scale),
+						calendar_page::Accent::Today.color(palette.is_dark),
+					);
+				}
+			}
+			Icon::Checklist => {
+				let check = Shape::Lines(&[(3.0, 8.0), (5.4, 10.3), (9.4, 5.3)]);
+				let box_outline = Shape::RoundedRect {
+					x: 3.0,
+					y: 13.5,
+					width: 6.0,
+					height: 6.0,
+					radius: 1.3,
+				};
+				for (shape, item, width) in
+					[(check, Item::Habits, 2.4), (box_outline, Item::Notes, 1.9)]
+				{
+					frame.stroke(
+						&super::more_menu::path(shape, scale),
+						Stroke {
+							style: canvas::Style::Solid(item.color(palette.is_dark)),
+							width: width * scale,
+							..stroke
+						},
+					);
+				}
+				frame.stroke(&Path::line(point(13.0, 8.0), point(21.0, 8.0)), stroke);
+				frame.stroke(&Path::line(point(13.0, 16.5), point(19.0, 16.5)), stroke);
 			}
 			Icon::Calendar => {
 				// A filled page with no outline: a red header held by two

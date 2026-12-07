@@ -68,14 +68,14 @@ fn sync_logs_update_without_rendering_the_root_or_calendar() {
 }
 
 #[test]
-fn topbar_orders_the_icons_and_opens_life_and_settings() {
+fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 	use dioxus::core::Mutation;
 	use dioxus::html::{
 		PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData, set_event_converter,
 	};
 	use std::any::Any;
 
-	fn navigation_only(handle: Rc<Cell<Option<Navigation>>>) -> Element {
+	fn navigation_only(handle: Rc<Cell<Option<(Navigation, Panels)>>>) -> Element {
 		let config = use_signal(Config::default);
 		let revision = use_signal(|| 0);
 		use_context_provider(|| Session { config, revision });
@@ -85,7 +85,7 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 		use_context_provider(|| navigation);
 		let panels = navigation::use_panels();
 		use_context_provider(|| panels);
-		handle.set(Some(navigation));
+		handle.set(Some((navigation, panels)));
 		rsx! {
 			navigation::Topbar {}
 			if page() == Page::Life {
@@ -97,6 +97,7 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 	set_event_converter(Box::new(SerializedHtmlEventConverter));
 	// Exercise each real navigation listener to find the page actions without
 	// depending on the renderer's order for static and dynamic button nodes.
+	let mut opened_clock = false;
 	let mut opened_life = false;
 	let mut opened_settings = false;
 	for index in 0.. {
@@ -105,11 +106,14 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 		let initial = dom.rebuild_to_vec();
 		if index == 0 {
 			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains("aria-label=\"Agenda\""));
+			assert!(html.contains("aria-label=\"Multi-day\""));
 			let more = html.find("title=\"More\"").unwrap();
+			let clock = html.find("title=\"Clock\"").unwrap();
 			let life = html.find("title=\"Life\"").unwrap();
 			let settings = html.find("title=\"Settings\"").unwrap();
-			assert!(more < life && life < settings);
-			assert_eq!(html[more..life].matches("<rect").count(), 4);
+			assert!(more < clock && clock < life && life < settings);
+			assert_eq!(html[more..clock].matches("<rect").count(), 4);
 			let settings_end = settings + html[settings..].find("</button>").unwrap();
 			assert_eq!(html[settings..settings_end].matches("<line").count(), 4);
 			assert_eq!(html[settings..settings_end].matches("<circle").count(), 2);
@@ -131,14 +135,18 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 		);
 		dom.runtime().handle_event("click", event, button);
 		dom.render_immediate_to_vec();
-		let mut navigation = handle.get().unwrap();
+		let (mut navigation, panels) = handle.get().unwrap();
+		if *panels.show_alarms.peek() {
+			assert_eq!(*navigation.page.peek(), Page::Tasks);
+			opened_clock = true;
+		}
 		if *navigation.page.peek() == Page::Life {
 			let html = dioxus_ssr::render(&dom);
 			assert!(!html.contains("task-tabs"));
 			assert!(html.contains(">Personal</h2>"));
 			opened_life = true;
 		}
-		if opened_life && opened_settings {
+		if opened_clock && opened_life && opened_settings {
 			break;
 		}
 		if *navigation.page.peek() != Page::Settings {
@@ -168,10 +176,11 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 			.0;
 		assert!(settings.contains("aria-pressed=\"false\""));
 		opened_settings = true;
-		if opened_life {
+		if opened_clock && opened_life {
 			break;
 		}
 	}
+	assert!(opened_clock, "Clock button did not open alarms");
 	assert!(opened_life, "Life button did not select the Life page");
 	assert!(
 		opened_settings,

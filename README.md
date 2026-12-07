@@ -40,6 +40,7 @@ Of course, there's also week, 2-week, and month views:
 	- Takes up full screen when showing lots of data.
 	- Configure dock or panel to either show above existing apps or take up space.
 	- Configure widths of dock, panel, and side overlays.
+	- _Register on Android as digital assistant._
 - **View your time:**
 	- By day, week, 2 weeks, or month.
 	- Allow zoom in and zoom out on day/week views.
@@ -47,8 +48,6 @@ Of course, there's also week, 2-week, and month views:
 	- Hide individual events from a calendar view.
 	- Apply custom search or filter:
 		- Show only events that satisfy a filter, like string search, time of day, project, availability, public visibility, location, and more.
-- **Time:**
-  - Stopwatch, count-down timer, alarm, and world clock
 - **Manage your calendar:**
 	- Manage the standard event metdata, plus projects, tags, and notes.
 	- _All event types support an "Intraday & All-day" option._
@@ -73,16 +72,16 @@ Of course, there's also week, 2-week, and month views:
 		- Link wake-up alarms directly to sleep event; customize offset and alarm around.
 		- Includes automations to change phone mode (ie. Do not Disturb), on sleep or wake times.
 - **Capture and manage tasks**:
-	- Manage standard task metaddata like priorities, projects, and estimated duration.
+	- Manage standard task metadata like priorities, projects, and estimated duration.
 	- Create tasks:
 		- By text input
 			- Supports [Todoist keywords](https://www.todoist.com/help/todoist/features/use-task-quick-add-in-todoist-va4Lhpzz).
-			- Supports pasting Gmail URLs
+		- By intelligently parsing Gmail URLs.
+		- By intelligently parsing longform text.
 		- By speaking.
-		- By uploading, pasting, or taking a picture.
-		- By pasting text, such as an email or message, to find every event in it.
-		- From the browser extension, when on a web page
-		- From the Slack app, for a specific message
+		- By uploading or pasting a picture.
+		- From the browser extension, when on a web page.
+		- From the Slack app, for a specific message.
 	- Inbox section for new tasks that have yet to be triaged.
 	- Unfinished section for uncompleted, past tasks that need to be reprioritized or rescheduled.
 	- Today section for current-day tasks without a due time.

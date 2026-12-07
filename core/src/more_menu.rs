@@ -8,6 +8,8 @@ use iced_core::Color;
 /// A destination in the More menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+	Clock,
+	Tree,
 	Notepad,
 	Habits,
 	Notes,
@@ -20,6 +22,9 @@ pub enum Item {
 	About,
 }
 
+/// Navbar destinations in the order they move to the top of More.
+pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
+
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
 /// Its logs are at the bottom left of the panel instead, and its alarms are
 /// in the clock beside this menu.
@@ -31,16 +36,8 @@ pub const ROWS: [&[Item]; 5] = [
 	&[Item::Routines, Item::About],
 ];
 
-/// The phone's tiles: the desktop's without routines, which the phone does
-/// not have, and with alarms, which it has no clock for.
-pub const PHONE_ROWS: [&[Item]; 6] = [
-	ROWS[0],
-	ROWS[1],
-	ROWS[2],
-	ROWS[3],
-	&[Item::Alarms],
-	&[Item::About],
-];
+/// The phone's tiles, with alarms reachable through the Clock shortcut.
+pub const PHONE_ROWS: [&[Item]; 5] = [ROWS[0], ROWS[1], ROWS[2], ROWS[3], &[Item::About]];
 
 /// The navbar's masonry tiles, in (x, y, width, height) on a 24-unit square.
 /// Each tile takes its color from one of the destinations in the menu.
@@ -84,6 +81,8 @@ pub enum Shape {
 impl Item {
 	pub fn label(self) -> &'static str {
 		match self {
+			Self::Clock => "Clock",
+			Self::Tree => "Tree",
 			Self::Notepad => "Notepad",
 			Self::Habits => "Habits",
 			Self::Notes => "Notes",
@@ -100,6 +99,8 @@ impl Item {
 	/// A name for the item in stylesheets.
 	pub fn slug(self) -> &'static str {
 		match self {
+			Self::Clock => "clock",
+			Self::Tree => "tree",
 			Self::Notepad => "notepad",
 			Self::Habits => "habits",
 			Self::Notes => "notes",
@@ -116,6 +117,8 @@ impl Item {
 	/// The tile's color, deep on a light theme and bright on a dark one.
 	pub fn color(self, dark: bool) -> Color {
 		let (light, night) = match self {
+			Self::Clock => (0x75_44_A5, 0xC7_A8_ED),
+			Self::Tree => (0x1E_73_51, 0x81_D5_B0),
 			Self::Notepad => (0xB4_6A_0B, 0xF2_C1_4E),
 			Self::Habits => (0x2F_85_5A, 0x68_D3_91),
 			Self::Notes => (0x2B_6C_B0, 0x63_B3_ED),
@@ -134,6 +137,8 @@ impl Item {
 	/// The strokes of the item's picture.
 	pub fn picture(self) -> &'static [Shape] {
 		match self {
+			Self::Clock => CLOCK,
+			Self::Tree => TREE,
 			Self::Notepad => NOTEPAD,
 			Self::Habits => HABITS,
 			Self::Notes => NOTES,
@@ -147,6 +152,30 @@ impl Item {
 		}
 	}
 }
+
+/// A stopwatch with a crown, pusher and hand.
+const CLOCK: &[Shape] = &[
+	Shape::Circle {
+		x: 12.0,
+		y: 14.0,
+		radius: 7.5,
+	},
+	Shape::Lines(&[(9.5, 3.0), (14.5, 3.0)]),
+	Shape::Lines(&[(12.0, 3.0), (12.0, 6.5)]),
+	Shape::Lines(&[(18.0, 8.0), (20.0, 6.0)]),
+	Shape::Lines(&[(12.0, 10.0), (12.0, 14.0), (15.0, 15.5)]),
+];
+
+/// A broadleaf tree with branching limbs.
+const TREE: &[Shape] = &[
+	Shape::Circle {
+		x: 12.0,
+		y: 10.0,
+		radius: 7.5,
+	},
+	Shape::Lines(&[(12.0, 11.5), (12.0, 22.0)]),
+	Shape::Lines(&[(8.0, 10.5), (12.0, 14.0), (16.0, 10.5)]),
+];
 
 /// A pad bound at the top, with two lines written on it.
 const NOTEPAD: &[Shape] = &[
@@ -340,7 +369,6 @@ mod tests {
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
-				Item::Alarms,
 				Item::About,
 			]
 		);
@@ -349,7 +377,7 @@ mod tests {
 	}
 
 	#[test]
-	fn only_the_desktop_has_routines_and_only_the_phone_has_alarms() {
+	fn only_the_desktop_has_a_routines_tile() {
 		let items: Vec<Item> = ROWS.iter().flat_map(|row| row.iter().copied()).collect();
 		assert_eq!(
 			items,
@@ -365,13 +393,15 @@ mod tests {
 			]
 		);
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Routines)));
-		assert!(PHONE_ROWS.iter().any(|row| row.contains(&Item::Alarms)));
 	}
 
 	#[test]
 	fn every_picture_stays_on_its_square() {
 		let on_square = |(x, y): (f32, f32)| (0.0..=24.0).contains(&x) && (0.0..=24.0).contains(&y);
-		for item in ROWS.iter().chain(&PHONE_ROWS).flat_map(|row| row.iter()) {
+		for item in OVERFLOW
+			.iter()
+			.chain(ROWS.iter().chain(&PHONE_ROWS).flat_map(|row| row.iter()))
+		{
 			assert!(!item.picture().is_empty(), "{item:?}");
 			for shape in item.picture() {
 				let inside = match *shape {

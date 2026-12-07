@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use zenosyne_core::Color;
 use zenosyne_core::calendar::colors;
 use zenosyne_core::footer;
-use zenosyne_core::more_menu::PHONE_ROWS;
+use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
 
 use crate::css_color;
@@ -106,6 +106,12 @@ fn scheme_variables(scheme: Scheme) -> String {
 	for (name, color) in colors {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
+	for (name, color) in ["header", "today", "event"]
+		.into_iter()
+		.zip(look::calendar_page::colors(dark))
+	{
+		let _ = write!(css, "--calendar-{name}:{};", css_color(color));
+	}
 	for (shade, color) in look::life_tree::colors(dark).into_iter().enumerate() {
 		let _ = write!(css, "--life-leaf-{shade}:{};", css_color(color));
 	}
@@ -155,7 +161,10 @@ fn grid_variables(card: Color) -> String {
 /// Each More tile's color for one scheme, and the ink drawn on it.
 fn more_variables(dark: bool) -> String {
 	let mut css = String::new();
-	for item in PHONE_ROWS.iter().flat_map(|row| row.iter()) {
+	for item in OVERFLOW
+		.iter()
+		.chain(PHONE_ROWS.iter().flat_map(|row| row.iter()))
+	{
 		let color = item.color(dark);
 		let slug = item.slug();
 		let _ = write!(

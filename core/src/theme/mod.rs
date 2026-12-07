@@ -8,6 +8,7 @@ pub mod all_day_icons;
 pub mod calendar_page;
 pub mod life_tree;
 pub mod palettes;
+pub mod plan_layout;
 pub mod settings_sliders;
 
 use iced_core::Color;

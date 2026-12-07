@@ -1,5 +1,6 @@
 //! Page navigation and the transient selections shared by calendar surfaces.
 use super::*;
+use zenosyne_core::theme::plan_layout::AGENDA_LABEL;
 #[derive(Clone, Copy)]
 pub(super) struct Navigation {
 	pub current_day: Signal<NaiveDate>,
@@ -175,6 +176,7 @@ pub(super) fn Topbar() -> Element {
 		show_notes,
 		show_scratch,
 		mut show_more,
+		mut show_alarms,
 		show_travel,
 		show_log,
 		show_about,
@@ -193,6 +195,7 @@ pub(super) fn Topbar() -> Element {
 		plan_anchor,
 		current_day,
 	};
+	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
 	let more_active = show_more()
 		|| page() == Page::Habits
@@ -214,12 +217,13 @@ pub(super) fn Topbar() -> Element {
 			div { class: "plan-menu", role: "menu", aria_label: "Plan",
 				for view in PlanView::ALL {
 					button {
-						key: "{view.menu_label()}",
-						class: "nav-tab",
+						key: "{view.layout().label()}",
+						class: "nav-tab nav-caption",
 						role: "menuitemradio",
 						aria_pressed: (plan_view() == view).to_string(),
 						onclick: move |_| plan_nav.choose(view),
-						"{view.menu_label()}"
+						{nav_icon(NavIcon::Plan(view.layout()))}
+						"{view.layout().label()}"
 					}
 				}
 			}
@@ -230,20 +234,28 @@ pub(super) fn Topbar() -> Element {
 	rsx! {
 		header { class: "nav-card",
 			div { class: "nav-row",
-				{nav_tab("Schedule", page() == Page::Do, "", move |_| {
-					plan_menu_open.set(false);
-					page.set(Page::Do);
-				})}
+				button {
+					class: "nav-tab nav-caption nav-agenda",
+					title: AGENDA_LABEL,
+					aria_label: AGENDA_LABEL,
+					aria_pressed: (page() == Page::Do).to_string(),
+					onclick: move |_| {
+						plan_menu_open.set(false);
+						page.set(Page::Do);
+					},
+					{nav_icon(NavIcon::Calendar)}
+					span { class: "agenda-label", "{AGENDA_LABEL}" }
+				}
 				div { class: "plan-anchor",
 					div { class: if plan_active { "plan-switch active" } else { "plan-switch" },
 						button {
-							class: "plan-main",
-							aria_label: plan_view().label(),
+							class: "plan-main nav-caption",
+							title: layout.label(),
+							aria_label: layout.label(),
 							aria_pressed: (page() == Page::Plan).to_string(),
 							onclick: move |_| plan_nav.choose(plan_view()),
-							span { class: "plan-label-full", aria_hidden: "true", "{plan_view().label()}" }
-							span { class: "plan-label-short", aria_hidden: "true", "{plan_view().short_label()}" }
-							span { class: "plan-label-tiny", aria_hidden: "true", "{plan_view().tiny_label()}" }
+							{nav_icon(NavIcon::Plan(layout))}
+							span { class: "plan-label", "{layout.label()}" }
 						}
 						button {
 							class: "plan-toggle",
@@ -262,7 +274,7 @@ pub(super) fn Topbar() -> Element {
 				})}
 				div { class: "spacer" }
 				button {
-					class: "nav-tab nav-icon",
+					class: if page() == Page::Life { "nav-tab nav-icon nav-more life-selected" } else { "nav-tab nav-icon nav-more" },
 					title: "More",
 					aria_label: "More",
 					aria_pressed: more_active.to_string(),
@@ -274,7 +286,18 @@ pub(super) fn Topbar() -> Element {
 					{nav_icon(NavIcon::Masonry)}
 				}
 				button {
-					class: "nav-tab nav-icon",
+					class: "nav-tab nav-icon nav-clock",
+					title: Item::Clock.label(),
+					aria_label: Item::Clock.label(),
+					aria_pressed: show_alarms().to_string(),
+					onclick: move |_| {
+						plan_menu_open.set(false);
+						show_alarms.set(true);
+					},
+					{nav_icon(NavIcon::Clock)}
+				}
+				button {
+					class: "nav-tab nav-icon nav-life",
 					title: "Life",
 					aria_label: "Life",
 					aria_pressed: (page() == Page::Life).to_string(),

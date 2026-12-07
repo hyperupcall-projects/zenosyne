@@ -249,13 +249,16 @@ fn nav_tab(
 
 enum NavIcon {
 	Masonry,
+	Calendar,
+	Plan(look::plan_layout::PlanLayout),
+	Clock,
 	Life,
 	Settings,
 }
 
 /// Navbar icons use the desktop's 24-unit drawings.
 fn nav_icon(icon: NavIcon) -> Element {
-	use look::{life_tree, settings_sliders};
+	use look::{calendar_page, life_tree, settings_sliders};
 	use zenosyne_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
 
 	let drawing = match icon {
@@ -266,6 +269,42 @@ fn nav_icon(icon: NavIcon) -> Element {
 					fill: "var(--more-{item.slug()})", stroke: "none",
 				}
 			}
+		},
+		NavIcon::Calendar => {
+			let [x, y, width, height] = calendar_page::HEADER;
+			rsx! {
+				rect { x, y, width, height, rx: calendar_page::HEADER_RADIUS, fill: "var(--calendar-header)", stroke: "none" }
+				for [x, y, width, height] in calendar_page::RINGS {
+					rect { x, y, width, height, rx: calendar_page::RING_RADIUS, fill: "currentColor", stroke: "none" }
+				}
+				for ([x, y, width, height], accent) in calendar_page::DAYS {
+					rect {
+						x, y, width, height, rx: calendar_page::DAY_RADIUS, stroke: "none",
+						fill: match accent {
+							Some(calendar_page::Accent::Today) => "var(--calendar-today)",
+							Some(calendar_page::Accent::Event) => "var(--calendar-event)",
+							None => "currentColor",
+						},
+						opacity: if accent.is_some() { 1.0 } else { calendar_page::PLAIN_DAY_ALPHA },
+					}
+				}
+			}
+		}
+		NavIcon::Plan(layout) => {
+			let (outlines, marks) = layout.shapes();
+			rsx! {
+				for &shape in outlines {
+					path { d: more::svg_path(shape), stroke_width: "1.8" }
+				}
+				for &shape in marks {
+					path { d: more::svg_path(shape), fill: "var(--calendar-today)", stroke: "none" }
+				}
+			}
+		}
+		NavIcon::Clock => rsx! {
+			path { d: "M9.5 2.5h5M12 2.5v3m6.5 1 1.5-1.5", stroke: "var(--more-notepad)", stroke_width: "2" }
+			circle { cx: "12", cy: "14", r: "8.4", stroke_width: "1.8" }
+			path { d: "M12 9v5l3 1.5", stroke: "var(--calendar-today)", stroke_width: "1.8" }
 		},
 		NavIcon::Life => rsx! {
 			path { d: "M11 23H12.9L12.4 9H11.6Z", fill: "currentColor", stroke: "none" }

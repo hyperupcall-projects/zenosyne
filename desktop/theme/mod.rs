@@ -56,6 +56,14 @@ pub fn is_system(name: &str) -> bool {
 	name == SYSTEM || name == SYSTEM_HIGH_CONTRAST
 }
 
+pub(crate) fn is_high_contrast(theme: &Theme) -> bool {
+	[
+		Scheme::LightHighContrast.palette(),
+		Scheme::DarkHighContrast.palette(),
+	]
+	.contains(&theme.palette())
+}
+
 /// The names the theme picker offers, in display order.
 pub fn picker_names(catalog: &Catalog) -> Vec<String> {
 	let mut names = catalog.names();

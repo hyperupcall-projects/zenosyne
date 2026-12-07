@@ -153,15 +153,13 @@ pub(super) fn DayHeader() -> Element {
 	let today = day::today(&settings);
 	// The day's picker is labelled with the day in view, and is the way to
 	// move between days.
-	// Tasks keeps the grid beside its lists where there is room.
-	let day_header_class = if page() == Page::Tasks {
-		"wide-only"
-	} else {
-		""
-	};
+	// Tasks shows only its lists, never the day.
+	if page() == Page::Tasks {
+		return rsx! {};
+	}
 
 	rsx! {
-		div { class: "day-header {day_header_class}",
+		div { class: "day-header",
 			div { class: "day-controls",
 				{month_picker(
 					calendar::weekday_month_day_label(selected_day),
@@ -290,7 +288,7 @@ pub(super) fn DayBody() -> Element {
 	};
 	match &model {
 		Some(model) => {
-			// Tasks shows its list, with the grid beside it on wide windows.
+			// Tasks shows only its lists, with no grid beside them.
 			let lists = (page() == Page::Tasks)
 				.then_some(snapshot.as_ref())
 				.flatten()
@@ -306,7 +304,8 @@ pub(super) fn DayBody() -> Element {
 						create_capture,
 					)
 				});
-			let view = if lists.is_some() { "tasks" } else { "calendar" };
+			let tasks_only = lists.is_some();
+			let view = if tasks_only { "tasks" } else { "calendar" };
 			let current = timeline(
 				model,
 				&travel,
@@ -366,8 +365,10 @@ pub(super) fn DayBody() -> Element {
 							div { class: "sidebar-scroll", {lists} }
 						}
 					}
-					{content}
-					if let Some(snapshot) = &snapshot {
+					if !tasks_only {
+						{content}
+					}
+					if let Some(snapshot) = snapshot.as_ref().filter(|_| !tasks_only) {
 						calendar_gestures::Gestures {
 							context: EditContext::new(&config.read(), snapshot),
 							zoom: calendar_zoom,

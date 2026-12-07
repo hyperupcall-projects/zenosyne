@@ -1,14 +1,17 @@
 //! The More sheet: a picture tile for each of the app's other pages.
 
 use dioxus::prelude::*;
-use zenosyne_core::more_menu::{Item, PHONE_ROWS, Shape};
+use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS, Shape};
 
 #[component]
 pub fn MoreSheet(on_close: EventHandler<()>, on_open: EventHandler<Item>) -> Element {
-	let tiles = PHONE_ROWS.iter().flat_map(|row| {
-		let wide = row.len() == 1;
-		row.iter().map(move |&item| (item, wide))
-	});
+	let tiles = OVERFLOW
+		.into_iter()
+		.map(|item| (item, true))
+		.chain(PHONE_ROWS.iter().flat_map(|row| {
+			let wide = row.len() == 1;
+			row.iter().map(move |&item| (item, wide))
+		}));
 	rsx! {
 		div {
 			class: "modal-backdrop",
@@ -30,10 +33,16 @@ pub fn MoreSheet(on_close: EventHandler<()>, on_open: EventHandler<Item>) -> Ele
 				}
 				div { class: "modal-body more-body",
 					div { class: "more-grid",
+
 						for (item, wide) in tiles {
 							button {
 								key: "{item.slug()}",
-								class: if wide { "more-tile more-tile-wide" } else { "more-tile" },
+								class: match item {
+									Item::Clock => "more-tile more-tile-wide more-clock",
+									Item::Tree => "more-tile more-tile-wide more-tree",
+									_ if wide => "more-tile more-tile-wide",
+									_ => "more-tile",
+								},
 								style: "--tile:var(--more-{item.slug()});--tile-ink:var(--more-ink-{item.slug()});",
 								onclick: move |_| on_open.call(item),
 								if wide {
@@ -176,13 +185,14 @@ mod tests {
 		let html = render();
 		let mut from = 0;
 		for label in [
+			"Clock",
+			"Tree",
 			"Notepad",
 			"Habits",
 			"Notes",
 			"People",
 			"Travel",
 			"Brain dump",
-			"Alarms",
 			"About",
 		] {
 			let wanted = format!(">{label}<");
@@ -191,8 +201,8 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 8, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 4, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 9, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 5, "{html}");
 	}
 
 	#[test]

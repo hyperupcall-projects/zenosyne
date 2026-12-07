@@ -436,11 +436,6 @@ fn nav(ui: &mut Simulator<'_>, id: &'static str) -> iced::Rectangle {
 		.bounds()
 }
 
-/// Whether Schedule and Plan are folded behind the calendar icon.
-fn folded(ui: &mut Simulator<'_>) -> bool {
-	ui.find(iced::widget::Id::from("nav-do-plan")).is_ok()
-}
-
 /// Match a label within one menu when navigation labels are repeated.
 fn text_in<'a>(
 	label: &'a str,
@@ -456,9 +451,8 @@ fn text_in<'a>(
 	}
 }
 
-/// Navigation is one row in two groups at every width, never overflowing:
-/// Schedule and Plan on the left, then More, Life and Settings as icons on the
-/// right. When Schedule and Plan do not fit they fold behind a calendar icon.
+/// The left labels disappear before the right icons move, in the same order
+/// for every remembered planning view.
 #[test]
 fn the_tabs_are_one_row_in_two_groups() {
 	use zenosyne::app::CalendarView;
@@ -469,82 +463,86 @@ fn the_tabs_are_one_row_in_two_groups() {
 		CalendarView::Month,
 		CalendarView::Schedule,
 	] {
-		for width in [180.0, 200.0, 260.0, 320.0, 420.0, 640.0, 900.0] {
+		for (width, agenda, plan, clock, life) in [
+			(900.0, true, true, true, true),
+			(355.0, false, true, true, true),
+			(295.0, false, false, true, true),
+			(255.0, false, false, false, true),
+			(180.0, false, false, false, false),
+		] {
 			let mut state = state();
 			state.plan_view = view;
-			let plan = zenosyne::ui::plan_view_label(&state);
+			let label = zenosyne::ui::plan_view_label(&state);
 			let mut ui = render(&state, Size::new(width, 500.0));
-			let mut bounds = if folded(&mut ui) {
-				assert!(
-					ui.find("Schedule").is_err(),
-					"{plan}: Schedule is doubled at {width}px"
-				);
-				assert!(ui.find(plan).is_err(), "{plan} is doubled at {width}px");
-				vec![nav(&mut ui, "nav-do-plan")]
-			} else {
-				vec![
-					ui.find("Schedule").unwrap().bounds(),
-					ui.find(plan).unwrap().bounds(),
-					nav(&mut ui, "plan-menu-toggle"),
-				]
-			};
-			let left = bounds.len();
-			for id in ["nav-more", "nav-clock", "nav-life", "nav-settings"] {
-				bounds.push(nav(&mut ui, id));
+			let agenda_bounds = nav(&mut ui, "nav-agenda");
+			let plan_bounds = nav(&mut ui, "nav-plan");
+			assert_eq!(
+				ui.find(text_in("Agenda", agenda_bounds)).is_ok(),
+				agenda,
+				"{width}px"
+			);
+			assert_eq!(
+				ui.find(text_in(label, plan_bounds)).is_ok(),
+				plan,
+				"{label} at {width}px"
+			);
+			assert_eq!(
+				ui.find(iced::widget::Id::new("nav-clock")).is_ok(),
+				clock,
+				"{width}px"
+			);
+			assert_eq!(
+				ui.find(iced::widget::Id::new("nav-life")).is_ok(),
+				life,
+				"{width}px"
+			);
+			let mut bounds = vec![
+				agenda_bounds,
+				plan_bounds,
+				nav(&mut ui, "plan-menu-toggle"),
+				nav(&mut ui, "nav-tasks"),
+				nav(&mut ui, "nav-more"),
+			];
+			assert!(ui.find(text_in("Tasks", bounds[3])).is_err());
+			if clock {
+				bounds.push(nav(&mut ui, "nav-clock"));
 			}
-			for found in &bounds {
+			if life {
+				bounds.push(nav(&mut ui, "nav-life"));
+			}
+			bounds.push(nav(&mut ui, "nav-settings"));
+			for item in &bounds {
 				assert!(
-					found.x >= 0.0 && found.x + found.width <= width,
-					"{plan}: {found:?} extends beyond the window at {width}px"
+					item.x >= 0.0 && item.x + item.width <= width,
+					"{item:?} at {width}px"
 				);
 			}
 			for pair in bounds.windows(2) {
-				assert!(
-					pair[0].x + pair[0].width <= pair[1].x,
-					"{plan}: order at {width}px"
-				);
+				assert!(pair[0].x + pair[0].width <= pair[1].x, "order at {width}px");
 				assert!(
 					(pair[0].center().y - pair[1].center().y).abs() < 1.0,
-					"{plan}: not one row at {width}px"
+					"row at {width}px"
 				);
 			}
-			// A bit of margin above the menu, away from the window edge.
-			assert!(
-				bounds[0].y > 0.0,
-				"the menu touches the top edge at {width}px"
-			);
-			// Space separates the groups more than it separates icons within one.
-			let gap = |a: usize, b: usize| bounds[b].x - (bounds[a].x + bounds[a].width);
-			assert!(
-				gap(left - 1, left) > gap(left, left + 1),
-				"{plan}: groups at {width}px"
-			);
-			// Wide windows always have room for Schedule and Plan. Four icons
-			// at the right (More, Clock, Life, Settings) fold them below 360px.
-			assert!(left > 1 || width < 360.0, "{plan} folded at {width}px");
+			assert!(bounds[0].y > 0.0, "top margin at {width}px");
 		}
 	}
-	// The narrowest window has no room for the longest Plan label.
-	let mut state = state();
-	state.plan_view = CalendarView::Schedule;
-	assert!(folded(&mut render(&state, Size::new(180.0, 500.0))));
 }
 
-/// Narrowing the window never shrinks the navigation's text or icons.
+/// Narrowing the window keeps the icon hit areas and task labels the same size.
 #[test]
 fn the_tab_text_keeps_its_size() {
 	let mut state = state();
-	state.screen = zenosyne::app::Screen::Inbox;
-	state.popup = Some(Popup::DoPlanMenu);
+	state.screen = Screen::Inbox;
 	let widths = [180.0, 220.0, 258.0, 300.0, 420.0, 900.0];
-	let sizes: Vec<(f32, f32, f32)> = widths
+	let sizes: Vec<_> = widths
 		.iter()
 		.map(|&width| {
 			let mut ui = render(&state, Size::new(width, 500.0));
-			let plan = ui.find("Multi-day view").unwrap().bounds();
+			let plan = nav(&mut ui, "nav-plan");
 			let inbox = ui.find("Unfinished").unwrap().bounds();
 			let settings = nav(&mut ui, "nav-settings");
-			(plan.width, inbox.width, settings.height)
+			(plan.height, inbox.width, settings.height)
 		})
 		.collect();
 	assert!(
@@ -553,12 +551,11 @@ fn the_tab_text_keeps_its_size() {
 	);
 }
 
-/// The calendar icon shows Schedule and Plan in a popup, and they work as they do
-/// in the bar.
+/// At widths below the window minimum, the calendar popup holds the left controls.
 #[test]
-fn the_calendar_icon_shows_schedule_and_plan() -> Result<(), Error> {
+fn the_calendar_icon_shows_agenda_plan_and_tasks() -> Result<(), Error> {
 	use zenosyne::app::CalendarView;
-	let size = Size::new(180.0, 500.0);
+	let size = Size::new(160.0, 500.0);
 	let mut state = state();
 	state.plan_view = CalendarView::Schedule;
 	let mut ui = render(&state, size);
@@ -573,7 +570,10 @@ fn the_calendar_icon_shows_schedule_and_plan() -> Result<(), Error> {
 	let menu = nav(&mut ui, "do-plan-menu");
 	assert!(menu.y >= icon.y + icon.height, "the popup covers the bar");
 	assert!(menu.x >= 0.0 && menu.x + menu.width <= size.width);
-	ui.click("Schedule view")?;
+	let tasks = nav(&mut ui, "nav-tasks");
+	let arrow = nav(&mut ui, "plan-menu-toggle");
+	assert!(arrow.x + arrow.width <= tasks.x && arrow.y == tasks.y);
+	ui.click(iced::widget::Id::from("nav-plan"))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}
@@ -586,13 +586,13 @@ fn the_calendar_icon_shows_schedule_and_plan() -> Result<(), Error> {
 	);
 	let mut ui = render(&state, size);
 	let menu = nav(&mut ui, "do-plan-menu");
-	ui.click(text_in("Schedule", menu))?;
+	ui.click(text_in("Agenda", menu))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}
 	assert_eq!(state.screen, Screen::Calendar);
 	assert!(!state.range_view_active());
-	assert_eq!(state.popup, None, "choosing Schedule puts the popup away");
+	assert_eq!(state.popup, None, "choosing Agenda puts the popup away");
 
 	// The arrow opens the Plan menu in the popup's place.
 	let _ = app::update(
@@ -727,7 +727,7 @@ fn plan_day_has_task_tabs_and_more_opens_a_menu() -> Result<(), Error> {
 #[test]
 fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error> {
 	let mut state = state();
-	let mut ui = render(&state, Size::new(200.0, 500.0));
+	let mut ui = render(&state, Size::new(255.0, 500.0));
 	ui.click(iced::widget::Id::from("nav-life"))?;
 	let message = ui
 		.into_messages()
@@ -743,8 +743,7 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 
 	let mut ui = render(&state, Size::new(200.0, 500.0));
 	assert!(ui.find("Actions").is_err());
-	// Whether Schedule fits beside Plan depends on the font's widths.
-	assert!(ui.find("Schedule").is_ok() || folded(&mut ui));
+	assert!(ui.find(iced::widget::Id::new("nav-agenda")).is_ok());
 	drop(ui);
 
 	let _ = app::update(
@@ -1100,9 +1099,9 @@ fn resync_calendar_and_tasks_data_is_offered_once_signed_in() -> Result<(), Erro
 	Ok(())
 }
 
-/// The notepad is the first item under More at every width.
+/// Notepad is the first regular More tile at every width.
 #[test]
-fn the_notepad_is_first_under_more() {
+fn the_notepad_is_the_first_regular_tile_under_more() {
 	for width in WIDTHS {
 		let mut state = state();
 
@@ -1111,7 +1110,7 @@ fn the_notepad_is_first_under_more() {
 		assert!(ui.find("Notepad").is_err(), "Notepad is a tab at {width}px");
 
 		assert!(
-			ui.find("Schedule").is_ok() || folded(&mut ui),
+			ui.find(iced::widget::Id::new("nav-agenda")).is_ok(),
 			"the way back is missing at {width}px"
 		);
 		drop(ui);
@@ -1124,6 +1123,59 @@ fn the_notepad_is_first_under_more() {
 			assert!(notepad.y + notepad.height <= next.y, "{label} at {width}px");
 		}
 	}
+}
+
+#[test]
+fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
+	for (width, clock, tree) in [
+		(295.0, false, false),
+		(255.0, true, false),
+		(180.0, true, true),
+	] {
+		let mut state = state();
+		state.popup = Some(Popup::MoreMenu);
+		let size = Size::new(width, 500.0);
+		let mut ui = render(&state, size);
+		let notepad = ui.find("Notepad")?.bounds();
+		assert_eq!(ui.find("Clock").is_ok(), clock, "{width}px");
+		assert_eq!(ui.find("Tree").is_ok(), tree, "{width}px");
+		if tree {
+			let tree = ui.find("Tree")?.bounds();
+			assert_eq!(tree.x, notepad.x, "Tree uses the full-width tile inset");
+			assert!(tree.y < notepad.y);
+		}
+		if clock {
+			let following = if tree {
+				ui.find("Tree")?.bounds()
+			} else {
+				notepad
+			};
+			let clock = ui.find("Clock")?.bounds();
+			assert_eq!(clock.x, notepad.x, "Clock uses the full-width tile inset");
+			assert!(clock.y < following.y);
+			if tree {
+				assert!(((following.y - clock.y) - (notepad.y - following.y)).abs() < 1.0);
+			}
+			ui.click("Clock")?;
+		}
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		if clock {
+			assert_eq!(state.popup, Some(Popup::Clock));
+		}
+		if tree {
+			state.popup = Some(Popup::MoreMenu);
+			let mut ui = render(&state, size);
+			ui.click("Tree")?;
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			assert_eq!(state.screen, Screen::Life);
+			assert_eq!(state.popup, None);
+		}
+	}
+	Ok(())
 }
 
 /// More reads top to bottom as Notepad, Habits and Notes, People, Travel and
@@ -2268,7 +2320,7 @@ fn the_calendar_has_a_backlog_control_and_no_todos_menu() -> Result<(), Error> {
 	}
 	let mut ui = render(&state, Size::new(360.0, 600.0));
 	let menu = ui.find(iced::widget::Id::new("plan-menu"))?.bounds();
-	ui.click(text_in("Multi-day view", menu))?;
+	ui.click(text_in("Multi-day", menu))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}

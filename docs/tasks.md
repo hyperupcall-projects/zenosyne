@@ -23,8 +23,9 @@ flowchart LR
     Scheduled --> Backlog
 ```
 
-The lists sit under **Plan** in the desktop's top bar, and under **Tasks** on
-Android. Both apps put a task in the same list:
+Open the lists from the checklist icon on desktop or **Tasks** on Android.
+Desktop **Plan** can also show them beside the calendar. Both apps put a task
+in the same list:
 
 | List | What is in it |
 | --- | --- |

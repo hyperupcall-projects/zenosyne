@@ -106,27 +106,7 @@ fn render_main(state: &State, size: Size) -> Simulator<'_, Message> {
 	)
 }
 
-/// When the window is too narrow for Schedule and Plan, opens the calendar icon's
-/// popup that holds them.
-fn show_do_and_plan(state: &mut State, size: Size) -> Result<(), Error> {
-	if state.popup == Some(Popup::DoPlanMenu) {
-		return Ok(());
-	}
-	let mut ui = render_main(state, size);
-	if ui.find(iced::widget::Id::new("nav-do-plan")).is_err() {
-		return Ok(());
-	}
-	ui.click(iced::widget::Id::new("nav-do-plan"))?;
-	let messages: Vec<_> = ui.into_messages().collect();
-	for message in messages {
-		let _ = app::update(state, message);
-	}
-	assert_eq!(state.popup, Some(Popup::DoPlanMenu));
-	Ok(())
-}
-
 fn open_plan(state: &mut State, size: Size) -> Result<(), Error> {
-	show_do_and_plan(state, size)?;
 	let mut ui = render_main(state, size);
 	ui.click(iced::widget::Id::new("plan-menu-toggle"))?;
 	let messages: Vec<_> = ui.into_messages().collect();
@@ -526,10 +506,10 @@ fn plan_split_button_remembers_and_opens_the_selected_period() -> Result<(), Err
 		let mut state = state();
 		let size = Size::new(width, 900.0);
 		for (option, view, label) in [
-			("Week view", CalendarView::Week, "Week view"),
-			("2 Weeks view", CalendarView::TwoWeek, "2 Weeks view"),
-			("Month view", CalendarView::Month, "Month view"),
-			("Multi-day view", CalendarView::Day, "Multi-day view"),
+			("Week", CalendarView::Week, "Week"),
+			("Two weeks", CalendarView::TwoWeek, "Two weeks"),
+			("Month", CalendarView::Month, "Month"),
+			("Multi-day", CalendarView::Day, "Multi-day"),
 		] {
 			let before = (state.screen, state.view);
 			open_plan(&mut state, size)?;
@@ -549,13 +529,13 @@ fn plan_split_button_remembers_and_opens_the_selected_period() -> Result<(), Err
 				&mut state,
 				Message::Navigation(NavigationMessage::ScreenSelected(Screen::Life)),
 			);
-			show_do_and_plan(&mut state, size)?;
+
 			let mut ui = render_main(&state, size);
-			let main = ui.find(label)?.bounds();
+			let main = ui.find(iced::widget::Id::new("nav-plan"))?.bounds();
 			let arrow = ui.find(iced::widget::Id::new("plan-menu-toggle"))?.bounds();
 			assert!(main.x + main.width <= arrow.x);
 			assert!(arrow.x + arrow.width <= width);
-			ui.click(label)?;
+			ui.click(iced::widget::Id::new("nav-plan"))?;
 			for message in ui.into_messages() {
 				let _ = app::update(&mut state, message);
 			}
@@ -594,30 +574,21 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 			Screen::Settings,
 		] {
 			for (label, view) in [
-				("Multi-day view", CalendarView::Day),
-				("Week view", CalendarView::Week),
-				("2 Weeks view", CalendarView::TwoWeek),
-				("Month view", CalendarView::Month),
+				("Multi-day", CalendarView::Day),
+				("Week", CalendarView::Week),
+				("Two weeks", CalendarView::TwoWeek),
+				("Month", CalendarView::Month),
 			] {
 				let mut state = state();
 				state.view = CalendarView::Day;
 				state.screen = screen;
 				let size = Size::new(width, 900.0);
-				show_do_and_plan(&mut state, size)?;
+
 				let mut ui = render_main(&state, size);
-				let do_tab = ui.find("Schedule")?.bounds();
-				let plan = ui.find("Multi-day view")?.bounds();
-				// Side by side in the bar; stacked in the calendar icon's popup.
-				if ui.find(iced::widget::Id::new("nav-do-plan")).is_ok() {
-					assert!(do_tab.y + do_tab.height <= plan.y);
-				} else {
-					assert!(do_tab.x + do_tab.width <= plan.x);
-					assert_eq!(do_tab.y, plan.y);
-				}
-				let menu_anchor = ui
-					.find(iced::widget::Id::new("nav-do-plan"))
-					.map(|icon| icon.bounds())
-					.unwrap_or(plan);
+				let agenda = ui.find(iced::widget::Id::new("nav-agenda"))?.bounds();
+				let menu_anchor = ui.find(iced::widget::Id::new("plan-switch"))?.bounds();
+				assert!(agenda.x + agenda.width <= menu_anchor.x);
+				assert_eq!(agenda.y, menu_anchor.y);
 				assert!(ui.find(iced::widget::Id::new("plan-menu")).is_err());
 				drop(ui);
 				open_plan(&mut state, size)?;
@@ -646,9 +617,9 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 				assert_eq!(state.screen, expected_screen);
 				assert_eq!(state.view, view);
 				assert_ne!(state.popup, Some(Popup::ViewMenu));
-				show_do_and_plan(&mut state, size)?;
+
 				let mut panel = render_main(&state, size);
-				let selected = panel.find(zenosyne::ui::plan_view_label(&state))?.bounds();
+				let selected = panel.find(iced::widget::Id::new("nav-plan"))?.bounds();
 				assert!(selected.x + selected.width <= width);
 				assert!(panel.find("Plan").is_err());
 				let subtabs = panel.find(iced::widget::Id::new("plan-tabs"))?.bounds();
@@ -683,7 +654,70 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 }
 
 #[test]
-fn schedule_exits_planning_and_opens_the_day_panel() -> Result<(), Error> {
+fn the_task_icon_opens_standalone_lists_and_plan_reopens_the_calendar() -> Result<(), Error> {
+	use zenosyne::app::CalendarView;
+	for (width, entry) in [
+		(180.0, None),
+		(
+			420.0,
+			Some(Message::Navigation(NavigationMessage::PlanDaySelected)),
+		),
+		(
+			900.0,
+			Some(Message::Calendar(
+				CalendarMessage::CalendarMonthViewSelected,
+			)),
+		),
+	] {
+		let mut state = state();
+		state.main_window = Some(iced::window::Id::unique());
+		if let Some(entry) = entry {
+			let _ = app::update(&mut state, entry);
+			assert!(state.editor_window.is_some());
+		}
+		let plan_view = state.plan_view;
+		let size = Size::new(width, 700.0);
+		let mut ui = render_main(&state, size);
+		ui.click(iced::widget::Id::new("nav-tasks"))?;
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		assert_eq!(state.screen, Screen::Overdue);
+		assert_eq!(state.view, CalendarView::Day);
+		assert_eq!(state.plan_view, plan_view);
+		assert!(!state.day_plan_active());
+		assert!(state.overlay_panes().is_empty());
+		assert!(state.editor_window.is_none());
+
+		let mut ui = render_main(&state, size);
+		let tabs = ui.find(iced::widget::Id::new("plan-tabs"))?.bounds();
+		assert!(ui.find(text_in("Schedule", tabs)).is_err());
+		click_in(&mut ui, "plan-tabs", "Inbox")?;
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		let mut ui = render_main(&state, size);
+		ui.click(iced::widget::Id::new("nav-tasks"))?;
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		assert_eq!(state.screen, Screen::Inbox);
+		assert!(state.editor_window.is_none());
+
+		let mut ui = render_main(&state, size);
+		ui.click(iced::widget::Id::new("nav-plan"))?;
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		assert_eq!(state.view, plan_view);
+		assert!(state.day_plan_active() || state.range_view_active());
+		assert!(state.editor_window.is_some());
+	}
+	Ok(())
+}
+
+#[test]
+fn agenda_exits_planning_and_opens_the_day_panel() -> Result<(), Error> {
 	for monthly in [false, true] {
 		let mut state = state();
 		state.view = if monthly {
@@ -692,9 +726,9 @@ fn schedule_exits_planning_and_opens_the_day_panel() -> Result<(), Error> {
 			zenosyne::app::CalendarView::Week
 		};
 		let size = Size::new(180.0, 700.0);
-		show_do_and_plan(&mut state, size)?;
+
 		let mut ui = render_main(&state, size);
-		click_in(&mut ui, "do-plan-menu", "Schedule")?;
+		ui.click(iced::widget::Id::new("nav-agenda"))?;
 		let message = ui
 			.into_messages()
 			.find(|m| {
@@ -739,7 +773,7 @@ fn first_overview_click_opens_schedule_through_window_startup() -> Result<(), Er
 			state.calendar.set_day(date(14), date(15));
 			open_plan(&mut state, Size::new(320.0, 900.0))?;
 			let mut panel = render_main(&state, Size::new(320.0, 900.0));
-			click_plan_option(&mut panel, if monthly { "Month view" } else { "Week view" })?;
+			click_plan_option(&mut panel, if monthly { "Month" } else { "Week" })?;
 			// Apply every emitted message to check the full navigation path.
 			let messages: Vec<_> = panel.into_messages().collect();
 			for message in messages {
@@ -826,10 +860,7 @@ fn plan_day_subtabs_keep_the_day_and_have_no_schedule() -> Result<(), Error> {
 			("Unfinished", Screen::Overdue),
 		] {
 			let mut panel = render_main(&state, size);
-			assert!(
-				panel.find("Multi-day view").is_ok()
-					|| panel.find(iced::widget::Id::new("nav-do-plan")).is_ok()
-			);
+			assert!(panel.find(iced::widget::Id::new("nav-plan")).is_ok());
 			let subtabs = panel.find(iced::widget::Id::new("plan-tabs"))?.bounds();
 			assert!(panel.find(text_in("Schedule", subtabs)).is_err());
 			assert!(panel.find("Tasks").is_err());
@@ -907,15 +938,13 @@ fn weekly_picker_emits_hover_and_selection_and_tabs_remain_reachable() -> Result
 	state.overview_month_open = false;
 	for width in [180.0, 260.0, 900.0] {
 		let mut ui = render_main(&state, Size::new(width, 700.0));
-		let switcher = zenosyne::ui::calendar_view_label(&state);
-		let weekly = ui.find(switcher)?.bounds();
+		let weekly = ui.find(iced::widget::Id::new("nav-agenda"))?.bounds();
 		assert!(weekly.x >= 0.0 && weekly.x + weekly.width <= width);
 		drop(ui);
 		open_plan(&mut state, Size::new(width, 700.0))?;
 		let mut ui = render_main(&state, Size::new(width, 700.0));
-		let week = ui.find("Week view")?.bounds();
+		let week = click_plan_option(&mut ui, "Week")?;
 		assert!(week.x >= 0.0 && week.x + week.width <= width);
-		click_plan_option(&mut ui, "Week view")?;
 		assert!(ui.into_messages().any(|m| matches!(
 			m,
 			Message::Calendar(CalendarMessage::CalendarModeSelected(true))

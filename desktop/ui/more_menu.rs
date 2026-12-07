@@ -7,7 +7,7 @@ use iced::{
 	Rectangle, Renderer, Size, Theme, mouse,
 };
 use zenosyne_core::calendar::colors::on_color;
-use zenosyne_core::more_menu::{Item, ROWS, Shape};
+use zenosyne_core::more_menu::{Item, OVERFLOW, ROWS, Shape};
 use zenosyne_core::theme as look;
 
 use super::controls;
@@ -32,8 +32,16 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.on_press(Message::Navigation(NavigationMessage::MoreMenuToggled));
 
 	let top = super::tabs_height(state, metrics) + metrics.spacing;
-	let height = tile_height(top, metrics);
+	let fit = super::nav_fit(metrics);
+	let overflow = OVERFLOW
+		.into_iter()
+		.zip([fit.clock_in_more, fit.life_in_more])
+		.filter_map(|(item, hidden)| hidden.then_some(item));
+	let height = tile_height(top, ROWS.len() + overflow.clone().count(), metrics);
 	let mut panel = column![].spacing(TILE_GAP).width(Fill);
+	for item in overflow {
+		panel = panel.push(tile(state, item, true, height, metrics));
+	}
 	for items in ROWS {
 		let wide = items.len() == 1;
 		let tiles = items
@@ -64,14 +72,16 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	stack![dismiss, aligned].into()
 }
 
-fn tile_height(top: f32, metrics: &Metrics) -> f32 {
-	let rows = ROWS.len() as f32;
+fn tile_height(top: f32, rows: usize, metrics: &Metrics) -> f32 {
+	let rows = rows as f32;
 	let chrome = top + metrics.padding + CARD_PADDING * 2.0 + TILE_GAP * (rows - 1.0);
 	((metrics.size.height - chrome) / rows).clamp(TILE_MIN_HEIGHT, TILE_MAX_HEIGHT)
 }
 
 fn screen(item: Item) -> Option<Screen> {
 	match item {
+		Item::Clock => None,
+		Item::Tree => Some(Screen::Life),
 		Item::Notepad => Some(Screen::Notepad),
 		Item::Habits => Some(Screen::Habits),
 		Item::Notes => Some(Screen::Notes),
@@ -140,18 +150,20 @@ fn tile<'a>(
 		content.into()
 	};
 
-	let active = screen(item).is_some_and(|screen| state.screen == screen);
-	let mut tile = button(face)
+	let destination = screen(item);
+	let active = destination == Some(state.screen);
+	let action = if item == Item::Clock {
+		Some(NavigationMessage::ClockToggled)
+	} else {
+		destination.map(NavigationMessage::ScreenSelected)
+	};
+	button(face)
 		.width(Fill)
 		.height(height)
 		.padding(0)
-		.style(move |theme, status| tile_style(theme, status, item, active));
-	if let Some(screen) = screen(item) {
-		tile = tile.on_press(Message::Navigation(NavigationMessage::ScreenSelected(
-			screen,
-		)));
-	}
-	tile.into()
+		.on_press_maybe(action.map(Message::Navigation))
+		.style(move |theme, status| tile_style(theme, status, item, active))
+		.into()
 }
 
 fn tile_style(theme: &Theme, status: button::Status, item: Item, active: bool) -> button::Style {

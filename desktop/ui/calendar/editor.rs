@@ -1,21 +1,13 @@
 //! The panel that edits an event that already exists.
 
 use super::*;
+use crate::theme::is_high_contrast;
 use crate::ui::section_icon::Section;
 use iced::widget::column;
 
-fn high_contrast(theme: &Theme) -> bool {
-	use zenosyne_core::theme::Scheme;
-	[
-		Scheme::LightHighContrast.palette(),
-		Scheme::DarkHighContrast.palette(),
-	]
-	.contains(&theme.palette())
-}
-
 /// The color of a section heading, and of the icon beside it.
 fn heading_color(theme: &Theme) -> Color {
-	if high_contrast(theme) {
+	if is_high_contrast(theme) {
 		theme.extended_palette().background.base.text
 	} else {
 		theme.extended_palette().secondary.base.color
@@ -62,7 +54,7 @@ fn card<'a>(heading: Element<'a, Message>, fields: Element<'a, Message>) -> Elem
 			heading,
 			iced::widget::rule::horizontal(1).style(|theme: &Theme| {
 				let mut style = iced::widget::rule::default(theme);
-				if high_contrast(theme) {
+				if is_high_contrast(theme) {
 					style.color = theme.extended_palette().background.stronger.color;
 				}
 				style
@@ -76,7 +68,7 @@ fn card<'a>(heading: Element<'a, Message>, fields: Element<'a, Message>) -> Elem
 	.width(Fill)
 	.style(|theme: &Theme| {
 		let palette = theme.extended_palette();
-		if high_contrast(theme) {
+		if is_high_contrast(theme) {
 			return container::Style {
 				background: Some(palette.background.weaker.color.into()),
 				border: iced::Border {
