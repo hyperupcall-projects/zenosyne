@@ -4,6 +4,8 @@
 //! is only how it reads and writes Google. It runs on the write worker
 //! thread, which is already sending to Google.
 
+use std::collections::HashSet;
+
 use super::*;
 use crate::task_edit::{self, Change};
 use crate::timeblocking::membership::{parse_instance_id, planning_day};
@@ -176,13 +178,19 @@ impl Remote for GoogleRemote<'_> {
 		last: DateTime<Local>,
 	) -> Result<Listing, String> {
 		let mut listing = Listing::default();
+		// Google returns events that overlap the requested time range. An
+		// occurrence spanning a window boundary can appear in both responses.
+		let mut seen_events = HashSet::new();
+		let mut seen_cancelled = HashSet::new();
+		let mut window_start = first;
 		let mut page: Option<String> = None;
-		loop {
+		while window_start < last {
+			let window_end = (window_start + chrono::Duration::weeks(2)).min(last);
 			let mut url = format!(
 				"{EVENTS}/{}/events?singleEvents=true&showDeleted=true&maxResults=2500&timeMin={}&timeMax={}",
 				urlencoding::encode(calendar),
-				urlencoding::encode(&first.with_timezone(&Utc).to_rfc3339()),
-				urlencoding::encode(&last.with_timezone(&Utc).to_rfc3339()),
+				urlencoding::encode(&window_start.with_timezone(&Utc).to_rfc3339()),
+				urlencoding::encode(&window_end.with_timezone(&Utc).to_rfc3339()),
 			);
 			if let Some(token) = &page {
 				url.push_str("&pageToken=");
@@ -192,9 +200,10 @@ impl Remote for GoogleRemote<'_> {
 			for entry in list.items {
 				if entry.status.as_deref() == Some("cancelled") {
 					if let (Some(series), Some(original)) = (
-						entry.recurring_event_id.clone(),
+						entry.recurring_event_id,
 						entry.original_start_time.as_ref().and_then(event_time),
-					) {
+					) && seen_cancelled.insert((series.clone(), original))
+					{
 						listing.cancelled.push((series, original));
 					}
 					continue;
@@ -204,13 +213,14 @@ impl Remote for GoogleRemote<'_> {
 					&self.calendar,
 					first.date_naive(),
 					last.date_naive(),
-				) {
+				) && seen_events.insert(event.id.clone())
+				{
 					listing.events.push(event);
 				}
 			}
-			match list.next_page_token {
-				Some(next) => page = Some(next),
-				None => break,
+			page = list.next_page_token;
+			if page.is_none() {
+				window_start = window_end;
 			}
 		}
 		Ok(listing)
@@ -640,6 +650,89 @@ pub fn report(settings: &CalendarSettings) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use serde_json::json;
+
+	#[test]
+	fn listing_paginates_each_two_week_window_and_merges_overlaps() {
+		let first = Utc.with_ymd_and_hms(2026, 11, 1, 8, 0, 0).unwrap();
+		let at_day = move |days| first + chrono::Duration::days(days);
+		let overlap = json!({
+			"id": "overlap",
+			"start": {"dateTime": at_day(13).to_rfc3339()},
+			"end": {"dateTime": at_day(15).to_rfc3339()},
+		});
+		let cancelled = json!({
+			"id": "cancelled",
+			"status": "cancelled",
+			"recurringEventId": "series",
+			"originalStartTime": {"dateTime": at_day(13).to_rfc3339()},
+		});
+		let mut replies = [
+			(0, 14, None, json!({"nextPageToken": "page+2"})),
+			(
+				0,
+				14,
+				Some("page%2B2"),
+				json!({"items": [overlap, cancelled]}),
+			),
+			(14, 28, None, json!({"items": [overlap, cancelled]})),
+			(28, 42, None, json!({})),
+			(
+				42,
+				56,
+				None,
+				json!({"items": [{
+					"id": "late",
+					"start": {"dateTime": at_day(55).to_rfc3339()},
+					"end": {"dateTime": at_day(56).to_rfc3339()},
+				}]}),
+			),
+		]
+		.into_iter();
+		let settings = CalendarSettings::default();
+		let mut remote = GoogleRemote::new("token".into(), &settings, "app");
+		let listing = with_transport(
+			Box::new(move |method, url, _| {
+				assert_eq!(method, "GET");
+				let (from, to, page, reply) = replies.next().expect("unexpected listing request");
+				let query = url.split_once('?').unwrap().1;
+				let param = |name| {
+					query
+						.split('&')
+						.filter_map(|pair| pair.split_once('='))
+						.find_map(|(key, value)| (key == name).then_some(value))
+				};
+				assert_eq!(
+					param("timeMin"),
+					Some(urlencoding::encode(&at_day(from).to_rfc3339()).as_ref())
+				);
+				assert_eq!(
+					param("timeMax"),
+					Some(urlencoding::encode(&at_day(to).to_rfc3339()).as_ref())
+				);
+				assert_eq!(param("pageToken"), page);
+				Ok(reply.to_string())
+			}),
+			|| {
+				remote.listing(
+					"app",
+					first.with_timezone(&Local),
+					at_day(56).with_timezone(&Local),
+				)
+			},
+		)
+		.unwrap();
+		let ids: Vec<_> = listing
+			.events
+			.iter()
+			.map(|event| event.id.as_str())
+			.collect();
+		assert_eq!(ids, ["overlap", "late"]);
+		assert_eq!(
+			listing.cancelled,
+			[("series".to_owned(), at_day(13).with_timezone(&Local))]
+		);
+	}
 
 	#[test]
 	fn a_continuation_has_the_same_valid_id_on_every_device() {
