@@ -366,17 +366,14 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 					main_size,
 					zenosyne::ui::view(&state),
 				);
-				assert_eq!(
-					main.find("I got distracted").is_ok(),
-					!state.day_plan_active()
-				);
+				assert_eq!(main.find("Distracted").is_ok(), !state.day_plan_active());
 				if editor.is_some() {
 					let mut ui = iced_test::Simulator::with_size(
 						iced_test::core::Settings::default(),
 						editor_size,
 						zenosyne::ui::editor_window(&state),
 					);
-					assert!(ui.find("I got distracted").is_ok());
+					assert!(ui.find("Distracted").is_ok());
 					assert!(ui.find("View").is_err(), "day timeline was replaced");
 				}
 			}
@@ -393,7 +390,7 @@ fn focus_replaces_the_day_pane_without_opening_or_resizing_a_window() {
 					zenosyne::ui::editor_window(&state),
 				);
 				assert!(ui.find("View").is_ok(), "day timeline returns on Close");
-				assert!(ui.find("I got distracted").is_err());
+				assert!(ui.find("Distracted").is_err());
 			}
 		}
 	}
@@ -423,7 +420,7 @@ fn a_task_opened_from_the_focus_page_goes_beside_it_and_each_closes_alone() {
 			assert_eq!(ui.find("Pomodoro").is_ok(), state.day_plan_active());
 			assert!(ui.find("Complete task").is_ok(), "task shown on {screen:?}");
 			if state.day_plan_active() {
-				let focus = ui.find("I got distracted").unwrap().bounds();
+				let focus = ui.find("Distracted").unwrap().bounds();
 				let task = ui.find("Complete task").unwrap().bounds();
 				assert!(focus.x + focus.width < task.x);
 				assert!(ui.find("View").is_err(), "focus stays in the day pane");

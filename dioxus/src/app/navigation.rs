@@ -39,6 +39,8 @@ pub(super) struct Panels {
 #[derive(Clone, Copy)]
 pub(super) struct Selection {
 	pub selected_block: Signal<Option<String>>,
+	/// The block whose focus page is open.
+	pub focused_block: Signal<Option<String>>,
 	pub editing: Signal<Option<Event>>,
 	pub block_writing: Signal<bool>,
 	pub alarm_placement: Signal<Option<chrono::NaiveDateTime>>,
@@ -114,6 +116,7 @@ pub(super) fn use_panels() -> Panels {
 
 pub(super) fn use_selection() -> Selection {
 	let selected_block = use_signal(|| None::<String>);
+	let focused_block = use_signal(|| None::<String>);
 	let editing = use_signal(|| None::<Event>);
 	let block_writing = use_signal(|| false);
 	let alarm_placement = use_signal(|| None::<chrono::NaiveDateTime>);
@@ -125,6 +128,7 @@ pub(super) fn use_selection() -> Selection {
 	use_context_provider(|| calendar_gestures::DraftRange(draft_range));
 	Selection {
 		selected_block,
+		focused_block,
 		editing,
 		block_writing,
 		alarm_placement,

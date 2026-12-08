@@ -12,12 +12,27 @@ use iced::{Color, Element, Fill, Length};
 fn msg(a: impl Into<Message>) -> Message {
 	a.into()
 }
+enum TaskRow<'a> {
+	List { backlog: bool },
+	Available(button::Button<'a, Message>),
+}
+
 pub fn task_row<'a>(
 	state: &'a State,
 	task: &'a Event,
 	metrics: &Metrics,
 	backlog: bool,
 ) -> Element<'a, Message> {
+	task_card(state, task, metrics, TaskRow::List { backlog })
+}
+
+fn task_card<'a>(
+	state: &'a State,
+	task: &'a Event,
+	metrics: &Metrics,
+	kind: TaskRow<'a>,
+) -> Element<'a, Message> {
+	let backlog = matches!(kind, TaskRow::List { backlog: true });
 	let m = tb::metadata(task);
 	let overdue = tb::overdue(task);
 	let over_capacity = tb::block_of(task, &state.calendar.events, tb::day_start_hour(state))
@@ -34,6 +49,9 @@ pub fn task_row<'a>(
 			&& state.inbox.draft.as_ref().is_some_and(|d| d.saving));
 	let mut check =
 		button(text(if task.completed { "●" } else { "○" })).style(crate::ui::controls::ghost);
+	if matches!(kind, TaskRow::Available(_)) {
+		check = check.padding([0, 4]);
+	}
 	if state.task_operations.busy.is_empty() {
 		check = check.on_press(Message::Task(TaskMessage::TaskToggled(task.id.clone())));
 	}
@@ -61,7 +79,7 @@ pub fn task_row<'a>(
 				.style(text::secondary),
 		);
 	}
-	let title = button(title_content)
+	let mut title = button(title_content)
 		.width(Fill)
 		.style(crate::ui::controls::ghost)
 		.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())));
@@ -71,17 +89,28 @@ pub fn task_row<'a>(
 	if let Some(source) = crate::integrations::source_in(&task.details.description) {
 		line = line.push(super::source_icon::link(&source, 14.0));
 	}
-	line = line
-		.push(title)
-		.push(estimate_button(state, task, metrics.label()));
-	if backlog {
-		line = line.push(
-			button(text("Reschedule").size(metrics.label()))
-				.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
-				.style(crate::ui::controls::ghost),
-		);
+	let estimate = estimate_button(state, task, metrics.label());
+	let mut content = match kind {
+		TaskRow::Available(add) => {
+			title = title.padding([2, 0]);
+			column![
+				row![title, add].spacing(6).align_y(iced::Center),
+				line.push(estimate.padding(0)).wrap(),
+			]
+		}
+		TaskRow::List { backlog } => {
+			let mut line = line.push(title).push(estimate);
+			if backlog {
+				line = line.push(
+					button(text("Reschedule").size(metrics.label()))
+						.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
+						.style(crate::ui::controls::ghost),
+				);
+			}
+			column![line]
+		}
 	}
-	let mut content = column![line].spacing(3);
+	.spacing(3);
 	if !m.labels.is_empty() {
 		content = content.push(
 			text(
@@ -300,13 +329,6 @@ pub(super) fn editable_title<'a>(
 		body = body.push(
 			text("Habit")
 				.size(metrics.label() - 1.0)
-				.style(text::secondary),
-		);
-	}
-	if state.task_editor().editing_title {
-		body = body.push(
-			text("Press Enter to save")
-				.size(metrics.label() - 2.0)
 				.style(text::secondary),
 		);
 	}
@@ -1340,10 +1362,10 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	body = body.push(super::clock_rail::view(
 		state,
 		block,
-		|| picker(state, block, metrics),
+		|metrics| picker(state, block, metrics),
+		row![delete, close].spacing(metrics.spacing),
 		metrics,
 	));
-	body = body.push(row![delete, close].spacing(metrics.spacing));
 	mouse_area(
 		container(crate::ui::controls::scrollable(body))
 			.padding(16)
@@ -1356,9 +1378,8 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 
 fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<'a, Message> {
 	let block_id = block.id.clone();
-	let compact_weekly = state.weekly() && metrics.size.width < 240.0;
 	let all_tasks = !state.timeblocking.available_today_only;
-	let mut body = column![
+	let body = column![
 		row![
 			text("Add to block").size(metrics.label() + 2.0).width(Fill),
 			crate::ui::controls::quiet_button("×").on_press(msg(Action::ClockRail(
@@ -1386,13 +1407,14 @@ fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<
 		]
 		.spacing(8)
 		.align_y(iced::Center),
-		container(super::controls::section_heading(
-			"Available tasks",
-			None,
-			16.0
-		))
-		.padding(iced::Padding::ZERO.top(12)),
-	];
+	]
+	.spacing(6);
+	let mut results = column![super::controls::section_heading(
+		"Available tasks",
+		None,
+		16.0
+	)]
+	.spacing(4);
 	let query = state.timeblocking.available_query.trim().to_lowercase();
 	let hour = tb::day_start_hour(state);
 	let available: Vec<_> = state
@@ -1410,27 +1432,38 @@ fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<
 		})
 		.collect();
 	if available.is_empty() && !query.is_empty() {
-		body = body.push(text("No matching tasks").style(text::secondary));
+		results = results.push(text("No matching tasks").style(text::secondary));
 	} else if available.is_empty() && !all_tasks {
-		body = body.push(text("No tasks for today").style(text::secondary));
+		results = results.push(text("No tasks for today").style(text::secondary));
 	}
 	for task in available {
-		let add = crate::ui::controls::quiet_button("+")
-			.on_press(msg(Action::Assign(task.id.clone(), block_id.clone())));
-		if compact_weekly {
-			body = body.push(column![
-				super::calendar::weekly_task_chip(state, task, metrics),
-				add
-			]);
+		let add = crate::ui::controls::quiet_button(text("+").center().width(Fill))
+			.width(metrics.icon_button())
+			.height(metrics.icon_button())
+			.padding(0)
+			.on_press_maybe(
+				state
+					.task_operations
+					.busy
+					.is_empty()
+					.then(|| msg(Action::Assign(task.id.clone(), block_id.clone()))),
+			);
+		let card = if state.calendar.search.hides_details(task) {
+			row![super::calendar::weekly_task_chip(state, task, metrics), add]
+				.spacing(6)
+				.align_y(iced::Center)
+				.into()
 		} else {
-			body = body.push(row![task_row(state, task, metrics, false), add]);
-		}
+			task_card(state, task, metrics, TaskRow::Available(add))
+		};
+		results = results.push(card);
 	}
-	body.push(
+	let results = results.push(
 		container(available_habits(state, block, &query, metrics))
-			.padding(iced::Padding::ZERO.top(12)),
-	)
-	.into()
+			.padding(iced::Padding::ZERO.top(8)),
+	);
+	body.push(container(super::controls::scrollable(results)).max_height(320))
+		.into()
 }
 
 /// The library is independent of calendar occurrences and Habits tab filters.
@@ -1792,11 +1825,11 @@ pub use super::timeblocking_focus::session_editor;
 pub use super::timeblocking_focus::view as focus_page;
 
 /// Every estimate entry point opens the same app-wide dialog.
-pub(super) fn estimate_button<'a>(
+fn estimate_button<'a>(
 	state: &State,
 	task: &Event,
 	label_size: f32,
-) -> Element<'a, Message> {
+) -> button::Button<'a, Message> {
 	let minutes = tb::metadata(task).minutes;
 	let mut control = button(text(format!("Estimate: {minutes}m")).size(label_size))
 		.style(crate::ui::controls::ghost);
@@ -1805,7 +1838,7 @@ pub(super) fn estimate_button<'a>(
 			task.id.clone(),
 		)));
 	}
-	control.into()
+	control
 }
 
 pub fn estimate_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {

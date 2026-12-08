@@ -48,7 +48,6 @@ pub fn ClockRail(
 	on_close: EventHandler<()>,
 ) -> Element {
 	let mut menu = use_signal(|| None::<u8>);
-	let mut name = use_signal(String::new);
 	let tasks: Vec<_> = tasks.iter().collect();
 	let lanes = plan::lanes(&block, &tasks);
 	let duration = (block.end - block.start).num_minutes().max(1);
@@ -72,6 +71,12 @@ pub fn ClockRail(
 	let second = split.map(|split| track(split, height));
 	let gesture_rail = rail.clone();
 	let active_menu = menu();
+	let menu_lane = active_menu.and_then(|id| {
+		lanes
+			.iter()
+			.find(|lane| lane.id == id)
+			.map(|lane| (id, lane.name.clone()))
+	});
 	rsx! {
 		Gestures {
 			on_drop: move |drop: Drop| {
@@ -92,7 +97,7 @@ pub fn ClockRail(
 						for lane in &lanes {
 							div { key: "{lane.id}", class: "block-rail-lane-head",
 								div { class: "block-rail-stream",
-									strong { "{lane.name}" }
+									StreamTitle { id: lane.id, name: lane.name.clone(), busy, on_edit }
 									button {
 										class: "btn small block-rail-more",
 										aria_label: "Stream {lane.id + 1} actions",
@@ -100,39 +105,11 @@ pub fn ClockRail(
 										disabled: busy,
 										onclick: {
 											let id = lane.id;
-											let title = lane.name.clone();
 											move |_| {
-												name.set(title.clone());
 												menu.set(if menu() == Some(id) { None } else { Some(id) });
 											}
 										},
 										"⋯"
-									}
-								}
-								if active_menu == Some(lane.id) {
-									input { class: "client-input", aria_label: "Work stream name", value: "{name}",
-										maxlength: 45, oninput: move |event| name.set(event.value()) }
-									button { class: "btn small", onclick: {
-										let id = lane.id;
-										move |_| {
-											menu.set(None);
-											on_edit.call(plan::Edit::NameStream(id, name()));
-										}
-									}, "Rename" }
-									if lanes.len() < plan::MAX_STREAMS as usize {
-										button { class: "btn small", onclick: move |_| {
-											menu.set(None);
-											on_edit.call(plan::Edit::AddStream);
-										}, "Add work stream" }
-									}
-									if lanes.len() > 1 {
-										button { class: "btn small danger", onclick: {
-											let id = lane.id;
-											move |_| {
-												menu.set(None);
-												on_edit.call(plan::Edit::RemoveStream(id));
-											}
-										}, "Remove this stream" }
 									}
 								}
 							}
@@ -158,6 +135,66 @@ pub fn ClockRail(
 					{second}
 				}
 			}
+			if let Some((id, title)) = menu_lane {
+				div {
+					class: "modal-backdrop block-menu-backdrop",
+					onclick: move |event| { event.stop_propagation(); menu.set(None); },
+					onpointerdown: move |event| event.stop_propagation(),
+					onkeydown: move |event| {
+						event.stop_propagation();
+						if event.key() == Key::Escape {
+							event.prevent_default();
+							menu.set(None);
+						}
+					},
+					div {
+						class: "modal block-menu-dialog",
+						role: "dialog", aria_modal: "true", aria_label: "{title} actions",
+						onclick: move |event| event.stop_propagation(),
+						div { class: "modal-head",
+							h2 { class: "modal-title", "{title}" }
+							button {
+								class: "modal-close", aria_label: "Close",
+								onclick: move |_| menu.set(None), "×"
+							}
+						}
+						div { class: "block-menu-body",
+							if lanes.len() < plan::MAX_STREAMS as usize {
+								button { class: "btn small", onclick: move |_| {
+									menu.set(None);
+									on_edit.call(plan::Edit::AddStream);
+								}, "Add work stream" }
+							}
+							if lanes.len() > 1 {
+								button { class: "btn small danger", onclick: move |_| {
+									menu.set(None);
+									on_edit.call(plan::Edit::RemoveStream(id));
+								}, "Remove this stream" }
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// A stream's name becomes a field after a tap, like the sheet's own title.
+#[component]
+fn StreamTitle(id: u8, name: String, busy: bool, on_edit: EventHandler<plan::Edit>) -> Element {
+	let mut draft = use_signal(|| None::<String>);
+	rsx! {
+		crate::editor::EditableTitle {
+			value: draft().unwrap_or_else(|| name.clone()),
+			busy,
+			readonly: false,
+			on_input: move |value| draft.set(Some(value)),
+			on_commit: move |_| {
+				let typed = draft.take().unwrap_or_else(|| name.clone());
+				if typed.trim() != name.trim() {
+					on_edit.call(plan::Edit::NameStream(id, typed));
+				}
+			},
 		}
 	}
 }

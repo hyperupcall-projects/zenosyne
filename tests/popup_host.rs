@@ -22,7 +22,7 @@ fn popup(kind: &str) -> (State, &'static str) {
 		}
 		"focus" => {
 			state.timeblocking.focus = Some("standup".into());
-			"I got distracted"
+			"Distracted"
 		}
 		"session" => {
 			state.config.task_work.start(

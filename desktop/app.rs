@@ -25,6 +25,7 @@ mod on_calendar;
 mod on_event;
 mod on_event_draft;
 mod on_event_edit;
+pub(crate) use on_event::write_event_time;
 pub(crate) use on_event_edit::open_zoom_setup;
 mod on_navigation;
 mod on_notepad;
@@ -2355,6 +2356,14 @@ pub(crate) fn key_message(
 			crate::timeblocking::Action::CancelDrag,
 		));
 	}
+	if state.timeblocking.planner.renaming.is_some() {
+		// A stream name being typed is cancelled before the view closes.
+		return escape(Message::TimeBlocking(
+			crate::timeblocking::Action::ClockRail(
+				crate::timeblocking::clock_rail::Action::CancelRename,
+			),
+		));
+	}
 
 	// The alarm popup and alarm setting mode are put away with Escape before
 	// anything behind them is.
@@ -2420,6 +2429,14 @@ pub(crate) fn key_message(
 		return escape(Message::WorkTracking(crate::focus::Action::PomodoroMenu(
 			false,
 		)));
+	}
+	if state.timeblocking.focus.is_some() && state.work_tracking.end_menu {
+		return escape(Message::WorkTracking(crate::focus::Action::EndMenu(false)));
+	}
+	if state.timeblocking.focus.is_some() && state.work_tracking.distraction_menu.is_some() {
+		return escape(Message::WorkTracking(
+			crate::focus::Action::DistractionMenu(None),
+		));
 	}
 	if state.timeblocking.focus.is_some() {
 		// A task opened from the view closes before the view does.

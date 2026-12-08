@@ -1,6 +1,7 @@
 //! Sheet composition, separated from the calendar grid and persistent services.
 use super::calendar_state::DayData;
 use super::*;
+use crate::focus;
 
 #[component]
 pub(super) fn CalendarSheets() -> Element {
@@ -23,10 +24,12 @@ pub(super) fn CalendarSheets() -> Element {
 		create_capture,
 		mut show_agenda,
 		mut create_range,
+		mut show_scratch,
 		..
 	} = use_context::<Panels>();
 	let Selection {
-		selected_block,
+		mut selected_block,
+		mut focused_block,
 		mut editing,
 		block_writing,
 		..
@@ -83,10 +86,36 @@ pub(super) fn CalendarSheets() -> Element {
 				block,
 				context,
 				selected_block,
+				focused_block,
 				editing,
 				block_writing,
 				after_write,
 			))
+		});
+
+	let focus_sheet = model
+		.as_ref()
+		.zip(edit_context.as_ref())
+		.and_then(|(model, context)| {
+			let id = focused_block()?;
+			let block = model.blocks.iter().find(|block| block.event.id == id)?;
+			let planned = id.clone();
+			Some(rsx! {
+				focus::FocusSheet {
+					key: "{id}",
+					block: block.clone(),
+					context: context.clone(),
+					config,
+					on_close: move |()| focused_block.set(None),
+					on_open: move |event| editing.set(Some(event)),
+					on_saved: after_write,
+					on_brain_dump: move |()| show_scratch.set(Some(scratch::Page::BrainDump)),
+					on_plan: move |()| {
+						focused_block.set(None);
+						selected_block.set(Some(planned.clone()));
+					},
+				}
+			})
 		});
 
 	let create_sheet = show_create().then(|| {
@@ -155,7 +184,7 @@ pub(super) fn CalendarSheets() -> Element {
 		}
 	});
 
-	rsx! { {modal} {create_sheet} {agenda_sheet} {edit_sheet} }
+	rsx! { {modal} {focus_sheet} {create_sheet} {agenda_sheet} {edit_sheet} }
 }
 #[component]
 pub(super) fn AuxiliarySheets() -> Element {

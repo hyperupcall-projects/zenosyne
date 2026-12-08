@@ -36,6 +36,10 @@ pub struct Config {
 	pub appearance: AppearanceSettings,
 	pub notepad: NotepadText,
 	pub brain_dump: crate::brain_dump::Dumps,
+	/// Work sessions and distractions, shared with every device.
+	pub task_work: crate::task_work::WorkLog,
+	/// This device's own Pomodoro.
+	pub pomodoro: crate::pomodoro::Pomodoro,
 	pub reminders: crate::reminders::ReminderSettings,
 	pub sleep_alarms: crate::sleep_alarms::Settings,
 	pub sleep_automations: crate::sleep_alarms::Automations,
@@ -1722,6 +1726,16 @@ pub fn save_notepad_text(text: &str) -> io::Result<()> {
 /// Replaces the brain dump pages.
 pub fn save_brain_dump(dumps: &crate::brain_dump::Dumps) -> io::Result<()> {
 	crate::shared_data::save_section(&database()?, "brain_dump", dumps)
+}
+
+/// Replaces the work sessions and distractions.
+pub fn save_task_work(log: &crate::task_work::WorkLog) -> io::Result<()> {
+	crate::shared_data::save_section(&database()?, "task_work", log)
+}
+
+/// Stores this device's Pomodoro.
+pub fn save_pomodoro(timer: &crate::pomodoro::Pomodoro) -> io::Result<()> {
+	update_at(&database()?, |config| config.pomodoro = timer.clone())
 }
 
 /// Replaces the list of projects.

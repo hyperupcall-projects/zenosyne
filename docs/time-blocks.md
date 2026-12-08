@@ -21,12 +21,14 @@ event.
 
 **Plan** opens the block's clock rail beside the desktop calendar. On Android,
 tap the block to open the same planner. All work streams share the block's
-start and end. Use a stream's **⋯** menu to add, rename, or remove a stream.
-A block can have up to four.
+start and end. Click a stream's name to rename it, and use its **⋯** menu to
+add or remove a stream. A block can have up to four.
 
 Select a free gap to search for tasks or habits or create a task there. Select
 a planned item to change its start, length, or end using the usual date and
-time controls. **Move earlier** and **Move later** reorder it within its stream.
+time controls. On desktop, both panels open below the timeline. **Save** beside
+**Close** applies the timing changes and keeps the item editor open.
+**Move earlier** and **Move later** reorder the item within its stream.
 Increasing its length moves the following items directly after it. You can
 also drag items along the rail or between streams, and use the edge handles
 to resize them. On Android, hold an item to lift it and show its handles.
@@ -91,25 +93,36 @@ Otherwise the tasks stay, taken out of the block.
 **Focus** turns the block into a page for doing the work. It replaces the day
 timeline (or covers the planning view), and Escape leaves it.
 
-The page has:
+The page has a status bar along the top and the block's timeline under it.
+
+The status bar has:
 
 - **Pomodoro**: an app-wide work/break clock that runs with your work.
   Starting any task starts a work interval and stopping it pauses the clock.
-  Breaks come round by themselves; **Skip break** ends one early, and
-  **Restart work interval** starts over. Work and break lengths (25 and 5
-  minutes by default) are behind the gear. After a break the clock picks the
+  Breaks come round by themselves; **Skip break** ends one early. Click the
+  clock for the work length and **Restart work interval**. Work and break
+  lengths are 25 and 5 minutes by default. After a break the clock picks the
   task you were working on back up, unless it was finished meanwhile. Work
   resumed long after it stopped begins a fresh interval.
-- **The block's tasks**, each with a checkbox, its planned time against the
-  time actually worked, and **Start** / **Stop**. The current task stands
-  out. Ignored tasks are struck through and finished ones fade.
-- **A timeline** of the block, fitted to the window, with the tasks in order
-  against the clock and the work sessions recorded beside them. Clicking a
-  session edits its exact start and end, or removes it. A blank end keeps it
-  running.
-- **I got distracted**: see below.
+- **Distracted** (the target): see below. It shows the time lost so far.
 - **Brain dump**: the day's page, for getting things out of your head without
   leaving the block.
+
+The timeline is fitted to the window and has two lanes against the clock:
+
+- **Plan**: the block's tasks in order, each with a checkbox, its planned
+  time against the time actually worked, and **Start** / **Stop**. A card
+  fills as its estimate is used up and turns amber when over. The current
+  task stands out. Time the plan leaves free is outlined, with **Add task**.
+- **Actual**: the work sessions recorded, the Pomodoro's coming work and
+  break, and the distractions. Clicking a session edits its exact start and
+  end, or removes it. A blank end keeps it running.
+
+The block's end is a heavy line with the time past it hatched. Events that
+follow the block are shown past the end, so they aren't forgotten; with none
+soon the page says what comes next, or that nothing does. Click the **Ends**
+marker on the end line to extend the block by 15 or 30 minutes, an hour, or
+until the next event. An extension can't run into the event that follows.
 
 Work is recorded as [work sessions](./data-model.md#work-sessions-distractions-and-pomodoro)
 under the task's ID, so a task's history follows it between lists and days.
@@ -118,14 +131,14 @@ project and by task.
 
 ### Distractions
 
-**I got distracted** asks what distracted you, if any habits are marked as
+**Distracted** asks what distracted you, if any habits are marked as
 distraction habits (Settings → Distraction habits), and then how long it
 lasted: 1, 5, 10, 15 or 30 minutes. One press records it against the block.
 A distraction habit also gets a slip recorded in its own record for the day.
 **Something else** records the time only.
 
-The block shows what it has lost to distractions, with **Undo** for the last
-one.
+Each distraction is marked in the Actual lane at the time it was recorded.
+Click a mark to see it or **Remove** it.
 
 ## Brain dump
 
@@ -137,6 +150,6 @@ to Google.
 ## Android
 
 Tapping a time block on the phone opens the clock rail. Tasks can be added
-to a block and repeat with it the same way. Focus
-mode, the Pomodoro and distraction recording are desktop only; distraction
-habits can be chosen in the phone's Settings. The brain dump is under More.
+to a block and repeat with it the same way. **Focus** in
+the block's sheet opens the same focus mode, with the Pomodoro, distraction
+recording and extending the block. The brain dump is under More.

@@ -18,6 +18,7 @@ mod calendar_gestures;
 mod create;
 mod day;
 mod editor;
+mod focus;
 mod habits;
 mod habits_charts;
 mod media_input;
@@ -1349,6 +1350,7 @@ fn time_block_modal(
 	block: &TimeBlock,
 	context: &EditContext,
 	close: Signal<Option<String>>,
+	focus: Signal<Option<String>>,
 	editing: Signal<Option<Event>>,
 	writing: Signal<bool>,
 	on_saved: impl FnMut(()) + 'static,
@@ -1360,6 +1362,9 @@ fn time_block_modal(
 	let on_saved = EventHandler::new(on_saved);
 	let mut backdrop_close = close;
 	let mut button_close = close;
+	let mut focus_close = close;
+	let mut focus = focus;
+	let focused = block.event.id.clone();
 	let title = block.event.title.clone();
 	let time = calendar::event_time_label(&block.event);
 	let accent = css_color(
@@ -1403,10 +1408,24 @@ fn time_block_modal(
 					if let Some(target) = note_target {
 						notes::LinkedNotes { target }
 					}
-					button {
-						class: "btn editor-wide",
-						onclick: move |_| editing.set(Some(edited_block.clone())),
-						"Edit block"
+					div { class: "block-actions",
+						button {
+							class: "btn primary block-focus",
+							r#type: "button",
+							disabled: writing(),
+							onclick: move |_| {
+								focus.set(Some(focused.clone()));
+								focus_close.set(None);
+							},
+							span { class: "focus-icon", dangerous_inner_html: focus::TARGET_ICON }
+							"Focus"
+						}
+						button {
+							class: "btn",
+							r#type: "button",
+							onclick: move |_| editing.set(Some(edited_block.clone())),
+							"Edit block"
+						}
 					}
 					editor::BlockTasks {
 						key: "{planner.event.id}",

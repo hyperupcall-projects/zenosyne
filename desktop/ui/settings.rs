@@ -29,7 +29,7 @@ const CALENDAR_ORDER_INFO: &str =
 const SLEEP_INFO: &str = "Each row is the night ending on that weekday. Bedtimes later than wake-up are on the preceding evening. Changes apply from today through four weeks ahead.";
 const GOOGLE_OAUTH_INFO: &str = "Create a Desktop OAuth client in Google Cloud; enable the Calendar API, Tasks API, and the Gmail API. Allow http://127.0.0.1 as a redirect.";
 const TASKS_INFO: &str = "A task cannot leave the Inbox until every required field is filled in.";
-const DISTRACTION_INFO: &str = "\"I got distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.";
+const DISTRACTION_INFO: &str = "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.";
 const SLACK_INFO: &str = "Done through the Zenosyne Slack bridge, which must be running. Connect each workspace with the bridge's private link so it may change your status and notifications. Changes end with the time block, and are undone when the routine ends or Zenosyne closes.";
 const GMAIL_INFO: &str = "Use to fetch the title and description of Gmail emails from their URL, and to list contacts under People.";
 
@@ -1217,7 +1217,7 @@ fn tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	)
 }
 
-/// The habits a time block's "I got distracted" button asks about.
+/// The habits a time block's "Distracted" button asks about.
 fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	use crate::habits::Action;
 	let library = &state.habits.library;

@@ -37,6 +37,16 @@ pub enum Action {
 	AddDistraction(u32),
 	/// Take back the focused block's latest distraction.
 	UndoDistraction,
+	/// Show what is known about the distraction at this index in the work
+	/// log, with a way to remove it, or hide it again.
+	DistractionMenu(Option<usize>),
+	/// Remove the distraction at this index in the work log.
+	RemoveDistraction(usize),
+	/// Show or hide the ways to extend the focused block.
+	EndMenu(bool),
+	/// Make the focused block this many minutes longer, if nothing that
+	/// follows it is in the way.
+	Extend(i64),
 	/// The task with this ID, which had no Zenosyne ID, has been given one
 	/// to start work under (see [`identify`]). It goes on the loaded task,
 	/// and work on it starts.
@@ -69,6 +79,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::PomodoroMenu(open) => {
 			state.work_tracking.pomodoro_menu = open;
+			state.work_tracking.end_menu = false;
+			state.work_tracking.distraction_menu = None;
 			Task::none()
 		}
 		Action::PomodoroReset => {
@@ -236,6 +248,71 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.config.task_work.undo_distraction(&key);
 			crate::app::queue_save(state)
 		}
+		Action::DistractionMenu(index) => {
+			state.work_tracking.distraction_menu = index;
+			state.work_tracking.end_menu = false;
+			state.work_tracking.pomodoro_menu = false;
+			Task::none()
+		}
+		Action::RemoveDistraction(index) => {
+			state.work_tracking.distraction_menu = None;
+			let Some(key) = focused_block_key(state) else {
+				return Task::none();
+			};
+			// Only one of the focused block's, so a stale index removes nothing else.
+			if state
+				.config
+				.task_work
+				.distractions
+				.get(index)
+				.is_some_and(|distraction| distraction.block_key == key)
+			{
+				state.config.task_work.distractions.remove(index);
+				return crate::app::queue_save(state);
+			}
+			Task::none()
+		}
+		Action::EndMenu(open) => {
+			state.work_tracking.end_menu = open;
+			state.work_tracking.distraction_menu = None;
+			state.work_tracking.pomodoro_menu = false;
+			Task::none()
+		}
+		Action::Extend(minutes) => {
+			state.work_tracking.end_menu = false;
+			let Some(block) = state
+				.timeblocking
+				.focus
+				.as_deref()
+				.and_then(|id| state.calendar.event(id))
+				.filter(|block| !block.details.sending)
+				.cloned()
+			else {
+				return Task::none();
+			};
+			let Some(option) = zenosyne_core::focus::extensions(&block, &following(state, &block))
+				.into_iter()
+				.find(|option| option.minutes == minutes && option.fits)
+			else {
+				return Task::none();
+			};
+			// Only this occurrence: a long day is no reason to change the series.
+			if !state
+				.calendar
+				.begin_time_change(&block.id, block.start, option.end)
+			{
+				return Task::none();
+			}
+			let start = block.start;
+			crate::app::write_event_time(
+				state,
+				block,
+				start,
+				option.end,
+				calendar::SaveScope::Current,
+				false,
+			)
+		}
 		Action::StartWork(id) => {
 			let now = crate::clock::utc_now();
 			advance_pomodoro(state, now);
@@ -326,6 +403,16 @@ fn identify(task: Event) -> Task<Message> {
 		.map(move |result| Action::Identified(id.clone(), result.map(Box::new)).into())
 }
 
+/// What comes after `block` on the loaded calendar, soonest first.
+pub fn following<'a>(state: &'a State, block: &Event) -> Vec<&'a Event> {
+	zenosyne_core::focus::following(
+		block,
+		&state.calendar.events,
+		&state.calendar.calendars,
+		&state.config.calendar,
+	)
+}
+
 fn focused_block_key(state: &State) -> Option<String> {
 	let id = state.timeblocking.focus.as_deref()?;
 	state.calendar.event(id).map(block_key)
@@ -356,21 +443,13 @@ pub(crate) fn advance_pomodoro(state: &mut State, now: chrono::DateTime<chrono::
 /// interval runs exactly while a task is being worked on, and work started
 /// during a break ends the break. Whether anything worth saving changed.
 pub(crate) fn sync_pomodoro(state: &mut State, now: chrono::DateTime<chrono::Utc>) -> bool {
-	let mut changed = advance_pomodoro(state, now);
-	let working = state.config.task_work.active().is_some();
-	let timer = &mut state.config.pomodoro;
-	let on_break = timer.phase == crate::pomodoro::Phase::Break;
-	if working && (!timer.running() || on_break) {
-		if on_break {
-			timer.running_since = None;
-		}
-		timer.start(now);
-		changed = true;
-	} else if !working && timer.running() && !on_break {
-		timer.pause(now);
-		changed = true;
-	}
-	changed
+	let eligible = eligible_tasks(state);
+	state
+		.config
+		.pomodoro
+		.follow_work(&mut state.config.task_work, now, |key| {
+			eligible.contains(key)
+		})
 }
 
 /// What the Pomodoro should start next: a marker, never an active work session.
@@ -392,21 +471,11 @@ fn resume_target(
 /// The task a block is on: the one running, else the one the Pomodoro will
 /// resume, else the first still to do.
 pub fn current_task<'a>(state: &'a State, block: &Event) -> Option<&'a Event> {
-	let open: Vec<_> = assigned_all(state, block)
-		.into_iter()
-		.filter(|task| task_status(task) == TaskStatus::Active)
-		.collect();
-	let find = |key: &str| open.iter().copied().find(|task| task_key(task) == key);
-	state
-		.config
-		.task_work
-		.active()
-		.and_then(|session| find(&session.task_key))
-		.or_else(|| {
-			let target = state.config.pomodoro.target.as_ref()?;
-			find(&target.task_key)
-		})
-		.or_else(|| open.first().copied())
+	zenosyne_core::focus::current(
+		&assigned_all(state, block),
+		&state.config.task_work,
+		&state.config.pomodoro,
+	)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -426,6 +495,10 @@ pub struct Workspace {
 	pub distraction_cause: Option<DistractionCause>,
 	/// The Pomodoro's settings are open.
 	pub pomodoro_menu: bool,
+	/// The ways to extend the focused block are open.
+	pub end_menu: bool,
+	/// The distraction open for removal, by its index in the work log.
+	pub distraction_menu: Option<usize>,
 }
 
 /// The answer to what a distraction was.

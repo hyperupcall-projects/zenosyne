@@ -16,9 +16,15 @@ use crate::css_color;
 
 const LAYOUT: &str = include_str!("../assets/day.css");
 const CLOCK: &str = include_str!("../assets/clock.css");
+const FOCUS: &str = include_str!("../assets/focus.css");
 
-pub static STYLESHEET: LazyLock<String> =
-	LazyLock::new(|| format!("{}{}\n{LAYOUT}\n{CLOCK}", fixed_variables(), scheme_rules(),));
+pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
+	format!(
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}",
+		fixed_variables(),
+		scheme_rules(),
+	)
+});
 
 fn shadow(elevation: Elevation, is_dark: bool) -> String {
 	format!(

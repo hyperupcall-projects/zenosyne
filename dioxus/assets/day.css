@@ -6082,7 +6082,22 @@ html.assist-peek .app {
     padding-inline: 6px;
     font-size: 1rem;
 }
-.block-rail-stream strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.block-rail-stream .editor-title-button,
+.block-rail-stream .editor-title-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    font-weight: 700;
+}
+.block-rail-stream .editor-title-button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.block-rail-stream .editor-title-input {
+    min-height: 26px;
+    padding-block: 2px;
+}
 .block-rail-more { min-height: 25px; padding-block: 0; }
 .block-rail-axis, .block-rail-track, .block-rail-segment { position: relative; min-width: 0; }
 .block-rail-tick {
@@ -6166,3 +6181,19 @@ html.assist-peek .app {
 .block-rail-order .btn { white-space: normal; text-align: start; }
 .block-rail-lift { pointer-events: none; }
 .block-rail-lift .calendar-resize { pointer-events: auto; }
+
+/* Stream actions float over the rail like the attach-note dialog, since the
+   lane headers are narrow scrolling columns. */
+.block-menu-backdrop {
+    z-index: 95;
+    align-items: center;
+    padding: 16px;
+}
+.block-menu-dialog {
+    width: min(340px, 100%);
+}
+.block-menu-body {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+}

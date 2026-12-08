@@ -183,9 +183,6 @@ pub fn event_editor<'a>(
 				.on_submit(Message::EventEdit(EventEditMessage::EventEditSaveRequested))
 				.size(metrics.label() + 6.0)
 				.width(Fill),
-			text("Press Enter to save")
-				.size(metrics.label() - 2.0)
-				.style(text::secondary),
 		]
 		.spacing(4)
 		.into()

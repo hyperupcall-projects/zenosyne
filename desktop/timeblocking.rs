@@ -405,6 +405,8 @@ pub fn close(state: &mut State) -> Task<Message> {
 	state.timeblocking.focus = None;
 	state.work_tracking.distraction_open = false;
 	state.work_tracking.pomodoro_menu = false;
+	state.work_tracking.end_menu = false;
+	state.work_tracking.distraction_menu = None;
 	state.work_tracking.session_edit = None;
 	state.work_tracking.session_error = None;
 	state.timeblocking.dragging = None;
@@ -435,6 +437,8 @@ pub fn open(state: &mut State, id: String) -> Task<Message> {
 	state.timeblocking.focus = None;
 	state.work_tracking.distraction_open = false;
 	state.work_tracking.pomodoro_menu = false;
+	state.work_tracking.end_menu = false;
+	state.work_tracking.distraction_menu = None;
 	// The panel edits the block in place, so it always opens with a live
 	// draft of the block's own fields.
 	state.calendar.edit_draft = event(state, &id).map(crate::calendar::EditDraft::from_event);
@@ -508,6 +512,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.timeblocking.focus = None;
 			state.work_tracking.distraction_open = false;
 			state.work_tracking.pomodoro_menu = false;
+			state.work_tracking.end_menu = false;
+			state.work_tracking.distraction_menu = None;
 			return Task::none();
 		}
 		Action::WorkTick => return crate::focus::update(state, crate::focus::Action::WorkTick),

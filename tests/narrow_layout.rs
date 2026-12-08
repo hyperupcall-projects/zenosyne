@@ -1406,6 +1406,7 @@ fn planning_a_time_block_opens_a_panel_and_keeps_it_open_when_switching_blocks()
 			.unwrap();
 	}
 	drop(ui);
+	state.timeblocking.planner.gap = Some((0, 90, 120));
 	state.timeblocking.todo_open = true;
 	state.timeblocking.todo_draft = "Call the client".into();
 	let mut ui = render(&state, Size::new(900.0, 900.0));
@@ -1436,19 +1437,24 @@ fn time_block_actions_follow_task_lists_and_delete_requires_confirmation() -> Re
 		&mut state,
 		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
 	);
+	state.timeblocking.planner.gap = Some((0, 90, 120));
 
 	for width in [500.0, 660.0] {
-		let mut ui = render(&state, Size::new(width, 720.0));
+		let mut ui = render(&state, Size::new(width, 1000.0));
+		let rail_end = ui.find("+ Add after block")?.bounds();
+		let picker = ui.find("Add to block")?.bounds();
 		let add = ui.find("Add task")?.bounds();
 		let tasks = ui.find("Available tasks")?.bounds();
 		let habits = ui.find("Available habits")?.bounds();
 		let delete = ui.find("Delete")?.bounds();
 		let close = ui.find("Close")?.bounds();
+		assert!(rail_end.y + rail_end.height <= picker.y);
+		assert!(picker.y + picker.height <= add.y);
 		assert!(add.y + add.height < tasks.y);
 		assert!(tasks.y + tasks.height < habits.y);
 		assert!(habits.y + habits.height < delete.y);
-		assert!(delete.y + delete.height < close.y);
-		assert_eq!(delete.x, close.x);
+		assert_eq!(delete.y, close.y);
+		assert!(delete.x + delete.width <= close.x);
 		assert!(close.x + close.width <= width);
 		let _ = ui.click("Delete")?;
 		assert!(ui.into_messages().any(|message| matches!(
@@ -1457,7 +1463,7 @@ fn time_block_actions_follow_task_lists_and_delete_requires_confirmation() -> Re
 		)));
 	}
 
-	let mut ui = render(&state, Size::new(660.0, 720.0));
+	let mut ui = render(&state, Size::new(660.0, 1000.0));
 	let _ = ui.click("Close")?;
 	assert!(
 		ui.into_messages()
@@ -1501,7 +1507,7 @@ fn event_details_sit_to_the_right_of_the_time_block_panel() -> Result<(), Error>
 	assert!(state.calendar.open_event.is_some());
 
 	let mut ui = render(&state, Size::new(400.0 + 360.0, 900.0));
-	let block = ui.find("Planned Tasks")?.bounds();
+	let block = ui.find("Stream 1")?.bounds();
 	let details = ui.find("Complete task")?.bounds();
 
 	assert!(
@@ -1583,12 +1589,15 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 			metrics.size,
 			zenosyne::ui::timeblocking::panel(&state, &metrics),
 		);
-		assert!(ui.find("−").is_ok());
-		match expected {
-			TaskStatus::Completed => assert!(ui.find("Completed ✓").is_ok()),
-			TaskStatus::Ignored => assert!(ui.find("Ignored").is_ok()),
-			TaskStatus::Active => assert!(ui.find("Write proposal").is_ok()),
-		}
+		assert!(ui.find("Write proposal").is_ok());
+		assert!(
+			ui.find(if expected == TaskStatus::Active {
+				"○"
+			} else {
+				"●"
+			})
+			.is_ok()
+		);
 	}
 
 	// A rejected unignore restores the ignored marker and keeps the assignment.
@@ -1626,7 +1635,15 @@ fn planned_task_status_can_be_changed_and_undone_without_hiding_the_task() -> Re
 		metrics.size,
 		zenosyne::ui::timeblocking::panel(&state, &metrics),
 	);
-	let _ = ui.click("−")?;
+	ui.click("Write proposal")?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	let mut ui = at(
+		metrics.size,
+		zenosyne::ui::timeblocking::panel(&state, &metrics),
+	);
+	ui.click("Remove")?;
 	assert!(ui.into_messages().any(|m| matches!(m,
         Message::TimeBlocking(tb::Action::Unassign(id)) if id == "task:planned")));
 	Ok(())
@@ -1861,6 +1878,7 @@ fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), E
 		&mut state,
 		Message::TimeBlocking(Action::AvailableAll(true)),
 	);
+	state.timeblocking.planner.gap = Some((0, 90, 120));
 	let mut ui = render(&state, Size::new(900.0, 900.0));
 	let _ = ui.click("Add task")?;
 	assert!(
@@ -1909,6 +1927,12 @@ fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Err
 	};
 	let mut state = timeblocking_state();
 	let block = state.calendar.event_mut("standup").unwrap();
+	block.details.options.block_streams = (0..3)
+		.map(|id| zenosyne_core::timeblocking::planner::Stream {
+			id,
+			name: format!("Stream {}", id + 1),
+		})
+		.collect();
 	block.start = block
 		.start
 		.date_naive()
@@ -1937,12 +1961,14 @@ fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Err
 	for width in [180.0, 260.0, 400.0] {
 		let size = Size::new(width, 1000.0);
 		let mut ui = at(size, panel(&state, &Metrics::of(size)));
+		let rail_end = ui.find("+ Add after block")?.visible_bounds().unwrap();
 		let start = ui.find("Start")?.visible_bounds().unwrap();
 		let end = ui.find("End")?.visible_bounds().unwrap();
 		let start_date = ui.find(start_day.as_str())?.visible_bounds().unwrap();
 		let end_date = ui.find(end_day.as_str())?.visible_bounds().unwrap();
 		let start_time = ui.find(start_clock.as_str())?.visible_bounds().unwrap();
 		let end_time = ui.find(end_clock.as_str())?.visible_bounds().unwrap();
+		assert!(rail_end.y + rail_end.height <= start.y, "at {width}px");
 		assert!(start.y + start.height <= end.y, "at {width}px");
 		assert!(
 			start_date.y + start_date.height <= end_date.y,
@@ -1953,11 +1979,14 @@ fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Err
 			"at {width}px"
 		);
 		let cancel = ui.find("Cancel")?.visible_bounds().unwrap();
+		let close = ui.find("Close")?.visible_bounds().unwrap();
 		let save = ui.find("Save")?.visible_bounds().unwrap();
 		let remove = ui.find("Remove")?.visible_bounds().unwrap();
-		assert_eq!(cancel.size(), save.size());
-		assert_eq!(save.size(), remove.size());
+		assert_eq!(cancel.size(), remove.size());
 		assert!(end_time.y + end_time.height <= cancel.y, "at {width}px");
+		assert!(remove.y + remove.height <= save.y, "at {width}px");
+		assert_eq!(close.y, save.y);
+		assert!(close.x + close.width <= save.x, "at {width}px");
 	}
 	Ok(())
 }
@@ -2014,6 +2043,36 @@ fn one_search_filters_available_tasks_and_habits_without_hiding_the_rail() -> Re
 	assert!(ui.find("No matching habits").is_ok());
 	assert!(ui.find("Research outline").is_err());
 	assert!(ui.find("Write proposal").is_ok());
+	Ok(())
+}
+
+#[test]
+fn available_task_titles_have_room_above_the_estimate_at_narrow_widths() -> Result<(), Error> {
+	use zenosyne::timeblocking::Action;
+	let mut state = timeblocking_state();
+	let title = "Do video for cs department fundraising";
+	state.calendar.event_mut("task:backlog").unwrap().title = title.into();
+	let _ = app::update(
+		&mut state,
+		Message::TimeBlocking(Action::Plan("standup".into())),
+	);
+	state.timeblocking.planner.gap = Some((0, 90, 120));
+	state.timeblocking.available_query = "fundraising".into();
+	for width in [180.0, 260.0, 320.0] {
+		let size = Size::new(width, 1000.0);
+		let metrics = zenosyne::ui::layout::Metrics::of(size);
+		let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+		let title = ui.find(title)?.visible_bounds().unwrap();
+		let estimate = ui.find("Estimate: 0m")?.visible_bounds().unwrap();
+		assert!(title.y + title.height <= estimate.y, "at {width}px");
+		assert!(title.height <= 52.0, "at {width}px, title is {title:?}");
+		ui.click("+")?;
+		assert!(ui.into_messages().any(|message| matches!(
+			message,
+			Message::TimeBlocking(Action::Assign(task, block))
+				if task == "task:backlog" && block == "standup"
+		)));
+	}
 	Ok(())
 }
 
@@ -2532,7 +2591,8 @@ fn focused_view_uses_a_modal_without_opening_or_expanding_the_sidebar() {
 		"Write proposal",
 		"Review the draft",
 		"Gather references",
-		"30m",
+		"Plan",
+		"Actual",
 	] {
 		assert!(ui.find(label).is_ok(), "missing {label}");
 	}
@@ -2645,8 +2705,8 @@ fn focused_timer_controls_remain_reachable_at_narrow_widths() -> Result<(), Erro
 	Ok(())
 }
 
-/// Every task shows twice, in the task card and on the timeline, and both have
-/// to be on screen at once with no scrolling, however many tasks there are.
+/// Every task shows once, on the timeline, and has to be on screen with no
+/// scrolling, however many tasks there are.
 #[test]
 fn focused_timeline_fits_the_window_without_scrolling() {
 	use zenosyne::timeblocking as tb;
@@ -2678,8 +2738,8 @@ fn focused_timeline_fits_the_window_without_scrolling() {
 		}
 		let mut ui = render(&state, Size::new(width, height));
 		let copies = title_bounds(&mut ui, "Fitted task 2");
-		assert_eq!(copies.len(), 2, "at {width}x{height}");
-		let last = copies[1];
+		assert_eq!(copies.len(), 1, "at {width}x{height}");
+		let last = copies[0];
 		assert!(
 			last.y >= 0.0 && last.y + last.height <= height,
 			"{last:?} overflows at {width}x{height}"
@@ -2812,11 +2872,7 @@ fn a_task_opened_from_the_focus_view_sits_beside_it_and_closes_first() {
 		(editor, Size::new(state.overlay_width(), 900.0), false),
 	] {
 		let mut ui = at(size, app::view(&state, window));
-		assert_eq!(
-			ui.find("I got distracted").is_ok(),
-			focus_shown,
-			"{window:?}"
-		);
+		assert_eq!(ui.find("Distracted").is_ok(), focus_shown, "{window:?}");
 		assert_eq!(
 			ui.find("Complete task").is_ok(),
 			window == editor,
@@ -3036,9 +3092,9 @@ fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), 
 		let size = Size::new(width, 900.0);
 		let mut state = focus_state();
 		let mut ui = render(&state, size);
-		let edge = ui.find("I got distracted")?.bounds();
+		let edge = ui.find("Distracted")?.bounds();
 		assert!(edge.x + edge.width <= width, "button cut off at {width}");
-		let _ = ui.click("I got distracted")?;
+		let _ = ui.click("Distracted")?;
 		let messages: Vec<_> = ui.into_messages().collect();
 		assert!(
 			messages.iter().any(|m| matches!(
@@ -3073,7 +3129,16 @@ fn a_distraction_is_recorded_from_the_focus_view_at_every_width() -> Result<(), 
 
 		let mut ui = render(&state, size);
 		assert!(ui.find("+5m").is_err(), "the choice closes at {width}");
-		assert!(ui.find("Distracted 5m · once").is_ok(), "{width}");
+		assert!(ui.find("5m").is_ok(), "{width}");
+		let block = state.calendar.event("standup").unwrap();
+		assert_eq!(
+			state
+				.config
+				.task_work
+				.distracted(&zenosyne::timeblocking::block_key(block)),
+			(1, 5),
+			"{width}"
+		);
 	}
 	Ok(())
 }
@@ -3123,10 +3188,108 @@ fn a_distraction_habit_is_chosen_from_the_focus_view_at_every_width() -> Result<
 
 		// The habit's own dialog comes up over the focus view, ready to save.
 		let mut ui = render(&state, size);
-		assert!(ui.find("Distracted 5m · once").is_ok(), "{width}");
+		assert!(ui.find("5m").is_ok(), "{width}");
+		let block = state.calendar.event("standup").unwrap();
+		assert_eq!(
+			state
+				.config
+				.task_work
+				.distracted(&zenosyne::timeblocking::block_key(block)),
+			(1, 5),
+			"{width}"
+		);
 		let save = ui.find("Save")?.bounds();
 		assert!(save.x + save.width <= width, "Save cut off at {width}");
 		assert!(state.habits.day_dialog.is_some(), "{width}");
 	}
 	Ok(())
+}
+
+/// The end of a focused block offers to extend it, up to whatever comes next
+/// and no further.
+#[test]
+fn the_block_end_extends_the_block_only_as_far_as_what_follows() -> Result<(), Error> {
+	use zenosyne::focus::Action as Focus;
+	for width in [200.0, 480.0, 900.0] {
+		let mut state = focus_state();
+		state
+			.calendar
+			.events
+			.retain(|event| event.is_task() || event.id == "standup");
+		let block = state.calendar.event("standup").unwrap().clone();
+		let mut gym = block.clone();
+		gym.id = "gym".into();
+		gym.title = "Gym".into();
+		gym.details = Default::default();
+		gym.start = block.end + chrono::Duration::minutes(20);
+		gym.end = gym.start + chrono::Duration::hours(1);
+		state.calendar.add_event(gym);
+		let mut ui = render(&state, Size::new(width, 900.0));
+		assert!(ui.find("Gym").is_ok(), "what follows shows at {width}");
+		let _ = ui.click(
+			format!(
+				"Ends {}",
+				zenosyne::calendar::time_format::clock(
+					block.end,
+					state.config.appearance.time_format
+				)
+			)
+			.as_str(),
+		)?;
+		assert!(
+			ui.into_messages()
+				.any(|m| matches!(m, Message::WorkTracking(Focus::EndMenu(true)))),
+			"{width}"
+		);
+		let _ = app::update(&mut state, Message::WorkTracking(Focus::EndMenu(true)));
+		let mut ui = render(&state, Size::new(width, 900.0));
+		let _ = ui.click("+30m")?;
+		assert!(
+			!ui.into_messages()
+				.any(|m| matches!(m, Message::WorkTracking(Focus::Extend(_)))),
+			"+30m runs into the gym at {width}"
+		);
+		let mut ui = render(&state, Size::new(width, 900.0));
+		let _ = ui.click("+15m")?;
+		assert!(
+			ui.into_messages()
+				.any(|m| matches!(m, Message::WorkTracking(Focus::Extend(15)))),
+			"{width}"
+		);
+		// Refused past the next event even when asked directly.
+		let _ = app::update(&mut state, Message::WorkTracking(Focus::Extend(30)));
+		assert_eq!(state.calendar.event("standup").unwrap().end, block.end);
+		let _ = app::update(&mut state, Message::WorkTracking(Focus::Extend(15)));
+		assert_eq!(
+			state.calendar.event("standup").unwrap().end,
+			block.end + chrono::Duration::minutes(15)
+		);
+		assert!(!state.work_tracking.end_menu);
+	}
+	Ok(())
+}
+
+#[test]
+fn a_distraction_on_the_timeline_can_be_removed() {
+	use zenosyne::focus::Action as Focus;
+	let mut state = focus_state();
+	let _ = app::update(&mut state, Message::WorkTracking(Focus::AddDistraction(10)));
+	let index = state.config.task_work.distractions.len() - 1;
+	let _ = app::update(
+		&mut state,
+		Message::WorkTracking(Focus::DistractionMenu(Some(index))),
+	);
+	let mut ui = render(&state, Size::new(480.0, 900.0));
+	assert!(ui.find("Distracted 10m").is_ok());
+	let _ = ui.click("Remove").unwrap();
+	assert!(
+		ui.into_messages()
+			.any(|m| matches!(m, Message::WorkTracking(Focus::RemoveDistraction(i)) if i == index))
+	);
+	let _ = app::update(
+		&mut state,
+		Message::WorkTracking(Focus::RemoveDistraction(index)),
+	);
+	assert!(state.config.task_work.distractions.is_empty());
+	assert!(state.work_tracking.distraction_menu.is_none());
 }

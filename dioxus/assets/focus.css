@@ -1,0 +1,789 @@
+/* ------------------------------------------------- a time block's focus page */
+
+.block-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.block-actions .btn {
+    flex: 1;
+}
+
+.block-focus,
+.focus-bar-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.focus-icon {
+    display: inline-flex;
+    width: 17px;
+    height: 17px;
+    flex: none;
+}
+
+.focus-backdrop {
+    z-index: 65;
+    padding: 0;
+    align-items: stretch;
+}
+
+.focus-page {
+    position: relative;
+    width: min(760px, 100%);
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 10px 0;
+    background: var(--bg);
+    color: var(--text);
+    container-type: inline-size;
+    --lane: 40px;
+}
+
+@container (min-width: 560px) {
+    .focus-area,
+    .focus-columns {
+        --lane: 124px;
+    }
+}
+
+.focus-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+.focus-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+/* The status bar: the Pomodoro, then the quick notes. */
+.focus-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: none;
+}
+
+.focus-clock-wrap {
+    position: relative;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.focus-clock {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 3px 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--card);
+    overflow: hidden;
+}
+
+.focus-phase {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.focus-time {
+    appearance: none;
+    border: 0;
+    border-radius: 3px;
+    padding: 3px 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.focus-time:active,
+.focus-time[aria-expanded="true"] {
+    background: var(--pressed);
+}
+
+.focus-clock.fresh .focus-time,
+.focus-clock.paused .focus-time {
+    color: var(--muted);
+}
+
+.focus-underline {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+}
+
+.focus-clock.paused .focus-underline {
+    background: var(--edge-strong);
+}
+
+.focus-bar-buttons {
+    display: flex;
+    gap: 4px;
+    flex: 1 1 auto;
+}
+
+.focus-bar-button {
+    appearance: none;
+    flex: 1 0 auto;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.focus-bar-button:active {
+    background: var(--pressed);
+}
+
+.focus-lost {
+    color: var(--danger);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Floating menus and sheets over the page. */
+.focus-pop,
+.focus-sheet {
+    z-index: 6;
+    padding: 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    box-shadow: var(--shadow-menu);
+}
+
+.focus-pomodoro-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    width: min(260px, 100%);
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.focus-pop-eyebrow {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+}
+
+.focus-length {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.focus-length-label {
+    flex: 1;
+}
+
+.focus-length-value {
+    width: 56px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.btn.focus-step {
+    width: 32px;
+    padding: 0;
+    border-radius: 4px;
+}
+
+.btn.focus-quiet {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+
+.focus-dismiss {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+}
+
+.focus-sheet {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.focus-sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.focus-sheet-head h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.focus-pop-note {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.focus-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.focus-choices.row {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.focus-choices .btn {
+    border-radius: 4px;
+}
+
+.focus-session-times {
+    display: flex;
+    gap: 8px;
+}
+
+.focus-session-times label {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* The timeline: Plan on the left, Actual in the lane on the right. */
+.focus-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.focus-columns {
+    display: flex;
+    padding-left: 40px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.focus-columns-plan {
+    flex: 1;
+}
+
+.focus-columns-actual {
+    width: var(--lane);
+    text-align: center;
+}
+
+/* Placed in the pixels the timeline was laid out in (--est tall), then
+   stretched to the height it has, so it fills the screen. */
+.focus-area {
+    position: relative;
+    margin-top: 2px;
+    container-type: size;
+}
+
+.focus-area > * {
+    top: calc(var(--y) * 100cqh / var(--est));
+}
+
+.focus-area > [style*="--h:"] {
+    height: calc(var(--h) * 100cqh / var(--est));
+}
+
+.focus-area > .focus-spent,
+.focus-area > .focus-lane {
+    top: 0;
+}
+
+.focus-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+}
+
+.focus-line::after {
+    content: "";
+    position: absolute;
+    left: 36px;
+    right: 0;
+    border-top: 1px solid var(--hairline);
+}
+
+.focus-line.minor::after {
+    opacity: 0.45;
+}
+
+.focus-line span,
+.focus-end-time,
+.focus-now span {
+    position: absolute;
+    left: 0;
+    width: 32px;
+    top: -7px;
+    text-align: right;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.focus-spent {
+    position: absolute;
+    left: 36px;
+    right: 0;
+    top: 0;
+    background: color-mix(in srgb, var(--text) 3.5%, transparent);
+    pointer-events: none;
+}
+
+/* Past the block's end: hatched, so it reads as outside the block. */
+.focus-past {
+    position: absolute;
+    left: 36px;
+    right: 0;
+    bottom: 0;
+    background:
+        repeating-linear-gradient(
+            -45deg,
+            color-mix(in srgb, var(--text) 8%, transparent) 0 1px,
+            transparent 1px 8px
+        ),
+        color-mix(in srgb, var(--text) 3%, transparent);
+    pointer-events: none;
+}
+
+.focus-lane {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: var(--lane);
+    background: color-mix(in srgb, var(--hover) 70%, transparent);
+    border-left: 1px solid var(--hairline);
+}
+
+/* A task of the plan. */
+.focus-card {
+    position: absolute;
+    left: calc(40px + (100% - 40px - var(--lane) - 8px) * var(--col-left));
+    width: calc((100% - 40px - var(--lane) - 8px) * var(--col-width));
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    overflow: hidden;
+}
+
+.focus-card[data-sending="true"] {
+    opacity: 0.6;
+}
+
+.focus-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    background: var(--accent-soft);
+}
+
+.focus-card-line {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    height: 100%;
+    padding: 6px 6px 4px 6px;
+}
+
+.focus-card.sm .focus-card-line,
+.focus-card.xs .focus-card-line {
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.focus-card .event-check {
+    width: 26px;
+    min-height: 26px;
+    flex: none;
+    color: var(--accent);
+}
+
+.focus-card-words {
+    flex: 1;
+    min-width: 0;
+}
+
+.focus-card-title {
+    appearance: none;
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.25;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.focus-card.md .focus-card-title {
+    white-space: normal;
+}
+
+.focus-card.xs .focus-card-title {
+    font-size: 11px;
+}
+
+.focus-card-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.focus-card.current {
+    border-color: var(--accent);
+}
+
+.focus-card.current .focus-card-title {
+    font-weight: 600;
+}
+
+.focus-card.done,
+.focus-card.ignored {
+    background: var(--bg);
+    border-color: var(--hairline);
+}
+
+.focus-card.done .focus-card-title,
+.focus-card.ignored .focus-card-title {
+    color: var(--muted);
+}
+
+.focus-card.ignored .focus-card-title {
+    text-decoration: line-through;
+}
+
+.focus-card.over {
+    border-color: var(--warning);
+}
+
+.focus-card.over .focus-fill {
+    background: var(--warning-soft);
+}
+
+.focus-card.over .focus-card-meta {
+    color: var(--on-warning-soft);
+}
+
+.focus-act {
+    appearance: none;
+    flex: none;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.focus-card.sm .focus-act {
+    height: 24px;
+}
+
+.focus-act.primary {
+    background: var(--accent);
+    border-color: var(--accent-edge);
+    color: var(--on-accent);
+}
+
+.focus-act.stop {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 55%, var(--edge));
+}
+
+.focus-act:disabled {
+    opacity: 0.5;
+}
+
+/* Time the plan leaves free. */
+.focus-free {
+    position: absolute;
+    left: 40px;
+    right: calc(var(--lane) + 8px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px dashed var(--edge);
+    border-radius: 4px;
+    font-size: 12.5px;
+    color: var(--muted);
+    overflow: hidden;
+}
+
+.focus-add {
+    appearance: none;
+    padding: 3px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 12.5px;
+}
+
+/* What comes after the block. */
+.focus-next {
+    appearance: none;
+    position: absolute;
+    left: 40px;
+    right: calc(var(--lane) + 8px);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 3px 8px 0 9px;
+    border: 1px solid var(--edge);
+    border-left: 3px solid var(--next-color);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    overflow: hidden;
+}
+
+.focus-next-time {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 16px;
+}
+
+.focus-next-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 12.5px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.focus-next-note {
+    position: absolute;
+    left: 42px;
+    right: calc(var(--lane) + 8px);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The Actual lane: work, time lost, and the Pomodoro ahead. */
+.focus-session {
+    appearance: none;
+    position: absolute;
+    right: 4px;
+    width: calc(var(--lane) - 8px);
+    min-height: 4px;
+    padding: 2px 3px 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--card));
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 1.2;
+    text-align: center;
+    overflow: hidden;
+    white-space: nowrap;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.focus-session.running {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.focus-wide-only {
+    display: none;
+}
+
+@container (min-width: 560px) {
+    .focus-wide-only {
+        display: inline;
+    }
+
+    .focus-session {
+        justify-content: flex-start;
+        text-align: left;
+    }
+}
+
+.focus-lost-mark {
+    appearance: none;
+    position: absolute;
+    right: 0;
+    width: var(--lane);
+    min-height: 4px;
+    padding: 0;
+    border: 0;
+    border-left: 3px solid var(--danger);
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+    z-index: 2;
+}
+
+.focus-forecast {
+    position: absolute;
+    right: 4px;
+    width: calc(var(--lane) - 8px);
+    border: 1px dashed var(--accent);
+    border-radius: 3px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 2px;
+    font-size: 10.5px;
+    color: var(--on-accent-soft);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.focus-forecast.rest {
+    border: 0;
+    background: var(--accent-soft);
+    align-items: center;
+}
+
+.focus-now {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    z-index: 4;
+    pointer-events: none;
+}
+
+.focus-now::before {
+    content: "";
+    position: absolute;
+    left: 36px;
+    right: 0;
+    top: -0.75px;
+    border-top: 1.5px solid var(--needle);
+}
+
+.focus-now::after {
+    content: "";
+    position: absolute;
+    left: 33px;
+    top: -3.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--needle);
+}
+
+.focus-now span {
+    width: 30px;
+    font-weight: 600;
+    color: var(--needle);
+}
+
+/* The block's end: a strong line, its time, and a marker that extends it. */
+.focus-end {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    z-index: 3;
+}
+
+.focus-end::before {
+    content: "";
+    position: absolute;
+    left: 36px;
+    right: 0;
+    top: -1px;
+    border-top: 2px solid var(--text);
+}
+
+.focus-end-time {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.focus-end-marker {
+    appearance: none;
+    position: absolute;
+    right: 0;
+    top: -13px;
+    height: 26px;
+    padding: 0 12px;
+    border: 1.5px solid var(--text);
+    border-radius: 13px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.focus-end-marker:active,
+.focus-end-marker[aria-expanded="true"] {
+    background: var(--text);
+    color: var(--bg);
+}

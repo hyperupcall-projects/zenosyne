@@ -73,6 +73,29 @@ impl Saved {
 	}
 }
 
+/// Records that a habit happened just now, as the focus page does for a
+/// distraction it caused.
+pub fn happened_now(id: &str, time_format: TimeFormat) -> Result<(), String> {
+	let mut saved = read(zenosyne_core::task_db::path());
+	if let Some(error) = saved.error.take() {
+		return Err(error);
+	}
+	let habit = saved
+		.library
+		.habit(id)
+		.cloned()
+		.ok_or_else(|| "That habit no longer exists.".to_owned())?;
+	let mut dialog = DayDialog::new(
+		&habit,
+		zenosyne_core::clock::now().date_naive(),
+		time_format,
+	);
+	dialog.add(Log::Happened);
+	dialog.record(&mut saved.library)?;
+	saved.save();
+	saved.error.map_or(Ok(()), Err)
+}
+
 /// Changes the library and saves it.
 fn commit(mut saved: Signal<Saved>, change: impl FnOnce(&mut Library)) {
 	let mut saved = saved.write();

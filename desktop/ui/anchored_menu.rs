@@ -2,23 +2,6 @@
 use crate::app::Message;
 use iced::{Element, Length, Rectangle, Renderer, Size, Theme, mouse};
 
-pub(super) fn anchored_menu<'a>(
-	content: impl Into<Element<'a, Message>>,
-	menu: impl Into<Element<'a, Message>>,
-	open: bool,
-	dismiss: Message,
-) -> Element<'a, Message> {
-	Element::new(AnchoredMenu {
-		content: content.into(),
-		menu: menu.into(),
-		open,
-		dismiss,
-		width: None,
-		left: false,
-		prefer_above: false,
-	})
-}
-
 /// A menu that opens above its button, `width` wide (or matching the button
 /// when `width` is `None`). `left` aligns its left edge to the button's left;
 /// otherwise its right edge aligns to the button's right.

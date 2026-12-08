@@ -255,7 +255,7 @@ pub(super) fn DistractionHabits() -> Element {
 		.collect();
 	rsx! {
 		section { class: "settings-section", aria_label: "Distraction habits",
-			sleep::InfoTitle { title: "Distraction habits", info: "\"I got distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page." }
+			sleep::InfoTitle { title: "Distraction habits", info: "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page." }
 			for habit in chosen.iter() {
 				div { class: "settings-field", key: "{habit.id}",
 					span { "{habit.name}" }

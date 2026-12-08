@@ -610,7 +610,7 @@ Stored in `habits`, `habit_sections`, `habit_weekdays`, `habit_days`,
 | `measure` | `{unit, target?, days}`? | Record a number each day. `days` is 1, 7 or 30 (the period the target covers). Never affects the score |
 | `values` | `{date: i64}` | That number, in **thousandths**. Kept even if `measure` is turned off |
 | `area` | `u64` | Life area ID. Data saved without one is read as Personal (`1`) |
-| `distraction` | bool | Offered by "I got distracted" in time-block focus mode. Left out while false |
+| `distraction` | bool | Offered by "Distracted" in time-block focus mode. Left out while false |
 
 `Frequency` (externally tagged, snake case):
 

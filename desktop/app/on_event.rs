@@ -688,7 +688,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 }
 
 /// Sends a time already showing on the chip to Google.
-pub(super) fn write_event_time(
+pub(crate) fn write_event_time(
 	state: &mut State,
 	original: calendar::Event,
 	start: chrono::DateTime<chrono::Local>,

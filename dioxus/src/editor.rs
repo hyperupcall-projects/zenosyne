@@ -233,7 +233,7 @@ fn Sheet(
 
 /// The heading becomes a field only after a tap, as on the desktop.
 #[component]
-fn EditableTitle(
+pub(crate) fn EditableTitle(
 	value: String,
 	busy: bool,
 	readonly: bool,

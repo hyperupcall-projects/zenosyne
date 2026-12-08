@@ -8,7 +8,7 @@ use crate::{
 		clock_rail::{Action, ResizeGrip},
 	},
 };
-use iced::widget::{Space, button, canvas, column, container, row, scrollable, stack, text};
+use iced::widget::{Row, Space, button, canvas, column, container, row, scrollable, stack, text};
 use iced::{Alignment, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::timeblocking::planner as plan;
 
@@ -16,6 +16,7 @@ const GUTTER: f32 = 47.0;
 const MIN_LANE: f32 = 81.0;
 const INSET: f32 = 8.0;
 const PANEL_PADDING: f32 = 7.0;
+const MENU_WIDTH: f32 = 220.0;
 
 fn msg(action: Action) -> Message {
 	Message::TimeBlocking(tb::Action::ClockRail(action))
@@ -24,7 +25,8 @@ fn msg(action: Action) -> Message {
 pub fn view<'a>(
 	state: &'a State,
 	block: &'a Event,
-	picker: impl FnOnce() -> Element<'a, Message>,
+	picker: impl FnOnce(&Metrics) -> Element<'a, Message>,
+	mut footer: Row<'a, Message>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let tasks = tb::assigned_all(state, block);
@@ -32,95 +34,131 @@ pub fn view<'a>(
 	let duration = (block.end - block.start).num_minutes().max(1);
 	let rail = plan::Rail::new(duration, &lanes);
 	let workspace = &state.timeblocking.planner;
-	let available = (metrics.size.width - 36.0).max(1.0);
+	let available = (metrics.size.width - 32.0 - super::controls::SCROLLBAR_GUTTER).max(1.0);
 	let board_width = available.max(GUTTER + MIN_LANE * lanes.len() as f32);
 	let editor_metrics = Metrics::of(Size::new(
-		board_width - PANEL_PADDING * 2.0,
+		(available - PANEL_PADDING * 2.0).max(1.0),
 		metrics.size.height,
 	));
-	let panel = workspace
-		.item
-		.as_deref()
-		.and_then(|id| {
-			lanes.iter().find_map(|lane| {
-				lane.items
-					.iter()
-					.position(|item| item.task.id == id)
-					.map(|index| {
-						(
-							rail.y(lane.items[index].end),
-							item_editor(state, block, lane, index, &editor_metrics),
-						)
-					})
-			})
+	let editing = workspace.draft.as_ref().and_then(|draft| {
+		lanes.iter().find_map(|lane| {
+			lane.items
+				.iter()
+				.position(|item| item.task.id == draft.id)
+				.map(|index| (lane, index, draft))
 		})
-		.or_else(|| {
-			workspace.gap.map(|(_, start, end)| {
-				(
-					(rail.y(start) + 28.0).min(rail.y(end)),
-					container(super::controls::scrollable(picker()))
-						.max_height(350.0)
-						.into(),
-				)
-			})
-		});
-	let height = rail.y(rail.extent) + INSET * 2.0;
+	});
 	let lane_width = (board_width - GUTTER) / lanes.len() as f32;
 	let heading = row([Space::new().width(GUTTER).into()]
 		.into_iter()
 		.chain(lanes.iter().map(|lane| {
-			let mut menu = column![
-				row![
-					text(lane.name.clone())
+			let open = workspace.menu == Some(lane.id);
+			let anchor = super::controls::quiet_button("⋯").on_press(msg(Action::Menu(lane.id)));
+			let mut actions = column![].spacing(8);
+			if lanes.len() < plan::MAX_STREAMS as usize {
+				actions = actions.push(
+					super::controls::quiet_button("Add work stream")
+						.on_press(msg(Action::Apply(plan::Edit::AddStream))),
+				);
+			}
+			if lanes.len() > 1 {
+				actions = actions.push(
+					super::controls::quiet_button("Remove this stream")
+						.style(super::controls::danger)
+						.on_press(msg(Action::Apply(plan::Edit::RemoveStream(lane.id)))),
+				);
+			}
+			let actions = container(actions)
+				.padding(12)
+				.width(Fill)
+				.style(super::controls::surface);
+			let title: Element<'a, Message> = if workspace.renaming == Some(lane.id) {
+				column![
+					super::controls::text_input("Work stream name", &workspace.name)
+						.id(iced::widget::Id::from(format!("stream-name-{}", lane.id)))
+						.on_input(|name| msg(Action::Name(name)))
+						.on_submit(msg(Action::Apply(plan::Edit::NameStream(
+							lane.id,
+							workspace.name.clone(),
+						))))
 						.size(metrics.label() + 2.0)
 						.width(Fill),
-					super::controls::quiet_button("⋯").on_press(msg(Action::Menu(lane.id))),
+				]
+				.spacing(4)
+				.width(Fill)
+				.into()
+			} else {
+				button(text(lane.name.clone()).size(metrics.label() + 2.0))
+					.padding(0)
+					.width(Fill)
+					.style(super::controls::ghost)
+					.on_press(msg(Action::Rename(lane.id)))
+					.into()
+			};
+			container(
+				row![
+					title,
+					super::anchored_menu::anchored_dropdown(
+						anchor,
+						actions,
+						open,
+						msg(Action::Menu(lane.id)),
+						MENU_WIDTH,
+					),
 				]
 				.spacing(3)
-				.align_y(Alignment::Center)
-			];
-			if workspace.menu == Some(lane.id) {
-				menu = menu.push(
-					super::controls::text_input("Work stream name", &workspace.name)
-						.on_input(|name| msg(Action::Name(name))),
-				);
-				menu = menu.push(super::controls::quiet_button("Rename").on_press(msg(
-					Action::Apply(plan::Edit::NameStream(lane.id, workspace.name.clone())),
-				)));
-				if lanes.len() < plan::MAX_STREAMS as usize {
-					menu = menu.push(
-						super::controls::quiet_button("Add work stream")
-							.on_press(msg(Action::Apply(plan::Edit::AddStream))),
-					);
-				}
-				if lanes.len() > 1 {
-					menu = menu.push(
-						super::controls::quiet_button("Remove this stream")
-							.on_press(msg(Action::Apply(plan::Edit::RemoveStream(lane.id)))),
-					);
-				}
-			}
-			container(menu).padding([0, 4]).width(lane_width).into()
-		})));
-	let segment = |top, bottom| {
-		segment(
-			state, block, &lanes, &rail, duration, lane_width, metrics, top, bottom,
-		)
-	};
-	let mut body = column![heading];
-	if let Some((split, panel)) = panel {
-		let split = split + INSET;
-		body = body
-			.push(segment(0.0, split))
-			.push(
-				container(panel)
-					.padding(PANEL_PADDING)
-					.width(Fill)
-					.style(super::controls::surface),
+				.align_y(Alignment::Center),
 			)
-			.push(segment(split, height));
+			.padding([0, 4])
+			.width(lane_width)
+			.into()
+		})));
+	let board = column![
+		heading,
+		track(state, block, &lanes, &rail, duration, lane_width, metrics),
+	]
+	.width(board_width);
+	let board: Element<'a, Message> = if board_width > available {
+		scrollable(board)
+			.direction(scrollable::Direction::Horizontal(
+				scrollable::Scrollbar::new(),
+			))
+			.width(Fill)
+			.into()
 	} else {
-		body = body.push(segment(0.0, height));
+		board.into()
+	};
+	let inline = if let Some((lane, index, draft)) = editing {
+		let can_save = state.task_operations.busy.is_empty()
+			&& !workspace.saving
+			&& !lane.items[index].task.details.sending
+			&& draft.end > draft.start;
+		footer = footer.push(
+			super::controls::action_button(text("Save").size(metrics.label()).center().width(Fill))
+				.width(Fill)
+				.on_press_maybe(can_save.then(|| msg(Action::SaveTime))),
+		);
+		Some(item_editor(
+			state,
+			block,
+			lane,
+			index,
+			draft,
+			&editor_metrics,
+		))
+	} else if workspace.gap.is_some() {
+		Some(picker(&editor_metrics))
+	} else {
+		None
+	};
+	let mut body = column![board].spacing(10).width(Fill);
+	if let Some(inline) = inline {
+		body = body.push(
+			container(inline)
+				.padding(PANEL_PADDING)
+				.width(Fill)
+				.style(super::controls::surface),
+		);
 	}
 	if let Some(error) = &workspace.error {
 		body = body.push(
@@ -129,17 +167,7 @@ pub fn view<'a>(
 				.style(text::danger),
 		);
 	}
-	let body = body.width(board_width);
-	if board_width > available {
-		scrollable(body)
-			.direction(scrollable::Direction::Horizontal(
-				scrollable::Scrollbar::new(),
-			))
-			.width(Fill)
-			.into()
-	} else {
-		body.into()
-	}
+	body.push(footer).into()
 }
 
 fn item_editor<'a>(
@@ -147,12 +175,10 @@ fn item_editor<'a>(
 	block: &'a Event,
 	lane: &plan::Lane<'a>,
 	index: usize,
+	draft: &'a crate::calendar::EditDraft,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let workspace = &state.timeblocking.planner;
-	let Some(draft) = &workspace.draft else {
-		return Space::new().into();
-	};
 	let task = lane.items[index].task;
 	let enabled = !workspace.saving && !task.details.sending;
 	let format = state.config.appearance.time_format;
@@ -243,11 +269,6 @@ fn item_editor<'a>(
 	let controls = row![
 		footer_button("Cancel", Some(msg(Action::CloseInline))),
 		footer_button(
-			"Save",
-			(enabled && draft.end > draft.start).then(|| msg(Action::SaveTime)),
-		)
-		.style(super::controls::primary),
-		footer_button(
 			"Remove",
 			enabled.then(|| Message::TimeBlocking(tb::Action::Unassign(task.id.clone()))),
 		),
@@ -271,8 +292,7 @@ fn item_editor<'a>(
 	editor.into()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn segment<'a>(
+fn track<'a>(
 	state: &'a State,
 	block: &'a Event,
 	lanes: &[plan::Lane<'a>],
@@ -280,16 +300,13 @@ fn segment<'a>(
 	duration: i64,
 	lane_width: f32,
 	metrics: &Metrics,
-	top: f32,
-	bottom: f32,
 ) -> Element<'a, Message> {
-	let height = (bottom - top).max(1.0);
+	let height = rail.y(rail.extent) + INSET * 2.0;
 	let workspace = &state.timeblocking.planner;
 	let dragging = state.timeblocking.dragging.as_deref();
 	let enabled = !workspace.saving && state.task_operations.busy.is_empty();
 	let ruler = canvas(RailCanvas {
 		rail: rail.clone(),
-		top,
 		duration,
 		stream_ids: lanes.iter().map(|lane| lane.id).collect(),
 		lane_width,
@@ -313,15 +330,13 @@ fn segment<'a>(
 	for (column, lane) in lanes.iter().enumerate() {
 		let x = GUTTER + lane_width * column as f32;
 		let position = |start, end| {
-			let from = (rail.y(start) + INSET).max(top);
-			let to = (rail.y(end) + INSET).min(bottom);
-			(to - from > 2.0).then_some((from - top, to - from - 2.0))
+			let from = rail.y(start);
+			let height = rail.y(end) - from - 2.0;
+			(height > 0.0).then_some((from + INSET, height))
 		};
 		for (start, end) in plan::insertion_slots(lane, duration) {
 			if let Some((offset, h)) = position(start, end) {
-				let gap = if rail.y(start) + INSET < top {
-					String::new()
-				} else if start >= duration {
+				let gap = if start >= duration {
 					"+ Add after block".to_owned()
 				} else {
 					format!("+ {} free", crate::calendar::span::label(end - start))
@@ -404,7 +419,6 @@ fn segment<'a>(
 
 struct RailCanvas {
 	rail: plan::Rail,
-	top: f32,
 	duration: i64,
 	stream_ids: Vec<u8>,
 	lane_width: f32,
@@ -434,7 +448,7 @@ impl canvas::Program<Message> for RailCanvas {
 		}
 		let column = ((p.x - GUTTER) / self.lane_width).floor() as usize;
 		let stream = *self.stream_ids.get(column)?;
-		let y = p.y + self.top - INSET;
+		let y = p.y - INSET;
 		match event {
 			Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if self.dragging => {
 				let message = if let Some(grip) = self.grip {
@@ -486,7 +500,7 @@ impl canvas::Program<Message> for RailCanvas {
 		use canvas::{Path, Stroke};
 		let mut frame = canvas::Frame::new(renderer, bounds.size());
 		let colors = theme.extended_palette();
-		let y_at = |minute| self.rail.y(minute) + INSET - self.top;
+		let y_at = |minute| self.rail.y(minute) + INSET;
 		let stroke = |color| Stroke::default().with_color(color).with_width(1.0);
 		for stream in 0..self.stream_ids.len() {
 			let x = GUTTER + self.lane_width * stream as f32;
@@ -546,7 +560,7 @@ impl canvas::Program<Message> for RailCanvas {
 		{
 			let lane = ((point.x - GUTTER) / self.lane_width).floor();
 			let left = GUTTER + lane * self.lane_width;
-			let y = y_at(self.rail.minute_at(point.y + self.top - INSET));
+			let y = y_at(self.rail.minute_at(point.y - INSET));
 			frame.stroke(
 				&Path::line(
 					Point::new(left + 3.0, y),
