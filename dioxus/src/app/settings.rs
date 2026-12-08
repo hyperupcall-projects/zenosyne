@@ -627,6 +627,12 @@ mod tests {
 		assert!(!html.contains("modal-close"));
 		assert!(!html.contains("day-header"));
 		assert!(!html.contains("class=\"fab\""));
+		let section_position = |title| {
+			html.find(&format!(
+				"<section class=\"settings-section\" aria-label=\"{title}\""
+			))
+			.unwrap()
+		};
 		let mut previous = 0;
 		for title in [
 			"Preferences",
@@ -642,7 +648,7 @@ mod tests {
 			"Account integrations",
 			"Application",
 		] {
-			let position = html.find(&format!("aria-label=\"{title}\"")).unwrap();
+			let position = section_position(title);
 			assert!(position > previous, "{title} out of order in {html}");
 			previous = position;
 		}
@@ -659,8 +665,7 @@ mod tests {
 			"{html}"
 		);
 		assert!(!html.contains("aria-label=\"Google Calendar\""), "{html}");
-		let calendar_section = &html[html.find("aria-label=\"Calendar\"").unwrap()
-			..html.find("aria-label=\"Tasks\"").unwrap()];
+		let calendar_section = &html[section_position("Calendar")..section_position("Tasks")];
 		let calendar_positions: Vec<_> = [
 			"<h3 class=\"settings-heading\">Calendar</h3>",
 			"<h4 class=\"settings-subheading\">Google Calendar</h4>",
@@ -678,8 +683,7 @@ mod tests {
 			calendar_positions.windows(2).all(|pair| pair[0] < pair[1]),
 			"{calendar_section}"
 		);
-		let sleep_section = &html[html.find("aria-label=\"Sleep\"").unwrap()
-			..html.find("aria-label=\"Travel\"").unwrap()];
+		let sleep_section = &html[section_position("Sleep")..section_position("Travel")];
 		assert!(
 			sleep_section.contains("sleep-schedule")
 				&& sleep_section.contains("About Sleep alarms"),
@@ -694,8 +698,7 @@ mod tests {
 		.map(|label| sleep_section.find(label).unwrap());
 		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
 		assert!(!sleep_section.contains("class=\"hint\""), "{sleep_section}");
-		let travel_section = &html
-			[html.find("aria-label=\"Travel\"").unwrap()..html.find("aria-label=\"AI\"").unwrap()];
+		let travel_section = &html[section_position("Travel")..section_position("AI")];
 		for text in [
 			"Usual travel method",
 			"Open in Maps uses",

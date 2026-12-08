@@ -116,6 +116,17 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			let html = dioxus_ssr::render(&dom);
 			assert!(html.contains("aria-label=\"Agenda\""));
 			assert!(html.contains("aria-label=\"Multi-day\""));
+			let tasks = html
+				.split_once("title=\"Tasks\"")
+				.unwrap()
+				.1
+				.split_once("</button>")
+				.unwrap()
+				.0;
+			assert!(tasks.contains("aria-label=\"Tasks\""));
+			assert!(tasks.contains("aria-pressed=\"true\""));
+			assert!(tasks.contains(include_str!("../../../assets/tasks.svg")));
+			assert!(!tasks.contains(">Tasks<"));
 			let more = html.find("title=\"More\"").unwrap();
 			let clock = html.find("title=\"Clock\"").unwrap();
 			let life = html.find("title=\"Life\"").unwrap();

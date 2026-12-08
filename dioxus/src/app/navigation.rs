@@ -276,11 +276,22 @@ pub(super) fn Topbar() -> Element {
 					}
 					{plan_menu}
 				}
-				{nav_tab("Tasks", page() == Page::Tasks, "", move |_| {
-					show_clock.set(false);
-					plan_menu_open.set(false);
-					page.set(Page::Tasks);
-				})}
+				button {
+					class: "nav-tab nav-icon",
+					title: "Tasks",
+					aria_label: "Tasks",
+					aria_pressed: (page() == Page::Tasks).to_string(),
+					onclick: move |_| {
+						show_clock.set(false);
+						plan_menu_open.set(false);
+						page.set(Page::Tasks);
+					},
+					span {
+						class: "nav-tasks-icon",
+						aria_hidden: "true",
+						dangerous_inner_html: include_str!("../../../assets/tasks.svg"),
+					}
+				}
 				div { class: "spacer" }
 				button {
 					class: if page() == Page::Life { "nav-tab nav-icon nav-more life-selected" } else { "nav-tab nav-icon nav-more" },

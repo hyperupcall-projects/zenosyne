@@ -226,6 +226,12 @@ textarea {
     padding: 0;
 }
 
+.nav-tasks-icon svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
 .nav-tab:hover,
 .nav-tab:active {
     background: var(--hover);
