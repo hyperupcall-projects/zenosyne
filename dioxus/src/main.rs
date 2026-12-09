@@ -1828,10 +1828,7 @@ mod sheet_tests {
 			rsx! {
 				notes::NotesSheet {
 					store,
-					settings: CalendarSettings::default(),
-					events: Vec::new(),
 					opening,
-					on_follow: |_| {},
 					on_close: |_| {},
 				}
 			}
@@ -1856,10 +1853,7 @@ mod sheet_tests {
 			rsx! {
 				notes::NotesSheet {
 					store,
-					settings: CalendarSettings::default(),
-					events: Vec::new(),
 					opening,
-					on_follow: |_| {},
 					on_close: |_| {},
 				}
 			}
@@ -1873,7 +1867,6 @@ mod sheet_tests {
 				"Trip plan",
 				"Butter",
 				"Mint",
-				"Connected to",
 				"Delete note",
 			],
 		);

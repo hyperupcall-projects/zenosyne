@@ -962,8 +962,10 @@ pub fn preview<'a>(
 		.then(|| first.checked_sub_months(Months::new(1)))
 		.flatten();
 	let later = first.checked_add_months(Months::new(1));
+	// Previous and Next share the row half and half.
 	let step = |caption: &'static str, month: Option<NaiveDate>| {
-		button(text(caption).size(size))
+		button(text(caption).size(size).center().width(Fill))
+			.width(Fill)
 			.padding([4, 10])
 			.style(controls::secondary)
 			.on_press_maybe(month.map(|month| on_month(Some(month))))
@@ -979,10 +981,12 @@ pub fn preview<'a>(
 		}
 		grid = grid.push(line);
 	}
+	// The rule is written out in the editor, so only a deadline's terms are
+	// repeated here.
 	let (title, summary) = match deadline {
 		Some(deadline) => (
 			"Deadline preview",
-			format!(
+			Some(format!(
 				"{} · due by {}{}",
 				rule.summary(anchor),
 				deadline.each.map_or_else(
@@ -993,16 +997,14 @@ pub fn preview<'a>(
 					.time
 					.map(|time| format!(", {}", time.format("%H:%M")))
 					.unwrap_or_default(),
-			),
+			)),
 		),
-		None => ("Preview", rule.summary(anchor)),
+		None => ("Preview", None),
 	};
-	let mut heading = column![
-		text(title).size(size + 3.0),
-		text(summary).size(size).style(text::secondary),
-	]
-	.spacing(2)
-	.width(Fill);
+	let mut heading = column![text(title).size(size + 8.0)].spacing(2).width(Fill);
+	if let Some(summary) = summary {
+		heading = heading.push(text(summary).size(size).style(text::secondary));
+	}
 	if deadline.is_some() {
 		heading = heading.push(legend(size));
 	}
@@ -1014,13 +1016,9 @@ pub fn preview<'a>(
 				.on_press(on_month(None)),
 		]
 		.align_y(Alignment::Start),
-		row![
-			Space::new().width(Fill),
-			step("‹ Previous", earlier),
-			step("Next ›", later)
-		]
-		.spacing(6)
-		.align_y(Alignment::Center),
+		row![step("‹ Previous", earlier), step("Next ›", later)]
+			.spacing(6)
+			.align_y(Alignment::Center),
 		grid,
 	]
 	.spacing(10);
@@ -1406,7 +1404,8 @@ mod tests {
 		);
 		assert!(ui.find("Nov 2026").is_ok());
 		assert!(ui.find("Feb 2027").is_ok());
-		assert!(ui.find("Weekly on Tuesday").is_ok());
+		// The rule is written out in the editor, so the preview leaves it out.
+		assert!(ui.find("Weekly on Tuesday").is_err());
 		ui.click("Next ›").unwrap();
 		ui.click("×").unwrap();
 		let messages: Vec<_> = ui.into_messages().map(|m| format!("{m:?}")).collect();

@@ -269,7 +269,6 @@ fn editor_page<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Eleme
 		crate::ui::controls::quiet_button(text("Open in default app").size(size))
 			.on_press(msg(Action::OpenExternal)),
 		swatches(&note.id, note.color),
-		connections(state, note, metrics),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
@@ -316,74 +315,6 @@ fn editor_page<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Eleme
 
 fn notes_untitled() -> &'static str {
 	zenosyne_core::notes::UNTITLED
-}
-
-/// What the open note is connected to, and a search for more.
-fn connections<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Element<'a, Message> {
-	let size = metrics.label();
-	let mut list = column![text("Connected to").size(size).style(text::secondary)]
-		.spacing(4.0)
-		.width(Fill);
-	for link in &note.links {
-		list = list.push(
-			row![
-				button(text(link_label(state, link)).size(size).width(Fill))
-					.width(Fill)
-					.padding([2.0, 4.0])
-					.on_press(msg(Action::Follow(link.clone())))
-					.style(crate::ui::controls::ghost),
-				button(text("×").size(size))
-					.padding([2.0, 6.0])
-					.on_press(msg(Action::Disconnect(note.id.clone(), link.clone())))
-					.style(crate::ui::controls::ghost),
-			]
-			.align_y(Center),
-		);
-	}
-	list = list.push(
-		crate::ui::controls::text_input(
-			"Find an event, time block, task or habit…",
-			&state.notes.connect_query,
-		)
-		.on_input(|query| msg(Action::ConnectQueryChanged(query)))
-		.size(size),
-	);
-	let found = crate::notes::candidates(state);
-	if found.is_empty() && !state.notes.connect_query.trim().is_empty() {
-		list = list.push(
-			text("Nothing matches among the habits and the days loaded around this one.")
-				.size(size)
-				.style(text::secondary),
-		);
-	}
-	for link in found {
-		list = list.push(
-			button(
-				text(format!("{}: {}", link.kind.label(), link.title))
-					.size(size)
-					.width(Fill),
-			)
-			.width(Fill)
-			.padding([2.0, 4.0])
-			.on_press(msg(Action::Connect(note.id.clone(), link)))
-			.style(crate::ui::controls::secondary),
-		);
-	}
-	list.into()
-}
-
-fn link_label(state: &State, link: &Link) -> String {
-	let mut label = format!(
-		"{}: {}",
-		link.kind.label(),
-		crate::notes::current_title(state, link)
-	);
-	if let Some(reach) = link.reach_text("%b %-d") {
-		label.push_str(&format!(" · {reach}"));
-	} else if let Some(day) = link.day {
-		label.push_str(&day.format(" · %b %-d").to_string());
-	}
-	label
 }
 
 // ----------------------------------------------------------------- markdown

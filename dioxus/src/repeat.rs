@@ -440,7 +440,6 @@ fn RepeatPreview(
 		.then(|| first.checked_sub_months(Months::new(1)))
 		.flatten();
 	let later = first.checked_add_months(Months::new(1));
-	let summary = rule.summary(anchor);
 
 	rsx! {
 		div {
@@ -453,8 +452,7 @@ fn RepeatPreview(
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
 					div { class: "modal-titles",
-						h2 { class: "modal-title", "Preview" }
-						div { class: "modal-sub", "{summary}" }
+						h2 { class: "modal-title repeat-preview-title", "Preview" }
 					}
 					button {
 						class: "modal-close",
@@ -689,10 +687,12 @@ mod tests {
 			VirtualDom::new_with_props(PreviewHarness, PreviewProps { month: day(11, 1) });
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		for text in ["Nov 2026", "Feb 2027", "Weekly on Tuesday", "Next ›"] {
+		for text in ["Nov 2026", "Feb 2027", "Next ›"] {
 			assert!(html.contains(text), "{text}");
 		}
 		assert!(!html.contains("Mar 2027"));
+		// The rule is written out in the editor, so the preview leaves it out.
+		assert!(!html.contains("Weekly on Tuesday"));
 		// The first Tuesday is ringed, and the other three in November are
 		// filled in.
 		assert_eq!(html.matches("repeat-day on first").count(), 1);

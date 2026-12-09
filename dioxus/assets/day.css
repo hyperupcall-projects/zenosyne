@@ -99,7 +99,7 @@ textarea {
     flex: none;
     display: flex;
     align-items: stretch;
-    min-height: 38px;
+    min-height: 36px;
     background: transparent;
     color: var(--on-card);
     border: 1px solid var(--nav-edge);
@@ -129,7 +129,7 @@ textarea {
 .plan-toggle {
     flex: none;
     min-width: 34px;
-    min-height: 38px;
+    min-height: 36px;
     padding: 0;
     border-left: 1px solid var(--nav-edge);
     font-size: 16px;
@@ -222,14 +222,16 @@ textarea {
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 34px;
+    width: 36px;
+    height: 36px;
     padding: 0;
 }
 
-.nav-tasks-icon svg {
+/* Square buttons with the icon filling most of them, as on the desktop. */
+.nav-card .nav-row svg {
     display: block;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
 }
 
 .nav-tab:hover,
@@ -253,6 +255,7 @@ textarea {
 }
 
 .nav-card .nav-tab {
+    min-height: 36px;
     border-color: var(--nav-edge);
 }
 
@@ -2907,10 +2910,19 @@ textarea {
     width: min(420px, 100%);
 }
 
+.repeat-preview-title {
+    font-size: 20px;
+}
+
+/* Previous and Next share the row half and half. */
 .repeat-preview-steps {
     display: flex;
-    justify-content: flex-end;
     gap: 6px;
+}
+
+.repeat-preview-steps > .btn {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .repeat-months {

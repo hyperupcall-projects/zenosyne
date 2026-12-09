@@ -10,17 +10,12 @@ use iced::Task;
 use iced::widget::text_editor;
 use zenosyne_core::notes::{self, Library, Link, LinkKind, Pastel, Saved};
 
-use crate::app::{EventMessage, Message, NavigationMessage, Screen, State};
+use crate::app::{Message, NavigationMessage, Screen, State};
 use crate::blocking;
 use crate::calendar::Event;
 
 /// Shown while notes have nowhere to go.
 const NO_DIRECTORY: &str = "Notes are not saved: choose a notes folder in Settings";
-
-/// How far either side of the day in view to look for things to connect.
-const SEARCH_DAYS: i64 = 30;
-/// How many matches to offer when connecting a note.
-const MAX_CANDIDATES: usize = 8;
 
 /// The two faces of an open note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -50,8 +45,6 @@ pub struct Store {
 	pub query: String,
 	/// The note whose color swatches are showing in the list.
 	pub color_menu: Option<String>,
-	/// Finds something to connect the open note to.
-	pub connect_query: String,
 	/// The details section whose attachment picker is open.
 	pub attach_target: Option<Link>,
 	pub attach_query: String,
@@ -78,7 +71,6 @@ impl Default for Store {
 			editor: text_editor::Content::new(),
 			query: String::new(),
 			color_menu: None,
-			connect_query: String::new(),
 			attach_target: None,
 			attach_query: String::new(),
 			confirm_delete: false,
@@ -229,7 +221,6 @@ impl Store {
 			self.library.delete(&id);
 			self.cache_stale = true;
 		}
-		self.connect_query.clear();
 		self.confirm_delete = false;
 	}
 }
@@ -264,13 +255,8 @@ pub enum Action {
 	AttachQueryChanged(String),
 	ColorMenuToggled(String),
 	ColorChosen(String, Pastel),
-	ConnectQueryChanged(String),
 	Connect(String, Link),
 	Disconnect(String, Link),
-	/// Goes to what a note is connected to.
-	Follow(Link),
-	/// The second half of following a link, once the day has been selected.
-	OpenLoaded(Link),
 	DeleteRequested,
 	DeleteCancelled,
 	DeleteConfirmed,
@@ -499,13 +485,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.notes.color_menu = None;
 			Task::none()
 		}
-		Action::ConnectQueryChanged(query) => {
-			state.notes.connect_query = query;
-			Task::none()
-		}
 		Action::Connect(id, link) => {
 			state.notes.library.connect(&id, link);
-			state.notes.connect_query.clear();
 			state.notes.attach_target = None;
 			state.notes.touched();
 			Task::none()
@@ -514,14 +495,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.notes.library.disconnect(&id, &link);
 			state.notes.touched();
 			Task::none()
-		}
-		Action::Follow(link) => follow(state, link),
-		Action::OpenLoaded(link) => {
-			if let Some(event) = linked_event(state, &link) {
-				Task::done(Message::Event(EventMessage::EventOpened(event.id.clone())))
-			} else {
-				Task::none()
-			}
 		}
 		Action::DeleteRequested => {
 			state.notes.confirm_delete = true;
@@ -554,23 +527,6 @@ fn linked_event<'a>(state: &'a State, link: &Link) -> Option<&'a Event> {
 			.iter()
 			.find(|e| target_of(state, e).is_some_and(|target| target.same_target(link)))
 	})
-}
-
-fn follow(state: &mut State, link: Link) -> Task<Message> {
-	if link.kind == LinkKind::Habit {
-		state.habits.form = None;
-		state.habits.selected = Some(link.id);
-		return go_to(Screen::Habits);
-	}
-	let mut task = go_to(Screen::Calendar);
-	if linked_event(state, &link).is_none()
-		&& let Some(day) = link.day
-	{
-		task = task.chain(Task::done(Message::Calendar(
-			crate::app::CalendarMessage::CalendarDaySelected(day),
-		)));
-	}
-	task.chain(Task::done(Message::Notes(Action::OpenLoaded(link))))
 }
 
 /// What a note connected to this calendar item is really connected to. Every
@@ -624,49 +580,6 @@ pub fn current_title<'a>(state: &'a State, link: &'a Link) -> &'a str {
 		"" => "(No title)",
 		title => title,
 	}
-}
-
-/// What the open note could be connected to, given a search: habits, plus the
-/// tasks, events and time blocks loaded around the day in view.
-pub fn candidates(state: &State) -> Vec<Link> {
-	let query = state.notes.connect_query.trim().to_lowercase();
-	let Some(note) = state.notes.open_note().filter(|_| !query.is_empty()) else {
-		return Vec::new();
-	};
-	let mut found: Vec<Link> = state
-		.habits
-		.library
-		.habits
-		.iter()
-		.filter(|habit| !habit.archived)
-		.map(|habit| habit_link(&habit.id, habit.name.clone()))
-		.collect();
-	let center = state.calendar.day;
-	for offset in -SEARCH_DAYS..=SEARCH_DAYS {
-		let day = center + chrono::Duration::days(offset);
-		for event in state.calendar.events_on(day) {
-			// A habit's events are offered as the habit, above.
-			if !event.is_habit()
-				&& let Some(link) = target_of(state, event)
-			{
-				found.push(link);
-			}
-		}
-	}
-	let mut seen = Vec::<(LinkKind, String)>::new();
-	found.retain(|link| {
-		let key = (link.kind, link.id.clone());
-		if !link.title.to_lowercase().contains(&query)
-			|| note.is_linked(link)
-			|| seen.contains(&key)
-		{
-			return false;
-		}
-		seen.push(key);
-		true
-	});
-	found.truncate(MAX_CANDIDATES);
-	found
 }
 
 #[cfg(test)]
@@ -893,36 +806,6 @@ mod tests {
 			target_of(&state, &event("task:t", "Task")).unwrap().kind,
 			LinkKind::Task
 		);
-	}
-
-	#[test]
-	fn connecting_offers_each_thing_once_and_not_what_is_already_connected() {
-		let mut state = state();
-		state.screen = Screen::Notes;
-		state.habits.library.habits.push(Habit::new("h1", "Read"));
-		state.calendar.events.push(event("e1", "Read a paper"));
-		state.calendar.events.push(event("e2", "Standup"));
-		let mut habit_event = event("h1_1", "Read");
-		habit_event.details.habit = true;
-		habit_event.details.habit_id = Some("h1".into());
-		state.calendar.events.push(habit_event);
-		act(&mut state, Action::New);
-		assert!(candidates(&state).is_empty(), "nothing before a search");
-
-		act(&mut state, Action::ConnectQueryChanged("read".into()));
-		let found = candidates(&state);
-		let ids: Vec<&str> = found.iter().map(|link| link.id.as_str()).collect();
-		assert_eq!(ids, ["h1", "e1"]);
-
-		let id = state.notes.open.clone().unwrap();
-		act(&mut state, Action::Connect(id.clone(), found[0].clone()));
-		assert!(state.notes.connect_query.is_empty());
-		act(&mut state, Action::ConnectQueryChanged("read".into()));
-		let ids: Vec<String> = candidates(&state).into_iter().map(|link| link.id).collect();
-		assert_eq!(ids, ["e1"]);
-
-		act(&mut state, Action::Disconnect(id.clone(), found[0].clone()));
-		assert!(state.notes.library.note(&id).unwrap().links.is_empty());
 	}
 
 	#[test]

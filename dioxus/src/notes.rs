@@ -2,7 +2,7 @@
 //!
 //! The files are handled in `zenosyne_core::notes`, the same as on the
 //! desktop. This is the phone's screen for them, and the section that
-//! shows a note's connections in the editors.
+//! shows a thing's notes in the editors.
 
 use std::time::Duration;
 
@@ -17,7 +17,6 @@ use zenosyne_core::notes::{self, Library, Link, LinkKind, Pastel};
 
 /// How long typing must pause before the local copy is written.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
-const MAX_CANDIDATES: usize = 8;
 /// Shown while notes have nowhere to go.
 const NO_DIRECTORY: &str = "Notes are not saved: choose a notes folder in Settings";
 
@@ -363,34 +362,6 @@ pub fn newest_note(
 	.map(|note| note.id.clone())
 }
 
-/// What the open note could connect to, from the day on show.
-pub fn candidates(
-	note: &notes::Note,
-	events: &[Event],
-	query: &str,
-	settings: &CalendarSettings,
-) -> Vec<Link> {
-	let query = query.trim().to_lowercase();
-	if query.is_empty() {
-		return Vec::new();
-	}
-	let mut found: Vec<Link> = Vec::new();
-	// A habit's events lead to the habit, which is connected from its page.
-	let links = events
-		.iter()
-		.filter_map(|event| item_target(event, settings));
-	for link in links {
-		if link.title.to_lowercase().contains(&query)
-			&& !note.is_linked(&link)
-			&& !found.iter().any(|other| other.same_target(&link))
-		{
-			found.push(link);
-		}
-	}
-	found.truncate(MAX_CANDIDATES);
-	found
-}
-
 pub(crate) fn pastel_css(color: Pastel) -> String {
 	let (red, green, blue) = color.rgb();
 	format!("background: rgb({red},{green},{blue}); color: #1f1f1f;")
@@ -406,12 +377,8 @@ pub(crate) fn open_link(url: String) {
 #[component]
 pub fn NotesSheet(
 	store: NotesStore,
-	settings: CalendarSettings,
-	/// Everything loaded for the day, to connect a note to.
-	events: Vec<Event>,
 	/// Opened straight away, from an editor's Notes section.
 	opening: Signal<Option<String>>,
-	on_follow: EventHandler<Link>,
 	on_close: EventHandler<()>,
 ) -> Element {
 	let mut query = use_signal(String::new);
@@ -425,9 +392,6 @@ pub fn NotesSheet(
 				key: "{id}",
 				id: id.clone(),
 				store,
-				settings: settings.clone(),
-				events,
-				on_follow,
 				on_back: move |()| {
 					store.close(&id);
 					let mut opening = opening;
@@ -516,24 +480,15 @@ pub fn NotesSheet(
 }
 
 #[component]
-fn NoteEditor(
-	id: String,
-	store: NotesStore,
-	settings: CalendarSettings,
-	events: Vec<Event>,
-	on_follow: EventHandler<Link>,
-	on_back: EventHandler<()>,
-) -> Element {
+fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Element {
 	let mut library = store.library;
 	let mut viewing = use_signal(|| false);
 	let mut confirm_delete = use_signal(|| false);
-	let mut connect_query = use_signal(String::new);
 
 	let Some(note) = library.read().note(&id).cloned() else {
 		return rsx! {};
 	};
 	let surface = pastel_css(note.color);
-	let found = candidates(&note, &events, &connect_query(), &settings);
 
 	let swatches = Pastel::ALL.into_iter().map(|color| {
 		let id = id.clone();
@@ -551,49 +506,6 @@ fn NoteEditor(
 					library.write().edit(&id, |note| note.color = color);
 					store.touched();
 				},
-			}
-		}
-	});
-
-	let connections = note.links.iter().map(|link| {
-		let id = id.clone();
-		let target = link.clone();
-		let followed = link.clone();
-		let label = link_label(link);
-		rsx! {
-			div { key: "{link.id}", class: "editor-item",
-				button {
-					class: "linklike editor-item-name",
-					disabled: link.kind == LinkKind::Habit,
-					onclick: move |_| on_follow.call(followed.clone()),
-					"{label}"
-				}
-				button {
-					class: "btn small",
-					onclick: move |_| {
-						library.write().disconnect(&id, &target);
-						store.touched();
-					},
-					"Remove"
-				}
-			}
-		}
-	});
-
-	let offers = found.into_iter().map(|link| {
-		let id = id.clone();
-		let label = link_label(&link);
-		let key = format!("{:?}-{}", link.kind, link.id);
-		rsx! {
-			button {
-				key: "{key}",
-				class: "editor-item editor-pick",
-				onclick: move |_| {
-					library.write().connect(&id, link.clone());
-					connect_query.set(String::new());
-					store.touched();
-				},
-				span { class: "editor-item-name", "{label}" }
 			}
 		}
 	});
@@ -659,17 +571,6 @@ fn NoteEditor(
 					}
 					button { class: "btn", onclick: move |_| store.open_external(&external_id), "Open in default app" }
 					div { class: "note-swatches", {swatches} }
-					h3 { class: "settings-heading", "Connected to" }
-					{connections}
-					input {
-						class: "client-input",
-						r#type: "search",
-						placeholder: "Connect to something on this day",
-						aria_label: "Connect to something on this day",
-						value: "{connect_query}",
-						oninput: move |event| connect_query.set(event.value()),
-					}
-					{offers}
 					if confirm_delete() {
 						p { class: "hint", "Delete this note from all devices?" }
 						div { class: "sheet-row",
@@ -695,25 +596,6 @@ fn NoteEditor(
 			}
 		}
 	}
-}
-
-fn link_label(link: &Link) -> String {
-	let title = if link.title.trim().is_empty() {
-		"(No title)"
-	} else {
-		link.title.as_str()
-	};
-	if let Some(reach) = link.reach_text("%b %-d, %Y") {
-		return format!("{} · {title} · {reach}", link.kind.label());
-	}
-	match link.day {
-		Some(day) => format!("{} · {title} · {}", link.kind.label(), short_day(day)),
-		None => format!("{} · {title}", link.kind.label()),
-	}
-}
-
-fn short_day(day: NaiveDate) -> String {
-	day.format("%b %-d, %Y").to_string()
 }
 
 /// The View tab. Nothing is ever put in the page as HTML, so whatever a note
@@ -1058,9 +940,6 @@ mod tests {
 		library.create("Route", vec![link]);
 		assert!(newest_note(&library, &habit, &settings, &habits).is_some());
 
-		// The habit is connected from its page, not offered with the events.
-		assert!(candidates(&note(Vec::new()), &[habit], "run", &settings).is_empty());
-
 		let link = target_of(&event("e", "Standup"), &settings, &habits).unwrap();
 		assert_eq!(link.kind, LinkKind::Event);
 		assert_eq!(link.day, NaiveDate::from_ymd_opt(2026, 11, 4));
@@ -1084,7 +963,6 @@ mod tests {
 		block.details.split_from = vec!["app/series".into()];
 		let moved = target_of(&block, &settings, &HabitLibrary::default()).unwrap();
 		assert!(original.same_target(&moved));
-		assert!(candidates(&note(vec![original]), &[block], "Block", &settings).is_empty());
 	}
 
 	#[test]
@@ -1268,23 +1146,6 @@ mod tests {
 			);
 			assert_eq!(html.contains("No notes match your search."), expected == 0);
 		}
-	}
-
-	#[test]
-	fn candidates_match_the_query_and_skip_what_is_already_connected() {
-		let settings = CalendarSettings::default();
-		let events = [
-			event("a", "Standup"),
-			event("b", "Stand-in"),
-			event("c", "Lunch"),
-		];
-		let connected = target_of(&events[0], &settings, &HabitLibrary::default()).unwrap();
-		let note = note(vec![connected]);
-
-		let found = candidates(&note, &events, "stand", &settings);
-		assert_eq!(found.len(), 1);
-		assert_eq!(found[0].id, "b");
-		assert!(candidates(&note, &events, "  ", &settings).is_empty());
 	}
 
 	#[test]

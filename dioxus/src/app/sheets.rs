@@ -192,9 +192,6 @@ pub(super) fn AuxiliarySheets() -> Element {
 	let Navigation {
 		current_day,
 		mut page,
-		scrolled,
-		follow_today,
-		mut pending_open,
 		..
 	} = use_context::<Navigation>();
 	let Panels {
@@ -209,7 +206,6 @@ pub(super) fn AuxiliarySheets() -> Element {
 		note_opening,
 		..
 	} = use_context::<Panels>();
-	let Selection { selected_block, .. } = use_context::<Selection>();
 	let Auth {
 		connect_google,
 		connecting,
@@ -219,13 +215,6 @@ pub(super) fn AuxiliarySheets() -> Element {
 		snapshot: snapshot_memo,
 		..
 	} = use_context::<DayData>();
-	let day_nav = DayNav {
-		current_day,
-		selected_block,
-		scrolled,
-		follow_today,
-		pending_open,
-	};
 	let settings = config.read().calendar.clone();
 	let selected_day = current_day();
 	let snapshot = snapshot_memo();
@@ -294,26 +283,11 @@ pub(super) fn AuxiliarySheets() -> Element {
 		}
 	});
 
-	let notes_events = snapshot
-		.as_ref()
-		.map(|snapshot| snapshot.events.clone())
-		.unwrap_or_default();
 	let notes_sheet = (show_notes() || note_opening().is_some()).then(|| {
 		rsx! {
 			notes::NotesSheet {
 				store: notes_store,
-				settings: settings.clone(),
-				events: notes_events,
 				opening: note_opening,
-				on_follow: move |link: zenosyne_core::notes::Link| {
-					let mut note_opening = note_opening;
-					note_opening.set(None);
-					show_notes.set(false);
-					if let Some(day) = link.day {
-						day_nav.go_to(day, day == day::today(&config.peek().calendar));
-					}
-					pending_open.set(Some(link.id));
-				},
 				on_close: move |()| show_notes.set(false),
 			}
 		}
