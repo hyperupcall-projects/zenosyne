@@ -266,7 +266,11 @@ pub(super) fn day_canvas_with_gutter<'a>(
 				color: if hidden {
 					PRIVATE_COLOR
 				} else {
-					event.display_color(&state.config.calendar, &state.calendar.calendars)
+					calendar::sleep::shade(
+						event,
+						event.display_color(&state.config.calendar, &state.calendar.calendars),
+						now,
+					)
 				},
 				editable,
 				pending: event.details.sending
@@ -285,9 +289,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 					.flatten()
 					.map(|id| (id.to_owned(), event.start.date_naive())),
 				completion: event_completion(state, event),
-				sleep_timer: (!hidden)
-					.then(|| calendar::sleep::timer(event, now))
-					.flatten(),
+				go_to_bed: !hidden && calendar::sleep::can_go_to_bed(event, now),
 				note: (!hidden).then(|| newest_note(state, event)).flatten(),
 				location: (!hidden)
 					.then(|| state.config.travel.location_url(event))
@@ -414,7 +416,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 			block_minutes: None,
 			habit: None,
 			completion: event_completion(state, &event),
-			sleep_timer: None,
+			go_to_bed: false,
 			note: None,
 			location: None,
 			joined: layout::Joined::default(),

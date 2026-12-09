@@ -562,12 +562,6 @@ pub struct EditDraft {
 	/// The first month the repeat preview shows, while it is open.
 	#[serde(skip)]
 	pub repeat_preview: Option<NaiveDate>,
-	/// The `HH:MM` text of a night's actual sleep start; empty when unset.
-	#[serde(default)]
-	pub actual_start_text: String,
-	/// The `HH:MM` text of a night's actual wake-up; empty when unset.
-	#[serde(default)]
-	pub actual_end_text: String,
 	/// Notes connected (`true`) or disconnected (`false`) in the editor, by
 	/// note ID. Like every other field they wait for Save, whose scope says
 	/// how much of a series they apply to. Notes are local, so this is never
@@ -725,20 +719,6 @@ impl EditDraft {
 				&crate::recurrence::Recurrence::from_lines(&event.details.recurrence),
 			),
 			repeat_preview: None,
-			actual_start_text: event
-				.details
-				.sleep
-				.as_ref()
-				.and_then(|s| s.actual_start)
-				.map(clock_label)
-				.unwrap_or_default(),
-			actual_end_text: event
-				.details
-				.sleep
-				.as_ref()
-				.and_then(|s| s.actual_end)
-				.map(clock_label)
-				.unwrap_or_default(),
 			notes: Vec::new(),
 			place: None,
 			habit_changed: false,
@@ -746,40 +726,6 @@ impl EditDraft {
 			all_day_pair: event.details.all_day_pair.clone(),
 			combined: false,
 		}
-	}
-
-	/// Applies the actual sleep start field. Empty clears it; a clock time is
-	/// read as the moment nearest the planned bedtime.
-	pub fn set_actual_start_text(&mut self, text: String) {
-		let anchor = self.start;
-		if let Some(record) = self.sleep.as_mut() {
-			if text.trim().is_empty() {
-				record.actual_start = None;
-			} else if let Some(at) = sleep::nearest_clock(&text, anchor) {
-				record.actual_start = Some(at);
-			}
-		}
-		self.actual_start_text = text;
-	}
-
-	/// Applies the actual wake-up field, read nearest the planned wake-up.
-	pub fn set_actual_end_text(&mut self, text: String) {
-		let anchor = self.end;
-		if let Some(record) = self.sleep.as_mut() {
-			if text.trim().is_empty() {
-				record.actual_end = None;
-			} else if let Some(at) = sleep::nearest_clock(&text, anchor) {
-				record.actual_end = Some(at);
-			}
-		}
-		self.actual_end_text = text;
-	}
-
-	/// Whether both actual sleep fields are empty or a valid clock time.
-	pub fn actual_sleep_valid(&self) -> bool {
-		[&self.actual_start_text, &self.actual_end_text]
-			.iter()
-			.all(|text| text.trim().is_empty() || parse_clock(text).is_some())
 	}
 
 	/// Keep the selected habit occurrence's values and date while loading its
@@ -1866,18 +1812,13 @@ impl Store {
 		}
 	}
 
-	/// The night whose sleep timer is running, on any loaded day.
+	/// The night underway after Go to bed, on any loaded day.
 	pub fn active_sleep(&self) -> Option<&Event> {
+		let now = crate::clock::now();
 		self.detail_event
 			.iter()
 			.chain(self.events.iter())
-			.filter(|event| {
-				event
-					.details
-					.sleep
-					.as_ref()
-					.is_some_and(sleep::Record::sleeping)
-			})
+			.filter(|event| sleep::sleeping(event, now))
 			.max_by_key(|event| event.start)
 	}
 
@@ -4333,8 +4274,8 @@ mod tests {
 			automatic: false,
 			estimated_start: false,
 			estimated_end: false,
-			actual_start: None,
-			actual_end: None,
+			went_to_bed: false,
+			woke_by_alarm: false,
 		});
 		assert_eq!(night.display_color(&settings, &[]), settings.sleep_color());
 	}

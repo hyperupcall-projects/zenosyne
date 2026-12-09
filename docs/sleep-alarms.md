@@ -58,14 +58,15 @@ primary and reads **Stop ringing**; press it to silence the alarm. It follows
 what the phone reports, so it returns to **Test alarm** when a test ends by
 itself. **Dismiss alarm** on the full-screen alarm, **Stop** in the notification,
 and **Stop ringing** in the alarm editor all silence currently ringing sleep
-alarms and record the press as the night's actual wake-up time, rounded down to
-the minute. This works with the app closed and without a widget. The phone saves
-the timestamp immediately. A background job applies it to the sleep record and
-syncs it when a connection is available.
-Later alarms for that night are cancelled immediately. An existing actual
-wake-up time is preserved. If you did not press **Go to bed**, the scheduled
-bedtime is used and remains marked as estimated. Alarms stopped before the
-night's sleep start do not record a wake-up.
+alarms and move the night's wake-up to the time of the press, rounded down to
+the minute. The night is marked as woken by an alarm in its Google Calendar
+metadata (`woke_by_alarm`, beside `went_to_bed` for **Go to bed**). This works
+with the app closed and without a widget. The phone saves the timestamp
+immediately. A background job applies it to the night and syncs it when a
+connection is available.
+Later alarms for that night are cancelled immediately. Only the first Stop
+moves the wake-up. Alarms stopped before the night's bedtime do not record a
+wake-up.
 
 Test alarms and unattended timeouts do not record wake-up times. Unattended
 ringing stops after ten minutes.
@@ -89,9 +90,9 @@ every system configuration. A sound that cannot be opened falls back to the
 phone's default alarm sound.
 
 Wake-up follows the weekly sleep schedule, dated weekday changes, and edits
-to an individual night. When sleep is being timed, it follows the time shown
-in the sleep strip: the actual start plus the night's target duration.
-Finishing sleep cancels the remaining alarms for that night. Each alarm fires
+to an individual night. **Go to bed** moves only the night's bedtime, so the
+alarms keep its wake-up. Stopping an alarm cancels the remaining alarms for
+that night. Each alarm fires
 at most once for that wake-up date, even after a clock edit or reboot.
 
 ## Permissions and background delivery
@@ -158,7 +159,7 @@ playback, and that notification **Stop** and the timeout close an open screen.
 On Android 14 or later, turn off full-screen access and verify the notification
 still shows **Stop**. While unlocked, tap the ringing notification to open the
 alarm screen. Also verify reboot restoration, revoked exact access,
-and finishing or editing a night before its pending alarm fires. Test with
+and editing a night before its pending alarm fires. Test with
 Do Not Disturb enabled, silent and vibrate ringer modes, and an active bedtime
 mode while the screen is locked and the app closed. With alarms disallowed
 or Total silence enabled, verify that the warning under Sleep alarms reports
@@ -174,7 +175,7 @@ call/message/conversation exceptions and visual suppression settings.
 On a target-35+ build, verify the flow uses system settings rather than
 creating an app-owned DND rule. Stop a real
 alarm with the app closed (also while offline), then verify the original Stop
-time appears as actual wake-up after syncing. Verify that test alarms,
+time appears as the night's wake-up after syncing. Verify that test alarms,
 timeouts, and Stop with nothing ringing do not finish sleep, and that later
 alarms for the finished night stay cancelled.
 
@@ -187,8 +188,8 @@ Under **Settings → Sleep → Sleep automations**, use **Add sleep automation**
 disable or delete it. The settings sync between desktop and phone.
 
 The automations follow the weekly sleep schedule, edits to individual nights,
-and recorded sleep times. Finishing sleep or stopping a real wake-up alarm can
-move a pending wake-up automation to the recorded wake-up time. Each rule runs
+**Go to bed** and alarm Stops. Stopping a real wake-up alarm can move a pending
+wake-up automation to the new wake-up time. Each rule runs
 at most once for the night.
 
 On Android 10 and later, **Zenosyne Bedtime** applies a Do Not Disturb rule

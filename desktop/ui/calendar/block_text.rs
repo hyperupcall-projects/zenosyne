@@ -417,11 +417,7 @@ pub(super) fn cache_key(
 				Some(Completion::Task(true)) => 4,
 			})
 			.wrapping_mul(31)
-			.wrapping_add(match block.sleep_timer {
-				None => 0,
-				Some(calendar::sleep::Timer::Start) => 1,
-				Some(calendar::sleep::Timer::Finish) => 2,
-			});
+			.wrapping_add(u64::from(block.go_to_bed));
 		for (id, title, minutes) in &block.tasks {
 			hash = hash.wrapping_mul(31).wrapping_add(u64::from(*minutes));
 			for byte in id.bytes().chain(title.bytes()) {

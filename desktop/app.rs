@@ -354,10 +354,6 @@ impl Popup {
 pub struct SleepDetails {
 	/// The night, by id, so the next night does not open them by itself.
 	pub id: String,
-	/// Its Wake up is on its way to Google.
-	pub saving: bool,
-	/// Why the last Wake up failed.
-	pub error: Option<String>,
 }
 
 pub struct State {
@@ -686,16 +682,12 @@ pub enum SettingsMessage {
 	SleepTimeChanged(chrono::Weekday, bool, String),
 	SleepSaveRequested,
 	SleepSaved(Result<calendar::Event, String>),
-	/// The actual sleep start field of the open night was edited.
-	SleepActualStartChanged(String),
-	/// The actual wake-up field of the open night was edited.
-	SleepActualEndChanged(String),
-	/// The Start sleep or Finish sleep button of the night with this id.
-	SleepTimerPressed(String),
+	/// The Go to bed button of the night with this id.
+	GoToBedPressed(String),
 	/// The sleep strip was clicked: show the running night's details.
 	SleepDetailsOpened(String),
 	SleepDetailsClosed,
-	SleepTimerSaved(String, Result<calendar::Event, String>),
+	GoToBedSaved(String, Result<calendar::Event, String>),
 	CalendarWeekRangeChanged(config::WeekRange),
 
 	/// The calendar new events are created on was changed.
@@ -3032,13 +3024,11 @@ impl State {
 	}
 
 	/// The running night whose details are open, while it is still running:
-	/// once it finishes, here or elsewhere, they are gone.
-	pub fn open_sleep_details(&self) -> Option<(&calendar::Event, &SleepDetails)> {
+	/// once it ends, they are gone.
+	pub fn open_sleep_details(&self) -> Option<&calendar::Event> {
 		let open = self.sleep_details.as_ref()?;
-		let event = self
-			.calendar
+		self.calendar
 			.active_sleep()
-			.filter(|event| event.id == open.id)?;
-		Some((event, open))
+			.filter(|event| event.id == open.id)
 	}
 }

@@ -465,7 +465,7 @@ fn sleep_editor_time_changes_use_the_same_scope_prompt() {
 }
 
 #[test]
-fn actual_sleep_is_timed_shown_and_editable_beside_the_plan() {
+fn go_to_bed_moves_the_bedtime_and_the_night_says_what_set_its_times() {
 	let mut state = state();
 	let night = state.calendar.event("sleep").unwrap().clone();
 	// Half an hour before the planned 01:00 bedtime.
@@ -481,106 +481,58 @@ fn actual_sleep_is_timed_shown_and_editable_beside_the_plan() {
 		metrics.size,
 		ui::calendar::details_pane(&state, &metrics),
 	);
-	for label in [
-		"Actual sleep",
-		"Actual sleep start",
-		"Actual wake-up",
-		"Wake up at",
-		"6h",
-		"9h",
-		"Target 8h",
-		"Go to bed",
-	] {
+	for label in ["Sleep matrix", "6h", "9h", "Target 8h", "Go to bed"] {
 		assert!(view.find(label).is_ok(), "missing {label}");
+	}
+	for gone in ["Actual sleep", "Actual sleep start", "Actual wake-up"] {
+		assert!(view.find(gone).is_err(), "unexpected {gone}");
 	}
 	view.click("Go to bed").unwrap();
 	assert!(view.into_messages().any(|m| matches!(
 		m,
-		Message::Settings(SettingsMessage::SleepTimerPressed(ref id)) if id == "sleep"
+		Message::Settings(SettingsMessage::GoToBedPressed(ref id)) if id == "sleep"
 	)));
 
 	let _ = app::update(
 		&mut state,
-		Message::Settings(SettingsMessage::SleepTimerPressed("sleep".into())),
+		Message::Settings(SettingsMessage::GoToBedPressed("sleep".into())),
 	);
 	assert!(state.calendar.edit_draft.as_ref().unwrap().saving);
 
-	// What the write hands back: the night with its timer running.
+	// What the write hands back: the night starting now.
 	let mut started = night.clone();
-	sleep::apply_timer(&mut started, sleep::Timer::Start, zenosyne::clock::now()).unwrap();
+	sleep::go_to_bed(&mut started, zenosyne::clock::now()).unwrap();
+	assert_eq!(started.start, night.start - Duration::minutes(30));
+	assert_eq!(started.end, night.end);
 	let _ = app::update(
 		&mut state,
-		Message::Settings(SettingsMessage::SleepTimerSaved(
-			"sleep".into(),
-			Ok(started),
-		)),
+		Message::Settings(SettingsMessage::GoToBedSaved("sleep".into(), Ok(started))),
 	);
-	let active = state.calendar.active_sleep().expect("timer running");
-	assert_eq!(
-		sleep::timer(active, zenosyne::clock::now()),
-		Some(sleep::Timer::Finish)
-	);
+	let active = state.calendar.active_sleep().expect("night underway");
+	assert!(!sleep::can_go_to_bed(active, zenosyne::clock::now()));
 	let draft = state.calendar.edit_draft.as_ref().unwrap();
 	assert!(!draft.saving);
-	assert_eq!(draft.actual_start_text, "00:30");
-	{
-		let mut view = Simulator::with_size(
-			Settings::default(),
-			metrics.size,
-			ui::calendar::details_pane(&state, &metrics),
-		);
-		assert!(view.find("Wake up").is_ok());
-	}
-
-	// Typed times land on the night: 23:40 is the evening before.
-	let _ = app::update(
-		&mut state,
-		Message::Settings(SettingsMessage::SleepActualStartChanged("23:40".into())),
+	assert_eq!(draft.start_text, "00:30");
+	assert!(draft.sleep.as_ref().unwrap().went_to_bed);
+	let mut view = Simulator::with_size(
+		Settings::default(),
+		metrics.size,
+		ui::calendar::details_pane(&state, &metrics),
 	);
-	let _ = app::update(
-		&mut state,
-		Message::Settings(SettingsMessage::SleepActualEndChanged("08:20".into())),
-	);
-	let record = state
-		.calendar
-		.edit_draft
-		.as_ref()
-		.unwrap()
-		.sleep
-		.clone()
-		.unwrap();
-	assert_eq!(
-		record.actual_start.unwrap(),
-		night.start - Duration::minutes(80)
-	);
-	assert_eq!(record.actual_minutes(), Some(8 * 60 + 40));
-	let _ = app::update(
-		&mut state,
-		Message::Settings(SettingsMessage::SleepActualEndChanged(String::new())),
-	);
-	assert!(
-		state
-			.calendar
-			.edit_draft
-			.as_ref()
-			.unwrap()
-			.sleep
-			.as_ref()
-			.unwrap()
-			.actual_end
-			.is_none()
-	);
+	assert!(view.find("Bedtime from Go to bed.").is_ok());
+	assert!(view.find("Go to bed").is_err());
+	assert!(view.find("Wake up").is_err());
 }
 
 #[test]
 fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 	let mut state = state();
 	let mut night = state.calendar.event("sleep").unwrap().clone();
-	// Planned 01:00–09:00, started at 00:40, and now 07:10: 6h 30m in.
+	// Planned 01:00–09:00, Go to bed at 00:40, and now 07:10: 6h 30m in.
 	let started = night.start - Duration::minutes(20);
-	sleep::apply_timer(&mut night, sleep::Timer::Start, started).unwrap();
+	sleep::go_to_bed(&mut night, started).unwrap();
 	let _clock = zenosyne::clock::freeze(
-		(night.start + Duration::minutes(6 * 60 + 10)).with_timezone(&chrono::Utc),
+		(started + Duration::minutes(6 * 60 + 30)).with_timezone(&chrono::Utc),
 	);
 	state.calendar.add_event(night.clone());
 	let format = state.config.appearance.time_format;
@@ -594,10 +546,6 @@ fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 		calendar::time_format::clock(night.end, format)
 	);
 	assert!(view.find(until.as_str()).is_ok(), "missing {until}");
-	assert!(
-		view.find("Wake up").is_err(),
-		"Wake up waits in the details"
-	);
 	view.click("More info").unwrap();
 	let open = view
 		.into_messages()
@@ -610,12 +558,13 @@ fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 	let details = ui::sleep::details(&state, &metrics).expect("details open");
 	let mut view = Simulator::with_size(Settings::default(), metrics.size, details);
 	let since = sleep::since_line(started, format);
+	let target = calendar::time_format::clock(night.end, format);
 	for label in [
 		"Sleeping",
 		since.as_str(),
 		"Asleep for",
 		"6h 30m",
-		"1h 30m to go of your 8h target",
+		"1h 50m to go of your 8h 20m target",
 		"Wake-up times",
 		clock(6).as_str(),
 		"Passed",
@@ -623,35 +572,15 @@ fn a_running_night_shows_under_the_navigation_with_its_details_a_click_away() {
 		"in 30m",
 		clock(8).as_str(),
 		"Target",
-		clock(9).as_str(),
+		target.as_str(),
 	] {
 		assert!(view.find(label).is_ok(), "missing {label}");
 	}
-	view.click("Wake up").unwrap();
-	let press = view
-		.into_messages()
-		.find(
-			|m| matches!(m, Message::Settings(SettingsMessage::SleepTimerPressed(id)) if id == "sleep"),
-		)
-		.expect("Wake up finishes the night");
-	let _ = app::update(&mut state, press);
-	assert!(state.sleep_details.as_ref().unwrap().saving);
-	{
-		let details = ui::sleep::details(&state, &metrics).unwrap();
-		let mut view = Simulator::with_size(Settings::default(), metrics.size, details);
-		assert!(view.find("Saving…").is_ok());
-	}
+	// Only an alarm's Stop ends the night early.
+	assert!(view.find("Wake up").is_err());
 
-	let mut finished = night.clone();
-	sleep::apply_timer(&mut finished, sleep::Timer::Finish, zenosyne::clock::now()).unwrap();
-	let _ = app::update(
-		&mut state,
-		Message::Settings(SettingsMessage::SleepTimerSaved(
-			"sleep".into(),
-			Ok(finished),
-		)),
-	);
-	assert!(state.sleep_details.is_none());
+	// Once its wake-up passes, the night is over.
+	let _later = zenosyne::clock::freeze(night.end.with_timezone(&chrono::Utc));
 	assert!(ui::sleep::details(&state, &metrics).is_none());
 	let mut view = Simulator::with_size(Settings::default(), metrics.size, ui::view(&state));
 	assert!(view.find("More info").is_err());
@@ -662,7 +591,7 @@ fn the_details_close_and_do_not_outlive_their_night() {
 	let mut state = state();
 	let mut night = state.calendar.event("sleep").unwrap().clone();
 	let start = night.start;
-	sleep::apply_timer(&mut night, sleep::Timer::Start, start).unwrap();
+	sleep::go_to_bed(&mut night, start).unwrap();
 	let _clock =
 		zenosyne::clock::freeze((night.start + Duration::hours(2)).with_timezone(&chrono::Utc));
 	state.calendar.add_event(night);

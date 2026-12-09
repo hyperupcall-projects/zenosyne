@@ -219,11 +219,6 @@ pub enum Body {
 	Track,
 	/// A time block's tasks, end to end from its start.
 	Timeline(Timeline),
-	/// A recorded night: the plan and the sleep on the same scale.
-	Night {
-		slept: Stretch,
-		planned: Stretch,
-	},
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -243,15 +238,6 @@ pub struct Slot {
 	pub minutes: i32,
 	pub start_label: String,
 	pub done: bool,
-}
-
-/// A stretch of time with its ends written out.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Stretch {
-	pub start_min: i32,
-	pub end_min: i32,
-	pub start_label: String,
-	pub end_label: String,
 }
 
 /// A line of detail under the body: an icon and some text.
@@ -474,15 +460,6 @@ impl About<'_> {
 	fn clock(&self, when: DateTime<Local>) -> String {
 		calendar::time_format::clock(when, self.time_format)
 	}
-
-	fn stretch(&self, start: DateTime<Local>, end: DateTime<Local>) -> Stretch {
-		Stretch {
-			start_min: self.minute(start),
-			end_min: self.minute(end),
-			start_label: self.clock(start),
-			end_label: self.clock(end),
-		}
-	}
 }
 
 /// `full` keeps the whole description and every guest; the hover card cuts
@@ -490,11 +467,6 @@ impl About<'_> {
 fn card(about: &About, full: bool) -> Card {
 	let event = about.event;
 	let details = &event.details;
-	let night = details
-		.sleep
-		.as_ref()
-		.and_then(|record| Some((record.actual_start?, record.actual_end?)));
-
 	let kind = if details.sleep.is_some() {
 		Kind::Sleep
 	} else if event.is_task() {
@@ -513,12 +485,8 @@ fn card(about: &About, full: bool) -> Card {
 		_ => event.title.clone(),
 	};
 
-	let body = match (kind, night) {
-		(Kind::Block, _) => Body::Timeline(timeline(about)),
-		(Kind::Sleep, Some((start, end))) => Body::Night {
-			slept: about.stretch(start, end),
-			planned: about.stretch(event.start, event.end),
-		},
+	let body = match kind {
+		Kind::Block => Body::Timeline(timeline(about)),
 		_ => Body::Track,
 	};
 

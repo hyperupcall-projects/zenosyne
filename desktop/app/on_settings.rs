@@ -511,46 +511,20 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 
 			Task::batch([queue_save(state), refresh_week_after_write(state)])
 		}
-		SettingsMessage::SleepActualStartChanged(text) => {
-			if let Some(draft) = state.calendar.edit_draft.as_mut() {
-				draft.set_actual_start_text(text);
-			}
-			Task::none()
-		}
-		SettingsMessage::SleepActualEndChanged(text) => {
-			if let Some(draft) = state.calendar.edit_draft.as_mut() {
-				draft.set_actual_end_text(text);
-			}
-			Task::none()
-		}
-		SettingsMessage::SleepTimerPressed(id) => {
-			// The strip's Finish button works whichever day is in view.
-			let Some(mut event) = state
-				.calendar
-				.event(&id)
-				.or_else(|| state.calendar.active_sleep().filter(|e| e.id == id))
-				.cloned()
-			else {
+		SettingsMessage::GoToBedPressed(id) => {
+			let Some(mut event) = state.calendar.event(&id).cloned() else {
 				return Task::none();
 			};
 			let now = crate::clock::now();
-			let Some(timer) = calendar::sleep::timer(&event, now) else {
+			if !calendar::sleep::can_go_to_bed(&event, now) {
 				return Task::none();
-			};
+			}
 			if state.calendar.pending_time(&id).is_some() || event.details.sending {
 				return Task::none();
 			}
-			let details = state.sleep_details.as_mut().filter(|d| d.id == id);
-			if let Err(error) = calendar::sleep::apply_timer(&mut event, timer, now) {
-				if let Some(details) = details {
-					details.error = Some(error.clone());
-				}
+			if let Err(error) = calendar::sleep::go_to_bed(&mut event, now) {
 				state.calendar.error = Some(error);
 				return Task::none();
-			}
-			if let Some(details) = details {
-				details.saving = true;
-				details.error = None;
 			}
 			if let Some(draft) = state.calendar.edit_draft.as_mut().filter(|d| d.id == id) {
 				draft.saving = true;
@@ -559,49 +533,28 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.calendar.error = None;
 			let settings = state.config.calendar.clone();
 			blocking::run(move || calendar::sleep::save(&settings, event, false)).map(
-				move |result| {
-					Message::Settings(SettingsMessage::SleepTimerSaved(id.clone(), result))
-				},
+				move |result| Message::Settings(SettingsMessage::GoToBedSaved(id.clone(), result)),
 			)
 		}
 		SettingsMessage::SleepDetailsOpened(id) => {
-			state.sleep_details = Some(crate::app::SleepDetails {
-				id,
-				..Default::default()
-			});
+			state.sleep_details = Some(crate::app::SleepDetails { id });
 			Task::none()
 		}
 		SettingsMessage::SleepDetailsClosed => {
 			state.sleep_details = None;
 			Task::none()
 		}
-		SettingsMessage::SleepTimerSaved(id, result) => {
+		SettingsMessage::GoToBedSaved(id, result) => {
 			let event = match result {
 				Ok(event) => event,
 				Err(error) => {
 					if let Some(draft) = state.calendar.edit_draft.as_mut().filter(|d| d.id == id) {
 						draft.saving = false;
 					}
-					if let Some(details) = state.sleep_details.as_mut().filter(|d| d.id == id) {
-						details.saving = false;
-						details.error = Some(error.clone());
-					}
 					state.calendar.error = Some(error);
 					return Task::none();
 				}
 			};
-			if let Some(details) = state.sleep_details.as_mut().filter(|d| d.id == id) {
-				details.saving = false;
-			}
-			if !event
-				.details
-				.sleep
-				.as_ref()
-				.is_some_and(calendar::sleep::Record::sleeping)
-			{
-				// Woken up: the details have nothing left to show.
-				state.sleep_details = None;
-			}
 			state.calendar.forget_event(&id);
 			if state
 				.calendar
@@ -626,11 +579,6 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			let Some(draft) = state.calendar.edit_draft.as_ref() else {
 				return Task::none();
 			};
-			if !draft.actual_sleep_valid() {
-				state.calendar.error =
-					Some("Enter actual sleep times as HH:MM, or leave them empty".into());
-				return Task::none();
-			}
 			let Some(mut record) = draft.sleep.clone() else {
 				return Task::none();
 			};

@@ -14,7 +14,7 @@ use super::{
 	Block, CARD_MARGIN, Control, JOIN_HEIGHT, Layout, Palette, Placed, draw_block, paint_for,
 	shaped_width, text_block, text_color,
 };
-use crate::dock::model::{Body, Card, Icon, Join, Kind, Slot, Stretch, Timeline};
+use crate::dock::model::{Body, Card, Icon, Join, Kind, Slot, Timeline};
 
 /// Room inside the card's edge.
 pub const PADDING: f32 = 12.0;
@@ -227,7 +227,6 @@ impl Painter<'_> {
 			Body::None => y,
 			Body::Track => self.track(card, now, body_top),
 			Body::Timeline(timeline) => self.timeline(card, timeline, now, body_top),
-			Body::Night { slept, planned } => self.night(slept, planned, body_top),
 		};
 		self.breaks.push(y);
 
@@ -423,71 +422,6 @@ impl Painter<'_> {
 			self.text(block, x, labels);
 		}
 		labels + height
-	}
-
-	/// A recorded night: the plan and the sleep as two bars on one scale.
-	fn night(&mut self, slept: &Stretch, planned: &Stretch, y: f32) -> f32 {
-		let muted = self.palette.muted;
-		let names = [
-			self.line("Planned", SMALL, Weight::NORMAL, muted, 80.0),
-			self.line("Slept", SMALL, Weight::NORMAL, muted, 80.0),
-		];
-		let name_w = names
-			.iter()
-			.map(|name| shaped_width(name, self.layout))
-			.fold(0.0, f32::max);
-		let lane_h = SMALL * LINE;
-		let bar_x = self.left + name_w + 8.0;
-		let bar_w = (self.right - bar_x).max(1.0);
-		let early = slept.start_min.min(planned.start_min);
-		let late = slept.end_min.max(planned.end_min);
-		let span = (late - early).max(1) as f32;
-		let along = |minute: i32| bar_x + (minute - early) as f32 / span * bar_w;
-
-		let mut top = y;
-		let lanes = [
-			(planned, mix(self.accent, self.palette.card, 0.35)),
-			(slept, self.accent),
-		];
-		for (name, (stretch, fill)) in names.into_iter().zip(lanes) {
-			self.text(name, self.left, top);
-			let middle = top + lane_h / 2.0;
-			let trough = mix(self.palette.text, self.palette.card, 0.07);
-			self.fill_rounded((bar_x, middle - 3.5, bar_w, 7.0), 3.5, trough);
-			let (from, to) = (along(stretch.start_min), along(stretch.end_min));
-			self.fill_rounded((from, middle - 3.5, (to - from).max(7.0), 7.0), 3.5, fill);
-			top += lane_h + 3.0;
-		}
-
-		let first = if slept.start_min <= planned.start_min {
-			&slept.start_label
-		} else {
-			&planned.start_label
-		};
-		let last = if slept.end_min >= planned.end_min {
-			&slept.end_label
-		} else {
-			&planned.end_label
-		};
-		let first = self.line(first, SMALL, Weight::NORMAL, muted, bar_w / 3.0);
-		let last = self.line(last, SMALL, Weight::NORMAL, muted, bar_w / 3.0);
-		let last_w = shaped_width(&last, self.layout);
-		let first_w = shaped_width(&first, self.layout);
-		let height = first.height;
-		self.text(first, bar_x, top);
-		self.text(last, self.right - last_w, top);
-		let summary = format!(
-			"{} of {}",
-			duration(slept.end_min - slept.start_min),
-			duration(planned.end_min - planned.start_min)
-		);
-		let (from, to) = (bar_x + first_w + 8.0, self.right - last_w - 8.0);
-		let block = self.line(&summary, SMALL, Weight::NORMAL, muted, (to - from).max(0.0));
-		let width = shaped_width(&block, self.layout);
-		if width <= to - from {
-			self.text(block, from + (to - from - width) / 2.0, top);
-		}
-		top + height
 	}
 
 	/// A block's tasks down a rail at their times, sized by length, with the

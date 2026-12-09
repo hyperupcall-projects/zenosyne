@@ -7,8 +7,8 @@ import android.util.Log
 
 /**
  * Everything reminders react to: a new plan from the app, an alarm coming
- * due, a test from the settings sheet, the sleep timer starting or
- * finishing, and the system events that clear alarms (a reboot, an app
+ * due, a test from the settings sheet, Go to bed or a night
+ * ending, and the system events that clear alarms (a reboot, an app
  * update, the clock changing).
  */
 class ReminderReceiver : BroadcastReceiver() {

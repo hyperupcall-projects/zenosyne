@@ -29,18 +29,23 @@ fn plan(
 		.into_iter()
 		.filter_map(|event| {
 			let record = event.details.sleep.as_ref()?;
-			let running = record.sleeping();
-			let wake = if running {
-				sleep::prediction_start(&event) + (event.end - event.start)
+			// A Stop moved the night's end; later alarms that keep playing
+			// stay at the wake-up the schedule planned.
+			let planned = if record.woke_by_alarm {
+				sleep::plan(
+					record.wake_date,
+					&[sleep::times_for(&config.calendar, record.wake_date); 7],
+				)
+				.1
 			} else {
-				record.actual_end.unwrap_or(event.end)
+				event.end
 			};
 			Some(serde_json::json!({
 				"date": record.wake_date.to_string(),
-				"finished": record.actual_end.is_some(),
-				"at": wake.timestamp_millis(),
-				"bedtime": sleep::prediction_start(&event).timestamp_millis(),
-				"planned_at": (sleep::prediction_start(&event) + (event.end - event.start)).timestamp_millis(),
+				"finished": record.woke_by_alarm,
+				"at": event.end.timestamp_millis(),
+				"bedtime": event.start.timestamp_millis(),
+				"planned_at": planned.timestamp_millis(),
 			}))
 		})
 		.collect();
@@ -1311,7 +1316,7 @@ mod tests {
 	}
 
 	#[test]
-	fn running_sleep_uses_target_and_finished_sleep_cancels_remaining_alarms() {
+	fn go_to_bed_keeps_the_wake_up_and_an_alarm_stop_cancels_remaining_alarms() {
 		let day = NaiveDate::from_ymd_opt(2030, 11, 4).unwrap();
 		let at = |h| calendar::at_clock(day, h, 0);
 		let mut event = Event {
@@ -1328,7 +1333,7 @@ mod tests {
 				..Default::default()
 			},
 		};
-		sleep::apply_timer(&mut event, sleep::Timer::Start, at(1)).unwrap();
+		sleep::go_to_bed(&mut event, at(1)).unwrap();
 		let settings = Settings {
 			alarms: vec![Alarm::default()],
 			..Settings::default()
@@ -1337,26 +1342,23 @@ mod tests {
 		config.sleep_automations.add(SleepAnchor::Bedtime);
 		config.sleep_automations.add(SleepAnchor::WakeUp);
 		let running = plan(&settings, &config, vec![event.clone()]);
-		assert_eq!(running["overrides"][0]["at"], at(9).timestamp_millis());
+		assert_eq!(running["overrides"][0]["at"], at(8).timestamp_millis());
 		assert_eq!(running["overrides"][0]["bedtime"], at(1).timestamp_millis());
 		assert_eq!(running["overrides"][0]["finished"], false);
 		assert_eq!(running["automations"][0]["anchor"], "bedtime");
 		assert_eq!(running["automations"][0]["mode"], "bedtime");
 		assert_eq!(running["automations"][1]["anchor"], "wake_up");
 		assert_eq!(running["automations"][1]["mode"], "off");
-		sleep::apply_timer(
-			&mut event,
-			sleep::Timer::Finish,
-			at(7) + Duration::minutes(45),
-		)
-		.unwrap();
+		// As an alarm's Stop at 07:45 records it.
+		event.end = at(7) + Duration::minutes(45);
+		event.details.sleep.as_mut().unwrap().woke_by_alarm = true;
 		let finished = plan(&settings, &config, vec![event]);
 		assert_eq!(finished["overrides"][0]["finished"], true);
 		assert_eq!(
 			finished["overrides"][0]["at"],
 			(at(7) + Duration::minutes(45)).timestamp_millis()
 		);
-		// The planned wake-up survives finishing, so later alarms can keep it.
+		// The scheduled wake-up survives the Stop, so later alarms can keep it.
 		assert_eq!(
 			finished["overrides"][0]["planned_at"],
 			running["overrides"][0]["at"]

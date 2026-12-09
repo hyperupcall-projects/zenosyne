@@ -1,6 +1,6 @@
-//! Timing a night's sleep, as on the phone: while sleep is being timed, a
-//! strip under the navigation saying until when, and its details a click
-//! away: how long so far against the target, the wake-up times, and Wake up.
+//! A night after Go to bed, as on the phone: a strip under the navigation
+//! saying until when, and its details a click away: how long so far against
+//! the target, and the wake-up times.
 
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
 use iced::widget::{Space, button, column, container, mouse_area, progress_bar, row, stack, text};
@@ -21,12 +21,12 @@ fn bold() -> Font {
 	}
 }
 
-/// While sleep is being timed, under the navigation: until when, and More
-/// info. The whole bar opens the details, so it is easy to hit half asleep.
+/// While a night is underway after Go to bed, under the navigation: until
+/// when, and More info. The whole bar opens the details, so it is easy to hit half asleep.
 pub fn strip<'a>(state: &State) -> Option<Element<'a, Message>> {
 	let event = state.calendar.active_sleep()?;
 	let format = state.config.appearance.time_format;
-	let title = sleep::sleeping_title(event, crate::clock::now(), format);
+	let title = sleep::sleeping_title(event, format);
 	let open = msg(SettingsMessage::SleepDetailsOpened(event.id.clone()));
 	let more = button(text("More info").size(12))
 		.padding([3, 10])
@@ -59,10 +59,10 @@ pub fn strip<'a>(state: &State) -> Option<Element<'a, Message>> {
 }
 
 /// The running night in detail, while its details are open: how long so far
-/// against the target, when to wake for 6 to 9 hours, and Wake up.
+/// against the target, and when to wake for 6 to 9 hours.
 pub fn details<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Message>> {
-	let (event, open) = state.open_sleep_details()?;
-	let start = event.details.sleep.as_ref()?.actual_start?;
+	let event = state.open_sleep_details()?;
+	let start = event.start;
 	let format = state.config.appearance.time_format;
 	let now = crate::clock::now();
 	let progress = sleep::Progress::of(event, now)?;
@@ -161,35 +161,13 @@ pub fn details<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Me
 	]
 	.spacing(6);
 
-	let mut body = column![summary, wake].spacing(18).width(Fill);
-	if let Some(error) = &open.error {
-		body = body.push(text(error.as_str()).size(label).style(text::danger));
-	}
+	let body = column![summary, wake].spacing(18).width(Fill);
 
-	let finish = button(
-		text(if open.saving {
-			"Saving…"
-		} else {
-			sleep::Timer::Finish.label()
-		})
-		.size(label + 1.0)
-		.center()
-		.width(Fill),
-	)
-	.width(Fill)
-	.padding([10, 12])
-	.style(crate::ui::controls::primary)
-	.on_press_maybe(
-		(!open.saving && !event.details.sending)
-			.then(|| msg(SettingsMessage::SleepTimerPressed(event.id.clone()))),
-	);
-
-	let chrome = 140.0 + metrics.padding * 4.0;
+	let chrome = 100.0 + metrics.padding * 4.0;
 	let panel = column![
 		head,
 		container(crate::ui::controls::scrollable(body).width(Fill))
 			.max_height((metrics.size.height - chrome).max(120.0)),
-		finish,
 	]
 	.spacing(metrics.spacing + 4.0)
 	.width(Fill);

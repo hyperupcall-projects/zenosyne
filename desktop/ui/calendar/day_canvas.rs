@@ -32,8 +32,8 @@ pub(super) struct Block {
 	pub(super) habit: Option<(String, NaiveDate)>,
 	/// Completion of a visible task or habit occurrence.
 	pub(super) completion: Option<Completion>,
-	/// The Start sleep or Finish sleep button a night offers.
-	pub(super) sleep_timer: Option<calendar::sleep::Timer>,
+	/// Whether a night offers its Go to bed button.
+	pub(super) go_to_bed: bool,
 	/// The newest note connected to it, marked with a page icon that opens
 	/// that note.
 	pub(super) note: Option<String>,
@@ -805,10 +805,10 @@ impl canvas::Program<Message> for DayCanvas {
 					return Some(canvas::Action::publish(completion.toggle(id)).and_capture());
 				}
 
-				if let Some(id) = self.sleep_timer_at(point, bounds.width) {
+				if let Some(id) = self.go_to_bed_at(point, bounds.width) {
 					return Some(
 						canvas::Action::publish(Message::Settings(
-							crate::app::SettingsMessage::SleepTimerPressed(id.to_owned()),
+							crate::app::SettingsMessage::GoToBedPressed(id.to_owned()),
 						))
 						.and_capture(),
 					);
@@ -1037,7 +1037,7 @@ impl canvas::Program<Message> for DayCanvas {
 			}
 			if self.record_at(point, bounds.width).is_some()
 				|| self.completion_at(point, bounds.width).is_some()
-				|| self.sleep_timer_at(point, bounds.width).is_some()
+				|| self.go_to_bed_at(point, bounds.width).is_some()
 				|| self.mark_at(point, bounds.width).is_some()
 			{
 				return mouse::Interaction::Pointer;
@@ -1537,8 +1537,13 @@ impl DayCanvas {
 				draw_action(frame, plan, "Plan", ink);
 			} else if block.habit.is_some() {
 				draw_action(frame, habit_actions(block_bounds).1, "Record", ink);
-			} else if let Some(timer) = block.sleep_timer {
-				draw_action(frame, sleep_actions(block_bounds).1, timer.label(), ink);
+			} else if block.go_to_bed {
+				draw_action(
+					frame,
+					sleep_actions(block_bounds).1,
+					calendar::sleep::GO_TO_BED,
+					ink,
+				);
 			}
 		}
 	}
@@ -2088,10 +2093,12 @@ impl DayCanvas {
 			.then_some((block.id.as_str(), completion))
 	}
 
-	/// The night whose Start/Finish sleep button is under a grid point.
-	pub(super) fn sleep_timer_at(&self, point: Point, width: f32) -> Option<&str> {
+	/// The night whose Go to bed button is under a grid point.
+	pub(super) fn go_to_bed_at(&self, point: Point, width: f32) -> Option<&str> {
 		self.blocks.iter().rev().find_map(|block| {
-			block.sleep_timer?;
+			if !block.go_to_bed {
+				return None;
+			}
 			sleep_actions(self.block_rect(block, width))
 				.1
 				.contains(point)
@@ -2411,7 +2418,7 @@ impl DayCanvas {
 		} else if block.habit.is_some() {
 			let (label, record) = habit_actions(bounds);
 			(label, [Some(record), None])
-		} else if block.sleep_timer.is_some() {
+		} else if block.go_to_bed {
 			let (label, timer) = sleep_actions(bounds);
 			(label, [Some(timer), None])
 		} else {
@@ -2842,7 +2849,7 @@ fn actions_bounds(block: &Block, bounds: Rectangle) -> Rectangle {
 		block_actions(bounds).0
 	} else if block.habit.is_some() {
 		habit_actions(bounds).0
-	} else if block.sleep_timer.is_some() {
+	} else if block.go_to_bed {
 		sleep_actions(bounds).0
 	} else {
 		bounds

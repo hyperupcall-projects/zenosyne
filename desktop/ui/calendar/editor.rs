@@ -1228,12 +1228,11 @@ pub(super) fn sleep_editor<'a>(
 			None,
 			metrics
 		),
-		text(calendar::sleep::duration(&preview)).size(metrics.label() + 10.0),
 		item_section(Section::Occurrence, times, metrics,),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
-	body = body.push(actual_sleep(state, draft, record, &preview, metrics));
+	body = body.push(sleep_details(state, record, &preview, metrics));
 	let mut save = crate::ui::controls::action_button(
 		text(if draft.saving {
 			"Saving…"
@@ -1247,14 +1246,15 @@ pub(super) fn sleep_editor<'a>(
 	if !draft.saving {
 		save = save.on_press(Message::Settings(SettingsMessage::SleepSaveRequested));
 	}
-	// The timer works from the saved night, so it is offered from what is on
+	// Go to bed works from the saved night, so it is offered from what is on
 	// Google rather than from unsaved edits.
-	let timer = calendar::sleep::timer(event, crate::clock::now()).map(|timer| {
-		let mut button =
-			crate::ui::controls::action_button(text(timer.label()).center().width(Fill))
-				.width(Fill);
+	let go_to_bed = calendar::sleep::can_go_to_bed(event, crate::clock::now()).then(|| {
+		let mut button = crate::ui::controls::action_button(
+			text(calendar::sleep::GO_TO_BED).center().width(Fill),
+		)
+		.width(Fill);
 		if !draft.saving {
-			button = button.on_press(Message::Settings(SettingsMessage::SleepTimerPressed(
+			button = button.on_press(Message::Settings(SettingsMessage::GoToBedPressed(
 				event.id.clone(),
 			)));
 		}
@@ -1262,7 +1262,7 @@ pub(super) fn sleep_editor<'a>(
 	});
 	container(
 		column![crate::ui::controls::scrollable(body).height(Fill),]
-			.push(timer)
+			.push(go_to_bed)
 			.push(
 				column![
 					save,
@@ -1283,57 +1283,15 @@ pub(super) fn sleep_editor<'a>(
 	.into()
 }
 
-/// The night's actual sleep, editable, and the wake-up times that would give
-/// 6 to 9 hours and the planned amount.
-fn actual_sleep<'a>(
+/// What set the night's times, and the wake-up times that would give 6 to 9
+/// hours and the planned amount.
+fn sleep_details<'a>(
 	state: &'a State,
-	draft: &'a calendar::EditDraft,
 	record: &calendar::sleep::Record,
 	planned: &Event,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let format = state.config.appearance.time_format;
-	let summary = match (record.actual_start, record.actual_end) {
-		(Some(start), Some(end)) => format!(
-			"Slept {} (planned {})",
-			calendar::sleep::minutes_label((end - start).num_minutes()),
-			calendar::sleep::duration(planned)
-		),
-		(Some(start), None) => format!(
-			"Sleeping since {} · {} so far",
-			calendar::time_format::clock(start, format),
-			calendar::sleep::minutes_label((crate::clock::now() - start).num_minutes())
-		),
-		_ => "Not recorded yet. Use Go to bed at bedtime, or enter the times.".to_owned(),
-	};
-	let field = |label: &'static str, value: &'a str, change: fn(String) -> SettingsMessage| {
-		let key = format!("{}:{label}", draft.id);
-		let open = crate::ui::controls::clock_state(state, &key);
-		let mut controls = row![crate::ui::controls::clock(
-			format,
-			value,
-			key,
-			open,
-			!draft.saving,
-			metrics.label(),
-			move |v0| Message::Settings(change(v0)),
-		)]
-		.spacing(6)
-		.align_y(Alignment::Center);
-		if !value.is_empty() && !draft.saving {
-			controls = controls.push(
-				button(text("Clear").size(metrics.label() - 1.0))
-					.on_press(Message::Settings(change(String::new())))
-					.style(crate::ui::controls::ghost),
-			);
-		}
-		column![
-			crate::ui::controls::field_label(label, metrics.label()),
-			controls
-		]
-		.spacing(4)
-		.width(Fill)
-	};
 	let mut preview = planned.clone();
 	preview.details.sleep = Some(record.clone());
 	let mut predictions = column![].spacing(2);
@@ -1346,44 +1304,11 @@ fn actual_sleep<'a>(
 			.spacing(6),
 		);
 	}
-	let basis = if record.actual_start.is_some() {
-		"Counted from when sleep actually started."
-	} else {
-		"Counted from the planned bedtime."
-	};
-	column![
-		form_section(
-			"Actual sleep",
-			column![
-				text(summary).size(metrics.label()).style(text::secondary),
-				field(
-					"Actual sleep start",
-					&draft.actual_start_text,
-					SettingsMessage::SleepActualStartChanged
-				),
-				field(
-					"Actual wake-up",
-					&draft.actual_end_text,
-					SettingsMessage::SleepActualEndChanged
-				),
-			]
-			.spacing(metrics.spacing)
-			.width(Fill),
-			metrics,
-		),
-		form_section(
-			"Wake up at",
-			column![
-				predictions,
-				text(basis)
-					.size(metrics.label() - 1.0)
-					.style(text::secondary),
-			]
-			.spacing(metrics.spacing)
-			.width(Fill),
-			metrics,
-		),
-	]
+	column![form_section(
+		"Sleep matrix",
+		column![predictions].spacing(metrics.spacing).width(Fill),
+		metrics,
+	),]
 	.spacing(metrics.spacing)
 	.width(Fill)
 	.into()

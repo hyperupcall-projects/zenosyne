@@ -2575,12 +2575,6 @@ fn SleepEditor(
 			return;
 		}
 		let values = draft();
-		if !values.actual_sleep_valid() {
-			error.set(Some(
-				"Enter actual sleep times as HH:MM, or leave them empty".to_owned(),
-			));
-			return;
-		}
 		if calendar::parse_clock(&values.start_text).is_none()
 			|| calendar::parse_clock(&values.end_text).is_none()
 			|| calendar::deadline::parse_date(&values.date_text).is_err()
@@ -2605,10 +2599,7 @@ fn SleepEditor(
 			return;
 		}
 		let night = saved_night();
-		if calendar::sleep::timer(&night, zenosyne_core::clock::now())
-			== Some(calendar::sleep::Timer::Start)
-			&& crate::reminders::notifications_blocked()
-		{
+		if crate::reminders::notifications_blocked() {
 			crate::reminders::request_permission();
 		}
 		let settings = timer_settings.clone();
@@ -2619,15 +2610,8 @@ fn SleepEditor(
 			busy.set(false);
 			match result {
 				Ok(saved) => {
-					// Keep unsaved time edits; take the recorded sleep.
-					draft.with_mut(|draft| {
-						let record = saved.details.sleep.as_ref();
-						let clock = |at: Option<chrono::DateTime<chrono::Local>>| {
-							at.map(calendar::clock_label).unwrap_or_default()
-						};
-						draft.set_actual_start_text(clock(record.and_then(|r| r.actual_start)));
-						draft.set_actual_end_text(clock(record.and_then(|r| r.actual_end)));
-					});
+					// Go to bed moved the bedtime: show the night as saved.
+					draft.set(calendar::EditDraft::from_event(&saved));
 					saved_night.set(saved);
 					on_saved.call(());
 					if closing() {
@@ -2650,40 +2634,16 @@ fn SleepEditor(
 	let mut preview = event.clone();
 	preview.start = values.start;
 	preview.end = values.end;
-	let summary = format!(
-		"{} · {}",
-		calendar::sleep::duration(&preview),
-		calendar::event_time_label(&preview)
-	);
 	let now = zenosyne_core::clock::now();
-	let actual_summary = match (record.actual_start, record.actual_end) {
-		(Some(start), Some(end)) => format!(
-			"Slept {} (planned {})",
-			calendar::sleep::minutes_label((end - start).num_minutes()),
-			calendar::sleep::duration(&preview)
-		),
-		(Some(start), None) => format!(
-			"Sleeping since {} · {} so far",
-			calendar::time_format::clock(start, time_format),
-			calendar::sleep::minutes_label((now - start).num_minutes())
-		),
-		_ => "Not recorded yet. Use Go to bed at bedtime, or enter the times.".to_owned(),
-	};
 	preview.details.sleep = Some(record.clone());
 	let predictions: Vec<(String, String)> = calendar::sleep::wake_predictions(&preview)
 		.into_iter()
 		.map(|(label, at)| (label, calendar::time_format::clock(at, time_format)))
 		.collect();
-	let basis = if record.actual_start.is_some() {
-		"Counted from when sleep actually started."
-	} else {
-		"Counted from the planned bedtime."
-	};
-	// The timer works from the saved night, not from unsaved edits.
+	// Go to bed works from the saved night, not from unsaved edits.
 	let night = saved_night();
-	let timer = (night.id != calendar::sleep::NEW_ID)
-		.then(|| calendar::sleep::timer(&night, now))
-		.flatten();
+	let go_to_bed =
+		night.id != calendar::sleep::NEW_ID && calendar::sleep::can_go_to_bed(&night, now);
 	let timer_disabled = is_busy || !crate::sleep::can_press(&night);
 	let source = day::source_label(&event, &context);
 	let weekday = calendar::sleep::weekday_label(record.wake_date);
@@ -2709,12 +2669,12 @@ fn SleepEditor(
 		}
 	} else {
 		rsx! {
-			if let Some(timer) = timer {
+			if go_to_bed {
 				button {
 					class: "btn editor-wide",
 					disabled: timer_disabled,
 					onclick: move |_| press.call(()),
-					"{timer.label()}"
+					"{calendar::sleep::GO_TO_BED}"
 				}
 			}
 			button {
@@ -2735,7 +2695,6 @@ fn SleepEditor(
 			if let Some(message) = error() {
 				p { class: "editor-error", role: "alert", "{message}" }
 			}
-			p { class: "editor-value", "{summary}" }
 			// The days follow from the times, so they are shown rather than
 			// chosen.
 			FormSection { title: "Occurrence",
@@ -2773,48 +2732,7 @@ fn SleepEditor(
 					},
 				}
 			}
-			FormSection { title: "Actual sleep",
-				p { class: "hint", "{actual_summary}" }
-				Field { label: "Actual sleep start",
-					div { class: "editor-row",
-						input {
-							class: "client-input",
-							r#type: "time",
-							aria_label: "Actual sleep start",
-							disabled: is_busy,
-							value: "{values.actual_start_text}",
-							oninput: move |event| draft.write().set_actual_start_text(event.value()),
-						}
-						if !values.actual_start_text.is_empty() && !is_busy {
-							button {
-								class: "btn small",
-								onclick: move |_| draft.write().set_actual_start_text(String::new()),
-								"Clear"
-							}
-						}
-					}
-				}
-				Field { label: "Actual wake-up",
-					div { class: "editor-row",
-						input {
-							class: "client-input",
-							r#type: "time",
-							aria_label: "Actual wake-up",
-							disabled: is_busy,
-							value: "{values.actual_end_text}",
-							oninput: move |event| draft.write().set_actual_end_text(event.value()),
-						}
-						if !values.actual_end_text.is_empty() && !is_busy {
-							button {
-								class: "btn small",
-								onclick: move |_| draft.write().set_actual_end_text(String::new()),
-								"Clear"
-							}
-						}
-					}
-				}
-			}
-			FormSection { title: "Wake up at",
+			FormSection { title: "Sleep matrix",
 				div { class: "sleep-predictions",
 					for (label, at) in predictions {
 						div { key: "{label}", class: "sleep-prediction",
@@ -2823,7 +2741,6 @@ fn SleepEditor(
 						}
 					}
 				}
-				p { class: "hint", "{basis}" }
 			}
 		}
 	}
@@ -5073,7 +4990,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_night_offers_its_timer_actual_sleep_and_wake_up_times() {
+	fn a_night_offers_go_to_bed_and_wake_up_times() {
 		let mut night = event("s1", "blocks", "Sleep");
 		night.start = at(1);
 		night.end = at(9);
@@ -5085,17 +5002,24 @@ mod tests {
 		let html = render(night.clone());
 		assert_offers(
 			&html,
-			&["Not recorded yet", "6h", "9h", "Target 8h", ">Go to bed<"],
+			&[
+				"Use Go to bed at bedtime",
+				"6h",
+				"9h",
+				"Target 8h",
+				">Go to bed<",
+			],
 		);
+		assert!(!html.contains("Actual sleep"));
 
-		sleep::apply_timer(&mut night, sleep::Timer::Start, at(1)).unwrap();
+		sleep::go_to_bed(&mut night, at(1) - chrono::Duration::minutes(30)).unwrap();
 		let html = render(night);
-		assert_offers(&html, &[">Wake up<", "Sleeping since"]);
-		assert!(!html.contains(">Go to bed<"));
+		assert_offers(&html, &["Bedtime from Go to bed."]);
+		assert!(!html.contains(">Go to bed<") && !html.contains(">Wake up<"));
 	}
 
 	#[test]
-	fn a_night_far_from_now_offers_no_timer() {
+	fn a_night_far_from_now_offers_no_go_to_bed() {
 		let mut night = event("s1", "blocks", "Sleep");
 		night.start = at(1);
 		night.end = at(9);

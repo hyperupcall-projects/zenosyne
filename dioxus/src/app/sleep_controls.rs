@@ -1,4 +1,4 @@
-//! Sleep timer actions and notification/strip rendering.
+//! Go to bed, and the running night's notification, strip and details.
 use super::calendar_state::DayData;
 use super::*;
 #[derive(Clone, Copy)]
@@ -22,10 +22,7 @@ pub(super) fn use_sleep_control() -> SleepControl {
 		}
 		let settings = config.peek().calendar.clone();
 		let format = config.peek().appearance.time_format;
-		if calendar::sleep::timer(&night, zenosyne_core::clock::now())
-			== Some(calendar::sleep::Timer::Start)
-			&& reminders::notifications_blocked()
-		{
+		if reminders::notifications_blocked() {
 			reminders::request_permission();
 		}
 		sleep_busy.set(true);
@@ -54,9 +51,7 @@ pub(super) fn SleepStatus() -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let SyncState { nearby_events, .. } = use_context::<SyncState>();
 	let SleepControl {
-		sleep_busy,
-		mut sleep_error,
-		press_sleep,
+		mut sleep_error, ..
 	} = use_context::<SleepControl>();
 	let DayData {
 		snapshot: snapshot_memo,
@@ -68,7 +63,7 @@ pub(super) fn SleepStatus() -> Element {
 	let snapshot = snapshot_memo();
 	let today = day::today(&config.read().calendar);
 	let time_format = config.read().appearance.time_format;
-	// The night being timed, wherever the view is, kept in the notification.
+	// The night underway, wherever the view is, kept in the notification.
 	let running = sleep::running(&nearby_events.read());
 	let settled = snapshot
 		.as_ref()
@@ -93,16 +88,12 @@ pub(super) fn SleepStatus() -> Element {
 			sleep::SleepSheet {
 				event,
 				time_format,
-				busy: sleep_busy(),
-				error: sleep_error(),
-				on_finish: move |night| press_sleep.call(night),
 				on_close: move |()| details.set(None),
 			}
 		}
 	});
-	// The sheet shows its own error; otherwise, as after a failed Start or a
-	// Finish from the night on the grid, a banner does.
-	let sleep_banner = sleep_error().filter(|_| !open).map(|message| {
+	// A failed Go to bed shows in a banner.
+	let sleep_banner = sleep_error().map(|message| {
 		rsx! {
 			div { class: "banner error", role: "alert",
 				span { class: "banner-text", "Sleep: {message}" }

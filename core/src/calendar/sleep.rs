@@ -21,13 +21,12 @@ pub struct Record {
 	pub automatic: bool,
 	pub estimated_start: bool,
 	pub estimated_end: bool,
-	/// When sleep actually began, as started from the Go to bed button or
-	/// entered by hand. The event's own times stay the plan.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub actual_start: Option<DateTime<Local>>,
-	/// When sleep actually ended. Unset while the night is still running.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub actual_end: Option<DateTime<Local>>,
+	/// Go to bed was pressed, moving the night's start to that moment.
+	#[serde(default)]
+	pub went_to_bed: bool,
+	/// A wake-up alarm was stopped, moving the night's end to that moment.
+	#[serde(default)]
+	pub woke_by_alarm: bool,
 }
 impl Record {
 	pub fn planned(wake_date: NaiveDate) -> Self {
@@ -36,17 +35,9 @@ impl Record {
 			automatic: true,
 			estimated_start: true,
 			estimated_end: true,
-			actual_start: None,
-			actual_end: None,
+			went_to_bed: false,
+			woke_by_alarm: false,
 		}
-	}
-	/// Started with the timer and not finished yet.
-	pub fn sleeping(&self) -> bool {
-		self.actual_start.is_some() && self.actual_end.is_none()
-	}
-	/// The recorded length of actual sleep, once both ends are known.
-	pub fn actual_minutes(&self) -> Option<i64> {
-		Some((self.actual_end? - self.actual_start?).num_minutes())
 	}
 	pub fn from_properties(properties: &Value) -> Option<Self> {
 		if properties["private"]["ttKind"].as_str() != Some("sleep") {
@@ -71,87 +62,53 @@ pub fn minutes_label(minutes: i64) -> String {
 pub fn title(_event: &Event) -> String {
 	"Sleep".into()
 }
-/// The times written on a night: once it is finished, when sleep actually
-/// happened and how long it was against the plan ("11p – 8a\n8h 35m / 9h");
-/// until then, the planned times and length ("11p – 8a\n9h").
+/// The times written on a night and how long it is ("11p – 8a\n9h").
 pub fn time_label(event: &Event, format: time_format::TimeFormat) -> String {
-	let actual = event
-		.details
-		.sleep
-		.as_ref()
-		.and_then(|record| Some((record.actual_start?, record.actual_end?)));
-	match actual {
-		Some((start, end)) => format!(
-			"{}\n{} / {}",
-			time_format::range(start, end, format),
-			minutes_label((end - start).num_minutes()),
-			duration(event)
-		),
-		None => format!(
-			"{}\n{}",
-			time_format::range(event.start, event.end, format),
-			duration(event)
-		),
-	}
+	format!(
+		"{}\n{}",
+		time_format::range(event.start, event.end, format),
+		duration(event)
+	)
 }
 
-/// What the sleep timer button on a night does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Timer {
-	Start,
-	Finish,
-}
-impl Timer {
-	pub fn label(self) -> &'static str {
-		match self {
-			Self::Start => "Go to bed",
-			Self::Finish => "Wake up",
-		}
-	}
-}
+/// What the button on a night that is about to begin says.
+pub const GO_TO_BED: &str = "Go to bed";
 
 /// How far ahead of a planned bedtime the Go to bed button is offered.
-const START_WINDOW_HOURS: i64 = 12;
+const GO_TO_BED_WINDOW_HOURS: i64 = 12;
 
-/// Which timer button a night offers. A running night can always be
-/// finished. Start is offered only on the night about to begin or underway,
-/// so the four weeks of planned nights do not all carry a button.
-pub fn timer(event: &Event, now: DateTime<Local>) -> Option<Timer> {
-	let record = event.details.sleep.as_ref()?;
-	if record.sleeping() {
-		return Some(Timer::Finish);
-	}
-	(record.actual_start.is_none()
-		&& now < event.end
-		&& now >= event.start - Duration::hours(START_WINDOW_HOURS))
-	.then_some(Timer::Start)
+/// Whether a night offers Go to bed: only the night about to begin or
+/// underway, so the four weeks of planned nights do not all carry a button,
+/// and only until it has been pressed.
+pub fn can_go_to_bed(event: &Event, now: DateTime<Local>) -> bool {
+	event.details.sleep.as_ref().is_some_and(|record| {
+		!record.went_to_bed
+			&& now < event.end
+			&& now >= event.start - Duration::hours(GO_TO_BED_WINDOW_HOURS)
+	})
 }
 
-/// The moment the wake-up predictions count from: when sleep actually began,
-/// else the planned bedtime.
-pub fn prediction_start(event: &Event) -> DateTime<Local> {
-	event
-		.details
-		.sleep
-		.as_ref()
-		.and_then(|record| record.actual_start)
-		.unwrap_or(event.start)
+/// Whether the night is underway after Go to bed: until its wake-up, or an
+/// alarm stopped before then.
+pub fn sleeping(event: &Event, now: DateTime<Local>) -> bool {
+	event.details.sleep.as_ref().is_some_and(|record| {
+		record.went_to_bed && !record.woke_by_alarm && event.start <= now && now < event.end
+	})
 }
 
 /// The fixed amounts of sleep wake-up times are predicted for.
 pub const PREDICTED_HOURS: [i64; 4] = [6, 7, 8, 9];
 
-/// Wake-up times for 6, 7, 8 and 9 hours of sleep, then for the planned
-/// (target) amount, each as (amount label, wake-up time).
+/// Wake-up times for 6, 7, 8 and 9 hours of sleep from bedtime, then the
+/// night's own wake-up (the target), each as (amount label, wake-up time).
 pub fn wake_predictions(event: &Event) -> Vec<(String, DateTime<Local>)> {
-	let start = prediction_start(event);
 	let target = event.end - event.start;
 	PREDICTED_HOURS
 		.iter()
-		.map(|&hours| (format!("{hours}h"), start + Duration::hours(hours)))
+		.map(|&hours| (format!("{hours}h"), event.start + Duration::hours(hours)))
 		.chain(std::iter::once((
 			format!("Target {}", minutes_label(target.num_minutes())),
-			start + target,
+			event.end,
 		)))
 		.collect()
 }
@@ -174,12 +131,6 @@ pub fn span_label(minutes: i64) -> String {
 	}
 }
 
-/// When the running night meets its target: the planned amount of sleep,
-/// counted from when sleep began.
-pub fn target_wake(event: &Event) -> DateTime<Local> {
-	prediction_start(event) + (event.end - event.start)
-}
-
 /// One wake-up time in a running night's details: after how much sleep,
 /// when, and whether it is the night's target.
 #[derive(Debug, Clone, PartialEq)]
@@ -189,12 +140,12 @@ pub struct WakeOption {
 	pub target: bool,
 }
 
-/// The wake-up times for 6 to 9 hours in order, the target among them; a
-/// target of a whole number of those hours marks its row rather than
-/// repeating it.
+/// The wake-up times for 6 to 9 hours in order, the night's wake-up (the
+/// target) among them; a target of a whole number of those hours marks its
+/// row rather than repeating it.
 pub fn wake_options(event: &Event) -> Vec<WakeOption> {
-	let start = prediction_start(event);
-	let target = target_wake(event);
+	let start = event.start;
+	let target = event.end;
 	let mut options: Vec<WakeOption> = PREDICTED_HOURS
 		.iter()
 		.map(|&hours| {
@@ -226,19 +177,9 @@ pub fn wake_relative(at: DateTime<Local>, now: DateTime<Local>) -> String {
 	}
 }
 
-/// What the strip over a running night says: until its planned wake-up, or,
-/// once that has passed, that sleep has run past it.
-pub fn sleeping_title(
-	event: &Event,
-	now: DateTime<Local>,
-	format: time_format::TimeFormat,
-) -> String {
-	let at = time_format::clock(event.end, format);
-	if now < event.end {
-		format!("Sleeping until {at}")
-	} else {
-		format!("Sleeping past {at}")
-	}
+/// What the strip over a running night says: until its wake-up.
+pub fn sleeping_title(event: &Event, format: time_format::TimeFormat) -> String {
+	format!("Sleeping until {}", time_format::clock(event.end, format))
 }
 
 /// "Since 23:10 on Monday": when the running night began.
@@ -255,15 +196,17 @@ pub fn since_line(start: DateTime<Local>, format: time_format::TimeFormat) -> St
 pub struct Progress {
 	/// Minutes asleep so far.
 	pub slept: i64,
-	/// The planned amount of sleep, in minutes.
+	/// The night's length, in minutes.
 	pub target: i64,
 }
 impl Progress {
-	/// `None` unless the night's timer has started.
+	/// `None` unless Go to bed was pressed for the night.
 	pub fn of(event: &Event, now: DateTime<Local>) -> Option<Self> {
-		let start = event.details.sleep.as_ref()?.actual_start?;
+		if !event.details.sleep.as_ref()?.went_to_bed {
+			return None;
+		}
 		Some(Self {
-			slept: (now - start).num_minutes().max(0),
+			slept: (now - event.start).num_minutes().max(0),
 			target: (event.end - event.start).num_minutes().max(0),
 		})
 	}
@@ -287,36 +230,36 @@ impl Progress {
 	}
 }
 
-/// What the sleep notification says once the timer has started or finished,
-/// as (summary, body): while sleeping, since when and the wake-up times; once
-/// finished, how long was slept against the plan.
-pub fn notification(
-	event: &Event,
-	timer: Timer,
-	format: time_format::TimeFormat,
-) -> (String, String) {
-	let record = event.details.sleep.as_ref();
-	match timer {
-		Timer::Start => {
-			let since = record
-				.and_then(|r| r.actual_start)
-				.map(|at| time_format::clock(at, format))
-				.unwrap_or_default();
-			(
-				format!("Sleeping since {since}"),
-				format!("Wake up for {}", predictions_line(event, format)),
-			)
-		}
-		Timer::Finish => {
-			let slept = record
-				.and_then(Record::actual_minutes)
-				.map(minutes_label)
-				.unwrap_or_default();
-			(
-				format!("Slept {slept}"),
-				format!("Planned {}", duration(event)),
-			)
-		}
+/// What the ongoing notification says after Go to bed, as (summary, body):
+/// since when, and the wake-up times.
+pub fn sleeping_notification(event: &Event, format: time_format::TimeFormat) -> (String, String) {
+	(
+		format!("Sleeping since {}", time_format::clock(event.start, format)),
+		format!("Wake up for {}", predictions_line(event, format)),
+	)
+}
+
+/// What the notification says once an alarm ended the night, as (summary,
+/// body): how long was slept, and from when to when.
+pub fn slept_notification(event: &Event, format: time_format::TimeFormat) -> (String, String) {
+	(
+		format!("Slept {}", duration(event)),
+		time_format::range(event.start, event.end, format),
+	)
+}
+
+/// Whether a night has not begun yet, so it is drawn washed out like the part
+/// of a time block its tasks don't fill.
+pub fn upcoming(event: &Event, now: DateTime<Local>) -> bool {
+	event.details.sleep.is_some() && now < event.start
+}
+
+/// The color a night is drawn in: `color`, washed out while it is upcoming.
+pub fn shade(event: &Event, color: Color, now: DateTime<Local>) -> Color {
+	if upcoming(event, now) {
+		crate::theme::over(color, crate::theme::BLOCK_EMPTY)
+	} else {
+		color
 	}
 }
 
@@ -335,19 +278,6 @@ pub fn change_from(wake_date: NaiveDate, today: NaiveDate) -> NaiveDate {
 	} else {
 		wake_date
 	}
-}
-
-/// Reads a typed clock time as the moment nearest `anchor`, so an actual
-/// bedtime of 23:40 lands the evening before a 00:30 plan, and 01:10 the
-/// morning after an 23:30 plan.
-pub fn nearest_clock(text: &str, anchor: DateTime<Local>) -> Option<DateTime<Local>> {
-	let (hour, minute) = super::parse_clock(text)?;
-	let day = anchor.date_naive();
-	[day.pred_opt(), Some(day), day.succ_opt()]
-		.into_iter()
-		.flatten()
-		.map(|day| super::at_clock(day, hour, minute))
-		.min_by_key(|at| (*at - anchor).num_seconds().abs())
 }
 
 /// Clock times for the night ending on this weekday.
@@ -448,64 +378,57 @@ pub fn description(event: &Event) -> String {
 	time_label(event, time_format::TimeFormat::TwelveHour)
 }
 
-/// Starts or finishes the night's sleep timer at `now`.
-pub fn apply_timer(event: &mut Event, timer: Timer, now: DateTime<Local>) -> Result<(), String> {
+/// `at` without its seconds, as nights are kept to the minute.
+fn minute(at: DateTime<Local>) -> DateTime<Local> {
+	at.with_second(0)
+		.and_then(|t| t.with_nanosecond(0))
+		.unwrap_or(at)
+}
+
+/// Go to bed: the night now starts at `now`.
+pub fn go_to_bed(event: &mut Event, now: DateTime<Local>) -> Result<(), String> {
+	if !can_go_to_bed(event, now) {
+		return Err("This night's Go to bed is not available now".into());
+	}
 	let record = event
 		.details
 		.sleep
 		.as_mut()
 		.ok_or("Missing sleep metadata")?;
-	let now = now
-		.with_second(0)
-		.and_then(|t| t.with_nanosecond(0))
-		.unwrap_or(now);
-	match timer {
-		Timer::Start => {
-			record.actual_start = Some(now);
-			record.actual_end = None;
-		}
-		Timer::Finish => {
-			let start = record.actual_start.ok_or("Sleep was never started")?;
-			record.actual_end = Some(now.max(start));
-		}
-	}
+	record.went_to_bed = true;
+	record.estimated_start = false;
+	event.start = minute(now);
 	event.details.description = description(event);
 	Ok(())
 }
 
-/// Records an alarm's explicit Stop, preserving an already recorded wake-up.
-/// When bedtime was not timed, the planned start remains an estimate.
+/// Records an alarm's explicit Stop as the night's wake-up. Only the first
+/// Stop counts, so a retry or a later alarm cannot move it again.
 fn apply_alarm_wake(event: &mut Event, at: DateTime<Local>) -> Result<bool, String> {
 	let record = event
 		.details
 		.sleep
 		.as_mut()
 		.ok_or("Missing sleep metadata")?;
-	if record.actual_end.is_some() {
+	if record.woke_by_alarm {
 		return Ok(false);
 	}
-	let at = at
-		.with_second(0)
-		.and_then(|t| t.with_nanosecond(0))
-		.unwrap_or(at);
-	let start = record.actual_start.unwrap_or(event.start);
+	let at = minute(at);
 	// An alarm offset can put it before this night even began.
-	if at < start {
+	if at <= event.start {
 		return Ok(false);
 	}
-	if record.actual_start.is_none() {
-		record.actual_start = Some(start);
-		record.estimated_start = true;
-	}
-	record.actual_end = Some(at);
+	record.woke_by_alarm = true;
 	record.estimated_end = false;
+	event.end = at;
 	event.details.description = description(event);
 	Ok(true)
 }
 
-/// Applies a phone's saved Stop timestamp to its night, even after midnight
-/// or an offline period. Blocking; acknowledge the receipt only after Google
-/// confirms the write. Read Google first to preserve a finish on another device.
+/// Applies a phone's saved Stop timestamp to its night as its wake-up, even
+/// after midnight or an offline period. Blocking; acknowledge the receipt only
+/// after Google confirms the write. Read Google first to preserve a Stop
+/// already recorded from another device.
 pub fn record_alarm_wake(
 	settings: &CalendarSettings,
 	wake_date: NaiveDate,
@@ -532,7 +455,7 @@ pub fn record_alarm_wake(
 	if local
 		.as_ref()
 		.and_then(|event| event.details.sleep.as_ref())
-		.is_some_and(|record| record.actual_end.is_some())
+		.is_some_and(|record| record.woke_by_alarm)
 	{
 		return Ok(None);
 	}
@@ -557,7 +480,7 @@ pub fn record_alarm_wake(
 		}
 	});
 	if !apply_alarm_wake(&mut event, at)? {
-		// Also refresh the local copy when another device already finished it.
+		// Also refresh the local copy when another device already recorded it.
 		remember(&event);
 		return Ok(None);
 	}
@@ -862,7 +785,7 @@ fn reconcile_with(
 	if day < now.date_naive() || day > now.date_naive() + Duration::days(28) {
 		return Ok(());
 	}
-	let (start, end) = plan(day, schedule);
+	let (planned_start, planned_end) = plan(day, schedule);
 	let mut existing = events
 		.iter()
 		.find(|e| {
@@ -879,6 +802,21 @@ fn reconcile_with(
 	{
 		return Ok(());
 	}
+	// A schedule change must not move a bedtime or wake-up that already
+	// happened: Go to bed and an alarm's Stop keep theirs.
+	let recorded = existing
+		.as_ref()
+		.and_then(|e| Some((e, e.details.sleep.as_ref()?)));
+	let went_to_bed = recorded.is_some_and(|(_, s)| s.went_to_bed);
+	let woke_by_alarm = recorded.is_some_and(|(_, s)| s.woke_by_alarm);
+	let start = match recorded {
+		Some((e, _)) if went_to_bed => e.start,
+		_ => planned_start,
+	};
+	let end = match recorded {
+		Some((e, _)) if woke_by_alarm || (went_to_bed && planned_end <= start) => e.end,
+		_ => planned_end,
+	};
 	let mut event = Event {
 		id: existing
 			.as_ref()
@@ -892,15 +830,10 @@ fn reconcile_with(
 		completed: false,
 		details: super::Details {
 			sleep: Some(Record {
-				// A schedule change must not throw away sleep already recorded.
-				actual_start: existing
-					.as_ref()
-					.and_then(|e| e.details.sleep.as_ref())
-					.and_then(|s| s.actual_start),
-				actual_end: existing
-					.as_ref()
-					.and_then(|e| e.details.sleep.as_ref())
-					.and_then(|s| s.actual_end),
+				went_to_bed,
+				woke_by_alarm,
+				estimated_start: !went_to_bed,
+				estimated_end: !woke_by_alarm,
 				..Record::planned(day)
 			}),
 			..Default::default()
@@ -929,14 +862,6 @@ fn reconcile_with(
 pub fn save(settings: &CalendarSettings, mut event: Event, new: bool) -> Result<Event, String> {
 	if event.end <= event.start {
 		return Err("Wake-up time must be after sleep start".into());
-	}
-	if let Some(record) = &event.details.sleep {
-		if record.actual_end.is_some() && record.actual_start.is_none() {
-			return Err("Enter when sleep actually started".into());
-		}
-		if record.actual_minutes().is_some_and(|minutes| minutes < 0) {
-			return Err("Actual wake-up must be after actual sleep start".into());
-		}
 	}
 	event.details.description = description(&event);
 	if new {
@@ -1256,90 +1181,100 @@ mod tests {
 	}
 
 	#[test]
-	fn records_without_actual_sleep_still_parse_and_actuals_round_trip() {
-		let old = r#"{"wake_date":"2030-11-04","automatic":true,"estimated_start":true,"estimated_end":true}"#;
+	fn old_records_still_parse_and_the_occurrence_flags_round_trip() {
+		let old = r#"{"wake_date":"2030-11-04","automatic":true,"estimated_start":true,"estimated_end":true,"actual_start":"2030-11-04T00:40:00+00:00"}"#;
 		let record: Record = serde_json::from_str(old).unwrap();
 		assert_eq!(record, Record::planned(date()));
-		assert!(!serde_json::to_string(&record).unwrap().contains("actual"));
 
 		let mut event = night();
-		apply_timer(&mut event, Timer::Start, at(1) - Duration::minutes(20)).unwrap();
-		apply_timer(&mut event, Timer::Finish, at(8) + Duration::minutes(5)).unwrap();
-		let mut value = body(&event).unwrap();
+		go_to_bed(&mut event, at(1) - Duration::minutes(20)).unwrap();
+		assert!(apply_alarm_wake(&mut event, at(8) + Duration::minutes(5)).unwrap());
+		let value = body(&event).unwrap();
+		let stored = value["extendedProperties"]["private"]["ttSleep"]
+			.as_str()
+			.unwrap();
+		assert!(stored.contains(r#""went_to_bed":true"#), "{stored}");
+		assert!(stored.contains(r#""woke_by_alarm":true"#), "{stored}");
+		assert!(!stored.contains("actual"), "{stored}");
+		let mut value = value;
 		value["id"] = json!("sleep-id");
 		let parsed = api::parse_sleep(value, "app").unwrap();
 		let record = parsed.details.sleep.as_ref().unwrap();
-		assert_eq!(record.actual_minutes(), Some(7 * 60 + 25));
-		assert_eq!(parsed.details.description, "12:40 – 8:05AM\n7h 25m / 8h");
+		assert!(record.went_to_bed && record.woke_by_alarm);
+		assert_eq!(
+			(parsed.start, parsed.end),
+			(at(1) - Duration::minutes(20), at(8) + Duration::minutes(5))
+		);
+		assert_eq!(parsed.details.description, "12:40 – 8:05AM\n7h 25m");
 		assert_eq!(title(&parsed), "Sleep");
 	}
 
 	#[test]
-	fn alarm_stop_finishes_at_the_captured_minute_and_preserves_the_plan() {
+	fn go_to_bed_moves_the_bedtime_to_the_minute_it_was_pressed() {
 		let mut event = night();
-		let planned = (event.start, event.end);
-		apply_timer(&mut event, Timer::Start, at(2)).unwrap();
-		let stop = at(8) + Duration::minutes(7) + Duration::seconds(49);
-		assert!(apply_alarm_wake(&mut event, stop).unwrap());
+		let pressed = at(1) - Duration::minutes(20) + Duration::seconds(42);
+		go_to_bed(&mut event, pressed).unwrap();
 		let record = event.details.sleep.as_ref().unwrap();
-		assert_eq!(record.actual_start, Some(at(2)));
-		assert_eq!(record.actual_end, Some(at(8) + Duration::minutes(7)));
-		assert!(!record.estimated_end);
-		assert!(!record.sleeping());
-		assert_eq!(record.wake_date, date());
-		assert_eq!((event.start, event.end), planned);
-		let finished = event.clone();
-		assert!(!apply_alarm_wake(&mut event, at(10)).unwrap());
-		assert_eq!(event, finished); // A retry or another Stop cannot change it.
+		assert!(record.went_to_bed && !record.estimated_start);
+		assert!(!record.woke_by_alarm);
+		assert_eq!(event.start, at(1) - Duration::minutes(20));
+		assert_eq!(event.end, at(9));
+		assert_eq!(event.details.description, "12:40 – 9:00AM\n8h 20m");
+		// Pressed once, it is not offered again.
+		assert!(go_to_bed(&mut event, at(2)).is_err());
 	}
 
 	#[test]
-	fn alarm_stop_without_a_timer_keeps_bedtime_estimated_and_rejects_early_offsets() {
+	fn alarm_stop_moves_the_wake_up_to_the_captured_minute_once() {
+		let mut event = night();
+		go_to_bed(&mut event, at(2)).unwrap();
+		let stop = at(8) + Duration::minutes(7) + Duration::seconds(49);
+		assert!(apply_alarm_wake(&mut event, stop).unwrap());
+		let record = event.details.sleep.as_ref().unwrap();
+		assert!(record.woke_by_alarm && !record.estimated_end);
+		assert!(record.went_to_bed);
+		assert_eq!(record.wake_date, date());
+		assert_eq!(
+			(event.start, event.end),
+			(at(2), at(8) + Duration::minutes(7))
+		);
+		assert!(!sleeping(&event, at(8) + Duration::minutes(5)));
+		let woken = event.clone();
+		assert!(!apply_alarm_wake(&mut event, at(10)).unwrap());
+		assert_eq!(event, woken); // A retry or another Stop cannot change it.
+	}
+
+	#[test]
+	fn alarm_stop_without_go_to_bed_keeps_the_bedtime_and_rejects_early_offsets() {
 		let mut event = night();
 		let planned = event.clone();
 		assert!(!apply_alarm_wake(&mut event, at(0)).unwrap());
 		assert_eq!(event, planned);
 		assert!(apply_alarm_wake(&mut event, at(8)).unwrap());
 		let record = event.details.sleep.as_ref().unwrap();
-		assert_eq!(record.actual_start, Some(event.start));
-		assert!(record.estimated_start);
-		assert_eq!(record.actual_end, Some(at(8)));
-		assert!(!record.estimated_end);
+		assert!(!record.went_to_bed && record.estimated_start);
+		assert!(record.woke_by_alarm);
+		assert_eq!((event.start, event.end), (planned.start, at(8)));
 	}
 
 	#[test]
-	fn alarm_stop_preserves_a_manually_recorded_wake_up_and_its_bedtime() {
-		let mut event = night();
-		apply_timer(&mut event, Timer::Start, at(2)).unwrap();
-		apply_timer(&mut event, Timer::Finish, at(7)).unwrap();
-		let manual = event.clone();
-		assert!(!apply_alarm_wake(&mut event, at(8)).unwrap());
-		assert_eq!(event, manual);
-	}
-
-	#[test]
-	fn the_timer_offers_start_only_near_the_night_and_finish_while_sleeping() {
+	fn go_to_bed_is_offered_only_near_the_night_and_sleeping_lasts_until_wake_up() {
 		let event = night();
-		assert_eq!(timer(&event, at(1) - Duration::hours(13)), None);
-		assert_eq!(
-			timer(&event, at(1) - Duration::hours(3)),
-			Some(Timer::Start)
-		);
-		assert_eq!(timer(&event, at(5)), Some(Timer::Start));
-		assert_eq!(timer(&event, at(9)), None);
+		assert!(!can_go_to_bed(&event, at(1) - Duration::hours(13)));
+		assert!(can_go_to_bed(&event, at(1) - Duration::hours(3)));
+		assert!(can_go_to_bed(&event, at(5)));
+		assert!(!can_go_to_bed(&event, at(9)));
+		assert!(!sleeping(&event, at(5)));
 
-		let mut sleeping = event.clone();
-		apply_timer(&mut sleeping, Timer::Start, at(2)).unwrap();
-		assert!(sleeping.details.sleep.as_ref().unwrap().sleeping());
-		// A forgotten timer can still be finished long after the plan ended.
-		assert_eq!(timer(&sleeping, at(23)), Some(Timer::Finish));
-		apply_timer(&mut sleeping, Timer::Finish, at(10)).unwrap();
-		assert_eq!(timer(&sleeping, at(5)), None);
-		assert!(apply_timer(&mut night(), Timer::Finish, at(5)).is_err());
+		let mut sleeping_night = event.clone();
+		go_to_bed(&mut sleeping_night, at(2)).unwrap();
+		assert!(!can_go_to_bed(&sleeping_night, at(3)));
+		assert!(sleeping(&sleeping_night, at(3)));
+		assert!(!sleeping(&sleeping_night, at(9)));
 	}
 
 	#[test]
-	fn wake_predictions_count_from_actual_start_else_the_plan() {
+	fn wake_predictions_count_from_the_bedtime() {
 		let mut event = night();
 		let times = |event: &Event| {
 			wake_predictions(event)
@@ -1357,24 +1292,39 @@ mod tests {
 				("Target 8h".into(), "09:00:00".into()),
 			]
 		);
-		apply_timer(&mut event, Timer::Start, at(2) + Duration::minutes(30)).unwrap();
+		go_to_bed(&mut event, at(2) + Duration::minutes(30)).unwrap();
 		assert_eq!(times(&event)[0].1, "08:30:00");
-		assert_eq!(times(&event)[4].1, "10:30:00");
+		assert_eq!(
+			times(&event)[4],
+			("Target 6h 30m".into(), "09:00:00".into())
+		);
 	}
 
 	#[test]
 	fn notifications_say_since_when_then_how_long() {
 		let format = time_format::TimeFormat::TwentyFourHour;
 		let mut event = night();
-		apply_timer(&mut event, Timer::Start, at(1) - Duration::minutes(20)).unwrap();
-		let (summary, body) = notification(&event, Timer::Start, format);
+		go_to_bed(&mut event, at(1) - Duration::minutes(20)).unwrap();
+		let (summary, body) = sleeping_notification(&event, format);
 		assert_eq!(summary, "Sleeping since 00:40");
 		assert!(body.starts_with("Wake up for 6h 06:40"), "{body}");
-		apply_timer(&mut event, Timer::Finish, at(8)).unwrap();
+		apply_alarm_wake(&mut event, at(8)).unwrap();
 		assert_eq!(
-			notification(&event, Timer::Finish, format),
-			("Slept 7h 20m".to_owned(), "Planned 8h".to_owned())
+			slept_notification(&event, format),
+			("Slept 7h 20m".to_owned(), "00:40 – 08:00".to_owned())
 		);
+	}
+
+	#[test]
+	fn only_nights_yet_to_begin_are_washed_out() {
+		let event = night();
+		assert!(upcoming(&event, at(0)));
+		assert!(!upcoming(&event, at(1)));
+		assert!(!upcoming(&event, at(12)));
+		assert_eq!(shade(&event, COLOR, at(12)), COLOR);
+		let light = shade(&event, COLOR, at(0));
+		assert!(light.r > COLOR.r && light.g > COLOR.g && light.b > COLOR.b);
+		assert!(!upcoming(&appointment(5), at(0)));
 	}
 
 	#[test]
@@ -1394,20 +1344,6 @@ mod tests {
 			change_from(monday - Duration::days(6), monday),
 			monday + Duration::days(1)
 		);
-	}
-
-	#[test]
-	fn typed_actual_times_land_on_the_day_nearest_the_plan() {
-		let anchor = at(1);
-		assert_eq!(
-			nearest_clock("23:40", anchor),
-			Some(super::super::at_clock(date().pred_opt().unwrap(), 23, 40))
-		);
-		assert_eq!(
-			nearest_clock("02:10", anchor),
-			Some(at(2) + Duration::minutes(10))
-		);
-		assert_eq!(nearest_clock("nope", anchor), None);
 	}
 
 	#[test]
@@ -1522,11 +1458,33 @@ mod tests {
 	}
 
 	#[test]
-	fn schedule_changes_keep_the_actual_sleep_already_recorded() {
+	fn schedule_changes_keep_a_bedtime_and_wake_up_that_already_happened() {
 		let mut event = night();
 		event.end = at(8);
-		apply_timer(&mut event, Timer::Start, at(1)).unwrap();
+		go_to_bed(&mut event, at(1) - Duration::minutes(10)).unwrap();
 		let mut events = vec![event];
+		let mut schedule = [Times::default(); 7];
+		schedule[date().weekday().num_days_from_monday() as usize].wakeup =
+			NaiveTime::from_hms_opt(7, 0, 0).unwrap();
+		reconcile_with(
+			"app",
+			&mut events,
+			date(),
+			&schedule,
+			at(0),
+			|_| panic!(),
+			|event, _| Ok(event.clone()),
+		)
+		.unwrap();
+		assert_eq!(events.len(), 1);
+		// The bedtime stays where Go to bed put it; the wake-up follows the plan.
+		assert_eq!(
+			(events[0].start, events[0].end),
+			(at(1) - Duration::minutes(10), at(7))
+		);
+		assert!(events[0].details.sleep.as_ref().unwrap().went_to_bed);
+
+		apply_alarm_wake(&mut events[0], at(6) + Duration::minutes(50)).unwrap();
 		reconcile_with(
 			"app",
 			&mut events,
@@ -1534,23 +1492,18 @@ mod tests {
 			&[Times::default(); 7],
 			at(0),
 			|_| panic!(),
-			|event, _| Ok(event.clone()),
+			|_, _| panic!("a night that already happened must not be rewritten"),
 		)
 		.unwrap();
-		assert_eq!(events.len(), 1);
-		assert_eq!(events[0].end, at(8));
-		assert_eq!(
-			events[0].details.sleep.as_ref().unwrap().actual_start,
-			Some(at(1))
-		);
+		assert_eq!(events[0].end, at(6) + Duration::minutes(50));
 	}
 
-	/// Night planned 01:00–09:00 (8h), started at 00:40.
+	/// Night planned 01:00–08:40, after Go to bed at 00:40: 8h.
 	fn running_night() -> Event {
 		let mut event = appointment(1);
-		event.end = at(9);
+		event.end = at(9) - Duration::minutes(20);
 		event.details.sleep = Some(Record::planned(date()));
-		apply_timer(&mut event, Timer::Start, at(1) - Duration::minutes(20)).unwrap();
+		go_to_bed(&mut event, at(1) - Duration::minutes(20)).unwrap();
 		event
 	}
 
@@ -1577,14 +1530,10 @@ mod tests {
 	}
 
 	#[test]
-	fn the_strip_says_until_when_then_past_it() {
+	fn the_strip_says_until_when() {
 		let event = running_night();
 		let format = time_format::TimeFormat::TwentyFourHour;
-		assert_eq!(
-			sleeping_title(&event, at(3), format),
-			"Sleeping until 09:00"
-		);
-		assert_eq!(sleeping_title(&event, at(9), format), "Sleeping past 09:00");
+		assert_eq!(sleeping_title(&event, format), "Sleeping until 08:40");
 	}
 
 	#[test]

@@ -1251,10 +1251,10 @@ fn timed_event_view(
 			}
 		}
 	} else if !search.hides_details(&timed.event)
-		&& let Some(timer) = calendar::sleep::timer(&timed.event, zenosyne_core::clock::now())
+		&& calendar::sleep::can_go_to_bed(&timed.event, zenosyne_core::clock::now())
 	{
 		// A night splits like a time block: its label opens it, and the
-		// button beside it starts or finishes the timer.
+		// button beside it is Go to bed.
 		let night = timed.event.clone();
 		let disabled = sleep_timer.busy || !sleep::can_press(&night);
 		rsx! {
@@ -1281,7 +1281,7 @@ fn timed_event_view(
 					class: "sleep-timer",
 					disabled,
 					onclick: move |_| sleep_timer.press.call(night.clone()),
-					"{timer.label()}"
+					"{calendar::sleep::GO_TO_BED}"
 				}
 			}
 		}
@@ -1488,7 +1488,7 @@ fn event_style(timed: &TimedEvent, joined: calendar::layout::Joined, search: &Se
 	let color = if search.hides_details(&timed.event) {
 		calendar::search::PRIVATE_COLOR
 	} else {
-		timed.color
+		calendar::sleep::shade(&timed.event, timed.color, zenosyne_core::clock::now())
 	};
 	let colors = event_colors(color);
 

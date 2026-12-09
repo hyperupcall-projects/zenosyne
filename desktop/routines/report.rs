@@ -375,6 +375,7 @@ pub fn build(state: &State, period: Period, days: &BTreeMap<NaiveDate, Vec<Event
 	let mut blocks = Span::default();
 	let mut meeting_minutes_by_day: HashMap<NaiveDate, u32> = HashMap::new();
 	let mut nights: HashMap<NaiveDate, i64> = HashMap::new();
+	let now = crate::clock::now();
 	for (&day, events) in days.iter().filter(|(day, _)| period.contains(**day)) {
 		let day_window = (
 			calendar::at_clock(day, hour, 0),
@@ -386,11 +387,17 @@ pub fn build(state: &State, period: Period, days: &BTreeMap<NaiveDate, Vec<Event
 			if !seen.insert((&event.calendar_id, &event.id)) {
 				continue;
 			}
+			// A night counts once it is over, if Go to bed or an alarm's Stop
+			// recorded when it happened.
 			if let Some(sleep) = &event.details.sleep
 				&& period.contains(sleep.wake_date)
-				&& let (Some(start), Some(end)) = (sleep.actual_start, sleep.actual_end)
+				&& (sleep.went_to_bed || sleep.woke_by_alarm)
+				&& event.end <= now
 			{
-				nights.insert(sleep.wake_date, (end - start).num_minutes().max(0));
+				nights.insert(
+					sleep.wake_date,
+					(event.end - event.start).num_minutes().max(0),
+				);
 			}
 			let minutes = clipped(event.start, event.end, day_window);
 			if minutes <= 0 || event.all_day {
