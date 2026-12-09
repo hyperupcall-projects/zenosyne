@@ -1710,7 +1710,7 @@ fn a_task_held_over_a_time_block_leaves_its_neighbours_unjoined() {
 		preview_end: 570,
 		into: None,
 	};
-	let corners = canvas.preview_corners(&drag);
+	let corners = canvas.preview_corners(&drag, 400.0);
 	assert!(corners[1].bottom_left && corners[1].bottom_right);
 	let lifted = Drag {
 		into: Some("block".into()),
@@ -1718,7 +1718,7 @@ fn a_task_held_over_a_time_block_leaves_its_neighbours_unjoined() {
 	};
 	assert!(
 		canvas
-			.preview_corners(&lifted)
+			.preview_corners(&lifted, 400.0)
 			.iter()
 			.all(|joined| *joined == layout::Joined::default())
 	);
@@ -1833,8 +1833,10 @@ fn zooming_keeps_the_row_under_the_pointer_still() {
 /// A canvas with one 9:00–9:30 block, for the drag tests.
 fn canvas_with_one_block() -> DayCanvas {
 	DayCanvas {
+		arranged: Default::default(),
 		time_format: TimeFormat::TwentyFourHour,
 		blocks: vec![Block {
+			sleep: false,
 			id: "standup".into(),
 			title: "Standup".into(),
 			when: "09:00 – 09:30".into(),
@@ -2026,6 +2028,7 @@ fn click_at(canvas: DayCanvas, point: Point) -> Vec<Message> {
 /// A trip of `minutes` hanging off the top of the 9:00 standup.
 fn trip_before_standup(minutes: u32) -> TravelBox {
 	TravelBox {
+		block: None,
 		leg: crate::travel::Leg { from: 1, to: 2 },
 		between: ("Start of day".into(), "Standup".into()),
 		label: "Walk".into(),
@@ -2159,6 +2162,7 @@ fn the_trips_of_a_day_become_boxes_on_the_events_they_lead_to() {
 	);
 
 	let at = |id: &str, start, end| Block {
+		sleep: false,
 		id: id.into(),
 		title: id.into(),
 		when: String::new(),
@@ -2248,6 +2252,7 @@ fn a_trip_to_a_task_in_a_time_block_ends_where_the_task_starts_in_the_block() {
 	state.calendar.events.push(item("errands", 0, 60));
 
 	let errands = Block {
+		sleep: false,
 		id: "errands".into(),
 		title: "errands".into(),
 		when: String::new(),
@@ -2443,6 +2448,7 @@ fn canvas_clone(canvas: &DayCanvas) -> DayCanvas {
 #[test]
 fn the_cache_key_holds_until_a_traced_detail_changes() {
 	let block = |title: &str, when: &str, alpha: f32| Block {
+		sleep: false,
 		id: title.to_owned(),
 		title: title.to_owned(),
 		when: when.to_owned(),
@@ -2649,14 +2655,14 @@ fn dragging_updates_corners_on_the_preview_and_both_neighbours() {
 		preview_end: 570,
 		into: None,
 	};
-	let initial = canvas.preview_corners(&drag);
+	let initial = canvas.preview_corners(&drag, 400.0);
 	assert_eq!(
 		initial[0].radii(EVENT_RADIUS),
 		[0.0, 0.0, EVENT_RADIUS, EVENT_RADIUS]
 	);
 	assert!(initial[1].bottom_left && initial[1].bottom_right);
 	let moved = canvas.preview(&drag, 30.0);
-	let corners = canvas.preview_corners(&moved);
+	let corners = canvas.preview_corners(&moved, 400.0);
 	assert_eq!(
 		corners[0].radii(EVENT_RADIUS),
 		[EVENT_RADIUS, EVENT_RADIUS, 0.0, 0.0]
@@ -2665,7 +2671,7 @@ fn dragging_updates_corners_on_the_preview_and_both_neighbours() {
 	assert!(corners[2].top_left && corners[2].top_right);
 	assert_ne!(corners_key(&initial), corners_key(&corners));
 	// Continuing through empty time keeps the cache until another join changes.
-	let separated = canvas.preview_corners(&canvas.preview(&drag, 105.0));
+	let separated = canvas.preview_corners(&canvas.preview(&drag, 105.0), 400.0);
 	assert!(
 		separated
 			.iter()
@@ -2673,10 +2679,10 @@ fn dragging_updates_corners_on_the_preview_and_both_neighbours() {
 	);
 	assert_eq!(
 		corners_key(&separated),
-		corners_key(&canvas.preview_corners(&canvas.preview(&drag, 120.0)))
+		corners_key(&canvas.preview_corners(&canvas.preview(&drag, 120.0), 400.0))
 	);
 	// Cancelling restores the original joins without changing stored times.
-	assert_eq!(canvas.preview_corners(&drag), initial);
+	assert_eq!(canvas.preview_corners(&drag, 400.0), initial);
 	assert_eq!(
 		(canvas.blocks[0].start_min, canvas.blocks[0].end_min),
 		(540, 570)
@@ -2704,7 +2710,7 @@ fn resizing_updates_partial_corners_and_travel_joins_before_release() {
 		preview_end: 570,
 		into: None,
 	};
-	let corners = canvas.preview_corners(&canvas.preview(&drag, 30.0));
+	let corners = canvas.preview_corners(&canvas.preview(&drag, 30.0), 400.0);
 	assert_eq!(
 		corners[0],
 		layout::Joined {
@@ -2720,7 +2726,7 @@ fn resizing_updates_partial_corners_and_travel_joins_before_release() {
 		mode: DragMode::ResizeStart,
 		..drag
 	};
-	let corners = canvas.preview_corners(&canvas.preview(&drag, 15.0));
+	let corners = canvas.preview_corners(&canvas.preview(&drag, 15.0), 400.0);
 	assert_eq!(corners[0], layout::Joined::default());
 	assert_eq!(corners[2], layout::Joined::default());
 }
@@ -4949,5 +4955,132 @@ fn dragging_half_of_a_combined_pair_to_another_day_asks_to_move_both() {
 	assert_eq!(
 		state.calendar.event("standup-day").unwrap().start,
 		whole.start
+	);
+}
+
+/// [`canvas_with_one_block`] with the standup running `under`, and a
+/// review running `over`, packed side by side as the day would pack them.
+fn canvas_with_an_overlap(under: (i32, i32), over: (i32, i32)) -> DayCanvas {
+	let mut canvas = canvas_with_one_block();
+	canvas.blocks[0].start_min = under.0;
+	canvas.blocks[0].end_min = under.1;
+	canvas.blocks[0].columns = 2;
+	canvas.blocks.push(Block {
+		id: "review".into(),
+		title: "Review".into(),
+		when: "later".into(),
+		start_min: over.0,
+		end_min: over.1,
+		column: 1,
+		..canvas.blocks[0].clone()
+	});
+	canvas
+}
+
+#[test]
+fn a_late_overlap_is_drawn_over_the_end_of_the_one_before() {
+	let canvas = canvas_with_an_overlap((9 * 60, 10 * 60), (9 * 60 + 40, 10 * 60 + 30));
+	let (under, over) = (
+		canvas.block_rect(&canvas.blocks[0], 600.0),
+		canvas.block_rect(&canvas.blocks[1], 600.0),
+	);
+	// Both take the whole width, the later stepped in to show the first.
+	assert_eq!(under.x + under.width, over.x + over.width);
+	assert_eq!(over.x - under.x, 14.0);
+	assert!(under.width > 400.0);
+	// It is on top where they meet, and the first shows left of it.
+	let below = over.y + 10.0;
+	assert_eq!(
+		canvas.hit(Some(Point::new(over.x + 20.0, below)), 600.0),
+		Some(1)
+	);
+	assert_eq!(
+		canvas.hit(Some(Point::new(under.x + 4.0, below)), 600.0),
+		Some(0)
+	);
+}
+
+#[test]
+fn an_overlap_over_the_time_starts_right_of_it() {
+	let mut canvas = canvas_with_an_overlap((9 * 60, 9 * 60 + 30), (9 * 60 + 15, 10 * 60));
+	// Two pixels a minute, so the review starts below the title but beside
+	// the time.
+	canvas.hour_height = 120.0;
+	let (under, over) = (
+		canvas.block_rect(&canvas.blocks[0], 600.0),
+		canvas.block_rect(&canvas.blocks[1], 600.0),
+	);
+	let time = text_width_of("09:00 – 09:30", 11.0);
+	assert!((over.x - (under.x + BLOCK_PADDING + time + 6.0)).abs() < 0.01);
+}
+
+#[test]
+fn an_overlap_over_the_title_goes_side_by_side() {
+	let canvas = canvas_with_an_overlap((9 * 60, 9 * 60 + 30), (9 * 60 + 5, 10 * 60));
+	let (under, over) = (
+		canvas.block_rect(&canvas.blocks[0], 600.0),
+		canvas.block_rect(&canvas.blocks[1], 600.0),
+	);
+	assert!(under.x + under.width <= over.x);
+	assert!(!canvas.arranged(600.0).stacked());
+}
+
+#[test]
+fn nothing_is_drawn_over_the_buttons_of_a_time_block() {
+	let mut canvas = canvas_with_an_overlap((9 * 60, 10 * 60), (9 * 60 + 40, 10 * 60 + 30));
+	canvas.blocks[0].time_block = true;
+	let (under, over) = (
+		canvas.block_rect(&canvas.blocks[0], 600.0),
+		canvas.block_rect(&canvas.blocks[1], 600.0),
+	);
+	assert!(under.x + under.width <= over.x);
+}
+
+#[test]
+fn a_short_event_writes_its_time_after_its_title() {
+	let bounds = Rectangle::new(Point::new(0.0, 0.0), Size::new(300.0, 16.0));
+	let label = label_layout(bounds, "Standup", "09:00 – 09:15", 12.0);
+	assert!(label.times.is_empty());
+	let (inline, at) = label.inline.expect("the time fits beside the title");
+	assert_eq!(inline, " · 09:00 – 09:15");
+	assert_eq!(at.y, label.title[0].1.y);
+	assert!(at.x > label.title[0].1.x);
+
+	// With room for a line of its own, the time goes there instead.
+	let tall = Rectangle::new(Point::new(0.0, 0.0), Size::new(300.0, 45.0));
+	let label = label_layout(tall, "Standup", "09:00 – 09:45", 12.0);
+	assert!(label.inline.is_none());
+	assert_eq!(label.times.len(), 1);
+}
+
+#[test]
+fn a_glyph_goes_before_the_first_line_of_the_title() {
+	let bounds = Rectangle::new(Point::new(0.0, 0.0), Size::new(300.0, 60.0));
+	let plain = label_layout(bounds, "Deep work", "09:00 – 10:00", 12.0);
+	let marked = label_layout_with(bounds, "Deep work", "09:00 – 10:00", 12.0, true);
+	let glyph = marked.glyph.expect("a glyph");
+	assert_eq!(glyph.x, plain.title[0].1.x);
+	assert!(marked.title[0].1.x >= glyph.x + glyph.width);
+	// The time under it still starts at the edge.
+	assert_eq!(marked.times[0].1.x, plain.times[0].1.x);
+}
+
+#[test]
+fn a_task_keeps_its_checkbox_in_view_under_a_later_event() {
+	let mut canvas = canvas_with_an_overlap((18 * 60, 20 * 60), (19 * 60, 19 * 60 + 15));
+	canvas.blocks[0].completion = Some(Completion::Task(false));
+	canvas.blocks[1].habit = Some(("night".into(), canvas.day));
+	let (under, over) = (
+		canvas.block_rect(&canvas.blocks[0], 600.0),
+		canvas.block_rect(&canvas.blocks[1], 600.0),
+	);
+	assert!(canvas.arranged(600.0).stacked());
+	assert_eq!(over.x - under.x, 14.0);
+	// The checkbox sits in the top-right corner, clear of the habit.
+	let checkbox = completion_bounds(under).1;
+	assert!(checkbox.y + checkbox.height < over.y);
+	assert_eq!(
+		canvas.completion_at(checkbox.center(), 600.0),
+		Some(("standup", Completion::Task(false)))
 	);
 }

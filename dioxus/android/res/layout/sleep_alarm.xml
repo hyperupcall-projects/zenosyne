@@ -15,6 +15,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:accessibilityHeading="true"
+            android:fontFamily="@font/zenosyne_sans"
             android:gravity="center"
             android:text="@string/sleep_alarm_title"
             android:textSize="36sp" />
@@ -27,6 +28,7 @@
             android:minWidth="224dp"
             android:minHeight="64dp"
             android:backgroundTint="#C4B5FD"
+            android:fontFamily="@font/zenosyne_sans_medium"
             android:text="@string/sleep_alarm_dismiss"
             android:textAllCaps="false"
             android:textColor="#171127"

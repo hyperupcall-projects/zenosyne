@@ -392,7 +392,7 @@ mod placement_tests {
 		assert!(html.contains("timeline-scroll"));
 		assert!(!html.contains("modal-backdrop"));
 		if let Ok(path) = std::env::var("ZENOSYNE_ALARM_PREVIEW") {
-			std::fs::write(path, format!("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}", crate::style::STYLESHEET.as_str())).unwrap();
+			std::fs::write(path, format!("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}", crate::style::preview_css())).unwrap();
 		}
 	}
 

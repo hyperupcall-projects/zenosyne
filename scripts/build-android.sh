@@ -303,6 +303,11 @@ mkdir -p "$android_main/kotlin" "$android_main/res"
 rm -rf "$android_main/kotlin/dev/zenosyne"
 cp -R "$repo_root/dioxus/android/kotlin/." "$android_main/kotlin/"
 cp -R "$repo_root/dioxus/android/res/." "$android_main/res/"
+# The app's typeface, for what Android draws itself: the widget, the lock
+# screen look and the alarm. It is kept once, with the Rust code that also
+# inlines it into the webview.
+mkdir -p "$android_main/res/font"
+cp "$repo_root/core/assets/fonts/ZenosyneSans.ttf" "$android_main/res/font/zenosyne_sans.ttf"
 # `dx` puts its default icons back, which would clash with the PNGs the launcher
 # icon step below left here last time.
 rm -f "$android_main"/res/mipmap-*/ic_launcher.png

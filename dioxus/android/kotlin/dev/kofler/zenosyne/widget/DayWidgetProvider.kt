@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.RemoteViews
+import dev.kofler.zenosyne.Fonts
 import dev.kofler.zenosyne.R
 import java.util.Calendar
 import java.util.Date
@@ -137,6 +138,8 @@ class DayWidgetProvider : AppWidgetProvider() {
                 (widthDp(context, id) * metrics.density).toInt().coerceAtLeast(1),
                 metrics.density,
                 context.resources.configuration.fontScale,
+                Fonts.sans(context, 500),
+                Fonts.sans(context),
             )
         }
 

@@ -1121,7 +1121,7 @@ mod tests {
 		if let Ok(directory) = std::env::var("ZENOSYNE_NOTE_PREVIEW") {
 			std::fs::write(std::path::Path::new(&directory).join("mobile.html"), format!(
 				"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}",
-				crate::style::STYLESHEET.as_str()
+				crate::style::preview_css()
 			)).unwrap();
 		}
 		for (query, expected) in [

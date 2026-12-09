@@ -59,6 +59,7 @@ fn Shell() -> Element {
 	});
 	rsx! {
 		document::Title { "Zenosyne · Day" }
+		document::Style { {style::FONT_FACE.as_str()} }
 		document::Style { {style::STYLESHEET.as_str()} }
 		polling::PollLocalChanges {}
 		polling::RefreshCalendar {}

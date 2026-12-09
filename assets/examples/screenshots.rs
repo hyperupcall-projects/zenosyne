@@ -20,6 +20,8 @@ const WIDTHS: [f32; 4] = [180.0, 200.0, 260.0, 420.0];
 const THEMES: [&str; 4] = ["Light", "Light high contrast", "Dark", "Dark high contrast"];
 
 fn main() {
+	// Draw in the font the app ships, as the app does.
+	zenosyne::fonts::install();
 	let directory = std::path::Path::new("screenshots");
 	std::fs::create_dir_all(directory).expect("create the screenshots directory");
 

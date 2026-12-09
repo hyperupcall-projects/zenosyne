@@ -21,7 +21,7 @@ body,
 body {
     background: var(--bg);
     color: var(--text);
-    font-family: "Noto Sans", Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Zenosyne Sans", "Noto Sans", Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 14px;
     line-height: 1.35;
     overflow: hidden;
@@ -798,6 +798,12 @@ textarea {
     cursor: pointer;
 }
 
+/* Drawn over the end of another, it is cut out of it by a ring of the card
+   behind them, so the two edges don't run together. */
+.grid-event[data-stacked="true"] {
+    box-shadow: 0 0 0 1.5px var(--card), 0 0 0 2px var(--event-edge-out), var(--shadow-event);
+}
+
 /* An invitation still waiting for an answer: the soft accent with a dotted
    accent edge, as on the desktop, in place of its calendar's color. The
    colors are inline on every event, hence the !important. */
@@ -813,9 +819,27 @@ textarea {
     flex: none;
     display: -webkit-box;
     overflow: hidden;
+    font-weight: 600;
     line-height: 16px;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
+}
+
+/* What kind of event it is, before its title. */
+.event-glyph {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin: 2px 4px 0 0;
+    vertical-align: top;
+    color: var(--ev-time);
+}
+
+/* The time on the end of a short event's title. */
+.event-inline {
+    font-weight: 400;
+    color: var(--ev-time);
+    white-space: nowrap;
 }
 
 .event-time {
@@ -5058,7 +5082,7 @@ textarea {
 .planner-schedule .grid-event.has-check,
 .planner-column-head .all-day-chip.has-check { padding: 0; }
 
-/* The completion checkbox sits on the right of a task, as on the desktop. */
+/* The completion checkbox sits in the top-right corner of a task, as on the desktop. */
 .event-check {
     appearance: none;
     display: flex;
@@ -5094,15 +5118,17 @@ textarea {
     padding: 0;
     cursor: default;
 }
+/* The words keep out of the checkbox's lane, but the event opens from
+   anywhere but the checkbox, so the space below it is free to draw over. */
 .grid-event.has-check .event-open {
     appearance: none;
     position: absolute;
     top: 0;
     bottom: 0;
     left: 0;
-    width: calc(100% - var(--check-lane));
+    width: 100%;
     margin: 0;
-    padding: 0 var(--event-pad-right) 0 var(--event-pad-left);
+    padding: 0 calc(var(--check-lane) + var(--event-pad-right)) 0 var(--event-pad-left);
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
@@ -5116,12 +5142,14 @@ textarea {
     border: none;
     cursor: pointer;
 }
+/* A square in the top-right corner, as on the desktop. */
 .grid-event.has-check .event-check {
     position: absolute;
     top: 0;
     right: 0;
-    bottom: 0;
     width: var(--check-lane);
+    aspect-ratio: 1;
+    max-height: 100%;
 }
 .all-day-chip.has-check {
     display: flex;

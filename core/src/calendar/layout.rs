@@ -156,6 +156,182 @@ pub fn pack_prioritized(spans: &[Span], priorities: &[usize]) -> Vec<Packed> {
 	result
 }
 
+/// The most two events can overlap, in minutes, and still be drawn one over
+/// the other rather than side by side.
+pub const STACK_MAX_OVERLAP: i32 = 30;
+
+/// Where [`pack_stacked`] puts an event: its columns, and how far its left
+/// edge is pushed in from the left of its column, in pixels, so that the
+/// events it is drawn over still show.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stacked {
+	pub slot: Packed,
+	pub inset: f32,
+}
+
+/// One event about to be drawn over the lower part of another in its column.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Overlay {
+	/// The event that starts first, underneath.
+	pub under: usize,
+	pub under_slot: Packed,
+	/// How far the one underneath is already pushed in.
+	pub under_inset: f32,
+	/// The event that starts later, on top.
+	pub over: usize,
+	pub over_slot: Packed,
+}
+
+/// Whether `over` may be drawn over the end of `under`: it starts later, and
+/// they share no more than [`STACK_MAX_OVERLAP`] minutes.
+fn can_stack(spans: &[Span], under: usize, over: usize) -> bool {
+	let (under, over) = (spans[under], spans[over]);
+	let shared = under.end_min.min(over.end_min) - under.start_min.max(over.start_min);
+	over.start_min > under.start_min && shared > 0 && shared <= STACK_MAX_OVERLAP
+}
+
+/// Whether any two events could be packed differently by [`pack_stacked`]
+/// than by [`pack_prioritized`].
+pub fn any_stackable(spans: &[Span]) -> bool {
+	let spans: Vec<_> = spans.iter().copied().map(normalized).collect();
+	(0..spans.len()).any(|under| (0..spans.len()).any(|over| can_stack(&spans, under, over)))
+}
+
+/// Packs like [`pack_prioritized`], except that an event starting late in
+/// another, sharing no more than [`STACK_MAX_OVERLAP`] minutes with it, may be
+/// drawn over that one's end in the same column instead of beside it. A free
+/// column is still used first, so stacking only saves a column.
+///
+/// `offset` is asked about each pair drawn that way, and says how far right
+/// of the left edge of the one underneath the one on top has to start, so
+/// what shows of the one underneath stays readable. `None` means the one on
+/// top would hide too much of it, and they go side by side after all.
+pub fn pack_stacked(
+	spans: &[Span],
+	priorities: &[usize],
+	mut offset: impl FnMut(&Overlay) -> Option<f32>,
+) -> Vec<Stacked> {
+	assert_eq!(spans.len(), priorities.len());
+	let spans: Vec<_> = spans.iter().copied().map(normalized).collect();
+	let mut order: Vec<_> = (0..spans.len()).collect();
+	order.sort_by_key(|&index| (spans[index].start_min, spans[index].end_min));
+	let mut refused = std::collections::HashSet::new();
+	loop {
+		let stacks = |under: usize, over: usize| {
+			can_stack(&spans, under, over) && !refused.contains(&(under, over))
+		};
+		let packed = pack_with(&spans, priorities, &order, &stacks);
+		let mut insets = vec![0.0f32; spans.len()];
+		let mut refusals = Vec::new();
+		// Each is placed after everything it might sit on.
+		for &over in &order {
+			for &under in &order {
+				if packed[under].column != packed[over].column || !stacks(under, over) {
+					continue;
+				}
+				let overlay = Overlay {
+					under,
+					under_slot: packed[under],
+					under_inset: insets[under],
+					over,
+					over_slot: packed[over],
+				};
+				match offset(&overlay) {
+					Some(offset) => insets[over] = insets[over].max(insets[under] + offset),
+					None => refusals.push((under, over)),
+				}
+			}
+		}
+		if refusals.is_empty() {
+			return packed
+				.into_iter()
+				.zip(insets)
+				.map(|(slot, inset)| Stacked { slot, inset })
+				.collect();
+		}
+		// Every round refuses at least one more pair, so this ends.
+		refused.extend(refusals);
+	}
+}
+
+/// [`pack_prioritized`]'s packing, where a pair `stacks` allows may share a
+/// column. `order` is every index by start.
+fn pack_with(
+	spans: &[Span],
+	priorities: &[usize],
+	order: &[usize],
+	stacks: &impl Fn(usize, usize) -> bool,
+) -> Vec<Packed> {
+	let overlaps = |a: usize, b: usize| {
+		spans[a].start_min < spans[b].end_min && spans[b].start_min < spans[a].end_min
+	};
+	let conflicts = |a: usize, b: usize| overlaps(a, b) && !stacks(a, b) && !stacks(b, a);
+	let mut result = vec![
+		Packed {
+			column: 0,
+			columns: 1,
+			column_span: 1
+		};
+		spans.len()
+	];
+	let mut begin = 0;
+	while begin < order.len() {
+		let mut end = begin + 1;
+		let mut cluster_end = spans[order[begin]].end_min;
+		while end < order.len() && spans[order[end]].start_min < cluster_end {
+			cluster_end = cluster_end.max(spans[order[end]].end_min);
+			end += 1;
+		}
+		let mut cluster = order[begin..end].to_vec();
+		cluster.sort_by_key(|&index| {
+			(
+				priorities[index],
+				spans[index].start_min,
+				spans[index].end_min,
+			)
+		});
+		for (position, &index) in cluster.iter().enumerate() {
+			let earlier = &cluster[..position];
+			let first = earlier
+				.iter()
+				.copied()
+				.filter(|&other| priorities[other] < priorities[index] && conflicts(other, index))
+				.map(|other| result[other].column + 1)
+				.max()
+				.unwrap_or(0);
+			let used = earlier
+				.iter()
+				.map(|&other| result[other].column + 1)
+				.max()
+				.unwrap_or(0);
+			let holds = |column: usize, clash: &dyn Fn(usize) -> bool| {
+				earlier
+					.iter()
+					.any(|&other| result[other].column == column && clash(other))
+			};
+			// A column of its own first, then one it can be drawn over.
+			let column = (first..used)
+				.find(|&column| !holds(column, &|other| overlaps(other, index)))
+				.or_else(|| {
+					(first..used).find(|&column| !holds(column, &|other| conflicts(other, index)))
+				})
+				.unwrap_or(used.max(first));
+			result[index].column = column;
+		}
+		let columns = cluster
+			.iter()
+			.map(|&index| result[index].column + 1)
+			.max()
+			.unwrap_or(1);
+		for &index in &cluster {
+			result[index].columns = columns;
+		}
+		begin = end;
+	}
+	widen_into_free_columns(spans, &mut result);
+	result
+}
+
 /// Stretches each event right, up to the nearest column holding an event it
 /// overlaps. Left edges stay put, so source order is unaffected. Short events
 /// are drawn taller than they last, so they count as lasting at least
@@ -568,6 +744,80 @@ mod tests {
 		]);
 		assert_eq!((packed[3].column, packed[3].column_span), (0, 2));
 		assert_eq!((packed[2].column, packed[2].column_span), (2, 1));
+	}
+
+	fn stacked(spans: &[Span], offset: Option<f32>) -> Vec<Stacked> {
+		pack_stacked(spans, &vec![0; spans.len()], |_| offset)
+	}
+
+	#[test]
+	fn a_late_short_overlap_is_drawn_over_the_end_of_the_first() {
+		let placed = stacked(&[span(540, 600), span(580, 630)], Some(14.0));
+		assert!(
+			placed
+				.iter()
+				.all(|placed| placed.slot.column == 0 && placed.slot.columns == 1)
+		);
+		assert_eq!((placed[0].inset, placed[1].inset), (0.0, 14.0));
+	}
+
+	#[test]
+	fn a_refused_overlay_goes_side_by_side() {
+		let placed = stacked(&[span(540, 600), span(580, 630)], None);
+		assert_eq!(placed[0].slot.columns, 2);
+		assert_ne!(placed[0].slot.column, placed[1].slot.column);
+		assert!(placed.iter().all(|placed| placed.inset == 0.0));
+	}
+
+	#[test]
+	fn long_overlaps_and_shared_starts_never_stack() {
+		let mut asked = false;
+		let spans = [
+			span(540, 660),
+			span(600, 720),
+			span(800, 830),
+			span(800, 820),
+		];
+		let placed = pack_stacked(&spans, &[0; 4], |_| {
+			asked = true;
+			Some(14.0)
+		});
+		assert!(!asked);
+		assert_eq!(placed[0].slot.columns, 2);
+		assert_eq!(placed[2].slot.columns, 2);
+		assert!(!any_stackable(&spans));
+	}
+
+	#[test]
+	fn a_free_column_beats_stacking() {
+		// The short event's column is free again by the time the third
+		// event starts.
+		let spans = [span(540, 720), span(540, 570), span(700, 750)];
+		let placed = stacked(&spans, Some(14.0));
+		assert_eq!(placed[2].slot.column, placed[1].slot.column);
+		assert_ne!(placed[2].slot.column, placed[0].slot.column);
+		assert_eq!(placed[2].inset, 0.0);
+	}
+
+	#[test]
+	fn each_overlay_steps_in_from_the_one_under_it() {
+		let spans = [span(540, 600), span(585, 645), span(630, 690)];
+		let placed = stacked(&spans, Some(14.0));
+		assert!(placed.iter().all(|placed| placed.slot.columns == 1));
+		let insets: Vec<_> = placed.iter().map(|placed| placed.inset).collect();
+		assert_eq!(insets, [0.0, 14.0, 28.0]);
+	}
+
+	#[test]
+	fn only_the_refused_pair_is_split() {
+		let spans = [span(540, 600), span(585, 645), span(630, 690)];
+		// The first may be covered, but not the second.
+		let placed = pack_stacked(&spans, &[0; 3], |overlay| {
+			(overlay.under == 0).then_some(14.0)
+		});
+		assert_eq!(placed[1].slot.column, placed[0].slot.column);
+		assert_ne!(placed[2].slot.column, placed[1].slot.column);
+		assert_eq!(placed[1].inset, 14.0);
 	}
 
 	#[test]

@@ -6,7 +6,7 @@
 use super::*;
 use iced::widget::canvas::{LineCap, LineJoin};
 use zenosyne_core::marks::{self as look, Step};
-pub(super) use zenosyne_core::marks::{Mark, marks};
+pub(super) use zenosyne_core::marks::{Glyph, Mark, marks};
 
 /// Where each icon goes in the bottom-left corner of `bounds`, below text
 /// that reaches down to `text_bottom`. The icons are the least important part
@@ -60,10 +60,23 @@ pub(super) fn draw_marks(
 
 /// One icon, its grid scaled to `rect`.
 fn draw_mark(frame: &mut Frame, mark: Mark, rect: Rectangle, color: Color) {
+	stroke_icon(frame, mark.path(), rect, color, look::STROKE);
+}
+
+/// Draws `glyph` in `rect`.
+pub(super) fn draw_glyph(frame: &mut Frame, glyph: Glyph, rect: Rectangle, color: Color) {
+	if let Some(filled) = glyph.filled() {
+		frame.fill(&icon_path(filled, rect), color);
+	}
+	stroke_icon(frame, glyph.path(), rect, color, look::GLYPH_STROKE);
+}
+
+/// `path` on the 24-unit grid, scaled to `rect`.
+fn icon_path(path: &str, rect: Rectangle) -> Path {
 	let s = rect.width.min(rect.height) / look::GRID;
 	let p = |[x, y]: [f32; 2]| Point::new(rect.x + x * s, rect.y + y * s);
-	let path = Path::new(|b| {
-		for step in look::steps(mark.path()) {
+	Path::new(|b| {
+		for step in look::steps(path) {
 			match step {
 				Step::Move(x, y) => b.move_to(p([x, y])),
 				Step::Line(x, y) => b.line_to(p([x, y])),
@@ -72,12 +85,17 @@ fn draw_mark(frame: &mut Frame, mark: Mark, rect: Rectangle, color: Color) {
 				Step::Close => b.close(),
 			}
 		}
-	});
+	})
+}
+
+/// Strokes `path`, scaled to `rect`, `stroke` grid units wide.
+fn stroke_icon(frame: &mut Frame, path: &str, rect: Rectangle, color: Color, stroke: f32) {
+	let s = rect.width.min(rect.height) / look::GRID;
 	frame.stroke(
-		&path,
+		&icon_path(path, rect),
 		Stroke::default()
 			.with_color(color)
-			.with_width((look::STROKE * s).max(1.0))
+			.with_width((stroke * s).max(1.0))
 			.with_line_cap(LineCap::Round)
 			.with_line_join(LineJoin::Round),
 	);

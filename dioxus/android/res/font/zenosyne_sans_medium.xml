@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's typeface at medium weight, for layouts. The font file itself is
+     copied in by scripts/build-android.sh. Android before 8 ignores fonts in
+     layouts and keeps its own. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/zenosyne_sans"
+        android:fontStyle="normal"
+        android:fontVariationSettings="'wght' 500"
+        android:fontWeight="500" />
+</font-family>

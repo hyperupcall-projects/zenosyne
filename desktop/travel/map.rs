@@ -186,7 +186,10 @@ fn page(key: &str, query: &str, center: Option<[f64; 2]>, session: u64) -> Strin
 		.replace('&', "\\u0026")
 		.replace('\u{2028}', "\\u2028")
 		.replace('\u{2029}', "\\u2029");
-	include_str!("../../assets/map-picker.html").replace("/*ZENOSYNE_CONFIG*/null", &json)
+	include_str!("../../assets/map-picker.html")
+		// The font first, so nothing in the query can stand in for it.
+		.replace("/*ZENOSYNE_FONT*/", &zenosyne_core::fonts::css_font_face())
+		.replace("/*ZENOSYNE_CONFIG*/null", &json)
 }
 
 pub fn subscription(state: &State) -> Subscription<Message> {

@@ -290,6 +290,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 					.map(|id| (id.to_owned(), event.start.date_naive())),
 				completion: event_completion(state, event),
 				go_to_bed: !hidden && calendar::sleep::can_go_to_bed(event, now),
+				sleep: !hidden && event.details.sleep.is_some(),
 				note: (!hidden).then(|| newest_note(state, event)).flatten(),
 				location: (!hidden)
 					.then(|| state.config.travel.location_url(event))
@@ -417,6 +418,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 			habit: None,
 			completion: event_completion(state, &event),
 			go_to_bed: false,
+			sleep: false,
 			note: None,
 			location: None,
 			joined: layout::Joined::default(),
@@ -465,6 +467,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		drop_block,
 		selected: state.calendar_selection.ids.clone(),
 		group_shift: state.calendar_selection.shift,
+		arranged: Default::default(),
 	})
 	.width(Fill)
 	.height(Length::Fixed(height))

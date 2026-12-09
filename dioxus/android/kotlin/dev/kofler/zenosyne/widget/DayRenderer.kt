@@ -201,6 +201,9 @@ class DayRenderer(
     private val widthPx: Int,
     private val density: Float,
     private val fontScale: Float,
+    /** The app's typeface, as `Fonts.sans` gives it, for titles and the rest. */
+    private val bold: Typeface,
+    private val regular: Typeface,
 ) {
     private val hourHeight = HOUR_HEIGHT_DP * density
     private val gutter = dp(GUTTER_DP)
@@ -216,8 +219,6 @@ class DayRenderer(
         strokeJoin = Paint.Join.ROUND
     }
     private val markPaths: Map<String, Path> = data.markPaths.mapValues { parsePath(it.value) }
-    private val bold = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
 
     private fun dp(value: Float) = value * density
     private fun sp(value: Float) = value * density * fontScale

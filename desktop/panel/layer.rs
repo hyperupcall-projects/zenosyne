@@ -949,6 +949,7 @@ type PopoverChannels = (
 );
 fn run_surface(popover: bool, channels: Option<PopoverChannels>) -> iced_layershell::Result {
 	let channels = std::sync::Mutex::new(channels);
+	crate::fonts::install();
 	iced_layershell::daemon(
 		move || {
 			let (mut panel, task) = if popover { boot_task_popover() } else { boot() };

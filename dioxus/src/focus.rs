@@ -1189,7 +1189,7 @@ mod tests {
 				path,
 				format!(
 					"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body>{html}</body>",
-					crate::style::STYLESHEET.as_str()
+					crate::style::preview_css()
 				),
 			)
 			.unwrap();

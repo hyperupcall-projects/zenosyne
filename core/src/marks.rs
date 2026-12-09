@@ -69,6 +69,73 @@ pub fn marks(note: bool, location: bool) -> impl Iterator<Item = Mark> {
 		.filter_map(|(shown, mark)| shown.then_some(mark))
 }
 
+/// A glyph's strokes are a little heavier than a mark's, to sit beside a
+/// semibold title, in grid units.
+pub const GLYPH_STROKE: f32 = 2.4;
+/// The room after a glyph, before the title it starts.
+pub const GLYPH_GAP: f32 = 4.0;
+
+/// The small icon before a block's title that says what kind of event it is,
+/// drawn in the same strokes as the icons along its bottom. A plain calendar
+/// event has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+	/// A time block: four squares, one of them filled in.
+	TimeBlock,
+	/// A habit: two arrows going round.
+	Habit,
+	/// A night's sleep: a crescent moon.
+	Sleep,
+}
+
+impl Glyph {
+	/// What it is called where it is written down, as in a stylesheet.
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::TimeBlock => "time-block",
+			Self::Habit => "habit",
+			Self::Sleep => "sleep",
+		}
+	}
+
+	/// Its outline, as SVG path data on the same 24-unit grid as the marks.
+	pub fn path(self) -> &'static str {
+		match self {
+			Self::TimeBlock => concat!(
+				"M5 3 L8.5 3 Q10.5 3 10.5 5 L10.5 8.5 Q10.5 10.5 8.5 10.5 L5 10.5 ",
+				"Q3 10.5 3 8.5 L3 5 Q3 3 5 3 Z ",
+				"M15.5 3 L19 3 Q21 3 21 5 L21 8.5 Q21 10.5 19 10.5 L15.5 10.5 ",
+				"Q13.5 10.5 13.5 8.5 L13.5 5 Q13.5 3 15.5 3 Z ",
+				"M5 13.5 L8.5 13.5 Q10.5 13.5 10.5 15.5 L10.5 19 Q10.5 21 8.5 21 L5 21 ",
+				"Q3 21 3 19 L3 15.5 Q3 13.5 5 13.5 Z ",
+				"M15.5 13.5 L19 13.5 Q21 13.5 21 15.5 L21 19 Q21 21 19 21 L15.5 21 ",
+				"Q13.5 21 13.5 19 L13.5 15.5 Q13.5 13.5 15.5 13.5 Z",
+			),
+			Self::Habit => concat!(
+				"M17 2 L21 6 L17 10 M3 11 L3 10 Q3 6 7 6 L21 6 ",
+				"M7 22 L3 18 L7 14 M21 13 L21 14 Q21 18 17 18 L3 18",
+			),
+			// A circle with a round bite out of its top right. The curves
+			// are quarter circles' cubic approximations.
+			Self::Sleep => concat!(
+				"M12 3 C9.515 5.485 9.515 9.515 12 12 C14.485 14.485 18.515 14.485 21 12 ",
+				"C21 16.97 16.97 21 12 21 C7.03 21 3 16.97 3 12 C3 7.03 7.03 3 12 3 Z",
+			),
+		}
+	}
+
+	/// The part filled in rather than only outlined: the time block's first
+	/// square, so it reads as a block being filled.
+	pub fn filled(self) -> Option<&'static str> {
+		match self {
+			Self::TimeBlock => Some(
+				"M5 3 L8.5 3 Q10.5 3 10.5 5 L10.5 8.5 Q10.5 10.5 8.5 10.5 L5 10.5 Q3 10.5 3 8.5 L3 5 Q3 3 5 3 Z",
+			),
+			Self::Habit | Self::Sleep => None,
+		}
+	}
+}
+
 /// One step along an icon's outline, in grid units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {

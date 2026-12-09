@@ -17,6 +17,7 @@ mod calendar_data;
 mod calendar_gestures;
 mod create;
 mod day;
+mod day_layout;
 mod editor;
 mod focus;
 mod habits;
@@ -884,17 +885,34 @@ fn timeline(
 			}
 		})
 		.collect();
-	let (event_joins, trip_joins) =
-		day::joined_corners(&model.timed, travel, HOUR_HEIGHT * zoom / 60.0);
+	let width = day_layout::grid_width();
+	let when = |event: &Event| event_when(event, time_format);
+	let marked = |timed: &TimedEvent| marks.of(&timed.event, settings, search);
+	let arranged = day_layout::arrange(
+		&model.timed,
+		travel,
+		width,
+		HOUR_HEIGHT * zoom / 60.0,
+		&day_layout::Facts {
+			search,
+			when: &when,
+			marks: &marked,
+		},
+	);
 	let events: Vec<Element> = model
 		.timed
 		.iter()
-		.zip(event_joins)
-		.map(|(timed, joined)| {
+		.zip(&arranged.events)
+		.zip(arranged.event_joins)
+		.map(|((timed, placed), joined)| {
 			timed_event_view(
 				timed,
-				joined,
-				marks.of(&timed.event, settings, search),
+				Placement {
+					placed: *placed,
+					joined,
+					width,
+				},
+				marked(timed),
 				time_format,
 				open_block,
 				editing,
@@ -906,8 +924,9 @@ fn timeline(
 		.collect();
 	let trips: Vec<Element> = travel
 		.iter()
-		.zip(trip_joins)
-		.map(|(trip, joined)| travel_view(trip, joined, zoom))
+		.zip(&arranged.trips)
+		.zip(arranged.trip_joins)
+		.map(|((trip, placed), joined)| placed_travel_view(trip, *placed, joined, zoom))
 		.collect();
 
 	let now_line = model.now_min.map(|minutes| {
@@ -961,6 +980,9 @@ fn timeline(
 							alarms::AlarmMarks { day: model.day, hour_start: model.hour_start, time_format }
 							alarms::AlarmNeedle { day: model.day, hour_start: model.hour_start, time_format }
 							{empty}
+							if !preview {
+								day_layout::MeasureGrid {}
+							}
 							div {
 								id: (!preview).then_some("timeline-anchor"),
 								class: "anchor",
@@ -974,32 +996,6 @@ fn timeline(
 	}
 }
 
-/// How an event's text fits in its height.
-#[derive(Debug, PartialEq, Eq)]
-struct TextFit {
-	/// The gap above the title, which shrinks on a short event.
-	top: u32,
-	/// The most lines the title can take.
-	title_lines: u32,
-	/// The lines of its time that fit under the title.
-	time_lines: usize,
-}
-
-/// A title always gets a line, then the time, then the rest goes to the title.
-fn text_fit(height: f32, time_lines: usize) -> TextFit {
-	let top = (height - TITLE_LINE).clamp(0.0, look::BLOCK_TOP);
-	let room = height - top;
-	let time_lines = (((room - TITLE_LINE) / TIME_LINE).floor().max(0.0) as usize).min(time_lines);
-	let title_lines = ((room - time_lines as f32 * TIME_LINE) / TITLE_LINE)
-		.floor()
-		.max(1.0) as u32;
-	TextFit {
-		top: top as u32,
-		title_lines,
-		time_lines,
-	}
-}
-
 /// The time written on an event: a sleep block says when to go to bed and rise.
 fn event_when(event: &Event, time_format: TimeFormat) -> String {
 	if event.details.sleep.is_some() {
@@ -1009,33 +1005,48 @@ fn event_when(event: &Event, time_format: TimeFormat) -> String {
 	}
 }
 
+/// The title an event shows: its own, unless details are hidden.
+fn shown_title(timed: &TimedEvent, search: &Search) -> String {
+	if search.hides_details(&timed.event) {
+		calendar::search::PRIVATE_TITLE.to_owned()
+	} else {
+		timed.title.clone()
+	}
+}
+
+/// An event's glyph, title, time and icons. `width` is how wide the event is
+/// drawn, when that is known, so the time can follow a title on its line.
 fn event_label(
 	timed: &TimedEvent,
 	height: f32,
+	width: Option<f32>,
 	time_format: TimeFormat,
 	search: &Search,
 	marked: &BlockMarks,
 ) -> Element {
 	let when = event_when(&timed.event, time_format);
-	let fit = text_fit(height, when.lines().count());
-	let title = if search.hides_details(&timed.event) {
-		calendar::search::PRIVATE_TITLE.to_owned()
-	} else {
-		timed.title.clone()
-	};
-	let times = when
-		.lines()
-		.take(fit.time_lines)
-		.map(str::to_owned)
-		.collect::<Vec<_>>();
+	let text = day_layout::label(
+		shown_title(timed, search),
+		&when,
+		day_layout::glyph(&timed.event, timed.time_block, search),
+		day_layout::EventKind::of(timed, search),
+		height,
+		width,
+	);
 	rsx! {
 		div { class: "event-text",
 			div {
 				class: "event-title",
-				style: "margin-top:{fit.top}px;-webkit-line-clamp:{fit.title_lines};",
-				"{title}"
+				style: "margin-top:{text.top}px;-webkit-line-clamp:{text.title_lines};",
+				if let Some(glyph) = text.glyph {
+					{glyph_icon(glyph)}
+				}
+				"{text.title}"
+				if let Some(inline) = text.inline {
+					span { class: "event-inline", "{inline}" }
+				}
 			}
-			for time in times {
+			for time in text.times {
 				div { class: "event-time", "{time}" }
 			}
 			if marked.any() {
@@ -1045,6 +1056,29 @@ fn event_label(
 					}
 				}
 			}
+		}
+	}
+}
+
+/// The glyph before a title, saying what kind of event it is, drawn as the
+/// desktop draws it.
+fn glyph_icon(glyph: zenosyne_core::marks::Glyph) -> Element {
+	rsx! {
+		svg {
+			class: "event-glyph",
+			"data-glyph": glyph.name(),
+			view_box: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			stroke_width: "{zenosyne_core::marks::GLYPH_STROKE}",
+			stroke_linecap: "round",
+			stroke_linejoin: "round",
+			"aria-hidden": "true",
+			"focusable": "false",
+			if let Some(filled) = glyph.filled() {
+				path { d: filled, fill: "currentColor" }
+			}
+			path { d: glyph.path() }
 		}
 	}
 }
@@ -1169,7 +1203,7 @@ struct SleepTimer {
 #[allow(clippy::too_many_arguments)]
 fn timed_event_view(
 	timed: &TimedEvent,
-	joined: calendar::layout::Joined,
+	placement: Placement,
 	marked: BlockMarks,
 	time_format: TimeFormat,
 	open_block: Signal<Option<String>>,
@@ -1181,8 +1215,12 @@ fn timed_event_view(
 	let mut editing = editing;
 	let opened = timed.event.clone();
 	let id = timed.event.id.clone();
-	let style = event_style(timed, joined, search);
+	let style = placed_style(timed, placement.placed, placement.joined, search);
+	let stacked = placement.placed.inset > 0.0;
 	let height = event_height(timed, zoom);
+	let width = placement
+		.width
+		.map(|grid| day_layout::horizontal(placement.placed.slot, placement.placed.inset, grid).1);
 	let tooltip = format!(
 		"{}\n{}\n{}",
 		if search.hides_details(&timed.event) {
@@ -1197,12 +1235,13 @@ fn timed_event_view(
 			&timed.calendar_name
 		}
 	);
-	let label = event_label(timed, height, time_format, search, &marked);
+	let label = event_label(timed, height, width, time_format, search, &marked);
+	let kind = day_layout::EventKind::of(timed, search);
 	let (invitation, replying) = calendar_data::reply_look(&timed.event);
 	// Locked while a change to it, or an answer to it, is on its way.
 	let sending = timed.event.details.sending || replying;
 
-	if timed.time_block {
+	if kind == day_layout::EventKind::Block {
 		let mut open = open_block;
 		let filled = block_filled(timed);
 		rsx! {
@@ -1210,6 +1249,7 @@ fn timed_event_view(
 				key: "{id}",
 				class: "grid-event block",
 				"data-sending": sending,
+				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
 				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
@@ -1227,13 +1267,14 @@ fn timed_event_view(
 				span { class: "block-plan", "Plan" }
 			}
 		}
-	} else if timed.event.is_habit() && !search.hides_details(&timed.event) {
+	} else if kind == day_layout::EventKind::Habit {
 		let mut open = open_block;
 		rsx! {
 			button {
 				key: "{id}",
 				class: "grid-event habit",
 				"data-sending": sending,
+				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
 				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
@@ -1250,9 +1291,7 @@ fn timed_event_view(
 				span { class: "block-plan", "Record" }
 			}
 		}
-	} else if !search.hides_details(&timed.event)
-		&& calendar::sleep::can_go_to_bed(&timed.event, zenosyne_core::clock::now())
-	{
+	} else if kind == day_layout::EventKind::Night {
 		// A night splits like a time block: its label opens it, and the
 		// button beside it is Go to bed.
 		let night = timed.event.clone();
@@ -1262,6 +1301,7 @@ fn timed_event_view(
 				key: "{id}",
 				class: "grid-event sleep",
 				"data-sending": sending,
+				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
 				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
@@ -1285,15 +1325,16 @@ fn timed_event_view(
 				}
 			}
 		}
-	} else if shows_completion(&timed.event, search) {
-		// A task keeps its checkbox on the right. Linked habits keep Record
-		// instead, from the branch above.
+	} else if kind == day_layout::EventKind::Check {
+		// A task keeps its checkbox in its top-right corner. Linked habits
+		// keep Record instead, from the branch above.
 		let task = timed.event.clone();
 		rsx! {
 			div {
 				key: "{id}",
 				class: "grid-event has-check",
 				"data-sending": sending,
+				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
 				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
@@ -1328,6 +1369,7 @@ fn timed_event_view(
 				key: "{id}",
 				class,
 				"data-sending": sending,
+				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
 				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
@@ -1465,8 +1507,9 @@ fn column_position(column: usize, columns: usize, span: usize) -> (f32, f32) {
 	(column as f32 * width, span.max(1) as f32 * width)
 }
 
-fn column_width(span: f32) -> String {
-	format!("calc({span:.4}% - {}px)", look::EVENT_GAP)
+/// The width of `span` percent of the grid, less the gap and `inset`.
+fn stepped_width(span: f32, inset: f32) -> String {
+	format!("calc({span:.4}% - {:.2}px)", look::EVENT_GAP + inset)
 }
 
 /// How much of a time block its tasks fill, as a percentage of its height.
@@ -1478,13 +1521,64 @@ fn block_filled(timed: &TimedEvent) -> f32 {
 	((occupied_end - timed.start_min as f32).max(0.0) / duration).min(1.0) * 100.0
 }
 
+/// Where an event goes on the grid, and what color it is.
+#[derive(Debug, Clone, Copy)]
+struct Placement {
+	/// Its columns, and how far it is stepped in to show what it is drawn over.
+	placed: calendar::layout::Stacked,
+	joined: calendar::layout::Joined,
+	/// How wide the grid is, when known.
+	width: Option<f32>,
+}
+
+impl Placement {
+	/// In the columns `timed` was packed into, beside the others.
+	#[cfg(test)]
+	fn unstacked(timed: &TimedEvent) -> Self {
+		Self {
+			placed: calendar::layout::Stacked {
+				slot: unstacked_slot(timed),
+				inset: 0.0,
+			},
+			joined: Default::default(),
+			width: None,
+		}
+	}
+}
+
+/// The columns `timed` was packed into.
+fn unstacked_slot(timed: &TimedEvent) -> calendar::layout::Packed {
+	calendar::layout::Packed {
+		column: timed.column,
+		columns: timed.columns,
+		column_span: timed.column_span,
+	}
+}
+
 fn event_style(timed: &TimedEvent, joined: calendar::layout::Joined, search: &Search) -> String {
+	let slot = unstacked_slot(timed);
+	placed_style(
+		timed,
+		calendar::layout::Stacked { slot, inset: 0.0 },
+		joined,
+		search,
+	)
+}
+
+/// [`event_style`] in `placed`'s columns, stepped in as far as it says.
+fn placed_style(
+	timed: &TimedEvent,
+	placed: calendar::layout::Stacked,
+	joined: calendar::layout::Joined,
+	search: &Search,
+) -> String {
 	let top = scaled_px(timed.start_min as f32 * HOUR_HEIGHT / 60.0);
 	let duration = scaled_px((timed.end_min - timed.start_min) as f32 * HOUR_HEIGHT / 60.0);
 	let height = format!("max({EVENT_MIN_HEIGHT}px, {duration})");
-	let (left, span) = column_position(timed.column, timed.columns, timed.column_span);
-	let width = column_width(span);
-	let inset = look::EVENT_GAP / 2.0;
+	let slot = placed.slot;
+	let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
+	let width = stepped_width(span, placed.inset);
+	let inset = look::EVENT_GAP / 2.0 + placed.inset;
 	let color = if search.hides_details(&timed.event) {
 		calendar::search::PRIVATE_COLOR
 	} else {
@@ -1536,7 +1630,27 @@ fn event_colors(fill: zenosyne_core::Color) -> String {
 
 /// A trip's gray box, with its words only when it is tall enough for them.
 fn travel_view(trip: &day::TravelBox, joined: calendar::layout::Joined, zoom: f32) -> Element {
-	let style = travel_style(trip, joined);
+	let slot = calendar::layout::Packed {
+		column: trip.column,
+		columns: trip.columns,
+		column_span: trip.column_span,
+	};
+	placed_travel_view(
+		trip,
+		calendar::layout::Stacked { slot, inset: 0.0 },
+		joined,
+		zoom,
+	)
+}
+
+/// [`travel_view`] in `placed`'s columns, stepped in as far as it says.
+fn placed_travel_view(
+	trip: &day::TravelBox,
+	placed: calendar::layout::Stacked,
+	joined: calendar::layout::Joined,
+	zoom: f32,
+) -> Element {
+	let style = travel_style(trip, placed, joined);
 	if travel_height(trip, zoom) < look::TRAVEL_LABEL_HEIGHT {
 		rsx! {
 			div { key: "travel-{trip.event_id}", class: "grid-travel blank", style: "{style}" }
@@ -1561,7 +1675,11 @@ fn travel_height(trip: &day::TravelBox, zoom: f32) -> f32 {
 /// that event's column. It is as tall as the trip takes, though never too
 /// short for its rounded corners, or just tall enough for its words while its
 /// time isn't known.
-fn travel_style(trip: &day::TravelBox, joined: calendar::layout::Joined) -> String {
+fn travel_style(
+	trip: &day::TravelBox,
+	placed: calendar::layout::Stacked,
+	joined: calendar::layout::Joined,
+) -> String {
 	let height = if trip.minutes == 0 {
 		format!("{}px", look::TRAVEL_LABEL_HEIGHT)
 	} else {
@@ -1570,9 +1688,10 @@ fn travel_style(trip: &day::TravelBox, joined: calendar::layout::Joined) -> Stri
 	};
 	let anchor = scaled_px(trip.anchor_min as f32 * HOUR_HEIGHT / 60.0);
 	let top = format!("max(0px, calc({anchor} - {height}))");
-	let (left, span) = column_position(trip.column, trip.columns, trip.column_span);
-	let width = column_width(span);
-	let inset = look::EVENT_GAP / 2.0;
+	let slot = placed.slot;
+	let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
+	let width = stepped_width(span, placed.inset);
+	let inset = look::EVENT_GAP / 2.0 + placed.inset;
 	let background = css_color(calendar::colors::TRAVEL);
 	let ink = css_color(calendar::colors::on_color(calendar::colors::TRAVEL));
 	let corners = joined_corners(joined);
@@ -1698,7 +1817,15 @@ mod tests {
 		};
 		assert_eq!(travel_height(&trip, 1.0), look::TRAVEL_MIN_HEIGHT);
 		assert!(travel_height(&trip, 1.0) < look::TRAVEL_LABEL_HEIGHT);
-		let style = travel_style(&trip, calendar::layout::Joined::default());
+		let placed = calendar::layout::Stacked {
+			slot: calendar::layout::Packed {
+				column: 0,
+				columns: 1,
+				column_span: 1,
+			},
+			inset: 0.0,
+		};
+		let style = travel_style(&trip, placed, calendar::layout::Joined::default());
 		assert!(
 			style.contains(&format!("height:max({}px, ", look::TRAVEL_MIN_HEIGHT)),
 			"{style}"
@@ -1760,30 +1887,36 @@ mod tests {
 		assert_eq!(linked_event(snapshot, "deleted"), None);
 	}
 
+	fn fit(height: f32, when: &str) -> day_layout::Label {
+		day_layout::label(
+			"Title".into(),
+			when,
+			None,
+			day_layout::EventKind::Plain,
+			height,
+			None,
+		)
+	}
+
 	#[test]
 	fn a_short_event_has_room_for_its_title_only() {
-		assert_eq!(
-			text_fit(15.0, 1),
-			TextFit {
-				top: 0,
-				title_lines: 1,
-				time_lines: 0
-			}
-		);
-		assert_eq!(text_fit(30.0, 1).time_lines, 0);
+		let text = fit(15.0, "9 – 9:15");
+		assert_eq!((text.top, text.title_lines), (0.0, 1));
+		assert!(text.times.is_empty());
+		assert!(fit(30.0, "9 – 9:30").times.is_empty());
 	}
 
 	#[test]
 	fn a_tall_event_gives_what_its_time_leaves_to_the_title() {
-		let fit = text_fit(60.0, 1);
-		assert_eq!(fit.time_lines, 1);
-		assert_eq!(fit.title_lines, 2);
+		let text = fit(60.0, "9 – 10");
+		assert_eq!(text.times.len(), 1);
+		assert_eq!(text.title_lines, 2);
 	}
 
 	#[test]
 	fn a_sleep_block_keeps_both_of_its_time_lines_when_they_fit() {
-		assert_eq!(text_fit(64.0, 2).time_lines, 2);
-		assert_eq!(text_fit(40.0, 2).time_lines, 1);
+		assert_eq!(fit(64.0, "Bed 23:00\nUp 7:00").times.len(), 2);
+		assert_eq!(fit(40.0, "Bed 23:00\nUp 7:00").times.len(), 1);
 	}
 }
 
@@ -2294,7 +2427,7 @@ mod sheet_tests {
 			};
 			rsx! {
 				for timed in &model.timed {
-					{timed_event_view(timed, Default::default(), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
+					{timed_event_view(timed, Placement::unstacked(timed), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
 				}
 			}
 		}
@@ -2302,6 +2435,106 @@ mod sheet_tests {
 		assert_eq!(html.matches(">Record<").count(), 2, "{html}");
 		assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
 		assert!(!html.contains("event-check"), "{html}");
+	}
+
+	#[test]
+	fn an_event_starting_late_in_another_is_drawn_over_its_end() {
+		fn app() -> Element {
+			use chrono::TimeZone;
+			let at = |hour: u32, minute: u32| {
+				chrono::Local
+					.from_local_datetime(&today().and_hms_opt(hour, minute, 0).unwrap())
+					.unwrap()
+			};
+			let event = |id: &str, title: &str, start, end| Event {
+				id: id.into(),
+				calendar_id: "work".into(),
+				title: title.into(),
+				start,
+				end,
+				all_day: false,
+				color: calendar::colors::DEFAULT_EVENT,
+				completed: false,
+				details: Default::default(),
+			};
+			let mut stretch = event("stretch", "Stretch", at(13, 0), at(14, 0));
+			stretch.calendar_id = format!("{}work", calendar::ids::TASK_LIST);
+			let mut run = event("run", "Run", at(18, 0), at(19, 0));
+			run.details.habit = true;
+			let snapshot = calendar::Snapshot {
+				revision: 0,
+				calendars: vec![],
+				events: vec![
+					event("gym", "Gym", at(7, 0), at(7, 45)),
+					event("breakfast", "Breakfast", at(7, 25), at(8, 15)),
+					event("lecture", "CST334 Operating Systems", at(9, 0), at(10, 30)),
+					event("lab", "Japan 350", at(10, 15), at(11, 30)),
+					stretch,
+					event("call", "Call with Sam", at(13, 40), at(14, 30)),
+					event("standup", "Standup", at(16, 0), at(16, 30)),
+					event("review", "Review", at(16, 15), at(17, 0)),
+					run,
+				],
+				day: today(),
+				fetched_at: at(8, 0),
+				notice: None,
+			};
+			let settings = CalendarSettings::default();
+			let model = day::build_model(&snapshot, &settings);
+			let open = use_signal(|| None::<String>);
+			let editing = use_signal(|| None::<Event>);
+			let timer = SleepTimer {
+				busy: false,
+				press: EventHandler::new(|_| {}),
+			};
+			let search = Search::default();
+			let width = Some(300.0);
+			let when = |event: &Event| event_when(event, TimeFormat::TwentyFourHour);
+			let marked = |_: &TimedEvent| BlockMarks::default();
+			let facts = day_layout::Facts {
+				search: &search,
+				when: &when,
+				marks: &marked,
+			};
+			let arranged = day_layout::arrange(&model.timed, &[], width, 1.0, &facts);
+			let height = scaled_px(24.0 * HOUR_HEIGHT);
+			rsx! {
+				div { class: "timeline-card", style: "width:340px;height:640px;",
+					div { class: "timeline-scroll", id: "preview-scroll",
+						div { class: "timeline", style: "height:{height};",
+							div { class: "gutter" }
+							div { class: "grid", style: "height:{height};",
+								for ((timed, placed), joined) in model.timed.iter().zip(&arranged.events).zip(arranged.event_joins.clone()) {
+									{timed_event_view(timed, Placement { placed: *placed, joined, width }, BlockMarks::default(), TimeFormat::TwentyFourHour, open, editing, timer, 1.0, &search)}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		let html = render(app);
+		if let Ok(path) = std::env::var("ZENOSYNE_STACK_PREVIEW") {
+			std::fs::write(
+				path,
+				format!(
+					"<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body>{html}<script>document.getElementById('preview-scroll').scrollTop = 400;</script></body>",
+					style::preview_css()
+				),
+			)
+			.unwrap();
+		}
+		// Breakfast starts beside the gym's time, the lab and the call are
+		// drawn over the ends of what they start in, the call below the
+		// task's checkbox. Standup is too short to show its title above Review, so the two
+		// go side by side.
+		assert_eq!(html.matches("data-stacked=\"true\"").count(), 3, "{html}");
+		assert!(
+			html.contains("Standup<span class=\"event-inline\"> · 16:00</span>"),
+			"{html}"
+		);
+		assert!(html.contains("data-glyph=\"habit\""), "{html}");
+		assert!(html.contains("event-check"), "{html}");
 	}
 
 	#[test]
@@ -2367,7 +2600,7 @@ mod sheet_tests {
 			};
 			rsx! {
 				for timed in &model.timed {
-					{timed_event_view(timed, Default::default(), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
+					{timed_event_view(timed, Placement::unstacked(timed), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
 				}
 			}
 		}

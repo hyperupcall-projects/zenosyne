@@ -26,6 +26,16 @@ pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	)
 });
 
+/// The bundled font, kept out of `STYLESHEET` so the rules stay readable
+/// when inspecting the page.
+pub static FONT_FACE: LazyLock<String> = LazyLock::new(zenosyne_core::fonts::css_font_face);
+
+/// Everything a saved preview page needs to look like the app.
+#[cfg(test)]
+pub fn preview_css() -> String {
+	format!("{}\n{}", *FONT_FACE, *STYLESHEET)
+}
+
 fn shadow(elevation: Elevation, is_dark: bool) -> String {
 	format!(
 		"0 {}px {}px {}",

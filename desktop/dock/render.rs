@@ -713,7 +713,7 @@ fn text_system<'a>(
 		warmup
 			.take()
 			.and_then(|loading| loading.recv().ok())
-			.unwrap_or_else(|| (FontSystem::new(), SwashCache::new()))
+			.unwrap_or_else(|| (crate::fonts::dock_system(), SwashCache::new()))
 	})
 }
 
@@ -725,7 +725,7 @@ pub fn warm_up_text() -> mpsc::Receiver<TextSystem> {
 	let _ = std::thread::Builder::new()
 		.name("dock-fonts".into())
 		.spawn(move || {
-			let _ = sender.send((FontSystem::new(), SwashCache::new()));
+			let _ = sender.send((crate::fonts::dock_system(), SwashCache::new()));
 		});
 	receiver
 }

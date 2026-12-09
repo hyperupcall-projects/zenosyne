@@ -733,7 +733,7 @@ mod tests {
 		if let Ok(directory) = std::env::var("ZENOSYNE_SETTINGS_PREVIEW_DIR") {
 			let page = format!(
 				"<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style></head><body>{html}</body></html>",
-				style::STYLESHEET.as_str()
+				style::preview_css()
 			);
 			std::fs::write(format!("{directory}/settings.html"), page).unwrap();
 		}

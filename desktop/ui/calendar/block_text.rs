@@ -12,6 +12,13 @@ pub(super) fn fill_glyphs(frame: &mut Frame, text: impl Into<Text>) {
 		.draw_with(|glyph, color| frame.fill(&glyph, color));
 }
 
+/// The weight a block's title is written in, so it reads apart from the
+/// time under it.
+pub(super) const TITLE_FONT: Font = Font {
+	weight: iced::font::Weight::Semibold,
+	..Font::DEFAULT
+};
+
 /// Draws a block's title and the time under it, inside the block.
 ///
 /// A Google summary is free text: it can be longer than the event it names,
@@ -31,20 +38,47 @@ pub(super) fn draw_block_label(
 	title_size: f32,
 	pending: bool,
 ) -> f32 {
+	draw_labelled(frame, bounds, title, when, None, ink, title_size, pending)
+}
+
+/// [`draw_block_label`], with `glyph` before the title to say what kind of
+/// event it is.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_labelled(
+	frame: &mut Frame,
+	bounds: Rectangle,
+	title: &str,
+	when: &str,
+	glyph: Option<Glyph>,
+	ink: Color,
+	title_size: f32,
+	pending: bool,
+) -> f32 {
+	let title_font = crate::ui::controls::pending_font(TITLE_FONT, pending);
 	let font = crate::ui::controls::pending_font(Font::DEFAULT, pending);
-	let layout = label_layout(bounds, title, when, title_size);
+	let layout = label_layout_with(bounds, title, when, title_size, glyph.is_some());
 	let text_width = label_width(bounds);
+	let faint = ink.scale_alpha(0.85);
+	if let (Some(glyph), Some(rect)) = (glyph, layout.glyph) {
+		draw_glyph(frame, glyph, rect, faint);
+	}
 	let lines = layout
 		.title
 		.into_iter()
-		.map(|line| (line, title_size, ink))
+		.map(|line| (line, title_size, ink, title_font))
+		.chain(
+			layout
+				.inline
+				.into_iter()
+				.map(|line| (line, title_size, faint, font)),
+		)
 		.chain(
 			layout
 				.times
 				.into_iter()
-				.map(|line| (line, title_size - 1.0, ink.scale_alpha(0.85))),
+				.map(|line| (line, title_size - 1.0, faint, font)),
 		);
-	for ((content, position), size, color) in lines {
+	for ((content, position), size, color, font) in lines {
 		fill_glyphs(
 			frame,
 			Text {
@@ -69,8 +103,14 @@ pub(super) fn draw_block_label(
 pub(super) struct LabelLayout {
 	/// The title's lines, each with where its top-left corner goes.
 	pub(super) title: Vec<(String, Point)>,
+	/// The time on the end of the title's only line, on a block too short
+	/// for a line of its own: " · 1 – 1:15p".
+	pub(super) inline: Option<(String, Point)>,
 	/// The time's lines under the title, placed the same way.
 	pub(super) times: Vec<(String, Point)>,
+	/// Where the glyph before the title goes, when it has one and the title
+	/// has room.
+	pub(super) glyph: Option<Rectangle>,
 	/// How far down the block the text reaches.
 	pub(super) bottom: f32,
 }
@@ -80,23 +120,53 @@ fn label_width(bounds: Rectangle) -> f32 {
 	(bounds.width - BLOCK_PADDING - BLOCK_PADDING_RIGHT).max(8.0)
 }
 
+/// How wide the glyph before a title written at `title_size` is drawn.
+pub(super) fn glyph_size(title_size: f32) -> f32 {
+	(title_size - 1.0).round()
+}
+
+/// The room the glyph and the gap after it take at the start of a title.
+fn glyph_lead(title_size: f32) -> f32 {
+	glyph_size(title_size) + zenosyne_core::marks::GLYPH_GAP
+}
+
 /// Lays out a block's title and time without drawing them, so what is drawn
 /// below them, and found under the pointer there, sits where they end.
+#[cfg(test)]
 pub(super) fn label_layout(
 	bounds: Rectangle,
 	title: &str,
 	when: &str,
 	title_size: f32,
 ) -> LabelLayout {
+	label_layout_with(bounds, title, when, title_size, false)
+}
+
+/// [`label_layout`], leaving room before the title for a glyph when
+/// `glyph` is set.
+pub(super) fn label_layout_with(
+	bounds: Rectangle,
+	title: &str,
+	when: &str,
+	title_size: f32,
+	glyph: bool,
+) -> LabelLayout {
 	let when_size = title_size - 1.0;
 	let title_line = line_height(title_size);
 	let when_line = line_height(when_size);
 	let text_width = label_width(bounds);
+	let lead = if glyph { glyph_lead(title_size) } else { 0.0 };
+	// A block too narrow for the glyph and a few letters goes without it.
+	let lead = if text_width - lead < title_size * 2.0 {
+		0.0
+	} else {
+		lead
+	};
 
 	let (top, room) = text_room(bounds.height, title_size);
 	let title_top = bounds.y + top;
 
-	let lines = fit_lines(title, title_size, text_width, room);
+	let lines = fit_lines_in(title, title_size, text_width, room, lead, TITLE_FONT);
 
 	// The time sits under the title, so it has to clear however many lines
 	// the title took rather than a fixed one-line offset.
@@ -106,16 +176,27 @@ pub(super) fn label_layout(
 	} else {
 		title_bottom
 	};
+	let left = bounds.x + BLOCK_PADDING;
+	let glyph = (lead > 0.0 && !lines.is_empty()).then(|| {
+		let size = glyph_size(title_size);
+		Rectangle::new(
+			Point::new(left, title_top + (title_line - size) / 2.0),
+			Size::new(size, size),
+		)
+	});
+	let first_end = lines
+		.first()
+		.map(|line| left + lead + text_width_in(line, title_size, TITLE_FONT));
+	let one_line = lines.len() == 1;
+	let cut = lines.first().is_some_and(|line| line.ends_with(ELLIPSIS));
 	let title = lines
 		.into_iter()
 		.enumerate()
 		.map(|(index, line)| {
+			let indent = if index == 0 { lead } else { 0.0 };
 			(
 				line,
-				Point::new(
-					bounds.x + BLOCK_PADDING,
-					title_top + index as f32 * title_line,
-				),
+				Point::new(left + indent, title_top + index as f32 * title_line),
 			)
 		})
 		.collect();
@@ -131,15 +212,35 @@ pub(super) fn label_layout(
 			continue;
 		};
 		bottom = top + when_line;
-		times.push((when, Point::new(bounds.x + BLOCK_PADDING, top)));
+		times.push((when, Point::new(left, top)));
 	}
+
+	// Too short for the time under the title, so it follows the title on
+	// its line where there is room.
+	let inline = match (first_end, when.lines().next()) {
+		(Some(end), Some(first)) if times.is_empty() && one_line && !cut => {
+			let room = left + text_width - end - text_width_of(INLINE_SEPARATOR, title_size);
+			time_label(first, title_size, room).map(|time| {
+				(
+					format!("{INLINE_SEPARATOR}{time}"),
+					Point::new(end, title_top),
+				)
+			})
+		}
+		_ => None,
+	};
 
 	LabelLayout {
 		title,
+		inline,
 		times,
+		glyph,
 		bottom,
 	}
 }
+
+/// What comes between a title and the time after it on the same line.
+const INLINE_SEPARATOR: &str = " · ";
 
 /// The time to write under a title, if there is one that fits.
 ///
@@ -170,18 +271,32 @@ pub(super) fn text_room(height: f32, size: f32) -> (f32, usize) {
 ///
 /// A title that needs more lines than the block has room for is cut short and
 /// marked with an ellipsis, so that it stays inside the block.
+#[cfg(test)]
 pub(super) fn fit_lines(title: &str, size: f32, width: f32, room: usize) -> Vec<String> {
+	fit_lines_in(title, size, width, room, 0.0, Font::DEFAULT)
+}
+
+/// [`fit_lines`] in `font`, with the first line starting `lead` in.
+pub(super) fn fit_lines_in(
+	title: &str,
+	size: f32,
+	width: f32,
+	room: usize,
+	lead: f32,
+	font: Font,
+) -> Vec<String> {
 	if room == 0 {
 		return Vec::new();
 	}
 
-	let mut lines = wrap_title(title, size, width);
+	let mut lines = wrap_title_in(title, size, width, lead, font);
 
 	if lines.len() > room {
 		lines.truncate(room);
+		let last_width = if room == 1 { width - lead } else { width };
 
 		if let Some(last) = lines.last_mut() {
-			*last = cut_line(last, size, width);
+			*last = cut_line_in(last, size, last_width, font);
 		}
 	}
 
@@ -192,14 +307,29 @@ pub(super) fn fit_lines(title: &str, size: f32, width: f32, room: usize) -> Vec<
 ///
 /// Words are broken at the character level when they are too wide to sit on a
 /// line of their own, so that no line reaches past the edge of the block.
+#[cfg(test)]
 pub(super) fn wrap_title(title: &str, size: f32, width: f32) -> Vec<String> {
+	wrap_title_in(title, size, width, 0.0, Font::DEFAULT)
+}
+
+/// [`wrap_title`] in `font`, with the first line starting `lead` in.
+fn wrap_title_in(title: &str, size: f32, width: f32, lead: f32, font: Font) -> Vec<String> {
+	let measure = |content: &str| text_width_in(content, size, font);
 	// A title that fits on one line is the common case, and it costs a single
 	// measurement.
-	if !title.contains('\n') && text_width_of(title, size) <= width {
+	if !title.contains('\n') && measure(title) <= width - lead {
 		return vec![title.to_owned()];
 	}
 
 	let mut lines = Vec::new();
+	// The first line is shorter by the lead.
+	let room = |lines: &Vec<String>| {
+		if lines.is_empty() {
+			width - lead
+		} else {
+			width
+		}
+	};
 
 	for source in title.split('\n') {
 		let mut line = String::new();
@@ -211,7 +341,7 @@ pub(super) fn wrap_title(title: &str, size: f32, width: f32) -> Vec<String> {
 				format!("{line} {word}")
 			};
 
-			if text_width_of(&candidate, size) <= width {
+			if measure(&candidate) <= room(&lines) {
 				line = candidate;
 				continue;
 			}
@@ -222,7 +352,7 @@ pub(super) fn wrap_title(title: &str, size: f32, width: f32) -> Vec<String> {
 				lines.push(std::mem::take(&mut line));
 			}
 
-			if text_width_of(word, size) <= width {
+			if measure(word) <= room(&lines) {
 				line = word.to_owned();
 				continue;
 			}
@@ -230,7 +360,7 @@ pub(super) fn wrap_title(title: &str, size: f32, width: f32) -> Vec<String> {
 			// The word is too wide for a line of its own as well, so it is
 			// broken up at the character level rather than left to reach past
 			// the edge of the block.
-			let pieces = break_word(word, size, width);
+			let pieces = break_word_in(word, size, room(&lines), font);
 			let last = pieces.len().saturating_sub(1);
 
 			for (index, piece) in pieces.into_iter().enumerate() {
@@ -249,14 +379,14 @@ pub(super) fn wrap_title(title: &str, size: f32, width: f32) -> Vec<String> {
 }
 
 /// Breaks a word too wide for a line into the pieces that fit.
-pub(super) fn break_word(word: &str, size: f32, width: f32) -> Vec<String> {
+fn break_word_in(word: &str, size: f32, width: f32, font: Font) -> Vec<String> {
 	let mut pieces = Vec::new();
 	let mut piece = String::new();
 
 	for character in word.chars() {
 		let candidate = format!("{piece}{character}");
 
-		if !piece.is_empty() && text_width_of(&candidate, size) > width {
+		if !piece.is_empty() && text_width_in(&candidate, size, font) > width {
 			pieces.push(std::mem::take(&mut piece));
 		}
 
@@ -272,6 +402,10 @@ pub(super) fn break_word(word: &str, size: f32, width: f32) -> Vec<String> {
 
 /// A line with an ellipsis on the end, cut short enough to fit `width`.
 pub(super) fn cut_line(line: &str, size: f32, width: f32) -> String {
+	cut_line_in(line, size, width, Font::DEFAULT)
+}
+
+fn cut_line_in(line: &str, size: f32, width: f32, font: Font) -> String {
 	let characters: Vec<char> = line.chars().collect();
 
 	// The longest run of the line that still leaves room for the ellipsis.
@@ -280,7 +414,7 @@ pub(super) fn cut_line(line: &str, size: f32, width: f32) -> String {
 		let middle = (low + high).div_ceil(2);
 		let candidate: String = characters[..middle].iter().collect();
 
-		if text_width_of(&format!("{candidate}{ELLIPSIS}"), size) <= width {
+		if text_width_in(&format!("{candidate}{ELLIPSIS}"), size, font) <= width {
 			low = middle;
 		} else {
 			high = middle - 1;
@@ -307,19 +441,25 @@ pub(super) fn line_height(size: f32) -> f32 {
 
 /// The width a string takes on a single line.
 pub(crate) fn text_width_of(content: &str, size: f32) -> f32 {
-	use iced::advanced::text::Paragraph as _;
-
-	paragraph(content, size, MEASURE_WIDTH).min_width()
+	text_width_in(content, size, Font::DEFAULT)
 }
 
-/// A paragraph laid out for measuring.
+/// [`text_width_of`] in `font`.
+pub(super) fn text_width_in(content: &str, size: f32, font: Font) -> f32 {
+	use iced::advanced::text::Paragraph as _;
+
+	paragraph_in(content, size, MEASURE_WIDTH, font).min_width()
+}
+
+/// A paragraph in `font` laid out for measuring.
 ///
 /// The width is wide enough that nothing wraps, so the paragraph measures the
 /// text as it is written rather than as it would be broken up.
-pub(super) fn paragraph(
+fn paragraph_in(
 	content: &str,
 	size: f32,
 	width: f32,
+	font: Font,
 ) -> iced::advanced::graphics::text::Paragraph {
 	use iced::advanced::graphics::text::Paragraph;
 	use iced::advanced::text::Paragraph as _;
@@ -329,7 +469,7 @@ pub(super) fn paragraph(
 		bounds: Size::new(width, f32::INFINITY),
 		size: Pixels(size),
 		line_height: text::LineHeight::default(),
-		font: Font::DEFAULT,
+		font,
 		align_x: iced::advanced::text::Alignment::Left,
 		align_y: iced::alignment::Vertical::Top,
 		shaping: text::Shaping::Basic,
@@ -417,7 +557,9 @@ pub(super) fn cache_key(
 				Some(Completion::Task(true)) => 4,
 			})
 			.wrapping_mul(31)
-			.wrapping_add(u64::from(block.go_to_bed));
+			.wrapping_add(u64::from(block.go_to_bed))
+			.wrapping_mul(31)
+			.wrapping_add(u64::from(block.sleep));
 		for (id, title, minutes) in &block.tasks {
 			hash = hash.wrapping_mul(31).wrapping_add(u64::from(*minutes));
 			for byte in id.bytes().chain(title.bytes()) {

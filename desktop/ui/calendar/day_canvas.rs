@@ -34,6 +34,8 @@ pub(super) struct Block {
 	pub(super) completion: Option<Completion>,
 	/// Whether a night offers its Go to bed button.
 	pub(super) go_to_bed: bool,
+	/// Whether it is a night's sleep, which its glyph shows.
+	pub(super) sleep: bool,
 	/// The newest note connected to it, marked with a page icon that opens
 	/// that note.
 	pub(super) note: Option<String>,
@@ -45,14 +47,28 @@ pub(super) struct Block {
 }
 
 impl Block {
-	/// Its corners: square where it meets a neighbour, rounded elsewhere.
-	fn radius(&self) -> iced::border::Radius {
-		joined_radius(self.joined)
-	}
-
 	/// What its bottom-left icons show: (notes, location).
 	pub(super) fn marked(&self) -> (bool, bool) {
 		(self.note.is_some(), self.location.is_some())
+	}
+
+	/// The glyph before its title, saying what kind of event it is.
+	pub(super) fn glyph(&self) -> Option<Glyph> {
+		if self.time_block {
+			Some(Glyph::TimeBlock)
+		} else if self.sleep {
+			Some(Glyph::Sleep)
+		} else if self.habit.is_some() || matches!(self.completion, Some(Completion::Habit(_))) {
+			Some(Glyph::Habit)
+		} else {
+			None
+		}
+	}
+
+	/// Whether it has buttons down its right side, which an event drawn over
+	/// its end would cover. Its checkbox sits in its top corner instead.
+	fn has_controls(&self) -> bool {
+		self.time_block || self.habit.is_some() || self.go_to_bed
 	}
 
 	/// The Record action replaces the completion checkbox on linked habits.
@@ -156,6 +172,9 @@ pub(super) struct TravelBox {
 	pub(super) below: bool,
 	/// How long the trip takes, once known, which sets the box's height.
 	pub(super) minutes: u32,
+	/// The block it belongs to, so the box lines up with it however the
+	/// blocks are arranged.
+	pub(super) block: Option<usize>,
 	/// Where the event it belongs to sits, so the box lines up with it.
 	pub(super) column: usize,
 	pub(super) columns: usize,
@@ -186,7 +205,10 @@ pub(super) fn join_corners(
 	travel: &mut [TravelBox],
 	minute_height: f32,
 ) {
-	let mut joined = corner_joins(spans, blocks, travel, minute_height).into_iter();
+	let block_slots: Vec<_> = blocks.iter().map(Block::slot).collect();
+	let trip_slots: Vec<_> = travel.iter().map(TravelBox::slot).collect();
+	let mut joined =
+		corner_joins(spans, &block_slots, travel, &trip_slots, minute_height).into_iter();
 	for (block, joined) in blocks.iter_mut().zip(joined.by_ref()) {
 		block.joined = joined;
 	}
@@ -195,31 +217,61 @@ pub(super) fn join_corners(
 	}
 }
 
+/// The corners of blocks at `block_slots` and trips at `trip_slots` that
+/// meet another.
 fn corner_joins(
 	spans: &[layout::Span],
-	blocks: &[Block],
+	block_slots: &[layout::Packed],
 	travel: &[TravelBox],
+	trip_slots: &[layout::Packed],
 	minute_height: f32,
 ) -> Vec<layout::Joined> {
-	let slot = |column, columns, column_span| layout::Packed {
-		column,
-		columns,
-		column_span,
-	};
-	let (mut all_spans, mut slots): (Vec<_>, Vec<_>) = spans
-		.iter()
-		.zip(blocks.iter())
-		.map(|(span, block)| (*span, slot(block.column, block.columns, block.column_span)))
-		.unzip();
-	for trip in travel.iter() {
+	let (all_spans, slots) = joined_pieces(spans, block_slots, travel, trip_slots, minute_height);
+	layout::joined_corners(&all_spans, &slots)
+}
+
+/// The minutes and columns of every piece corners are joined between: the
+/// blocks, then the trips.
+fn joined_pieces(
+	spans: &[layout::Span],
+	block_slots: &[layout::Packed],
+	travel: &[TravelBox],
+	trip_slots: &[layout::Packed],
+	minute_height: f32,
+) -> (Vec<layout::Span>, Vec<layout::Packed>) {
+	let mut all_spans = spans.to_vec();
+	let mut slots = block_slots.to_vec();
+	for (trip, slot) in travel.iter().zip(trip_slots) {
 		all_spans.push(layout::travel_span(
 			trip.anchor_min,
 			layout::drawn_trip_minutes(trip.minutes, minute_height),
 			trip.below,
 		));
-		slots.push(slot(trip.column, trip.columns, trip.column_span));
+		slots.push(*slot);
 	}
-	layout::joined_corners(&all_spans, &slots)
+	(all_spans, slots)
+}
+
+impl Block {
+	/// The columns the packing gave it.
+	fn slot(&self) -> layout::Packed {
+		layout::Packed {
+			column: self.column,
+			columns: self.columns,
+			column_span: self.column_span,
+		}
+	}
+}
+
+impl TravelBox {
+	/// The columns of the event it belongs to, as the packing gave them.
+	fn slot(&self) -> layout::Packed {
+		layout::Packed {
+			column: self.column,
+			columns: self.columns,
+			column_span: self.column_span,
+		}
+	}
 }
 
 /// Only corner changes require retracing the stationary blocks during a drag.
@@ -253,17 +305,19 @@ pub(super) fn travel_boxes(state: &State, blocks: &[Block], day: NaiveDate) -> V
 	crate::travel::day_hops(state, day)
 		.into_iter()
 		.filter_map(|hop| {
-			let (block, anchor_min) = match blocks.iter().find(|block| block.id == hop.before) {
-				Some(block) => (block, block.start_min),
+			let (index, anchor_min) = match blocks.iter().position(|block| block.id == hop.before) {
+				Some(index) => (index, blocks[index].start_min),
 				None => {
-					let block = blocks.iter().find(|block| {
+					let index = blocks.iter().position(|block| {
 						block.time_block && block.tasks.iter().any(|task| task.0 == hop.before)
 					})?;
+					let block = &blocks[index];
 					let task = state.calendar.event(&hop.before)?;
 					let start = minutes_into_day(task.start, day, offset);
-					(block, start.clamp(block.start_min, block.end_min))
+					(index, start.clamp(block.start_min, block.end_min))
 				}
 			};
+			let block = &blocks[index];
 			let minutes = match crate::travel::summary(state, hop.leg) {
 				crate::travel::Summary::Ready(route) => route.seconds.div_ceil(60),
 				_ => 0,
@@ -276,6 +330,7 @@ pub(super) fn travel_boxes(state: &State, blocks: &[Block], day: NaiveDate) -> V
 				anchor_min,
 				below: false,
 				minutes,
+				block: Some(index),
 				column: block.column,
 				columns: block.columns,
 				column_span: block.column_span,
@@ -334,7 +389,46 @@ pub(super) struct DayCanvas {
 	/// How many minutes the selection is being dragged in another day's
 	/// column, so this one's selected events follow.
 	pub(super) group_shift: Option<i32>,
+	/// Where the blocks go at the last grid width asked about.
+	pub(super) arranged: std::cell::RefCell<Option<(u32, std::rc::Rc<Arranged>)>>,
 }
+
+/// Where the blocks are drawn at one width of the grid.
+///
+/// The packing in [`Block`] puts overlapping events side by side. An event
+/// starting late in another, though, is drawn over that one's end instead,
+/// stepped in far enough that the one underneath keeps its title and time in
+/// view, when that fits better. How far depends on how the words of the one
+/// underneath wrap, so on the width.
+#[derive(Debug)]
+pub(super) struct Arranged {
+	/// Each block's columns, and how far in from their left it starts.
+	slots: Vec<layout::Stacked>,
+	/// The blocks in the order they are drawn, bottom first.
+	order: Vec<usize>,
+	/// The corners of the blocks, then the trips, when anything is drawn over
+	/// another. Otherwise those the packing joined stand.
+	corners: Option<Vec<layout::Joined>>,
+}
+
+impl Arranged {
+	/// Whether anything is drawn over another.
+	pub(super) fn stacked(&self) -> bool {
+		self.corners.is_some()
+	}
+}
+
+/// How much of the event underneath shows left of one drawn over it, when
+/// none of its words are covered.
+const STACK_PEEK: f32 = 14.0;
+/// The room between the words of the event underneath and the left edge of
+/// one drawn over it.
+const STACK_TEXT_GAP: f32 = 6.0;
+/// The room kept under the title of the event underneath.
+const STACK_CLEARANCE: f32 = 2.0;
+/// The least of its column an event drawn over another keeps. Any narrower,
+/// and side by side reads better.
+const STACK_MIN_SHARE: f32 = 0.5;
 
 /// A drag on empty grid space that is drawing out a new event.
 ///
@@ -1081,7 +1175,7 @@ impl canvas::Program<Message> for DayCanvas {
 		// events are drawn over the grid rather than taken out of it.
 		let group = state.group_drag.get() && drag.is_some();
 		let solo = drag.as_ref().filter(|_| !group);
-		let corners = solo.map(|drag| self.preview_corners(drag));
+		let corners = solo.map(|drag| self.preview_corners(drag, bounds.width));
 		let dragging =
 			solo.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
 		let key = cache_key(
@@ -1269,8 +1363,9 @@ impl DayCanvas {
 				continue;
 			}
 			let bounds = self.block_rect(block, frame.width());
+			let radius = self.radius_of(block, frame.width());
 			frame.stroke(
-				&Path::rounded_rectangle(bounds.position(), bounds.size(), block.radius()),
+				&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
 				Stroke {
 					style: Style::Solid(accent),
 					width: 2.0,
@@ -1281,7 +1376,7 @@ impl DayCanvas {
 	}
 
 	/// Joins at the preview's times, keeping the columns drawn during the drag.
-	pub(super) fn preview_corners(&self, drag: &Drag) -> Vec<layout::Joined> {
+	pub(super) fn preview_corners(&self, drag: &Drag, width: f32) -> Vec<layout::Joined> {
 		let spans: Vec<_> = self
 			.blocks
 			.iter()
@@ -1303,7 +1398,8 @@ impl DayCanvas {
 				}
 			})
 			.collect();
-		corner_joins(&spans, &self.blocks, &self.travel, self.hour_height / 60.0)
+		let arranged = self.arranged(width);
+		self.joins(&spans, &arranged.slots, width)
 	}
 
 	fn draw_grid(
@@ -1391,17 +1487,18 @@ impl DayCanvas {
 			}
 		}
 
-		for (index, block) in self.blocks.iter().enumerate() {
+		let arranged = self.arranged(frame.width());
+		for &index in &arranged.order {
 			// The dragged block is drawn on top of the cache instead.
 			if Some(index) == dragging {
 				continue;
 			}
-			self.draw_block_with_radius(
-				frame,
-				theme,
-				block,
-				joined_radius(corners.map_or(block.joined, |corners| corners[index])),
-			);
+			let block = &self.blocks[index];
+			let joined = match corners {
+				Some(corners) => corners[index],
+				None => self.joined_of(block, frame.width()),
+			};
+			self.draw_block_with_radius(frame, theme, block, joined_radius(joined));
 		}
 	}
 
@@ -1413,7 +1510,7 @@ impl DayCanvas {
 			&Path::rounded_rectangle(
 				Point::new(bounds.x, bounds.y),
 				Size::new(bounds.width, bounds.height),
-				block.radius(),
+				self.radius_of(block, frame.width()),
 			),
 			Stroke {
 				style: Style::Solid(color),
@@ -1425,7 +1522,8 @@ impl DayCanvas {
 
 	/// Draws one event block with its label, actions and planned capacity.
 	pub(super) fn draw_block(&self, frame: &mut Frame, theme: &Theme, block: &Block) {
-		self.draw_block_with_radius(frame, theme, block, block.radius());
+		let radius = self.radius_of(block, frame.width());
+		self.draw_block_with_radius(frame, theme, block, radius);
 	}
 
 	fn draw_block_with_radius(
@@ -1455,6 +1553,18 @@ impl DayCanvas {
 						radius,
 					),
 					Color::BLACK.scale_alpha(alpha),
+				);
+			}
+			// Drawn over another, it is cut out of it by a ring of the card
+			// behind them, so the two edges don't run together.
+			if self.inset_of(block, frame.width()) > 0.0 {
+				frame.stroke(
+					&shape,
+					Stroke {
+						style: Style::Solid(crate::ui::controls::card_color(theme).color),
+						width: STACK_RING * 2.0,
+						..Stroke::default()
+					},
 				);
 			}
 			if block.time_block {
@@ -1511,11 +1621,12 @@ impl DayCanvas {
 				draw_completion_checkbox(frame, checkbox, completion.completed(), ink, false);
 			}
 			let text_bottom = if label_bounds.height >= MIN_LABEL_HEIGHT {
-				draw_block_label(
+				draw_labelled(
 					frame,
 					label_bounds,
 					&block.title,
 					&block.when,
+					block.glyph(),
 					ink,
 					title_size,
 					block.pending,
@@ -1557,7 +1668,10 @@ impl DayCanvas {
 			let shape = Path::rounded_rectangle(
 				Point::new(bounds.x, bounds.y),
 				Size::new(bounds.width, bounds.height),
-				joined_radius(corners.map_or(trip.joined, |corners| corners[index])),
+				joined_radius(corners.map_or_else(
+					|| self.trip_joined(index, frame.width()),
+					|corners| corners[index],
+				)),
 			);
 
 			frame.fill(&shape, colors::TRAVEL);
@@ -1597,20 +1711,41 @@ impl DayCanvas {
 	/// start (or its end, for the trip home) by as long as the trip takes. A
 	/// trip whose time isn't known yet is drawn just tall enough for its words.
 	pub(super) fn travel_rect(&self, trip: &TravelBox, width: f32) -> Rectangle {
+		let (slot, inset) = self.trip_slot(trip, &self.arranged(width));
+		self.trip_rect(trip, slot, inset, width)
+	}
+
+	/// Where the event a trip belongs to is arranged, and how far it is
+	/// stepped in.
+	fn trip_slot(&self, trip: &TravelBox, arranged: &Arranged) -> (layout::Packed, f32) {
+		match trip.block.and_then(|index| arranged.slots.get(index)) {
+			Some(placed) if arranged.stacked() => (placed.slot, placed.inset),
+			_ => (trip.slot(), 0.0),
+		}
+	}
+
+	/// [`DayCanvas::travel_rect`] with the event it belongs to at `slot`.
+	fn trip_rect(
+		&self,
+		trip: &TravelBox,
+		slot: layout::Packed,
+		inset: f32,
+		width: f32,
+	) -> Rectangle {
 		let minute_height = self.hour_height / 60.0;
 		let grid_width = (width - self.gutter).max(40.0);
-		let columns = trip.columns.max(1) as f32;
+		let columns = slot.columns.max(1) as f32;
 		let height = if trip.minutes == 0 {
 			TRAVEL_LABEL_HEIGHT
 		} else {
 			(trip.minutes as f32 * minute_height).max(TRAVEL_MIN_HEIGHT)
 		};
 		let anchor = trip.anchor_min as f32 * minute_height;
-		let span = trip.column_span.max(1) as f32;
-		let box_width = (span * grid_width / columns - EVENT_GAP).max(8.0);
+		let span = slot.column_span.max(1) as f32;
+		let box_width = (span * grid_width / columns - EVENT_GAP - inset).max(8.0);
 
 		Rectangle {
-			x: self.gutter + trip.column as f32 * (grid_width / columns) + EVENT_GAP / 2.0,
+			x: self.gutter + slot.column as f32 * (grid_width / columns) + EVENT_GAP / 2.0 + inset,
 			y: if trip.below {
 				anchor
 			} else {
@@ -1868,7 +2003,10 @@ impl DayCanvas {
 				let Some(block) = self.blocks.get(index) else {
 					return;
 				};
-				(self.block_rect(block, frame.width()), block.radius())
+				(
+					self.block_rect(block, frame.width()),
+					self.radius_of(block, frame.width()),
+				)
 			}
 			HoverTarget::Travel(index) => {
 				let Some(trip) = self.travel.get(index) else {
@@ -1876,7 +2014,7 @@ impl DayCanvas {
 				};
 				(
 					self.travel_rect(trip, frame.width()),
-					joined_radius(trip.joined),
+					joined_radius(self.trip_joined(index, frame.width())),
 				)
 			}
 		};
@@ -1948,8 +2086,16 @@ impl DayCanvas {
 
 		// The label shows the time the event will land on, not the one it had.
 		let when = self.range_label(drag.preview_start, drag.preview_end);
-		let text_bottom =
-			draw_block_label(frame, bounds, &block.title, &when, ink, title_size, false);
+		let text_bottom = draw_labelled(
+			frame,
+			bounds,
+			&block.title,
+			&when,
+			block.glyph(),
+			ink,
+			title_size,
+			false,
+		);
 		draw_marks(
 			frame,
 			bounds,
@@ -1973,8 +2119,9 @@ impl DayCanvas {
 		};
 		let accent = theme.extended_palette().primary.strong.color;
 		let bounds = self.block_rect(block, frame.width());
+		let radius = self.radius_of(block, frame.width());
 		frame.fill(
-			&Path::rounded_rectangle(bounds.position(), bounds.size(), block.radius()),
+			&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
 			accent.scale_alpha(0.18),
 		);
 		self.draw_block_drop(frame, theme, block);
@@ -2095,15 +2242,12 @@ impl DayCanvas {
 
 	/// The night whose Go to bed button is under a grid point.
 	pub(super) fn go_to_bed_at(&self, point: Point, width: f32) -> Option<&str> {
-		self.blocks.iter().rev().find_map(|block| {
-			if !block.go_to_bed {
-				return None;
-			}
-			sleep_actions(self.block_rect(block, width))
+		let block = self.blocks.get(self.hit(Some(point), width)?)?;
+		(block.go_to_bed
+			&& sleep_actions(self.block_rect(block, width))
 				.1
-				.contains(point)
-				.then_some(block.id.as_str())
-		})
+				.contains(point))
+		.then_some(block.id.as_str())
 	}
 
 	/// How large a block's title is written.
@@ -2120,7 +2264,14 @@ impl DayCanvas {
 		}
 		let bounds = label_bounds(block, self.block_rect(block, width));
 		let text_bottom = if bounds.height >= MIN_LABEL_HEIGHT {
-			label_layout(bounds, &block.title, &block.when, self.title_size()).bottom
+			label_layout_with(
+				bounds,
+				&block.title,
+				&block.when,
+				self.title_size(),
+				block.glyph().is_some(),
+			)
+			.bottom
 		} else {
 			bounds.y
 		};
@@ -2142,13 +2293,12 @@ impl DayCanvas {
 
 	/// The habit and day of the Record button under a grid point, if any.
 	pub(super) fn record_at(&self, point: Point, width: f32) -> Option<(&str, NaiveDate)> {
-		self.blocks.iter().rev().find_map(|block| {
-			let (id, day) = block.habit.as_ref()?;
-			habit_actions(self.block_rect(block, width))
-				.1
-				.contains(point)
-				.then_some((id.as_str(), *day))
-		})
+		let block = self.blocks.get(self.hit(Some(point), width)?)?;
+		let (id, day) = block.habit.as_ref()?;
+		habit_actions(self.block_rect(block, width))
+			.1
+			.contains(point)
+			.then_some((id.as_str(), *day))
 	}
 
 	/// Whether the block at this index can be dragged at all.
@@ -2440,19 +2590,312 @@ impl DayCanvas {
 
 	pub(super) fn hit(&self, local: Option<Point>, width: f32) -> Option<usize> {
 		let point = local?;
-		self.blocks
+		let arranged = self.arranged(width);
+		arranged
+			.order
 			.iter()
-			.enumerate()
 			.rev()
-			.find_map(|(index, block)| {
-				self.block_rect(block, width)
-					.contains(point)
-					.then_some(index)
-			})
+			.copied()
+			.find(|&index| self.block_rect(&self.blocks[index], width).contains(point))
 	}
 
+	/// Where a block is drawn: as arranged when it is one of the day's, or
+	/// in the columns it carries when it is a preview.
 	pub(super) fn block_rect(&self, block: &Block, width: f32) -> Rectangle {
-		self.rect_for(block, width, block.start_min, block.end_min)
+		match self.index_of(block) {
+			Some(index) => {
+				let placed = self.arranged(width).slots[index];
+				self.place(
+					placed.slot,
+					placed.inset,
+					width,
+					block.start_min,
+					block.end_min,
+				)
+			}
+			None => self.rect_for(block, width, block.start_min, block.end_min),
+		}
+	}
+
+	/// Which of the day's blocks `block` is, when it is one of them rather
+	/// than a copy.
+	fn index_of(&self, block: &Block) -> Option<usize> {
+		self.blocks
+			.iter()
+			.position(|other| std::ptr::eq(other, block))
+	}
+
+	/// How far a block is stepped in from the left of its column, to show
+	/// what it is drawn over.
+	pub(super) fn inset_of(&self, block: &Block, width: f32) -> f32 {
+		self.index_of(block)
+			.map_or(0.0, |index| self.arranged(width).slots[index].inset)
+	}
+
+	/// The corners of a block that meet another.
+	fn joined_of(&self, block: &Block, width: f32) -> layout::Joined {
+		let arranged = self.arranged(width);
+		match (self.index_of(block), &arranged.corners) {
+			(Some(index), Some(corners)) => corners[index],
+			_ => block.joined,
+		}
+	}
+
+	/// A block's corners: square where it meets a neighbour, rounded
+	/// elsewhere.
+	fn radius_of(&self, block: &Block, width: f32) -> iced::border::Radius {
+		joined_radius(self.joined_of(block, width))
+	}
+
+	/// The corners of a trip that meet another.
+	fn trip_joined(&self, index: usize, width: f32) -> layout::Joined {
+		let arranged = self.arranged(width);
+		match &arranged.corners {
+			Some(corners) => corners[self.blocks.len() + index],
+			None => self.travel[index].joined,
+		}
+	}
+
+	/// Where the blocks go at `width`, worked out once for each width.
+	pub(super) fn arranged(&self, width: f32) -> std::rc::Rc<Arranged> {
+		let key = width.to_bits();
+		if let Some((at, arranged)) = &*self.arranged.borrow()
+			&& *at == key
+			&& arranged.slots.len() == self.blocks.len()
+		{
+			return arranged.clone();
+		}
+		let arranged = std::rc::Rc::new(self.arrange(width));
+		*self.arranged.borrow_mut() = Some((key, arranged.clone()));
+		arranged
+	}
+
+	/// The minutes of the day each block covers, as they were packed.
+	fn spans(&self) -> Vec<layout::Span> {
+		self.blocks
+			.iter()
+			.map(|block| {
+				let (start_min, end_min) = layout::clamp_day(block.start_min, block.end_min)
+					.unwrap_or_else(|| {
+						let start = block.start_min.clamp(0, DAY_MINUTES);
+						(start, (start + 15).min(DAY_MINUTES))
+					});
+				layout::Span { start_min, end_min }
+			})
+			.collect()
+	}
+
+	fn arrange(&self, width: f32) -> Arranged {
+		let side_by_side = || Arranged {
+			slots: self
+				.blocks
+				.iter()
+				.map(|block| layout::Stacked {
+					slot: block.slot(),
+					inset: 0.0,
+				})
+				.collect(),
+			order: (0..self.blocks.len()).collect(),
+			corners: None,
+		};
+		let spans = self.spans();
+		if !layout::any_stackable(&spans) {
+			return side_by_side();
+		}
+		// The packing already put each source left of those after it, so its
+		// columns keep them in that order.
+		let priorities: Vec<_> = self.blocks.iter().map(|block| block.column).collect();
+		let slots = layout::pack_stacked(&spans, &priorities, |overlay| {
+			self.overlay_offset(overlay, width)
+		});
+		if slots.iter().all(|placed| placed.inset == 0.0) {
+			return side_by_side();
+		}
+		// Each is drawn over the ones it starts in.
+		let mut order: Vec<usize> = (0..self.blocks.len()).collect();
+		order.sort_by_key(|&index| spans[index].start_min);
+		let corners = Some(self.joins(&spans, &slots, width));
+		Arranged {
+			slots,
+			order,
+			corners,
+		}
+	}
+
+	/// How far right of the left edge of the event underneath one drawn over
+	/// its end has to start, so it hides none of the title above it and none
+	/// of the time or icons beside it. `None` when that leaves it too narrow,
+	/// or covers the title or the buttons down the right of the one
+	/// underneath, so the two go side by side instead.
+	fn overlay_offset(&self, overlay: &layout::Overlay, width: f32) -> Option<f32> {
+		let under = &self.blocks[overlay.under];
+		let over = &self.blocks[overlay.over];
+		if under.has_controls() {
+			return None;
+		}
+		let bounds = self.place(
+			overlay.under_slot,
+			overlay.under_inset,
+			width,
+			under.start_min,
+			under.end_min,
+		);
+		let label = label_bounds(under, bounds);
+		if label.height < MIN_LABEL_HEIGHT {
+			return None;
+		}
+		let size = self.title_size();
+		let text = label_layout_with(
+			label,
+			&under.title,
+			&under.when,
+			size,
+			under.glyph().is_some(),
+		);
+		let (_, last) = text.title.last()?;
+		let top = self.y_of(over.start_min.clamp(0, DAY_MINUTES));
+		let checkbox = under
+			.completion()
+			.map(|_| completion_bounds(actions_bounds(under, bounds)).1);
+		let title_bottom = last.y + line_height(size);
+		let shown = checkbox.map_or(title_bottom, |checkbox| {
+			title_bottom.max(checkbox.y + checkbox.height)
+		});
+		if top < shown + STACK_CLEARANCE {
+			return None;
+		}
+		let when_line = line_height(size - 1.0);
+		let times = text
+			.times
+			.iter()
+			.filter(|(_, at)| at.y + when_line > top)
+			.map(|(line, at)| at.x + text_width_of(line, size - 1.0));
+		let icons = mark_slots(
+			label,
+			text.bottom,
+			self.compact,
+			marks(under.note.is_some(), under.location.is_some()),
+		)
+		.into_iter()
+		.filter(|(_, icon)| icon.y + icon.height > top)
+		.map(|(_, icon)| icon.x + icon.width);
+		let offset = times
+			.chain(icons)
+			.reduce(f32::max)
+			.map_or(STACK_PEEK, |right| right - bounds.x + STACK_TEXT_GAP);
+		let column = self.place(overlay.over_slot, 0.0, width, over.start_min, over.end_min);
+		let kept = column.width - overlay.under_inset - offset;
+		(kept >= column.width * STACK_MIN_SHARE).then_some(offset)
+	}
+
+	/// The corners of the blocks at `slots`, then of the trips, that meet
+	/// another. Corners an event stepped in no longer reaches stay round.
+	fn joins(
+		&self,
+		spans: &[layout::Span],
+		slots: &[layout::Stacked],
+		width: f32,
+	) -> Vec<layout::Joined> {
+		let minute_height = self.hour_height / 60.0;
+		let stacked = slots.iter().any(|placed| placed.inset > 0.0);
+		let block_slots: Vec<_> = slots.iter().map(|placed| placed.slot).collect();
+		let trips: Vec<_> = self
+			.travel
+			.iter()
+			.map(|trip| match trip.block.and_then(|index| slots.get(index)) {
+				Some(placed) if stacked => (placed.slot, placed.inset),
+				_ => (trip.slot(), 0.0),
+			})
+			.collect();
+		let trip_slots: Vec<_> = trips.iter().map(|(slot, _)| *slot).collect();
+		let (all_spans, all_slots) = joined_pieces(
+			spans,
+			&block_slots,
+			&self.travel,
+			&trip_slots,
+			minute_height,
+		);
+		let mut joined = layout::joined_corners(&all_spans, &all_slots);
+		if !stacked {
+			return joined;
+		}
+		let rects: Vec<Rectangle> = self
+			.blocks
+			.iter()
+			.zip(slots)
+			.map(|(block, placed)| {
+				self.place(
+					placed.slot,
+					placed.inset,
+					width,
+					block.start_min,
+					block.end_min,
+				)
+			})
+			.chain(
+				self.travel
+					.iter()
+					.zip(&trips)
+					.map(|(trip, (slot, inset))| self.trip_rect(trip, *slot, *inset, width)),
+			)
+			.collect();
+		// The columns say a neighbour reaches a corner; check it still does
+		// once events are stepped in.
+		const SLACK: f32 = 0.5;
+		let reaches = |other: usize, x: f32| {
+			let rect = rects[other];
+			rect.x <= x + SLACK && x <= rect.x + rect.width + SLACK
+		};
+		for index in 0..joined.len() {
+			let span = all_spans[index];
+			let rect = rects[index];
+			let (left, right) = (rect.x, rect.x + rect.width);
+			let above = |x: f32| {
+				(0..all_spans.len()).any(|other| {
+					other != index
+						&& all_spans[other].end_min == span.start_min
+						&& reaches(other, x)
+				})
+			};
+			let below = |x: f32| {
+				(0..all_spans.len()).any(|other| {
+					other != index
+						&& all_spans[other].start_min == span.end_min
+						&& reaches(other, x)
+				})
+			};
+			let corners = &mut joined[index];
+			corners.top_left &= above(left);
+			corners.top_right &= above(right);
+			corners.bottom_left &= below(left);
+			corners.bottom_right &= below(right);
+		}
+		joined
+	}
+
+	/// Where a block in `slot`, stepped `inset` in, sits between two times.
+	fn place(
+		&self,
+		slot: layout::Packed,
+		inset: f32,
+		width: f32,
+		start_min: i32,
+		end_min: i32,
+	) -> Rectangle {
+		let start_min = start_min.clamp(0, DAY_MINUTES);
+		let end_min = end_min.clamp(0, DAY_MINUTES);
+		let minute_height = self.hour_height / 60.0;
+		let grid_width = (width - self.gutter).max(40.0);
+		let columns = slot.columns.max(1) as f32;
+		let column = slot.column as f32;
+		let span = slot.column_span.max(1) as f32;
+		let block_width = span * (grid_width / columns) - EVENT_GAP - inset;
+		Rectangle {
+			x: self.gutter + column * (grid_width / columns) + EVENT_GAP / 2.0 + inset,
+			y: start_min as f32 * minute_height,
+			width: block_width.max(8.0),
+			height: ((end_min - start_min) as f32 * minute_height).max(16.0),
+		}
 	}
 
 	/// The rectangle a block occupies for a given pair of times, so the drag
@@ -2464,20 +2907,7 @@ impl DayCanvas {
 		start_min: i32,
 		end_min: i32,
 	) -> Rectangle {
-		let start_min = start_min.clamp(0, DAY_MINUTES);
-		let end_min = end_min.clamp(0, DAY_MINUTES);
-		let minute_height = self.hour_height / 60.0;
-		let grid_width = (width - self.gutter).max(40.0);
-		let columns = block.columns.max(1) as f32;
-		let column = block.column as f32;
-		let span = block.column_span.max(1) as f32;
-		let block_width = span * (grid_width / columns) - EVENT_GAP;
-		Rectangle {
-			x: self.gutter + column * (grid_width / columns) + EVENT_GAP / 2.0,
-			y: start_min as f32 * minute_height,
-			width: block_width.max(8.0),
-			height: ((end_min - start_min) as f32 * minute_height).max(16.0),
-		}
+		self.place(block.slot(), 0.0, width, start_min, end_min)
 	}
 }
 
@@ -2620,9 +3050,12 @@ pub(super) fn completion_bounds(bounds: Rectangle) -> (Rectangle, Rectangle) {
 		width: bounds.width - width,
 		..bounds
 	};
+	// In the top-right corner, beside the title, so an event drawn over the
+	// end of this one leaves it in view.
 	let checkbox = Rectangle {
 		x: bounds.x + label.width,
 		width,
+		height: bounds.height.min(width),
 		..bounds
 	};
 	(label, checkbox)
@@ -2841,6 +3274,8 @@ impl<'a, P: canvas::Program<Message> + 'a> From<LayeredCanvas<P>> for Element<'a
 
 /// A block shorter than this has no room for its label.
 const MIN_LABEL_HEIGHT: f32 = 14.0;
+/// How far the ring around an event drawn over another reaches past its edge.
+const STACK_RING: f32 = 1.5;
 
 /// What of a block is left for its title, time and icons once its buttons
 /// and checkbox have their share, before the checkbox is taken out.

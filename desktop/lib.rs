@@ -27,6 +27,7 @@ pub mod brain_dump;
 pub mod cli;
 pub mod config;
 pub mod dock;
+pub mod fonts;
 pub mod habits;
 pub mod inbox;
 pub mod integrations;

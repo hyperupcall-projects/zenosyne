@@ -566,7 +566,7 @@ fn schedule_grid(
 														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
 														button { class: "event-open", r#type: "button", disabled: sending,
 															onclick: move |_| on_open.call(open_task.clone()),
-															{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+															{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
 														}
 														{crate::completion_control(&task)}
 													}
@@ -586,14 +586,14 @@ fn schedule_grid(
 														if is_block { div { class: "block-filled", style: "height:{filled:.2}%;" } }
 														if is_habit {
 															div { class: "block-label", onclick: move |event| { event.stop_propagation(); on_open.call(edit_habit.clone()); },
-																{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+																{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
 															}
 														} else if is_block {
 															div { class: "block-label",
-																{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+																{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
 															}
 														} else {
-															{crate::event_label(timed, crate::event_height(timed, zoom), time_format, search, &marked)}
+															{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
 														}
 														if is_block { span { class: "block-plan", "Plan" } }
 														if is_habit { span { class: "block-plan", "Record" } }
@@ -723,7 +723,7 @@ mod tests {
 				};
 				let page = format!(
 					"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><div class=\"app\">{html}</div>",
-					crate::style::STYLESHEET.as_str()
+					crate::style::preview_css()
 				);
 				std::fs::write(format!("{directory}/{mode}.html"), page).unwrap();
 			}

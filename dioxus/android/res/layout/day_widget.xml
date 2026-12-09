@@ -33,7 +33,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/zenosyne_sans_medium"
                 android:maxLines="1"
                 android:textSize="16sp" />
         </LinearLayout>
@@ -58,6 +58,7 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:padding="16dp"
+                android:fontFamily="@font/zenosyne_sans"
                 android:text="@string/day_widget_empty"
                 android:textSize="14sp" />
         </FrameLayout>
@@ -77,6 +78,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="@font/zenosyne_sans"
                 android:maxLines="1"
                 android:textSize="11sp" />
 

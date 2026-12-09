@@ -50,12 +50,21 @@ body {
   margin: 0;
 }
 
+/* The app's typeface, as in the app (see scripts/build-fonts.py). */
+@font-face {
+  font-family: "Zenosyne Sans";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: block;
+  src: url("fonts/ZenosyneSans.ttf") format("truetype");
+}
+
 body {
   width: 384px;
   padding: 8px;
   background: var(--ts-background);
   color: var(--ts-text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Zenosyne Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   line-height: 1.45;
 }

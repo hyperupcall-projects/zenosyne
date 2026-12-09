@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.kofler.zenosyne.Fonts
 import dev.kofler.zenosyne.widget.DayRenderer
 import dev.kofler.zenosyne.widget.WidgetColors
 import dev.kofler.zenosyne.widget.WidgetDay
@@ -107,7 +108,7 @@ class AssistActivity : Activity() {
                 text = day?.heading() ?: WidgetDay.heading(Date())
                 setTextColor(colors.text)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                paint.isFakeBoldText = true
+                typeface = Fonts.sans(this@AssistActivity, 600)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
@@ -117,6 +118,7 @@ class AssistActivity : Activity() {
                     text = "Updated ${day.updated}"
                     setTextColor(colors.muted)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    typeface = Fonts.sans(this@AssistActivity)
                 },
             )
         }
@@ -128,6 +130,7 @@ class AssistActivity : Activity() {
                     text = "Open Zenosyne once while unlocked to show today's schedule here."
                     setTextColor(colors.muted)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Fonts.sans(this@AssistActivity)
                     gravity = Gravity.CENTER
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
@@ -143,6 +146,7 @@ class AssistActivity : Activity() {
             Button(this).apply {
                 text = "Unlock to open Zenosyne"
                 isAllCaps = false
+                typeface = Fonts.sans(this@AssistActivity, 500)
                 setTextColor(colors.onAccent)
                 background = GradientDrawable().apply {
                     setColor(colors.accent)
@@ -166,6 +170,8 @@ class AssistActivity : Activity() {
             widthPx.coerceAtLeast(1),
             metrics.density,
             resources.configuration.fontScale,
+            Fonts.sans(this, 500),
+            Fonts.sans(this),
         )
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bitmaps = renderer.allDayRows.map { renderer.drawAllDayRow(it) } +

@@ -815,7 +815,7 @@ mod tests {
 		if let Ok(directory) = std::env::var("ZENOSYNE_SLEEP_ALARM_PREVIEW") {
 			std::fs::write(Path::new(&directory).join(name), format!(
 				"<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}",
-				crate::style::STYLESHEET.as_str()
+				crate::style::preview_css()
 			)).unwrap();
 		}
 	}
