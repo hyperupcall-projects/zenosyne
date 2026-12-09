@@ -294,11 +294,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 				color: if hidden {
 					PRIVATE_COLOR
 				} else {
-					calendar::sleep::shade(
-						event,
-						event.display_color(&state.config.calendar, &state.calendar.calendars),
-						now,
-					)
+					event.display_color(&state.config.calendar, &state.calendar.calendars)
 				},
 				editable,
 				pending: event.details.sending

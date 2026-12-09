@@ -78,9 +78,16 @@ textarea {
     min-width: 0;
 }
 
+/* The Tasks lists, on the page below the navigation bar and its rule. */
 .task-tabs {
+    flex: none;
+    padding: 4px 6px;
     overflow-x: auto;
     scrollbar-width: none;
+}
+
+.task-tabs .nav-tab {
+    min-height: 36px;
 }
 
 .task-tabs::-webkit-scrollbar {
@@ -5129,10 +5136,16 @@ button.unresolved-bar:focus-visible {
         gap: 2px;
     }
 
-    .nav-card .nav-tab {
+    .nav-card .nav-tab,
+    .task-tabs .nav-tab {
         font-size: 13px;
     }
 
+    .task-tabs {
+        padding-inline: 4px;
+    }
+
+    .task-tabs .nav-tab,
     .nav-card .nav-tab:not(.nav-icon),
     .plan-main {
         padding-inline: 4px;
@@ -5207,7 +5220,7 @@ button.unresolved-bar:focus-visible {
 }
 
 @media (max-width: 219px) {
-    .nav-card > .nav-row:not(.task-tabs) {
+    .nav-card > .nav-row {
         flex-wrap: wrap;
     }
 }

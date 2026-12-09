@@ -30,7 +30,6 @@
     color: var(--on-card);
 }
 
-.nav-card:has(.task-tabs) .clock-popup { max-height: calc(100dvh - 106px); }
 .clock-popup > * { flex: none; }
 .nav-clock[aria-pressed="false"] .clock-nav-drawing { color: var(--text); }
 

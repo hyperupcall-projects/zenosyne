@@ -1297,7 +1297,7 @@ mod tests {
 	}
 
 	#[test]
-	fn navigation_divider_is_present_in_task_and_calendar_views() {
+	fn navigation_divider_sits_directly_under_the_bar_above_the_submenus() {
 		let mut state = state_with_task("");
 		for (screen, standalone, view) in [
 			(
@@ -1338,10 +1338,24 @@ mod tests {
 					.bounds();
 				assert_eq!(divider.height, 1.0);
 				assert_eq!(divider.width, width);
+				// Directly under the main row, whether or not submenus show.
 				assert_eq!(
 					divider.y + divider.height,
-					super::super::tabs_height(&state, &metrics)
+					super::super::nav_bar_height(&metrics)
 				);
+				let total = super::super::tabs_height(&state, &metrics);
+				match ui.find(iced::widget::Id::new("plan-tabs")) {
+					Ok(submenus) => {
+						let submenus = submenus.bounds();
+						assert!(submenus.y >= divider.y + divider.height);
+						assert_eq!(submenus.y + submenus.height, total);
+						for label in ["Unfinished", "Inbox", "Today", "Backlog"] {
+							let tab = ui.find(label).unwrap().bounds();
+							assert!(tab.y > divider.y, "{label} is above the rule");
+						}
+					}
+					Err(_) => assert_eq!(total, divider.y + divider.height),
+				}
 			}
 		}
 	}

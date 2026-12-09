@@ -1655,7 +1655,7 @@ fn placed_style(
 	let color = if search.hides_details(&timed.event) {
 		calendar::search::PRIVATE_COLOR
 	} else {
-		calendar::sleep::shade(&timed.event, timed.color, zenosyne_core::clock::now())
+		timed.color
 	};
 	let colors = event_colors(color);
 

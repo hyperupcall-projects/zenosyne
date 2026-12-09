@@ -250,21 +250,6 @@ pub fn slept_notification(event: &Event, format: time_format::TimeFormat) -> (St
 	)
 }
 
-/// Whether a night has not begun yet, so it is drawn washed out like the part
-/// of a time block its tasks don't fill.
-pub fn upcoming(event: &Event, now: DateTime<Local>) -> bool {
-	event.details.sleep.is_some() && now < event.start
-}
-
-/// The color a night is drawn in: `color`, washed out while it is upcoming.
-pub fn shade(event: &Event, color: Color, now: DateTime<Local>) -> Color {
-	if upcoming(event, now) {
-		crate::theme::over(color, crate::theme::BLOCK_EMPTY)
-	} else {
-		color
-	}
-}
-
 /// The first night on or after `today` that wakes on `weekday`: where a
 /// change to that weekday's schedule in Settings takes effect.
 pub fn next_night(today: NaiveDate, weekday: chrono::Weekday) -> NaiveDate {
@@ -1315,18 +1300,6 @@ mod tests {
 			slept_notification(&event, format),
 			("Slept 7h 20m".to_owned(), "00:40 – 08:00".to_owned())
 		);
-	}
-
-	#[test]
-	fn only_nights_yet_to_begin_are_washed_out() {
-		let event = night();
-		assert!(upcoming(&event, at(0)));
-		assert!(!upcoming(&event, at(1)));
-		assert!(!upcoming(&event, at(12)));
-		assert_eq!(shade(&event, COLOR, at(12)), COLOR);
-		let light = shade(&event, COLOR, at(0));
-		assert!(light.r > COLOR.r && light.g > COLOR.g && light.b > COLOR.b);
-		assert!(!upcoming(&appointment(5), at(0)));
 	}
 
 	#[test]

@@ -979,30 +979,29 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	})
 	.width(Fill);
 
-	// The whole navigation is one card pinned to the top of the window.
-	let bar_card = |content: Element<'a, Message>| -> Element<'a, Message> {
-		let card = container(content)
-			.padding(Padding {
-				bottom: TAB_TOP_MARGIN,
-				..Padding::ZERO
-			})
-			.width(Fill)
-			.style(|theme: &iced::Theme| container::Style {
-				border: iced::Border::default(),
-				..controls::card_surface(theme)
-			});
-		column![
-			card,
-			container(iced::widget::rule::horizontal(1).style(footer_divider))
-				.id("nav-divider")
-				.width(Fill)
-		]
+	// The navigation is one card pinned to the top of the window, with a
+	// dark rule directly beneath it. The planning submenus sit below that
+	// rule, on the page rather than in the bar.
+	let card = container(bar)
+		.padding(Padding {
+			bottom: TAB_TOP_MARGIN,
+			..Padding::ZERO
+		})
 		.width(Fill)
-		.into()
-	};
+		.style(|theme: &iced::Theme| container::Style {
+			border: iced::Border::default(),
+			..controls::card_surface(theme)
+		});
+	let navigation = column![
+		card,
+		container(iced::widget::rule::horizontal(1).style(footer_divider))
+			.id("nav-divider")
+			.width(Fill)
+	]
+	.width(Fill);
 	let subtabs = plan_subtabs(state);
 	if subtabs.is_empty() {
-		return bar_card(bar.into());
+		return navigation.into();
 	}
 
 	let labels: Vec<&str> = subtabs.iter().map(|(label, _, _)| *label).collect();
@@ -1022,19 +1021,19 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		);
 	}
 
-	bar_card(
-		column![
-			bar,
-			container(rows).id("plan-tabs").padding(Padding {
-				left: TAB_SIDE_MARGIN,
-				right: TAB_SIDE_MARGIN,
-				top: TASKS_ROW_GAP,
-				bottom: 0.0,
-			}),
-		]
-		.width(Fill)
-		.into(),
-	)
+	navigation
+		.push(
+			container(rows)
+				.id("plan-tabs")
+				.width(Fill)
+				.padding(Padding {
+					left: TAB_SIDE_MARGIN,
+					right: TAB_SIDE_MARGIN,
+					top: TAB_TOP_MARGIN,
+					bottom: TAB_TOP_MARGIN,
+				}),
+		)
+		.into()
 }
 
 /// Whether Plan is lit: its menu is open, or a planning view is on show.
@@ -1143,14 +1142,21 @@ fn nav_caption<'a>(
 	container(content).center_x(Fill).center_y(Fill).into()
 }
 
+/// The height of the navigation bar alone, down to and including the rule
+/// beneath it.
+fn nav_bar_height(metrics: &Metrics) -> f32 {
+	TAB_TOP_MARGIN + tab_height(metrics) + TAB_TOP_MARGIN + 1.0
+}
+
 /// The height `tabs` takes, including planning submenus when shown.
 fn tabs_height(state: &State, metrics: &Metrics) -> f32 {
 	let rows = subtab_rows(&subtab_labels(state), metrics).len() as f32;
-	TAB_TOP_MARGIN
-		+ tab_height(metrics)
-		+ rows * (TASKS_ROW_GAP + tab_height(metrics))
-		+ TAB_TOP_MARGIN
-		+ 1.0
+	let submenus = if rows > 0.0 {
+		2.0 * TAB_TOP_MARGIN + rows * tab_height(metrics) + (rows - 1.0) * TASKS_ROW_GAP
+	} else {
+		0.0
+	};
+	nav_bar_height(metrics) + submenus
 }
 
 fn tab_height(_metrics: &Metrics) -> f32 {

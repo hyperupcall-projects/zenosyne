@@ -235,7 +235,7 @@ pub(super) fn Topbar() -> Element {
 		}
 	});
 
-	// Tasks owns the list navigation beneath the main row.
+	// Tasks owns the list navigation beneath the bar.
 	rsx! {
 		header { class: "nav-card",
 			div { class: "nav-row",
@@ -346,12 +346,13 @@ pub(super) fn Topbar() -> Element {
 					{nav_icon(NavIcon::Settings)}
 				}
 			}
-			if page() == Page::Tasks {
-				div { class: "nav-row task-tabs", {task_tabs} }
-			}
 			if show_clock() {
 				timekeeping::Popup { on_close: move |()| show_clock.set(false) }
 			}
+		}
+		// Beneath the bar and its rule, not part of it.
+		if page() == Page::Tasks {
+			nav { class: "nav-row task-tabs", aria_label: "Task lists", {task_tabs} }
 		}
 	}
 }
