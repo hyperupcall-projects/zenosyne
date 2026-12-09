@@ -446,7 +446,9 @@ pub(super) fn day_canvas_with_gutter<'a>(
 	layered_canvas(DayCanvas {
 		time_format: state.config.appearance.time_format,
 		blocks,
+		priorities,
 		travel,
+		travel_color: state.config.calendar.travel_color(),
 		needle,
 		alarms: alarm_marks,
 		clock: clock_marks(state, day, offset, day_start_hour),

@@ -134,8 +134,13 @@
 .clock-period button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border-radius: 999px; }
 .clock-period button[aria-pressed="true"] { border-color: var(--edge); background: var(--card); box-shadow: var(--shadow-nav); }
 .clock-picker-readout { position: relative; width: 100%; display: grid; place-items: center; padding-inline: 26px; }
-.clock-picker-numbers { display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.clock-picker-numbers { position: relative; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
 .clock-picker-numbers button { border-radius: var(--radius-control); min-width: 39px; font-size: 21px; padding: 2px; }
+.clock-picker-numbers .clock-picker-now {
+    position: absolute; inset-inline-end: calc(100% + 3px); top: 50%; transform: translateY(-50%);
+    display: grid; place-items: center; min-width: 24px; height: 30px;
+}
+.clock-picker-now:hover, .clock-picker-now:active { background: var(--pressed); }
 .clock-picker-numbers button[aria-pressed="true"], .clock-picker-dial button[aria-pressed="true"] { background: var(--accent-soft); color: var(--on-accent-soft); border-color: var(--accent); }
 .clock-step { position: absolute; right: max(0px, calc(50% - 104px)); display: grid; }
 .clock-step button { width: 26px; height: 23px; border-radius: var(--radius-small); }

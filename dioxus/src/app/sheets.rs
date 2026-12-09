@@ -321,6 +321,7 @@ pub(super) fn ViewForm() -> Element {
 		..
 	} = use_context::<DayData>();
 	let mut calendars_error = use_signal(|| None::<String>);
+	let mut travel_color_open = use_signal(|| false);
 	let snapshot = snapshot_memo();
 	let settings = config.read().calendar.clone();
 	let Some(view_tab) = view_sheet() else {
@@ -339,6 +340,15 @@ pub(super) fn ViewForm() -> Element {
 	hidden.sort_by_key(|entry| entry.start);
 	let time_format = config.read().appearance.time_format;
 	let travel_shown = config.read().travel.show;
+	let travel_color = zenosyne_core::hex::HexColor(settings.travel_color()).to_string();
+	let has_travel_color = settings.travel_color.is_some();
+	let mut save_travel_color = move |color| match day::set_travel_color(color) {
+		Ok(saved) => {
+			config.set(saved);
+			calendars_error.set(None);
+		}
+		Err(error) => calendars_error.set(Some(error)),
+	};
 	let error = calendars_error().map(|message| {
 		rsx! { p { class: "error-text", "{message}" } }
 	});
@@ -372,25 +382,44 @@ pub(super) fn ViewForm() -> Element {
 					}
 				}
 			});
-			// Travel is not an event kind, but it is toggled with the sources
-			// that are, as on the desktop.
 			let travel_row = (heading == "Zenosyne").then(|| {
-				let swatch = format!("background:{};", css_color(calendar::colors::TRAVEL));
 				rsx! {
-					button {
-						class: "source-row",
-						role: "switch",
-						aria_checked: travel_shown.to_string(),
-						onclick: move |_| match day::set_travel_shown(!travel_shown) {
-							Ok(saved) => {
-								config.set(saved);
-								calendars_error.set(None);
+					div { class: "travel-source-row",
+						button {
+							class: "source-swatch", r#type: "button",
+							aria_label: "Color for Travel", aria_expanded: travel_color_open(),
+							style: "background:{travel_color};",
+							onclick: move |_| { let open = travel_color_open(); travel_color_open.set(!open); }
+						}
+						button {
+							class: "source-row",
+							role: "switch",
+							aria_checked: travel_shown.to_string(),
+							onclick: move |_| match day::set_travel_shown(!travel_shown) {
+								Ok(saved) => {
+									config.set(saved);
+									calendars_error.set(None);
+								}
+								Err(error) => calendars_error.set(Some(error)),
+							},
+							span { class: "source-name", "Travel" }
+							span { class: "source-switch", span { class: "source-knob" } }
+						}
+					}
+					if travel_color_open() {
+						label { class: "item-color-custom",
+							"Travel color"
+							input { r#type: "color", value: "{travel_color}",
+								onchange: move |event| {
+									if let Ok(color) = zenosyne_core::hex::parse(&event.value()) {
+										save_travel_color(Some(zenosyne_core::hex::HexColor(color)));
+									}
+								}
 							}
-							Err(error) => calendars_error.set(Some(error)),
-						},
-						span { class: "source-swatch", style: "{swatch}" }
-						span { class: "source-name", "Travel" }
-						span { class: "source-switch", span { class: "source-knob" } }
+						}
+						button { class: "btn editor-wide", r#type: "button", disabled: !has_travel_color,
+							onclick: move |_| save_travel_color(None), "Reset to default"
+						}
 					}
 				}
 			});

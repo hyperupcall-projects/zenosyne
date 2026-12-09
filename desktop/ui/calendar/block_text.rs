@@ -588,6 +588,9 @@ pub(super) fn travel_key(travel: &[TravelBox]) -> u64 {
 		hash = hash.wrapping_mul(31).wrapping_add(trip.column as u64);
 		hash = hash.wrapping_mul(31).wrapping_add(trip.columns as u64);
 		hash = hash.wrapping_mul(31).wrapping_add(trip.column_span as u64);
+		hash = hash
+			.wrapping_mul(31)
+			.wrapping_add(trip.block.map_or(u64::MAX, |index| index as u64));
 		for byte in trip.label.bytes() {
 			hash = hash.wrapping_mul(31).wrapping_add(u64::from(byte));
 		}

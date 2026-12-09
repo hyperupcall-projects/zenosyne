@@ -322,6 +322,8 @@ fn time_that_fits(when: &str, size: f32, room: f32) -> Option<String> {
 /// Where each of a day's events and trips goes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Arranged {
+	/// Events in paint order, with each trip drawn alongside its event.
+	pub order: Vec<usize>,
 	/// Parallel to the day's events: its columns, and how far it is stepped
 	/// in from the left of them.
 	pub events: Vec<Stacked>,
@@ -329,36 +331,6 @@ pub(crate) struct Arranged {
 	pub trips: Vec<Stacked>,
 	pub event_joins: Vec<Joined>,
 	pub trip_joins: Vec<Joined>,
-}
-
-impl Arranged {
-	/// Side by side, as the day was packed.
-	fn side_by_side(timed: &[TimedEvent], travel: &[TravelBox], minute_height: f32) -> Self {
-		let (event_joins, trip_joins) = crate::day::joined_corners(timed, travel, minute_height);
-		Self {
-			events: timed
-				.iter()
-				.map(|timed| unstacked(timed.column, timed.columns, timed.column_span))
-				.collect(),
-			trips: travel
-				.iter()
-				.map(|trip| unstacked(trip.column, trip.columns, trip.column_span))
-				.collect(),
-			event_joins,
-			trip_joins,
-		}
-	}
-}
-
-fn unstacked(column: usize, columns: usize, column_span: usize) -> Stacked {
-	Stacked {
-		slot: Packed {
-			column,
-			columns,
-			column_span,
-		},
-		inset: 0.0,
-	}
 }
 
 /// What the layout needs to know about each event besides its time.
@@ -375,43 +347,68 @@ pub(crate) struct Facts<'a> {
 pub(crate) fn arrange(
 	timed: &[TimedEvent],
 	travel: &[TravelBox],
-	width: Option<f32>,
 	minute_height: f32,
-	facts: &Facts,
+	stacking: Option<(f32, &Facts)>,
 ) -> Arranged {
-	let spans: Vec<Span> = timed
+	let spans: Vec<_> = timed
 		.iter()
 		.map(|timed| Span {
 			start_min: timed.start_min,
 			end_min: timed.end_min,
 		})
 		.collect();
-	let Some(width) = width.filter(|_| layout::any_stackable(&spans)) else {
-		return Arranged::side_by_side(timed, travel, minute_height);
-	};
-	let priorities: Vec<_> = timed.iter().map(|timed| timed.column).collect();
-	let events = layout::pack_stacked(&spans, &priorities, |overlay| {
-		overlay_offset(timed, overlay, width, minute_height, facts)
-	});
-	if events.iter().all(|placed| placed.inset == 0.0) {
-		return Arranged::side_by_side(timed, travel, minute_height);
-	}
-	// A trip hangs off the event it leads to, wherever that went.
-	let trips: Vec<Stacked> = travel
+	let trip_spans: Vec<_> = travel
 		.iter()
-		.map(|trip| {
-			timed
-				.iter()
-				.position(|timed| timed.event.id == trip.event_id)
-				.map_or_else(
-					|| unstacked(trip.column, trip.columns, trip.column_span),
-					|index| events[index],
-				)
-		})
+		.map(|trip| trip.drawn_span(minute_height))
 		.collect();
-	let (event_joins, trip_joins) =
-		joins(timed, travel, &spans, &events, &trips, width, minute_height);
+	let packed_spans = layout::spans_with_travel(
+		&spans,
+		travel
+			.iter()
+			.zip(&trip_spans)
+			.map(|(trip, &span)| (trip.block, span)),
+	);
+	let repack = packed_spans != spans;
+	let priorities: Vec<_> = timed
+		.iter()
+		.map(|event| if repack { event.priority } else { event.column })
+		.collect();
+	let mut events = stacking
+		.filter(|_| layout::any_stackable(&packed_spans))
+		.map_or_else(Vec::new, |(width, facts)| {
+			layout::pack_stacked(&packed_spans, &priorities, |overlay| {
+				overlay_offset(
+					timed,
+					overlay,
+					packed_spans[overlay.over].start_min,
+					width,
+					minute_height,
+					facts,
+				)
+			})
+		});
+	let stacked = events.iter().any(|placed| placed.inset > 0.0);
+	if !stacked {
+		let packed = if repack {
+			layout::pack_prioritized(&packed_spans, &priorities)
+		} else {
+			timed.iter().map(crate::unstacked_slot).collect()
+		};
+		events = packed
+			.into_iter()
+			.map(|slot| Stacked { slot, inset: 0.0 })
+			.collect();
+	}
+	let trips: Vec<_> = travel.iter().map(|trip| events[trip.block]).collect();
+	let mut order: Vec<_> = (0..timed.len()).collect();
+	if stacked {
+		order.sort_by_key(|&index| packed_spans[index].start_min);
+	}
+	let all_spans: Vec<_> = spans.into_iter().chain(trip_spans).collect();
+	let width = stacking.filter(|_| stacked).map(|(width, _)| width);
+	let (event_joins, trip_joins) = joins(&all_spans, &events, &trips, width);
 	Arranged {
+		order,
 		events,
 		trips,
 		event_joins,
@@ -441,12 +438,12 @@ fn height_of(timed: &TimedEvent, minute_height: f32) -> f32 {
 fn overlay_offset(
 	timed: &[TimedEvent],
 	overlay: &Overlay,
+	over_start: i32,
 	width: f32,
 	minute_height: f32,
 	facts: &Facts,
 ) -> Option<f32> {
 	let under = &timed[overlay.under];
-	let over = &timed[overlay.over];
 	let kind = EventKind::of(under, facts.search);
 	if kind.has_controls() {
 		return None;
@@ -462,7 +459,7 @@ fn overlay_offset(
 		height,
 		Some(under_width),
 	);
-	let top = (over.start_min - under.start_min) as f32 * minute_height;
+	let top = (over_start - under.start_min) as f32 * minute_height;
 	let title_bottom = EDGE + text.top + text.title_taken as f32 * TITLE_LINE;
 	let checkbox_bottom = if kind == EventKind::Check {
 		EDGE + check_lane(under_width - 2.0 * EDGE).min(height - 2.0 * EDGE)
@@ -498,22 +495,22 @@ fn overlay_offset(
 /// The corners of the events, then of the trips, that meet another. Corners
 /// an event stepped in no longer reaches stay round.
 fn joins(
-	timed: &[TimedEvent],
-	travel: &[TravelBox],
 	spans: &[Span],
 	events: &[Stacked],
 	trips: &[Stacked],
-	width: f32,
-	minute_height: f32,
+	width: Option<f32>,
 ) -> (Vec<Joined>, Vec<Joined>) {
-	let trip_spans = travel.iter().map(|trip| {
-		let minutes = layout::drawn_trip_minutes(trip.minutes, minute_height);
-		layout::travel_span(trip.anchor_min, minutes, false)
-	});
-	let all_spans: Vec<Span> = spans.iter().copied().chain(trip_spans).collect();
-	let all: Vec<Stacked> = events.iter().chain(trips).copied().collect();
-	let slots: Vec<Packed> = all.iter().map(|placed| placed.slot).collect();
-	let mut joined = layout::joined_corners(&all_spans, &slots);
+	let all: Vec<_> = events.iter().chain(trips).copied().collect();
+	let slots: Vec<_> = all.iter().map(|placed| placed.slot).collect();
+	let mut joined = layout::joined_corners(spans, &slots);
+	if let Some(width) = width {
+		check_join_reach(spans, &all, width, &mut joined);
+	}
+	let trip_joins = joined.split_off(events.len());
+	(joined, trip_joins)
+}
+
+fn check_join_reach(all_spans: &[Span], all: &[Stacked], width: f32, joined: &mut [Joined]) {
 	let reach: Vec<(f32, f32)> = all
 		.iter()
 		.map(|placed| {
@@ -547,8 +544,6 @@ fn joins(
 		corners.bottom_left &= meets(left, false);
 		corners.bottom_right &= meets(right, false);
 	}
-	let trip_joins = joined.split_off(timed.len());
-	(joined, trip_joins)
 }
 
 #[cfg(test)]

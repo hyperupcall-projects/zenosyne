@@ -440,7 +440,10 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			queue_save(state)
 		}
 		SettingsMessage::ZenosyneColorPicked(id, color) => {
-			if let Some(source) = calendar::sources::ZenosyneSource::from_id(&id) {
+			if id == calendar::sources::TRAVEL_SOURCE_ID {
+				state.config.calendar.travel_color = color.map(crate::hex::HexColor);
+				state.calendar.color_editor = None;
+			} else if let Some(source) = calendar::sources::ZenosyneSource::from_id(&id) {
 				source.set_color(&mut state.config.calendar, color);
 				state.calendar.apply_task_colors(&state.config.calendar);
 				state.calendar.color_editor = None;

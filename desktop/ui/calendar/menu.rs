@@ -58,9 +58,10 @@ pub(super) fn source_color_picker<'a>(
 	.into()
 }
 
-/// The palette shown under a Zenosyne event kind whose color is being changed.
+/// The palette shown under a Zenosyne calendar source.
 pub(super) fn zenosyne_color_picker<'a>(
-	source: calendar::sources::ZenosyneSource,
+	id: &str,
+	label: &str,
 	current: Option<Color>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
@@ -73,7 +74,7 @@ pub(super) fn zenosyne_color_picker<'a>(
 					color,
 					current == Some(color),
 					Message::Settings(SettingsMessage::ZenosyneColorPicked(
-						source.id().to_owned(),
+						id.to_owned(),
 						Some(color),
 					)),
 				)
@@ -90,13 +91,13 @@ pub(super) fn zenosyne_color_picker<'a>(
 	)
 	.width(Fill)
 	.on_press(Message::Settings(SettingsMessage::ZenosyneColorPicked(
-		source.id().to_owned(),
+		id.to_owned(),
 		None,
 	)))
 	.style(crate::ui::controls::secondary);
 
 	column![
-		text(format!("Color for {}", source.label()))
+		text(format!("Color for {label}"))
 			.size(metrics.label() - 1.0)
 			.style(text::secondary),
 		column(rows).spacing(6.0),
@@ -105,24 +106,6 @@ pub(super) fn zenosyne_color_picker<'a>(
 	.spacing(6.0)
 	.width(Fill)
 	.into()
-}
-
-/// The swatch beside Travel: the gray its trips are drawn on the grid, with no
-/// picker of its own.
-fn travel_swatch<'a>() -> Element<'a, Message> {
-	container(Space::new())
-		.width(Length::Fixed(14.0))
-		.height(Length::Fixed(14.0))
-		.style(|_theme: &Theme| container::Style {
-			background: Some(colors::TRAVEL.into()),
-			border: iced::Border {
-				color: Color::BLACK.scale_alpha(0.45),
-				width: 1.0,
-				radius: crate::ui::controls::RADIUS_SMALL.into(),
-			},
-			..container::Style::default()
-		})
-		.into()
 }
 
 /// A row of the Zoom section. `message` is `None` when there is no further to go.
@@ -285,18 +268,22 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 		);
 		if editing {
 			section = section.push(zenosyne_color_picker(
-				source,
+				source.id(),
+				source.label(),
 				source.custom_color(&state.config.calendar),
 				metrics,
 			));
 		}
 	}
-	// Travel is not an event kind, so its row has no color picker: the swatch
-	// only shows the gray its trips are drawn in. It is toggled here with the
-	// other Zenosyne sources, and off means no route is ever worked out.
+	let travel_id = calendar::sources::TRAVEL_SOURCE_ID;
+	let editing_travel = state.calendar.color_editor.as_deref() == Some(travel_id);
 	section = section.push(
 		row![
-			travel_swatch(),
+			swatch_button(
+				state.config.calendar.travel_color(),
+				editing_travel,
+				Message::Settings(SettingsMessage::SourceColorEditorToggled(travel_id.into())),
+			),
 			text("Travel").size(metrics.label()).width(Fill),
 			crate::ui::controls::toggler(state.travel.show)
 				.on_toggle(|_| Message::Travel(crate::travel::Action::Toggle)),
@@ -304,6 +291,14 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 		.spacing(8.0)
 		.align_y(Alignment::Center),
 	);
+	if editing_travel {
+		section = section.push(zenosyne_color_picker(
+			travel_id,
+			"Travel",
+			state.config.calendar.travel_color.map(|color| color.0),
+			metrics,
+		));
+	}
 	panel = panel.push(section);
 	if state.calendar.calendars.is_empty() {
 		panel = panel.push(

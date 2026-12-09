@@ -4,6 +4,8 @@ use super::{Event, sleep};
 use crate::config::CalendarSettings;
 use iced_core::Color;
 
+pub const TRAVEL_SOURCE_ID: &str = "zenosyne:travel";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZenosyneSource {
 	Tasks,

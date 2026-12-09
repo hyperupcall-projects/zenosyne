@@ -1001,6 +1001,9 @@ pub struct CalendarSettings {
 	/// grape. A habit with its own Google `colorId` keeps that color.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub habit_color: Option<HexColor>,
+	/// Color of travel boxes. None uses the built-in light gray.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub travel_color: Option<HexColor>,
 	/// The calendar new events are created on, by id. `None` means the primary
 	/// calendar, falling back to the first writable one. Set from the calendar
 	/// settings pane.
@@ -1041,6 +1044,7 @@ impl Default for CalendarSettings {
 			time_block_color: None,
 			task_event_color: None,
 			habit_color: None,
+			travel_color: None,
 			default_calendar: None,
 		}
 	}
@@ -1267,6 +1271,13 @@ impl CalendarSettings {
 	/// color of its own.
 	pub fn habit_color(&self) -> Color {
 		self.habit_color.map_or(colors::HABIT, |color| color.0)
+	}
+
+	/// The opaque fill of a travel box.
+	pub fn travel_color(&self) -> Color {
+		let mut color = self.travel_color.map_or(colors::TRAVEL, |color| color.0);
+		color.a = 1.0;
+		color
 	}
 
 	/// Sets the all-day event color, or clears it back to the built-in default.
@@ -2191,6 +2202,29 @@ mod tests {
 		let config = Config::load_from(&path);
 		assert!(config.travel.show);
 		assert_eq!(config.calendar.first_day_of_week, FirstDayOfWeek::Saturday);
+	}
+
+	#[test]
+	fn travel_color_is_saved_and_stays_opaque() {
+		let (_directory, path) = database();
+		assert_eq!(
+			Config::load_from(&path).calendar.travel_color(),
+			colors::TRAVEL
+		);
+		let custom = Color::from_rgba8(0x18, 0x62, 0x40, 0.5);
+		update_at(&path, |config| {
+			config.calendar.travel_color = Some(HexColor(custom))
+		})
+		.unwrap();
+		assert_eq!(
+			Config::load_from(&path).calendar.travel_color(),
+			Color::from_rgb8(0x18, 0x62, 0x40)
+		);
+		update_at(&path, |config| config.calendar.travel_color = None).unwrap();
+		assert_eq!(
+			Config::load_from(&path).calendar.travel_color(),
+			colors::TRAVEL
+		);
 	}
 
 	#[test]

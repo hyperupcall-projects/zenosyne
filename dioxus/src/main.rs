@@ -888,46 +888,49 @@ fn timeline(
 	let width = day_layout::grid_width();
 	let when = |event: &Event| event_when(event, time_format);
 	let marked = |timed: &TimedEvent| marks.of(&timed.event, settings, search);
+	let facts = day_layout::Facts {
+		search,
+		when: &when,
+		marks: &marked,
+	};
 	let arranged = day_layout::arrange(
 		&model.timed,
 		travel,
-		width,
 		HOUR_HEIGHT * zoom / 60.0,
-		&day_layout::Facts {
-			search,
-			when: &when,
-			marks: &marked,
-		},
+		width.map(|width| (width, &facts)),
 	);
-	let events: Vec<Element> = model
-		.timed
-		.iter()
-		.zip(&arranged.events)
-		.zip(arranged.event_joins)
-		.map(|((timed, placed), joined)| {
-			timed_event_view(
-				timed,
-				Placement {
-					placed: *placed,
-					joined,
-					width,
-				},
-				marked(timed),
-				time_format,
-				open_block,
-				editing,
-				sleep_timer,
+	let mut pieces = Vec::with_capacity(model.timed.len() + travel.len());
+	for &index in &arranged.order {
+		let timed = &model.timed[index];
+		pieces.push(timed_event_view(
+			timed,
+			Placement {
+				placed: arranged.events[index],
+				joined: arranged.event_joins[index],
+				width,
+			},
+			marked(timed),
+			time_format,
+			open_block,
+			editing,
+			sleep_timer,
+			zoom,
+			search,
+		));
+		for (trip_index, trip) in travel
+			.iter()
+			.enumerate()
+			.filter(|(_, trip)| trip.block == index)
+		{
+			pieces.push(placed_travel_view(
+				trip,
+				arranged.trips[trip_index],
+				arranged.trip_joins[trip_index],
 				zoom,
-				search,
-			)
-		})
-		.collect();
-	let trips: Vec<Element> = travel
-		.iter()
-		.zip(&arranged.trips)
-		.zip(arranged.trip_joins)
-		.map(|((trip, placed), joined)| placed_travel_view(trip, *placed, joined, zoom))
-		.collect();
+				settings.travel_color(),
+			));
+		}
+	}
 
 	let now_line = model.now_min.map(|minutes| {
 		let top = scaled_px(minutes as f32 * HOUR_HEIGHT / 60.0);
@@ -974,8 +977,7 @@ fn timeline(
 							"data-clock": calendar_gestures::clock_attr(time_format),
 							{lines.into_iter()}
 							alarms::AlarmLines { day: model.day, hour_start: model.hour_start }
-							{events.into_iter()}
-							{trips.into_iter()}
+							{pieces.into_iter()}
 							{now_line}
 							alarms::AlarmMarks { day: model.day, hour_start: model.hour_start, time_format }
 							alarms::AlarmNeedle { day: model.day, hour_start: model.hour_start, time_format }
@@ -1555,17 +1557,7 @@ fn unstacked_slot(timed: &TimedEvent) -> calendar::layout::Packed {
 	}
 }
 
-fn event_style(timed: &TimedEvent, joined: calendar::layout::Joined, search: &Search) -> String {
-	let slot = unstacked_slot(timed);
-	placed_style(
-		timed,
-		calendar::layout::Stacked { slot, inset: 0.0 },
-		joined,
-		search,
-	)
-}
-
-/// [`event_style`] in `placed`'s columns, stepped in as far as it says.
+/// Positions an event in its assigned columns and applies its inset.
 fn placed_style(
 	timed: &TimedEvent,
 	placed: calendar::layout::Stacked,
@@ -1628,30 +1620,20 @@ fn event_colors(fill: zenosyne_core::Color) -> String {
 	)
 }
 
-/// A trip's gray box, with its words only when it is tall enough for them.
-fn travel_view(trip: &day::TravelBox, joined: calendar::layout::Joined, zoom: f32) -> Element {
-	let slot = calendar::layout::Packed {
-		column: trip.column,
-		columns: trip.columns,
-		column_span: trip.column_span,
-	};
-	placed_travel_view(
-		trip,
-		calendar::layout::Stacked { slot, inset: 0.0 },
-		joined,
-		zoom,
-	)
-}
-
-/// [`travel_view`] in `placed`'s columns, stepped in as far as it says.
+/// A trip's box, with its words only when it is tall enough for them.
 fn placed_travel_view(
 	trip: &day::TravelBox,
 	placed: calendar::layout::Stacked,
 	joined: calendar::layout::Joined,
 	zoom: f32,
+	color: zenosyne_core::Color,
 ) -> Element {
-	let style = travel_style(trip, placed, joined);
-	if travel_height(trip, zoom) < look::TRAVEL_LABEL_HEIGHT {
+	let height = travel_height(trip, zoom);
+	if height <= 0.0 {
+		return rsx! {};
+	}
+	let style = travel_style(trip, placed, joined, color);
+	if height < look::TRAVEL_LABEL_HEIGHT {
 		rsx! {
 			div { key: "travel-{trip.event_id}", class: "grid-travel blank", style: "{style}" }
 		}
@@ -1664,11 +1646,12 @@ fn placed_travel_view(
 
 /// How tall a trip's box is at `zoom`, as `travel_style` draws it.
 fn travel_height(trip: &day::TravelBox, zoom: f32) -> f32 {
-	if trip.minutes == 0 {
+	let height = if trip.minutes == 0 {
 		look::TRAVEL_LABEL_HEIGHT
 	} else {
 		(trip.minutes as f32 * HOUR_HEIGHT * zoom / 60.0).max(look::TRAVEL_MIN_HEIGHT)
-	}
+	};
+	height.min(trip.anchor_min as f32 * HOUR_HEIGHT * zoom / 60.0)
 }
 
 /// Where a trip's box sits: ending at the start of the event it leads to, in
@@ -1679,6 +1662,7 @@ fn travel_style(
 	trip: &day::TravelBox,
 	placed: calendar::layout::Stacked,
 	joined: calendar::layout::Joined,
+	color: zenosyne_core::Color,
 ) -> String {
 	let height = if trip.minutes == 0 {
 		format!("{}px", look::TRAVEL_LABEL_HEIGHT)
@@ -1692,12 +1676,13 @@ fn travel_style(
 	let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
 	let width = stepped_width(span, placed.inset);
 	let inset = look::EVENT_GAP / 2.0 + placed.inset;
-	let background = css_color(calendar::colors::TRAVEL);
-	let ink = css_color(calendar::colors::on_color(calendar::colors::TRAVEL));
+	let background = css_color(color);
+	let edge = css_color(look::over(color, look::TRAVEL_EDGE));
+	let ink = css_color(calendar::colors::on_color(color));
 	let corners = joined_corners(joined);
 
 	format!(
-		"top:{top};height:{height};left:calc({left:.4}% + {inset}px);width:{width};{corners}background:{background};color:{ink};"
+		"top:{top};height:min({height}, {anchor});left:calc({left:.4}% + {inset}px);width:{width};{corners}background:{background};border-color:{edge};color:{ink};"
 	)
 }
 
@@ -1806,13 +1791,11 @@ mod tests {
 	#[test]
 	fn a_short_trip_keeps_its_corners_but_drops_its_words() {
 		let trip = day::TravelBox {
+			block: 0,
 			event_id: "standup".into(),
 			label: "2 min walk".into(),
 			minutes: 2,
 			anchor_min: 9 * 60,
-			column: 0,
-			columns: 1,
-			column_span: 1,
 			time_block: false,
 		};
 		assert_eq!(travel_height(&trip, 1.0), look::TRAVEL_MIN_HEIGHT);
@@ -1825,9 +1808,14 @@ mod tests {
 			},
 			inset: 0.0,
 		};
-		let style = travel_style(&trip, placed, calendar::layout::Joined::default());
+		let style = travel_style(
+			&trip,
+			placed,
+			calendar::layout::Joined::default(),
+			calendar::colors::TRAVEL,
+		);
 		assert!(
-			style.contains(&format!("height:max({}px, ", look::TRAVEL_MIN_HEIGHT)),
+			style.contains(&format!("height:min(max({}px, ", look::TRAVEL_MIN_HEIGHT)),
 			"{style}"
 		);
 
@@ -2496,7 +2484,8 @@ mod sheet_tests {
 				when: &when,
 				marks: &marked,
 			};
-			let arranged = day_layout::arrange(&model.timed, &[], width, 1.0, &facts);
+			let arranged =
+				day_layout::arrange(&model.timed, &[], 1.0, width.map(|width| (width, &facts)));
 			let height = scaled_px(24.0 * HOUR_HEIGHT);
 			rsx! {
 				div { class: "timeline-card", style: "width:340px;height:640px;",

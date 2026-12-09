@@ -129,7 +129,7 @@ fn widget_day(
 				.find(|trip| trip.event_id == timed.event.id)
 				.map(|trip| WidgetTravel {
 					label: trip.label.clone(),
-					color: hex(calendar::colors::TRAVEL),
+					color: hex(settings.travel_color()),
 					minutes: trip.minutes,
 					half_width: trip.time_block,
 				}),

@@ -13,9 +13,9 @@ use crate::app::Message;
 use crate::calendar::time_format::TimeFormat;
 use chrono::{NaiveTime, Timelike};
 use iced::widget::canvas::{self, Frame, LineCap, Path, Stroke};
-use iced::widget::{Space, button, column, container, row, text};
+use iced::widget::{Space, button, column, container, row, text, tooltip};
 use iced::{
-	Alignment, Border, Color, Element, Fill, Font, Point, Rectangle, Renderer, Shadow, Theme,
+	Alignment, Border, Color, Element, Fill, Font, Point, Rectangle, Renderer, Shadow, Size, Theme,
 	Vector, font::Weight, mouse, touch,
 };
 
@@ -102,18 +102,28 @@ pub fn picker<'a>(
 	};
 	// The arrows step the unit being picked, or always the minutes.
 	let stepped = if spec.step_chosen { unit } else { Unit::Minute };
-	let step = |delta: i32| {
+	let (add, subtract) = match stepped {
+		Unit::Hour => ("Add hour", "Subtract hour"),
+		Unit::Minute => ("Add minute", "Subtract minute"),
+		Unit::Second => ("Add second", "Subtract second"),
+	};
+	let step = |delta: i32, label| {
 		let (hour, minute, second) = match stepped {
 			Unit::Hour => ((hour as i32 + delta).rem_euclid(24) as u32, minute, second),
 			Unit::Minute => (hour, (minute as i32 + delta).rem_euclid(60) as u32, second),
 			Unit::Second => (hour, minute, (second as i32 + delta).rem_euclid(60) as u32),
 		};
-		button(canvas(Chevron { up: delta > 0 }).width(10).height(10))
+		let button = button(canvas(Chevron { up: delta > 0 }).width(10).height(10))
 			.padding([5, 7])
 			.style(quiet)
-			.on_press(at(hour, minute, second))
+			.on_press(at(hour, minute, second));
+		if spec.day_night {
+			picker_tooltip(button, label, tooltip::Position::Left)
+		} else {
+			button.into()
+		}
 	};
-	let steps = column![step(1), step(-1)].align_x(Alignment::Center);
+	let steps = column![step(1, add), step(-1, subtract)].align_x(Alignment::Center);
 	// Three numbers have to fit where two did.
 	let (size, width) = match (spec.seconds, spec.compact) {
 		(true, false) => (24.0, 46.0),
@@ -122,9 +132,26 @@ pub fn picker<'a>(
 		(false, true) => (23.0, 42.0),
 	};
 	let colon = || text(":").size(size - 4.0).style(muted_text);
+	// Match the width of the arrows so the numbers stay centered over the dial.
+	let leading: Element<'_, Message> = if spec.day_night {
+		let change = change.clone();
+		picker_tooltip(
+			button(canvas(NowIcon).width(16).height(16))
+				.width(STEPS_WIDTH)
+				.padding([7, 4])
+				.style(quiet)
+				.on_press_with(move || {
+					let now = crate::clock::now();
+					change(now.hour(), now.minute(), 0)
+				}),
+			"Set to current time",
+			tooltip::Position::Bottom,
+		)
+	} else {
+		Space::new().width(STEPS_WIDTH).into()
+	};
 	let mut readout = row![
-		// Balances the arrows so the readout sits over the dial's center.
-		Space::new().width(STEPS_WIDTH),
+		leading,
 		number(
 			if spec.day_night {
 				format!("{shown_hour:02}")
@@ -197,6 +224,18 @@ pub fn picker<'a>(
 }
 
 const STEPS_WIDTH: f32 = 24.0;
+
+fn picker_tooltip<'a>(
+	button: impl Into<Element<'a, Message>>,
+	label: &'static str,
+	position: tooltip::Position,
+) -> Element<'a, Message> {
+	tooltip(button, text(label).size(12), position)
+		.gap(4)
+		.padding(6)
+		.style(super::controls::surface)
+		.into()
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Half {
@@ -347,6 +386,37 @@ fn accent(theme: &Theme) -> Color {
 
 fn canvas<P: canvas::Program<Message>>(program: P) -> iced::widget::Canvas<P, Message> {
 	iced::widget::canvas(program)
+}
+
+struct NowIcon;
+
+impl canvas::Program<Message> for NowIcon {
+	type State = ();
+
+	fn draw(
+		&self,
+		_state: &(),
+		renderer: &Renderer,
+		theme: &Theme,
+		bounds: Rectangle,
+		_cursor: mouse::Cursor,
+	) -> Vec<canvas::Geometry> {
+		let mut frame = Frame::new(renderer, bounds.size());
+		let outline =
+			Path::rounded_rectangle(Point::new(5.0, 2.0), Size::new(9.0, 12.0), 2.0.into());
+		frame.stroke(&outline, Stroke::default().with_color(muted(theme)));
+		let ticker = Color::from_rgb8(0xb5, 0x6d, 0x71);
+		let left = Point::new(2.75, 6.0);
+		frame.stroke(
+			&Path::line(left, Point::new(14.5, left.y)),
+			Stroke::default()
+				.with_color(ticker)
+				.with_width(1.5)
+				.with_line_cap(LineCap::Round),
+		);
+		frame.fill(&Path::circle(left, 1.6), ticker);
+		vec![frame.into_geometry()]
+	}
 }
 
 /// An up or down chevron in the text color it sits on.

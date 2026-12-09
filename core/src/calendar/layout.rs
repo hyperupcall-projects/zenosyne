@@ -495,6 +495,20 @@ pub fn travel_span(anchor_min: i32, minutes: u32, below: bool) -> Span {
 	}
 }
 
+/// Expands each event's packing span to cover its attached trips. Callers
+/// keep the original spans for drawing the individual pieces.
+pub fn spans_with_travel(
+	events: &[Span],
+	trips: impl IntoIterator<Item = (usize, Span)>,
+) -> Vec<Span> {
+	let mut spans = events.to_vec();
+	for (event, trip) in trips {
+		spans[event].start_min = spans[event].start_min.min(trip.start_min.max(0));
+		spans[event].end_min = spans[event].end_min.max(trip.end_min.min(24 * 60));
+	}
+	spans
+}
+
 /// Minutes from midnight, clamped to a single day so the grid never draws
 /// off either end.
 pub fn clamp_day(start_min: i32, end_min: i32) -> Option<(i32, i32)> {

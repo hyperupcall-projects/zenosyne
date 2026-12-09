@@ -326,6 +326,11 @@ pub(super) fn Picker(
 	let step = move |delta: i32| {
 		at((values[current] as i32 + delta).rem_euclid(if current == 0 { 24 } else { 60 }) as u32);
 	};
+	let (add, subtract) = match (alarm, current) {
+		(true, 0) => ("Add hour", "Subtract hour"),
+		(true, _) => ("Add minute", "Subtract minute"),
+		(false, _) => ("Increase selected unit", "Decrease selected unit"),
+	};
 	let selected = values[current] % if current == 0 { 12 } else { 60 };
 	let (hand_x, hand_y) = polar(
 		62.0,
@@ -347,6 +352,21 @@ pub(super) fn Picker(
 			}
 			div { class: "clock-picker-readout",
 				div { class: "clock-picker-numbers",
+					if alarm {
+						button { class: "clock-picker-now", r#type: "button",
+							aria_label: "Set to current time", title: "Set to current time",
+							onclick: move |_| {
+								let now = zenosyne_core::clock::now();
+								on_change.call([now.hour(), now.minute(), 0]);
+							},
+							svg { width: "16", height: "16", view_box: "0 0 16 16", "aria-hidden": "true",
+								rect { x: "5", y: "2", width: "9", height: "12", rx: "2", fill: "none", stroke: "var(--muted)" }
+								line { x1: "2.75", y1: "6", x2: "14.5", y2: "6", stroke: "#b56d71",
+									stroke_width: "1.5", stroke_linecap: "round" }
+								circle { cx: "2.75", cy: "6", r: "1.6", fill: "#b56d71" }
+							}
+						}
+					}
 					for index in 0..units {
 						{
 							let value = values[index];
@@ -363,8 +383,8 @@ pub(super) fn Picker(
 					}
 				}
 				div { class: "clock-step",
-					button { r#type: "button", aria_label: "Increase selected unit", onclick: move |_| step(1), "▴" }
-					button { r#type: "button", aria_label: "Decrease selected unit", onclick: move |_| step(-1), "▾" }
+					button { r#type: "button", aria_label: add, title: alarm.then_some(add), onclick: move |_| step(1), "▴" }
+					button { r#type: "button", aria_label: subtract, title: alarm.then_some(subtract), onclick: move |_| step(-1), "▾" }
 				}
 			}
 			div { class: "clock-picker-dial",

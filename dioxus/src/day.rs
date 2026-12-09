@@ -526,6 +526,7 @@ impl DaySummary {
 /// One event placed on the timed grid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TimedEvent {
+	pub priority: usize,
 	pub event: Event,
 	pub title: String,
 	pub calendar_name: String,
@@ -564,15 +565,21 @@ pub struct AssignedTask {
 /// A trip's gray box on the grid, hanging off the start of the event it leads to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TravelBox {
+	/// Index of the event or time block this trip belongs to.
+	pub block: usize,
 	pub event_id: String,
 	pub label: String,
 	/// How long the trip takes, or 0 when the desktop has not worked it out.
 	pub minutes: u32,
 	pub anchor_min: i32,
-	pub column: usize,
-	pub columns: usize,
-	pub column_span: usize,
 	pub time_block: bool,
+}
+
+impl TravelBox {
+	pub fn drawn_span(&self, minute_height: f32) -> Span {
+		let minutes = layout::drawn_trip_minutes(self.minutes, minute_height);
+		layout::travel_span(self.anchor_min, minutes, false)
+	}
 }
 
 /// Tasks from one Google Tasks list.
@@ -904,6 +911,7 @@ fn timed_events(
 			let key = tb::block_key(event);
 			let block = blocks_by_key.get(&key).copied();
 			TimedEvent {
+				priority: priority(event),
 				event: (*event).clone(),
 				title: if event.details.sleep.is_some() {
 					calendar::sleep::title(event)
@@ -1113,6 +1121,10 @@ pub fn travel_boxes(model: &DayModel, travel: &PlaceSettings) -> Vec<TravelBox> 
 			let mode = travel.mode_for(hop.leg.from, hop.leg.to);
 			let route = travel.route(hop.leg);
 			Some(TravelBox {
+				block: model
+					.timed
+					.iter()
+					.position(|item| item.event.id == timed.event.id)?,
 				event_id: hop.before,
 				label: match route {
 					Some(route) => places::travel_label(route.seconds, mode),
@@ -1120,54 +1132,22 @@ pub fn travel_boxes(model: &DayModel, travel: &PlaceSettings) -> Vec<TravelBox> 
 				},
 				minutes: route.map_or(0, |route| route.seconds.div_ceil(60)),
 				anchor_min,
-				column: timed.column,
-				columns: timed.columns,
-				column_span: timed.column_span,
 				time_block: timed.time_block,
 			})
 		})
 		.collect()
 }
 
-/// The corners where the grid's events and trip boxes meet each other, which
-/// are drawn square so a run of back-to-back events, or an event, the walk to
-/// the next and the next, reads as one continuous strip. The first list is
-/// parallel to `timed`, the second to `travel`. `minute_height` is how tall a
-/// minute is drawn, which sets how much of the grid a short trip's box covers.
-pub fn joined_corners(
-	timed: &[TimedEvent],
-	travel: &[TravelBox],
-	minute_height: f32,
-) -> (Vec<layout::Joined>, Vec<layout::Joined>) {
-	let slot = |column, columns, column_span| layout::Packed {
-		column,
-		columns,
-		column_span,
-	};
-	let (spans, slots): (Vec<_>, Vec<_>) = timed
-		.iter()
-		.map(|timed| {
-			let span = Span {
-				start_min: timed.start_min,
-				end_min: timed.end_min,
-			};
-			(span, slot(timed.column, timed.columns, timed.column_span))
-		})
-		.chain(travel.iter().map(|trip| {
-			let minutes = layout::drawn_trip_minutes(trip.minutes, minute_height);
-			let span = layout::travel_span(trip.anchor_min, minutes, false);
-			(span, slot(trip.column, trip.columns, trip.column_span))
-		}))
-		.unzip();
-	let mut joined = layout::joined_corners(&spans, &slots);
-	let trips = joined.split_off(timed.len());
-	(joined, trips)
-}
-
 /// Shows or hides travel and returns the config as it now reads.
 pub fn set_travel_shown(show: bool) -> Result<Config, String> {
 	zenosyne_core::config::save_travel_show(show)
 		.map_err(|error| format!("Could not save the travel setting: {error}"))?;
+	Ok(load_config())
+}
+
+pub fn set_travel_color(color: Option<zenosyne_core::hex::HexColor>) -> Result<Config, String> {
+	zenosyne_core::config::update(|config| config.calendar.travel_color = color)
+		.map_err(|error| format!("Could not save the travel color: {error}"))?;
 	Ok(load_config())
 }
 
@@ -2798,7 +2778,17 @@ mod tests {
 		]);
 		let model = build_model(&snapshot, &settings());
 		let trips = travel_boxes(&model, &travel_settings());
-		let (events, trip_joins) = joined_corners(&model.timed, &trips, 1.0);
+		let arranged = crate::day_layout::arrange(&model.timed, &trips, 1.0, None);
+		for (trip, placed) in trips.iter().zip(&arranged.trips) {
+			assert_eq!(*placed, arranged.events[trip.block]);
+			assert_eq!(placed.slot.columns, 2);
+		}
+		assert_ne!(
+			arranged.events[0].slot.column,
+			arranged.events[1].slot.column
+		);
+		let events = arranged.event_joins;
+		let trip_joins = arranged.trip_joins;
 		let joined = |list: &[layout::Joined], index: usize| {
 			let joined = list[index];
 			(
@@ -2809,7 +2799,7 @@ mod tests {
 		let event = |id: &str| model.timed.iter().position(|t| t.event.id == id).unwrap();
 		let trip = |id: &str| trips.iter().position(|t| t.event_id == id).unwrap();
 
-		assert_eq!(joined(&events, event("lecture")), (true, true));
+		assert_eq!(joined(&events, event("lecture")), (true, false));
 		assert_eq!(joined(&events, event("gym")), (true, false));
 		// The first ride has nothing above it.
 		assert_eq!(joined(&trip_joins, trip("lecture")), (false, true));

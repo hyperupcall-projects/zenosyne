@@ -1,15 +1,17 @@
 //! The Travel tab, the calendar menu's Travel toggle, the place search and the
 //! trip card, rendered headlessly at the widths the layout is designed around.
 
-use iced::{Element, Size};
+use iced::{Element, Point, Size};
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator as Sim};
 
 use zenosyne::app::NavigationMessage;
 use zenosyne::app::Popup;
 use zenosyne::app::{
-	self, CalendarView, EventDraftMessage, EventMessage, Message, Pane, Screen, State,
+	self, CalendarView, EventDraftMessage, EventMessage, Message, Pane, Screen, SettingsMessage,
+	State,
 };
+use zenosyne::calendar::sources::TRAVEL_SOURCE_ID;
 use zenosyne::calendar::{Store, sample_snapshot};
 use zenosyne::config::TravelMode;
 use zenosyne::travel::{Action, Found, Leg, PickTarget, Route, RouteKey};
@@ -93,6 +95,65 @@ fn travel_is_toggled_from_the_calendar_menu() {
 			"pressing Travel did nothing at {width}px"
 		);
 	}
+}
+
+#[test]
+fn the_travel_swatch_in_calendars_opens_its_color_picker_and_can_reset() {
+	fn menu(state: &State) -> Simulator<'_> {
+		at(
+			state.main_size,
+			zenosyne::ui::calendar::view(
+				state,
+				&zenosyne::ui::layout::Metrics::of(state.main_size),
+			),
+		)
+	}
+
+	let (mut state, ..) = state();
+	state.main_size = Size::new(420.0, 4000.0);
+	state.popup = Some(Popup::CalendarMenu);
+	let mut ui = menu(&state);
+	let travel = ui.find("Travel").unwrap().bounds();
+	ui.point_at(Point::new(travel.x - 15.0, travel.center_y()));
+	ui.simulate(iced_test::simulator::click());
+	let toggle = ui
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+			Message::Settings(SettingsMessage::SourceColorEditorToggled(id)) if id == TRAVEL_SOURCE_ID
+			)
+		})
+		.unwrap();
+	let _ = app::update(&mut state, toggle);
+
+	let mut ui = menu(&state);
+	assert!(ui.find("Color for Travel").is_ok());
+	ui.click("Reset to default").unwrap();
+	let reset = ui
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+			Message::Settings(SettingsMessage::ZenosyneColorPicked(id, None)) if id == TRAVEL_SOURCE_ID
+			)
+		})
+		.unwrap();
+
+	let color = zenosyne::calendar::colors::palette()[0];
+	let _ = app::update(
+		&mut state,
+		Message::Settings(SettingsMessage::ZenosyneColorPicked(
+			TRAVEL_SOURCE_ID.into(),
+			Some(color),
+		)),
+	);
+	assert_eq!(state.config.calendar.travel_color(), color);
+	let _ = app::update(&mut state, reset);
+	assert_eq!(
+		state.config.calendar.travel_color(),
+		zenosyne::calendar::colors::TRAVEL
+	);
 }
 
 #[test]

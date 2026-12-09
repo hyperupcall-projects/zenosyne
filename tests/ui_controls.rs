@@ -141,6 +141,32 @@ fn clock_period_keeps_noon_midnight_and_minutes() {
 }
 
 #[test]
+fn clock_now_uses_the_local_time_at_the_click() {
+	use zenosyne::calendar::time_format::TimeFormat;
+
+	let _opened_at = zenosyne::clock::freeze("2026-12-09T16:30:00Z".parse().unwrap());
+	let control = ui::controls::clock(
+		TimeFormat::TwentyFourHour,
+		"10:00",
+		"test:time".into(),
+		Some(false),
+		true,
+		13.0,
+		|value| Message::EventEdit(EventEditMessage::EventEditStartChanged(value)),
+	);
+	let mut form: Simulator<'_, Message> =
+		Simulator::with_size(Settings::default(), Size::new(320.0, 700.0), control);
+	let hours = form.find("10").unwrap().visible_bounds().unwrap();
+	let _clicked_at = zenosyne::clock::freeze("2026-12-09T23:42:38Z".parse().unwrap());
+	let expected = zenosyne::clock::now().format("%H:%M").to_string();
+	form.point_at(iced::Point::new(hours.x - 16.0, hours.center_y()));
+	let _ = form.simulate(iced_test::simulator::click());
+	assert!(form.into_messages().any(|message| matches!(message,
+		Message::EventEdit(EventEditMessage::EventEditStartChanged(actual)) if actual == expected
+	)));
+}
+
+#[test]
 fn clock_minute_readout_changes_the_dial_and_escape_dismisses_it() {
 	let control = ui::controls::clock(
 		zenosyne::calendar::time_format::TimeFormat::Compact,

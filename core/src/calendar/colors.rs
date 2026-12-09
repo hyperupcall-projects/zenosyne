@@ -28,9 +28,9 @@ pub const ALARM: Color = Color {
 
 /// The gray of a travel box, which has to read apart from every event color.
 pub const TRAVEL: Color = Color {
-	r: 0x70 as f32 / 255.0,
-	g: 0x75 as f32 / 255.0,
-	b: 0x7A as f32 / 255.0,
+	r: 0xC4 as f32 / 255.0,
+	g: 0xC7 as f32 / 255.0,
+	b: 0xCC as f32 / 255.0,
 	a: 1.0,
 };
 

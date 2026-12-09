@@ -242,11 +242,7 @@ fn joined_pieces(
 	let mut all_spans = spans.to_vec();
 	let mut slots = block_slots.to_vec();
 	for (trip, slot) in travel.iter().zip(trip_slots) {
-		all_spans.push(layout::travel_span(
-			trip.anchor_min,
-			layout::drawn_trip_minutes(trip.minutes, minute_height),
-			trip.below,
-		));
+		all_spans.push(trip.drawn_span(minute_height));
 		slots.push(*slot);
 	}
 	(all_spans, slots)
@@ -264,6 +260,14 @@ impl Block {
 }
 
 impl TravelBox {
+	fn drawn_span(&self, minute_height: f32) -> layout::Span {
+		layout::travel_span(
+			self.anchor_min,
+			layout::drawn_trip_minutes(self.minutes, minute_height),
+			self.below,
+		)
+	}
+
 	/// The columns of the event it belongs to, as the packing gave them.
 	fn slot(&self) -> layout::Packed {
 		layout::Packed {
@@ -343,7 +347,9 @@ pub(super) fn travel_boxes(state: &State, blocks: &[Block], day: NaiveDate) -> V
 pub(super) struct DayCanvas {
 	pub(super) time_format: TimeFormat,
 	pub(super) blocks: Vec<Block>,
+	pub(super) priorities: Vec<usize>,
 	pub(super) travel: Vec<TravelBox>,
+	pub(super) travel_color: Color,
 	pub(super) needle: Option<i32>,
 	/// The alarms that fall on this day.
 	pub(super) alarms: Vec<AlarmMark>,
@@ -404,17 +410,25 @@ pub(super) struct DayCanvas {
 pub(super) struct Arranged {
 	/// Each block's columns, and how far in from their left it starts.
 	slots: Vec<layout::Stacked>,
-	/// The blocks in the order they are drawn, bottom first.
-	order: Vec<usize>,
-	/// The corners of the blocks, then the trips, when anything is drawn over
-	/// another. Otherwise those the packing joined stand.
+	/// The pieces in the order they are drawn, bottom first.
+	pieces: Vec<GridPiece>,
+	/// Overlapping pieces paint in separate renderer layers.
+	layers: Vec<Vec<GridPiece>>,
+	/// The corners of the blocks, then the trips, after repacking.
 	corners: Option<Vec<layout::Joined>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum GridPiece {
+	Block(usize),
+	Travel(usize),
 }
 
 impl Arranged {
 	/// Whether anything is drawn over another.
+	#[cfg(test)]
 	pub(super) fn stacked(&self) -> bool {
-		self.corners.is_some()
+		self.slots.iter().any(|placed| placed.inset > 0.0)
 	}
 }
 
@@ -515,7 +529,7 @@ pub(super) enum HoverTarget {
 /// actually change. The needle is drawn outside the cache so it can move
 /// without rebuilding the titles.
 pub(super) struct DrawState {
-	pub(super) grid: canvas::Cache,
+	grids: std::cell::RefCell<Vec<canvas::Cache>>,
 	pub(super) key: std::cell::Cell<u64>,
 	/// Whether Ctrl is held, which turns the wheel into a zoom.
 	pub(super) zoom_held: std::cell::Cell<bool>,
@@ -595,7 +609,7 @@ impl DrawState {
 impl Default for DrawState {
 	fn default() -> Self {
 		Self {
-			grid: canvas::Cache::new(),
+			grids: std::cell::RefCell::default(),
 			key: std::cell::Cell::new(0),
 			zoom_held: std::cell::Cell::new(false),
 			shift_held: std::cell::Cell::new(false),
@@ -825,8 +839,7 @@ impl canvas::Program<Message> for DayCanvas {
 					);
 				}
 
-				// A travel box opens the trip's details. It is drawn over the
-				// events, so it is asked before them.
+				// A visible travel box opens the trip's details.
 				if let Some(travel) = self.travel_at(point, bounds.width) {
 					return Some(
 						canvas::Action::publish(Message::Travel(crate::travel::Action::OpenLeg(
@@ -1189,6 +1202,12 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_mul(31)
 		.wrapping_add(travel_key(&self.travel))
 		.wrapping_mul(31)
+		.wrapping_add(u32::from_be_bytes(self.travel_color.into_rgba8()) as u64)
+		.wrapping_mul(31)
+		.wrapping_add(self.priorities.iter().fold(0u64, |key, &priority| {
+			key.wrapping_mul(31).wrapping_add(priority as u64)
+		}))
+		.wrapping_mul(31)
 		.wrapping_add(self.time_format as u64)
 		.wrapping_mul(31)
 		.wrapping_add(corners.as_deref().map_or(0, corners_key))
@@ -1196,18 +1215,29 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_add(invitation_key(&self.blocks, theme))
 		.wrapping_mul(31)
 		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key));
-		if state.key.get() != key {
-			state.grid.clear();
-			state.key.set(key);
-		}
-
-		let grid = state.grid.draw(renderer, bounds.size(), |frame| {
-			self.draw_grid(frame, theme, dragging, corners.as_deref());
-			self.draw_travel(
-				frame,
-				corners.as_deref().map(|all| &all[self.blocks.len()..]),
-			);
-		});
+		let arranged = self.arranged(bounds.width);
+		let mut layers = {
+			let mut grids = state.grids.borrow_mut();
+			if state.key.replace(key) != key {
+				for grid in &*grids {
+					grid.clear();
+				}
+			}
+			grids.resize_with(arranged.layers.len(), canvas::Cache::new);
+			grids
+				.iter()
+				.zip(&arranged.layers)
+				.enumerate()
+				.map(|(layer, (grid, pieces))| {
+					grid.draw(renderer, bounds.size(), |frame| {
+						if layer == 0 {
+							self.draw_grid(frame, theme);
+						}
+						self.draw_pieces(frame, theme, pieces, dragging, corners.as_deref());
+					})
+				})
+				.collect::<Vec<_>>()
+		};
 
 		let mut overlay = Frame::new(renderer, bounds.size());
 		let mut top: Option<Frame> = None;
@@ -1326,7 +1356,7 @@ impl canvas::Program<Message> for DayCanvas {
 			self.draw_selected(frame, theme, shift.filter(|minutes| *minutes != 0));
 		}
 
-		let mut layers = vec![grid, overlay.into_geometry()];
+		layers.push(overlay.into_geometry());
 		if let Some(frame) = top {
 			layers.push(frame.into_geometry());
 		}
@@ -1402,13 +1432,7 @@ impl DayCanvas {
 		self.joins(&spans, &arranged.slots, width)
 	}
 
-	fn draw_grid(
-		&self,
-		frame: &mut Frame,
-		theme: &Theme,
-		dragging: Option<usize>,
-		corners: Option<&[layout::Joined]>,
-	) {
+	fn draw_grid(&self, frame: &mut Frame, theme: &Theme) {
 		let grid_left = self.gutter;
 		let label_size = if self.compact { 10.0 } else { 11.0 };
 
@@ -1486,19 +1510,35 @@ impl DayCanvas {
 				);
 			}
 		}
+	}
 
-		let arranged = self.arranged(frame.width());
-		for &index in &arranged.order {
-			// The dragged block is drawn on top of the cache instead.
-			if Some(index) == dragging {
-				continue;
+	fn draw_pieces(
+		&self,
+		frame: &mut Frame,
+		theme: &Theme,
+		pieces: &[GridPiece],
+		dragging: Option<usize>,
+		corners: Option<&[layout::Joined]>,
+	) {
+		for &piece in pieces {
+			match piece {
+				GridPiece::Block(index) if Some(index) != dragging => {
+					let block = &self.blocks[index];
+					let joined = corners.map_or_else(
+						|| self.joined_of(block, frame.width()),
+						|corners| corners[index],
+					);
+					self.draw_block_with_radius(frame, theme, block, joined_radius(joined));
+				}
+				GridPiece::Travel(index) => {
+					let joined = corners.map_or_else(
+						|| self.trip_joined(index, frame.width()),
+						|corners| corners[self.blocks.len() + index],
+					);
+					self.draw_trip(frame, &self.travel[index], joined);
+				}
+				GridPiece::Block(_) => {}
 			}
-			let block = &self.blocks[index];
-			let joined = match corners {
-				Some(corners) => corners[index],
-				None => self.joined_of(block, frame.width()),
-			};
-			self.draw_block_with_radius(frame, theme, block, joined_radius(joined));
 		}
 	}
 
@@ -1659,67 +1699,64 @@ impl DayCanvas {
 		}
 	}
 
-	/// Draws the gray boxes for the trips, over the events they lead to.
-	fn draw_travel(&self, frame: &mut Frame, corners: Option<&[layout::Joined]>) {
+	/// Draws a trip in the same column and at the same depth as its block.
+	fn draw_trip(&self, frame: &mut Frame, trip: &TravelBox, joined: layout::Joined) {
 		let size = if self.compact { 10.0 } else { 11.0 };
-
-		for (index, trip) in self.travel.iter().enumerate() {
-			let bounds = self.travel_rect(trip, frame.width());
-			let shape = Path::rounded_rectangle(
-				Point::new(bounds.x, bounds.y),
-				Size::new(bounds.width, bounds.height),
-				joined_radius(corners.map_or_else(
-					|| self.trip_joined(index, frame.width()),
-					|corners| corners[index],
-				)),
-			);
-
-			frame.fill(&shape, colors::TRAVEL);
-			frame.stroke(
-				&shape,
-				Stroke {
-					style: Style::Solid(TRAVEL_EDGE),
-					width: 1.0,
-					..Stroke::default()
-				},
-			);
-
-			// A trip too short for a line of words is left blank.
-			if bounds.height < TRAVEL_LABEL_HEIGHT {
-				continue;
-			}
-			let room = (bounds.width - BLOCK_PADDING - BLOCK_PADDING_RIGHT).max(8.0);
-			fill_glyphs(
-				frame,
-				Text {
-					content: fit_line(&trip.label, size, room),
-					position: Point::new(bounds.x + BLOCK_PADDING, bounds.y + 2.0),
-					color: on_color(colors::TRAVEL),
-					size: Pixels(size),
-					font: Font::DEFAULT,
-					align_x: iced::alignment::Horizontal::Left.into(),
-					align_y: iced::alignment::Vertical::Top,
-					line_height: text::LineHeight::default(),
-					shaping: text::Shaping::Basic,
-					max_width: room,
-				},
-			);
+		let bounds = self.travel_rect(trip, frame.width());
+		if bounds.height <= 0.0 {
+			return;
 		}
+		let shape = Path::rounded_rectangle(
+			Point::new(bounds.x, bounds.y),
+			Size::new(bounds.width, bounds.height),
+			joined_radius(joined),
+		);
+
+		frame.fill(&shape, self.travel_color);
+		frame.stroke(
+			&shape,
+			Stroke {
+				style: Style::Solid(TRAVEL_EDGE),
+				width: 1.0,
+				..Stroke::default()
+			},
+		);
+
+		// A trip too short for a line of words is left blank.
+		if bounds.height < TRAVEL_LABEL_HEIGHT {
+			return;
+		}
+		let room = (bounds.width - BLOCK_PADDING - BLOCK_PADDING_RIGHT).max(8.0);
+		fill_glyphs(
+			frame,
+			Text {
+				content: fit_line(&trip.label, size, room),
+				position: Point::new(bounds.x + BLOCK_PADDING, bounds.y + 2.0),
+				color: on_color(self.travel_color),
+				size: Pixels(size),
+				font: Font::DEFAULT,
+				align_x: iced::alignment::Horizontal::Left.into(),
+				align_y: iced::alignment::Vertical::Top,
+				line_height: text::LineHeight::default(),
+				shaping: text::Shaping::Basic,
+				max_width: room,
+			},
+		);
 	}
 
 	/// Where a trip's box sits: on the event it belongs to, hanging off its
 	/// start (or its end, for the trip home) by as long as the trip takes. A
 	/// trip whose time isn't known yet is drawn just tall enough for its words.
 	pub(super) fn travel_rect(&self, trip: &TravelBox, width: f32) -> Rectangle {
-		let (slot, inset) = self.trip_slot(trip, &self.arranged(width));
+		let (slot, inset) = self.trip_slot(trip, &self.arranged(width).slots);
 		self.trip_rect(trip, slot, inset, width)
 	}
 
 	/// Where the event a trip belongs to is arranged, and how far it is
 	/// stepped in.
-	fn trip_slot(&self, trip: &TravelBox, arranged: &Arranged) -> (layout::Packed, f32) {
-		match trip.block.and_then(|index| arranged.slots.get(index)) {
-			Some(placed) if arranged.stacked() => (placed.slot, placed.inset),
+	fn trip_slot(&self, trip: &TravelBox, slots: &[layout::Stacked]) -> (layout::Packed, f32) {
+		match trip.block.and_then(|index| slots.get(index)) {
+			Some(placed) => (placed.slot, placed.inset),
 			_ => (trip.slot(), 0.0),
 		}
 	}
@@ -1740,7 +1777,7 @@ impl DayCanvas {
 		} else {
 			(trip.minutes as f32 * minute_height).max(TRAVEL_MIN_HEIGHT)
 		};
-		let anchor = trip.anchor_min as f32 * minute_height;
+		let anchor = trip.anchor_min.clamp(0, DAY_MINUTES) as f32 * minute_height;
 		let span = slot.column_span.max(1) as f32;
 		let box_width = (span * grid_width / columns - EVENT_GAP - inset).max(8.0);
 
@@ -1752,16 +1789,40 @@ impl DayCanvas {
 				(anchor - height).max(0.0)
 			},
 			width: box_width,
-			height,
+			height: height.min(if trip.below {
+				DAY_MINUTES as f32 * minute_height - anchor
+			} else {
+				anchor
+			}),
 		}
 	}
 
-	/// The trip box under a grid point, if any. The last drawn is on top.
+	/// The visible trip under a grid point, respecting the paint order.
 	pub(super) fn travel_at(&self, point: Point, width: f32) -> Option<&TravelBox> {
-		self.travel
-			.iter()
-			.rev()
-			.find(|trip| self.travel_rect(trip, width).contains(point))
+		self.travel_hit(point, width)
+			.map(|index| &self.travel[index])
+	}
+
+	fn travel_hit(&self, point: Point, width: f32) -> Option<usize> {
+		if self.travel.is_empty() {
+			return None;
+		}
+		for &piece in self.arranged(width).pieces.iter().rev() {
+			match piece {
+				GridPiece::Travel(index)
+					if self.travel_rect(&self.travel[index], width).contains(point) =>
+				{
+					return Some(index);
+				}
+				GridPiece::Block(index)
+					if self.block_rect(&self.blocks[index], width).contains(point) =>
+				{
+					return None;
+				}
+				_ => {}
+			}
+		}
+		None
 	}
 
 	pub(super) fn draw_needle(&self, frame: &mut Frame) {
@@ -2549,11 +2610,7 @@ impl DayCanvas {
 		if self.alarm_at(point, width).is_some() {
 			return None;
 		}
-		if let Some(index) = self
-			.travel
-			.iter()
-			.rposition(|trip| self.travel_rect(trip, width).contains(point))
-		{
+		if let Some(index) = self.travel_hit(point, width) {
 			return Some(HoverTarget::Travel(index));
 		}
 		let index = self.hit(Some(point), width)?;
@@ -2592,10 +2649,13 @@ impl DayCanvas {
 		let point = local?;
 		let arranged = self.arranged(width);
 		arranged
-			.order
+			.pieces
 			.iter()
 			.rev()
-			.copied()
+			.filter_map(|piece| match *piece {
+				GridPiece::Block(index) => Some(index),
+				GridPiece::Travel(_) => None,
+			})
 			.find(|&index| self.block_rect(&self.blocks[index], width).contains(point))
 	}
 
@@ -2686,40 +2746,115 @@ impl DayCanvas {
 	}
 
 	fn arrange(&self, width: f32) -> Arranged {
-		let side_by_side = || Arranged {
-			slots: self
-				.blocks
-				.iter()
-				.map(|block| layout::Stacked {
-					slot: block.slot(),
-					inset: 0.0,
-				})
-				.collect(),
-			order: (0..self.blocks.len()).collect(),
-			corners: None,
-		};
 		let spans = self.spans();
-		if !layout::any_stackable(&spans) {
-			return side_by_side();
+		let minute_height = self.hour_height / 60.0;
+		let trips = self
+			.travel
+			.iter()
+			.filter_map(|trip| Some((trip.block?, trip.drawn_span(minute_height))));
+		let packed_spans = layout::spans_with_travel(&spans, trips);
+		let repack = packed_spans != spans;
+		let priorities: Vec<_> = if repack {
+			(0..self.blocks.len())
+				.map(|index| self.priorities.get(index).copied().unwrap_or(0))
+				.collect()
+		} else {
+			self.blocks.iter().map(|block| block.column).collect()
+		};
+		let mut slots = if layout::any_stackable(&packed_spans) {
+			layout::pack_stacked(&packed_spans, &priorities, |overlay| {
+				self.overlay_offset(overlay, width, packed_spans[overlay.over].start_min)
+			})
+		} else {
+			Vec::new()
+		};
+		let stacked = slots.iter().any(|placed| placed.inset > 0.0);
+		if !stacked {
+			let packed = if repack {
+				layout::pack_prioritized(&packed_spans, &priorities)
+			} else {
+				self.blocks.iter().map(Block::slot).collect()
+			};
+			slots = packed
+				.into_iter()
+				.map(|slot| layout::Stacked { slot, inset: 0.0 })
+				.collect();
 		}
-		// The packing already put each source left of those after it, so its
-		// columns keep them in that order.
-		let priorities: Vec<_> = self.blocks.iter().map(|block| block.column).collect();
-		let slots = layout::pack_stacked(&spans, &priorities, |overlay| {
-			self.overlay_offset(overlay, width)
-		});
-		if slots.iter().all(|placed| placed.inset == 0.0) {
-			return side_by_side();
+
+		let mut order: Vec<_> = (0..self.blocks.len()).collect();
+		if stacked {
+			order.sort_by_key(|&index| packed_spans[index].start_min);
 		}
-		// Each is drawn over the ones it starts in.
-		let mut order: Vec<usize> = (0..self.blocks.len()).collect();
-		order.sort_by_key(|&index| spans[index].start_min);
-		let corners = Some(self.joins(&spans, &slots, width));
+		let mut pieces = Vec::with_capacity(self.blocks.len() + self.travel.len());
+		for index in order {
+			pieces.push(GridPiece::Block(index));
+			pieces.extend(
+				self.travel
+					.iter()
+					.enumerate()
+					.filter_map(|(trip_index, trip)| {
+						(trip.block == Some(index)).then_some(GridPiece::Travel(trip_index))
+					}),
+			);
+		}
+		pieces.extend(
+			self.travel.iter().enumerate().filter_map(|(index, trip)| {
+				trip.block.is_none().then_some(GridPiece::Travel(index))
+			}),
+		);
+		let corners =
+			(!self.travel.is_empty() || stacked).then(|| self.joins(&spans, &slots, width));
+		let layers = self.paint_layers(&pieces, &slots, width);
 		Arranged {
 			slots,
-			order,
+			pieces,
+			layers,
 			corners,
 		}
+	}
+
+	/// The GPU batches all text after the shapes in a layer. Put each piece
+	/// above earlier pieces it covers so their text stays behind its fill.
+	fn paint_layers(
+		&self,
+		pieces: &[GridPiece],
+		slots: &[layout::Stacked],
+		width: f32,
+	) -> Vec<Vec<GridPiece>> {
+		let mut layers = vec![Vec::new()];
+		let mut covered: Vec<(Rectangle, usize)> = Vec::new();
+		for &piece in pieces {
+			let bounds = match piece {
+				GridPiece::Block(index) => {
+					let block = &self.blocks[index];
+					let placed = slots[index];
+					self.place(
+						placed.slot,
+						placed.inset,
+						width,
+						block.start_min,
+						block.end_min,
+					)
+				}
+				GridPiece::Travel(index) => {
+					let trip = &self.travel[index];
+					let (slot, inset) = self.trip_slot(trip, slots);
+					self.trip_rect(trip, slot, inset, width)
+				}
+			};
+			let layer = covered
+				.iter()
+				.filter(|(other, _)| bounds.intersects(other))
+				.map(|(_, layer)| layer + 1)
+				.max()
+				.unwrap_or(0);
+			if layer == layers.len() {
+				layers.push(Vec::new());
+			}
+			layers[layer].push(piece);
+			covered.push((bounds, layer));
+		}
+		layers
 	}
 
 	/// How far right of the left edge of the event underneath one drawn over
@@ -2727,7 +2862,12 @@ impl DayCanvas {
 	/// of the time or icons beside it. `None` when that leaves it too narrow,
 	/// or covers the title or the buttons down the right of the one
 	/// underneath, so the two go side by side instead.
-	fn overlay_offset(&self, overlay: &layout::Overlay, width: f32) -> Option<f32> {
+	fn overlay_offset(
+		&self,
+		overlay: &layout::Overlay,
+		width: f32,
+		over_start: i32,
+	) -> Option<f32> {
 		let under = &self.blocks[overlay.under];
 		let over = &self.blocks[overlay.over];
 		if under.has_controls() {
@@ -2753,7 +2893,7 @@ impl DayCanvas {
 			under.glyph().is_some(),
 		);
 		let (_, last) = text.title.last()?;
-		let top = self.y_of(over.start_min.clamp(0, DAY_MINUTES));
+		let top = self.y_of(over_start.clamp(0, DAY_MINUTES));
 		let checkbox = under
 			.completion()
 			.map(|_| completion_bounds(actions_bounds(under, bounds)).1);
@@ -2802,10 +2942,7 @@ impl DayCanvas {
 		let trips: Vec<_> = self
 			.travel
 			.iter()
-			.map(|trip| match trip.block.and_then(|index| slots.get(index)) {
-				Some(placed) if stacked => (placed.slot, placed.inset),
-				_ => (trip.slot(), 0.0),
-			})
+			.map(|trip| self.trip_slot(trip, slots))
 			.collect();
 		let trip_slots: Vec<_> = trips.iter().map(|(slot, _)| *slot).collect();
 		let (all_spans, all_slots) = joined_pieces(

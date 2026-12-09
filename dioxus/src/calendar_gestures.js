@@ -260,7 +260,7 @@ function begin(target, x, y, id) {
     // on it still dismisses the selection.
     const extending = !!(selected && !draft && source);
     if (!draft && !extending) deselect();
-    const empty = grid && !target.closest('.grid-event') && !target.closest('.alarm-tap');
+    const empty = grid && !target.closest('.grid-event, .grid-travel, .alarm-tap');
     if (!source && !empty && !(draft && grid)) return;
     pending = { source, grid: empty ? grid : null, x, y, id, dismiss: draft && !!grid, extend: extending };
     timer = setTimeout(() => {

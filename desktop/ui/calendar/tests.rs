@@ -1860,6 +1860,8 @@ fn canvas_with_one_block() -> DayCanvas {
 			joined: layout::Joined::default(),
 		}],
 		travel: Vec::new(),
+		priorities: Vec::new(),
+		travel_color: calendar::colors::TRAVEL,
 		needle: None,
 		alarms: Vec::new(),
 		clock: ClockMarks::default(),
@@ -4998,6 +5000,46 @@ fn a_late_overlap_is_drawn_over_the_end_of_the_one_before() {
 		canvas.hit(Some(Point::new(under.x + 4.0, below)), 600.0),
 		Some(0)
 	);
+}
+
+#[test]
+fn a_trip_that_reaches_another_events_title_goes_beside_it_with_its_destination() {
+	let mut canvas = canvas_with_an_overlap((540, 565), (570, 630));
+	canvas.travel = vec![TravelBox {
+		block: Some(1),
+		anchor_min: 570,
+		..trip_before_standup(25)
+	}];
+
+	let under = canvas.block_rect(&canvas.blocks[0], 600.0);
+	let destination = canvas.block_rect(&canvas.blocks[1], 600.0);
+	let travel = canvas.travel_rect(&canvas.travel[0], 600.0);
+	assert!(under.x + under.width <= travel.x);
+	assert_eq!((travel.x, travel.width), (destination.x, destination.width));
+	assert_eq!(travel.y + travel.height, destination.y);
+	assert!(canvas.travel_at(under.center(), 600.0).is_none());
+}
+
+#[test]
+fn a_short_travel_overlap_stacks_the_trip_and_destination_together() {
+	let mut canvas = canvas_with_an_overlap((540, 600), (605, 660));
+	canvas.travel = vec![TravelBox {
+		block: Some(1),
+		anchor_min: 605,
+		..trip_before_standup(25)
+	}];
+
+	let under = canvas.block_rect(&canvas.blocks[0], 600.0);
+	let destination = canvas.block_rect(&canvas.blocks[1], 600.0);
+	let travel = canvas.travel_rect(&canvas.travel[0], 600.0);
+	assert!(canvas.arranged(600.0).stacked());
+	assert!(travel.x > under.x);
+	assert_eq!((travel.x, travel.width), (destination.x, destination.width));
+	let exposed = Point::new(under.x + 4.0, 590.0);
+	let covered = Point::new(travel.x + 20.0, 590.0);
+	assert!(canvas.travel_at(exposed, 600.0).is_none());
+	assert_eq!(canvas.hit(Some(exposed), 600.0), Some(0));
+	assert!(canvas.travel_at(covered, 600.0).is_some());
 }
 
 #[test]

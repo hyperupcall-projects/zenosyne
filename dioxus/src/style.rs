@@ -280,7 +280,6 @@ fn fixed_variables() -> String {
 	for (name, color) in [
 		("scrim", look::SCRIM),
 		("event-edge", look::EVENT_EDGE),
-		("travel-edge", look::over(colors::TRAVEL, look::TRAVEL_EDGE)),
 		("needle", colors::NEEDLE),
 		("alarm", colors::ALARM),
 		("gutter-text", colors::GUTTER_TEXT),
