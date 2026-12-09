@@ -1762,10 +1762,9 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		.collect();
 
 	let mut body = column![
-		super::controls::page_heading(
+		super::controls::task_list_heading(
 			list_name.clone(),
 			"Google Tasks parked on this list",
-			Some(shown.len()),
 			metrics
 		),
 		super::controls::task_search(

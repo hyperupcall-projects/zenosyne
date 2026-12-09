@@ -24,6 +24,8 @@ const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
 /// Room for an area's, goal's or objective's page in the side window.
 pub const PANEL_WIDTH: f32 = 560.0;
 
+pub(crate) const AREA_SUMMARY_ID: &str = "life-area-summary";
+
 fn msg(action: Action) -> Message {
 	Message::Life(action)
 }
@@ -1279,10 +1281,12 @@ fn area_panel<'a>(
 	page = page.push(gap());
 	page = page.push(heading("Summary", None, metrics));
 	page = page.push(
-		controls::text_input("Briefly describe this part of your life", &area.summary)
-			.on_input(|summary| msg(Action::Summary(summary)))
+		controls::text_editor(&open.summary)
+			.id(iced::widget::Id::new(AREA_SUMMARY_ID))
+			.placeholder("Briefly describe this part of your life")
+			.on_action(|action| msg(Action::SummaryEdited(action)))
 			.size(size + 1.0)
-			.width(Fill),
+			.height(Length::Fixed(2.0 * (size + 1.0) * 1.3 + 10.0)),
 	);
 
 	// Vision.

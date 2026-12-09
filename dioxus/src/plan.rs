@@ -332,11 +332,10 @@ pub fn TaskList(
 		div { class: "plan-list", id: "plan-list",
 			div { class: "plan-head",
 				div { class: "plan-titles",
-					h2 { class: "plan-title",
-						"{heading}"
-						span { class: "count-pill", "{count}" }
+					div { class: "plan-title",
+						h2 { "{heading}" }
+						crate::app::settings::Info { title: heading.clone(), text: subtitle.to_owned() }
 					}
-					p { class: "hint plan-subtitle", "{subtitle}" }
 				}
 				if tab == TaskTab::Inbox {
 					button { class: "btn primary", onclick: move |_| on_new_task.call(()), "New task" }
@@ -646,7 +645,6 @@ fn Backlog(
 		.copied()
 		.filter(|task| wanted.matches(task))
 		.collect();
-	let count = shown.len();
 	let sections = tb::BacklogSection::ALL.into_iter().map(|section| {
 		let rows: Vec<Element> = shown
 			.iter()
@@ -664,11 +662,13 @@ fn Backlog(
 		div { class: "plan-list", id: "plan-list",
 			div { class: "plan-head",
 				div { class: "plan-titles",
-					h2 { class: "plan-title",
-						"{list_name}"
-						span { class: "count-pill", "{count}" }
+					div { class: "plan-title",
+						h2 { "{list_name}" }
+						crate::app::settings::Info {
+							title: list_name.clone(),
+							text: "Google Tasks parked on this list".to_owned(),
+						}
 					}
-					p { class: "hint plan-subtitle", "Google Tasks parked on this list" }
 				}
 			}
 			{search_box(query)}

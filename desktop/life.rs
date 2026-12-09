@@ -189,6 +189,7 @@ pub struct Open {
 	/// being lost.
 	pub name: String,
 	pub name_error: Option<String>,
+	pub summary: text_editor::Content,
 	pub vision: text_editor::Content,
 	pub vision_mode: VisionMode,
 	/// A goal's summary (its description) and why it matters, as written.
@@ -231,6 +232,7 @@ impl Open {
 			back,
 			name: String::new(),
 			name_error: None,
+			summary: text_editor::Content::new(),
 			vision: text_editor::Content::new(),
 			vision_mode: VisionMode::View,
 			goal_summary: text_editor::Content::new(),
@@ -260,6 +262,7 @@ impl Open {
 				if let Some(area) = projects.area(id) {
 					open.name = area.name.clone();
 					open.color_input = color_input(area.color);
+					open.summary = text_editor::Content::with_text(&area.summary);
 					open.vision = text_editor::Content::with_text(&area.vision);
 					// An empty vision opens ready to be written.
 					if area.vision.trim().is_empty() {
@@ -363,7 +366,7 @@ pub enum Action {
 	CancelRemove,
 
 	// An area.
-	Summary(String),
+	SummaryEdited(text_editor::Action),
 	VisionMode(VisionMode),
 	VisionEdited(text_editor::Action),
 	NewGoal(String),
@@ -782,10 +785,19 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 
-		Action::Summary(summary) => {
-			let Some(Selection::Area(id)) = selected(state) else {
+		Action::SummaryEdited(action) => {
+			let Some(open) = &mut state.life.open else {
 				return Task::none();
 			};
+			let Selection::Area(id) = open.selection else {
+				return Task::none();
+			};
+			let is_edit = action.is_edit();
+			open.summary.perform(action);
+			if !is_edit {
+				return Task::none();
+			}
+			let summary = open.summary.text();
 			let Some(area) = state.config.projects.area_mut(id) else {
 				return Task::none();
 			};
@@ -1520,6 +1532,48 @@ mod tests {
 		assert_eq!(ids(&state), [health, PERSONAL_AREA, work]);
 		assert_eq!(open_selection(&state), Some(Selection::Area(health)));
 		assert!(state.life.dragging.is_none());
+	}
+
+	#[test]
+	fn area_summary_edits_are_saved_and_restored() {
+		let mut state = state();
+		state
+			.config
+			.projects
+			.area_mut(PERSONAL_AREA)
+			.unwrap()
+			.summary = "First".into();
+		let _ = update(&mut state, Action::Open(Selection::Area(PERSONAL_AREA)));
+		assert_eq!(state.life.open.as_ref().unwrap().summary.text(), "First");
+
+		let _ = update(
+			&mut state,
+			Action::SummaryEdited(text_editor::Action::Move(text_editor::Motion::DocumentEnd)),
+		);
+		assert_eq!(
+			state.config.projects.area(PERSONAL_AREA).unwrap().summary,
+			"First"
+		);
+		let _ = update(
+			&mut state,
+			Action::SummaryEdited(text_editor::Action::Edit(text_editor::Edit::Enter)),
+		);
+		for c in "Second".chars() {
+			let _ = update(
+				&mut state,
+				Action::SummaryEdited(text_editor::Action::Edit(text_editor::Edit::Insert(c))),
+			);
+		}
+		assert_eq!(
+			state.config.projects.area(PERSONAL_AREA).unwrap().summary,
+			"First\nSecond"
+		);
+		let _ = update(&mut state, Action::Close);
+		let _ = update(&mut state, Action::Open(Selection::Area(PERSONAL_AREA)));
+		assert_eq!(
+			state.life.open.as_ref().unwrap().summary.text(),
+			"First\nSecond"
+		);
 	}
 
 	#[test]

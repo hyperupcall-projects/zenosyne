@@ -26,7 +26,8 @@ The desktop's top bar has two calendar destinations:
 The checklist icon beside the planning chevron opens **Unfinished** on its
 own. The row beneath the navbar lets you switch between
 **Unfinished**, **Inbox**, **Today**, and **Backlog**. In a planning overview,
-it also has a **Schedule** tab (see [Tasks](./tasks.md)).
+it also has a **Schedule** tab (see [Tasks](./tasks.md)). Each task list's
+info icon explains what belongs in that list.
 
 On Android, **Agenda** opens the day timeline. The planning button switches
 between **Multi-day**, **Month**, and **Agenda**.

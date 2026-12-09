@@ -74,7 +74,7 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 		.filter(|invitation| query.matches(invitation))
 		.collect();
 	let count = tasks.len() + invitations.len();
-	let title = super::controls::page_heading(heading, subtitle, Some(count), metrics);
+	let title = super::controls::task_list_heading(heading, subtitle, metrics);
 	let header: Element<'a, Message> = if list == List::Inbox {
 		let add = button(text("New task").size(metrics.label()).center())
 			.on_press(msg(Action::NewTask))
@@ -1226,6 +1226,123 @@ mod tests {
 			let state = state_with_task("");
 			let mut ui = simulator(&state, width);
 			assert!(ui.find("Reply to Sam").is_ok());
+		}
+	}
+
+	#[test]
+	fn task_list_headings_hide_the_count_and_offer_info() {
+		let mut state = state_with_task("");
+		for (screen, description) in [
+			(
+				crate::app::Screen::Overdue,
+				"Tasks on any list or the calendar that are past their deadline or planned for an earlier day, and not done. This should be empty! Move tasks that you plan to do in inbox, schedule them for later, or move them to the backlog.",
+			),
+			(crate::app::Screen::Inbox, "Tasks waiting to be triaged"),
+			(
+				crate::app::Screen::Today,
+				"Tasks for today that still need a time slot",
+			),
+			(
+				crate::app::Screen::Triaged,
+				"Tasks ready to be scheduled. Probably don't need this view, triaged tasks should show in projects and be schedule from there.",
+			),
+			(
+				crate::app::Screen::Backlog,
+				"Google Tasks parked on this list",
+			),
+		] {
+			state.screen = screen;
+			let mut ui = simulator(&state, 500.0);
+			let icon = ui
+				.find(iced::widget::Id::new("task-list-info"))
+				.unwrap()
+				.bounds();
+			assert!(ui.find(description).is_err(), "{screen:?}");
+			if screen == crate::app::Screen::Inbox {
+				let directory = tempfile::tempdir().unwrap();
+				let image = directory.path().join("before");
+				assert!(
+					ui.snapshot(&iced::Theme::Light)
+						.unwrap()
+						.matches_image(&image)
+						.unwrap()
+				);
+				let position = icon.center();
+				ui.point_at(position);
+				ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+					position,
+				})]);
+				assert!(
+					!ui.snapshot(&iced::Theme::Light)
+						.unwrap()
+						.matches_image(&image)
+						.unwrap()
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn task_list_with_one_task_has_no_count_pill() {
+		let state = state_with_task("");
+		let size = Size::new(500.0, 700.0);
+		let metrics = Metrics::of(size);
+		let mut ui = iced_test::Simulator::with_size(
+			iced_test::core::Settings::default(),
+			size,
+			view(&state, &metrics),
+		);
+		assert!(ui.find("Reply to Sam").is_ok());
+		assert!(ui.find("1").is_err());
+	}
+
+	#[test]
+	fn navigation_divider_is_present_in_task_and_calendar_views() {
+		let mut state = state_with_task("");
+		for (screen, standalone, view) in [
+			(
+				crate::app::Screen::Inbox,
+				false,
+				crate::app::CalendarView::Day,
+			),
+			(
+				crate::app::Screen::Inbox,
+				true,
+				crate::app::CalendarView::Day,
+			),
+			(
+				crate::app::Screen::Calendar,
+				false,
+				crate::app::CalendarView::Day,
+			),
+			(
+				crate::app::Screen::Inbox,
+				false,
+				crate::app::CalendarView::Week,
+			),
+		] {
+			state.screen = screen;
+			state.standalone_tasks = standalone;
+			state.view = view;
+			for width in [200.0, 500.0] {
+				let size = Size::new(width, 700.0);
+				let metrics = Metrics::of(size);
+				let mut ui = iced_test::Simulator::with_size(
+					iced_test::core::Settings::default(),
+					size,
+					super::super::tabs(&state, &metrics),
+				);
+				let divider = ui
+					.find(iced::widget::Id::new("nav-divider"))
+					.unwrap()
+					.bounds();
+				assert_eq!(divider.height, 1.0);
+				assert_eq!(divider.width, width);
+				assert_eq!(
+					divider.y + divider.height,
+					super::super::tabs_height(&state, &metrics)
+				);
+			}
 		}
 	}
 

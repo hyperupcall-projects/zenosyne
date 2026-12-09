@@ -3250,6 +3250,12 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 		let summary = panel.find("Summary").unwrap().bounds();
 		let vision = panel.find("Vision").unwrap().bounds();
 		assert!(summary.y < vision.y);
+		let editor = panel
+			.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
+			.unwrap()
+			.bounds();
+		let font_size = ui::layout::Metrics::of(size).label() + 1.0;
+		assert!((editor.height - (2.0 * font_size * 1.3 + 10.0)).abs() < 0.1);
 		assert!(panel.find("Personal").is_ok());
 		assert!(panel.find("Objectives without a goal").is_err());
 		assert!(panel.find("Add objective").is_err());
@@ -3261,10 +3267,17 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 		);
 	}
 	state.save_queued = false;
+	let _ = update(
+		&mut state,
+		Message::Life(Action::SummaryEdited(text_editor::Action::Move(
+			text_editor::Motion::DocumentEnd,
+		))),
+	);
+	assert!(!state.save_queued);
 	let messages = {
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
 		panel
-			.click("Briefly describe this part of your life")
+			.click(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
 			.unwrap();
 		panel.typewrite("A balanced life");
 		panel.into_messages().collect::<Vec<_>>()
@@ -3291,7 +3304,16 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 		assert!(list.find("A balanced life").is_ok());
 		assert!(list.find("A calm future").is_err());
 	}
-	let _ = update(&mut state, Message::Life(Action::Summary(String::new())));
+	let _ = update(
+		&mut state,
+		Message::Life(Action::SummaryEdited(text_editor::Action::SelectAll)),
+	);
+	let _ = update(
+		&mut state,
+		Message::Life(Action::SummaryEdited(text_editor::Action::Edit(
+			text_editor::Edit::Backspace,
+		))),
+	);
 	{
 		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(list.find("A balanced life").is_err());

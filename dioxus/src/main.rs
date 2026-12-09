@@ -2778,6 +2778,48 @@ mod sheet_tests {
 	}
 
 	#[test]
+	fn task_list_explanations_are_in_info_controls_without_counts() {
+		for (html, title, explanation) in [
+			(
+				render_list(|| list_app(TaskTab::Overdue)),
+				"Unfinished",
+				"Tasks on any list or the calendar",
+			),
+			(
+				render_list(|| list_app(TaskTab::Inbox)),
+				"Inbox",
+				"Tasks waiting to be triaged",
+			),
+			(
+				render_list(|| list_app(TaskTab::Today)),
+				"Today",
+				"Tasks for today that still need a time slot",
+			),
+			(
+				render_list(|| list_app(TaskTab::Backlog)),
+				"Backlog",
+				"Google Tasks parked on this list",
+			),
+		] {
+			assert!(!html.contains("count-pill"), "{title}: {html}");
+			assert!(!html.contains("plan-subtitle"), "{title}: {html}");
+			let info = html
+				.split_once("<details class=\"settings-info\">")
+				.unwrap()
+				.1
+				.split_once("</details>")
+				.unwrap()
+				.0;
+			assert!(
+				info.contains(&format!("aria-label=\"About {title}\"")),
+				"{info}"
+			);
+			assert!(info.contains(explanation), "{info}");
+			assert!(!info.contains(" open"), "{info}");
+		}
+	}
+
+	#[test]
 	fn every_task_list_can_be_searched_by_title_or_description() {
 		for html in [
 			render_list(|| list_app(TaskTab::Overdue)),

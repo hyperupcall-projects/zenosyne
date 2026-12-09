@@ -59,6 +59,14 @@ body {
   src: url("fonts/ZenosyneSans.ttf") format("truetype");
 }
 
+@font-face {
+  font-family: "Zenosyne Sans Mono";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: block;
+  src: url("fonts/ZenosyneSansMono.ttf") format("truetype");
+}
+
 body {
   width: 384px;
   padding: 8px;
@@ -298,7 +306,7 @@ textarea:focus {
   border-radius: var(--ts-radius-control);
   background: var(--ts-background);
   color: var(--ts-text-muted);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: "Zenosyne Sans Mono", monospace;
   font-size: 11px;
   white-space: pre-wrap;
   word-break: break-word;

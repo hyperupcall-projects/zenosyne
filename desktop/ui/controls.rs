@@ -714,6 +714,31 @@ pub fn page_heading<'a>(
 	.width(Fill)
 }
 
+/// A task list's title and its explanation, available on the info symbol.
+pub fn task_list_heading<'a>(
+	title: impl Into<String>,
+	description: &'a str,
+	metrics: &Metrics,
+) -> iced::widget::Column<'a, Message> {
+	let title = text(title.into())
+		.size(popup_title_size(metrics))
+		.font(iced::Font {
+			weight: iced::font::Weight::Bold,
+			..iced::Font::DEFAULT
+		})
+		.wrapping(text::Wrapping::WordOrGlyph)
+		.width(Fill);
+	column![
+		row![
+			title,
+			container(info_tip(description, metrics.label())).id("task-list-info")
+		]
+		.spacing(6)
+		.align_y(iced::Center)
+	]
+	.width(Fill)
+}
+
 /// What a task list's search box says it searches, so every list words it alike.
 pub const TASK_SEARCH_PLACEHOLDER: &str = "Search title or description…";
 

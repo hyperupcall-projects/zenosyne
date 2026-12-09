@@ -3746,6 +3746,10 @@ textarea {
     background: rgba(0, 0, 0, 0.08);
 }
 
+.note-view pre, .note-view pre code {
+    font-family: "Zenosyne Sans Mono", monospace;
+}
+
 .note-h {
     margin: 4px 0 8px;
     font-weight: 700;
@@ -3774,7 +3778,7 @@ textarea {
     padding: 0 3px;
     border-radius: 3px;
     background: rgba(0, 0, 0, 0.08);
-    font-family: monospace;
+    font-family: "Zenosyne Sans Mono", monospace;
 }
 
 /* ---------------------------------------------------------------- habits */
@@ -4727,18 +4731,34 @@ textarea {
 .plan-titles {
     flex: 1;
     min-width: 0;
+    position: relative;
 }
 
 .plan-title {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-size: 17px;
+    gap: 2px;
 }
 
-.plan-subtitle {
-    margin: 2px 0 0;
+.plan-title h2 {
+    margin: 0;
+    min-width: 0;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+.plan-title .settings-info {
+    position: static;
+    flex: none;
+    font-weight: normal;
+    font-size: 14px;
+}
+
+.plan-title .settings-info p {
+    top: 100%;
+    left: 0;
+    right: auto;
+    width: min(250px, 100%);
 }
 
 .plan-sort {

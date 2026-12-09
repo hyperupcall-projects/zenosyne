@@ -981,20 +981,24 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 
 	// The whole navigation is one card pinned to the top of the window.
 	let bar_card = |content: Element<'a, Message>| -> Element<'a, Message> {
-		container(content)
+		let card = container(content)
 			.padding(Padding {
 				bottom: TAB_TOP_MARGIN,
 				..Padding::ZERO
 			})
 			.width(Fill)
 			.style(|theme: &iced::Theme| container::Style {
-				border: iced::Border {
-					radius: 0.0.into(),
-					..controls::card_surface(theme).border
-				},
+				border: iced::Border::default(),
 				..controls::card_surface(theme)
-			})
-			.into()
+			});
+		column![
+			card,
+			container(iced::widget::rule::horizontal(1).style(footer_divider))
+				.id("nav-divider")
+				.width(Fill)
+		]
+		.width(Fill)
+		.into()
 	};
 	let subtabs = plan_subtabs(state);
 	if subtabs.is_empty() {
@@ -1146,6 +1150,7 @@ fn tabs_height(state: &State, metrics: &Metrics) -> f32 {
 		+ tab_height(metrics)
 		+ rows * (TASKS_ROW_GAP + tab_height(metrics))
 		+ TAB_TOP_MARGIN
+		+ 1.0
 }
 
 fn tab_height(_metrics: &Metrics) -> f32 {

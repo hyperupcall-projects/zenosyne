@@ -4,6 +4,8 @@
 //! at its normal width, with weights 300 to 700, trimmed to Latin, Greek and
 //! Cyrillic and renamed so it never mixes with an installed Noto Sans.
 //! `scripts/build-fonts.py` makes it from Google's release.
+//! Zenosyne Sans Mono is made the same way from Noto Sans Mono under the
+//! same license.
 //!
 //! Shipping the font is what lets a layout be worked out before anything is
 //! drawn: the webview and the desktop draw these exact outlines, so a width
@@ -25,6 +27,10 @@ pub static SANS: &[u8] = include_bytes!("../assets/fonts/ZenosyneSans.ttf");
 /// The italic font, every weight in one variable font.
 pub static SANS_ITALIC: &[u8] = include_bytes!("../assets/fonts/ZenosyneSans-Italic.ttf");
 
+/// The bundled Noto Sans Mono family and its upright variable font.
+pub const MONO_FAMILY: &str = "Zenosyne Sans Mono";
+pub static SANS_MONO: &[u8] = include_bytes!("../assets/fonts/ZenosyneSansMono.ttf");
+
 /// The weights the font can be set in.
 pub const LIGHTEST: u16 = 300;
 pub const BOLDEST: u16 = 700;
@@ -34,10 +40,19 @@ pub const BOLDEST: u16 = 700;
 /// there for the first frame. `block` hides text for the moment it takes to
 /// read, rather than flashing a fallback font.
 pub fn css_font_face() -> String {
+	css_face(FAMILY, SANS)
+}
+
+/// A stylesheet rule for the bundled monospace font.
+pub fn css_mono_font_face() -> String {
+	css_face(MONO_FAMILY, SANS_MONO)
+}
+
+fn css_face(family: &str, font: &[u8]) -> String {
 	use base64::Engine;
-	let data = base64::engine::general_purpose::STANDARD.encode(SANS);
+	let data = base64::engine::general_purpose::STANDARD.encode(font);
 	format!(
-		"@font-face {{ font-family: \"{FAMILY}\"; font-style: normal; \
+		"@font-face {{ font-family: \"{family}\"; font-style: normal; \
 		 font-weight: {LIGHTEST} {BOLDEST}; font-display: block; \
 		 src: url(data:font/ttf;base64,{data}) format(\"truetype\"); }}"
 	)
@@ -219,6 +234,26 @@ mod tests {
 			copy.as_slice() == SANS,
 			"webextension/fonts is stale: run scripts/build-fonts.py"
 		);
+		let mono = include_bytes!("../../webextension/fonts/ZenosyneSansMono.ttf");
+		assert!(
+			mono.as_slice() == SANS_MONO,
+			"webextension/fonts is stale: run scripts/build-fonts.py --mono"
+		);
+	}
+
+	#[test]
+	fn bundled_mono_font_is_fixed_width_and_exposed_to_webviews() {
+		let face = Face::from_slice(SANS_MONO, 0).expect("the bundled mono font reads");
+		let narrow = face
+			.glyph_hor_advance(face.glyph_index('i').unwrap())
+			.unwrap();
+		let wide = face
+			.glyph_hor_advance(face.glyph_index('W').unwrap())
+			.unwrap();
+		assert_eq!(narrow, wide);
+		let css = css_mono_font_face();
+		assert!(css.contains(&format!("font-family: \"{MONO_FAMILY}\"")));
+		assert!(css.contains("data:font/ttf;base64,"));
 	}
 
 	#[test]
