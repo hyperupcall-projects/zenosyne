@@ -1,7 +1,9 @@
 //! The strip above the day and week grids, and the all-day row.
 
 use super::*;
+use crate::ui::section_icon::ActionIcon;
 use iced::widget::column;
+use zenosyne_core::unresolved::{Kind as UnresolvedKind, Unresolved};
 
 /// The top of the calendar: the month picker, back/today/forward, View (the
 /// Calendars, Filter and Other tabs) and Actions (Sync now and Set alarm).
@@ -205,7 +207,7 @@ pub(super) fn step_buttons<'a>(metrics: &Metrics) -> Element<'a, Message> {
 	let size = header_button_height(metrics);
 	row![
 		step_button(
-			Step::Back,
+			Step::Backwards,
 			Message::Calendar(CalendarMessage::CalendarStep(-1)),
 			size
 		),
@@ -286,12 +288,13 @@ pub(super) fn task_needs_slot(state: &State, event: &Event, _day: NaiveDate) -> 
 /// What an all-day row is for, which decides what it shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AllDayRow {
-	/// The single day view's: the task summary over the day's all-day items.
+	/// The single day view's: the day's all-day items, in the lane at the
+	/// top of its grid.
 	Day,
 	/// A week column's: tasks shown as cards too.
 	Week,
 	/// A column of the day view showing several days: what the single day
-	/// shows, with the summary given once above all the columns instead.
+	/// shows, over that column.
 	Column,
 }
 
@@ -313,13 +316,8 @@ pub(super) fn all_day_row_on<'a>(
 	)
 }
 
-/// The day view's line counting unfinished tasks, the inbox, and the tasks on
-/// `days` that are not slotted in yet.
-pub(super) fn task_summary<'a>(
-	state: &State,
-	metrics: &Metrics,
-	days: &[NaiveDate],
-) -> Element<'a, Message> {
+/// How many tasks are unfinished, in the inbox, and on `days` without a slot.
+pub(super) fn unresolved_on(state: &State, days: &[NaiveDate]) -> Unresolved {
 	let now = crate::clock::now();
 	let unslotted: usize = days
 		.iter()
@@ -332,21 +330,203 @@ pub(super) fn task_summary<'a>(
 				.count()
 		})
 		.sum();
-	let unfinished = crate::inbox::unfinished_tasks(state).len();
-	let inbox = crate::inbox::tasks(state).len() + state.inbox.invitations.len();
-	let mut summary = text(format!(
-		"{unfinished} unfinished.  {inbox} in inbox.  {unslotted} not slotted in"
-	))
-	.size(metrics.label());
-	if unfinished > 0 || inbox > 0 || unslotted > 0 {
-		summary = summary
-			.font(Font {
-				weight: Weight::Bold,
-				..Font::DEFAULT
-			})
-			.style(text::danger);
+	Unresolved {
+		unfinished: crate::inbox::unfinished_tasks(state).len(),
+		inbox: crate::inbox::tasks(state).len() + state.inbox.invitations.len(),
+		unslotted,
 	}
-	summary.into()
+}
+
+/// The color a kind of unresolved task is told by; green once none are left.
+fn urgency_color(kind: Option<UnresolvedKind>) -> fn(&Theme) -> Color {
+	match kind {
+		Some(UnresolvedKind::Unfinished) => |theme| theme.extended_palette().danger.base.color,
+		Some(UnresolvedKind::Inbox) => |theme| theme.extended_palette().primary.base.color,
+		Some(UnresolvedKind::Unslotted) => |theme| theme.extended_palette().warning.base.color,
+		None => |theme| theme.extended_palette().success.base.color,
+	}
+}
+
+/// "N unresolved tasks" over the day view's grid: the unfinished tasks, the
+/// inbox, and the tasks on `days` that are not slotted in. It is outlined in
+/// the color of the most pressing kind rather than filled, so a standing
+/// backlog does not shout, and opens into a row per kind with a way to
+/// resolve each.
+pub(super) fn unresolved_bar<'a>(
+	state: &State,
+	metrics: &Metrics,
+	days: &[NaiveDate],
+) -> Element<'a, Message> {
+	let summary = unresolved_on(state, days);
+	let urgent = summary.most_urgent();
+	let color = urgency_color(urgent);
+	let bold = Font {
+		weight: Weight::Bold,
+		..Font::DEFAULT
+	};
+	let headline = text(summary.headline())
+		.size(metrics.label())
+		.font(bold)
+		.style(move |theme: &Theme| text::Style {
+			color: Some(color(theme)),
+		});
+	let open = state.unresolved_open && urgent.is_some();
+	let bar: Element<'a, Message> = if urgent.is_some() {
+		let chevron = crate::ui::section_icon::action(
+			if open {
+				ActionIcon::ChevronDown
+			} else {
+				ActionIcon::ChevronRight
+			},
+			14.0,
+			color,
+		);
+		button(
+			row![headline, Space::new().width(Fill), chevron]
+				.spacing(8)
+				.align_y(Alignment::Center),
+		)
+		.padding([5.0, 12.0])
+		.width(Fill)
+		.on_press(Message::Calendar(CalendarMessage::UnresolvedToggled))
+		.style(|theme: &Theme, status| button::Style {
+			background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+				.then(|| theme.extended_palette().background.weaker.color.into()),
+			..button::Style::default()
+		})
+		.into()
+	} else {
+		container(
+			row![
+				text("✓")
+					.size(metrics.label())
+					.font(bold)
+					.style(move |theme: &Theme| {
+						text::Style {
+							color: Some(color(theme)),
+						}
+					}),
+				headline
+			]
+			.spacing(6),
+		)
+		.padding([5.0, 12.0])
+		.width(Fill)
+		.into()
+	};
+
+	let mut content = column![bar].width(Fill);
+	if open {
+		for kind in UnresolvedKind::ALL {
+			content = content
+				.push(hairline())
+				.push(unresolved_row(summary, kind, metrics));
+		}
+	}
+	container(content)
+		.width(Fill)
+		.clip(true)
+		.style(move |theme: &Theme| {
+			let card = crate::ui::controls::card_color(theme);
+			container::Style {
+				background: Some(card.color.into()),
+				text_color: Some(card.text),
+				border: iced::Border {
+					color: iced::theme::palette::mix(
+						crate::ui::controls::edge_color(theme),
+						color(theme),
+						0.45,
+					),
+					width: 1.0,
+					radius: crate::ui::controls::RADIUS_CONTROL.into(),
+				},
+				..container::Style::default()
+			}
+		})
+		.into()
+}
+
+/// One kind in the opened bar: its count, large, what it means, and Resolve,
+/// which opens the Tasks list for it.
+fn unresolved_row<'a>(
+	summary: Unresolved,
+	kind: UnresolvedKind,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let count = summary.count(kind);
+	let color = urgency_color(Some(kind));
+	let number = text(count.to_string())
+		.size(metrics.label() * 2.0)
+		.font(Font {
+			weight: Weight::Bold,
+			..Font::DEFAULT
+		})
+		.align_x(iced::alignment::Horizontal::Right)
+		.width(40)
+		.style(move |theme: &Theme| text::Style {
+			color: Some(if count > 0 {
+				color(theme)
+			} else {
+				theme
+					.extended_palette()
+					.secondary
+					.base
+					.color
+					.scale_alpha(0.5)
+			}),
+		});
+	let label = text(kind.label()).size(metrics.label()).font(Font {
+		weight: Weight::Semibold,
+		..Font::DEFAULT
+	});
+	let label = if count > 0 {
+		label
+	} else {
+		label.style(text::secondary)
+	};
+	let words = column![
+		label,
+		text(kind.detail())
+			.size(metrics.label() - 2.0)
+			.style(text::secondary),
+	]
+	.width(Fill);
+	let action: Element<'a, Message> = if count > 0 {
+		button(text("Resolve").size(metrics.label() - 1.0))
+			.padding([4, 10])
+			.on_press(Message::Navigation(
+				crate::app::NavigationMessage::TaskListOpened(kind),
+			))
+			.style(crate::ui::controls::secondary)
+			.into()
+	} else {
+		text("✓ Clear")
+			.size(metrics.label() - 2.0)
+			.style(text::success)
+			.into()
+	};
+	row![number, words, action]
+		.spacing(12)
+		.padding(iced::Padding {
+			top: 8.0,
+			right: 10.0,
+			bottom: 8.0,
+			left: 12.0,
+		})
+		.align_y(Alignment::Center)
+		.into()
+}
+
+/// The faint line between rows of a card.
+fn hairline<'a>() -> Element<'a, Message> {
+	iced::widget::rule::horizontal(1)
+		.style(|theme: &Theme| iced::widget::rule::Style {
+			color: theme.extended_palette().background.neutral.color,
+			radius: 0.0.into(),
+			fill_mode: iced::widget::rule::FillMode::Full,
+			snap: true,
+		})
+		.into()
 }
 
 pub(super) fn all_day_row_as<'a>(
@@ -408,20 +588,14 @@ pub(super) fn all_day_row_as<'a>(
 		)
 		.collect();
 
-	if kind != AllDayRow::Day && chips.is_empty() {
+	let dragging = state.timeblocking.dragging.is_some();
+	// The day view keeps its row while a task is in the air, as a place to
+	// drop it on the whole day.
+	if chips.is_empty() && !(kind == AllDayRow::Day && dragging) {
 		return None;
 	}
 
-	let mut content = column![].spacing(4.0).width(Fill);
-	if kind == AllDayRow::Day {
-		// Use the Today list's rule, independently of calendar visibility
-		// and search. Overdue tasks have their own count and do not also
-		// need a slot here.
-		content = content.push(task_summary(state, metrics, &[day]));
-	}
-	content = content.extend(chips);
-
-	let dragging = state.timeblocking.dragging.is_some();
+	let content = column(chips).spacing(4.0).width(Fill);
 	Some(
 		mouse_area(
 			container(crate::ui::controls::scrollable(content))

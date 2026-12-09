@@ -435,6 +435,8 @@ pub struct State {
 	pub panel_day_wanted: bool,
 	/// The day whose full list is open from its "N more" in the two-week view.
 	pub two_week_more: Option<chrono::NaiveDate>,
+	/// Whether the day view's "N unresolved tasks" bar is open to its rows.
+	pub unresolved_open: bool,
 	/// What the Projects tab is in the middle of.
 	pub life: crate::life::Workspace,
 	/// Places, place searches and trips: the Travel tab and travel on the day view.
@@ -575,6 +577,9 @@ pub enum Message {
 pub enum NavigationMessage {
 	ScreenSelected(Screen),
 	TaskListsSelected,
+	/// Resolve on a row of the day view's unresolved-tasks bar: the Tasks
+	/// list where that kind of task is dealt with.
+	TaskListOpened(zenosyne_core::unresolved::Kind),
 	PlanTabSelected(PlanTab),
 	PlanDaySelected,
 	ViewMenuToggled,
@@ -796,6 +801,8 @@ pub enum CalendarMessage {
 	CalendarTwoWeekViewSelected,
 	/// Open a day's full list from the two-week view, or close it.
 	CalendarTwoWeekMore(Option<chrono::NaiveDate>),
+	/// The day view's "N unresolved tasks" bar was opened or closed.
+	UnresolvedToggled,
 	/// A press on a two-week cell's empty space, which starts a new event.
 	CalendarTwoWeekCellPressed(chrono::NaiveDate),
 	CalendarViewMonthShift(i32),
@@ -1111,6 +1118,7 @@ impl State {
 			)),
 			panel_day_wanted: false,
 			two_week_more: None,
+			unresolved_open: false,
 			life: Default::default(),
 			travel: crate::travel::Workspace::starting(config.travel.show),
 			main_window: None,

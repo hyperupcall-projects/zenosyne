@@ -416,7 +416,26 @@ pub(super) fn NavigationProvider(children: Element) -> Element {
 	use_context_provider(|| navigation);
 	let panels = use_panels();
 	use_context_provider(|| panels);
+	use_context_provider(|| crate::ResolveTasks(resolve_tasks(navigation, panels)));
 	let selection = use_selection();
 	use_context_provider(|| selection);
 	children
+}
+
+/// Opens the Tasks list for a kind of unresolved task, as the Tasks button
+/// and then that list's tab would.
+fn resolve_tasks(navigation: Navigation, panels: Panels) -> Callback<crate::UnresolvedKind> {
+	let Navigation {
+		mut page,
+		mut task_tab,
+		mut plan_menu_open,
+		..
+	} = navigation;
+	let Panels { mut show_clock, .. } = panels;
+	Callback::new(move |kind| {
+		show_clock.set(false);
+		plan_menu_open.set(false);
+		task_tab.set(crate::resolving_tab(kind));
+		page.set(Page::Tasks);
+	})
 }

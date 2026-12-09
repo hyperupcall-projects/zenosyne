@@ -34,12 +34,12 @@ fn day_view_summarizes_untimed_tasks_and_keeps_all_day_events() {
 			Size::new(720.0, 700.0),
 			ui::view(&state),
 		);
-		assert!(
-			view.find(format!(
-				"0 unfinished.  0 in inbox.  {count} not slotted in"
-			))
-			.is_ok()
-		);
+		let headline = zenosyne_core::unresolved::Unresolved {
+			unslotted: count,
+			..Default::default()
+		}
+		.headline();
+		assert!(view.find(headline).is_ok());
 		assert!(view.find("Team offsite").is_ok());
 		for index in 0..count {
 			assert!(view.find(format!("Unslotted task {index}")).is_err());
@@ -54,10 +54,7 @@ fn day_view_summarizes_untimed_tasks_and_keeps_all_day_events() {
 		ui::editor_window(&state),
 	);
 	assert!(week.find("Unslotted task 0").is_ok());
-	assert!(
-		week.find("0 unfinished.  0 in inbox.  3 not slotted in")
-			.is_err()
-	);
+	assert!(week.find("3 unresolved tasks").is_err());
 	drop(week);
 
 	state.view = zenosyne::app::CalendarView::Day;
@@ -94,10 +91,20 @@ fn day_view_summarizes_untimed_tasks_and_keeps_all_day_events() {
 		Size::new(720.0, 700.0),
 		ui::view(&state),
 	);
-	assert!(
-		day.find("2 unfinished.  1 in inbox.  3 not slotted in")
-			.is_ok()
+	assert!(day.find("6 unresolved tasks").is_ok());
+	assert!(day.find("Resolve").is_err());
+	drop(day);
+
+	// Opened, the bar has a row per kind, each with a way to resolve it.
+	state.unresolved_open = true;
+	let mut day = Simulator::with_size(
+		Settings::default(),
+		Size::new(720.0, 700.0),
+		ui::view(&state),
 	);
+	for label in ["Unfinished", "In inbox", "Not slotted in", "Resolve"] {
+		assert!(day.find(label).is_ok(), "{label}");
+	}
 }
 
 #[test]
@@ -117,10 +124,7 @@ fn range_views_keep_the_day_panel_visible_and_render_in_the_floating_host() {
 			Size::new(400.0, 900.0),
 			ui::view(&state),
 		);
-		assert!(
-			day.find("0 unfinished.  0 in inbox.  0 not slotted in")
-				.is_ok()
-		);
+		assert!(day.find("No unresolved tasks").is_ok());
 		assert!(day.find("Close view").is_err());
 		let mut floating = Simulator::with_size(
 			Settings::default(),
@@ -133,10 +137,6 @@ fn range_views_keep_the_day_panel_visible_and_render_in_the_floating_host() {
 				.is_ok()
 		);
 		assert!(floating.find("Close view").is_err());
-		assert!(
-			floating
-				.find("0 unfinished.  0 in inbox.  0 not slotted in")
-				.is_err()
-		);
+		assert!(floating.find("No unresolved tasks").is_err());
 	}
 }

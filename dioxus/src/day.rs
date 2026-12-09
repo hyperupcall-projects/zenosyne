@@ -510,18 +510,7 @@ pub struct DayModel {
 }
 
 /// The tasks that want attention, counted the way the desktop's day view does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DaySummary {
-	pub unfinished: usize,
-	pub inbox: usize,
-	pub unslotted: usize,
-}
-
-impl DaySummary {
-	pub fn needs_attention(self) -> bool {
-		self.unfinished > 0 || self.inbox > 0 || self.unslotted > 0
-	}
-}
+pub use zenosyne_core::unresolved::Unresolved as DaySummary;
 
 /// One event placed on the timed grid.
 #[derive(Clone, Debug, PartialEq)]

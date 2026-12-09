@@ -10,12 +10,16 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			} else {
 				Screen::Overdue
 			};
-			if !state.standalone_tasks {
-				state.calendar.open_event = None;
-				state.travel.open = None;
-			}
-			state.standalone_tasks = true;
-			select_top_level_screen(state, screen)
+			open_task_lists(state, screen)
+		}
+		NavigationMessage::TaskListOpened(kind) => {
+			use zenosyne_core::unresolved::Kind;
+			let screen = match kind {
+				Kind::Unfinished => Screen::Overdue,
+				Kind::Inbox => Screen::Inbox,
+				Kind::Unslotted => Screen::Today,
+			};
+			open_task_lists(state, screen)
 		}
 		NavigationMessage::PlanTabSelected(tab) => {
 			if tab == PlanTab::Schedule && !state.range_view_active() {
@@ -95,6 +99,17 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 		}
 		NavigationMessage::ScreenSelected(screen) => select_top_level_screen(state, screen),
 	}
+}
+
+/// The Tasks lists on their own, the way the Tasks button opens them, at
+/// `screen`.
+fn open_task_lists(state: &mut State, screen: Screen) -> Task<Message> {
+	if !state.standalone_tasks {
+		state.calendar.open_event = None;
+		state.travel.open = None;
+	}
+	state.standalone_tasks = true;
+	select_top_level_screen(state, screen)
 }
 
 fn select_top_level_screen(state: &mut State, screen: Screen) -> Task<Message> {

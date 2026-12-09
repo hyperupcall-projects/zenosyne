@@ -111,6 +111,10 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			state.two_week_more = day;
 			Task::none()
 		}
+		CalendarMessage::UnresolvedToggled => {
+			state.unresolved_open = !state.unresolved_open;
+			Task::none()
+		}
 		CalendarMessage::CalendarTwoWeekCellPressed(day) => {
 			ui::calendar::anchor_draft_at_pointer();
 			let hour = state.config.calendar.day_start_hour().max(9);

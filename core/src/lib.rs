@@ -51,6 +51,7 @@ pub mod task_work;
 pub mod theme;
 pub mod timeblocking;
 pub mod timekeeping;
+pub mod unresolved;
 
 /// The color type used by calendar events and settings.
 pub use iced_core::Color;

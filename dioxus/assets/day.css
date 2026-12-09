@@ -643,7 +643,7 @@ textarea {
 }
 
 /* As on the desktop, the grid runs from edge to edge and down to the footer;
-   only the summary and all-day events above it are inset. */
+   only the unresolved-tasks bar above it is inset. */
 .timeline-pane {
     flex: 1;
     min-width: 0;
@@ -653,26 +653,139 @@ textarea {
     gap: 6px;
 }
 
-.day-overview {
+/* "N unresolved tasks": outlined, never filled, in the color of the most
+   pressing kind, so a standing backlog does not shout. It opens into a row
+   per kind. */
+.unresolved {
+    --urgency: var(--danger);
     flex: none;
-    max-height: 30dvh;
+    margin: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--urgency) 45%, var(--edge));
+    border-radius: var(--radius-control);
+    background: var(--card);
+    overflow: hidden;
+}
+
+[data-urgency="inbox"] { --urgency: var(--accent); }
+[data-urgency="unslotted"] { --urgency: var(--warning); }
+[data-urgency="clear"] { --urgency: var(--success); }
+
+.unresolved-bar {
+    appearance: none;
+    width: 100%;
+    min-height: 34px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--urgency);
+    font-weight: 700;
+    text-align: left;
+}
+
+button.unresolved-bar {
+    cursor: pointer;
+}
+
+button.unresolved-bar:active {
+    background: var(--hover);
+}
+
+.unresolved-chevron {
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s;
+}
+
+.unresolved[data-open="true"] .unresolved-chevron {
+    transform: rotate(90deg);
+}
+
+.unresolved-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 12px;
+    border-top: 1px solid var(--hairline);
+}
+
+.unresolved-count {
+    min-width: 40px;
+    flex: none;
+    text-align: right;
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--urgency);
+}
+
+.unresolved-label {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.unresolved-label small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+.unresolved-row .btn {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.unresolved-row[data-empty="true"] .unresolved-count {
+    color: var(--muted);
+    opacity: 0.5;
+}
+
+.unresolved-row[data-empty="true"] .unresolved-label {
+    color: var(--muted);
+}
+
+.unresolved-clear {
+    min-width: 72px;
+    text-align: center;
+    color: var(--success);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* The day's all-day items, in a faint lane at the top of the grid's card,
+   over the events rather than the hour labels. */
+.all-day-lane {
+    flex: none;
+    max-height: 25dvh;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    /* Room for the chips' shadows inside the scrolling area. */
-    padding: 0 10px 3px;
+    padding: 4px 8px 5px var(--gutter);
+    background: color-mix(in srgb, var(--hover) 60%, var(--card));
+    border-bottom: 1px solid var(--hairline);
 }
 
-.day-summary {
-    margin: 0;
-}
-
-.day-summary.attention {
-    color: var(--danger);
-    font-weight: 700;
+/* A second gutter for the clock doubles the room left of the events. */
+.timeline-card:has(.clock-gutter) .all-day-lane {
+    padding-left: calc(var(--gutter) * 2);
 }
 
 .all-day-chip {
@@ -702,6 +815,7 @@ textarea {
     flex: 1;
     min-height: 0;
     display: flex;
+    flex-direction: column;
     overflow: hidden;
     background: var(--card);
     border-top: 1px solid var(--edge);
@@ -721,7 +835,7 @@ textarea {
 
 .timeline-scroll::-webkit-scrollbar,
 .sidebar-scroll::-webkit-scrollbar,
-.day-overview::-webkit-scrollbar,
+.all-day-lane::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar,
 .modal-body::-webkit-scrollbar {
     width: 6px;
@@ -729,7 +843,7 @@ textarea {
 
 .timeline-scroll::-webkit-scrollbar-thumb,
 .sidebar-scroll::-webkit-scrollbar-thumb,
-.day-overview::-webkit-scrollbar-thumb,
+.all-day-lane::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb,
 .modal-body::-webkit-scrollbar-thumb {
     background: var(--edge);

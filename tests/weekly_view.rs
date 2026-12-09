@@ -1068,8 +1068,12 @@ fn weekly_task_view_omits_all_day_tasks_without_hiding_scheduled_cards() -> Resu
 	let mut ui = render(&state, Size::new(1500.0, 900.0));
 	assert!(ui.find("Wednesday").is_ok());
 	assert!(ui.find("October 14").is_ok());
-	for count in 0..=2 {
-		assert!(ui.find(format!("{count} not slotted in")).is_err());
+	for headline in [
+		"No unresolved tasks",
+		"1 unresolved task",
+		"2 unresolved tasks",
+	] {
+		assert!(ui.find(headline).is_err());
 	}
 	for id in [
 		"first",

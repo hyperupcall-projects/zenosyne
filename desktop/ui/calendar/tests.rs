@@ -24,7 +24,7 @@ fn calendar_toolbar_buttons_share_a_height() {
 			assert_eq!(date.height, height);
 			assert_eq!(ui.find("View").unwrap().bounds().height, height);
 			for step in [
-				crate::ui::step_icon::Step::Back,
+				crate::ui::step_icon::Step::Backwards,
 				crate::ui::step_icon::Step::Today,
 				crate::ui::step_icon::Step::Forward,
 			] {
@@ -4484,16 +4484,21 @@ fn day_unslotted_count_matches_today_and_keeps_unfinished_separate() {
 	state.calendar.events = vec![task, overdue, done, blocked];
 	assert_eq!(crate::inbox::today_tasks(&state).len(), 1);
 	assert_eq!(crate::inbox::unfinished_tasks(&state).len(), 1);
+	assert_eq!(
+		header::unresolved_on(&state, &[today]),
+		zenosyne_core::unresolved::Unresolved {
+			unfinished: 1,
+			inbox: 0,
+			unslotted: 1,
+		}
+	);
 	let metrics = Metrics::of(Size::new(900.0, 700.0));
 	let mut ui = iced_test::Simulator::with_size(
 		iced_test::core::Settings::default(),
 		Size::new(900.0, 700.0),
-		header::all_day_row_on(&state, &metrics, today, false).unwrap(),
+		header::unresolved_bar(&state, &metrics, &[today]),
 	);
-	assert!(
-		ui.find("1 unfinished.  0 in inbox.  1 not slotted in")
-			.is_ok()
-	);
+	assert!(ui.find("2 unresolved tasks").is_ok());
 }
 
 #[test]

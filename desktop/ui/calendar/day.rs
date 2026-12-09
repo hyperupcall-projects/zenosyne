@@ -2,17 +2,62 @@
 
 use super::*;
 
+/// The day's grid in its card, with the day's all-day items in a faint lane
+/// across its top.
 pub(super) fn day_grid<'a>(
 	state: &'a State,
 	metrics: &Metrics,
 	now: DateTime<Local>,
 ) -> Element<'a, Message> {
-	grid_card(day_canvas(state, metrics, now, state.calendar.day, false))
+	let lane = all_day_row(state, metrics).map(|row| all_day_lane(row, day_gutter(state)));
+	grid_card(
+		lane,
+		day_canvas(state, metrics, now, state.calendar.day, false),
+	)
+}
+
+/// The all-day items over the grid's events, clear of the hour labels, on a
+/// fill only a little off the card's.
+fn all_day_lane<'a>(row: Element<'a, Message>, gutter: f32) -> Element<'a, Message> {
+	iced::widget::column![
+		container(row)
+			.width(Fill)
+			.padding(iced::Padding {
+				top: 4.0,
+				right: GRID_SCROLLBAR_SPACE,
+				bottom: 5.0,
+				left: gutter,
+			})
+			.style(|theme: &Theme| {
+				let palette = theme.extended_palette();
+				container::Style {
+					background: Some(
+						iced::theme::palette::mix(
+							crate::ui::controls::card_color(theme).color,
+							palette.background.weaker.color,
+							0.6,
+						)
+						.into(),
+					),
+					..container::Style::default()
+				}
+			}),
+		iced::widget::rule::horizontal(1).style(|theme: &Theme| iced::widget::rule::Style {
+			color: theme.extended_palette().background.neutral.color,
+			radius: 0.0.into(),
+			fill_mode: iced::widget::rule::FillMode::Full,
+			snap: true,
+		}),
+	]
+	.into()
 }
 
 /// The day grid's scrolling card around `content`, the hours of one day or of
-/// several side by side.
-fn grid_card<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+/// several side by side, under `lane` when there is one.
+fn grid_card<'a>(
+	lane: Option<Element<'a, Message>>,
+	content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
 	let edge = || {
 		iced::widget::rule::horizontal(1).style(|theme: &Theme| iced::widget::rule::Style {
 			color: crate::ui::controls::edge_color(theme),
@@ -23,6 +68,7 @@ fn grid_card<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Messag
 	};
 	container(iced::widget::column![
 		edge(),
+		lane.unwrap_or_else(|| Space::new().height(0).into()),
 		crate::ui::controls::scrollable(content)
 			.direction(scrollable::Direction::Vertical(grid_scrollbar()))
 			.id(iced::widget::Id::new(DAY_SCROLL))
@@ -52,7 +98,7 @@ pub(super) fn multi_day_body<'a>(
 	metrics: &Metrics,
 	days: Vec<NaiveDate>,
 ) -> Element<'a, Message> {
-	let summary = container(task_summary(state, metrics, &days)).padding([0.0, metrics.padding]);
+	let summary = container(unresolved_bar(state, metrics, &days)).padding([0.0, metrics.padding]);
 	let all_day_height = all_day_band_height(state, metrics, &days);
 	let metrics = *metrics;
 	let columns = responsive(move |size| {
@@ -143,7 +189,7 @@ pub(super) fn multi_day_body<'a>(
 		let total = events_width * days.len() as f32 + gutters;
 		iced::widget::column![
 			row(headings).width(Length::Fixed(total)),
-			grid_card(row(grids).width(Length::Fixed(total))),
+			grid_card(None, row(grids).width(Length::Fixed(total))),
 		]
 		.spacing(metrics.spacing)
 		.height(Fill)

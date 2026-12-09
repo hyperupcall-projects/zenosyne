@@ -134,11 +134,12 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		multi_day_body(state, metrics, days)
 	} else {
 		let grid = day_grid(state, metrics, crate::clock::now());
-		let mut body = column![].spacing(metrics.spacing).height(Fill).width(Fill);
-		if let Some(all_day) = all_day_row(state, metrics) {
-			body = body.push(container(all_day).padding([0.0, metrics.padding]));
-		}
-		body.push(grid).into()
+		let unresolved = unresolved_bar(state, metrics, &[state.calendar.day]);
+		column![container(unresolved).padding([0.0, metrics.padding]), grid]
+			.spacing(metrics.spacing)
+			.height(Fill)
+			.width(Fill)
+			.into()
 	};
 
 	let heading =

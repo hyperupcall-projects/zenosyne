@@ -57,8 +57,9 @@ use zenosyne_core::calendar::{self, Event};
 use zenosyne_core::config::CalendarSettings;
 use zenosyne_core::theme as look;
 use zenosyne_core::timeblocking as tb;
+use zenosyne_core::unresolved::Kind as UnresolvedKind;
 
-use day::{DayModel, EditContext, TimeBlock, TimedEvent};
+use day::{DayModel, DaySummary, EditContext, TimeBlock, TimedEvent};
 use plan::{PlanView, TaskTab};
 
 /// Default height of one hour on the timeline, in pixels.
@@ -949,24 +950,21 @@ fn timeline(
 	});
 	let anchor_top = scaled_px(8.0 * HOUR_HEIGHT);
 
-	let summary = model.summary;
-	let summary_class = if summary.needs_attention() {
-		"day-summary attention"
-	} else {
-		"day-summary"
-	};
-
-	rsx! {
-		section { id: (!preview).then_some("calendar-pane"), class: "timeline-pane", aria_label: "Schedule",
-			div { class: "day-overview",
-				p { class: "{summary_class}",
-					"{summary.unfinished} unfinished. \u{a0}{summary.inbox} in inbox. \u{a0}{summary.unslotted} not slotted in"
-				}
+	let all_day = (!model.all_day.is_empty()).then(|| {
+		rsx! {
+			div { class: "all-day-lane", aria_label: "All-day",
 				for event in &model.all_day {
 					{all_day_chip(event, settings, &model.calendars, editing, search)}
 				}
 			}
+		}
+	});
+
+	rsx! {
+		section { id: (!preview).then_some("calendar-pane"), class: "timeline-pane", aria_label: "Schedule",
+			UnresolvedBar { summary: model.summary }
 			div { class: "timeline-card",
+				{all_day}
 				div { class: "timeline-scroll",
 					div { class: "timeline", style: "height: {grid_height};",
 						div { class: "gutter", style: "height: {grid_height};", {hours.into_iter()} }
@@ -995,6 +993,95 @@ fn timeline(
 				}
 			}
 		}
+	}
+}
+
+/// Opens the Tasks list where a kind of unresolved task is dealt with. The
+/// navigation provides it; without one, as in a preview, Resolve does nothing.
+#[derive(Clone, Copy)]
+pub(crate) struct ResolveTasks(pub Callback<UnresolvedKind>);
+
+/// The list under Tasks that resolves `kind`.
+pub(crate) fn resolving_tab(kind: UnresolvedKind) -> TaskTab {
+	match kind {
+		UnresolvedKind::Unfinished => TaskTab::Overdue,
+		UnresolvedKind::Inbox => TaskTab::Inbox,
+		UnresolvedKind::Unslotted => TaskTab::Today,
+	}
+}
+
+/// "N unresolved tasks" over the grid, outlined in the color of the most
+/// pressing kind. It opens into a row per kind, each with its count and a
+/// way to resolve it.
+#[component]
+fn UnresolvedBar(summary: DaySummary) -> Element {
+	let mut open = use_signal(|| false);
+	let resolve = try_use_context::<ResolveTasks>();
+	let headline = summary.headline();
+	let Some(urgent) = summary.most_urgent() else {
+		return rsx! {
+			div { class: "unresolved", "data-urgency": "clear",
+				div { class: "unresolved-bar", role: "status", "✓ {headline}" }
+			}
+		};
+	};
+	let expanded = open();
+	rsx! {
+		div { class: "unresolved", "data-urgency": urgency_name(urgent), "data-open": expanded,
+			button {
+				class: "unresolved-bar",
+				r#type: "button",
+				aria_expanded: expanded.to_string(),
+				onclick: move |_| open.toggle(),
+				span { "{headline}" }
+				svg {
+					class: "unresolved-chevron",
+					view_box: "0 0 16 16",
+					"aria-hidden": "true",
+					polyline { points: "6,4 10,8 6,12" }
+				}
+			}
+			if expanded {
+				div { class: "unresolved-rows",
+					for kind in UnresolvedKind::ALL {
+						div {
+							key: "{kind:?}",
+							class: "unresolved-row",
+							"data-urgency": urgency_name(kind),
+							"data-empty": summary.count(kind) == 0,
+							span { class: "unresolved-count", "{summary.count(kind)}" }
+							span { class: "unresolved-label",
+								"{kind.label()}"
+								small { "{kind.detail()}" }
+							}
+							if summary.count(kind) > 0 {
+								button {
+									class: "btn",
+									r#type: "button",
+									onclick: move |_| {
+										if let Some(ResolveTasks(resolve)) = resolve {
+											resolve.call(kind);
+										}
+									},
+									"Resolve"
+								}
+							} else {
+								span { class: "unresolved-clear", "✓ Clear" }
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// The name the stylesheet colors a kind of unresolved task by.
+fn urgency_name(kind: UnresolvedKind) -> &'static str {
+	match kind {
+		UnresolvedKind::Unfinished => "unfinished",
+		UnresolvedKind::Inbox => "inbox",
+		UnresolvedKind::Unslotted => "unslotted",
 	}
 }
 
@@ -2100,6 +2187,89 @@ mod sheet_tests {
 				"Any location",
 			],
 		);
+	}
+
+	/// A day with 51 unfinished tasks, one in the inbox, and an all-day item.
+	fn unresolved_day() -> Element {
+		let start = Local.with_ymd_and_hms(2026, 11, 4, 0, 0, 0).unwrap();
+		let all_day = Event {
+			id: "presentation".into(),
+			calendar_id: "school".into(),
+			title: "Final Project: Presentation".into(),
+			start,
+			end: start + chrono::Duration::days(1),
+			all_day: true,
+			color: calendar::colors::DEFAULT_EVENT,
+			completed: false,
+			details: calendar::Details::default(),
+		};
+		let snapshot = calendar::Snapshot {
+			revision: 0,
+			calendars: Vec::new(),
+			events: vec![all_day],
+			day: today(),
+			fetched_at: start,
+			notice: None,
+		};
+		let settings = CalendarSettings::default();
+		let mut model = day::build_model(&snapshot, &settings);
+		model.summary = DaySummary {
+			unfinished: 51,
+			inbox: 1,
+			unslotted: 0,
+		};
+		let editing = use_signal(|| None::<Event>);
+		let block = use_signal(|| None::<String>);
+		rsx! {
+			div { class: "app",
+				div { class: "day-body",
+					{timeline(&model, &[], &settings, Marks { notes: &Default::default(), habits: &Default::default(), travel: &Default::default() }, TimeFormat::TwelveHour, block, editing, SleepTimer { busy: false, press: Callback::new(|_| {}) }, 1.0, &Search::default(), false)}
+				}
+			}
+		}
+	}
+
+	#[test]
+	fn the_day_counts_unresolved_tasks_over_an_all_day_lane_in_the_grid() {
+		let html = render(unresolved_day);
+		if let Ok(path) = std::env::var("ZENOSYNE_DAY_PREVIEW") {
+			std::fs::write(path, format!("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style>{html}", crate::style::preview_css())).unwrap();
+		}
+		assert_offers(
+			&html,
+			&[
+				">52 unresolved tasks<",
+				"data-urgency=\"unfinished\"",
+				"aria-expanded=\"false\"",
+				"class=\"all-day-lane\"",
+				"Final Project: Presentation",
+			],
+		);
+		// The rows wait until the bar is opened.
+		assert!(!html.contains(">Resolve<"), "{html}");
+		// The lane is inside the grid's card, above its hours.
+		let card = html.find("timeline-card").unwrap();
+		let lane = html.find("all-day-lane").unwrap();
+		let hours = html.find("timeline-scroll").unwrap();
+		assert!(card < lane && lane < hours, "{html}");
+	}
+
+	#[test]
+	fn a_day_with_nothing_unresolved_says_so_in_green() {
+		fn app() -> Element {
+			let summary = DaySummary::default();
+			rsx! { UnresolvedBar { summary } }
+		}
+		let html = render(app);
+		assert_offers(&html, &["data-urgency=\"clear\"", "No unresolved tasks"]);
+		assert!(!html.contains("<button"), "{html}");
+	}
+
+	#[test]
+	fn resolve_opens_the_tasks_list_for_each_kind() {
+		assert_eq!(resolving_tab(UnresolvedKind::Unfinished), TaskTab::Overdue);
+		assert_eq!(resolving_tab(UnresolvedKind::Inbox), TaskTab::Inbox);
+		assert_eq!(resolving_tab(UnresolvedKind::Unslotted), TaskTab::Today);
 	}
 
 	#[test]

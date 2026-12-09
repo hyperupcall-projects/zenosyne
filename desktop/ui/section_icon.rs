@@ -35,6 +35,8 @@ impl Section {
 pub(crate) enum ActionIcon {
 	Trash,
 	ChevronUp,
+	ChevronDown,
+	ChevronRight,
 	OpenExternal,
 }
 
@@ -101,15 +103,20 @@ impl canvas::Program<Message> for ActionIconCanvas {
 				frame.stroke(&Path::line(p(10.0, 10.5), p(10.0, 16.5)), stroke);
 				frame.stroke(&Path::line(p(14.0, 10.5), p(14.0, 16.5)), stroke);
 			}
-			ActionIcon::ChevronUp => {
+			ActionIcon::ChevronUp | ActionIcon::ChevronDown | ActionIcon::ChevronRight => {
 				let bold = Stroke {
 					width: (2.6 * s).max(1.8),
 					..stroke
 				};
-				let chevron = Path::new(|b| {
-					b.move_to(p(4.5, 15.5));
-					b.line_to(p(12.0, 8.0));
-					b.line_to(p(19.5, 15.5));
+				let [a, b, c] = match self.icon {
+					ActionIcon::ChevronUp => [(4.5, 15.5), (12.0, 8.0), (19.5, 15.5)],
+					ActionIcon::ChevronDown => [(4.5, 8.5), (12.0, 16.0), (19.5, 8.5)],
+					_ => [(8.5, 4.5), (16.0, 12.0), (8.5, 19.5)],
+				};
+				let chevron = Path::new(|path| {
+					path.move_to(p(a.0, a.1));
+					path.line_to(p(b.0, b.1));
+					path.line_to(p(c.0, c.1));
 				});
 				frame.stroke(&chevron, bold);
 			}
