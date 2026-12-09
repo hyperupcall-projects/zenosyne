@@ -10,7 +10,7 @@ use crate::app::Message;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-	Back,
+	Backwards,
 	Today,
 	Forward,
 }
@@ -19,7 +19,7 @@ impl Step {
 	/// What the button does, for tooltips and tests.
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Back => "Back",
+			Self::Backwards => "Backwards",
 			Self::Today => "Today",
 			Self::Forward => "Forward",
 		}
@@ -28,7 +28,7 @@ impl Step {
 	/// The widget id of the button, so tests can find a button with no text.
 	pub fn id(self) -> &'static str {
 		match self {
-			Self::Back => "calendar-step-back",
+			Self::Backwards => "calendar-step-back",
 			Self::Today => "calendar-step-today",
 			Self::Forward => "calendar-step-forward",
 		}
@@ -67,8 +67,8 @@ impl canvas::Program<Message> for StepIcon {
 			..Default::default()
 		};
 		match self.0 {
-			Step::Back | Step::Forward => {
-				let (tip, tail) = if self.0 == Step::Back {
+			Step::Backwards | Step::Forward => {
+				let (tip, tail) = if self.0 == Step::Backwards {
 					(8.0, 15.0)
 				} else {
 					(16.0, 9.0)

@@ -73,29 +73,105 @@ pub(super) fn header<'a>(
 	let lines = if weekly {
 		header_lines(metrics, true)
 	} else {
-		day_header_lines(metrics)
+		day_header_lines(state, metrics)
+	};
+	// The day view's band sits a little tighter than the week view's header.
+	let gap = if weekly {
+		metrics.spacing
+	} else {
+		band_gap(metrics)
 	};
 	if lines == 1 {
 		row![month, steps, view]
 			.push(days)
 			.push(Space::new().width(Fill))
-			.spacing(metrics.spacing)
+			.spacing(gap)
 			.align_y(Alignment::Center)
 			.into()
 	} else {
 		column![
 			row![month, steps, Space::new().width(Fill)]
-				.spacing(metrics.spacing)
+				.spacing(gap)
 				.align_y(Alignment::Center),
 			row![view]
 				.push(days)
 				.push(Space::new().width(Fill))
-				.spacing(metrics.spacing)
+				.spacing(gap)
 				.align_y(Alignment::Center),
 		]
-		.spacing(metrics.spacing)
+		.spacing(if weekly {
+			metrics.spacing
+		} else {
+			band_line_gap(metrics)
+		})
 		.into()
 	}
+}
+
+/// The day view's header band: its controls and the unresolved tasks bar,
+/// lifted over the grid by a shadow along its lower edge. It is a little
+/// tighter than the rest of the panel, mostly above and below.
+pub(super) fn day_band<'a>(
+	heading: Element<'a, Message>,
+	unresolved: Element<'a, Message>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	container(column![heading, unresolved].spacing(band_gap(metrics)))
+		.padding(iced::Padding {
+			top: band_top(metrics),
+			right: band_side(metrics),
+			bottom: band_bottom(metrics),
+			left: band_side(metrics),
+		})
+		.width(Fill)
+		.into()
+}
+
+/// `content` with the day band's shadow falling over its top edge. It is a
+/// layer of its own, drawn over the grid, which would otherwise paint over a
+/// shadow cast by the band above it; it takes no input, so clicks reach the
+/// grid beneath.
+pub(super) fn under_day_band<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+	let elevation = zenosyne_core::theme::DAY_HEADER;
+	let shade = container(Space::new())
+		.width(Fill)
+		.height(elevation.y + elevation.blur)
+		.style(move |theme: &Theme| {
+			let color = elevation.color(theme.extended_palette().is_dark);
+			container::Style {
+				background: Some(
+					iced::gradient::Linear::new(iced::Radians::PI)
+						.add_stop(0.0, color)
+						.add_stop(1.0, Color { a: 0.0, ..color })
+						.into(),
+				),
+				..container::Style::default()
+			}
+		});
+	stack![content, shade].into()
+}
+
+/// The room between the band's controls, and between them and the bar.
+fn band_gap(metrics: &Metrics) -> f32 {
+	(metrics.spacing * 0.75).round()
+}
+
+/// The room between the header's two lines once it wraps: just enough to
+/// keep the buttons from touching.
+fn band_line_gap(metrics: &Metrics) -> f32 {
+	(metrics.spacing * 0.25).round().max(2.0)
+}
+
+fn band_side(metrics: &Metrics) -> f32 {
+	metrics.padding - 2.0
+}
+
+fn band_top(metrics: &Metrics) -> f32 {
+	metrics.padding / 2.0
+}
+
+fn band_bottom(metrics: &Metrics) -> f32 {
+	metrics.padding / 2.0
 }
 
 /// One of the day view's choices of how many days to show.
@@ -133,9 +209,6 @@ fn day_columns_picker<'a>(state: &State, metrics: &Metrics) -> Element<'a, Messa
 const SINGLE_LINE_HEADER: f32 = 500.0;
 /// The narrowest a calendar can be and still hold its header on one line.
 const TWO_LINE_HEADER: f32 = 360.0;
-/// The narrowest the day view can be and still hold its header on one line,
-/// with the dropdown of how many days it shows beside View and Actions.
-const DAY_SINGLE_LINE_HEADER: f32 = 420.0;
 
 /// How many lines the header takes. The week view's picker carries a whole
 /// range, so its buttons split onto two lines sooner than the day view's.
@@ -148,13 +221,38 @@ pub(super) fn header_lines(metrics: &Metrics, weekly: bool) -> u8 {
 	if metrics.size.width >= single { 1 } else { 2 }
 }
 
-/// How many lines the day view's header takes.
-fn day_header_lines(metrics: &Metrics) -> u8 {
-	if metrics.size.width >= DAY_SINGLE_LINE_HEADER {
+/// How many lines the day view's header takes: one for as long as all of
+/// it fits, measured, and two only once it no longer does.
+fn day_header_lines(state: &State, metrics: &Metrics) -> u8 {
+	let room = metrics.size.width - band_side(metrics) * 2.0;
+	if room >= day_header_width(state, metrics) {
 		1
 	} else {
 		2
 	}
+}
+
+/// The width the day view's header needs on one line: the date picker, back,
+/// today and forward, View, and the dropdown of how many days it shows, laid
+/// out the way [`header`] lays them.
+fn day_header_width(state: &State, metrics: &Metrics) -> f32 {
+	let size = metrics.label();
+	let measure = |label: &str| text_width_of(label, size).ceil();
+	// Header buttons are padded 10px each side.
+	let button = |label: &str| measure(label) + 20.0;
+	let date = calendar::weekday_month_day_label(state.day_dates()[0]);
+	let month = button(&format!("{date} ▾"));
+	let steps = header_button_height(metrics) * 3.0 + 2.0 * 2.0;
+	let view = button("View");
+	// A pick list is its widest option, a handle as wide as the text is
+	// tall, and its padding: 8px each side and 8px more before the handle.
+	let days = (1..=crate::config::CalendarSettings::MAX_DAY_COLUMNS)
+		.map(|count| measure(&DayColumns(count).to_string()))
+		.fold(0.0, f32::max)
+		+ size
+		+ 8.0 * 3.0;
+	// Four gaps: between the five children, the filler at the end included.
+	month + steps + view + days + band_gap(metrics) * 4.0
 }
 
 fn header_button_height(metrics: &Metrics) -> f32 {
@@ -230,13 +328,16 @@ pub(super) fn step_buttons<'a>(metrics: &Metrics) -> Element<'a, Message> {
 /// The vertical space the header row takes, so an overlay can start below
 /// it rather than over it.
 pub(super) fn header_offset(state: &State, metrics: &Metrics) -> f32 {
-	let lines = f32::from(if state.range_view_active() {
-		header_lines(metrics, state.weekly())
+	if state.range_view_active() {
+		let lines = f32::from(header_lines(metrics, state.weekly()));
+		metrics.padding + (header_button_height(metrics) + metrics.spacing) * lines
 	} else {
-		day_header_lines(metrics)
-	});
-
-	metrics.padding + (header_button_height(metrics) + metrics.spacing) * lines
+		let lines = f32::from(day_header_lines(state, metrics));
+		band_top(metrics)
+			+ header_button_height(metrics) * lines
+			+ band_line_gap(metrics) * (lines - 1.0)
+			+ band_gap(metrics)
+	}
 }
 
 /// Keep the heading's position stable when alarm setting mode changes.
@@ -348,10 +449,8 @@ fn urgency_color(kind: Option<UnresolvedKind>) -> fn(&Theme) -> Color {
 }
 
 /// "N unresolved tasks" over the day view's grid: the unfinished tasks, the
-/// inbox, and the tasks on `days` that are not slotted in. It is outlined in
-/// the color of the most pressing kind rather than filled, so a standing
-/// backlog does not shout, and opens into a row per kind with a way to
-/// resolve each.
+/// inbox, and the tasks on `days` that are not slotted in. The open header
+/// uses the urgency color for its fill and outline.
 pub(super) fn unresolved_bar<'a>(
 	state: &State,
 	metrics: &Metrics,
@@ -360,6 +459,19 @@ pub(super) fn unresolved_bar<'a>(
 	let summary = unresolved_on(state, days);
 	let urgent = summary.most_urgent();
 	let color = urgency_color(urgent);
+	let open = state.unresolved_open && urgent.is_some();
+	let bar_ink: fn(&Theme) -> Color = if open {
+		|theme| crate::ui::controls::card_color(theme).text
+	} else {
+		color
+	};
+	let border_color = move |theme: &Theme| {
+		if open {
+			zenosyne_core::theme::tint(color(theme), bar_ink(theme), 0.58)
+		} else {
+			zenosyne_core::theme::tint(crate::ui::controls::edge_color(theme), color(theme), 0.45)
+		}
+	};
 	let bold = Font {
 		weight: Weight::Bold,
 		..Font::DEFAULT
@@ -368,9 +480,8 @@ pub(super) fn unresolved_bar<'a>(
 		.size(metrics.label())
 		.font(bold)
 		.style(move |theme: &Theme| text::Style {
-			color: Some(color(theme)),
+			color: Some(bar_ink(theme)),
 		});
-	let open = state.unresolved_open && urgent.is_some();
 	let bar: Element<'a, Message> = if urgent.is_some() {
 		let chevron = crate::ui::section_icon::action(
 			if open {
@@ -379,7 +490,7 @@ pub(super) fn unresolved_bar<'a>(
 				ActionIcon::ChevronRight
 			},
 			14.0,
-			color,
+			bar_ink,
 		);
 		button(
 			row![headline, Space::new().width(Fill), chevron]
@@ -389,10 +500,46 @@ pub(super) fn unresolved_bar<'a>(
 		.padding([5.0, 12.0])
 		.width(Fill)
 		.on_press(Message::Calendar(CalendarMessage::UnresolvedToggled))
-		.style(|theme: &Theme, status| button::Style {
-			background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-				.then(|| theme.extended_palette().background.weaker.color.into()),
-			..button::Style::default()
+		.style(move |theme: &Theme, status| {
+			let palette = theme.extended_palette();
+			let background = if open {
+				let extra = match status {
+					button::Status::Hovered => 0.02,
+					button::Status::Pressed => 0.03,
+					_ => 0.0,
+				};
+				Some(
+					zenosyne_core::theme::tint(
+						palette.background.weakest.color,
+						color(theme),
+						zenosyne_core::theme::calendar::unresolved_tint(
+							palette.is_dark,
+							crate::theme::is_high_contrast(theme),
+						) + extra,
+					)
+					.into(),
+				)
+			} else {
+				matches!(status, button::Status::Hovered | button::Status::Pressed)
+					.then(|| palette.background.weaker.color.into())
+			};
+			// Inside the 1px border, so its corners follow the border's
+			// inner curve; open, the rows below take the bottom ones.
+			let inner = crate::ui::controls::RADIUS_CONTROL - 1.0;
+			let radius = if open {
+				iced::border::Radius::default().top(inner)
+			} else {
+				inner.into()
+			};
+			button::Style {
+				background,
+				text_color: bar_ink(theme),
+				border: iced::Border {
+					radius,
+					..iced::Border::default()
+				},
+				..button::Style::default()
+			}
 		})
 		.into()
 	} else {
@@ -417,14 +564,21 @@ pub(super) fn unresolved_bar<'a>(
 
 	let mut content = column![bar].width(Fill);
 	if open {
-		for kind in UnresolvedKind::ALL {
+		for (index, kind) in UnresolvedKind::ALL.into_iter().enumerate() {
 			content = content
-				.push(hairline())
+				.push(unresolved_separator(move |theme| {
+					if index == 0 {
+						border_color(theme)
+					} else {
+						theme.extended_palette().background.neutral.color
+					}
+				}))
 				.push(unresolved_row(summary, kind, metrics));
 		}
 	}
 	container(content)
 		.width(Fill)
+		.padding(1)
 		.clip(true)
 		.style(move |theme: &Theme| {
 			let card = crate::ui::controls::card_color(theme);
@@ -432,11 +586,7 @@ pub(super) fn unresolved_bar<'a>(
 				background: Some(card.color.into()),
 				text_color: Some(card.text),
 				border: iced::Border {
-					color: iced::theme::palette::mix(
-						crate::ui::controls::edge_color(theme),
-						color(theme),
-						0.45,
-					),
+					color: border_color(theme),
 					width: 1.0,
 					radius: crate::ui::controls::RADIUS_CONTROL.into(),
 				},
@@ -500,10 +650,8 @@ fn unresolved_row<'a>(
 			.style(crate::ui::controls::secondary)
 			.into()
 	} else {
-		text("✓ Clear")
-			.size(metrics.label() - 2.0)
-			.style(text::success)
-			.into()
+		// Nothing to resolve, so nothing to say.
+		Space::new().into()
 	};
 	row![number, words, action]
 		.spacing(12)
@@ -517,11 +665,10 @@ fn unresolved_row<'a>(
 		.into()
 }
 
-/// The faint line between rows of a card.
-fn hairline<'a>() -> Element<'a, Message> {
+fn unresolved_separator<'a>(color: impl Fn(&Theme) -> Color + 'a) -> Element<'a, Message> {
 	iced::widget::rule::horizontal(1)
-		.style(|theme: &Theme| iced::widget::rule::Style {
-			color: theme.extended_palette().background.neutral.color,
+		.style(move |theme: &Theme| iced::widget::rule::Style {
+			color: color(theme),
 			radius: 0.0.into(),
 			fill_mode: iced::widget::rule::FillMode::Full,
 			snap: true,
@@ -680,7 +827,7 @@ pub(crate) fn weekly_task_chip<'a>(
 			.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
 			.style(|theme: &Theme, status| {
 				let color = theme.extended_palette().background.weakest.color;
-				event_chip_style(color, on_color(color), status)
+				event_chip_style(theme, color, on_color(color), status, false)
 			}),
 		&task.id,
 		state.timeblocking.dragging.as_deref(),
@@ -699,7 +846,8 @@ pub(super) fn all_day_chip<'a>(
 	} else {
 		event.display_color(&state.config.calendar, &state.calendar.calendars)
 	};
-	let ink = on_color(color);
+	let tuned = state.config.appearance.calendar_tuning();
+	let selected = state.calendar.open_event.as_ref() == Some(&event.id);
 
 	let title = if hidden {
 		PRIVATE_TITLE.to_owned()
@@ -722,28 +870,53 @@ pub(super) fn all_day_chip<'a>(
 			.style(move |theme: &Theme, status| {
 				if invitation {
 					let primary = theme.extended_palette().primary;
-					let mut style = event_chip_style(primary.weak.color, primary.weak.text, status);
-					style.border.color = primary.strong.color;
+					let mut style = event_chip_style(
+						theme,
+						primary.weak.color,
+						primary.weak.text,
+						status,
+						selected,
+					);
+					if style.border.width < 2.0 {
+						style.border.color = primary.strong.color;
+					}
 					style.border.width = style.border.width.max(1.5);
 					style
 				} else {
-					event_chip_style(color, ink, status)
+					let (fill, ink) = event_paint(theme, color, tuned);
+					event_chip_style(theme, fill, ink, status, selected)
 				}
 			}),
 		event.details.sending || state.calendar.reply_pending(event).is_some(),
 	)
 }
 
-pub(super) fn event_chip_style(color: Color, ink: Color, status: button::Status) -> button::Style {
-	let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+pub(super) fn event_chip_style(
+	theme: &Theme,
+	color: Color,
+	ink: Color,
+	status: button::Status,
+	selected: bool,
+) -> button::Style {
+	let active = selected || matches!(status, button::Status::Hovered | button::Status::Pressed);
+	let border = if active {
+		ink
+	} else {
+		zenosyne_core::theme::calendar::edge(color, ink, crate::theme::is_high_contrast(theme))
+	};
+	let shadow = zenosyne_core::theme::EVENT_CHIP;
 	button::Style {
 		background: Some(color.into()),
 		text_color: ink,
-		border: event_border(hovered),
+		border: iced::Border {
+			color: border,
+			width: if active { 2.0 } else { 1.0 },
+			radius: EVENT_RADIUS.into(),
+		},
 		shadow: iced::Shadow {
-			color: Color::BLACK.scale_alpha(if hovered { 0.2 } else { 0.12 }),
-			offset: iced::Vector::new(0.0, if hovered { 3.0 } else { 1.0 }),
-			blur_radius: if hovered { 8.0 } else { 3.0 },
+			color: shadow.color(theme.extended_palette().is_dark),
+			offset: iced::Vector::new(0.0, shadow.y),
+			blur_radius: shadow.blur,
 		},
 		..button::Style::default()
 	}

@@ -1834,6 +1834,7 @@ fn zooming_keeps_the_row_under_the_pointer_still() {
 fn canvas_with_one_block() -> DayCanvas {
 	DayCanvas {
 		arranged: Default::default(),
+		tuning: Some(Default::default()),
 		time_format: TimeFormat::TwentyFourHour,
 		blocks: vec![Block {
 			sleep: false,
@@ -1876,6 +1877,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		draft_selection: None,
 		selection: None,
 		planned_block: None,
+		opened: None,
 		external_drag: false,
 		cancel_token: 0,
 		drop_preview: None,
@@ -2440,6 +2442,7 @@ fn the_needle_line_opens_an_alarm_over_empty_time() {
 
 fn canvas_clone(canvas: &DayCanvas) -> DayCanvas {
 	DayCanvas {
+		tuning: canvas.tuning,
 		time_format: canvas.time_format,
 		blocks: canvas.blocks.clone(),
 		alarms: canvas.alarms.clone(),
@@ -4101,10 +4104,18 @@ fn an_unanswered_invitation_is_painted_in_the_theme_primary() {
 	let theme = Theme::Light;
 	let mut block = canvas_with_one_block().blocks.remove(0);
 	block.color = Color::from_rgb(0.2, 0.6, 0.2);
-	assert_eq!(block.paint(&theme), (block.color, on_color(block.color)));
+	let (source, ink) = block.paint(&theme, None);
+	assert_eq!(source, block.color);
+	assert!(source.relative_contrast(ink) >= 4.5);
+	assert_ne!(block.paint(&theme, Some(Default::default())).0, source);
 	block.invitation = true;
 	let primary = theme.extended_palette().primary;
-	assert_eq!(block.paint(&theme), (primary.weak.color, primary.weak.text));
+	for tuned in [None, Some(Default::default())] {
+		assert_eq!(
+			block.paint(&theme, tuned),
+			(primary.weak.color, primary.weak.text)
+		);
+	}
 	// Retraced when the theme changes, but only when an invitation shows.
 	assert_ne!(
 		invitation_key(std::slice::from_ref(&block), &Theme::Light),

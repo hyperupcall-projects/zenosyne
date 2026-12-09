@@ -430,7 +430,7 @@ pub(super) fn month_overlay<'a>(
 			.width(Fill),
 		row![
 			step_button(
-				crate::ui::step_icon::Step::Back,
+				crate::ui::step_icon::Step::Backwards,
 				Message::Calendar(CalendarMessage::CalendarMonthShift(picker, -1)),
 				metrics.icon_button(),
 			),
@@ -804,10 +804,11 @@ pub(crate) fn creation_titled<'a>(
 		.into()
 }
 
-/// A timed event in a month cell: its start time and title, edged in its
-/// color.
+/// A timed event in a month cell, with the same fill treatment as an all-day chip.
 fn timed_chip<'a>(state: &State, event: &Event, metrics: &Metrics) -> Element<'a, Message> {
 	let hidden = state.calendar.search.hides_details(event);
+	let tuned = state.config.appearance.calendar_tuning();
+	let selected = state.calendar.open_event.as_ref() == Some(&event.id);
 	let label = if hidden {
 		PRIVATE_TITLE.to_owned()
 	} else {
@@ -827,12 +828,9 @@ fn timed_chip<'a>(state: &State, event: &Event, metrics: &Metrics) -> Element<'a
 		.padding([3, 4])
 		.on_press(Message::Event(EventMessage::EventOpened(event.id.clone())))
 		.style(move |theme, status| {
-			let mut style = crate::ui::controls::secondary(theme, status);
-			style.border = iced::Border {
-				color,
-				width: 1.0,
-				radius: crate::ui::controls::RADIUS_SMALL.into(),
-			};
+			let (fill, ink) = event_paint(theme, color, tuned);
+			let mut style = event_chip_style(theme, fill, ink, status, selected);
+			style.border.radius = crate::ui::controls::RADIUS_SMALL.into();
 			style
 		})
 		.into()

@@ -64,7 +64,7 @@ textarea {
     background: var(--card);
     color: var(--on-card);
     border-bottom: 1px solid var(--edge);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-nav);
 }
 
 :root[data-theme$="high-contrast"] .nav-card {
@@ -391,8 +391,8 @@ textarea {
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 10px 8px;
+    gap: 6px;
+    padding: 6px 8px 5px;
 }
 
 .day-title {
@@ -407,7 +407,7 @@ textarea {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 2px 5px;
 }
 
 /* ---------------------------------------------------------------- month picker */
@@ -650,17 +650,16 @@ textarea {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 }
 
-/* "N unresolved tasks": outlined, never filled, in the color of the most
-   pressing kind, so a standing backlog does not shout. It opens into a row
-   per kind. */
+/* The open header carries the urgency tint and a defined edge above the rows. */
 .unresolved {
     --urgency: var(--danger);
+    --unresolved-edge: color-mix(in srgb, var(--urgency) 45%, var(--edge));
     flex: none;
-    margin: 0 10px;
-    border: 1px solid color-mix(in srgb, var(--urgency) 45%, var(--edge));
+    margin: 0 8px;
+    border: 1px solid var(--unresolved-edge);
     border-radius: var(--radius-control);
     background: var(--card);
     overflow: hidden;
@@ -689,8 +688,34 @@ button.unresolved-bar {
     cursor: pointer;
 }
 
-button.unresolved-bar:active {
+button.unresolved-bar[aria-expanded="false"]:active {
     background: var(--hover);
+}
+
+.unresolved[data-open="true"] {
+    --unresolved-edge: color-mix(in srgb-linear, var(--urgency), var(--on-card) 58%);
+}
+
+.unresolved-bar[aria-expanded="true"] {
+    --unresolved-pressed: 0%;
+    background: color-mix(in srgb-linear, var(--card), var(--urgency) calc(var(--unresolved-tint) + var(--unresolved-pressed)));
+    border-bottom: 1px solid var(--unresolved-edge);
+    color: var(--on-card);
+}
+
+@media (hover: hover) {
+    .unresolved-bar[aria-expanded="true"]:hover {
+        --unresolved-pressed: 2%;
+    }
+}
+
+.unresolved-bar[aria-expanded="true"]:active {
+    --unresolved-pressed: 3%;
+}
+
+button.unresolved-bar:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
 }
 
 .unresolved-chevron {
@@ -716,6 +741,10 @@ button.unresolved-bar:active {
     gap: 12px;
     padding: 8px 10px 8px 12px;
     border-top: 1px solid var(--hairline);
+}
+
+.unresolved-row:first-child {
+    border-top: 0;
 }
 
 .unresolved-count {
@@ -759,16 +788,7 @@ button.unresolved-bar:active {
     color: var(--muted);
 }
 
-.unresolved-clear {
-    min-width: 72px;
-    text-align: center;
-    color: var(--success);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-/* The day's all-day items, in a faint lane at the top of the grid's card,
-   over the events rather than the hour labels. */
+/* The all-day lane shares the grid surface, over the events rather than the hour labels. */
 .all-day-lane {
     flex: none;
     max-height: 25dvh;
@@ -779,7 +799,7 @@ button.unresolved-bar:active {
     flex-direction: column;
     gap: 4px;
     padding: 4px 8px 5px var(--gutter);
-    background: color-mix(in srgb, var(--hover) 60%, var(--card));
+    background: var(--bg);
     border-bottom: 1px solid var(--hairline);
 }
 
@@ -804,21 +824,73 @@ button.unresolved-bar:active {
     cursor: pointer;
 }
 
-.all-day-chip:active,
-.grid-event:active {
-    filter: brightness(1.1);
+.grid-event, .all-day-chip {
+    --ev-fill: var(--ev-source);
+    --ev-ink: var(--ev-source-ink);
+    --ev-time: currentColor;
+    --ev-edge: color-mix(in srgb, var(--ev-fill), currentColor var(--event-edge-weight));
+    --ev-action: var(--ev-fill);
+}
+
+:root:not([data-tune-colors="false"]) :is(.grid-event, .all-day-chip) {
+    --ev-wash-anchor: color-mix(in srgb, var(--ev-wash-light), var(--ev-wash-dark) calc(100% * var(--wash-dark)));
+    --ev-washed: color-mix(in srgb, var(--bg), var(--ev-wash-anchor) calc(var(--wash-depth) * var(--ev-wash-strength)));
+    --ev-source-share: calc(var(--wash-source-share) * (1 - var(--wash-dark) * var(--ev-wash-dim)));
+    --ev-tuned: color-mix(in srgb, var(--ev-washed), var(--ev-source) var(--ev-source-share));
+    /* The room this tone leaves before the theme's text would lose contrast,
+       scaled by the chosen strength: none at High, all of it at Low. */
+    --ev-room: calc(
+        var(--ev-room-light) * (1 - var(--wash-dark)) * (1 - var(--wash-high))
+        + var(--ev-room-dark) * var(--wash-dark) * (1 - var(--wash-high))
+        + var(--ev-room-light-hc) * (1 - var(--wash-dark)) * var(--wash-high)
+        + var(--ev-room-dark-hc) * var(--wash-dark) * var(--wash-high)
+    );
+    --ev-fill: color-mix(in srgb, var(--ev-tuned), var(--ev-source) calc(100% * var(--ev-room) * var(--tune-mix)));
+    --ev-ink: var(--text);
+}
+
+:is(.grid-event, .all-day-chip):is(:active, :focus-visible, :has(:focus-visible), [data-event-selected="true"]) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+@media (hover: hover) {
+    :is(.grid-event, .all-day-chip):hover {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
 }
 
 /* ---------------------------------------------------------------- day grid */
 
 .timeline-card {
+    position: relative;
+    /* Keeps the layers inside, the band's shadow included, under the
+       header's month picker and menus. */
+    isolation: isolate;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--card);
+    background: var(--bg);
     border-top: 1px solid var(--edge);
+}
+
+/* The header band above is lifted over the grid: its shadow fades down over
+   the grid's top edge, as on the desktop. It takes no touches, and a block
+   lifted by a long press still rises above it. */
+.timeline-card::before,
+.planner-schedule::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 8px;
+    z-index: 25;
+    background: linear-gradient(var(--day-header-shade), transparent);
+    pointer-events: none;
 }
 
 .timeline-scroll {
@@ -904,18 +976,16 @@ button.unresolved-bar:active {
     overflow: hidden;
     text-align: left;
     font-size: 13px;
-    /* The desktop strokes its 1px edge along the outline, half on the event
-       and half on the grid around it. */
-    border: 0.5px solid var(--ev-edge);
+    border: 1px solid var(--ev-edge);
     border-radius: var(--gesture-corners, var(--event-corners, var(--event-radius)));
-    box-shadow: 0 0 0 0.5px var(--event-edge-out), var(--shadow-event);
+    box-shadow: var(--shadow-event);
     cursor: pointer;
 }
 
 /* Drawn over the end of another, it is cut out of it by a ring of the card
    behind them, so the two edges don't run together. */
 .grid-event[data-stacked="true"] {
-    box-shadow: 0 0 0 1.5px var(--card), 0 0 0 2px var(--event-edge-out), var(--shadow-event);
+    box-shadow: 0 0 0 1px var(--bg), var(--shadow-event);
 }
 
 /* An invitation still waiting for an answer: the soft accent with a dotted
@@ -1034,22 +1104,6 @@ button.unresolved-bar:active {
     padding: 0;
 }
 
-/* Its height is what the button's shading is measured against. Only the
-   part its tasks fill takes the block's own color; the rest is washed out. */
-.grid-event.block {
-    container-type: size;
-    background: var(--ev-empty) !important;
-}
-
-.block-filled {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    background: var(--ev-filled);
-    pointer-events: none;
-}
-
 .block-label {
     position: relative;
     width: calc(100% - var(--action-width));
@@ -1081,18 +1135,8 @@ button.unresolved-bar:active {
     overflow: hidden;
     font-size: 10px;
     background: var(--ev-action);
-    border: 0.5px solid var(--ev-action-edge);
+    border: 1px solid var(--ev-edge);
     border-radius: var(--action-radius);
-    box-shadow: 0 0 0 0.5px var(--ev-edge);
-}
-
-/* Where a time block's tasks fill it, the button is shaded with it. */
-.grid-event.block .block-plan {
-    background: linear-gradient(
-        to bottom,
-        var(--ev-action-filled) calc(var(--filled-share) * 1cqh - var(--action-inset)),
-        var(--ev-action-empty) 0
-    );
 }
 
 /* Only there to read: a tap goes through to the event underneath. */
@@ -1946,6 +1990,54 @@ button.unresolved-bar:active {
 .settings-field > label {
     color: var(--on-card);
     overflow-wrap: anywhere;
+}
+
+.settings-theme {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 5px 0 0;
+    border: 0;
+}
+
+.settings-theme legend {
+    padding: 0;
+    font-weight: 650;
+}
+
+.settings-theme-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    cursor: pointer;
+}
+
+.settings-theme-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+}
+
+.settings-theme-strength {
+    display: grid;
+    gap: 4px;
+    padding-left: 24px;
+}
+
+.settings-theme-strength input {
+    width: 100%;
+    min-height: 32px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.settings-theme-strength-steps {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
 }
 
 .settings-field > .client-input {
@@ -5200,7 +5292,7 @@ button.unresolved-bar:active {
 }
 .planner-handle { width: 28px; height: 4px; border-radius: 9px; background: var(--edge); }
 .planner-message { padding: 8px; margin: 0; }
-.planner-schedule { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.planner-schedule { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .planner-schedule[data-calendar-swipe] { touch-action: pan-y; }
 .planner-column-heads { flex: none; display: grid; max-height: 22dvh; overflow-y: auto; border-bottom: 1px solid var(--edge); touch-action: pan-y; }
 .planner-swipe-window { min-width: 0; overflow: clip; }
@@ -5475,8 +5567,8 @@ button.unresolved-bar:active {
     }
 }
 
-.grid-event.block:enabled:focus-visible .block-plan,
-.grid-event.block:enabled:active .block-plan,
+/* Pressing the event outlines the event alone; only the action's own press
+   outlines the action, so the event's right edge keeps its weight. */
 .grid-event.sleep:not([data-sending="true"]) .sleep-timer:enabled:focus-visible,
 .grid-event.sleep:not([data-sending="true"]) .sleep-timer:enabled:active {
     box-shadow: inset 0 0 0 1.5px currentColor;
@@ -5843,8 +5935,9 @@ button.unresolved-bar:active {
 .grid-event.calendar-selection {
     z-index: 30;
     overflow: visible;
-    outline: 2px solid var(--accent, #4285f4);
-    box-shadow: 0 6px 18px #0005;
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+    box-shadow: var(--shadow-event);
     cursor: grabbing;
     touch-action: none;
 }
@@ -6244,6 +6337,7 @@ html.assist-peek .app {
     container-type: inline-size;
 }
 .block-rail-columns {
+    --streams: 1;
     min-width: calc(49px + var(--streams) * 126px);
 }
 .block-rail-head, .block-rail-segment {

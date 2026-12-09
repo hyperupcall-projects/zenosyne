@@ -69,9 +69,6 @@ const EVENT_MIN_HEIGHT: f32 = 22.0;
 /// The line heights of an event's title and time in the stylesheet.
 const TITLE_LINE: f32 = 16.0;
 const TIME_LINE: f32 = 15.0;
-/// How strongly an event's time is drawn against its title, as on the desktop.
-const TIME_ALPHA: f32 = 0.85;
-
 const SCROLL_SCRIPT: &str = r#"
 await new Promise(resolve => requestAnimationFrame(resolve));
 const scroller = [...document.querySelectorAll('.timeline-scroll')].find(el => !el.closest('[data-swipe-preview]'));
@@ -802,6 +799,7 @@ fn all_day_chip(
 ) -> Element {
 	let mut editing = editing;
 	let opened = event.clone();
+	let selected = editing.with(|open| open.as_ref().is_some_and(|open| open.id == event.id));
 	let color = day::display_color(event, settings, calendars, search);
 	let style = event_colors(color);
 	let title = if event.completed && !search.hides_details(event) {
@@ -824,6 +822,7 @@ fn all_day_chip(
 			div {
 				class: "all-day-chip has-check",
 				"data-sending": sending,
+				"data-event-selected": selected,
 				style: "{style}",
 				title: "{title}",
 				button {
@@ -839,6 +838,7 @@ fn all_day_chip(
 			button {
 				class: chip_class,
 				"data-sending": sending,
+				"data-event-selected": selected,
 				disabled: sending,
 				style: "{style}",
 				title: "{title}",
@@ -1065,8 +1065,6 @@ fn UnresolvedBar(summary: DaySummary) -> Element {
 									},
 									"Resolve"
 								}
-							} else {
-								span { class: "unresolved-clear", "✓ Clear" }
 							}
 						}
 					}
@@ -1304,6 +1302,8 @@ fn timed_event_view(
 	let mut editing = editing;
 	let opened = timed.event.clone();
 	let id = timed.event.id.clone();
+	let selected = editing.with(|open| open.as_ref().is_some_and(|open| open.id == id))
+		|| open_block.with(|open| open.as_ref() == Some(&id));
 	let style = placed_style(timed, placement.placed, placement.joined, search);
 	let stacked = placement.placed.inset > 0.0;
 	let height = event_height(timed, zoom);
@@ -1332,12 +1332,12 @@ fn timed_event_view(
 
 	if kind == day_layout::EventKind::Block {
 		let mut open = open_block;
-		let filled = block_filled(timed);
 		rsx! {
 			button {
 				key: "{id}",
 				class: "grid-event block",
 				"data-sending": sending,
+				"data-event-selected": selected,
 				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
@@ -1348,10 +1348,9 @@ fn timed_event_view(
 				"data-before-start": timed.event.start.timestamp(),
 				"data-before-end": timed.event.end.timestamp(),
 				disabled: sending,
-				style: "{style}--filled-share:{filled:.2};",
+				style: "{style}",
 				title: "{tooltip}",
 				onclick: move |_| open.set(Some(id.clone())),
-				div { class: "block-filled", style: "height:{filled:.2}%;" }
 				div { class: "block-label", {label} }
 				span { class: "block-plan", "Plan" }
 			}
@@ -1363,6 +1362,7 @@ fn timed_event_view(
 				key: "{id}",
 				class: "grid-event habit",
 				"data-sending": sending,
+				"data-event-selected": selected,
 				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
@@ -1390,6 +1390,7 @@ fn timed_event_view(
 				key: "{id}",
 				class: "grid-event sleep",
 				"data-sending": sending,
+				"data-event-selected": selected,
 				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
@@ -1423,6 +1424,7 @@ fn timed_event_view(
 				key: "{id}",
 				class: "grid-event has-check",
 				"data-sending": sending,
+				"data-event-selected": selected,
 				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
@@ -1458,6 +1460,7 @@ fn timed_event_view(
 				key: "{id}",
 				class,
 				"data-sending": sending,
+				"data-event-selected": selected,
 				"data-stacked": stacked.then_some("true"),
 				"data-calendar-event": timed.event.id.clone(),
 				"data-event-calendar": timed.event.calendar_id.clone(),
@@ -1601,15 +1604,6 @@ fn stepped_width(span: f32, inset: f32) -> String {
 	format!("calc({span:.4}% - {:.2}px)", look::EVENT_GAP + inset)
 }
 
-/// How much of a time block its tasks fill, as a percentage of its height.
-fn block_filled(timed: &TimedEvent) -> f32 {
-	let planned: u32 = timed.tasks.iter().map(|task| task.minutes).sum();
-	let duration = (timed.end_min - timed.start_min).max(1) as f32;
-	let occupied_end =
-		(timed.scheduled_start_min as f32 + planned as f32).min(timed.end_min as f32);
-	((occupied_end - timed.start_min as f32).max(0.0) / duration).min(1.0) * 100.0
-}
-
 /// Where an event goes on the grid, and what color it is.
 #[derive(Debug, Clone, Copy)]
 struct Placement {
@@ -1684,26 +1678,26 @@ fn joined_corners(joined: calendar::layout::Joined) -> String {
 	format!("--event-corners:{corners};")
 }
 
-/// An event's color and ink, and what the desktop lays over them: its edge,
-/// its dimmer time, the washed-out part of a time block its tasks don't fill
-/// yet, and the buttons drawn on it. Each is worked out the way the desktop
-/// blends it.
+/// Source paint and the shared wash anchors. CSS selects the active hue and
+/// tone, including when Android changes its system theme.
 fn event_colors(fill: zenosyne_core::Color) -> String {
-	let ink = calendar::colors::on_color(fill);
-	let empty = look::over(fill, look::BLOCK_EMPTY);
-	let action = look::over(fill, look::BLOCK_ACTION);
+	let ink = look::calendar::ink(fill, calendar::colors::on_color(fill), false);
+	let wash = look::calendar::Wash::from_source(fill);
+	// How far a lighter tuning may return toward the source in each tone,
+	// which the stylesheet scales by the chosen strength.
+	let room = |dark, high| wash.source_room(dark, high);
 	format!(
-		"background:{};color:{};--ev-edge:{};--ev-time:{};--ev-filled:{};--ev-empty:{};--ev-action:{};--ev-action-filled:{};--ev-action-empty:{};--ev-action-edge:{};",
+		"--ev-source:{};--ev-source-ink:{};--ev-wash-light:{};--ev-wash-dark:{};--ev-wash-strength:{:.5};--ev-wash-dim:{:.5};--ev-room-light:{:.5};--ev-room-dark:{:.5};--ev-room-light-hc:{:.5};--ev-room-dark-hc:{:.5};background:var(--ev-fill);color:var(--ev-ink);",
 		css_color(fill),
 		css_color(ink),
-		css_color(look::over(fill, look::EVENT_EDGE)),
-		css_color(look::over(fill, ink.scale_alpha(TIME_ALPHA))),
-		css_color(fill),
-		css_color(empty),
-		css_color(action),
-		css_color(action),
-		css_color(look::over(empty, look::BLOCK_ACTION)),
-		css_color(look::over(action, look::EVENT_EDGE)),
+		css_color(wash.light),
+		css_color(wash.dark),
+		wash.strength,
+		wash.dark_dimming(),
+		room(false, false),
+		room(true, false),
+		room(false, true),
+		room(true, true),
 	)
 }
 

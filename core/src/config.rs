@@ -175,6 +175,9 @@ pub struct NotepadText {
 pub struct AppearanceSettings {
 	pub distance_unit: crate::places::DistanceUnit,
 	pub time_format: crate::calendar::time_format::TimeFormat,
+	pub hue: crate::theme::calendar::Hue,
+	pub tune_colors: bool,
+	pub tune_strength: crate::theme::calendar::TuneStrength,
 }
 
 impl Default for AppearanceSettings {
@@ -182,6 +185,9 @@ impl Default for AppearanceSettings {
 		Self {
 			time_format: crate::calendar::time_format::TimeFormat::TwentyFourHour,
 			distance_unit: crate::places::DistanceUnit::default(),
+			hue: crate::theme::calendar::Hue::default(),
+			tune_colors: true,
+			tune_strength: crate::theme::calendar::TuneStrength::default(),
 		}
 	}
 }
@@ -1250,7 +1256,7 @@ impl CalendarSettings {
 			.map_or(colors::DEFAULT_EVENT, |color| color.0)
 	}
 
-	/// The color sleep events are drawn in, or the built-in sleep gray.
+	/// The color sleep events are drawn in, or the built-in travel gray.
 	pub fn sleep_color(&self) -> Color {
 		self.sleep_color
 			.map_or(crate::calendar::sleep::COLOR, |color| color.0)
@@ -1285,7 +1291,7 @@ impl CalendarSettings {
 		self.event_color = color.map(HexColor);
 	}
 
-	/// Sets the sleep color, or clears it back to the built-in gray.
+	/// Sets the sleep color, or clears it back to the built-in travel gray.
 	pub fn set_sleep_color(&mut self, color: Option<Color>) {
 		self.sleep_color = color.map(HexColor);
 	}

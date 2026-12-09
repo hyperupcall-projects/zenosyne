@@ -113,7 +113,7 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			.width(Fill)
 			.height(Fill);
 		crate::ui::controls::scrollable(
-			column![row(headings), time_grid]
+			column![container(row(headings)).style(grid_surface), time_grid]
 				// The day columns keep their fixed widths; reserve additional
 				// room for the vertical scrollbar beside the final column.
 				.width(Length::Fixed(

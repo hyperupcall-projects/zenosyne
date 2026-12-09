@@ -323,7 +323,8 @@ fn all_day_row<'a>(
 	} else {
 		event.display_color(&state.config.calendar, &state.calendar.calendars)
 	};
-	let ink = on_color(color);
+	let tuned = state.config.appearance.calendar_tuning();
+	let selected = state.calendar.open_event.as_ref() == Some(&event.id);
 	let title = if hidden {
 		PRIVATE_TITLE.to_owned()
 	} else if event.completed && !event.details.habit {
@@ -338,13 +339,13 @@ fn all_day_row<'a>(
 		.padding([2, 6])
 		.clip(true)
 		.on_press(Message::Event(EventMessage::EventOpened(event.id.clone())))
-		.style(move |_theme, status| {
-			let mut style = event_chip_style(color, ink, status);
+		.style(move |theme, status| {
+			let (fill, ink) = event_paint(theme, color, tuned);
+			let mut style = event_chip_style(theme, fill, ink, status, selected);
 			style.background = style
 				.background
 				.map(|background| background.scale_alpha(alpha));
 			style.text_color = style.text_color.scale_alpha(alpha);
-			style.shadow = iced::Shadow::default();
 			style
 		})
 		.into()

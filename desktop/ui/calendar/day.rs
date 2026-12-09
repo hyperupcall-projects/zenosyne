@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// The day's grid in its card, with the day's all-day items in a faint lane
-/// across its top.
+/// The day's grid with its all-day items in a lane across the top.
 pub(super) fn day_grid<'a>(
 	state: &'a State,
 	metrics: &Metrics,
@@ -16,32 +15,15 @@ pub(super) fn day_grid<'a>(
 	)
 }
 
-/// The all-day items over the grid's events, clear of the hour labels, on a
-/// fill only a little off the card's.
+/// The all-day items share the grid's surface and sit clear of the hour labels.
 fn all_day_lane<'a>(row: Element<'a, Message>, gutter: f32) -> Element<'a, Message> {
 	iced::widget::column![
-		container(row)
-			.width(Fill)
-			.padding(iced::Padding {
-				top: 4.0,
-				right: GRID_SCROLLBAR_SPACE,
-				bottom: 5.0,
-				left: gutter,
-			})
-			.style(|theme: &Theme| {
-				let palette = theme.extended_palette();
-				container::Style {
-					background: Some(
-						iced::theme::palette::mix(
-							crate::ui::controls::card_color(theme).color,
-							palette.background.weaker.color,
-							0.6,
-						)
-						.into(),
-					),
-					..container::Style::default()
-				}
-			}),
+		container(row).width(Fill).padding(iced::Padding {
+			top: 4.0,
+			right: GRID_SCROLLBAR_SPACE,
+			bottom: 5.0,
+			left: gutter,
+		}),
 		iced::widget::rule::horizontal(1).style(|theme: &Theme| iced::widget::rule::Style {
 			color: theme.extended_palette().background.neutral.color,
 			radius: 0.0.into(),
@@ -78,17 +60,22 @@ fn grid_card<'a>(
 	])
 	.height(Fill)
 	.width(Fill)
-	.style(|theme: &Theme| container::Style {
-		border: iced::Border::default(),
-		shadow: iced::Shadow::default(),
-		..crate::ui::controls::card_surface(theme)
-	})
+	.style(grid_surface)
 	.into()
 }
 
-/// The day view showing several days: the task summary once, then a column
-/// per day with its heading and all-day items over its hours, the way the
-/// phone shows them.
+pub(super) fn grid_surface(theme: &Theme) -> container::Style {
+	let background = theme.extended_palette().background.base;
+	container::Style {
+		background: Some(background.color.into()),
+		text_color: Some(background.text),
+		..container::Style::default()
+	}
+}
+
+/// The day view showing several days: a column per day with its heading and
+/// all-day items over its hours, the way the phone shows them. The task
+/// summary over them all is in the band above.
 ///
 /// Each column is drawn as a week column is, and its messages carry its day
 /// the same way, so picking something in another column selects that day
@@ -98,7 +85,6 @@ pub(super) fn multi_day_body<'a>(
 	metrics: &Metrics,
 	days: Vec<NaiveDate>,
 ) -> Element<'a, Message> {
-	let summary = container(unresolved_bar(state, metrics, &days)).padding([0.0, metrics.padding]);
 	let all_day_height = all_day_band_height(state, metrics, &days);
 	let metrics = *metrics;
 	let columns = responsive(move |size| {
@@ -188,7 +174,7 @@ pub(super) fn multi_day_body<'a>(
 		});
 		let total = events_width * days.len() as f32 + gutters;
 		iced::widget::column![
-			row(headings).width(Length::Fixed(total)),
+			container(row(headings).width(Length::Fixed(total))).style(grid_surface),
 			grid_card(None, row(grids).width(Length::Fixed(total))),
 		]
 		.spacing(metrics.spacing)
@@ -196,11 +182,7 @@ pub(super) fn multi_day_body<'a>(
 		.width(Fill)
 		.into()
 	});
-	iced::widget::column![summary, columns]
-		.spacing(metrics.spacing)
-		.height(Fill)
-		.width(Fill)
-		.into()
+	container(columns).height(Fill).width(Fill).into()
 }
 
 pub(super) fn day_canvas<'a>(
@@ -490,6 +472,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		});
 
 	layered_canvas(DayCanvas {
+		tuning: state.config.appearance.calendar_tuning(),
 		time_format: state.config.appearance.time_format,
 		blocks,
 		priorities,
@@ -509,6 +492,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		draft_selection,
 		selection,
 		planned_block: state.timeblocking.block.clone(),
+		opened: state.calendar.open_event.clone(),
 		external_drag: state.timeblocking.dragging.is_some(),
 		cancel_token: state.drag_cancel,
 		drop_preview,

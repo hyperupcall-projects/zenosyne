@@ -12,7 +12,9 @@ pub(super) mod store;
 
 pub const SOURCE_ID: &str = "zenosyne:sleep";
 pub const NEW_ID: &str = "new-sleep";
-pub const COLOR: Color = Color::from_rgb8(0x7A, 0x80, 0x87);
+/// Sleep shares the travel box's gray by default: both are time away from
+/// the day's events rather than events of their own.
+pub const COLOR: Color = super::colors::TRAVEL;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {

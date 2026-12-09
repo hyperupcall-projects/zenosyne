@@ -58,9 +58,8 @@ pub(super) fn draw_labelled(
 	let font = crate::ui::controls::pending_font(Font::DEFAULT, pending);
 	let layout = label_layout_with(bounds, title, when, title_size, glyph.is_some());
 	let text_width = label_width(bounds);
-	let faint = ink.scale_alpha(0.85);
 	if let (Some(glyph), Some(rect)) = (glyph, layout.glyph) {
-		draw_glyph(frame, glyph, rect, faint);
+		draw_glyph(frame, glyph, rect, ink);
 	}
 	let lines = layout
 		.title
@@ -70,13 +69,13 @@ pub(super) fn draw_labelled(
 			layout
 				.inline
 				.into_iter()
-				.map(|line| (line, title_size, faint, font)),
+				.map(|line| (line, title_size, ink, font)),
 		)
 		.chain(
 			layout
 				.times
 				.into_iter()
-				.map(|line| (line, title_size - 1.0, faint, font)),
+				.map(|line| (line, title_size - 1.0, ink, font)),
 		);
 	for ((content, position), size, color, font) in lines {
 		fill_glyphs(

@@ -4,9 +4,10 @@ pub mod palettes;
 
 use std::sync::LazyLock;
 
-use iced::theme::Palette;
+use iced::theme::{Base, Palette};
 use iced::{Color, Theme};
 use zenosyne_core::theme::Scheme;
+use zenosyne_core::theme::calendar::Hue;
 
 /// The colors a six-slot [`Palette`] has no room for.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -57,11 +58,17 @@ pub fn is_system(name: &str) -> bool {
 }
 
 pub(crate) fn is_high_contrast(theme: &Theme) -> bool {
-	[
-		Scheme::LightHighContrast.palette(),
-		Scheme::DarkHighContrast.palette(),
-	]
-	.contains(&theme.palette())
+	matches!(theme.name(), "Light high contrast" | "Dark high contrast")
+}
+
+pub(crate) fn system_name(name: &str, mode: iced::theme::Mode) -> &str {
+	match (name, mode == iced::theme::Mode::Dark) {
+		(SYSTEM, true) => "Dark",
+		(SYSTEM, false) => "Light",
+		(SYSTEM_HIGH_CONTRAST, true) => "Dark high contrast",
+		(SYSTEM_HIGH_CONTRAST, false) => "Light high contrast",
+		(name, _) => name,
+	}
 }
 
 /// The names the theme picker offers, in display order.
@@ -83,10 +90,14 @@ pub fn selected_name(catalog: &Catalog, name: &str) -> String {
 }
 
 impl Entry {
-	fn of(scheme: Scheme) -> Self {
-		let theme = Theme::custom_with_fn(scheme.name().to_owned(), scheme.palette(), move |_| {
-			scheme.extended()
-		});
+	fn of(scheme: Scheme, hue: Hue) -> Self {
+		let extended = hue.extended(scheme);
+		let palette = Palette {
+			background: extended.background.base.color,
+			text: extended.background.base.text,
+			..scheme.palette()
+		};
+		let theme = Theme::custom_with_fn(scheme.name().to_owned(), palette, |_| extended);
 
 		Self {
 			name: scheme.name().to_owned(),
@@ -109,9 +120,24 @@ impl Catalog {
 	}
 
 	pub fn built_in() -> Self {
+		Self::with_hue(Hue::default())
+	}
+
+	fn with_hue(hue: Hue) -> Self {
 		Self {
-			entries: Scheme::ALL.map(Entry::of).to_vec(),
+			entries: Scheme::ALL.map(|scheme| Entry::of(scheme, hue)).to_vec(),
 		}
+	}
+
+	pub fn resolve_hue(&self, name: &str, hue: Hue) -> &Entry {
+		static SLATE: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::CoolSlate));
+		static LINEN: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::WarmLinen));
+		match hue {
+			Hue::WarmPaper => self,
+			Hue::CoolSlate => &SLATE,
+			Hue::WarmLinen => &LINEN,
+		}
+		.resolve(name)
 	}
 
 	pub fn names(&self) -> Vec<String> {

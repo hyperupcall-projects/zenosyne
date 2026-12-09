@@ -10,6 +10,7 @@ use zenosyne_core::Color;
 use zenosyne_core::calendar::colors;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
+use zenosyne_core::theme::calendar::{self, Hue};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
 
 use crate::css_color;
@@ -51,9 +52,10 @@ fn shadow(elevation: Elevation, is_dark: bool) -> String {
 	)
 }
 
-fn scheme_variables(scheme: Scheme) -> String {
-	let palette = scheme.extended();
+fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
+	let palette = hue.extended(scheme);
 	let dark = palette.is_dark;
+	let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
 	let colors: [(&str, Color); 28] = [
 		("bg", palette.background.base.color),
 		("text", palette.background.base.text),
@@ -148,7 +150,24 @@ fn scheme_variables(scheme: Scheme) -> String {
 	for (index, color) in look::settings_sliders::colors(dark).into_iter().enumerate() {
 		let _ = write!(css, "--settings-slider-{index}:{};", css_color(color));
 	}
-	css.push_str(&grid_variables(palette.background.weakest.color));
+	css.push_str(&grid_variables(palette.background.base.color, dark));
+	let _ = write!(
+		css,
+		"--gutter-text:{};--day-header-shade:{};--wash-dark:{};--wash-high:{};--wash-depth:{}%;--wash-source-share:{}%;--event-edge-weight:{}%;--shadow-chip:{};--unresolved-tint:{}%;",
+		css_color(calendar::ink(
+			palette.background.base.color,
+			palette.secondary.base.color,
+			high
+		)),
+		css_color(look::DAY_HEADER.color(dark)),
+		u8::from(dark),
+		u8::from(high),
+		calendar::wash_depth(dark, high) * 100.0,
+		calendar::wash_source_share(high) * 100.0,
+		calendar::edge_weight(high) * 100.0,
+		shadow(look::EVENT_CHIP, dark),
+		calendar::unresolved_tint(dark, high) * 100.0,
+	);
 	for (name, elevation) in shadows {
 		let _ = write!(css, "--{name}:{};", shadow(elevation, dark));
 	}
@@ -175,16 +194,11 @@ fn scheme_variables(scheme: Scheme) -> String {
 /// What the day grid lays over its card, already blended the way the
 /// desktop draws it (see [`look::over`]): the hour lines, the outer half of an
 /// event's edge, and the two offset copies that stand in for its shadow.
-fn grid_variables(card: Color) -> String {
-	let [(near_y, near_alpha), (far_y, far_alpha)] = look::EVENT_DROPS;
-	let far = look::over(card, Color::BLACK.scale_alpha(far_alpha));
-	let near = look::over(far, Color::BLACK.scale_alpha(near_alpha));
+fn grid_variables(card: Color, dark: bool) -> String {
 	format!(
-		"--hour-line:{};--event-edge-out:{};--shadow-event:0 {near_y}px 0 {},0 {far_y}px 0 {};",
+		"--hour-line:{};--shadow-event:{};",
 		css_color(look::over(card, look::HOUR_LINE)),
-		css_color(look::over(card, look::EVENT_EDGE)),
-		css_color(near),
-		css_color(far),
+		shadow(look::EVENT_CHIP, dark),
 	)
 }
 
@@ -282,59 +296,76 @@ fn fixed_variables() -> String {
 		("event-edge", look::EVENT_EDGE),
 		("needle", colors::NEEDLE),
 		("alarm", colors::ALARM),
-		("gutter-text", colors::GUTTER_TEXT),
 		("pending-border", look::PENDING_BORDER),
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
-	let _ = write!(css, "--shadow-chip:{};", shadow(look::EVENT_CHIP, false));
 	// Each event on the grid sets these for its own color (see `event_colors`);
 	// a gesture's preview, which has none, falls back to the plain overlays.
 	let _ = write!(
 		css,
-		"--ev-edge:var(--event-edge);--ev-time:currentColor;--ev-filled:transparent;--ev-empty:transparent;--ev-action:{action};--ev-action-filled:{action};--ev-action-empty:{action};--ev-action-edge:var(--event-edge);--filled-share:0;--action-width:var(--action-share);",
+		"--ev-source:transparent;--ev-source-ink:var(--text);--ev-wash-light:transparent;--ev-wash-dark:transparent;--ev-wash-strength:0;--ev-wash-dim:0;--ev-room-light:0;--ev-room-dark:0;--ev-room-light-hc:0;--ev-room-dark-hc:0;--ev-edge:var(--event-edge);--ev-time:currentColor;--ev-action:{action};--action-width:var(--action-share);",
 		action = css_color(look::BLOCK_ACTION),
 	);
 	// A habit's own color and the ink on it, which each habit sets for itself,
 	// and a streak's length against the longest, which each bar sets.
 	css.push_str("--hc:var(--accent);--hc-ink:var(--on-accent);--share:1;");
+	// How far tuned calendar colors return toward their source, by the
+	// strength the settings choose.
+	let _ = write!(
+		css,
+		"--tune-mix:{};",
+		calendar::TuneStrength::default().source_mix()
+	);
 	css.push_str("}\n");
+	for strength in calendar::TuneStrength::ALL {
+		let _ = writeln!(
+			css,
+			":root[data-tune-strength=\"{}\"]{{--tune-mix:{};}}",
+			strength.id(),
+			strength.source_mix()
+		);
+	}
 	css
 }
 
 /// One rule per theme. The two `system` choices start on their light scheme
 /// and take the dark one when the operating system asks for it.
 fn scheme_rules() -> String {
-	let rule = |selector: &str, scheme| format!("{selector}{{{}}}\n", scheme_variables(scheme));
-	format!(
-		"{}{}{}{}{}{}@media (prefers-color-scheme: dark){{\n{}{}}}\n",
-		rule(
-			":root:not([data-theme]),:root[data-theme=\"system\"]",
-			Scheme::Light
-		),
-		rule(
-			":root[data-theme=\"system-high-contrast\"]",
-			Scheme::LightHighContrast
-		),
-		rule(":root[data-theme=\"light\"]", Scheme::Light),
-		rule(
-			":root[data-theme=\"light-high-contrast\"]",
-			Scheme::LightHighContrast
-		),
-		rule(":root[data-theme=\"dark\"]", Scheme::Dark),
-		rule(
-			":root[data-theme=\"dark-high-contrast\"]",
-			Scheme::DarkHighContrast
-		),
-		rule(
-			":root:not([data-theme]),:root[data-theme=\"system\"]",
-			Scheme::Dark
-		),
-		rule(
-			":root[data-theme=\"system-high-contrast\"]",
-			Scheme::DarkHighContrast
-		),
-	)
+	let mut css = String::new();
+	let mut system_dark = String::new();
+	for hue in Hue::ALL {
+		let hue_selector = if hue == Hue::default() {
+			":is(:not([data-hue]),[data-hue=\"warm-paper\"])".to_owned()
+		} else {
+			format!("[data-hue=\"{}\"]", hue.id())
+		};
+		let rule = |selector: &str, scheme| {
+			format!(
+				":root{hue_selector}{selector}{{{}}}\n",
+				scheme_variables(scheme, hue)
+			)
+		};
+		let system = ":is(:not([data-theme]),[data-theme=\"system\"])";
+		let system_high = "[data-theme=\"system-high-contrast\"]";
+		css.push_str(&rule(system, Scheme::Light));
+		css.push_str(&rule(system_high, Scheme::LightHighContrast));
+		for (name, scheme) in [
+			("light", Scheme::Light),
+			("light-high-contrast", Scheme::LightHighContrast),
+			("dark", Scheme::Dark),
+			("dark-high-contrast", Scheme::DarkHighContrast),
+		] {
+			css.push_str(&rule(&format!("[data-theme=\"{name}\"]"), scheme));
+		}
+		system_dark.push_str(&rule(system, Scheme::Dark));
+		system_dark.push_str(&rule(system_high, Scheme::DarkHighContrast));
+	}
+	let _ = write!(
+		css,
+		"@media (prefers-color-scheme: dark){{\n{system_dark}}}\n"
+	);
+	css
 }
 
 #[cfg(test)]
@@ -354,7 +385,7 @@ mod tests {
 
 		let fixed = fixed_variables();
 		for scheme in Scheme::ALL {
-			let variables = scheme_variables(scheme);
+			let variables = scheme_variables(scheme, Hue::default());
 			for name in &used {
 				let declared = format!("--{name}:");
 				assert!(
@@ -371,10 +402,10 @@ mod tests {
 
 	#[test]
 	fn the_light_high_contrast_theme_matches_the_desktop_palette() {
-		let css = scheme_variables(Scheme::LightHighContrast);
+		let css = scheme_variables(Scheme::LightHighContrast, Hue::default());
 		assert!(css.contains("--card:rgba(250, 250, 250, 1.00);"), "{css}");
 		assert!(css.contains("--edge:rgba(100, 100, 100, 1.00);"), "{css}");
-		let light = scheme_variables(Scheme::Light);
+		let light = scheme_variables(Scheme::Light, Hue::default());
 		let accent = light
 			.split("--accent:")
 			.nth(1)

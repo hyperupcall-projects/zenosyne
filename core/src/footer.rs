@@ -23,7 +23,7 @@ pub const RETRYING_LABEL: &str = "Retrying...";
 pub const ERROR_LABEL: &str = "Error";
 
 /// What each button says when the pointer rests on it.
-pub const LOGS_TIP: &str = "View application logs";
+pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
 pub const MANUAL_TIP: &str = "Add manually";
 

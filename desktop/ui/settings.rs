@@ -391,14 +391,43 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 				|unit| Message::Settings(SettingsMessage::DistanceUnitSelected(unit)),
 				metrics,
 			),
-			choice(
+			subsection(
 				"Theme",
-				crate::theme::picker_names(&state.catalog),
-				Some(crate::theme::selected_name(
-					&state.catalog,
-					&state.config.appearance.theme,
-				)),
-				|v0| Message::Settings(SettingsMessage::ThemeSelected(v0)),
+				column![
+					choice(
+						"Mode",
+						crate::theme::picker_names(&state.catalog),
+						Some(crate::theme::selected_name(
+							&state.catalog,
+							&state.config.appearance.theme,
+						)),
+						|v0| Message::Settings(SettingsMessage::ThemeSelected(v0)),
+						metrics,
+					),
+					choice(
+						"Hue",
+						zenosyne_core::theme::calendar::Hue::ALL.to_vec(),
+						Some(state.config.appearance.hue),
+						|hue| Message::Settings(SettingsMessage::HueSelected(hue)),
+						metrics,
+					),
+					switch(
+						"Tune colors",
+						state.config.appearance.tune_colors,
+						|on| Message::Settings(SettingsMessage::TuneColorsToggled(on)),
+						metrics,
+					),
+				]
+				.push(
+					state
+						.config
+						.appearance
+						.calendar_tuning()
+						.map(|strength| tune_strength(strength, metrics)),
+				)
+				.spacing(metrics.spacing)
+				.width(Fill)
+				.into(),
 				metrics,
 			),
 			container(switch(
@@ -1437,6 +1466,28 @@ pub(super) fn switch<'a>(
 		.on_toggle(on_toggle)
 		.width(Fill)
 		.into()
+}
+
+/// How far "Tune colors" moves calendar colors toward the theme, in three
+/// steps from Low to High.
+fn tune_strength<'a>(
+	strength: zenosyne_core::theme::calendar::TuneStrength,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	use zenosyne_core::theme::calendar::TuneStrength;
+	indent(
+		field(
+			format!("Strength: {strength}"),
+			crate::ui::controls::slider(0..=2_u8, strength.position(), |position| {
+				Message::Settings(SettingsMessage::TuneStrengthSelected(
+					TuneStrength::from_position(position),
+				))
+			})
+			.into(),
+			metrics,
+		),
+		metrics,
+	)
 }
 
 /// Indents a subsection so the sliders visibly belong to their toggle.

@@ -5,6 +5,7 @@
 //! into CSS variables, so a change here reaches both.
 
 pub mod all_day_icons;
+pub mod calendar;
 pub mod calendar_page;
 pub mod clock_icon;
 pub mod life_tree;
@@ -120,6 +121,9 @@ pub const BUTTON_HOVERED: Elevation = elevation(0.2, 3.0, 9.0);
 pub const BUTTON_PRESSED: Elevation = elevation(0.08, 0.0, 2.0);
 /// The navigation entry whose page is on show.
 pub const NAV_ACTIVE: Elevation = elevation(0.08, 1.0, 3.0);
+/// The day view's header band, lifted over the grid beneath it. Both apps
+/// draw it as a fade down from the band's lower edge, `y + blur` tall.
+pub const DAY_HEADER: Elevation = elevation(0.14, 2.0, 6.0);
 
 /// How far a filled button darkens toward black for its border, when
 /// hovered, and when pressed.

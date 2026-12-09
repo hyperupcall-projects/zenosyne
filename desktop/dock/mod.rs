@@ -143,7 +143,7 @@ pub fn run() -> Result<()> {
 	configure_layer(&layer, &dock_config);
 
 	let theme = Catalog::load()
-		.resolve(&app_config.appearance.theme)
+		.resolve_hue(&app_config.appearance.theme, app_config.appearance.hue)
 		.theme
 		.clone();
 

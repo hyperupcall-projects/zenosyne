@@ -529,7 +529,6 @@ fn schedule_grid(
 										{
 											let opened = timed.event.clone();
 											let is_block = timed.time_block;
-											let filled = if is_block { crate::block_filled(timed) } else { 0.0 };
 											let is_habit = timed.event.is_habit() && !search.hides_details(&timed.event);
 											let edit_habit = timed.event.clone();
 											let marked = marks.of(&timed.event, settings, search);
@@ -568,7 +567,7 @@ fn schedule_grid(
 													}
 												} else {
 													button { key: "{timed.event.id}", class, "data-sending": sending, disabled: sending,
-														style: "{crate::placed_style(timed, *placed, *joined, search)}--filled-share:{filled:.2};",
+														style: "{crate::placed_style(timed, *placed, *joined, search)}",
 														"data-calendar-event": timed.event.id.clone(),
 														"data-event-calendar": timed.event.calendar_id.clone(),
 														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
@@ -579,7 +578,6 @@ fn schedule_grid(
 														"data-before-end": timed.event.end.timestamp(),
 														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
 														onclick: move |_| { if is_block || is_habit { on_block.call(opened.clone()); } else { on_open.call(opened.clone()); } },
-														if is_block { div { class: "block-filled", style: "height:{filled:.2}%;" } }
 														if is_habit {
 															div { class: "block-label", onclick: move |event| { event.stop_propagation(); on_open.call(edit_habit.clone()); },
 																{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}

@@ -102,6 +102,9 @@ pub struct Appearance {
 	/// The name of the selected theme, matching what the picker shows. It may
 	/// be one of the catalog's names or one of the follow-the-system choices.
 	pub theme: String,
+	pub hue: zenosyne_core::theme::calendar::Hue,
+	pub tune_colors: bool,
+	pub tune_strength: zenosyne_core::theme::calendar::TuneStrength,
 	/// Display format for clock times throughout the application.
 	pub time_format: TimeFormat,
 }
@@ -110,9 +113,18 @@ impl Default for Appearance {
 	fn default() -> Self {
 		Self {
 			theme: "Light".to_owned(),
+			hue: zenosyne_core::theme::calendar::Hue::default(),
+			tune_colors: true,
+			tune_strength: zenosyne_core::theme::calendar::TuneStrength::default(),
 			distance_unit: DistanceUnit::default(),
 			time_format: TimeFormat::TwentyFourHour,
 		}
+	}
+}
+
+impl Appearance {
+	pub fn calendar_tuning(&self) -> Option<zenosyne_core::theme::calendar::TuneStrength> {
+		self.tune_colors.then_some(self.tune_strength)
 	}
 }
 

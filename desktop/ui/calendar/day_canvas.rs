@@ -79,12 +79,16 @@ impl Block {
 	/// Its fill and the ink drawn on it. An invitation waiting for an answer
 	/// takes the theme's soft primary, so it stands apart from the calendar
 	/// colors around it without shouting over them.
-	pub(super) fn paint(&self, theme: &Theme) -> (Color, Color) {
+	pub(super) fn paint(
+		&self,
+		theme: &Theme,
+		tuned: Option<zenosyne_core::theme::calendar::TuneStrength>,
+	) -> (Color, Color) {
 		if self.invitation {
 			let primary = theme.extended_palette().primary;
 			(primary.weak.color, primary.weak.text)
 		} else {
-			(self.color, on_color(self.color))
+			event_paint(theme, self.color, tuned)
 		}
 	}
 }
@@ -295,8 +299,8 @@ pub(super) fn corners_key(corners: &[layout::Joined]) -> u64 {
 }
 
 use zenosyne_core::theme::{
-	BLOCK_ACTION, BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, BLOCK_EMPTY, EVENT_DROPS,
-	HABIT_RECORD_WIDTH, HOUR_LINE, SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE, over,
+	BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, EVENT_DROPS, HABIT_RECORD_WIDTH, HOUR_LINE,
+	SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE,
 };
 pub(super) use zenosyne_core::theme::{TRAVEL_LABEL_HEIGHT, TRAVEL_MIN_HEIGHT};
 
@@ -345,6 +349,7 @@ pub(super) fn travel_boxes(state: &State, blocks: &[Block], day: NaiveDate) -> V
 }
 
 pub(super) struct DayCanvas {
+	pub(super) tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
 	pub(super) time_format: TimeFormat,
 	pub(super) blocks: Vec<Block>,
 	pub(super) priorities: Vec<usize>,
@@ -381,6 +386,7 @@ pub(super) struct DayCanvas {
 	pub(super) selection: Option<(i32, i32)>,
 	/// Keep the block being planned outlined when the pointer moves to its panel.
 	pub(super) planned_block: Option<String>,
+	pub(super) opened: Option<String>,
 	pub(super) external_drag: bool,
 	/// The app's token for a cancelled drag. A later token means Escape put
 	/// the dragged block back, so its preview is dropped.
@@ -1191,6 +1197,19 @@ impl canvas::Program<Message> for DayCanvas {
 		let corners = solo.map(|drag| self.preview_corners(drag, bounds.width));
 		let dragging =
 			solo.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
+		let palette = theme.extended_palette();
+		let surface = palette.background.base;
+		let paint_key = [surface.color, surface.text, palette.secondary.base.color]
+			.into_iter()
+			.fold(
+				self.tuning
+					.map_or(0, |strength| 1 + u64::from(strength.position()))
+					| (u64::from(crate::theme::is_high_contrast(theme)) << 2),
+				|key, color| {
+					key.wrapping_mul(31)
+						.wrapping_add(u64::from(u32::from_be_bytes(color.into_rgba8())))
+				},
+			);
 		let key = cache_key(
 			&self.blocks,
 			self.hour_height,
@@ -1213,6 +1232,8 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_add(corners.as_deref().map_or(0, corners_key))
 		.wrapping_mul(31)
 		.wrapping_add(invitation_key(&self.blocks, theme))
+		.wrapping_mul(31)
+		.wrapping_add(paint_key)
 		.wrapping_mul(31)
 		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key));
 		let arranged = self.arranged(bounds.width);
@@ -1294,11 +1315,10 @@ impl canvas::Program<Message> for DayCanvas {
 		} else {
 			None
 		};
-		if let Some(index) = self
-			.blocks
-			.iter()
-			.position(|block| self.planned_block.as_deref() == Some(block.id.as_str()))
-			&& dragging != Some(index)
+		if let Some(index) = self.blocks.iter().position(|block| {
+			self.planned_block.as_ref() == Some(&block.id)
+				|| self.opened.as_ref() == Some(&block.id)
+		}) && dragging != Some(index)
 			&& !matches!(hover, Some(HoverTarget::Event(hovered, _)) if hovered == index)
 		{
 			self.draw_hover(
@@ -1373,7 +1393,6 @@ impl DayCanvas {
 	/// Outlines the selected events, or draws them `shift` minutes on while
 	/// the selection is dragged.
 	fn draw_selected(&self, frame: &mut Frame, theme: &Theme, shift: Option<i32>) {
-		let accent = theme.extended_palette().primary.strong.color;
 		for block in &self.blocks {
 			if !self.selected.contains(&block.id) {
 				continue;
@@ -1395,9 +1414,9 @@ impl DayCanvas {
 			let bounds = self.block_rect(block, frame.width());
 			let radius = self.radius_of(block, frame.width());
 			frame.stroke(
-				&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
+				&inner_outline(bounds, radius, 2.0),
 				Stroke {
-					style: Style::Solid(accent),
+					style: Style::Solid(block.paint(theme, self.tuning).1),
 					width: 2.0,
 					..Stroke::default()
 				},
@@ -1433,6 +1452,14 @@ impl DayCanvas {
 	}
 
 	fn draw_grid(&self, frame: &mut Frame, theme: &Theme) {
+		let palette = theme.extended_palette();
+		let surface = palette.background.base;
+		frame.fill_rectangle(Point::ORIGIN, frame.size(), surface.color);
+		let gutter_ink = zenosyne_core::theme::calendar::ink(
+			surface.color,
+			palette.secondary.base.color,
+			crate::theme::is_high_contrast(theme),
+		);
 		let grid_left = self.gutter;
 		let label_size = if self.compact { 10.0 } else { 11.0 };
 
@@ -1458,7 +1485,7 @@ impl DayCanvas {
 						self.time_format,
 					),
 					position: Point::new(self.gutter - 6.0, y + 2.0),
-					color: colors::GUTTER_TEXT,
+					color: gutter_ink,
 					size: Pixels(label_size),
 					font: Font::DEFAULT,
 					align_x: iced::alignment::Horizontal::Right.into(),
@@ -1575,14 +1602,15 @@ impl DayCanvas {
 	) {
 		{
 			let block_bounds = self.block_rect(block, frame.width());
-			let border = event_border(false);
 			let shape = Path::rounded_rectangle(
 				Point::new(block_bounds.x, block_bounds.y),
 				Size::new(block_bounds.width, block_bounds.height),
 				radius,
 			);
 
-			let (fill, ink) = block.paint(theme);
+			let (fill, ink) = block.paint(theme, self.tuning);
+			let high = crate::theme::is_high_contrast(theme);
+			let edge = zenosyne_core::theme::calendar::edge(fill, ink, high);
 			// Canvas fills have no shadow of their own, so two faint offset
 			// copies of the block stand in for one.
 			for (drop, alpha) in EVENT_DROPS {
@@ -1592,7 +1620,11 @@ impl DayCanvas {
 						Size::new(block_bounds.width, block_bounds.height),
 						radius,
 					),
-					Color::BLACK.scale_alpha(alpha),
+					Color::BLACK.scale_alpha(if theme.extended_palette().is_dark {
+						alpha * 2.5
+					} else {
+						alpha
+					}),
 				);
 			}
 			// Drawn over another, it is cut out of it by a ring of the card
@@ -1601,38 +1633,13 @@ impl DayCanvas {
 				frame.stroke(
 					&shape,
 					Stroke {
-						style: Style::Solid(crate::ui::controls::card_color(theme).color),
+						style: Style::Solid(theme.extended_palette().background.base.color),
 						width: STACK_RING * 2.0,
 						..Stroke::default()
 					},
 				);
 			}
-			if block.time_block {
-				// Washed out where its tasks don't reach, in its own color
-				// where they do.
-				frame.fill(&shape, over(fill, BLOCK_EMPTY));
-				let total: u32 = block.tasks.iter().map(|t| t.2).sum();
-				let visible_start = block.start_min.max(0) as f32;
-				let visible_end = block.end_min.min(DAY_MINUTES) as f32;
-				let occupied_end = (block.start_min as f32 + total as f32).min(visible_end);
-				let occupied = ((occupied_end - visible_start).max(0.0)
-					/ (visible_end - visible_start).max(1.0))
-				.min(1.0);
-				if occupied >= 1.0 {
-					frame.fill(&shape, fill);
-				} else if occupied > 0.0 {
-					frame.fill(
-						&Path::rounded_rectangle(
-							Point::new(block_bounds.x, block_bounds.y),
-							Size::new(block_bounds.width, block_bounds.height * occupied),
-							radius.bottom(0.0),
-						),
-						fill,
-					);
-				}
-			} else {
-				frame.fill(&shape, fill);
-			}
+			frame.fill(&shape, fill);
 			// An unconfirmed write is outlined in grey with an italic label,
 			// so the block reads as not yet final until Google answers.
 			frame.stroke(
@@ -1647,8 +1654,8 @@ impl DayCanvas {
 					invitation_edge(theme)
 				} else {
 					Stroke {
-						style: Style::Solid(border.color),
-						width: border.width,
+						style: Style::Solid(edge),
+						width: 1.0,
 						..Stroke::default()
 					}
 				},
@@ -1684,16 +1691,17 @@ impl DayCanvas {
 			);
 			if block.time_block {
 				let (_, focus, plan) = block_actions(block_bounds);
-				draw_action(frame, focus, "Focus", ink);
-				draw_action(frame, plan, "Plan", ink);
+				draw_action(frame, focus, "Focus", ink, edge);
+				draw_action(frame, plan, "Plan", ink, edge);
 			} else if block.habit.is_some() {
-				draw_action(frame, habit_actions(block_bounds).1, "Record", ink);
+				draw_action(frame, habit_actions(block_bounds).1, "Record", ink, edge);
 			} else if block.go_to_bed {
 				draw_action(
 					frame,
 					sleep_actions(block_bounds).1,
 					calendar::sleep::GO_TO_BED,
 					ink,
+					edge,
 				);
 			}
 		}
@@ -2059,7 +2067,7 @@ impl DayCanvas {
 	}
 
 	pub(super) fn draw_hover(&self, frame: &mut Frame, theme: &Theme, target: HoverTarget) {
-		let (bounds, radius) = match target {
+		let (bounds, radius, color) = match target {
 			HoverTarget::Event(index, _) => {
 				let Some(block) = self.blocks.get(index) else {
 					return;
@@ -2067,6 +2075,7 @@ impl DayCanvas {
 				(
 					self.block_rect(block, frame.width()),
 					self.radius_of(block, frame.width()),
+					block.paint(theme, self.tuning).1,
 				)
 			}
 			HoverTarget::Travel(index) => {
@@ -2076,15 +2085,15 @@ impl DayCanvas {
 				(
 					self.travel_rect(trip, frame.width()),
 					joined_radius(self.trip_joined(index, frame.width())),
+					on_color(self.travel_color),
 				)
 			}
 		};
-		let border = event_border(true);
 		frame.stroke(
-			&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
+			&inner_outline(bounds, radius, 2.0),
 			Stroke {
-				style: Style::Solid(border.color),
-				width: border.width,
+				style: Style::Solid(color),
+				width: 2.0,
 				..Stroke::default()
 			},
 		);
@@ -2092,7 +2101,7 @@ impl DayCanvas {
 			return;
 		};
 		let block = &self.blocks[index];
-		let (_, ink) = block.paint(theme);
+		let (_, ink) = block.paint(theme, self.tuning);
 		match part {
 			HoverPart::Body => {}
 			HoverPart::Action(bounds) => {
@@ -2105,7 +2114,7 @@ impl DayCanvas {
 				frame.stroke(
 					&shape,
 					Stroke {
-						style: Style::Solid(border.color),
+						style: Style::Solid(color),
 						width: 1.0,
 						..Stroke::default()
 					},
@@ -2132,12 +2141,12 @@ impl DayCanvas {
 			joined_radius(joined),
 		);
 
-		let (fill, ink) = block.paint(theme);
+		let (fill, ink) = block.paint(theme, self.tuning);
 		frame.fill(&shape, fill);
 		frame.stroke(
-			&shape,
+			&inner_outline(bounds, joined_radius(joined), 2.0),
 			Stroke {
-				style: Style::Solid(Color::BLACK),
+				style: Style::Solid(ink),
 				width: 2.0,
 				..Stroke::default()
 			},
@@ -2189,16 +2198,16 @@ impl DayCanvas {
 
 		let card = self.card_in_block(item, block, frame.width());
 		let shape = Path::rounded_rectangle(card.position(), card.size(), EVENT_RADIUS.into());
-		frame.fill(&shape, item.color);
+		let (fill, ink) = item.paint(theme, self.tuning);
+		frame.fill(&shape, fill);
 		frame.stroke(
-			&shape,
+			&inner_outline(card, EVENT_RADIUS.into(), 2.0),
 			Stroke {
-				style: Style::Solid(accent),
+				style: Style::Solid(ink),
 				width: 2.0,
 				..Stroke::default()
 			},
 		);
-		let ink = on_color(item.color);
 		let size = if self.compact { 10.0 } else { 11.0 };
 		draw_block_label(
 			frame,
@@ -3137,14 +3146,33 @@ fn inset_action(bounds: Rectangle) -> Rectangle {
 	bounds.shrink(margin)
 }
 
+/// A stroke of `width` drawn wholly inside `bounds`, so outlining a block
+/// leaves its size and edges where they are.
+fn inner_outline(bounds: Rectangle, radius: iced::border::Radius, width: f32) -> Path {
+	let half = width / 2.0;
+	let inset = |corner: f32| (corner - half).max(0.0);
+	Path::rounded_rectangle(
+		Point::new(bounds.x + half, bounds.y + half),
+		Size::new(
+			(bounds.width - width).max(0.0),
+			(bounds.height - width).max(0.0),
+		),
+		iced::border::Radius {
+			top_left: inset(radius.top_left),
+			top_right: inset(radius.top_right),
+			bottom_right: inset(radius.bottom_right),
+			bottom_left: inset(radius.bottom_left),
+		},
+	)
+}
+
 /// One of the buttons drawn on a block.
-fn draw_action(frame: &mut Frame, rect: Rectangle, name: &str, ink: Color) {
+fn draw_action(frame: &mut Frame, rect: Rectangle, name: &str, ink: Color, edge: Color) {
 	let shape = Path::rounded_rectangle(rect.position(), rect.size(), BLOCK_ACTION_RADIUS.into());
-	frame.fill(&shape, BLOCK_ACTION);
 	frame.stroke(
 		&shape,
 		Stroke {
-			style: Style::Solid(event_border(false).color),
+			style: Style::Solid(edge),
 			width: 1.0,
 			..Stroke::default()
 		},

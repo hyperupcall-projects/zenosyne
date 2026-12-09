@@ -5,6 +5,7 @@ use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::places::DistanceUnit;
+use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 
 #[component]
 pub(crate) fn Info(title: String, text: String) -> Element {
@@ -22,15 +23,32 @@ struct ThemePreferenceState(Signal<Theme>);
 #[component]
 pub(super) fn ThemePreference() -> Element {
 	let theme = use_context::<ThemePreferenceState>().0;
+	let Session { config, .. } = use_context::<Session>();
+	let appearance = use_memo(move || {
+		config.with(|config| {
+			let appearance = &config.appearance;
+			(
+				appearance.hue,
+				appearance.tune_colors,
+				appearance.tune_strength,
+			)
+		})
+	});
 	// Mark the document with the chosen theme. `system` leaves the decision to
 	// the CSS `prefers-color-scheme` query, so it follows the OS live.
 	use_effect(move || {
 		let name = theme().name();
+		let (hue, tune, strength) = appearance();
+		let hue = hue.id();
+		let strength = strength.id();
 		let _ = document::eval(&format!(
-			"document.documentElement.dataset.theme = '{name}';"
+			"Object.assign(document.documentElement.dataset, {{ theme: '{name}', hue: '{hue}', tuneColors: '{tune}', tuneStrength: '{strength}' }});"
 		));
-		// Also publish on startup, before a calendar day may be available.
-		#[cfg(target_os = "android")]
+	});
+	// Also publish on startup, before a calendar day may be available.
+	#[cfg(target_os = "android")]
+	use_effect(move || {
+		theme();
 		spawn(async move {
 			let _ = editor::worker(|| {
 				widget::publish_theme();
@@ -334,6 +352,9 @@ enum PreferenceChange {
 	WeekRange(WeekRange),
 	DayEnd(u32),
 	DistanceUnit(DistanceUnit),
+	Hue(Hue),
+	TuneColors(bool),
+	TuneStrength(TuneStrength),
 }
 
 impl PreferenceChange {
@@ -351,6 +372,9 @@ impl PreferenceChange {
 				Self::DistanceUnit(value) => {
 					config.appearance.distance_unit = value;
 				}
+				Self::Hue(value) => config.appearance.hue = value,
+				Self::TuneColors(value) => config.appearance.tune_colors = value,
+				Self::TuneStrength(value) => config.appearance.tune_strength = value,
 			}
 			config.clone()
 		})
@@ -441,23 +465,67 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 					move |value| save.call(PreferenceChange::DistanceUnit(value)),
 				)
 			}
-			div { class: "settings-field",
-				label { r#for: "settings-theme", "Theme" }
-				select {
-					id: "settings-theme",
-					class: "client-input",
-					value: theme().name(),
-					onchange: move |event: FormEvent| {
-						let chosen = Theme::parse(&event.value());
-						theme.set(chosen);
-						chosen.save();
-					},
-					for choice in Theme::ALL {
-						option {
-							key: "{choice.name()}",
-								value: choice.name(),
-							selected: choice == theme(),
-							"{choice.label()}"
+			fieldset { class: "settings-theme",
+				legend { "Theme" }
+				div { class: "settings-field",
+					label { r#for: "settings-theme", "Mode" }
+					select {
+						id: "settings-theme",
+						class: "client-input",
+						value: theme().name(),
+						onchange: move |event: FormEvent| {
+							let chosen = Theme::parse(&event.value());
+							theme.set(chosen);
+							chosen.save();
+						},
+						for choice in Theme::ALL {
+							option {
+								key: "{choice.name()}",
+									value: choice.name(),
+								selected: choice == theme(),
+								"{choice.label()}"
+							}
+						}
+					}
+				}
+				{
+					preference_choice(
+						"settings-theme-hue",
+						"Hue",
+						Hue::ALL,
+						settings.appearance.hue,
+						move |value| save.call(PreferenceChange::Hue(value)),
+					)
+				}
+				label { class: "settings-theme-toggle",
+					input {
+						r#type: "checkbox",
+						checked: settings.appearance.tune_colors,
+						onchange: move |event: FormEvent| save.call(PreferenceChange::TuneColors(event.checked())),
+					}
+					"Tune colors"
+				}
+				if settings.appearance.tune_colors {
+					label { class: "settings-theme-strength",
+						span { "Strength: {settings.appearance.tune_strength}" }
+						input {
+							id: "settings-tune-strength",
+							r#type: "range",
+							min: "0",
+							max: "2",
+							step: "1",
+							value: "{settings.appearance.tune_strength.position()}",
+							aria_valuetext: "{settings.appearance.tune_strength}",
+							onchange: move |event: FormEvent| {
+								if let Ok(position) = event.value().parse::<u8>() {
+									save.call(PreferenceChange::TuneStrength(TuneStrength::from_position(position)));
+								}
+							},
+						}
+						div { class: "settings-theme-strength-steps", "aria-hidden": "true",
+							for strength in TuneStrength::ALL {
+								span { key: "{strength}", "{strength}" }
+							}
 						}
 					}
 				}
@@ -726,6 +794,7 @@ mod tests {
 			("settings-day-end", 6),
 			("settings-distance-unit", 2),
 			("settings-theme", 6),
+			("settings-theme-hue", 3),
 		] {
 			let menu = select(&html, id);
 			assert_eq!(menu.matches("<option").count(), count, "{id}: {menu}");
@@ -763,6 +832,17 @@ mod tests {
 		for value in DistanceUnit::ALL {
 			PreferenceChange::DistanceUnit(value).save(&path).unwrap();
 		}
+		let defaults = zenosyne_core::settings::load::<Config>(&path, |_| {})
+			.unwrap()
+			.value;
+		assert_eq!(defaults.appearance.hue, Hue::WarmPaper);
+		assert!(defaults.appearance.tune_colors);
+		PreferenceChange::Hue(Hue::CoolSlate).save(&path).unwrap();
+		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
+		PreferenceChange::TuneStrength(TuneStrength::Low)
+			.save(&path)
+			.unwrap();
+		PreferenceChange::TuneColors(false).save(&path).unwrap();
 		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
@@ -771,6 +851,9 @@ mod tests {
 		assert_eq!(saved.calendar.week_range(), WeekRange::EightAndYesterday);
 		assert_eq!(saved.calendar.day_start_hour(), 5);
 		assert_eq!(saved.appearance.distance_unit, DistanceUnit::Miles);
+		assert_eq!(saved.appearance.hue, Hue::CoolSlate);
+		assert!(!saved.appearance.tune_colors);
+		assert_eq!(saved.appearance.tune_strength, TuneStrength::Low);
 		assert_eq!(saved.calendar.client_id, "keep-client");
 		let all = zenosyne_core::settings::load::<serde_json::Value>(&path, |_| {})
 			.unwrap()
@@ -782,5 +865,6 @@ mod tests {
 		assert!(select(&html, "settings-time-format").contains("value=\"24-hour\" selected"));
 		assert!(select(&html, "settings-day-end").contains("value=\"5\" selected"));
 		assert!(select(&html, "settings-distance-unit").contains("value=\"Miles\" selected"));
+		assert!(select(&html, "settings-theme-hue").contains("value=\"Cool Slate\" selected"));
 	}
 }

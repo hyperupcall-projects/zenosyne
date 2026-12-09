@@ -38,6 +38,7 @@ struct PreviewBlock {
 /// A read-only hour grid for one day of the preview.
 struct PreviewCanvas {
 	blocks: Vec<PreviewBlock>,
+	tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
 	hour_height: f32,
 	gutter: f32,
 	day_start_hour: u32,
@@ -171,21 +172,12 @@ impl canvas::Program<Message> for PreviewCanvas {
 
 		// What is already there, faint and without a shadow, so it reads as
 		// context rather than something to act on.
-		let faint_fill = palette.background.strong.color.scale_alpha(0.55);
 		let faint_ink = palette.background.base.text.scale_alpha(0.6);
 		for block in self.blocks.iter().filter(|block| block.proposal.is_none()) {
 			let rect = self.rect(block, frame.width());
 			let shape = Path::rounded_rectangle(rect.position(), rect.size(), EVENT_RADIUS.into());
-			frame.fill(&shape, faint_fill);
-			// A sliver of the item's own color keeps calendars recognizable.
-			frame.fill(
-				&Path::rounded_rectangle(
-					rect.position(),
-					Size::new(3.0_f32.min(rect.width), rect.height),
-					EVENT_RADIUS.into(),
-				),
-				block.color.scale_alpha(0.7),
-			);
+			let (fill, _) = event_paint(theme, block.color, self.tuning);
+			frame.fill(&shape, fill.scale_alpha(0.65));
 			if rect.height >= 14.0 && rect.width >= 18.0 {
 				let mut label = rect;
 				label.x += 2.0;
@@ -242,8 +234,8 @@ impl canvas::Program<Message> for PreviewCanvas {
 					Color::BLACK.scale_alpha(alpha * 2.0),
 				);
 			}
-			frame.fill(&shape, block.color);
-			let ink = on_color(block.color);
+			let (fill, ink) = event_paint(theme, block.color, self.tuning);
+			frame.fill(&shape, fill);
 			let inset = Rectangle {
 				x: rect.x + 1.5,
 				y: rect.y + 1.5,
@@ -437,6 +429,7 @@ fn preview_canvas<'a>(
 	let hour_height = state.calendar.hour_height;
 	canvas_widget(PreviewCanvas {
 		blocks,
+		tuning: state.config.appearance.calendar_tuning(),
 		hour_height,
 		gutter,
 		day_start_hour,

@@ -622,6 +622,9 @@ pub enum SettingsMessage {
 	NotesDirectoryPicked(Option<String>),
 	DatabaseSyncUrlChanged(String),
 	ThemeSelected(String),
+	HueSelected(zenosyne_core::theme::calendar::Hue),
+	TuneColorsToggled(bool),
+	TuneStrengthSelected(zenosyne_core::theme::calendar::TuneStrength),
 	TimeFormatSelected(TimeFormat),
 	DistanceUnitSelected(config::DistanceUnit),
 	FirstDayOfWeekSelected(calendar::first_day::FirstDayOfWeek),
@@ -1870,7 +1873,6 @@ fn window_view(state: &State, window: window::Id) -> Element<'_, Message> {
 
 /// The theme for a given window.
 ///
-/// Returning `None` is how iced is told to follow the system color scheme.
 pub fn active_theme(state: &State, window: window::Id) -> Option<Theme> {
 	if state
 		.flash
@@ -1880,20 +1882,15 @@ pub fn active_theme(state: &State, window: window::Id) -> Option<Theme> {
 		return Some(theme::FLASH.clone());
 	}
 
-	let name = state.config.appearance.theme.as_str();
-	match name {
-		// Returning `None` is how iced is told to follow the system color
-		// scheme, which is what the old follow-system toggle did.
-		theme::SYSTEM => None,
-		theme::SYSTEM_HIGH_CONTRAST => {
-			let name = match state.system_theme {
-				iced::theme::Mode::Dark => "Dark high contrast",
-				iced::theme::Mode::None | iced::theme::Mode::Light => "Light high contrast",
-			};
-			Some(state.catalog.resolve(name).theme.clone())
-		}
-		_ => Some(state.catalog.resolve(name).theme.clone()),
-	}
+	let appearance = &state.config.appearance;
+	let name = theme::system_name(&appearance.theme, state.system_theme);
+	Some(
+		state
+			.catalog
+			.resolve_hue(name, appearance.hue)
+			.theme
+			.clone(),
+	)
 }
 
 pub fn title(state: &State, window: window::Id) -> String {

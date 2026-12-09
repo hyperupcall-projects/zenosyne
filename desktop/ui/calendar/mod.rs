@@ -106,6 +106,34 @@ fn event_border(hovered: bool) -> iced::Border {
 	}
 }
 
+fn event_paint(
+	theme: &Theme,
+	source: Color,
+	tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
+) -> (Color, Color) {
+	let palette = theme.extended_palette();
+	let surface = palette.background.base;
+	let high = crate::theme::is_high_contrast(theme);
+	let fill = match tuning {
+		Some(strength) => zenosyne_core::theme::calendar::Wash::from_source(source).fill(
+			surface.color,
+			palette.is_dark,
+			high,
+			strength,
+		),
+		None => source,
+	};
+	let preferred = if tuning.is_some() {
+		surface.text
+	} else {
+		on_color(source)
+	};
+	(
+		fill,
+		zenosyne_core::theme::calendar::ink(fill, preferred, high),
+	)
+}
+
 /// The gap between a block's title and the time label under it.
 const BLOCK_GAP: f32 = 2.0;
 /// The mark that says a title was cut short to fit its block.
@@ -128,36 +156,33 @@ const DEFAULT_DURATION: i32 = 60;
 
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let days = state.day_dates();
+	// The controls and the unresolved tasks over every day shown, in a band
+	// lifted over the grid.
+	let band = day_band(
+		heading_with_alarm_hint(state, metrics, false),
+		unresolved_bar(state, metrics, &days),
+		metrics,
+	);
 	// The pointer watch records where the click landed without publishing a
 	// message, so scrolling stays on the widget's own path.
-	let body = if days.len() > 1 {
+	let grid = if days.len() > 1 {
 		multi_day_body(state, metrics, days)
 	} else {
-		let grid = day_grid(state, metrics, crate::clock::now());
-		let unresolved = unresolved_bar(state, metrics, &[state.calendar.day]);
-		column![container(unresolved).padding([0.0, metrics.padding]), grid]
-			.spacing(metrics.spacing)
-			.height(Fill)
-			.width(Fill)
-			.into()
+		day_grid(state, metrics, crate::clock::now())
 	};
 
-	let heading =
-		container(heading_with_alarm_hint(state, metrics, false)).padding([0.0, metrics.padding]);
-	let mut content = column![heading, body]
+	// No bottom padding: the panel footer sits flush beneath the grid. The
+	// dismiss bar comes last, so it appearing and going leaves the grid alone.
+	let mut below = column![grid]
 		.spacing(metrics.spacing)
-		// No bottom padding: the panel footer sits flush beneath the grid.
-		.padding(iced::Padding {
-			top: metrics.padding,
-			..iced::Padding::ZERO
-		})
 		.width(Fill)
 		.height(Fill);
-
-	// The bar comes last, so it appearing and going leaves the grid alone.
 	if let Some(dismiss) = dismiss_bar(state, metrics) {
-		content = content.push(dismiss);
+		below = below.push(dismiss);
 	}
+	let content = column![band, under_day_band(below.into())]
+		.width(Fill)
+		.height(Fill);
 
 	// The root stays a stack whether or not a card is open. Swapping the root
 	// widget throws away the day grid's scroll state, which jumps the bar.

@@ -2566,7 +2566,13 @@ fn the_system_themes_follow_the_system_tone() {
 	let id = window::Id::unique();
 
 	state.config.appearance.theme = crate::theme::SYSTEM.into();
-	assert!(active_theme(&state, id).is_none());
+	state.config.appearance.hue = zenosyne_core::theme::calendar::Hue::CoolSlate;
+	state.system_theme = Mode::Dark;
+	assert_eq!(active_theme(&state, id).unwrap().to_string(), "Dark");
+	assert_eq!(
+		active_theme(&state, id).unwrap().palette().background,
+		iced::Color::from_rgb8(0x17, 0x1e, 0x27),
+	);
 
 	state.config.appearance.theme = crate::theme::SYSTEM_HIGH_CONTRAST.into();
 	state.system_theme = Mode::Dark;

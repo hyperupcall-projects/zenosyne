@@ -384,6 +384,21 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.appearance.theme = name;
 			queue_save(state)
 		}
+		SettingsMessage::HueSelected(hue) => {
+			state.config.appearance.hue = hue;
+			queue_save(state)
+		}
+		SettingsMessage::TuneColorsToggled(on) => {
+			state.config.appearance.tune_colors = on;
+			queue_save(state)
+		}
+		SettingsMessage::TuneStrengthSelected(strength) => {
+			if state.config.appearance.tune_strength == strength {
+				return Task::none();
+			}
+			state.config.appearance.tune_strength = strength;
+			queue_save(state)
+		}
 		SettingsMessage::DistanceUnitSelected(unit) => {
 			state.config.appearance.distance_unit = unit;
 			queue_save(state)
