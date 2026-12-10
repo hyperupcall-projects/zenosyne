@@ -16,6 +16,22 @@ use crate::config::CalendarSettings;
 /// Process-wide: the token is shared by every client in the process.
 static REFRESH: Mutex<()> = Mutex::new(());
 
+fn lock_refresh() -> std::sync::MutexGuard<'static, ()> {
+	REFRESH
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Connects the Google account, blocking until the browser comes back.
+pub fn connect(client_id: String, client_secret: String) -> Result<oauth::Tokens, GoogleError> {
+	let tokens = oauth::authorize(&client_id, &client_secret)?;
+	// An in-flight refresh of the previous sign-in must finish before we
+	// replace its tokens.
+	let _refreshing = lock_refresh();
+	oauth::save_tokens(&tokens).map_err(|error| error.to_string())?;
+	Ok(tokens)
+}
+
 /// The OAuth client this app signs in to Google with.
 #[derive(Clone, PartialEq, Eq)]
 pub struct GoogleClient {
@@ -56,9 +72,7 @@ impl GoogleClient {
 	/// A usable access token for the connected account, refreshed first when
 	/// it is about to expire. Blocking.
 	pub fn access_token(&self) -> Result<String, GoogleError> {
-		let _refreshing = REFRESH
-			.lock()
-			.unwrap_or_else(|poisoned| poisoned.into_inner());
+		let _refreshing = lock_refresh();
 		let tokens = oauth::load_tokens()
 			.ok_or_else(|| GoogleError::auth("Not connected to Google Calendar"))?;
 		oauth::ensure_access(&self.client_id, &self.client_secret, tokens)

@@ -682,7 +682,7 @@ pub enum SettingsMessage {
 	GoogleClientIdChanged(String),
 	GoogleClientSecretChanged(String),
 	GoogleConnectRequested,
-	GoogleConnected(Result<calendar::oauth::Tokens, String>),
+	GoogleConnected(Result<calendar::oauth::Tokens, calendar::google::GoogleError>),
 	GoogleDisconnectRequested,
 	/// The hour the calendar day ends, so late-night events stay with the
 	/// evening they belong to.
@@ -844,12 +844,15 @@ pub enum CalendarMessage {
 	CalendarAutoSyncRequested,
 	/// Drop cached days and pull the day in view from Google again.
 	CalendarResyncRequested,
-	CalendarSynced(Result<calendar::Snapshot, String>),
-	CalendarSyncedAt(u64, Result<calendar::Snapshot, String>),
+	CalendarSynced(Result<calendar::Snapshot, calendar::google::GoogleError>),
+	CalendarSyncedAt(
+		u64,
+		Result<calendar::Snapshot, calendar::google::GoogleError>,
+	),
 	CalendarRangeSynced(
 		u64,
 		Vec<chrono::NaiveDate>,
-		Result<calendar::Snapshot, String>,
+		Result<calendar::Snapshot, calendar::google::GoogleError>,
 	),
 	CalendarTick,
 	/// Multiplies the calendar hour height. Above 1 spreads the hours apart.

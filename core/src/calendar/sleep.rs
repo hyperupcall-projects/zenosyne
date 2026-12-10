@@ -636,7 +636,7 @@ pub fn sync(
 	settings: &CalendarSettings,
 	anchor: NaiveDate,
 	dates: &[NaiveDate],
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, GoogleError> {
 	let first = *dates.first().ok_or("Calendar range is empty")?;
 	let last = dates
 		.last()

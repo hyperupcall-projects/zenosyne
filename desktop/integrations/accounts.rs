@@ -99,22 +99,16 @@ pub fn token(settings: &CalendarSettings, login: &Login) -> Result<String, Strin
 		&settings.client_id,
 		&settings.client_secret,
 		&stored.tokens.refresh_token,
-	)
-	.map_err(|error| format!("{error}. Remove the account in Settings and add it again"))?;
-	let account = Account {
-		email: stored.email,
-		tokens: refreshed,
-	};
-	let access = account.tokens.access_token.clone();
+	)?;
+	let access = refreshed.access_token.clone();
 	let _guard = lock();
 	let mut accounts = read().map_err(|error| error.to_string())?;
-	// Removed while the refresh was under way: the answer is still good for
-	// this one request, but it must not bring the account back.
+	// The account may have been removed or reconnected during the refresh.
 	if let Some(slot) = accounts
 		.iter_mut()
-		.find(|saved| same(&saved.email, &account.email))
+		.find(|saved| same(&saved.email, &stored.email) && saved.tokens == stored.tokens)
 	{
-		*slot = account;
+		slot.tokens = refreshed;
 		if let Err(error) = write(&accounts) {
 			log::warn!("could not save refreshed Gmail tokens: {error}");
 		}

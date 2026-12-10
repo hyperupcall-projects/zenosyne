@@ -4,7 +4,7 @@ use iced::advanced::{Layout, Widget, layout, renderer, widget::Tree};
 use iced::widget::{button, column, container, responsive, stack, text};
 use iced::{Color, Element, Fill, Length, Rectangle, Renderer, Size, Theme, mouse};
 
-use crate::app::{Message, State};
+use crate::app::{Message, SettingsMessage, State};
 
 pub(crate) fn host<'a>(state: &'a State, content: Element<'a, Message>) -> Element<'a, Message> {
 	if state.task_creation_window || !state.errors.is_open() {
@@ -12,21 +12,48 @@ pub(crate) fn host<'a>(state: &'a State, content: Element<'a, Message>) -> Eleme
 	}
 	let background = Element::new(Inert(content));
 	let dialog = responsive(move |size| {
-		let details = state.errors.messages.join("\n\n");
-		let card = container(
-			column![
-				text("Error").size(crate::ui::controls::popup_title_size(
-					&crate::ui::layout::Metrics::of(size)
-				)),
-				container(crate::ui::controls::scrollable(
-					text(details).size(14).wrapping(text::Wrapping::WordOrGlyph)
-				))
-				.max_height((size.height - 150.0).max(40.0)),
-				button(text("Close").center().width(Fill))
+		let details = state
+			.errors
+			.entries
+			.iter()
+			.map(|entry| entry.message.as_str())
+			.collect::<Vec<_>>()
+			.join("\n\n");
+		let sign_in = state
+			.errors
+			.entries
+			.iter()
+			.any(|entry| entry.sign_in_again)
+			.then(|| {
+				button(text("Sign in again").center().width(Fill))
 					.width(Fill)
-					.on_press(Message::CloseError),
-			]
-			.spacing(12),
+					.style(super::controls::primary)
+					.on_press_maybe(
+						(!state.calendar.is_busy())
+							.then_some(Message::Settings(SettingsMessage::GoogleConnectRequested)),
+					)
+			});
+		let reserved_height = if sign_in.is_some() { 200.0 } else { 150.0 };
+		let mut content = column![
+			text("Error").size(crate::ui::controls::popup_title_size(
+				&crate::ui::layout::Metrics::of(size)
+			)),
+			container(crate::ui::controls::scrollable(
+				text(details).size(14).wrapping(text::Wrapping::WordOrGlyph)
+			))
+			.max_height((size.height - reserved_height).max(40.0)),
+		];
+		if let Some(sign_in) = sign_in {
+			content = content.push(sign_in);
+		}
+		let card = container(
+			content
+				.push(
+					button(text("Close").center().width(Fill))
+						.width(Fill)
+						.on_press(Message::CloseError),
+				)
+				.spacing(12),
 		)
 		.id("error-dialog")
 		.padding(16)

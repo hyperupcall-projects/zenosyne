@@ -480,6 +480,7 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 
 			let client_id = state.config.calendar.client_id.clone();
 			let client_secret = state.config.calendar.client_secret.clone();
+			state.errors.dismiss_sign_in_errors();
 			state.calendar.sync = SyncState::Connecting;
 			state.calendar.error = None;
 
@@ -498,10 +499,8 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			Task::batch([sync_calendar(state), people])
 		}
 		SettingsMessage::GoogleConnected(Err(error)) => {
-			log::warn!("Google sign-in failed: {error}");
 			state.calendar.sync = SyncState::Idle;
-			state.calendar.connection = Connection::SignedOut;
-			state.calendar.error = Some(error);
+			errors::google_failure(state, error);
 			Task::none()
 		}
 		SettingsMessage::GoogleDisconnectRequested => {

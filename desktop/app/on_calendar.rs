@@ -423,10 +423,10 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 				.activity
 				.record(format!("Google sync failed: {error}"), true);
 			state.calendar.sync = SyncState::Idle;
-			if matches!(error.as_str(), "Not connected to Google Calendar") {
+			if error.context.is_empty() && error.detail == "Not connected to Google Calendar" {
 				state.calendar.connection = Connection::SignedOut;
 			}
-			state.calendar.error = Some(error);
+			errors::google_failure(state, error);
 			Task::none()
 		}
 		CalendarMessage::CalendarTick => refresh_day(state),

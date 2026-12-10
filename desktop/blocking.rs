@@ -34,6 +34,12 @@ impl From<WorkerFailed> for std::io::Error {
 	}
 }
 
+impl From<WorkerFailed> for crate::calendar::google::GoogleError {
+	fn from(failed: WorkerFailed) -> Self {
+		failed.to_string().into()
+	}
+}
+
 /// What a worker's caller receives if the work never finished.
 ///
 /// Callers mark something as busy when they start work and clear it when the

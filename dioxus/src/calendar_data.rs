@@ -59,7 +59,7 @@ impl Loader {
 						.to_owned(),
 				);
 			}
-			sleep::sync(settings, dates[0], dates)
+			sleep::sync(settings, dates[0], dates).map_err(Into::into)
 		})
 	}
 

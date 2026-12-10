@@ -131,7 +131,7 @@ pub fn event_day(event: &Event, settings: &CalendarSettings) -> NaiveDate {
 /// file as the iced app, so signing in there is enough for the Dioxus view.
 #[cfg(target_os = "android")]
 pub fn load_day(day: NaiveDate, settings: &CalendarSettings) -> Result<Snapshot, String> {
-	calendar::sleep::sync(settings, day, &[day])
+	calendar::sleep::sync(settings, day, &[day]).map_err(Into::into)
 }
 
 /// A day's snapshot narrowed to what a search shows. Only what is drawn goes

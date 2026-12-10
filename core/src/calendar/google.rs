@@ -15,6 +15,8 @@ use serde_json::Value;
 pub enum Kind {
 	/// The token was rejected: sign-in has expired or been revoked.
 	Auth,
+	/// The OAuth endpoint rejected the saved refresh token or the sign-in code.
+	InvalidGrant,
 	/// The token is good, but was not granted the scope this call needs.
 	MissingScope,
 	/// The API has not been turned on for the user's Cloud project.

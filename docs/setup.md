@@ -112,15 +112,16 @@ Both the ID and the secret are required.
 
 ### Common problems
 
-- *"Access blocked: app has not completed the Google verification process"*: your account is not in the test users list (step 4).
+- If you see *"Access blocked: app has not completed the Google verification process"* and the project is in **Testing**, check that your account is on the test users list (step 4).
 - *"redirect_uri_mismatch"* or *"invalid_client"*: the client is not of type **Desktop app**, or the ID or secret was pasted with a missing character.
+- If you see *"Token has been expired or revoked"*, choose **Sign in again** in the desktop error dialog or **Connect Google** on Android. Zenosyne automatically refreshes short-lived access tokens using the saved refresh token. If your OAuth project is **External** and **Testing**, Google expires the refresh token seven days after you grant access. For regular use with that project, open **Google Auth Platform → Audience**, select **Publish app** to switch to **In production**, then reconnect Google on each device. [Google's OAuth audience settings](https://support.google.com/cloud/answer/15549945)
 
 ## Google sign-in
 
-Each device signs in on its own. Press **Sign in with Google** (or **Connect Google**) and your browser opens on Google's sign-in page:
+Each device signs in on its own. Choose **Connect Google Calendar** in desktop Settings or **Connect Google** on Android to open Google's sign-in page. To renew an existing sign-in on desktop, choose **Reconnect Google**.
 
-1. Choose the account you added as a test user.
-2. Google warns that it hasn't verified the app, since the OAuth client is your own. Press **Advanced → Go to Zenosyne (unsafe)**.
+1. Choose the Google account you want to connect. If the project is in **Testing**, use an account you added as a test user.
+2. If Google shows an unverified-app warning for your own OAuth client, press **Advanced → Go to Zenosyne (unsafe)**.
 3. Tick **every** permission (calendar, tasks, Gmail read-only, contacts, directory) and press **Continue**.
 4. The browser shows *Signed in*. On Android, use **Return to Zenosyne**, or switch back to the app yourself.
 

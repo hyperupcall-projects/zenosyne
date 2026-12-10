@@ -39,7 +39,7 @@ use iced_core::Color;
 use serde::{Deserialize, Serialize};
 
 use crate::config::CalendarSettings;
-pub use client::GoogleClient;
+pub use client::{GoogleClient, connect};
 use google::GoogleError;
 
 /// Google Calendar in the browser, opened on the day view.
@@ -2351,13 +2351,6 @@ pub fn upcoming<'a>(
 	upcoming.sort_by_key(|event| event.start);
 	upcoming.truncate(limit);
 	upcoming
-}
-
-/// Connects the Google account, blocking until the browser comes back.
-pub fn connect(client_id: String, client_secret: String) -> Result<oauth::Tokens, String> {
-	let tokens = oauth::authorize(&client_id, &client_secret)?;
-	oauth::save_tokens(&tokens).map_err(|error| error.to_string())?;
-	Ok(tokens)
 }
 
 /// Pulls the calendars and the events of `day`, refreshing the access token if

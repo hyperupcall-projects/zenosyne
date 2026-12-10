@@ -77,6 +77,29 @@ struct TokenError {
 	error_description: String,
 }
 
+impl TokenError {
+	fn into_error(self, context: &str, status: u16, invalid_grant_help: &str) -> GoogleError {
+		let invalid_grant = self.error == "invalid_grant";
+		let mut detail = if self.error_description.is_empty() {
+			self.error
+		} else {
+			self.error_description
+		};
+		if invalid_grant {
+			detail = format!("{}. {invalid_grant_help}", detail.trim_end_matches('.'));
+		}
+		let mut error = GoogleError::from_status(context, status, detail);
+		if status < 500 && !matches!(error.kind, Kind::RateLimited { .. }) {
+			error.kind = if invalid_grant {
+				Kind::InvalidGrant
+			} else {
+				Kind::Auth
+			};
+		}
+		error
+	}
+}
+
 impl Tokens {
 	pub fn access_valid(&self) -> bool {
 		let now = now_unix();
@@ -148,7 +171,7 @@ pub fn clear_tokens() {
 ///
 /// Blocking: the local socket waits for Google to redirect back. Call this
 /// from the app's `blocking::run`, not from the UI thread.
-pub fn authorize(client_id: &str, client_secret: &str) -> Result<Tokens, String> {
+pub fn authorize(client_id: &str, client_secret: &str) -> Result<Tokens, GoogleError> {
 	authorize_for(client_id, client_secret, SCOPE, "consent")
 }
 
@@ -160,10 +183,10 @@ pub fn authorize_for(
 	client_secret: &str,
 	scope: &str,
 	prompt: &str,
-) -> Result<Tokens, String> {
+) -> Result<Tokens, GoogleError> {
 	let client_id = client_id.trim();
 	if client_id.is_empty() {
-		return Err("add a Google OAuth client ID in Settings before connecting".to_owned());
+		return Err("add a Google OAuth client ID in Settings before connecting".into());
 	}
 
 	let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
@@ -203,12 +226,12 @@ pub fn authorize_for(
 			Ok((stream, _)) => stream,
 			Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
 				if Instant::now() >= deadline {
-					return Err("timed out waiting for Google sign-in".to_owned());
+					return Err("timed out waiting for Google sign-in".into());
 				}
 				std::thread::sleep(Duration::from_millis(100));
 				continue;
 			}
-			Err(error) => return Err(format!("waiting for Google sign-in: {error}")),
+			Err(error) => return Err(format!("waiting for Google sign-in: {error}").into()),
 		};
 		if stream.set_nonblocking(false).is_err()
 			|| stream
@@ -256,7 +279,11 @@ pub fn refresh(
 		("grant_type", "refresh_token"),
 	]);
 
-	let response = post_token(&body)?;
+	let response = post_token(
+		&body,
+		"Google token refresh failed",
+		"Connect your Google account again.",
+	)?;
 	Ok(Tokens {
 		access_token: response.access_token,
 		refresh_token: response
@@ -308,7 +335,7 @@ fn exchange_code(
 	redirect: &str,
 	code: &str,
 	verifier: &str,
-) -> Result<Tokens, String> {
+) -> Result<Tokens, GoogleError> {
 	let body = form(&[
 		("client_id", client_id),
 		("client_secret", client_secret.trim()),
@@ -318,7 +345,11 @@ fn exchange_code(
 		("grant_type", "authorization_code"),
 	]);
 
-	let response = post_token(&body)?;
+	let response = post_token(
+		&body,
+		"Google sign-in failed",
+		"Start Google sign-in again from the app.",
+	)?;
 	let refresh_token = response.refresh_token.ok_or_else(|| {
 		"Google did not return a refresh token; try disconnecting and connecting again".to_owned()
 	})?;
@@ -330,11 +361,13 @@ fn exchange_code(
 	})
 }
 
-/// Refusals from the token endpoint are [`Kind::Auth`]: a revoked or expired
-/// sign-in is fixed by connecting again, never by giving up on the edits that
-/// were waiting for it. Only a server-side failure is an ordinary HTTP error.
-fn post_token(body: &str) -> Result<TokenResponse, GoogleError> {
-	const CONTEXT: &str = "Google sign-in failed";
+/// Keeps OAuth refusals distinct from transport and server errors so clients
+/// can offer a fresh sign-in when Google rejects the grant.
+fn post_token(
+	body: &str,
+	context: &str,
+	invalid_grant_help: &str,
+) -> Result<TokenResponse, GoogleError> {
 	let result = super::api::agent()
 		.post(TOKEN_URL)
 		.header("Content-Type", "application/x-www-form-urlencoded")
@@ -343,28 +376,20 @@ fn post_token(body: &str) -> Result<TokenResponse, GoogleError> {
 	match result {
 		Ok(response) if super::google::is_refusal(&response) => {
 			let code = response.status().as_u16();
-			let detail = response
+			let refusal = response
 				.into_body()
 				.read_json::<TokenError>()
-				.map(|parsed| {
-					if parsed.error_description.is_empty() {
-						parsed.error
-					} else {
-						parsed.error_description
-					}
-				})
-				.unwrap_or_else(|_| format!("HTTP {code}"));
-			let mut error = GoogleError::from_status(CONTEXT, code, detail);
-			if !matches!(error.kind, Kind::RateLimited { .. }) && code < 500 {
-				error.kind = Kind::Auth;
-			}
-			Err(error)
+				.unwrap_or_else(|_| TokenError {
+					error: format!("HTTP {code}"),
+					error_description: String::new(),
+				});
+			Err(refusal.into_error(context, code, invalid_grant_help))
 		}
 		Ok(response) => response
 			.into_body()
 			.read_json()
 			.map_err(|error| GoogleError::transport("Google token response", error)),
-		Err(error) => Err(GoogleError::transport(CONTEXT, error)),
+		Err(error) => Err(GoogleError::transport(context, error)),
 	}
 }
 
@@ -526,5 +551,27 @@ mod tests {
 			expires_at: now_unix() + 3_600,
 		};
 		assert!(tokens.access_valid());
+	}
+
+	#[test]
+	fn a_rejected_grant_explains_how_to_sign_in_again() {
+		let help = "Connect your Google account again.";
+		let error = TokenError {
+			error: "invalid_grant".into(),
+			error_description: "Token has been expired or revoked.".into(),
+		};
+		let error = error.into_error("Google token refresh failed", 400, help);
+		assert_eq!(error.kind, Kind::InvalidGrant);
+		assert_eq!(
+			error.detail,
+			"Token has been expired or revoked. Connect your Google account again."
+		);
+		let error = TokenError {
+			error: "invalid_client".into(),
+			error_description: "The OAuth client was not found.".into(),
+		};
+		let error = error.into_error("Google token refresh failed", 401, help);
+		assert_eq!(error.kind, Kind::Auth);
+		assert_eq!(error.detail, "The OAuth client was not found.");
 	}
 }

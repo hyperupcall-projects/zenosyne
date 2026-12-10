@@ -1,7 +1,11 @@
 use iced::futures::{StreamExt, executor::block_on};
 use iced::{Size, keyboard, window};
 use iced_test::{Simulator, core::Settings};
-use zenosyne::app::{self, Message, State, SystemMessage};
+use zenosyne::app::{self, CalendarMessage, Message, SettingsMessage, State, SystemMessage};
+use zenosyne::calendar::{
+	SyncState,
+	google::{GoogleError, Kind},
+};
 
 const SCHEMA: &str = "Unsupported database schema 7; expected 6";
 
@@ -33,6 +37,7 @@ fn every_global_error_opens_a_dialog_in_each_window() {
 				let mut ui =
 					Simulator::with_size(Settings::default(), size, app::view(&state, window));
 				assert!(ui.find(SCHEMA).is_ok(), "source {source}");
+				assert!(ui.find("Sign in again").is_err(), "source {source}");
 				let close = ui.find("Close").unwrap().bounds();
 				assert!(close.y >= 0.0 && close.y + close.height <= size.height);
 				ui.click("Close").unwrap();
@@ -53,6 +58,56 @@ fn every_global_error_opens_a_dialog_in_each_window() {
 			);
 		}
 	}
+}
+
+#[test]
+fn a_rejected_google_sign_in_can_be_retried_from_the_error_dialog() {
+	let mut state = State::blank();
+	state.config_error = Some(SCHEMA.into());
+	state.calendar.sync = SyncState::Syncing;
+	let revoked = "Token has been expired or revoked.";
+	let rejected = |context| GoogleError {
+		kind: Kind::InvalidGrant,
+		..GoogleError::from_status(context, 400, revoked)
+	};
+	let revision = state.task_operations.revision;
+	update(
+		&mut state,
+		Message::Calendar(CalendarMessage::CalendarSyncedAt(
+			revision,
+			Err(rejected("Google token refresh failed")),
+		)),
+	);
+	let size = Size::new(180.0, 240.0);
+	let window = window::Id::unique();
+	let mut ui = Simulator::with_size(Settings::default(), size, app::view(&state, window));
+	let close = ui.find("Close").unwrap().bounds();
+	assert!(close.y + close.height <= size.height);
+	ui.click("Sign in again").unwrap();
+	let message = ui
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+				Message::Settings(SettingsMessage::GoogleConnectRequested)
+			)
+		})
+		.expect("the button starts Google sign-in");
+	update(&mut state, message);
+	assert_eq!(state.calendar.sync, SyncState::Connecting);
+	{
+		let mut ui = Simulator::with_size(Settings::default(), size, app::view(&state, window));
+		assert!(ui.find(SCHEMA).is_ok());
+		assert!(ui.find("Sign in again").is_err());
+	}
+	update(
+		&mut state,
+		Message::Settings(SettingsMessage::GoogleConnected(Err(rejected(
+			"Google sign-in failed",
+		)))),
+	);
+	let mut ui = Simulator::with_size(Settings::default(), size, app::view(&state, window));
+	assert!(ui.find("Sign in again").is_ok());
 }
 
 #[test]

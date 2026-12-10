@@ -989,6 +989,7 @@ fn calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let settings = &state.config.calendar;
 	let connected = state.calendar.is_signed_in();
+	let ready = !state.calendar.is_busy();
 
 	let mut section = column![
 		field_with_info(
@@ -1012,39 +1013,40 @@ fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	]
 	.spacing(metrics.spacing);
 
-	let action = if connected {
-		let mut disconnect = button(
+	let connect_label = if state.calendar.sync == calendar::SyncState::Connecting {
+		"Waiting for Google…"
+	} else if connected {
+		"Reconnect Google"
+	} else {
+		"Connect Google Calendar"
+	};
+	let connect = button(
+		text(connect_label)
+			.size(metrics.label())
+			.center()
+			.width(Fill),
+	)
+	.width(Fill)
+	.style(crate::ui::controls::primary)
+	.on_press_maybe(ready.then_some(Message::Settings(SettingsMessage::GoogleConnectRequested)));
+	section = if connected {
+		let disconnect = button(
 			text("Disconnect")
 				.size(metrics.label())
 				.center()
 				.width(Fill),
 		)
 		.width(Fill)
-		.style(crate::ui::controls::secondary);
-		if !state.calendar.is_busy() {
-			disconnect = disconnect.on_press(Message::Settings(
-				SettingsMessage::GoogleDisconnectRequested,
-			));
-		}
-		disconnect
+		.style(crate::ui::controls::secondary)
+		.on_press_maybe(ready.then_some(Message::Settings(
+			SettingsMessage::GoogleDisconnectRequested,
+		)));
+		section.push(row![connect, disconnect].spacing(metrics.spacing))
 	} else {
-		let mut connect = button(
-			text("Connect Google Calendar")
-				.size(metrics.label())
-				.center()
-				.width(Fill),
-		)
-		.width(Fill)
-		.style(crate::ui::controls::primary);
-		if !state.calendar.is_busy() {
-			connect = connect.on_press(Message::Settings(SettingsMessage::GoogleConnectRequested));
-		}
-		connect
+		section.push(connect)
 	};
 
-	section = section.push(action);
-
-	let resync_label = if state.calendar.is_busy() {
+	let resync_label = if state.calendar.sync == calendar::SyncState::Syncing {
 		"Syncing…"
 	} else {
 		"Resync calendar and tasks data"
@@ -1057,7 +1059,7 @@ fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	)
 	.width(Fill)
 	.style(crate::ui::controls::secondary);
-	if connected && !state.calendar.is_busy() {
+	if connected && ready {
 		resync = resync.on_press(Message::Calendar(CalendarMessage::CalendarResyncRequested));
 	}
 	section = section.push(resync);
@@ -1508,6 +1510,33 @@ pub(super) fn indent<'a>(content: Element<'a, Message>, metrics: &Metrics) -> El
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_saved_google_sign_in_can_be_renewed_directly() {
+		use iced_test::{Simulator, core::Settings};
+
+		let mut state = State::blank();
+		state.calendar.connection = calendar::Connection::SignedIn;
+		let size = iced::Size::new(420.0, 600.0);
+		let metrics = Metrics::of(size);
+		let mut ui =
+			Simulator::with_size(Settings::default(), size, google_calendar(&state, &metrics));
+		ui.click("Reconnect Google").unwrap();
+		assert!(matches!(
+			ui.into_messages().next(),
+			Some(Message::Settings(SettingsMessage::GoogleConnectRequested))
+		));
+
+		state.calendar.sync = calendar::SyncState::Connecting;
+		let _ = crate::app::update(
+			&mut state,
+			Message::Settings(SettingsMessage::GoogleConnected(Err(
+				"Google sign-in was cancelled".into(),
+			))),
+		);
+		assert!(state.calendar.is_signed_in());
+		assert!(!state.calendar.is_busy());
+	}
 
 	#[test]
 	fn task_list_defaults_are_selected_once_and_keep_automatic_creation() {

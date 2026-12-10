@@ -69,7 +69,9 @@ pub fn describe(error: GoogleError) -> Problem {
 		Kind::MissingScope => {
 			Problem::sign_in("Sign in again to allow access to contacts and the directory")
 		}
-		Kind::Auth => Problem::sign_in("Google sign-in expired. Sign in again"),
+		Kind::Auth | Kind::InvalidGrant => {
+			Problem::sign_in("Google sign-in expired. Sign in again")
+		}
 		_ if lower.contains("disabled") || error.kind == Kind::ApiDisabled => Problem::other(
 			"Turn on the People API for your Google Cloud project, then press Refresh",
 		),
