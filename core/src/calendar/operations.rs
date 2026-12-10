@@ -1062,6 +1062,11 @@ fn record_tx(
         Ok(())
     })()
     .map_err(|e| e.to_string())?;
+	if let Job::Edit { draft, .. } = &job
+		&& let Some(hidden) = draft.hidden
+	{
+		super::hidden::write(tx, calendar, id, hidden).map_err(|e| e.to_string())?;
+	}
 	write_delete(tx, &entity, Deleting::of(&job))?;
 	// A write that is not a series edit leaves a pending one's record be: it
 	// is settled once every write for the row is answered.
@@ -1493,11 +1498,31 @@ fn send_in(
 		done,
 	} = write;
 	let deletes = matches!(job, Job::Delete { .. } | Job::DeleteTask { .. });
+	let destination = match &job {
+		Job::Edit {
+			original,
+			draft,
+			scope,
+			..
+		} if draft.calendar_id != original.calendar_id
+			&& (!original.is_occurrence() || *scope != SaveScope::CurrentAndFuture) =>
+		{
+			Some(draft.calendar_id.clone())
+		}
+		_ => None,
+	};
 	let outcome = remapped(path, job)
 		.map_err(google::GoogleError::from)
 		.and_then(run);
 	let last = end(path, &entity);
-	let recorded = finish(path, &entity, &outcome, last, deletes);
+	let recorded = finish(
+		path,
+		&entity,
+		&outcome,
+		last,
+		deletes,
+		destination.as_deref(),
+	);
 	match &outcome {
 		Ok(_) => log_write(format!("Saved to Google: {label}"), false),
 		Err(error) => log_write(format!("Could not save to Google: {label}: {error}"), true),
@@ -1520,6 +1545,7 @@ fn finish(
 	outcome: &Result<Mapping, google::GoogleError>,
 	last: bool,
 	deletes: bool,
+	destination: Option<&str>,
 ) -> Result<(), String> {
 	let mut db = task_db::Database::open(path)?;
 	let tx = db
@@ -1528,6 +1554,11 @@ fn finish(
 		.map_err(|e| e.to_string())?;
 	match outcome {
 		Ok(mapping) => {
+			let (calendar, id) = columns(entity);
+			if let Some(destination) = destination.filter(|destination| *destination != calendar) {
+				super::hidden::move_metadata(&tx, calendar, destination, id)
+					.map_err(|e| e.to_string())?;
+			}
 			if let Some((local, remote, calendar)) = mapping {
 				tx.execute("INSERT INTO google_id_map(local,remote,calendar) VALUES(?1,?2,?3) ON CONFLICT(local) DO UPDATE SET remote=excluded.remote,calendar=excluded.calendar",params![local,remote,calendar]).map_err(|e|e.to_string())?;
 			}
@@ -2568,6 +2599,56 @@ mod tests {
 		// A self-mapping cannot loop.
 		assert_eq!(overlay.local_id("calendar", "x").as_deref(), Some("x"));
 	}
+	#[test]
+	fn hidden_metadata_follows_a_calendar_move_and_stays_at_the_source_on_failure() {
+		for success in [true, false] {
+			let (_dir, path) = db();
+			let mut snapshot = super::super::sample_snapshot();
+			let original = snapshot.events[0].clone();
+			snapshot.events = vec![original.clone()];
+			super::super::repository::seed(&path, &snapshot, &[snapshot.day], 0);
+			let mut moved = original.clone();
+			moved.calendar_id = "destination".into();
+			let mut job = edit_job(&original);
+			let Job::Edit { draft, .. } = &mut job else {
+				unreachable!()
+			};
+			draft.hidden = Some(true);
+			draft.calendar_id.clone_from(&moved.calendar_id);
+			let write = record_in(
+				&path,
+				job,
+				Some(&moved),
+				&original.calendar_id,
+				&original.id,
+			)
+			.unwrap()
+			.remove(0);
+			let read = || super::super::repository::all_events(&path).unwrap();
+			let pending = read();
+			assert_eq!(pending[0].calendar_id, moved.calendar_id);
+			assert!(pending[0].details.hidden);
+			send_in(&path, write, |_| {
+				if success {
+					Ok(None)
+				} else {
+					Err("Move refused".into())
+				}
+			})
+			.unwrap();
+			let saved = read();
+			let calendar = if success {
+				&moved.calendar_id
+			} else {
+				&original.calendar_id
+			};
+			assert_eq!(&saved[0].calendar_id, calendar);
+			assert!(saved[0].details.hidden);
+			super::super::hidden::set_at(&path, calendar, &original.id, false).unwrap();
+			assert!(!read()[0].details.hidden);
+		}
+	}
+
 	#[test]
 	fn edits_and_deletions_preserve_matching_ids_on_other_calendars() {
 		let (_dir, path) = db();

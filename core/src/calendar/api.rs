@@ -2475,6 +2475,7 @@ fn details_of(entry: &EventEntry) -> crate::calendar::Details {
 	};
 
 	crate::calendar::Details {
+		hidden: false,
 		sleep: super::sleep::Record::from_properties(&entry.extended_properties),
 		options: {
 			let mut options = entry.options.clone();

@@ -133,7 +133,7 @@ fn event_options_show_fields_and_emit_notification_changes() {
 	assert!(visibility.y < notifications.y && notifications.y < calendar.y);
 	assert!(calendar.y < category.y && category.y < add.y);
 	assert!(add.y < ui.find("Hidden").unwrap().bounds().y);
-	ui.click("Hide from day view").unwrap();
+	ui.click("Hide from calendar").unwrap();
 	ui.click("Enable default calendar reminder").unwrap();
 	ui.click("Enable default category reminder").unwrap();
 	ui.click("Add notification").unwrap();
@@ -4728,6 +4728,7 @@ fn a_block_is_marked_when_its_event_or_task_has_a_location() {
 
 #[test]
 fn hidden_events_leave_every_calendar_view_and_other_can_restore_them() {
+	use crate::app::CalendarView;
 	let mut state = search_state();
 	state.week_anchor = state.calendar.day;
 	let mut target = state.calendar.event("standup").unwrap().clone();
@@ -4754,7 +4755,9 @@ fn hidden_events_leave_every_calendar_view_and_other_can_restore_them() {
 		);
 		assert!(ui.find("Hidden target event").is_ok());
 	}
-	state.config.calendar.set_event_hidden(&target, true);
+	state
+		.calendar
+		.apply_event_hidden(&target.calendar_id, &target.id, true);
 	for render in views {
 		let mut ui = iced_test::Simulator::with_size(
 			Default::default(),
@@ -4763,8 +4766,14 @@ fn hidden_events_leave_every_calendar_view_and_other_can_restore_them() {
 		);
 		assert!(ui.find("Hidden target event").is_err());
 	}
-	// The recovery list survives navigating away from the event's range and filters.
-	state.calendar.events.clear();
+	// The list follows the displayed range and is independent of search filters.
+	let mut later = target.clone();
+	later.id = "hidden-later".into();
+	later.title = "Hidden later event".into();
+	later.start += chrono::Duration::days(2);
+	later.end += chrono::Duration::days(2);
+	later.details.hidden = true;
+	state.calendar.events.push(later);
 	search_action(
 		&mut state,
 		calendar::search::Action::Query("no match".into()),
@@ -4774,6 +4783,32 @@ fn hidden_events_leave_every_calendar_view_and_other_can_restore_them() {
 		Message::Calendar(CalendarMessage::CalendarOtherToggled),
 	);
 	assert_eq!(state.popup, Some(Popup::CalendarOther));
+	let mut day_ui = iced_test::Simulator::with_size(
+		Default::default(),
+		metrics.size,
+		other_overlay(&state, &metrics),
+	);
+	assert!(day_ui.find("Hidden target event").is_ok());
+	assert!(day_ui.find("Hidden later event").is_err());
+	drop(day_ui);
+	state.config.calendar.day_columns = 3;
+	for mode in [
+		CalendarView::Day,
+		CalendarView::Week,
+		CalendarView::TwoWeek,
+		CalendarView::Month,
+		CalendarView::Schedule,
+	] {
+		state.view = mode;
+		let mut range_ui = iced_test::Simulator::with_size(
+			Default::default(),
+			metrics.size,
+			other_overlay(&state, &metrics),
+		);
+		assert!(range_ui.find("Hidden later event").is_ok());
+	}
+	state.view = CalendarView::Day;
+	state.config.calendar.day_columns = 1;
 	let mut ui = iced_test::Simulator::with_size(
 		Default::default(),
 		metrics.size,
@@ -4790,7 +4825,7 @@ fn hidden_events_leave_every_calendar_view_and_other_can_restore_them() {
 	for message in messages {
 		let _ = crate::app::update(&mut state, message);
 	}
-	assert!(!state.config.calendar.event_hidden(&target));
+	assert!(!state.calendar.event(&target.id).unwrap().details.hidden);
 	let mut calendars = iced_test::Simulator::with_size(
 		Default::default(),
 		metrics.size,
@@ -4814,7 +4849,7 @@ fn saving_the_hidden_toggle_applies_only_after_success_and_closes_the_event() {
 		&mut state,
 		Message::EventEdit(EventEditMessage::EventEditHiddenToggled(true)),
 	);
-	assert!(!state.config.calendar.event_hidden(&target));
+	assert!(!state.calendar.event(&target.id).unwrap().details.hidden);
 	assert!(!state.calendar.edit_draft.as_ref().unwrap().changes(&target));
 	state.calendar.edit_draft.as_mut().unwrap().saving = true;
 	let _ = crate::app::update(
@@ -4824,7 +4859,7 @@ fn saving_the_hidden_toggle_applies_only_after_success_and_closes_the_event() {
 			zoom_needed: false,
 		}))),
 	);
-	assert!(state.config.calendar.event_hidden(&target));
+	assert!(state.calendar.event(&target.id).unwrap().details.hidden);
 	assert!(state.calendar.open_event.is_none());
 	assert!(state.calendar.edit_draft.is_none());
 }

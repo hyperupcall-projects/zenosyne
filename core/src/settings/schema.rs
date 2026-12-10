@@ -81,10 +81,23 @@ pub(crate) const NOTES: Table = Table {
 	noun: "note",
 };
 
+/// Zenosyne metadata for an individual calendar event or occurrence.
+pub(crate) const EVENT_METADATA: Table = Table {
+	name: "event_metadata",
+	key: &["calendar_id", "event_id"],
+	columns: &[
+		column("calendar_id", Text),
+		column("event_id", Text),
+		column("hidden", Json),
+	],
+	synced: true,
+	noun: "event metadata",
+};
+
 /// Synced tables of app data rather than preferences: database sync
 /// replicates their rows like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 1] = [&NOTES];
+pub(crate) const DATA_TABLES: [&Table; 2] = [&NOTES, &EVENT_METADATA];
 
 /// Creates [`DATA_TABLES`], and `sleep_nights`, the nights of sleep as Google
 /// Calendar last had them (see `calendar::sleep::store`). Those stay on the
@@ -93,6 +106,7 @@ pub(crate) const DATA_TABLES: [&Table; 1] = [&NOTES];
 /// setup.
 pub(crate) const CREATE_DATA: &str = "
     CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT 'butter', links TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS event_metadata (calendar_id TEXT NOT NULL, event_id TEXT NOT NULL, hidden TEXT NOT NULL DEFAULT 'false', PRIMARY KEY (calendar_id, event_id));
     CREATE TABLE IF NOT EXISTS sleep_nights (calendar_id TEXT NOT NULL, id TEXT NOT NULL, wake_date TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (calendar_id, id));";
 
 /// Creates [`CREATE_DATA`]'s tables and the change counters' triggers on

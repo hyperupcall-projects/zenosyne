@@ -331,14 +331,6 @@ pub(super) fn ViewForm() -> Element {
 	let sections =
 		day::source_sections(&calendar::display_sources(&calendars, &settings), &settings);
 	let no_calendars = calendars.is_empty();
-	let mut hidden: Vec<_> = settings
-		.hidden_events
-		.iter()
-		.filter(|entry| entry.active())
-		.cloned()
-		.collect();
-	hidden.sort_by_key(|entry| entry.start);
-	let time_format = config.read().appearance.time_format;
 	let travel_shown = config.read().travel.show;
 	let travel_color = zenosyne_core::hex::HexColor(settings.travel_color()).to_string();
 	let has_travel_color = settings.travel_color.is_some();
@@ -483,33 +475,7 @@ pub(super) fn ViewForm() -> Element {
 							projects: config.read().projects.clone(),
 						}
 					} else if view_tab == ViewTab::Other {
-						{error}
-						section { class: "source-section",
-							h3 { class: "source-heading", "Hidden" }
-							p { class: "hint", "Hidden until midnight. Unhide an event to show it again." }
-							if hidden.is_empty() {
-								p { class: "empty-note", "No hidden events today." }
-							}
-							for entry in hidden {
-								div { key: "{entry.calendar_id}/{entry.id}", class: "editor-reminder-default",
-									div { class: "source-name",
-										strong { "{entry.title}" }
-										p { class: "hint", "{entry.start.format(\"%a, %b %-d\")}",
-											if !entry.all_day { " · {calendar::time_format::clock(entry.start, time_format)}" }
-										}
-									}
-									button { class: "btn small",
-										onclick: move |_| {
-											match zenosyne_core::config::unhide_event(&entry.calendar_id, &entry.id) {
-												Ok(()) => { config.set(day::load_config()); calendars_error.set(None); }
-												Err(error) => calendars_error.set(Some(format!("Could not unhide the event: {error}"))),
-											}
-										},
-										"Unhide"
-									}
-								}
-							}
-						}
+						HiddenEvents {}
 						calendar_gestures::ZoomControls { zoom: calendar_zoom }
 					} else {
 						{error}
@@ -525,6 +491,99 @@ pub(super) fn ViewForm() -> Element {
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+#[component]
+fn HiddenEvents() -> Element {
+	let Session {
+		config, revision, ..
+	} = use_context::<Session>();
+	let Navigation {
+		current_day,
+		page,
+		plan_view,
+		plan_days,
+		plan_anchor,
+		..
+	} = use_context::<Navigation>();
+	let Selection { search_state, .. } = use_context::<Selection>();
+	let crate::calendar_data::Changes(mut changes) = use_context();
+	let habits::EventNames(names) = use_context();
+	let mut error = use_signal(|| None::<String>);
+	let config = config.read();
+	let settings = &config.calendar;
+	let planning = page() == Page::Plan;
+	let dates = if planning {
+		crate::schedule::schedule_dates(
+			plan_view(),
+			plan_anchor(),
+			plan_days(),
+			settings.first_day_of_week,
+		)
+	} else {
+		vec![current_day()]
+	};
+	let hour = if planning && plan_view() == PlanView::Schedule {
+		0
+	} else {
+		settings.day_start_hour()
+	};
+	let (loaded, _) =
+		crate::calendar_data::use_calendar(dates.clone(), settings.clone(), revision, false);
+	let loaded = loaded.read();
+	let snapshot = loaded
+		.as_ref()
+		.and_then(|result| result.as_ref().ok())
+		.filter(|(loaded_dates, _)| *loaded_dates == dates)
+		.map(|(_, snapshot)| snapshot);
+	let hidden = snapshot.map(|snapshot| calendar::hidden::in_view(&snapshot.events, &dates, hour));
+	let time_format = config.appearance.time_format;
+	rsx! {
+		section { class: "source-section",
+			h3 { class: "source-heading", "Hidden" }
+			if let Some(message) = error() {
+				p { class: "error-text", "{message}" }
+			}
+			if let Some(hidden) = hidden {
+				if hidden.is_empty() {
+					p { class: "empty-note", "No hidden events in this view." }
+				}
+				for entry in hidden {
+					{
+						let mut entry = entry.clone();
+						names.read().name_event(&mut entry);
+						let title = day::display_title(&entry, &search_state.read());
+						let calendar_id = entry.calendar_id.clone();
+						let event_id = entry.id.clone();
+						rsx! {
+							div { key: "{entry.calendar_id}/{entry.id}", class: "editor-reminder-default",
+								div { class: "source-name",
+									strong { "{title}" }
+									p { class: "hint", "{entry.start.format(\"%a, %b %-d\")}",
+										if !entry.all_day { " · {calendar::time_format::clock(entry.start, time_format)}" }
+									}
+								}
+								button { class: "btn small",
+									onclick: move |_| {
+										let (calendar_id, event_id) = (calendar_id.clone(), event_id.clone());
+										spawn(async move {
+											match editor::worker(move || calendar::hidden::set(&calendar_id, &event_id, false)).await {
+												Ok(()) => { changes += 1; error.set(None); }
+												Err(message) => error.set(Some(format!("Could not unhide the event: {message}"))),
+											}
+										});
+									},
+									"Unhide"
+								}
+							}
+						}
+					}
+				}
+			} else if let Some(Err(message)) = loaded.as_ref() {
+				p { class: "error-text", "Could not load hidden events: {message}" }
 			}
 		}
 	}

@@ -2725,9 +2725,6 @@ pub(crate) fn queue_save(state: &mut State) -> Task<Message> {
 /// Only the day that is following today rolls over; once the user has navigated
 /// to another day, the boundary passing must not pull them back to today.
 fn refresh_day(state: &mut State) -> Task<Message> {
-	if state.config.calendar.reset_hidden_events() {
-		state.save_queued = true;
-	}
 	if !state.calendar.follow_today {
 		return Task::none();
 	}

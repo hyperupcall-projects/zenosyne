@@ -85,9 +85,9 @@ aren't listed as calendar sources.
 
 ### Hiding one event
 
-An event's editor has **Hide from day view**. A hidden event leaves every
-calendar view until midnight. **View → Other → Hidden** lists the day's hidden
-events, each with **Unhide** to bring it back sooner.
+Save **Hide from calendar** in an event's editor to keep it hidden until you
+restore it. **View → Other → Hidden** lists the hidden events that overlap the
+dates shown in the current calendar view. Select **Unhide** to restore an event.
 
 ## Filtering
 

@@ -181,7 +181,7 @@ impl EditDraft {
 		draft.meeting = own.meeting;
 		draft.sleep = own.sleep;
 		draft.series_id = own.series_id;
-		draft.hidden_today = None;
+		draft.hidden = None;
 		draft.notes.clear();
 		draft.habit_changed = false;
 		draft.habit_id = None;

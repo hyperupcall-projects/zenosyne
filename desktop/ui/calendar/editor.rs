@@ -452,9 +452,7 @@ pub fn event_editor<'a>(
 	}
 	let hidden = (!creating && !is_new_habit(event) && event.id != crate::inbox::NEW_EVENT_ID)
 		.then(|| {
-			let value = draft
-				.hidden_today
-				.unwrap_or_else(|| state.config.calendar.event_hidden(event));
+			let value = draft.hidden.unwrap_or(event.details.hidden);
 			(
 				value,
 				Message::EventEdit(EventEditMessage::EventEditHiddenToggled(!value)),
@@ -497,7 +495,7 @@ pub(super) fn event_other<'a>(
 						button(
 							row![
 								crate::ui::controls::toggler(checked).size(metrics.label() + 5.0),
-								text("Hide from day view").size(metrics.label()).width(Fill),
+								text("Hide from calendar").size(metrics.label()).width(Fill),
 							]
 							.spacing(8)
 							.align_y(Alignment::Center)

@@ -1224,7 +1224,7 @@ fn EventEditor(
 		}
 		let context = save_context.clone();
 		let staged = current.notes.clone();
-		let config_changed = current.place.is_some() || current.hidden_today.is_some();
+		let config_changed = current.place.is_some();
 		let target = crate::notes::target_with(&source, &context.settings, habits);
 		busy.set(true);
 		error.set(None);
@@ -1843,11 +1843,11 @@ fn EventEditor(
 				if event.id != crate::habits::NEW_HABIT_ID {
 					Field { label: "Hidden",
 						ReminderDefault {
-							label: "Hide from day view",
+							label: "Hide from calendar",
 							help: calendar::hidden::HELP,
-							checked: values.hidden_today.unwrap_or_else(|| context.settings.event_hidden(&event)),
+							checked: values.hidden.unwrap_or(event.details.hidden),
 							busy: is_busy,
-							on_toggle: move |hidden| draft.write().hidden_today = Some(hidden),
+							on_toggle: move |hidden| draft.write().hidden = Some(hidden),
 						}
 					}
 				}
@@ -4648,7 +4648,7 @@ mod tests {
 			"Enable default category reminder",
 			"Add notification",
 			"Hidden",
-			"Hide from day view",
+			"Hide from calendar",
 		]
 		.into_iter()
 		.map(|label| other.find(label).unwrap())

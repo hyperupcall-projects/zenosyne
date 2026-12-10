@@ -253,8 +253,14 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			Task::none()
 		}
 		CalendarMessage::CalendarEventUnhidden(calendar_id, id) => {
-			state.config.calendar.unhide_event(&calendar_id, &id);
-			queue_save(state)
+			if let Some(path) = state.calendar.local_database()
+				&& let Err(error) = calendar::hidden::set_at(path, &calendar_id, &id, false)
+			{
+				state.calendar.error = Some(error);
+				return Task::none();
+			}
+			state.calendar.apply_event_hidden(&calendar_id, &id, false);
+			crate::local_poll::refresh_calendar(state)
 		}
 		CalendarMessage::CalendarMenuToggled => {
 			let opened = state.toggle_popup(Popup::CalendarMenu);

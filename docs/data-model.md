@@ -208,6 +208,7 @@ including Google Tasks:
 | `recurring_event_id` | string? | The series this occurrence belongs to |
 | `color_id` | string? | Google `colorId`. `None` means the calendar's color |
 | `options` | `EventOptions` | Reminders, availability, visibility, inherited child metadata |
+| `hidden` | Boolean | Calendar visibility saved in Zenosyne's `event_metadata` table per calendar and event ID |
 | `projects` | `u64[]` | `ttProjects` |
 | `labels` | string[] | `ttLabels` |
 | `habit` | bool | `ttKind = "habit"` |

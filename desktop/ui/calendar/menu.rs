@@ -333,25 +333,23 @@ pub(super) fn other_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
-	let mut hidden = column![
-		text("Hidden").size(metrics.label()).style(text::secondary),
-		text("Hidden until midnight. Unhide an event to show it again.")
-			.size(metrics.label() - 1.0)
-			.style(text::secondary),
-	]
-	.spacing(metrics.spacing)
-	.width(Fill);
-	let mut entries: Vec<_> = state
-		.config
-		.calendar
-		.hidden_events
-		.iter()
-		.filter(|entry| entry.active())
-		.collect();
-	entries.sort_by_key(|entry| entry.start);
+	let mut hidden = column![text("Hidden").size(metrics.label()).style(text::secondary),]
+		.spacing(metrics.spacing)
+		.width(Fill);
+	let dates = if state.range_view_active() {
+		state.calendar_dates()
+	} else {
+		state.day_dates()
+	};
+	let hour = if state.view == crate::app::CalendarView::Schedule {
+		0
+	} else {
+		state.config.calendar.day_start_hour()
+	};
+	let entries = calendar::hidden::in_view(&state.calendar.events, &dates, hour);
 	if entries.is_empty() {
 		hidden = hidden.push(
-			text("No hidden events today.")
+			text("No hidden events in this view.")
 				.size(metrics.label())
 				.style(text::secondary),
 		);
@@ -369,7 +367,12 @@ pub(super) fn other_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<
 		hidden = hidden.push(
 			row![
 				column![
-					text(entry.title.clone()).size(metrics.label()),
+					text(if state.calendar.search.hides_details(entry) {
+						calendar::search::PRIVATE_TITLE.to_owned()
+					} else {
+						entry.title.clone()
+					})
+					.size(metrics.label()),
 					text(when)
 						.size(metrics.label() - 1.0)
 						.style(text::secondary)

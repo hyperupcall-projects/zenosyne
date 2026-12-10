@@ -6,6 +6,7 @@ pub(super) struct Navigation {
 	pub current_day: Signal<NaiveDate>,
 	pub page: Signal<Page>,
 	pub plan_view: Signal<PlanView>,
+	pub plan_days: Signal<u8>,
 	pub task_tab: Signal<TaskTab>,
 	pub plan_menu_open: Signal<bool>,
 	pub plan_anchor: Signal<NaiveDate>,
@@ -53,6 +54,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 	let current_day = use_signal(|| day::today(&config.peek().calendar));
 	let page = use_signal(|| Page::Do);
 	let plan_view = use_signal(|| PlanView::MultiDay);
+	let plan_days = use_signal(|| 3);
 	let task_tab = use_signal(|| TaskTab::Overdue);
 	let plan_menu_open = use_signal(|| false);
 	let plan_anchor = use_signal(|| *current_day.peek());
@@ -65,6 +67,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 		current_day,
 		page,
 		plan_view,
+		plan_days,
 		task_tab,
 		plan_menu_open,
 		plan_anchor,

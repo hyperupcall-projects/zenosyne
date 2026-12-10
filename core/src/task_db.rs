@@ -72,10 +72,10 @@ pub struct TaskData {
 /// The schema this build sets up, kept in SQLite's `user_version`.
 ///
 /// Schema changes are applied transactionally by [`Database::set_up`].
-pub const SCHEMA_VERSION: i64 = 22;
+pub const SCHEMA_VERSION: i64 = 23;
 
 /// Older schemas [`Database::set_up`] can bring up to date.
-const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=21;
+const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=22;
 
 fn schema_version(db: &Connection) -> Result<i64, String> {
 	db.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -212,6 +212,8 @@ impl Database {
 			crate::legacy_name::rename_source_ids(db).map_err(|e| e.to_string())?;
 			// Schema 22: share model IDs already configured on this device.
 			crate::settings::share_model_ids(db).map_err(|e| e.to_string())?;
+			// Schema 23: carry over hides that were still active at upgrade.
+			crate::calendar::hidden::migrate(db).map_err(|e| e.to_string())?;
 			// Readers no longer wait on a writer, so a poll on the UI thread
 			// cannot stall behind the sync worker's transaction. The mode is
 			// kept by the file. It cannot change while another connection is

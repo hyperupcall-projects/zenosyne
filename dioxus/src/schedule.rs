@@ -9,7 +9,7 @@ use zenosyne_core::config::{CalendarSettings, Config};
 
 use crate::{HOUR_HEIGHT, day, plan::PlanView};
 
-fn schedule_dates(
+pub(crate) fn schedule_dates(
 	view: PlanView,
 	anchor: NaiveDate,
 	count: u8,
@@ -54,6 +54,7 @@ pub fn Planner(
 	zoom: Signal<f32>,
 	settings: CalendarSettings,
 	mut view: Signal<PlanView>,
+	mut count: Signal<u8>,
 	mut anchor: Signal<NaiveDate>,
 	today: NaiveDate,
 	mut revision: Signal<u32>,
@@ -66,7 +67,6 @@ pub fn Planner(
 ) -> Element {
 	let crate::habits::EventNames(names) = use_context();
 	let notes_store = try_use_context::<crate::notes::NotesStore>();
-	let mut count = use_signal(|| 3u8);
 	let mut expanded = use_signal(|| false);
 	let month_open = use_signal(|| false);
 	let month_shown = use_signal(|| calendar::first_of_month(*anchor.peek()));
@@ -638,8 +638,9 @@ mod tests {
 		let revision = use_signal(|| 0);
 		let zoom = use_signal(|| 1.0f32);
 		let config = use_signal(Config::default);
+		let count = use_signal(|| 3);
 		rsx! { Planner {
-			config, zoom, settings: CalendarSettings::default(), view, anchor, today: day,
+			config, zoom, settings: CalendarSettings::default(), view, count, anchor, today: day,
 			revision, time_format: TimeFormat::TwelveHour, search: Search::default(),
 			header_actions: rsx! {
 				button { class: "btn", "View" }

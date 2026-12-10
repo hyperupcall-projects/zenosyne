@@ -171,6 +171,7 @@ pub(super) fn events(
 		}
 	}
 	operations::read_overlay(connection)?.apply(&mut events);
+	super::hidden::apply(connection, &mut events).map_err(|e| e.to_string())?;
 	// A Google Task given its Zenosyne ID on this device, as when work on
 	// it starts, keeps that ID until the copy fetched from Google has it too,
 	// so what was recorded against the ID still finds the task.

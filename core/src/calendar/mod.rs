@@ -519,7 +519,7 @@ pub enum SaveScope {
 pub struct EditDraft {
 	/// A local visibility change, applied on Save to this event only.
 	#[serde(skip)]
-	pub hidden_today: Option<bool>,
+	pub hidden: Option<bool>,
 	#[serde(default)]
 	pub color_input: String,
 	#[serde(default)]
@@ -672,7 +672,7 @@ impl EditDraft {
 	/// Build an edit draft from an existing event.
 	pub fn from_event(event: &Event) -> Self {
 		Self {
-			hidden_today: None,
+			hidden: None,
 			color_input: event.details.color_id.clone().unwrap_or_default(),
 			deadline_text: deadline::input_text(event),
 			meeting: meeting::Form::from_event(&event.details),
@@ -977,7 +977,7 @@ pub fn event_enabled(calendars: &[Calendar], event: &Event, settings: &CalendarS
 			.map(|calendar| calendar.id.as_str())
 	});
 	let kind = sources::ZenosyneSource::of(event, app_calendar.unwrap_or(""));
-	!settings.event_hidden(event)
+	!event.details.hidden
 		&& calendar_enabled(event.source_id(), settings)
 		&& kind.is_none_or(|kind| calendar_enabled(kind.id(), settings))
 }
@@ -1014,6 +1014,9 @@ pub fn at_clock(day: NaiveDate, hour: u32, minute: u32) -> DateTime<Local> {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Details {
+	/// Whether this event is hidden from Zenosyne's calendar views.
+	#[serde(skip_serializing_if = "std::ops::Not::not")]
+	pub hidden: bool,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub sleep: Option<sleep::Record>,
 	pub options: event_options::EventOptions,
@@ -1127,6 +1130,14 @@ fn event_on_day_within(
 	if event.is_task() {
 		return true;
 	}
+	event_overlaps_day(event, day, bounds)
+}
+
+fn event_overlaps_day(
+	event: &Event,
+	day: NaiveDate,
+	bounds: impl FnOnce() -> (DateTime<Local>, DateTime<Local>),
+) -> bool {
 	if event.all_day {
 		return event.start.date_naive() == day
 			|| (event.start.date_naive() < day && event.end.date_naive() > day);
@@ -1731,6 +1742,14 @@ impl Store {
 		for event in self.events.iter_mut().chain(self.detail_event.iter_mut()) {
 			if event.id == updated.id && event.calendar_id == updated.calendar_id {
 				*event = updated.clone();
+			}
+		}
+	}
+
+	pub fn apply_event_hidden(&mut self, calendar: &str, id: &str, hidden: bool) {
+		for event in self.events.iter_mut().chain(self.detail_event.iter_mut()) {
+			if event.id == id && event.calendar_id == calendar {
+				event.details.hidden = hidden;
 			}
 		}
 	}
@@ -2899,6 +2918,9 @@ pub fn save_event_scope(
 	color_id: Option<&str>,
 ) -> Result<api::Saved, String> {
 	if !draft.changes(original) {
+		if let Some(hidden) = draft.hidden {
+			hidden::set(&original.calendar_id, &original.id, hidden)?;
+		}
 		return Ok(api::Saved {
 			link: original.details.link.clone(),
 			zoom_needed: false,

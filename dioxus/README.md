@@ -25,9 +25,9 @@ with editors and other tools opening in sheets:
 - Notes, with Markdown, colors and connections, kept as Markdown files in the
   notes directory chosen on each device.
 - Search and filters for the day.
-- In an event’s **Other → Hidden** section, save **Hide from day view** to hide
-  it from every calendar view until local midnight. **View → Other** lists all
-  events hidden today, with **Unhide** buttons.
+- In an event’s **Other → Hidden** section, save **Hide from calendar** to hide
+  it until you restore it. **View → Other → Hidden** lists the hidden events in
+  the current calendar view, with **Unhide** buttons.
 - **Do**, **Plan** (Day, Multi-day, Month or Schedule), **Tasks**
   with its **Unfinished**, **Inbox**, **Today** and **Backlog** lists,
   **More** and **Settings**.

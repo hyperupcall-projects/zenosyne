@@ -78,6 +78,7 @@ pub(crate) fn watch(db: &Connection, table: &str, counter: &str) -> rusqlite::Re
 pub(crate) fn install_data(db: &Connection) -> rusqlite::Result<()> {
 	db.execute_batch(CREATE)?;
 	watch(db, "sleep_nights", SLEEP)?;
+	watch(db, crate::settings::schema::EVENT_METADATA.name, "calendar")?;
 	watch(db, crate::settings::schema::NOTES.name, "notes")
 }
 
