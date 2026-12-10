@@ -364,6 +364,7 @@ pub(super) struct DayCanvas {
 	pub(super) alarm_mode: bool,
 	pub(super) hour_height: f32,
 	pub(super) gutter: f32,
+	pub(super) framed_top: bool,
 	pub(super) compact: bool,
 	/// The hour drawn at the top of the grid. The day's window opens here, so
 	/// with a 3am end of day the top row reads 3 AM and the small hours sit at
@@ -1204,7 +1205,8 @@ impl canvas::Program<Message> for DayCanvas {
 			.fold(
 				self.tuning
 					.map_or(0, |strength| 1 + u64::from(strength.position()))
-					| (u64::from(crate::theme::is_high_contrast(theme)) << 2),
+					| (u64::from(crate::theme::is_high_contrast(theme)) << 2)
+					| (u64::from(self.framed_top) << 3),
 				|key, color| {
 					key.wrapping_mul(31)
 						.wrapping_add(u64::from(u32::from_be_bytes(color.into_rgba8())))
@@ -1465,16 +1467,18 @@ impl DayCanvas {
 
 		for hour in 0..24 {
 			let y = hour as f32 * self.hour_height;
-			frame.stroke(
-				&Path::line(Point::new(grid_left, y), Point::new(frame.width(), y)),
-				Stroke {
-					style: Style::Solid(HOUR_LINE),
-					width: 1.0,
-					..Stroke::default()
-				},
-			);
+			if hour != 0 || !self.framed_top {
+				frame.stroke(
+					&Path::line(Point::new(grid_left, y), Point::new(frame.width(), y)),
+					Stroke {
+						style: Style::Solid(HOUR_LINE),
+						width: 1.0,
+						..Stroke::default()
+					},
+				);
+			}
 
-			if self.gutter <= BARE_GUTTER {
+			if self.gutter == 0.0 {
 				continue;
 			}
 			fill_glyphs(
@@ -1520,7 +1524,7 @@ impl DayCanvas {
 			}
 		}
 		// The world clock's time windows run down the edge of the labels.
-		if self.gutter > BARE_GUTTER
+		if self.gutter > 0.0
 			&& let Some(zone) = &self.clock.zone
 		{
 			let dark = theme.extended_palette().is_dark;

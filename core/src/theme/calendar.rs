@@ -214,6 +214,15 @@ pub const fn unresolved_tint(dark: bool, high: bool) -> f32 {
 	}
 }
 
+/// Tint the timeline surface for today independently of the navigation accent.
+pub fn day_strip_today(palette: &Extended) -> Color {
+	super::tint(
+		palette.background.base.color,
+		palette.warning.base.color,
+		0.30,
+	)
+}
+
 /// Preserves the source hue while reducing saturation and adapting lightness.
 /// The two anchors let the WebView follow live system theme changes in CSS.
 pub struct Wash {

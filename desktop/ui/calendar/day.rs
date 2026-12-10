@@ -8,55 +8,168 @@ pub(super) fn day_grid<'a>(
 	metrics: &Metrics,
 	now: DateTime<Local>,
 ) -> Element<'a, Message> {
-	let lane = all_day_row(state, metrics).map(|row| all_day_lane(row, day_gutter(state)));
-	grid_card(
-		lane,
-		day_canvas(state, metrics, now, state.calendar.day, false),
-	)
-}
-
-/// The all-day items share the grid's surface and sit clear of the hour labels.
-fn all_day_lane<'a>(row: Element<'a, Message>, gutter: f32) -> Element<'a, Message> {
-	iced::widget::column![
-		container(row).width(Fill).padding(iced::Padding {
-			top: 4.0,
-			right: GRID_SCROLLBAR_SPACE,
-			bottom: 5.0,
-			left: gutter,
-		}),
-		iced::widget::rule::horizontal(1).style(|theme: &Theme| iced::widget::rule::Style {
-			color: theme.extended_palette().background.neutral.color,
-			radius: 0.0.into(),
-			fill_mode: iced::widget::rule::FillMode::Full,
-			snap: true,
-		}),
-	]
+	let day = state.calendar.day;
+	let today = calendar::day_at(now, state.config.calendar.day_start_hour());
+	let gutter = day_gutter(state);
+	let metrics = *metrics;
+	responsive(move |bounds| {
+		let width = (bounds.width - GRID_SCROLLBAR_SPACE).max(1.0);
+		let size = metrics.label() + 3.0;
+		let chips = all_day_row(state, &metrics).unwrap_or_else(|| Space::new().width(Fill).into());
+		let lane = row![
+			lane_gutter(gutter, size),
+			iced::widget::column![
+				day_title(day, today, size, width - gutter),
+				container(chips).padding([5, 6]).width(Fill),
+			]
+		];
+		let hours = container(day_canvas(state, &metrics, now, day, false)).width(width);
+		grid_card(
+			day_dividers(container(lane).width(Fill).into(), [gutter]),
+			day_dividers(hours.into(), [gutter]),
+		)
+	})
 	.into()
 }
 
-/// The day grid's scrolling card around `content`, the hours of one day or of
-/// several side by side, under `lane` when there is one.
-fn grid_card<'a>(
-	lane: Option<Element<'a, Message>>,
-	content: impl Into<Element<'a, Message>>,
+fn day_title<'a>(day: NaiveDate, today: NaiveDate, size: f32, width: f32) -> Element<'a, Message> {
+	let mut label = day.format("%a %b %-d").to_string();
+	if text_width_of(&label, size) + 6.0 > width {
+		label = day.format("%a %-d").to_string();
+	}
+	date_cell(
+		text(label)
+			.font(Font {
+				weight: if day == today {
+					Weight::Bold
+				} else {
+					Weight::Semibold
+				},
+				..Font::DEFAULT
+			})
+			.size(size)
+			.wrapping(text::Wrapping::None)
+			.center()
+			.width(Fill)
+			.into(),
+		size,
+		day == today,
+	)
+}
+
+fn date_cell<'a>(content: Element<'a, Message>, size: f32, today: bool) -> Element<'a, Message> {
+	iced::widget::column![
+		container(content)
+			.width(Fill)
+			.height(size + 10.0)
+			.align_y(Alignment::Center)
+			.clip(true)
+			.style(move |theme| date_surface(theme, today)),
+		iced::widget::rule::horizontal(1).style(divider_style),
+	]
+	.width(Fill)
+	.into()
+}
+
+fn date_surface(theme: &Theme, today: bool) -> container::Style {
+	if !today {
+		return grid_surface(theme);
+	}
+	let palette = theme.extended_palette();
+	let fill = zenosyne_core::theme::calendar::day_strip_today(&palette);
+	container::Style {
+		background: Some(fill.into()),
+		text_color: Some(zenosyne_core::theme::calendar::ink(
+			fill,
+			palette.background.base.text,
+			crate::theme::is_high_contrast(theme),
+		)),
+		..container::Style::default()
+	}
+}
+
+fn lane_gutter<'a>(width: f32, size: f32) -> Element<'a, Message> {
+	iced::widget::column![
+		date_cell(Space::new().width(Fill).into(), size, false),
+		container(
+			text("All day")
+				.size(10)
+				.font(Font {
+					weight: Weight::Normal,
+					..Font::DEFAULT
+				})
+				.center()
+		)
+		.width(Fill)
+		.padding([6, 2]),
+	]
+	.width(width)
+	.into()
+}
+
+/// The rules use the same positions as the start of each day's timed grid.
+/// Their layer takes no input, leaving event and drop targets underneath.
+fn day_dividers<'a>(
+	content: Element<'a, Message>,
+	positions: impl IntoIterator<Item = f32>,
 ) -> Element<'a, Message> {
-	let edge = || {
-		iced::widget::rule::horizontal(1).style(|theme: &Theme| iced::widget::rule::Style {
-			color: crate::ui::controls::edge_color(theme),
-			radius: 0.0.into(),
-			fill_mode: iced::widget::rule::FillMode::Full,
-			snap: true,
-		})
-	};
+	let mut previous = 0.0;
+	let mut rules = row![].height(Fill);
+	for x in positions {
+		rules = rules
+			.push(Space::new().width((x - previous).max(0.0)))
+			.push(iced::widget::rule::vertical(1).style(divider_style));
+		previous = x + 1.0;
+	}
+	stack![content, rules].into()
+}
+
+fn divider_style(theme: &Theme) -> iced::widget::rule::Style {
+	iced::widget::rule::Style {
+		color: theme.extended_palette().background.strong.color,
+		radius: 0.0.into(),
+		fill_mode: iced::widget::rule::FillMode::Full,
+		snap: true,
+	}
+}
+
+/// The framed all-day band above the scrollable hours.
+fn grid_card<'a>(
+	lane: Element<'a, Message>,
+	content: Element<'a, Message>,
+) -> Element<'a, Message> {
+	let scrollbar_space = iced::Padding::ZERO.right(GRID_SCROLLBAR_SPACE);
+	let hours = crate::ui::controls::scrollable(content)
+		.direction(scrollable::Direction::Vertical(grid_scrollbar()))
+		.id(iced::widget::Id::new(DAY_SCROLL))
+		.on_scroll(grid_scrolled)
+		.height(Fill)
+		.width(Fill);
+	// Draw the seam on top of the grid so a fractionally positioned canvas
+	// cannot cover it. End it at the last day, before the scrollbar.
+	let seam = container(iced::widget::rule::horizontal(1).style(divider_style))
+		.padding(scrollbar_space)
+		.width(Fill);
+	let framed_hours = stack![iced::widget::column![Space::new().height(1), hours], seam];
+	let lane = container(under_day_band(lane))
+		.padding(scrollbar_space)
+		.width(Fill);
+	let body = iced::widget::column![lane, framed_hours]
+		.width(Fill)
+		.height(Fill);
+	let right_edge = row![
+		Space::new().width(Fill),
+		iced::widget::rule::vertical(1).style(divider_style),
+	]
+	.padding(scrollbar_space)
+	.width(Fill)
+	.height(Fill);
 	container(iced::widget::column![
-		edge(),
-		lane.unwrap_or_else(|| Space::new().height(0).into()),
-		crate::ui::controls::scrollable(content)
-			.direction(scrollable::Direction::Vertical(grid_scrollbar()))
-			.id(iced::widget::Id::new(DAY_SCROLL))
-			.on_scroll(grid_scrolled)
-			.height(Fill)
-			.width(Fill),
+		iced::widget::rule::horizontal(2).style(|theme: &Theme| iced::widget::rule::Style {
+			color: theme.extended_palette().background.stronger.color,
+			..divider_style(theme)
+		}),
+		stack![body, right_edge],
 	])
 	.height(Fill)
 	.width(Fill)
@@ -95,18 +208,19 @@ pub(super) fn multi_day_body<'a>(
 		// widths so the headings line up with the hours whether or not the
 		// grid's scrollbar is showing.
 		let first_gutter = day_gutter(state);
-		let gutters = first_gutter + BARE_GUTTER * (days.len() - 1) as f32;
-		let events_width = ((size.width - GRID_SCROLLBAR_SPACE - gutters) / days.len() as f32)
-			.floor()
-			.max(1.0);
-		let gutter = |index: usize| {
-			if index == 0 {
-				first_gutter
-			} else {
-				BARE_GUTTER
-			}
+		let events_total =
+			(size.width - GRID_SCROLLBAR_SPACE - first_gutter).max(days.len() as f32);
+		let events_width = events_total / days.len() as f32;
+		let day_start = |index: usize| {
+			first_gutter
+				+ if index == days.len() {
+					events_total
+				} else {
+					(index as f32 * events_width).round()
+				}
 		};
-		let width = |index: usize| events_width + gutter(index);
+		let gutter = |index: usize| if index == 0 { first_gutter } else { 0.0 };
+		let width = |index: usize| day_start(index + 1) - day_start(index) + gutter(index);
 		let day_metrics = Metrics::of(Size::new(events_width, metrics.size.height));
 		let dragging = state.timeblocking.dragging.is_some();
 		let in_day = |day: NaiveDate, element: Element<'a, Message>| {
@@ -115,34 +229,25 @@ pub(super) fn multi_day_body<'a>(
 			})
 		};
 
+		let size = day_metrics.label() + 3.0;
 		let headings = days.iter().enumerate().map(|(index, &day)| {
-			let mut heading = text(day.format("%a %b %-d").to_string())
-				.size(day_metrics.label())
-				.wrapping(text::Wrapping::None)
-				.center()
-				.width(Fill);
-			if day == today {
-				heading = heading
-					.font(Font {
-						weight: Weight::Bold,
-						..Font::DEFAULT
-					})
-					.style(text::primary);
-			}
-			let all_day = all_day_row_as(state, &day_metrics, day, AllDayRow::Column)
+			let heading = day_title(day, today, size, width(index) - gutter(index));
+			let chips = all_day_row_as(state, &day_metrics, day, AllDayRow::Column)
 				.unwrap_or_else(|| Space::new().width(Fill).into());
-			// The grid starts below the tallest column, so the items only take
-			// the room they need. While a task is in the air every column
-			// opens the same band, for an even place to drop on a day.
-			let all_day = container(all_day).width(Fill);
+			// The row grows to the tallest column. Keep each destination
+			// equally tall during a task drag, including blank columns.
+			let all_day = container(chips).padding([5, 6]).width(Fill);
 			let all_day = if dragging {
-				all_day.height(Length::Fixed(all_day_height))
+				all_day.height(Length::Fixed(all_day_height + 10.0))
 			} else {
 				all_day.max_height(all_day_height.max(110.0))
 			};
-			let content = iced::widget::column![heading, all_day].spacing(2);
-			// The heading sits over the column's events, not its gutter.
-			let content = row![Space::new().width(gutter(index)), content];
+			let content = iced::widget::column![heading, all_day].width(Fill);
+			let content: Element<'a, Message> = if index == 0 {
+				row![lane_gutter(first_gutter, size), content].into()
+			} else {
+				content.into()
+			};
 			in_day(
 				day,
 				mouse_area(
@@ -167,20 +272,19 @@ pub(super) fn multi_day_body<'a>(
 					now,
 					day,
 					gutter(index),
+					true,
 				))
 				.width(Length::Fixed(width(index)))
 				.into(),
 			)
 		});
-		let total = events_width * days.len() as f32 + gutters;
-		iced::widget::column![
-			container(row(headings).width(Length::Fixed(total))).style(grid_surface),
-			grid_card(None, row(grids).width(Length::Fixed(total))),
-		]
-		.spacing(metrics.spacing)
-		.height(Fill)
-		.width(Fill)
-		.into()
+		let total = day_start(days.len());
+		let boundaries = (0..days.len()).map(day_start);
+		let lane = container(row(headings).width(Length::Fixed(total))).width(Fill);
+		grid_card(
+			day_dividers(lane.into(), boundaries.clone()),
+			day_dividers(row(grids).width(Length::Fixed(total)).into(), boundaries),
+		)
 	});
 	container(columns).height(Fill).width(Fill).into()
 }
@@ -193,7 +297,7 @@ pub(super) fn day_canvas<'a>(
 	weekly: bool,
 ) -> Element<'a, Message> {
 	let gutter = if weekly { 32.0 } else { day_gutter(state) };
-	day_canvas_with_gutter(state, metrics, now, day, gutter)
+	day_canvas_with_gutter(state, metrics, now, day, gutter, !weekly)
 }
 
 /// The room the day view leaves for the hour labels left of its grid.
@@ -205,14 +309,14 @@ fn day_gutter(state: &State) -> f32 {
 	}
 }
 
-/// A day's grid with `gutter` left of it for the hour labels. A gutter of
-/// [`BARE_GUTTER`] has no labels, for a column beside one that has them.
-pub(super) fn day_canvas_with_gutter<'a>(
+/// A day's grid with an optional gutter for the shared hour labels.
+fn day_canvas_with_gutter<'a>(
 	state: &'a State,
 	metrics: &Metrics,
 	now: DateTime<Local>,
 	day: NaiveDate,
 	gutter: f32,
+	framed_top: bool,
 ) -> Element<'a, Message> {
 	let hour_height = state.calendar.hour_height;
 
@@ -480,6 +584,7 @@ pub(super) fn day_canvas_with_gutter<'a>(
 		alarm_mode: state.alarms.mode,
 		hour_height,
 		gutter,
+		framed_top,
 		compact,
 		day_start_hour,
 		day,

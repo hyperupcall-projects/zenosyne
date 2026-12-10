@@ -71,9 +71,6 @@ use super::layout::Metrics;
 
 use zenosyne_core::theme::GUTTER;
 const COMPACT_GUTTER: f32 = 28.0;
-/// The gutter of a day column beside another that labels the hours: a
-/// little room before its events, and no labels.
-const BARE_GUTTER: f32 = 4.0;
 
 use crate::ui::controls::{GRID_SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 /// The room a grid's scrollbar takes beside the grid, margins included.
@@ -156,8 +153,7 @@ const DEFAULT_DURATION: i32 = 60;
 
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let days = state.day_dates();
-	// The controls and the unresolved tasks over every day shown, in a band
-	// lifted over the grid.
+	// The controls and the unresolved tasks over every day shown.
 	let band = day_band(
 		heading_with_alarm_hint(state, metrics, false),
 		unresolved_bar(state, metrics, &days),
@@ -180,9 +176,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if let Some(dismiss) = dismiss_bar(state, metrics) {
 		below = below.push(dismiss);
 	}
-	let content = column![band, under_day_band(below.into())]
-		.width(Fill)
-		.height(Fill);
+	let content = column![band, below].width(Fill).height(Fill);
 
 	// The root stays a stack whether or not a card is open. Swapping the root
 	// widget throws away the day grid's scroll state, which jumps the bar.

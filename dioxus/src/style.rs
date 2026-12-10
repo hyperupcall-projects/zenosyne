@@ -56,7 +56,8 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	let palette = hue.extended(scheme);
 	let dark = palette.is_dark;
 	let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
-	let colors: [(&str, Color); 28] = [
+	let day_today = calendar::day_strip_today(&palette);
+	let colors = [
 		("bg", palette.background.base.color),
 		("text", palette.background.base.text),
 		("card", palette.background.weakest.color),
@@ -115,6 +116,11 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 		("warning", palette.warning.base.color),
 		("warning-soft", palette.warning.weak.color),
 		("on-warning-soft", palette.warning.weak.text),
+		("day-today", day_today),
+		(
+			"on-day-today",
+			calendar::ink(day_today, palette.background.base.text, high),
+		),
 	];
 	let shadows = [
 		("shadow-card", look::CARD),

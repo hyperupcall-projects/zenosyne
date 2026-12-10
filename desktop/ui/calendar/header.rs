@@ -108,9 +108,7 @@ pub(super) fn header<'a>(
 	}
 }
 
-/// The day view's header band: its controls and the unresolved tasks bar,
-/// lifted over the grid by a shadow along its lower edge. It is a little
-/// tighter than the rest of the panel, mostly above and below.
+/// The day view's header band holds its controls and the unresolved tasks bar.
 pub(super) fn day_band<'a>(
 	heading: Element<'a, Message>,
 	unresolved: Element<'a, Message>,
@@ -127,10 +125,7 @@ pub(super) fn day_band<'a>(
 		.into()
 }
 
-/// `content` with the day band's shadow falling over its top edge. It is a
-/// layer of its own, drawn over the grid, which would otherwise paint over a
-/// shadow cast by the band above it; it takes no input, so clicks reach the
-/// grid beneath.
+/// Draw the frame's shadow over the date strip without intercepting input.
 pub(super) fn under_day_band<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 	let elevation = zenosyne_core::theme::DAY_HEADER;
 	let shade = container(Space::new())
@@ -275,6 +270,15 @@ pub(super) fn step_button<'a>(
 	message: Message,
 	size: f32,
 ) -> Element<'a, Message> {
+	step_button_styled(step, message, size, crate::ui::controls::secondary)
+}
+
+fn step_button_styled<'a>(
+	step: crate::ui::step_icon::Step,
+	message: Message,
+	size: f32,
+	style: impl Fn(&Theme, button::Status) -> button::Style + 'a,
+) -> Element<'a, Message> {
 	let icon = (size * 0.5).round();
 	iced::widget::tooltip(
 		container(
@@ -287,7 +291,7 @@ pub(super) fn step_button<'a>(
 			.height(Length::Fixed(size))
 			.padding(0.0)
 			.on_press(message)
-			.style(crate::ui::controls::secondary),
+			.style(style),
 		)
 		.id(iced::widget::Id::new(step.id())),
 		container(text(step.label()).size(12))
@@ -303,24 +307,29 @@ pub(super) fn step_button<'a>(
 pub(super) fn step_buttons<'a>(metrics: &Metrics) -> Element<'a, Message> {
 	use crate::ui::step_icon::Step;
 	let size = header_button_height(metrics);
+	let step = |direction, message| {
+		step_button_styled(
+			direction,
+			Message::Calendar(message),
+			size,
+			move |theme, status| {
+				let mut style = crate::ui::controls::secondary(theme, status);
+				let r = crate::ui::controls::RADIUS_CONTROL;
+				style.border.radius = match direction {
+					Step::Backwards => iced::border::Radius::default().left(r),
+					Step::Today => iced::border::Radius::default(),
+					Step::Forward => iced::border::Radius::default().right(r),
+				};
+				style.shadow = iced::Shadow::default();
+				style
+			},
+		)
+	};
 	row![
-		step_button(
-			Step::Backwards,
-			Message::Calendar(CalendarMessage::CalendarStep(-1)),
-			size
-		),
-		step_button(
-			Step::Today,
-			Message::Calendar(CalendarMessage::CalendarToday),
-			size
-		),
-		step_button(
-			Step::Forward,
-			Message::Calendar(CalendarMessage::CalendarStep(1)),
-			size
-		),
+		step(Step::Backwards, CalendarMessage::CalendarStep(-1)),
+		step(Step::Today, CalendarMessage::CalendarToday),
+		step(Step::Forward, CalendarMessage::CalendarStep(1)),
 	]
-	.spacing(2)
 	.align_y(Alignment::Center)
 	.into()
 }

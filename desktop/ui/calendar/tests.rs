@@ -45,7 +45,7 @@ fn the_day_view_shows_a_column_for_each_chosen_day() {
 			.format("%a %b %-d")
 			.to_string()
 	};
-	let size = Size::new(600.0, 700.0);
+	let size = Size::new(601.0, 700.0);
 	let metrics = Metrics::of(size);
 	{
 		let mut ui =
@@ -55,9 +55,87 @@ fn the_day_view_shows_a_column_for_each_chosen_day() {
 
 	state.config.calendar.day_columns = 3;
 	let mut ui = iced_test::Simulator::with_size(Default::default(), size, view(&state, &metrics));
-	for offset in 0..3 {
-		let heading = heading(offset);
-		assert!(ui.find(heading.as_str()).is_ok(), "{heading}");
+	let headings: Vec<_> = (0..3)
+		.map(|offset| ui.find(heading(offset)).unwrap().bounds())
+		.collect();
+	for pair in headings.windows(2) {
+		assert_eq!(pair[0].x + pair[0].width, pair[1].x);
+	}
+}
+
+#[test]
+fn the_agenda_seam_matches_the_day_dividers_and_ends_before_the_scrollbar() {
+	use iced::advanced::renderer::{Headless, Style};
+	use iced_runtime::{UserInterface, user_interface::Cache};
+
+	let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
+		iced::Font::DEFAULT,
+		iced::Pixels(16.0),
+		Some("tiny-skia"),
+	))
+	.unwrap();
+	let catalog = crate::theme::Catalog::built_in();
+	let theme = &catalog.resolve("Light").theme;
+	let background = theme.extended_palette().background.base;
+	let edge = crate::ui::controls::edge_color(theme).into_rgba8();
+	let size = Size::new(415.0, 281.0);
+	let metrics = Metrics::of(size);
+	for columns in [1, 2, 3] {
+		let mut state = State::blank();
+		state.config.calendar.day_columns = columns;
+		let mut simulator =
+			iced_test::Simulator::with_size(Default::default(), size, view(&state, &metrics));
+		let hours = simulator
+			.find(iced::widget::Id::new(DAY_SCROLL))
+			.unwrap()
+			.bounds();
+		let mut ui = UserInterface::build(
+			view(&state, &metrics),
+			size,
+			Cache::default(),
+			&mut renderer,
+		);
+		ui.draw(
+			&mut renderer,
+			theme,
+			&Style {
+				text_color: background.text,
+			},
+			mouse::Cursor::Unavailable,
+		);
+		for scale in [1.0, 1.25] {
+			let pixels = Size::new(
+				(size.width * scale).round() as u32,
+				(size.height * scale).round() as u32,
+			);
+			let rgba = renderer.screenshot(pixels, scale, background.color);
+			let pixel = |x: usize, y: usize| {
+				let offset = (y * pixels.width as usize + x) * 4;
+				&rgba[offset..offset + 4]
+			};
+			let end = ((size.width - GRID_SCROLLBAR_SPACE) * scale).round() as usize;
+			let seam = ((hours.y - 1.0) * scale).round() as usize;
+			let background = background.color.into_rgba8();
+			let is_rule = |color: &[u8]| {
+				if scale == 1.0 {
+					color == edge
+				} else {
+					// The software renderer antialiases a one-unit rule at fractional scale.
+					color[0] >= edge[0] && color[0] < background[0]
+				}
+			};
+			let seam_row = (seam - 1..=seam + 1).find(|&y| {
+				let ink = pixel(2, y);
+				is_rule(ink) && (2..end - 2).all(|x| is_rule(pixel(x, y)))
+			});
+			let y =
+				seam_row.unwrap_or_else(|| panic!("broken seam with {columns} days at {scale}x"));
+			assert_eq!(pixel(end + 1, y), background);
+			assert!(
+				(end - 2..=end).any(|x| (y - 5..=y + 5).all(|row| is_rule(pixel(x, row)))),
+				"missing right edge with {columns} days at {scale}x"
+			);
+		}
 	}
 }
 
@@ -1350,7 +1428,11 @@ fn task_visibility_keeps_time_block_actions_in_place() {
 			day_grid(&state, &metrics, crate::clock::now()),
 		);
 		// The block action uses the space previously occupied by task rows.
-		ui.point_at(Point::new(400.0, state.calendar.hour_height * 2.0 - 10.0));
+		let grid = ui.find(iced::widget::Id::new(DAY_SCROLL)).unwrap().bounds();
+		ui.point_at(Point::new(
+			400.0,
+			grid.y + state.calendar.hour_height * 2.0 - 10.0,
+		));
 		ui.simulate([
 			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
 			iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
@@ -1869,6 +1951,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		alarm_mode: false,
 		hour_height: 60.0,
 		gutter: GUTTER,
+		framed_top: false,
 		compact: false,
 		day_start_hour: 0,
 		day: chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),

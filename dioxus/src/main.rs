@@ -877,7 +877,8 @@ fn timeline(
 			}
 		})
 		.collect();
-	let lines: Vec<Element> = (0..24u32)
+	// The all-day lane's bottom border already marks the start of the day.
+	let lines: Vec<Element> = (1..24u32)
 		.map(|row| {
 			let top = scaled_px(row as f32 * HOUR_HEIGHT);
 			rsx! {
@@ -949,21 +950,22 @@ fn timeline(
 	});
 	let anchor_top = scaled_px(8.0 * HOUR_HEIGHT);
 
-	let all_day = (!model.all_day.is_empty()).then(|| {
-		rsx! {
-			div { class: "all-day-lane", aria_label: "All-day",
-				for event in &model.all_day {
-					{all_day_chip(event, settings, &model.calendars, editing, search)}
-				}
-			}
-		}
-	});
+	let today = day::today(settings);
 
 	rsx! {
 		section { id: (!preview).then_some("calendar-pane"), class: "timeline-pane", aria_label: "Schedule",
 			UnresolvedBar { summary: model.summary }
 			div { class: "timeline-card",
-				{all_day}
+				div { class: "all-day-lane", aria_label: "All day",
+					div { class: "day-strip-gutter", aria_hidden: "true" }
+					{day_strip_date(model.day, today)}
+					span { class: "day-strip-label", "All day" }
+					div { class: "day-strip-items",
+						for event in &model.all_day {
+							{all_day_chip(event, settings, &model.calendars, editing, search)}
+						}
+					}
+				}
 				div { class: "timeline-scroll",
 					div { class: "timeline", style: "height: {grid_height};",
 						div { class: "gutter", style: "height: {grid_height};", {hours.into_iter()} }
@@ -991,6 +993,16 @@ fn timeline(
 					}
 				}
 			}
+		}
+	}
+}
+
+fn day_strip_date(date: NaiveDate, today: NaiveDate) -> Element {
+	rsx! {
+		span {
+			class: "day-strip-date",
+			aria_current: (date == today).then_some("date"),
+			"{date.format(\"%a %b %-d\")}"
 		}
 	}
 }

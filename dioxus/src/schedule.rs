@@ -458,37 +458,43 @@ fn schedule_grid(
 		.collect();
 	let height = crate::scaled_px(24.0 * HOUR_HEIGHT);
 	let hour_start = settings.day_start_hour();
+	let today = day::today(settings);
 	rsx! {
 		div { class: "planner-schedule", "data-days": "{count}", "data-calendar-swipe": swipe.as_ref().map(|swipe| swipe.key), style: "--planner-days:{count};",
 			div { class: "planner-column-heads", style: "grid-template-columns:var(--planner-gutter, var(--gutter)) minmax(0, 1fr);",
-				span { class: "hint planner-all-label", "All-day" }
+				div { class: "planner-strip-gutter",
+					div { class: "day-strip-gutter", aria_hidden: "true" }
+					span { class: "day-strip-label", "All day" }
+				}
 				div { class: "planner-swipe-window",
 					div { class: "planner-swipe-track",
 						for (model, preview) in &models {
 							div { key: "{model.day}", class: "planner-column-head", "data-swipe-preview": preview.then_some(""), inert: preview.then_some(true),
-								span { class: "planner-day-title", "{model.day.format(\"%a %-d\")}" }
-								for event in &model.all_day {
-									{
-										let opened = event.clone();
-										let color = day::display_color(event, settings, &model.calendars, search);
-										let title = day::display_title(event, search);
-										let completable = crate::shows_completion(event, search);
-										let (invitation, replying) = crate::calendar_data::reply_look(event);
-										let sending = event.details.sending || replying;
-										let chip_class = if invitation && !search.hides_details(event) { "all-day-chip invitation" } else { "all-day-chip" };
-										let task = event.clone();
-										let open_task = opened.clone();
-										rsx! {
-											if completable {
-												div { class: "all-day-chip has-check", "data-sending": sending, style: "{crate::event_colors(color)}",
-													button { class: "event-open", r#type: "button", disabled: sending,
-														onclick: move |_| on_open.call(open_task.clone()), "{title}"
+								{crate::day_strip_date(model.day, today)}
+								div { class: "day-strip-items",
+									for event in &model.all_day {
+										{
+											let opened = event.clone();
+											let color = day::display_color(event, settings, &model.calendars, search);
+											let title = day::display_title(event, search);
+											let completable = crate::shows_completion(event, search);
+											let (invitation, replying) = crate::calendar_data::reply_look(event);
+											let sending = event.details.sending || replying;
+											let chip_class = if invitation && !search.hides_details(event) { "all-day-chip invitation" } else { "all-day-chip" };
+											let task = event.clone();
+											let open_task = opened.clone();
+											rsx! {
+												if completable {
+													div { class: "all-day-chip has-check", "data-sending": sending, style: "{crate::event_colors(color)}",
+														button { class: "event-open", r#type: "button", disabled: sending,
+															onclick: move |_| on_open.call(open_task.clone()), "{title}"
+														}
+														{crate::completion_control(&task)}
 													}
-													{crate::completion_control(&task)}
-												}
-											} else {
-												button { class: chip_class, "data-sending": sending, disabled: sending, style: "{crate::event_colors(color)}",
-													onclick: move |_| on_open.call(opened.clone()), "{title}"
+												} else {
+													button { class: chip_class, "data-sending": sending, disabled: sending, style: "{crate::event_colors(color)}",
+														onclick: move |_| on_open.call(opened.clone()), "{title}"
+													}
 												}
 											}
 										}
@@ -521,7 +527,7 @@ fn schedule_grid(
 									"data-calendar-day": model.day.to_string(),
 									"data-hour-start": model.hour_start,
 									"data-clock": crate::calendar_gestures::clock_attr(time_format),
-									for row in 0..48 {
+									for row in 1..48 {
 										div { class: if row % 2 == 0 { "hour-line" } else { "hour-line half-hour" }, style: "top:{crate::scaled_px(row as f32 * HOUR_HEIGHT / 2.0)};" }
 									}
 									crate::alarms::AlarmLines { day: model.day, hour_start: model.hour_start }
@@ -892,8 +898,8 @@ mod tests {
 			.skip(1)
 			.collect::<Vec<_>>();
 		assert_eq!(heads.len(), 3);
-		for (head, label) in heads.iter().zip(["Sun 8", "Mon 9", "Tue 10"]) {
-			assert!(head.contains(&format!("class=\"planner-day-title\">{label}</span>")));
+		for (head, label) in heads.iter().zip(["Sun Nov 8", "Mon Nov 9", "Tue Nov 10"]) {
+			assert!(head.contains(&format!(">{label}</span>")));
 		}
 		for (head, expected, absent) in [
 			(
