@@ -533,11 +533,10 @@ pub struct Habit {
 	/// Each day's number in thousandths. It outlives `measure` being turned off.
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	pub values: BTreeMap<NaiveDate, i64>,
-	/// The life area it belongs to, by id. Data from before every habit had
-	/// one is read as the Personal area.
+	/// The life area it belongs to, or the generated Other area when unassigned.
 	#[serde(
-		default = "crate::config::personal_area_id",
-		deserialize_with = "crate::config::area_or_personal"
+		default = "crate::config::other_area_id",
+		deserialize_with = "crate::config::area_or_other"
 	)]
 	pub area: u64,
 	/// Offered as the cause when a time block's focus is broken.
@@ -566,7 +565,7 @@ impl Habit {
 			section: None,
 			measure: None,
 			values: BTreeMap::new(),
-			area: crate::config::PERSONAL_AREA,
+			area: crate::config::OTHER_AREA,
 			distraction: false,
 		}
 	}

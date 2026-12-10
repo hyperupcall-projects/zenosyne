@@ -2050,6 +2050,7 @@ button.unresolved-bar:focus-visible {
 }
 
 .life-area h2,
+.life-area h3,
 .life-area p,
 .life-area ul {
     margin: 0;
@@ -2057,6 +2058,10 @@ button.unresolved-bar:focus-visible {
 
 .life-area h2 {
     font-size: 16px;
+}
+
+.life-area h3 {
+    font-size: 14px;
 }
 
 .life-area ul {

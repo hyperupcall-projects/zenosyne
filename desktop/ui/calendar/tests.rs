@@ -322,7 +322,7 @@ fn event_project_picker_searches_and_emits_assignment_actions() {
 			Message::EventEdit(EventEditMessage::EventEditProjects(v0))
 		}),
 	);
-	assert!(ui.find("Personal/Personal").is_err());
+	assert!(ui.find("Other/Personal").is_err());
 	ui.click("The Boring Stuff/Work").unwrap();
 	assert!(ui.into_messages().any(|m| matches!(m,
         Message::EventEdit(EventEditMessage::EventEditProjects(calendar::projects::Action::Add(value))) if value == id)));

@@ -85,6 +85,14 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		let config = use_signal(Config::default);
 		let revision = use_signal(|| 0);
 		use_context_provider(|| Session { config, revision });
+		let habit_names = use_signal(|| {
+			let mut library = zenosyne_core::habits::Library::default();
+			library
+				.habits
+				.push(zenosyne_core::habits::Habit::new("h", "Stretch daily"));
+			library
+		});
+		use_context_provider(|| habits::EventNames(habit_names));
 		let navigation = navigation::use_navigation(config);
 		let mut page = navigation.page;
 		use_hook(move || page.set(Page::Tasks));
@@ -171,6 +179,10 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			let html = dioxus_ssr::render(&dom);
 			assert!(!html.contains("task-tabs"));
 			assert!(html.contains(">Personal</h2>"));
+			assert!(html.contains(">Other</h2>"));
+			assert!(html.contains("automatically generated"));
+			assert!(html.contains(">Work</li>"));
+			assert!(html.contains(">Stretch daily</li>"));
 			opened_life = true;
 		}
 		if opened_clock && opened_life && opened_settings {

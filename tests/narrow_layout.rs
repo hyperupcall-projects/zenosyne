@@ -751,6 +751,7 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 	);
 	let mut ui = render(&state, Size::new(200.0, 700.0));
 	assert!(ui.find("Personal").is_ok());
+	assert!(ui.find("Other").is_ok());
 	// The projects themselves are not listed on the page.
 	assert!(ui.find("School/Calculus").is_err());
 	drop(ui);
@@ -758,7 +759,7 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 	let _ = app::update(
 		&mut state,
 		Message::Life(zenosyne::life::Action::Open(
-			zenosyne::life::Selection::Area(zenosyne::config::PERSONAL_AREA),
+			zenosyne::life::Selection::Area(zenosyne::config::OTHER_AREA),
 		)),
 	);
 	let mut ui = render(&state, Size::new(200.0, 2400.0));
@@ -1680,9 +1681,9 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	);
 	state.task_editor_mut().project_query = "calc".into();
 	let mut ui = render(&state, size);
-	assert!(ui.find("Personal/School/Calculus").is_ok());
-	assert!(ui.find("Personal/School/Homework").is_err());
-	let _ = ui.click("Personal/School/Calculus")?;
+	assert!(ui.find("Other/School/Calculus").is_ok());
+	assert!(ui.find("Other/School/Homework").is_err());
+	let _ = ui.click("Other/School/Calculus")?;
 	assert!(ui.into_messages().any(|message| matches!(message,
         Message::TaskEditor(zenosyne::task_editor::Action::ProjectAdd(id, 3)) if id == "task:backlog")));
 
@@ -1725,7 +1726,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 		(vec![2], Some(Priority::P2))
 	);
 	let mut ui = render(&state, size);
-	assert!(ui.find("Personal/School/Homework").is_ok());
+	assert!(ui.find("Other/School/Homework").is_ok());
 	Ok(())
 }
 

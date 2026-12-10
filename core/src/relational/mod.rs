@@ -670,7 +670,7 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 ///
 /// Schema 20 rebuilds the same way a table with a column that has since become
 /// `NOT NULL`: `habits.area_id`, now that every habit is in a life area. Those
-/// without one are put in Personal first, recorded for sync like any edit.
+/// without one are marked unassigned first, recorded for sync like any edit.
 pub(crate) fn make_strict(db: &Connection) -> io::Result<()> {
 	let loose = |db: &Connection| -> io::Result<Vec<&'static Table>> {
 		let mut loose = Vec::new();
@@ -701,7 +701,7 @@ pub(crate) fn make_strict(db: &Connection) -> io::Result<()> {
 		if loose.iter().any(|table| table.name == "habits") {
 			tx.execute(
 				"UPDATE habits SET area_id=?1 WHERE area_id IS NULL",
-				[crate::config::PERSONAL_AREA.to_string()],
+				[crate::config::OTHER_AREA.to_string()],
 			)
 			.map_err(error)?;
 		}

@@ -668,10 +668,10 @@ fn normalize_parents(rows: &mut Rows) {
 	}
 }
 /// Puts a habit received from a device older than required areas, which may
-/// have none, in Personal.
+/// have none, in Other.
 fn fill_area(table: usize, row: &mut [Value]) {
 	if table == 1 && row[19].is_null() {
-		row[19] = Value::String(crate::config::PERSONAL_AREA.to_string());
+		row[19] = Value::String(crate::config::OTHER_AREA.to_string());
 	}
 }
 fn replace(db: &Connection, current: &Rows, wanted: &Rows) -> io::Result<()> {

@@ -2,8 +2,9 @@
 
 The **Life** screen connects day-to-day work with what you want from life. It
 is reached from the Life icon in the desktop's top bar. Android has a
-read-only Life page listing each area, its summary and its goals; everything
-below is edited on the desktop. How these are stored is described in
+read-only Life page listing each area, its summary and its goals, plus the
+unassigned projects and habits in Other. Editing takes place on the desktop.
+How these are stored is described in
 [the data model](./data-model.md#life-areas-goals-objectives-and-projects).
 
 ```mermaid
@@ -35,12 +36,16 @@ both, it takes the area's place until it is closed.
 Each area is a card. Type a name and choose **Add area** to add one; blank
 and repeated names are refused. Drag cards to reorder them.
 
-The **Personal** area always exists. New projects and habits go in it, and a
-removed area's projects and habits move to it. It can be renamed and
-recolored but not removed. Removing any other area removes its goals and
+**Other** is generated automatically from projects and habits without an
+assigned area. Its summary explains how it works and is read-only. It has
+no vision. New projects and habits appear there until assigned, and removing
+an area sends its projects and habits to Other and removes its goals and
 objectives.
 
-An area's page has:
+**Personal** is a built-in area. You can rename and recolor it. Existing
+projects and habits assigned to Personal keep their assignments.
+
+A regular area's page has:
 
 - **Vision**: a picture of this part of your life a few years from now, in
   Markdown. Choose **Edit** to write it.
@@ -127,4 +132,6 @@ calendar can be [filtered](./calendar.md#filtering) by project.
 
 A [habit](./habits.md) belongs to a life area and can carry out an objective.
 Linking it to an objective moves it into that objective's area. An area's
-page shows each habit's last seven days.
+page shows each habit's last seven days and lets you move it to another
+area. Choose **Other (unassigned)** to clear the area assignment. Moving a
+habit to a different area also unlinks it from objectives in its previous area.

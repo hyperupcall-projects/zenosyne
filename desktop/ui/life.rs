@@ -11,7 +11,7 @@ use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
-use crate::config::{LifeArea, Measure, Objective, Pace, ProjectsSettings, Status};
+use crate::config::{LifeArea, Measure, OTHER_AREA, Objective, Pace, ProjectsSettings, Status};
 use crate::life::{Action, Horizon, Open, Page, Selection, VisionMode, habit_score, project_tasks};
 
 use super::calendar::{color_chip, color_circle, item_color_picker, kind_chip};
@@ -489,11 +489,15 @@ impl<T> std::fmt::Display for Choice<T> {
 
 fn area_choices(projects: &ProjectsSettings) -> Vec<Choice<u64>> {
 	projects
-		.areas
-		.iter()
+		.life_areas()
 		.map(|area| Choice {
 			id: area.id,
-			name: area.name.clone(),
+			name: if area.id == OTHER_AREA {
+				"Other (unassigned)"
+			} else {
+				&area.name
+			}
+			.to_owned(),
 		})
 		.collect()
 }
@@ -609,9 +613,13 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		list = list.push(area_card(state, area, metrics));
 	}
 	list = list.push(slot(count));
+	let other = projects
+		.area(OTHER_AREA)
+		.expect("Other is always available");
 
 	let mut page = column![
 		mouse_area(list).on_exit(msg(Action::AreasExited)),
+		area_card(state, other, metrics),
 		row![input, add].spacing(6).align_y(Alignment::Center),
 	]
 	.spacing(metrics.spacing)
@@ -646,7 +654,7 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 		.library
 		.habits
 		.iter()
-		.filter(|habit| !habit.archived && projects.resolve_area(habit.area) == area.id)
+		.filter(|habit| projects.resolve_area(habit.area) == area.id)
 		.count();
 	let active_goals = area.goals.iter().filter(|g| g.status.is_open()).count();
 	let active_objectives = area
@@ -673,27 +681,28 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 	if progress.is_some() {
 		content = content.push(progress_line(progress, area_color(area), metrics));
 	}
-	content = content.push(
-		label(
-			[
-				plural(active_goals, "goal", "goals"),
-				plural(active_objectives, "objective", "objectives"),
-				plural(project_count, "project", "projects"),
-				plural(habit_count, "habit", "habits"),
-			]
-			.join(" · "),
-			metrics,
-		)
-		.size(size - 2.0),
-	);
+	let mut counts = Vec::new();
+	if area.id != OTHER_AREA {
+		counts.extend([
+			plural(active_goals, "goal", "goals"),
+			plural(active_objectives, "objective", "objectives"),
+		]);
+	}
+	counts.extend([
+		plural(project_count, "project", "projects"),
+		plural(habit_count, "habit", "habits"),
+	]);
+	content = content.push(label(counts.join(" · "), metrics).size(size - 2.0));
 
-	// The card is pressed, dragged and clicked through the area around it, so
-	// it is a button only for its looks.
+	// The generated card uses a regular click. The others handle presses
+	// and releases through the mouse area so they can be dragged.
 	let card = button(content)
 		.padding([10, 12])
 		.width(Fill)
-		.style(move |theme: &Theme, _| {
-			let status = if pressing {
+		.style(move |theme: &Theme, status| {
+			let status = if area.id == OTHER_AREA {
+				status
+			} else if pressing {
 				button::Status::Pressed
 			} else if hovered {
 				button::Status::Hovered
@@ -715,6 +724,9 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 			}
 			style
 		});
+	if area.id == OTHER_AREA {
+		return card.on_press(open_msg(Selection::Area(area.id))).into();
+	}
 	mouse_area(card)
 		.on_press(msg(Action::AreaPressed(area.id)))
 		.on_release(msg(Action::AreaReleased(area.id)))
@@ -1123,7 +1135,7 @@ struct TitleEdit<'a> {
 	/// What is typed into the box once it is.
 	typed: &'a str,
 	placeholder: &'static str,
-	on_input: Box<dyn Fn(String) -> Message + 'a>,
+	on_input: Option<Box<dyn Fn(String) -> Message + 'a>>,
 	/// The area a project's name is shown under, as `Area/Project`, which
 	/// opens the area. Only the project's part is typed into.
 	area: Option<&'a LifeArea>,
@@ -1147,10 +1159,13 @@ fn panel_title<'a>(
 			.size(size + 6.0)
 			.wrapping(text::Wrapping::WordOrGlyph)
 	};
-	let title: Element<'a, Message> = if open.editing_title {
+	let editable = title.on_input.is_some();
+	let title: Element<'a, Message> = if open.editing_title
+		&& let Some(on_input) = title.on_input
+	{
 		let input = controls::text_input(title.placeholder, title.typed)
 			.id(iced::widget::Id::new(open.title_id))
-			.on_input(title.on_input)
+			.on_input(on_input)
 			.on_submit(msg(Action::FinishTitle))
 			.size(size + 6.0)
 			.width(Fill);
@@ -1190,10 +1205,20 @@ fn panel_title<'a>(
 		if untitled {
 			caption = caption.style(text::secondary);
 		}
-		let name = button(caption)
-			.padding(0)
-			.style(controls::ghost)
-			.on_press(msg(Action::EditTitle));
+		let name: Element<'a, Message> = if editable {
+			button(caption)
+				.padding(0)
+				.style(controls::ghost)
+				.on_press(msg(Action::EditTitle))
+				.width(if title.area.is_some() {
+					Length::Shrink
+				} else {
+					Fill
+				})
+				.into()
+		} else {
+			caption.into()
+		};
 		match title.area {
 			Some(area) => row![
 				button(area_prefix(area))
@@ -1204,7 +1229,7 @@ fn panel_title<'a>(
 			]
 			.wrap()
 			.into(),
-			None => name.width(Fill).into(),
+			None => name,
 		}
 	};
 	let chip = match color_menu {
@@ -1245,6 +1270,7 @@ fn area_panel<'a>(
 	let size = metrics.label();
 	let projects = &state.config.projects;
 	let score = score_of(state);
+	let editable = area.id != OTHER_AREA;
 	// The goal or project open in the panel beside, marked in the lists.
 	let picked = state
 		.life_beside_open()
@@ -1259,10 +1285,10 @@ fn area_panel<'a>(
 			name: &area.name,
 			typed: &open.name,
 			placeholder: "Life area name",
-			on_input: Box::new(|name| msg(Action::Rename(name))),
+			on_input: editable.then(|| Box::new(|name| msg(Action::Rename(name))) as _),
 			area: None,
 		},
-		Some(color_menu(open, metrics)),
+		editable.then(|| color_menu(open, metrics)),
 		metrics,
 	)]
 	.spacing(metrics.spacing)
@@ -1278,24 +1304,27 @@ fn area_panel<'a>(
 		);
 	}
 
-	page = page.push(gap());
-	page = page.push(heading("Summary", None, metrics));
-	page = page.push(
-		controls::text_editor(&open.summary)
-			.id(iced::widget::Id::new(AREA_SUMMARY_ID))
-			.placeholder("Briefly describe this part of your life")
-			.on_action(|action| msg(Action::SummaryEdited(action)))
-			.size(size + 1.0)
-			.height(Length::Fixed(2.0 * (size + 1.0) * 1.3 + 10.0)),
-	);
+	if !editable {
+		page = page.push(label(area.summary.as_str(), metrics));
+	} else {
+		page = page.push(gap());
+		page = page.push(heading("Summary", None, metrics));
+		page = page.push(
+			controls::text_editor(&open.summary)
+				.id(iced::widget::Id::new(AREA_SUMMARY_ID))
+				.placeholder("Briefly describe this part of your life")
+				.on_action(|action| msg(Action::SummaryEdited(action)))
+				.size(size + 1.0)
+				.height(Length::Fixed(2.0 * (size + 1.0) * 1.3 + 10.0)),
+		);
 
-	// Vision.
-	let mode = |caption: &'static str, which: VisionMode| {
-		button(text(caption).size(size - 1.0))
-			.on_press(msg(Action::VisionMode(which)))
-			.style(controls::nav(open.vision_mode == which))
-	};
-	let vision: Element<'a, Message> = match open.vision_mode {
+		// Vision.
+		let mode = |caption: &'static str, which: VisionMode| {
+			button(text(caption).size(size - 1.0))
+				.on_press(msg(Action::VisionMode(which)))
+				.style(controls::nav(open.vision_mode == which))
+		};
+		let vision: Element<'a, Message> = match open.vision_mode {
 		VisionMode::Edit => controls::text_editor(&open.vision)
 			.placeholder(
 				"Picture this part of your life a few years from now. Markdown works: # headings, - bullets, **bold**",
@@ -1313,67 +1342,68 @@ fn area_panel<'a>(
 			.style(super::notes::note_surface(Pastel::default()))
 			.into(),
 	};
-	page = page.push(gap());
-	page = page.push(
-		row![
-			container(heading("Vision", None, metrics)).width(Fill),
-			mode("Edit", VisionMode::Edit),
-			mode("View", VisionMode::View),
-		]
-		.spacing(4)
-		.align_y(Alignment::Center),
-	);
-	page = page.push(vision);
-
-	// Goals.
-	page = page.push(gap());
-	page = page.push(heading("Goals", None, metrics));
-	for goal in &area.goals {
-		let progress = area.goal_progress(goal, &score);
-		let count = area.objectives_of(goal.id).count();
-		let mut words = column![
-			row![
-				text(&goal.name)
-					.size(size + 1.0)
-					.wrapping(text::Wrapping::WordOrGlyph)
-					.width(Fill),
-				chip(goal.status.label(), status_tone(goal.status), size),
-			]
-			.spacing(8)
-			.align_y(Alignment::Center),
-		]
-		.spacing(4)
-		.width(Fill);
-		if !goal.why.trim().is_empty() {
-			words = words.push(label(goal.why.as_str(), metrics));
-		}
-		if progress.is_some() {
-			words = words.push(progress_line(progress, area_color(area), metrics));
-		}
-		words = words.push(label(plural(count, "objective", "objectives"), metrics));
+		page = page.push(gap());
 		page = page.push(
-			button(words)
-				.on_press(open_beside_msg(Selection::Goal(goal.id)))
-				.padding([8, 10])
-				.width(Fill)
-				.style(picked_card(picked == Some(Selection::Goal(goal.id)))),
+			row![
+				container(heading("Vision", None, metrics)).width(Fill),
+				mode("Edit", VisionMode::Edit),
+				mode("View", VisionMode::View),
+			]
+			.spacing(4)
+			.align_y(Alignment::Center),
 		);
-	}
-	if area.goals.is_empty() {
-		page = page.push(label(
-			"What do you want in this part of your life? Goals can be big and open-ended.",
+		page = page.push(vision);
+
+		// Goals.
+		page = page.push(gap());
+		page = page.push(heading("Goals", None, metrics));
+		for goal in &area.goals {
+			let progress = area.goal_progress(goal, &score);
+			let count = area.objectives_of(goal.id).count();
+			let mut words = column![
+				row![
+					text(&goal.name)
+						.size(size + 1.0)
+						.wrapping(text::Wrapping::WordOrGlyph)
+						.width(Fill),
+					chip(goal.status.label(), status_tone(goal.status), size),
+				]
+				.spacing(8)
+				.align_y(Alignment::Center),
+			]
+			.spacing(4)
+			.width(Fill);
+			if !goal.why.trim().is_empty() {
+				words = words.push(label(goal.why.as_str(), metrics));
+			}
+			if progress.is_some() {
+				words = words.push(progress_line(progress, area_color(area), metrics));
+			}
+			words = words.push(label(plural(count, "objective", "objectives"), metrics));
+			page = page.push(
+				button(words)
+					.on_press(open_beside_msg(Selection::Goal(goal.id)))
+					.padding([8, 10])
+					.width(Fill)
+					.style(picked_card(picked == Some(Selection::Goal(goal.id)))),
+			);
+		}
+		if area.goals.is_empty() {
+			page = page.push(label(
+				"What do you want in this part of your life? Goals can be big and open-ended.",
+				metrics,
+			));
+		}
+		page = page.push(add_row(
+			"New goal",
+			&open.new_goal,
+			"Add goal",
+			|name| msg(Action::NewGoal(name)),
+			msg(Action::AddGoal),
+			controls::primary,
 			metrics,
 		));
 	}
-	page = page.push(add_row(
-		"New goal",
-		&open.new_goal,
-		"Add goal",
-		|name| msg(Action::NewGoal(name)),
-		msg(Action::AddGoal),
-		controls::primary,
-		metrics,
-	));
 
 	// Projects.
 	page = page.push(gap());
@@ -1383,6 +1413,9 @@ fn area_panel<'a>(
 		.filter(|project| projects.resolve_area(project.area) == area.id)
 		.collect();
 	page = page.push(heading("Projects", None, metrics));
+	if area.id == OTHER_AREA && in_area.is_empty() {
+		page = page.push(label("No unassigned projects.", metrics));
+	}
 	for project in in_area {
 		let tasks = project_tasks(state, project.id).len();
 		let serves = projects.objectives_of_project(project.id).count();
@@ -1429,18 +1462,77 @@ fn area_panel<'a>(
 		page = page.push(text(error).size(size).style(text::danger));
 	}
 
-	// Personal is where a removed area's projects and habits go, so it stays.
-	if area.id != crate::config::PERSONAL_AREA {
+	page = page.push(gap()).push(area_habits(state, area.id, metrics));
+
+	if editable && area.id != crate::config::PERSONAL_AREA {
 		page = page.push(gap());
 		page = page.push(remove_control(
 			open,
 			"life area",
-			"Its projects and habits move to Personal, and its goals and objectives are removed.",
+			"Its projects and habits move to Other, and its goals and objectives are removed.",
 			metrics,
 		));
 	}
 
 	page.into()
+}
+
+fn area_habits<'a>(state: &'a State, area: u64, metrics: &Metrics) -> Element<'a, Message> {
+	let projects = &state.config.projects;
+	let size = metrics.label();
+	let options = area_choices(projects);
+	let current = options.iter().find(|choice| choice.id == area);
+	let mut list = column![heading("Habits", None, metrics)].spacing(6);
+	let mut habits = state
+		.habits
+		.library
+		.habits
+		.iter()
+		.filter(|habit| projects.resolve_area(habit.area) == area)
+		.peekable();
+	if habits.peek().is_none() {
+		list = list.push(label("No habits in this area.", metrics));
+	}
+	for habit in habits {
+		let caption = if habit.archived {
+			format!("{} · Archived", habit.name)
+		} else {
+			habit.name.clone()
+		};
+		let picker =
+			controls::pick_list(options.clone(), current.cloned(), move |to: Choice<u64>| {
+				msg(Action::MoveHabit(habit.id.clone(), to.id))
+			})
+			.text_size(size - 1.0);
+		let name = row![
+			habit_dot(habit.color),
+			text(caption)
+				.size(size)
+				.wrapping(text::Wrapping::WordOrGlyph),
+		]
+		.spacing(8)
+		.align_y(Alignment::Center)
+		.width(Fill);
+		let details = row![week_dots(state, habit), picker]
+			.spacing(8)
+			.align_y(Alignment::Center)
+			.wrap();
+		let content: Element<'a, Message> = if metrics.size.width < 360.0 {
+			column![name, details].spacing(4).into()
+		} else {
+			row![name, details]
+				.spacing(8)
+				.align_y(Alignment::Center)
+				.into()
+		};
+		list = list.push(
+			container(content)
+				.padding([6, 10])
+				.width(Fill)
+				.style(controls::row_surface),
+		);
+	}
+	list.into()
 }
 
 fn goal_panel<'a>(
@@ -1489,7 +1581,7 @@ fn goal_panel<'a>(
 				name: &goal.name,
 				typed: &goal.name,
 				placeholder: "Untitled goal",
-				on_input: Box::new(move |name| msg(Action::GoalName(id, name))),
+				on_input: Some(Box::new(move |name| msg(Action::GoalName(id, name)))),
 				area: None,
 			},
 			None,
@@ -1623,7 +1715,7 @@ fn objective_panel<'a>(
 				name: &objective.name,
 				typed: &objective.name,
 				placeholder: "Untitled objective",
-				on_input: Box::new(move |name| msg(Action::ObjectiveName(id, name))),
+				on_input: Some(Box::new(move |name| msg(Action::ObjectiveName(id, name)))),
 				area: None,
 			},
 			None,
@@ -2033,7 +2125,7 @@ fn project_panel<'a>(
 			name: &project.name,
 			typed: &open.name,
 			placeholder: "Project name",
-			on_input: Box::new(|name| msg(Action::Rename(name))),
+			on_input: Some(Box::new(|name| msg(Action::Rename(name)))),
 			area: projects.area(projects.resolve_area(project.area)),
 		},
 		Some(color_menu(open, metrics)),

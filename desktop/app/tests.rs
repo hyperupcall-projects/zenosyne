@@ -3338,6 +3338,75 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 }
 
 #[test]
+fn other_area_shows_only_unassigned_items_and_has_no_editors() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let project = state.config.projects.add("Unassigned project".into());
+	let assigned = state.config.projects.add("Assigned project".into());
+	let mut habit = crate::habits::Habit::new("assigned", "Assigned habit");
+	habit.area = config::PERSONAL_AREA;
+	state.habits.library.habits.push(habit);
+	state
+		.habits
+		.library
+		.habits
+		.push(crate::habits::Habit::new("loose", "Unassigned habit"));
+	let _ = update(
+		&mut state,
+		Message::Life(Action::MoveProject(assigned, config::PERSONAL_AREA)),
+	);
+	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+	let messages = {
+		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		list.click("Other").unwrap();
+		list.into_messages().collect::<Vec<_>>()
+	};
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	assert_eq!(
+		state.life.open.as_ref().unwrap().selection,
+		Selection::Area(config::OTHER_AREA)
+	);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(
+			panel
+				.find(
+					"This area is automatically generated for projects and habits without a life area."
+				)
+				.is_ok()
+		);
+		assert!(panel.find("Unassigned project").is_ok());
+		assert!(panel.find("Unassigned habit").is_ok());
+		assert!(panel.find("Assigned project").is_err());
+		assert!(panel.find("Assigned habit").is_err());
+		assert!(panel.find("Vision").is_err());
+		assert!(
+			panel
+				.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
+				.is_err()
+		);
+	}
+	let _ = update(
+		&mut state,
+		Message::Life(Action::MoveProject(project, config::PERSONAL_AREA)),
+	);
+	let _ = update(
+		&mut state,
+		Message::Life(Action::MoveHabit("loose".into(), config::PERSONAL_AREA)),
+	);
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	assert!(panel.find("Unassigned project").is_err());
+	assert!(panel.find("Unassigned habit").is_err());
+}
+
+#[test]
 fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 	use crate::life::{Action, Selection};
 	use iced::Settings;

@@ -25,7 +25,7 @@ use iced::widget::text_editor;
 use iced::{Color, Task};
 
 use crate::app::{Message, State, queue_save};
-use crate::config::{Measure, PERSONAL_AREA, ProjectsSettings, Status};
+use crate::config::{Measure, OTHER_AREA, PERSONAL_AREA, ProjectsSettings, Status};
 
 /// The pages of the Life tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -265,7 +265,7 @@ impl Open {
 					open.summary = text_editor::Content::with_text(&area.summary);
 					open.vision = text_editor::Content::with_text(&area.vision);
 					// An empty vision opens ready to be written.
-					if area.vision.trim().is_empty() {
+					if id != OTHER_AREA && area.vision.trim().is_empty() {
 						open.vision_mode = VisionMode::Edit;
 					}
 				}
@@ -374,6 +374,7 @@ pub enum Action {
 	NewProject(String),
 	AddProject,
 	MoveProject(u64, u64),
+	MoveHabit(String, u64),
 
 	// A goal.
 	GoalName(u64, String),
@@ -646,6 +647,21 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			_ => Task::none(),
 		},
 
+		Action::Rename(_)
+		| Action::EditTitle
+		| Action::ColorInput(_)
+		| Action::Color(_)
+		| Action::ColorMenu
+		| Action::Remove
+		| Action::SummaryEdited(_)
+		| Action::VisionMode(_)
+		| Action::VisionEdited(_)
+		| Action::AddGoal
+			if selected(state) == Some(Selection::Area(OTHER_AREA)) =>
+		{
+			Task::none()
+		}
+
 		Action::Rename(name) => rename(state, name),
 
 		Action::ColorInput(input) => {
@@ -740,12 +756,12 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let projects = &mut state.config.projects;
 			let mut habits_moved = false;
 			match open_now.selection {
-				// What was in it moves to Personal.
+				// What was in it becomes unassigned.
 				Selection::Area(id) => {
 					projects.remove_area(id);
 					for habit in &mut state.habits.library.habits {
 						if id != PERSONAL_AREA && habit.area == id {
-							habit.area = PERSONAL_AREA;
+							habit.area = OTHER_AREA;
 							habits_moved = true;
 						}
 					}
@@ -904,6 +920,34 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			};
 			project.area = area;
 			queue_save(state)
+		}
+
+		Action::MoveHabit(id, area) => {
+			let projects = &mut state.config.projects;
+			if projects.area(area).is_none() {
+				return Task::none();
+			}
+			let Some(habit) = state.habits.library.habit_mut(&id) else {
+				return Task::none();
+			};
+			if habit.area == area {
+				return Task::none();
+			}
+			habit.area = area;
+			let mut unlinked = false;
+			for other in projects.areas.iter_mut().filter(|other| other.id != area) {
+				for objective in &mut other.objectives {
+					let before = objective.habits.len();
+					objective.habits.retain(|habit| habit != &id);
+					unlinked |= objective.habits.len() != before;
+				}
+			}
+			let save = crate::habits::persist(state);
+			if unlinked {
+				Task::batch([save, queue_save(state)])
+			} else {
+				save
+			}
 		}
 
 		Action::GoalName(goal, name) => edit_goal(state, goal, |goal| goal.name = name),
@@ -2043,7 +2087,7 @@ mod tests {
 	}
 
 	#[test]
-	fn projects_start_in_personal_and_can_be_moved() {
+	fn projects_start_unassigned_and_deleted_areas_return_items_to_other() {
 		let mut state = state();
 		let health = add(&mut state, "Health");
 		let project = state.config.projects.items[0].id;
@@ -2053,7 +2097,7 @@ mod tests {
 				.projects
 				.items
 				.iter()
-				.all(|p| p.area == PERSONAL_AREA)
+				.all(|p| p.area == OTHER_AREA)
 		);
 
 		let _ = update(&mut state, Action::MoveProject(project, health));
@@ -2066,24 +2110,22 @@ mod tests {
 		habit.area = health;
 		state.habits.library.habits.push(habit);
 
-		// Removing the area moves what was in it to Personal.
+		// Removing the area unassigns its items.
 		let _ = update(&mut state, Action::Open(Selection::Area(health)));
 		let _ = update(&mut state, Action::Remove);
 		let _ = update(&mut state, Action::ConfirmRemove);
 		assert!(state.config.projects.area(health).is_none());
-		assert_eq!(state.config.projects.items[0].area, PERSONAL_AREA);
-		assert_eq!(
-			state.habits.library.habit("h1").unwrap().area,
-			PERSONAL_AREA
-		);
+		assert_eq!(state.config.projects.items[0].area, OTHER_AREA);
+		assert_eq!(state.habits.library.habit("h1").unwrap().area, OTHER_AREA);
 	}
 
 	#[test]
-	fn a_project_in_an_area_that_is_gone_moves_to_personal() {
+	fn a_project_in_an_area_that_is_gone_appears_in_other() {
 		let mut state = state();
 		state.config.projects.items[0].area = u64::MAX;
 		let _ = update(&mut state, Action::ShowPage(Page::Areas));
-		assert_eq!(state.config.projects.items[0].area, PERSONAL_AREA);
+		let projects = &state.config.projects;
+		assert_eq!(projects.resolve_area(projects.items[0].area), OTHER_AREA);
 	}
 
 	#[test]
@@ -2108,6 +2150,11 @@ mod tests {
 		assert!(area.has_habit("h1"));
 
 		let _ = update(&mut state, Action::RemoveHabit(b, "h1".into()));
+		assert!(!state.config.projects.area(health).unwrap().has_habit("h1"));
+
+		let _ = update(&mut state, Action::AddHabit(b, "h1".into()));
+		let _ = update(&mut state, Action::MoveHabit("h1".into(), OTHER_AREA));
+		assert_eq!(state.habits.library.habit("h1").unwrap().area, OTHER_AREA);
 		assert!(!state.config.projects.area(health).unwrap().has_habit("h1"));
 	}
 

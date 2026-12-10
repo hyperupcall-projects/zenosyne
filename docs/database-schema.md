@@ -68,10 +68,10 @@ processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
 
-**19 → 20** (`relational::make_strict`, like 14 → 15) puts each habit
-without an area in Personal (`area_id` `'1'`), recorded for sync like an edit,
-then rebuilds `habits` with `area_id NOT NULL`. A habit received later from a
-device still on 19 without an area is put in Personal as it arrives.
+**19 → 20** (`relational::make_strict`, like 14 → 15) fills missing habit
+area IDs, records those changes for sync, and rebuilds `habits` with
+`area_id NOT NULL`. Current builds use `'0'` for unassigned habits, including
+habits received from a device still on 19.
 
 **18 → 19** (`relational::move_work_tables`) moves the rows of
 `task_work_sessions` and `task_work_distractions`, which kept a task or a
@@ -361,7 +361,7 @@ these three legacy keys to the tables, so callers cannot recreate JSON blobs.
 | Table | Primary key | Other columns / purpose |
 | --- | --- | --- |
 | `habit_sections` | `id` | `name`, `collapsed`, `position` |
-| `habits` | `id` | Name, kind, creation date, question, notes, color; frequency kind/times/days; display flags, icons, section ID; measure unit/target/days; area ID (required; Personal is `1`), distraction flag, position |
+| `habits` | `id` | Name, kind, creation date, question, notes, color; frequency kind/times/days; display flags, icons, section ID; measure unit/target/days; area ID (required, `0` when unassigned), distraction flag, position |
 | `habit_weekdays` | `habit_id, weekday` | One selected weekday per row, Monday = 0 |
 | `habit_days` | `habit_id, date` | `mark`, `repetitions`, `resisted`, `value` in thousandths, `has_log`; NULL preserves the difference between absent and zero |
 | `habit_entries` | `habit_id, date, id` | Each happened/resisted entry: `kind`, `position`, `at`, `amount`, `note` |

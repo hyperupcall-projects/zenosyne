@@ -18,9 +18,9 @@ use crate::audio::Tone;
 use crate::hex::HexColor;
 
 pub use zenosyne_core::config::{
-	CalendarSettings, DatabaseSyncSettings, Goal, LifeArea, Measure, Objective, PERSONAL_AREA,
-	Pace, Project, ProjectsSettings, Status, TriageRequirements, WeekRange, config_path,
-	project_dirs,
+	CalendarSettings, DatabaseSyncSettings, Goal, LifeArea, Measure, OTHER_AREA, Objective,
+	PERSONAL_AREA, Pace, Project, ProjectsSettings, Status, TriageRequirements, WeekRange,
+	config_path, project_dirs,
 };
 pub use zenosyne_core::places::{DistanceUnit, MapApp, Place, RouteMode, SavedRoute, TravelMode};
 

@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 use std::time::Duration;
 
 use chrono::NaiveDate;
@@ -206,9 +206,8 @@ pub struct Project {
 	/// Where the project's files are kept on disk.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub directory: Option<PathBuf>,
-	/// The [`LifeArea`] it belongs to, by id. Data from before every project
-	/// had one is read as [`PERSONAL_AREA`].
-	#[serde(default = "personal_area_id", deserialize_with = "area_or_personal")]
+	/// The [`LifeArea`] it belongs to, or [`OTHER_AREA`] when unassigned.
+	#[serde(default = "other_area_id", deserialize_with = "area_or_other")]
 	pub area: u64,
 }
 
@@ -218,19 +217,19 @@ impl Project {
 	}
 }
 
-/// The life area new projects and habits go in, and where those of a removed
-/// area move to. It always exists and cannot be removed, though it can be
-/// renamed.
+/// The built-in editable life area. It can be renamed but cannot be removed.
 pub const PERSONAL_AREA: u64 = 1;
 
-pub fn personal_area_id() -> u64 {
-	PERSONAL_AREA
+/// The generated life area for projects and habits without an assigned area.
+pub const OTHER_AREA: u64 = 0;
+
+pub fn other_area_id() -> u64 {
+	OTHER_AREA
 }
 
-/// Reads a project's or habit's area, taking an absent or null one, as data
-/// from before every project and habit had an area, to be Personal.
-pub fn area_or_personal<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-	Ok(Option::<u64>::deserialize(d)?.unwrap_or(PERSONAL_AREA))
+/// Reads a project's or habit's area, treating null as unassigned.
+pub fn area_or_other<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+	Ok(Option::<u64>::deserialize(d)?.unwrap_or(OTHER_AREA))
 }
 
 /// A part of life, such as health or work, with a vision of where it is
@@ -319,6 +318,14 @@ impl LifeArea {
 		)
 	}
 }
+
+static GENERATED_AREA: LazyLock<LifeArea> = LazyLock::new(|| {
+	let mut area = LifeArea::new(OTHER_AREA, "Other".to_owned());
+	area.summary =
+		"This area is automatically generated for projects and habits without a life area."
+			.to_owned();
+	area
+});
 
 /// One goal of a life area: something aspired to, which can be reached in
 /// more than one way. How it will be reached is up to its objectives.
@@ -534,7 +541,7 @@ impl Default for ProjectsSettings {
 			name: name.to_owned(),
 			color: None,
 			directory: None,
-			area: PERSONAL_AREA,
+			area: OTHER_AREA,
 		})
 		.collect();
 
@@ -582,10 +589,8 @@ impl ProjectsSettings {
 
 	/// A project label qualified by its life area, including any project subpath.
 	pub fn project_path(&self, project: &Project) -> String {
-		let area = self
-			.area(self.resolve_area(project.area))
-			.map_or("Personal", |area| area.name.as_str());
-		format!("{area}/{}", project.name)
+		let area = self.area(project.area).unwrap_or(&GENERATED_AREA);
+		format!("{}/{}", area.name, project.name)
 	}
 
 	/// Tidies `input` into a project name and checks that no other project
@@ -624,7 +629,7 @@ impl ProjectsSettings {
 			name,
 			color: None,
 			directory: None,
-			area: PERSONAL_AREA,
+			area: OTHER_AREA,
 		});
 		self.sort();
 		id
@@ -635,7 +640,16 @@ impl ProjectsSettings {
 	}
 
 	pub fn area(&self, id: u64) -> Option<&LifeArea> {
-		self.areas.iter().find(|area| area.id == id)
+		if id == OTHER_AREA {
+			Some(&GENERATED_AREA)
+		} else {
+			self.areas.iter().find(|area| area.id == id)
+		}
+	}
+
+	/// User-editable areas in their saved order, followed by the generated area.
+	pub fn life_areas(&self) -> impl Iterator<Item = &LifeArea> {
+		self.areas.iter().chain(std::iter::once(&*GENERATED_AREA))
 	}
 
 	pub fn area_mut(&mut self, id: u64) -> Option<&mut LifeArea> {
@@ -643,28 +657,21 @@ impl ProjectsSettings {
 	}
 
 	/// The area something filed under `area` is listed in: that area when it
-	/// exists, otherwise [`PERSONAL_AREA`]. An area can be missing only while
-	/// another device's removal of it is still arriving.
+	/// exists, otherwise [`OTHER_AREA`]. An assignment can refer to an area
+	/// that has not synced to this device yet.
 	pub fn resolve_area(&self, area: u64) -> u64 {
 		if self.area(area).is_some() {
 			area
 		} else {
-			PERSONAL_AREA
+			OTHER_AREA
 		}
 	}
 
-	/// Puts back the Personal area if the data somehow lost it, and moves any
-	/// project whose area is gone into Personal, so that every project is in
-	/// an area that exists.
+	/// Puts back the Personal area if the data somehow lost it and repairs
+	/// duplicate goal and objective ids.
 	pub fn ensure_personal_area(&mut self) {
 		if self.area(PERSONAL_AREA).is_none() {
 			self.areas.insert(0, personal_area());
-		}
-		let areas: std::collections::HashSet<u64> = self.areas.iter().map(|a| a.id).collect();
-		for project in &mut self.items {
-			if !areas.contains(&project.area) {
-				project.area = PERSONAL_AREA;
-			}
 		}
 		self.ensure_unique_life_ids();
 	}
@@ -742,8 +749,7 @@ impl ProjectsSettings {
 			return Err("A life area needs a name".to_owned());
 		}
 		let taken = self
-			.areas
-			.iter()
+			.life_areas()
 			.any(|area| Some(area.id) != except && area.name.to_lowercase() == name.to_lowercase());
 		if taken {
 			return Err(format!("There is already a life area named {name}"));
@@ -758,15 +764,14 @@ impl ProjectsSettings {
 		id
 	}
 
-	/// Removes a life area and moves its projects to Personal, which itself
-	/// cannot be removed. Its habits are kept elsewhere and are moved by the
-	/// caller.
+	/// Removes a user-created area and unassigns its projects. Its habits are
+	/// kept elsewhere and are unassigned by the caller.
 	pub fn remove_area(&mut self, id: u64) {
-		if id != PERSONAL_AREA {
+		if !matches!(id, PERSONAL_AREA | OTHER_AREA) {
 			self.areas.retain(|area| area.id != id);
 			for project in &mut self.items {
 				if project.area == id {
-					project.area = PERSONAL_AREA;
+					project.area = OTHER_AREA;
 				}
 			}
 		}
@@ -1806,13 +1811,13 @@ mod tests {
 	}
 
 	#[test]
-	fn projects_and_habits_saved_without_an_area_are_read_as_personal() {
+	fn projects_and_habits_saved_without_an_area_are_read_as_unassigned() {
 		for json in [
 			r#"{"id":7,"name":"Old"}"#,
 			r#"{"id":7,"name":"Old","area":null}"#,
 		] {
 			let project: Project = serde_json::from_str(json).unwrap();
-			assert_eq!(project.area, PERSONAL_AREA, "{json}");
+			assert_eq!(project.area, OTHER_AREA, "{json}");
 		}
 		let habit: crate::habits::Habit = serde_json::from_value(
 			serde_json::to_value(crate::habits::Habit::new("h", "Read"))
@@ -1823,23 +1828,42 @@ mod tests {
 				.unwrap(),
 		)
 		.unwrap();
-		assert_eq!(habit.area, PERSONAL_AREA);
+		assert_eq!(habit.area, OTHER_AREA);
 		// From now on the area is always written.
 		let written = serde_json::to_value(&habit).unwrap();
-		assert_eq!(written["area"], PERSONAL_AREA);
+		assert_eq!(written["area"], OTHER_AREA);
 	}
 
 	#[test]
-	fn removing_an_area_moves_its_projects_to_personal() {
+	fn other_is_generated_and_displays_unassigned_projects() {
 		let mut projects = ProjectsSettings::default();
+		let other = projects.area(OTHER_AREA).unwrap();
+		assert_eq!(other.name, "Other");
+		assert!(other.summary.contains("automatically generated"));
+		assert!(other.vision.is_empty());
+		assert!(projects.area_mut(OTHER_AREA).is_none());
+		assert!(projects.add_goal(OTHER_AREA, "Fit".into()).is_none());
+		assert!(projects.clean_area_name(" other ", None).is_err());
+		assert_eq!(projects.life_areas().last().unwrap().id, OTHER_AREA);
+		assert!(
+			serde_json::to_value(&projects).unwrap()["areas"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.all(|area| area["id"] != OTHER_AREA)
+		);
+
 		let area = projects.add_area("Health".into());
 		projects.items[0].area = area;
 		projects.remove_area(area);
-		assert!(projects.items.iter().all(|p| p.area == PERSONAL_AREA));
-		// A project whose area another device removed moves too.
+		assert!(projects.items.iter().all(|p| p.area == OTHER_AREA));
+		// Display missing areas in Other and preserve the stored assignment.
+		projects.items[1].area = PERSONAL_AREA;
 		projects.items[0].area = u64::MAX;
 		projects.ensure_personal_area();
-		assert_eq!(projects.items[0].area, PERSONAL_AREA);
+		assert_eq!(projects.resolve_area(projects.items[0].area), OTHER_AREA);
+		assert_eq!(projects.items[0].area, u64::MAX);
+		assert_eq!(projects.resolve_area(projects.items[1].area), PERSONAL_AREA);
 	}
 
 	#[test]
@@ -1861,11 +1885,11 @@ mod tests {
 			paths,
 			[
 				"Health/Gym",
-				"Personal/Personal",
-				"Personal/Personal/Chores",
-				"Personal/School/Calculus",
-				"Personal/School/Homework",
-				"Personal/Work",
+				"Other/Personal",
+				"Other/Personal/Chores",
+				"Other/School/Calculus",
+				"Other/School/Homework",
+				"Other/Work",
 				"zoo/Animals",
 			]
 		);

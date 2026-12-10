@@ -44,16 +44,19 @@ pub(super) fn PageContent() -> Element {
 	}
 }
 
-/// The synced Life areas and their goals, in the order they appear on desktop.
+/// A read-only view of the Life areas in desktop order.
 #[component]
 fn LifePage() -> Element {
 	let Session { config, .. } = use_context::<Session>();
+	let habits::EventNames(habit_names) = use_context();
 	let config = config.read();
+	let projects = &config.projects;
+	let habits = habit_names.read();
 	rsx! {
 		main { class: "life-page",
 			h1 { class: "life-page-title", "Life" }
 			div { class: "life-areas",
-				for area in &config.projects.areas {
+				for area in projects.life_areas() {
 					section { class: "life-area", key: "{area.id}",
 						h2 { "{area.name}" }
 						if !area.summary.is_empty() {
@@ -63,6 +66,23 @@ fn LifePage() -> Element {
 							ul {
 								for goal in &area.goals {
 									li { key: "{goal.id}", "{goal.name}" }
+								}
+							}
+						}
+						if area.id == zenosyne_core::config::OTHER_AREA {
+							h3 { "Projects" }
+							ul {
+								for project in projects.sorted().into_iter().filter(|p| projects.resolve_area(p.area) == area.id) {
+									li { key: "{project.id}", "{project.name}" }
+								}
+							}
+							h3 { "Habits" }
+							ul {
+								for habit in habits.habits.iter().filter(|h| projects.resolve_area(h.area) == area.id) {
+									li { key: "{habit.id}",
+										"{habit.name}"
+										if habit.archived { " · Archived" }
+									}
 								}
 							}
 						}

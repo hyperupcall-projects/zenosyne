@@ -114,8 +114,8 @@ choose (see [Distractions](./time-blocks.md#distractions)).
 
 A habit can carry out an [objective](./life-goals-projects.md#objectives). An
 objective measured by its habits is as far along as their average strength.
-A habit belongs to a life area, Personal by default, and moves into the area
-of an objective it is linked to.
+An unassigned habit appears in **Other**. Set its area on the Life page or
+link it to an objective to move it into that objective's area.
 
 ## Android
 

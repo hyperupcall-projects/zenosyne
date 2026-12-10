@@ -610,7 +610,7 @@ Stored in `habits`, `habit_sections`, `habit_weekdays`, `habit_days`,
 | `section` | string? | Section ID |
 | `measure` | `{unit, target?, days}`? | Record a number each day. `days` is 1, 7 or 30 (the period the target covers). Never affects the score |
 | `values` | `{date: i64}` | That number, in **thousandths**. Kept even if `measure` is turned off |
-| `area` | `u64` | Life area ID. Data saved without one is read as Personal (`1`) |
+| `area` | `u64` | Life area ID. Missing values are read as unassigned (`0`) |
 | `distraction` | bool | Offered by "Distracted" in time-block focus mode. Left out while false |
 
 `Frequency` (externally tagged, snake case):
@@ -683,8 +683,8 @@ erDiagram
 | | `name` | `/`-separated hierarchy: `School/Calculus` sits under `School` |
 | | `color` | `#RRGGBB`, optional |
 | | `directory` | Where the project's files are kept |
-| | `area` | Life area, required. Data saved without one is read as Personal |
-| `LifeArea` | `id` | Area `1` is **Personal**. New projects and habits go in it, and a removed area's projects and habits move to it. It always exists and cannot be removed, but it can be renamed |
+| | `area` | Life area ID, or `0` when unassigned |
+| `LifeArea` | `id` | Area `1` is **Personal** and can be renamed. Area `0` is **Other**, generated when reading the list of life areas. |
 | | `vision` | Markdown |
 | | `goals`, `objectives` | Owned by the area |
 | `Goal` | `id`, `name`, `description` | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: its progress is that of its objectives |

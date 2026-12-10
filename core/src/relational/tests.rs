@@ -539,7 +539,7 @@ fn areas(raw: &Connection) -> Vec<Option<String>> {
 		.unwrap()
 }
 #[test]
-fn schema_19_habits_without_an_area_are_put_in_personal() {
+fn schema_19_habits_without_an_area_are_put_in_other() {
 	let (_dir, path) = database();
 	task_db::write_document(&path, "habits", &library()).unwrap();
 	let raw = db(&path);
@@ -564,7 +564,7 @@ fn schema_19_habits_without_an_area_are_put_in_personal() {
 
 	task_db::Database::open(&path).unwrap();
 	let raw = db(&path);
-	assert!(areas(&raw).iter().all(|a| a.as_deref() == Some("1")));
+	assert!(areas(&raw).iter().all(|a| a.as_deref() == Some("0")));
 	assert!(raw.execute("UPDATE habits SET area_id=NULL", []).is_err());
 	assert_eq!(all(&raw, None).unwrap().len(), rows);
 	// Each habit's new area is sent to the other devices.
@@ -578,13 +578,17 @@ fn schema_19_habits_without_an_area_are_put_in_personal() {
 		library
 			.habits
 			.iter()
-			.all(|h| h.area == crate::config::PERSONAL_AREA)
+			.all(|h| h.area == crate::config::OTHER_AREA)
 	);
 }
 #[test]
-fn a_habit_received_without_an_area_is_put_in_personal() {
+fn a_habit_received_without_an_area_is_put_in_other() {
 	let (_dir, path) = database();
-	task_db::write_document(&path, "habits", &library()).unwrap();
+	let mut library = library();
+	for habit in &mut library.habits {
+		habit.area = crate::config::PERSONAL_AREA;
+	}
+	task_db::write_document(&path, "habits", &library).unwrap();
 	let raw = db(&path);
 	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
 	let ((_, key), mut row) = all(&raw, Some("habits"))
@@ -601,7 +605,7 @@ fn a_habit_received_without_an_area_is_put_in_personal() {
 		row: Some(row),
 	};
 	sync::apply(&raw, &[change]).unwrap();
-	assert!(areas(&raw).contains(&Some("1".into())));
+	assert!(areas(&raw).contains(&Some("0".into())));
 	assert!(!areas(&raw).contains(&None));
 }
 #[test]

@@ -438,7 +438,7 @@ pub(super) fn decode(key: &str, rows: &Rows) -> io::Result<Value> {
 					.map(|s| s.parse::<u64>())
 					.transpose()
 					.map_err(invalid)?
-					.unwrap_or(crate::config::PERSONAL_AREA);
+					.unwrap_or(crate::config::OTHER_AREA);
 				h.distraction = model(r[20].clone())?;
 				for d in rows
 					.iter()

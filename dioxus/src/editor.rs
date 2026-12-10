@@ -4570,7 +4570,7 @@ mod tests {
 			&html,
 			&[
 				"Write report",
-				"Personal/Work",
+				"Other/Work",
 				"value=\"45\"",
 				"deep work",
 				"P2",
