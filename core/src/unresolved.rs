@@ -41,6 +41,8 @@ pub struct Unresolved {
 	pub unslotted: usize,
 }
 
+const MAX_DISPLAY_COUNT: usize = 99;
+
 impl Unresolved {
 	pub fn count(self, kind: Kind) -> usize {
 		match kind {
@@ -54,6 +56,10 @@ impl Unresolved {
 		self.unfinished + self.inbox + self.unslotted
 	}
 
+	pub fn display_count(self, kind: Kind) -> usize {
+		self.count(kind).min(MAX_DISPLAY_COUNT)
+	}
+
 	pub fn needs_attention(self) -> bool {
 		self.total() > 0
 	}
@@ -65,7 +71,7 @@ impl Unresolved {
 
 	/// What the closed bar says.
 	pub fn headline(self) -> String {
-		match self.total() {
+		match self.total().min(MAX_DISPLAY_COUNT) {
 			0 => "No unresolved tasks".to_owned(),
 			1 => "1 unresolved task".to_owned(),
 			total => format!("{total} unresolved tasks"),
@@ -90,6 +96,34 @@ mod tests {
 			unslotted: 0,
 		};
 		assert_eq!(many.headline(), "52 unresolved tasks");
+		assert_eq!(
+			Unresolved {
+				unfinished: 98,
+				..many
+			}
+			.headline(),
+			"99 unresolved tasks"
+		);
+		assert_eq!(
+			Unresolved {
+				unfinished: 99,
+				..many
+			}
+			.headline(),
+			"99 unresolved tasks"
+		);
+	}
+
+	#[test]
+	fn row_counts_are_capped_for_display() {
+		for (count, displayed) in [(0, 0), (9, 9), (10, 10), (99, 99), (100, 99)] {
+			let summary = Unresolved {
+				unfinished: count,
+				..Unresolved::default()
+			};
+			assert_eq!(summary.display_count(Kind::Unfinished), displayed);
+			assert_eq!(summary.count(Kind::Unfinished), count);
+		}
 	}
 
 	#[test]

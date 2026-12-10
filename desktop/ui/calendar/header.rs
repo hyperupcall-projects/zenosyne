@@ -476,6 +476,7 @@ pub(super) fn unresolved_bar<'a>(
 		weight: Weight::Bold,
 		..Font::DEFAULT
 	};
+	let inner = crate::ui::controls::RADIUS_CONTROL - 1.0;
 	let headline = text(summary.headline())
 		.size(metrics.label())
 		.font(bold)
@@ -525,7 +526,6 @@ pub(super) fn unresolved_bar<'a>(
 			};
 			// Inside the 1px border, so its corners follow the border's
 			// inner curve; open, the rows below take the bottom ones.
-			let inner = crate::ui::controls::RADIUS_CONTROL - 1.0;
 			let radius = if open {
 				iced::border::Radius::default().top(inner)
 			} else {
@@ -562,19 +562,32 @@ pub(super) fn unresolved_bar<'a>(
 		.into()
 	};
 
-	let mut content = column![bar].width(Fill);
+	let mut content = column![].width(Fill);
 	if open {
+		// Paint the divider under the button so fractional pixel boundaries
+		// cannot expose the card between the header fill and its lower edge.
+		content = content.push(
+			container(bar)
+				.padding(iced::Padding::ZERO.bottom(1.0))
+				.style(move |theme: &Theme| container::Style {
+					background: Some(border_color(theme).into()),
+					border: iced::Border {
+						radius: iced::border::Radius::default().top(inner),
+						..iced::Border::default()
+					},
+					..container::Style::default()
+				}),
+		);
 		for (index, kind) in UnresolvedKind::ALL.into_iter().enumerate() {
-			content = content
-				.push(unresolved_separator(move |theme| {
-					if index == 0 {
-						border_color(theme)
-					} else {
-						theme.extended_palette().background.neutral.color
-					}
-				}))
-				.push(unresolved_row(summary, kind, metrics));
+			if index > 0 {
+				content = content.push(unresolved_separator(|theme| {
+					theme.extended_palette().background.neutral.color
+				}));
+			}
+			content = content.push(unresolved_row(summary, kind, metrics));
 		}
+	} else {
+		content = content.push(bar);
 	}
 	container(content)
 		.width(Fill)
@@ -605,14 +618,14 @@ fn unresolved_row<'a>(
 ) -> Element<'a, Message> {
 	let count = summary.count(kind);
 	let color = urgency_color(Some(kind));
-	let number = text(count.to_string())
-		.size(metrics.label() * 2.0)
+	let number_size = metrics.label() * 2.0;
+	let number = text(summary.display_count(kind).to_string())
+		.size(number_size)
 		.font(Font {
 			weight: Weight::Bold,
 			..Font::DEFAULT
 		})
-		.align_x(iced::alignment::Horizontal::Right)
-		.width(40)
+		.width(crate::ui::layout::digit_width(number_size, 2))
 		.style(move |theme: &Theme| text::Style {
 			color: Some(if count > 0 {
 				color(theme)
@@ -659,7 +672,7 @@ fn unresolved_row<'a>(
 			top: 8.0,
 			right: 10.0,
 			bottom: 8.0,
-			left: 12.0,
+			left: 10.0,
 		})
 		.align_y(Alignment::Center)
 		.into()

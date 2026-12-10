@@ -1048,7 +1048,7 @@ fn UnresolvedBar(summary: DaySummary) -> Element {
 							class: "unresolved-row",
 							"data-urgency": urgency_name(kind),
 							"data-empty": summary.count(kind) == 0,
-							span { class: "unresolved-count", "{summary.count(kind)}" }
+								span { class: "unresolved-count", "{summary.display_count(kind)}" }
 							span { class: "unresolved-label",
 								"{kind.label()}"
 								small { "{kind.detail()}" }
