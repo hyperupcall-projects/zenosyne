@@ -1,6 +1,6 @@
 //! Page navigation and the transient selections shared by calendar surfaces.
 use super::*;
-use zenosyne_core::theme::plan_layout::AGENDA_LABEL;
+use zenosyne_core::theme::plan_layout::{AGENDA_LABEL, SWITCH_INTERVAL_LABEL};
 #[derive(Clone, Copy)]
 pub(super) struct Navigation {
 	pub current_day: Signal<NaiveDate>,
@@ -268,8 +268,8 @@ pub(super) fn Topbar() -> Element {
 						}
 						button {
 							class: "plan-toggle",
-							title: "Choose what to plan",
-							aria_label: "Choose what to plan",
+							title: SWITCH_INTERVAL_LABEL,
+							aria_label: SWITCH_INTERVAL_LABEL,
 							aria_expanded: plan_menu_open().to_string(),
 							onclick: move |_| {
 								show_clock.set(false);

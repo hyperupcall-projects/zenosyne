@@ -299,7 +299,6 @@ fn nav_icon(icon: NavIcon) -> Element {
 						stroke: "none",
 						fill: match paint {
 							Paint::Plain => "currentColor",
-							Paint::Header => "var(--calendar-header)",
 							Paint::Today => "var(--calendar-today)",
 							Paint::Event => "var(--calendar-event)",
 						},

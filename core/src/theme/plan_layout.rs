@@ -8,6 +8,7 @@ use crate::more_menu::Shape;
 use Shape::{Circle, RoundedRect};
 
 pub const AGENDA_LABEL: &str = "Agenda";
+pub const SWITCH_INTERVAL_LABEL: &str = "Switch time interval";
 
 /// Space kept clear on every side of the square, as for the calendar icon.
 pub const MARGIN: f32 = super::calendar_page::MARGIN;
@@ -20,8 +21,6 @@ pub const PLAIN_ALPHA: f32 = super::calendar_page::PLAIN_DAY_ALPHA;
 pub enum Paint {
 	/// The icon's ink at [`PLAIN_ALPHA`].
 	Plain,
-	/// The calendar icon's red header.
-	Header,
 	/// The calendar icon's blue today.
 	Today,
 	/// The calendar icon's green event.
@@ -72,10 +71,9 @@ impl Paint {
 	/// The color of a part that isn't [`Paint::Plain`], deep on light themes
 	/// and bright on dark ones.
 	pub fn accent(self, dark: bool) -> Option<iced_core::Color> {
-		let [header, today, event] = super::calendar_page::colors(dark);
+		let [_, today, event] = super::calendar_page::colors(dark);
 		match self {
 			Self::Plain => None,
-			Self::Header => Some(header),
 			Self::Today => Some(today),
 			Self::Event => Some(event),
 		}
@@ -131,7 +129,7 @@ const MONTH: &[(Shape, Paint)] = &[
 
 /// Three entries, each a colored dot beside its line.
 const AGENDA_LIST: &[(Shape, Paint)] = &[
-	(dot(4.5), Paint::Header),
+	(dot(4.5), Paint::Event),
 	(entry(4.5), Paint::Plain),
 	(dot(12.0), Paint::Today),
 	(entry(12.0), Paint::Plain),

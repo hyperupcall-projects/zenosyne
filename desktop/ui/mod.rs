@@ -59,7 +59,7 @@ use crate::app::{
 use crate::app::{Message, Popup, Screen, State};
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
-use zenosyne_core::theme::plan_layout::{AGENDA_LABEL, PlanLayout};
+use zenosyne_core::theme::plan_layout::{AGENDA_LABEL, PlanLayout, SWITCH_INTERVAL_LABEL};
 
 use layout::Metrics;
 
@@ -745,6 +745,7 @@ const NAV_LABEL: f32 = 13.0;
 const NAV_TAB_HEIGHT: f32 = 30.0;
 const NAV_ICON: f32 = 22.0;
 const NAV_CAPTION_GAP: f32 = 4.0;
+const PLAN_MENU_GAP: f32 = NAV_CAPTION_GAP + 2.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CalendarNavSize {
@@ -1091,15 +1092,17 @@ fn do_and_plan<'a>(
 				color: controls::nav_edge_color(theme),
 				..iced::widget::rule::default(theme)
 			}),
-			container(
+			nav_target(
 				button(text("▾").size(NAV_LABEL).center())
 					.width(size.arrow)
 					.height(tab_height(metrics))
 					.padding(0)
 					.on_press(Message::Navigation(NavigationMessage::ViewMenuToggled))
 					.style(view_half_style(active)),
-			)
-			.id("plan-menu-toggle"),
+				SWITCH_INTERVAL_LABEL,
+				"plan-menu-toggle",
+				state.popup != Some(Popup::ViewMenu),
+			),
 		]
 		.height(tab_height(metrics))
 		.align_y(Center),
@@ -1294,32 +1297,31 @@ fn view_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 						.size(metrics.label())
 						.wrapping(text::Wrapping::None),
 				]
-				.spacing(NAV_CAPTION_GAP)
+				.spacing(PLAN_MENU_GAP)
 				.align_y(Center),
 			)
 			.width(Fill)
+			.padding(button::DEFAULT_PADDING.horizontal(tab_pad(metrics)))
 			.on_press(plan_view_message(view))
 			.style(controls::top_nav(selected)),
 		);
 	}
 
-	let width = plan_menu_width(metrics);
+	let fit = nav_fit(metrics);
+	let left = plan_button_x(metrics, fit);
+	let width = plan_menu_width(metrics).min((metrics.size.width - left).max(1.0));
 	let card = container(panel)
 		.id("plan-menu")
 		.width(Length::Fixed(width))
 		.padding(POPUP_PAD)
 		.style(crate::ui::controls::surface);
 
-	let fit = nav_fit(metrics);
-	let left = plan_button_x(metrics, fit).min((metrics.size.width - width).max(0.0));
-	// Under the Do/Plan popup when that popup is what holds the button.
-	let top = tabs_height(state, metrics)
-		+ metrics.spacing
-		+ if fit.folded {
-			2.0 * tab_height(metrics) + tab_gap(metrics) + 2.0 * POPUP_PAD + metrics.spacing
-		} else {
-			0.0
-		};
+	let top = if fit.folded {
+		// The split button sits on the second row of the calendar popup.
+		do_plan_menu_top(state, metrics) + POPUP_PAD + 2.0 * tab_height(metrics) + tab_gap(metrics)
+	} else {
+		TAB_TOP_MARGIN + tab_height(metrics)
+	};
 	let layers: Vec<Element<'a, Message>> = vec![dismiss.into(), below_nav(top, left, card.into())];
 	iced::widget::stack(layers).into()
 }
@@ -1330,9 +1332,11 @@ fn plan_menu_width(metrics: &Metrics) -> f32 {
 		.into_iter()
 		.map(|view| calendar::text_width_of(view.label(), metrics.label()))
 		.fold(0.0_f32, f32::max);
-	let wanted = longest + NAV_ICON + NAV_CAPTION_GAP + 20.0 + 2.0 * POPUP_PAD;
-	let limit = (metrics.size.width - 8.0).max(1.0);
-	wanted.min(limit)
+	longest + NAV_ICON + PLAN_MENU_GAP + 2.0 * (POPUP_PAD + tab_pad(metrics))
+}
+
+fn do_plan_menu_top(state: &State, metrics: &Metrics) -> f32 {
+	tabs_height(state, metrics) + metrics.spacing
 }
 
 /// Agenda and Plan, shown from the calendar icon at extremely small widths.
@@ -1346,7 +1350,7 @@ fn do_plan_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	let layers: Vec<Element<'a, Message>> = vec![
 		dismiss.into(),
 		below_nav(
-			tabs_height(state, metrics) + metrics.spacing,
+			do_plan_menu_top(state, metrics),
 			TAB_SIDE_MARGIN,
 			card.into(),
 		),

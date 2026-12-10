@@ -116,6 +116,8 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			let html = dioxus_ssr::render(&dom);
 			assert!(html.contains("aria-label=\"Agenda\""));
 			assert!(html.contains("aria-label=\"Multi-day\""));
+			assert!(html.contains("title=\"Switch time interval\""));
+			assert!(html.contains("aria-label=\"Switch time interval\""));
 			let tasks = html
 				.split_once("title=\"Tasks\"")
 				.unwrap()

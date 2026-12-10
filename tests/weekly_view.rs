@@ -515,6 +515,10 @@ fn plan_split_button_remembers_and_opens_the_selected_period() -> Result<(), Err
 			open_plan(&mut state, size)?;
 			assert_eq!((state.screen, state.view), before);
 			let mut ui = render_main(&state, size);
+			let switch = ui.find(iced::widget::Id::new("plan-switch"))?.bounds();
+			let menu = ui.find(iced::widget::Id::new("plan-menu"))?.bounds();
+			assert!((menu.x - switch.x).abs() < 0.01, "{menu:?} and {switch:?}");
+			assert_eq!(menu.y, switch.y + switch.height);
 			click_plan_option(&mut ui, option)?;
 			for message in ui.into_messages() {
 				let _ = app::update(&mut state, message);

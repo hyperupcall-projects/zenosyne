@@ -171,11 +171,12 @@ textarea {
 }
 
 .plan-menu {
-    top: calc(100% + 4px);
+    top: 100%;
     left: 0;
     width: max-content;
     min-width: 100%;
     max-width: calc(100vw - 16px);
+    padding-inline: 2px;
 }
 
 .plan-menu .nav-tab {
@@ -215,6 +216,7 @@ textarea {
 
 .plan-menu .nav-caption {
     justify-content: flex-start;
+    gap: 6px;
 }
 
 .plan-main:focus-visible,

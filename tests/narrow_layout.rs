@@ -610,11 +610,8 @@ fn the_calendar_icon_shows_agenda_plan_and_tasks() -> Result<(), Error> {
 	let mut ui = render(&state, size);
 	let switch = nav(&mut ui, "plan-switch");
 	let menu = nav(&mut ui, "plan-menu");
-	assert!(menu.y >= switch.y + switch.height, "the menu covers Plan");
-	assert!(
-		(menu.x - switch.x).abs() < 1.0,
-		"the menu is not under Plan"
-	);
+	assert!((menu.x - switch.x).abs() < 0.01, "{menu:?} and {switch:?}");
+	assert_eq!(menu.y, switch.y + switch.height);
 	assert!(menu.x + menu.width <= size.width);
 	Ok(())
 }
