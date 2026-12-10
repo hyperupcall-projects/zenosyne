@@ -163,12 +163,7 @@ class MediaInputActivity : Activity() {
         if (!MediaInput.current(token)) return
         val target = MediaInput.output(this, token, ".image")
         try {
-            contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(8192); var total = 0
-                    while (true) { val n = input.read(buffer); if (n < 0) break; total += n; check(total <= 20 * 1024 * 1024) { "Picture exceeds 20 MB" }; output.write(buffer, 0, n) }
-                }
-            } ?: error("Cannot read picture")
+            copyPicture(this, uri, target)
             MediaInput.result(token, JSONObject().put("path", target.absolutePath))
         } catch (error: Exception) { target.delete(); throw error }
     }
@@ -186,6 +181,24 @@ class MediaInputActivity : Activity() {
         } catch (error: Exception) { MediaInput.fail(token, error.message ?: "Cannot read image") }
         finish()
     }
+}
+
+internal fun copyPicture(context: Context, uri: Uri, target: File) {
+    val limit = 20 * 1024 * 1024
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        target.outputStream().use { output ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val size = input.read(buffer)
+                if (size < 0) break
+                total += size
+                check(total <= limit) { "Picture exceeds 20 MB" }
+                output.write(buffer, 0, size)
+            }
+            check(total > 0) { "Picture is empty" }
+        }
+    } ?: error("Cannot read picture")
 }
 
 /** A single temporary camera output, granted only to the camera app. */

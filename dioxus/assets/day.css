@@ -2141,6 +2141,10 @@ button.unresolved-bar:focus-visible {
     z-index: 70;
 }
 
+.shared-create-sheet > .editor-backdrop {
+    z-index: 110;
+}
+
 .editor {
     height: 92vh;
     height: 92dvh;

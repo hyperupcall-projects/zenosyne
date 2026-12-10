@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use serde_json::{Value, json};
 use std::{
 	collections::BTreeMap,
+	path::{Path, PathBuf},
 	sync::{
 		Arc,
 		atomic::{AtomicBool, AtomicU64, Ordering},
@@ -237,6 +238,7 @@ pub fn Controls(
 	capture: Capture,
 	disabled: bool,
 	mut active: Signal<bool>,
+	#[props(default)] shared_picture: Option<PathBuf>,
 	on_patch: EventHandler<Patch>,
 	/// Events read from a picture or text, and which of the two ("picture", "text").
 	on_events: EventHandler<(Vec<ai_input::events::Found>, &'static str)>,
@@ -289,7 +291,7 @@ pub fn Controls(
 			phase.set(String::new());
 		});
 	};
-	let mut run = move |source: &'static str| {
+	let mut run = move |source: &'static str, picture: Option<PathBuf>| {
 		if active() || disabled {
 			return;
 		}
@@ -323,6 +325,12 @@ pub fn Controls(
 		active.set(true);
 		spawn(async move {
 			let result = async {
+				if let Some(path) = picture {
+					phase.set("Reading picture…".into());
+					let events = worker(move || read_picture(&path, &settings)).await?;
+					on_events.call((events, "picture"));
+					return Ok(Some(()));
+				}
 				media_input::request(json!({"op":"start","id":id,"source":source}))?;
 				let path = loop {
 					tokio::time::sleep(Duration::from_millis(50)).await;
@@ -402,14 +410,11 @@ pub fn Controls(
 				} else {
 					phase.set("Reading picture…".into());
 					let events = worker(move || {
-						let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+						let events = read_picture(path.as_ref(), &settings);
 						let _ = std::fs::remove_file(&path);
-						ai_input::image::extract(&bytes?, &settings).map_err(|e| e.to_string())
+						events
 					})
 					.await?;
-					if events.is_empty() {
-						return Err("No calendar events found in this picture".to_owned());
-					}
 					on_events.call((events, "picture"));
 				}
 				Ok::<_, String>(Some(()))
@@ -437,7 +442,7 @@ pub fn Controls(
 					div { class: "ai-toolbar",
 						button { class: "btn ai-microphone ai-source", r#type: "button", aria_pressed: listening.to_string(),
 							style: "background: color-mix(in srgb, var(--card), white {brightness}%);", disabled: disabled || (active() && !listening),
-							onclick: move |_| { if active() { let _ = media_input::request(json!({"op":"stop","id":id})); phase.set("Finishing recording…".into()); } else { voice_run("voice"); } },
+							onclick: move |_| { if active() { let _ = media_input::request(json!({"op":"stop","id":id})); phase.set("Finishing recording…".into()); } else { voice_run("voice", None); } },
 							{Capture::Voice.icon()}
 							if listening { "Finish recording" } else { "Start recording" }
 						}
@@ -454,21 +459,29 @@ pub fn Controls(
 				},
 				Capture::Picture => rsx! {
 					div { class: "ai-toolbar",
-						button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| camera_run("camera"),
+						button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| camera_run("camera", None),
 							{Capture::Picture.icon()} "Take picture"
 						}
 					}
 				},
 				Capture::Upload => rsx! {
-					div { class: "ai-toolbar",
-						button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| run("file"),
-							{Capture::Upload.icon()} "Choose file"
+					if let Some(path) = shared_picture {
+						div { class: "ai-toolbar",
+							button { class:"btn primary", r#type:"button", disabled: disabled || active(), onclick:move |_| run("shared", Some(path.clone())),
+								"Find events in shared picture"
+							}
 						}
-						button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard"),
-							{Capture::Upload.icon()} "Paste screenshot"
+					} else {
+						div { class: "ai-toolbar",
+							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| run("file", None),
+								{Capture::Upload.icon()} "Choose file"
+							}
+							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard", None),
+								{Capture::Upload.icon()} "Paste screenshot"
+							}
 						}
+						p {class:"hint","A screenshot or picture: PNG, JPEG or WebP, up to 20 MB."}
 					}
-					p {class:"hint","A screenshot or picture: PNG, JPEG or WebP, up to 20 MB."}
 				},
 				Capture::Manual => rsx! {},
 			}
@@ -489,6 +502,15 @@ pub fn Controls(
 			}
 		}
 	}
+}
+
+fn read_picture(path: &Path, settings: &Settings) -> Result<Vec<ai_input::events::Found>, String> {
+	let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+	let events = ai_input::image::extract(&bytes, settings).map_err(|error| error.to_string())?;
+	if events.is_empty() {
+		return Err("No calendar events found in this picture".into());
+	}
+	Ok(events)
 }
 
 fn setting<'a>(settings: &'a mut Settings, key: &str) -> &'a mut String {

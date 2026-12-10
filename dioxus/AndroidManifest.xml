@@ -55,6 +55,20 @@
         <activity android:name="dev.kofler.zenosyne.input.MediaInputActivity"
             android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name="dev.kofler.zenosyne.input.ShareActivity"
+            android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenLayout|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/webp" />
+            </intent-filter>
+        </activity>
         <provider android:name="dev.kofler.zenosyne.input.CameraOutput"
             android:authorities="dev.kofler.zenosyne.ai-input"
             android:exported="false" android:grantUriPermissions="true" />

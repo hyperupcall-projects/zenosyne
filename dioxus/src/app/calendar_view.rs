@@ -10,6 +10,10 @@ pub(super) fn Workspace() -> Element {
 	let data = use_day_data();
 	use_context_provider(|| data);
 	warnings::Issues::provide();
+	#[cfg(target_os = "android")]
+	let shared = rsx! { super::share::SharedCreateSheet {} };
+	#[cfg(not(target_os = "android"))]
+	let shared = rsx! {};
 	rsx! {
 		navigation::Topbar {}
 		navigation::SelectionLifetime {}
@@ -22,6 +26,7 @@ pub(super) fn Workspace() -> Element {
 		sheets::AuxiliarySheets {}
 		sheets::LogSheet { Warnings {} }
 		sheets::ViewSheet {}
+		{shared}
 	}
 }
 

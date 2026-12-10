@@ -144,6 +144,10 @@ pub fn CreateSheet(
 	/// Manual entry shows the type tabs. Anything else opens the multimedia menu.
 	#[props(default)]
 	capture: Capture,
+	/// Title and description supplied by Android's Share menu.
+	#[props(default)]
+	initial_text: (String, String),
+	#[props(default)] shared_picture: Option<std::path::PathBuf>,
 	/// What is loaded, from which label suggestions are drawn.
 	#[props(default)]
 	events: Vec<Event>,
@@ -168,8 +172,9 @@ pub fn CreateSheet(
 			Kind::Task
 		}
 	});
-	let mut title = use_signal(String::new);
-	let mut description = use_signal(String::new);
+	let (initial_title, initial_description) = initial_text;
+	let mut title = use_signal(move || initial_title);
+	let mut description = use_signal(move || initial_description);
 	let mut color_input = use_signal(String::new);
 	let mut date = use_signal(|| range.map_or(day, |range| range.start.date()).to_string());
 	let mut end_date = use_signal(|| range.map_or(day, |range| range.end.date()).to_string());
@@ -364,7 +369,9 @@ pub fn CreateSheet(
 					// How the item is being taken in, as chosen from the footer's New buttons.
 					span { class: "capture-heading",
 						{capture().colored_icon()}
-						span { class: "capture-label", "{capture().label()}" }
+						span { class: "capture-label",
+							if shared_picture.is_some() { "Shared picture" } else { "{capture().label()}" }
+						}
 					}
 					div { class: "modal-titles" }
 					button {
@@ -391,6 +398,7 @@ pub fn CreateSheet(
 					if capture() != Capture::Manual {
 						ai_input::Controls {
 							settings: models, context: ai_context, capture: capture(), disabled: busy(), active: ai_active,
+							shared_picture,
 							on_patch: move |patch: zenosyne_core::ai_input::voice::Patch| {
 								let (plain_title, mut draft) = task_details().merge(&title(), today, &patch_projects);
 								draft.apply(&patch);
@@ -1300,19 +1308,47 @@ mod media_tests {
 		assert!(!html.contains("aria-haspopup"));
 	}
 	#[test]
+	fn a_shared_link_opens_a_task_draft_with_the_original_url() {
+		fn app() -> Element {
+			rsx! {
+				CreateSheet {
+					settings: CalendarSettings::default(), projects: ProjectsSettings::default(),
+					calendars: vec![], default_calendar: None,
+					day: NaiveDate::from_ymd_opt(2026, 11, 17).unwrap(),
+					initial_text: ("An article".to_owned(), "https://example.com/article#section".to_owned()),
+					on_created: |_| {}, on_close: |_| {},
+				}
+			}
+		}
+		let mut dom = VirtualDom::new(app);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("An article"));
+		assert!(html.contains("https://example.com/article#section"));
+		assert!(html.contains(">Add</button>"));
+	}
+
+	#[test]
 	fn each_capture_shows_only_its_own_controls() {
-		fn render(capture: Capture) -> String {
+		fn render(capture: Capture, shared_picture: Option<std::path::PathBuf>) -> String {
 			#[component]
-			fn App(capture: Capture) -> Element {
+			fn App(capture: Capture, shared_picture: Option<std::path::PathBuf>) -> Element {
 				let active = use_signal(|| false);
 				rsx! {
 					ai_input::Controls {
 						settings: Default::default(), context: json!({}), capture, disabled: false, active,
+						shared_picture,
 						on_patch: |_| {}, on_events: |_| {},
 					}
 				}
 			}
-			let mut dom = VirtualDom::new_with_props(App, AppProps { capture });
+			let mut dom = VirtualDom::new_with_props(
+				App,
+				AppProps {
+					capture,
+					shared_picture,
+				},
+			);
 			dom.rebuild_in_place();
 			dioxus_ssr::render(&dom)
 		}
@@ -1329,7 +1365,7 @@ mod media_tests {
 			(Capture::Picture, &["Take picture"][..]),
 			(Capture::Upload, &["Choose file", "Paste screenshot"][..]),
 		] {
-			let html = render(capture);
+			let html = render(capture, None);
 			for label in all {
 				assert_eq!(
 					html.contains(label),
@@ -1338,5 +1374,9 @@ mod media_tests {
 				);
 			}
 		}
+		let html = render(Capture::Upload, Some("shared.image".into()));
+		assert!(html.contains("Find events in shared picture"));
+		assert!(!html.contains("Choose file"));
+		assert!(!html.contains("Paste screenshot"));
 	}
 }

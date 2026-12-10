@@ -4,6 +4,48 @@ use super::*;
 use crate::focus;
 
 #[component]
+pub(super) fn NewItemSheet(
+	day: NaiveDate,
+	#[props(default)] range: Option<calendar_gestures::TimeRange>,
+	capture: ai_input::Capture,
+	#[props(default)] initial_text: (String, String),
+	#[props(default)] shared_picture: Option<std::path::PathBuf>,
+	on_close: EventHandler<()>,
+) -> Element {
+	let Session {
+		config,
+		mut revision,
+	} = use_context::<Session>();
+	let DayData {
+		snapshot,
+		calendar_sources,
+		..
+	} = use_context::<DayData>();
+	let config = config.read();
+	let settings = config.calendar.clone();
+	let calendars = calendar_sources();
+	let default_calendar = calendar::default_calendar_id(&calendars, &settings);
+	rsx! {
+		create::CreateSheet {
+			models: config.voice.clone(),
+			settings,
+			projects: config.projects.clone(),
+			calendars,
+			default_calendar,
+			day,
+			range,
+			capture,
+			initial_text,
+			shared_picture,
+			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
+			time_format: config.appearance.time_format,
+			on_created: move |()| revision.set(revision() + 1),
+			on_close,
+		}
+	}
+}
+
+#[component]
 pub(super) fn CalendarSheets() -> Element {
 	let Session {
 		mut config,
@@ -37,7 +79,6 @@ pub(super) fn CalendarSheets() -> Element {
 	let DayData {
 		snapshot: snapshot_memo,
 		display,
-		calendar_sources,
 		..
 	} = use_context::<DayData>();
 	let day_nav = DayNav {
@@ -119,21 +160,11 @@ pub(super) fn CalendarSheets() -> Element {
 		});
 
 	let create_sheet = show_create().then(|| {
-		let calendars = calendar_sources();
-		let default_calendar = calendar::default_calendar_id(&calendars, &settings);
 		rsx! {
-			create::CreateSheet {
-				models: config.read().voice.clone(),
-				settings: settings.clone(),
-				projects: config.read().projects.clone(),
-				calendars,
-				default_calendar,
+			NewItemSheet {
 				day: selected_day,
 				range: create_range(),
 				capture: create_capture(),
-				events: snapshot.as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
-				time_format: config.read().appearance.time_format,
-				on_created: after_write,
 				on_close: move |()| {
 					show_create.set(false);
 					create_range.set(None);

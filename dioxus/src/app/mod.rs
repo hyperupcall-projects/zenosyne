@@ -6,6 +6,8 @@ pub(crate) use calendar_view::footer_picture;
 mod navigation;
 mod polling;
 pub(crate) mod settings;
+#[cfg(target_os = "android")]
+mod share;
 mod sheets;
 mod sleep_controls;
 #[cfg(test)]
