@@ -45,8 +45,23 @@ fn insert(db: &Connection, note: &Note, update: bool) -> io::Result<()> {
 
 pub(super) fn read(directory: &Path, db: &mut Connection) -> io::Result<Library> {
 	let mut library = Library::read_files(directory)?;
+	// Only a note without an ID, with legacy metadata or with a copied ID is
+	// written below. Otherwise this takes no write lock, so a reload (on the UI
+	// thread, too) never waits for another connection's writes: in WAL mode
+	// readers do not block on a writer.
+	let writes = {
+		let mut ids = HashSet::new();
+		library
+			.notes
+			.iter()
+			.any(|note| note.id.trim().is_empty() || note.migrate || !ids.insert(note.id.as_str()))
+	};
 	let tx = db
-		.transaction_with_behavior(TransactionBehavior::Immediate)
+		.transaction_with_behavior(if writes {
+			TransactionBehavior::Immediate
+		} else {
+			TransactionBehavior::Deferred
+		})
 		.map_err(io::Error::other)?;
 	let mut seen = HashSet::new();
 	let mut migrated = Library::default();
@@ -196,6 +211,33 @@ mod tests {
 				.unwrap()
 				.is_none()
 		);
+	}
+
+	#[test]
+	fn reading_notes_that_have_ids_does_not_wait_for_a_writer() {
+		let directory = tempfile::tempdir().unwrap();
+		std::fs::write(directory.path().join("Kept.md"), "---\nid: kept\n---\nBody").unwrap();
+		let path = directory.path().join("metadata.sqlite3");
+		let mut writer = Connection::open(&path).unwrap();
+		let mode: String = writer
+			.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
+			.unwrap();
+		assert_eq!(mode, "wal");
+		writer
+			.execute_batch(crate::settings::schema::CREATE_DATA)
+			.unwrap();
+		let mut db = Connection::open(&path).unwrap();
+		db.busy_timeout(std::time::Duration::ZERO).unwrap();
+
+		let busy = writer
+			.transaction_with_behavior(TransactionBehavior::Immediate)
+			.unwrap();
+		assert_eq!(read(directory.path(), &mut db).unwrap().notes[0].id, "kept");
+		// Giving a note its ID writes, so that still waits its turn.
+		std::fs::write(directory.path().join("New.md"), "Body").unwrap();
+		assert!(read(directory.path(), &mut db).is_err());
+		busy.rollback().unwrap();
+		assert_eq!(read(directory.path(), &mut db).unwrap().notes.len(), 2);
 	}
 
 	#[test]
