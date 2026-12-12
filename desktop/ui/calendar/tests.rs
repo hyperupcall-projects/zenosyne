@@ -1464,11 +1464,11 @@ fn task_visibility_keeps_time_block_actions_in_place() {
 			size,
 			day_grid(&state, &metrics, crate::clock::now()),
 		);
-		// The block action uses the space previously occupied by task rows.
+		// Focus stays at the top right regardless of standalone task visibility.
 		let grid = ui.find(iced::widget::Id::new(DAY_SCROLL)).unwrap().bounds();
 		ui.point_at(Point::new(
-			400.0,
-			grid.y + state.calendar.hour_height * 2.0 - 10.0,
+			540.0,
+			grid.y + state.calendar.hour_height + 12.0,
 		));
 		ui.simulate([
 			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
@@ -1547,64 +1547,73 @@ fn a_planned_time_block_keeps_its_hover_outline_until_closed() {
 
 #[test]
 fn time_block_regions_dispatch_different_actions() {
-	// (x fraction, y fraction, expected: 0 = focus, 1 = plan, 2 = details)
-	for (width, columns, x, y, expected) in [
-		(600.0, 1, 0.8, 0.2, 1),
-		(600.0, 1, 0.8, 0.8, 0),
-		(600.0, 1, 0.8, 0.5, 2),
-		(600.0, 1, 0.997, 0.25, 2),
-		(600.0, 1, 0.2, 0.1, 2),
-		(600.0, 1, 0.2, 0.9, 2),
-		(240.0, 3, 0.9, 0.2, 1),
-		(240.0, 3, 0.9, 0.8, 0),
-		(240.0, 3, 0.1, 0.5, 2),
-	] {
-		let mut canvas = canvas_with_one_block();
-		canvas.blocks[0].time_block = true;
-		canvas.blocks[0].columns = columns;
-		let bounds = canvas.block_rect(&canvas.blocks[0], width);
-		assert_eq!(bounds, canvas.rect_for(&canvas.blocks[0], width, 540, 570));
-		let (label, focus, plan) = block_actions(bounds);
-		assert_eq!(label.x, bounds.x);
-		assert_eq!(focus.x, plan.x);
-		assert!(focus.x > label.x + label.width);
-		assert!(plan.y > bounds.y);
-		assert!(plan.height < bounds.height / 2.0);
-		assert!(focus.y > plan.y + plan.height);
-		assert!(focus.y + focus.height < bounds.y + bounds.height);
-		assert!(focus.x + focus.width < bounds.x + bounds.width);
-		let element: Element<'_, Message> = canvas_widget(canvas).width(width).height(1440).into();
-		let mut ui = iced_test::Simulator::with_size(
-			iced_test::core::Settings::default(),
-			Size::new(width, 1440.0),
-			element,
-		);
-		ui.point_at(Point::new(
-			bounds.x + bounds.width * x,
-			bounds.y + bounds.height * y,
-		));
-		ui.simulate([
-			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-			iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-		]);
-		let messages: Vec<_> = ui.into_messages().collect();
-		match expected {
-			0 => assert!(messages.iter().any(|m| matches!(
-				m,
-				Message::TimeBlocking(crate::timeblocking::Action::View(id)) if id == "standup"
-			))),
-			1 => assert!(messages.iter().any(|m| matches!(
-				m,
-				Message::TimeBlocking(crate::timeblocking::Action::Plan(id)) if id == "standup"
-			))),
-			_ => assert!(
-				messages.iter().any(
-					|m| matches!(m, Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+	use calendar::timeline_actions::Kind;
+	for width in [600.0, 180.0, 100.0] {
+		for expected in 0..3 {
+			let mut canvas = canvas_with_one_block();
+			canvas.blocks[0].time_block = true;
+			let bounds = canvas.block_rect(&canvas.blocks[0], width);
+			let (label, focus, more) = timeline_controls(Kind::TimeBlock, bounds);
+			let visible = focus.width > 0.0;
+			let menu_index = if visible && expected == 0 {
+				None
+			} else {
+				Some(if visible { expected - 1 } else { expected })
+			};
+			assert!(focus.x >= label.x + label.width);
+			assert_eq!(focus.y, more.y);
+			assert!(more.y + more.height < bounds.y + bounds.height);
+			let menu = action_menu_bounds(
+				bounds,
+				if visible { 2 } else { 3 },
+				Rectangle::with_size(Size::new(width, 1440.0)),
+			);
+			let element: Element<'_, Message> =
+				canvas_widget(canvas).width(width).height(1440).into();
+			let mut ui = iced_test::Simulator::with_size(
+				Default::default(),
+				Size::new(width, 1440.0),
+				element,
+			);
+			let click = [
+				iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+				iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+			];
+			ui.point_at(if menu_index.is_some() {
+				more.center()
+			} else {
+				focus.center()
+			});
+			ui.simulate(click.clone());
+			if let Some(index) = menu_index {
+				ui.point_at(menu_row(menu, index).center());
+				ui.simulate(click);
+			}
+			let messages: Vec<_> = ui.into_messages().collect();
+			assert_eq!(messages.len(), 1, "{messages:?}");
+			match expected {
+				0 => assert!(
+					matches!(&messages[0], Message::TimeBlocking(crate::timeblocking::Action::View(id)) if id == "standup")
 				),
-				"expected details at ({x}, {y}) in {width}px/{columns} columns, got {messages:?}"
-			),
+				1 => assert!(
+					matches!(&messages[0], Message::TimeBlocking(crate::timeblocking::Action::Plan(id)) if id == "standup")
+				),
+				_ => assert!(
+					matches!(&messages[0], Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+				),
+			}
 		}
 	}
+}
+
+#[test]
+fn a_timeline_menu_stays_inside_the_scrolled_viewport() {
+	let viewport = Rectangle::new(Point::new(40.0, 900.0), Size::new(260.0, 180.0));
+	let block = Rectangle::new(Point::new(60.0, 1050.0), Size::new(200.0, 80.0));
+	let menu = action_menu_bounds(block, 3, viewport);
+	assert!(menu.y < block.y);
+	assert!(menu.x >= viewport.x && menu.x + menu.width <= viewport.x + viewport.width);
+	assert!(menu.y >= viewport.y && menu.y + menu.height <= viewport.y + viewport.height);
 }
 
 #[test]
@@ -1783,7 +1792,7 @@ fn resizing_over_a_time_block_only_changes_the_time() {
 fn the_card_inside_the_block_follows_its_planned_tasks() {
 	let mut canvas = canvas_with_a_task_beside_a_block();
 	let bounds = canvas.block_rect(&canvas.blocks[1], 600.0);
-	let label = block_actions(bounds).0;
+	let label = timeline_controls(calendar::timeline_actions::Kind::TimeBlock, bounds).0;
 	let inside = |card: Rectangle| {
 		card.x >= label.x
 			&& card.x + card.width <= label.x + label.width
@@ -3945,53 +3954,25 @@ fn the_event_pane_offers_a_calendar_dropdown_without_zenosyne() {
 }
 
 #[test]
-fn a_habit_events_record_button_has_margins_and_leaves_the_rest_clickable() {
+fn a_habit_execute_button_leaves_the_rest_clickable() {
 	let day = NaiveDate::from_ymd_opt(2026, 3, 4).unwrap();
-	// (x fraction, y fraction, whether it lands on the button)
-	for (x, y, record) in [
-		(0.95, 0.2, true),
-		(0.95, 0.5, true),
-		(0.95, 0.8, true),
-		(0.95, 0.02, false),
-		(0.95, 0.98, false),
-		(0.997, 0.5, false),
-		(0.2, 0.5, false),
-	] {
-		let mut canvas = canvas_with_one_block();
-		canvas.blocks[0].habit = Some(("h".into(), day));
-		canvas.blocks[0].completion = Some(Completion::Habit(false));
-		let bounds = canvas.block_rect(&canvas.blocks[0], 600.0);
-		let (label, button) = habit_actions(bounds);
-		assert!(button.x > label.x + label.width);
-		assert!(button.y > bounds.y);
-		assert!(button.y + button.height < bounds.y + bounds.height);
-		assert!(button.x + button.width < bounds.x + bounds.width);
-		let element: Element<'_, Message> = canvas_widget(canvas).width(600).height(1440).into();
-		let mut ui = iced_test::Simulator::with_size(
-			iced_test::core::Settings::default(),
-			Size::new(600.0, 1440.0),
-			element,
-		);
-		ui.point_at(Point::new(
-			bounds.x + bounds.width * x,
-			bounds.y + bounds.height * y,
-		));
-		ui.simulate([
-			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-			iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-		]);
-		let messages: Vec<_> = ui.into_messages().collect();
-		let recorded = messages.iter().any(|m| {
-			matches!(m, Message::Habits(crate::habits::Action::OpenDay(id, on))
-                if id == "h" && *on == day)
-		});
-		assert_eq!(recorded, record, "at {x}, {y}");
-		if !record {
-			assert!(messages.iter().any(
-				|m| matches!(m, Message::Event(EventMessage::EventOpened(id)) if id == "standup")
-			));
-		}
-	}
+	let mut canvas = canvas_with_one_block();
+	canvas.blocks[0].habit = Some(("h".into(), day));
+	let bounds = canvas.block_rect(&canvas.blocks[0], 600.0);
+	let (label, execute, more) = timeline_controls(calendar::timeline_actions::Kind::Habit, bounds);
+	assert!(execute.x > label.x);
+	assert_eq!(execute.y, more.y);
+	assert!(execute.height <= 22.0);
+	let messages = clicked(canvas, execute.center());
+	assert!(
+		matches!(&messages[0], Message::Habits(crate::habits::Action::OpenDay(id, on)) if id == "h" && *on == day)
+	);
+	let mut canvas = canvas_with_one_block();
+	canvas.blocks[0].habit = Some(("h".into(), day));
+	let messages = clicked(canvas, Point::new(bounds.x + 20.0, bounds.center_y()));
+	assert!(
+		matches!(&messages[0], Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+	);
 }
 
 /// What a click at `point` on `canvas` sends.
@@ -4392,17 +4373,8 @@ fn calendar_checkboxes_toggle_without_opening_or_dragging_the_event() {
 					canvas.blocks[0].habit = Some(("h".into(), canvas.day));
 				}
 				let bounds = canvas.block_rect(&canvas.blocks[0], 600.0);
-				let label = if canvas.blocks[0].habit.is_some() {
-					habit_actions(bounds).0
-				} else {
-					bounds
-				};
-				let checkbox = completion_bounds(label).1;
-				assert_eq!(
-					canvas.completion_at(checkbox.center(), 600.0),
-					(!has_record).then_some(("standup", completion))
-				);
-				assert!(canvas.record_at(checkbox.center(), 600.0).is_none());
+				let primary = timeline_controls(canvas.blocks[0].action_kind(), bounds).1;
+
 				let element: Element<'_, Message> =
 					canvas_widget(canvas).width(600).height(1440).into();
 				let mut ui = iced_test::Simulator::with_size(
@@ -4410,7 +4382,7 @@ fn calendar_checkboxes_toggle_without_opening_or_dragging_the_event() {
 					Size::new(600.0, 1440.0),
 					element,
 				);
-				ui.point_at(checkbox.center());
+				ui.point_at(primary.center());
 				ui.simulate([
 					iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
 					iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
@@ -4419,7 +4391,7 @@ fn calendar_checkboxes_toggle_without_opening_or_dragging_the_event() {
 				assert_eq!(messages.len(), 1, "{messages:?}");
 				if has_record {
 					assert!(
-						matches!(&messages[0], Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+						matches!(&messages[0], Message::Habits(crate::habits::Action::OpenDay(id, _)) if id == "h")
 					);
 					continue;
 				}
@@ -5246,7 +5218,10 @@ fn nothing_is_drawn_over_the_buttons_of_a_time_block() {
 		canvas.block_rect(&canvas.blocks[0], 600.0),
 		canvas.block_rect(&canvas.blocks[1], 600.0),
 	);
-	assert!(under.x + under.width <= over.x);
+	let (_, focus, more) = timeline_controls(calendar::timeline_actions::Kind::TimeBlock, under);
+	assert!(canvas.arranged(600.0).stacked());
+	assert!(focus.y + focus.height < over.y);
+	assert!(more.y + more.height < over.y);
 }
 
 #[test]
@@ -5290,7 +5265,7 @@ fn a_task_keeps_its_checkbox_in_view_under_a_later_event() {
 	assert!(canvas.arranged(600.0).stacked());
 	assert_eq!(over.x - under.x, 14.0);
 	// The checkbox sits in the top-right corner, clear of the habit.
-	let checkbox = completion_bounds(under).1;
+	let checkbox = timeline_controls(calendar::timeline_actions::Kind::Task, under).1;
 	assert!(checkbox.y + checkbox.height < over.y);
 	assert_eq!(
 		canvas.completion_at(checkbox.center(), 600.0),

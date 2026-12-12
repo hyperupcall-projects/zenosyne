@@ -71,3 +71,32 @@ fn Shell() -> Element {
 		}
 	}
 }
+
+/// The same focus and sleep entry points for day and multi-day timeline controls.
+pub(crate) fn timeline_controls_context() -> (Option<Callback<Event>>, Option<SleepTimer>) {
+	let selection = try_use_context::<Selection>();
+	let navigation = try_use_context::<Navigation>();
+	let session = try_use_context::<Session>();
+	let focus = use_callback(move |event: Event| {
+		if let (Some(mut selection), Some(navigation), Some(session)) =
+			(selection, navigation, session)
+		{
+			let settings = &session.config.peek().calendar;
+			let day = day::event_day(&event, settings);
+			DayNav {
+				current_day: navigation.current_day,
+				selected_block: selection.selected_block,
+				scrolled: navigation.scrolled,
+				follow_today: navigation.follow_today,
+				pending_open: navigation.pending_open,
+			}
+			.go_to(day, day == day::today(settings));
+			selection.focused_block.set(Some(event.id));
+		}
+	});
+	let sleep = try_use_context::<SleepControl>().map(|control| SleepTimer {
+		busy: (control.sleep_busy)(),
+		press: control.press_sleep,
+	});
+	(selection.and(navigation).and(session).map(|_| focus), sleep)
+}

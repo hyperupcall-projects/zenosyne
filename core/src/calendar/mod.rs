@@ -30,6 +30,7 @@ pub mod span;
 pub mod task_metadata;
 pub mod task_sort;
 pub mod time_format;
+pub mod timeline_actions;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

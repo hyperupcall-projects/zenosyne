@@ -250,7 +250,7 @@ function begin(target, x, y, id) {
         return;
     }
     // Completing a task is a tap. It must not select or drag the event.
-    if (target.closest('.event-check')) return;
+    if (target.closest('.event-check, .timeline-controls, .timeline-action-menu')) return;
     // A draft stays while the grid scrolls under it; a tap on the grid dismisses it.
     const draft = selected?.draft;
     const grid = target.closest('.grid[data-calendar-day]');

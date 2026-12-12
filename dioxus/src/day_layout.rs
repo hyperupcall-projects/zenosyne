@@ -27,11 +27,6 @@ const TIME_WEIGHT: u16 = 400;
 const EDGE: f32 = 0.5;
 /// How wide the glyph before a title is.
 const GLYPH_SIZE: f32 = 12.0;
-/// The widest a task's checkbox square is, and the most of its event it takes.
-const CHECK_LANE: f32 = 32.0;
-const CHECK_SHARE: f32 = 0.4;
-/// The most of a time block, habit or night its button takes.
-const ACTION_SHARE: f32 = 1.0 - look::TIME_BLOCK_LABEL_SHARE;
 
 /// How much of the event underneath shows left of one drawn over it, when
 /// none of its words are covered.
@@ -161,13 +156,13 @@ pub(crate) fn MeasureGrid() -> Element {
 /// What an event is drawn as, which decides what takes room beside its words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EventKind {
-	/// A time block, with Plan down its right.
+	/// A time block with Focus and a Plan menu item.
 	Block,
-	/// A habit, with Record down its right.
+	/// A habit with Execute.
 	Habit,
-	/// A night that can be started, with Go to bed down its right.
+	/// A night with Record.
 	Night,
-	/// A task, with its checkbox in its top-right corner.
+	/// A task with Done.
 	Check,
 	Plain,
 }
@@ -175,13 +170,13 @@ pub(crate) enum EventKind {
 impl EventKind {
 	pub(crate) fn of(timed: &TimedEvent, search: &Search) -> Self {
 		let hidden = search.hides_details(&timed.event);
-		if timed.time_block {
+		if hidden {
+			Self::Plain
+		} else if timed.time_block {
 			Self::Block
 		} else if timed.event.is_habit() && !hidden {
 			Self::Habit
-		} else if !hidden
-			&& calendar::sleep::can_go_to_bed(&timed.event, zenosyne_core::clock::now())
-		{
+		} else if !hidden && timed.event.details.sleep.is_some() {
 			Self::Night
 		} else if crate::shows_completion(&timed.event, search) {
 			Self::Check
@@ -190,45 +185,23 @@ impl EventKind {
 		}
 	}
 
-	/// Whether buttons run down its right side, which an event drawn over
-	/// its end would cover.
-	fn has_controls(self) -> bool {
-		matches!(self, Self::Block | Self::Habit | Self::Night)
+	pub(crate) fn actions(self) -> calendar::timeline_actions::Kind {
+		use calendar::timeline_actions::Kind;
+		match self {
+			Self::Block => Kind::TimeBlock,
+			Self::Habit => Kind::Habit,
+			Self::Night => Kind::Sleep,
+			Self::Check => Kind::Task,
+			Self::Plain => Kind::Event,
+		}
 	}
 
-	/// How wide the words are on an event `width` wide, as the stylesheet
-	/// lays them out: inside its edge and padding, beside its button or
-	/// checkbox.
 	fn text_width(self, width: f32) -> f32 {
-		let inner = width - 2.0 * EDGE;
-		let beside = match self {
-			Self::Block => inner * ACTION_SHARE,
-			Self::Habit => (inner * ACTION_SHARE).min(look::HABIT_RECORD_WIDTH),
-			Self::Night => (inner * ACTION_SHARE).min(look::SLEEP_TIMER_WIDTH),
-			Self::Check => check_lane(inner),
-			Self::Plain => 0.0,
-		};
-		inner - beside - look::BLOCK_PADDING - look::BLOCK_PADDING_RIGHT
-	}
-}
-
-/// The side of a task's checkbox square, on an event `inner` wide inside its edge.
-fn check_lane(inner: f32) -> f32 {
-	CHECK_LANE.min(inner * CHECK_SHARE)
-}
-
-/// The glyph before an event's title, saying what kind of event it is.
-pub(crate) fn glyph(event: &Event, time_block: bool, search: &Search) -> Option<Glyph> {
-	if search.hides_details(event) {
-		None
-	} else if time_block {
-		Some(Glyph::TimeBlock)
-	} else if event.details.sleep.is_some() {
-		Some(Glyph::Sleep)
-	} else if event.is_habit() || event.details.habit {
-		Some(Glyph::Habit)
-	} else {
-		None
+		width
+			- 2.0 * EDGE
+			- self.actions().controls_width(width)
+			- look::BLOCK_PADDING
+			- look::BLOCK_PADDING_RIGHT
 	}
 }
 
@@ -445,30 +418,24 @@ fn overlay_offset(
 ) -> Option<f32> {
 	let under = &timed[overlay.under];
 	let kind = EventKind::of(under, facts.search);
-	if kind.has_controls() {
-		return None;
-	}
 	let (_, under_width) = horizontal(overlay.under_slot, overlay.under_inset, width);
 	let height = height_of(under, minute_height);
 	let when = (facts.when)(&under.event);
 	let text = label(
 		crate::shown_title(under, facts.search),
 		&when,
-		glyph(&under.event, under.time_block, facts.search),
+		None,
 		kind,
 		height,
 		Some(under_width),
 	);
 	let top = (over_start - under.start_min) as f32 * minute_height;
 	let title_bottom = EDGE + text.top + text.title_taken as f32 * TITLE_LINE;
-	let checkbox_bottom = if kind == EventKind::Check {
-		EDGE + check_lane(under_width - 2.0 * EDGE).min(height - 2.0 * EDGE)
-	} else {
-		0.0
-	};
-	if top < title_bottom.max(checkbox_bottom) + STACK_CLEARANCE {
+	let controls_bottom = calendar::timeline_actions::INSET + calendar::timeline_actions::HEIGHT;
+	if top < title_bottom.max(controls_bottom) + STACK_CLEARANCE {
 		return None;
 	}
+
 	let left = EDGE + look::BLOCK_PADDING;
 	let text_width = kind.text_width(under_width);
 	let times = text.times.iter().enumerate().filter_map(|(index, line)| {
@@ -583,7 +550,7 @@ mod tests {
 			None,
 			EventKind::Plain,
 			30.0,
-			Some(110.0),
+			Some(136.0),
 		);
 		assert_eq!(narrow.inline.as_deref(), Some(" · 9:00"));
 		let narrower = label(
@@ -634,10 +601,15 @@ mod tests {
 	}
 
 	#[test]
-	fn a_checkbox_and_buttons_take_from_the_words() {
+	fn compact_actions_leave_room_for_the_title() {
 		let plain = EventKind::Plain.text_width(200.0);
-		assert!((plain - (199.0 - 10.0)).abs() < 0.01);
-		assert!((EventKind::Check.text_width(200.0) - (plain - 32.0)).abs() < 0.01);
-		assert!(EventKind::Block.text_width(200.0) < EventKind::Habit.text_width(200.0));
+		assert!((plain - (199.0 - 10.0 - 26.0)).abs() < 0.01);
+		assert!(
+			(EventKind::Check.text_width(200.0)
+				- (plain - calendar::timeline_actions::Kind::Task.primary_width()))
+			.abs()
+				< 0.01
+		);
+		assert!(EventKind::Block.text_width(200.0) > EventKind::Habit.text_width(200.0));
 	}
 }

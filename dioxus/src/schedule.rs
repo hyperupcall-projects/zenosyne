@@ -536,75 +536,36 @@ fn schedule_grid(
 									for ((timed, placed), joined) in model.timed.iter().zip(&arranged.events).zip(&arranged.event_joins) {
 										{
 											let opened = timed.event.clone();
-											let style = crate::placed_style(timed, *placed, *joined, search, event_palette);
-											let is_block = timed.time_block;
-											let is_habit = timed.event.is_habit() && !search.hides_details(&timed.event);
-											let edit_habit = timed.event.clone();
+											let execute = timed.event.clone();
+											let plan = timed.event.clone();
+											let kind = crate::day_layout::EventKind::of(timed, search);
 											let marked = marks.of(&timed.event, settings, search);
-											let completable = !is_block && !is_habit && crate::shows_completion(&timed.event, search);
 											let (invitation, replying) = crate::calendar_data::reply_look(&timed.event);
-											let sending = timed.event.details.sending || replying;
-											let class = if is_block {
-												"grid-event block"
-											} else if is_habit {
-												"grid-event habit"
-											} else if invitation && !search.hides_details(&timed.event) {
-												"grid-event invitation"
-											} else {
-												"grid-event"
-											};
-											let task = timed.event.clone();
-											let open_task = opened.clone();
+											let class = if invitation && !search.hides_details(&timed.event) {
+												"grid-event timeline-block invitation"
+											} else { "grid-event timeline-block" };
 											rsx! {
-												if completable {
-													div { key: "{timed.event.id}", class: "grid-event has-check", "data-sending": sending,
-														style: "{style}",
-														"data-calendar-event": timed.event.id.clone(),
-														"data-event-calendar": timed.event.calendar_id.clone(),
-														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
-														"data-start-min": timed.scheduled_start_min,
-														"data-end-min": timed.scheduled_end_min,
-														"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-														"data-before-start": timed.event.start.timestamp(),
-														"data-before-end": timed.event.end.timestamp(),
-														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
-														button { class: "event-open", r#type: "button", disabled: sending,
-															onclick: move |_| on_open.call(open_task.clone()),
-															{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
-														}
-														{crate::completion_control(&task)}
-													}
-												} else {
-													button { key: "{timed.event.id}", class, "data-sending": sending, disabled: sending,
-														style: "{style}",
-														"data-calendar-event": timed.event.id.clone(),
-														"data-event-calendar": timed.event.calendar_id.clone(),
-														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
-														"data-start-min": timed.scheduled_start_min,
-														"data-end-min": timed.scheduled_end_min,
-														"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-														"data-before-start": timed.event.start.timestamp(),
-														"data-before-end": timed.event.end.timestamp(),
-														title: "{day::display_title(&timed.event, search)}\n{crate::event_when(&timed.event, time_format)}",
-														onclick: move |_| { if is_block || is_habit { on_block.call(opened.clone()); } else { on_open.call(opened.clone()); } },
-														if is_habit {
-															div { class: "block-label", onclick: move |event| { event.stop_propagation(); on_open.call(edit_habit.clone()); },
-																{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
-															}
-														} else if is_block {
-															div { class: "block-label",
-																{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
-															}
-														} else {
-															{crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked)}
-														}
-														if is_block { span { class: "block-plan", "Plan" } }
-														if is_habit { span { class: "block-plan", "Record" } }
-													}
+												crate::TimedGridBlock {
+													key: "{timed.event.id}",
+													event: timed.event.clone(), kind: kind.actions(),
+													class: class.to_string(),
+													tooltip: format!("{}\n{}", day::display_title(&timed.event, search), crate::event_when(&timed.event, time_format)),
+													style: crate::placed_style(timed, *placed, *joined, search, event_palette),
+													sending: timed.event.details.sending || replying,
+													stacked: placed.inset > 0.0,
+													start_min: timed.scheduled_start_min, end_min: timed.scheduled_end_min,
+													label: crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked),
+													on_edit: move |_| on_open.call(opened.clone()),
+													on_primary: move |_| {
+														if kind == crate::day_layout::EventKind::Night { on_open.call(execute.clone()); }
+														else { on_block.call(execute.clone()); }
+													},
+													on_plan: move |_| on_block.call(plan.clone()),
 												}
 											}
 										}
 									}
+
 									for ((trip, placed), joined) in trips.iter().zip(&arranged.trips).zip(&arranged.trip_joins) {
 										{crate::placed_travel_view(trip, *placed, *joined, zoom, settings.travel_color())}
 									}

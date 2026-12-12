@@ -655,6 +655,7 @@ pub(crate) fn month_picker(
 						onclick: move |_| {
 							if let Some(next) = month.checked_add_months(Months::new(1)) {
 								shown.set(next);
+
 							}
 						},
 						{step_icon(Step::Forward)}
@@ -705,10 +706,16 @@ pub(crate) fn completion_control(event: &Event) -> Element {
 /// Toggles completion without opening the event. The tick follows the press
 /// immediately, then the calendar reloads the saved copy.
 #[component]
-fn EventCheck(event: Event) -> Element {
+fn EventCheck(
+	event: Event,
+	#[props(default)] words: bool,
+	#[props(default)] on_toggle: Option<EventHandler<()>>,
+	#[props(default)] shared_state: Option<(Signal<bool>, Signal<bool>)>,
+) -> Element {
 	let incoming = event.completed;
-	let mut shown = use_signal(move || incoming);
-	let mut busy = use_signal(|| false);
+	let shown = use_signal(move || incoming);
+	let busy = use_signal(|| false);
+	let (mut shown, mut busy) = shared_state.unwrap_or((shown, busy));
 	// Keep the optimistic tick until the reloaded event agrees, including after
 	// the save finishes and before that reload lands.
 	let checked = if busy() || shown() != incoming {
@@ -725,7 +732,7 @@ fn EventCheck(event: Event) -> Element {
 	let saved = event.clone();
 	rsx! {
 		button {
-			class: "event-check",
+			class: if words { "timeline-primary task-primary" } else { "event-check" },
 			r#type: "button",
 			title: "{label}",
 			aria_label: "{label}",
@@ -738,6 +745,7 @@ fn EventCheck(event: Event) -> Element {
 				}
 				let next = !checked;
 				shown.set(next);
+				if let Some(on_toggle) = on_toggle { on_toggle.call(()); }
 				busy.set(true);
 				let mut updated = saved.clone();
 				updated.completed = next;
@@ -772,6 +780,9 @@ fn EventCheck(event: Event) -> Element {
 					}
 				});
 			},
+			if words {
+				"Done"
+			} else {
 			span { class: "event-check-box", "aria-hidden": "true",
 				svg {
 					class: "event-check-tick",
@@ -783,6 +794,7 @@ fn EventCheck(event: Event) -> Element {
 					stroke_linejoin: "round",
 					path { d: "M2.8 7 L6 10.5 L11.5 3.5" }
 				}
+			}
 			}
 		}
 	}
@@ -1129,7 +1141,7 @@ fn event_label(
 	let text = day_layout::label(
 		shown_title(timed, search),
 		&when,
-		day_layout::glyph(&timed.event, timed.time_block, search),
+		None,
 		day_layout::EventKind::of(timed, search),
 		height,
 		width,
@@ -1351,151 +1363,206 @@ fn timed_event_view(
 	// Locked while a change to it, or an answer to it, is on its way.
 	let sending = timed.event.details.sending || replying;
 
-	if kind == day_layout::EventKind::Block {
-		let mut open = open_block;
-		rsx! {
-			button {
-				key: "{id}",
-				class: "grid-event block",
-				"data-sending": sending,
-				"data-event-selected": selected,
-				"data-stacked": stacked.then_some("true"),
-				"data-calendar-event": timed.event.id.clone(),
-				"data-event-calendar": timed.event.calendar_id.clone(),
-				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
-				"data-start-min": timed.scheduled_start_min,
-				"data-end-min": timed.scheduled_end_min,
-				"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-				"data-before-start": timed.event.start.timestamp(),
-				"data-before-end": timed.event.end.timestamp(),
-				disabled: sending,
-				style: "{style}",
-				title: "{tooltip}",
-				onclick: move |_| open.set(Some(id.clone())),
-				div { class: "block-label", {label} }
-				span { class: "block-plan", "Plan" }
-			}
-		}
-	} else if kind == day_layout::EventKind::Habit {
-		let mut open = open_block;
-		rsx! {
-			button {
-				key: "{id}",
-				class: "grid-event habit",
-				"data-sending": sending,
-				"data-event-selected": selected,
-				"data-stacked": stacked.then_some("true"),
-				"data-calendar-event": timed.event.id.clone(),
-				"data-event-calendar": timed.event.calendar_id.clone(),
-				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
-				"data-start-min": timed.scheduled_start_min,
-				"data-end-min": timed.scheduled_end_min,
-				"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-				"data-before-start": timed.event.start.timestamp(),
-				"data-before-end": timed.event.end.timestamp(),
-				disabled: sending,
-				style: "{style}",
-				title: "{tooltip}",
-				onclick: move |_| open.set(Some(id.clone())),
-				div { class: "block-label", onclick: move |event| { event.stop_propagation(); editing.set(Some(opened.clone())); }, {label} }
-				span { class: "block-plan", "Record" }
-			}
-		}
-	} else if kind == day_layout::EventKind::Night {
-		// A night splits like a time block: its label opens it, and the
-		// button beside it is Go to bed.
-		let night = timed.event.clone();
-		let disabled = sleep_timer.busy || !sleep::can_press(&night);
-		rsx! {
-			div {
-				key: "{id}",
-				class: "grid-event sleep",
-				"data-sending": sending,
-				"data-event-selected": selected,
-				"data-stacked": stacked.then_some("true"),
-				"data-calendar-event": timed.event.id.clone(),
-				"data-event-calendar": timed.event.calendar_id.clone(),
-				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
-				"data-start-min": timed.scheduled_start_min,
-				"data-end-min": timed.scheduled_end_min,
-				"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-				"data-before-start": timed.event.start.timestamp(),
-				"data-before-end": timed.event.end.timestamp(),
-				style: "{style}",
-				title: "{tooltip}",
-				button {
-					class: "sleep-open",
-					onclick: move |_| editing.set(Some(opened.clone())),
-					{label}
-				}
-				button {
-					class: "sleep-timer",
-					disabled,
-					onclick: move |_| sleep_timer.press.call(night.clone()),
-					"{calendar::sleep::GO_TO_BED}"
-				}
-			}
-		}
-	} else if kind == day_layout::EventKind::Check {
-		// A task keeps its checkbox in its top-right corner. Linked habits
-		// keep Record instead, from the branch above.
-		let task = timed.event.clone();
-		rsx! {
-			div {
-				key: "{id}",
-				class: "grid-event has-check",
-				"data-sending": sending,
-				"data-event-selected": selected,
-				"data-stacked": stacked.then_some("true"),
-				"data-calendar-event": timed.event.id.clone(),
-				"data-event-calendar": timed.event.calendar_id.clone(),
-				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
-				"data-start-min": timed.scheduled_start_min,
-				"data-end-min": timed.scheduled_end_min,
-				"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-				"data-before-start": timed.event.start.timestamp(),
-				"data-before-end": timed.event.end.timestamp(),
-				style: "{style}",
-				title: "{tooltip}",
-				button {
-					class: "event-open",
-					r#type: "button",
-					disabled: sending,
-					onclick: move |_| editing.set(Some(opened.clone())),
-					{label}
-				}
-				{completion_control(&task)}
-			}
-		}
+	let execute = timed.event.clone();
+	let plan = timed.event.clone();
+	let class = if !search.hides_details(&timed.event) && invitation {
+		"grid-event timeline-block invitation"
 	} else {
-		// An invitation still waiting for an answer is drawn apart, as on the
-		// desktop: the soft accent with a dotted edge. Opening it offers the
-		// answers at the top of its sheet.
-		let class = if !search.hides_details(&timed.event) && invitation {
-			"grid-event invitation"
+		"grid-event timeline-block"
+	};
+	rsx! {
+		TimedGridBlock {
+			key: "{timed.event.id}",
+			event: timed.event.clone(), kind: kind.actions(), class: class.to_string(), style, tooltip,
+			stacked, selected, sending,
+			start_min: timed.scheduled_start_min, end_min: timed.scheduled_end_min,
+			label,
+			on_edit: move |_| editing.set(Some(opened.clone())),
+			on_primary: move |_| {
+				if kind == day_layout::EventKind::Night && calendar::sleep::can_go_to_bed(&execute, zenosyne_core::clock::now()) {
+					if !sleep_timer.busy { sleep_timer.press.call(execute.clone()); }
+				} else if kind == day_layout::EventKind::Night {
+					editing.set(Some(execute.clone()));
+				} else {
+					let mut open = open_block;
+					open.set(Some(execute.id.clone()));
+				}
+			},
+			on_plan: move |_| { let mut open = open_block; open.set(Some(plan.id.clone())); },
+			primary_busy: kind == day_layout::EventKind::Night && sleep_timer.busy,
+		}
+	}
+}
+
+/// The same timeline block and action menu on day and multi-day views.
+#[component]
+pub(crate) fn TimedGridBlock(
+	event: Event,
+	kind: calendar::timeline_actions::Kind,
+	class: String,
+	style: String,
+	tooltip: String,
+	start_min: i32,
+	end_min: i32,
+	label: Element,
+	on_edit: EventHandler<()>,
+	on_primary: EventHandler<()>,
+	on_plan: EventHandler<()>,
+	#[props(default)] stacked: bool,
+	#[props(default)] selected: bool,
+	#[props(default)] sending: bool,
+	#[props(default)] primary_busy: bool,
+) -> Element {
+	use calendar::timeline_actions::Kind;
+	let (focus, sleep) = app::timeline_controls_context();
+	let can_start_sleep =
+		kind == Kind::Sleep && calendar::sleep::can_go_to_bed(&event, zenosyne_core::clock::now());
+	let display_title = tooltip.lines().next().unwrap_or_default().to_owned();
+	let primary_event = event.clone();
+	let primary = move |()| {
+		if kind == Kind::TimeBlock {
+			if let Some(focus) = focus {
+				focus.call(primary_event.clone());
+			} else {
+				on_primary.call(());
+			}
+		} else if can_start_sleep && let Some(timer) = sleep {
+			if !timer.busy {
+				timer.press.call(primary_event.clone());
+			}
 		} else {
-			"grid-event"
-		};
-		rsx! {
+			on_primary.call(());
+		}
+	};
+	let busy = primary_busy || (can_start_sleep && sleep.is_some_and(|timer| timer.busy));
+	let primary_width = kind.primary_width();
+	let controls_width = primary_width + calendar::timeline_actions::MENU_WIDTH + 4.0;
+	rsx! {
+		div {
+			class, style: "{style};--timeline-primary-width:{primary_width}px;--timeline-controls-width:{controls_width}px;",
+			"data-sending": sending, "data-event-selected": selected,
+			"data-stacked": stacked.then_some("true"),
+			"data-calendar-event": event.id.clone(), "data-event-calendar": event.calendar_id.clone(),
+			"data-draggable": calendar_gestures::can_drag(&event).to_string(),
+			"data-start-min": start_min, "data-end-min": end_min,
+			"data-duration": (event.end - event.start).num_minutes(),
+			"data-before-start": event.start.timestamp(), "data-before-end": event.end.timestamp(),
 			button {
-				key: "{id}",
-				class,
-				"data-sending": sending,
-				"data-event-selected": selected,
-				"data-stacked": stacked.then_some("true"),
-				"data-calendar-event": timed.event.id.clone(),
-				"data-event-calendar": timed.event.calendar_id.clone(),
-				"data-draggable": calendar_gestures::can_drag(&timed.event).to_string(),
-				"data-start-min": timed.scheduled_start_min,
-				"data-end-min": timed.scheduled_end_min,
-				"data-duration": (timed.event.end - timed.event.start).num_minutes(),
-				"data-before-start": timed.event.start.timestamp(),
-				"data-before-end": timed.event.end.timestamp(),
-				disabled: sending,
-				style: "{style}",
+				class: "timeline-open", r#type: "button", disabled: sending,
 				title: "{tooltip}",
-				onclick: move |_| editing.set(Some(opened.clone())),
+				onclick: move |_| on_edit.call(()),
 				{label}
+			}
+			TimelineActions {
+				key: "{event.id}:{event.completed}",
+				event: event.clone(), kind, display_title, disabled: sending, primary_busy: busy,
+				on_primary: primary, on_edit, on_plan,
+			}
+		}
+	}
+}
+
+#[component]
+fn TimelineActions(
+	event: Event,
+	kind: calendar::timeline_actions::Kind,
+	display_title: String,
+	disabled: bool,
+	primary_busy: bool,
+	on_primary: EventHandler<()>,
+	on_edit: EventHandler<()>,
+	on_plan: EventHandler<()>,
+) -> Element {
+	use calendar::timeline_actions::Kind;
+	let menu_id = use_hook(|| {
+		static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+		format!(
+			"timeline-actions-{}",
+			NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+		)
+	});
+	let button_target = menu_id.clone();
+	let close_id = menu_id.clone();
+	let close = move || {
+		let id = serde_json::to_string(&close_id).unwrap();
+		let _ = document::eval(&format!("document.getElementById({id})?.hidePopover()"));
+	};
+	let close_primary = close.clone();
+	let close_task = close.clone();
+	let close_plan = close.clone();
+	let close_edit = close.clone();
+	let task = event.clone();
+	let incoming = event.completed;
+	let checked = use_signal(move || incoming);
+	let saving = use_signal(|| false);
+	rsx! {
+		div { class: "timeline-controls",
+			if let Some(label) = kind.primary() {
+				div { class: "timeline-action-primary",
+					if kind == Kind::Task {
+						EventCheck { key: "{event.id}:{event.completed}", event: event.clone(), words: true, shared_state: (checked, saving) }
+					} else {
+						button { class: "timeline-primary", r#type: "button", disabled: disabled || primary_busy,
+							onclick: move |click| { click.stop_propagation(); on_primary.call(()); },
+							"{label}"
+						}
+					}
+				}
+			}
+			button {
+				class: "timeline-more", r#type: "button", disabled,
+				aria_label: "More actions for {display_title}", "popovertarget": menu_id.clone(),
+				onclick: move |click| {
+					click.stop_propagation();
+					click.prevent_default();
+					let id = serde_json::to_string(&button_target).unwrap();
+					let _ = document::eval(&format!(r#"
+                        const menu = document.getElementById({id});
+                        if (menu.matches(':popover-open')) {{ menu.hidePopover(); }}
+                        else {{
+                            menu.showPopover();
+                            const anchor = document.querySelector('[popovertarget=' + CSS.escape({id}) + ']').getBoundingClientRect();
+                            menu.style.left = Math.max(4, Math.min(anchor.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4)) + 'px';
+                            menu.style.top = (anchor.bottom + menu.offsetHeight + 4 <= innerHeight ? anchor.bottom + 3 : Math.max(4, anchor.top - menu.offsetHeight - 3)) + 'px';
+                            [...menu.querySelectorAll('button:not(:disabled)')].find(el => el.getClientRects().length)?.focus();
+                        }}
+                    "#));
+				},
+				span { class: "timeline-caret", aria_hidden: "true" }
+			}
+			div {
+				id: menu_id, class: "timeline-action-menu", popover: "auto", role: "menu",
+				aria_label: "Actions for {display_title}",
+				onkeydown: move |key| {
+					if matches!(key.key(), Key::ArrowDown | Key::ArrowUp) {
+						key.prevent_default();
+						let delta = if key.key() == Key::ArrowDown { 1 } else { -1 };
+						let _ = document::eval(&format!(r#"
+                            const menu = document.activeElement.closest('[popover]');
+                            const buttons = [...menu.querySelectorAll('button:not(:disabled)')].filter(el => el.getClientRects().length);
+                            buttons[(buttons.indexOf(document.activeElement) + {delta} + buttons.length) % buttons.length]?.focus();
+                        "#));
+					}
+				},
+				if let Some(label) = kind.primary() {
+					div { class: "timeline-menu-primary",
+						if kind == Kind::Task {
+							EventCheck { key: "{task.id}:{task.completed}", event: task, words: true, shared_state: (checked, saving), on_toggle: move |_| close_task() }
+						} else {
+							button { r#type: "button", role: "menuitem", disabled: disabled || primary_busy,
+								onclick: move |_| { close_primary(); on_primary.call(()); }, "{label}"
+							}
+						}
+					}
+				}
+				if kind == Kind::TimeBlock {
+					button { r#type: "button", role: "menuitem", disabled,
+						onclick: move |_| { close_plan(); on_plan.call(()); }, "Plan"
+					}
+				}
+				button { r#type: "button", role: "menuitem", disabled,
+					onclick: move |_| { close_edit(); on_edit.call(()); }, "Edit"
+				}
 			}
 		}
 	}
@@ -2535,7 +2602,7 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn the_calendar_offers_record_for_habits_and_plan_for_time_blocks() {
+	fn the_calendar_offers_execute_focus_and_edit_actions() {
 		fn app() -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 			let event = Event {
@@ -2585,11 +2652,13 @@ mod sheet_tests {
 			}
 		}
 		let html = render(app);
-		assert_eq!(html.matches(">Record<").count(), 2, "{html}");
+		assert_eq!(html.matches(">Execute<").count(), 4, "{html}");
 		assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
+		assert_eq!(html.matches(">Focus<").count(), 2, "{html}");
+		assert_eq!(html.matches(">Edit<").count(), 3, "{html}");
 		assert!(!html.contains("event-check"), "{html}");
 		let block = html
-			.split_once("class=\"grid-event block\"")
+			.split_once("class=\"grid-event timeline-block\"")
 			.unwrap()
 			.1
 			.split_once('>')
@@ -2695,13 +2764,13 @@ mod sheet_tests {
 		// drawn over the ends of what they start in, the call below the
 		// task's checkbox. Standup is too short to show its title above Review, so the two
 		// go side by side.
-		assert_eq!(html.matches("data-stacked=\"true\"").count(), 3, "{html}");
+		assert_eq!(html.matches("data-stacked=\"true\"").count(), 2, "{html}");
 		assert!(
 			html.contains("Standup<span class=\"event-inline\"> · 16:00</span>"),
 			"{html}"
 		);
-		assert!(html.contains("data-glyph=\"habit\""), "{html}");
-		assert!(html.contains("event-check"), "{html}");
+		assert!(!html.contains("data-glyph="), "{html}");
+		assert!(html.contains("timeline-primary task-primary"), "{html}");
 	}
 
 	#[test]
@@ -2778,12 +2847,18 @@ mod sheet_tests {
 		};
 
 		let waiting = render(None, Response::NeedsAction);
-		assert!(waiting.contains("grid-event invitation"), "{waiting}");
+		assert!(
+			waiting.contains("grid-event timeline-block invitation"),
+			"{waiting}"
+		);
 		assert!(waiting.contains("data-sending=false"), "{waiting}");
 
 		// Answered but not yet taken by Google: still an invitation, locked.
 		let sending = render(Some(Response::Accepted), Response::NeedsAction);
-		assert!(sending.contains("grid-event invitation"), "{sending}");
+		assert!(
+			sending.contains("grid-event timeline-block invitation"),
+			"{sending}"
+		);
 		assert!(sending.contains("data-sending=true"), "{sending}");
 
 		let answered = render(None, Response::Accepted);
@@ -2791,7 +2866,7 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn tasks_on_the_calendar_have_a_completion_checkbox() {
+	fn tasks_on_the_calendar_have_a_done_action() {
 		fn app() -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 			let task = |id: &str, title: &str, hour: u32, completed: bool| {
@@ -2861,9 +2936,14 @@ mod sheet_tests {
 			)
 		}
 		let html = render(app);
-		assert_eq!(html.matches("class=\"event-check\"").count(), 2, "{html}");
-		assert_eq!(html.matches("Mark complete").count(), 2, "{html}");
-		assert_eq!(html.matches("Mark incomplete").count(), 2, "{html}");
+		assert_eq!(
+			html.matches("class=\"timeline-primary task-primary\"")
+				.count(),
+			4,
+			"{html}"
+		);
+		assert_eq!(html.matches("Mark complete").count(), 4, "{html}");
+		assert_eq!(html.matches("Mark incomplete").count(), 4, "{html}");
 		assert!(html.contains("aria-pressed=\"true\""), "{html}");
 		assert!(html.contains("Write notes"), "{html}");
 		assert!(!html.contains("Secret task"), "{html}");

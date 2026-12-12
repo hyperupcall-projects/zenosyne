@@ -6559,3 +6559,99 @@ html.assist-peek .app {
     gap: 10px;
     padding: 12px;
 }
+
+/* Compact word actions share the top-right edge on day and multi-day grids. */
+.grid-event.timeline-block {
+    container: timeline-block / inline-size;
+    --timeline-primary-width: 0px;
+    --timeline-controls-width: 26px;
+    padding: 0;
+}
+.timeline-open {
+    appearance: none;
+    display: block;
+    width: calc(100% - 26px);
+    height: 100%;
+    padding: 0 var(--event-pad-right) 0 var(--event-pad-left);
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+}
+.timeline-controls {
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    display: flex;
+    height: min(22px, calc(100% - 4px));
+    max-width: calc(100% - 4px);
+}
+.timeline-action-primary { display: none; min-width: 0; }
+.timeline-primary, .timeline-more {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    height: 100%;
+    border: 1px solid var(--ev-edge);
+    background: color-mix(in srgb, currentColor 5%, var(--ev-fill));
+    color: inherit;
+    font: 400 10px "Zenosyne Sans", sans-serif;
+    cursor: pointer;
+}
+.timeline-primary { width: var(--timeline-primary-width); border-radius: 5px 0 0 5px; }
+.timeline-more { width: 22px; padding: 0; border-radius: 5px; }
+.timeline-primary:hover, .timeline-more:hover, .timeline-primary[aria-pressed="true"] {
+    background: color-mix(in srgb, currentColor 16%, var(--ev-fill));
+}
+.timeline-primary:focus-visible, .timeline-more:focus-visible, .timeline-open:focus-visible {
+    outline: 2px solid currentColor; outline-offset: -2px;
+}
+.timeline-caret {
+    width: 5px;
+    height: 5px;
+    border-right: 1px solid;
+    border-bottom: 1px solid;
+    transform: translateY(-1px) rotate(45deg);
+}
+.timeline-action-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 3px;
+    min-width: 112px;
+    max-width: calc(100vw - 8px);
+    color: var(--text);
+    background: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-small);
+    box-shadow: var(--shadow-menu);
+}
+.timeline-action-menu button {
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 10px;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-radius: 3px;
+    text-align: left;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.timeline-action-menu button:is(:hover, :focus-visible) { background: var(--hover); }
+.timeline-action-menu::backdrop { background: transparent; }
+@container timeline-block (min-width: 128px) {
+    .timeline-open { width: calc(100% - var(--timeline-controls-width)); }
+    .timeline-action-primary { display: block; }
+    .timeline-action-primary + .timeline-more { border-left: 0; border-radius: 0 5px 5px 0; }
+    .timeline-menu-primary { display: none; }
+}

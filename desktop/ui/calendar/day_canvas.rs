@@ -1,6 +1,7 @@
 //! The canvas that draws the day grid and handles dragging on it.
 
 use super::*;
+use calendar::timeline_actions::{self, Kind as ActionKind};
 
 #[derive(Debug, Clone)]
 pub(super) struct Block {
@@ -52,26 +53,65 @@ impl Block {
 		(self.note.is_some(), self.location.is_some())
 	}
 
-	/// The glyph before its title, saying what kind of event it is.
-	pub(super) fn glyph(&self) -> Option<Glyph> {
+	pub(super) fn action_kind(&self) -> ActionKind {
 		if self.time_block {
-			Some(Glyph::TimeBlock)
+			ActionKind::TimeBlock
 		} else if self.sleep {
-			Some(Glyph::Sleep)
+			ActionKind::Sleep
 		} else if self.habit.is_some() || matches!(self.completion, Some(Completion::Habit(_))) {
-			Some(Glyph::Habit)
+			ActionKind::Habit
+		} else if self.completion.is_some() {
+			ActionKind::Task
 		} else {
-			None
+			ActionKind::Event
 		}
 	}
 
-	/// Whether it has buttons down its right side, which an event drawn over
-	/// its end would cover. Its checkbox sits in its top corner instead.
-	fn has_controls(&self) -> bool {
-		self.time_block || self.habit.is_some() || self.go_to_bed
+	fn primary_message(&self) -> Option<Message> {
+		if self.time_block {
+			Some(Message::TimeBlocking(crate::timeblocking::Action::View(
+				self.id.clone(),
+			)))
+		} else if self.sleep {
+			Some(if self.go_to_bed {
+				Message::Settings(SettingsMessage::GoToBedPressed(self.id.clone()))
+			} else {
+				Message::Event(EventMessage::EventOpened(self.id.clone()))
+			})
+		} else if let Some((id, day)) = &self.habit {
+			Some(Message::Habits(crate::habits::Action::OpenDay(
+				id.clone(),
+				*day,
+			)))
+		} else {
+			self.completion
+				.map(|completion| completion.toggle(&self.id))
+		}
+	}
+
+	fn menu_actions(&self, width: f32) -> Vec<(&'static str, Message)> {
+		let kind = self.action_kind();
+		let mut actions = Vec::new();
+		if !kind.show_primary(width)
+			&& let (Some(label), Some(message)) = (kind.primary(), self.primary_message())
+		{
+			actions.push((label, message));
+		}
+		if self.time_block {
+			actions.push((
+				"Plan",
+				Message::TimeBlocking(crate::timeblocking::Action::Plan(self.id.clone())),
+			));
+		}
+		actions.push((
+			"Edit",
+			Message::Event(EventMessage::EventOpened(self.id.clone())),
+		));
+		actions
 	}
 
 	/// The Record action replaces the completion checkbox on linked habits.
+	#[cfg(test)]
 	fn completion(&self) -> Option<Completion> {
 		self.completion.filter(|_| self.habit.is_none())
 	}
@@ -298,10 +338,7 @@ pub(super) fn corners_key(corners: &[layout::Joined]) -> u64 {
 	})
 }
 
-use zenosyne_core::theme::{
-	BLOCK_ACTION_INSET, BLOCK_ACTION_RADIUS, EVENT_DROPS, HABIT_RECORD_WIDTH, HOUR_LINE,
-	SLEEP_TIMER_WIDTH, TIME_BLOCK_LABEL_SHARE, TRAVEL_EDGE,
-};
+use zenosyne_core::theme::{BLOCK_ACTION_RADIUS, EVENT_DROPS, HOUR_LINE, TRAVEL_EDGE};
 pub(super) use zenosyne_core::theme::{TRAVEL_LABEL_HEIGHT, TRAVEL_MIN_HEIGHT};
 
 /// The gray boxes for the day's trips, found from the blocks already laid out.
@@ -519,7 +556,6 @@ pub(super) struct DraftDrag {
 pub(super) enum HoverPart {
 	Body,
 	Action(Rectangle),
-	Checkbox(Rectangle),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -560,6 +596,9 @@ pub(super) struct DrawState {
 	/// Whether the pointer has moved since the block was picked up, so the
 	/// app knows a real drag is under way rather than a click.
 	pub(super) drag_announced: std::cell::Cell<bool>,
+	pub(super) action_menu: std::cell::RefCell<Option<String>>,
+	menu_selection: std::cell::Cell<usize>,
+	viewport: std::cell::Cell<Option<Rectangle>>,
 }
 
 impl DrawState {
@@ -627,6 +666,9 @@ impl Default for DrawState {
 			draft_drag: std::cell::RefCell::new(None),
 			cancel_token: std::cell::Cell::new(0),
 			drag_announced: std::cell::Cell::new(false),
+			action_menu: std::cell::RefCell::new(None),
+			menu_selection: std::cell::Cell::new(0),
+			viewport: std::cell::Cell::new(None),
 		}
 	}
 }
@@ -645,6 +687,11 @@ impl canvas::Program<Message> for DayCanvas {
 		// letting go after cancelling cannot still move the block.
 		if state.cancel_drag(self.cancel_token) {
 			return Some(canvas::Action::request_redraw().and_capture());
+		}
+		if state.action_menu.borrow().is_some() {
+			if let Some(action) = self.update_action_menu(state, event, bounds, cursor) {
+				return Some(action);
+			}
 		}
 		// Alarm mode takes the pointer for itself: the grid is not a place to
 		// drag events or draw new ones until the mode is left. Zooming still
@@ -891,51 +938,20 @@ impl canvas::Program<Message> for DayCanvas {
 					return Some(canvas::Action::publish(message).and_capture());
 				}
 
-				for block in &self.blocks {
-					if !block.time_block {
-						continue;
-					}
+				if let Some(index) = self.hit(Some(point), bounds.width) {
+					let block = &self.blocks[index];
 					let rect = self.block_rect(block, bounds.width);
-					let (_, focus, plan) = block_actions(rect);
-					if focus.contains(point) {
-						return Some(
-							canvas::Action::publish(Message::TimeBlocking(
-								crate::timeblocking::Action::View(block.id.clone()),
-							))
-							.and_capture(),
-						);
+					let (_, primary, more) = timeline_controls(block.action_kind(), rect);
+					if more.contains(point) {
+						*state.action_menu.borrow_mut() = Some(block.id.clone());
+						state.menu_selection.set(0);
+						return Some(canvas::Action::request_redraw().and_capture());
 					}
-					if plan.contains(point) {
-						return Some(
-							canvas::Action::publish(Message::TimeBlocking(
-								crate::timeblocking::Action::Plan(block.id.clone()),
-							))
-							.and_capture(),
-						);
+					if primary.contains(point)
+						&& let Some(message) = block.primary_message()
+					{
+						return Some(canvas::Action::publish(message).and_capture());
 					}
-				}
-
-				if let Some((id, completion)) = self.completion_at(point, bounds.width) {
-					return Some(canvas::Action::publish(completion.toggle(id)).and_capture());
-				}
-
-				if let Some(id) = self.go_to_bed_at(point, bounds.width) {
-					return Some(
-						canvas::Action::publish(Message::Settings(
-							crate::app::SettingsMessage::GoToBedPressed(id.to_owned()),
-						))
-						.and_capture(),
-					);
-				}
-
-				if let Some((id, day)) = self.record_at(point, bounds.width) {
-					return Some(
-						canvas::Action::publish(Message::Habits(crate::habits::Action::OpenDay(
-							id.to_owned(),
-							day,
-						)))
-						.and_capture(),
-					);
 				}
 
 				// A press on a draggable block starts a drag. The click that
@@ -1076,6 +1092,9 @@ impl canvas::Program<Message> for DayCanvas {
 		bounds: Rectangle,
 		cursor: mouse::Cursor,
 	) -> mouse::Interaction {
+		if state.action_menu.borrow().is_some() {
+			return mouse::Interaction::Pointer;
+		}
 		if self.alarm_mode {
 			return match cursor.position_in(bounds) {
 				Some(point) if self.alarm_can_be_set(point.y) => mouse::Interaction::Crosshair,
@@ -1143,17 +1162,15 @@ impl canvas::Program<Message> for DayCanvas {
 			{
 				return mouse::Interaction::NotAllowed;
 			}
-			for block in self.blocks.iter().filter(|block| block.time_block) {
-				let (_, focus, plan) = block_actions(self.block_rect(block, bounds.width));
-				if focus.contains(point) || plan.contains(point) {
+			if let Some(index) = self.hit(Some(point), bounds.width) {
+				let block = &self.blocks[index];
+				let (_, primary, more) =
+					timeline_controls(block.action_kind(), self.block_rect(block, bounds.width));
+				if primary.contains(point) || more.contains(point) {
 					return mouse::Interaction::Pointer;
 				}
 			}
-			if self.record_at(point, bounds.width).is_some()
-				|| self.completion_at(point, bounds.width).is_some()
-				|| self.go_to_bed_at(point, bounds.width).is_some()
-				|| self.mark_at(point, bounds.width).is_some()
-			{
+			if self.mark_at(point, bounds.width).is_some() {
 				return mouse::Interaction::Pointer;
 			}
 		}
@@ -1382,11 +1399,138 @@ impl canvas::Program<Message> for DayCanvas {
 		if let Some(frame) = top {
 			layers.push(frame.into_geometry());
 		}
+		if let Some(id) = state.action_menu.borrow().as_ref()
+			&& let Some(block) = self
+				.blocks
+				.iter()
+				.find(|block| &block.id == id && !block.pending)
+		{
+			let mut menu = Frame::new(renderer, bounds.size());
+			let rect = self.block_rect(block, bounds.width);
+			let actions = block.menu_actions(rect.width);
+			let menu_bounds = action_menu_bounds(
+				rect,
+				actions.len(),
+				state
+					.viewport
+					.get()
+					.unwrap_or(Rectangle::with_size(bounds.size())),
+			);
+			let palette = theme.extended_palette();
+			menu.fill_rectangle(
+				menu_bounds.position(),
+				menu_bounds.size(),
+				palette.background.weakest.color,
+			);
+			for (index, (label, _)) in actions.iter().enumerate() {
+				let row = menu_row(menu_bounds, index);
+				if index == state.menu_selection.get() {
+					menu.fill_rectangle(row.position(), row.size(), palette.primary.weak.color);
+				}
+				draw_action(
+					&mut menu,
+					row,
+					label,
+					palette.background.base.text,
+					palette.background.strong.color,
+				);
+			}
+			layers.push(menu.into_geometry());
+		}
 		layers
 	}
 }
 
 impl DayCanvas {
+	fn update_action_menu(
+		&self,
+		state: &DrawState,
+		event: &iced::Event,
+		bounds: Rectangle,
+		cursor: mouse::Cursor,
+	) -> Option<canvas::Action<Message>> {
+		use iced::keyboard::{Event as KeyEvent, Key, key::Named};
+		let id = state.action_menu.borrow().clone()?;
+		let Some(block) = self
+			.blocks
+			.iter()
+			.find(|block| block.id == id && !block.pending)
+		else {
+			state.action_menu.replace(None);
+			return Some(canvas::Action::request_redraw());
+		};
+		let rect = self.block_rect(block, bounds.width);
+		let actions = block.menu_actions(rect.width);
+		let menu = action_menu_bounds(
+			rect,
+			actions.len(),
+			state
+				.viewport
+				.get()
+				.unwrap_or(Rectangle::with_size(bounds.size())),
+		);
+		let selected = state.menu_selection.get().min(actions.len() - 1);
+		let activate = match event {
+			iced::Event::Keyboard(KeyEvent::KeyPressed {
+				key: Key::Named(Named::Escape),
+				..
+			}) => {
+				state.action_menu.replace(None);
+				return Some(canvas::Action::request_redraw().and_capture());
+			}
+			iced::Event::Keyboard(KeyEvent::KeyPressed {
+				key: Key::Named(Named::ArrowDown | Named::ArrowUp),
+				..
+			}) => {
+				let down = matches!(
+					event,
+					iced::Event::Keyboard(KeyEvent::KeyPressed {
+						key: Key::Named(Named::ArrowDown),
+						..
+					})
+				);
+				state.menu_selection.set(if down {
+					(selected + 1) % actions.len()
+				} else {
+					(selected + actions.len() - 1) % actions.len()
+				});
+				return Some(canvas::Action::request_redraw().and_capture());
+			}
+			iced::Event::Keyboard(KeyEvent::KeyPressed {
+				key: Key::Named(Named::Enter | Named::Space),
+				..
+			}) => Some(selected),
+			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+				let selected = cursor.position_in(bounds).and_then(|point| {
+					actions
+						.iter()
+						.enumerate()
+						.position(|(index, _)| menu_row(menu, index).contains(point))
+				});
+				state.action_menu.replace(None);
+				selected
+			}
+			iced::Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+				if let Some(index) = cursor.position_in(bounds).and_then(|point| {
+					(0..actions.len()).find(|&index| menu_row(menu, index).contains(point))
+				}) {
+					state.menu_selection.set(index);
+				}
+				return Some(canvas::Action::request_redraw());
+			}
+			iced::Event::Mouse(mouse::Event::WheelScrolled { .. }) => {
+				state.action_menu.replace(None);
+				return Some(canvas::Action::request_redraw());
+			}
+			_ => return None,
+		};
+		state.action_menu.replace(None);
+		Some(match activate {
+			Some(index) => canvas::Action::publish(actions[index].1.clone()).and_capture(),
+			None => canvas::Action::request_redraw().and_capture(),
+		})
+	}
+
 	/// Whether `id` is one of several selected events, which move together.
 	pub(super) fn in_group(&self, id: &str) -> bool {
 		self.selected.len() > 1 && self.selected.iter().any(|other| other == id)
@@ -1667,17 +1811,13 @@ impl DayCanvas {
 
 			let title_size = self.title_size();
 			let label_bounds = label_bounds(block, block_bounds);
-			if let Some(completion) = block.completion() {
-				let checkbox = completion_bounds(actions_bounds(block, block_bounds)).1;
-				draw_completion_checkbox(frame, checkbox, completion.completed(), ink, false);
-			}
 			let text_bottom = if label_bounds.height >= MIN_LABEL_HEIGHT {
 				draw_labelled(
 					frame,
 					label_bounds,
 					&block.title,
 					&block.when,
-					block.glyph(),
+					None,
 					ink,
 					title_size,
 					block.pending,
@@ -1693,21 +1833,15 @@ impl DayCanvas {
 				block.marked(),
 				ink,
 			);
-			if block.time_block {
-				let (_, focus, plan) = block_actions(block_bounds);
-				draw_action(frame, focus, "Focus", ink, edge);
-				draw_action(frame, plan, "Plan", ink, edge);
-			} else if block.habit.is_some() {
-				draw_action(frame, habit_actions(block_bounds).1, "Record", ink, edge);
-			} else if block.go_to_bed {
-				draw_action(
-					frame,
-					sleep_actions(block_bounds).1,
-					calendar::sleep::GO_TO_BED,
-					ink,
-					edge,
-				);
+			let kind = block.action_kind();
+			let (_, primary, more) = timeline_controls(kind, block_bounds);
+			if primary.width > 0.0 {
+				if block.completion.is_some_and(Completion::completed) {
+					frame.fill_rectangle(primary.position(), primary.size(), ink.scale_alpha(0.16));
+				}
+				draw_action(frame, primary, kind.primary().unwrap(), ink, edge);
 			}
+			draw_action(frame, more, "⌄", ink, edge);
 		}
 	}
 
@@ -2124,11 +2258,6 @@ impl DayCanvas {
 					},
 				);
 			}
-			HoverPart::Checkbox(bounds) => {
-				if let Some(completion) = block.completion() {
-					draw_completion_checkbox(frame, bounds, completion.completed(), ink, true);
-				}
-			}
 		}
 	}
 
@@ -2165,7 +2294,7 @@ impl DayCanvas {
 			bounds,
 			&block.title,
 			&when,
-			block.glyph(),
+			None,
 			ink,
 			title_size,
 			false,
@@ -2231,7 +2360,7 @@ impl DayCanvas {
 	pub(super) fn card_in_block(&self, item: &Block, block: &Block, width: f32) -> Rectangle {
 		const INSET: f32 = 3.0;
 		let bounds = self.block_rect(block, width);
-		let label = block_actions(bounds).0;
+		let label = timeline_controls(ActionKind::TimeBlock, bounds).0;
 		let minute_height = self.hour_height / 60.0;
 		let planned: u32 = block.tasks.iter().map(|task| task.2).sum();
 		let after = (block.start_min + planned as i32)
@@ -2304,24 +2433,15 @@ impl DayCanvas {
 		Some((index, mode))
 	}
 
+	#[cfg(test)]
 	pub(super) fn completion_at(&self, point: Point, width: f32) -> Option<(&str, Completion)> {
 		let block = self.blocks.get(self.hit(Some(point), width)?)?;
 		let completion = block.completion()?;
 		let bounds = self.block_rect(block, width);
-		completion_bounds(bounds)
+		timeline_controls(block.action_kind(), bounds)
 			.1
 			.contains(point)
 			.then_some((block.id.as_str(), completion))
-	}
-
-	/// The night whose Go to bed button is under a grid point.
-	pub(super) fn go_to_bed_at(&self, point: Point, width: f32) -> Option<&str> {
-		let block = self.blocks.get(self.hit(Some(point), width)?)?;
-		(block.go_to_bed
-			&& sleep_actions(self.block_rect(block, width))
-				.1
-				.contains(point))
-		.then_some(block.id.as_str())
 	}
 
 	/// How large a block's title is written.
@@ -2338,14 +2458,7 @@ impl DayCanvas {
 		}
 		let bounds = label_bounds(block, self.block_rect(block, width));
 		let text_bottom = if bounds.height >= MIN_LABEL_HEIGHT {
-			label_layout_with(
-				bounds,
-				&block.title,
-				&block.when,
-				self.title_size(),
-				block.glyph().is_some(),
-			)
-			.bottom
+			label_layout_with(bounds, &block.title, &block.when, self.title_size(), false).bottom
 		} else {
 			bounds.y
 		};
@@ -2366,10 +2479,11 @@ impl DayCanvas {
 	}
 
 	/// The habit and day of the Record button under a grid point, if any.
+	#[cfg(test)]
 	pub(super) fn record_at(&self, point: Point, width: f32) -> Option<(&str, NaiveDate)> {
 		let block = self.blocks.get(self.hit(Some(point), width)?)?;
 		let (id, day) = block.habit.as_ref()?;
-		habit_actions(self.block_rect(block, width))
+		timeline_controls(block.action_kind(), self.block_rect(block, width))
 			.1
 			.contains(point)
 			.then_some((id.as_str(), *day))
@@ -2632,27 +2746,10 @@ impl DayCanvas {
 			return None;
 		}
 		let bounds = self.block_rect(block, width);
-		let (label, actions) = if block.time_block {
-			let (label, focus, plan) = block_actions(bounds);
-			(label, [Some(focus), Some(plan)])
-		} else if block.habit.is_some() {
-			let (label, record) = habit_actions(bounds);
-			(label, [Some(record), None])
-		} else if block.go_to_bed {
-			let (label, timer) = sleep_actions(bounds);
-			(label, [Some(timer), None])
-		} else {
-			(bounds, [None, None])
-		};
-		for action in actions.into_iter().flatten() {
+		let (_, primary, more) = timeline_controls(block.action_kind(), bounds);
+		for action in [primary, more] {
 			if action.contains(point) {
 				return Some(HoverTarget::Event(index, HoverPart::Action(action)));
-			}
-		}
-		if block.completion().is_some() {
-			let checkbox = completion_bounds(label).1;
-			if checkbox.contains(point) {
-				return Some(HoverTarget::Event(index, HoverPart::Checkbox(checkbox)));
 			}
 		}
 		Some(HoverTarget::Event(index, HoverPart::Body))
@@ -2883,9 +2980,6 @@ impl DayCanvas {
 	) -> Option<f32> {
 		let under = &self.blocks[overlay.under];
 		let over = &self.blocks[overlay.over];
-		if under.has_controls() {
-			return None;
-		}
 		let bounds = self.place(
 			overlay.under_slot,
 			overlay.under_inset,
@@ -2898,22 +2992,11 @@ impl DayCanvas {
 			return None;
 		}
 		let size = self.title_size();
-		let text = label_layout_with(
-			label,
-			&under.title,
-			&under.when,
-			size,
-			under.glyph().is_some(),
-		);
+		let text = label_layout_with(label, &under.title, &under.when, size, false);
 		let (_, last) = text.title.last()?;
 		let top = self.y_of(over_start.clamp(0, DAY_MINUTES));
-		let checkbox = under
-			.completion()
-			.map(|_| completion_bounds(actions_bounds(under, bounds)).1);
-		let title_bottom = last.y + line_height(size);
-		let shown = checkbox.map_or(title_bottom, |checkbox| {
-			title_bottom.max(checkbox.y + checkbox.height)
-		});
+		let shown = (last.y + line_height(size))
+			.max(bounds.y + timeline_actions::HEIGHT + timeline_actions::INSET);
 		if top < shown + STACK_CLEARANCE {
 			return None;
 		}
@@ -3088,66 +3171,62 @@ pub(super) fn draw_pill(frame: &mut Frame, bounds: Rectangle, label: &str, color
 	);
 }
 
-/// A time block is split into the label on the left, with Plan stacked over
-/// Focus on the right, inset from the edges and each other. Anything outside
-/// the two buttons opens the details card through the usual click/drag
-/// handling. Returns (label, focus, plan).
-pub(super) fn block_actions(bounds: Rectangle) -> (Rectangle, Rectangle, Rectangle) {
+/// Compact controls share the top-right edge. Tight columns keep only the menu.
+pub(super) fn timeline_controls(
+	kind: ActionKind,
+	bounds: Rectangle,
+) -> (Rectangle, Rectangle, Rectangle) {
+	let room = kind.controls_width(bounds.width);
+	let height =
+		timeline_actions::HEIGHT.min((bounds.height - 2.0 * timeline_actions::INSET).max(0.0));
+	let menu_width = timeline_actions::MENU_WIDTH.min((bounds.width - 4.0).max(0.0));
+	let more = Rectangle {
+		x: bounds.x + bounds.width - menu_width - timeline_actions::INSET,
+		y: bounds.y + timeline_actions::INSET,
+		width: menu_width,
+		height,
+	};
+	let primary_width = if kind.show_primary(bounds.width) {
+		kind.primary_width()
+	} else {
+		0.0
+	};
+	let primary = Rectangle {
+		x: more.x - primary_width,
+		width: primary_width,
+		..more
+	};
 	let label = Rectangle {
-		width: bounds.width * TIME_BLOCK_LABEL_SHARE,
+		width: (bounds.width - room).max(0.0),
 		..bounds
 	};
-	let plan = Rectangle {
-		x: bounds.x + label.width,
-		width: bounds.width - label.width,
-		height: bounds.height / 2.0,
-		..bounds
-	};
-	let focus = Rectangle {
-		y: bounds.y + plan.height,
-		..plan
-	};
-	(label, inset_action(focus), inset_action(plan))
+	(label, primary, more)
 }
 
-/// A habit event is split into the label on the left and an inset Record
-/// button on the right. Returns (label, record).
-pub(super) fn habit_actions(bounds: Rectangle) -> (Rectangle, Rectangle) {
-	let width = (bounds.width * (1.0 - TIME_BLOCK_LABEL_SHARE)).min(HABIT_RECORD_WIDTH);
-	let label = Rectangle {
-		width: bounds.width - width,
-		..bounds
-	};
-	let record = Rectangle {
-		x: bounds.x + label.width,
+pub(super) fn action_menu_bounds(block: Rectangle, count: usize, viewport: Rectangle) -> Rectangle {
+	let width = 112.0_f32.min(viewport.width);
+	let height = count as f32 * 28.0;
+	Rectangle {
+		x: (block.x + block.width - width).clamp(
+			viewport.x,
+			(viewport.x + viewport.width - width).max(viewport.x),
+		),
+		y: if block.y + 26.0 + height <= viewport.y + viewport.height {
+			block.y + 26.0
+		} else {
+			(block.y - height).max(viewport.y)
+		},
 		width,
-		..bounds
-	};
-	(label, inset_action(record))
+		height,
+	}
 }
 
-/// A night is split like a habit event, with a slightly wider button for the
-/// longer label. Returns (label, timer).
-pub(super) fn sleep_actions(bounds: Rectangle) -> (Rectangle, Rectangle) {
-	let width = (bounds.width * (1.0 - TIME_BLOCK_LABEL_SHARE)).min(SLEEP_TIMER_WIDTH);
-	let label = Rectangle {
-		width: bounds.width - width,
+pub(super) fn menu_row(bounds: Rectangle, index: usize) -> Rectangle {
+	Rectangle {
+		y: bounds.y + index as f32 * 28.0,
+		height: 28.0,
 		..bounds
-	};
-	let timer = Rectangle {
-		x: bounds.x + label.width,
-		width,
-		..bounds
-	};
-	(label, inset_action(timer))
-}
-
-/// Leave a small margin around every event action, reducing it in tight spaces.
-fn inset_action(bounds: Rectangle) -> Rectangle {
-	let margin = BLOCK_ACTION_INSET
-		.min(bounds.width / 4.0)
-		.min(bounds.height / 4.0);
-	bounds.shrink(margin)
+	}
 }
 
 /// A stroke of `width` drawn wholly inside `bounds`, so outlining a block
@@ -3212,68 +3291,6 @@ pub(super) fn lighten(color: Color) -> Color {
 	}
 }
 
-/// Reserve a compact lane next to the title for the completion checkbox.
-pub(super) fn completion_bounds(bounds: Rectangle) -> (Rectangle, Rectangle) {
-	let width = 24.0_f32.min(bounds.width * 0.4);
-	let label = Rectangle {
-		width: bounds.width - width,
-		..bounds
-	};
-	// In the top-right corner, beside the title, so an event drawn over the
-	// end of this one leaves it in view.
-	let checkbox = Rectangle {
-		x: bounds.x + label.width,
-		width,
-		height: bounds.height.min(width),
-		..bounds
-	};
-	(label, checkbox)
-}
-
-fn draw_completion_checkbox(
-	frame: &mut Frame,
-	bounds: Rectangle,
-	completed: bool,
-	ink: Color,
-	hovered: bool,
-) {
-	let size = 14.0_f32
-		.min((bounds.width - 4.0).max(0.0))
-		.min((bounds.height - 4.0).max(0.0));
-	if size < 3.0 {
-		return;
-	}
-	let x = bounds.center_x() - size / 2.0;
-	let y = bounds.center_y() - size / 2.0;
-	let shape = Path::rounded_rectangle(Point::new(x, y), Size::new(size, size), 2.0.into());
-	if hovered {
-		frame.fill(&shape, ink.scale_alpha(0.09));
-	}
-	frame.stroke(
-		&shape,
-		Stroke {
-			style: Style::Solid(ink),
-			width: if hovered { 1.8 } else { 1.2 },
-			..Stroke::default()
-		},
-	);
-	if completed || hovered {
-		let tick = Path::new(|path| {
-			path.move_to(Point::new(x + size * 0.2, y + size * 0.5));
-			path.line_to(Point::new(x + size * 0.43, y + size * 0.75));
-			path.line_to(Point::new(x + size * 0.82, y + size * 0.25));
-		});
-		frame.stroke(
-			&tick,
-			Stroke {
-				style: Style::Solid(ink),
-				width: 1.8,
-				..Stroke::default()
-			},
-		);
-	}
-}
-
 /// Like `iced::widget::canvas`, except each geometry after the first is drawn
 /// in its own renderer layer.
 ///
@@ -3289,7 +3306,9 @@ pub(super) struct LayeredCanvas<P> {
 	last_mouse_interaction: Option<mouse::Interaction>,
 }
 
-pub(super) fn layered_canvas<P: canvas::Program<Message>>(program: P) -> LayeredCanvas<P> {
+pub(super) fn layered_canvas<P: canvas::Program<Message, State = DrawState>>(
+	program: P,
+) -> LayeredCanvas<P> {
 	LayeredCanvas {
 		width: Length::Fixed(100.0),
 		height: Length::Fixed(100.0),
@@ -3310,8 +3329,8 @@ impl<P> LayeredCanvas<P> {
 	}
 }
 
-impl<P: canvas::Program<Message>> iced::advanced::Widget<Message, Theme, iced::Renderer>
-	for LayeredCanvas<P>
+impl<P: canvas::Program<Message, State = DrawState>>
+	iced::advanced::Widget<Message, Theme, iced::Renderer> for LayeredCanvas<P>
 {
 	fn tag(&self) -> iced::advanced::widget::tree::Tag {
 		struct Tag<T>(T);
@@ -3415,7 +3434,13 @@ impl<P: canvas::Program<Message>> iced::advanced::Widget<Message, Theme, iced::R
 			return;
 		};
 
-		let state = tree.state.downcast_ref::<P::State>();
+		let state = tree.state.downcast_ref::<DrawState>();
+		state.viewport.set(Some(Rectangle {
+			x: clip.x - bounds.x,
+			y: clip.y - bounds.y,
+			width: clip.width,
+			height: clip.height,
+		}));
 		let layers = self.program.draw(state, renderer, theme, bounds, cursor);
 		let translation = iced::Vector::new(bounds.x, bounds.y);
 		let mut layers = layers.into_iter();
@@ -3435,7 +3460,9 @@ impl<P: canvas::Program<Message>> iced::advanced::Widget<Message, Theme, iced::R
 	}
 }
 
-impl<'a, P: canvas::Program<Message> + 'a> From<LayeredCanvas<P>> for Element<'a, Message> {
+impl<'a, P: canvas::Program<Message, State = DrawState> + 'a> From<LayeredCanvas<P>>
+	for Element<'a, Message>
+{
 	fn from(canvas: LayeredCanvas<P>) -> Element<'a, Message> {
 		Element::new(canvas)
 	}
@@ -3449,26 +3476,11 @@ const STACK_RING: f32 = 1.5;
 /// What of a block is left for its title, time and icons once its buttons
 /// and checkbox have their share, before the checkbox is taken out.
 fn actions_bounds(block: &Block, bounds: Rectangle) -> Rectangle {
-	if block.time_block {
-		block_actions(bounds).0
-	} else if block.habit.is_some() {
-		habit_actions(bounds).0
-	} else if block.go_to_bed {
-		sleep_actions(bounds).0
-	} else {
-		bounds
-	}
+	timeline_controls(block.action_kind(), bounds).0
 }
 
-/// What of a block its title, time and icons go in: what its buttons and
-/// checkbox leave.
 pub(super) fn label_bounds(block: &Block, bounds: Rectangle) -> Rectangle {
-	let label = actions_bounds(block, bounds);
-	if block.completion().is_some() {
-		completion_bounds(label).0
-	} else {
-		label
-	}
+	actions_bounds(block, bounds)
 }
 
 /// The area that answers a press on a block's icon: the icon and a little
