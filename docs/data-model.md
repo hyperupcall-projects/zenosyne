@@ -61,6 +61,7 @@ name (unless that already exists) and renames `timeparagon.sqlite3` (or
 | Database (settings included) | `~/.local/share/zenosyne/zenosyne.sqlite3` |
 | Settings of older versions | `~/.config/zenosyne/config.toml`, imported once and renamed `config.toml.imported` (see [Settings](#settings)) |
 | Turso replica | `~/.local/share/zenosyne/turso/replica.db` |
+| Daily backups (desktop only), when turned on | `~/.local/share/zenosyne/backups/zenosyne-YYYY-MM-DD.sqlite3.gz` (see [Backups](./backups.md)) |
 | Secrets | `~/.local/state/zenosyne/secrets.json` (mode `0600`) |
 | IPC sockets | `$XDG_RUNTIME_DIR/zenosyne-sidebar.sock`, `zenosyne-dock.sock` |
 
@@ -1007,6 +1008,7 @@ setup and the timer running on it. Another device would be broken by them.
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |
 | `database_sync.url`. Empty disables sync | `device_settings` | — |
 | `notes.directory` | `device_settings` | — |
+| `backups.enabled`: daily [backups](./backups.md) of the desktop's database | `device_settings` | — |
 | `window.*`, `views.*`, `panel.*`: sizes, dock and panel geometry, borders, animation, shortcuts | `device_settings` | — |
 | `voice.*`: OpenRouter and Ollama model IDs for voice, images and text extraction | `settings` | Yes |
 | Other `voice.*` fields, including server addresses and Whisper paths | `device_settings` | — |

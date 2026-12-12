@@ -11,6 +11,7 @@
 pub mod about;
 pub mod ai_input;
 pub mod alarms;
+pub mod backups;
 pub mod brain_dump;
 pub mod calendar;
 pub mod clock;

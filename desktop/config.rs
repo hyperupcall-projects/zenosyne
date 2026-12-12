@@ -55,6 +55,8 @@ pub struct Config {
 	pub sleep_alarms: zenosyne_core::sleep_alarms::Settings,
 	pub sleep_automations: zenosyne_core::sleep_alarms::Automations,
 	pub database_sync: DatabaseSyncSettings,
+	/// Whether this device makes daily backups of its database.
+	pub backups: zenosyne_core::backups::Settings,
 	/// Where the notes are kept. Left out of the file while unset.
 	#[serde(
 		default,

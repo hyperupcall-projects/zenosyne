@@ -371,6 +371,10 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.views.dock_follows_panel = on;
 			queue_save(state)
 		}
+		SettingsMessage::BackupsToggled(on) => {
+			state.config.backups.enabled = on;
+			queue_save(state)
+		}
 		SettingsMessage::BorderRadiusChanged(radius) => {
 			state.view_layout_input = None;
 			if !radius.is_finite() {

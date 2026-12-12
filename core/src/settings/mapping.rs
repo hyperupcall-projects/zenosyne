@@ -28,10 +28,11 @@ pub(crate) type Rows = BTreeMap<(&'static str, String), Value>;
 pub(crate) const DOCUMENT_SECTIONS: [&str; 4] = ["brain_dump", "projects", "task_work", "routines"];
 
 /// Sections that describe this device rather than the person using it: its
-/// files and folders, the sync server it talks to, its screen and windows,
+/// files and folders and its backups, the sync server it talks to, its screen and windows,
 /// its speech-to-text setup and the timer running on it. Another device
 /// would be broken by them, so they stay in [`DEVICE_SETTINGS`].
-pub(crate) const DEVICE_SECTIONS: [&str; 7] = [
+pub(crate) const DEVICE_SECTIONS: [&str; 8] = [
+	"backups",
 	"database_sync",
 	"notes",
 	"panel",

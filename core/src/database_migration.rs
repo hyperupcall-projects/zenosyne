@@ -70,6 +70,25 @@ pub struct Snapshot {
 	pub inventory: Inventory,
 }
 
+/// Copies `source` into a new database at `target` with SQLite's backup API,
+/// which includes committed WAL data, then checks the copy's integrity. The
+/// source is opened read-only and is never created.
+pub(crate) fn copy(source: &Path, target: &Path) -> io::Result<Inventory> {
+	let db =
+		Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(error)?;
+	db.busy_timeout(Duration::from_secs(10)).map_err(error)?;
+	let mut copied = Connection::open(target).map_err(error)?;
+	{
+		let backup = rusqlite::backup::Backup::new(&db, &mut copied).map_err(error)?;
+		backup
+			.run_to_completion(128, Duration::from_millis(10), None)
+			.map_err(error)?;
+	}
+	let inventory = inspect_connection(&copied)?;
+	copied.close().map_err(|(_, e)| error(e))?;
+	Ok(inventory)
+}
+
 /// Publishes a complete snapshot directory by rename only after checking it.
 /// A failed attempt leaves the original untouched. Existing backups are never
 /// overwritten. SQLite's backup API includes committed WAL data.
@@ -90,17 +109,7 @@ pub fn backup(source: &Path, destination: &Path) -> io::Result<Snapshot> {
 		.tempdir_in(parent)?;
 	crate::fsutil::make_private(temporary.path())?;
 	let backup_path = temporary.path().join("zenosyne.sqlite3");
-	let db =
-		Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(error)?;
-	db.busy_timeout(Duration::from_secs(10)).map_err(error)?;
-	let mut target = Connection::open(&backup_path).map_err(error)?;
-	{
-		let copy = rusqlite::backup::Backup::new(&db, &mut target).map_err(error)?;
-		copy.run_to_completion(128, Duration::from_millis(10), None)
-			.map_err(error)?;
-	}
-	let inventory = inspect_connection(&target)?;
-	target.close().map_err(|(_, e)| error(e))?;
+	let inventory = copy(source, &backup_path)?;
 	crate::fsutil::make_private(&backup_path)?;
 	fs::File::open(&backup_path)?.sync_all()?;
 	let sha256 = Sha256::digest(fs::read(&backup_path)?)

@@ -11071,6 +11071,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "directories",
+ "flate2",
  "getrandom 0.4.3",
  "iana-time-zone",
  "iced_core",

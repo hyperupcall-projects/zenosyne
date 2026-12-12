@@ -98,6 +98,7 @@ To use all features, a bit of setup is required. See [Setup](./setup.md) for ste
 
 AI-generated product documentation:
 
+- [Backups](./backups.md)
 - [Calendar](./calendar.md)
 - [Time](./clock.md)
 - [Habits](./habits.md)

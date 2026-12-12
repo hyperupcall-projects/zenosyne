@@ -653,6 +653,8 @@ pub enum SettingsMessage {
 	WindowAnimationSelected(config::WindowAnimation),
 	DockHourLinesToggled(bool),
 	DockFollowsPanelToggled(bool),
+	/// Daily backups of the database were turned on or off.
+	BackupsToggled(bool),
 	/// Quit and start again from the binary on disk.
 	RestartRequested,
 	/// Forget what incremental sync has stored and fetch everything again.
@@ -1611,6 +1613,7 @@ fn boot_state() -> State {
 
 	// Start sync only for the running app; hand-built test states stay offline.
 	crate::database_sync::start();
+	zenosyne_core::backups::start();
 
 	// Days are kept under the XDG cache directory as well as in memory, so a
 	// restart opens on what the last run saw rather than an empty grid. This

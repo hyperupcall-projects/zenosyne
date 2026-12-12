@@ -464,8 +464,26 @@ fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 			shortcuts(state, metrics),
 			metrics
 		),
+		subsection_with_info("Backups", &BACKUPS_INFO, backups(state, metrics), metrics),
 	]
 	.spacing(metrics.spacing * 2.0)
+	.into()
+}
+
+/// What the info symbol beside "Backups" says. It names the folder, which is
+/// only known at run time.
+static BACKUPS_INFO: std::sync::LazyLock<String> =
+	std::sync::LazyLock::new(zenosyne_core::backups::info);
+
+fn backups<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	container(switch(
+		"Back up the database daily",
+		state.config.backups.enabled,
+		|on| Message::Settings(SettingsMessage::BackupsToggled(on)),
+		metrics,
+	))
+	.id("backups-enabled")
+	.width(Fill)
 	.into()
 }
 
@@ -1881,6 +1899,24 @@ mod tests {
 	}
 
 	#[test]
+	fn backups_are_turned_on_in_desktop_preferences() {
+		use crate::app;
+		use iced_test::{Simulator, core::Settings};
+
+		let mut state = State::blank();
+		let size = iced::Size::new(420.0, 800.0);
+		let metrics = Metrics::of(size);
+		assert!(!state.config.backups.enabled);
+
+		let mut ui = Simulator::with_size(Settings::default(), size, backups(&state, &metrics));
+		ui.click(iced::widget::Id::from("backups-enabled")).unwrap();
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		assert!(state.config.backups.enabled);
+	}
+
+	#[test]
 	fn a_shortcut_is_removed_from_its_pill() {
 		use crate::panel::Action;
 		use iced_test::{Simulator, core::Settings};
@@ -1925,13 +1961,14 @@ mod tests {
 			"Dock",
 			"Side panel",
 			"Keyboard shortcuts",
+			"Backups",
 		]
 		.into_iter()
 		.map(|label| ui.find(label).unwrap().bounds().y)
 		.collect();
 		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
 
-		for id in ["dock-reservation", "panel-reservation"] {
+		for id in ["dock-reservation", "panel-reservation", "backups-enabled"] {
 			assert!(ui.find(iced::widget::Id::from(id)).is_ok(), "missing {id}");
 		}
 	}
