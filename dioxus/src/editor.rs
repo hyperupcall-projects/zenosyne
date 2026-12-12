@@ -4996,25 +4996,32 @@ mod tests {
 		night.end = at(9);
 		night.details.sleep = Some(sleep::Record::planned(at(9).date_naive()));
 		// Half an hour before the planned bedtime.
-		let _clock = zenosyne_core::clock::freeze(
-			(at(1) - chrono::Duration::minutes(30)).with_timezone(&chrono::Utc),
-		);
+		let now = night.start - Duration::minutes(30);
+		let _clock = zenosyne_core::clock::freeze(now.to_utc());
 		let html = render(night.clone());
 		assert_offers(
 			&html,
 			&[
-				"Use Go to bed at bedtime",
-				"6h",
-				"9h",
-				"Target 8h",
+				">Sleep matrix<",
+				"<span>6h</span><span>7:00AM</span>",
+				"<span>9h</span><span>10:00AM</span>",
+				"<span>Target 8h</span><span>9:00AM</span>",
 				">Go to bed<",
 			],
 		);
 		assert!(!html.contains("Actual sleep"));
 
-		sleep::go_to_bed(&mut night, at(1) - chrono::Duration::minutes(30)).unwrap();
+		sleep::go_to_bed(&mut night, now).unwrap();
 		let html = render(night);
-		assert_offers(&html, &["Bedtime from Go to bed."]);
+		assert_offers(
+			&html,
+			&[
+				"aria-label=\"Bedtime\" value=\"00:30\"",
+				"aria-label=\"Wake-up time\" value=\"09:00\"",
+				"<span>6h</span><span>6:30AM</span>",
+				"<span>Target 8h 30m</span><span>9:00AM</span>",
+			],
+		);
 		assert!(!html.contains(">Go to bed<") && !html.contains(">Wake up<"));
 	}
 
