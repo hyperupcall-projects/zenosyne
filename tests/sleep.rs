@@ -519,7 +519,8 @@ fn go_to_bed_moves_the_bedtime_and_the_night_says_what_set_its_times() {
 		metrics.size,
 		ui::calendar::details_pane(&state, &metrics),
 	);
-	assert!(view.find("Bedtime from Go to bed.").is_ok());
+	// The matrix now measures from the earlier bedtime.
+	assert!(view.find("Target 8h 30m").is_ok());
 	assert!(view.find("Go to bed").is_err());
 	assert!(view.find("Wake up").is_err());
 }

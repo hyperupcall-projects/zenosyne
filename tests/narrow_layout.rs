@@ -323,13 +323,16 @@ fn the_calendar_offers_a_month_button_instead_of_day_arrows() -> Result<(), Erro
 	let mut ui = render(&state, Size::new(200.0, 500.0));
 
 	// The month picker already shows the date, so no separate day heading takes
-	// a line above the controls.
+	// a line above the controls. The grid's date strip below them may name it.
 	let today = zenosyne::calendar::day_at(Local::now(), state.config.calendar.day_start_hour());
 	let heading = zenosyne::calendar::day_heading(state.calendar.day, today);
-	assert!(
-		ui.find(heading.as_str()).is_err(),
-		"the redundant day heading is still in the title bar"
-	);
+	let month = ui.find("Thu, Oct 1 ▾")?.bounds();
+	if let Ok(heading) = ui.find(heading.as_str()) {
+		assert!(
+			heading.bounds().y >= month.y + month.height,
+			"the redundant day heading is still in the title bar"
+		);
+	}
 
 	let _ = ui.click("Thu, Oct 1 ▾")?;
 

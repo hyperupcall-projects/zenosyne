@@ -515,7 +515,9 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 		}
 		assert_eq!(state.overlay_panes(), expected);
 
-		// Click the same task title rendered in the planning pane.
+		// Click the same task title rendered in the planning pane. A task
+		// available from another block opens its details; one this block holds
+		// opens inline on the rail, and its details open from the day's grid.
 		let title = state.calendar.event(task_id).unwrap().title.clone();
 		let mut ui = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
@@ -523,14 +525,25 @@ fn assert_plan_task_panes(calendar_task: bool, other_block: bool) {
 			zenosyne::ui::editor_window(&state),
 		);
 		ui.click(title.as_str()).unwrap();
-		let messages: Vec<_> = ui.into_messages().collect();
-		assert!(
-			messages.iter().any(|message| matches!(
-				message,
-				Message::Event(EventMessage::EventOpened(id)) if id == task_id
-			)),
-			"task title opens its details"
-		);
+		let mut messages: Vec<_> = ui.into_messages().collect();
+		if other_block {
+			assert!(
+				messages.iter().any(|message| matches!(
+					message,
+					Message::Event(EventMessage::EventOpened(id)) if id == task_id
+				)),
+				"task title opens its details"
+			);
+		} else {
+			assert!(
+				messages.iter().any(|message| matches!(
+					message,
+					Message::TimeBlocking(timeblocking::Action::ClockRail(_))
+				)),
+				"task title opens inline on the rail"
+			);
+			messages = vec![Message::Event(EventMessage::EventOpened(task_id.into()))];
+		}
 		let result: Vec<_> = messages
 			.into_iter()
 			.flat_map(|message| actions(app::update(&mut state, message)))

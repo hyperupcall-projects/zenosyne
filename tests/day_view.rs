@@ -41,8 +41,10 @@ fn day_view_summarizes_untimed_tasks_and_keeps_all_day_events() {
 		.headline();
 		assert!(view.find(headline).is_ok());
 		assert!(view.find("Team offsite").is_ok());
+		// The tasks are counted in the bar and also listed in the All day row,
+		// where they can be opened and completed.
 		for index in 0..count {
-			assert!(view.find(format!("Unslotted task {index}")).is_err());
+			assert!(view.find(format!("Unslotted task {index}")).is_ok());
 		}
 	}
 

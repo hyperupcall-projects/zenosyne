@@ -1738,12 +1738,14 @@ mod tests {
 			let mut main = simulator(&state, 400.0);
 			assert!(main.find(Capture::Manual.label()).is_ok(), "{view:?}");
 			assert!(main.find("Cancel").is_ok(), "{view:?}");
-			for hidden in ["Schedule", "Multi-day view", "Settings", "Reply to Sam"] {
-				assert!(
-					main.find(hidden).is_err(),
-					"{hidden} must be replaced by the form"
-				);
-			}
+			assert!(
+				main.find(Id::new("nav-settings")).is_err(),
+				"the navigation must be replaced by the form"
+			);
+			assert!(
+				main.find("Reply to Sam").is_err(),
+				"the task list must be replaced by the form"
+			);
 			assert!(
 				main.find(Id::new("panel-add-multimedia")).is_err(),
 				"the footer must be replaced by the form"
@@ -1759,7 +1761,7 @@ mod tests {
 
 			let _ = crate::app::update(&mut state, Message::Inbox(Action::Cancel));
 			let mut main = simulator(&state, 400.0);
-			assert!(main.find("Schedule").is_ok());
+			assert!(main.find(Id::new("nav-settings")).is_ok(), "{view:?}");
 			assert!(main.find(Id::new("panel-add-task")).is_ok());
 		}
 	}

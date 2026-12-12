@@ -462,8 +462,10 @@ fn narrow_weekly_block_panel_keeps_task_and_actions_clickable() -> Result<(), Er
 	);
 	let mut ui = render(&state, Size::new(328.0, 900.0));
 	let _ = ui.click("Thursday task")?;
+	// A task the block holds opens inline on its rail.
 	assert!(ui.into_messages().any(|message| matches!(
-		message, Message::Event(EventMessage::EventOpened(id)) if id == "task:thursday"
+		message,
+		Message::TimeBlocking(zenosyne::timeblocking::Action::ClockRail(_))
 	)));
 	let mut ui = render(&state, Size::new(328.0, 900.0));
 	let _ = ui.click("Close")?;
