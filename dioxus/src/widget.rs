@@ -150,6 +150,7 @@ fn widget_day(
 		all_day: model
 			.all_day
 			.iter()
+			.filter(|event| !event.is_task() || calendar::deadline::is_marker(event))
 			.map(|event| WidgetAllDay {
 				title: event.title.clone(),
 				color: hex(event.display_color(settings, &model.calendars)),

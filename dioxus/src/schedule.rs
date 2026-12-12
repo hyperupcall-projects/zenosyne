@@ -856,6 +856,10 @@ mod tests {
 		};
 		let second = first + Duration::days(1);
 		let third = second + Duration::days(1);
+		let all_day_task = Event {
+			id: "task:notes".into(),
+			..event("Write notes", at(second, 0), at(third, 0), true)
+		};
 		let snapshot = Snapshot {
 			revision: 0,
 			calendars: vec![calendar::Calendar {
@@ -878,6 +882,7 @@ mod tests {
 					at(third + Duration::days(1), 0),
 					true,
 				),
+				all_day_task,
 			],
 			day: first,
 			fetched_at: at(first, 12),
@@ -905,17 +910,22 @@ mod tests {
 			(
 				heads[0],
 				vec!["Sunday holiday", "Two-day holiday"],
-				vec!["Monday holiday", "Tuesday holiday"],
+				vec!["Monday holiday", "Tuesday holiday", "Write notes"],
 			),
 			(
 				heads[1],
-				vec!["Monday holiday", "Two-day holiday"],
+				vec!["Monday holiday", "Two-day holiday", "Write notes"],
 				vec!["Sunday holiday", "Tuesday holiday"],
 			),
 			(
 				heads[2].split("class=\"timeline-scroll\"").next().unwrap(),
 				vec!["Tuesday holiday"],
-				vec!["Sunday holiday", "Monday holiday", "Two-day holiday"],
+				vec![
+					"Sunday holiday",
+					"Monday holiday",
+					"Two-day holiday",
+					"Write notes",
+				],
 			),
 		] {
 			for title in expected {
@@ -925,6 +935,7 @@ mod tests {
 				assert!(!head.contains(title), "{title} repeated in another column");
 			}
 		}
+		assert!(heads[1].contains("aria-label=\"Mark complete\""));
 		assert_eq!(html.matches("class=\"gutter\"").count(), 1);
 		let sunday = html
 			.split("aria-label=\"2026-11-08\"")
@@ -944,7 +955,7 @@ mod tests {
 		assert!(sunday.contains("Sunday meeting") && sunday.contains("Overnight"));
 		assert!(!sunday.contains("Monday meeting"));
 		assert!(monday.contains("Monday meeting") && monday.contains("Overnight"));
-		assert!(!monday.contains("Sunday meeting"));
+		assert!(!monday.contains("Sunday meeting") && !monday.contains("Write notes"));
 		assert!(!tuesday.contains("meeting") && !tuesday.contains("Overnight"));
 	}
 

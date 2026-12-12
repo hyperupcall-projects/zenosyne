@@ -65,7 +65,7 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		let headings: Vec<Element<'a, Message>> = days
 			.iter()
 			.map(|&day| {
-				let all_day = all_day_row_on(state, &day_metrics, day, true)
+				let all_day = all_day_row_on(state, &day_metrics, day, false)
 					.unwrap_or_else(|| Space::new().width(Fill).into());
 				let heading = text(day.format("%a %b %-d").to_string())
 					.size(day_metrics.label())

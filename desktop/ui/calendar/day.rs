@@ -15,7 +15,10 @@ pub(super) fn day_grid<'a>(
 	responsive(move |bounds| {
 		let width = (bounds.width - GRID_SCROLLBAR_SPACE).max(1.0);
 		let size = metrics.label() + 3.0;
-		let chips = all_day_row(state, &metrics).unwrap_or_else(|| Space::new().width(Fill).into());
+		// Keep a place to drop the task on the whole day during a drag.
+		let dragging = state.timeblocking.dragging.is_some();
+		let chips = all_day_row_on(state, &metrics, day, dragging)
+			.unwrap_or_else(|| Space::new().width(Fill).into());
 		let lane = row![
 			lane_gutter(gutter, size),
 			iced::widget::column![
@@ -232,7 +235,7 @@ pub(super) fn multi_day_body<'a>(
 		let size = day_metrics.label() + 3.0;
 		let headings = days.iter().enumerate().map(|(index, &day)| {
 			let heading = day_title(day, today, size, width(index) - gutter(index));
-			let chips = all_day_row_as(state, &day_metrics, day, AllDayRow::Column)
+			let chips = all_day_row_on(state, &day_metrics, day, false)
 				.unwrap_or_else(|| Space::new().width(Fill).into());
 			// The row grows to the tallest column. Keep each destination
 			// equally tall during a task drag, including blank columns.

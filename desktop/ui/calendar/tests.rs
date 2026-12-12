@@ -64,6 +64,43 @@ fn the_day_view_shows_a_column_for_each_chosen_day() {
 }
 
 #[test]
+fn all_day_tasks_open_from_single_and_multi_day_agenda_rows() {
+	let size = Size::new(780.0, 700.0);
+	let metrics = Metrics::of(size);
+	for (columns, offset) in [(1, 0), (3, 1)] {
+		let mut state = State::blank();
+		state.config.calendar.day_columns = columns;
+		let day = state.calendar.day + chrono::Duration::days(offset);
+		let mut task = calendar::sample_snapshot().events.remove(0);
+		task.id = "task:all-day".into();
+		task.calendar_id = "tasks:inbox".into();
+		task.title = "Write notes".into();
+		task.start = calendar::at_clock(day, 0, 0);
+		task.end = calendar::at_clock(day.succ_opt().unwrap(), 0, 0);
+		task.all_day = true;
+		task.completed = false;
+		task.details = Default::default();
+		state.calendar.events = vec![task];
+
+		let mut ui =
+			iced_test::Simulator::with_size(Default::default(), size, view(&state, &metrics));
+		let chip = ui.find("Write notes").unwrap().bounds();
+		let hours = ui.find(iced::widget::Id::new(DAY_SCROLL)).unwrap().bounds();
+		assert!(chip.y + chip.height <= hours.y);
+		ui.click("Write notes").unwrap();
+		assert!(ui.into_messages().any(|message| match message {
+			Message::Event(EventMessage::EventOpened(id)) => columns == 1 && id == "task:all-day",
+			Message::Calendar(CalendarMessage::WeekDayAction(on, action)) => {
+				columns == 3
+					&& on == day
+					&& matches!(*action, Message::Event(EventMessage::EventOpened(id)) if id == "task:all-day")
+			}
+			_ => false,
+		}));
+	}
+}
+
+#[test]
 fn the_agenda_seam_matches_the_day_dividers_and_ends_before_the_scrollbar() {
 	use iced::advanced::renderer::{Headless, Style};
 	use iced_runtime::{UserInterface, user_interface::Cache};

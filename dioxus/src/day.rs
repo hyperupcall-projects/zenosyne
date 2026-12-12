@@ -821,10 +821,16 @@ fn all_day_events(
 ) -> Vec<Event> {
 	let mut all_day: Vec<_> = events
 		.iter()
-		.filter(|event| (!event.is_task() || calendar::deadline::is_marker(event)) && event.all_day)
-		// Range snapshots contain every visible date. Google's all-day end
-		// date is exclusive and is independent of the timed day boundary.
-		.filter(|event| event.start.date_naive() <= day && day < event.end.date_naive())
+		.filter(|event| {
+			let date = event.start.date_naive();
+			if event.is_task() && !calendar::deadline::is_marker(event) {
+				event.in_all_day_row() && date == day && date != tb::UNDATED
+			} else {
+				// Range snapshots contain every visible date. The all-day end
+				// date is exclusive, independent of the timed day boundary.
+				event.all_day && date <= day && day < event.end.date_naive()
+			}
+		})
 		.filter(|event| calendar::event_enabled(calendars, event, settings))
 		.filter(|event| !managed_copy(event, settings, block_events))
 		.cloned()
@@ -2020,10 +2026,32 @@ mod tests {
 		};
 		let model = build_model(&snapshot, &settings());
 
-		assert_eq!(model.all_day.len(), 1);
-		assert_eq!(model.all_day[0].title, "Offsite");
+		let titles: Vec<_> = model
+			.all_day
+			.iter()
+			.map(|event| event.title.as_str())
+			.collect();
+		assert_eq!(titles, ["Offsite", "Write"]);
 		assert!(model.timed.is_empty());
 		assert_eq!(model.task_groups[0].tasks[0].event.title, "Write");
+	}
+
+	#[test]
+	fn combined_task_appears_all_day_and_at_its_scheduled_time() {
+		let mut task = task("a", "Write", None, 1, 45, false);
+		task.all_day = false;
+		task.start = at(9, 0);
+		task.end = at(9, 45);
+		let metadata = &mut task.details.task_data.as_mut().unwrap().metadata;
+		metadata.all_day_combined = true;
+		metadata.deadline = Some(calendar::deadline::parse_input("2026-10-26 12:00").unwrap());
+		let snapshot = snapshot(vec![task]);
+		let model = build_model(&snapshot, &settings());
+		assert_eq!(model.all_day.len(), 1);
+		assert_eq!(model.all_day[0].id, snapshot.events[0].id);
+		assert_eq!(model.timed.len(), 2);
+		assert_eq!(model.timed[0].event.id, snapshot.events[0].id);
+		assert!(calendar::deadline::is_marker(&model.timed[1].event));
 	}
 
 	#[test]

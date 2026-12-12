@@ -382,47 +382,12 @@ pub(super) fn dismiss_bar<'a>(state: &'a State, metrics: &Metrics) -> Option<Ele
 	})
 }
 
-pub(super) fn all_day_row<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Message>> {
-	all_day_row_on(state, metrics, state.calendar.day, false)
-}
-
 /// A day task needs a slot unless its linked block is present on that day.
 pub(super) fn task_needs_slot(state: &State, event: &Event, _day: NaiveDate) -> bool {
 	crate::timeblocking::needs_slot(
 		event,
 		&state.calendar.events,
 		crate::timeblocking::day_start_hour(state),
-	)
-}
-
-/// What an all-day row is for, which decides what it shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AllDayRow {
-	/// The single day view's: the day's all-day items, in the lane at the
-	/// top of its grid.
-	Day,
-	/// A week column's: tasks shown as cards too.
-	Week,
-	/// A column of the day view showing several days: what the single day
-	/// shows, over that column.
-	Column,
-}
-
-pub(super) fn all_day_row_on<'a>(
-	state: &'a State,
-	metrics: &Metrics,
-	day: NaiveDate,
-	weekly: bool,
-) -> Option<Element<'a, Message>> {
-	all_day_row_as(
-		state,
-		metrics,
-		day,
-		if weekly {
-			AllDayRow::Week
-		} else {
-			AllDayRow::Day
-		},
 	)
 }
 
@@ -698,13 +663,12 @@ fn unresolved_separator<'a>(color: impl Fn(&Theme) -> Color + 'a) -> Element<'a,
 		.into()
 }
 
-pub(super) fn all_day_row_as<'a>(
+pub(super) fn all_day_row_on<'a>(
 	state: &'a State,
 	metrics: &Metrics,
 	day: NaiveDate,
-	kind: AllDayRow,
+	keep_empty: bool,
 ) -> Option<Element<'a, Message>> {
-	let weekly = kind == AllDayRow::Week;
 	let deadlines = state
 		.calendar
 		.deadline_markers_on(day, &state.config.calendar);
@@ -743,27 +707,20 @@ pub(super) fn all_day_row_as<'a>(
 		.map(|task| crate::ui::drop_preview::chip(state, &task, metrics.label()));
 	let chips: Vec<Element<'a, Message>> = preview
 		.into_iter()
-		.chain(
-			events
-				.into_iter()
-				.filter(|event| weekly || !event.is_task() || calendar::deadline::is_marker(event))
-				.map(|event| {
-					if event.is_task() && !calendar::deadline::is_marker(event) {
-						weekly_task_chip(state, event, metrics)
-					} else {
-						all_day_chip(state, event, metrics)
-					}
-				}),
-		)
+		.chain(events.into_iter().map(|event| {
+			if event.is_task() && !calendar::deadline::is_marker(event) {
+				weekly_task_chip(state, event, metrics)
+			} else {
+				all_day_chip(state, event, metrics)
+			}
+		}))
 		.collect();
 
-	let dragging = state.timeblocking.dragging.is_some();
-	// The day view keeps its row while a task is in the air, as a place to
-	// drop it on the whole day.
-	if chips.is_empty() && !(kind == AllDayRow::Day && dragging) {
+	if chips.is_empty() && !keep_empty {
 		return None;
 	}
 
+	let dragging = state.timeblocking.dragging.is_some();
 	let content = column(chips).spacing(4.0).width(Fill);
 	Some(
 		mouse_area(
