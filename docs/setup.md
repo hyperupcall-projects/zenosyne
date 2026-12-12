@@ -195,7 +195,7 @@ investigation.
 On Android, pressing and holding the power button can open Zenosyne instead of Google's assistant:
 
 - **Unlocked**, the whole app opens as a quick look over what you were doing. Tap the bar at the top to dismiss it, or tap anything in the app to keep it open as usual.
-- **Locked**, today's schedule is shown read-only over the lock screen, as the home-screen widget draws it. Nothing else is visible until you unlock; **Unlock to open Zenosyne** asks for your PIN or fingerprint and then opens the app.
+- **Locked**, today's schedule is shown read-only over the lock screen, as the home-screen widget draws it. Nothing else is visible until you unlock; **Open Zenosyne** asks for your PIN or fingerprint and then opens the app.
 
 Android only lets the digital assistant use that gesture, so Zenosyne becomes your digital assistant while this is on:
 

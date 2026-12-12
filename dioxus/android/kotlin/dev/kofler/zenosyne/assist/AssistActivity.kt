@@ -144,7 +144,7 @@ class AssistActivity : Activity() {
 
         card.addView(
             Button(this).apply {
-                text = "Unlock to open Zenosyne"
+                text = "Open Zenosyne"
                 isAllCaps = false
                 typeface = Fonts.sans(this@AssistActivity, 500)
                 setTextColor(colors.onAccent)
