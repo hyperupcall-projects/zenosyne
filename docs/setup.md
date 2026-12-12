@@ -118,7 +118,7 @@ Both the ID and the secret are required.
 
 ## Google sign-in
 
-Each device signs in on its own. Choose **Connect Google Calendar** in desktop Settings or **Connect Google** on Android to open Google's sign-in page. To renew an existing sign-in on desktop, choose **Reconnect Google**.
+Each device signs in on its own. Choose **Connect Google Calendar** in desktop Settings or **Connect Google** on Android to open Google's sign-in page. To renew an existing sign-in on desktop, choose **Reconnect**.
 
 1. Choose the Google account you want to connect. If the project is in **Testing**, use an account you added as a test user.
 2. If Google shows an unverified-app warning for your own OAuth client, press **Advanced → Go to Zenosyne (unsafe)**.
@@ -159,7 +159,7 @@ A [Mapbox](https://mapbox.com) access token lets you search for places when givi
 3. Use the **Default public token**, or press **Create a token** for one just for Zenosyne (the default public scopes are enough). Public tokens start with `pk.`.
 4. Save an [encryption password](#encryption-password-optional), then paste the token under **Settings → Travel**. It saves by itself once you stop typing; clear the field to remove the token.
 
-Below the field, the app says **✔ Token works** or **✖ Token fails** with the reason. It asks Mapbox's [token lookup](https://docs.mapbox.com/api/accounts/tokens/#retrieve-a-token), which is free and changes nothing. Database sync shares the encrypted token between devices; on each additional device, the same encryption password unlocks it.
+A green **✔** beside the field's label shows the token works; otherwise the app says **✖ Token fails** below the field, with the reason. It asks Mapbox's [token lookup](https://docs.mapbox.com/api/accounts/tokens/#retrieve-a-token), which is free and changes nothing. Database sync shares the encrypted token between devices; on each additional device, the same encryption password unlocks it.
 
 ## OpenRouter (optional)
 
@@ -169,7 +169,7 @@ An [OpenRouter](https://openrouter.ai) API key gives Zenosyne access to AI model
 2. Open **Settings → Keys** (or [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)) and press **Create key**. Optionally give it a credit limit.
 3. Save an [encryption password](#encryption-password-optional), then paste the key, which starts with `sk-or-v1-`, into an OpenRouter tab under **Settings → AI**. It saves by itself once you stop typing; clear the field to remove the key.
 
-Below the field, the app says **✔ Token works** or **✖ Token fails** with the reason. It asks for the key's details at OpenRouter's `/api/v1/key`, which is free and uses no credit. Database sync shares the encrypted key and the OpenRouter and Ollama model IDs for voice, images and text extraction. Model IDs save automatically after you finish typing. Set server addresses and Whisper paths for each device under **Settings → AI**.
+A green **✔** beside the field's label shows the token works; otherwise the app says **✖ Token fails** below the field, with the reason. It asks for the key's details at OpenRouter's `/api/v1/key`, which is free and uses no credit. Database sync shares the encrypted key and the OpenRouter and Ollama model IDs for voice, images and text extraction. Model IDs save automatically after you finish typing. Set server addresses and Whisper paths for each device under **Settings → AI**.
 
 Leave it blank to go without AI features.
 

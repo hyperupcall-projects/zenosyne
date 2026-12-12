@@ -5926,6 +5926,7 @@ button.unresolved-bar:focus-visible {
 .sleep-day .client-input {
     flex: 1;
     min-width: 0;
+    font-weight: 400;
 }
 
 /* -------------------------------------------------------------------- setup */
@@ -5997,6 +5998,17 @@ button.unresolved-bar:focus-visible {
 .token-status.works {
     color: var(--success);
     font-weight: 600;
+}
+
+.token-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.token-works {
+    color: var(--success);
+    font-variant-emoji: text;
 }
 
 .setup-actions {

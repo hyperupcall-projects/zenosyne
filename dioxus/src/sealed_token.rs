@@ -23,7 +23,8 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 const CHECK_DELAY: Duration = Duration::from_millis(400);
 
 /// A token's field in Settings. What is typed saves by itself shortly after
-/// typing stops, and below it the field says whether the token works.
+/// typing stops. A green check beside the label shows the token works;
+/// below the field it says why it fails.
 #[component]
 pub fn SealedTokenField(
 	config: Signal<Config>,
@@ -53,6 +54,10 @@ pub fn SealedTokenField(
 	let mut error = use_signal(|| None::<String>);
 	let value = draft().or_else(|| saved().token()).unwrap_or_default();
 	let locked = saved() == Reveal::Locked;
+	let saved_token = saved().token().unwrap_or_default();
+	let checked = use_token_check(token, saved_token.clone());
+	let idle = saving() == 0 && error().is_none() && draft().is_none() && !locked;
+	let works = idle && checked == Some(Ok(()));
 	let status = if saving() > 0 {
 		rsx! { p { class: "hint token-status", role: "status", "Saving…" } }
 	} else if let Some(message) = error() {
@@ -61,13 +66,28 @@ pub fn SealedTokenField(
 		rsx! {}
 	} else if locked {
 		rsx! { p { class: "error-text token-status", role: "status", "{sealed::LOCKED}" } }
+	} else if saved_token.trim().is_empty() {
+		rsx! {}
 	} else {
-		rsx! { TokenCheck { token, value: saved().token().unwrap_or_default() } }
+		match checked {
+			Some(Ok(())) => rsx! {},
+			Some(Err(reason)) => rsx! {
+				p { class: "error-text token-status", role: "status", "{sealed::fails(&reason)}" }
+			},
+			None => rsx! {
+				p { class: "hint token-status", role: "status", "Checking the token…" }
+			},
+		}
 	};
 	rsx! {
 		div { class: "settings-field",
 			div { class: "settings-title",
-				label { r#for: "{id}", "{label}" }
+				span { class: "token-label",
+					label { r#for: "{id}", "{label}" }
+					if works {
+						span { class: "token-works", role: "img", aria_label: "Token works", "✔" }
+					}
+				}
 				Info { title: label, text: if locked { sealed::LOCKED_INFO } else { info } }
 			}
 			input {
@@ -122,10 +142,9 @@ pub fn SealedTokenField(
 	}
 }
 
-/// Says whether OpenRouter or Mapbox takes `value`, asking once it has
-/// stopped changing for a moment. Nothing for an empty token.
-#[component]
-pub fn TokenCheck(token: Token, value: String) -> Element {
+/// What OpenRouter or Mapbox said about `value`, asked once it has stopped
+/// changing for a moment. `None` while asking, and for an empty token.
+fn use_token_check(token: Token, value: String) -> Option<Result<(), String>> {
 	let shown = value.trim().to_owned();
 	let answer = use_resource(use_reactive!(|(token, value)| async move {
 		let value = value.trim().to_owned();
@@ -139,20 +158,28 @@ pub fn TokenCheck(token: Token, value: String) -> Element {
 			.unwrap_or_else(|error| Err(error.to_string()));
 		Some((value, result))
 	}));
-	if shown.is_empty() {
-		return rsx! {};
-	}
 	// An answer about what was there before is no answer.
 	let current = answer
 		.read()
 		.clone()
 		.flatten()
 		.filter(|(asked, _)| *asked == shown);
-	match current {
-		Some((_, Ok(()))) => rsx! {
+	current.map(|(_, result)| result)
+}
+
+/// Says whether OpenRouter or Mapbox takes `value`, asking once it has
+/// stopped changing for a moment. Nothing for an empty token.
+#[component]
+pub fn TokenCheck(token: Token, value: String) -> Element {
+	let checked = use_token_check(token, value.clone());
+	if value.trim().is_empty() {
+		return rsx! {};
+	}
+	match checked {
+		Some(Ok(())) => rsx! {
 			p { class: "token-status works", role: "status", "{sealed::WORKS}" }
 		},
-		Some((_, Err(reason))) => rsx! {
+		Some(Err(reason)) => rsx! {
 			p { class: "error-text token-status", role: "status", "{sealed::fails(&reason)}" }
 		},
 		None => rsx! {

@@ -419,11 +419,57 @@ pub fn clock<'a>(
 	size: f32,
 	change: impl Fn(String) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
+	clock_weighted(
+		iced::font::Weight::Semibold,
+		time_format,
+		value,
+		key,
+		open,
+		enabled,
+		size,
+		change,
+	)
+}
+
+/// A [`clock`] whose time is drawn at the regular weight, for lists of
+/// times where none needs to stand out.
+pub fn plain_clock<'a>(
+	time_format: TimeFormat,
+	value: &str,
+	key: String,
+	open: Option<bool>,
+	enabled: bool,
+	size: f32,
+	change: impl Fn(String) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+	clock_weighted(
+		iced::font::Weight::Normal,
+		time_format,
+		value,
+		key,
+		open,
+		enabled,
+		size,
+		change,
+	)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn clock_weighted<'a>(
+	weight: iced::font::Weight,
+	time_format: TimeFormat,
+	value: &str,
+	key: String,
+	open: Option<bool>,
+	enabled: bool,
+	size: f32,
+	change: impl Fn(String) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
 	let parsed = NaiveTime::parse_from_str(value, "%H:%M").ok();
 	let caption = parsed.map_or_else(|| "Set time".to_owned(), |t| clock_caption(t, time_format));
 	let showing = open.filter(|_| enabled);
 	let chip = button(text(caption).size(size).font(iced::Font {
-		weight: iced::font::Weight::Semibold,
+		weight,
 		..iced::Font::DEFAULT
 	}))
 	.padding([7, 9])

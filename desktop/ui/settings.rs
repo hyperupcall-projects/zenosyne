@@ -272,6 +272,16 @@ pub(super) fn field_with_info<'a>(
 	labelled(with_info(caption, info, metrics.label()), control, metrics)
 }
 
+/// A [`field_with_info`] whose caption is already built.
+pub(super) fn field_with_caption<'a>(
+	caption: Element<'a, Message>,
+	info: &'a str,
+	control: Element<'a, Message>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	labelled(with_info(caption, info, metrics.label()), control, metrics)
+}
+
 fn labelled<'a>(
 	caption: impl Into<Element<'a, Message>>,
 	control: Element<'a, Message>,
@@ -948,7 +958,7 @@ fn sleep<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		let time_field = |name: &'static str, bedtime: bool, value: chrono::NaiveTime| {
 			let key = format!("sleep-schedule:{day}:{name}");
 			let open = crate::ui::controls::clock_state(state, &key);
-			crate::ui::controls::clock(
+			crate::ui::controls::plain_clock(
 				time_format,
 				&value.format("%H:%M").to_string(),
 				key,
@@ -1038,7 +1048,7 @@ fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	let connect_label = if state.calendar.sync == calendar::SyncState::Connecting {
 		"Waiting for Google…"
 	} else if connected {
-		"Reconnect Google"
+		"Reconnect"
 	} else {
 		"Connect Google Calendar"
 	};
@@ -1543,7 +1553,7 @@ mod tests {
 		let metrics = Metrics::of(size);
 		let mut ui =
 			Simulator::with_size(Settings::default(), size, google_calendar(&state, &metrics));
-		ui.click("Reconnect Google").unwrap();
+		ui.click("Reconnect").unwrap();
 		assert!(matches!(
 			ui.into_messages().next(),
 			Some(Message::Settings(SettingsMessage::GoogleConnectRequested))
@@ -2152,7 +2162,7 @@ mod tests {
 				preferences(&state, &Metrics::of(size)),
 			);
 			if width < 200.0 {
-				ui.click("24-hour").unwrap();
+				ui.click("24 hr").unwrap();
 				assert!(ui.into_messages().any(|message| matches!(
 					message,
 					Message::Settings(SettingsMessage::TimeFormatSelected(TimeFormat::TwelveHour))

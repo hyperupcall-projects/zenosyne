@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{button, column, text};
+use iced::widget::{button, column, row, text};
 use iced::{Element, Fill, Task};
 use zenosyne_core::sealed::{self, Reveal, Token};
 
@@ -165,7 +165,29 @@ impl Entry {
 			.into()
 	}
 
-	/// Whether the saved token works, or why it did not save.
+	/// Whether the service took the token now in the field.
+	fn works(&self) -> bool {
+		self.saving.is_none()
+			&& self.error.is_none()
+			&& self.draft.is_none()
+			&& !self.locked
+			&& matches!(&self.check, Check::Answered(value, Ok(())) if *value == self.saved)
+	}
+
+	/// The field's label, with a green check after it once the token works.
+	pub fn label<'a, M: 'a>(&self, label: &'a str, size: f32) -> Element<'a, M> {
+		let mut caption = row![text(label).size(size)]
+			.spacing(6)
+			.align_y(iced::Center)
+			.width(Fill);
+		if self.works() {
+			caption = caption.push(text("✔").size(size).style(text::success));
+		}
+		caption.into()
+	}
+
+	/// Why the saved token fails, or did not save. A working token shows
+	/// only as the check in [`Entry::label`].
 	fn status<'a, M: 'a>(&'a self, size: f32) -> Option<Element<'a, M>> {
 		let line = |message: String, style: fn(&iced::Theme) -> text::Style| {
 			Some(text(message).size(size).style(style).into())
@@ -186,9 +208,7 @@ impl Entry {
 			return None;
 		}
 		match &self.check {
-			Check::Answered(value, Ok(())) if *value == self.saved => {
-				line(sealed::WORKS.into(), text::success)
-			}
+			Check::Answered(value, Ok(())) if *value == self.saved => None,
 			Check::Answered(value, Err(reason)) if *value == self.saved => {
 				line(sealed::fails(reason), text::danger)
 			}

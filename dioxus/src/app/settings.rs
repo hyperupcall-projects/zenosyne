@@ -1024,7 +1024,7 @@ mod tests {
 		let mut dom = VirtualDom::new_with_props(preview, saved);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		assert!(select(&html, "settings-time-format").contains("value=\"24-hour\" selected"));
+		assert!(select(&html, "settings-time-format").contains("value=\"24 hr\" selected"));
 		assert!(select(&html, "settings-day-end").contains("value=\"5\" selected"));
 		assert!(select(&html, "settings-distance-unit").contains("value=\"Miles\" selected"));
 		assert!(select(&html, "settings-theme-hue").contains("value=\"Blue\" selected"));

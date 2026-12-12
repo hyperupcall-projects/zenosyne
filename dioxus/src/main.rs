@@ -1047,7 +1047,7 @@ fn UnresolvedBar(summary: DaySummary) -> Element {
 	let Some(urgent) = summary.most_urgent() else {
 		return rsx! {
 			div { class: "unresolved", "data-urgency": "clear",
-				div { class: "unresolved-bar", role: "status", "✓ {headline}" }
+				div { class: "unresolved-bar", role: "status", "{headline}" }
 			}
 		};
 	};

@@ -525,8 +525,8 @@ pub(super) fn settings_section<'a>(state: &'a State, metrics: &Metrics) -> Eleme
 	let label = |label: &'static str| text(label).size(metrics.label()).style(text::secondary);
 
 	column![
-        super::settings::field_with_info(
-            "Mapbox access token",
+        super::settings::field_with_caption(
+            state.travel.mapbox.0.label("Mapbox access token", metrics.label()),
             "Use a public Mapbox access token to search for places and calculate trips. Set the encryption password in Application to save or unlock this token. It saves as you type; clear it to remove it.",
             state.travel.mapbox.0.view(
                 metrics.label(),

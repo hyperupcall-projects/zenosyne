@@ -814,11 +814,10 @@ fn openrouter_fields<'a>(
 	spacing: f32,
 ) -> iced::Element<'a, Message> {
 	use crate::ui::controls::{text_input, with_info};
-	use iced::Fill;
 	use iced::widget::{column, text};
 	let label = |value| text(value).size(size);
 	column![
-		with_info(label("API token").width(Fill), OPENROUTER_TOKEN_INFO, size),
+		with_info(entry.label("API token", size), OPENROUTER_TOKEN_INFO, size),
 		entry.view(size, spacing, |value| msg(Action::OpenRouterToken(value))),
 	]
 	.spacing(spacing)

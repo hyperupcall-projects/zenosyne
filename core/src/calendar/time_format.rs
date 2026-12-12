@@ -27,9 +27,9 @@ impl TimeFormat {
 impl std::fmt::Display for TimeFormat {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str(match self {
-			Self::TwelveHour => "12-hour (AM/PM)",
-			Self::Compact => "12-hour (a/p)",
-			Self::TwentyFourHour => "24-hour",
+			Self::TwelveHour => "12 hr (AM/PM)",
+			Self::Compact => "12 hr (a/p)",
+			Self::TwentyFourHour => "24 hr",
 		})
 	}
 }

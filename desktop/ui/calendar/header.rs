@@ -517,23 +517,7 @@ pub(super) fn unresolved_bar<'a>(
 		})
 		.into()
 	} else {
-		container(
-			row![
-				text("✓")
-					.size(metrics.label())
-					.font(bold)
-					.style(move |theme: &Theme| {
-						text::Style {
-							color: Some(color(theme)),
-						}
-					}),
-				headline
-			]
-			.spacing(6),
-		)
-		.padding([5.0, 12.0])
-		.width(Fill)
-		.into()
+		container(headline).padding([5.0, 12.0]).width(Fill).into()
 	};
 
 	let mut content = column![].width(Fill);
