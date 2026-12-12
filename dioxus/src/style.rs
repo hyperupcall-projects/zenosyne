@@ -336,6 +336,8 @@ fn fixed_variables() -> String {
 	// `initial` leaves the fallback to the event's own corners active.
 	css.push_str("--event-corners:var(--event-radius);--gesture-corners:initial;");
 	css.push_str("--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;");
+	// The app frame sets its own border from the joined border depth setting.
+	css.push_str("--app-border-width:0px;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
 	css.push_str("--footer-height:30px;");
 	// A press or an open popup shades the footer button toward its text color.

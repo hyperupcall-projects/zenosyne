@@ -43,7 +43,7 @@ textarea {
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
-    border: var(--app-border-width, 0px) solid var(--edge-strong);
+    border: var(--app-border-width) solid var(--edge-strong);
 }
 
 .spacer {
