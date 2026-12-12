@@ -66,9 +66,16 @@ fn Shell() -> Element {
 		polling::PollLocalChanges {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
-		div { class: "app",
-			calendar_view::Workspace {}
-		}
+		AppFrame { calendar_view::Workspace {} }
+	}
+}
+
+#[component]
+fn AppFrame(children: Element) -> Element {
+	let config = use_context::<Session>().config;
+	let depth = use_memo(move || config.with(|config| config.views.border_width()));
+	rsx! {
+		div { class: "app", style: "--app-border-width: {depth()}px", {children} }
 	}
 }
 

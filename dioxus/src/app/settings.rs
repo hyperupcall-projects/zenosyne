@@ -3,7 +3,7 @@ use super::*;
 mod sections;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
-use zenosyne_core::config::{Config, WeekRange};
+use zenosyne_core::config::{Config, FrameSettings, WeekRange};
 use zenosyne_core::places::DistanceUnit;
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 
@@ -344,6 +344,7 @@ enum PreferenceChange {
 	Hue(Hue),
 	TuneColors(bool),
 	TuneStrength(TuneStrength),
+	BorderWidth(f32),
 }
 
 impl PreferenceChange {
@@ -364,6 +365,9 @@ impl PreferenceChange {
 				Self::Hue(value) => config.appearance.hue = value,
 				Self::TuneColors(value) => config.appearance.tune_colors = value,
 				Self::TuneStrength(value) => config.appearance.tune_strength = value,
+				Self::BorderWidth(value) => {
+					config.views.border_width = FrameSettings::clamp_border_width(value)
+				}
 			}
 			config.clone()
 		})
@@ -519,11 +523,86 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 					}
 				}
 			}
+			h4 { class: "settings-subheading", "Borders" }
+			BorderDepth { config, save }
 			if let Some(message) = error() {
 				p { class: "error-text", role: "alert", "{message}" }
 			}
 		}
 	}
+}
+
+#[component]
+fn BorderDepth(config: Signal<Config>, save: Callback<PreferenceChange>) -> Element {
+	let mut draft = use_signal(|| None::<String>);
+	let depth = config.with(|config| config.views.border_width());
+	let max = FrameSettings::MAX_BORDER_WIDTH;
+	let shown = draft().unwrap_or_else(|| format!("{depth:.0}"));
+	let set_depth = move |value: f32| {
+		let depth = config.peek().views.border_width();
+		let value = FrameSettings::clamp_border_width(value);
+		if value != depth {
+			save.call(PreferenceChange::BorderWidth(value));
+		}
+	};
+	let step = move |delta: f32| {
+		let mut draft = draft;
+		draft.set(None);
+		let depth = config.peek().views.border_width();
+		set_depth(depth + delta);
+	};
+	rsx! {
+		form {
+			class: "settings-field",
+			onsubmit: move |event| {
+				event.prevent_default();
+				if let Some(value) = draft.write().take().as_deref().and_then(border_depth_input) {
+					set_depth(value);
+				}
+			},
+			label { r#for: "settings-border-depth", "Border depth (px, 0–{max})" }
+			div { class: "settings-stepper",
+				button {
+					r#type: "button", aria_label: "Decrease border depth", disabled: depth <= 0.0,
+					onclick: move |_| step(-1.0), "−"
+				}
+				input {
+					id: "settings-border-depth", class: "client-input",
+					r#type: "text", inputmode: "numeric", autocomplete: "off", enterkeyhint: "done",
+					role: "spinbutton", aria_valuemin: "0", aria_valuemax: "{max}", aria_valuenow: "{depth}",
+					value: shown,
+					oninput: move |event| {
+						let text = event.value();
+						let value = border_depth_input(&text);
+						draft.set(Some(text));
+						if let Some(value) = value.filter(|&value| value <= max) {
+							set_depth(value);
+						}
+					},
+					onblur: move |_| draft.set(None),
+					onkeydown: move |event| match event.key() {
+						Key::ArrowDown | Key::ArrowUp => {
+							event.prevent_default();
+							step(if event.key() == Key::ArrowDown { -1.0 } else { 1.0 });
+						}
+						Key::Escape => draft.set(None),
+						_ => {}
+					},
+				}
+				button {
+					r#type: "button", aria_label: "Increase border depth", disabled: depth >= max,
+					onclick: move |_| step(1.0), "+"
+				}
+			}
+		}
+	}
+}
+
+fn border_depth_input(text: &str) -> Option<f32> {
+	if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+		return None;
+	}
+	text.parse::<f32>().ok().filter(|value| value.is_finite())
 }
 
 /// Use the shared types' labels and ordering, exactly as the desktop picker does.
@@ -626,7 +705,7 @@ mod tests {
 			signed_in,
 			connect_google,
 		});
-		rsx! { div { class: "app", navigation::Topbar {} calendar_view::PageContent {} } }
+		rsx! { AppFrame { navigation::Topbar {} calendar_view::PageContent {} } }
 	}
 
 	fn account_section(html: &str) -> &str {
@@ -669,6 +748,100 @@ mod tests {
 			.split_once("</select>")
 			.unwrap()
 			.0
+	}
+
+	#[test]
+	fn border_depth_updates_the_frame_and_saves_only_this_devices_depth() {
+		use dioxus::core::Mutation;
+		use dioxus::html::{
+			PlatformEventData, SerializedFormData, SerializedHtmlEventConverter,
+			SerializedMouseData, set_event_converter,
+		};
+		use std::{any::Any, path::PathBuf, rc::Rc};
+		use zenosyne_core::settings;
+
+		fn frame(path: PathBuf) -> Element {
+			let mut config = use_signal(|| settings::load::<Config>(&path, |_| {}).unwrap().value);
+			let revision = use_signal(|| 0);
+			use_context_provider(|| Session { config, revision });
+			let save = use_callback(move |change: PreferenceChange| {
+				config.set(change.save(&path).unwrap())
+			});
+			rsx! { AppFrame { BorderDepth { config, save } } }
+		}
+
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("settings.sqlite3");
+		settings::update(&path, |config: &mut serde_json::Value| {
+			*config = serde_json::json!({"views": {"dock_width": 12.0}});
+		})
+		.unwrap();
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new_with_props(frame, path.clone());
+		let initial = dom.rebuild_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		let positions = [
+			"Decrease border depth",
+			"id=\"settings-border-depth\"",
+			"Increase border depth",
+		]
+		.map(|needle| html.find(needle).unwrap());
+		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+		let listener = |event, index| {
+			initial
+				.edits
+				.iter()
+				.filter_map(|edit| match edit {
+					Mutation::NewEventListener { name, id } if *name == event => Some(*id),
+					_ => None,
+				})
+				.nth(index)
+				.unwrap()
+		};
+		let dispatch = |dom: &VirtualDom, event, index, data: Box<dyn Any>| {
+			let data = Rc::new(PlatformEventData::new(data)) as Rc<dyn Any>;
+			dom.runtime().handle_event(
+				event,
+				dioxus::core::Event::new(data, true),
+				listener(event, index),
+			);
+		};
+		dispatch(&dom, "click", 0, Box::new(SerializedMouseData::default()));
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("--app-border-width: 0px"));
+		assert!(html.contains("aria-label=\"Decrease border depth\" disabled"));
+		dispatch(
+			&dom,
+			"input",
+			0,
+			Box::new(SerializedFormData::new("4".into(), Vec::new())),
+		);
+		dom.render_immediate_to_vec();
+		assert!(dioxus_ssr::render(&dom).contains("--app-border-width: 4px"));
+		dispatch(&dom, "click", 1, Box::new(SerializedMouseData::default()));
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("--app-border-width: 5px"));
+		assert!(html.contains("aria-label=\"Increase border depth\" disabled"));
+		let key = "views.panel_border_inner_width";
+		assert_eq!(
+			settings::device_value(&path, key).unwrap(),
+			Some(serde_json::json!(5.0))
+		);
+		assert_eq!(settings::shared_value(&path, key).unwrap(), None);
+		assert_eq!(
+			settings::device_value(&path, "views.dock_width").unwrap(),
+			Some(serde_json::json!(12.0))
+		);
+		assert_eq!(
+			settings::load::<Config>(&path, |_| {})
+				.unwrap()
+				.value
+				.views
+				.border_width(),
+			5.0
+		);
 	}
 
 	#[test]

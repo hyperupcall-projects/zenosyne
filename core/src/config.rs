@@ -34,6 +34,7 @@ pub struct Config {
 	pub projects: ProjectsSettings,
 	pub travel: crate::places::PlaceSettings,
 	pub appearance: AppearanceSettings,
+	pub views: FrameSettings,
 	pub notepad: NotepadText,
 	pub brain_dump: crate::brain_dump::Dumps,
 	/// Work sessions and distractions, shared with every device.
@@ -43,6 +44,40 @@ pub struct Config {
 	pub reminders: crate::reminders::ReminderSettings,
 	pub sleep_alarms: crate::sleep_alarms::Settings,
 	pub sleep_automations: crate::sleep_alarms::Automations,
+}
+
+/// The device's own app frame. The Iced config stores more window options
+/// alongside this setting under the same `views` section.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FrameSettings {
+	#[serde(rename = "panel_border_inner_width")]
+	pub border_width: f32,
+}
+
+impl Default for FrameSettings {
+	fn default() -> Self {
+		Self {
+			border_width: Self::DEFAULT_BORDER_WIDTH,
+		}
+	}
+}
+
+impl FrameSettings {
+	pub const DEFAULT_BORDER_WIDTH: f32 = 1.0;
+	pub const MAX_BORDER_WIDTH: f32 = 5.0;
+
+	pub fn border_width(&self) -> f32 {
+		Self::clamp_border_width(self.border_width)
+	}
+
+	pub fn clamp_border_width(value: f32) -> f32 {
+		if value.is_finite() {
+			value.clamp(0.0, Self::MAX_BORDER_WIDTH)
+		} else {
+			Self::DEFAULT_BORDER_WIDTH
+		}
+	}
 }
 
 /// A setting of this device read on its own, or empty when it is not set or

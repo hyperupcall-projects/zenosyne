@@ -744,16 +744,20 @@ fn layout_number<'a>(
 		.on_submit(Message::Settings(
 			SettingsMessage::ViewLayoutInputSubmitted(kind),
 		));
-	field(
-		label,
-		crate::ui::controls::stepper(
-			input,
-			metrics.label(),
-			(value < max).then(|| kind.changed((value + step).min(max))),
-			(value > min).then(|| kind.changed((value - step).max(min))),
-		),
-		metrics,
-	)
+	let stepper = crate::ui::controls::stepper(
+		input,
+		metrics.label(),
+		(value < max).then(|| kind.changed((value + step).min(max))),
+		(value > min).then(|| kind.changed((value - step).max(min))),
+	);
+	// Allow room for four digits between the buttons even in the narrowest
+	// two-column settings layout.
+	let width = if metrics.breakpoint.is_compact() {
+		Fill
+	} else {
+		Length::Fixed(100.0)
+	};
+	field(label, container(stepper).width(width).into(), metrics)
 }
 
 fn shortcuts<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
@@ -1993,7 +1997,7 @@ mod tests {
 			(LayoutField::DockRightMargin, 1.0),
 			(LayoutField::BorderWidth, 1.0),
 		] {
-			for width in [180.0, 420.0] {
+			for width in [180.0, 260.0, 420.0] {
 				let size = iced::Size::new(width, 100.0);
 				let metrics = Metrics::of(size);
 				for delta in [-step, step] {
@@ -2012,6 +2016,10 @@ mod tests {
 						"number must remain editable at {width}px"
 					);
 					assert!(input.x >= 0.0 && input.x + input.width <= width);
+					let minus = ui.find("−").unwrap().bounds();
+					let plus = ui.find("+").unwrap().bounds();
+					assert!(minus.x + minus.width <= input.x);
+					assert!(input.x + input.width <= plus.x);
 					ui.click(if delta > 0.0 { "+" } else { "−" }).unwrap();
 					for message in ui.into_messages() {
 						let _ = app::update(&mut state, message);

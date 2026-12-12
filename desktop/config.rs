@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use crate::audio::Tone;
 use crate::hex::HexColor;
+use zenosyne_core::config::FrameSettings;
 
 pub use zenosyne_core::config::{
 	CalendarSettings, DatabaseSyncSettings, Goal, LifeArea, Measure, OTHER_AREA, Objective,
@@ -362,7 +363,7 @@ impl Default for ViewSettings {
 			dock_left_margin: None,
 			dock_right_margin: None,
 			dock_side: DockSide::Left,
-			border_width: 1.0,
+			border_width: FrameSettings::DEFAULT_BORDER_WIDTH,
 			border_color: HexColor(Color::BLACK),
 			window_animation: WindowAnimation::DesktopDefault,
 			fade_duration_ms: 150,
@@ -382,7 +383,7 @@ impl ViewSettings {
 	pub const MIN_DOCK_WIDTH: f32 = 2.0;
 	pub const MAX_DOCK_WIDTH: f32 = 40.0;
 	pub const MAX_DOCK_MARGIN: f32 = 100.0;
-	pub const MAX_BORDER_WIDTH: f32 = 5.0;
+	pub const MAX_BORDER_WIDTH: f32 = FrameSettings::MAX_BORDER_WIDTH;
 	pub const MAX_FADE_DURATION_MS: u32 = 5000;
 
 	pub fn fade_duration_ms(&self) -> u32 {
@@ -477,15 +478,7 @@ impl ViewSettings {
 	}
 
 	pub fn border_width(&self) -> f32 {
-		Self::clamp_border_width(self.border_width)
-	}
-
-	fn clamp_border_width(value: f32) -> f32 {
-		if value.is_finite() {
-			value.clamp(0.0, Self::MAX_BORDER_WIDTH)
-		} else {
-			Self::default().border_width
-		}
+		FrameSettings::clamp_border_width(self.border_width)
 	}
 
 	fn width(value: f32, fallback: f32) -> f32 {

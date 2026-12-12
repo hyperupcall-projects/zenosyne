@@ -6,7 +6,7 @@ use crate::calendar::time_format::TimeFormat;
 use chrono::{Datelike, Months, NaiveDate, NaiveTime, Timelike};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Layout, Widget, layout, renderer};
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, rule, stack, text};
 use iced::{Border, Color, Element, Fill, Renderer, Shadow, Theme, Vector, mouse};
 use std::sync::Arc;
 use zenosyne_core::theme as look;
@@ -1475,36 +1475,52 @@ pub fn text_input<'a, M: Clone + 'a>(
 	iced::widget::text_input(placeholder, value).style(input_style)
 }
 
-/// Width of the `+`/`−` column on the right of a [`stepper`].
-const STEPPER_BUTTONS_WIDTH: f32 = 26.0;
-
-/// A number field with a stacked `+` (top, green) and `−` (bottom, red) on
-/// its right edge, all inside one field outline. `None` disables a button.
+/// A centered number field with `−` and `+` on either side, inside one
+/// outline. `None` disables its button.
 pub fn stepper<'a, M: Clone + 'a>(
 	input: iced::widget::text_input::TextInput<'a, M, Theme, iced::Renderer>,
 	size: f32,
 	on_increment: Option<M>,
 	on_decrement: Option<M>,
 ) -> Element<'a, M> {
-	let step = |glyph: &'static str, up: bool, on_press: Option<M>| {
-		button(text(glyph).size(size).center().width(Fill).height(Fill))
-			.padding(0)
-			.width(Fill)
-			.height(Fill)
-			.style(stepper_button(up))
-			.on_press_maybe(on_press)
+	let step = |glyph: &'static str, radius, on_press: Option<M>| {
+		button(
+			text(glyph)
+				.size(size + 2.0)
+				.center()
+				.width(Fill)
+				.height(Fill),
+		)
+		.padding(0)
+		.width(24)
+		.height(Fill)
+		.style(move |theme, status| {
+			let mut style = ghost(theme, status);
+			style.border = Border {
+				radius,
+				..Border::default()
+			};
+			if status == button::Status::Disabled {
+				style.text_color = style.text_color.scale_alpha(0.65);
+			}
+			style
+		})
+		.on_press_maybe(on_press)
 	};
-	let buttons = column![
-		step("+", true, on_increment),
-		step("−", false, on_decrement),
-	]
-	.spacing(1)
-	.width(STEPPER_BUTTONS_WIDTH)
-	.height(Fill);
+	let corner = RADIUS_CONTROL - 1.0;
 	container(
-		row![input.style(bare_input_style).width(Fill), buttons]
-			.height(iced::Shrink)
-			.align_y(iced::Center),
+		row![
+			step("−", iced::border::left(corner), on_decrement),
+			rule::vertical(1),
+			input
+				.style(stepper_input_style)
+				.align_x(iced::Center)
+				.padding([5, 3])
+				.width(Fill),
+			rule::vertical(1),
+			step("+", iced::border::right(corner), on_increment),
+		]
+		.height(iced::Shrink),
 	)
 	.padding(1)
 	.style(stepper_frame)
@@ -1519,60 +1535,21 @@ fn stepper_frame(theme: &Theme) -> container::Style {
 	}
 }
 
-/// The input inside a [`stepper`]: the frame draws its outline instead.
-fn bare_input_style(
+fn stepper_input_style(
 	theme: &Theme,
 	status: iced::widget::text_input::Status,
 ) -> iced::widget::text_input::Style {
 	let mut style = input_style(theme, status);
 	style.background = Color::TRANSPARENT.into();
-	style.border = Border::default();
-	style
-}
-
-fn stepper_button(up: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-	move |theme, status| {
-		let palette = theme.extended_palette();
-		let (weak, base, strong) = if up {
-			let s = palette.success;
-			(s.weak.color, s.base.color, s.strong.color)
-		} else {
-			let d = palette.danger;
-			(d.weak.color, d.base.color, d.strong.color)
-		};
-		let background = match status {
-			button::Status::Active => weak,
-			button::Status::Hovered => iced::theme::palette::mix(weak, base, 0.25),
-			button::Status::Pressed => iced::theme::palette::mix(weak, base, 0.45),
-			button::Status::Disabled => palette.background.base.color,
-		};
-		let text_color = match status {
-			button::Status::Disabled => palette.secondary.base.color.scale_alpha(0.6),
-			_ => strong,
-		};
-		// Only the outer corners follow the frame's rounding.
-		let corner = (RADIUS_CONTROL - 1.0).max(0.0);
-		let radius = if up {
-			iced::border::Radius {
-				top_right: corner,
-				..Default::default()
-			}
-		} else {
-			iced::border::Radius {
-				bottom_right: corner,
-				..Default::default()
-			}
-		};
-		button::Style {
-			background: Some(background.into()),
-			text_color,
-			border: Border {
-				radius,
-				..Default::default()
-			},
-			..Default::default()
+	style.border = if matches!(status, iced::widget::text_input::Status::Focused { .. }) {
+		Border {
+			radius: 0.0.into(),
+			..style.border
 		}
-	}
+	} else {
+		Border::default()
+	};
+	style
 }
 
 pub fn text_editor<'a, M: Clone + 'a>(
