@@ -956,7 +956,7 @@ mod tests {
 			("settings-day-end", 6),
 			("settings-distance-unit", 2),
 			("settings-theme", 6),
-			("settings-theme-hue", 3),
+			("settings-theme-hue", 7),
 		] {
 			let menu = select(&html, id);
 			assert_eq!(menu.matches("<option").count(), count, "{id}: {menu}");
@@ -997,9 +997,9 @@ mod tests {
 		let defaults = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
-		assert_eq!(defaults.appearance.hue, Hue::WarmPaper);
+		assert_eq!(defaults.appearance.hue, Hue::Cream);
 		assert!(defaults.appearance.tune_colors);
-		PreferenceChange::Hue(Hue::CoolSlate).save(&path).unwrap();
+		PreferenceChange::Hue(Hue::Blue).save(&path).unwrap();
 		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
 		PreferenceChange::TuneStrength(TuneStrength::Low)
 			.save(&path)
@@ -1013,7 +1013,7 @@ mod tests {
 		assert_eq!(saved.calendar.week_range(), WeekRange::EightAndYesterday);
 		assert_eq!(saved.calendar.day_start_hour(), 5);
 		assert_eq!(saved.appearance.distance_unit, DistanceUnit::Miles);
-		assert_eq!(saved.appearance.hue, Hue::CoolSlate);
+		assert_eq!(saved.appearance.hue, Hue::Blue);
 		assert!(!saved.appearance.tune_colors);
 		assert_eq!(saved.appearance.tune_strength, TuneStrength::Low);
 		assert_eq!(saved.calendar.client_id, "keep-client");
@@ -1027,6 +1027,6 @@ mod tests {
 		assert!(select(&html, "settings-time-format").contains("value=\"24-hour\" selected"));
 		assert!(select(&html, "settings-day-end").contains("value=\"5\" selected"));
 		assert!(select(&html, "settings-distance-unit").contains("value=\"Miles\" selected"));
-		assert!(select(&html, "settings-theme-hue").contains("value=\"Cool Slate\" selected"));
+		assert!(select(&html, "settings-theme-hue").contains("value=\"Blue\" selected"));
 	}
 }

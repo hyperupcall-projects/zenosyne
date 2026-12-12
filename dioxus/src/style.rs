@@ -380,7 +380,7 @@ fn scheme_rules() -> String {
 	let mut system_dark = String::new();
 	for hue in Hue::ALL {
 		let hue_selector = if hue == Hue::default() {
-			":is(:not([data-hue]),[data-hue=\"warm-paper\"])".to_owned()
+			":is(:not([data-hue]),[data-hue=\"cream\"])".to_owned()
 		} else {
 			format!("[data-hue=\"{}\"]", hue.id())
 		};

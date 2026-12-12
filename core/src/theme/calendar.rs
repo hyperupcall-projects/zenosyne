@@ -16,21 +16,55 @@ use crate::calendar::colors;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Hue {
+	// The aliases are the ids saved before the hues were renamed.
 	#[default]
-	WarmPaper,
-	CoolSlate,
-	WarmLinen,
+	#[serde(alias = "warm-paper")]
+	Cream,
+	#[serde(alias = "cool-slate")]
+	Blue,
+	#[serde(alias = "warm-linen")]
+	Beige,
+	Teal,
+	Purple,
+	Pink,
+	Gray,
 }
 
 impl Hue {
-	pub const ALL: [Self; 3] = [Self::WarmPaper, Self::CoolSlate, Self::WarmLinen];
+	pub const ALL: [Self; 7] = [
+		Self::Cream,
+		Self::Blue,
+		Self::Beige,
+		Self::Teal,
+		Self::Purple,
+		Self::Pink,
+		Self::Gray,
+	];
 
 	pub fn id(self) -> &'static str {
 		match self {
-			Self::WarmPaper => "warm-paper",
-			Self::CoolSlate => "cool-slate",
-			Self::WarmLinen => "warm-linen",
+			Self::Cream => "cream",
+			Self::Blue => "blue",
+			Self::Beige => "beige",
+			Self::Teal => "teal",
+			Self::Purple => "purple",
+			Self::Pink => "pink",
+			Self::Gray => "gray",
 		}
+	}
+
+	/// The hue's own accent and the soft fill behind accent-colored text, or
+	/// `None` where it keeps the default sage.
+	fn accent(self, dark: bool) -> Option<(u32, u32)> {
+		let (light, dark_pair) = match self {
+			Self::Cream | Self::Beige => return None,
+			Self::Blue => ((0x4B6E92, 0xE6EDF6), (0x9BBCE1, 0x30465D)),
+			Self::Teal => ((0x3B7C77, 0xE1EFED), (0x7FC3BC, 0x24423F)),
+			Self::Purple => ((0x6A5FA3, 0xECE9F6), (0xB4A9E8, 0x3A3558)),
+			Self::Pink => ((0x9A5470, 0xF4E8EC), (0xDDA0B8, 0x4F3340)),
+			Self::Gray => ((0x4C5BB0, 0xEAECF7), (0xA3AEF0, 0x30355A)),
+		};
+		Some(if dark { dark_pair } else { light })
 	}
 
 	pub fn extended(self, scheme: Scheme) -> Extended {
@@ -38,8 +72,8 @@ impl Hue {
 		let dark = matches!(scheme, Dark | DarkHighContrast);
 		let high = matches!(scheme, LightHighContrast | DarkHighContrast);
 		let (background, text, surfaces, muted) = match (self, scheme) {
-			(Self::WarmPaper, _) => return scheme.extended(),
-			(Self::CoolSlate, Light) => (
+			(Self::Cream, _) => return scheme.extended(),
+			(Self::Blue, Light) => (
 				0xE8EEF5,
 				0x242D37,
 				[
@@ -47,7 +81,7 @@ impl Hue {
 				],
 				0x45586B,
 			),
-			(Self::CoolSlate, Dark) => (
+			(Self::Blue, Dark) => (
 				0x171E27,
 				0xE7EDF4,
 				[
@@ -55,7 +89,7 @@ impl Hue {
 				],
 				0xABB8C6,
 			),
-			(Self::CoolSlate, LightHighContrast) => (
+			(Self::Blue, LightHighContrast) => (
 				0xE9F0FA,
 				0x101A24,
 				[
@@ -63,7 +97,7 @@ impl Hue {
 				],
 				0x364657,
 			),
-			(Self::CoolSlate, DarkHighContrast) => (
+			(Self::Blue, DarkHighContrast) => (
 				0x0D131B,
 				0xF0F3F6,
 				[
@@ -71,7 +105,7 @@ impl Hue {
 				],
 				0xBAC7D5,
 			),
-			(Self::WarmLinen, Light) => (
+			(Self::Beige, Light) => (
 				0xEFEAE1,
 				0x302A23,
 				[
@@ -79,7 +113,7 @@ impl Hue {
 				],
 				0x585147,
 			),
-			(Self::WarmLinen, Dark) => (
+			(Self::Beige, Dark) => (
 				0x1B1916,
 				0xF1E8DA,
 				[
@@ -87,7 +121,7 @@ impl Hue {
 				],
 				0xB5ADA1,
 			),
-			(Self::WarmLinen, LightHighContrast) => (
+			(Self::Beige, LightHighContrast) => (
 				0xF0EAE0,
 				0x19140E,
 				[
@@ -95,7 +129,7 @@ impl Hue {
 				],
 				0x40372F,
 			),
-			(Self::WarmLinen, DarkHighContrast) => (
+			(Self::Beige, DarkHighContrast) => (
 				0x0C0B09,
 				0xFFF7E9,
 				[
@@ -103,16 +137,141 @@ impl Hue {
 				],
 				0xC8BFB1,
 			),
+			(Self::Teal, Light) => (
+				0xE7F0EF,
+				0x1F2D2C,
+				[
+					0xFAFDFC, 0xF0F6F5, 0xDDE9E7, 0xCCDCD9, 0xB1C6C3, 0x84A09C, 0x59706D,
+				],
+				0x4A5F5D,
+			),
+			(Self::Teal, Dark) => (
+				0x141C1C,
+				0xE3EEEC,
+				[
+					0x1F2A29, 0x283534, 0x313F3E, 0x3C4D4B, 0x4C5F5D, 0x667D7A, 0xA2B6B3,
+				],
+				0xA2B6B3,
+			),
+			(Self::Teal, LightHighContrast) => (
+				0xE9F3F2,
+				0x0E1C1B,
+				[
+					0xFFFFFF, 0xF2F8F7, 0xDFEDEB, 0xAFC6C3, 0x4F6664, 0x3D5452, 0x263837,
+				],
+				0x5F6B6A,
+			),
+			(Self::Teal, DarkHighContrast) => (
+				0x0B1414,
+				0xEEF6F5,
+				[
+					0x182423, 0x213130, 0x2B3F3D, 0x4C6461, 0x8EA9A5, 0xA6BDBA, 0xCADAD8,
+				],
+				0xCBD6D4,
+			),
+			(Self::Purple, Light) => (
+				0xEDEBF3,
+				0x29263A,
+				[
+					0xFCFBFE, 0xF4F2F9, 0xE4E1EE, 0xD7D3E4, 0xC0BAD2, 0x958DAD, 0x67617C,
+				],
+				0x57526B,
+			),
+			(Self::Purple, Dark) => (
+				0x1A1824,
+				0xEAE7F3,
+				[
+					0x252232, 0x2E2B3D, 0x373347, 0x433F56, 0x534E68, 0x6E6885, 0xADA8C0,
+				],
+				0xADA8C0,
+			),
+			(Self::Purple, LightHighContrast) => (
+				0xEFEDF7,
+				0x17142A,
+				[
+					0xFFFFFF, 0xF5F3FB, 0xE5E1F1, 0xBDB6D2, 0x5D5774, 0x48425F, 0x302B44,
+				],
+				0x67646F,
+			),
+			(Self::Purple, DarkHighContrast) => (
+				0x110F1A,
+				0xF3F1F9,
+				[
+					0x1E1B2B, 0x282438, 0x332E47, 0x5A5474, 0x9F98B8, 0xB5AFCB, 0xD4D0E2,
+				],
+				0xD2CEE0,
+			),
+			(Self::Pink, Light) => (
+				0xF4ECEB,
+				0x33272A,
+				[
+					0xFFFBFA, 0xF8F1F0, 0xEBDFDD, 0xE0D2D0, 0xCDBAB7, 0xA88F8B, 0x776367,
+				],
+				0x66545A,
+			),
+			(Self::Pink, Dark) => (
+				0x1E1719,
+				0xF1E6E8,
+				[
+					0x2A2124, 0x342A2D, 0x3D3236, 0x4A3D41, 0x5B4C51, 0x79676C, 0xB9A8AD,
+				],
+				0xB9A8AD,
+			),
+			(Self::Pink, LightHighContrast) => (
+				0xF6EEED,
+				0x1E1215,
+				[
+					0xFFFDFC, 0xFAF2F1, 0xEEE0DE, 0xC7B3B0, 0x6A5A5E, 0x52424A, 0x382A30,
+				],
+				0x6C6466,
+			),
+			(Self::Pink, DarkHighContrast) => (
+				0x140E10,
+				0xFAF0F2,
+				[
+					0x22191C, 0x2D2226, 0x3A2C31, 0x66565B, 0xA8959B, 0xBCAAB0, 0xDBCDD1,
+				],
+				0xDACDD1,
+			),
+			(Self::Gray, Light) => (
+				0xF1F1F2,
+				0x1E1E21,
+				[
+					0xFFFFFF, 0xF6F6F7, 0xE7E7E9, 0xDADADD, 0xC2C2C7, 0x96969C, 0x6C6C72,
+				],
+				0x5D5D63,
+			),
+			(Self::Gray, Dark) => (
+				0x161618,
+				0xEDEDEF,
+				[
+					0x212124, 0x2A2A2E, 0x333337, 0x3E3E43, 0x505056, 0x6C6C73, 0xA8A8AF,
+				],
+				0xA8A8AF,
+			),
+			(Self::Gray, LightHighContrast) => (
+				0xF5F5F6,
+				0x0A0A0C,
+				[
+					0xFFFFFF, 0xF2F2F3, 0xE4E4E6, 0xC4C4C8, 0x5E5E63, 0x444448, 0x27272A,
+				],
+				0x666669,
+			),
+			(Self::Gray, DarkHighContrast) => (
+				0x0C0C0D,
+				0xF3F3F5,
+				[
+					0x19191B, 0x232326, 0x2E2E32, 0x4D4D53, 0x8E8E95, 0xA8A8AF, 0xCECED2,
+				],
+				0xD0D0D4,
+			),
 		};
 		let base = scheme.palette();
+		let accent = self.accent(dark);
 		let palette = Palette {
 			background: rgb(background),
 			text: rgb(text),
-			primary: if self == Self::CoolSlate {
-				rgb(if dark { 0x9BBCE1 } else { 0x4B6E92 })
-			} else {
-				base.primary
-			},
+			primary: accent.map_or(base.primary, |(accent, _)| rgb(accent)),
 			..base
 		};
 		if high {
@@ -120,12 +279,14 @@ impl Hue {
 			palettes::high_contrast_extended(palette, surfaces, self.extended(everyday).primary)
 		} else {
 			let mut extended = palettes::calm_extended(palette, surfaces, rgb(muted));
-			if self == Self::CoolSlate {
-				extended.primary.weak = if dark {
-					Pair::new(rgb(0x30465D), rgb(0xE6F0FC))
-				} else {
-					Pair::new(rgb(0xE6EDF6), rgb(0x294968))
-				};
+			if let Some((_, soft)) = accent {
+				extended.primary.weak.color = rgb(soft);
+			}
+			if self == Self::Blue {
+				extended.primary.weak = Pair::new(
+					extended.primary.weak.color,
+					rgb(if dark { 0xE6F0FC } else { 0x294968 }),
+				);
 			}
 			extended
 		}
@@ -135,9 +296,13 @@ impl Hue {
 impl fmt::Display for Hue {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		f.write_str(match self {
-			Self::WarmPaper => "Warm Paper",
-			Self::CoolSlate => "Cool Slate",
-			Self::WarmLinen => "Warm Linen",
+			Self::Cream => "Cream",
+			Self::Blue => "Blue",
+			Self::Beige => "Beige",
+			Self::Teal => "Teal",
+			Self::Purple => "Purple",
+			Self::Pink => "Pink",
+			Self::Gray => "Gray",
 		})
 	}
 }
@@ -388,6 +553,22 @@ fn mix(from: Color, to: Color, amount: f32) -> Color {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn hues_saved_under_their_old_names_still_load() {
+		for (old, hue) in [
+			("warm-paper", Hue::Cream),
+			("cool-slate", Hue::Blue),
+			("warm-linen", Hue::Beige),
+		] {
+			let loaded: Hue = serde_json::from_str(&format!("\"{old}\"")).unwrap();
+			assert_eq!(loaded, hue);
+			assert_eq!(
+				serde_json::to_string(&hue).unwrap(),
+				format!("\"{}\"", hue.id())
+			);
+		}
+	}
 
 	#[test]
 	fn the_wash_keeps_source_hues_and_readable_theme_ink() {

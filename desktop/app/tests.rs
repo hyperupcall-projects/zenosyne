@@ -2566,7 +2566,7 @@ fn the_system_themes_follow_the_system_tone() {
 	let id = window::Id::unique();
 
 	state.config.appearance.theme = crate::theme::SYSTEM.into();
-	state.config.appearance.hue = zenosyne_core::theme::calendar::Hue::CoolSlate;
+	state.config.appearance.hue = zenosyne_core::theme::calendar::Hue::Blue;
 	state.system_theme = Mode::Dark;
 	assert_eq!(active_theme(&state, id).unwrap().to_string(), "Dark");
 	assert_eq!(

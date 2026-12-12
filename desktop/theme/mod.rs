@@ -130,12 +130,20 @@ impl Catalog {
 	}
 
 	pub fn resolve_hue(&self, name: &str, hue: Hue) -> &Entry {
-		static SLATE: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::CoolSlate));
-		static LINEN: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::WarmLinen));
+		static BLUE: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Blue));
+		static BEIGE: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Beige));
+		static TEAL: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Teal));
+		static PURPLE: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Purple));
+		static PINK: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Pink));
+		static GRAY: LazyLock<Catalog> = LazyLock::new(|| Catalog::with_hue(Hue::Gray));
 		match hue {
-			Hue::WarmPaper => self,
-			Hue::CoolSlate => &SLATE,
-			Hue::WarmLinen => &LINEN,
+			Hue::Cream => self,
+			Hue::Blue => &BLUE,
+			Hue::Beige => &BEIGE,
+			Hue::Teal => &TEAL,
+			Hue::Purple => &PURPLE,
+			Hue::Pink => &PINK,
+			Hue::Gray => &GRAY,
 		}
 		.resolve(name)
 	}
