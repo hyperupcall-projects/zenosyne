@@ -11,6 +11,7 @@ use iced_core::theme::{
 use serde::{Deserialize, Serialize};
 
 use super::{Scheme, palettes};
+use crate::calendar::colors;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -145,7 +146,7 @@ const fn rgb(hex: u32) -> Color {
 	Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-pub const fn wash_depth(dark: bool, high: bool) -> f32 {
+const fn wash_depth(dark: bool, high: bool) -> f32 {
 	match (dark, high) {
 		(false, false) => 0.30,
 		(true, false) => 0.26,
@@ -155,7 +156,7 @@ pub const fn wash_depth(dark: bool, high: bool) -> f32 {
 }
 
 /// Keep a share of the original source color after adapting it to the theme.
-pub const fn wash_source_share(high: bool) -> f32 {
+const fn wash_source_share(high: bool) -> f32 {
 	if high { 0.08 } else { 0.20 }
 }
 
@@ -179,15 +180,7 @@ impl TuneStrength {
 		self as u8
 	}
 
-	pub fn id(self) -> &'static str {
-		match self {
-			Self::Low => "low",
-			Self::Medium => "medium",
-			Self::High => "high",
-		}
-	}
-
-	pub const fn source_mix(self) -> f32 {
+	const fn source_mix(self) -> f32 {
 		match self {
 			Self::Low => 1.0,
 			Self::Medium => 0.5,
@@ -224,16 +217,15 @@ pub fn day_strip_today(palette: &Extended) -> Color {
 }
 
 /// Preserves the source hue while reducing saturation and adapting lightness.
-/// The two anchors let the WebView follow live system theme changes in CSS.
-pub struct Wash {
-	pub light: Color,
-	pub dark: Color,
-	pub strength: f32,
+struct Wash {
+	light: Color,
+	dark: Color,
+	strength: f32,
 	source: Color,
 }
 
 impl Wash {
-	pub fn from_source(source: Color) -> Self {
+	fn from_source(source: Color) -> Self {
 		let low = source.r.min(source.g).min(source.b);
 		let high = source.r.max(source.g).max(source.b);
 		let spread = high - low;
@@ -271,7 +263,7 @@ impl Wash {
 		mix(washed, self.source, wash_source_share(high) * retention)
 	}
 
-	pub fn fill(&self, surface: Color, dark: bool, high: bool, strength: TuneStrength) -> Color {
+	fn fill(&self, surface: Color, dark: bool, high: bool, strength: TuneStrength) -> Color {
 		let fill = self.high_fill(surface, dark, high);
 		if strength == TuneStrength::High {
 			return fill;
@@ -285,7 +277,7 @@ impl Wash {
 
 	/// How far the tuning can move back toward the source while retaining
 	/// readable theme ink, even in the hue with the least contrast.
-	pub fn source_room(&self, dark: bool, high: bool) -> f32 {
+	fn source_room(&self, dark: bool, high: bool) -> f32 {
 		let (plane, ink) = CONTRAST_LIMITS[usize::from(dark) * 2 + usize::from(high)];
 		let fill = self.high_fill(plane, dark, high);
 		let toward_source: fn(f32, f32) -> f32 = if dark { f32::max } else { f32::min };
@@ -314,7 +306,7 @@ impl Wash {
 	}
 
 	/// Bright source colors need more moderation to keep light text legible.
-	pub fn dark_dimming(&self) -> f32 {
+	fn dark_dimming(&self) -> f32 {
 		0.74 * self.source.relative_luminance()
 	}
 }
@@ -347,6 +339,25 @@ static CONTRAST_LIMITS: LazyLock<[(Color, Color); 4]> = LazyLock::new(|| {
 	})
 });
 
+/// The fill and text drawn for a calendar event in the active palette.
+pub fn event_paint(
+	source: Color,
+	surface: Color,
+	surface_text: Color,
+	dark: bool,
+	high: bool,
+	tuning: Option<TuneStrength>,
+) -> (Color, Color) {
+	let (fill, preferred) = match tuning {
+		Some(strength) => (
+			Wash::from_source(source).fill(surface, dark, high, strength),
+			surface_text,
+		),
+		None => (source, colors::on_color(source)),
+	};
+	(fill, ink(fill, preferred, high))
+}
+
 pub fn ink(fill: Color, preferred: Color, high: bool) -> Color {
 	if fill.relative_contrast(preferred) >= if high { 7.0 } else { 4.5 } {
 		preferred
@@ -357,7 +368,7 @@ pub fn ink(fill: Color, preferred: Color, high: bool) -> Color {
 	}
 }
 
-pub fn edge_weight(high: bool) -> f32 {
+fn edge_weight(high: bool) -> f32 {
 	if high { 0.64 } else { 0.25 }
 }
 
@@ -365,7 +376,6 @@ pub fn edge(fill: Color, ink: Color, high: bool) -> Color {
 	mix(fill, ink, edge_weight(high))
 }
 
-// The WebView applies the same wash with color-mix(in srgb, ...).
 fn mix(from: Color, to: Color, amount: f32) -> Color {
 	let channel = |from, to| from + (to - from) * amount;
 	Color::from_rgb(
@@ -391,11 +401,13 @@ mod tests {
 							for b in [0, 64, 128, 192, 255] {
 								let source = Color::from_rgb8(r, g, b);
 								for strength in TuneStrength::ALL {
-									let fill = Wash::from_source(source).fill(
+									let (fill, ink) = event_paint(
+										source,
 										surface.color,
+										surface.text,
 										theme.is_dark,
 										high,
-										strength,
+										Some(strength),
 									);
 									assert!(
 										fill.relative_contrast(surface.text)
@@ -404,8 +416,7 @@ mod tests {
 									);
 									if high {
 										assert!(
-											fill.relative_contrast(edge(fill, surface.text, high))
-												>= 3.0
+											fill.relative_contrast(edge(fill, ink, high)) >= 3.0
 										);
 									}
 								}

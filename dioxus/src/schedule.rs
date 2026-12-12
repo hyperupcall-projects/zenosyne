@@ -345,7 +345,7 @@ pub fn Planner(
 			}
 			if !full_month && !agenda_mode {
 				if let Some(snapshot) = snapshot.as_ref() {
-					{schedule_grid(snapshot, &dates, &settings, crate::Marks { notes: notes_library, habits: &names.read(), travel: &config.read().travel }, time_format, zoom(), days_count, on_open, on_block, (!search.is_modified()).then(|| config.read().clone()).as_ref(), &search, Some(SwipeColumns {
+					{schedule_grid(snapshot, &dates, &settings, &crate::style::EventPalette::new(&config.read().appearance), crate::Marks { notes: notes_library, habits: &names.read(), travel: &config.read().travel }, time_format, zoom(), days_count, on_open, on_block, (!search.is_modified()).then(|| config.read().clone()).as_ref(), &search, Some(SwipeColumns {
 						key: &swipe_key,
 						neighbors: [(previous_dates[0], preview_for(&previous_dates)), (next_dates[0], preview_for(&next_dates))],
 					}))}
@@ -415,6 +415,7 @@ fn schedule_grid(
 	snapshot: &Snapshot,
 	dates: &[NaiveDate],
 	settings: &CalendarSettings,
+	event_palette: &crate::style::EventPalette,
 	marks: crate::Marks,
 	time_format: TimeFormat,
 	zoom: f32,
@@ -476,6 +477,7 @@ fn schedule_grid(
 										{
 											let opened = event.clone();
 											let color = day::display_color(event, settings, &model.calendars, search);
+											let style = event_palette.style(color);
 											let title = day::display_title(event, search);
 											let completable = crate::shows_completion(event, search);
 											let (invitation, replying) = crate::calendar_data::reply_look(event);
@@ -485,14 +487,14 @@ fn schedule_grid(
 											let open_task = opened.clone();
 											rsx! {
 												if completable {
-													div { class: "all-day-chip has-check", "data-sending": sending, style: "{crate::event_colors(color)}",
+													div { class: "all-day-chip has-check", "data-sending": sending, style: "{style}",
 														button { class: "event-open", r#type: "button", disabled: sending,
 															onclick: move |_| on_open.call(open_task.clone()), "{title}"
 														}
 														{crate::completion_control(&task)}
 													}
 												} else {
-													button { class: chip_class, "data-sending": sending, disabled: sending, style: "{crate::event_colors(color)}",
+													button { class: chip_class, "data-sending": sending, disabled: sending, style: "{style}",
 														onclick: move |_| on_open.call(opened.clone()), "{title}"
 													}
 												}
@@ -534,6 +536,7 @@ fn schedule_grid(
 									for ((timed, placed), joined) in model.timed.iter().zip(&arranged.events).zip(&arranged.event_joins) {
 										{
 											let opened = timed.event.clone();
+											let style = crate::placed_style(timed, *placed, *joined, search, event_palette);
 											let is_block = timed.time_block;
 											let is_habit = timed.event.is_habit() && !search.hides_details(&timed.event);
 											let edit_habit = timed.event.clone();
@@ -555,7 +558,7 @@ fn schedule_grid(
 											rsx! {
 												if completable {
 													div { key: "{timed.event.id}", class: "grid-event has-check", "data-sending": sending,
-														style: "{crate::placed_style(timed, *placed, *joined, search)}",
+														style: "{style}",
 														"data-calendar-event": timed.event.id.clone(),
 														"data-event-calendar": timed.event.calendar_id.clone(),
 														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
@@ -573,7 +576,7 @@ fn schedule_grid(
 													}
 												} else {
 													button { key: "{timed.event.id}", class, "data-sending": sending, disabled: sending,
-														style: "{crate::placed_style(timed, *placed, *joined, search)}",
+														style: "{style}",
 														"data-calendar-event": timed.event.id.clone(),
 														"data-event-calendar": timed.event.calendar_id.clone(),
 														"data-draggable": crate::calendar_gestures::can_drag(&timed.event).to_string(),
@@ -817,6 +820,7 @@ mod tests {
 			&snapshot,
 			&dates,
 			&settings,
+			&crate::style::EventPalette::default(),
 			crate::Marks {
 				notes: &Default::default(),
 				habits: &Default::default(),

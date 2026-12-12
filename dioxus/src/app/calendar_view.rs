@@ -332,10 +332,12 @@ pub(super) fn DayBody() -> Element {
 				});
 			let tasks_only = lists.is_some();
 			let view = if tasks_only { "tasks" } else { "calendar" };
+			let event_palette = style::EventPalette::new(&config_read.appearance);
 			let current = timeline(
 				model,
 				&travel,
 				&settings,
+				&event_palette,
 				marks,
 				time_format,
 				selected_block,
@@ -360,6 +362,7 @@ pub(super) fn DayBody() -> Element {
 					&model,
 					&travel,
 					&settings,
+					&event_palette,
 					marks,
 					time_format,
 					selected_block,

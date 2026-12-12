@@ -110,24 +110,13 @@ fn event_paint(
 ) -> (Color, Color) {
 	let palette = theme.extended_palette();
 	let surface = palette.background.base;
-	let high = crate::theme::is_high_contrast(theme);
-	let fill = match tuning {
-		Some(strength) => zenosyne_core::theme::calendar::Wash::from_source(source).fill(
-			surface.color,
-			palette.is_dark,
-			high,
-			strength,
-		),
-		None => source,
-	};
-	let preferred = if tuning.is_some() {
-		surface.text
-	} else {
-		on_color(source)
-	};
-	(
-		fill,
-		zenosyne_core::theme::calendar::ink(fill, preferred, high),
+	zenosyne_core::theme::calendar::event_paint(
+		source,
+		surface.color,
+		surface.text,
+		palette.is_dark,
+		crate::theme::is_high_contrast(theme),
+		tuning,
 	)
 }
 

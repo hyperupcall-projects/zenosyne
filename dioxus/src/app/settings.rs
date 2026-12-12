@@ -24,25 +24,14 @@ struct ThemePreferenceState(Signal<Theme>);
 pub(super) fn ThemePreference() -> Element {
 	let theme = use_context::<ThemePreferenceState>().0;
 	let Session { config, .. } = use_context::<Session>();
-	let appearance = use_memo(move || {
-		config.with(|config| {
-			let appearance = &config.appearance;
-			(
-				appearance.hue,
-				appearance.tune_colors,
-				appearance.tune_strength,
-			)
-		})
-	});
+	let hue = use_memo(move || config.with(|config| config.appearance.hue));
 	// Mark the document with the chosen theme. `system` leaves the decision to
 	// the CSS `prefers-color-scheme` query, so it follows the OS live.
 	use_effect(move || {
 		let name = theme().name();
-		let (hue, tune, strength) = appearance();
-		let hue = hue.id();
-		let strength = strength.id();
+		let hue = hue().id();
 		let _ = document::eval(&format!(
-			"Object.assign(document.documentElement.dataset, {{ theme: '{name}', hue: '{hue}', tuneColors: '{tune}', tuneStrength: '{strength}' }});"
+			"Object.assign(document.documentElement.dataset, {{ theme: '{name}', hue: '{hue}' }});"
 		));
 	});
 	// Also publish on startup, before a calendar day may be available.

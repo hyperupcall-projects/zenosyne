@@ -792,6 +792,7 @@ fn EventCheck(event: Event) -> Element {
 fn all_day_chip(
 	event: &Event,
 	settings: &CalendarSettings,
+	event_palette: &style::EventPalette,
 	calendars: &[calendar::Calendar],
 	editing: Signal<Option<Event>>,
 	search: &Search,
@@ -800,7 +801,7 @@ fn all_day_chip(
 	let opened = event.clone();
 	let selected = editing.with(|open| open.as_ref().is_some_and(|open| open.id == event.id));
 	let color = day::display_color(event, settings, calendars, search);
-	let style = event_colors(color);
+	let style = event_palette.style(color);
 	let title = if event.completed && !search.hides_details(event) {
 		format!("✓ {}", event.title)
 	} else {
@@ -853,6 +854,7 @@ fn timeline(
 	model: &DayModel,
 	travel: &[day::TravelBox],
 	settings: &CalendarSettings,
+	event_palette: &style::EventPalette,
 	marks: Marks,
 	time_format: TimeFormat,
 	open_block: Signal<Option<String>>,
@@ -910,6 +912,7 @@ fn timeline(
 				joined: arranged.event_joins[index],
 				width,
 			},
+			event_palette,
 			marked(timed),
 			time_format,
 			open_block,
@@ -962,7 +965,7 @@ fn timeline(
 					span { class: "day-strip-label", "All day" }
 					div { class: "day-strip-items",
 						for event in &model.all_day {
-							{all_day_chip(event, settings, &model.calendars, editing, search)}
+							{all_day_chip(event, settings, event_palette, &model.calendars, editing, search)}
 						}
 					}
 				}
@@ -1302,6 +1305,7 @@ struct SleepTimer {
 fn timed_event_view(
 	timed: &TimedEvent,
 	placement: Placement,
+	event_palette: &style::EventPalette,
 	marked: BlockMarks,
 	time_format: TimeFormat,
 	open_block: Signal<Option<String>>,
@@ -1315,7 +1319,13 @@ fn timed_event_view(
 	let id = timed.event.id.clone();
 	let selected = editing.with(|open| open.as_ref().is_some_and(|open| open.id == id))
 		|| open_block.with(|open| open.as_ref() == Some(&id));
-	let style = placed_style(timed, placement.placed, placement.joined, search);
+	let style = placed_style(
+		timed,
+		placement.placed,
+		placement.joined,
+		search,
+		event_palette,
+	);
 	let stacked = placement.placed.inset > 0.0;
 	let height = event_height(timed, zoom);
 	let width = placement
@@ -1655,6 +1665,7 @@ fn placed_style(
 	placed: calendar::layout::Stacked,
 	joined: calendar::layout::Joined,
 	search: &Search,
+	event_palette: &style::EventPalette,
 ) -> String {
 	let top = scaled_px(timed.start_min as f32 * HOUR_HEIGHT / 60.0);
 	let duration = scaled_px((timed.end_min - timed.start_min) as f32 * HOUR_HEIGHT / 60.0);
@@ -1668,7 +1679,7 @@ fn placed_style(
 	} else {
 		timed.color
 	};
-	let colors = event_colors(color);
+	let colors = event_palette.style(color);
 
 	let corners = joined_corners(joined);
 
@@ -1687,29 +1698,6 @@ fn joined_corners(joined: calendar::layout::Joined) -> String {
 		.map(|radius| format!("{radius}px"))
 		.join(" ");
 	format!("--event-corners:{corners};")
-}
-
-/// Source paint and the shared wash anchors. CSS selects the active hue and
-/// tone, including when Android changes its system theme.
-fn event_colors(fill: zenosyne_core::Color) -> String {
-	let ink = look::calendar::ink(fill, calendar::colors::on_color(fill), false);
-	let wash = look::calendar::Wash::from_source(fill);
-	// How far a lighter tuning may return toward the source in each tone,
-	// which the stylesheet scales by the chosen strength.
-	let room = |dark, high| wash.source_room(dark, high);
-	format!(
-		"--ev-source:{};--ev-source-ink:{};--ev-wash-light:{};--ev-wash-dark:{};--ev-wash-strength:{:.5};--ev-wash-dim:{:.5};--ev-room-light:{:.5};--ev-room-dark:{:.5};--ev-room-light-hc:{:.5};--ev-room-dark-hc:{:.5};background:var(--ev-fill);color:var(--ev-ink);",
-		css_color(fill),
-		css_color(ink),
-		css_color(wash.light),
-		css_color(wash.dark),
-		wash.strength,
-		wash.dark_dimming(),
-		room(false, false),
-		room(true, false),
-		room(false, true),
-		room(true, true),
-	)
 }
 
 /// A trip's box, with its words only when it is tall enough for them.
@@ -2228,7 +2216,7 @@ mod sheet_tests {
 		rsx! {
 			div { class: "app",
 				div { class: "day-body",
-					{timeline(&model, &[], &settings, Marks { notes: &Default::default(), habits: &Default::default(), travel: &Default::default() }, TimeFormat::TwelveHour, block, editing, SleepTimer { busy: false, press: Callback::new(|_| {}) }, 1.0, &Search::default(), false)}
+					{timeline(&model, &[], &settings, &Default::default(), Marks { notes: &Default::default(), habits: &Default::default(), travel: &Default::default() }, TimeFormat::TwelveHour, block, editing, SleepTimer { busy: false, press: Callback::new(|_| {}) }, 1.0, &Search::default(), false)}
 				}
 			}
 		}
@@ -2333,6 +2321,7 @@ mod sheet_tests {
 				&model,
 				&[],
 				&settings,
+				&Default::default(),
 				Marks {
 					notes: &Default::default(),
 					habits: &Default::default(),
@@ -2461,6 +2450,7 @@ mod sheet_tests {
 				&model,
 				&[],
 				&settings,
+				&Default::default(),
 				Marks {
 					notes: &library,
 					habits: &habits,
@@ -2590,7 +2580,7 @@ mod sheet_tests {
 			};
 			rsx! {
 				for timed in &model.timed {
-					{timed_event_view(timed, Placement::unstacked(timed), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
+					{timed_event_view(timed, Placement::unstacked(timed), &Default::default(), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
 				}
 			}
 		}
@@ -2598,6 +2588,19 @@ mod sheet_tests {
 		assert_eq!(html.matches(">Record<").count(), 2, "{html}");
 		assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
 		assert!(!html.contains("event-check"), "{html}");
+		let block = html
+			.split_once("class=\"grid-event block\"")
+			.unwrap()
+			.1
+			.split_once('>')
+			.unwrap()
+			.0;
+		for scheme in ["light", "light-high-contrast", "dark", "dark-high-contrast"] {
+			assert!(
+				block.contains(&format!("--ev-fill-{scheme}:rgba(")),
+				"{block}"
+			);
+		}
 	}
 
 	#[test]
@@ -2669,7 +2672,7 @@ mod sheet_tests {
 							div { class: "gutter" }
 							div { class: "grid", style: "height:{height};",
 								for ((timed, placed), joined) in model.timed.iter().zip(&arranged.events).zip(arranged.event_joins.clone()) {
-									{timed_event_view(timed, Placement { placed: *placed, joined, width }, BlockMarks::default(), TimeFormat::TwentyFourHour, open, editing, timer, 1.0, &search)}
+									{timed_event_view(timed, Placement { placed: *placed, joined, width }, &Default::default(), BlockMarks::default(), TimeFormat::TwentyFourHour, open, editing, timer, 1.0, &search)}
 								}
 							}
 						}
@@ -2764,7 +2767,7 @@ mod sheet_tests {
 			};
 			rsx! {
 				for timed in &model.timed {
-					{timed_event_view(timed, Placement::unstacked(timed), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
+					{timed_event_view(timed, Placement::unstacked(timed), &Default::default(), BlockMarks::default(), TimeFormat::TwelveHour, open, editing, timer, 1.0, &Search::default())}
 				}
 			}
 		}
@@ -2839,6 +2842,7 @@ mod sheet_tests {
 				&model,
 				&[],
 				&settings,
+				&Default::default(),
 				Marks {
 					notes: &Default::default(),
 					habits: &Default::default(),

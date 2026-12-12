@@ -914,31 +914,6 @@ button.unresolved-bar:focus-visible {
     cursor: pointer;
 }
 
-.grid-event, .all-day-chip {
-    --ev-fill: var(--ev-source);
-    --ev-ink: var(--ev-source-ink);
-    --ev-time: currentColor;
-    --ev-edge: color-mix(in srgb, var(--ev-fill), currentColor var(--event-edge-weight));
-    --ev-action: var(--ev-fill);
-}
-
-:root:not([data-tune-colors="false"]) :is(.grid-event, .all-day-chip) {
-    --ev-wash-anchor: color-mix(in srgb, var(--ev-wash-light), var(--ev-wash-dark) calc(100% * var(--wash-dark)));
-    --ev-washed: color-mix(in srgb, var(--bg), var(--ev-wash-anchor) calc(var(--wash-depth) * var(--ev-wash-strength)));
-    --ev-source-share: calc(var(--wash-source-share) * (1 - var(--wash-dark) * var(--ev-wash-dim)));
-    --ev-tuned: color-mix(in srgb, var(--ev-washed), var(--ev-source) var(--ev-source-share));
-    /* The room this tone leaves before the theme's text would lose contrast,
-       scaled by the chosen strength: none at High, all of it at Low. */
-    --ev-room: calc(
-        var(--ev-room-light) * (1 - var(--wash-dark)) * (1 - var(--wash-high))
-        + var(--ev-room-dark) * var(--wash-dark) * (1 - var(--wash-high))
-        + var(--ev-room-light-hc) * (1 - var(--wash-dark)) * var(--wash-high)
-        + var(--ev-room-dark-hc) * var(--wash-dark) * var(--wash-high)
-    );
-    --ev-fill: color-mix(in srgb, var(--ev-tuned), var(--ev-source) calc(100% * var(--ev-room) * var(--tune-mix)));
-    --ev-ink: var(--text);
-}
-
 :is(.grid-event, .all-day-chip):is(:active, :focus-visible, :has(:focus-visible), [data-event-selected="true"]) {
     outline: 2px solid currentColor;
     outline-offset: -2px;
@@ -1227,7 +1202,7 @@ button.unresolved-bar:focus-visible {
     justify-content: center;
     overflow: hidden;
     font-size: 10px;
-    background: var(--ev-action);
+    background: var(--ev-fill);
     border: 1px solid var(--ev-edge);
     border-radius: var(--action-radius);
 }

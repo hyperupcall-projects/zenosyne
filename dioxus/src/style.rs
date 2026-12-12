@@ -8,9 +8,10 @@ use std::sync::LazyLock;
 
 use zenosyne_core::Color;
 use zenosyne_core::calendar::colors;
+use zenosyne_core::config::AppearanceSettings;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
-use zenosyne_core::theme::calendar::{self, Hue};
+use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
 
 use crate::css_color;
@@ -41,6 +42,61 @@ pub static FONT_FACE: LazyLock<String> = LazyLock::new(|| {
 #[cfg(test)]
 pub fn preview_css() -> String {
 	format!("{}\n{}", *FONT_FACE, *STYLESHEET)
+}
+
+const EVENT_SCHEMES: [(Scheme, &str); 4] = [
+	(Scheme::Light, "light"),
+	(Scheme::LightHighContrast, "light-high-contrast"),
+	(Scheme::Dark, "dark"),
+	(Scheme::DarkHighContrast, "dark-high-contrast"),
+];
+
+pub(crate) struct EventPalette {
+	surfaces: [(Color, Color); EVENT_SCHEMES.len()],
+	tuning: Option<TuneStrength>,
+}
+
+impl EventPalette {
+	pub(crate) fn new(appearance: &AppearanceSettings) -> Self {
+		let surfaces = EVENT_SCHEMES.map(|(scheme, _)| {
+			let base = appearance.hue.extended(scheme).background.base;
+			(base.color, base.text)
+		});
+		Self {
+			surfaces,
+			tuning: appearance.tune_colors.then_some(appearance.tune_strength),
+		}
+	}
+
+	/// Emit concrete colors so system theme changes only have to select a scheme.
+	pub(crate) fn style(&self, source: Color) -> String {
+		let mut css = String::from(
+			"background:var(--ev-fill,var(--ev-fill-light));color:var(--ev-ink,var(--ev-ink-light));",
+		);
+		for ((scheme, name), (surface, surface_text)) in
+			EVENT_SCHEMES.into_iter().zip(self.surfaces)
+		{
+			let dark = matches!(scheme, Scheme::Dark | Scheme::DarkHighContrast);
+			let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
+			let (fill, ink) =
+				calendar::event_paint(source, surface, surface_text, dark, high, self.tuning);
+			let _ = write!(
+				css,
+				"--ev-fill-{name}:{};--ev-ink-{name}:{};--ev-edge-{name}:{};",
+				css_color(fill),
+				css_color(ink),
+				css_color(calendar::edge(fill, ink, high)),
+			);
+		}
+		css
+	}
+}
+
+#[cfg(test)]
+impl Default for EventPalette {
+	fn default() -> Self {
+		Self::new(&AppearanceSettings::default())
+	}
 }
 
 fn shadow(elevation: Elevation, is_dark: bool) -> String {
@@ -159,18 +215,13 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	css.push_str(&grid_variables(palette.background.base.color, dark));
 	let _ = write!(
 		css,
-		"--gutter-text:{};--day-header-shade:{};--wash-dark:{};--wash-high:{};--wash-depth:{}%;--wash-source-share:{}%;--event-edge-weight:{}%;--shadow-chip:{};--unresolved-tint:{}%;",
+		"--gutter-text:{};--day-header-shade:{};--shadow-chip:{};--unresolved-tint:{}%;",
 		css_color(calendar::ink(
 			palette.background.base.color,
 			palette.secondary.base.color,
 			high
 		)),
 		css_color(look::DAY_HEADER.color(dark)),
-		u8::from(dark),
-		u8::from(high),
-		calendar::wash_depth(dark, high) * 100.0,
-		calendar::wash_source_share(high) * 100.0,
-		calendar::edge_weight(high) * 100.0,
 		shadow(look::EVENT_CHIP, dark),
 		calendar::unresolved_tint(dark, high) * 100.0,
 	);
@@ -306,39 +357,26 @@ fn fixed_variables() -> String {
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
-	// Each event on the grid sets these for its own color (see `event_colors`);
-	// a gesture's preview, which has none, falls back to the plain overlays.
-	let _ = write!(
-		css,
-		"--ev-source:transparent;--ev-source-ink:var(--text);--ev-wash-light:transparent;--ev-wash-dark:transparent;--ev-wash-strength:0;--ev-wash-dim:0;--ev-room-light:0;--ev-room-dark:0;--ev-room-light-hc:0;--ev-room-dark-hc:0;--ev-edge:var(--event-edge);--ev-time:currentColor;--ev-action:{action};--action-width:var(--action-share);",
-		action = css_color(look::BLOCK_ACTION),
-	);
+	css.push_str("--ev-time:currentColor;--action-width:var(--action-share);");
 	// A habit's own color and the ink on it, which each habit sets for itself,
 	// and a streak's length against the longest, which each bar sets.
 	css.push_str("--hc:var(--accent);--hc-ink:var(--on-accent);--share:1;");
-	// How far tuned calendar colors return toward their source, by the
-	// strength the settings choose.
-	let _ = write!(
-		css,
-		"--tune-mix:{};",
-		calendar::TuneStrength::default().source_mix()
-	);
 	css.push_str("}\n");
-	for strength in calendar::TuneStrength::ALL {
-		let _ = writeln!(
-			css,
-			":root[data-tune-strength=\"{}\"]{{--tune-mix:{};}}",
-			strength.id(),
-			strength.source_mix()
-		);
-	}
 	css
+}
+
+fn event_paint_rule(parent: &str, name: &str) -> String {
+	format!(
+		"{parent}.grid-event, {parent}.all-day-chip{{--ev-fill:var(--ev-fill-{name},transparent);--ev-ink:var(--ev-ink-{name},var(--text));--ev-edge:var(--ev-edge-{name},var(--event-edge));}}\n"
+	)
 }
 
 /// One rule per theme. The two `system` choices start on their light scheme
 /// and take the dark one when the operating system asks for it.
 fn scheme_rules() -> String {
-	let mut css = String::new();
+	let system = ":is(:not([data-theme]),[data-theme=\"system\"])";
+	let system_high = "[data-theme=\"system-high-contrast\"]";
+	let mut css = event_paint_rule("", "light");
 	let mut system_dark = String::new();
 	for hue in Hue::ALL {
 		let hue_selector = if hue == Hue::default() {
@@ -352,21 +390,29 @@ fn scheme_rules() -> String {
 				scheme_variables(scheme, hue)
 			)
 		};
-		let system = ":is(:not([data-theme]),[data-theme=\"system\"])";
-		let system_high = "[data-theme=\"system-high-contrast\"]";
 		css.push_str(&rule(system, Scheme::Light));
 		css.push_str(&rule(system_high, Scheme::LightHighContrast));
-		for (name, scheme) in [
-			("light", Scheme::Light),
-			("light-high-contrast", Scheme::LightHighContrast),
-			("dark", Scheme::Dark),
-			("dark-high-contrast", Scheme::DarkHighContrast),
-		] {
+		for (scheme, name) in EVENT_SCHEMES {
 			css.push_str(&rule(&format!("[data-theme=\"{name}\"]"), scheme));
 		}
 		system_dark.push_str(&rule(system, Scheme::Dark));
 		system_dark.push_str(&rule(system_high, Scheme::DarkHighContrast));
 	}
+	for (_, name) in EVENT_SCHEMES {
+		css.push_str(&event_paint_rule(
+			&format!(":root[data-theme=\"{name}\"] "),
+			name,
+		));
+	}
+	css.push_str(&event_paint_rule(
+		&format!(":root{system_high} "),
+		"light-high-contrast",
+	));
+	system_dark.push_str(&event_paint_rule(&format!(":root{system} "), "dark"));
+	system_dark.push_str(&event_paint_rule(
+		&format!(":root{system_high} "),
+		"dark-high-contrast",
+	));
 	let _ = write!(
 		css,
 		"@media (prefers-color-scheme: dark){{\n{system_dark}}}\n"
@@ -377,6 +423,22 @@ fn scheme_rules() -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn disabling_color_tuning_keeps_the_source_fill_in_every_scheme() {
+		let appearance = AppearanceSettings {
+			tune_colors: false,
+			..Default::default()
+		};
+		let source = colors::TIME_BLOCK;
+		let untuned = EventPalette::new(&appearance).style(source);
+		let tuned = EventPalette::default().style(source);
+		for (_, name) in EVENT_SCHEMES {
+			let original_fill = format!("--ev-fill-{name}:{};", css_color(source));
+			assert!(untuned.contains(&original_fill), "{untuned}");
+			assert!(!tuned.contains(&original_fill), "{tuned}");
+		}
+	}
 
 	#[test]
 	fn every_variable_the_layout_uses_is_defined_by_every_theme() {
@@ -390,6 +452,7 @@ mod tests {
 		assert!(!used.is_empty());
 
 		let fixed = fixed_variables();
+		let event_rules = event_paint_rule("", "light");
 		for scheme in Scheme::ALL {
 			let variables = scheme_variables(scheme, Hue::default());
 			for name in &used {
@@ -397,6 +460,7 @@ mod tests {
 				assert!(
 					variables.contains(&declared)
 						|| fixed.contains(&declared)
+						|| event_rules.contains(&declared)
 						|| LAYOUT.contains(&declared)
 						|| CLOCK.contains(&declared),
 					"{name} is not defined for {}",
