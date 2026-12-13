@@ -23,6 +23,7 @@ const DOCK_RESERVATION_INFO: &str =
 const PANEL_RESERVATION_INFO: &str =
 	"Enabling prevents maximized windows from overlapping the panel.";
 const DOCK_FOLLOWS_PANEL_INFO: &str = "Instead of the whole day, the dock shows only the hours the side panel's calendar showed, at its zoom and scroll position.";
+const DOCK_ALL_MONITORS_INFO: &str = "When off, the dock shows on the same monitor as the panel.";
 const TRANSITION_INFO: &str = "Customize the app's transition effects for KDE.";
 const CALENDAR_ORDER_INFO: &str =
 	"Top to bottom sets left to right when events overlap. App-managed task lists are omitted.";
@@ -474,6 +475,7 @@ fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 			shortcuts(state, metrics),
 			metrics
 		),
+		subsection("Multimonitor", multimonitor(state, metrics), metrics),
 		subsection_with_info("Backups", &BACKUPS_INFO, backups(state, metrics), metrics),
 	]
 	.spacing(metrics.spacing * 2.0)
@@ -620,6 +622,72 @@ fn dock<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			.width(Fill),
 			DOCK_FOLLOWS_PANEL_INFO,
 			metrics.label(),
+		),
+	]
+	.spacing(metrics.spacing)
+	.into()
+}
+
+/// A choice of monitor for "Show panel on". `None` is the active monitor.
+#[derive(Clone, PartialEq)]
+struct MonitorOption {
+	name: Option<String>,
+	label: String,
+}
+
+impl std::fmt::Display for MonitorOption {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(&self.label)
+	}
+}
+
+/// "Active monitor", then every monitor connected, then the chosen one if it
+/// is not connected now, so the choice still shows.
+fn monitor_options(state: &State) -> Vec<MonitorOption> {
+	let mut options = vec![MonitorOption {
+		name: None,
+		label: "Active monitor".to_owned(),
+	}];
+	options.extend(state.monitors.iter().map(|monitor| MonitorOption {
+		name: Some(monitor.name.clone()),
+		label: monitor.label(),
+	}));
+	if let Some(chosen) = &state.config.views.panel_monitor
+		&& !state.monitors.iter().any(|monitor| &monitor.name == chosen)
+	{
+		options.push(MonitorOption {
+			name: Some(chosen.clone()),
+			label: format!("{chosen} (not connected)"),
+		});
+	}
+	options
+}
+
+fn multimonitor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	let options = monitor_options(state);
+	let selected = options
+		.iter()
+		.find(|option| option.name == state.config.views.panel_monitor)
+		.cloned();
+	column![
+		with_info(
+			container(switch(
+				"Enable dock on all monitors",
+				state.config.views.dock_all_monitors,
+				|v0| Message::Settings(SettingsMessage::DockAllMonitorsToggled(v0)),
+				metrics,
+			))
+			.id("dock-all-monitors")
+			.width(Fill),
+			DOCK_ALL_MONITORS_INFO,
+			metrics.label(),
+		),
+		choice(
+			"Show panel on",
+			options,
+			selected,
+			|option| Message::Settings(SettingsMessage::PanelMonitorSelected(option.name)),
+			metrics,
 		),
 	]
 	.spacing(metrics.spacing)
@@ -1913,6 +1981,72 @@ mod tests {
 	}
 
 	#[test]
+	fn the_dock_can_be_shown_on_every_monitor() {
+		use crate::app;
+		use iced_test::{Simulator, core::Settings};
+
+		let mut state = State::blank();
+		let size = iced::Size::new(420.0, 800.0);
+		let metrics = Metrics::of(size);
+		assert!(!state.config.views.dock_all_monitors);
+
+		let mut ui =
+			Simulator::with_size(Settings::default(), size, multimonitor(&state, &metrics));
+		ui.click(iced::widget::Id::from("dock-all-monitors"))
+			.unwrap();
+		for message in ui.into_messages() {
+			let _ = app::update(&mut state, message);
+		}
+		assert!(state.config.views.dock_all_monitors);
+	}
+
+	#[test]
+	fn the_panel_monitor_is_chosen_from_those_connected() {
+		use crate::app;
+		use crate::monitors::Monitor;
+		use iced_test::{Simulator, core::Settings};
+
+		let mut state = State::blank();
+		state.monitors = vec![
+			Monitor {
+				name: "eDP-1".into(),
+				description: String::new(),
+			},
+			Monitor {
+				name: "DP-1".into(),
+				description: "Dell U2720Q".into(),
+			},
+		];
+		// Narrow, the choice is a button that steps through the monitors.
+		let size = iced::Size::new(200.0, 400.0);
+		let metrics = Metrics::of(size);
+		for (shown, next) in [
+			("Active monitor", Some("eDP-1")),
+			("eDP-1", Some("DP-1")),
+			("DP-1 (Dell U2720Q)", None),
+		] {
+			let mut ui =
+				Simulator::with_size(Settings::default(), size, multimonitor(&state, &metrics));
+			ui.click(shown).unwrap();
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			assert_eq!(state.config.views.panel_monitor.as_deref(), next);
+		}
+	}
+
+	#[test]
+	fn a_chosen_monitor_that_is_unplugged_still_shows() {
+		let mut state = State::blank();
+		state.config.views.panel_monitor = Some("DP-3".into());
+		let labels: Vec<_> = monitor_options(&state)
+			.into_iter()
+			.map(|option| option.label)
+			.collect();
+		assert_eq!(labels, ["Active monitor", "DP-3 (not connected)"]);
+	}
+
+	#[test]
 	fn backups_are_turned_on_in_desktop_preferences() {
 		use crate::app;
 		use iced_test::{Simulator, core::Settings};
@@ -1975,6 +2109,7 @@ mod tests {
 			"Dock",
 			"Side panel",
 			"Keyboard shortcuts",
+			"Multimonitor",
 			"Backups",
 		]
 		.into_iter()

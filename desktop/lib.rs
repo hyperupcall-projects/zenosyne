@@ -34,6 +34,7 @@ pub mod integrations;
 pub mod ipc;
 pub mod life;
 pub mod local_poll;
+pub mod monitors;
 pub mod notes;
 pub mod notify;
 pub mod panel;

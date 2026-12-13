@@ -269,6 +269,15 @@ pub struct ViewSettings {
 	/// Whether the dock shows only the hours the side panel's grid shows, at
 	/// its zoom and scroll, rather than the whole day.
 	pub dock_follows_panel: bool,
+	/// Whether the dock shows a strip on every monitor, rather than only on
+	/// the one the side panel is set to show on.
+	pub dock_all_monitors: bool,
+	/// The output name (e.g. `DP-1`) of the monitor the side panel shows on,
+	/// and the dock too when it is not on every monitor. `None` leaves it to
+	/// the compositor, which puts it on the active monitor; so does a monitor
+	/// that is not connected.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub panel_monitor: Option<String>,
 }
 
 /// Which screen edge the dock strip hugs.
@@ -369,6 +378,8 @@ impl Default for ViewSettings {
 			fade_duration_ms: 150,
 			dock_hour_lines: true,
 			dock_follows_panel: false,
+			dock_all_monitors: false,
+			panel_monitor: None,
 			dock_reserve_space: false,
 			panel_reserve_space: false,
 		}

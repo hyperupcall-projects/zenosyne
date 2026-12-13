@@ -371,6 +371,25 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.views.dock_follows_panel = on;
 			queue_save(state)
 		}
+		SettingsMessage::DockAllMonitorsToggled(on) => {
+			state.config.views.dock_all_monitors = on;
+			queue_save(state)
+		}
+		SettingsMessage::PanelMonitorSelected(monitor) => {
+			if state.config.views.panel_monitor == monitor {
+				return Task::none();
+			}
+			state.config.views.panel_monitor = monitor;
+			let moved = super::on_system::move_panel(state);
+			Task::batch([moved, queue_save(state)])
+		}
+		SettingsMessage::MonitorsListed(listed) => {
+			match listed {
+				Ok(monitors) => state.monitors = monitors,
+				Err(error) => log::warn!("could not list the monitors: {error}"),
+			}
+			Task::none()
+		}
 		SettingsMessage::BackupsToggled(on) => {
 			state.config.backups.enabled = on;
 			queue_save(state)

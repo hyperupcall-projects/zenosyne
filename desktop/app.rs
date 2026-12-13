@@ -461,6 +461,11 @@ pub struct State {
 	/// Set when the panel window is closed programmatically (to hide), so that
 	/// `WindowClosed` does not exit the process.
 	pub panel_expected_close: bool,
+	/// Set when the panel window is closed to open it again on another
+	/// monitor.
+	pub panel_reopen: bool,
+	/// The monitors connected, as of when Settings was last opened.
+	pub monitors: Vec<crate::monitors::Monitor>,
 	pub flash: Option<Flash>,
 	/// True while a sound or flash is still asking to be dismissed.
 	pub alarm_active: bool,
@@ -653,6 +658,13 @@ pub enum SettingsMessage {
 	WindowAnimationSelected(config::WindowAnimation),
 	DockHourLinesToggled(bool),
 	DockFollowsPanelToggled(bool),
+	/// "Enable dock on all monitors" was switched.
+	DockAllMonitorsToggled(bool),
+	/// "Show panel on" was set to the monitor with this output name, or to
+	/// the active monitor.
+	PanelMonitorSelected(Option<String>),
+	/// The monitors connected now, or why they could not be listed.
+	MonitorsListed(Result<Vec<crate::monitors::Monitor>, String>),
 	/// Daily backups of the database were turned on or off.
 	BackupsToggled(bool),
 	/// Quit and start again from the binary on disk.
@@ -1141,6 +1153,8 @@ impl State {
 			ipc_wake: None,
 			panel_config: None,
 			panel_expected_close: false,
+			panel_reopen: false,
+			monitors: Vec::new(),
 			flash: None,
 			alarm_active: false,
 			audio: Audio::new(),
@@ -1495,6 +1509,13 @@ pub fn boot_add_something() -> (State, Task<Message>) {
 	state.errors.close();
 	state.main_size = Size::new(480.0, 800.0);
 	let edit = crate::inbox::update(&mut state, crate::inbox::Action::NewTask);
+	let open = reopen_add_something(&state);
+	(state, Task::batch([open, edit, system_theme_task()]))
+}
+
+/// Opens the dock's popover window, at boot and again whenever it moves to
+/// the monitor of another of the dock's strips.
+pub fn reopen_add_something(state: &State) -> Task<Message> {
 	let (_id, open) = window::open(window::Settings {
 		size: state.main_size,
 		transparent: true,
@@ -1502,14 +1523,7 @@ pub fn boot_add_something() -> (State, Task<Message>) {
 		exit_on_close_request: true,
 		..Default::default()
 	});
-	(
-		state,
-		Task::batch([
-			open.map(|v0| Message::System(SystemMessage::WindowOpened(v0))),
-			edit,
-			system_theme_task(),
-		]),
-	)
+	open.map(|v0| Message::System(SystemMessage::WindowOpened(v0)))
 }
 
 /// Opens the clock as the side panel: a separate, narrow instance pinned to one

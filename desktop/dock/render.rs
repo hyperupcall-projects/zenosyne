@@ -11,6 +11,8 @@
 //! the only places that care are where a colour enters: [`paint_for`] and
 //! [`text_color`] swap red and blue on the way in.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc;
 
 use cosmic_text::{
@@ -704,17 +706,25 @@ impl TabsKey {
 
 type TextSystem = (FontSystem, SwashCache);
 
-/// The font database, built now if the warm-up thread has not delivered it.
-fn text_system<'a>(
-	text: &'a mut Option<TextSystem>,
-	warmup: &mut Option<mpsc::Receiver<TextSystem>>,
-) -> &'a mut TextSystem {
-	text.get_or_insert_with(|| {
-		warmup
-			.take()
-			.and_then(|loading| loading.recv().ok())
-			.unwrap_or_else(|| (crate::fonts::dock_system(), SwashCache::new()))
-	})
+/// The font database, or the thread still building it. One is shared by the
+/// renderers of every strip, as there is one strip per monitor.
+#[derive(Default)]
+struct TextCell {
+	text: Option<TextSystem>,
+	warmup: Option<mpsc::Receiver<TextSystem>>,
+}
+
+impl TextCell {
+	/// The font database, built now if the warm-up thread has not delivered it.
+	fn get(&mut self) -> &mut TextSystem {
+		let Self { text, warmup } = self;
+		text.get_or_insert_with(|| {
+			warmup
+				.take()
+				.and_then(|loading| loading.recv().ok())
+				.unwrap_or_else(|| (crate::fonts::dock_system(), SwashCache::new()))
+		})
+	}
 }
 
 /// Loads the system fonts on a thread of their own. Building the font
@@ -735,8 +745,7 @@ pub fn warm_up_text() -> mpsc::Receiver<TextSystem> {
 /// to redo what changed.
 #[derive(Default)]
 pub struct Renderer {
-	text: Option<TextSystem>,
-	warmup: Option<mpsc::Receiver<TextSystem>>,
+	text: Rc<RefCell<TextCell>>,
 	/// Where the last card landed, to be wiped before the next frame.
 	last_card: Option<PixelRect>,
 	/// Where the last frame drew the pinned card's controls.
@@ -752,7 +761,18 @@ pub struct Renderer {
 impl Renderer {
 	pub fn with_warmup(warmup: mpsc::Receiver<TextSystem>) -> Self {
 		Self {
-			warmup: Some(warmup),
+			text: Rc::new(RefCell::new(TextCell {
+				text: None,
+				warmup: Some(warmup),
+			})),
+			..Self::default()
+		}
+	}
+
+	/// A renderer of its own for another strip, sharing this one's fonts.
+	pub fn sibling(&self) -> Self {
+		Self {
+			text: Rc::clone(&self.text),
 			..Self::default()
 		}
 	}
@@ -1067,8 +1087,8 @@ impl Renderer {
 		card: &Card,
 		extras: &Extras,
 	) -> Option<(Pixmap, f32, Vec<Placed>)> {
-		let Self { text, warmup, .. } = self;
-		let (font_system, swash) = text_system(text, warmup);
+		let mut text = self.text.borrow_mut();
+		let (font_system, swash) = text.get();
 		card::draw(font_system, swash, layout, palette, card, extras)
 	}
 }

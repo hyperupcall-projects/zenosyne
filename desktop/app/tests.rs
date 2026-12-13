@@ -4091,3 +4091,50 @@ fn the_window_border_is_whole_device_pixels_on_every_side() {
 	state.config.views.border_width = 0.0;
 	assert_eq!(state.frame_border_width(Some(id)), 0.0);
 }
+
+#[test]
+fn choosing_another_monitor_moves_a_visible_panel_there() {
+	let mut state = State::blank();
+	state.sidebar = Some(Sidebar {
+		width: 200.0,
+		side: panel::Side::Left,
+	});
+	state.panel_config = Some(panel::PanelConfig::default());
+	let id = window::Id::unique();
+	state.main_window = Some(id);
+
+	let _ = update(
+		&mut state,
+		Message::Settings(SettingsMessage::PanelMonitorSelected(Some("DP-1".into()))),
+	);
+	assert_eq!(state.config.views.panel_monitor.as_deref(), Some("DP-1"));
+	assert!(state.panel_expected_close);
+	assert!(state.panel_reopen);
+
+	// Closing it does not quit: it opens again, which puts it on DP-1.
+	let reopen = update(&mut state, Message::System(SystemMessage::WindowClosed(id)));
+	assert!(state.main_window.is_none());
+	assert!(!state.panel_expected_close);
+	assert!(!state.panel_reopen);
+	assert!(
+		geometry_actions(reopen)
+			.iter()
+			.any(|action| matches!(action, GeometryAction::Open(_)))
+	);
+}
+
+#[test]
+fn choosing_a_monitor_for_a_hidden_panel_waits_for_it_to_be_shown() {
+	let mut state = State::blank();
+	state.sidebar = Some(Sidebar {
+		width: 200.0,
+		side: panel::Side::Left,
+	});
+	let _ = update(
+		&mut state,
+		Message::Settings(SettingsMessage::PanelMonitorSelected(Some("DP-1".into()))),
+	);
+	assert_eq!(state.config.views.panel_monitor.as_deref(), Some("DP-1"));
+	assert!(!state.panel_expected_close);
+	assert!(!state.panel_reopen);
+}

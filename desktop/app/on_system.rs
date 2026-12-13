@@ -228,17 +228,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 						!state.config.views.panel_reserve_space;
 					queue_save(state)
 				}
-				PanelCommand::Show => {
-					if state.main_window.is_some() {
-						return Task::none(); // already visible
-					}
-					let Some(panel) = &state.panel_config else {
-						return Task::none();
-					};
-					let settings = sidebar_settings(panel, &state.config.views);
-					let (_id, open) = window::open(settings);
-					open.map(|v0| Message::System(SystemMessage::WindowOpened(v0)))
-				}
+				PanelCommand::Show => show_panel(state),
 				PanelCommand::Hide => {
 					let Some(id) = state.main_window else {
 						return Task::none(); // already hidden
@@ -399,6 +389,10 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 				if state.panel_expected_close {
 					state.panel_expected_close = false;
 					state.main_window = None;
+					// Closed to move it to another monitor.
+					if std::mem::take(&mut state.panel_reopen) {
+						return show_panel(state);
+					}
 					return Task::none();
 				}
 				// Closing the clock quits, even though a daemon would
@@ -448,4 +442,31 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			window::close(id)
 		}
 	}
+}
+
+/// Opens the side panel's window, unless it is open already.
+fn show_panel(state: &mut State) -> Task<Message> {
+	if state.main_window.is_some() {
+		return Task::none(); // already visible
+	}
+	let Some(panel) = &state.panel_config else {
+		return Task::none();
+	};
+	let settings = sidebar_settings(panel, &state.config.views);
+	let (_id, open) = window::open(settings);
+	open.map(|v0| Message::System(SystemMessage::WindowOpened(v0)))
+}
+
+/// Moves a visible side panel to the monitor its settings now name. Its
+/// surface cannot change monitors, so it is closed and opened again there.
+pub(super) fn move_panel(state: &mut State) -> Task<Message> {
+	if state.sidebar.is_none() || state.panel_expected_close {
+		return Task::none();
+	}
+	let Some(id) = state.main_window else {
+		return Task::none(); // hidden: it opens on the new monitor next time
+	};
+	state.panel_expected_close = true;
+	state.panel_reopen = true;
+	window::close(id)
 }

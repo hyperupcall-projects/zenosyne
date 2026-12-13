@@ -57,6 +57,14 @@ pub struct DockConfig {
 	/// app's settings.
 	#[serde(skip)]
 	pub follows_panel: bool,
+	/// Whether there is a strip on every monitor, from the app's
+	/// "Multimonitor" settings.
+	#[serde(skip)]
+	pub all_monitors: bool,
+	/// The output name of the one monitor to show on when not on all of
+	/// them, or `None` for the compositor's choice: the active monitor.
+	#[serde(skip)]
+	pub monitor: Option<String>,
 	/// Width of the hover card, in logical pixels.
 	pub popup_width: u32,
 	/// Space between the strip and the hover card, in logical pixels.
@@ -79,6 +87,8 @@ impl Default for DockConfig {
 			fade_duration_ms: 150,
 			hour_lines: true,
 			follows_panel: false,
+			all_monitors: false,
+			monitor: None,
 			popup_width: 300,
 			popup_gap: 6,
 		}
@@ -108,6 +118,8 @@ impl DockConfig {
 		config.fade_duration_ms = views.fade_duration_ms();
 		config.hour_lines = views.dock_hour_lines;
 		config.follows_panel = views.dock_follows_panel;
+		config.all_monitors = views.dock_all_monitors;
+		config.monitor = views.panel_monitor.clone();
 		self.sanitized()
 	}
 
@@ -280,6 +292,21 @@ mod tests {
 		assert_eq!(config.fade_duration_ms, 400);
 		assert!(!config.hour_lines);
 		assert!(config.follows_panel);
+	}
+
+	#[test]
+	fn the_monitors_come_from_the_view_settings() {
+		let views = ViewSettings {
+			dock_all_monitors: true,
+			panel_monitor: Some("DP-2".into()),
+			..ViewSettings::default()
+		};
+		let config = DockConfig::load(&views);
+
+		assert!(config.all_monitors);
+		assert_eq!(config.monitor.as_deref(), Some("DP-2"));
+		assert!(!DockConfig::default().all_monitors);
+		assert_eq!(DockConfig::default().monitor, None);
 	}
 
 	#[test]

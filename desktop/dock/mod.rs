@@ -129,19 +129,6 @@ pub fn run() -> Result<()> {
 		.context("this compositor has no wlr-layer-shell, so it cannot host the dock (GNOME?)")?;
 	let shm = Shm::bind(&globals, &qh).context("wl_shm is missing")?;
 
-	let surface = compositor.create_surface(&qh);
-	let layer = layer_shell.create_layer_surface(
-		&qh,
-		surface,
-		Layer::Top,
-		Some(dock_config.animation.namespace("zenosyne-dock")),
-		None,
-	);
-	// Clicking the dock gives it the keyboard, which is how it hears whether
-	// Ctrl is held for zooming with the wheel.
-	layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
-	configure_layer(&layer, &dock_config);
-
 	let theme = Catalog::load()
 		.resolve_hue(&app_config.appearance.theme, app_config.appearance.hue)
 		.theme
@@ -169,9 +156,16 @@ pub fn run() -> Result<()> {
 				let updated = dock.config.clone().with_views(&config.views);
 				if updated != dock.config {
 					let follow_changed = updated.follows_panel != dock.config.follows_panel;
+					let moved = (updated.all_monitors, &updated.monitor)
+						!= (dock.config.all_monitors, &dock.config.monitor);
 					dock.config = updated;
-					configure_layer(&dock.layer, &dock.config);
-					dock.regions_for = None;
+					for strip in &mut dock.strips {
+						configure_layer(&strip.layer, &dock.config);
+						strip.regions_for = None;
+					}
+					if moved {
+						dock.place_strips(None);
+					}
 					if follow_changed {
 						dock.window = day_window(&dock.config);
 						dock.refresh_segments();
@@ -239,7 +233,7 @@ pub fn run() -> Result<()> {
 		.map_err(|error| anyhow!("could not listen to the clock: {error}"))?;
 
 	let pool = SlotPool::new(4096, &shm).context("could not allocate shared memory")?;
-	let opening = animation::Opening::new(dock_config.animation, dock_config.fade_duration_ms);
+	let mut event_queue = event_queue;
 	let mut dock = Dock {
 		loop_handle: handle.clone(),
 		registry_state: RegistryState::new(&globals),
@@ -247,14 +241,14 @@ pub fn run() -> Result<()> {
 		output_state: OutputState::new(&globals, &qh),
 		shm,
 		compositor,
-		layer,
+		layer_shell,
+		qh: qh.clone(),
+		strips: Vec::new(),
+		placing: false,
 		pool,
 		pointer: None,
 		keyboard: None,
-		add_hovered: false,
-		hovered_control: None,
 		task_editor: crate::panel::layer::spawn_task_popover(created_tx.clone(), clock_tx)?,
-		clock_hovered: false,
 		clock_status: ClockStatus::default(),
 		window: day_window(&dock_config),
 		config: dock_config,
@@ -264,25 +258,20 @@ pub fn run() -> Result<()> {
 		segments: Vec::new(),
 		overlaps: Vec::new(),
 		day: today,
-		hovered: None,
-		hovered_overlap: None,
-		pinned: None,
-		pinned_overlap: None,
-		opening,
-		fading: false,
-		button_hovered: false,
-		pointer_position: None,
-		size: None,
-		scale: 1,
-		renderer: Renderer::with_warmup(render::warm_up_text()),
-		pixmap: None,
-		frames: Vec::new(),
-		regions_for: None,
+		fonts: Renderer::with_warmup(render::warm_up_text()),
 		ctrl: false,
 		wake,
+		closing: false,
 		exit: false,
 	};
 	dock.refresh_segments();
+
+	// The monitors are announced, then described, before a strip is put on
+	// any of them.
+	event_queue.roundtrip(&mut dock)?;
+	event_queue.roundtrip(&mut dock)?;
+	dock.placing = true;
+	dock.place_strips(None);
 
 	WaylandSource::new(connection, event_queue)
 		.insert(handle.clone())
@@ -306,12 +295,15 @@ pub fn run() -> Result<()> {
 	// socket reads as "not running".
 	while !dock.exit {
 		// The fade has no frame callback to pace it, so the loop wakes itself.
-		let timeout = dock.fading.then_some(FADE_STEP);
-		event_loop.dispatch(timeout, &mut dock)?;
-		if dock.fading {
-			dock.draw();
+		let fading = dock.strips.iter().any(|strip| strip.fading);
+		event_loop.dispatch(fading.then_some(FADE_STEP), &mut dock)?;
+		for index in 0..dock.strips.len() {
+			if dock.strips[index].fading {
+				dock.draw_strip(index);
+			}
 		}
-		if dock.opening.is_closed() {
+		// Quitting waits for every strip to have faded out.
+		if dock.closing && !dock.strips.iter().any(|strip| strip.fading) {
 			dock.exit = true;
 		}
 	}
@@ -535,50 +527,37 @@ impl Scroll {
 	}
 }
 
-struct Dock {
-	loop_handle: LoopHandle<'static, Dock>,
-	registry_state: RegistryState,
-	seat_state: SeatState,
-	output_state: OutputState,
-	shm: Shm,
-	compositor: CompositorState,
+/// Where strips go: one per monitor with `all` on, otherwise one on the
+/// monitor named `monitor`. `None` leaves the monitor to the compositor,
+/// which picks the active one; it is also where a strip goes when the named
+/// monitor is not connected, or there are no monitors to list yet.
+fn placements<T: Clone>(
+	all: bool,
+	monitor: Option<&str>,
+	outputs: &[(T, Option<String>)],
+) -> Vec<Option<T>> {
+	if all && !outputs.is_empty() {
+		return outputs
+			.iter()
+			.map(|(output, _)| Some(output.clone()))
+			.collect();
+	}
+	let named = monitor.and_then(|monitor| {
+		outputs
+			.iter()
+			.find(|(_, name)| name.as_deref() == Some(monitor))
+	});
+	vec![named.map(|(output, _)| output.clone())]
+}
+
+/// The strip on one monitor, and what the pointer is doing over it.
+struct Strip {
 	layer: LayerSurface,
-	pool: SlotPool,
-	pointer: Option<wl_pointer::WlPointer>,
-	keyboard: Option<wl_keyboard::WlKeyboard>,
-	add_hovered: bool,
-	/// The pinned card's control under the pointer.
-	hovered_control: Option<Control>,
-	task_editor: crate::panel::layer::TaskPopover,
-	/// Whether the pointer is on the clock button.
-	clock_hovered: bool,
-	/// What the popover last said about the clock.
-	clock_status: ClockStatus,
-
-	config: config::DockConfig,
-	app_config: Config,
-	palette: Palette,
-	store: Store,
-	segments: Vec<model::Segment>,
-	/// Where the segments overlap.
-	overlaps: Vec<model::Overlap>,
-	day: NaiveDate,
-	/// The stretch of the day laid out along the strip.
-	window: model::DayWindow,
-
-	hovered: Option<usize>,
-	/// The overlap under the pointer, if it is over one.
-	hovered_overlap: Option<usize>,
-	/// The segment whose full card a click left open.
-	pinned: Option<usize>,
-	/// The overlap that click landed in, whose events the card switches
-	/// between.
-	pinned_overlap: Option<usize>,
-	opening: animation::Opening,
-	/// Whether the fade-in is still running, so the loop keeps drawing.
-	fading: bool,
-	button_hovered: bool,
-	pointer_position: Option<(f64, f64)>,
+	/// The monitor it was put on, or `None` when that was left to the
+	/// compositor.
+	output: Option<wl_output::WlOutput>,
+	/// The monitor the compositor last said it is on.
+	entered: Option<wl_output::WlOutput>,
 	/// The configured logical size, once the compositor has sent one.
 	size: Option<(u32, u32)>,
 	scale: i32,
@@ -590,29 +569,179 @@ struct Dock {
 	frames: Vec<Frame>,
 	/// The layout and card controls the input region was last set for.
 	regions_for: Option<(Layout, Vec<RegionRect>)>,
+	opening: animation::Opening,
+	/// Whether a fade is still running, so the loop keeps drawing.
+	fading: bool,
+
+	hovered: Option<usize>,
+	/// The overlap under the pointer, if it is over one.
+	hovered_overlap: Option<usize>,
+	/// The segment whose full card a click left open.
+	pinned: Option<usize>,
+	/// The overlap that click landed in, whose events the card switches
+	/// between.
+	pinned_overlap: Option<usize>,
+	button_hovered: bool,
+	add_hovered: bool,
+	/// Whether the pointer is on the clock button.
+	clock_hovered: bool,
+	/// The pinned card's control under the pointer.
+	hovered_control: Option<Control>,
+	pointer_position: Option<(f64, f64)>,
+}
+
+impl Strip {
+	fn layout(&self, config: &config::DockConfig, window: model::DayWindow) -> Option<Layout> {
+		let (width, height) = self.size?;
+		Some(Layout::new(config, width, height, self.scale as u32).with_window(window))
+	}
+}
+
+struct Dock {
+	loop_handle: LoopHandle<'static, Dock>,
+	registry_state: RegistryState,
+	seat_state: SeatState,
+	output_state: OutputState,
+	shm: Shm,
+	compositor: CompositorState,
+	layer_shell: LayerShell,
+	qh: QueueHandle<Dock>,
+	/// One per monitor the dock is on.
+	strips: Vec<Strip>,
+	/// Whether the monitors are known, so strips can be put on them.
+	placing: bool,
+	pool: SlotPool,
+	pointer: Option<wl_pointer::WlPointer>,
+	keyboard: Option<wl_keyboard::WlKeyboard>,
+	task_editor: crate::panel::layer::TaskPopover,
+	/// What the popover last said about the clock.
+	clock_status: ClockStatus,
+
+	config: config::DockConfig,
+	app_config: Config,
+	palette: Palette,
+	store: Store,
+	segments: Vec<model::Segment>,
+	/// Where the segments overlap.
+	overlaps: Vec<model::Overlap>,
+	day: NaiveDate,
+	/// The stretch of the day laid out along every strip.
+	window: model::DayWindow,
+
+	/// Draws nothing itself: the strips' renderers share its fonts.
+	fonts: Renderer,
 	/// Whether Ctrl is held, as last told while the dock had the keyboard.
 	ctrl: bool,
 	wake: Option<mpsc::Sender<()>>,
+	/// Whether the strips are fading out so the dock can quit.
+	closing: bool,
 	exit: bool,
 }
 
 impl Dock {
-	fn layout(&self) -> Option<Layout> {
-		let (width, height) = self.size?;
-		Some(Layout::new(&self.config, width, height, self.scale as u32).with_window(self.window))
+	fn layout(&self, index: usize) -> Option<Layout> {
+		self.strips.get(index)?.layout(&self.config, self.window)
+	}
+
+	fn strip_on(&self, surface: &wl_surface::WlSurface) -> Option<usize> {
+		self.strips
+			.iter()
+			.position(|strip| strip.layer.wl_surface() == surface)
+	}
+
+	/// Puts a strip on every monitor that should have one, and takes it off
+	/// those that should not. `gone` is a monitor being disconnected, which
+	/// is still listed while that is announced.
+	fn place_strips(&mut self, gone: Option<&wl_output::WlOutput>) {
+		if !self.placing || self.closing {
+			return;
+		}
+		let outputs: Vec<_> = self
+			.output_state
+			.outputs()
+			.filter(|output| Some(output) != gone)
+			.map(|output| {
+				let name = self.output_state.info(&output).and_then(|info| info.name);
+				(output, name)
+			})
+			.collect();
+		let wanted = placements(
+			self.config.all_monitors,
+			self.config.monitor.as_deref(),
+			&outputs,
+		);
+		self.strips.retain(|strip| wanted.contains(&strip.output));
+		for output in wanted {
+			if !self.strips.iter().any(|strip| strip.output == output) {
+				self.add_strip(output);
+			}
+		}
+	}
+
+	fn add_strip(&mut self, output: Option<wl_output::WlOutput>) {
+		let surface = self.compositor.create_surface(&self.qh);
+		let layer = self.layer_shell.create_layer_surface(
+			&self.qh,
+			surface,
+			Layer::Top,
+			Some(self.config.animation.namespace("zenosyne-dock")),
+			output.as_ref(),
+		);
+		// Clicking the dock gives it the keyboard, which is how it hears
+		// whether Ctrl is held for zooming with the wheel.
+		layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+		configure_layer(&layer, &self.config);
+		self.strips.push(Strip {
+			layer,
+			output,
+			entered: None,
+			size: None,
+			scale: 1,
+			renderer: self.fonts.sibling(),
+			pixmap: None,
+			frames: Vec::new(),
+			regions_for: None,
+			opening: animation::Opening::new(self.config.animation, self.config.fade_duration_ms),
+			fading: false,
+			hovered: None,
+			hovered_overlap: None,
+			pinned: None,
+			pinned_overlap: None,
+			button_hovered: false,
+			add_hovered: false,
+			clock_hovered: false,
+			hovered_control: None,
+			pointer_position: None,
+		});
+	}
+
+	/// The name of the monitor a strip is on, so the popover can open beside
+	/// it. With one monitor there is nowhere else for it to be, so nothing.
+	fn monitor_of(&self, index: usize) -> Option<String> {
+		self.output_state.outputs().nth(1)?;
+		let strip = self.strips.get(index)?;
+		let output = strip.entered.as_ref().or(strip.output.as_ref())?;
+		self.output_state.info(output)?.name
 	}
 
 	fn refresh_segments(&mut self) {
 		// A pinned card follows its segment, or goes if the segment is gone,
 		// and keeps its tabs while the overlap it came from is still there.
-		let pinned = self
-			.pinned
-			.and_then(|index| self.segments.get(index))
-			.map(|segment| segment.id.clone());
-		let pinned_overlap = self
-			.pinned_overlap
-			.and_then(|index| self.overlaps.get(index))
-			.map(|overlap| (overlap.start_min, overlap.end_min));
+		let pins: Vec<_> = self
+			.strips
+			.iter()
+			.map(|strip| {
+				let pinned = strip
+					.pinned
+					.and_then(|index| self.segments.get(index))
+					.map(|segment| segment.id.clone());
+				let overlap = strip
+					.pinned_overlap
+					.and_then(|index| self.overlaps.get(index))
+					.map(|overlap| (overlap.start_min, overlap.end_min));
+				(pinned, overlap)
+			})
+			.collect();
 		self.segments = model::segments(
 			&self.store,
 			&self.app_config.calendar,
@@ -620,19 +749,25 @@ impl Dock {
 			self.app_config.appearance.time_format,
 		);
 		self.overlaps = model::overlaps(&self.segments);
-		self.pinned =
-			pinned.and_then(|id| self.segments.iter().position(|segment| segment.id == id));
-		self.pinned_overlap = match (self.pinned, pinned_overlap) {
-			(Some(pinned), Some((start, end))) => self.overlaps.iter().position(|overlap| {
-				(overlap.start_min, overlap.end_min) == (start, end)
-					&& overlap.members.contains(&pinned)
-			}),
-			_ => None,
-		};
-		(self.hovered, self.hovered_overlap) = match (self.layout(), self.pointer_position) {
-			(Some(layout), Some((x, y))) => self.hover_at(&layout, x, y),
-			_ => (None, None),
-		};
+		for (index, (pinned, pinned_overlap)) in pins.into_iter().enumerate() {
+			let pinned =
+				pinned.and_then(|id| self.segments.iter().position(|segment| segment.id == id));
+			let pinned_overlap = match (pinned, pinned_overlap) {
+				(Some(pinned), Some((start, end))) => self.overlaps.iter().position(|overlap| {
+					(overlap.start_min, overlap.end_min) == (start, end)
+						&& overlap.members.contains(&pinned)
+				}),
+				_ => None,
+			};
+			let hovered = match (self.layout(index), self.strips[index].pointer_position) {
+				(Some(layout), Some((x, y))) => self.hover_at(&layout, x, y),
+				_ => (None, None),
+			};
+			let strip = &mut self.strips[index];
+			strip.pinned = pinned;
+			strip.pinned_overlap = pinned_overlap;
+			(strip.hovered, strip.hovered_overlap) = hovered;
+		}
 	}
 
 	/// The segment and overlap under a pointer position. Over an overlap the
@@ -646,13 +781,21 @@ impl Dock {
 		}
 	}
 
-	/// Quits, fading out first when the dock fades in.
+	/// Quits, fading every strip out first when the dock fades in.
 	fn request_exit(&mut self) {
-		if self.layout().is_none() || !self.opening.begin_close(Instant::now()) {
-			self.exit = true;
-			return;
+		let now = Instant::now();
+		let mut fading = false;
+		for strip in &mut self.strips {
+			if strip.size.is_some() && strip.opening.begin_close(now) {
+				strip.fading = true;
+				fading = true;
+			}
 		}
-		self.fading = true;
+		if fading {
+			self.closing = true;
+		} else {
+			self.exit = true;
+		}
 	}
 
 	/// Shows the side panel, then quits.
@@ -693,45 +836,65 @@ impl Dock {
 		}
 	}
 
+	/// Draws every strip.
 	fn draw(&mut self) {
-		let Some(layout) = self.layout() else {
+		for index in 0..self.strips.len() {
+			self.draw_strip(index);
+		}
+	}
+
+	fn draw_strip(&mut self, index: usize) {
+		let Some(layout) = self.layout(index) else {
 			return;
 		};
-
+		let Self {
+			strips,
+			pool,
+			compositor,
+			segments,
+			overlaps,
+			config,
+			app_config,
+			palette,
+			clock_status,
+			day,
+			..
+		} = self;
+		let strip = &mut strips[index];
 		let (width, height) = layout.pixel_size();
 		let resized =
-			!matches!(&self.pixmap, Some(p) if p.width() == width && p.height() == height);
+			!matches!(&strip.pixmap, Some(p) if p.width() == width && p.height() == height);
 		if resized {
-			self.pixmap = Pixmap::new(width, height);
+			strip.pixmap = Pixmap::new(width, height);
 		}
-		let Some(pixmap) = self.pixmap.as_mut() else {
+		let Some(pixmap) = strip.pixmap.as_mut() else {
 			return;
 		};
 
-		let now = model::now_minute(crate::clock::now(), self.day, &self.app_config.calendar);
+		let now = model::now_minute(crate::clock::now(), *day, &app_config.calendar);
 		let scene = Scene {
-			segments: &self.segments,
-			overlaps: &self.overlaps,
+			segments,
+			overlaps,
 			now_minute: now,
-			hovered: self.hovered,
-			hovered_overlap: self.hovered_overlap,
-			pinned: self.pinned,
-			pinned_overlap: self.pinned_overlap,
-			day_offset_min: self.app_config.calendar.day_end_minutes(),
-			hour_lines: self.config.hour_lines,
-			button_hovered: self.button_hovered,
-			add_hovered: self.add_hovered,
+			hovered: strip.hovered,
+			hovered_overlap: strip.hovered_overlap,
+			pinned: strip.pinned,
+			pinned_overlap: strip.pinned_overlap,
+			day_offset_min: app_config.calendar.day_end_minutes(),
+			hour_lines: config.hour_lines,
+			button_hovered: strip.button_hovered,
+			add_hovered: strip.add_hovered,
 			clock: ClockButton {
-				hovered: self.clock_hovered,
-				pinned: self.clock_status.pinned,
-				active: self.clock_status.active || self.clock_status.ringing,
+				hovered: strip.clock_hovered,
+				pinned: clock_status.pinned,
+				active: clock_status.active || clock_status.ringing,
 			},
-			hovered_control: self.hovered_control,
+			hovered_control: strip.hovered_control,
 			back_label: "Open the side panel",
-			side: self.config.side,
-			palette: self.palette,
+			side: config.side,
+			palette: *palette,
 		};
-		let damage = self.renderer.paint(&layout, &scene, pixmap);
+		let damage = strip.renderer.paint(&layout, &scene, pixmap);
 
 		let whole = PixelRect {
 			x: 0,
@@ -740,23 +903,23 @@ impl Dock {
 			height: height as i32,
 		};
 		if resized {
-			self.frames.clear();
+			strip.frames.clear();
 		}
-		for frame in &mut self.frames {
+		for frame in &mut strip.frames {
 			frame.stale.extend_from_slice(&damage);
 			if frame.stale.len() > MAX_STALE_PATCHES {
 				frame.stale = vec![whole];
 			}
 		}
 
-		let free = self
+		let free = strip
 			.frames
 			.iter()
-			.position(|frame| frame.buffer.canvas(&mut self.pool).is_some());
-		let index = match free {
+			.position(|frame| frame.buffer.canvas(pool).is_some());
+		let frame_index = match free {
 			Some(index) => index,
 			None => {
-				let Ok((buffer, _)) = self.pool.create_buffer(
+				let Ok((buffer, _)) = pool.create_buffer(
 					width as i32,
 					height as i32,
 					width as i32 * 4,
@@ -765,19 +928,19 @@ impl Dock {
 					log::warn!("could not allocate a frame");
 					return;
 				};
-				self.frames.push(Frame {
+				strip.frames.push(Frame {
 					buffer,
 					stale: vec![whole],
 				});
-				self.frames.len() - 1
+				strip.frames.len() - 1
 			}
 		};
 
-		let (opacity, fading) = self.opening.sample(Instant::now());
-		let was_fading = std::mem::replace(&mut self.fading, fading);
+		let (opacity, fading) = strip.opening.sample(Instant::now());
+		let was_fading = std::mem::replace(&mut strip.fading, fading);
 
-		let frame = &mut self.frames[index];
-		let Some(canvas) = frame.buffer.canvas(&mut self.pool) else {
+		let frame = &mut strip.frames[frame_index];
+		let Some(canvas) = frame.buffer.canvas(pool) else {
 			return;
 		};
 		if fading {
@@ -793,8 +956,8 @@ impl Dock {
 		}
 		let buffer = &frame.buffer;
 
-		let surface = self.layer.wl_surface();
-		surface.set_buffer_scale(self.scale);
+		let surface = strip.layer.wl_surface();
+		surface.set_buffer_scale(strip.scale);
 		if resized || fading || was_fading {
 			surface.damage_buffer(0, 0, whole.width, whole.height);
 		} else {
@@ -805,7 +968,7 @@ impl Dock {
 
 		// A pinned card's controls take clicks too. They are rounded outward
 		// so their edges are never click-through.
-		let control_keys: Vec<RegionRect> = self
+		let control_keys: Vec<RegionRect> = strip
 			.renderer
 			.controls()
 			.iter()
@@ -825,41 +988,43 @@ impl Dock {
 			layout.with_window(model::DayWindow::WHOLE_DAY),
 			control_keys,
 		);
-		if self.regions_for.as_ref() != Some(&regions) {
+		if strip.regions_for.as_ref() != Some(&regions) {
 			let (x, y, w, h) = layout.strip_rect();
-			if let Ok(region) = Region::new(&self.compositor) {
+			if let Ok(region) = Region::new(&*compositor) {
 				region.add(x as i32, y as i32, w as i32, h as i32);
 				for &(cx, cy, cw, ch) in &regions.1 {
 					region.add(cx, cy, cw, ch);
 				}
-				self.layer.set_input_region(Some(region.wl_region()));
-				if let Ok(opaque) = Region::new(&self.compositor) {
+				strip.layer.set_input_region(Some(region.wl_region()));
+				if let Ok(opaque) = Region::new(&*compositor) {
 					opaque.add(x as i32, y as i32, w as i32, h as i32);
-					self.layer.set_opaque_region(if layout.border_radius > 0.0 {
-						None
-					} else {
-						Some(opaque.wl_region())
-					});
+					strip
+						.layer
+						.set_opaque_region(if layout.border_radius > 0.0 {
+							None
+						} else {
+							Some(opaque.wl_region())
+						});
 				}
-				self.regions_for = Some(regions);
+				strip.regions_for = Some(regions);
 			}
 		}
 
 		if buffer.attach_to(surface).is_err() {
 			return;
 		}
-		self.layer.commit();
+		strip.layer.commit();
 	}
 
-	fn open_task_editor(&mut self) {
-		self.task_editor.toggle();
+	fn open_task_editor(&mut self, index: usize) {
+		self.task_editor.toggle(self.monitor_of(index));
 	}
 
 	/// Opens the pinned event's call in the browser or its app.
-	fn join(&self) {
-		let join = self
+	fn join(&self, index: usize) {
+		let join = self.strips[index]
 			.pinned
-			.and_then(|index| self.segments.get(index))
+			.and_then(|pinned| self.segments.get(pinned))
 			.and_then(|segment| segment.join.as_ref());
 		if let Some(join) = join
 			&& let Err(error) = calendar::oauth::open_in_browser(&join.url)
@@ -868,22 +1033,23 @@ impl Dock {
 		}
 	}
 
-	/// Clicks a control on the pinned card.
-	fn press(&mut self, control: Control) -> bool {
+	/// Clicks a control on a strip's pinned card.
+	fn press(&mut self, index: usize, control: Control) -> bool {
 		match control {
 			Control::Join => {
-				self.join();
+				self.join(index);
 				false
 			}
 			Control::Tab(_) | Control::Prev | Control::Next => {
-				let Some(overlap) = self
+				let strip = &mut self.strips[index];
+				let Some(overlap) = strip
 					.pinned_overlap
-					.and_then(|index| self.overlaps.get(index))
+					.and_then(|overlap| self.overlaps.get(overlap))
 				else {
 					return false;
 				};
 				let members = &overlap.members;
-				let at = self
+				let at = strip
 					.pinned
 					.and_then(|pinned| members.iter().position(|&member| member == pinned))
 					.unwrap_or(0);
@@ -893,7 +1059,7 @@ impl Dock {
 					_ => (at + 1) % members.len().max(1),
 				};
 				if let Some(&chosen) = members.get(place) {
-					self.pinned = Some(chosen);
+					strip.pinned = Some(chosen);
 				}
 				true
 			}
@@ -903,22 +1069,23 @@ impl Dock {
 	/// Pins the full card of the hovered segment, with tabs for everything
 	/// overlapping where it was clicked, or unpins it when it is already
 	/// what is pinned.
-	fn pin(&mut self, hovered: usize) {
+	fn pin(&mut self, index: usize, hovered: usize) {
+		let strip = &mut self.strips[index];
 		let again = render::over_pinned(
-			(Some(hovered), self.hovered_overlap),
-			(self.pinned, self.pinned_overlap),
+			(Some(hovered), strip.hovered_overlap),
+			(strip.pinned, strip.pinned_overlap),
 		);
-		(self.pinned, self.pinned_overlap) = if again {
+		(strip.pinned, strip.pinned_overlap) = if again {
 			(None, None)
 		} else {
-			(Some(hovered), self.hovered_overlap)
+			(Some(hovered), strip.hovered_overlap)
 		};
 	}
 
-	/// Zooms the strip with Ctrl held, scrolls it otherwise, and says whether
-	/// it moved.
-	fn scrolled(&mut self, scroll: Scroll) -> bool {
-		let Some(layout) = self.layout() else {
+	/// Zooms the day with Ctrl held, scrolls it otherwise, and says whether
+	/// it moved. Every strip shows the same stretch of the day.
+	fn scrolled(&mut self, index: usize, scroll: Scroll) -> bool {
+		let Some(layout) = self.layout(index) else {
 			return false;
 		};
 		let window = scroll.applied_to(self.window, &layout, self.ctrl);
@@ -927,39 +1094,45 @@ impl Dock {
 		}
 		self.window = window;
 		// What is under the pointer has moved.
-		self.pointer_moved(self.pointer_position);
+		for index in 0..self.strips.len() {
+			let position = self.strips[index].pointer_position;
+			self.pointer_moved(index, position);
+		}
 		true
 	}
 
-	/// Follows the pointer, and says whether that changed what is drawn.
-	fn pointer_moved(&mut self, position: Option<(f64, f64)>) -> bool {
-		self.pointer_position = position;
-		let layout = self.layout();
+	/// Follows the pointer over a strip, and says whether that changed what
+	/// is drawn.
+	fn pointer_moved(&mut self, index: usize, position: Option<(f64, f64)>) -> bool {
 		let (hovered, button_hovered, add_hovered, clock_hovered, hovered_control) =
-			match (layout, position) {
+			match (self.layout(index), position) {
 				(Some(layout), Some((x, y))) => (
 					self.hover_at(&layout, x, y),
 					layout.hit_button(x, y),
 					layout.hit_add(x, y),
 					layout.hit_clock(x, y),
-					self.renderer.hit_control(x, y),
+					self.strips[index].renderer.hit_control(x, y),
 				),
 				_ => ((None, None), false, false, false, None),
 			};
-		if clock_hovered != self.clock_hovered {
-			self.clock_hovered = clock_hovered;
-			self.task_editor.clock(ClockCommand::Hover(clock_hovered));
+		self.strips[index].pointer_position = position;
+		if clock_hovered != self.strips[index].clock_hovered {
+			self.strips[index].clock_hovered = clock_hovered;
+			let monitor = self.monitor_of(index);
+			self.task_editor
+				.clock(ClockCommand::Hover(clock_hovered), monitor);
 			// Show hover immediately, without waiting for the popover.
-			self.draw();
+			self.draw_strip(index);
 		}
-		let changed = hovered != (self.hovered, self.hovered_overlap)
-			|| button_hovered != self.button_hovered
-			|| add_hovered != self.add_hovered
-			|| hovered_control != self.hovered_control;
-		(self.hovered, self.hovered_overlap) = hovered;
-		self.button_hovered = button_hovered;
-		self.add_hovered = add_hovered;
-		self.hovered_control = hovered_control;
+		let strip = &mut self.strips[index];
+		let changed = hovered != (strip.hovered, strip.hovered_overlap)
+			|| button_hovered != strip.button_hovered
+			|| add_hovered != strip.add_hovered
+			|| hovered_control != strip.hovered_control;
+		(strip.hovered, strip.hovered_overlap) = hovered;
+		strip.button_hovered = button_hovered;
+		strip.add_hovered = add_hovered;
+		strip.hovered_control = hovered_control;
 		changed
 	}
 }
@@ -969,12 +1142,15 @@ impl CompositorHandler for Dock {
 		&mut self,
 		_: &Connection,
 		_: &QueueHandle<Self>,
-		_: &wl_surface::WlSurface,
+		surface: &wl_surface::WlSurface,
 		new_factor: i32,
 	) {
-		if new_factor != self.scale {
-			self.scale = new_factor.max(1);
-			self.draw();
+		let Some(index) = self.strip_on(surface) else {
+			return;
+		};
+		if new_factor != self.strips[index].scale {
+			self.strips[index].scale = new_factor.max(1);
+			self.draw_strip(index);
 		}
 	}
 
@@ -993,46 +1169,72 @@ impl CompositorHandler for Dock {
 		&mut self,
 		_: &Connection,
 		_: &QueueHandle<Self>,
-		_: &wl_surface::WlSurface,
-		_: &wl_output::WlOutput,
+		surface: &wl_surface::WlSurface,
+		output: &wl_output::WlOutput,
 	) {
+		if let Some(index) = self.strip_on(surface) {
+			self.strips[index].entered = Some(output.clone());
+		}
 	}
 
 	fn surface_leave(
 		&mut self,
 		_: &Connection,
 		_: &QueueHandle<Self>,
-		_: &wl_surface::WlSurface,
-		_: &wl_output::WlOutput,
+		surface: &wl_surface::WlSurface,
+		output: &wl_output::WlOutput,
 	) {
+		if let Some(index) = self.strip_on(surface)
+			&& self.strips[index].entered.as_ref() == Some(output)
+		{
+			self.strips[index].entered = None;
+		}
 	}
 }
 
+/// Monitors coming and going, or being renamed, move the strips.
 impl OutputHandler for Dock {
 	fn output_state(&mut self) -> &mut OutputState {
 		&mut self.output_state
 	}
 
-	fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+	fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
+		self.place_strips(None);
+	}
 
-	fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+	fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
+		self.place_strips(None);
+	}
 
-	fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+	fn output_destroyed(
+		&mut self,
+		_: &Connection,
+		_: &QueueHandle<Self>,
+		output: wl_output::WlOutput,
+	) {
+		self.place_strips(Some(&output));
+	}
 }
 
 impl LayerShellHandler for Dock {
-	fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
-		self.exit = true;
+	fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+		self.strips.retain(|strip| &strip.layer != layer);
+		if self.strips.is_empty() {
+			self.exit = true;
+		}
 	}
 
 	fn configure(
 		&mut self,
 		_: &Connection,
 		_: &QueueHandle<Self>,
-		_: &LayerSurface,
+		layer: &LayerSurface,
 		configure: LayerSurfaceConfigure,
 		_: u32,
 	) {
+		let Some(index) = self.strips.iter().position(|strip| &strip.layer == layer) else {
+			return;
+		};
 		let (width, height) = configure.new_size;
 		let vertical = self.config.side.is_vertical();
 		let width = if width == 0 {
@@ -1053,9 +1255,9 @@ impl LayerShellHandler for Dock {
 			height
 		};
 
-		self.size = Some((width, height));
+		self.strips[index].size = Some((width, height));
 		self.refresh_segments();
-		self.draw();
+		self.draw_strip(index);
 	}
 }
 
@@ -1124,17 +1326,22 @@ impl PointerHandler for Dock {
 		events: &[PointerEvent],
 	) {
 		// Motion arrives in bursts; draw once for the whole burst.
-		let mut changed = false;
+		let mut changed = Vec::new();
 		for event in events {
-			if &event.surface != self.layer.wl_surface() {
+			let Some(index) = self.strip_on(&event.surface) else {
 				continue;
-			}
+			};
+			let strip = &self.strips[index];
 			match event.kind {
 				PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-					changed |= self.pointer_moved(Some(event.position));
+					if self.pointer_moved(index, Some(event.position)) {
+						changed.push(index);
+					}
 				}
 				PointerEventKind::Leave { .. } => {
-					changed |= self.pointer_moved(None);
+					if self.pointer_moved(index, None) {
+						changed.push(index);
+					}
 				}
 				PointerEventKind::Axis {
 					horizontal,
@@ -1142,48 +1349,57 @@ impl PointerHandler for Dock {
 					..
 				} => {
 					let on_strip = self
-						.layout()
+						.layout(index)
 						.is_some_and(|layout| layout.on_strip(event.position.0, event.position.1));
 					if on_strip
 						&& let Some(scroll) = Scroll::new(&horizontal, &vertical, event.position)
+						&& self.scrolled(index, scroll)
 					{
-						changed |= self.scrolled(scroll);
+						changed.extend(0..self.strips.len());
 					}
 				}
 				PointerEventKind::Press { button, .. }
-					if button == BTN_LEFT && self.button_hovered =>
+					if button == BTN_LEFT && strip.button_hovered =>
 				{
 					self.go_back();
 				}
 				PointerEventKind::Press { button, .. }
-					if button == BTN_LEFT && self.clock_hovered =>
+					if button == BTN_LEFT && strip.clock_hovered =>
 				{
-					self.task_editor.clock(ClockCommand::TogglePin);
+					let monitor = self.monitor_of(index);
+					self.task_editor.clock(ClockCommand::TogglePin, monitor);
 				}
 				PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
-					if let Some(control) = self.hovered_control {
-						changed |= self.press(control);
-					} else if self.add_hovered {
-						self.open_task_editor();
-						changed = true;
-					} else if let Some(hovered) = self.hovered {
-						self.pin(hovered);
-						changed = true;
+					if let Some(control) = strip.hovered_control {
+						if self.press(index, control) {
+							changed.push(index);
+						}
+					} else if strip.add_hovered {
+						self.open_task_editor(index);
+						changed.push(index);
+					} else if let Some(hovered) = strip.hovered {
+						self.pin(index, hovered);
+						changed.push(index);
 					}
 				}
 				_ => {}
 			}
 		}
-		if changed {
-			self.draw();
+		changed.sort_unstable();
+		changed.dedup();
+		for index in changed {
+			self.draw_strip(index);
 		}
 		// The frame may have moved, opened or closed the card's controls under
 		// a pointer that stayed still.
-		if let Some((x, y)) = self.pointer_position {
-			let control = self.renderer.hit_control(x, y);
-			if control != self.hovered_control {
-				self.hovered_control = control;
-				self.draw();
+		for index in 0..self.strips.len() {
+			let strip = &mut self.strips[index];
+			if let Some((x, y)) = strip.pointer_position {
+				let control = strip.renderer.hit_control(x, y);
+				if control != strip.hovered_control {
+					strip.hovered_control = control;
+					self.draw_strip(index);
+				}
 			}
 		}
 	}
@@ -1283,6 +1499,35 @@ mod tests {
 			value120,
 			..AxisScroll::default()
 		}
+	}
+
+	fn monitors() -> Vec<(u32, Option<String>)> {
+		vec![
+			(1, Some("eDP-1".into())),
+			(2, Some("DP-1".into())),
+			(3, None),
+		]
+	}
+
+	#[test]
+	fn on_all_monitors_every_monitor_gets_a_strip() {
+		assert_eq!(
+			placements(true, Some("DP-1"), &monitors()),
+			[Some(1), Some(2), Some(3)]
+		);
+	}
+
+	#[test]
+	fn otherwise_one_strip_goes_on_the_named_monitor() {
+		assert_eq!(placements(false, Some("DP-1"), &monitors()), [Some(2)]);
+	}
+
+	#[test]
+	fn the_compositor_picks_when_no_monitor_or_a_missing_one_is_named() {
+		assert_eq!(placements(false, None, &monitors()), [None]);
+		assert_eq!(placements(false, Some("HDMI-A-1"), &monitors()), [None]);
+		// Before any monitor is known there is still a strip.
+		assert_eq!(placements::<u32>(true, None, &[]), [None]);
 	}
 
 	#[test]

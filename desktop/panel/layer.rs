@@ -67,6 +67,12 @@ struct Panel {
 	/// condensed view is: the only parts of the popover that take clicks.
 	task_bounds: Option<iced::Rectangle>,
 	clock_bounds: Option<iced::Rectangle>,
+	/// The monitor the dock's popover is to be on: the one with the strip
+	/// last clicked or hovered. `None` until the dock says.
+	output: Option<String>,
+	/// The popover's surface while it is closed to be opened again on
+	/// another monitor.
+	moving: Option<window::Id>,
 }
 
 type ClockSignal = smithay_client_toolkit::reexports::calloop::channel::Sender<ClockStatus>;
@@ -122,23 +128,36 @@ const CLICK_GRACE: Duration = Duration::from_millis(400);
 enum PopoverCommand {
 	Toggle,
 	Clock(ClockCommand),
+	/// Show beside the dock's strip on the monitor with this output name.
+	Output(String),
 	Stop,
 }
 
 /// A warm editor runtime owned by the dock, with no child process or per-click startup.
 pub struct TaskPopover(std::sync::mpsc::Sender<PopoverCommand>);
 impl TaskPopover {
-	/// The dock's plus was pressed: the list of ways to add opens, in place
-	/// of any form that was open, or closes if it was already open.
-	pub fn toggle(&self) {
-		if self.0.send(PopoverCommand::Toggle).is_err() {
-			log::error!("dock task editor runtime is no longer running");
+	/// The dock's plus was pressed on the strip on `monitor`: the list of
+	/// ways to add opens there, in place of any form that was open, or
+	/// closes if it was already open.
+	pub fn toggle(&self, monitor: Option<String>) {
+		self.send_monitor(monitor);
+		self.send(PopoverCommand::Toggle);
+	}
+
+	/// The dock's clock button on `monitor` was pressed, or hovered.
+	pub fn clock(&self, command: ClockCommand, monitor: Option<String>) {
+		self.send_monitor(monitor);
+		self.send(PopoverCommand::Clock(command));
+	}
+
+	fn send_monitor(&self, monitor: Option<String>) {
+		if let Some(monitor) = monitor {
+			self.send(PopoverCommand::Output(monitor));
 		}
 	}
 
-	/// The dock's clock button was pressed, or hovered.
-	pub fn clock(&self, command: ClockCommand) {
-		if self.0.send(PopoverCommand::Clock(command)).is_err() {
+	fn send(&self, command: PopoverCommand) {
+		if self.0.send(command).is_err() {
 			log::error!("dock task editor runtime is no longer running");
 		}
 	}
@@ -341,6 +360,43 @@ fn blurred(panel: &mut Panel, now: Instant) -> Task<Message> {
 	close(panel)
 }
 
+/// Moves the dock's popover beside the strip on the monitor named `output`.
+/// A surface cannot change monitors, so it is closed here and opened again
+/// there once it has gone (see [`update_app`]); what it shows is kept.
+fn relocate(panel: &mut Panel, output: String) -> Task<Message> {
+	if panel.output.as_deref() == Some(output.as_str()) {
+		return Task::none();
+	}
+	panel.output = Some(output);
+	// Not open yet, or already moving: it opens on the new monitor anyway.
+	let Some(id) = panel.id.take() else {
+		return Task::none();
+	};
+	panel.moving = Some(id);
+	panel.task_bounds = None;
+	panel.clock_bounds = None;
+	panel.blurred = None;
+	// Closing the app's only window would otherwise quit it.
+	panel.app.panel_expected_close = true;
+	layer(id, LayerAction::RemoveWindow)
+}
+
+/// The monitor for the panel's surfaces, or for the dock's popover.
+fn output_option(panel: &Panel) -> OutputOption {
+	let named = if panel.commands.is_some() {
+		panel.output.clone()
+	} else {
+		panel.app.config.views.panel_monitor.clone()
+	};
+	match named {
+		Some(name) => OutputOption::OutputName(name),
+		// The popover stays where it always was until the dock says.
+		None if panel.commands.is_some() => OutputOption::LastOutput,
+		// The compositor puts it on the active monitor.
+		None => OutputOption::Active,
+	}
+}
+
 fn anchor(side: Side) -> Anchor {
 	Anchor::Top
 		| Anchor::Bottom
@@ -432,7 +488,7 @@ fn measure_screen(panel: &mut Panel) -> Task<Message> {
 				exclusive_zone: Some(-1),
 				margin: Some((0, 0, 0, 0)),
 				keyboard_interactivity: KeyboardInteractivity::None,
-				output_option: OutputOption::LastOutput,
+				output_option: output_option(panel),
 				events_transparent: true,
 				namespace: Some("zenosyne-measure".to_owned()),
 			},
@@ -535,6 +591,13 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 	if closed == panel.id {
 		panel.id = None;
 	}
+	// The popover's old surface has gone, so open it on its new monitor.
+	let reopen = if closed.is_some() && closed == panel.moving {
+		panel.moving = None;
+		adapt(app::reopen_add_something(&panel.app))
+	} else {
+		Task::none()
+	};
 	let reservation = if !panel.app.task_creation_window
 		&& (previous != panel.app.config.views.panel_reserve_space || previous_width != panel.width)
 	{
@@ -565,7 +628,7 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 	} else {
 		Task::none()
 	};
-	Task::batch([adapt(task), reservation, hide, placement])
+	Task::batch([adapt(task), reservation, hide, placement, reopen])
 }
 
 fn update(panel: &mut Panel, message: Message) -> Task<Message> {
@@ -626,6 +689,7 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 					PopoverCommand::Clock(ClockCommand::Hover(on)) => {
 						crate::timekeeping::button_hovered(&mut panel.app, on);
 					}
+					PopoverCommand::Output(output) => tasks.push(relocate(panel, output)),
 					PopoverCommand::Stop => return iced::exit(),
 				}
 			}
@@ -789,7 +853,13 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 									KeyboardInteractivity::OnDemand
 								}
 							},
-							output_option: OutputOption::LastOutput,
+							// A flash covers the monitor in use. Everything else
+							// goes with the panel, or beside the dock's strip.
+							output_option: if flash {
+								OutputOption::LastOutput
+							} else {
+								output_option(panel)
+							},
 							// Popovers start with no input region, even before
 							// their first configure/layout callback arrives.
 							events_transparent: popover
@@ -900,6 +970,8 @@ fn boot_surface(popover: bool) -> (Panel, Task<Message>) {
 			last_status: None,
 			task_bounds: None,
 			clock_bounds: None,
+			output: None,
+			moving: None,
 		},
 		adapt(task),
 	)
@@ -1031,6 +1103,8 @@ mod tests {
 			last_status: None,
 			task_bounds: None,
 			clock_bounds: None,
+			output: None,
+			moving: None,
 		}
 	}
 
@@ -1513,6 +1587,95 @@ mod tests {
 			matches!(messages.as_slice(), [Message::Layer(LayerShellCustomActionWithId(None,
             LayerAction::NewLayerShell { id: created, settings }))]
             if *created == id && settings.size == Some((216, 0)) && settings.exclusive_zone == Some(216))
+		);
+	}
+
+	/// Asks the runtime to open `id`, and returns the output it was put on.
+	fn opened_on(panel: &mut Panel, id: window::Id) -> OutputOption {
+		let (sender, _receiver) = oneshot::channel();
+		let messages = outputs(update(
+			panel,
+			Message::Runtime(Action::Window(WindowAction::Open(
+				id,
+				window::Settings {
+					size: iced::Size::new(216.0, 10_000.0),
+					..Default::default()
+				},
+				sender,
+			))),
+		));
+		messages
+			.into_iter()
+			.find_map(|message| match message {
+				Message::Layer(LayerShellCustomActionWithId(
+					None,
+					LayerAction::NewLayerShell { settings, .. },
+				)) => Some(settings.output_option),
+				_ => None,
+			})
+			.expect("a surface is opened")
+	}
+
+	#[test]
+	fn the_panel_opens_on_its_chosen_monitor_or_the_active_one() {
+		let mut panel = panel();
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::Active
+		);
+
+		panel.app.config.views.panel_monitor = Some("DP-2".into());
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::OutputName("DP-2".into())
+		);
+	}
+
+	#[test]
+	fn the_dock_popover_moves_to_the_monitor_of_the_strip_used() {
+		let mut panel = resident();
+		let old = panel.id.unwrap();
+		let messages = outputs(relocate(&mut panel, "HDMI-A-1".into()));
+		assert!(matches!(
+			messages.as_slice(),
+			[Message::Layer(LayerShellCustomActionWithId(Some(target), LayerAction::RemoveWindow))]
+				if *target == old
+		));
+		assert!(panel.id.is_none());
+		assert!(panel.app.panel_expected_close);
+
+		// Asking again while it moves, or once it is there, does nothing more.
+		assert!(outputs(relocate(&mut panel, "HDMI-A-1".into())).is_empty());
+
+		// Its old surface going does not quit the popover, and it opens again.
+		let reopen = update_app(
+			&mut panel,
+			app::Message::System(app::SystemMessage::WindowClosed(old)),
+		);
+		assert!(panel.moving.is_none());
+		assert!(!panel.app.panel_expected_close);
+		let opens = block_on(async {
+			let mut stream = iced_runtime::task::into_stream(reopen).unwrap();
+			let mut opens = 0;
+			while let Some(action) = stream.next().await {
+				if let Action::Output(Message::Runtime(Action::Window(WindowAction::Open(
+					id,
+					_,
+					sender,
+				)))) = action
+				{
+					opens += 1;
+					// Answered, as the runtime would, so the task can finish.
+					let _ = sender.send(id);
+				}
+			}
+			opens
+		});
+		assert_eq!(opens, 1);
+
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::OutputName("HDMI-A-1".into())
 		);
 	}
 
