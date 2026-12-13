@@ -5,10 +5,10 @@ Zenosyne talks to a few services you set up yourself. This guide explains each o
 | Service | What it is for | Required |
 | --- | --- | --- |
 | [Database sync](#database-sync) | Sharing data and settings between devices | Yes |
+| [Encryption password](#encryption-password-optional) | Sharing the Google sign-in and the Mapbox and OpenRouter tokens, encrypted | No, but it saves signing in on each device |
 | [Google Cloud OAuth client](#google-cloud-oauth-client) | Calendar, Tasks, Gmail and contacts | Yes |
 | [Google sign-in](#google-sign-in) | Using that client with your account | Yes |
 | [Notes folder](#notes-folder) | Markdown notes | Yes |
-| [Encryption password](#encryption-password-optional) | Encrypting the Mapbox and OpenRouter tokens | With either token |
 | [Mapbox](#mapbox-optional) | Place search and travel time | No |
 | [OpenRouter](#openrouter-optional) | AI for voice, images and extraction | No |
 | [Notifications](#notifications-optional) | Reminders and alarms on Android | No |
@@ -80,6 +80,15 @@ Enter that same URL on every device.
 - *Connection refused*: the server is reachable but nothing is listening. Check that `turso --sync-server` is running and that the ports in the `tailscale serve` command match.
 - *Certificate errors*: use the full `*.ts.net` name, not the machine's short name or its `100.x.y.z` address, and check that HTTPS certificates are enabled for the tailnet.
 
+## Encryption password (optional)
+
+The Google sign-in, the Mapbox token and the OpenRouter key are shared between devices through database sync, encrypted with a password you choose. The password itself is never synced: each device keeps its own copy, in private storage beside its Google sign-in.
+
+- **First device**: choose a password under **Settings → Application → Encryption password** and press **Save**. Once it has one, the device shares its Google sign-in, and the tokens you save afterwards.
+- **Each other device**: enter the same password. On Android, the setup flow asks for it on its own page right after database sync, so the password opens what your other devices shared: the Google sign-in page then shows you as signed in, and the Mapbox and OpenRouter pages show the tokens already filled in, with whether each one works. Nothing needs typing again.
+
+A wrong password is refused rather than saved. Changing the password on a device that can already open what is shared encrypts it again with the new one; enter the new one on your other devices too. Skip this page to sign in to Google on each device yourself, if you use neither Mapbox nor OpenRouter.
+
 ## Google Cloud OAuth client
 
 Calendar, Tasks, Gmail and contacts are read from Google with an OAuth client that lives in **your own** Google Cloud project. Nothing passes through a Zenosyne server; there isn't one. Google's free tier is plenty.
@@ -118,14 +127,18 @@ Both the ID and the secret are required.
 
 ## Google sign-in
 
-Each device signs in on its own. Choose **Connect Google Calendar** in desktop Settings or **Connect Google** on Android to open Google's sign-in page. To renew an existing sign-in on desktop, choose **Reconnect**.
+Sign in on one device. With an [encryption password](#encryption-password-optional), that device shares its sign-in, and every device given the same password uses it without signing in. Without one, each device signs in on its own. Choose **Connect Google Calendar** in desktop Settings or **Connect Google** on Android to open Google's sign-in page. To renew an existing sign-in on desktop, choose **Reconnect**.
 
-1. Choose the Google account you want to connect. If the project is in **Testing**, use an account you added as a test user.
+1. Choose the Google account you want to connect: Google asks every time. If the project is in **Testing**, use an account you added as a test user.
 2. If Google shows an unverified-app warning for your own OAuth client, press **Advanced → Go to Zenosyne (unsafe)**.
 3. Tick **every** permission (calendar, tasks, Gmail read-only, contacts, directory) and press **Continue**.
 4. The browser shows *Signed in*. On Android, use **Return to Zenosyne**, or switch back to the app yourself.
 
-The sign-in tokens stay on the device, in private storage (encrypted on Android), and are never put in the synced database. If sign-in times out (it waits three minutes), try again. Add more Google accounts later from the People screen.
+Each device keeps its sign-in in private storage (encrypted on Android). The shared copy is synced only encrypted with your password, and holds no more than the account and its refresh token. If Google stops accepting a device's sign-in, as it does after a week for a project in **Testing**, signing in again on any one device renews it for the others too.
+
+Every device should use the same Google account: your time blocks, tasks and the Zenosyne calendar belong to it. A device signed in to another account than the shared one says so above its calendar; sign in again there and choose the shared account. Disconnecting Google on a device leaves the shared sign-in for the others, and that device signs in again on its own.
+
+If sign-in times out (it waits three minutes), try again. Add more Google accounts later from the People screen.
 
 ## Notes folder
 
@@ -140,15 +153,6 @@ Notes are plain Markdown files, one per note, in a folder you choose on each dev
 
 > [!TIP]
 > Set the shared folder to *Send & Receive* on every device, so notes written anywhere reach the others.
-
-## Encryption password (optional)
-
-The Mapbox token and the OpenRouter key are shared settings, so database sync brings them to every device. They are synced encrypted, with a password you choose. The password itself is never synced: each device keeps its own copy, in private storage beside the Google sign-in.
-
-- **First device**: choose a password under **Settings → Application → Encryption password** and press **Save**, before entering either token.
-- **Each other device**: enter the same password. On Android, the setup flow asks for it on its own page, just before the Mapbox and OpenRouter pages. Since database sync has finished by then, the password unlocks the tokens your other devices saved, and the next two pages show them as they are, already filled in, with whether each one works. Nothing needs typing again.
-
-A wrong password is refused rather than saved. Changing the password on a device that can already open the tokens encrypts them again with the new one; enter the new one on your other devices too. Skip this page if you use neither Mapbox nor OpenRouter.
 
 ## Mapbox (optional)
 

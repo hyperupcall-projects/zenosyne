@@ -16,19 +16,25 @@ use crate::config::CalendarSettings;
 /// Process-wide: the token is shared by every client in the process.
 static REFRESH: Mutex<()> = Mutex::new(());
 
-fn lock_refresh() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn lock_refresh() -> std::sync::MutexGuard<'static, ()> {
 	REFRESH
 		.lock()
 		.unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Connects the Google account, blocking until the browser comes back.
+/// Shares the sign-in with the other devices, unless they use another account.
 pub fn connect(client_id: String, client_secret: String) -> Result<oauth::Tokens, GoogleError> {
-	let tokens = oauth::authorize(&client_id, &client_secret)?;
-	// An in-flight refresh of the previous sign-in must finish before we
-	// replace its tokens.
-	let _refreshing = lock_refresh();
-	oauth::save_tokens(&tokens).map_err(|error| error.to_string())?;
+	let mut tokens = oauth::authorize(&client_id, &client_secret)?;
+	// Best effort: a sync learns the account too, but sharing needs it now.
+	tokens.account = super::shared_sign_in::account_of(&tokens.access_token);
+	{
+		// An in-flight refresh of the previous sign-in must finish before we
+		// replace its tokens.
+		let _refreshing = lock_refresh();
+		oauth::save_tokens(&tokens).map_err(|error| error.to_string())?;
+	}
+	super::shared_sign_in::signed_in(&tokens);
 	Ok(tokens)
 }
 

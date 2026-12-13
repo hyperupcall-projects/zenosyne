@@ -308,6 +308,7 @@ mod tests {
 				access_token: token.to_owned(),
 				refresh_token: "refresh".to_owned(),
 				expires_at: 1,
+				account: None,
 			},
 		}
 	}

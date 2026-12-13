@@ -26,12 +26,13 @@ const DOCS: &str = "https://github.com/hyperupcall-projects/zenosyne/blob/main/d
 pub enum Step {
 	Welcome,
 	Sync,
+	/// The password the Google sign-in and the Mapbox and OpenRouter tokens
+	/// are encrypted with. Asked once sync has brought them, and before they
+	/// are needed, so that another device's sign-in and tokens open here.
+	Encryption,
 	GoogleClient,
 	GoogleSignIn,
 	Notes,
-	/// The password the Mapbox and OpenRouter tokens are encrypted with,
-	/// asked before them so that tokens synced from another device open.
-	Encryption,
 	Mapbox,
 	OpenRouter,
 	Notifications,
@@ -43,10 +44,10 @@ impl Step {
 	pub const ALL: [Step; 11] = [
 		Step::Welcome,
 		Step::Sync,
+		Step::Encryption,
 		Step::GoogleClient,
 		Step::GoogleSignIn,
 		Step::Notes,
-		Step::Encryption,
 		Step::Mapbox,
 		Step::OpenRouter,
 		Step::Notifications,
@@ -324,7 +325,7 @@ fn save_password(progress: &Progress) -> Result<(), String> {
 	if password.is_empty() {
 		return match sealed::password() {
 			Some(_) => Ok(()),
-			None => Err("Enter the encryption password, or press Skip to go without the Mapbox and OpenRouter tokens.".into()),
+			None => Err("Enter the encryption password, or press Skip to sign in to Google here and go without the Mapbox and OpenRouter tokens.".into()),
 		};
 	}
 	sealed::submit_password(&password).map(|_| ())
@@ -473,6 +474,10 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		progress.save();
 		config.set(saved);
 		tokens.set(Tokens::load(to));
+		// The password page may have opened the sign-in another device shared.
+		if to == Step::GoogleSignIn {
+			signed_in.set(day::signed_in());
+		}
 	};
 	// Off the UI thread: opening the tokens with a password is slow on purpose.
 	let next = move |_| {
@@ -517,9 +522,10 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			p { "Zenosyne requires a bit of setup before it can be used. It needs:" }
 			ol { class: "setup-list",
 				li { "The address of the Turso sync server" }
+				li { "Optionally, the encryption password your other devices use, which brings their Google sign-in and Mapbox and OpenRouter tokens" }
 				li { "A Google Cloud OAuth client and secret" }
 				li { "A folder for Markdown notes" }
-				li { "Optionally, an encryption password with Mapbox and OpenRouter tokens, notification access, and the power button shortcut" }
+				li { "Optionally, notification access and the power button shortcut" }
 			}
 		},
 		Step::GoogleClient => rsx! {
@@ -679,14 +685,14 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			} = tokens();
 			let typed = draft(keys::TOKEN_PASSWORD);
 			rsx! {
-				p { "Your Mapbox and OpenRouter tokens are shared with your other devices, encrypted with a password that stays on each device." }
+				p { "Your Google sign-in and your Mapbox and OpenRouter tokens are shared with your other devices, encrypted with a password that stays on each device." }
 				if synced {
 					p { class: "hint",
-						"Tokens from your other devices have synced here. Enter the password you chose on them to unlock the tokens, so you don't have to type them in again."
+						"They have synced here from your other devices. Enter the password you chose on them to unlock them, so you don't have to sign in or type the tokens in again."
 					}
 				} else {
 					p { class: "hint",
-						"Choose a password, and enter the same one on your other devices. Press Skip if you won't use Mapbox or OpenRouter."
+						"Choose a password, and enter the same one on your other devices. Press Skip to sign in to Google on each device and go without Mapbox and OpenRouter."
 					}
 				}
 				label { r#for: "setup-token-password", "Encryption password" }

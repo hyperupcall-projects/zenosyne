@@ -58,6 +58,10 @@ pub struct Tokens {
 	pub refresh_token: String,
 	/// Seconds since the Unix epoch, when `access_token` stops working.
 	pub expires_at: u64,
+	/// The Google account signed in, by its address, once it is known. Tokens
+	/// saved before it was kept learn it on the next sync.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub account: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -120,8 +124,14 @@ pub fn token_path() -> Option<std::path::PathBuf> {
 	)
 }
 
-#[cfg(not(target_os = "android"))]
+/// This device's Google sign-in, or else the one the other devices share (see
+/// [`super::shared_sign_in`]), which is then kept as this device's own.
 pub fn load_tokens() -> Option<Tokens> {
+	load_local_tokens().or_else(super::shared_sign_in::adopt)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn load_local_tokens() -> Option<Tokens> {
 	let path = crate::secrets::path()?;
 	crate::secrets::read(&path, crate::secrets::keys::GOOGLE_TOKENS).unwrap_or_else(|error| {
 		log::warn!("could not read Google tokens: {error}");
@@ -130,7 +140,7 @@ pub fn load_tokens() -> Option<Tokens> {
 }
 
 #[cfg(target_os = "android")]
-pub fn load_tokens() -> Option<Tokens> {
+pub(super) fn load_local_tokens() -> Option<Tokens> {
 	match android_tokens::load() {
 		Ok(tokens) => tokens,
 		Err(error) => {
@@ -172,7 +182,9 @@ pub fn clear_tokens() {
 /// Blocking: the local socket waits for Google to redirect back. Call this
 /// from the app's `blocking::run`, not from the UI thread.
 pub fn authorize(client_id: &str, client_secret: &str) -> Result<Tokens, GoogleError> {
-	authorize_for(client_id, client_secret, SCOPE, "consent")
+	// Ask which account: otherwise the browser's signed-in account is taken
+	// silently, which on a phone is easily not the one the other devices use.
+	authorize_for(client_id, client_secret, SCOPE, "select_account consent")
 }
 
 /// Like [`authorize`], for any scope. `prompt` is Google's `prompt` parameter:
@@ -290,6 +302,7 @@ pub fn refresh(
 			.refresh_token
 			.unwrap_or_else(|| refresh_token.to_owned()),
 		expires_at: now_unix().saturating_add(response.expires_in.max(60)),
+		account: None,
 	})
 }
 
@@ -303,7 +316,20 @@ pub fn ensure_access(
 		return Ok(tokens);
 	}
 
-	let refreshed = refresh(client_id, client_secret, &tokens.refresh_token)?;
+	let mut refreshed = match refresh(client_id, client_secret, &tokens.refresh_token) {
+		Ok(refreshed) => refreshed,
+		// Google has dropped this device's grant. If the account signed in
+		// again on another device, that sign-in is shared: use it instead of
+		// asking for a sign-in here too.
+		Err(error) if error.kind == Kind::InvalidGrant => {
+			let shared = super::shared_sign_in::replacement(&tokens).ok_or(error)?;
+			let mut refreshed = refresh(client_id, client_secret, &shared.refresh_token)?;
+			refreshed.account = shared.account;
+			refreshed
+		}
+		Err(error) => return Err(error),
+	};
+	refreshed.account = refreshed.account.or(tokens.account);
 	if let Err(error) = save_tokens(&refreshed) {
 		log::warn!("could not save refreshed Google tokens: {error}");
 	}
@@ -358,6 +384,7 @@ fn exchange_code(
 		access_token: response.access_token,
 		refresh_token,
 		expires_at: now_unix().saturating_add(response.expires_in.max(60)),
+		account: None,
 	})
 }
 
@@ -549,6 +576,7 @@ mod tests {
 			access_token: "a".into(),
 			refresh_token: "r".into(),
 			expires_at: now_unix() + 3_600,
+			account: None,
 		};
 		assert!(tokens.access_valid());
 	}

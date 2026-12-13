@@ -1067,7 +1067,8 @@ reading it is an error, so nothing can overwrite it.
 | --- | --- |
 | `google_tokens` | Google OAuth access and refresh tokens (desktop; Android keeps them in its encrypted file) |
 | `gmail_accounts` | Extra Google accounts connected for Gmail and People |
-| `token_password` | The password the [sealed tokens](#sealed-tokens) are encrypted with |
+| `token_password` | The password the [sealed tokens](#sealed-tokens) and the shared Google sign-in are encrypted with |
+| `google_signed_out` | Set when Google was disconnected on this device, so it does not take up the shared sign-in |
 
 ### Sealed tokens
 
@@ -1085,6 +1086,23 @@ opens both. A device without the password sees the tokens as locked; entering
 the password alone and pressing Save checks that it opens a saved token and
 keeps it. A value without the `sealed1:` prefix (typed into the database by
 hand) is used as it is.
+
+The account every device should use is named in the clear, in
+`calendar.google_account` (`calendar::shared_sign_in`), by its primary
+calendar's ID, since the calendar list beside it names it anyway. Its sign-in
+is shared like the tokens, in `calendar.google_sign_in`: the account and its
+refresh token, as JSON, sealed with the same password, which opens all three;
+changing the password re-encrypts it too. It is only ever stored sealed.
+
+Signing in names the account and shares its sign-in, unless another account
+is named. A sync names this device's account when none is yet, if it can see
+the shared `calendar.app_calendar`, so the first account named is the one the
+devices' data belongs to; it also shares this device's sign-in when it can
+and none is shared. A device without a sign-in of its own takes the shared
+one up and keeps it as its own, and one whose grant Google refused
+(`invalid_grant`) takes up a newer shared one for the same account. A device
+signed in to another account keeps it, and its sync notice says which account
+the others use, with or without the password. Access tokens are never shared.
 
 The Slack companion app (`slack/`) keeps `.slack-installations.json` and
 `.slack-app-tokens.json` (mode `0600`) under the XDG data directory

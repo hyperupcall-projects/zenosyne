@@ -252,6 +252,7 @@ fn finish(
 	mut calendars: Vec<Calendar>,
 	mut events: Vec<Event>,
 	task_result: Result<FetchedTasks, GoogleError>,
+	account_warning: Option<String>,
 	range: Range,
 ) -> Result<Snapshot, String> {
 	let Range {
@@ -265,6 +266,11 @@ fn finish(
 	let (task_calendars, task_events, notice) = match task_result {
 		Ok(tasks) => tasks,
 		Err(error) => (Vec::new(), Vec::new(), Some(tasks_notice(&error))),
+	};
+	// The account first: it explains everything else that goes wrong.
+	let notice = match (account_warning, notice) {
+		(Some(warning), Some(notice)) => Some(format!("{warning}\n{notice}")),
+		(warning, notice) => warning.or(notice),
 	};
 	events.extend(task_events);
 	let path = crate::task_db::path().ok_or("Cannot locate database")?;

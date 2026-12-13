@@ -24,6 +24,7 @@ pub mod schedule;
 pub mod scheduled;
 pub mod search;
 pub mod series;
+pub mod shared_sign_in;
 pub mod sleep;
 pub mod sources;
 pub mod span;
@@ -2570,7 +2571,10 @@ pub fn delete_habit(calendar_id: &str, event_id: &str) -> Result<(), String> {
 	)
 }
 
+/// Signs this device out of Google. The sign-in the devices share stays, for
+/// the others; this one leaves it alone until it signs in again.
 pub fn disconnect() {
+	shared_sign_in::signed_out();
 	oauth::clear_tokens();
 }
 

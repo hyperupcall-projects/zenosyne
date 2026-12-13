@@ -974,6 +974,14 @@ pub struct CalendarSettings {
 	/// app from the calendar list; not exposed as a user setting.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub app_calendar: Option<String>,
+	/// The Google account every device should use, by its address. Managed by
+	/// the app (see `calendar::shared_sign_in`); not exposed as a user setting.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub google_account: String,
+	/// That account's sign-in, shared between devices: its address and
+	/// refresh token, sealed with the encryption password. Managed by the app.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub google_sign_in: String,
 	/// Google Tasks list for tasks moved to the backlog. None uses Backlog.
 	pub backlog_list: Option<String>,
 	/// Google Tasks list that collects triaged tasks until they are scheduled.
@@ -1064,6 +1072,8 @@ impl Default for CalendarSettings {
 			show_tasks: true,
 			hide_overdue_tasks: false,
 			app_calendar: None,
+			google_account: String::new(),
+			google_sign_in: String::new(),
 			backlog_list: None,
 			triaged_list: None,
 			inbox_list: None,

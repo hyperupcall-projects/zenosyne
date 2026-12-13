@@ -1071,6 +1071,7 @@ pub fn fetch_range(
 		synced.calendars,
 		observations,
 		task_result,
+		synced.account_warning,
 		Range {
 			day,
 			first,
@@ -1089,6 +1090,8 @@ struct Synced {
 	events: Vec<Event>,
 	app_calendar: Option<String>,
 	task_lists: Result<Vec<(String, String)>, GoogleError>,
+	/// That the other devices use another Google account.
+	account_warning: Option<String>,
 }
 
 /// Brings the copy in the database at `path` up to date and reads the
@@ -1103,6 +1106,9 @@ fn sync(
 	now: DateTime<Utc>,
 ) -> Result<Synced, String> {
 	let mut calendars = fetch_calendars(access_token)?;
+	// Before a missing app calendar is created: whether this account can see
+	// the one the other devices write to tells which account they use.
+	let account_warning = crate::calendar::shared_sign_in::observe(&calendars, app_calendar);
 	let resolved = resolve_app_calendar(access_token, &mut calendars, app_calendar);
 	let app_calendar = resolved.as_deref();
 
@@ -1226,6 +1232,7 @@ fn sync(
 		events,
 		app_calendar: resolved.clone(),
 		task_lists: task_result.map(|(lists, _)| lists),
+		account_warning,
 	})
 }
 

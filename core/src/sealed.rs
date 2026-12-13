@@ -1,8 +1,9 @@
-//! The OpenRouter and Mapbox tokens. They are shared settings, so database
+//! The OpenRouter and Mapbox tokens, and the Google sign-in the devices share
+//! (see `calendar::shared_sign_in`). They are shared settings, so database
 //! sync brings them to every device, and they are stored there encrypted with
 //! a password the person chooses when saving one. The password is kept on
 //! each device, in `secrets.json`, and is never synced: on a device that has
-//! not been given it, the tokens are locked.
+//! not been given it, they are locked.
 //!
 //! A sealed value is `sealed1:` and then, in base64, a random salt, a random
 //! nonce, and the AES-256-GCM ciphertext with its tag. The key is derived from
@@ -28,7 +29,7 @@ const SALT_LEN: usize = 16;
 const ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 static TOKEN_WRITE: Mutex<()> = Mutex::new(());
 
-pub const PASSWORD_INFO: &str = "This password stays on this device and encrypts your OpenRouter and Mapbox tokens. Enter the same password on each device to unlock synced tokens.";
+pub const PASSWORD_INFO: &str = "This password stays on this device and encrypts your Google sign-in and your OpenRouter and Mapbox tokens. Enter the same password on each device to unlock them there, so you sign in to Google once.";
 pub const LOCKED_INFO: &str =
 	"Enter the encryption password in Application to unlock the synced token.";
 
@@ -55,8 +56,6 @@ pub enum Token {
 }
 
 impl Token {
-	const ALL: [Token; 2] = [Token::OpenRouter, Token::Mapbox];
-
 	/// The settings row it is stored in.
 	fn row(self) -> &'static str {
 		match self {
@@ -71,11 +70,34 @@ impl Token {
 			Token::Mapbox => &mut config.travel.api_key,
 		}
 	}
+}
 
-	fn other(self) -> Token {
+/// A value kept sealed in the shared settings: a token, or the Google sign-in.
+/// One password opens them all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sealed {
+	Token(Token),
+	GoogleSignIn,
+}
+
+impl Sealed {
+	const ALL: [Sealed; 3] = [
+		Sealed::Token(Token::OpenRouter),
+		Sealed::Token(Token::Mapbox),
+		Sealed::GoogleSignIn,
+	];
+
+	fn row(self) -> &'static str {
 		match self {
-			Token::OpenRouter => Token::Mapbox,
-			Token::Mapbox => Token::OpenRouter,
+			Sealed::Token(token) => token.row(),
+			Sealed::GoogleSignIn => crate::calendar::shared_sign_in::ROW,
+		}
+	}
+
+	fn field(self, config: &mut Config) -> &mut String {
+		match self {
+			Sealed::Token(token) => token.field(config),
+			Sealed::GoogleSignIn => &mut config.calendar.google_sign_in,
 		}
 	}
 }
@@ -191,9 +213,9 @@ pub fn any_sealed() -> bool {
 	let Some(database) = crate::task_db::path() else {
 		return false;
 	};
-	Token::ALL
+	Sealed::ALL
 		.into_iter()
-		.any(|token| stored(&database, token).is_ok_and(|stored| is_sealed(&stored)))
+		.any(|value| stored_row(&database, value.row()).is_ok_and(|stored| is_sealed(&stored)))
 }
 
 fn key(password: &str, salt: &[u8]) -> LessSafeKey {
@@ -259,7 +281,7 @@ pub fn reveal(stored: &str) -> Reveal {
 	reveal_with(stored, password().as_deref())
 }
 
-fn reveal_with(stored: &str, password: Option<&str>) -> Reveal {
+pub(crate) fn reveal_with(stored: &str, password: Option<&str>) -> Reveal {
 	let stored = stored.trim();
 	if stored.is_empty() {
 		return Reveal::Empty;
@@ -293,7 +315,7 @@ pub fn password() -> Option<String> {
 	})
 }
 
-fn read_password(secrets: &Path) -> io::Result<Option<String>> {
+pub(crate) fn read_password(secrets: &Path) -> io::Result<Option<String>> {
 	crate::secrets::read::<String>(secrets, TOKEN_PASSWORD)
 }
 
@@ -305,7 +327,11 @@ fn paths() -> Result<(PathBuf, PathBuf), String> {
 
 /// The token as stored, sealed or not.
 fn stored(database: &Path, token: Token) -> io::Result<String> {
-	Ok(crate::settings::shared_value(database, token.row())?
+	stored_row(database, token.row())
+}
+
+fn stored_row(database: &Path, row: &str) -> io::Result<String> {
+	Ok(crate::settings::shared_value(database, row)?
 		.as_ref()
 		.and_then(serde_json::Value::as_str)
 		.unwrap_or_default()
@@ -386,15 +412,15 @@ fn submit_password_at(
 		let mut resealed = Vec::new();
 		let mut unlocked = false;
 		let mut locked = false;
-		for token in Token::ALL {
-			let value = token.field(config);
+		for sealed in Sealed::ALL {
+			let value = sealed.field(config);
 			if is_sealed(value) && matches!(reveal_with(value, Some(password)), Reveal::Open(_)) {
 				unlocked = true;
 				continue;
 			}
 			match reveal_with(value, previous.as_deref()) {
 				Reveal::Open(plain) => resealed.push((
-					token,
+					sealed,
 					seal(&plain, password).map_err(|error| error.to_string())?,
 				)),
 				Reveal::Locked => locked = true,
@@ -407,8 +433,8 @@ fn submit_password_at(
 		crate::secrets::write(secrets, TOKEN_PASSWORD, password)
 			.map_err(|error| format!("Could not keep the password: {error}"))?;
 		password_written = true;
-		for (token, value) in resealed {
-			*token.field(config) = value;
+		for (sealed, value) in resealed {
+			*sealed.field(config) = value;
 		}
 		Ok("Encryption password saved")
 	});
@@ -454,8 +480,8 @@ fn submit_at(
 }
 
 /// Saves `value` sealed with `password`, and keeps the password on this
-/// device. The other token, if this device can open it, is sealed again with
-/// the same password, so that one password always opens both.
+/// device. Everything else sealed that this device can open is sealed again
+/// with the same password, so that one password always opens them all.
 fn save(
 	database: &Path,
 	secrets: &Path,
@@ -465,24 +491,25 @@ fn save(
 ) -> io::Result<()> {
 	let old_password = read_password(secrets)?;
 	let sealed = seal(value, password)?;
-	let other = token.other();
-	let other_stored = stored(database, other)?;
-	let resealed = match reveal_with(&other_stored, old_password.as_deref()) {
-		Reveal::Open(_)
-			if is_sealed(&other_stored) && old_password.as_deref() == Some(password) =>
-		{
-			None
+	let mut resealed = Vec::new();
+	for other in Sealed::ALL
+		.into_iter()
+		.filter(|other| *other != Sealed::Token(token))
+	{
+		let stored = stored_row(database, other.row())?;
+		match reveal_with(&stored, old_password.as_deref()) {
+			Reveal::Open(_) if is_sealed(&stored) && old_password.as_deref() == Some(password) => {}
+			Reveal::Open(plain) => resealed.push((other, stored, seal(&plain, password)?)),
+			Reveal::Empty | Reveal::Locked => {}
 		}
-		Reveal::Open(plain) => Some(seal(&plain, password)?),
-		Reveal::Empty | Reveal::Locked => None,
-	};
+	}
 	crate::settings::update(database, |config: &mut Config| {
 		*token.field(config) = sealed;
-		// Unless it changed meanwhile.
-		if let Some(resealed) = resealed
-			&& *other.field(config) == other_stored
-		{
-			*other.field(config) = resealed;
+		for (other, stored, value) in resealed {
+			// Unless it changed meanwhile.
+			if *other.field(config) == stored {
+				*other.field(config) = value;
+			}
 		}
 	})?;
 	crate::secrets::write(secrets, TOKEN_PASSWORD, password)
@@ -491,8 +518,8 @@ fn save(
 /// Keeps `password` on this device, if it opens a saved token.
 fn unlock(database: &Path, secrets: &Path, password: &str) -> Result<(), String> {
 	let mut any = false;
-	for token in Token::ALL {
-		let stored = stored(database, token).map_err(|error| error.to_string())?;
+	for sealed in Sealed::ALL {
+		let stored = stored_row(database, sealed.row()).map_err(|error| error.to_string())?;
 		if !is_sealed(&stored) {
 			continue;
 		}
@@ -689,5 +716,35 @@ mod tests {
 		assert_eq!(second.read(Token::OpenRouter), Reveal::Open("sk-or".into()));
 		assert_eq!(second.read(Token::Mapbox), Reveal::Open("pk.map".into()));
 		assert!(open(&stored(&second.database, Token::Mapbox).unwrap(), "initial").is_none());
+	}
+
+	#[test]
+	fn the_password_unlocks_and_rotates_the_shared_google_sign_in_too() {
+		let row = crate::calendar::shared_sign_in::ROW;
+		let first = Device::new();
+		let second = Device::new();
+		let sign_in = seal(
+			r#"{"account":"me@gmail.com","refresh_token":"r"}"#,
+			"initial",
+		)
+		.unwrap();
+		for device in [&first, &second] {
+			crate::settings::update(&device.database, |config: &mut Config| {
+				config.calendar.google_sign_in = sign_in.clone();
+			})
+			.unwrap();
+		}
+		// Only the sign-in is shared, and it is enough to tell a password.
+		assert!(submit_password_at(&second.database, &second.secrets, "wrong").is_err());
+		submit_password_at(&second.database, &second.secrets, "initial").unwrap();
+		assert_eq!(unlock(&first.database, &first.secrets, "initial"), Ok(()));
+		submit_password_at(&second.database, &second.secrets, "new").unwrap();
+		let rotated = stored_row(&second.database, row).unwrap();
+		assert!(open(&rotated, "initial").is_none());
+		assert!(open(&rotated, "new").unwrap().contains("me@gmail.com"));
+		// Saving a token with a new password seals the sign-in again as well.
+		first.submit(Token::Mapbox, "pk.1", "newer").unwrap();
+		let resealed = stored_row(&first.database, row).unwrap();
+		assert!(open(&resealed, "newer").is_some());
 	}
 }
