@@ -6,7 +6,6 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.util.Log
 
 /** Syncs today's calendar for the widget while the app is closed. */
@@ -17,12 +16,8 @@ class WidgetRefreshService : JobService() {
                 System.loadLibrary("main")
                 nativeRefresh(applicationContext)
             }.onFailure { Log.e(TAG, "Could not refresh the widget", it) }.getOrDefault(false)
+            // The native side redraws the widget itself whenever the day changed.
             Log.i(TAG, if (done) "Refreshed" else "Refresh failed; retrying later")
-            if (done) {
-                sendBroadcast(
-                    Intent(DayWidgetProvider.ACTION_DATA_CHANGED).setPackage(packageName),
-                )
-            }
             jobFinished(params, !done)
         }.start()
         return true

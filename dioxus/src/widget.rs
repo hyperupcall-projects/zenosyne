@@ -289,20 +289,26 @@ pub fn notify() {
 #[cfg(target_os = "android")]
 fn refresh() -> bool {
 	let config = day::load_config();
-	if let Err(error) = crate::sleep_alarms::record_wakeups(&config) {
-		eprintln!("Could not record alarm wake-up: {error}");
-		return false;
-	}
+	// A receipt Google keeps refusing must not also keep the widget and the
+	// reminders stale, so carry on and only ask for the retry at the end. The
+	// receipt stays on disk, and it still holds the alarm as stopped.
+	let recorded = crate::sleep_alarms::record_wakeups(&config)
+		.inspect_err(|error| eprintln!("Could not record alarm wake-up: {error}"))
+		.is_ok();
 	publish_theme();
 	// Standalone alarms do not depend on Google sign-in or calendar reminders.
 	crate::reminders::publish(&config);
 	if !day::signed_in() {
 		// Nothing to sync with until the user signs in, so retrying cannot help.
-		return true;
+		return recorded;
 	}
 	let today = day::today(&config.calendar);
-	let Ok(mut snapshot) = day::load_day(today, &config.calendar) else {
-		return false;
+	let mut snapshot = match day::load_day(today, &config.calendar) {
+		Ok(snapshot) => snapshot,
+		Err(error) => {
+			eprintln!("Could not sync today for the widget: {error}");
+			return false;
+		}
 	};
 	crate::habits::name_events(&mut snapshot.events);
 	let model = day::build_model(&snapshot, &config.calendar);
@@ -319,13 +325,17 @@ fn refresh() -> bool {
 		travel: &config.travel,
 	};
 	let search = zenosyne_core::calendar::search::Search::default();
-	write(Some(&widget_day(
+	// Redraw here rather than on success: a stuck receipt fails the job after
+	// the day was written.
+	if write(Some(&widget_day(
 		&model,
 		&travel,
 		&config.calendar,
 		snapshot.fetched_at,
 		|event| marks.of(event, &config.calendar, &search).shown(),
-	)));
+	))) {
+		notify();
+	}
 	if config.reminders.any_enabled()
 		|| config.sleep_alarms.any_enabled()
 		|| config
@@ -338,7 +348,7 @@ fn refresh() -> bool {
 	} else {
 		crate::sleep_alarms::publish(&config);
 	}
-	true
+	recorded
 }
 
 /// Caches today and tomorrow, so reminders are planned from fresh events even
@@ -378,6 +388,7 @@ pub extern "system" fn Java_dev_kofler_zenosyne_widget_WidgetRefreshService_nati
 				);
 			}
 			crate::prepare_android_storage();
+			crate::forward_output_to_logcat();
 			zenosyne_core::database_sync::start();
 		});
 		Ok(refresh())

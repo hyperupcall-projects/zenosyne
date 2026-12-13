@@ -114,6 +114,7 @@ fn window_background() -> (u8, u8, u8, u8) {
 #[cfg(target_os = "android")]
 fn main() {
 	prepare_android_storage();
+	forward_output_to_logcat();
 	zenosyne_core::database_sync::start();
 	// Dioxus disables the context menu by default in release builds by injecting
 	// a document-wide `contextmenu` handler that calls `preventDefault()`. On
@@ -123,6 +124,64 @@ fn main() {
 	dioxus::LaunchBuilder::new()
 		.with_cfg(dioxus::mobile::Config::new().with_disable_context_menu(false))
 		.launch(App);
+}
+
+/// Android sends a native library's stdout and stderr to /dev/null, which
+/// hides every `eprintln!` and panic message. Pipe both into logcat, line by
+/// line, under the "Zenosyne" tag. Starts threads, so call it after
+/// `prepare_android_storage`.
+#[cfg(target_os = "android")]
+fn forward_output_to_logcat() {
+	use std::ffi::{CString, c_char, c_int};
+	use std::io::{BufRead, BufReader};
+	use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+	#[link(name = "log")]
+	unsafe extern "C" {
+		fn __android_log_write(priority: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+	}
+	const INFO: c_int = 4;
+	const WARN: c_int = 5;
+
+	static FORWARDED: std::sync::Once = std::sync::Once::new();
+	FORWARDED.call_once(|| {
+		for (target, priority) in [(libc::STDOUT_FILENO, INFO), (libc::STDERR_FILENO, WARN)] {
+			let mut ends = [0; 2];
+			// SAFETY: `ends` has room for the two descriptors `pipe` writes.
+			if unsafe { libc::pipe(ends.as_mut_ptr()) } != 0 {
+				continue;
+			}
+			// SAFETY: `pipe` succeeded, so both are open and owned only here.
+			let (read, write) =
+				unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+			// Start the reader first: redirecting into a pipe nobody reads
+			// would fail every later write to stdout or stderr.
+			let reader = std::thread::Builder::new()
+				.name("logcat".into())
+				.spawn(move || {
+					let mut lines = BufReader::new(std::fs::File::from(read));
+					let mut line = Vec::new();
+					while lines
+						.read_until(b'\n', &mut line)
+						.is_ok_and(|read| read > 0)
+					{
+						let text = String::from_utf8_lossy(&line).trim_end().replace('\0', "");
+						if let Ok(text) = CString::new(text) {
+							// SAFETY: both are valid NUL-terminated strings.
+							unsafe {
+								__android_log_write(priority, c"Zenosyne".as_ptr(), text.as_ptr())
+							};
+						}
+						line.clear();
+					}
+				});
+			if reader.is_ok() {
+				// SAFETY: `write` is open; `dup2` atomically replaces `target`,
+				// and dropping `write` afterwards leaves that copy open.
+				unsafe { libc::dup2(write.as_raw_fd(), target) };
+			}
+		}
+	});
 }
 
 /// Point the shared data layer at the app's private internal storage.

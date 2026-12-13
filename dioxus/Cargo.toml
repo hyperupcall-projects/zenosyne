@@ -22,6 +22,7 @@ zenosyne-core = { path = "../core" }
 [target.'cfg(target_os = "android")'.dependencies]
 dioxus = { version = "0.7.3", default-features = false, features = ["mobile", "lib", "launch"] }
 jni = "0.22.4"
+libc = "0.2.191"
 ndk-context = "0.1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
