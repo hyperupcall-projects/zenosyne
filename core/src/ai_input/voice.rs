@@ -110,17 +110,16 @@ pub fn extract(
 ) -> anyhow::Result<Patch> {
 	anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
 	check_ollama(settings)?;
-	let messages = messages(json!(draft_context(&context, Some(transcript))));
-	PatchRequest {
-		endpoint: format!("{}/api/chat", settings.ollama_url.trim().trim_end_matches('/')),
-		body: json!({"model":settings.model.trim(),"stream":false,"think":false,"format":schema(),"options":{"temperature":0,"num_predict":1024},"messages":messages}),
-		provider: VoiceProvider::Ollama,
-		token: None,
-		audio_bytes: None,
-	}.send(&context, cancel, log)
+	TextModel::Ollama {
+		url: &settings.ollama_url,
+		model: &settings.model,
+	}
+	.request(&context, transcript)
+	.send(&context, cancel, log)
 }
 
-/// Use the selected audio model to extract a task directly from the recording.
+/// Use the selected audio model to extract a task directly from the recording,
+/// or, for an OpenRouter transcription model, from its transcript.
 pub fn extract_audio(
 	settings: &Settings,
 	context: Value,
@@ -149,11 +148,16 @@ pub fn extract_audio(
 				!model.is_empty(),
 				"Set the OpenRouter audio model in Settings → AI → Voice input."
 			);
-			(
-				super::events::OPENROUTER_URL.to_owned(),
-				model,
-				Some(super::require_openrouter_token()?),
-			)
+			let token = super::require_openrouter_token()?;
+			if let Some(model) = openrouter_transcription_model(model, log) {
+				// Check the second model before paying for the transcript.
+				let reader = text_extraction_model(settings, &model, &token)?;
+				let transcript = transcribe_openrouter(&model, &token, wav, cancel, log)?;
+				return reader
+					.request(&context, &transcript)
+					.send(&context, cancel, log);
+			}
+			(super::events::OPENROUTER_URL.to_owned(), model, Some(token))
 		}
 	};
 	let body = audio_request_body(settings.voice_provider, model, &context, wav);
@@ -167,23 +171,214 @@ pub fn extract_audio(
 	.send(&context, cancel, log)
 }
 
+/// OpenRouter only takes recordings for transcription models at this endpoint;
+/// its chat endpoint rejects them with HTTP 400.
+const OPENROUTER_TRANSCRIPTION_URL: &str = "https://openrouter.ai/api/v1/audio/transcriptions";
+const OPENROUTER_TRANSCRIPTION_MODELS_URL: &str =
+	"https://openrouter.ai/api/v1/audio/transcriptions/models";
+
+/// The full ID of `model` if OpenRouter lists it as a transcription model,
+/// accepting a bare name like `whisper-large-v3` when only one author has it.
+/// The list is fetched once per run; without it, `model` is used for chat.
+fn openrouter_transcription_model(model: &str, log: &mut dyn FnMut(&str, &str)) -> Option<String> {
+	static LISTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+	let mut listed = LISTED.lock().unwrap_or_else(|e| e.into_inner());
+	if listed.is_empty() {
+		match fetch_openrouter_transcription_models() {
+			Ok(models) => *listed = models,
+			Err(error) => log(
+				"OpenRouter transcription models unavailable",
+				&format!("{error:#}\nSending the recording to {model} as a chat model."),
+			),
+		}
+	}
+	transcription_model_id(model, &listed)
+}
+
+fn fetch_openrouter_transcription_models() -> anyhow::Result<Vec<String>> {
+	let response = agent().get(OPENROUTER_TRANSCRIPTION_MODELS_URL).call()?;
+	anyhow::ensure!(
+		response.status().is_success(),
+		"HTTP {}",
+		response.status().as_u16()
+	);
+	let value: Value = response.into_body().read_json()?;
+	let models: Vec<String> = value["data"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|m| m["id"].as_str().map(str::to_owned))
+		.collect();
+	anyhow::ensure!(!models.is_empty(), "No models listed");
+	Ok(models)
+}
+
+fn transcription_model_id(model: &str, listed: &[String]) -> Option<String> {
+	if listed.iter().any(|id| id == model) {
+		return Some(model.to_owned());
+	}
+	if model.contains('/') {
+		return None;
+	}
+	let mut matches = listed
+		.iter()
+		.filter(|id| id.split_once('/').is_some_and(|(_, name)| name == model));
+	match (matches.next(), matches.next()) {
+		(Some(id), None) => Some(id.clone()),
+		_ => None,
+	}
+}
+
+fn transcription_request_body(model: &str, wav: &[u8]) -> Value {
+	json!({"model":model,"input_audio":{"data":STANDARD.encode(wav),"format":"wav"}})
+}
+
+fn transcribe_openrouter(
+	model: &str,
+	token: &str,
+	wav: &[u8],
+	cancel: &AtomicBool,
+	log: &mut dyn FnMut(&str, &str),
+) -> anyhow::Result<String> {
+	anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
+	let raw = post(
+		"OpenRouter transcription",
+		OPENROUTER_TRANSCRIPTION_URL,
+		Some(token),
+		transcription_request_body(model, wav),
+		&format!("Model \"{model}\" with {} bytes of WAV audio", wav.len()),
+		log,
+	)?;
+	anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
+	let response: Value = serde_json::from_str(&raw)?;
+	let text = response["text"].as_str().unwrap_or_default().trim();
+	anyhow::ensure!(!text.is_empty(), "{model} heard no speech in the recording");
+	Ok(text.to_owned())
+}
+
+/// A chat model that reads a task patch out of a transcript.
+enum TextModel<'a> {
+	Ollama { url: &'a str, model: &'a str },
+	OpenRouter { model: &'a str, token: String },
+}
+
+/// The Text extraction model, which reads the task out of the transcript from
+/// `transcriber`, an OpenRouter transcription model.
+fn text_extraction_model<'a>(
+	settings: &'a Settings,
+	transcriber: &str,
+	token: &str,
+) -> anyhow::Result<TextModel<'a>> {
+	let missing = format!(
+		"{transcriber} only transcribes speech, so the Text extraction model reads the task from its transcript. Set one in Settings → AI → Text extraction, or use an OpenRouter chat model that accepts audio for voice input."
+	);
+	if settings.extraction_provider == VoiceProvider::OpenRouter.key() {
+		let model = settings.extraction_openrouter_model.trim();
+		anyhow::ensure!(!model.is_empty(), missing);
+		Ok(TextModel::OpenRouter {
+			model,
+			token: token.to_owned(),
+		})
+	} else {
+		let (url, model) = (
+			settings.extraction_ollama_url.trim(),
+			settings.extraction_ollama_model.trim(),
+		);
+		anyhow::ensure!(!url.is_empty() && !model.is_empty(), missing);
+		Ok(TextModel::Ollama { url, model })
+	}
+}
+
+impl TextModel<'_> {
+	fn request(self, context: &Value, transcript: &str) -> PatchRequest {
+		let messages = messages(json!(draft_context(context, Some(transcript))));
+		match self {
+			Self::Ollama { url, model } => PatchRequest {
+				endpoint: format!("{}/api/chat", url.trim().trim_end_matches('/')),
+				body: json!({"model":model.trim(),"stream":false,"think":false,"format":schema(),"options":{"temperature":0,"num_predict":1024},"messages":messages}),
+				provider: VoiceProvider::Ollama,
+				token: None,
+				audio_bytes: None,
+			},
+			Self::OpenRouter { model, token } => PatchRequest {
+				endpoint: super::events::OPENROUTER_URL.to_owned(),
+				body: chat_request_body(model, messages),
+				provider: VoiceProvider::OpenRouter,
+				token: Some(token),
+				audio_bytes: None,
+			},
+		}
+	}
+}
+
+/// An OpenAI-style chat request for a patch matching [`schema`].
+fn chat_request_body(model: &str, messages: Value) -> Value {
+	json!({
+		"model":model,"stream":false,"temperature":0,"max_tokens":1024,
+		"response_format":{"type":"json_schema","json_schema":{"name":"task_patch","strict":true,"schema":schema()}},
+		"messages":messages
+	})
+}
+
 fn audio_request_body(provider: VoiceProvider, model: &str, context: &Value, wav: &[u8]) -> Value {
 	let context = draft_context(context, None);
 	let messages = messages(json!([
 		{"type":"text","text":format!("Use the attached recording as the transcript. If it contains no task or editing instruction, return null for all fields. {context}")},
 		{"type":"input_audio","input_audio":{"data":STANDARD.encode(wav),"format":"wav"}}
 	]));
-	let mut body = json!({
-		"model":model,"stream":false,"temperature":0,"max_tokens":1024,
-		"response_format":{"type":"json_schema","json_schema":{"name":"task_patch","strict":true,"schema":schema()}},
-		"messages":messages
-	});
+	let mut body = chat_request_body(model, messages);
 	if provider == VoiceProvider::Ollama {
 		body["reasoning_effort"] = json!("none");
 	} else {
 		body["modalities"] = json!(["text"]);
 	}
 	body
+}
+
+/// Posts `body` as JSON and returns the response body, logging the request
+/// (as `sent`), the response, and any failure under `name`. An error status
+/// fails with the server's reason.
+fn post(
+	name: &str,
+	endpoint: &str,
+	token: Option<&str>,
+	body: Value,
+	sent: &str,
+	log: &mut dyn FnMut(&str, &str),
+) -> anyhow::Result<String> {
+	log(
+		&format!("{name} request"),
+		&format!("POST {endpoint}\n{sent}"),
+	);
+	let started = Instant::now();
+	let mut request = agent().post(endpoint);
+	if let Some(token) = token {
+		request = request.header("Authorization", &format!("Bearer {token}"));
+	}
+	let response = request.send_json(body).inspect_err(|error| {
+		log(&format!("{name} transport error"), &error.to_string());
+	})?;
+	let status = response.status().as_u16();
+	if !response.status().is_success() {
+		let raw = response.into_body().read_to_string().unwrap_or_default();
+		log(
+			&format!("{name} HTTP error"),
+			&format!("HTTP {status}\n{raw}"),
+		);
+		let detail = super::error_detail(&raw).map_or_else(String::new, |d| format!(" {d}"));
+		anyhow::bail!(
+			"{name} returned HTTP {status}.{detail} Check the selected model in Settings → AI or open model debug for details."
+		);
+	}
+	let raw = response.into_body().read_to_string()?;
+	log(
+		&format!("{name} response"),
+		&format!(
+			"HTTP {status}, {:.2}s\n{raw}",
+			started.elapsed().as_secs_f64()
+		),
+	);
+	Ok(raw)
 }
 
 struct PatchRequest {
@@ -215,50 +410,13 @@ impl PatchRequest {
 		} else {
 			serde_json::to_string_pretty(&body)?
 		};
-		log(
-			&format!("{name} request"),
-			&format!("POST {endpoint}\n{sent}"),
-		);
-		let started = Instant::now();
-		let mut request = agent().post(&endpoint);
-		if let Some(token) = token {
-			request = request.header("Authorization", &format!("Bearer {token}"));
-		}
-		let response = match request.send_json(body) {
-			Ok(response) if !response.status().is_success() => {
-				let code = response.status().as_u16();
-				log(
-					&format!("{name} HTTP error"),
-					&format!(
-						"HTTP {code}\n{}",
-						response.into_body().read_to_string().unwrap_or_default()
-					),
-				);
-				anyhow::bail!(
-					"{name} returned HTTP {code}. Check the selected model in Settings → AI or open model debug for details."
-				);
-			}
-			Ok(response) => response,
-			Err(error) => {
-				log(&format!("{name} transport error"), &error.to_string());
-				return Err(error.into());
-			}
-		};
-		let status = response.status().as_u16();
-		let raw_response = response.into_body().read_to_string()?;
-		log(
-			&format!("{name} response"),
-			&format!(
-				"HTTP {status}, {:.2}s\n{raw_response}",
-				started.elapsed().as_secs_f64()
-			),
-		);
+		let raw_response = post(name, &endpoint, token.as_deref(), body, &sent, log)?;
 		let response: Value = serde_json::from_str(&raw_response)?;
 		anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
-		let message = if audio_bytes.is_some() {
-			&response["choices"][0]["message"]
-		} else {
-			&response["message"]
+		// OpenAI-style chat (OpenRouter, Ollama's /v1) or Ollama's /api/chat.
+		let message = match &response["choices"][0]["message"] {
+			Value::Null => &response["message"],
+			message => message,
 		};
 		let raw = message["content"]
 			.as_str()
@@ -478,6 +636,194 @@ mod tests {
 				request.get("reasoning_effort").is_some(),
 				provider == VoiceProvider::Ollama
 			);
+		}
+	}
+
+	#[test]
+	fn openrouter_transcription_models_are_recognized_by_full_or_bare_id() {
+		let listed: Vec<String> = [
+			"openai/whisper-large-v3",
+			"openai/whisper-1",
+			"acme/transcribe",
+			"other/transcribe",
+		]
+		.map(String::from)
+		.into();
+		let id = |model| transcription_model_id(model, &listed);
+		assert_eq!(
+			id("openai/whisper-large-v3").as_deref(),
+			Some("openai/whisper-large-v3")
+		);
+		assert_eq!(
+			id("whisper-large-v3").as_deref(),
+			Some("openai/whisper-large-v3")
+		);
+		// A bare name two authors share, another author's name, or a chat model.
+		for model in [
+			"transcribe",
+			"groq/whisper-1",
+			"google/gemini-2.5-flash",
+			"",
+		] {
+			assert_eq!(id(model), None, "{model}");
+		}
+		assert_eq!(transcription_model_id("whisper-1", &[]), None);
+		assert_eq!(
+			transcription_request_body("openai/whisper-1", b"WAVE"),
+			json!({"model":"openai/whisper-1","input_audio":{"data":"V0FWRQ==","format":"wav"}})
+		);
+	}
+
+	#[test]
+	fn transcripts_are_read_by_the_text_extraction_model() {
+		let mut settings = Settings {
+			extraction_provider: "openrouter".into(),
+			..Settings::default()
+		};
+		for provider in ["openrouter", "ollama"] {
+			settings.extraction_provider = provider.into();
+			let error = text_extraction_model(&settings, "openai/whisper-1", "token")
+				.err()
+				.unwrap()
+				.to_string();
+			assert!(error.contains("openai/whisper-1"), "{error}");
+			assert!(error.contains("Text extraction"), "{error}");
+		}
+
+		settings.extraction_provider = "openrouter".into();
+		settings.extraction_openrouter_model = " owner/text ".into();
+		let request = text_extraction_model(&settings, "openai/whisper-1", "token")
+			.unwrap()
+			.request(&context(), "Study at 9pm");
+		assert_eq!(request.endpoint, super::super::events::OPENROUTER_URL);
+		assert_eq!(request.token.as_deref(), Some("token"));
+		assert_eq!(request.body["model"], "owner/text");
+		assert_eq!(
+			request.body["response_format"]["json_schema"]["schema"],
+			schema()
+		);
+		let user = request.body["messages"].as_array().unwrap().last().unwrap();
+		assert!(user["content"].as_str().unwrap().contains("Study at 9pm"));
+
+		settings.extraction_provider = "ollama".into();
+		settings.extraction_ollama_url = "http://text:11434/".into();
+		settings.extraction_ollama_model = "text".into();
+		let request = text_extraction_model(&settings, "openai/whisper-1", "token")
+			.unwrap()
+			.request(&context(), "Study at 9pm");
+		assert_eq!(request.endpoint, "http://text:11434/api/chat");
+		assert!(request.token.is_none());
+		assert_eq!(request.body["model"], "text");
+		assert_eq!(request.body["format"], schema());
+	}
+
+	/// Answers one request with `status` and `body`.
+	fn serve(status: &str, body: Value) -> String {
+		use std::io::{BufRead, BufReader, Read, Write};
+		let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+		let url = format!("http://{}", listener.local_addr().unwrap());
+		let status = status.to_owned();
+		std::thread::spawn(move || {
+			let (stream, _) = listener.accept().unwrap();
+			let mut reader = BufReader::new(stream);
+			let mut length = 0;
+			loop {
+				let mut line = String::new();
+				reader.read_line(&mut line).unwrap();
+				if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+					length = v.trim().parse().unwrap();
+				}
+				if line == "\r\n" {
+					break;
+				}
+			}
+			reader
+				.by_ref()
+				.take(length)
+				.read_to_end(&mut Vec::new())
+				.unwrap();
+			let body = body.to_string();
+			write!(reader.get_mut(), "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+		});
+		url
+	}
+
+	#[test]
+	fn patches_are_read_from_either_chat_response_and_errors_keep_the_reason() {
+		let patch = json!({"title":"Study"}).to_string();
+		for response in [
+			json!({"choices":[{"message":{"content":patch}}]}),
+			json!({"message":{"content":patch}}),
+		] {
+			let request = PatchRequest {
+				endpoint: serve("200 OK", response),
+				body: json!({}),
+				provider: VoiceProvider::OpenRouter,
+				token: Some("token".into()),
+				audio_bytes: None,
+			};
+			let patch = request
+				.send(&context(), &AtomicBool::new(false), &mut |_, _| {})
+				.unwrap();
+			assert_eq!(patch.title.as_deref(), Some("Study"));
+		}
+
+		let reason = "whisper-large-v3 is a transcription model and cannot be used with the chat/completions endpoint.";
+		let endpoint = serve(
+			"400 Bad Request",
+			json!({"error":{"message":reason,"code":400}}),
+		);
+		let mut logged = String::new();
+		let error = post(
+			"OpenRouter",
+			&endpoint,
+			None,
+			json!({}),
+			"",
+			&mut |label, body| logged.push_str(&format!("{label}\n{body}\n")),
+		)
+		.unwrap_err()
+		.to_string();
+		assert!(
+			error.starts_with("OpenRouter returned HTTP 400. whisper-large-v3 is"),
+			"{error}"
+		);
+		assert!(
+			logged.contains("OpenRouter HTTP error\nHTTP 400\n"),
+			"{logged}"
+		);
+	}
+
+	#[test]
+	fn error_details_come_from_openrouter_providers_or_ollama() {
+		use super::super::error_detail;
+		assert_eq!(
+			error_detail(r#"{"error":{"message":"No endpoints found","code":404}}"#).as_deref(),
+			Some("No endpoints found.")
+		);
+		assert_eq!(
+			error_detail(r#"{"error":"model 'llava' not found"}"#).as_deref(),
+			Some("model 'llava' not found.")
+		);
+		let upstream = json!({"error":{"message":"Provider returned error","metadata":{"raw":json!({"error":{"message":"Audio input is not supported"}}).to_string()}}});
+		assert_eq!(
+			error_detail(&upstream.to_string()).as_deref(),
+			Some("Provider returned error: Audio input is not supported.")
+		);
+		assert!(
+			error_detail(&json!({"error":{"message":"x".repeat(500)}}).to_string())
+				.unwrap()
+				.chars()
+				.count()
+				<= 300
+		);
+		for body in [
+			"",
+			"<html>Bad gateway</html>",
+			r#"{"error":{"message":" "}}"#,
+			"{}",
+		] {
+			assert_eq!(error_detail(body), None, "{body}");
 		}
 	}
 

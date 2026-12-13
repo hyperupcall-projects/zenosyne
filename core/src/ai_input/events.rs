@@ -49,9 +49,11 @@ pub fn ask(
 	what: &str,
 	check: &str,
 ) -> anyhow::Result<Vec<Found>> {
+	// Error statuses come back as responses, so the server's reason can be shown.
 	let agent: ureq::Agent = ureq::Agent::config_builder()
 		.timeout_connect(Some(Duration::from_secs(5)))
 		.timeout_global(Some(Duration::from_secs(180)))
+		.http_status_as_error(false)
 		.build()
 		.into();
 	let mut request = agent.post(url);
@@ -59,19 +61,23 @@ pub fn ask(
 		let token = super::require_openrouter_token()?;
 		request = request.header("Authorization", &format!("Bearer {token}"));
 	}
-	let response = request.send_json(body).map_err(|error| {
-		let status = match error {
-			ureq::Error::StatusCode(code) => format!(" (HTTP {code})"),
-			_ => String::new(),
-		};
-		anyhow::anyhow!("{what} model request failed{status}. Check {check} in Settings → AI.")
+	let response = request.send_json(body).map_err(|_| {
+		anyhow::anyhow!("{what} model request failed. Check {check} in Settings → AI.")
 	})?;
+	let status = response.status();
 	let mut raw = String::new();
 	response
 		.into_body()
 		.into_reader()
 		.take(2 * 1024 * 1024)
 		.read_to_string(&mut raw)?;
+	if !status.is_success() {
+		let detail = super::error_detail(&raw).map_or_else(String::new, |d| format!(" {d}"));
+		anyhow::bail!(
+			"{what} model request failed (HTTP {}).{detail} Check {check} in Settings → AI.",
+			status.as_u16()
+		);
+	}
 	let value: Value = serde_json::from_str(&raw)?;
 	let content = if openrouter {
 		value["choices"][0]["message"]["content"].as_str()

@@ -25,7 +25,12 @@ each device.
 - **OpenRouter** sends the recording and draft context to an
   [audio-capable chat model](https://openrouter.ai/blog/announcements/audio-inputs-and-pdf-urls-for-apps/).
   Enter its model ID and save an OpenRouter API token. Manage the encryption
-  password under **Settings → Application**.
+  password under **Settings → Application**. A
+  [transcription model](https://openrouter.ai/collections/speech-to-text-models)
+  such as `openai/whisper-large-v3` also works: OpenRouter only accepts those at
+  `/api/v1/audio/transcriptions`, so the recording is transcribed there and the
+  **Text extraction** model (OpenRouter or Ollama) reads the task from the
+  transcript. A bare name like `whisper-large-v3` is matched to its full ID.
 - **Ollama** sends the recording and draft context to the configured Ollama
   server. Select a chat model that supports WAV input and structured output.
 - **whisper.cpp** transcribes the recording, then sends the transcript and draft
@@ -41,7 +46,8 @@ configure its routing in the system sound settings.
 ```text
 Microphone (16 kHz, mono, signed 16-bit PCM)
   → temporary WAV + RMS volume meter
-  → OpenRouter or Ollama audio chat, or whisper.cpp followed by Ollama text chat
+  → OpenRouter or Ollama audio chat, or OpenRouter transcription followed by the
+    Text extraction model, or whisper.cpp followed by Ollama text chat
   → JSON schema + current draft + local clock + project catalog
   → strict Rust deserialization and semantic validation
   → atomic patch of the open draft

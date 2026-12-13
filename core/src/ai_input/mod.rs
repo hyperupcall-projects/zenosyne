@@ -40,7 +40,7 @@ impl VoiceProvider {
 				"Use an Ollama chat model that accepts WAV audio and returns structured output. Recordings go to your configured Ollama server."
 			}
 			Self::OpenRouter => {
-				"Use an OpenRouter chat model that accepts WAV audio and returns structured output. Recordings and the current task draft go to OpenRouter for processing."
+				"Use an OpenRouter chat model that accepts WAV audio and returns structured output, or a transcription model such as openai/whisper-large-v3. A transcript is read by the Text extraction model. Recordings and the current task draft go to OpenRouter for processing, or the transcript and draft to Ollama when Text extraction uses it."
 			}
 		}
 	}
@@ -165,6 +165,33 @@ pub fn openrouter_token() -> String {
 	crate::sealed::read(crate::sealed::Token::OpenRouter)
 		.token()
 		.unwrap_or_default()
+}
+
+/// What a model server said went wrong, as a sentence, from an error body:
+/// OpenRouter's `{"error":{"message":…}}`, with the upstream provider's own
+/// error when it passed one on, or Ollama's `{"error":"…"}`.
+pub(crate) fn error_detail(body: &str) -> Option<String> {
+	let value: serde_json::Value = serde_json::from_str(body).ok()?;
+	let error = &value["error"];
+	let message = error["message"].as_str().or(error.as_str())?.trim();
+	if message.is_empty() {
+		return None;
+	}
+	let mut detail = message.to_owned();
+	// "Provider returned error" alone says nothing; the provider's raw answer,
+	// often JSON of its own, usually says what was wrong with the request.
+	if let Some(raw) = error["metadata"]["raw"].as_str().map(str::trim)
+		&& !raw.is_empty()
+	{
+		let upstream = error_detail(raw).unwrap_or_else(|| raw.to_owned());
+		detail = format!("{}: {upstream}", detail.trim_end_matches('.'));
+	}
+	if detail.chars().count() > 300 {
+		detail = detail.chars().take(299).collect::<String>() + "…";
+	} else if !detail.ends_with(['.', '!', '?']) {
+		detail.push('.');
+	}
+	Some(detail)
 }
 
 fn require_openrouter_token() -> anyhow::Result<String> {
