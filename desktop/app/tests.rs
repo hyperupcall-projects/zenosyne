@@ -4074,6 +4074,78 @@ fn the_sidebar_ipc_wake_hands_over_its_messages_once() {
 }
 
 #[test]
+fn the_sidebar_says_whether_it_has_the_keyboard_and_takes_it_when_asked() {
+	let name = format!("zenosyne-test-focus-{}.sock", std::process::id());
+	let listener = crate::ipc::bind(&name).unwrap();
+	let (tx, rx) = mpsc::channel();
+	let visible = Arc::new(AtomicBool::new(true));
+	let focused = Arc::new(AtomicBool::new(false));
+	let flags = PanelFlags {
+		visible: Arc::clone(&visible),
+		focused: Arc::clone(&focused),
+	};
+	let (inbox, _inbox) = mpsc::channel();
+	let (wake, _wakes) = iced::futures::channel::mpsc::unbounded();
+	std::thread::spawn(move || {
+		panel_ipc_listener(listener, tx, flags, Arc::default(), inbox, wake)
+	});
+
+	assert!(!crate::ipc::is_focused(&name));
+	focused.store(true, Ordering::Relaxed);
+	assert!(crate::ipc::is_focused(&name));
+	// Hidden, it does not have the keyboard, whatever its window said last.
+	visible.store(false, Ordering::Relaxed);
+	assert!(!crate::ipc::is_focused(&name));
+
+	assert_eq!(
+		crate::ipc::request(&name, crate::ipc::FOCUS).unwrap(),
+		crate::ipc::OK
+	);
+	assert_eq!(
+		rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(),
+		PanelCommand::Focus
+	);
+	crate::ipc::unbind(&name);
+}
+
+#[test]
+fn the_panel_asks_for_the_keyboard_only_while_its_window_is_open() {
+	use iced_test::runtime::{Action, task};
+	fn requested(task: Task<Message>) -> Vec<window::Id> {
+		block_on(async {
+			let Some(stream) = task::into_stream(task) else {
+				return Vec::new();
+			};
+			stream
+				.filter_map(|action| async move {
+					match action {
+						Action::Output(Message::System(SystemMessage::PanelFocusRequested(id))) => {
+							Some(id)
+						}
+						_ => None,
+					}
+				})
+				.collect()
+				.await
+		})
+	}
+	let mut state = State::blank();
+	let (tx, rx) = mpsc::channel();
+	state.panel_command_rx = Some(rx);
+	let polled = Message::System(SystemMessage::PanelCommandPolled);
+
+	// The daemon shows a hidden panel first, which takes the keyboard as
+	// it opens.
+	tx.send(PanelCommand::Focus).unwrap();
+	assert!(requested(update(&mut state, polled.clone())).is_empty());
+
+	let id = window::Id::unique();
+	state.main_window = Some(id);
+	tx.send(PanelCommand::Focus).unwrap();
+	assert_eq!(requested(update(&mut state, polled)), [id]);
+}
+
+#[test]
 fn the_window_border_is_whole_device_pixels_on_every_side() {
 	let mut state = State::blank();
 	let id = window::Id::unique();

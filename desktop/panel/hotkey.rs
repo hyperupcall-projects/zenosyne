@@ -455,6 +455,10 @@ mod tests {
 			0x1000_0046
 		);
 		assert_eq!(
+			parse_shortcut(&default.toggle_focus[0]).unwrap(),
+			0x1000_004a
+		);
+		assert_eq!(
 			parse_shortcut(&default.toggle_shape[0]).unwrap(),
 			0x1200_0055
 		);

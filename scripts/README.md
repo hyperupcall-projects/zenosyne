@@ -157,12 +157,19 @@ calendar and settings, just in a narrow window.
 
 The shortcuts are owned by `zenosyne daemon`, a small process that does
 nothing but register the keys through KDE's KGlobalAccel and show, hide or
-reshape the panel and the dock. There are two actions:
+reshape the panel and the dock. The main actions are:
 
 - **Toggle Visibility** (`Super+F` by default) hides Zenosyne completely, as
   the panel or as the dock. Pressed again, it brings back the same shape as it
   was: the panel keeps running while hidden, so its tab, open panes and width
   are all as you left them.
+- **Toggle Focus** (`Super+J` by default) moves the keyboard to the panel,
+  showing it in place of the dock, or of nothing, if need be. Pressed while the
+  panel has the keyboard, it gives the keyboard back to the window you were in
+  and puts things back as it found them: the dock returns, or the panel hides.
+  To know which window that was, the daemon loads a small KWin script when it
+  starts. The script's own shortcut, **Zenosyne: Focus Previous Window**, is
+  listed under KWin in System Settings → Shortcuts and needs no key.
 - **Toggle Shape** (`Super+Shift+U` by default) switches between the panel and
   the dock. While Zenosyne is hidden it comes back in the other shape.
 
@@ -186,6 +193,7 @@ Its settings are this device's `panel.*` settings, kept in the database:
 | `panel.side` | `"left"` | Which edge to anchor the panel to: `"left"` or `"right"` |
 | `panel.width` | `200` | Panel width in logical pixels; set by resizing the panel. Height always fills the screen |
 | `panel.toggle_visibility` | `["Super+F"]` | Global shortcuts, as `Modifier+Key`. Any number per action |
+| `panel.toggle_focus` | `["Super+J"]` | |
 | `panel.toggle_shape` | `["Super+Shift+U"]` | |
 | `panel.toggle_reservation` | `[]` | |
 

@@ -37,6 +37,7 @@ Of course, there's also week, 2-week, and month views:
 - Stays out of your way during work, but is easily accessible when needed.
 	- Toggle between "docked" and "panel" mode as shown above (<kbd>Super+F</kbd>).
 	- Toggle between fully hiding and showing the app (<kbd>Super+Shift+F</kbd>).
+	- Jump to the app with the keyboard, and back to what you were doing (<kbd>Super+J</kbd>).
 	- Takes up full screen when showing lots of data.
 	- Configure dock or panel to either show above existing apps or take up space.
 	- Configure widths of dock, panel, and side overlays.

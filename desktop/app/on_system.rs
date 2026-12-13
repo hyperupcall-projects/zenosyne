@@ -229,6 +229,12 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 					queue_save(state)
 				}
 				PanelCommand::Show => show_panel(state),
+				// A hidden panel is shown by the daemon first, and takes the
+				// keyboard as it opens, so there is nothing to focus yet.
+				PanelCommand::Focus => match state.main_window {
+					Some(id) => Task::done(Message::System(SystemMessage::PanelFocusRequested(id))),
+					None => Task::none(),
+				},
 				PanelCommand::Hide => {
 					let Some(id) = state.main_window else {
 						return Task::none(); // already hidden
@@ -238,6 +244,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 				}
 			}
 		}
+		SystemMessage::PanelFocusRequested(id) => window::gain_focus(id),
 		SystemMessage::InboxAddedPolled => {
 			let mut added = Vec::new();
 			if let Some(rx) = state.inbox_added_rx.as_ref() {

@@ -73,6 +73,8 @@ struct Panel {
 	/// The popover's surface while it is closed to be opened again on
 	/// another monitor.
 	moving: Option<window::Id>,
+	/// The surface of this process that has the keyboard, if any.
+	focused: Option<window::Id>,
 }
 
 type ClockSignal = smithay_client_toolkit::reexports::calloop::channel::Sender<ClockStatus>;
@@ -632,8 +634,40 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 }
 
 fn update(panel: &mut Panel, message: Message) -> Task<Message> {
+	match message {
+		Message::Focused(id) => panel.focused = Some(id),
+		Message::Unfocused(id) if panel.focused == Some(id) => panel.focused = None,
+		_ => {}
+	}
 	let task = handle(panel, message);
+	report_focus(panel);
 	Task::batch([task, sync_clock(panel)])
+}
+
+/// Tells the shortcut daemon whether the panel, or the editor beside it,
+/// has the keyboard. A closed surface no longer counts.
+fn report_focus(panel: &Panel) {
+	let focused = panel
+		.focused
+		.is_some_and(|id| Some(id) == panel.id || panel.app.editor_window == Some(id));
+	panel
+		.app
+		.panel_focused
+		.store(focused, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Gives the panel the keyboard. KWin activates a layer surface when it
+/// starts to accept the keyboard, so it stops for a moment, then accepts it
+/// again. On demand, not exclusive, so a click elsewhere still takes it away.
+fn take_keyboard(id: window::Id) -> Task<Message> {
+	layer(
+		id,
+		LayerAction::KeyboardInteractivityChange(KeyboardInteractivity::None),
+	)
+	.chain(layer(
+		id,
+		LayerAction::KeyboardInteractivityChange(KeyboardInteractivity::OnDemand),
+	))
 }
 
 fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
@@ -734,6 +768,16 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 		Message::Unfocused(id) => {
 			if panel.app.task_creation_window && Some(id) == panel.id {
 				blurred(panel, Instant::now())
+			} else {
+				Task::none()
+			}
+		}
+		Message::App(app::Message::System(app::SystemMessage::PanelFocusRequested(id)))
+		| Message::Runtime(Action::Output(app::Message::System(
+			app::SystemMessage::PanelFocusRequested(id),
+		))) => {
+			if Some(id) == panel.id && !panel.app.task_creation_window {
+				take_keyboard(id)
 			} else {
 				Task::none()
 			}
@@ -972,6 +1016,7 @@ fn boot_surface(popover: bool) -> (Panel, Task<Message>) {
 			clock_bounds: None,
 			output: None,
 			moving: None,
+			focused: None,
 		},
 		adapt(task),
 	)
@@ -1105,6 +1150,7 @@ mod tests {
 			clock_bounds: None,
 			output: None,
 			moving: None,
+			focused: None,
 		}
 	}
 
@@ -1137,6 +1183,78 @@ mod tests {
 	fn hides(messages: &[Message], id: window::Id) -> bool {
 		messages.iter().any(|m| matches!(m,
 			Message::Layer(LayerShellCustomActionWithId(Some(target), LayerAction::SetInputRegion(_))) if *target == id))
+	}
+
+	fn keyboard_changes(messages: &[Message]) -> Vec<(window::Id, KeyboardInteractivity)> {
+		messages
+			.iter()
+			.filter_map(|message| match message {
+				Message::Layer(LayerShellCustomActionWithId(
+					Some(id),
+					LayerAction::KeyboardInteractivityChange(interactivity),
+				)) => Some((*id, *interactivity)),
+				_ => None,
+			})
+			.collect()
+	}
+
+	#[test]
+	fn the_panel_takes_the_keyboard_by_accepting_it_anew() {
+		let mut panel = panel();
+		let id = panel.id.unwrap();
+		let asked = |id| {
+			Message::App(app::Message::System(
+				app::SystemMessage::PanelFocusRequested(id),
+			))
+		};
+
+		// KWin activates a layer surface as it starts to accept the keyboard.
+		let messages = outputs(update(&mut panel, asked(id)));
+		assert_eq!(
+			keyboard_changes(&messages),
+			[
+				(id, KeyboardInteractivity::None),
+				(id, KeyboardInteractivity::OnDemand)
+			]
+		);
+
+		// Not for a surface that has since closed, nor in the dock's popover.
+		assert!(outputs(update(&mut panel, asked(window::Id::unique()))).is_empty());
+		let mut popover = resident();
+		let id = popover.id.unwrap();
+		assert!(keyboard_changes(&outputs(update(&mut popover, asked(id)))).is_empty());
+	}
+
+	#[test]
+	fn the_panel_reports_whether_it_or_its_editor_has_the_keyboard() {
+		use std::sync::atomic::Ordering;
+		let mut panel = panel();
+		let id = panel.id.unwrap();
+		let editor = window::Id::unique();
+		panel.app.editor_window = Some(editor);
+		let focused = std::sync::Arc::clone(&panel.app.panel_focused);
+
+		let _ = update(&mut panel, Message::Focused(id));
+		assert!(focused.load(Ordering::Relaxed));
+		// Moving to the editor beside it keeps the keyboard in Zenosyne.
+		let _ = update(&mut panel, Message::Unfocused(id));
+		assert!(!focused.load(Ordering::Relaxed));
+		let _ = update(&mut panel, Message::Focused(editor));
+		assert!(focused.load(Ordering::Relaxed));
+		// A late word from the surface it left changes nothing.
+		let _ = update(&mut panel, Message::Unfocused(id));
+		assert!(focused.load(Ordering::Relaxed));
+		let _ = update(&mut panel, Message::Unfocused(editor));
+		assert!(!focused.load(Ordering::Relaxed));
+
+		// A hidden panel has no keyboard, even when its surface went unannounced.
+		let _ = update(&mut panel, Message::Focused(id));
+		panel.app.panel_expected_close = true;
+		let _ = update(
+			&mut panel,
+			Message::App(app::Message::System(app::SystemMessage::WindowClosed(id))),
+		);
+		assert!(!focused.load(Ordering::Relaxed));
 	}
 
 	#[test]

@@ -1,9 +1,10 @@
 # Zenosyne — shortcut and panel implementation notes
 
-How the two hard parts of the side panel and dock were built: **(1)** getting a
-global keyboard shortcut on KDE Plasma Wayland, and **(2)** putting a
-full-height panel on screen with as little latency as possible. Each part
-covers the approach, the mistakes that cost real time, and the code that
+How the hard parts of the side panel and dock were built: **(1)** getting a
+global keyboard shortcut on KDE Plasma Wayland, **(2)** putting a
+full-height panel on screen with as little latency as possible, and **(3)**
+moving the keyboard into the panel and back to the window it came from. Each
+part covers the approach, the mistakes that cost real time, and the code that
 finally worked.
 
 The code samples below come from the original standalone `sidepanel` prototype
@@ -617,12 +618,143 @@ event_loop
 
 ---
 
-## Summary of the two mechanisms
+## Part 3 — Moving the keyboard in and out (Toggle Focus)
 
-| | Shortcut | Presentation |
+### 3.1 The problem
+
+**Toggle Focus** (`Super+J` by default) gives the panel the keyboard, and,
+pressed again while the panel has it, gives it back to the window the user was
+in. Both halves are hard on Wayland:
+
+- A client cannot ask for the keyboard. iced's `window::gain_focus` is a no-op
+  for a layer surface (`desktop/panel/layer.rs` drops `GainFocus`).
+- A client cannot see other applications' windows at all, let alone activate
+  one. And KWin does not hand the keyboard back by itself: nothing in
+  `LayerShellV1Window` calls `activateNextWindow` when a layer surface stops
+  accepting the keyboard, so the panel would simply keep it.
+
+### 3.2 Taking the keyboard: accept it anew
+
+In KWin 6.6 (`src/layershellv1window.cpp`), the only place a layer surface is
+activated after it is mapped is the handler for its keyboard interactivity
+changing:
+
+```cpp
+void LayerShellV1Window::handleAcceptsFocusChanged()
+{
+    switch (m_shellSurface->layer()) {
+    case LayerSurfaceV1Interface::TopLayer:
+    case LayerSurfaceV1Interface::OverlayLayer:
+        if (wantsInput()) {
+            workspace()->activateWindow(this);
+        }
+        break;
+    ...
+```
+
+`acceptsFocus` is a plain bool (`keyboard_interactivity != none`), so going
+from `OnDemand` to `Exclusive` does not fire it. The panel goes to `None` and
+then back to `OnDemand`, each with its own commit (`layershellev` commits on
+every `set_keyboard_interactivity`). The second commit fires the handler, and
+`activateWindow` is called directly, past focus-stealing prevention.
+`OnDemand` rather than `Exclusive`, so a click elsewhere still takes the
+keyboard away.
+
+The daemon sends the panel `focus` over its socket. The app turns that into
+`SystemMessage::PanelFocusRequested`, which the layer runtime catches and turns
+into the two interactivity changes.
+
+### 3.3 Pitfall — a panel that is only just being shown
+
+A hidden panel has no surface, so `focus` cannot do anything until it opens.
+A new layer surface is normally activated as it maps (`Workspace::addWaylandWindow`
+activates a window that wants input). But that goes through `mayActivate`, so
+focus-stealing prevention above "Low" can hold it back. So the daemon shows the
+panel, asks for `focus`, and polls `focus-status`. If the panel still lacks the
+keyboard after 500 ms, it asks once more, by which time the surface is mapped
+and the interactivity switch works.
+
+The panel answers `focus-status` from an `AtomicBool`. The layer runtime keeps
+it up to date from iced's `Focused`/`Unfocused` events, counting the panel and
+the editor beside it. A surface that closes stops counting even if its
+`Unfocused` never arrives.
+
+### 3.4 Giving the keyboard back: a KWin script
+
+Only KWin knows which window had the keyboard before, and only KWin can
+activate it. Its scripting API does both, and scripts can be loaded over D-Bus:
+
+| Method | Object | Purpose |
 | --- | --- | --- |
-| Protocol | `org.kde.KGlobalAccel` over D-Bus | `zwlr_layer_shell_v1` |
-| Key type | `QKeySequence` = `(ai)`, **exactly 4 ints** | `LayerSurface` + `wl_shm` buffer |
-| The trap | a short array aborts the receiver (KWin) | drawing before `configure` |
-| Reliability choice | `SetPresent` + autoloading | fresh surface per show |
-| Latency strategy | long-running daemon, no spawn | one configure round-trip |
+| `loadScript(path, plugin)` → `i` | `/Scripting` | load a plain `.js` file; `-1` if `plugin` is already loaded |
+| `unloadScript(plugin)` → `b` | `/Scripting` | unload it |
+| `isScriptLoaded(plugin)` → `b` | `/Scripting` | is it still there (KWin may have restarted) |
+| `start()` | `/Scripting` | run every loaded script that is not running yet |
+
+When the daemon starts, it loads `desktop/panel/kwin_focus.js` as the plugin
+`zenosyne-focus`. The script keeps a most-recent-last list of windows from
+`workspace.windowActivated`, dropping them on `workspace.windowRemoved`. It
+seeds the list from `workspace.stackingOrder` until something is activated.
+Only windows that are in the window switcher are remembered
+(`!skipSwitcher && (normalWindow || dialog)`). That leaves out every layer
+surface, the panel included, because KWin sets `skipSwitcher` on all of them.
+Do not filter on `managed` or on window type for this: a layer surface counts
+as `Normal` when its namespace is not a known scope like `dock`.
+
+### 3.5 Getting the signal into KWin: a keyless shortcut
+
+A loaded script cannot be called into from outside, and one script cannot read
+another's state. So the script registers a KWin shortcut with no key:
+
+```js
+registerShortcut("Zenosyne Focus Previous Window",
+                 "Zenosyne: Focus Previous Window", "", function () {
+    // The newest remembered window that is neither closed nor minimized.
+    const window = latestOpen();
+    if (window) workspace.activeWindow = window;
+});
+```
+
+The daemon "presses" it through KGlobalAccel, on KWin's component:
+
+```
+org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut("Zenosyne Focus Previous Window")
+```
+
+A shortcut with no key is still active once its owner marks it present, so
+`invokeShortcut` reaches it. It shows up under KWin in System Settings →
+Shortcuts, where a key can be given to it too. Before each press the daemon
+checks `isScriptLoaded` and loads the script again if KWin has lost it.
+
+### 3.6 Pitfall — `run()` can start the wrong script
+
+Each loaded script also gets an object, `/Scripting/Script<id>`, with its own
+`run()`. But KWin numbers a script by how many scripts are loaded
+(`scripts.size()`), not by a counter. Once an earlier script has been
+unloaded, a new one can be given the number of a script that is still
+loaded. Its object then fails to register, and `run()` goes to the old,
+already running script, which returns at once, so ours never runs. The daemon
+calls `start()` instead: KWin calls it itself whenever its settings change,
+and it runs every loaded script that is not running yet. Scripts that are not
+installed KWin packages, like ours, are left alone by its enable/disable pass.
+
+### 3.7 Putting the screen back
+
+The daemon remembers what Toggle Focus found on screen: nothing, the dock, or
+the panel. Giving the keyboard back puts that back, so the dock returns or the
+panel hides again, and two presses leave the layout as it was. Any other
+shortcut forgets it, since the user has rearranged things by hand. If the
+panel is still up from an earlier press and only lost the keyboard to a
+click, the earlier record is kept.
+
+---
+
+## Summary of the mechanisms
+
+| | Shortcut | Presentation | Focus |
+| --- | --- | --- | --- |
+| Protocol | `org.kde.KGlobalAccel` over D-Bus | `zwlr_layer_shell_v1` | layer-shell keyboard interactivity; KWin scripting over D-Bus |
+| Key type | `QKeySequence` = `(ai)`, **exactly 4 ints** | `LayerSurface` + `wl_shm` buffer | a keyless KWin shortcut, invoked over D-Bus |
+| The trap | a short array aborts the receiver (KWin) | drawing before `configure` | `Script<id>.run()` can reach another script |
+| Reliability choice | `SetPresent` + autoloading | fresh surface per show | `None` → `OnDemand`; ask again once mapped |
+| Latency strategy | long-running daemon, no spawn | one configure round-trip | script loaded once, at daemon start |

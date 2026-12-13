@@ -21,14 +21,18 @@ pub enum Action {
 	/// Hides Zenosyne in whatever shape it is in, or brings it back in the
 	/// same shape.
 	ToggleVisibility,
+	/// Gives the side panel the keyboard, or, pressed in the panel, hands it
+	/// back to the window it came from.
+	ToggleFocus,
 	/// Switches between the side panel and the dock.
 	ToggleShape,
 	ToggleReservation,
 }
 
 impl Action {
-	pub const ALL: [Self; 3] = [
+	pub const ALL: [Self; 4] = [
 		Self::ToggleVisibility,
+		Self::ToggleFocus,
 		Self::ToggleShape,
 		Self::ToggleReservation,
 	];
@@ -37,6 +41,7 @@ impl Action {
 	pub fn id(self) -> &'static str {
 		match self {
 			Self::ToggleVisibility => "toggle-visibility",
+			Self::ToggleFocus => "toggle-focus",
 			Self::ToggleShape => "toggle-shape",
 			Self::ToggleReservation => "toggle-reservation",
 		}
@@ -46,6 +51,7 @@ impl Action {
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::ToggleVisibility => "Toggle Visibility",
+			Self::ToggleFocus => "Toggle Focus",
 			Self::ToggleShape => "Toggle Shape",
 			Self::ToggleReservation => "Toggle Space Reservation",
 		}
@@ -58,8 +64,9 @@ impl Action {
 	pub fn index(self) -> usize {
 		match self {
 			Self::ToggleVisibility => 0,
-			Self::ToggleShape => 1,
-			Self::ToggleReservation => 2,
+			Self::ToggleFocus => 1,
+			Self::ToggleShape => 2,
+			Self::ToggleReservation => 3,
 		}
 	}
 
@@ -67,6 +74,9 @@ impl Action {
 		match self {
 			Self::ToggleVisibility => {
 				"Hides Zenosyne, as the side panel or the dock, or shows it again exactly as it was."
+			}
+			Self::ToggleFocus => {
+				"Moves the keyboard to the side panel, showing it if needed. Pressed in the panel, gives the keyboard back to the window you were in and puts Zenosyne back as it was."
 			}
 			Self::ToggleShape => "Switches between the side panel and the dock.",
 			Self::ToggleReservation => {
@@ -86,6 +96,8 @@ pub struct PanelConfig {
 	/// Global shortcuts for [`Action::ToggleVisibility`], each in
 	/// `Modifier+Key` form, e.g. `"Super+F"`. Any of them triggers the action.
 	pub toggle_visibility: Vec<String>,
+	/// Global shortcuts for [`Action::ToggleFocus`].
+	pub toggle_focus: Vec<String>,
 	/// Global shortcuts for [`Action::ToggleShape`].
 	pub toggle_shape: Vec<String>,
 	pub toggle_reservation: Vec<String>,
@@ -97,6 +109,7 @@ impl Default for PanelConfig {
 			side: Side::Left,
 			width: 200,
 			toggle_visibility: vec!["Super+F".to_owned()],
+			toggle_focus: vec!["Super+J".to_owned()],
 			toggle_shape: vec!["Super+Shift+U".to_owned()],
 			toggle_reservation: Vec::new(),
 		}
@@ -108,6 +121,7 @@ impl PanelConfig {
 	pub fn shortcuts(&self, action: Action) -> &[String] {
 		match action {
 			Action::ToggleVisibility => &self.toggle_visibility,
+			Action::ToggleFocus => &self.toggle_focus,
 			Action::ToggleShape => &self.toggle_shape,
 			Action::ToggleReservation => &self.toggle_reservation,
 		}
@@ -116,6 +130,7 @@ impl PanelConfig {
 	pub fn set_shortcuts(&mut self, action: Action, shortcuts: Vec<String>) {
 		match action {
 			Action::ToggleVisibility => self.toggle_visibility = shortcuts,
+			Action::ToggleFocus => self.toggle_focus = shortcuts,
 			Action::ToggleShape => self.toggle_shape = shortcuts,
 			Action::ToggleReservation => self.toggle_reservation = shortcuts,
 		}
@@ -138,6 +153,7 @@ mod tests {
 		assert_eq!(config.side, Side::Left);
 		assert_eq!(config.width, 200);
 		assert_eq!(config.toggle_visibility, ["Super+F"]);
+		assert_eq!(config.toggle_focus, ["Super+J"]);
 		assert_eq!(config.toggle_shape, ["Super+Shift+U"]);
 	}
 
@@ -148,6 +164,7 @@ mod tests {
 		assert_eq!(config.width, 240);
 		assert_eq!(config.side, Side::Left);
 		assert_eq!(config.toggle_visibility, ["Super+F"]);
+		assert_eq!(config.toggle_focus, ["Super+J"]);
 	}
 
 	#[test]
@@ -165,8 +182,9 @@ mod tests {
 
 	#[test]
 	fn actions_are_found_by_their_ids() {
-		for action in Action::ALL {
+		for (index, action) in Action::ALL.into_iter().enumerate() {
 			assert_eq!(Action::from_id(action.id()), Some(action));
+			assert_eq!(action.index(), index);
 		}
 		assert_eq!(Action::from_id("panel"), None);
 	}

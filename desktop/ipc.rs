@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-/// The side panel's socket: `show`, `hide`, `status`, [`DAY_WINDOW`] and JSON
-/// inbox requests.
+/// The side panel's socket: `show`, `hide`, `status`, [`FOCUS`],
+/// [`FOCUS_STATUS`], [`DAY_WINDOW`] and JSON inbox requests.
 pub const SIDEBAR: &str = "zenosyne-sidebar.sock";
 /// Asks the side panel which minutes of the day its grid shows. The reply is
 /// two numbers of minutes into the day, or empty before the grid is laid out.
@@ -27,6 +27,15 @@ pub const VISIBLE: &str = "visible";
 pub const HIDDEN: &str = "hidden";
 /// What every other command answers.
 pub const OK: &str = "ok";
+
+/// Asks the side panel to take the keyboard. A hidden panel ignores it, so
+/// show it first.
+pub const FOCUS: &str = "focus";
+/// Asks the side panel whether it, or the editor beside it, has the keyboard.
+/// The reply is [`FOCUSED`] or [`UNFOCUSED`].
+pub const FOCUS_STATUS: &str = "focus-status";
+pub const FOCUSED: &str = "focused";
+pub const UNFOCUSED: &str = "unfocused";
 
 /// How long a peer gets to answer before it is treated as gone.
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -67,6 +76,11 @@ pub fn request_with_timeout(name: &str, command: &str, timeout: Duration) -> Res
 /// Whether the peer behind `name` is running and on screen.
 pub fn is_visible(name: &str) -> bool {
 	request(name, "status").is_ok_and(|reply| reply == VISIBLE)
+}
+
+/// Whether the peer behind `name` is running and has the keyboard.
+pub fn is_focused(name: &str) -> bool {
+	request(name, FOCUS_STATUS).is_ok_and(|reply| reply == FOCUSED)
 }
 
 /// Polls until `ready` holds or `timeout` passes.

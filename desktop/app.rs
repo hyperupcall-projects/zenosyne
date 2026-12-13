@@ -293,6 +293,8 @@ pub enum PanelCommand {
 	Show,
 	Hide,
 	ToggleReservation,
+	/// Take the keyboard, if the window is on screen.
+	Focus,
 }
 
 impl Flash {
@@ -479,6 +481,9 @@ pub struct State {
 	/// Whether the panel window is on screen, as the shortcut daemon sees it
 	/// when it asks. Only meaningful when this process is the side panel.
 	pub panel_visible: Arc<AtomicBool>,
+	/// Whether the panel window, or the editor beside it, has the keyboard,
+	/// for the shortcut daemon to ask. Kept by the layer-shell runtime.
+	pub panel_focused: Arc<AtomicBool>,
 	/// The minutes of the day the hour grid showed when it last scrolled or
 	/// zoomed, for a dock set to match the panel. Read by the IPC thread.
 	pub panel_day_window: Arc<std::sync::Mutex<Option<crate::dock::model::DayWindow>>>,
@@ -799,6 +804,10 @@ pub enum SystemMessage {
 	FlashFinished,
 	/// Show/hide commands from the panel daemon are waiting to be read.
 	PanelCommandPolled,
+	/// The shortcut daemon asked for the keyboard to come to this window. The
+	/// layer-shell runtime answers it, as iced's own focus request cannot
+	/// move the keyboard to a layer surface.
+	PanelFocusRequested(window::Id),
 	/// Tasks added over IPC are waiting to be read.
 	InboxAddedPolled,
 
@@ -1161,6 +1170,7 @@ impl State {
 			audio_error: None,
 			shortcut_editors: Default::default(),
 			panel_visible: Arc::new(AtomicBool::new(true)),
+			panel_focused: Arc::default(),
 			panel_day_window: Arc::default(),
 			view_layout_input: None,
 			border_color_input: None,
@@ -1558,12 +1568,14 @@ pub fn boot_sidebar() -> (State, Task<Message>) {
 	match crate::ipc::bind(crate::ipc::SIDEBAR) {
 		Ok(listener) => {
 			let visible = Arc::clone(&state.panel_visible);
+			let focused = Arc::clone(&state.panel_focused);
 			let day_window = Arc::clone(&state.panel_day_window);
 			std::thread::Builder::new()
 				.name("panel-ipc".into())
 				.spawn(move || {
+					let flags = PanelFlags { visible, focused };
 					if let Err(error) =
-						panel_ipc_listener(listener, tx, visible, day_window, inbox_tx, wake)
+						panel_ipc_listener(listener, tx, flags, day_window, inbox_tx, wake)
 					{
 						log::error!("panel IPC listener stopped: {error:#}");
 					}
@@ -2940,6 +2952,12 @@ fn launch_width(monitor_width: f32) -> f32 {
 	(monitor_width * 2.0 / 3.0).max(MIN_SIZE.width)
 }
 
+/// What the panel IPC thread answers `status` and `focus-status` from.
+struct PanelFlags {
+	visible: Arc<AtomicBool>,
+	focused: Arc<AtomicBool>,
+}
+
 /// Listens on the panel IPC socket and forwards show/hide commands to the
 /// main thread via `tx`. Runs in a background thread spawned by `boot_sidebar`.
 /// Each thing it forwards is followed by a message on `wake`, which is what
@@ -2947,7 +2965,7 @@ fn launch_width(monitor_width: f32) -> f32 {
 fn panel_ipc_listener(
 	listener: UnixListener,
 	tx: mpsc::Sender<PanelCommand>,
-	visible: Arc<AtomicBool>,
+	PanelFlags { visible, focused }: PanelFlags,
 	day_window: Arc<std::sync::Mutex<Option<crate::dock::model::DayWindow>>>,
 	inbox: mpsc::Sender<calendar::Event>,
 	wake: iced::futures::channel::mpsc::UnboundedSender<Message>,
@@ -2988,6 +3006,16 @@ fn panel_ipc_listener(
 			}
 			"status" if visible.load(Ordering::Relaxed) => crate::ipc::VISIBLE.to_owned(),
 			"status" => crate::ipc::HIDDEN.to_owned(),
+			crate::ipc::FOCUS => {
+				command_for_ui(PanelCommand::Focus);
+				crate::ipc::OK.to_owned()
+			}
+			crate::ipc::FOCUS_STATUS
+				if visible.load(Ordering::Relaxed) && focused.load(Ordering::Relaxed) =>
+			{
+				crate::ipc::FOCUSED.to_owned()
+			}
+			crate::ipc::FOCUS_STATUS => crate::ipc::UNFOCUSED.to_owned(),
 			crate::ipc::DAY_WINDOW => day_window
 				.lock()
 				.ok()
