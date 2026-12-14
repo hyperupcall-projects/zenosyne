@@ -66,9 +66,10 @@ fn a_rejected_google_sign_in_can_be_retried_from_the_error_dialog() {
 	state.config_error = Some(SCHEMA.into());
 	state.calendar.sync = SyncState::Syncing;
 	let revoked = "Token has been expired or revoked.";
-	let rejected = |context| GoogleError {
-		kind: Kind::InvalidGrant,
-		..GoogleError::from_status(context, 400, revoked)
+	let rejected = |context| {
+		let mut error = GoogleError::from_status(context, 400, revoked);
+		error.kind = Kind::InvalidGrant;
+		error
 	};
 	let revision = state.task_operations.revision;
 	update(

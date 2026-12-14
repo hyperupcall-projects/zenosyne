@@ -432,7 +432,6 @@ pub struct LogEntry {
 	pub at: DateTime<Local>,
 	pub text: String,
 	pub failed: bool,
-	pub error: Option<google::GoogleError>,
 }
 
 static LOG: Mutex<Vec<LogEntry>> = Mutex::new(Vec::new());
@@ -453,10 +452,6 @@ pub fn log_since(sequence: u64) -> Vec<LogEntry> {
 }
 
 fn log_write(text: String, failed: bool) {
-	log_write_result(text, failed, None);
-}
-
-fn log_write_result(text: String, failed: bool, error: Option<google::GoogleError>) {
 	if failed {
 		log::warn!("Google: {text}");
 	} else {
@@ -468,7 +463,6 @@ fn log_write_result(text: String, failed: bool, error: Option<google::GoogleErro
 			at: crate::clock::now(),
 			text,
 			failed,
-			error,
 		});
 		let excess = log.len().saturating_sub(LOG_LIMIT);
 		log.drain(..excess);
@@ -1589,11 +1583,21 @@ fn send_in(
 	);
 	match &outcome {
 		Ok(_) => log_write(format!("Saved to Google: {label}"), false),
-		Err(error) => log_write_result(
-			format!("Could not save to Google: {label}: {error}"),
-			true,
-			Some(error.clone()),
-		),
+		Err(error) => {
+			crate::logging::diagnostic(
+				"google.write",
+				log::Level::Warn,
+				"Calendar or task write failed",
+				|| {
+					serde_json::json!({"operation": label, "entity": entity, "kind": format!("{:?}", error.kind),
+					"status": error.status, "diagnostics": error.diagnostics()})
+				},
+			);
+			log_write(format!("Could not save to Google: {label}: {error}"), true);
+		}
+	}
+	if let Err(error) = &recorded {
+		log::error!("Could not record the result of {label} for {entity}: {error}");
 	}
 	if let Some(done) = done {
 		let answer = match (outcome, &recorded) {

@@ -94,10 +94,14 @@ fn ensure_label(url: &str, token: &str, rgb: &str) -> Result<String, GoogleError
 	if let Some(etag) = calendar["etag"].as_str() {
 		request = request.header("If-Match", etag);
 	}
-	super::google::send(
+	let diagnostic = super::google::Request::new(
 		"Create Google calendar color (calendar owner access required)",
-		request.send_json(calendar),
-	)?;
+		"PUT",
+		url,
+		token,
+	)
+	.with_body(&calendar);
+	diagnostic.send(request.send_json(&calendar))?;
 	Ok(id)
 }
 

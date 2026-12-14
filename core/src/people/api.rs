@@ -84,12 +84,13 @@ pub fn describe(error: GoogleError) -> Problem {
 }
 
 fn get(url: &str, token: &str) -> Result<Value, GoogleError> {
+	let request = google::Request::new(CONTEXT, "GET", url, token);
 	let result = api::agent()
 		.get(url)
 		.header("Authorization", &format!("Bearer {token}"))
 		.header("Accept", "application/json")
 		.call();
-	read(google::send(CONTEXT, result)?)
+	request.read_json(request.send(result)?, CONTEXT)
 }
 
 fn send(method: &str, url: &str, token: &str, body: &Value) -> Result<Value, Problem> {
@@ -98,17 +99,11 @@ fn send(method: &str, url: &str, token: &str, body: &Value) -> Result<Value, Pro
 		("Authorization", authorization.as_str()),
 		("Content-Type", "application/json"),
 	];
+	let request = google::Request::new(CONTEXT, method, url, token).with_body(body);
 	let result = api::run(method, url, &headers, body.to_string());
-	google::send(CONTEXT, result)
-		.and_then(read)
+	request
+		.read_json(request.send(result).map_err(describe)?, CONTEXT)
 		.map_err(describe)
-}
-
-fn read(response: ureq::http::Response<ureq::Body>) -> Result<Value, GoogleError> {
-	response
-		.into_body()
-		.read_json()
-		.map_err(|error| GoogleError::transport(CONTEXT, error))
 }
 
 /// Follows `nextPageToken` until Google has no more, collecting `key`.
@@ -212,29 +207,27 @@ const PROFILE: &str = "https://gmail.googleapis.com/gmail/v1/users/me/profile";
 /// The address a token belongs to, from Gmail's own profile call: every account
 /// here has been granted read-only Gmail. Blocking.
 pub fn profile_email(access_token: &str) -> Result<String, String> {
+	let request = google::Request::new("Gmail", "GET", PROFILE, access_token);
 	let result = api::agent()
 		.get(PROFILE)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.header("Accept", "application/json")
 		.call();
-	match result {
-		Ok(response) if response.status() == 403 => {
+	match request.send(result) {
+		Err(error) if error.status == Some(403) => {
 			Err("Turn on the Gmail API for your Google Cloud project, then try again".to_owned())
 		}
-		Ok(response) if google::is_refusal(&response) => {
-			Err(format!("Gmail: HTTP {}", response.status().as_u16()))
-		}
 		Ok(response) => {
-			let body: Value = response
-				.into_body()
-				.read_json()
-				.map_err(|error| format!("Gmail response: {error}"))?;
+			let body: Value = request.read_json(response, "Gmail response")?;
 			body["emailAddress"]
 				.as_str()
 				.map(str::to_owned)
 				.ok_or_else(|| "Gmail did not say which account this is".to_owned())
 		}
-		Err(error) => Err(format!("Gmail: {error}")),
+		Err(error) => Err(error.status.map_or_else(
+			|| error.to_string(),
+			|status| format!("Gmail: HTTP {status}"),
+		)),
 	}
 }
 

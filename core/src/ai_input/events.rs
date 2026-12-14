@@ -2,7 +2,10 @@
 //! anything is saved. The request, schema and validation are shared by both.
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{io::Read, time::Duration};
+use std::{
+	io::Read,
+	time::{Duration, Instant},
+};
 
 pub const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 /// The most events accepted from one picture or text.
@@ -49,6 +52,15 @@ pub fn ask(
 	what: &str,
 	check: &str,
 ) -> anyhow::Result<Vec<Found>> {
+	let started = Instant::now();
+	let provider = if openrouter { "OpenRouter" } else { "Ollama" };
+	let model = body["model"].as_str().unwrap_or_default().to_owned();
+	let failure = |status: Option<u16>, stage: &str, error: &str| {
+		log::warn!(
+			"{what} event extraction ({provider}, model {model}) {stage} after {:.2}s, HTTP {status:?}: {error}",
+			started.elapsed().as_secs_f64()
+		);
+	};
 	// Error statuses come back as responses, so the server's reason can be shown.
 	let agent: ureq::Agent = ureq::Agent::config_builder()
 		.timeout_connect(Some(Duration::from_secs(5)))
@@ -61,7 +73,12 @@ pub fn ask(
 		let token = super::require_openrouter_token()?;
 		request = request.header("Authorization", &format!("Bearer {token}"));
 	}
-	let response = request.send_json(body).map_err(|_| {
+	let response = request.send_json(body).map_err(|error| {
+		failure(
+			None,
+			"request failed",
+			crate::places::transport_kind(&error),
+		);
 		anyhow::anyhow!("{what} model request failed. Check {check} in Settings → AI.")
 	})?;
 	let status = response.status();
@@ -70,22 +87,53 @@ pub fn ask(
 		.into_body()
 		.into_reader()
 		.take(2 * 1024 * 1024)
-		.read_to_string(&mut raw)?;
+		.read_to_string(&mut raw)
+		.inspect_err(|error| {
+			failure(
+				Some(status.as_u16()),
+				"could not read the response",
+				&error.to_string(),
+			);
+		})?;
 	if !status.is_success() {
+		failure(
+			Some(status.as_u16()),
+			"request was refused",
+			status.canonical_reason().unwrap_or("Unknown status"),
+		);
 		let detail = super::error_detail(&raw).map_or_else(String::new, |d| format!(" {d}"));
 		anyhow::bail!(
 			"{what} model request failed (HTTP {}).{detail} Check {check} in Settings → AI.",
 			status.as_u16()
 		);
 	}
-	let value: Value = serde_json::from_str(&raw)?;
+	let value: Value = serde_json::from_str(&raw).inspect_err(|error| {
+		failure(
+			Some(status.as_u16()),
+			"could not decode the response",
+			&error.to_string(),
+		);
+	})?;
 	let content = if openrouter {
 		value["choices"][0]["message"]["content"].as_str()
 	} else {
 		value["message"]["content"].as_str()
 	}
-	.ok_or_else(|| anyhow::anyhow!("{what} model returned no event JSON"))?;
-	parse(content, what)
+	.ok_or_else(|| {
+		failure(
+			Some(status.as_u16()),
+			"returned no event JSON",
+			"Missing message content",
+		);
+		anyhow::anyhow!("{what} model returned no event JSON")
+	})?;
+	parse(content, what).inspect_err(|error| {
+		failure(
+			Some(status.as_u16()),
+			"returned an invalid event list",
+			&error.to_string(),
+		);
+	})
 }
 
 /// The events in a model's JSON answer, which must match [`schema`] exactly.

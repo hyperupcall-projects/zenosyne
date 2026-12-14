@@ -693,21 +693,11 @@ mod tests {
 		assert!(!s.inbox.draft.as_ref().unwrap().saving);
 		assert_eq!(s.inbox.image.events.len(), 1);
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
-		let toggle = {
+		{
 			let mut ui =
 				Simulator::with_size(Settings::default(), Size::new(420., 260.), review(&s));
 			assert!(ui.find(error).is_ok());
-			assert!(ui.find("Hide stack trace").is_err());
-			ui.click("Show stack trace").unwrap();
-			ui.into_messages().next().unwrap()
-		};
-		let _ = crate::app::update(&mut s, toggle);
-		let trace = s.inbox.draft.as_ref().unwrap().error.as_ref().unwrap();
-		assert!(trace.visible_trace.as_ref().unwrap().contains("HTTP 400"));
-		{
-			let mut ui =
-				Simulator::with_size(Settings::default(), Size::new(420., 440.), review(&s));
-			assert!(ui.find("Hide stack trace").is_ok());
+			assert!(ui.find("Show stack trace").is_err());
 		}
 
 		let id = s.calendar.edit_draft.as_ref().unwrap().creation_id.clone();

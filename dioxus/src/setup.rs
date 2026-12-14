@@ -209,7 +209,7 @@ impl Progress {
 		};
 		match std::fs::read(&path) {
 			Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-				eprintln!("could not read {}: {error}", path.display());
+				log::warn!("could not read {}: {error}", path.display());
 				Self::default()
 			}),
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -223,7 +223,7 @@ impl Progress {
 				progress
 			}
 			Err(error) => {
-				eprintln!("could not read {}: {error}", path.display());
+				log::warn!("could not read {}: {error}", path.display());
 				Self::default()
 			}
 		}
@@ -245,7 +245,7 @@ impl Progress {
 				)
 			});
 		if let Err(error) = result {
-			eprintln!("could not save the setup progress: {error}");
+			log::warn!("could not save the setup progress: {error}");
 		}
 	}
 

@@ -6,7 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.util.Log
+import dev.kofler.zenosyne.AppLog
 
 /** Syncs today's calendar for the widget while the app is closed. */
 class WidgetRefreshService : JobService() {
@@ -15,9 +15,9 @@ class WidgetRefreshService : JobService() {
             val done = runCatching {
                 System.loadLibrary("main")
                 nativeRefresh(applicationContext)
-            }.onFailure { Log.e(TAG, "Could not refresh the widget", it) }.getOrDefault(false)
+            }.onFailure { AppLog.e(this, TAG, "Could not refresh the widget", it) }.getOrDefault(false)
             // The native side redraws the widget itself whenever the day changed.
-            Log.i(TAG, if (done) "Refreshed" else "Refresh failed; retrying later")
+            AppLog.i(this, TAG, if (done) "Refreshed" else "Refresh failed; retrying later")
             jobFinished(params, !done)
         }.start()
         return true

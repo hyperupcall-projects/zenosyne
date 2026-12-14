@@ -356,10 +356,19 @@ fn post(
 		request = request.header("Authorization", &format!("Bearer {token}"));
 	}
 	let response = request.send_json(body).inspect_err(|error| {
+		log::warn!(
+			"{name} voice request failed after {:.2}s: {}",
+			started.elapsed().as_secs_f64(),
+			crate::places::transport_kind(error)
+		);
 		log(&format!("{name} transport error"), &error.to_string());
 	})?;
 	let status = response.status().as_u16();
 	if !response.status().is_success() {
+		log::warn!(
+			"{name} voice request returned HTTP {status} after {:.2}s",
+			started.elapsed().as_secs_f64()
+		);
 		let raw = response.into_body().read_to_string().unwrap_or_default();
 		log(
 			&format!("{name} HTTP error"),
@@ -370,7 +379,12 @@ fn post(
 			"{name} returned HTTP {status}.{detail} Check the selected model in Settings → AI or open model debug for details."
 		);
 	}
-	let raw = response.into_body().read_to_string()?;
+	let raw = response.into_body().read_to_string().inspect_err(|error| {
+		log::warn!(
+			"Could not read {name} voice response (HTTP {status}): {}",
+			crate::places::transport_kind(error)
+		);
+	})?;
 	log(
 		&format!("{name} response"),
 		&format!(
@@ -411,7 +425,9 @@ impl PatchRequest {
 			serde_json::to_string_pretty(&body)?
 		};
 		let raw_response = post(name, &endpoint, token.as_deref(), body, &sent, log)?;
-		let response: Value = serde_json::from_str(&raw_response)?;
+		let response: Value = serde_json::from_str(&raw_response).inspect_err(|error| {
+			log::warn!("Could not decode {name} voice response: {error}");
+		})?;
 		anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
 		// OpenAI-style chat (OpenRouter, Ollama's /v1) or Ollama's /api/chat.
 		let message = match &response["choices"][0]["message"] {

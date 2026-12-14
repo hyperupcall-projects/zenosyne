@@ -14,11 +14,11 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import dev.kofler.zenosyne.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import dev.kofler.zenosyne.AppLog
 
 /** A reminder's sound, as `dioxus/src/reminders.rs` describes it. */
 class SoundSpec(
@@ -183,7 +183,7 @@ object Reminders {
             .putStringSet(PREF_SCHEDULED, scheduled)
             .putStringSet(PREF_POSTED, posted.filterTo(HashSet()) { it in planned })
             .apply()
-        Log.i(TAG, "Scheduled ${scheduled.size} reminders")
+        AppLog.i(context, TAG, "Scheduled ${scheduled.size} reminders")
     }
 
     private fun schedule(alarms: AlarmManager, at: Long, pending: PendingIntent) {
@@ -304,7 +304,7 @@ object Reminders {
     ) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (!manager.areNotificationsEnabled()) {
-            Log.w(TAG, "Notifications are off; not posting a reminder")
+            AppLog.w(context, TAG, "Notifications are off; not posting a reminder")
             return
         }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -366,7 +366,7 @@ object Reminders {
                     )
                 }
             }
-        }.onFailure { Log.w(TAG, "Could not list the notification sounds", it) }
+        }.onFailure { AppLog.w(context, TAG, "Could not list the notification sounds", it) }
         val json = JSONObject()
             .put("notifications_enabled", manager.areNotificationsEnabled())
             .put("exact_alarms_enabled", dev.kofler.zenosyne.sleepalarms.SleepAlarms.exactAllowed(context))
@@ -396,7 +396,7 @@ object Reminders {
                     sounds.put(JSONObject().put("name", cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX)).put("uri", uri))
                 }
             }
-        }.onFailure { Log.w(TAG, "Could not list alarm sounds", it) }
+        }.onFailure { AppLog.w(context, TAG, "Could not list alarm sounds", it) }
         return sounds
     }
 }

@@ -10,6 +10,7 @@ anyhow = "1.0.105"
 base64 = { version = "0.23.1", default-features = false, features = ["alloc", "std"] }
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std", "serde"] }
 directories = "6.0.0"
+env_logger = "0.11.12"
 # Compresses the daily database backups (see `backups`).
 flate2 = "1.1.11"
 iana-time-zone = "0.1"

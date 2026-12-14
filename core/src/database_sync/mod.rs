@@ -89,6 +89,11 @@ pub fn log_since(sequence: u64) -> Vec<LogEntry> {
 }
 
 fn log_activity(text: String) {
+	log::info!("{text}");
+	remember_activity(text);
+}
+
+fn remember_activity(text: String) {
 	if let Ok(mut log) = LOG.lock() {
 		let sequence = LOG_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
 		log.push(LogEntry {
@@ -199,19 +204,27 @@ pub fn status() -> String {
 }
 /// Returns whether the status changed.
 fn set_status(message: String) -> bool {
-	if let Ok(mut status) = STATUS.lock()
-		&& *status != message
-	{
+	if replace_status(&message) {
 		log::info!("{message}");
-		*status = message;
 		return true;
 	}
 	false
 }
-/// A failure goes in the log once, not on every retry.
+
+fn replace_status(message: &str) -> bool {
+	if let Ok(mut status) = STATUS.lock()
+		&& *status != message
+	{
+		*status = message.to_owned();
+		return true;
+	}
+	false
+}
+/// Keep every failed attempt in diagnostic history and one summary in the UI.
 fn set_failure(message: String) {
-	if set_status(message.clone()) {
-		log_activity(message);
+	log::warn!("{message}");
+	if replace_status(&message) {
+		remember_activity(message);
 	}
 }
 fn other(e: impl std::fmt::Display) -> io::Error {
@@ -1146,7 +1159,7 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 		match tokio::time::timeout(Duration::from_secs(45), cycle).await {
 			Ok(Ok(())) => {
 				if set_status("Database synced".into()) {
-					log_activity("Database synced".into());
+					remember_activity("Database synced".into());
 				}
 				note_synced(url);
 			}

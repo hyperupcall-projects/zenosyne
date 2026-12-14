@@ -7,8 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import dev.kofler.zenosyne.R
+import dev.kofler.zenosyne.AppLog
 
 /**
  * The notification kept up while sleep is being timed, as `dioxus/src/sleep.rs`
@@ -46,7 +46,7 @@ object SleepNotification {
             return
         }
         if (!manager.areNotificationsEnabled()) {
-            Log.w(TAG, "Notifications are off; not posting the sleep timer")
+            AppLog.w(context, TAG, "Notifications are off; not posting the sleep timer")
             return
         }
         ensureChannel(manager)

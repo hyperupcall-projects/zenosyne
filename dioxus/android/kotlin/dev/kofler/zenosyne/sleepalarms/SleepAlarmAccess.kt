@@ -3,7 +3,7 @@ package dev.kofler.zenosyne.sleepalarms
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
-import android.util.Log
+import dev.kofler.zenosyne.AppLog
 
 /** Channel bypass controls the notification; USAGE_ALARM playback needs alarms allowed too. */
 object SleepAlarmAccess {
@@ -51,6 +51,6 @@ object SleepAlarmAccess {
                 NotificationManager.Policy(categories, old.priorityCallSenders, old.priorityMessageSenders,
                     old.suppressedVisualEffects)
             }
-        }.onFailure { Log.w("SleepAlarms", "Could not allow alarms during Do Not Disturb", it) }
+        }.onFailure { AppLog.w(context, "SleepAlarms", "Could not allow alarms during Do Not Disturb", it) }
     }
 }

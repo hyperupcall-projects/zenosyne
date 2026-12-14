@@ -1035,17 +1035,17 @@ fn lookup_task(
 	list_id: &str,
 	task_id: &str,
 ) -> Result<Option<TaskEntry>, GoogleError> {
+	let url = task_item_url(list_id, task_id);
+	let request = google::Request::new("Google Tasks", "GET", &url, access_token);
 	let result = agent()
-		.get(&task_item_url(list_id, task_id))
+		.get(&url)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.header("Accept", "application/json")
 		.call();
-	match google::send("Google Tasks", result) {
-		Ok(response) => response
-			.into_body()
-			.read_json()
-			.map(Some)
-			.map_err(|error| GoogleError::transport("Google Tasks response", error)),
+	match request.send(result) {
+		Ok(response) => request
+			.read_json(response, "Google Tasks response")
+			.map(Some),
 		Err(error) if error.status == Some(404) => Ok(None),
 		Err(error) => Err(error),
 	}
@@ -1315,15 +1315,15 @@ fn patch_event_changes(
 			None => Ok(()),
 		};
 	}
+	let request = google::Request::new("Google Calendar", "PATCH", &address, access_token)
+		.with_body(&changes);
 	let result = agent()
 		.patch(&address)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.header("Content-Type", "application/json")
 		.send(&changes.to_string());
-	let response: serde_json::Value = google::send("Google Calendar", result)?
-		.into_body()
-		.read_json()
-		.map_err(|error| GoogleError::transport("Google Calendar response", error))?;
+	let response: serde_json::Value =
+		request.read_json(request.send(result)?, "Google Calendar response")?;
 	match super::meeting::conference_failure(&response) {
 		Some(reason) => Err(reason.to_owned().into()),
 		None => Ok(()),
@@ -2667,17 +2667,30 @@ pub fn get<T: serde::de::DeserializeOwned>(
 		super::event_color::read(&url, access_token, &mut value)?;
 		return serde_json::from_value(value).map_err(|e| e.to_string().into());
 	}
+	let context = if url.starts_with(TASK_LISTS) || url.starts_with(TASKS) {
+		"Google Tasks"
+	} else {
+		"Google Calendar"
+	};
+	let request = google::Request::new(context, "GET", &url, access_token);
 	let result = agent()
 		.get(&url)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.header("Accept", "application/json")
 		.call();
-	let mut value: serde_json::Value = google::send("Google Calendar", result)?
-		.into_body()
-		.read_json()
-		.map_err(|e| GoogleError::transport("Google Calendar response", e))?;
+	let response_context = format!("{context} response");
+	let response = request.send(result)?;
+	let status = response.status().as_u16();
+	let mut value: serde_json::Value = request.read_json(response, &response_context)?;
 	super::event_color::read(&url, access_token, &mut value)?;
-	serde_json::from_value(value).map_err(|e| GoogleError::transport("Google Calendar response", e))
+	serde_json::from_value(value).map_err(|e| {
+		request.transport(
+			Some(status),
+			"Could not decode Google response",
+			&response_context,
+			e,
+		)
+	})
 }
 
 /// Sends a small JSON body to Google and discards the response.
@@ -2696,13 +2709,14 @@ pub fn patch(url: &str, access_token: &str, body: &str, context: &str) -> Result
 	if let Some(answer) = faked_google("PATCH", url, Some(body)) {
 		return answer.map(|_| ());
 	}
+	let request = google::Request::new(context, "PATCH", url, access_token).with_body(&value);
 	let result = agent()
 		.patch(url)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.header("Content-Type", "application/json")
 		.send(body);
 
-	google::send(context, result).map(|_| ())
+	request.send(result).map(|_| ())
 }
 
 /// Sends a `DELETE` to Google and discards the response.
@@ -2714,12 +2728,13 @@ fn delete(url: &str, access_token: &str, context: &str) -> Result<(), GoogleErro
 	if let Some(answer) = faked_google("DELETE", url, None) {
 		return answer.map(|_| ());
 	}
+	let request = google::Request::new(context, "DELETE", url, access_token);
 	let result = agent()
 		.delete(url)
 		.header("Authorization", &format!("Bearer {access_token}"))
 		.call();
 
-	google::send(context, result).map(|_| ())
+	request.send(result).map(|_| ())
 }
 
 /// Sends a JSON body to Google and returns the response text.
@@ -2732,33 +2747,31 @@ pub fn post(
 	body: &str,
 	context: &str,
 ) -> Result<String, GoogleError> {
-	let (address, encoded);
-	let (url, body) = if body.is_empty() {
-		(url, body)
+	let prepared = if body.is_empty() {
+		None
 	} else {
 		let value: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-		let prepared = super::event_color::prepare(url, access_token, &value)?;
-		address = prepared.0;
-		encoded = prepared.1.to_string();
-		(address.as_str(), encoded.as_str())
+		Some(super::event_color::prepare(url, access_token, &value)?)
 	};
+	let url = prepared.as_ref().map_or(url, |(address, _)| address);
+	let encoded = prepared.as_ref().map(|(_, value)| value.to_string());
+	let body = encoded.as_deref().unwrap_or(body);
 
 	#[cfg(test)]
 	if let Some(answer) = faked_google("POST", url, Some(body)) {
 		return answer;
 	}
+	let mut diagnostic = google::Request::new(context, "POST", url, access_token);
 	let mut request = agent()
 		.post(url)
 		.header("Authorization", &format!("Bearer {access_token}"));
-	if !body.is_empty() {
+	if let Some((_, value)) = &prepared {
+		diagnostic = diagnostic.with_body(value);
 		request = request.header("Content-Type", "application/json");
 	}
 	let result = request.send(body);
 
-	google::send(context, result)?
-		.into_body()
-		.read_to_string()
-		.map_err(|error| GoogleError::transport(context, error))
+	diagnostic.read_text(diagnostic.send(result)?)
 }
 
 /// Parse a newly written sleep event using the ordinary Google event parser.

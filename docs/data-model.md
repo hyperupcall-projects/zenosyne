@@ -63,12 +63,23 @@ name (unless that already exists) and renames `timeparagon.sqlite3` (or
 | Turso replica | `~/.local/share/zenosyne/turso/replica.db` |
 | Daily backups (desktop only), when turned on | `~/.local/share/zenosyne/backups/zenosyne-YYYY-MM-DD.sqlite3.gz` (see [Backups](./backups.md)) |
 | Secrets | `~/.local/state/zenosyne/secrets.json` (mode `0600`) |
+| Diagnostics | `~/.local/state/zenosyne/zenosyne.log` (mode `0600`) |
 | IPC sockets | `$XDG_RUNTIME_DIR/zenosyne-sidebar.sock`, `zenosyne-dock.sock` |
 
 On Android the database is at `<files dir>/data/zenosyne/zenosyne.sqlite3`.
 Google tokens are encrypted with an AES key held in Android Keystore
 (alias `dev.kofler.zenosyne.google-tokens.v1`) and stored in the no-backup directory.
 The notes folder is chosen with the system folder picker.
+
+The desktop processes append to the same diagnostic log. On Android, the
+app, widget and background services write to `<files dir>/state/zenosyne/zenosyne.log`.
+For a debuggable Android build, retrieve it with
+`adb shell run-as dev.kofler.zenosyne cat files/state/zenosyne/zenosyne.log`.
+Each line is a JSON record with a UTC timestamp, process, source, message and
+any diagnostic details. Google failures include the HTTP method, endpoint,
+status, available request IDs and the structured error response. Credentials
+and selected private request fields are redacted. The log can still contain
+calendar identifiers and activity summaries, so review it before sharing.
 
 Test runs (`config::isolated()`) redirect every one of these paths to a
 scratch directory and never contact Google or the sync server.

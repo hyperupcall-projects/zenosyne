@@ -11,6 +11,17 @@ fn main() -> iced::Result {
 		Ok(mode) => mode,
 		Err(error) => error.exit(),
 	};
+	if mode != Mode::Help {
+		zenosyne_core::logging::init(match mode {
+			Mode::Sidebar => "desktop-sidebar",
+			Mode::Dock => "desktop-dock",
+			Mode::Daemon => "desktop-shortcuts",
+			Mode::WebExtension => "desktop-webextension",
+			Mode::Add => "desktop-add",
+			Mode::CheckTimeBlocks => "desktop-check-time-blocks",
+			Mode::Help => unreachable!(),
+		});
+	}
 
 	let result = match mode {
 		Mode::Help => cli::print_help().map_err(anyhow::Error::from),
@@ -18,19 +29,11 @@ fn main() -> iced::Result {
 		Mode::Daemon => panel::run(),
 		Mode::WebExtension => webextension::run(),
 		Mode::Sidebar => {
-			env_logger::Builder::from_env(
-				env_logger::Env::default().default_filter_or("zenosyne=info"),
-			)
-			.init();
 			let result = panel::layer::run();
 			zenosyne::window_effect::shutdown();
 			result.map_err(anyhow::Error::from)
 		}
 		Mode::Add => {
-			env_logger::Builder::from_env(
-				env_logger::Env::default().default_filter_or("zenosyne=info"),
-			)
-			.init();
 			let result = panel::layer::run_task_popover();
 			zenosyne::window_effect::shutdown();
 			result.map_err(anyhow::Error::from)
@@ -43,7 +46,11 @@ fn main() -> iced::Result {
 		}
 	};
 	if let Err(error) = result {
-		eprintln!("zenosyne: {error:#}");
+		if mode == Mode::Help {
+			eprintln!("zenosyne: {error:#}");
+		} else {
+			log::error!("zenosyne: {error:#}");
+		}
 		std::process::exit(1);
 	}
 	Ok(())

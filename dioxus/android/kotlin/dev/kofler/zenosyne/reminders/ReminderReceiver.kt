@@ -3,7 +3,7 @@ package dev.kofler.zenosyne.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import dev.kofler.zenosyne.AppLog
 
 /**
  * Everything reminders react to: a new plan from the app, an alarm coming
@@ -32,7 +32,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     Intent.ACTION_TIMEZONE_CHANGED -> Reminders.sync(context)
                 }
             } catch (error: Exception) {
-                Log.e("ZenosyneReminders", "Could not handle ${intent.action}", error)
+                AppLog.e(context, "ZenosyneReminders", "Could not handle ${intent.action}", error)
             } finally {
                 pending.finish()
             }

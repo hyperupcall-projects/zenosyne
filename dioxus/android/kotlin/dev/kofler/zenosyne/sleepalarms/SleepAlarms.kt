@@ -9,12 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import android.util.AtomicFile
 import dev.kofler.zenosyne.widget.WidgetRefreshService
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
+import dev.kofler.zenosyne.AppLog
 
 /** Native recurrence is independent of the app, jobs and network access. */
 object SleepAlarms {
@@ -113,7 +113,7 @@ object SleepAlarms {
 
     private fun syncAutomations(context: Context, plan: JSONObject) {
         runCatching { SleepAutomations.sync(context, plan) }
-            .onFailure { Log.w("SleepAlarms", "Could not sync sleep automations", it) }
+            .onFailure { AppLog.w(context, "SleepAlarms", "Could not sync sleep automations", it) }
     }
 
     /** Only one upcoming occurrence per rule is armed, then advanced on fire. */
@@ -147,7 +147,7 @@ object SleepAlarms {
             try {
                 manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pending(context, id, date, at))
                 scheduled += id
-            } catch (error: SecurityException) { Log.w("SleepAlarms", "Exact alarm access was revoked", error) }
+            } catch (error: SecurityException) { AppLog.w(context, "SleepAlarms", "Exact alarm access was revoked", error) }
         }
         prefs.edit().putStringSet("scheduled", scheduled).putStringSet("fired", fired).apply()
     }
@@ -191,7 +191,7 @@ class SleepAlarmReceiver : BroadcastReceiver() {
                     SleepAutomations.FIRE -> SleepAlarms.syncAutomations(context)
                     else -> SleepAlarms.sync(context)
                 }
-            } catch (error: Exception) { Log.e("SleepAlarms", "Could not handle alarm", error) }
+            } catch (error: Exception) { AppLog.e(context, "SleepAlarms", "Could not handle alarm", error) }
             finally { pending.finish() }
         }.start()
     }

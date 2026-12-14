@@ -193,7 +193,7 @@ pub(super) fn PollLocalChanges() -> Element {
 			let (next_reader, counters, nearby, names, reloaded, unsent) = match result {
 				Ok(result) => result,
 				Err(error) => {
-					eprintln!("Could not poll local changes: {error}");
+					log::warn!("Could not poll local changes: {error}");
 					reader = None;
 					tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 					continue;
@@ -229,7 +229,7 @@ pub(super) fn PollLocalChanges() -> Element {
 			if let Some(nearby) = nearby {
 				match nearby {
 					Ok(events) => nearby_events.set(events),
-					Err(error) => eprintln!("Could not read nearby calendar: {error}"),
+					Err(error) => log::warn!("Could not read nearby calendar: {error}"),
 				}
 			}
 

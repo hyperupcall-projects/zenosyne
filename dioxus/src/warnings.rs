@@ -36,6 +36,7 @@ impl State {
 		self.first_seen.retain(|(issue, _)| issues.contains(issue));
 		for issue in &issues {
 			if self.observed_at(issue).is_none() {
+				log::warn!("{}: {}", issue.title, issue.message);
 				self.first_seen.push((issue.clone(), now));
 			}
 		}

@@ -12,6 +12,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+mod request;
+pub use request::Request;
+
 /// The kinds of failure the app can tell apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
@@ -163,6 +166,7 @@ pub struct Refusal {
 	pub location: Option<String>,
 	pub retry_after: Option<Duration>,
 	pub body: String,
+	body_read_error: Option<String>,
 }
 
 impl Refusal {
@@ -174,7 +178,10 @@ impl Refusal {
 			.and_then(|value| value.to_str().ok())
 			.and_then(|value| value.trim().parse().ok())
 			.map(Duration::from_secs);
-		let body = response.into_body().read_to_string().unwrap_or_default();
+		let (body, body_read_error) = match response.into_body().read_to_string() {
+			Ok(body) => (body, None),
+			Err(error) => (String::new(), Some(error.to_string())),
+		};
 		let json = serde_json::from_str::<Value>(&body).ok();
 		let error = json.as_ref().map(|json| &json["error"]);
 		let text = |value: &Value| value.as_str().map(str::to_owned);
@@ -187,6 +194,7 @@ impl Refusal {
 			location: error.and_then(|error| text(&error["errors"][0]["location"])),
 			retry_after,
 			body,
+			body_read_error,
 		}
 	}
 
@@ -219,20 +227,6 @@ impl Refusal {
 			backtrace: Arc::new(Backtrace::force_capture()),
 			submitted_at: None,
 		}
-	}
-}
-
-/// Turns the outcome of a request into the response or a typed error.
-///
-/// Statuses of 400 and above are refusals, read for Google's reason.
-pub fn send(
-	context: &str,
-	result: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
-) -> Result<ureq::http::Response<ureq::Body>, GoogleError> {
-	match result {
-		Ok(response) if is_refusal(&response) => Err(Refusal::read(response).into_error(context)),
-		Ok(response) => Ok(response),
-		Err(error) => Err(GoogleError::transport(context, error)),
 	}
 }
 
@@ -313,6 +307,7 @@ mod tests {
 			location: None,
 			retry_after: Some(Duration::from_secs(7)),
 			body: String::new(),
+			body_read_error: None,
 		};
 		assert_eq!(
 			refusal.into_error("Google").kind,
@@ -337,6 +332,7 @@ mod tests {
 			location: None,
 			retry_after: None,
 			body: String::new(),
+			body_read_error: None,
 		};
 		assert_eq!(refusal.into_error("Tasks").to_string(), "Tasks: HTTP 503");
 	}

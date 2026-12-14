@@ -217,22 +217,20 @@ fn subject(response: &Value, id: &Id) -> Option<String> {
 }
 
 fn get(url: &str, token: &str) -> Result<Value, Failure> {
+	let request = google::Request::new("Gmail", "GET", url, token);
 	let result = api::agent()
 		.get(url)
 		.header("Authorization", &format!("Bearer {token}"))
 		.header("Accept", "application/json")
 		.call();
-	match result {
-		Ok(response) if google::is_refusal(&response) => {
-			let status = response.status().as_u16();
-			let detail = google::Refusal::read(response).detail();
-			Err(describe_error(status, &detail))
-		}
-		Ok(response) => response
-			.into_body()
-			.read_json()
-			.map_err(|error| Failure::Other(format!("Gmail response: {error}"))),
-		Err(error) => Err(Failure::Other(format!("Gmail: {error}"))),
+	match request.send(result) {
+		Ok(response) => request
+			.read_json(response, "Gmail response")
+			.map_err(|error| Failure::Other(error.to_string())),
+		Err(error) => Err(error.status.map_or_else(
+			|| Failure::Other(error.to_string()),
+			|status| describe_error(status, &error.detail),
+		)),
 	}
 }
 

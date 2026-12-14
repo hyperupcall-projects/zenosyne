@@ -582,7 +582,7 @@ impl Store {
 		match cache::snapshot(&books) {
 			Ok(snapshot) => Some((path, snapshot)),
 			Err(error) => {
-				eprintln!("could not prepare the contacts cache: {error}");
+				log::warn!("could not prepare the contacts cache: {error}");
 				None
 			}
 		}
@@ -635,7 +635,7 @@ fn persist(store: Signal<Store>) {
 	};
 	std::thread::spawn(move || {
 		if let Err(error) = snapshot.write(&path) {
-			eprintln!("could not save the contacts cache: {error}");
+			log::warn!("could not save the contacts cache: {error}");
 		}
 	});
 }

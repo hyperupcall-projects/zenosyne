@@ -70,6 +70,15 @@ pub fn request(method: &str, url: &str, token: &str, body: Option<&Value>) -> Re
 		("Authorization", authorization.as_str()),
 		("Accept", "application/json"),
 	];
+	let context = if url.starts_with(api::TASKS) || url.starts_with(api::TASK_LISTS) {
+		"Google Tasks"
+	} else {
+		"Google Calendar"
+	};
+	let mut request = google::Request::new(context, method, url, token);
+	if let Some(body) = body {
+		request = request.with_body(body);
+	}
 	let result = match (method, body) {
 		(_, Some(body)) => {
 			let headers = [headers[0], headers[1], ("Content-Type", "application/json")];
@@ -81,33 +90,29 @@ pub fn request(method: &str, url: &str, token: &str, body: Option<&Value>) -> Re
 		("POST" | "PUT" | "PATCH", None) => api::run(method, url, &headers, ""),
 		(_, None) => api::run(method, url, &headers, ()),
 	};
-	match result {
+	match request.send(result) {
 		Ok(response) if response.status() == 204 => Ok(Value::Null),
-		Ok(response) if google::is_refusal(&response) => {
-			let status = response.status().as_u16();
-			let detail = google::Refusal::read(response).detail();
-			let message = if status == 403 && detail.to_lowercase().contains("scope") {
-				"Reconnect Google in Settings to allow task scheduling and calendar creation"
-					.to_owned()
-			} else {
-				format!("Google: {detail}")
-			};
+		Ok(response) => request
+			.read_json(response, "Google response")
+			.map_err(|error| Error {
+				status: None,
+				message: error.to_string(),
+				transport: true,
+			}),
+		Err(error) => {
+			let message =
+				if error.status == Some(403) && error.detail.to_lowercase().contains("scope") {
+					"Reconnect Google in Settings to allow task scheduling and calendar creation"
+						.to_owned()
+				} else {
+					format!("Google: {}", error.detail)
+				};
 			Err(Error {
-				status: Some(status),
+				status: error.status,
 				message,
-				transport: false,
+				transport: error.status.is_none(),
 			})
 		}
-		Ok(response) => response.into_body().read_json().map_err(|e| Error {
-			status: None,
-			message: format!("Google response: {e}"),
-			transport: true,
-		}),
-		Err(error) => Err(Error {
-			status: None,
-			message: format!("Google: {error}"),
-			transport: true,
-		}),
 	}
 }
 

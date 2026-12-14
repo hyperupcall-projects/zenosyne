@@ -114,17 +114,11 @@ pub struct Draft {
 #[derive(Debug, Clone)]
 pub struct DraftError {
 	pub message: String,
-	pub google: Option<calendar::google::GoogleError>,
-	pub visible_trace: Option<String>,
 }
 
 impl From<String> for DraftError {
 	fn from(message: String) -> Self {
-		Self {
-			message,
-			google: None,
-			visible_trace: None,
-		}
+		Self { message }
 	}
 }
 
@@ -136,11 +130,7 @@ impl From<&str> for DraftError {
 
 impl From<calendar::google::GoogleError> for DraftError {
 	fn from(error: calendar::google::GoogleError) -> Self {
-		Self {
-			message: error.to_string(),
-			google: Some(error),
-			visible_trace: None,
-		}
+		error.to_string().into()
 	}
 }
 
@@ -195,7 +185,6 @@ pub enum Action {
 	Fetched(u64, Result<integrations::Details, String>),
 	Create,
 	Created(Result<Event, DraftError>),
-	ToggleStackTrace,
 	/// Open or close the day chooser under a task.
 	ChooseDay(String),
 	/// The day typed into the chooser changed.
@@ -456,21 +445,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 		Action::Created(result) => created(state, result),
-		Action::ToggleStackTrace => {
-			if let Some(error) = state
-				.inbox
-				.draft
-				.as_mut()
-				.and_then(|draft| draft.error.as_mut())
-			{
-				error.visible_trace = if error.visible_trace.is_some() {
-					None
-				} else {
-					error.google.as_ref().map(|google| google.diagnostics())
-				};
-			}
-			Task::none()
-		}
 		Action::ChooseDay(id) => {
 			state.inbox.error = None;
 			if state.inbox.scheduling.as_deref() == Some(id.as_str()) {

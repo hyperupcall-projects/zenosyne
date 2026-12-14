@@ -53,7 +53,6 @@ fn sync_logs_update_without_rendering_the_root_or_calendar() {
 			at: chrono::Local::now(),
 			text: "Saved without redrawing calendar".into(),
 			failed: false,
-			error: None,
 		}])
 	});
 	dom.render_immediate_to_vec();

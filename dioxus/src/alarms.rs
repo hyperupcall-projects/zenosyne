@@ -77,7 +77,7 @@ impl Shared {
 		match load() {
 			Ok(found) if found.alarms != self.library.peek().alarms => self.library.set(found),
 			Ok(_) => {}
-			Err(message) => eprintln!("Could not read the alarms: {message}"),
+			Err(message) => log::warn!("Could not read the alarms: {message}"),
 		}
 	}
 }

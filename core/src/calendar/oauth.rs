@@ -395,6 +395,21 @@ fn post_token(
 	context: &str,
 	invalid_grant_help: &str,
 ) -> Result<TokenResponse, GoogleError> {
+	let credentials: Vec<_> = body
+		.split('&')
+		.filter_map(|field| {
+			let (key, value) = field.split_once('=')?;
+			matches!(
+				key,
+				"client_secret" | "code" | "code_verifier" | "refresh_token"
+			)
+			.then(|| urlencoding::decode(value).ok())
+			.flatten()
+		})
+		.collect();
+	let credentials: Vec<&str> = credentials.iter().map(|value| value.as_ref()).collect();
+	let request =
+		super::google::Request::new(context, "POST", TOKEN_URL, "").with_secrets(&credentials);
 	let result = super::api::agent()
 		.post(TOKEN_URL)
 		.header("Content-Type", "application/x-www-form-urlencoded")
@@ -402,21 +417,16 @@ fn post_token(
 
 	match result {
 		Ok(response) if super::google::is_refusal(&response) => {
-			let code = response.status().as_u16();
-			let refusal = response
-				.into_body()
-				.read_json::<TokenError>()
-				.unwrap_or_else(|_| TokenError {
+			let response = request.refusal(response);
+			let code = response.status;
+			let refusal =
+				serde_json::from_str::<TokenError>(&response.body).unwrap_or_else(|_| TokenError {
 					error: format!("HTTP {code}"),
 					error_description: String::new(),
 				});
 			Err(refusal.into_error(context, code, invalid_grant_help))
 		}
-		Ok(response) => response
-			.into_body()
-			.read_json()
-			.map_err(|error| GoogleError::transport("Google token response", error)),
-		Err(error) => Err(GoogleError::transport(context, error)),
+		result => request.read_json(request.send(result)?, "Google token response"),
 	}
 }
 

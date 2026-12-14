@@ -812,15 +812,7 @@ fn creation_form<'a>(
 }
 
 pub(crate) fn draft_error(error: &crate::inbox::DraftError, size: f32) -> Element<'_, Message> {
-	let mut content = column![text(&error.message).size(size).style(text::danger)].spacing(4);
-	if error.google.is_some() {
-		content = content.push(super::controls::stack_trace(
-			error.visible_trace.as_deref(),
-			size,
-			msg(Action::ToggleStackTrace),
-		));
-	}
-	content.into()
+	text(&error.message).size(size).style(text::danger).into()
 }
 
 /// The picture each way of capturing an item is shown with: the footer's

@@ -212,7 +212,7 @@ fn write(day: Option<&WidgetDay>) -> bool {
 	match write_snapshot(&path, day, day::Theme::load) {
 		Ok(changed) => changed,
 		Err(error) => {
-			eprintln!("Could not write widget snapshot: {error}");
+			log::warn!("Could not write widget snapshot: {error}");
 			false
 		}
 	}
@@ -256,7 +256,7 @@ fn refresh() -> bool {
 	// reminders stale, so carry on and only ask for the retry at the end. The
 	// receipt stays on disk, and it still holds the alarm as stopped.
 	let recorded = crate::sleep_alarms::record_wakeups(&config)
-		.inspect_err(|error| eprintln!("Could not record alarm wake-up: {error}"))
+		.inspect_err(|error| log::warn!("Could not record alarm wake-up: {error}"))
 		.is_ok();
 	publish_theme();
 	// Standalone alarms do not depend on Google sign-in or calendar reminders.
@@ -269,7 +269,7 @@ fn refresh() -> bool {
 	let mut snapshot = match day::load_day(today, &config.calendar) {
 		Ok(snapshot) => snapshot,
 		Err(error) => {
-			eprintln!("Could not sync today for the widget: {error}");
+			log::warn!("Could not sync today for the widget: {error}");
 			return false;
 		}
 	};
@@ -350,8 +350,7 @@ pub extern "system" fn Java_dev_kofler_zenosyne_widget_WidgetRefreshService_nati
 					context.into_raw().cast(),
 				);
 			}
-			crate::prepare_android_storage();
-			crate::forward_output_to_logcat();
+			crate::start_android_logging("android-widget");
 			zenosyne_core::database_sync::start();
 		});
 		Ok(refresh())

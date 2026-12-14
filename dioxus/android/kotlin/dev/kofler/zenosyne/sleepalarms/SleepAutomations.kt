@@ -10,10 +10,10 @@ import android.net.Uri
 import android.os.Build
 import android.service.notification.Condition
 import android.service.notification.ZenPolicy
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import dev.kofler.zenosyne.AppLog
 
 /** Called under SleepAlarms' scheduler lock, including when a night ends. */
 internal object SleepAutomations {
@@ -97,7 +97,7 @@ internal object SleepAutomations {
                     .putStringSet("fired", fired).commit()
             }
         } catch (error: SecurityException) {
-            Log.w("SleepAutomations", "Modes or exact alarm access was revoked", error)
+            AppLog.w(context, "SleepAutomations", "Modes or exact alarm access was revoked", error)
         }
     }
 

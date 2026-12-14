@@ -748,6 +748,7 @@ pub fn get(url: &str) -> Result<Value, String> {
 	match crate::calendar::api::agent().get(url).call() {
 		Ok(response) if crate::calendar::google::is_refusal(&response) => {
 			let code = response.status().as_u16();
+			log::warn!("Mapbox request returned HTTP {code}");
 			let detail = response
 				.into_body()
 				.read_json::<Value>()
@@ -762,12 +763,19 @@ pub fn get(url: &str) -> Result<Value, String> {
 				.unwrap_or_else(|| format!("HTTP {code}"));
 			Err(format!("Mapbox: {detail}"))
 		}
-		Ok(response) => response
-			.into_body()
-			.read_json::<Value>()
-			.map_err(|error| format!("Mapbox: {error}")),
+		Ok(response) => response.into_body().read_json::<Value>().map_err(|error| {
+			log::warn!(
+				"Could not decode Mapbox response: {}",
+				transport_kind(&error)
+			);
+			format!("Mapbox: {error}")
+		}),
 		// The URL carries the token, which must not end up in the settings page.
-		Err(error) => Err(format!("Mapbox: {}", transport_kind(&error))),
+		Err(error) => {
+			let kind = transport_kind(&error);
+			log::warn!("Mapbox request failed: {kind}");
+			Err(format!("Mapbox: {kind}"))
+		}
 	}
 }
 

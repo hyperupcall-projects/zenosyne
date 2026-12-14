@@ -271,11 +271,6 @@ pub struct Handled {
 
 /// Runs the native-messaging host for one message.
 pub fn run() -> anyhow::Result<()> {
-	let _ = env_logger::Builder::from_env(
-		env_logger::Env::default().default_filter_or("zenosyne=info"),
-	)
-	.try_init();
-
 	let mut stdin = io::stdin().lock();
 	let message = match read_message(&mut stdin) {
 		Ok(Some(message)) => message,

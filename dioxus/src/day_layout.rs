@@ -111,7 +111,7 @@ fn learn_width(width: f32) {
 			)
 		});
 	if let Err(error) = result {
-		eprintln!("could not save the grid's width: {error}");
+		log::warn!("could not save the grid's width: {error}");
 	}
 }
 

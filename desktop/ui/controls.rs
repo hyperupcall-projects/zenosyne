@@ -1685,43 +1685,6 @@ pub fn scrollable<'a, M: 'a>(
 		.style(scrollable_style)
 }
 
-pub fn stack_trace<'a>(
-	trace: Option<&'a str>,
-	size: f32,
-	toggle: crate::app::Message,
-) -> Element<'a, crate::app::Message> {
-	use iced::widget::{button, column, container, text};
-	let label = if trace.is_some() {
-		"Hide stack trace"
-	} else {
-		"Show stack trace"
-	};
-	let mut content = column![
-		button(text(label).size(size))
-			.style(secondary)
-			.on_press(toggle)
-	]
-	.spacing(4);
-	if let Some(trace) = trace {
-		content = content.push(
-			container(
-				scrollable(
-					text(trace)
-						.font(iced::Font::MONOSPACE)
-						.size(size)
-						.width(iced::Fill)
-						.wrapping(text::Wrapping::Glyph),
-				)
-				.height(iced::Length::Shrink),
-			)
-			.max_height(144)
-			.padding(6)
-			.style(surface),
-		);
-	}
-	content.into()
-}
-
 /// The room on either side of a time grid's scrollbar, which runs to the edge
 /// of its card rather than of padding around it.
 pub const GRID_SCROLLBAR_MARGIN: f32 = 3.0;

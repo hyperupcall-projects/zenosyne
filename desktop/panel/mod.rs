@@ -313,9 +313,6 @@ impl Controller {
 
 /// Runs the daemon: register the shortcuts, then act on every press.
 pub fn run() -> Result<()> {
-	env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("zenosyne=info"))
-		.init();
-
 	let config = PanelConfig::load();
 	log::info!(
 		"shortcut daemon starting (side={:?}, width={}px)",

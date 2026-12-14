@@ -20,10 +20,10 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log
 import dev.kofler.zenosyne.R
 import org.json.JSONObject
 import java.io.File
+import dev.kofler.zenosyne.AppLog
 
 /**
  * Temporarily pins Android's alarm stream to full scale while ringing so each
@@ -133,7 +133,7 @@ class SleepAlarmService : Service() {
             val temporary = File(filesDir, "$RINGING.tmp")
             temporary.writeText(JSONObject().put("until", at).toString())
             temporary.renameTo(File(filesDir, RINGING))
-        }.onFailure { Log.w("SleepAlarms", "Could not publish the ringing state", it) }
+        }.onFailure { AppLog.w(this, "SleepAlarms", "Could not publish the ringing state", it) }
     }
 
     private fun stopAndRecord() {
@@ -141,7 +141,7 @@ class SleepAlarmService : Service() {
         try {
             SleepAlarms.recordWakeups(this, ringing.stop(), at)
         } catch (error: Exception) {
-            Log.e("SleepAlarms", "Could not record wake-up time", error)
+            AppLog.e(this, "SleepAlarms", "Could not record wake-up time", error)
         }
         stopSelf()
     }
@@ -185,7 +185,7 @@ class SleepAlarmService : Service() {
                 if (fadeMs > 0) fadeIn(id, player, percent, independent, fadeMs)
                 player
             } catch (error: Exception) {
-                Log.w("SleepAlarms", "Could not play alarm sound", error)
+                AppLog.w(this, "SleepAlarms", "Could not play alarm sound", error)
                 player.release(); null
             }
         }
@@ -206,7 +206,7 @@ class SleepAlarmService : Service() {
                 val elapsed = SystemClock.uptimeMillis() - start
                 val gain = SleepAlarmVolume.fadedGain(percent, independent, elapsed, fadeMs)
                 runCatching { player.setVolume(gain, gain) }
-                    .onFailure { Log.w("SleepAlarms", "Could not fade in alarm sound", it); return }
+                    .onFailure { AppLog.w(this@SleepAlarmService, "SleepAlarms", "Could not fade in alarm sound", it); return }
                 if (elapsed < fadeMs) handler.postDelayed(this, FADE_STEP_MS)
             }
         }, FADE_STEP_MS)
@@ -235,7 +235,7 @@ class SleepAlarmService : Service() {
             } else {
                 @Suppress("DEPRECATION") vibrator.vibrate(wanted.timings, 0, attributes)
             }
-        }.onFailure { Log.w("SleepAlarms", "Could not vibrate", it) }
+        }.onFailure { AppLog.w(this, "SleepAlarms", "Could not vibrate", it) }
     }
 
     override fun onDestroy() {
@@ -281,7 +281,7 @@ class SleepAlarmService : Service() {
                 isFixed = { audio.isVolumeFixed },
                 writeVolume = { level ->
                     runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, level, 0); true }
-                        .onFailure { Log.w("SleepAlarms", "Could not set alarm stream volume", it) }
+                        .onFailure { AppLog.w(app, "SleepAlarms", "Could not set alarm stream volume", it) }
                         .getOrDefault(false)
                 },
                 loadSaved = { if (prefs.contains(SAVED_VOLUME)) prefs.getInt(SAVED_VOLUME, 0) else null },

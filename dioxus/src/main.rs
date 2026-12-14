@@ -10,6 +10,8 @@ mod about;
 mod agenda;
 mod ai_input;
 mod alarms;
+#[cfg(target_os = "android")]
+mod android_logging;
 mod app;
 mod assist;
 mod block_planner;
@@ -83,6 +85,7 @@ return false;
 
 #[cfg(not(target_os = "android"))]
 fn main() {
+	zenosyne_core::logging::init("dioxus-desktop");
 	zenosyne_core::database_sync::start();
 	dioxus::LaunchBuilder::desktop()
 		.with_cfg(
@@ -113,8 +116,7 @@ fn window_background() -> (u8, u8, u8, u8) {
 
 #[cfg(target_os = "android")]
 fn main() {
-	prepare_android_storage();
-	forward_output_to_logcat();
+	start_android_logging("android");
 	zenosyne_core::database_sync::start();
 	// Dioxus disables the context menu by default in release builds by injecting
 	// a document-wide `contextmenu` handler that calls `preventDefault()`. On
@@ -124,6 +126,18 @@ fn main() {
 	dioxus::LaunchBuilder::new()
 		.with_cfg(dioxus::mobile::Config::new().with_disable_context_menu(false))
 		.launch(App);
+}
+
+#[cfg(target_os = "android")]
+fn start_android_logging(component: &'static str) {
+	let files = prepare_android_storage();
+	forward_output_to_logcat();
+	if let Some(files) = files {
+		zenosyne_core::logging::init_android(&files, component);
+	} else {
+		zenosyne_core::logging::init(component);
+		log::warn!("Could not resolve Android's private files directory");
+	}
 }
 
 /// Android sends a native library's stdout and stderr to /dev/null, which
@@ -186,10 +200,8 @@ fn forward_output_to_logcat() {
 
 /// Point the shared data layer at the app's private internal storage.
 #[cfg(target_os = "android")]
-fn prepare_android_storage() {
-	let Some((files, cache)) = android_storage_dirs() else {
-		return;
-	};
+fn prepare_android_storage() -> Option<std::path::PathBuf> {
+	let (files, cache) = android_storage_dirs()?;
 
 	let config = files.join("config");
 	let data = files.join("data");
@@ -222,6 +234,7 @@ fn prepare_android_storage() {
 			}
 		}
 	}
+	Some(files)
 }
 
 #[cfg(target_os = "android")]
@@ -2047,7 +2060,6 @@ mod tests {
 			at: at + chrono::Duration::seconds(10),
 			text: "Saved task".into(),
 			failed: false,
-			error: None,
 		};
 		let entries = merged_log(vec![sync], vec![google]);
 		assert_eq!(entries.len(), 2);

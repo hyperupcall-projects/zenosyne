@@ -97,7 +97,7 @@ impl NotesStore {
 				}
 				self.fingerprint.set(Some(fingerprint));
 			}
-			Err(error) => eprintln!("Could not reload notes: {error}"),
+			Err(error) => log::warn!("Could not reload notes: {error}"),
 		}
 	}
 
