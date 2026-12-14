@@ -1167,6 +1167,14 @@ pub fn ghost(t: &Theme, s: button::Status) -> button::Style {
 	}
 }
 
+/// A bare label that fills in under the pointer, with no edge: a log entry's
+/// time, which copies the entry.
+pub fn bare(t: &Theme, s: button::Status) -> button::Style {
+	let mut style = ghost(t, s);
+	style.border.width = 0.0;
+	style
+}
+
 /// A navigation entry: outlined in the accent while its page is on show.
 pub fn nav(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
 	move |t, s| {

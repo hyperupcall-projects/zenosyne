@@ -44,7 +44,7 @@ object MediaInput {
                     .putExtra("id", token).putExtra("source", request.getString("source"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            "copy" -> (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Model debug", request.getString("text")))
+            "copy" -> (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(request.optString("label", "Copied text"), request.getString("text")))
             "poll" -> Unit
             "stop" -> if (current(token)) stop.set(true)
             "cancel" -> if (current(token)) {

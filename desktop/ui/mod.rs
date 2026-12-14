@@ -1698,16 +1698,20 @@ fn activity_log<'a>(
 		} else {
 			what
 		};
-		entries = entries.push(
-			row![
-				text(time)
-					.size(metrics.label() - 1.0)
-					.style(text::secondary)
-					.wrapping(text::Wrapping::None),
-				what,
-			]
-			.spacing(8.0),
-		);
+		// The time fills in under the pointer and copies the entry, so an
+		// error can be pasted into a report.
+		let time = button(
+			text(time)
+				.size(metrics.label() - 1.0)
+				.style(text::secondary)
+				.wrapping(text::Wrapping::None),
+		)
+		.padding([0, 3])
+		.style(crate::ui::controls::bare)
+		.on_press(Message::Navigation(
+			NavigationMessage::ActivityLogEntryCopied(entry.text.clone()),
+		));
+		entries = entries.push(row![time, what].spacing(5.0));
 	}
 	if empty {
 		entries = entries.push(

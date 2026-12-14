@@ -465,10 +465,7 @@ pub fn Controls(
 					div {class:"modal",role:"dialog",aria_label:"Model debug",onpointerdown:move |event|event.stop_propagation(),
 						div {class:"modal-head",h2 {class:"modal-title","Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
 						pre {class:"ai-debug-log","{log}"}
-						button {class:"btn",r#type:"button",onclick:move |_| { #[cfg(target_os = "android")]
-								if let Err(message) = media_input::request(json!({"op":"copy","id":"debug","text":log()})) {error.set(Some(message));}
-								#[cfg(not(target_os = "android"))]
-								{let text = serde_json::to_string(&log()).unwrap_or_default(); document::eval(&format!("navigator.clipboard.writeText({text})"));} },"Copy debug log"}
+						button {class:"btn",r#type:"button",onclick:move |_| if let Err(message) = media_input::copy("Model debug", &log()) {error.set(Some(message));},"Copy debug log"}
 					}
 				}
 			}

@@ -643,7 +643,18 @@ pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 					}
 					for (time, text, failed, key) in log_entries() {
 						p { key: "{key}", class: if failed { "log-entry failed" } else { "log-entry" },
-							span { class: "log-time hint", "{time}" }
+							button {
+								class: "log-time hint",
+								r#type: "button",
+								aria_label: "Copy log entry",
+								onclick: {
+									let text = text.clone();
+									move |_| {
+										let _ = crate::media_input::copy("Log entry", &text);
+									}
+								},
+								"{time}"
+							}
 							span { class: "log-text", "{text}" }
 						}
 					}

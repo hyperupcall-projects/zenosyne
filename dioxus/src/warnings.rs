@@ -115,10 +115,17 @@ pub fn IssueList(
 					div { class: "warning-item-heading",
 						h3 { "{issue.title}" }
 						if let Some(at) = state.read().observed_at(&issue) {
-							time {
+							button {
 								class: "warning-time",
-								datetime: at.to_rfc3339(),
-								{at.format("%H:%M").to_string()}
+								r#type: "button",
+								aria_label: "Copy {issue.title}",
+								onclick: {
+									let (title, message) = (issue.title, issue.message.clone());
+									move |_| {
+										let _ = crate::media_input::copy(title, &message);
+									}
+								},
+								time { datetime: at.to_rfc3339(), {at.format("%H:%M").to_string()} }
 							}
 						}
 					}

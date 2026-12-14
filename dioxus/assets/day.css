@@ -3697,6 +3697,35 @@ button.unresolved-bar:focus-visible {
     font-variant-numeric: tabular-nums;
 }
 
+/* An entry's time fills in under the pointer or finger and copies the
+   entry, so an error can be pasted into a report. */
+.log-time,
+.warning-time {
+    margin: 0;
+    padding: 1px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.log-time:hover,
+.warning-time:hover {
+    background: var(--hover);
+}
+
+.log-time:active,
+.warning-time:active {
+    background: var(--pressed);
+}
+
+.log-time:focus-visible,
+.warning-time:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
 .log-text {
     min-width: 0;
     overflow-wrap: anywhere;

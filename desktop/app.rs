@@ -600,6 +600,8 @@ pub enum NavigationMessage {
 	ClockToggled,
 	/// The log of background work, opened from the foot of the panel.
 	ActivityLogToggled,
+	/// A log entry's time was pressed, copying the entry's text.
+	ActivityLogEntryCopied(String),
 	/// The multimedia New button at the foot of the panel was pressed.
 	NewMenuToggled,
 	/// Escape put away the popup on show.
