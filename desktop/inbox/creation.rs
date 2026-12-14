@@ -275,6 +275,9 @@ pub(super) fn entry_wants_zoom(state: &State) -> bool {
 fn validate(kind: DraftKind, draft: &calendar::EditDraft) -> Result<(), String> {
 	if deadline::parse_date(&draft.date_text).is_err()
 		|| deadline::parse_date(&draft.end_date_text).is_err()
+		|| (!draft.all_day
+			&& (calendar::parse_clock(&draft.start_text).is_none()
+				|| calendar::parse_clock(&draft.end_text).is_none()))
 	{
 		return Err("Enter valid dates and times, with the end after the start".into());
 	}
@@ -290,20 +293,31 @@ pub(super) fn create(state: &mut State) -> Task<Message> {
 		.inbox
 		.draft
 		.as_ref()
-		.filter(|form| !form.saving)
+		.filter(|form| !form.saving && !form.fetching)
 		.and_then(|form| form.kind)
 	else {
 		return Task::none();
 	};
+	let imported = state.inbox.image.selected.is_some();
+	state.inbox.draft.as_mut().unwrap().error = None;
 	let Some(entry) = entry_mut(state) else {
 		return Task::none();
 	};
 	entry.meeting.add_typed_address();
-	let draft = entry.clone();
-	if let Err(error) = validate(kind, &draft) {
-		state.calendar.error = Some(error);
+	if let Err(error) = validate(kind, entry).and_then(|()| {
+		if kind == DraftKind::Event {
+			prepare_event_insert(entry)?;
+		}
+		Ok(())
+	}) {
+		if imported {
+			state.inbox.draft.as_mut().unwrap().error = Some(error);
+		} else {
+			state.calendar.error = Some(error);
+		}
 		return Task::none();
 	}
+	let draft = entry.clone();
 	let (habit, persist) = if kind == DraftKind::Habit {
 		let chosen = state
 			.inbox
@@ -323,12 +337,23 @@ pub(super) fn create(state: &mut State) -> Task<Message> {
 	entry_mut(state).unwrap().saving = true;
 	state.calendar.error = None;
 	let settings = state.config.calendar.clone();
-	let color = entry_event(state, kind).color;
+	let color = if kind == DraftKind::Event {
+		state.calendar.calendar_color(&draft.calendar_id)
+	} else {
+		entry_event(state, kind).color
+	};
 	Task::batch([
 		persist,
 		blocking::run(move || write_entry(&settings, draft, kind, habit, color))
 			.map(|result| Message::Inbox(Action::Created(result))),
 	])
+}
+
+pub(crate) fn prepare_event_insert(draft: &mut calendar::EditDraft) -> Result<(), String> {
+	if draft.creation_id.is_none() {
+		draft.creation_id = Some(calendar::operations::new_id()?);
+	}
+	Ok(())
 }
 
 /// Writes a new event, time block or habit from the draft that filled it in, and
@@ -382,12 +407,7 @@ pub(crate) fn write_entry(
 			event.calendar_id = calendar;
 		}
 		DraftKind::Event => {
-			let saved = calendar::all_day::create(
-				&draft.calendar_id,
-				&draft,
-				&description,
-				Some(&draft.meeting),
-			)?;
+			let saved = calendar::all_day::create_confirmed(&draft, &description, &draft.meeting)?;
 			event.id = saved.id;
 			event.details.link = saved.link;
 			event.details.meeting = saved.meeting;

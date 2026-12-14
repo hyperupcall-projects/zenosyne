@@ -133,7 +133,7 @@ struct Write {
 	label: String,
 	job: Job,
 	/// Told Google's answer, for a caller waiting on it (see [`submit_and_wait`]).
-	done: Option<mpsc::Sender<Result<(), String>>>,
+	done: Option<Answer>,
 }
 
 /// What a delete on its way to Google takes away besides the item it names,
@@ -565,6 +565,18 @@ pub fn submit_and_wait(
 	calendar: &str,
 	id: &str,
 ) -> Result<(), String> {
+	submit_for_answer(job, event, calendar, id).map(|_| ())
+}
+
+/// Waits for the event insert to return its identity and links.
+pub(super) fn submit_event_and_wait(job: Job, event: &Event) -> Result<api::Inserted, String> {
+	match submit_for_answer(job, Some(event), &event.calendar_id, &event.id)? {
+		Some(Mapping::Inserted { event, .. }) => Ok(event),
+		_ => Err("Google Calendar did not confirm the new event".into()),
+	}
+}
+
+fn submit_for_answer(job: Job, event: Option<&Event>, calendar: &str, id: &str) -> WriteResult {
 	let path = task_db::path().ok_or("Cannot locate database")?;
 	let mut writes = record_in(&path, job, event, calendar, id)?;
 	let (sender, answer) = mpsc::channel();
@@ -581,7 +593,17 @@ fn dispatch(path: &Path, writes: Vec<Write>) -> Result<(), String> {
 		// Test runs keep everything local: nothing may reach Google.
 		if crate::config::isolated() {
 			let entity = write.entity.clone();
-			send_in(path, write, |_| Ok(None))?;
+			send_in(path, write, |job| match job {
+				Job::Create { id, calendar, .. } => Ok(Some(Mapping::Inserted {
+					event: api::Inserted {
+						id: id.clone(),
+						..Default::default()
+					},
+					local: id,
+					calendar,
+				})),
+				_ => Ok(None),
+			})?;
 			settle_series(path, &entity)?;
 		} else {
 			worker(path).send(Work::Write(Box::new(write)));
@@ -614,13 +636,14 @@ impl Worker {
 }
 
 /// Where a caller waiting on a write is told Google's answer.
-type Answer = mpsc::Sender<Result<(), String>>;
+type WriteResult = Result<Option<Mapping>, String>;
+type Answer = mpsc::Sender<WriteResult>;
 
 /// For an answer to a whole series, takes the caller's wait out of `write`,
 /// handing back where its answer will arrive instead: Google's reply holds
 /// only the series' master, so the caller is told only once the occurrences
 /// are fetched again and unlocked, and shows the answer on all of them at once.
-fn deferred_answer(write: &mut Write) -> Option<(Answer, mpsc::Receiver<Result<(), String>>)> {
+fn deferred_answer(write: &mut Write) -> Option<(Answer, mpsc::Receiver<WriteResult>)> {
 	if !matches!(
 		write.job,
 		Job::Reply {
@@ -647,7 +670,7 @@ fn worker(path: &Path) -> &'static Worker {
 			let mut settling: Vec<String> = Vec::new();
 			// Callers told Google's answer only once the series their write
 			// changed is back and unlocked (see `deferred_answer`).
-			let mut deferred: Vec<(Answer, Result<(), String>)> = Vec::new();
+			let mut deferred: Vec<(Answer, WriteResult)> = Vec::new();
 			while let Ok(mut work) = receiver.recv() {
 				loop {
 					match work {
@@ -1478,9 +1501,28 @@ pub fn cached_event(calendar: &str, id: &str) -> Result<Option<Event>, String> {
 	super::repository::event(&path, calendar, id)
 }
 
-/// A successful write that gave something a new ID: the local ID, Google's,
-/// and the calendar or task list it is on.
-type Mapping = Option<(String, String, String)>;
+/// The Google identity assigned by a write.
+enum Mapping {
+	Identity(String, String, String),
+	Inserted {
+		local: String,
+		calendar: String,
+		event: api::Inserted,
+	},
+}
+
+impl Mapping {
+	fn identity(&self) -> (&str, &str, &str) {
+		match self {
+			Self::Identity(local, remote, calendar) => (local, remote, calendar),
+			Self::Inserted {
+				local,
+				calendar,
+				event,
+			} => (local, &event.id, calendar),
+		}
+	}
+}
 
 /// Sends one recorded write and records Google's answer: on success the item
 /// is unlocked, on failure its local copy is dropped so it shows what Google
@@ -1488,7 +1530,7 @@ type Mapping = Option<(String, String, String)>;
 fn send_in(
 	path: &Path,
 	write: Write,
-	run: impl FnOnce(Job) -> Result<Mapping, google::GoogleError>,
+	run: impl FnOnce(Job) -> Result<Option<Mapping>, google::GoogleError>,
 ) -> Result<(), String> {
 	let Write {
 		entity,
@@ -1527,10 +1569,10 @@ fn send_in(
 		Err(error) => log_write(format!("Could not save to Google: {label}: {error}"), true),
 	}
 	if let Some(done) = done {
-		let answer = match (&outcome, &recorded) {
+		let answer = match (outcome, &recorded) {
 			(Err(error), _) => Err(error.to_string()),
 			(Ok(_), Err(error)) => Err(error.clone()),
-			(Ok(_), Ok(())) => Ok(()),
+			(Ok(mapping), Ok(())) => Ok(mapping),
 		};
 		// The caller may have stopped waiting; nothing is lost.
 		let _ = done.send(answer);
@@ -1541,7 +1583,7 @@ fn send_in(
 fn finish(
 	path: &Path,
 	entity: &str,
-	outcome: &Result<Mapping, google::GoogleError>,
+	outcome: &Result<Option<Mapping>, google::GoogleError>,
 	last: bool,
 	deletes: bool,
 	destination: Option<&str>,
@@ -1558,7 +1600,8 @@ fn finish(
 				super::hidden::move_metadata(&tx, calendar, destination, id)
 					.map_err(|e| e.to_string())?;
 			}
-			if let Some((local, remote, calendar)) = mapping {
+			if let Some(mapping) = mapping {
+				let (local, remote, calendar) = mapping.identity();
 				tx.execute("INSERT INTO google_id_map(local,remote,calendar) VALUES(?1,?2,?3) ON CONFLICT(local) DO UPDATE SET remote=excluded.remote,calendar=excluded.calendar",params![local,remote,calendar]).map_err(|e|e.to_string())?;
 			}
 			if deletes {
@@ -1624,7 +1667,7 @@ fn execute(
 	s: &CalendarSettings,
 	job: Job,
 	local_id: &str,
-) -> Result<Mapping, google::GoogleError> {
+) -> Result<Option<Mapping>, google::GoogleError> {
 	match job {
 		Job::Edit {
 			original,
@@ -1675,7 +1718,7 @@ fn execute(
 				scheduled_as.as_deref(),
 			)?;
 			if ids::bare_task(&saved.id) != old {
-				return Ok(Some((
+				return Ok(Some(Mapping::Identity(
 					old,
 					ids::bare_task(&saved.id).into(),
 					saved.calendar_id,
@@ -1717,7 +1760,7 @@ fn execute(
 			options,
 			meeting,
 		} => {
-			let result = send::create_event(
+			let event = send::create_event(
 				client,
 				&id,
 				&calendar,
@@ -1733,9 +1776,12 @@ fn execute(
 				pair.as_deref(),
 				options.as_ref(),
 				meeting.as_ref(),
-			);
-			let saved = result?;
-			return Ok(Some((id, saved.id, calendar)));
+			)?;
+			return Ok(Some(Mapping::Inserted {
+				local: id,
+				calendar,
+				event,
+			}));
 		}
 		Job::CreateHabit {
 			id,
@@ -1745,7 +1791,7 @@ fn execute(
 		} => {
 			let result = send::create_habit(client, &id, &draft, color.as_deref(), &habit);
 			let saved = result?;
-			return Ok(Some((id, saved.id, saved.calendar_id)));
+			return Ok(Some(Mapping::Identity(id, saved.id, saved.calendar_id)));
 		}
 		Job::Sleep { event, new } => {
 			super::sleep::send(client, event, new)?;
@@ -1769,7 +1815,7 @@ fn execute(
 			let old = task.id.clone();
 			let token = client.access_token()?;
 			super::calendar_tasks::create(&token, &mut task, s)?;
-			return Ok(Some((old, task.id, task.calendar_id)));
+			return Ok(Some(Mapping::Identity(old, task.id, task.calendar_id)));
 		}
 		Job::CreateTask {
 			task,
@@ -1793,7 +1839,7 @@ fn execute(
 						.is_some_and(|d| d.id == data.id)
 				});
 			if let Some(existing) = existing {
-				return Ok(Some((
+				return Ok(Some(Mapping::Identity(
 					ids::bare_task(&task.id).into(),
 					existing.id,
 					ids::calendar_id(&list),
@@ -1809,7 +1855,7 @@ fn execute(
 				metadata,
 				local_id,
 			)?;
-			return Ok(Some((
+			return Ok(Some(Mapping::Identity(
 				ids::bare_task(&task.id).into(),
 				ids::bare_task(&saved.id).into(),
 				saved.calendar_id,
@@ -2691,7 +2737,7 @@ mod tests {
 		let (_dir, path) = db();
 		let (local, write) = edit(&path, "local");
 		send_in(&path, write, |_| {
-			Ok(Some((
+			Ok(Some(Mapping::Identity(
 				local.id.clone(),
 				"remote".into(),
 				"destination".into(),
@@ -4138,8 +4184,8 @@ mod tests {
 		let mut whole = reply(Some("series"));
 		let (_caller, answer) = deferred_answer(&mut whole).expect("deferred");
 		// The write now answers the worker, which tells the caller later.
-		whole.done.unwrap().send(Ok(())).unwrap();
-		assert_eq!(answer.try_recv(), Ok(Ok(())));
+		whole.done.unwrap().send(Ok(None)).unwrap();
+		assert!(matches!(answer.try_recv(), Ok(Ok(None))));
 	}
 	#[test]
 	fn a_series_unlocks_when_its_confirmed_occurrences_are_installed() {
@@ -4273,7 +4319,7 @@ mod tests {
 		let (local, write) = edit(&path, "first");
 		let local_id = local.id.clone();
 		send_in(&path, write, |_| {
-			Ok(Some((
+			Ok(Some(Mapping::Identity(
 				local_id.clone(),
 				"remote-one".into(),
 				"first-list".into(),
@@ -4287,7 +4333,7 @@ mod tests {
 			};
 			assert_eq!(original.id, "remote-one");
 			assert_eq!(original.calendar_id, "first-list");
-			Ok(Some((
+			Ok(Some(Mapping::Identity(
 				"remote-one".into(),
 				"remote-two".into(),
 				"second-list".into(),

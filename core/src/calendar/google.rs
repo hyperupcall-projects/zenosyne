@@ -121,6 +121,8 @@ pub struct Refusal {
 	pub message: Option<String>,
 	/// The machine-readable `error.errors[0].reason`, when there is one.
 	pub reason: Option<String>,
+	/// The field Google identified in the request.
+	pub location: Option<String>,
 	pub retry_after: Option<Duration>,
 	pub body: String,
 }
@@ -144,6 +146,7 @@ impl Refusal {
 				.and_then(|error| text(&error["message"]))
 				.filter(|message| !message.is_empty()),
 			reason: error.and_then(|error| text(&error["errors"][0]["reason"])),
+			location: error.and_then(|error| text(&error["errors"][0]["location"])),
 			retry_after,
 			body,
 		}
@@ -151,9 +154,16 @@ impl Refusal {
 
 	/// Google's message, or the bare status when it gave none.
 	pub fn detail(&self) -> String {
-		self.message
+		let message = self
+			.message
 			.clone()
-			.unwrap_or_else(|| format!("HTTP {}", self.status))
+			.unwrap_or_else(|| format!("HTTP {}", self.status));
+		if let Some(field) = self.location.as_deref().filter(|field| !field.is_empty())
+			&& (self.reason.as_deref() == Some("required") || message == "Required")
+		{
+			return format!("{message} ({field})");
+		}
+		message
 	}
 
 	pub fn into_error(self, context: &str) -> GoogleError {
@@ -260,6 +270,7 @@ mod tests {
 			status: 403,
 			message: Some("Rate Limit Exceeded".into()),
 			reason: Some("rateLimitExceeded".into()),
+			location: None,
 			retry_after: Some(Duration::from_secs(7)),
 			body: String::new(),
 		};
@@ -283,9 +294,26 @@ mod tests {
 			status: 503,
 			message: None,
 			reason: None,
+			location: None,
 			retry_after: None,
 			body: String::new(),
 		};
 		assert_eq!(refusal.into_error("Tasks").to_string(), "Tasks: HTTP 503");
+	}
+
+	#[test]
+	fn a_required_field_is_included_in_the_reported_error() {
+		let response = ureq::http::Response::builder()
+			.status(400)
+			.body(ureq::Body::builder().data(
+				br#"{"error":{"message":"Required","errors":[{"reason":"required","location":"start.timeZone"}]}}"#,
+			))
+			.unwrap();
+		let error = Refusal::read(response).into_error("Google Calendar");
+		assert_eq!(error.status, Some(400));
+		assert_eq!(
+			error.to_string(),
+			"Google Calendar: Required (start.timeZone)"
+		);
 	}
 }

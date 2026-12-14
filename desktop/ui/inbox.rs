@@ -757,7 +757,9 @@ fn creation_form<'a>(
 		),
 	};
 	form = form.push(crate::ui::controls::scrollable(fields).height(Fill));
-	if let Some(error) = draft.error.as_ref() {
+	if let Some(error) = draft.error.as_ref()
+		&& (!capture.reads_events() || state.inbox.image.events.is_empty())
+	{
 		form = form.push(text(error).size(label).style(text::danger));
 	}
 

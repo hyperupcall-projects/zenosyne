@@ -243,7 +243,7 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 					return Task::none();
 				}
 			}
-			let Some(draft) = state.calendar.edit_draft.clone() else {
+			let Some(mut draft) = state.calendar.edit_draft.clone() else {
 				return Task::none();
 			};
 
@@ -261,9 +261,14 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 						Some("Connect Google Calendar in Settings to add events".into());
 					return Task::none();
 				}
+				if let Err(error) = crate::inbox::creation::prepare_event_insert(&mut draft) {
+					state.calendar.error = Some(error);
+					return Task::none();
+				}
 				state.calendar.error = None;
-				if let Some(draft) = &mut state.calendar.edit_draft {
-					draft.saving = true;
+				if let Some(open) = &mut state.calendar.edit_draft {
+					open.creation_id.clone_from(&draft.creation_id);
+					open.saving = true;
 				}
 				let settings = state.config.calendar.clone();
 				let color = state.calendar.calendar_color(&draft.calendar_id);

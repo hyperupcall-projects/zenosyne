@@ -1946,7 +1946,7 @@ fn split_recurrence(
 	Ok((past, future))
 }
 
-/// Creates a timed event on Google and returns its id.
+/// Creates an event on Google and returns its confirmed ID and links.
 ///
 /// Only the fields the add-event popup collects are sent: the title, an
 /// optional description, and the two times, as dates when `all_day`. Blocking: call it from
@@ -1971,7 +1971,7 @@ pub fn insert_event(
 ) -> Result<Inserted, GoogleError> {
 	let url = format!("{EVENTS}/{}/events", urlencoding::encode(calendar_id));
 	let mut body = serde_json::json!({ "summary": title });
-	write_times(&mut body, start, end, all_day);
+	write_times(&mut body, start, end, all_day, !recurrence.is_empty())?;
 	if let Some(id) = insert_id {
 		body["id"] = id.into();
 	}
@@ -2059,7 +2059,8 @@ fn write_times(
 	start: DateTime<Local>,
 	end: DateTime<Local>,
 	all_day: bool,
-) {
+	recurring: bool,
+) -> Result<(), GoogleError> {
 	if all_day {
 		body["start"] = serde_json::json!({ "date": start.date_naive().to_string() });
 		body["end"] = serde_json::json!({ "date": end.date_naive().to_string() });
@@ -2067,6 +2068,9 @@ fn write_times(
 		// Google rejects a recurring event without a time zone: it needs one
 		// to expand the rule across daylight-saving changes.
 		let zone = iana_time_zone::get_timezone().ok();
+		if recurring && zone.is_none() {
+			return Err("A time zone is required for repeating events. Set your system time zone and try again.".into());
+		}
 		let time = |when: DateTime<Local>| {
 			let mut value =
 				serde_json::json!({ "dateTime": when.with_timezone(&Utc).to_rfc3339() });
@@ -2078,6 +2082,7 @@ fn write_times(
 		body["start"] = time(start);
 		body["end"] = time(end);
 	}
+	Ok(())
 }
 
 /// What Google reports about an event it has just created.
@@ -2779,6 +2784,63 @@ pub(super) fn parse_sleep(value: serde_json::Value, calendar_id: &str) -> Result
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn inserting_an_event_checks_the_google_response() {
+		use super::*;
+		let event = super::super::sample_snapshot().events.remove(0);
+		for all_day in [false, true] {
+			for response in [
+				Err((400, "Required".to_owned())),
+				Ok("{}".to_owned()),
+				Ok(r#"{"id":"new00","htmlLink":"https://calendar.google.com/event"}"#.to_owned()),
+			] {
+				let reply = response.clone();
+				let result = with_transport(
+					Box::new(move |method, url, body| {
+						assert_eq!(method, "POST");
+						assert!(url.contains("/calendars/chosen/events"));
+						let body: serde_json::Value = serde_json::from_str(body.unwrap()).unwrap();
+						let field = if all_day { "date" } else { "dateTime" };
+						assert!(body["start"][field].is_string());
+						assert!(body["end"][field].is_string());
+						assert_eq!(body["id"], "new00");
+						reply.clone()
+					}),
+					|| {
+						insert_event(
+							"token",
+							Some("new00"),
+							"chosen",
+							&event.title,
+							"",
+							None,
+							event.start,
+							event.end,
+							&[],
+							&[],
+							&[],
+							all_day,
+							None,
+							Some(&event.details.options),
+							None,
+						)
+					},
+				);
+				match response {
+					Err(_) => assert_eq!(result.unwrap_err().status, Some(400)),
+					Ok(json) if json == "{}" => {
+						assert!(result.unwrap_err().detail.contains("did not return"))
+					}
+					Ok(_) => {
+						let inserted = result.unwrap();
+						assert_eq!(inserted.id, "new00");
+						assert_eq!(inserted.link, "https://calendar.google.com/event");
+					}
+				}
+			}
+		}
+	}
+
 	#[test]
 	fn time_edits_only_write_times() {
 		use super::*;

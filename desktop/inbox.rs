@@ -926,7 +926,8 @@ fn created(state: &mut State, result: Result<Event, String>) -> Task<Message> {
 				state.inbox.created_list = Some(event.calendar_id.clone());
 			}
 			let zoom = creation::entry_wants_zoom(state).then(|| event.details.link.clone());
-			if !crate::image_input::saved(state) {
+			let reviewing = crate::image_input::saved(state);
+			if !reviewing {
 				close_draft(state);
 			}
 			if let Some(link) = zoom {
@@ -938,9 +939,15 @@ fn created(state: &mut State, result: Result<Event, String>) -> Task<Message> {
 				state.calendar.add_event(event);
 			}
 			// Brings the Inbox list itself, if this made it, into the app.
-			crate::app::refresh_week_after_write(state)
+			let refresh = crate::app::refresh_week_after_write(state);
+			if reviewing && state.inbox.image.adding_all {
+				Task::batch([refresh, crate::image_input::add_next(state)])
+			} else {
+				refresh
+			}
 		}
 		Err(error) => {
+			state.inbox.image.adding_all = false;
 			if let Some(draft) = creation::entry_mut(state) {
 				draft.saving = false;
 			}

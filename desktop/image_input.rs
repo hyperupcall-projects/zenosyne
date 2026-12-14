@@ -20,6 +20,7 @@ pub struct Session {
 	pub error: Option<String>,
 	pub events: Vec<calendar::EditDraft>,
 	pub selected: Option<usize>,
+	pub(super) adding_all: bool,
 	generation: u64,
 }
 /// What the proposed events were read from.
@@ -52,6 +53,7 @@ pub enum Action {
 	Loaded(u64, Result<Option<Vec<Found>>, String>),
 	Select(usize),
 	Remove(usize),
+	AddAll,
 }
 pub use zenosyne_core::ai_input::image::Found;
 fn msg(a: Action) -> Message {
@@ -93,9 +95,10 @@ pub(crate) fn select(state: &mut State, i: usize) {
 		state.calendar.edit_draft = Some(draft);
 		state.inbox.image.selected = Some(i);
 		state.calendar.error = None;
+		state.inbox.draft.as_mut().unwrap().error = None;
 	}
 }
-/// Remove the saved proposal and keep the rest open for individual review.
+/// Removes a confirmed proposal and selects the next one, if any.
 pub fn saved(state: &mut State) -> bool {
 	if state
 		.inbox
@@ -109,6 +112,7 @@ pub fn saved(state: &mut State) -> bool {
 		return false;
 	};
 	state.inbox.image.events.remove(i);
+	state.inbox.preview = None;
 	if state.inbox.image.events.is_empty() {
 		return false;
 	}
@@ -116,6 +120,15 @@ pub fn saved(state: &mut State) -> bool {
 	select(state, i.min(state.inbox.image.events.len() - 1));
 	true
 }
+
+pub(crate) fn add_next(state: &mut State) -> Task<Message> {
+	let task = inbox::update(state, inbox::Action::Create);
+	if state.inbox.draft.as_ref().is_none_or(|draft| !draft.saving) {
+		state.inbox.image.adding_all = false;
+	}
+	task
+}
+
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	match action {
 		Action::Loaded(id, result) => {
@@ -181,6 +194,14 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			.map(move |r| msg(Action::Loaded(id, r)));
 		}
 		Action::Select(i) => select(state, i),
+		Action::AddAll => {
+			if state.inbox.image.events.is_empty() || state.inbox.image.selected.is_none() {
+				return Task::none();
+			}
+			select(state, 0);
+			state.inbox.image.adding_all = true;
+			return add_next(state);
+		}
 		Action::Remove(i) => {
 			if i >= state.inbox.image.events.len() {
 				return Task::none();
@@ -190,6 +211,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.inbox.image.events.remove(i);
 			state.inbox.image.selected = None;
 			if state.inbox.image.events.is_empty() {
+				state.inbox.draft.as_mut().unwrap().error = None;
 				inbox::creation::reset_event_entry(state);
 			} else {
 				let next = selected
@@ -327,16 +349,13 @@ pub fn review(state: &State) -> Element<'_, Message> {
 	if state.inbox.image.events.is_empty() {
 		return Space::new().into();
 	}
-	let mut list = column![
-		text(format!(
-			"{} detected events · review and add individually",
-			state.inbox.image.events.len()
-		))
-		.size(12)
-	]
-	.spacing(4);
-	for (i, cached) in state.inbox.image.events.iter().enumerate() {
-		let d = if state.inbox.image.selected == Some(i) {
+	let session = &state.inbox.image;
+	let form = state.inbox.draft.as_ref();
+	let locked = locked(state);
+	let mut list = column![].spacing(4);
+	for (i, cached) in session.events.iter().enumerate() {
+		let selected = session.selected == Some(i);
+		let d = if selected {
 			inbox::creation::entry(state)
 				.filter(|entry| entry.id == inbox::ENTRY_EVENT_ID)
 				.unwrap_or(cached)
@@ -355,19 +374,41 @@ pub fn review(state: &State) -> Element<'_, Message> {
 					.size(12)
 				)
 				.width(iced::Fill)
-				.style(crate::ui::controls::nav(
-					state.inbox.image.selected == Some(i)
-				))
-				.on_press_maybe((!locked(state)).then_some(msg(Action::Select(i)))),
-				button("×").on_press_maybe((!locked(state)).then_some(msg(Action::Remove(i))))
+				.style(crate::ui::controls::nav(selected))
+				.on_press_maybe((!locked).then_some(msg(Action::Select(i)))),
+				button("×").on_press_maybe((!locked).then_some(msg(Action::Remove(i))))
 			]
 			.spacing(4),
 		);
 	}
-	iced::widget::container(crate::ui::controls::scrollable(list).height(iced::Length::Shrink))
-		.max_height(180)
-		.padding([4, 16])
-		.into()
+	let mut heading = row![text(format!("{} detected events", session.events.len())).size(12)]
+		.align_y(iced::Center)
+		.spacing(8);
+	if session.events.len() > 1 || session.adding_all {
+		heading = heading.push(Space::new().width(iced::Fill)).push(
+			button(if session.adding_all {
+				"Adding all…"
+			} else {
+				"Add all"
+			})
+			.style(crate::ui::controls::secondary)
+			.on_press_maybe((!locked && session.selected.is_some()).then_some(msg(Action::AddAll))),
+		);
+	}
+	let mut review = column![
+		heading,
+		iced::widget::container(crate::ui::controls::scrollable(list).height(iced::Length::Shrink))
+			.max_height(180),
+	]
+	.spacing(4);
+	if let Some(draft) = form {
+		if draft.saving {
+			review = review.push(text("Waiting for Google Calendar…").size(12));
+		} else if let Some(error) = &draft.error {
+			review = review.push(text(error).size(12).style(text::danger));
+		}
+	}
+	iced::widget::container(review).padding([4, 16]).into()
 }
 struct Picture;
 impl iced::widget::canvas::Program<Message> for Picture {
@@ -615,6 +656,48 @@ mod tests {
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
 		assert!(!s.inbox.draft.as_ref().unwrap().saving);
 		assert!(!saved(&mut s));
+	}
+	#[test]
+	fn a_batch_keeps_the_current_proposal_until_confirmation_and_stops_on_error() {
+		use iced::Size;
+		use iced_test::{Simulator, core::Settings};
+
+		let mut s = state();
+		let _ = inbox::update(&mut s, inbox::Action::Capture(inbox::Capture::Upload));
+		let mut ui = Simulator::with_size(Settings::default(), Size::new(420., 260.), review(&s));
+		ui.click("Add all").unwrap();
+		let add_all = ui.into_messages().next().unwrap();
+		let _ = crate::app::update(&mut s, add_all);
+		assert!(s.inbox.image.adding_all);
+		assert!(s.inbox.draft.as_ref().unwrap().saving);
+		let _ = update(&mut s, Action::Select(1));
+		let _ = update(&mut s, Action::Remove(0));
+		assert_eq!(s.inbox.image.selected, Some(0));
+		assert_eq!(s.inbox.image.events.len(), 2);
+
+		let saved = s.calendar.edit_draft.as_ref().unwrap();
+		let event = calendar::Event::new("confirmed", "cal", "One", saved.start, saved.end);
+		let _ = inbox::update(&mut s, inbox::Action::Created(Ok(event)));
+		assert_eq!(s.inbox.image.events.len(), 1);
+		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
+		assert!(s.inbox.draft.as_ref().unwrap().saving);
+
+		let error = "Google Calendar: Required (start.timeZone)";
+		let _ = inbox::update(&mut s, inbox::Action::Created(Err(error.into())));
+		assert!(!s.inbox.image.adding_all);
+		assert!(!s.inbox.draft.as_ref().unwrap().saving);
+		assert_eq!(s.inbox.image.events.len(), 1);
+		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
+		{
+			let mut ui =
+				Simulator::with_size(Settings::default(), Size::new(420., 260.), review(&s));
+			assert!(ui.find(error).is_ok());
+		}
+
+		let id = s.calendar.edit_draft.as_ref().unwrap().creation_id.clone();
+		let _ = inbox::update(&mut s, inbox::Action::Create);
+		assert!(s.inbox.draft.as_ref().unwrap().saving);
+		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().creation_id, id);
 	}
 	#[test]
 	fn stale_results_do_not_repopulate_a_closed_form() {

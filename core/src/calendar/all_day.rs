@@ -311,14 +311,65 @@ pub fn create(
 	description: &str,
 	meeting: Option<&super::meeting::Form>,
 ) -> Result<api::Inserted, String> {
+	create_with(draft, |draft, companion| {
+		super::create_event_from(
+			calendar_id,
+			draft,
+			description,
+			meeting.filter(|_| !companion),
+		)
+	})
+}
+
+/// Waits for Google to confirm the event and, for a combined event, its
+/// all-day companion. Both keep their insert IDs across retries.
+pub fn create_confirmed(
+	draft: &EditDraft,
+	description: &str,
+	meeting: &super::meeting::Form,
+) -> Result<api::Inserted, String> {
+	let id = draft
+		.creation_id
+		.as_deref()
+		.ok_or("Missing event insert ID")?;
+	let mut draft = draft.clone();
+	if draft.combined && draft.all_day_pair.is_none() {
+		draft.all_day_pair = Some(id.to_owned());
+	}
+	create_with(&draft, |draft, companion| {
+		let companion_id;
+		let (id, meeting) = if companion {
+			companion_id = format!("{id}0");
+			(companion_id.as_str(), None)
+		} else {
+			(id, Some(meeting))
+		};
+		super::submit_event_from(&draft.calendar_id, draft, description, meeting, Some(id)).map_err(
+			|error| {
+				if companion {
+					format!(
+						"The timed event was added. The all-day event could not be added: {error}"
+					)
+				} else {
+					error
+				}
+			},
+		)
+	})
+}
+
+fn create_with(
+	draft: &EditDraft,
+	mut write: impl FnMut(&EditDraft, bool) -> Result<api::Inserted, String>,
+) -> Result<api::Inserted, String> {
 	if !draft.combined {
-		return super::create_event_from(calendar_id, draft, description, meeting);
+		return write(draft, false);
 	}
 	let mut timed = draft.clone();
 	timed.ensure_pair_key()?;
 	timed.combined = false;
-	let inserted = super::create_event_from(calendar_id, &timed, description, meeting)?;
-	super::create_event_from(calendar_id, &timed.whole_days(), description, None)?;
+	let inserted = write(&timed, false)?;
+	write(&timed.whole_days(), true)?;
 	Ok(inserted)
 }
 

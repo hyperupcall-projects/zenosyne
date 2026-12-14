@@ -568,6 +568,9 @@ pub struct EditDraft {
 	pub projects: projects::Selection,
 	pub all_day: bool,
 	pub id: String,
+	/// The Google insert ID, retained while a new draft can still be retried.
+	#[serde(skip)]
+	pub creation_id: Option<String>,
 	pub title: String,
 	pub description: String,
 	/// The calendar the event should be on once saved.
@@ -698,6 +701,7 @@ impl EditDraft {
 	pub fn from_event(event: &Event) -> Self {
 		Self {
 			hidden: None,
+			creation_id: None,
 			color_input: event.details.color_id.clone().unwrap_or_default(),
 			deadline_text: deadline::input_text(event),
 			meeting: meeting::Form::from_event(&event.details),
@@ -2062,6 +2066,8 @@ impl Store {
 	/// Puts a freshly created event into the day in view, keeping the order the
 	/// grid expects.
 	pub fn add_event(&mut self, event: Event) {
+		self.events
+			.retain(|shown| shown.id != event.id || shown.calendar_id != event.calendar_id);
 		self.events.push(event);
 		self.events
 			.sort_by(|left, right| left.start.cmp(&right.start).then(right.end.cmp(&left.end)));
@@ -2710,6 +2716,7 @@ pub fn create_event(
 		None,
 		options,
 		meeting,
+		None,
 	)
 }
 
@@ -2728,8 +2735,12 @@ fn submit_new_event(
 	pair: Option<&str>,
 	options: Option<&event_options::EventOptions>,
 	meeting: Option<&meeting::Form>,
+	confirmation_id: Option<&str>,
 ) -> Result<api::Inserted, String> {
-	let id = operations::new_id()?;
+	let id = match confirmation_id {
+		Some(id) => id.to_owned(),
+		None => operations::new_id()?,
+	};
 	let event = Event {
 		all_day,
 		details: Details {
@@ -2744,27 +2755,26 @@ fn submit_new_event(
 		},
 		..Event::new(id.clone(), calendar_id, title, start, end)
 	};
-	operations::submit(
-		operations::Job::Create {
-			id: id.clone(),
-			calendar: calendar_id.into(),
-			title: title.into(),
-			description: description.into(),
-			color: color_id.map(str::to_owned),
-			start,
-			end,
-			recurrence: recurrence.to_vec(),
-			projects: projects.to_vec(),
-			labels: labels.to_vec(),
-			all_day,
-			pair: pair.map(str::to_owned),
-			options: options.cloned(),
-			meeting: meeting.cloned(),
-		},
-		Some(&event),
-		calendar_id,
-		&id,
-	)?;
+	let job = operations::Job::Create {
+		id: id.clone(),
+		calendar: calendar_id.into(),
+		title: title.into(),
+		description: description.into(),
+		color: color_id.map(str::to_owned),
+		start,
+		end,
+		recurrence: recurrence.to_vec(),
+		projects: projects.to_vec(),
+		labels: labels.to_vec(),
+		all_day,
+		pair: pair.map(str::to_owned),
+		options: options.cloned(),
+		meeting: meeting.cloned(),
+	};
+	if confirmation_id.is_some() {
+		return operations::submit_event_and_wait(job, &event);
+	}
+	operations::submit(job, Some(&event), calendar_id, &id)?;
 	Ok(api::Inserted {
 		id,
 		..Default::default()
@@ -2809,6 +2819,16 @@ pub fn create_event_from(
 	description: &str,
 	meeting: Option<&meeting::Form>,
 ) -> Result<api::Inserted, String> {
+	submit_event_from(calendar_id, draft, description, meeting, None)
+}
+
+fn submit_event_from(
+	calendar_id: &str,
+	draft: &EditDraft,
+	description: &str,
+	meeting: Option<&meeting::Form>,
+	confirmation_id: Option<&str>,
+) -> Result<api::Inserted, String> {
 	let color = colors::selection(&draft.color_input)?;
 	submit_new_event(
 		calendar_id,
@@ -2824,6 +2844,7 @@ pub fn create_event_from(
 		draft.all_day_pair.as_deref(),
 		Some(&draft.options),
 		meeting,
+		confirmation_id,
 	)
 }
 
@@ -3081,7 +3102,7 @@ fn describe_task_write_error(error: GoogleError) -> GoogleError {
 fn describe_event_write_error(error: GoogleError) -> GoogleError {
 	match error.kind {
 		google::Kind::MissingScope => GoogleError {
-			detail: "Reconnect Google in Settings so events can be moved".to_owned(),
+			detail: "Reconnect Google in Settings to save calendar changes".to_owned(),
 			context: String::new(),
 			..error
 		},
