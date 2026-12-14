@@ -760,7 +760,7 @@ fn creation_form<'a>(
 	if let Some(error) = draft.error.as_ref()
 		&& (!capture.reads_events() || state.inbox.image.events.is_empty())
 	{
-		form = form.push(text(error).size(label).style(text::danger));
+		form = form.push(draft_error(error, label));
 	}
 
 	let add = button(
@@ -809,6 +809,18 @@ fn creation_form<'a>(
 	.width(Fill)
 	.height(Fill)
 	.into()
+}
+
+pub(crate) fn draft_error(error: &crate::inbox::DraftError, size: f32) -> Element<'_, Message> {
+	let mut content = column![text(&error.message).size(size).style(text::danger)].spacing(4);
+	if error.google.is_some() {
+		content = content.push(super::controls::stack_trace(
+			error.visible_trace.as_deref(),
+			size,
+			msg(Action::ToggleStackTrace),
+		));
+	}
+	content.into()
 }
 
 /// The picture each way of capturing an item is shown with: the footer's

@@ -311,7 +311,7 @@ pub(super) fn create(state: &mut State) -> Task<Message> {
 		Ok(())
 	}) {
 		if imported {
-			state.inbox.draft.as_mut().unwrap().error = Some(error);
+			state.inbox.draft.as_mut().unwrap().error = Some(error.into());
 		} else {
 			state.calendar.error = Some(error);
 		}
@@ -345,7 +345,7 @@ pub(super) fn create(state: &mut State) -> Task<Message> {
 	Task::batch([
 		persist,
 		blocking::run(move || write_entry(&settings, draft, kind, habit, color))
-			.map(|result| Message::Inbox(Action::Created(result))),
+			.map(|result| Message::Inbox(Action::Created(result.map_err(Into::into)))),
 	])
 }
 
@@ -364,7 +364,7 @@ pub(crate) fn write_entry(
 	kind: DraftKind,
 	habit: Option<String>,
 	color: iced::Color,
-) -> Result<Event, String> {
+) -> Result<Event, calendar::google::GoogleError> {
 	let description = if kind == DraftKind::TimeBlock {
 		calendar::event_description(&draft.description)
 	} else {
@@ -551,10 +551,8 @@ mod tests {
 		let _ = super::super::update(&mut state, Action::Created(Err("Could not save".into())));
 		assert!(!open(&state).saving);
 		assert!(!state.inbox.draft.as_ref().unwrap().saving);
-		assert_eq!(
-			state.inbox.draft.as_ref().unwrap().error.as_deref(),
-			Some("Could not save")
-		);
+		let draft = state.inbox.draft.as_ref().unwrap();
+		assert_eq!(draft.error.as_ref().unwrap().message, "Could not save");
 		let _ = super::super::update(&mut state, Action::Cancel);
 		assert!(state.inbox.draft.is_none());
 		assert!(state.calendar.draft.is_none());

@@ -909,6 +909,7 @@ mod tests {
 			at: chrono::Local::now(),
 			text: "Save refused".into(),
 			failed: true,
+			error: None,
 		}
 	}
 

@@ -405,7 +405,7 @@ pub fn review(state: &State) -> Element<'_, Message> {
 		if draft.saving {
 			review = review.push(text("Waiting for Google Calendar…").size(12));
 		} else if let Some(error) = &draft.error {
-			review = review.push(text(error).size(12).style(text::danger));
+			review = review.push(crate::ui::inbox::draft_error(error, 12.0));
 		}
 	}
 	iced::widget::container(review).padding([4, 16]).into()
@@ -683,20 +683,37 @@ mod tests {
 		assert!(s.inbox.draft.as_ref().unwrap().saving);
 
 		let error = "Google Calendar: Required (start.timeZone)";
-		let _ = inbox::update(&mut s, inbox::Action::Created(Err(error.into())));
+		let refusal = calendar::google::GoogleError::from_status(
+			"Google Calendar",
+			400,
+			"Required (start.timeZone)",
+		);
+		let _ = inbox::update(&mut s, inbox::Action::Created(Err(refusal.into())));
 		assert!(!s.inbox.image.adding_all);
 		assert!(!s.inbox.draft.as_ref().unwrap().saving);
 		assert_eq!(s.inbox.image.events.len(), 1);
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
-		{
+		let toggle = {
 			let mut ui =
 				Simulator::with_size(Settings::default(), Size::new(420., 260.), review(&s));
 			assert!(ui.find(error).is_ok());
+			assert!(ui.find("Hide stack trace").is_err());
+			ui.click("Show stack trace").unwrap();
+			ui.into_messages().next().unwrap()
+		};
+		let _ = crate::app::update(&mut s, toggle);
+		let trace = s.inbox.draft.as_ref().unwrap().error.as_ref().unwrap();
+		assert!(trace.visible_trace.as_ref().unwrap().contains("HTTP 400"));
+		{
+			let mut ui =
+				Simulator::with_size(Settings::default(), Size::new(420., 440.), review(&s));
+			assert!(ui.find("Hide stack trace").is_ok());
 		}
 
 		let id = s.calendar.edit_draft.as_ref().unwrap().creation_id.clone();
 		let _ = inbox::update(&mut s, inbox::Action::Create);
 		assert!(s.inbox.draft.as_ref().unwrap().saving);
+		assert!(s.inbox.draft.as_ref().unwrap().error.is_none());
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().creation_id, id);
 	}
 	#[test]

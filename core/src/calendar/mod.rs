@@ -2718,6 +2718,7 @@ pub fn create_event(
 		meeting,
 		None,
 	)
+	.map_err(Into::into)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2736,7 +2737,7 @@ fn submit_new_event(
 	options: Option<&event_options::EventOptions>,
 	meeting: Option<&meeting::Form>,
 	confirmation_id: Option<&str>,
-) -> Result<api::Inserted, String> {
+) -> Result<api::Inserted, GoogleError> {
 	let id = match confirmation_id {
 		Some(id) => id.to_owned(),
 		None => operations::new_id()?,
@@ -2819,7 +2820,7 @@ pub fn create_event_from(
 	description: &str,
 	meeting: Option<&meeting::Form>,
 ) -> Result<api::Inserted, String> {
-	submit_event_from(calendar_id, draft, description, meeting, None)
+	submit_event_from(calendar_id, draft, description, meeting, None).map_err(Into::into)
 }
 
 fn submit_event_from(
@@ -2828,7 +2829,7 @@ fn submit_event_from(
 	description: &str,
 	meeting: Option<&meeting::Form>,
 	confirmation_id: Option<&str>,
-) -> Result<api::Inserted, String> {
+) -> Result<api::Inserted, GoogleError> {
 	let color = colors::selection(&draft.color_input)?;
 	submit_new_event(
 		calendar_id,

@@ -327,7 +327,7 @@ pub fn create_confirmed(
 	draft: &EditDraft,
 	description: &str,
 	meeting: &super::meeting::Form,
-) -> Result<api::Inserted, String> {
+) -> Result<api::Inserted, super::GoogleError> {
 	let id = draft
 		.creation_id
 		.as_deref()
@@ -345,23 +345,23 @@ pub fn create_confirmed(
 			(id, Some(meeting))
 		};
 		super::submit_event_from(&draft.calendar_id, draft, description, meeting, Some(id)).map_err(
-			|error| {
+			|mut error| {
 				if companion {
-					format!(
+					error.detail = format!(
 						"The timed event was added. The all-day event could not be added: {error}"
-					)
-				} else {
-					error
+					);
+					error.context.clear();
 				}
+				error
 			},
 		)
 	})
 }
 
-fn create_with(
+fn create_with<E: From<String>>(
 	draft: &EditDraft,
-	mut write: impl FnMut(&EditDraft, bool) -> Result<api::Inserted, String>,
-) -> Result<api::Inserted, String> {
+	mut write: impl FnMut(&EditDraft, bool) -> Result<api::Inserted, E>,
+) -> Result<api::Inserted, E> {
 	if !draft.combined {
 		return write(draft, false);
 	}

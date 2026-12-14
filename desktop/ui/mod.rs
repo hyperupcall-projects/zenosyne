@@ -1711,7 +1711,15 @@ fn activity_log<'a>(
 		.on_press(Message::Navigation(
 			NavigationMessage::ActivityLogEntryCopied(entry.text.clone()),
 		));
-		entries = entries.push(row![time, what].spacing(5.0));
+		let mut detail = column![what].spacing(4).width(Fill);
+		if let Some(error) = &entry.error {
+			detail = detail.push(controls::stack_trace(
+				state.activity.trace(error),
+				metrics.label(),
+				Message::Navigation(NavigationMessage::ActivityLogTraceToggled(error.clone())),
+			));
+		}
+		entries = entries.push(row![time, detail].spacing(5.0));
 	}
 	if empty {
 		entries = entries.push(

@@ -602,6 +602,7 @@ pub enum NavigationMessage {
 	ActivityLogToggled,
 	/// A log entry's time was pressed, copying the entry's text.
 	ActivityLogEntryCopied(String),
+	ActivityLogTraceToggled(calendar::google::GoogleError),
 	/// The multimedia New button at the foot of the panel was pressed.
 	NewMenuToggled,
 	/// Escape put away the popup on show.

@@ -105,7 +105,8 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
-strip = true
+# Keep function names available to the in-app stack trace.
+strip = "debuginfo"
 
 # The dock paints and shapes text on the CPU on every hover. Unoptimized (the
 # installer ships the debug build) or size-optimized code makes that visibly

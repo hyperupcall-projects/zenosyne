@@ -5,7 +5,9 @@
 //! this module should need to search an error message to find out what
 //! happened.
 
+use std::backtrace::Backtrace;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -33,7 +35,7 @@ pub enum Kind {
 	Other,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct GoogleError {
 	pub kind: Kind,
 	/// The HTTP status, when Google answered.
@@ -42,6 +44,10 @@ pub struct GoogleError {
 	pub context: String,
 	/// Google's own message, or what went wrong getting it.
 	pub detail: String,
+	/// Captured where the error was created, while the failing calls are active.
+	pub backtrace: Arc<Backtrace>,
+	/// The caller's stack when a queued write sends its failure back.
+	pub(super) submitted_at: Option<Arc<Backtrace>>,
 }
 
 impl GoogleError {
@@ -53,6 +59,8 @@ impl GoogleError {
 			status: Some(status),
 			context: context.to_owned(),
 			detail,
+			backtrace: Arc::new(Backtrace::force_capture()),
+			submitted_at: None,
 		}
 	}
 
@@ -65,6 +73,8 @@ impl GoogleError {
 			status: None,
 			context: String::new(),
 			detail: detail.into(),
+			backtrace: Arc::new(Backtrace::force_capture()),
+			submitted_at: None,
 		}
 	}
 
@@ -74,9 +84,35 @@ impl GoogleError {
 			status: None,
 			context: context.to_owned(),
 			detail: error.to_string(),
+			backtrace: Arc::new(Backtrace::force_capture()),
+			submitted_at: None,
 		}
 	}
+
+	pub fn diagnostics(&self) -> String {
+		use fmt::Write;
+		let mut details = format!("{self}\n");
+		if let Some(status) = self.status {
+			let _ = writeln!(details, "HTTP {status}");
+		}
+		let _ = write!(details, "\nStack trace\n{}", self.backtrace);
+		if let Some(caller) = &self.submitted_at {
+			let _ = write!(details, "\nWrite submission stack trace\n{caller}");
+		}
+		details
+	}
 }
+
+impl PartialEq for GoogleError {
+	fn eq(&self, other: &Self) -> bool {
+		self.kind == other.kind
+			&& self.status == other.status
+			&& self.context == other.context
+			&& self.detail == other.detail
+	}
+}
+
+impl Eq for GoogleError {}
 
 impl fmt::Display for GoogleError {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -103,6 +139,8 @@ impl From<String> for GoogleError {
 			status: None,
 			context: String::new(),
 			detail,
+			backtrace: Arc::new(Backtrace::force_capture()),
+			submitted_at: None,
 		}
 	}
 }
@@ -178,6 +216,8 @@ impl Refusal {
 			status: Some(self.status),
 			context: context.to_owned(),
 			detail,
+			backtrace: Arc::new(Backtrace::force_capture()),
+			submitted_at: None,
 		}
 	}
 }

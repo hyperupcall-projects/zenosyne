@@ -103,12 +103,45 @@ pub struct Draft {
 	/// An integration is reading the link.
 	pub fetching: bool,
 	pub saving: bool,
-	pub error: Option<String>,
+	pub error: Option<DraftError>,
 	lookup: u64,
 	pub syntax_help: bool,
 	quick_ignored: Vec<std::ops::Range<usize>>,
 	quick_base: Option<(tb::Metadata, String, String)>,
 	quick_applied: Option<(tb::Metadata, String, String)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DraftError {
+	pub message: String,
+	pub google: Option<calendar::google::GoogleError>,
+	pub visible_trace: Option<String>,
+}
+
+impl From<String> for DraftError {
+	fn from(message: String) -> Self {
+		Self {
+			message,
+			google: None,
+			visible_trace: None,
+		}
+	}
+}
+
+impl From<&str> for DraftError {
+	fn from(message: &str) -> Self {
+		message.to_owned().into()
+	}
+}
+
+impl From<calendar::google::GoogleError> for DraftError {
+	fn from(error: calendar::google::GoogleError) -> Self {
+		Self {
+			message: error.to_string(),
+			google: Some(error),
+			visible_trace: None,
+		}
+	}
 }
 
 impl Draft {
@@ -161,7 +194,8 @@ pub enum Action {
 	/// An integration's answer to the link with this lookup number.
 	Fetched(u64, Result<integrations::Details, String>),
 	Create,
-	Created(Result<Event, String>),
+	Created(Result<Event, DraftError>),
+	ToggleStackTrace,
 	/// Open or close the day chooser under a task.
 	ChooseDay(String),
 	/// The day typed into the chooser changed.
@@ -422,6 +456,21 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 		Action::Created(result) => created(state, result),
+		Action::ToggleStackTrace => {
+			if let Some(error) = state
+				.inbox
+				.draft
+				.as_mut()
+				.and_then(|draft| draft.error.as_mut())
+			{
+				error.visible_trace = if error.visible_trace.is_some() {
+					None
+				} else {
+					error.google.as_ref().map(|google| google.diagnostics())
+				};
+			}
+			Task::none()
+		}
 		Action::ChooseDay(id) => {
 			state.inbox.error = None;
 			if state.inbox.scheduling.as_deref() == Some(id.as_str()) {
@@ -695,7 +744,7 @@ fn fetched(state: &mut State, lookup: u64, result: Result<integrations::Details,
 				draft.editor.date = draft.due.clone();
 			}
 		}
-		Err(error) => draft.error = Some(error),
+		Err(error) => draft.error = Some(error.into()),
 	}
 }
 
@@ -773,7 +822,7 @@ fn create(state: &mut State) -> Task<Message> {
 		return Task::none();
 	};
 	blocking::run(move || write(&settings, task))
-		.map(|result| Message::Inbox(Action::Created(result)))
+		.map(|result| Message::Inbox(Action::Created(result.map_err(Into::into))))
 }
 
 /// Validates the draft and marks it saving, without touching Google.
@@ -806,7 +855,7 @@ fn prepare_create(state: &mut State) -> Option<(crate::config::CalendarSettings,
 	let task = match validate(draft) {
 		Ok(task) => task,
 		Err(error) => {
-			draft.error = Some(error);
+			draft.error = Some(error.into());
 			return None;
 		}
 	};
@@ -919,7 +968,7 @@ fn create_event_with_metadata(
 	zenosyne_core::task_edit::create_inbox_task(settings, title, notes, due, metadata)
 }
 
-fn created(state: &mut State, result: Result<Event, String>) -> Task<Message> {
+fn created(state: &mut State, result: Result<Event, DraftError>) -> Task<Message> {
 	match result {
 		Ok(event) => {
 			if event.is_task() {
@@ -1293,7 +1342,7 @@ mod tests {
 		let _ = update(&mut state, Action::Create);
 		let draft = state.inbox.draft.as_ref().unwrap();
 		assert_eq!(draft.title, "");
-		assert_eq!(draft.error.as_deref(), Some("A task needs a name"));
+		assert_eq!(draft.error.as_ref().unwrap().message, "A task needs a name");
 		assert_eq!(tb::metadata(draft.event.as_ref().unwrap()).labels, ["home"]);
 		let _ = update(&mut state, Action::Title("Call bank   ".into()));
 		assert_eq!(
@@ -1811,7 +1860,7 @@ mod tests {
 		);
 		let draft = state.inbox.draft.as_ref().unwrap();
 		assert_eq!(draft.title, THREAD);
-		assert_eq!(draft.error.as_deref(), Some("Reconnect Google"));
+		assert_eq!(draft.error.as_ref().unwrap().message, "Reconnect Google");
 		assert!(!draft.fetching);
 	}
 
@@ -1850,7 +1899,7 @@ mod tests {
 		let _ = update(&mut state, Action::Create);
 		let draft = state.inbox.draft.as_ref().unwrap();
 		assert!(!draft.saving);
-		assert_eq!(draft.error.as_deref(), Some("A task needs a name"));
+		assert_eq!(draft.error.as_ref().unwrap().message, "A task needs a name");
 	}
 
 	#[test]
@@ -1861,7 +1910,7 @@ mod tests {
 		let (settings, task) = prepare_create(&mut state).unwrap();
 		let saved = write(&settings, task);
 		let revision = state.task_operations.revision;
-		let _ = created(&mut state, saved);
+		let _ = created(&mut state, saved.map_err(Into::into));
 		assert!(state.inbox.draft.is_none());
 		assert_eq!(state.task_operations.revision, revision + 1);
 		let shown = tasks(&state);
@@ -1872,7 +1921,7 @@ mod tests {
 		let _ = update(&mut state, Action::NewTask);
 		let _ = created(&mut state, Err("Google: nope".into()));
 		let draft = state.inbox.draft.as_ref().unwrap();
-		assert_eq!(draft.error.as_deref(), Some("Google: nope"));
+		assert_eq!(draft.error.as_ref().unwrap().message, "Google: nope");
 		assert!(!draft.saving);
 	}
 

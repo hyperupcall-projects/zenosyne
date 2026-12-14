@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local};
+use zenosyne_core::calendar::google::GoogleError;
 
 /// How long each of several things under way stays on show before the next.
 pub const ROTATE_EVERY: Duration = Duration::from_secs(3);
@@ -44,6 +45,7 @@ pub struct LogEntry {
 	/// How many times in a row it happened; the same sync every few minutes
 	/// is one line, not a screenful.
 	pub repeats: u32,
+	pub error: Option<GoogleError>,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +58,7 @@ pub struct Activity {
 	database_sequence: u64,
 	/// The last Google write log entry already copied into [`Self::log`].
 	google_sequence: u64,
+	open_trace: Option<(std::sync::Arc<std::backtrace::Backtrace>, String)>,
 	/// The popup listing the log is open.
 	pub open: bool,
 	/// A failure was written into the log while it was closed. The Logs
@@ -136,7 +139,7 @@ impl Activity {
 	/// Notes that something happened. A failure while the log is closed
 	/// leaves the Logs button slightly red until the log is opened.
 	pub fn record(&mut self, text: impl Into<String>, failed: bool) {
-		self.record_at(crate::clock::now(), text.into(), failed);
+		self.record_at(crate::clock::now(), text.into(), failed, None);
 	}
 
 	/// The Logs button was pressed. The log opens or closes, and its fill
@@ -144,9 +147,28 @@ impl Activity {
 	pub fn toggle_log(&mut self) {
 		self.unseen_failure = false;
 		self.open = !self.open;
+		self.open_trace = None;
 	}
 
-	fn record_at(&mut self, at: DateTime<Local>, text: String, failed: bool) {
+	pub fn trace(&self, error: &GoogleError) -> Option<&str> {
+		let (backtrace, text) = self.open_trace.as_ref()?;
+		std::sync::Arc::ptr_eq(backtrace, &error.backtrace).then_some(text.as_str())
+	}
+
+	pub fn toggle_trace(&mut self, error: GoogleError) {
+		self.open_trace = self
+			.trace(&error)
+			.is_none()
+			.then(|| (error.backtrace.clone(), error.diagnostics()));
+	}
+
+	fn record_at(
+		&mut self,
+		at: DateTime<Local>,
+		text: String,
+		failed: bool,
+		error: Option<GoogleError>,
+	) {
 		if failed && !self.open {
 			self.unseen_failure = true;
 		}
@@ -156,6 +178,7 @@ impl Activity {
 		{
 			last.at = at;
 			last.repeats += 1;
+			last.error = error;
 			return;
 		}
 		self.log.push_back(LogEntry {
@@ -163,6 +186,7 @@ impl Activity {
 			text,
 			failed,
 			repeats: 1,
+			error,
 		});
 		while self.log.len() > LOG_LIMIT {
 			self.log.pop_front();
@@ -181,7 +205,7 @@ impl Activity {
 			let failed = !entry.text.starts_with("Sent")
 				&& !entry.text.starts_with("Received")
 				&& !entry.text.starts_with("Connected");
-			self.record_at(entry.at, entry.text, failed);
+			self.record_at(entry.at, entry.text, failed, None);
 		}
 	}
 
@@ -193,7 +217,7 @@ impl Activity {
 		for entry in zenosyne_core::calendar::operations::log_since(self.google_sequence) {
 			self.google_sequence = self.google_sequence.max(entry.sequence);
 			refused |= entry.failed;
-			self.record_at(entry.at, entry.text, entry.failed);
+			self.record_at(entry.at, entry.text, entry.failed, entry.error);
 		}
 		refused
 	}

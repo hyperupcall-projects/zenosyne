@@ -282,7 +282,9 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 					)
 				})
 				.map(|result| {
-					Message::EventEdit(EventEditMessage::EventEditCreated(result.map(Box::new)))
+					Message::EventEdit(EventEditMessage::EventEditCreated(
+						result.map(Box::new).map_err(Into::into),
+					))
 				});
 			}
 

@@ -10,10 +10,11 @@ use super::*;
 use crate::{config::CalendarSettings, task_db, task_edit};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::{
+	backtrace::Backtrace,
 	collections::HashMap,
 	path::{Path, PathBuf},
 	sync::{
-		Mutex, OnceLock,
+		Arc, Mutex, OnceLock,
 		atomic::{AtomicU64, Ordering},
 		mpsc,
 	},
@@ -134,6 +135,8 @@ struct Write {
 	job: Job,
 	/// Told Google's answer, for a caller waiting on it (see [`submit_and_wait`]).
 	done: Option<Answer>,
+	/// The caller's stack before an event insert crosses to the Google worker.
+	submitted_at: Option<Arc<Backtrace>>,
 }
 
 /// What a delete on its way to Google takes away besides the item it names,
@@ -429,6 +432,7 @@ pub struct LogEntry {
 	pub at: DateTime<Local>,
 	pub text: String,
 	pub failed: bool,
+	pub error: Option<google::GoogleError>,
 }
 
 static LOG: Mutex<Vec<LogEntry>> = Mutex::new(Vec::new());
@@ -449,6 +453,10 @@ pub fn log_since(sequence: u64) -> Vec<LogEntry> {
 }
 
 fn log_write(text: String, failed: bool) {
+	log_write_result(text, failed, None);
+}
+
+fn log_write_result(text: String, failed: bool, error: Option<google::GoogleError>) {
 	if failed {
 		log::warn!("Google: {text}");
 	} else {
@@ -460,6 +468,7 @@ fn log_write(text: String, failed: bool) {
 			at: crate::clock::now(),
 			text,
 			failed,
+			error,
 		});
 		let excess = log.len().saturating_sub(LOG_LIMIT);
 		log.drain(..excess);
@@ -565,11 +574,16 @@ pub fn submit_and_wait(
 	calendar: &str,
 	id: &str,
 ) -> Result<(), String> {
-	submit_for_answer(job, event, calendar, id).map(|_| ())
+	submit_for_answer(job, event, calendar, id)
+		.map(|_| ())
+		.map_err(Into::into)
 }
 
 /// Waits for the event insert to return its identity and links.
-pub(super) fn submit_event_and_wait(job: Job, event: &Event) -> Result<api::Inserted, String> {
+pub(super) fn submit_event_and_wait(
+	job: Job,
+	event: &Event,
+) -> Result<api::Inserted, google::GoogleError> {
 	match submit_for_answer(job, Some(event), &event.calendar_id, &event.id)? {
 		Some(Mapping::Inserted { event, .. }) => Ok(event),
 		_ => Err("Google Calendar did not confirm the new event".into()),
@@ -584,11 +598,14 @@ fn submit_for_answer(job: Job, event: Option<&Event>, calendar: &str, id: &str) 
 	dispatch(&path, writes)?;
 	answer
 		.recv()
-		.map_err(|_| "The Google worker stopped before answering".to_owned())?
+		.map_err(|_| "The Google worker stopped before answering")?
 }
 
 fn dispatch(path: &Path, writes: Vec<Write>) -> Result<(), String> {
-	for write in writes {
+	for mut write in writes {
+		if matches!(write.job, Job::Create { .. }) {
+			write.submitted_at = Some(Arc::new(Backtrace::force_capture()));
+		}
 		log_write(format!("Saving to Google: {}", write.label), false);
 		// Test runs keep everything local: nothing may reach Google.
 		if crate::config::isolated() {
@@ -636,7 +653,7 @@ impl Worker {
 }
 
 /// Where a caller waiting on a write is told Google's answer.
-type WriteResult = Result<Option<Mapping>, String>;
+type WriteResult = Result<Option<Mapping>, google::GoogleError>;
 type Answer = mpsc::Sender<WriteResult>;
 
 /// For an answer to a whole series, takes the caller's wait out of `write`,
@@ -1100,6 +1117,7 @@ fn record_tx(
 		label,
 		job,
 		done: None,
+		submitted_at: None,
 	})
 }
 /// Desired operations and stable IDs, read by the repository in its source
@@ -1537,6 +1555,7 @@ fn send_in(
 		label,
 		job,
 		done,
+		submitted_at,
 	} = write;
 	let deletes = matches!(job, Job::Delete { .. } | Job::DeleteTask { .. });
 	let destination = match &job {
@@ -1554,7 +1573,11 @@ fn send_in(
 	};
 	let outcome = remapped(path, job)
 		.map_err(google::GoogleError::from)
-		.and_then(run);
+		.and_then(run)
+		.map_err(|mut error| {
+			error.submitted_at = submitted_at;
+			error
+		});
 	let last = end(path, &entity);
 	let recorded = finish(
 		path,
@@ -1566,12 +1589,16 @@ fn send_in(
 	);
 	match &outcome {
 		Ok(_) => log_write(format!("Saved to Google: {label}"), false),
-		Err(error) => log_write(format!("Could not save to Google: {label}: {error}"), true),
+		Err(error) => log_write_result(
+			format!("Could not save to Google: {label}: {error}"),
+			true,
+			Some(error.clone()),
+		),
 	}
 	if let Some(done) = done {
 		let answer = match (outcome, &recorded) {
-			(Err(error), _) => Err(error.to_string()),
-			(Ok(_), Err(error)) => Err(error.clone()),
+			(Err(error), _) => Err(error),
+			(Ok(_), Err(error)) => Err(error.clone().into()),
 			(Ok(mapping), Ok(())) => Ok(mapping),
 		};
 		// The caller may have stopped waiting; nothing is lost.
@@ -2507,15 +2534,34 @@ mod tests {
 	#[test]
 	fn a_refused_write_drops_the_local_copy_so_google_shows_through() {
 		let (_dir, path) = db();
-		let (_, write) = edit(&path, "refused");
-		send_in(&path, write, |_| {
-			Err(google::GoogleError::from_status(
-				"Google Calendar",
-				404,
-				"Not Found",
-			))
-		})
-		.unwrap();
+		let (_, mut write) = edit(&path, "refused");
+		let (done, answer) = mpsc::channel();
+		write.done = Some(done);
+		let submitted_at = Arc::new(Backtrace::force_capture());
+		write.submitted_at = Some(submitted_at.clone());
+		let origin = std::thread::scope(|scope| {
+			scope
+				.spawn(|| {
+					let mut captured = None;
+					send_in(&path, write, |_| {
+						let error =
+							google::GoogleError::from_status("Google Calendar", 404, "Not Found");
+						captured = Some(error.backtrace.clone());
+						Err(error)
+					})
+					.unwrap();
+					captured.unwrap()
+				})
+				.join()
+				.unwrap()
+		});
+		let error = answer.recv().unwrap().err().unwrap();
+		assert!(Arc::ptr_eq(&error.backtrace, &origin));
+		assert!(Arc::ptr_eq(
+			error.submitted_at.as_ref().unwrap(),
+			&submitted_at
+		));
+		assert!(error.diagnostics().contains("Write submission stack trace"));
 		assert_eq!(entities(&path), 0);
 		let mut fetched = Vec::new();
 		overlay(&path, &mut fetched, None).unwrap();
@@ -4178,6 +4224,7 @@ mod tests {
 				series: series.map(str::to_owned),
 			},
 			done: Some(mpsc::channel().0),
+			submitted_at: None,
 		};
 		let mut one = reply(None);
 		assert!(deferred_answer(&mut one).is_none());

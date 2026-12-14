@@ -2047,6 +2047,7 @@ mod tests {
 			at: at + chrono::Duration::seconds(10),
 			text: "Saved task".into(),
 			failed: false,
+			error: None,
 		};
 		let entries = merged_log(vec![sync], vec![google]);
 		assert_eq!(entries.len(), 2);

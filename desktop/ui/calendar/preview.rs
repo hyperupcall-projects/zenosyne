@@ -909,7 +909,7 @@ pub fn preview_view<'a>(
 		.as_ref()
 		.and_then(|draft| draft.error.as_ref())
 	{
-		body = body.push(text(error).size(label).style(text::danger));
+		body = body.push(crate::ui::inbox::draft_error(error, label));
 	}
 	if can_add {
 		body = body.push(actions);

@@ -87,6 +87,10 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			Task::none()
 		}
 		NavigationMessage::ActivityLogEntryCopied(text) => iced::clipboard::write(text),
+		NavigationMessage::ActivityLogTraceToggled(error) => {
+			state.activity.toggle_trace(error);
+			Task::none()
+		}
 		NavigationMessage::NewMenuToggled => {
 			// The list and the log rise from the same place.
 			if state.toggle_popup(Popup::NewMenu) {
