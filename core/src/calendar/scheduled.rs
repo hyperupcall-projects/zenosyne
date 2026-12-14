@@ -37,7 +37,7 @@ pub fn request(method: &str, url: &str, token: &str, body: Option<&Value>) -> Re
 		});
 	}
 	let prepared = body
-		.map(|body| super::event_color::prepare(url, token, body))
+		.map(|body| super::event_color::prepare(method, url, token, body))
 		.transpose()
 		.map_err(|e| Error {
 			status: e.status,

@@ -1306,7 +1306,7 @@ fn patch_event_changes(
 	notify: bool,
 ) -> Result<(), GoogleError> {
 	let address = format!("{url}{}", super::meeting::write_query(changes, notify));
-	let (address, changes) = super::event_color::prepare(&address, access_token, changes)?;
+	let (address, changes) = super::event_color::prepare("PATCH", &address, access_token, changes)?;
 	#[cfg(test)]
 	if let Some(answer) = faked_google("PATCH", &address, Some(&changes.to_string())) {
 		let response = serde_json::from_str(&answer?).map_err(|error| error.to_string())?;
@@ -2700,7 +2700,7 @@ pub fn get<T: serde::de::DeserializeOwned>(
 /// share this helper.
 pub fn patch(url: &str, access_token: &str, body: &str, context: &str) -> Result<(), GoogleError> {
 	let value: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-	let (address, value) = super::event_color::prepare(url, access_token, &value)?;
+	let (address, value) = super::event_color::prepare("PATCH", url, access_token, &value)?;
 	let url = address.as_str();
 	let encoded = value.to_string();
 	let body = encoded.as_str();
@@ -2751,7 +2751,12 @@ pub fn post(
 		None
 	} else {
 		let value: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-		Some(super::event_color::prepare(url, access_token, &value)?)
+		Some(super::event_color::prepare(
+			"POST",
+			url,
+			access_token,
+			&value,
+		)?)
 	};
 	let url = prepared.as_ref().map_or(url, |(address, _)| address);
 	let encoded = prepared.as_ref().map(|(_, value)| value.to_string());
@@ -3973,6 +3978,49 @@ mod tests {
 			[("cal".to_owned(), "new-series".to_owned())]
 		);
 		assert!(noted_by(created("one-off"), || insert(&[])).is_empty());
+	}
+
+	#[test]
+	fn creating_a_series_with_a_palette_or_default_color_omits_color_resets() {
+		let start = chrono::Local::now();
+		let recurrence = ["RRULE:FREQ=WEEKLY".to_owned()];
+		for (choice, expected_color) in [("2", Some("2")), ("", None)] {
+			super::with_transport(
+				Box::new(move |method, _, body| {
+					assert_eq!(method, "POST");
+					let mut event: serde_json::Value = serde_json::from_str(body.unwrap()).unwrap();
+					assert_eq!(
+						event.get("colorId"),
+						expected_color.map(serde_json::Value::from).as_ref()
+					);
+					let private = &event["extendedProperties"]["private"];
+					assert!(private.get("ttColor").is_none());
+					assert_eq!(private["ttProjects"], "[7]");
+					event["id"] = "new-series".into();
+					Ok(event.to_string())
+				}),
+				|| {
+					super::insert_event(
+						"token",
+						None,
+						"cal",
+						"Title",
+						"",
+						Some(choice),
+						start,
+						start + chrono::Duration::hours(1),
+						&recurrence,
+						&[7],
+						&[],
+						false,
+						None,
+						None,
+						None,
+					)
+					.unwrap();
+				},
+			);
+		}
 	}
 
 	#[test]

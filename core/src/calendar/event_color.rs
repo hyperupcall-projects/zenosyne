@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 /// Prepare a Calendar write. A private RGB value preserves the exact choice
 /// when reading with the legacy palette API used elsewhere by the app.
 pub(crate) fn prepare(
+	method: &str,
 	url: &str,
 	token: &str,
 	body: &Value,
@@ -30,8 +31,25 @@ pub(crate) fn prepare(
 		let separator = if url.contains('?') { '&' } else { '?' };
 		Ok((format!("{url}{separator}eventLabelVersion=1"), body))
 	} else {
-		body["colorId"] = choice.map(Value::String).unwrap_or(Value::Null);
-		body["extendedProperties"]["private"]["ttColor"] = Value::Null;
+		// A null property removes the old value in a PATCH. An insert
+		// requires string values for any private properties it includes.
+		if method == "PATCH" {
+			body["colorId"] = choice.map(Value::String).unwrap_or(Value::Null);
+			body["extendedProperties"]["private"]["ttColor"] = Value::Null;
+		} else {
+			match choice {
+				Some(id) => body["colorId"] = id.into(),
+				None => {
+					body.as_object_mut().unwrap().remove("colorId");
+				}
+			}
+			if let Some(private) = body
+				.pointer_mut("/extendedProperties/private")
+				.and_then(Value::as_object_mut)
+			{
+				private.remove("ttColor");
+			}
+		}
 		// Legacy palette writes are handled by Google's compatibility mapping.
 		Ok((url.to_owned(), body))
 	}
@@ -204,6 +222,7 @@ mod tests {
 			}),
 			|| {
 				let (url, body) = prepare(
+					"PATCH",
 					&format!("{}/work/events/event?sendUpdates=none", api::EVENTS),
 					"token",
 					&json!({"colorId":"#123abc","extendedProperties":{"private":{"ttKind":"habit"}}}),
@@ -231,6 +250,7 @@ mod tests {
 			}),
 			|| {
 				prepare(
+					"POST",
 					&format!("{}/work/events", api::EVENTS),
 					"token",
 					&json!({"colorId":"#123456"}),
@@ -296,9 +316,19 @@ mod tests {
 			assert!(colors::selection(invalid).is_err());
 		}
 		let url = format!("{}/work/events/id", api::EVENTS);
-		let (_, body) = prepare(&url, "token", &json!({"colorId":""})).unwrap();
-		assert!(body["colorId"].is_null());
-		let (_, body) = prepare(&url, "token", &json!({"summary":"unchanged color"})).unwrap();
+		let (_, body) = prepare("PATCH", &url, "token", &json!({"colorId":""})).unwrap();
+		assert_eq!(body.get("colorId"), Some(&Value::Null));
+		assert_eq!(
+			body.pointer("/extendedProperties/private/ttColor"),
+			Some(&Value::Null)
+		);
+		let (_, body) = prepare(
+			"PATCH",
+			&url,
+			"token",
+			&json!({"summary":"unchanged color"}),
+		)
+		.unwrap();
 		assert!(body.get("colorId").is_none());
 	}
 }
