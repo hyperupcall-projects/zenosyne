@@ -577,7 +577,7 @@ mod tests {
 	use chrono::{Duration, TimeZone};
 
 	use super::*;
-	use crate::calendar::{Calendar, Details, Snapshot};
+	use crate::calendar::{Calendar, Snapshot};
 
 	fn at(day: NaiveDate, hour: u32, minute: u32) -> DateTime<Local> {
 		Local
@@ -587,15 +587,14 @@ mod tests {
 
 	fn event(id: &str, calendar_id: &str, start: DateTime<Local>, minutes: i64) -> Event {
 		Event {
-			id: id.into(),
-			calendar_id: calendar_id.into(),
-			title: id.into(),
-			start,
-			end: start + Duration::minutes(minutes),
-			all_day: false,
 			color: Color::WHITE,
-			completed: false,
-			details: Details::default(),
+			..Event::new(
+				id,
+				calendar_id,
+				id,
+				start,
+				start + Duration::minutes(minutes),
+			)
 		}
 	}
 

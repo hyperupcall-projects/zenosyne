@@ -77,42 +77,7 @@ impl Inbox {
 	}
 }
 
-/// How the creation form takes in what is being added: typed in by hand, or
-/// read by a model from a recording, text or a picture.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Capture {
-	#[default]
-	Manual,
-	Voice,
-	Text,
-	Picture,
-	Upload,
-}
-
-impl Capture {
-	pub const MULTIMEDIA: [Capture; 4] = [
-		Capture::Voice,
-		Capture::Text,
-		Capture::Picture,
-		Capture::Upload,
-	];
-
-	pub fn label(self) -> &'static str {
-		match self {
-			Capture::Manual => zenosyne_core::footer::MANUAL_TIP,
-			Capture::Voice => "Record voice",
-			Capture::Text => "Paste text",
-			Capture::Picture => "Take picture",
-			Capture::Upload => "Upload file or screenshot",
-		}
-	}
-
-	/// Whether the form's items come from a model reading a text or picture,
-	/// and so are reviewed one at a time from a list.
-	pub fn reads_events(self) -> bool {
-		matches!(self, Capture::Text | Capture::Picture | Capture::Upload)
-	}
-}
+pub use zenosyne_core::ai_input::Capture;
 
 /// A task being written in the popup.
 #[derive(Debug, Clone, Default)]
@@ -526,13 +491,7 @@ pub const NEW_EVENT_ID: &str = "zenosyne:new-event";
 fn blank_event() -> Event {
 	let start = calendar::at_clock(UNDATED, 0, 0);
 	Event {
-		id: DRAFT_ID.into(),
-		calendar_id: "tasks:inbox".into(),
-		title: String::new(),
-		start,
-		end: start + Duration::days(1),
 		all_day: true,
-		completed: false,
 		color: calendar::colors::TASK,
 		details: calendar::Details {
 			task_data: Some(task_db::TaskData {
@@ -541,6 +500,13 @@ fn blank_event() -> Event {
 			}),
 			..Default::default()
 		},
+		..Event::new(
+			DRAFT_ID,
+			"tasks:inbox",
+			String::new(),
+			start,
+			start + Duration::days(1),
+		)
 	}
 }
 

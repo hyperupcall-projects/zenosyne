@@ -806,7 +806,6 @@ fn backlog_row(
 mod tests {
 	use super::*;
 	use chrono::{Duration, TimeZone};
-	use zenosyne_core::calendar::Details;
 
 	fn at(day: NaiveDate) -> DateTime<Local> {
 		Local
@@ -816,15 +815,14 @@ mod tests {
 
 	fn task(id: &str, list: &str, title: &str, day: NaiveDate) -> Event {
 		Event {
-			id: format!("task:{id}"),
-			calendar_id: list.to_owned(),
-			title: title.to_owned(),
-			start: at(day),
-			end: at(day + Duration::days(1)),
 			all_day: true,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
+			..Event::new(
+				format!("task:{id}"),
+				list.to_owned(),
+				title.to_owned(),
+				at(day),
+				at(day + Duration::days(1)),
+			)
 		}
 	}
 

@@ -1,6 +1,6 @@
 //! Title input with detected metadata ranges and cursor-aware Tab acceptance.
 use crate::{app::Message, task_input::Token};
-use iced::{Element, Length, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{Element, Rectangle, Renderer, Theme, mouse};
 type InputState =
 	iced::widget::text_input::State<<Renderer as iced::advanced::text::Renderer>::Paragraph>;
 /// A title input that highlights the quick-add words found in `value`. The
@@ -83,44 +83,8 @@ impl QuickInput<'_> {
 	}
 }
 impl iced::advanced::widget::Widget<Message, Theme, Renderer> for QuickInput<'_> {
-	fn children(&self) -> Vec<iced::advanced::widget::Tree> {
-		vec![iced::advanced::widget::Tree::new(&self.content)]
-	}
-	fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
-		tree.diff_children(&[&self.content]);
-	}
-
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-
-	fn layout(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		renderer: &Renderer,
-		limits: &iced::advanced::layout::Limits,
-	) -> iced::advanced::layout::Node {
-		self.content
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
-
-	fn operate(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn iced::advanced::widget::Operation,
-	) {
-		operation.traverse(&mut |operation| {
-			self.content.as_widget_mut().operate(
-				&mut tree.children[0],
-				layout,
-				renderer,
-				operation,
-			);
-		});
-	}
+	crate::ui::delegate::delegate!(Message, content, child;
+		children, diff, size, layout, traverse);
 
 	fn update(
 		&mut self,

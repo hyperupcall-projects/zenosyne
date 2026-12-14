@@ -4,7 +4,7 @@ use crate::app::{Message, State};
 use crate::calendar::first_day::FirstDayOfWeek;
 use crate::calendar::time_format::TimeFormat;
 use chrono::{Datelike, Months, NaiveDate, NaiveTime, Timelike};
-use iced::advanced::widget::{Operation, Tree, tree};
+use iced::advanced::widget::{Operation, Tree};
 use iced::advanced::{Layout, Widget, layout, renderer};
 use iced::widget::{Space, button, column, container, mouse_area, row, rule, stack, text};
 use iced::{Border, Color, Element, Fill, Renderer, Shadow, Theme, Vector, mouse};
@@ -1908,69 +1908,9 @@ struct ArrowWhenIdle<'a, M> {
 }
 
 impl<M> Widget<M, Theme, Renderer> for ArrowWhenIdle<'_, M> {
-	fn tag(&self) -> tree::Tag {
-		self.content.as_widget().tag()
-	}
-	fn state(&self) -> tree::State {
-		self.content.as_widget().state()
-	}
-	fn children(&self) -> Vec<Tree> {
-		self.content.as_widget().children()
-	}
-	fn diff(&self, tree: &mut Tree) {
-		self.content.as_widget().diff(tree);
-	}
-	fn size(&self) -> iced::Size<iced::Length> {
-		self.content.as_widget().size()
-	}
-	fn layout(
-		&mut self,
-		tree: &mut Tree,
-		renderer: &Renderer,
-		limits: &layout::Limits,
-	) -> layout::Node {
-		self.content.as_widget_mut().layout(tree, renderer, limits)
-	}
-	fn draw(
-		&self,
-		tree: &Tree,
-		renderer: &mut Renderer,
-		theme: &Theme,
-		style: &renderer::Style,
-		layout: Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &iced::Rectangle,
-	) {
-		self.content
-			.as_widget()
-			.draw(tree, renderer, theme, style, layout, cursor, viewport);
-	}
-	fn operate(
-		&mut self,
-		tree: &mut Tree,
-		layout: Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn Operation,
-	) {
-		self.content
-			.as_widget_mut()
-			.operate(tree, layout, renderer, operation);
-	}
-	fn update(
-		&mut self,
-		tree: &mut Tree,
-		event: &iced::Event,
-		layout: Layout<'_>,
-		cursor: mouse::Cursor,
-		renderer: &Renderer,
-		clipboard: &mut dyn iced::advanced::Clipboard,
-		shell: &mut iced::advanced::Shell<'_, M>,
-		viewport: &iced::Rectangle,
-	) {
-		self.content.as_widget_mut().update(
-			tree, event, layout, cursor, renderer, clipboard, shell, viewport,
-		);
-	}
+	crate::ui::delegate::delegate!(M, content, same;
+		tag, state, children, diff, size, layout, draw, operate, update);
+
 	fn mouse_interaction(
 		&self,
 		tree: &Tree,
@@ -1988,6 +1928,7 @@ impl<M> Widget<M, Theme, Renderer> for ArrowWhenIdle<'_, M> {
 			interaction => interaction,
 		}
 	}
+
 	fn overlay<'b>(
 		&'b mut self,
 		tree: &'b mut Tree,

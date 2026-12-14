@@ -300,7 +300,7 @@ const ACTION_DEVICE_INFO: &str = "dev.kofler.zenosyne.reminders.DEVICE_INFO";
 #[cfg(target_os = "android")]
 const PERMISSION_ACTIVITY: &str = "dev.kofler.zenosyne.reminders.PermissionActivity";
 
-/// Sends an intent to the app's own reminder receiver, or starts one of its
+/// Sends an intent to one of the app's own receivers, or starts one of its
 /// activities. Only framework classes are looked up, because this runs on
 /// threads whose class loader cannot see the app's.
 #[cfg(target_os = "android")]

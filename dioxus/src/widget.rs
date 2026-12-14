@@ -242,47 +242,10 @@ pub fn publish(
 	}
 }
 
-/// Tells the widget to redraw. Only framework classes are looked up here,
-/// because this runs on threads whose class loader cannot see the app's.
+/// Tells the widget to redraw.
 #[cfg(target_os = "android")]
 pub fn notify() {
-	use jni::{JValue, jni_sig, jni_str, objects::JObject};
-
-	let context = ndk_context::android_context();
-	let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) };
-	// Attachment bounds local references and clears Java exceptions on return.
-	let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-		// Borrow the runtime-owned context; do not delete its global reference.
-		let raw_activity = context.context().cast();
-		let activity = unsafe { env.as_cast_raw::<JObject>(&raw_activity) }?;
-		let action = env.new_string("dev.kofler.zenosyne.widget.DATA_CHANGED")?;
-		let intent = env.new_object(
-			jni_str!("android/content/Intent"),
-			jni_sig!("(Ljava/lang/String;)V"),
-			&[JValue::Object(&action)],
-		)?;
-		let package = env
-			.call_method(
-				&activity,
-				jni_str!("getPackageName"),
-				jni_sig!("()Ljava/lang/String;"),
-				&[],
-			)?
-			.l()?;
-		env.call_method(
-			&intent,
-			jni_str!("setPackage"),
-			jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
-			&[JValue::Object(&package)],
-		)?;
-		env.call_method(
-			&activity,
-			jni_str!("sendBroadcast"),
-			jni_sig!("(Landroid/content/Intent;)V"),
-			&[JValue::Object(&intent)],
-		)?;
-		Ok(())
-	});
+	crate::reminders::send(Some("dev.kofler.zenosyne.widget.DATA_CHANGED"), &[], None);
 }
 
 /// Syncs today and saves it for the widget. Blocking; returns false to retry.
@@ -400,7 +363,7 @@ pub extern "system" fn Java_dev_kofler_zenosyne_widget_WidgetRefreshService_nati
 mod tests {
 	use super::*;
 	use chrono::{DateTime, Local, TimeZone};
-	use zenosyne_core::calendar::{Calendar, Details, Snapshot};
+	use zenosyne_core::calendar::{Calendar, Snapshot};
 	use zenosyne_core::places::{Place, PlaceSettings, SavedRoute, TravelMode};
 
 	fn date() -> NaiveDate {
@@ -415,17 +378,13 @@ mod tests {
 	}
 
 	fn event(id: &str, calendar_id: &str, start: DateTime<Local>, end: DateTime<Local>) -> Event {
-		Event {
-			id: id.to_owned(),
-			calendar_id: calendar_id.to_owned(),
-			title: id.to_owned(),
+		Event::new(
+			id.to_owned(),
+			calendar_id.to_owned(),
+			id.to_owned(),
 			start,
 			end,
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		}
+		)
 	}
 
 	fn calendar(id: &str) -> Calendar {

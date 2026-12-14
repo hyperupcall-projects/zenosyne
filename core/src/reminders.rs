@@ -683,7 +683,7 @@ pub fn plan_from_cache(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::calendar::Details;
+
 	use crate::calendar::event_options::{Reminder, Reminders, Unit};
 	use chrono::TimeZone;
 
@@ -702,17 +702,13 @@ mod tests {
 	}
 
 	fn event(id: &str, calendar_id: &str, start: DateTime<Local>) -> Event {
-		Event {
-			id: id.to_owned(),
-			calendar_id: calendar_id.to_owned(),
-			title: id.to_owned(),
+		Event::new(
+			id.to_owned(),
+			calendar_id.to_owned(),
+			id.to_owned(),
 			start,
-			end: start + Duration::minutes(30),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		}
+			start + Duration::minutes(30),
+		)
 	}
 
 	fn enabled() -> ReminderSettings {

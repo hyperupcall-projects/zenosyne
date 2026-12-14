@@ -166,11 +166,6 @@ impl FakeGoogle {
 		let length = series.master.end - series.master.start;
 		let start = exception.start.unwrap_or(original);
 		Some(Event {
-			id: format!("{}_{}", series.master.id, stamp(original)),
-			calendar_id: series.master.calendar.clone(),
-			title: series.title.clone(),
-			start,
-			end: exception.end.unwrap_or(start + length),
 			all_day: series.master.all_day,
 			color: calendar::colors::TASK,
 			completed: exception.completed,
@@ -181,6 +176,13 @@ impl FakeGoogle {
 				task_data: exception.task.or_else(|| series.master.task.clone()),
 				..Default::default()
 			},
+			..Event::new(
+				format!("{}_{}", series.master.id, stamp(original)),
+				series.master.calendar.clone(),
+				series.title.clone(),
+				start,
+				exception.end.unwrap_or(start + length),
+			)
 		})
 	}
 
@@ -230,17 +232,13 @@ impl FakeGoogle {
 
 	pub fn add_block(&mut self, start: DateTime<Local>, minutes: i64) -> String {
 		let id = self.id("single");
-		self.singles.push(Event {
-			id: id.clone(),
-			calendar_id: CALENDAR.into(),
-			title: "One block".into(),
+		self.singles.push(Event::new(
+			id.clone(),
+			CALENDAR,
+			"One block",
 			start,
-			end: start + Duration::minutes(minutes),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		});
+			start + Duration::minutes(minutes),
+		));
 		id
 	}
 
@@ -302,14 +300,7 @@ impl FakeGoogle {
 		let id = self.id("oneoff");
 		let task_id = 1000 + i64::from(self.next_id);
 		self.singles.push(Event {
-			id: id.clone(),
-			calendar_id: CALENDAR.into(),
-			title: title.into(),
-			start: block.start,
-			end: block.start + Duration::minutes(i64::from(minutes.max(1))),
-			all_day: false,
 			color: calendar::colors::TASK,
-			completed: false,
 			details: Details {
 				task_data: Some(TaskData {
 					id: task_id,
@@ -322,6 +313,13 @@ impl FakeGoogle {
 				}),
 				..Default::default()
 			},
+			..Event::new(
+				id.clone(),
+				CALENDAR,
+				title,
+				block.start,
+				block.start + Duration::minutes(i64::from(minutes.max(1))),
+			)
 		});
 		id
 	}
@@ -347,14 +345,8 @@ impl FakeGoogle {
 		let task_id = 1000 + i64::from(self.next_id);
 		let start = calendar::at_clock(day, 0, 0);
 		let task = Event {
-			id,
-			calendar_id: CALENDAR.into(),
-			title: title.into(),
-			start,
-			end: start + Duration::days(1),
 			all_day: true,
 			color: calendar::colors::TASK,
-			completed: false,
 			details: Details {
 				task_data: Some(TaskData {
 					id: task_id,
@@ -365,6 +357,7 @@ impl FakeGoogle {
 				}),
 				..Default::default()
 			},
+			..Event::new(id, CALENDAR, title, start, start + Duration::days(1))
 		};
 		self.singles.push(task.clone());
 		task

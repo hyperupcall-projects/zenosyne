@@ -142,11 +142,6 @@ impl Pace {
 			Self::Open => "In progress",
 		}
 	}
-
-	/// Calls for attention.
-	pub fn is_alarming(self) -> bool {
-		matches!(self, Self::Overdue | Self::Behind)
-	}
 }
 
 /// How far behind the time gone by progress may fall before it counts as

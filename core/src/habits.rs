@@ -16,6 +16,7 @@
 //! record a number each day, with a target ([`Measure`]). That is kept for the
 //! Value chart and never changes the score.
 
+pub mod day_mark;
 mod events;
 pub mod store;
 

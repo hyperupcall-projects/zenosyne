@@ -5,6 +5,44 @@ pub mod image;
 pub mod text;
 pub mod voice;
 
+/// How an item being created is taken in: typed in by hand, or read by a
+/// model from a recording, text or a picture.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Capture {
+	#[default]
+	Manual,
+	Voice,
+	Text,
+	Picture,
+	Upload,
+}
+
+impl Capture {
+	/// The ways a recording, text or picture is read in.
+	pub const MULTIMEDIA: [Capture; 4] = [
+		Capture::Voice,
+		Capture::Text,
+		Capture::Picture,
+		Capture::Upload,
+	];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Capture::Manual => crate::footer::MANUAL_TIP,
+			Capture::Voice => "Record voice",
+			Capture::Text => "Paste text",
+			Capture::Picture => "Take picture",
+			Capture::Upload => "Upload file or screenshot",
+		}
+	}
+
+	/// Whether its items are events read from a text or picture, reviewed one
+	/// at a time from a list.
+	pub fn reads_events(self) -> bool {
+		matches!(self, Capture::Text | Capture::Picture | Capture::Upload)
+	}
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VoiceProvider {

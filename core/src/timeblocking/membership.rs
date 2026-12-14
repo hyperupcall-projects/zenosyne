@@ -482,19 +482,19 @@ mod tests {
 	fn occurrence(series: &str, d: u32, hour: u32) -> Event {
 		let start = calendar::at_clock(day(d), hour, 0);
 		Event {
-			id: format!("{series}_{}", stamp(start)),
-			calendar_id: "app".into(),
-			title: series.into(),
-			start,
-			end: start + chrono::Duration::hours(1),
-			all_day: false,
 			color: calendar::colors::TASK,
-			completed: false,
 			details: Details {
 				recurring_event_id: Some(series.into()),
 				original_start: Some(start),
 				..Default::default()
 			},
+			..Event::new(
+				format!("{series}_{}", stamp(start)),
+				"app",
+				series,
+				start,
+				start + chrono::Duration::hours(1),
+			)
 		}
 	}
 

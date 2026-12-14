@@ -8,7 +8,7 @@
 //! express is preserved as a custom schedule until the user replaces it.
 
 use crate::calendar::deadline;
-use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono::{Datelike, Local, Months, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 
 /// Monday first, the order the weekday picker uses.
 pub const WEEKDAYS: [Weekday; 7] = [
@@ -99,15 +99,52 @@ pub enum RepeatMode {
 	Custom,
 }
 
+/// The units "Every" counts in, in the order the editors offer them.
+pub const UNITS: [RepeatMode; 4] = [
+	RepeatMode::Daily,
+	RepeatMode::Weekly,
+	RepeatMode::Monthly,
+	RepeatMode::Yearly,
+];
+
+/// "first" to "fifth", or "last", weekday of the month, by the number a rule
+/// keeps for it.
+pub const NTH: [(i8, &str); 6] = [
+	(1, "first"),
+	(2, "second"),
+	(3, "third"),
+	(4, "fourth"),
+	(5, "fifth"),
+	(-1, "last"),
+];
+
+/// How many months a repeat's preview shows at once.
+pub const PREVIEW_MONTHS: u32 = 4;
+
+/// What a repeat's preview shows from a month: [`PREVIEW_MONTHS`] months,
+/// the last day of the last one, the days the rule falls on until then, and
+/// the months Previous and Next go to.
+pub struct Preview {
+	pub months: Vec<NaiveDate>,
+	pub through: NaiveDate,
+	pub days: Vec<NaiveDate>,
+	/// Nothing comes before the first day, so there is nothing to go back to.
+	pub earlier: Option<NaiveDate>,
+	pub later: Option<NaiveDate>,
+}
+
 impl RepeatMode {
-	pub const SIMPLE: [RepeatMode; 6] = [
-		RepeatMode::Never,
-		RepeatMode::Daily,
-		RepeatMode::Weekdays,
-		RepeatMode::Weekly,
-		RepeatMode::Monthly,
-		RepeatMode::Yearly,
-	];
+	/// "day" or "weeks", as the list after "Every" reads.
+	pub fn unit_name(self, plural: bool) -> String {
+		let name = match self {
+			RepeatMode::Daily => "day",
+			RepeatMode::Weekly | RepeatMode::Weekdays => "week",
+			RepeatMode::Monthly => "month",
+			RepeatMode::Yearly => "year",
+			RepeatMode::Never | RepeatMode::Custom => "",
+		};
+		format!("{name}{}", if plural { "s" } else { "" })
+	}
 
 	pub fn label(self) -> &'static str {
 		match self {
@@ -355,6 +392,29 @@ impl Rule {
 	/// skipped days and with extra ones.
 	///
 	/// A custom schedule is not expanded, and shows only its first day.
+	/// The preview of the days this falls on from `anchor`, its first day,
+	/// shown from `month`.
+	pub fn preview(&self, anchor: NaiveDate, month: NaiveDate) -> Preview {
+		let first = crate::calendar::first_of_month(month);
+		let months: Vec<NaiveDate> = (0..PREVIEW_MONTHS)
+			.filter_map(|offset| first.checked_add_months(Months::new(offset)))
+			.collect();
+		let through = months
+			.last()
+			.and_then(|last| last.checked_add_months(Months::new(1)))
+			.and_then(|next| next.pred_opt())
+			.unwrap_or(first);
+		Preview {
+			days: self.occurrences(anchor, through),
+			earlier: (first > crate::calendar::first_of_month(anchor))
+				.then(|| first.checked_sub_months(Months::new(1)))
+				.flatten(),
+			later: first.checked_add_months(Months::new(1)),
+			months,
+			through,
+		}
+	}
+
 	pub fn occurrences(&self, anchor: NaiveDate, through: NaiveDate) -> Vec<NaiveDate> {
 		let mut days = Vec::new();
 		let simple = !matches!(self.repeat, RepeatMode::Never | RepeatMode::Custom);

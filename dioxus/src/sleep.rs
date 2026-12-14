@@ -429,18 +429,12 @@ mod tests {
 
 	fn night(id: &str, start: u32) -> Event {
 		Event {
-			id: id.into(),
-			calendar_id: "app".into(),
-			title: "Sleep".into(),
-			start: at(start),
-			end: at(start + 8),
-			all_day: false,
 			color: sleep::COLOR,
-			completed: false,
 			details: calendar::Details {
 				sleep: Some(sleep::Record::planned(at(9).date_naive())),
 				..Default::default()
 			},
+			..Event::new(id, "app", "Sleep", at(start), at(start + 8))
 		}
 	}
 

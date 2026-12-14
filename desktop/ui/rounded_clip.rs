@@ -4,7 +4,7 @@ use iced::advanced::{
 	Clipboard, Layout, Shell, Widget, layout, overlay, renderer,
 	widget::{Operation, Tree},
 };
-use iced::{Element, Length, Rectangle, Renderer, Size, Theme, Vector, mouse};
+use iced::{Element, Rectangle, Renderer, Size, Theme, Vector, mouse};
 
 pub fn rounded_clip<'a, Message: 'a>(
 	content: impl Into<Element<'a, Message>>,
@@ -22,58 +22,9 @@ struct RoundedClip<'a, Message> {
 }
 
 impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
-	fn children(&self) -> Vec<Tree> {
-		vec![Tree::new(&self.content)]
-	}
-	fn diff(&self, tree: &mut Tree) {
-		tree.diff_children(&[&self.content]);
-	}
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-	fn layout(
-		&mut self,
-		tree: &mut Tree,
-		renderer: &Renderer,
-		limits: &layout::Limits,
-	) -> layout::Node {
-		self.content
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
-	fn operate(
-		&mut self,
-		tree: &mut Tree,
-		layout: Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn Operation,
-	) {
-		self.content
-			.as_widget_mut()
-			.operate(&mut tree.children[0], layout, renderer, operation);
-	}
-	fn update(
-		&mut self,
-		tree: &mut Tree,
-		event: &iced::Event,
-		layout: Layout<'_>,
-		cursor: mouse::Cursor,
-		renderer: &Renderer,
-		clipboard: &mut dyn Clipboard,
-		shell: &mut Shell<'_, Message>,
-		viewport: &Rectangle,
-	) {
-		self.content.as_widget_mut().update(
-			&mut tree.children[0],
-			event,
-			layout,
-			cursor,
-			renderer,
-			clipboard,
-			shell,
-			viewport,
-		);
-	}
+	crate::ui::delegate::delegate!(Message, content, child;
+		children, diff, size, layout, operate, update, mouse_interaction);
+
 	fn draw(
 		&self,
 		tree: &Tree,
@@ -132,22 +83,7 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 			offset += height;
 		}
 	}
-	fn mouse_interaction(
-		&self,
-		tree: &Tree,
-		layout: Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-		renderer: &Renderer,
-	) -> mouse::Interaction {
-		self.content.as_widget().mouse_interaction(
-			&tree.children[0],
-			layout,
-			cursor,
-			viewport,
-			renderer,
-		)
-	}
+
 	fn overlay<'b>(
 		&'b mut self,
 		tree: &'b mut Tree,

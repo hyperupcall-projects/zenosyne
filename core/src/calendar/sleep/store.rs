@@ -187,20 +187,14 @@ mod tests {
 	fn night(calendar: &str, id: &str, day: u32, hours: i64) -> Event {
 		let wake = Local.with_ymd_and_hms(2030, 11, day, 8, 0, 0).unwrap();
 		Event {
-			id: id.into(),
-			calendar_id: calendar.into(),
-			title: "Sleep".into(),
-			start: wake - Duration::hours(hours),
-			end: wake,
-			all_day: false,
 			color: COLOR,
-			completed: false,
 			details: crate::calendar::Details {
 				sleep: Some(Record::planned(
 					NaiveDate::from_ymd_opt(2030, 11, day).unwrap(),
 				)),
 				..Default::default()
 			},
+			..Event::new(id, calendar, "Sleep", wake - Duration::hours(hours), wake)
 		}
 	}
 

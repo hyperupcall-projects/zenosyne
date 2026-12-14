@@ -2312,15 +2312,14 @@ mod sheet_tests {
 	fn unresolved_day() -> Element {
 		let start = Local.with_ymd_and_hms(2026, 11, 4, 0, 0, 0).unwrap();
 		let all_day = Event {
-			id: "presentation".into(),
-			calendar_id: "school".into(),
-			title: "Final Project: Presentation".into(),
-			start,
-			end: start + chrono::Duration::days(1),
 			all_day: true,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: calendar::Details::default(),
+			..Event::new(
+				"presentation",
+				"school",
+				"Final Project: Presentation",
+				start,
+				start + chrono::Duration::days(1),
+			)
 		};
 		let snapshot = calendar::Snapshot {
 			revision: 0,
@@ -2395,17 +2394,13 @@ mod sheet_tests {
 	fn the_detail_filter_masks_timed_and_all_day_events_on_the_calendar() {
 		fn app() -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
-			let mut private = Event {
-				id: "private-event".into(),
-				calendar_id: "work".into(),
-				title: "Sensitive appointment".into(),
+			let mut private = Event::new(
+				"private-event",
+				"work",
+				"Sensitive appointment",
 				start,
-				end: start + chrono::Duration::hours(1),
-				all_day: false,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
-				details: calendar::Details::default(),
-			};
+				start + chrono::Duration::hours(1),
+			);
 			let mut public = private.clone();
 			public.id = "public-event".into();
 			public.title = "Public lecture".into();
@@ -2527,18 +2522,11 @@ mod sheet_tests {
 		fn app() -> Element {
 			let at = |hour: u32| Local.with_ymd_and_hms(2026, 11, 4, hour, 0, 0).unwrap();
 			let event = |id: &str, hour, location: &str| Event {
-				id: id.into(),
-				calendar_id: "work".into(),
-				title: id.into(),
-				start: at(hour),
-				end: at(hour + 2),
-				all_day: false,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
 				details: calendar::Details {
 					location: location.into(),
 					..Default::default()
 				},
+				..Event::new(id, "work", id, at(hour), at(hour + 2))
 			};
 			let mut run = event("run", 10, "");
 			run.details.habit = true;
@@ -2615,18 +2603,17 @@ mod sheet_tests {
 	fn a_blocks_icons_open_its_newest_note_and_its_location_on_the_chosen_map() {
 		let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 		let mut event = Event {
-			id: "standup".into(),
-			calendar_id: "work".into(),
-			title: "Standup".into(),
-			start,
-			end: start + chrono::Duration::hours(1),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
 			details: calendar::Details {
 				location: "Cafe Luna".into(),
 				..Default::default()
 			},
+			..Event::new(
+				"standup",
+				"work",
+				"Standup",
+				start,
+				start + chrono::Duration::hours(1),
+			)
 		};
 		let settings = CalendarSettings::default();
 		let habits = zenosyne_core::habits::Library::default();
@@ -2665,18 +2652,17 @@ mod sheet_tests {
 		fn app() -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 			let event = Event {
-				id: "run".into(),
-				calendar_id: "app".into(),
-				title: "Run".into(),
-				start,
-				end: start + chrono::Duration::hours(1),
-				all_day: false,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
 				details: calendar::Details {
 					habit: true,
 					..Default::default()
 				},
+				..Event::new(
+					"run",
+					"app",
+					"Run",
+					start,
+					start + chrono::Duration::hours(1),
+				)
 			};
 			let mut linked = event.clone();
 			linked.id = "linked".into();
@@ -2740,17 +2726,8 @@ mod sheet_tests {
 					.from_local_datetime(&today().and_hms_opt(hour, minute, 0).unwrap())
 					.unwrap()
 			};
-			let event = |id: &str, title: &str, start, end| Event {
-				id: id.into(),
-				calendar_id: "work".into(),
-				title: title.into(),
-				start,
-				end,
-				all_day: false,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
-				details: Default::default(),
-			};
+			let event =
+				|id: &str, title: &str, start, end| Event::new(id, "work", title, start, end);
 			let mut stretch = event("stretch", "Stretch", at(13, 0), at(14, 0));
 			stretch.calendar_id = format!("{}work", calendar::ids::TASK_LIST);
 			let mut run = event("run", "Run", at(18, 0), at(19, 0));
@@ -2845,17 +2822,13 @@ mod sheet_tests {
 		#[allow(non_snake_case)]
 		fn App(props: Props) -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
-			let mut event = Event {
-				id: "review".into(),
-				calendar_id: "work".into(),
-				title: "Review".into(),
+			let mut event = Event::new(
+				"review",
+				"work",
+				"Review",
 				start,
-				end: start + chrono::Duration::hours(1),
-				all_day: false,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
-				details: calendar::Details::default(),
-			};
+				start + chrono::Duration::hours(1),
+			);
 			event.details.attendance = Attendance {
 				guests: vec![Guest {
 					email: "me@example.com".into(),
@@ -2930,15 +2903,14 @@ mod sheet_tests {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 			let task = |id: &str, title: &str, hour: u32, completed: bool| {
 				let mut event = Event {
-					id: format!("task:{id}"),
-					calendar_id: "tasks:inbox".into(),
-					title: title.into(),
-					start: start + chrono::Duration::hours(i64::from(hour)),
-					end: start + chrono::Duration::hours(i64::from(hour) + 1),
-					all_day: false,
-					color: calendar::colors::DEFAULT_EVENT,
 					completed,
-					details: calendar::Details::default(),
+					..Event::new(
+						format!("task:{id}"),
+						"tasks:inbox",
+						title,
+						start + chrono::Duration::hours(i64::from(hour)),
+						start + chrono::Duration::hours(i64::from(hour) + 1),
+					)
 				};
 				event.details.options.visibility = calendar::event_options::Visibility::Public;
 				event

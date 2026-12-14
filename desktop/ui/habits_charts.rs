@@ -10,7 +10,8 @@ use iced::{Color, Element, Length, Point, Radians, Rectangle, Renderer, Size, Th
 use crate::app::Message;
 use crate::calendar::colors::on_color;
 use crate::calendar::month_short;
-use crate::habits::{Action, Bucket, Computed, Icons, Kind, Status, Streak};
+use crate::habits::{Action, Bucket, Computed, Status, Streak};
+use zenosyne_core::habits::day_mark::{self, Face, Part, Tone};
 use zenosyne_core::habits::{self, palette_color};
 
 const TEXT_SIZE: f32 = 11.0;
@@ -209,21 +210,11 @@ impl canvas::Program<Message> for Ring {
 
 // ---------------------------------------------------------------- day marks
 
-/// The mark in a day's button on the list.
+/// The mark in a day's button on the list, in the habit's palette `color`.
 #[derive(Debug, Clone)]
 pub struct DayMark {
-	pub status: Status,
+	pub mark: day_mark::DayMark,
 	pub color: u8,
-	pub goal: u32,
-	pub question_marks: bool,
-	pub icons: Icons,
-	pub kind: Kind,
-	/// How many times it was done, shown when more than once.
-	pub times: u32,
-	/// On a "No" habit: how many times it was resisted, shown on a clean day.
-	pub resisted: u32,
-	/// The number recorded for the day.
-	pub value: Option<f64>,
 }
 
 impl canvas::Program<Message> for DayMark {
@@ -239,190 +230,60 @@ impl canvas::Program<Message> for DayMark {
 	) -> Vec<Geometry> {
 		let mut frame = Frame::new(renderer, bounds.size());
 		let dark = is_dark(theme);
-		let color = palette_color(self.color, dark);
-		let quiet = if dark {
-			Color::from_rgb8(0x75, 0x75, 0x75)
-		} else {
-			Color::from_rgb8(0xBD, 0xBD, 0xBD)
+		let tint = |tone: Tone| match tone {
+			Tone::Habit => palette_color(self.color, dark),
+			Tone::Quiet if dark => Color::from_rgb8(0x75, 0x75, 0x75),
+			Tone::Quiet => Color::from_rgb8(0xBD, 0xBD, 0xBD),
+			Tone::Slip => palette_color(0, dark),
 		};
 		let center = frame.center();
-		let glyph = |frame: &mut Frame, points: &[(f32, f32)], color: Color, width: f32| {
-			let shape = Path::new(|builder| {
-				for (index, (x, y)) in points.iter().enumerate() {
-					let point = Point::new(center.x + x, center.y + y);
-					if index == 0 {
-						builder.move_to(point);
-					} else {
-						builder.line_to(point);
-					}
-				}
-			});
-			frame.stroke(
-				&shape,
-				Stroke {
-					style: canvas::Style::Solid(color),
+		for part in self.mark.parts() {
+			match part {
+				Part::Line {
+					points,
+					tone,
 					width,
-					line_cap: canvas::LineCap::Round,
-					line_join: canvas::LineJoin::Round,
-					..Default::default()
-				},
-			);
-		};
-		let cross = |frame: &mut Frame| {
-			glyph(frame, &[(-4.0, -4.0), (4.0, 4.0)], quiet, 2.0);
-			glyph(frame, &[(4.0, -4.0), (-4.0, 4.0)], quiet, 2.0);
-		};
-		let small = |frame: &mut Frame, content: String, y: f32, color: Color, size: f32| {
-			frame.fill_text(Text {
-				content,
-				position: Point::new(center.x, center.y + y),
-				color,
-				size: iced::Pixels(size),
-				align_x: iced::alignment::Horizontal::Center.into(),
-				align_y: iced::alignment::Vertical::Center,
-				..Text::default()
-			});
-		};
-		// Doing it again is worth noting, however little it changes the score.
-		if self.times > 1 && self.status == Status::Yes {
-			small(&mut frame, format!("×{}", self.times), 13.0, color, 9.0);
-		}
-		if let Some(value) = self.value {
-			small(&mut frame, habits::format_amount(value), -16.0, color, 9.0);
-		}
-		// As is holding back, however little it changes the score. A day that
-		// slipped shows its slips beside however many times it held back.
-		match self.status {
-			Status::Clean if self.resisted > 0 => {
-				small(&mut frame, format!("+{}", self.resisted), 13.0, color, 9.0);
-			}
-			Status::Slipped(slips) => {
-				let slips = slips.max(self.times);
-				let slip = slip_color(dark);
-				if self.resisted > 0 {
-					let good = Point::new(center.x - 8.0, center.y + 13.0);
-					let bad = Point::new(center.x + 8.0, center.y + 13.0);
-					for (content, position, tint) in [
-						(format!("+{}", self.resisted), good, color),
-						(format!("+{slips}"), bad, slip),
-					] {
-						frame.fill_text(Text {
-							content,
-							position,
-							color: tint,
-							size: iced::Pixels(9.0),
-							align_x: iced::alignment::Horizontal::Center.into(),
-							align_y: iced::alignment::Vertical::Center,
-							..Text::default()
-						});
-					}
-				} else {
-					small(&mut frame, format!("+{slips}"), 13.0, slip, 9.0);
+				} => {
+					let shape = Path::new(|builder| {
+						for (index, (x, y)) in points.iter().enumerate() {
+							let point = Point::new(center.x + x, center.y + y);
+							if index == 0 {
+								builder.move_to(point);
+							} else {
+								builder.line_to(point);
+							}
+						}
+					});
+					frame.stroke(
+						&shape,
+						Stroke {
+							style: canvas::Style::Solid(tint(tone)),
+							width,
+							line_cap: canvas::LineCap::Round,
+							line_join: canvas::LineJoin::Round,
+							..Default::default()
+						},
+					);
 				}
-			}
-			_ => {}
-		}
-		if self.icons == Icons::Faces
-			&& let Some((face, tint)) = self.face(color, quiet, dark)
-		{
-			draw_face(&mut frame, center, face, tint);
-			return vec![frame.into_geometry()];
-		}
-		match self.status {
-			Status::Clean => glyph(frame_ref(&mut frame), CHECK, color, 2.6),
-			// Doing what was meant to be avoided is the one mark that stands out.
-			Status::Slipped(_) => {
-				let slip = slip_color(dark);
-				glyph(
-					frame_ref(&mut frame),
-					&[(-4.5, -4.5), (4.5, 4.5)],
-					slip,
-					2.6,
-				);
-				glyph(
-					frame_ref(&mut frame),
-					&[(4.5, -4.5), (-4.5, 4.5)],
-					slip,
-					2.6,
-				);
-			}
-			// Before a "No" habit began there is nothing to judge.
-			Status::Unknown if self.kind == Kind::No && !self.question_marks => {
-				glyph(
-					frame_ref(&mut frame),
-					&[(-3.0, 0.0), (3.0, 0.0)],
-					quiet,
-					2.0,
-				);
-			}
-			Status::Yes => glyph(frame_ref(&mut frame), CHECK, color, 2.6),
-			// Covered by an earlier repetition: Loop's quieter check.
-			Status::Auto => glyph(frame_ref(&mut frame), CHECK, quiet, 2.2),
-			Status::Partial(reps) => {
-				frame.fill_text(Text {
-					content: format!("{reps}/{}", self.goal),
-					position: center,
-					color,
-					size: iced::Pixels(12.0),
+				Part::Text {
+					content,
+					at: (x, y),
+					tone,
+					size,
+				} => frame.fill_text(Text {
+					content,
+					position: Point::new(center.x + x, center.y + y),
+					color: tint(tone),
+					size: iced::Pixels(size),
 					align_x: iced::alignment::Horizontal::Center.into(),
 					align_y: iced::alignment::Vertical::Center,
 					..Text::default()
-				});
+				}),
+				Part::Face { face, tone } => draw_face(&mut frame, center, face, tint(tone)),
 			}
-			Status::Skip => {
-				glyph(
-					frame_ref(&mut frame),
-					&[(-5.5, -4.5), (-0.5, 0.0), (-5.5, 4.5)],
-					color,
-					2.2,
-				);
-				glyph(
-					frame_ref(&mut frame),
-					&[(0.5, -4.5), (5.5, 0.0), (0.5, 4.5)],
-					color,
-					2.2,
-				);
-			}
-			Status::Unknown if self.question_marks => {
-				frame.fill_text(Text {
-					content: "?".to_owned(),
-					position: center,
-					color: quiet,
-					size: iced::Pixels(15.0),
-					align_x: iced::alignment::Horizontal::Center.into(),
-					align_y: iced::alignment::Vertical::Center,
-					..Text::default()
-				});
-			}
-			Status::No | Status::Unknown => cross(&mut frame),
 		}
 		vec![frame.into_geometry()]
 	}
-}
-
-impl DayMark {
-	/// The face a day shows, and its color. A partial count says something a face
-	/// cannot, so it keeps what it always shows.
-	fn face(&self, color: Color, quiet: Color, dark: bool) -> Option<(Face, Color)> {
-		match self.status {
-			Status::Yes | Status::Clean => Some((Face::Happy, color)),
-			Status::Auto => Some((Face::Happy, quiet)),
-			Status::Slipped(_) => Some((Face::Disappointed, slip_color(dark))),
-			Status::Skip => Some((Face::Question, color)),
-			Status::No => Some((Face::Disappointed, quiet)),
-			Status::Unknown if self.question_marks => Some((Face::Question, quiet)),
-			Status::Unknown if self.kind == Kind::No => None,
-			Status::Unknown => Some((Face::Disappointed, quiet)),
-			Status::Partial(_) => None,
-		}
-	}
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Face {
-	Happy,
-	Disappointed,
-	Question,
 }
 
 /// An emoji-style face, drawn so it does not depend on the fonts installed.
@@ -471,16 +332,6 @@ fn draw_face(frame: &mut Frame, center: Point, face: Face, tint: Color) {
 		},
 	);
 }
-
-fn slip_color(dark: bool) -> Color {
-	palette_color(0, dark)
-}
-
-fn frame_ref(frame: &mut Frame) -> &mut Frame {
-	frame
-}
-
-const CHECK: &[(f32, f32)] = &[(-5.5, 0.5), (-1.5, 4.5), (5.5, -4.0)];
 
 // -------------------------------------------------------------- axis labels
 

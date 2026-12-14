@@ -314,17 +314,7 @@ mod tests {
 	}
 
 	fn event(title: &str, start: DateTime<Local>, end: DateTime<Local>) -> Event {
-		Event {
-			id: title.to_owned(),
-			calendar_id: "work".into(),
-			title: title.to_owned(),
-			start,
-			end,
-			all_day: false,
-			color: super::super::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Default::default(),
-		}
+		Event::new(title.to_owned(), "work", title.to_owned(), start, end)
 	}
 
 	fn morning(title: &str) -> Event {

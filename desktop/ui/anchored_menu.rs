@@ -1,6 +1,6 @@
 //! A button-anchored menu whose contents live entirely in the overlay layer.
 use crate::app::Message;
-use iced::{Element, Length, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{Element, Rectangle, Renderer, Size, Theme, mouse};
 
 /// A menu that opens above its button, `width` wide (or matching the button
 /// when `width` is `None`). `left` aligns its left edge to the button's left;
@@ -78,107 +78,18 @@ struct AnchoredMenu<'a> {
 }
 
 impl iced::advanced::widget::Widget<Message, Theme, Renderer> for AnchoredMenu<'_> {
+	crate::ui::delegate::delegate!(Message, content, child;
+		size, layout, traverse, update, draw, mouse_interaction);
+
 	fn children(&self) -> Vec<iced::advanced::widget::Tree> {
 		vec![
 			iced::advanced::widget::Tree::new(&self.content),
 			iced::advanced::widget::Tree::new(&self.menu),
 		]
 	}
+
 	fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
 		tree.diff_children(&[&self.content, &self.menu]);
-	}
-
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-
-	fn layout(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		renderer: &Renderer,
-		limits: &iced::advanced::layout::Limits,
-	) -> iced::advanced::layout::Node {
-		self.content
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
-
-	fn operate(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn iced::advanced::widget::Operation,
-	) {
-		operation.traverse(&mut |operation| {
-			self.content.as_widget_mut().operate(
-				&mut tree.children[0],
-				layout,
-				renderer,
-				operation,
-			);
-		});
-	}
-
-	fn update(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		event: &iced::Event,
-		layout: iced::advanced::Layout<'_>,
-		cursor: mouse::Cursor,
-		renderer: &Renderer,
-		clipboard: &mut dyn iced::advanced::Clipboard,
-		shell: &mut iced::advanced::Shell<'_, Message>,
-		viewport: &Rectangle,
-	) {
-		self.content.as_widget_mut().update(
-			&mut tree.children[0],
-			event,
-			layout,
-			cursor,
-			renderer,
-			clipboard,
-			shell,
-			viewport,
-		);
-	}
-
-	fn draw(
-		&self,
-		tree: &iced::advanced::widget::Tree,
-		renderer: &mut Renderer,
-		theme: &Theme,
-		style: &iced::advanced::renderer::Style,
-		layout: iced::advanced::Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-	) {
-		self.content.as_widget().draw(
-			&tree.children[0],
-			renderer,
-			theme,
-			style,
-			layout,
-			cursor,
-			viewport,
-		);
-	}
-
-	fn mouse_interaction(
-		&self,
-		tree: &iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-		renderer: &Renderer,
-	) -> mouse::Interaction {
-		self.content.as_widget().mouse_interaction(
-			&tree.children[0],
-			layout,
-			cursor,
-			viewport,
-			renderer,
-		)
 	}
 
 	fn overlay<'b>(

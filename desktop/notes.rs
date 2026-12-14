@@ -599,15 +599,8 @@ mod tests {
 	fn event(id: &str, title: &str) -> Event {
 		let start = crate::clock::now();
 		Event {
-			id: id.into(),
-			calendar_id: "work".into(),
-			title: title.into(),
-			start,
-			end: start + chrono::Duration::hours(1),
-			all_day: false,
 			color: iced::Color::BLACK,
-			completed: false,
-			details: Default::default(),
+			..Event::new(id, "work", title, start, start + chrono::Duration::hours(1))
 		}
 	}
 

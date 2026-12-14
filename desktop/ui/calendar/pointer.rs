@@ -57,48 +57,8 @@ pub(super) struct PointerWatch<'a> {
 }
 
 impl iced::advanced::widget::Widget<Message, Theme, Renderer> for PointerWatch<'_> {
-	fn tag(&self) -> iced::advanced::widget::tree::Tag {
-		self.content.as_widget().tag()
-	}
-
-	fn state(&self) -> iced::advanced::widget::tree::State {
-		self.content.as_widget().state()
-	}
-
-	fn children(&self) -> Vec<iced::advanced::widget::Tree> {
-		self.content.as_widget().children()
-	}
-
-	fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
-		self.content.as_widget().diff(tree);
-	}
-
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-
-	fn layout(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		renderer: &Renderer,
-		limits: &iced::advanced::layout::Limits,
-	) -> iced::advanced::layout::Node {
-		self.content.as_widget_mut().layout(tree, renderer, limits)
-	}
-
-	fn operate(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn iced::advanced::widget::Operation,
-	) {
-		operation.traverse(&mut |operation| {
-			self.content
-				.as_widget_mut()
-				.operate(tree, layout, renderer, operation);
-		});
-	}
+	crate::ui::delegate::delegate!(Message, content, same;
+		tag, state, children, diff, size, layout, traverse, draw, mouse_interaction, overlay);
 
 	fn update(
 		&mut self,
@@ -122,46 +82,5 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for PointerWatch<'
 		self.content.as_widget_mut().update(
 			tree, event, layout, cursor, renderer, clipboard, shell, viewport,
 		);
-	}
-
-	fn draw(
-		&self,
-		tree: &iced::advanced::widget::Tree,
-		renderer: &mut Renderer,
-		theme: &Theme,
-		style: &iced::advanced::renderer::Style,
-		layout: iced::advanced::Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-	) {
-		self.content
-			.as_widget()
-			.draw(tree, renderer, theme, style, layout, cursor, viewport);
-	}
-
-	fn mouse_interaction(
-		&self,
-		tree: &iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-		renderer: &Renderer,
-	) -> mouse::Interaction {
-		self.content
-			.as_widget()
-			.mouse_interaction(tree, layout, cursor, viewport, renderer)
-	}
-
-	fn overlay<'b>(
-		&'b mut self,
-		tree: &'b mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'b>,
-		renderer: &Renderer,
-		viewport: &Rectangle,
-		translation: iced::Vector,
-	) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> {
-		self.content
-			.as_widget_mut()
-			.overlay(tree, layout, renderer, viewport, translation)
 	}
 }

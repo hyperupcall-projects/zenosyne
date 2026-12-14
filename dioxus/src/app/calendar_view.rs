@@ -766,7 +766,7 @@ fn NewMenu(
 					r#type: "button",
 					role: "menuitem",
 					onclick: move |_| on_choose.call(option),
-					span { class: "capture-icon-slot", {option.colored_icon()} }
+					span { class: "capture-icon-slot", {crate::ai_input::CaptureIcons::colored_icon(option)} }
 					"{option.label()}"
 				}
 			}

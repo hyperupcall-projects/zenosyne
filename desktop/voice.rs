@@ -1026,33 +1026,6 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn legacy_extraction_settings_and_new_models_round_trip() {
-		let mut settings: Settings = toml::from_str(
-			r#"binary = "custom-whisper"
-whisper_model = "/models/speech.bin"
-ollama_url = "http://localhost:11434"
-model = "granite"
-"#,
-		)
-		.unwrap();
-		assert_eq!(settings.binary, "custom-whisper");
-		assert_eq!(settings.whisper_model, "/models/speech.bin");
-		assert_eq!(settings.ollama_url, "http://localhost:11434");
-		assert_eq!(settings.model, "granite");
-		assert!(settings.extraction_ollama_model.is_empty());
-		settings.voice_openrouter_model = "voice/model".into();
-		settings.image_openrouter_model = "image/model".into();
-		settings.extraction_openrouter_model = "text/model".into();
-		settings.image_ollama_url = "http://image-server:11434".into();
-		settings.image_ollama_model = "vision".into();
-		settings.extraction_ollama_url = "http://text-server:11434".into();
-		settings.extraction_ollama_model = "text".into();
-		let encoded = toml::to_string(&settings).unwrap();
-		assert_eq!(toml::from_str::<Settings>(&encoded).unwrap(), settings);
-		assert!(!encoded.contains("token"));
-	}
-
-	#[test]
 	fn ai_provider_tabs_lead_with_openrouter() {
 		assert_eq!(
 			providers_for(InputSection::Voice),
@@ -1132,20 +1105,6 @@ model = "granite"
 		let draft = state.inbox.draft.as_ref().unwrap();
 		assert!(draft.event.as_ref().unwrap().all_day);
 		assert_eq!(draft.due, "2026-11-03");
-	}
-	#[test]
-	fn clock_validation_preserves_existing_day_and_rejects_invalid_times() {
-		let context = json!({"due":"2027-11-03","today":"2026-10-30"});
-		let patch = validate_patch(r#"{"due_time":"21:00"}"#, &context).unwrap();
-		assert_eq!(patch.due.as_deref(), Some("2027-11-03"));
-		for raw in [
-			r#"{"due_time":"25:00"}"#,
-			r#"{"due_time":"9pm"}"#,
-			r#"{"due_time":"21:60"}"#,
-			r#"{"due":"","due_time":"21:00"}"#,
-		] {
-			assert!(validate_patch(raw, &context).is_err(), "{raw}");
-		}
 	}
 	#[test]
 	#[ignore = "requires a running local Ollama with qwen3.5:4b"]
@@ -1349,50 +1308,6 @@ model = "granite"
 				ui.into_messages()
 					.any(|m| matches!(m, Message::Inbox(inbox::Action::Voice(Action::Toggle))))
 			);
-		}
-	}
-	#[test]
-	fn echoed_context_is_removed_from_patch() {
-		let context =
-			json!({"title":"Pay rent","deadline":"2026-12-05","metadata":{"labels":["home"]}});
-		let patch = validate_patch(
-			r#"{"title":"Pay rent","deadline":"2026-12-05","labels":["home"],"due":"2027-11-03"}"#,
-			&context,
-		)
-		.unwrap();
-		assert_eq!(patch.due.as_deref(), Some("2027-11-03"));
-		assert!(patch.title.is_none());
-		assert!(patch.deadline.is_none());
-		assert!(patch.labels.is_none());
-	}
-	#[test]
-	fn metadata_only_patch_does_not_invent_title_or_clear_fields() {
-		let p = validate_patch(r#"{"due":"2026-11-03"}"#, &context()).unwrap();
-		assert!(p.title.is_none());
-		assert!(p.deadline.is_none());
-		assert!(p.labels.is_none());
-		assert_eq!(p.due.as_deref(), Some("2026-11-03"));
-	}
-	#[test]
-	fn explicit_clears_and_rejections() {
-		let p = validate_patch(
-			r#"{"deadline":"","labels":[],"priority":"none"}"#,
-			&context(),
-		)
-		.unwrap();
-		assert_eq!(p.priority, Some(None));
-		assert_eq!(p.labels, Some(vec![]));
-		for raw in [
-			r#"{"due":"2026-02-30"}"#,
-			r#"{"projects":[999]}"#,
-			r#"{"minutes":10081}"#,
-			r#"{"title":""}"#,
-			r#"{"unexpected":true}"#,
-			r#"{}"#,
-			r#"{"due":null,"title":null,"priority":null}"#,
-			r#"{"priority":"P3"}"#,
-		] {
-			assert!(validate_patch(raw, &context()).is_err(), "{raw}");
 		}
 	}
 	#[test]

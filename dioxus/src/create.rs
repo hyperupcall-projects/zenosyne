@@ -10,7 +10,7 @@ use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
 use zenosyne_core::task_input::{self, Value};
 use zenosyne_core::timeblocking as tb;
 
-use crate::ai_input::{self, Capture, TaskDraft};
+use crate::ai_input::{self, Capture, CaptureIcons, TaskDraft};
 use crate::calendar_gestures::TimeRange;
 use crate::day::{self, NewEvent};
 use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsField, worker};
@@ -92,14 +92,7 @@ fn create_sleep(new: &NewEvent, settings: &CalendarSettings) -> Result<(), Strin
 	}
 	.range()?;
 	let event = Event {
-		id: sleep::NEW_ID.into(),
-		calendar_id: settings.app_calendar.clone().unwrap_or_default(),
-		title: "Sleep".into(),
-		start,
-		end,
-		all_day: false,
 		color: sleep::COLOR,
-		completed: false,
 		details: Details {
 			sleep: Some(sleep::Record {
 				automatic: false,
@@ -109,6 +102,13 @@ fn create_sleep(new: &NewEvent, settings: &CalendarSettings) -> Result<(), Strin
 			}),
 			..Default::default()
 		},
+		..Event::new(
+			sleep::NEW_ID,
+			settings.app_calendar.clone().unwrap_or_default(),
+			"Sleep",
+			start,
+			end,
+		)
 	};
 	sleep::save(settings, event, true).map(|_| ())
 }

@@ -620,17 +620,13 @@ mod tests {
 	#[test]
 	fn a_drag_of_something_that_repeats_asks_which_occurrences_move() {
 		let day = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
-		let mut event = Event {
-			id: "e".into(),
-			calendar_id: "cal".into(),
-			title: "Standup".into(),
-			start: calendar::at_clock(day, 9, 0),
-			end: calendar::at_clock(day, 10, 0),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Default::default(),
-		};
+		let mut event = Event::new(
+			"e",
+			"cal",
+			"Standup",
+			calendar::at_clock(day, 9, 0),
+			calendar::at_clock(day, 10, 0),
+		);
 		assert!(!asks_scope(&event));
 		event.details.recurring_event_id = Some("series".into());
 		assert!(asks_scope(&event));
@@ -659,18 +655,17 @@ mod tests {
 	fn only_a_drag_to_another_day_asks_about_the_other_half() {
 		let day = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
 		let mut timed = Event {
-			id: "t".into(),
-			calendar_id: "cal".into(),
-			title: "Offsite".into(),
-			start: calendar::at_clock(day, 9, 0),
-			end: calendar::at_clock(day, 10, 0),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
 			details: calendar::Details {
 				all_day_pair: Some("k".into()),
 				..Default::default()
 			},
+			..Event::new(
+				"t",
+				"cal",
+				"Offsite",
+				calendar::at_clock(day, 9, 0),
+				calendar::at_clock(day, 10, 0),
+			)
 		};
 		let mut whole = timed.clone();
 		whole.id = "w".into();

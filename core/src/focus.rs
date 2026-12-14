@@ -245,9 +245,6 @@ impl Span {
 	pub fn at(&self, at: DateTime<Local>) -> f32 {
 		(at - self.start).num_seconds() as f32 / self.seconds()
 	}
-	pub fn at_utc(&self, at: DateTime<Utc>) -> f32 {
-		self.at(at.with_timezone(&Local))
-	}
 	/// The lines across the page: every quarter hour, with the major ones
 	/// on the half hour, or on the hour for a long span, and the block's
 	/// start among them.

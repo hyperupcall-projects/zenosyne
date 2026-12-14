@@ -6,14 +6,13 @@
 
 use std::time::Duration;
 
-use chrono::NaiveDate;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, Event};
 use zenosyne_core::config::CalendarSettings;
 use zenosyne_core::habits::Library as HabitLibrary;
 use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
-use zenosyne_core::notes::{self, Library, Link, LinkKind, Pastel};
+use zenosyne_core::notes::{self, Library, Link, Pastel};
 
 /// How long typing must pause before the local copy is written.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
@@ -896,21 +895,18 @@ fn AttachNoteDialog(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use chrono::{Local, TimeZone};
+	use chrono::{Local, NaiveDate, TimeZone};
+	use zenosyne_core::notes::LinkKind;
 
 	fn event(id: &str, title: &str) -> Event {
 		let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
-		Event {
-			id: id.to_owned(),
-			calendar_id: "work".to_owned(),
-			title: title.to_owned(),
+		Event::new(
+			id.to_owned(),
+			"work".to_owned(),
+			title.to_owned(),
 			start,
-			end: start + chrono::Duration::hours(1),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Default::default(),
-		}
+			start + chrono::Duration::hours(1),
+		)
 	}
 
 	fn note(links: Vec<Link>) -> notes::Note {

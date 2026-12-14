@@ -809,15 +809,8 @@ mod tests {
 				.unwrap()
 		};
 		let event = |title: &str, start, end, all_day| Event {
-			id: title.into(),
-			calendar_id: "work".into(),
-			title: title.into(),
-			start,
-			end,
 			all_day,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: calendar::Details::default(),
+			..Event::new(title, "work", title, start, end)
 		};
 		let second = first + Duration::days(1);
 		let third = second + Duration::days(1);
@@ -937,15 +930,8 @@ mod tests {
 					.unwrap()
 			};
 			let event = |title: &str, start, end, all_day| Event {
-				id: title.into(),
-				calendar_id: "work".into(),
-				title: title.into(),
-				start,
-				end,
 				all_day,
-				color: calendar::colors::DEFAULT_EVENT,
-				completed: false,
-				details: calendar::Details::default(),
+				..Event::new(title, "work", title, start, end)
 			};
 			let snapshot = Snapshot {
 				revision: 0,

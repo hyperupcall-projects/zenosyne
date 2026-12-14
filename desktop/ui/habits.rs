@@ -18,6 +18,7 @@ use zenosyne_core::habits::{self as model, PALETTE_SIZE, palette_color};
 
 use super::habits_charts::{self as charts, CalendarChart, DayMark, FrequencyChart};
 use super::layout::Metrics;
+use zenosyne_core::habits::day_mark;
 
 /// Room for Loop's habit screen, which is laid out for a phone.
 pub const PANEL_WIDTH: f32 = 420.0;
@@ -336,15 +337,8 @@ fn day_button<'a>(
 ) -> Element<'a, Message> {
 	let cell = button(
 		canvas(DayMark {
-			status,
+			mark: day_mark::DayMark::of(habit, status, day),
 			color: habit.color,
-			goal: habit.frequency.per_day(),
-			question_marks: habit.question_marks,
-			icons: habit.icons,
-			kind: habit.kind,
-			times: habit.times_on(day),
-			resisted: habit.resisted_on(day),
-			value: habit.measure.as_ref().and(habit.value_on(day)),
 		})
 		.width(Fill)
 		.height(Fill),
@@ -1180,15 +1174,8 @@ fn icons_section<'a>(form: &'a Form, metrics: &Metrics) -> Element<'a, Message> 
 	for status in [Status::Yes, Status::No, Status::Skip] {
 		samples = samples.push(
 			canvas(DayMark {
-				status,
+				mark: day_mark::DayMark::sample(status, form.icons),
 				color: form.color,
-				goal: 1,
-				question_marks: false,
-				icons: form.icons,
-				kind: Kind::Yes,
-				times: 0,
-				resisted: 0,
-				value: None,
 			})
 			.width(32)
 			.height(32),

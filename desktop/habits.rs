@@ -32,9 +32,6 @@ pub use zenosyne_core::habits::{
 	Outcome, Section, SortKey, Status, Streak,
 };
 
-/// The `ttKind` Google extended property that marks a habit event.
-pub const KIND: &str = "habit";
-
 /// The week the charts group by, matching the rest of the app.
 pub const FIRST_WEEKDAY: Weekday = Weekday::Mon;
 
@@ -1510,25 +1507,25 @@ pub fn open_new(state: &mut State, draft: Draft) -> Task<Message> {
 	let end =
 		deadline::parse_time(&draft.end).unwrap_or(NaiveTime::from_hms_opt(9, 30, 0).unwrap());
 	let event = calendar::Event {
-		id: NEW_HABIT_ID.into(),
-		calendar_id: state
-			.config
-			.calendar
-			.app_calendar
-			.clone()
-			.unwrap_or_default(),
-		title: draft.title,
-		start: calendar::at_clock(day, start.hour(), start.minute()),
-		end: calendar::at_clock(day, end.hour(), end.minute()),
-		all_day: false,
 		color: state.config.calendar.habit_color(),
-		completed: false,
 		details: calendar::Details {
 			habit: true,
 			description: draft.notes,
 			color_id: draft.color_id,
 			..Default::default()
 		},
+		..calendar::Event::new(
+			NEW_HABIT_ID,
+			state
+				.config
+				.calendar
+				.app_calendar
+				.clone()
+				.unwrap_or_default(),
+			draft.title,
+			calendar::at_clock(day, start.hour(), start.minute()),
+			calendar::at_clock(day, end.hour(), end.minute()),
+		)
 	};
 	state.habits.error = None;
 	state.calendar.error = None;

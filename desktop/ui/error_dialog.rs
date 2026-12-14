@@ -1,8 +1,8 @@
 //! A final window layer. The background keeps its layout and drawing, but
 //! cannot receive input, focus operations, or expose menus above the error.
-use iced::advanced::{Layout, Widget, layout, renderer, widget::Tree};
+use iced::advanced::{Layout, Widget, renderer, widget::Tree};
 use iced::widget::{button, column, container, responsive, stack, text};
-use iced::{Color, Element, Fill, Length, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{Color, Element, Fill, Rectangle, Renderer, Theme, mouse};
 
 use crate::app::{Message, SettingsMessage, State};
 
@@ -72,28 +72,7 @@ pub(crate) fn host<'a>(state: &'a State, content: Element<'a, Message>) -> Eleme
 struct Inert<'a>(Element<'a, Message>);
 
 impl Widget<Message, Theme, Renderer> for Inert<'_> {
-	fn children(&self) -> Vec<Tree> {
-		vec![Tree::new(&self.0)]
-	}
-
-	fn diff(&self, tree: &mut Tree) {
-		tree.diff_children(&[&self.0]);
-	}
-
-	fn size(&self) -> Size<Length> {
-		self.0.as_widget().size()
-	}
-
-	fn layout(
-		&mut self,
-		tree: &mut Tree,
-		renderer: &Renderer,
-		limits: &layout::Limits,
-	) -> layout::Node {
-		self.0
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
+	crate::ui::delegate::delegate!(Message, 0, child; children, diff, size, layout);
 
 	fn draw(
 		&self,

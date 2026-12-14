@@ -908,19 +908,18 @@ fn deleted_block(calendar: &str, id: &str) -> Event {
 	let instance = crate::timeblocking::membership::parse_instance_id(id);
 	let start = instance.map_or_else(crate::clock::now, |(_, start)| start);
 	Event {
-		id: id.to_owned(),
-		calendar_id: calendar.to_owned(),
-		title: String::new(),
-		start,
-		end: start,
-		all_day: false,
-		color: colors::DEFAULT_EVENT,
-		completed: false,
 		details: Details {
 			recurring_event_id: instance.map(|(series, _)| series.to_owned()),
 			original_start: instance.map(|(_, start)| start),
 			..Default::default()
 		},
+		..Event::new(
+			id.to_owned(),
+			calendar.to_owned(),
+			String::new(),
+			start,
+			start,
+		)
 	}
 }
 
@@ -2076,19 +2075,20 @@ fn create_task_at_with(
 		.unwrap_or(scheduled::LOCAL_INBOX);
 	let start = at_clock(due.unwrap_or(crate::timeblocking::UNDATED), 0, 0);
 	let mut task = Event {
-		id: format!("task:{}", new_id()?),
-		calendar_id: ids::calendar_id(list),
-		title: title.into(),
-		start,
-		end: start + chrono::Duration::days(1),
 		all_day: true,
 		color: colors::TASK,
-		completed: false,
 		details: Details {
 			description: notes.into(),
 			sending: !wait,
 			..Default::default()
 		},
+		..Event::new(
+			format!("task:{}", new_id()?),
+			ids::calendar_id(list),
+			title,
+			start,
+			start + chrono::Duration::days(1),
+		)
 	};
 	let mut db = task_db::open()?;
 	let mut data = db.import(&task)?;
@@ -3317,8 +3317,9 @@ mod tests {
 		assert_eq!(deleted, ["task:child5"]);
 	}
 
-	#[test]
-	fn deleting_a_block_with_its_tasks_locks_the_tasks_repeating_with_it() {
+	/// A time block on November 5, 2030, in the series `blockseries`, and the
+	/// occurrences of a task repeating with it on the 4th to the 6th.
+	fn block_with_followers() -> (Event, Vec<Event>) {
 		let day = |d| NaiveDate::from_ymd_opt(2030, 11, d).unwrap();
 		let occurrence = |series: &str, d| {
 			let mut event = super::super::sample_snapshot().events.remove(0);
@@ -3349,6 +3350,13 @@ mod tests {
 				task
 			})
 			.collect();
+		(block, followers)
+	}
+
+	#[test]
+	fn deleting_a_block_with_its_tasks_locks_the_tasks_repeating_with_it() {
+		let day = |d| NaiveDate::from_ymd_opt(2030, 11, d).unwrap();
+		let (block, followers) = block_with_followers();
 		assert!(followers.iter().all(crate::timeblocking::is_follower));
 		let locked = |scope| {
 			let (_dir, path) = db();
@@ -3524,14 +3532,8 @@ mod tests {
 			let local = format!("created-here-{n}");
 			let remote = format!("named-by-google-{n}");
 			let task = Event {
-				id: ids::event_id(&local),
-				calendar_id: "tasks:inbox".into(),
-				title: "Fix phone alarms".into(),
-				start: undated,
-				end: undated + chrono::Duration::days(1),
 				all_day: true,
 				color: colors::TASK,
-				completed: false,
 				details: Details {
 					task_data: Some(task_db::TaskData {
 						id: 917_000 + n,
@@ -3539,6 +3541,13 @@ mod tests {
 					}),
 					..Default::default()
 				},
+				..Event::new(
+					ids::event_id(&local),
+					"tasks:inbox",
+					"Fix phone alarms",
+					undated,
+					undated + chrono::Duration::days(1),
+				)
 			};
 			if named_before {
 				name(&local, &remote);
@@ -3618,14 +3627,7 @@ mod tests {
 		};
 		let start = at_clock(NaiveDate::from_ymd_opt(2030, 11, 4).unwrap(), 9, 0);
 		let occurrence = |n: u32, block_series: Option<&str>| Event {
-			id: format!("ttrepeat{n}_20301104T170000Z"),
-			calendar_id: "app".into(),
-			title: "Inbox zero".into(),
-			start,
-			end: start + chrono::Duration::minutes(30),
-			all_day: false,
 			color: colors::TASK,
-			completed: false,
 			details: Details {
 				recurring_event_id: Some(format!("ttrepeat{n}")),
 				task_data: Some(task_db::TaskData {
@@ -3640,6 +3642,13 @@ mod tests {
 				}),
 				..Default::default()
 			},
+			..Event::new(
+				format!("ttrepeat{n}_20301104T170000Z"),
+				"app",
+				"Inbox zero",
+				start,
+				start + chrono::Duration::minutes(30),
+			)
 		};
 		let path = task_db::path().unwrap();
 		let gone = |event: &Event| {
@@ -4190,35 +4199,7 @@ mod tests {
 	#[test]
 	fn editing_a_block_series_locks_the_tasks_repeating_with_it() {
 		let day = |d| NaiveDate::from_ymd_opt(2030, 11, d).unwrap();
-		let occurrence = |series: &str, d| {
-			let mut event = super::super::sample_snapshot().events.remove(0);
-			event.calendar_id = "app".into();
-			event.all_day = false;
-			event.start = at_clock(day(d), 9, 0);
-			event.end = event.start + chrono::Duration::hours(1);
-			event.details.recurring_event_id = Some(series.into());
-			event.details.original_start = Some(event.start);
-			event.id = format!(
-				"{series}_{}",
-				event.start.with_timezone(&Utc).format("%Y%m%dT%H%M%SZ")
-			);
-			event
-		};
-		let block = occurrence("blockseries", 5);
-		let followers: Vec<Event> = [4, 5, 6]
-			.into_iter()
-			.map(|d| {
-				let mut task = occurrence("followseries", d);
-				task.details.task_data = Some(task_db::TaskData {
-					id: 7,
-					metadata: crate::timeblocking::Metadata {
-						block_series: Some("app/blockseries".into()),
-						..Default::default()
-					},
-				});
-				task
-			})
-			.collect();
+		let (block, followers) = block_with_followers();
 		let locked = |scope| {
 			let (_dir, path) = db();
 			let mut moved = block.clone();

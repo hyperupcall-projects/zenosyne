@@ -1,12 +1,11 @@
 //! The week board: compact paper cards and precise insertion targets.
 use chrono::NaiveDate;
-use iced::advanced::{Layout, Shell, Widget, layout, overlay, renderer, widget};
+use iced::advanced::{Layout, Shell, Widget, widget};
 use iced::widget::{
 	Space, button, column, container, mouse_area, progress_bar, responsive, row, scrollable, text,
 };
 use iced::{
-	Alignment, Color, Element, Event, Fill, Font, Length, Rectangle, Renderer, Size, Theme, Vector,
-	mouse,
+	Alignment, Color, Element, Event, Fill, Font, Rectangle, Renderer, Size, Theme, Vector, mouse,
 };
 
 use super::layout::Metrics;
@@ -620,38 +619,9 @@ impl DropTarget<'_> {
 	}
 }
 impl Widget<Message, Theme, Renderer> for DropTarget<'_> {
-	fn children(&self) -> Vec<widget::Tree> {
-		vec![widget::Tree::new(&self.content)]
-	}
-	fn diff(&self, tree: &mut widget::Tree) {
-		tree.diff_children(std::slice::from_ref(&self.content));
-	}
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-	fn layout(
-		&mut self,
-		tree: &mut widget::Tree,
-		renderer: &Renderer,
-		limits: &layout::Limits,
-	) -> layout::Node {
-		self.content
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
-	fn operate(
-		&mut self,
-		tree: &mut widget::Tree,
-		layout: Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn widget::Operation,
-	) {
-		operation.traverse(&mut |op| {
-			self.content
-				.as_widget_mut()
-				.operate(&mut tree.children[0], layout, renderer, op)
-		});
-	}
+	crate::ui::delegate::delegate!(Message, content, child;
+		children, diff, size, layout, traverse, draw, overlay);
+
 	fn update(
 		&mut self,
 		tree: &mut widget::Tree,
@@ -692,26 +662,7 @@ impl Widget<Message, Theme, Renderer> for DropTarget<'_> {
 			viewport,
 		);
 	}
-	fn draw(
-		&self,
-		tree: &widget::Tree,
-		renderer: &mut Renderer,
-		theme: &Theme,
-		style: &renderer::Style,
-		layout: Layout<'_>,
-		cursor: mouse::Cursor,
-		viewport: &Rectangle,
-	) {
-		self.content.as_widget().draw(
-			&tree.children[0],
-			renderer,
-			theme,
-			style,
-			layout,
-			cursor,
-			viewport,
-		);
-	}
+
 	fn mouse_interaction(
 		&self,
 		tree: &widget::Tree,
@@ -731,22 +682,6 @@ impl Widget<Message, Theme, Renderer> for DropTarget<'_> {
 				renderer,
 			)
 		}
-	}
-	fn overlay<'a>(
-		&'a mut self,
-		tree: &'a mut widget::Tree,
-		layout: Layout<'a>,
-		renderer: &Renderer,
-		viewport: &Rectangle,
-		translation: Vector,
-	) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
-		self.content.as_widget_mut().overlay(
-			&mut tree.children[0],
-			layout,
-			renderer,
-			viewport,
-			translation,
-		)
 	}
 }
 

@@ -4,7 +4,7 @@
 # A full install builds the debug binary, drops it on your PATH, registers a
 # desktop entry and icon so it shows up in the application menu, and installs systemd
 # *user* services so the app and the shortcut daemon start with your graphical
-# session and the Slack bridge starts at login. Requires Node 22.18+ and npm.
+# session and the Slack bridge starts at login. Requires Node 22.18+ and pnpm.
 # There is one `zenosyne` binary: the side panel, the dock and the
 # shortcut daemon are its sidebar, dock and daemon subcommands.
 #
@@ -123,12 +123,14 @@ install_slack() {
     chmod 0700 "$slack_state"
     install -m 0644 "$repo_root/slack/package.json" "$slack_dir/package.json"
     install -m 0644 "$repo_root/slack/src/"*.ts "$slack_dir/src/"
-    if [ -f "$repo_root/slack/package-lock.json" ]; then
-        install -m 0644 "$repo_root/slack/package-lock.json" "$slack_dir/package-lock.json"
-        ( cd "$slack_dir" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund )
-    else
-        ( cd "$slack_dir" && npm install --omit=dev --ignore-scripts --no-audit --no-fund )
+    install -m 0644 "$repo_root/slack/pnpm-lock.yaml" "$slack_dir/pnpm-lock.yaml"
+    # Earlier installs used npm. Drop its lockfile, and its node_modules so no
+    # packages it hoisted linger beside pnpm's.
+    rm -f "$slack_dir/package-lock.json"
+    if [ -f "$slack_dir/node_modules/.package-lock.json" ]; then
+        rm -rf "$slack_dir/node_modules"
     fi
+    ( cd "$slack_dir" && pnpm install --prod --frozen-lockfile --ignore-scripts )
     install -m 0600 "$repo_root/slack/.env.example" "$slack_state/.env.example"
     if [ ! -e "$slack_env" ]; then
         if [ -f "$legacy_slack_env" ]; then
@@ -170,7 +172,7 @@ enable_slack_service() {
 
 # Resolve Node now: systemd does not load shell version-manager setup.
 node_bin=$(command -v node) || { echo "install.sh: Node 22.18+ is required for the Slack bridge" >&2; exit 1; }
-command -v npm >/dev/null 2>&1 || { echo "install.sh: npm is required for the Slack bridge" >&2; exit 1; }
+command -v pnpm >/dev/null 2>&1 || { echo "install.sh: pnpm is required for the Slack bridge" >&2; exit 1; }
 "$node_bin" -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' || {
     echo "install.sh: Node 22.18+ is required for the Slack bridge" >&2
     exit 1

@@ -99,17 +99,7 @@ fn main() {
 
 					// A quarter of an hour is barely a line of text, which is
 					// the case that used to spill over the events below it.
-					snapshot.events.push(zenosyne::calendar::Event {
-                        id: "long-title".into(),
-                        calendar_id: work.id.clone(),
-                        title: "17-4 HW10/22 (Thu)2pm: L18\nReading.Inaka vs Tokai-->Changed\nfrom the L18 department store\nSupercalifragilisticexpialidocious".into(),
-                        start: at(7, 0),
-                        end: at(7, 15),
-                        all_day: false,
-                        color: work.color,
-                        completed: false,
-                        details: Default::default(),
-                    });
+					snapshot.events.push(zenosyne::calendar::Event { color: work.color, ..zenosyne::calendar::Event::new("long-title", work.id.clone(), "17-4 HW10/22 (Thu)2pm: L18\nReading.Inaka vs Tokai-->Changed\nfrom the L18 department store\nSupercalifragilisticexpialidocious", at(7, 0), at(7, 15)) });
 
 					state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
 				},
@@ -250,14 +240,8 @@ fn routine_sample(state: &mut State) {
 	let task = |id: i64, title: &str, list: &str, day: Option<chrono::NaiveDate>, minutes: u32| {
 		let start = calendar::at_clock(day.unwrap_or(tb::UNDATED), 0, 0);
 		Event {
-			id: format!("task:{id}"),
-			calendar_id: format!("tasks:{list}"),
-			title: title.into(),
-			start,
-			end: start + Duration::days(1),
 			all_day: true,
 			color: calendar::colors::TASK,
-			completed: false,
 			details: calendar::Details {
 				task_data: Some(zenosyne::task_db::TaskData {
 					id,
@@ -269,18 +253,24 @@ fn routine_sample(state: &mut State) {
 				}),
 				..Default::default()
 			},
+			..Event::new(
+				format!("task:{id}"),
+				format!("tasks:{list}"),
+				title,
+				start,
+				start + Duration::days(1),
+			)
 		}
 	};
 	let event = |id: &str, calendar: &str, title: &str, from: u32, to: u32| Event {
-		id: id.into(),
-		calendar_id: calendar.into(),
-		title: title.into(),
-		start: calendar::at_clock(today, from, 0),
-		end: calendar::at_clock(today, to, 0),
-		all_day: false,
 		color: calendar::colors::TASK,
-		completed: false,
-		details: Default::default(),
+		..Event::new(
+			id,
+			calendar,
+			title,
+			calendar::at_clock(today, from, 0),
+			calendar::at_clock(today, to, 0),
+		)
 	};
 	let mut overdue = task(110, "Submit the expense report", "work", None, 20);
 	overdue

@@ -13,6 +13,7 @@ pub(crate) mod clock_dial;
 mod clock_rail;
 mod color_picker;
 pub mod controls;
+pub(crate) mod delegate;
 mod description;
 mod drop_preview;
 pub(crate) mod error_dialog;
@@ -687,11 +688,6 @@ const PANEL_ACTION_HEIGHT: f32 = 26.0;
 pub(super) const FOOTER_ICON: f32 = 23.0;
 /// The space around the Logs card, between it and the footer and window edges.
 const ACTIVITY_LOG_GAP: f32 = 4.0;
-
-/// Agenda opens the day panel.
-pub fn calendar_view_label(_state: &State) -> &'static str {
-	AGENDA_LABEL
-}
 
 /// The Plan button names the overview currently selected.
 pub fn plan_view_label(state: &State) -> &'static str {

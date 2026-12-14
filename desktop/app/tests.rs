@@ -118,17 +118,7 @@ fn a_new_event_from_the_calendar_saves_through_the_edit_form() {
 	assert_eq!(state.calendar.error.as_deref(), Some("Offline"));
 	assert!(!state.calendar.edit_draft.as_ref().unwrap().saving);
 
-	let event = calendar::Event {
-		id: "created".into(),
-		calendar_id: "primary".into(),
-		title: "Planning".into(),
-		start,
-		end,
-		all_day: false,
-		color: calendar::colors::DEFAULT_EVENT,
-		completed: false,
-		details: calendar::Details::default(),
-	};
+	let event = calendar::Event::new("created", "primary", "Planning", start, end);
 	let _ = update(
 		&mut state,
 		Message::EventEdit(EventEditMessage::EventEditCreated(Ok(Box::new(event)))),
@@ -173,15 +163,8 @@ fn a_saved_time_block_opens_its_details() {
 	draft.saving = true;
 	state.calendar.draft = Some(draft);
 	let block = calendar::Event {
-		id: "block-1".into(),
-		calendar_id: "zenosyne".into(),
-		title: "Deep work".into(),
-		start,
-		end,
-		all_day: false,
 		color: calendar::colors::TIME_BLOCK,
-		completed: false,
-		details: calendar::Details::default(),
+		..calendar::Event::new("block-1", "zenosyne", "Deep work", start, end)
 	};
 	let task = update(
 		&mut state,
@@ -3856,14 +3839,7 @@ fn weekly(series: &str, weeks: i64, habit: bool) -> Vec<calendar::Event> {
 		.map(|week| {
 			let start = calendar::at_clock(day, 9, 0) + chrono::Duration::weeks(week);
 			calendar::Event {
-				id: format!("{series}_{}", start.to_utc().format("%Y%m%dT%H%M%SZ")),
-				calendar_id: "app".into(),
-				title: "Deep work".into(),
-				start,
-				end: start + chrono::Duration::hours(1),
-				all_day: false,
 				color: iced::Color::BLACK,
-				completed: false,
 				details: calendar::Details {
 					recurring_event_id: Some(series.into()),
 					original_start: Some(start),
@@ -3871,6 +3847,13 @@ fn weekly(series: &str, weeks: i64, habit: bool) -> Vec<calendar::Event> {
 					habit_id: habit.then(|| "run".to_owned()),
 					..Default::default()
 				},
+				..calendar::Event::new(
+					format!("{series}_{}", start.to_utc().format("%Y%m%dT%H%M%SZ")),
+					"app",
+					"Deep work",
+					start,
+					start + chrono::Duration::hours(1),
+				)
 			}
 		})
 		.collect()

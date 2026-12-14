@@ -799,31 +799,6 @@ pub struct TaskListItem {
 	pub due: Option<NaiveDate>,
 }
 
-/// The name and ID of every Google Tasks list.
-pub fn fetch_task_lists(access_token: &str) -> Result<Vec<(String, String)>, GoogleError> {
-	let mut url = format!("{TASK_LISTS}?maxResults=100");
-	let mut lists = Vec::new();
-	loop {
-		let page: TaskLists = get(&url, access_token)?;
-		lists.extend(page.items.into_iter().map(|list| {
-			let name = if list.title.is_empty() {
-				"Tasks".to_owned()
-			} else {
-				list.title
-			};
-			(name, list.id)
-		}));
-		let Some(token) = page.next_page_token else {
-			break;
-		};
-		url = format!(
-			"{TASK_LISTS}?maxResults=100&pageToken={}",
-			urlencoding::encode(&token)
-		);
-	}
-	Ok(lists)
-}
-
 /// Every task in `list_id`, including completed and hidden ones. Deleted
 /// tombstones are left out because there is nothing to migrate or remove.
 pub fn fetch_task_list(
@@ -924,11 +899,6 @@ fn parse_task(task: TaskEntry, calendar_id: &str, color: Color, day: NaiveDate) 
 		task.title
 	};
 	Some(Event {
-		id: format!("task:{}", task.id),
-		calendar_id: calendar_id.to_owned(),
-		title,
-		start: date_at(day, 0, 0),
-		end: date_at(day.succ_opt().unwrap_or(day), 0, 0),
 		all_day: true,
 		color,
 		completed,
@@ -938,6 +908,13 @@ fn parse_task(task: TaskEntry, calendar_id: &str, color: Color, day: NaiveDate) 
 			link,
 			..crate::calendar::Details::default()
 		},
+		..Event::new(
+			format!("task:{}", task.id),
+			calendar_id.to_owned(),
+			title,
+			date_at(day, 0, 0),
+			date_at(day.succ_opt().unwrap_or(day), 0, 0),
+		)
 	})
 }
 
@@ -1081,21 +1058,6 @@ pub struct CreatedTask {
 	pub id: String,
 	pub title: String,
 	pub link: String,
-}
-
-/// Creates a task with `title` on `list_id` and returns the identity Google assigned.
-///
-/// Blocking: call it from the app's `blocking::run`.
-pub fn insert_task(access_token: &str, list_id: &str, title: &str) -> Result<CreatedTask, String> {
-	insert_task_with(
-		access_token,
-		list_id,
-		&NewTask {
-			title,
-			notes: "",
-			due: None,
-		},
-	)
 }
 
 /// Everything a task can be created with.
@@ -1381,42 +1343,6 @@ fn link_after_move(
 	);
 	let moved: EventEntry = get(&url, access_token)?;
 	Ok(moved.html_link)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn patch_event(
-	access_token: &str,
-	calendar_id: &str,
-	event_id: &str,
-	title: &str,
-	description: &str,
-	color_id: Option<&str>,
-	start: DateTime<Local>,
-	end: DateTime<Local>,
-	recurrence: Option<&[String]>,
-	projects: &[u64],
-	all_day: bool,
-	labels: &[String],
-	options: Option<&super::event_options::EventOptions>,
-) -> Result<(), GoogleError> {
-	let url = format!(
-		"{EVENTS}/{}/events/{}",
-		urlencoding::encode(calendar_id),
-		urlencoding::encode(event_id),
-	);
-	let body = event_patch_body(
-		title,
-		description,
-		color_id,
-		start,
-		end,
-		recurrence,
-		projects,
-		all_day,
-		labels,
-		options,
-	)?;
-	patch(&url, access_token, &body.to_string(), "Google Calendar")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2413,19 +2339,21 @@ fn parse_event_in_range(
 	let completed = entry.extended_properties["private"]["ttCompleted"].as_str() == Some("true");
 
 	Some(Event {
-		id: entry.id,
-		calendar_id: calendar.id.clone(),
-		title: if entry.summary.is_empty() {
-			"(No title)".to_owned()
-		} else {
-			entry.summary
-		},
-		start: start_dt,
-		end: end_dt,
 		all_day,
 		color,
 		completed,
 		details,
+		..Event::new(
+			entry.id,
+			calendar.id.clone(),
+			if entry.summary.is_empty() {
+				"(No title)".to_owned()
+			} else {
+				entry.summary
+			},
+			start_dt,
+			end_dt,
+		)
 	})
 }
 
@@ -2826,10 +2754,6 @@ pub fn post(
 		.into_body()
 		.read_to_string()
 		.map_err(|error| GoogleError::transport(context, error))
-}
-
-pub fn color_or_default(value: Option<Color>) -> Color {
-	value.unwrap_or(colors::DEFAULT_EVENT)
 }
 
 /// Parse a newly written sleep event using the ordinary Google event parser.

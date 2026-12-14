@@ -56,23 +56,23 @@ pub(super) fn update(state: &mut State, message: EventDraftMessage) -> Task<Mess
 			let start = draft.start;
 			let end = start + chrono::Duration::hours(8);
 			let event = calendar::Event {
-				id: calendar::sleep::NEW_ID.into(),
-				calendar_id: state
-					.config
-					.calendar
-					.app_calendar
-					.clone()
-					.unwrap_or_default(),
-				title: "Sleep".into(),
-				start,
-				end,
-				all_day: false,
 				color: calendar::sleep::COLOR,
-				completed: false,
 				details: calendar::Details {
 					sleep: Some(calendar::sleep::Record::planned(end.date_naive())),
 					..Default::default()
 				},
+				..calendar::Event::new(
+					calendar::sleep::NEW_ID,
+					state
+						.config
+						.calendar
+						.app_calendar
+						.clone()
+						.unwrap_or_default(),
+					"Sleep",
+					start,
+					end,
+				)
 			};
 			state.calendar.detail_event = Some(event);
 			super::update(
@@ -158,19 +158,18 @@ pub(super) fn update(state: &mut State, message: EventDraftMessage) -> Task<Mess
 					&[],
 				)?;
 				Ok(calendar::Event {
-					id,
-					calendar_id,
-					title: if draft.title.trim().is_empty() {
-						"(No title)".to_owned()
-					} else {
-						draft.title.clone()
-					},
-					start: draft.start,
-					end: draft.end,
-					all_day: false,
 					color,
-					completed: false,
-					details: calendar::Details::default(),
+					..calendar::Event::new(
+						id,
+						calendar_id,
+						if draft.title.trim().is_empty() {
+							"(No title)".to_owned()
+						} else {
+							draft.title.clone()
+						},
+						draft.start,
+						draft.end,
+					)
 				})
 			})
 			.map(|v0| Message::EventDraft(EventDraftMessage::EventDraftSaved(v0)))
@@ -209,15 +208,14 @@ pub(super) fn update(state: &mut State, message: EventDraftMessage) -> Task<Mess
 /// events.
 fn open_new_event(state: &mut State, draft: calendar::Draft) -> Task<Message> {
 	let event = calendar::Event {
-		id: crate::inbox::NEW_EVENT_ID.into(),
 		color: state.calendar.calendar_color(&draft.calendar_id),
-		calendar_id: draft.calendar_id,
-		title: draft.title,
-		start: draft.start,
-		end: draft.end,
-		all_day: false,
-		completed: false,
-		details: calendar::Details::default(),
+		..calendar::Event::new(
+			crate::inbox::NEW_EVENT_ID,
+			draft.calendar_id,
+			draft.title,
+			draft.start,
+			draft.end,
+		)
 	};
 	let mut edit = calendar::EditDraft::from_event(&event);
 	edit.meeting = calendar::meeting::Form::default();

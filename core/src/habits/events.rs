@@ -118,19 +118,13 @@ mod tests {
 	fn event(id: &str, completed: bool) -> Event {
 		let start = calendar::at_clock(day(), 9, 0);
 		Event {
-			id: id.into(),
-			calendar_id: "calendar".into(),
-			title: "Run".into(),
-			start,
-			end: start + Duration::minutes(30),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
 			completed,
 			details: Details {
 				habit: true,
 				habit_id: Some("run".into()),
 				..Default::default()
 			},
+			..Event::new(id, "calendar", "Run", start, start + Duration::minutes(30))
 		}
 	}
 

@@ -308,16 +308,8 @@ mod tests {
 	/// A plain event, a calendar task long before `day`, and a Google Task
 	/// stored as an event, as an older build may have left one.
 	fn seed_tasks(path: &Path, day: NaiveDate) -> Vec<Event> {
-		let event = |id: &str, calendar: &str, start: DateTime<Local>| Event {
-			id: id.into(),
-			calendar_id: calendar.into(),
-			title: id.into(),
-			start,
-			end: start + Duration::hours(1),
-			all_day: false,
-			color: crate::calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Default::default(),
+		let event = |id: &str, calendar: &str, start: DateTime<Local>| {
+			Event::new(id, calendar, id, start, start + Duration::hours(1))
 		};
 		let noon = at_clock(day, 12, 0);
 		let mut task = event("old-task", "personal", noon - Duration::days(60));
@@ -601,15 +593,15 @@ mod tests {
 		let path = dir.path().join("calendar.sqlite3");
 		let day = sample_snapshot().day;
 		let mut task = Event {
-			id: "task:abc".into(),
-			calendar_id: "tasks:one".into(),
-			title: "Write report".into(),
-			start: at_clock(day, 0, 0),
-			end: at_clock(day.succ_opt().unwrap(), 0, 0),
 			all_day: true,
 			color: crate::calendar::colors::TASK,
-			completed: false,
-			details: Default::default(),
+			..Event::new(
+				"task:abc",
+				"tasks:one",
+				"Write report",
+				at_clock(day, 0, 0),
+				at_clock(day.succ_opt().unwrap(), 0, 0),
+			)
 		};
 		let loaded = |id: &str| {
 			all_events(&path)

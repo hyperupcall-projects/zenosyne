@@ -169,22 +169,6 @@ impl Routine {
 			Scale::Week | Scale::Month => "change",
 		}
 	}
-
-	pub fn plan_of(scale: Scale) -> Self {
-		match scale {
-			Scale::Day => Self::DailyPlan,
-			Scale::Week => Self::WeeklyPlan,
-			Scale::Month => Self::MonthlyPlan,
-		}
-	}
-
-	pub fn reflection_of(scale: Scale) -> Self {
-		match scale {
-			Scale::Day => Self::DailyReflection,
-			Scale::Week => Self::WeeklyReflection,
-			Scale::Month => Self::MonthlyReflection,
-		}
-	}
 }
 
 /// One screen of a routine.

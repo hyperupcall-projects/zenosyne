@@ -452,18 +452,12 @@ pub fn record_alarm_wake(
 	let mut event = remote.or(local).unwrap_or_else(|| {
 		let (start, end) = plan(wake_date, &[times_for(settings, wake_date); 7]);
 		Event {
-			id: event_id(wake_date),
-			calendar_id: calendar_id.into(),
-			title: "Sleep".into(),
-			start,
-			end,
-			all_day: false,
 			color: COLOR,
-			completed: false,
 			details: super::Details {
 				sleep: Some(Record::planned(wake_date)),
 				..Default::default()
 			},
+			..Event::new(event_id(wake_date), calendar_id, "Sleep", start, end)
 		}
 	});
 	if !apply_alarm_wake(&mut event, at)? {
@@ -805,16 +799,7 @@ fn reconcile_with(
 		_ => planned_end,
 	};
 	let mut event = Event {
-		id: existing
-			.as_ref()
-			.map_or_else(|| event_id(day), |e| e.id.clone()),
-		calendar_id: calendar_id.into(),
-		title: String::new(),
-		start,
-		end,
-		all_day: false,
 		color: COLOR,
-		completed: false,
 		details: super::Details {
 			sleep: Some(Record {
 				went_to_bed,
@@ -825,6 +810,15 @@ fn reconcile_with(
 			}),
 			..Default::default()
 		},
+		..Event::new(
+			existing
+				.as_ref()
+				.map_or_else(|| event_id(day), |e| e.id.clone()),
+			calendar_id,
+			String::new(),
+			start,
+			end,
+		)
 	};
 	event.title = title(&event);
 	event.details.description = description(&event);
@@ -921,15 +915,14 @@ mod tests {
 	}
 	fn appointment(hour: u32) -> Event {
 		Event {
-			id: format!("meeting-{hour}"),
-			calendar_id: "work".into(),
-			title: "Meeting".into(),
-			start: at(hour),
-			end: at(hour) + Duration::hours(1),
-			all_day: false,
 			color: COLOR,
-			completed: false,
-			details: Default::default(),
+			..Event::new(
+				format!("meeting-{hour}"),
+				"work",
+				"Meeting",
+				at(hour),
+				at(hour) + Duration::hours(1),
+			)
 		}
 	}
 	#[test]

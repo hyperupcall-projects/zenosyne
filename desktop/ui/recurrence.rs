@@ -22,29 +22,9 @@ use crate::recurrence::{self, EndKind, MonthlyMode, RepeatMode};
 use super::controls;
 use super::layout::Metrics;
 
-/// The units "every" counts in, in the order the list offers them.
-const UNITS: [RepeatMode; 4] = [
-	RepeatMode::Daily,
-	RepeatMode::Weekly,
-	RepeatMode::Monthly,
-	RepeatMode::Yearly,
-];
-
-const NTH: [(i8, &str); 6] = [
-	(1, "first"),
-	(2, "second"),
-	(3, "third"),
-	(4, "fourth"),
-	(5, "fifth"),
-	(-1, "last"),
-];
-
 /// The diameter of a choice's circle, and the gap between it and its words.
 const RADIO: f32 = 15.0;
 const RADIO_SPACING: f32 = 6.0;
-
-/// How many months the preview shows at once.
-const PREVIEW_MONTHS: u32 = 4;
 
 /// The pane width from which the labels sit beside what they head.
 fn fits_inline(metrics: &Metrics) -> bool {
@@ -60,14 +40,7 @@ struct Unit {
 
 impl std::fmt::Display for Unit {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		let name = match self.mode {
-			RepeatMode::Daily => "day",
-			RepeatMode::Weekly | RepeatMode::Weekdays => "week",
-			RepeatMode::Monthly => "month",
-			RepeatMode::Yearly => "year",
-			RepeatMode::Never | RepeatMode::Custom => "",
-		};
-		write!(f, "{name}{}", if self.plural { "s" } else { "" })
+		f.write_str(&self.mode.unit_name(self.plural))
 	}
 }
 
@@ -93,7 +66,7 @@ struct Nth(i8);
 
 impl std::fmt::Display for Nth {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		let name = NTH
+		let name = recurrence::NTH
 			.iter()
 			.find(|(nth, _)| *nth == self.0)
 			.map_or("first", |(_, name)| *name);
@@ -107,15 +80,7 @@ struct Day(Weekday);
 
 impl std::fmt::Display for Day {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.write_str(match self.0 {
-			Weekday::Mon => "Monday",
-			Weekday::Tue => "Tuesday",
-			Weekday::Wed => "Wednesday",
-			Weekday::Thu => "Thursday",
-			Weekday::Fri => "Friday",
-			Weekday::Sat => "Saturday",
-			Weekday::Sun => "Sunday",
-		})
+		f.write_str(deadline::weekday_name(self.0.num_days_from_monday() as u8))
 	}
 }
 
@@ -274,7 +239,7 @@ where
 				sentence(vec![
 					choice("The", MonthlyPick::Weekday),
 					select(
-						NTH.map(|(nth, _)| Nth(nth)).to_vec(),
+						recurrence::NTH.map(|(nth, _)| Nth(nth)).to_vec(),
 						Nth(rule.monthly_nth),
 						size,
 						move |nth| on_nth(recurrence::Action::MonthlyNth(nth.0)),
@@ -621,7 +586,7 @@ where
 		},
 		plural,
 	};
-	let units = UNITS.map(|mode| Unit { mode, plural }).to_vec();
+	let units = recurrence::UNITS.map(|mode| Unit { mode, plural }).to_vec();
 	let on_input = map.clone();
 	let on_step = map.clone();
 	let on_unit = map.clone();
@@ -931,16 +896,13 @@ pub fn preview<'a>(
 	on_month: impl Fn(Option<NaiveDate>) -> Message,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
-	let first = crate::calendar::first_of_month(month);
-	let months: Vec<NaiveDate> = (0..PREVIEW_MONTHS)
-		.filter_map(|offset| first.checked_add_months(Months::new(offset)))
-		.collect();
-	let through = months
-		.last()
-		.and_then(|last| last.checked_add_months(Months::new(1)))
-		.and_then(|next| next.pred_opt())
-		.unwrap_or(first);
-	let days = rule.occurrences(anchor, through);
+	let recurrence::Preview {
+		months,
+		through,
+		days,
+		earlier,
+		later,
+	} = rule.preview(anchor, month);
 	// Each occurrence's deadline, in the order of the days, so the months
 	// can look them up. One falling after the last month shown is left out.
 	let mut deadlines: Vec<NaiveDate> = deadline
@@ -957,11 +919,6 @@ pub fn preview<'a>(
 		.unwrap_or_default();
 	deadlines.sort_unstable();
 	deadlines.dedup();
-	// Nothing comes before the first day, so there is nothing to go back to.
-	let earlier = (first > crate::calendar::first_of_month(anchor))
-		.then(|| first.checked_sub_months(Months::new(1)))
-		.flatten();
-	let later = first.checked_add_months(Months::new(1));
 	// Previous and Next share the row half and half.
 	let step = |caption: &'static str, month: Option<NaiveDate>| {
 		button(text(caption).size(size).center().width(Fill))

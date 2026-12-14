@@ -470,13 +470,6 @@ impl Form {
 		}
 	}
 
-	/// The email of whoever is currently selected as organizer.
-	pub fn effective_organizer_email(&self) -> &str {
-		self.new_organizer
-			.as_deref()
-			.unwrap_or(&self.organizer_email)
-	}
-
 	pub fn update(&mut self, action: Action) {
 		match action {
 			Action::Query(query) => {

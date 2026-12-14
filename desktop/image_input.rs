@@ -220,11 +220,6 @@ pub(crate) fn focus_text() -> Task<Message> {
 	iced::widget::operation::focus(iced::widget::Id::new(TEXT_FIELD))
 }
 
-/// A page of text, drawn `size` pixels square.
-pub fn text_icon<'a>(size: f32) -> Element<'a, Message> {
-	iced::widget::canvas(Lines).width(size).height(size).into()
-}
-
 /// A picture, drawn `size` pixels square.
 pub fn picture_icon<'a>(size: f32) -> Element<'a, Message> {
 	iced::widget::canvas(Picture)
@@ -373,47 +368,6 @@ pub fn review(state: &State) -> Element<'_, Message> {
 		.max_height(180)
 		.padding([4, 16])
 		.into()
-}
-/// A page of text.
-struct Lines;
-impl iced::widget::canvas::Program<Message> for Lines {
-	type State = ();
-	fn draw(
-		&self,
-		_: &(),
-		renderer: &iced::Renderer,
-		theme: &iced::Theme,
-		bounds: iced::Rectangle,
-		_: iced::mouse::Cursor,
-	) -> Vec<iced::widget::canvas::Geometry> {
-		use iced::Point;
-		use iced::widget::canvas::{Frame, Path, Stroke};
-		let mut f = Frame::new(renderer, bounds.size());
-		// Drawn on a 24-pixel grid, then scaled to the space given.
-		f.scale(bounds.width / 24.0);
-		let stroke = Stroke::default()
-			.with_color(theme.palette().text)
-			.with_width(1.6);
-		f.stroke(
-			&Path::new(|p| {
-				p.move_to(Point::new(5., 3.));
-				p.line_to(Point::new(15., 3.));
-				p.line_to(Point::new(19., 7.));
-				p.line_to(Point::new(19., 21.));
-				p.line_to(Point::new(5., 21.));
-				p.close();
-				p.move_to(Point::new(15., 3.));
-				p.line_to(Point::new(15., 7.));
-				p.line_to(Point::new(19., 7.));
-				for (y, end) in [(11., 16.), (14., 16.), (17., 13.)] {
-					p.move_to(Point::new(8., y));
-					p.line_to(Point::new(end, y));
-				}
-			}),
-			stroke,
-		);
-		vec![f.into_geometry()]
-	}
 }
 struct Picture;
 impl iced::widget::canvas::Program<Message> for Picture {

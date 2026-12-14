@@ -385,22 +385,23 @@ pub(crate) fn send_inbox_task(
 	let calendar_id = ids::calendar_id(&list);
 	let start = calendar::at_clock(due.unwrap_or(UNDATED), 0, 0);
 	let mut event = Event {
-		id: format!("task:{}", created.id),
+		all_day: true,
 		color: settings
 			.task_color(&calendar_id)
 			.unwrap_or(calendar::colors::TASK),
-		calendar_id,
-		title: created.title,
-		start,
-		end: start + chrono::Duration::days(1),
-		all_day: true,
-		completed: false,
 		details: calendar::Details {
 			task_updated_at: created.updated_at,
 			link: created.link,
 			description: notes.to_owned(),
 			..Default::default()
 		},
+		..Event::new(
+			format!("task:{}", created.id),
+			calendar_id,
+			created.title,
+			start,
+			start + chrono::Duration::days(1),
+		)
 	};
 	// Allocate a stable ID and publish its metadata immediately.
 	let mut database = crate::task_db::open()?;

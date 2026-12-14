@@ -96,64 +96,7 @@ pub fn pack_prioritized(spans: &[Span], priorities: &[usize]) -> Vec<Packed> {
 	let spans: Vec<_> = spans.iter().copied().map(normalized).collect();
 	let mut order: Vec<_> = (0..spans.len()).collect();
 	order.sort_by_key(|&index| (spans[index].start_min, spans[index].end_min));
-	let mut result = vec![
-		Packed {
-			column: 0,
-			columns: 1,
-			column_span: 1
-		};
-		spans.len()
-	];
-	let mut begin = 0;
-	while begin < order.len() {
-		let mut end = begin + 1;
-		let mut cluster_end = spans[order[begin]].end_min;
-		while end < order.len() && spans[order[end]].start_min < cluster_end {
-			cluster_end = cluster_end.max(spans[order[end]].end_min);
-			end += 1;
-		}
-		let mut cluster = order[begin..end].to_vec();
-		cluster.sort_by_key(|&index| {
-			(
-				priorities[index],
-				spans[index].start_min,
-				spans[index].end_min,
-			)
-		});
-		for (position, &index) in cluster.iter().enumerate() {
-			let overlaps = |other: usize| {
-				spans[other].start_min < spans[index].end_min
-					&& spans[index].start_min < spans[other].end_min
-			};
-			let earlier = &cluster[..position];
-			let mut column = earlier
-				.iter()
-				.copied()
-				.filter(|&other| priorities[other] < priorities[index] && overlaps(other))
-				.map(|other| result[other].column + 1)
-				.max()
-				.unwrap_or(0);
-			while earlier
-				.iter()
-				.copied()
-				.any(|other| result[other].column == column && overlaps(other))
-			{
-				column += 1;
-			}
-			result[index].column = column;
-		}
-		let columns = cluster
-			.iter()
-			.map(|&index| result[index].column + 1)
-			.max()
-			.unwrap_or(1);
-		for &index in &cluster {
-			result[index].columns = columns;
-		}
-		begin = end;
-	}
-	widen_into_free_columns(&spans, &mut result);
-	result
+	pack_with(&spans, priorities, &order, &|_, _| false)
 }
 
 /// The most two events can overlap, in minutes, and still be drawn one over
@@ -255,7 +198,7 @@ pub fn pack_stacked(
 }
 
 /// [`pack_prioritized`]'s packing, where a pair `stacks` allows may share a
-/// column. `order` is every index by start.
+/// column. `order` is every index by start, and `spans` are normalized.
 fn pack_with(
 	spans: &[Span],
 	priorities: &[usize],
@@ -457,6 +400,36 @@ pub fn joined_corners(spans: &[Span], packed: &[Packed]) -> Vec<Joined> {
 			joined
 		})
 		.collect()
+}
+
+/// Keeps only the corners [`joined_corners`] joined that a neighbour still
+/// reaches once events are stepped in. `reach` is each piece's left and right
+/// edge as drawn, parallel to `spans` and `joined`.
+pub fn trim_joins(spans: &[Span], reach: &[(f32, f32)], joined: &mut [Joined]) {
+	const SLACK: f32 = 0.5;
+	let reaches = |other: usize, x: f32| {
+		let (left, right) = reach[other];
+		left <= x + SLACK && x <= right + SLACK
+	};
+	for index in 0..joined.len() {
+		let span = spans[index];
+		let (left, right) = reach[index];
+		let meets = |x: f32, above: bool| {
+			(0..spans.len()).any(|other| {
+				let touching = if above {
+					spans[other].end_min == span.start_min
+				} else {
+					spans[other].start_min == span.end_min
+				};
+				other != index && touching && reaches(other, x)
+			})
+		};
+		let corners = &mut joined[index];
+		corners.top_left &= meets(left, true);
+		corners.top_right &= meets(right, true);
+		corners.bottom_left &= meets(left, false);
+		corners.bottom_right &= meets(right, false);
+	}
 }
 
 /// How many minutes a trip's box covers on a grid where a minute is

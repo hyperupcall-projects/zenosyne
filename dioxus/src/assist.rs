@@ -30,54 +30,12 @@ pub const SUPPORTED: bool = cfg!(target_os = "android");
 
 #[cfg(target_os = "android")]
 fn request(op: &str) -> Result<Status, String> {
-	use jni::{
-		JValue, jni_sig, jni_str,
-		objects::{JClass, JObject, JString},
-	};
-
-	let context = ndk_context::android_context();
-	let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) };
-	let text = vm
-		.attach_current_thread(|env| -> jni::errors::Result<String> {
-			// Borrow the runtime-owned global context without taking ownership.
-			let raw_activity = context.context().cast();
-			let activity = unsafe { env.as_cast_raw::<JObject>(&raw_activity) }?;
-			// The app's classes are not visible to this thread's class loader.
-			let loader = env
-				.call_method(
-					&activity,
-					jni_str!("getClassLoader"),
-					jni_sig!("()Ljava/lang/ClassLoader;"),
-					&[],
-				)?
-				.l()?;
-			let name = env.new_string("dev.kofler.zenosyne.assist.Assist")?;
-			let class = env
-				.call_method(
-					loader,
-					jni_str!("loadClass"),
-					jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
-					&[JValue::Object(&name)],
-				)?
-				.l()?;
-			let class = JClass::cast_local(env, class)?;
-			let input = env.new_string(serde_json::json!({ "op": op }).to_string())?;
-			let output = env
-				.call_static_method(
-					class,
-					jni_str!("run"),
-					jni_sig!("(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;"),
-					&[JValue::Object(&activity), JValue::Object(&input)],
-				)?
-				.l()?;
-			JString::cast_local(env, output)?.try_to_string(env)
-		})
-		.map_err(|error| format!("Android assistant settings: {error}"))?;
-	let value: serde_json::Value =
-		serde_json::from_str(&text).map_err(|error| error.to_string())?;
-	if let Some(error) = value.get("error").and_then(serde_json::Value::as_str) {
-		return Err(error.to_owned());
-	}
+	let value = zenosyne_core::android::run(
+		"dev.kofler.zenosyne.assist.Assist",
+		&serde_json::json!({ "op": op }),
+		"Android assistant settings",
+	)
+	.map_err(|error| error.to_string())?;
 	serde_json::from_value(value).map_err(|error| error.to_string())
 }
 

@@ -42,14 +42,6 @@ pub const ALARM_REFUSED: Color = Color {
 	a: 1.0,
 };
 
-/// Hour-grid lines, matching the light Google Calendar day view.
-pub const GRID_LINE: Color = Color {
-	r: 0xDA as f32 / 255.0,
-	g: 0xDC as f32 / 255.0,
-	b: 0xE0 as f32 / 255.0,
-	a: 1.0,
-};
-
 /// Hour labels in the gutter.
 pub const GUTTER_TEXT: Color = Color {
 	r: 0x70 as f32 / 255.0,

@@ -83,9 +83,9 @@ export ZENOSYNE_BIN="$PWD/target/release/zenosyne"
 
 ```sh
 cd slack
-npm install
+pnpm install
 cp .env.example .env   # fill in tokens, client ID, and client secret
-npm start
+pnpm start
 ```
 
 Leave it running while you use Slack. Socket Mode receives events over its own connection. Connecting workspaces
@@ -96,7 +96,7 @@ root. This installs and enables the **`zenosyne-slack.service`** systemd user se
 copies the current `.env` on first installation, migrates saved credentials,
 and starts the bridge. The bridge uses `~/.local/bin/zenosyne` to add tasks. Pass
 `--prefix DIR` if your existing binary is at `DIR/bin/zenosyne`.
-Stop a manually running `npm start` before switching to the service.
+Stop a manually running `pnpm start` before switching to the service.
 After installation, edit `~/.config/zenosyne/slack/.env` and
 use `systemctl --user restart zenosyne-slack.service` to apply changes.
 See [the installation guide](../scripts/README.md#slack-service) for paths,
@@ -210,10 +210,10 @@ error and the full debug trace, exactly as the browser popup does.
 ## Scripts
 
 ```sh
-npm start        # run the app
-npm run dev      # run and restart on change
-npm test         # unit tests (format helpers and the native-host bridge)
-npm run typecheck
+pnpm start       # run the app
+pnpm run dev     # run and restart on change
+pnpm test        # unit tests (format helpers and the native-host bridge)
+pnpm run typecheck
 ```
 
 ## Troubleshooting
@@ -245,7 +245,7 @@ npm run typecheck
   connected it originally.
 - **Menu entry appears, but Slack says “Sorry, that didn’t work. Try again?”**:
   the menu is registered with Slack even when the local bridge is offline.
-  Run `cd slack && npm start` from the repository root and check that it prints
+  Run `cd slack && pnpm start` from the repository root and check that it prints
   `Zenosyne Slack app is running (socket mode).` If startup reports missing
   `SLACK_CLIENT_ID` or `SLACK_CLIENT_SECRET`, add both from the app's
   **Basic Information → App Credentials** to `slack/.env` and start again.

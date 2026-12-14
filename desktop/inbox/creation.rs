@@ -148,18 +148,12 @@ fn entry_event(state: &State, kind: DraftKind) -> Event {
 		_ => (app_calendar, settings.time_block_color()),
 	};
 	Event {
-		id: entry_id(kind).into(),
-		calendar_id,
-		title: String::new(),
-		start,
-		end,
-		all_day: false,
-		completed: false,
 		color,
 		details: calendar::Details {
 			habit: kind == DraftKind::Habit,
 			..Default::default()
 		},
+		..Event::new(entry_id(kind), calendar_id, String::new(), start, end)
 	}
 }
 
@@ -202,15 +196,8 @@ pub(crate) fn picture_draft(
 	all_day: bool,
 ) -> calendar::EditDraft {
 	entry_draft(&Event {
-		id: ENTRY_EVENT_ID.into(),
-		calendar_id,
-		title: String::new(),
-		start,
-		end,
 		all_day,
-		completed: false,
-		color: calendar::colors::DEFAULT_EVENT,
-		details: Default::default(),
+		..Event::new(ENTRY_EVENT_ID, calendar_id, String::new(), start, end)
 	})
 }
 
@@ -359,13 +346,7 @@ pub(crate) fn write_entry(
 		draft.description.clone()
 	};
 	let mut event = Event {
-		id: String::new(),
-		calendar_id: draft.calendar_id.clone(),
-		title: draft.title.trim().into(),
-		start: draft.start,
-		end: draft.end,
 		all_day: draft.all_day,
-		completed: false,
 		color,
 		details: calendar::Details {
 			description: description.clone(),
@@ -376,6 +357,13 @@ pub(crate) fn write_entry(
 			options: draft.options.clone(),
 			..Default::default()
 		},
+		..Event::new(
+			String::new(),
+			draft.calendar_id.clone(),
+			draft.title.trim(),
+			draft.start,
+			draft.end,
+		)
 	};
 	match kind {
 		DraftKind::Habit => {

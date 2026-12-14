@@ -471,46 +471,17 @@ fn joins(
 	let slots: Vec<_> = all.iter().map(|placed| placed.slot).collect();
 	let mut joined = layout::joined_corners(spans, &slots);
 	if let Some(width) = width {
-		check_join_reach(spans, &all, width, &mut joined);
+		let reach: Vec<(f32, f32)> = all
+			.iter()
+			.map(|placed| {
+				let (left, span) = horizontal(placed.slot, placed.inset, width);
+				(left, left + span)
+			})
+			.collect();
+		layout::trim_joins(spans, &reach, &mut joined);
 	}
 	let trip_joins = joined.split_off(events.len());
 	(joined, trip_joins)
-}
-
-fn check_join_reach(all_spans: &[Span], all: &[Stacked], width: f32, joined: &mut [Joined]) {
-	let reach: Vec<(f32, f32)> = all
-		.iter()
-		.map(|placed| {
-			let (left, span) = horizontal(placed.slot, placed.inset, width);
-			(left, left + span)
-		})
-		.collect();
-	// The columns say a neighbour reaches a corner; check it still does once
-	// events are stepped in.
-	const SLACK: f32 = 0.5;
-	let reaches = |other: usize, x: f32| {
-		let (left, right) = reach[other];
-		left <= x + SLACK && x <= right + SLACK
-	};
-	for index in 0..joined.len() {
-		let span = all_spans[index];
-		let (left, right) = reach[index];
-		let meets = |x: f32, above: bool| {
-			(0..all_spans.len()).any(|other| {
-				let touching = if above {
-					all_spans[other].end_min == span.start_min
-				} else {
-					all_spans[other].start_min == span.end_min
-				};
-				other != index && touching && reaches(other, x)
-			})
-		};
-		let corners = &mut joined[index];
-		corners.top_left &= meets(left, true);
-		corners.top_right &= meets(right, true);
-		corners.bottom_left &= meets(left, false);
-		corners.bottom_right &= meets(right, false);
-	}
 }
 
 #[cfg(test)]

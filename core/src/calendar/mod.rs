@@ -122,6 +122,29 @@ pub struct Event {
 }
 
 impl Event {
+	/// A timed, unfinished event in the default event color, with no details.
+	/// Set the other fields with struct update syntax:
+	/// `Event { all_day: true, ..Event::new(..) }`.
+	pub fn new(
+		id: impl Into<String>,
+		calendar_id: impl Into<String>,
+		title: impl Into<String>,
+		start: DateTime<Local>,
+		end: DateTime<Local>,
+	) -> Self {
+		Self {
+			id: id.into(),
+			calendar_id: calendar_id.into(),
+			title: title.into(),
+			start,
+			end,
+			all_day: false,
+			color: colors::DEFAULT_EVENT,
+			completed: false,
+			details: Details::default(),
+		}
+	}
+
 	/// The color this item is drawn in, resolved from what the item is rather
 	/// than from a color previously written into the event.
 	///
@@ -2387,36 +2410,6 @@ pub fn sync_day(
 	api::fetch_day(&token, day, day_end_hour, app_calendar)
 }
 
-pub fn sync_week(
-	client: &GoogleClient,
-	anchor: NaiveDate,
-	days: u32,
-	day_end_hour: u32,
-	app_calendar: Option<&str>,
-) -> Result<Snapshot, String> {
-	sync_range(
-		client,
-		anchor,
-		&week_dates(anchor, days),
-		day_end_hour,
-		app_calendar,
-	)
-}
-
-/// Fetch the complete visible range for a week or month in a single request.
-pub fn sync_range(
-	client: &GoogleClient,
-	anchor: NaiveDate,
-	dates: &[NaiveDate],
-	day_end_hour: u32,
-	app_calendar: Option<&str>,
-) -> Result<Snapshot, String> {
-	let first = *dates.first().ok_or("Calendar range is empty")?;
-	let last = *dates.last().ok_or("Calendar range is empty")?;
-	let token = client.access_token()?;
-	api::fetch_range(&token, anchor, first, last, day_end_hour, app_calendar)
-}
-
 /// Seven or eight days starting at the selected day, or for nine, eight
 /// starting at the selected day with the day before it in front.
 pub fn week_dates(anchor: NaiveDate, days: u32) -> Vec<NaiveDate> {
@@ -2449,15 +2442,6 @@ pub fn sync_habit_listing(
 ) -> Result<api::HabitListing, String> {
 	let token = client.access_token()?;
 	api::fetch_habit_listing(&token, app_calendar)
-}
-
-/// Pulls every habit master from the app's Zenosyne calendar.
-pub fn sync_habits(
-	client: &GoogleClient,
-	app_calendar: Option<&str>,
-) -> Result<Vec<api::HabitEvent>, String> {
-	let token = client.access_token()?;
-	api::fetch_habits(&token, app_calendar)
 }
 
 /// Load a calendar series repeat schedule without losing the selected occurrence.
@@ -2510,14 +2494,7 @@ pub fn create_habit(
 		draft.calendar_id.clone()
 	};
 	let event = Event {
-		id: id.clone(),
-		calendar_id: calendar.clone(),
-		title: draft.title.clone(),
-		start: draft.start,
-		end: draft.end,
 		all_day: draft.all_day,
-		color: colors::DEFAULT_EVENT,
-		completed: false,
 		details: Details {
 			description: draft.description.clone(),
 			color_id: color_id.map(str::to_owned),
@@ -2528,6 +2505,13 @@ pub fn create_habit(
 			options: draft.options.clone(),
 			..Default::default()
 		},
+		..Event::new(
+			id.clone(),
+			calendar.clone(),
+			draft.title.clone(),
+			draft.start,
+			draft.end,
+		)
 	};
 	operations::submit(
 		operations::Job::CreateHabit {
@@ -2641,17 +2625,6 @@ pub fn delete_task(task: &Event, app_calendar: Option<&str>) -> Result<(), Strin
 	)
 }
 
-/// Deletes one task instance by list and ID, straight away. Used by the habits
-/// migration, which has no cached event to hand to [`delete_task`].
-pub fn delete_task_instance(
-	client: &GoogleClient,
-	list_id: &str,
-	task_id: &str,
-) -> Result<(), String> {
-	let token = client.access_token()?;
-	Ok(api::delete_task(&token, list_id, task_id)?)
-}
-
 /// Store completion on one habit occurrence.
 pub fn set_habit_completed(event: &Event) -> Result<(), String> {
 	operations::submit(
@@ -2758,14 +2731,7 @@ fn submit_new_event(
 ) -> Result<api::Inserted, String> {
 	let id = operations::new_id()?;
 	let event = Event {
-		id: id.clone(),
-		calendar_id: calendar_id.into(),
-		title: title.into(),
-		start,
-		end,
 		all_day,
-		color: colors::DEFAULT_EVENT,
-		completed: false,
 		details: Details {
 			description: description.into(),
 			color_id: color_id.map(str::to_owned),
@@ -2776,6 +2742,7 @@ fn submit_new_event(
 			all_day_pair: pair.map(str::to_owned),
 			..Default::default()
 		},
+		..Event::new(id.clone(), calendar_id, title, start, end)
 	};
 	operations::submit(
 		operations::Job::Create {
@@ -2874,44 +2841,6 @@ pub fn create_time_block_from(
 		None,
 	)?;
 	Ok((inserted.id, calendar.into()))
-}
-
-/// Updates an existing event on Google: title, description, start and end.
-#[allow(clippy::too_many_arguments)]
-pub fn update_event(
-	calendar_id: &str,
-	event_id: &str,
-	title: &str,
-	description: &str,
-	color_id: Option<&str>,
-	start: DateTime<Local>,
-	end: DateTime<Local>,
-	recurrence: Option<&[String]>,
-	projects: &[u64],
-	all_day: bool,
-	labels: &[String],
-	options: Option<&event_options::EventOptions>,
-) -> Result<(), String> {
-	let original = operations::cached_event(calendar_id, event_id)?.ok_or("Event is not cached")?;
-	let mut draft = EditDraft::from_event(&original);
-	draft.title = title.into();
-	draft.description = description.into();
-	draft.start = start;
-	draft.end = end;
-	draft.projects.ids = projects.to_vec();
-	draft.all_day = all_day;
-	draft.labels = labels.to_vec();
-	if let Some(options) = options {
-		draft.options = options.clone();
-	}
-	if let Some(recurrence) = recurrence {
-		draft.rule = crate::recurrence::Rule::from_recurrence(
-			start.date_naive(),
-			&crate::recurrence::Recurrence::from_lines(recurrence),
-		);
-		draft.recurrence_changed = true;
-	}
-	save_event_scope(&original, &draft, SaveScope::Current, description, color_id).map(|_| ())
 }
 
 /// Save an occurrence or a selected portion of its recurring series.
@@ -3552,59 +3481,43 @@ pub fn sample_snapshot() -> Snapshot {
 		calendars: vec![personal.clone(), work.clone(), tasks.clone()],
 		events: vec![
 			Event {
-				id: "all-day".into(),
-				calendar_id: personal.id.clone(),
-				title: "Team offsite".into(),
-				start: at(0, 0),
-				end: at(0, 0),
 				all_day: true,
 				color: personal.color,
-				completed: false,
-				details: Details::default(),
+				..Event::new(
+					"all-day",
+					personal.id.clone(),
+					"Team offsite",
+					at(0, 0),
+					at(0, 0),
+				)
 			},
 			Event {
-				id: "standup".into(),
-				calendar_id: work.id.clone(),
-				title: "Standup".into(),
-				start: at(9, 0),
-				end: at(9, 30),
-				all_day: false,
 				color: work.color,
-				completed: false,
-				details: Details::default(),
+				..Event::new("standup", work.id.clone(), "Standup", at(9, 0), at(9, 30))
 			},
 			Event {
-				id: "deep".into(),
-				calendar_id: tasks.id.clone(),
-				title: "Write the Cal tab".into(),
-				start: at(9, 15),
-				end: at(11, 0),
-				all_day: false,
 				color: tasks.color,
-				completed: false,
-				details: Details::default(),
+				..Event::new(
+					"deep",
+					tasks.id.clone(),
+					"Write the Cal tab",
+					at(9, 15),
+					at(11, 0),
+				)
 			},
 			Event {
-				id: "lunch".into(),
-				calendar_id: personal.id.clone(),
-				title: "Lunch".into(),
-				start: at(12, 0),
-				end: at(13, 0),
-				all_day: false,
 				color: personal.color,
-				completed: false,
-				details: Details::default(),
+				..Event::new("lunch", personal.id.clone(), "Lunch", at(12, 0), at(13, 0))
 			},
 			Event {
-				id: "review".into(),
-				calendar_id: work.id.clone(),
-				title: "Design review".into(),
-				start: at(14, 0),
-				end: at(15, 0),
-				all_day: false,
 				color: work.color,
-				completed: false,
-				details: Details::default(),
+				..Event::new(
+					"review",
+					work.id.clone(),
+					"Design review",
+					at(14, 0),
+					at(15, 0),
+				)
 			},
 		],
 		day,
@@ -3880,15 +3793,9 @@ mod tests {
 			completed: bool,
 		) -> Event {
 			Event {
-				id: id.into(),
-				calendar_id: calendar_id.into(),
-				title: id.into(),
-				start,
-				end,
 				all_day,
-				color: colors::DEFAULT_EVENT,
 				completed,
-				details: Details::default(),
+				..Event::new(id, calendar_id, id, start, end)
 			}
 		}
 
@@ -3916,17 +3823,7 @@ mod tests {
 	#[test]
 	fn upcoming_is_capped_at_the_limit() {
 		fn make(id: &str, start: DateTime<Local>) -> Event {
-			Event {
-				id: id.into(),
-				calendar_id: "work".into(),
-				title: id.into(),
-				start,
-				end: start + chrono::Duration::minutes(30),
-				all_day: false,
-				color: colors::DEFAULT_EVENT,
-				completed: false,
-				details: Details::default(),
-			}
+			Event::new(id, "work", id, start, start + chrono::Duration::minutes(30))
 		}
 
 		let now = crate::clock::now();
@@ -3958,44 +3855,35 @@ mod tests {
 		let mut snapshot = sample_snapshot();
 		let day = snapshot.day;
 		snapshot.events.push(Event {
-			id: "task:abc".into(),
-			calendar_id: "tasks:list".into(),
-			title: "File taxes".into(),
-			start: day
-				.and_hms_opt(0, 0, 0)
-				.unwrap()
-				.and_local_timezone(Local)
-				.unwrap(),
-			end: day
-				.and_hms_opt(0, 0, 0)
-				.unwrap()
-				.and_local_timezone(Local)
-				.unwrap(),
 			all_day: true,
-			color: colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
+			..Event::new(
+				"task:abc",
+				"tasks:list",
+				"File taxes",
+				day.and_hms_opt(0, 0, 0)
+					.unwrap()
+					.and_local_timezone(Local)
+					.unwrap(),
+				day.and_hms_opt(0, 0, 0)
+					.unwrap()
+					.and_local_timezone(Local)
+					.unwrap(),
+			)
 		});
 		// A task with a time follows the same aggregate toggle.
-		snapshot.events.push(Event {
-			id: "task:def".into(),
-			calendar_id: "tasks:list".into(),
-			title: "Stand-up".into(),
-			start: day
-				.and_hms_opt(9, 30, 0)
+		snapshot.events.push(Event::new(
+			"task:def",
+			"tasks:list",
+			"Stand-up",
+			day.and_hms_opt(9, 30, 0)
 				.unwrap()
 				.and_local_timezone(Local)
 				.unwrap(),
-			end: day
-				.and_hms_opt(10, 0, 0)
+			day.and_hms_opt(10, 0, 0)
 				.unwrap()
 				.and_local_timezone(Local)
 				.unwrap(),
-			all_day: false,
-			color: colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		});
+		));
 
 		let store = Store::with_snapshot(snapshot);
 		let mut settings = CalendarSettings::default();

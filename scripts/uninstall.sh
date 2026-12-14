@@ -68,7 +68,7 @@ rm -f "$config_home/systemd/user/zenosyne.service"
 rm -f "$config_home/systemd/user/zenosyne-shortcuts.service"
 rm -f "$config_home/systemd/user/zenosyne-slack.service"
 rm -rf "$slack_dir/src" "$slack_dir/node_modules"
-rm -f "$slack_dir/package.json" "$slack_dir/package-lock.json"
+rm -f "$slack_dir/package.json" "$slack_dir/pnpm-lock.yaml" "$slack_dir/package-lock.json"
 rmdir "$slack_dir" 2>/dev/null || true
 rm -f "$data_home/applications/zenosyne.desktop"
 rm -f "$data_home/icons/hicolor/512x512/apps/zenosyne.png"

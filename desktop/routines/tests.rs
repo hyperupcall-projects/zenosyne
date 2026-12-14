@@ -6,14 +6,8 @@ use crate::timeblocking::BusyKey;
 fn task(id: i64, title: &str, list: &str, day: Option<NaiveDate>) -> Event {
 	let start = calendar::at_clock(day.unwrap_or(UNDATED), 0, 0);
 	Event {
-		id: format!("task:{id}"),
-		calendar_id: format!("tasks:{list}"),
-		title: title.into(),
-		start,
-		end: start + Duration::days(1),
 		all_day: true,
 		color: calendar::colors::TASK,
-		completed: false,
 		details: calendar::Details {
 			task_data: Some(TaskData {
 				id,
@@ -24,6 +18,13 @@ fn task(id: i64, title: &str, list: &str, day: Option<NaiveDate>) -> Event {
 			}),
 			..Default::default()
 		},
+		..Event::new(
+			format!("task:{id}"),
+			format!("tasks:{list}"),
+			title,
+			start,
+			start + Duration::days(1),
+		)
 	}
 }
 

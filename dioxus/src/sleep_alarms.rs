@@ -1320,18 +1320,12 @@ mod tests {
 		let day = NaiveDate::from_ymd_opt(2030, 11, 4).unwrap();
 		let at = |h| calendar::at_clock(day, h, 0);
 		let mut event = Event {
-			id: "night".into(),
-			calendar_id: "app".into(),
-			title: "Sleep".into(),
-			start: at(0),
-			end: at(8),
-			all_day: false,
 			color: sleep::COLOR,
-			completed: false,
 			details: Details {
 				sleep: Some(sleep::Record::planned(day)),
 				..Default::default()
 			},
+			..Event::new("night", "app", "Sleep", at(0), at(8))
 		};
 		sleep::go_to_bed(&mut event, at(1)).unwrap();
 		let settings = Settings {

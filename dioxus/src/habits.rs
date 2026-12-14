@@ -230,19 +230,19 @@ fn events_of<'a>(library: &Library, series: &'a [Series], habit_id: &str) -> Vec
 /// A new habit event for `habit`, ready for the event editor to create.
 fn new_event(habit: &Habit, today: NaiveDate, settings: &CalendarSettings) -> Event {
 	Event {
-		id: NEW_HABIT_ID.to_owned(),
-		calendar_id: settings.app_calendar.clone().unwrap_or_default(),
-		title: habit.name.clone(),
-		start: calendar::at_clock(today, 9, 0),
-		end: calendar::at_clock(today, 9, 30),
-		all_day: false,
 		color: settings.habit_color(),
-		completed: false,
 		details: calendar::Details {
 			habit: true,
 			habit_id: Some(habit.id.clone()),
 			..Default::default()
 		},
+		..Event::new(
+			NEW_HABIT_ID.to_owned(),
+			settings.app_calendar.clone().unwrap_or_default(),
+			habit.name.clone(),
+			calendar::at_clock(today, 9, 0),
+			calendar::at_clock(today, 9, 30),
+		)
 	}
 }
 
@@ -2261,19 +2261,18 @@ mod tests {
 		library.habits.push(Habit::new("b", "Read"));
 		let start = calendar::at_clock(NaiveDate::from_ymd_opt(2026, 11, 7).unwrap(), 9, 0);
 		let mut event = Event {
-			id: "old_1".to_owned(),
-			calendar_id: "c".to_owned(),
-			title: "Read".to_owned(),
-			start,
-			end: start,
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
 			details: calendar::Details {
 				habit: true,
 				recurring_event_id: Some("old".to_owned()),
 				..Default::default()
 			},
+			..Event::new(
+				"old_1".to_owned(),
+				"c".to_owned(),
+				"Read".to_owned(),
+				start,
+				start,
+			)
 		};
 		assert_eq!(habit_of(&library, &[], &event), None);
 		event.details.habit_id = Some("a".to_owned());

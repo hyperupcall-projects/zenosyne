@@ -606,11 +606,6 @@ impl Config {
 		Self::load_checked().0
 	}
 
-	/// Why some settings could not be used, if any could not.
-	pub fn load_problem() -> Option<String> {
-		Self::load_checked().1
-	}
-
 	/// The settings, and why some could not be used, if any could not.
 	pub fn load_checked() -> (Self, Option<String>) {
 		let Some(database) = crate::task_db::path() else {

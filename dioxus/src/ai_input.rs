@@ -152,46 +152,18 @@ impl Drop for Session {
 	}
 }
 
-/// How the creation sheet takes in what is being added: typed in by hand, or
-/// read by a model from a recording, text or a picture.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Capture {
-	#[default]
-	Manual,
-	Voice,
-	Text,
-	Picture,
-	Upload,
+pub use zenosyne_core::ai_input::Capture;
+
+/// How a way of capturing an item is pictured.
+pub trait CaptureIcons {
+	fn colored_icon(self) -> Element;
+	fn icon(self) -> Element;
 }
 
-impl Capture {
-	/// The ways a recording, text or picture is read in.
-	pub const MULTIMEDIA: [Capture; 4] = [
-		Capture::Voice,
-		Capture::Text,
-		Capture::Picture,
-		Capture::Upload,
-	];
-
-	pub fn label(self) -> &'static str {
-		match self {
-			Capture::Manual => zenosyne_core::footer::MANUAL_TIP,
-			Capture::Voice => "Record voice",
-			Capture::Text => "Paste text",
-			Capture::Picture => "Take picture",
-			Capture::Upload => "Upload file or screenshot",
-		}
-	}
-
-	/// Whether its items are events read from a text or picture, reviewed one
-	/// at a time from a list.
-	pub fn reads_events(self) -> bool {
-		matches!(self, Capture::Text | Capture::Picture | Capture::Upload)
-	}
-
+impl CaptureIcons for Capture {
 	/// The colored picture it is shown with in the New list and atop the
 	/// creation sheet: the footer's hand for typing it in by hand.
-	pub fn colored_icon(self) -> Element {
+	fn colored_icon(self) -> Element {
 		use zenosyne_core::footer;
 		let (name, layers): (&'static str, footer::Picture) = match self {
 			Capture::Manual => return crate::app::footer_picture("manual", footer::MANUAL),
@@ -205,7 +177,7 @@ impl Capture {
 
 	/// The icon it is shown with on its buttons, in their ink; typing it in
 	/// by hand has none.
-	pub fn icon(self) -> Element {
+	fn icon(self) -> Element {
 		match self {
 			Capture::Manual => rsx! {},
 			Capture::Voice => rsx! {

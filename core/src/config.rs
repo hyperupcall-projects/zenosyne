@@ -516,11 +516,6 @@ impl Objective {
 		);
 	}
 
-	/// The last day anything was recorded for it.
-	pub fn last_check_in(&self) -> Option<NaiveDate> {
-		self.check_ins.last().map(|check_in| check_in.date)
-	}
-
 	/// Adds a milestone at the end and returns its id.
 	pub fn add_milestone(&mut self, name: String) -> u64 {
 		let id = unique_id(self.milestones.iter().map(|m| m.id));
@@ -1332,11 +1327,6 @@ impl CalendarSettings {
 		color
 	}
 
-	/// Sets the all-day event color, or clears it back to the built-in default.
-	pub fn set_event_color(&mut self, color: Option<Color>) {
-		self.event_color = color.map(HexColor);
-	}
-
 	/// Sets the sleep color, or clears it back to the built-in travel gray.
 	pub fn set_sleep_color(&mut self, color: Option<Color>) {
 		self.sleep_color = color.map(HexColor);
@@ -1637,22 +1627,6 @@ fn save_task_sorts_at(
 	})
 }
 
-/// Saves which day weeks start on.
-pub fn save_first_day_of_week(
-	first_day: crate::calendar::first_day::FirstDayOfWeek,
-) -> io::Result<()> {
-	save_first_day_of_week_at(&database()?, first_day)
-}
-
-fn save_first_day_of_week_at(
-	database: &Path,
-	first_day: crate::calendar::first_day::FirstDayOfWeek,
-) -> io::Result<()> {
-	update_at(database, |config| {
-		config.calendar.first_day_of_week = first_day;
-	})
-}
-
 /// Saves the weekly sleep schedule and its dated changes.
 pub fn save_sleep_schedule(settings: &CalendarSettings) -> io::Result<()> {
 	save_sleep_schedule_at(&database()?, settings)
@@ -1786,11 +1760,6 @@ pub fn save_task_work(log: &crate::task_work::WorkLog) -> io::Result<()> {
 /// Stores this device's Pomodoro.
 pub fn save_pomodoro(timer: &crate::pomodoro::Pomodoro) -> io::Result<()> {
 	update_at(&database()?, |config| config.pomodoro = timer.clone())
-}
-
-/// Replaces the list of projects.
-pub fn save_projects(projects: &ProjectsSettings) -> io::Result<()> {
-	crate::shared_data::save_section(&database()?, "projects", projects)
 }
 
 impl Config {
@@ -2247,19 +2216,6 @@ mod tests {
 			config.calendar.inbox_sort,
 			crate::calendar::task_sort::InboxSort::ALL[1]
 		);
-	}
-
-	#[test]
-	fn saving_the_first_day_of_the_week_keeps_other_settings() {
-		use crate::calendar::first_day::FirstDayOfWeek;
-
-		let (_directory, path) = database();
-		save_travel_show_at(&path, true).unwrap();
-		save_first_day_of_week_at(&path, FirstDayOfWeek::Saturday).unwrap();
-
-		let config = Config::load_from(&path);
-		assert!(config.travel.show);
-		assert_eq!(config.calendar.first_day_of_week, FirstDayOfWeek::Saturday);
 	}
 
 	#[test]

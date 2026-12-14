@@ -26,9 +26,6 @@ use crate::integrations::{self, Auth};
 use crate::theme::Catalog;
 use crate::{inbox, ipc};
 
-/// The name the extension and the native host manifest agree on.
-pub const HOST_NAME: &str = "com.zenosyne.webextension";
-
 /// The command that adds a task.
 pub const COMMAND: &str = "add-to-inbox";
 

@@ -6,55 +6,15 @@
 //! stops, each choice reading as a sentence. Only the handler that applies a
 //! change differs between editors.
 
-use chrono::{Datelike, Months, NaiveDate, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, first_day::FirstDayOfWeek};
-use zenosyne_core::recurrence::{Action, EndKind, MonthlyMode, RepeatMode, Rule};
+use zenosyne_core::recurrence::{self, Action, EndKind, MonthlyMode, RepeatMode, Rule};
 
 use crate::time_span::{CalendarIcon, DateChip};
 
-/// The units "Every" counts in, in the order the list offers them.
-const UNITS: [RepeatMode; 4] = [
-	RepeatMode::Daily,
-	RepeatMode::Weekly,
-	RepeatMode::Monthly,
-	RepeatMode::Yearly,
-];
-
-const NTH: [(i8, &str); 6] = [
-	(1, "first"),
-	(2, "second"),
-	(3, "third"),
-	(4, "fourth"),
-	(5, "fifth"),
-	(-1, "last"),
-];
-
-/// How many months the preview shows at once.
-const PREVIEW_MONTHS: u32 = 4;
-
-/// "day" or "weeks", as the list after "Every" reads.
-fn unit_name(mode: RepeatMode, plural: bool) -> String {
-	let name = match mode {
-		RepeatMode::Daily => "day",
-		RepeatMode::Weekly | RepeatMode::Weekdays => "week",
-		RepeatMode::Monthly => "month",
-		RepeatMode::Yearly => "year",
-		RepeatMode::Never | RepeatMode::Custom => "",
-	};
-	format!("{name}{}", if plural { "s" } else { "" })
-}
-
 fn weekday_name(day: Weekday) -> &'static str {
-	match day {
-		Weekday::Mon => "Monday",
-		Weekday::Tue => "Tuesday",
-		Weekday::Wed => "Wednesday",
-		Weekday::Thu => "Thursday",
-		Weekday::Fri => "Friday",
-		Weekday::Sat => "Saturday",
-		Weekday::Sun => "Sunday",
-	}
+	calendar::deadline::weekday_name(day.num_days_from_monday() as u8)
 }
 
 /// The weekdays in the order the week shows them, each with its Monday-first
@@ -180,12 +140,12 @@ fn RepeatLines(
 					aria_label: "Repeat unit",
 					disabled: busy,
 					onchange: move |event| {
-						if let Some(mode) = event.value().parse::<usize>().ok().and_then(|index| UNITS.get(index)) {
+						if let Some(mode) = event.value().parse::<usize>().ok().and_then(|index| recurrence::UNITS.get(index)) {
 							on_action.call(Action::Repeat(*mode));
 						}
 					},
-					for (index, mode) in UNITS.into_iter().enumerate() {
-						option { key: "{index}", value: "{index}", selected: mode == current, "{unit_name(mode, plural)}" }
+					for (index, mode) in recurrence::UNITS.into_iter().enumerate() {
+						option { key: "{index}", value: "{index}", selected: mode == current, "{mode.unit_name(plural)}" }
 					}
 				}
 			}
@@ -255,7 +215,7 @@ fn RepeatLines(
 								on_action.call(Action::MonthlyNth(nth));
 							}
 						},
-						for (nth, name) in NTH {
+						for (nth, name) in recurrence::NTH {
 							option { key: "{nth}", value: "{nth}", selected: rule.monthly_nth == nth, "{name}" }
 						}
 					}
@@ -425,21 +385,13 @@ fn RepeatPreview(
 	first_day: FirstDayOfWeek,
 	on_month: EventHandler<Option<NaiveDate>>,
 ) -> Element {
-	let first = calendar::first_of_month(month);
-	let months: Vec<NaiveDate> = (0..PREVIEW_MONTHS)
-		.filter_map(|offset| first.checked_add_months(Months::new(offset)))
-		.collect();
-	let through = months
-		.last()
-		.and_then(|last| last.checked_add_months(Months::new(1)))
-		.and_then(|next| next.pred_opt())
-		.unwrap_or(first);
-	let days = rule.occurrences(anchor, through);
-	// Nothing comes before the first day, so there is nothing to go back to.
-	let earlier = (first > calendar::first_of_month(anchor))
-		.then(|| first.checked_sub_months(Months::new(1)))
-		.flatten();
-	let later = first.checked_add_months(Months::new(1));
+	let recurrence::Preview {
+		months,
+		days,
+		earlier,
+		later,
+		..
+	} = rule.preview(anchor, month);
 
 	rsx! {
 		div {

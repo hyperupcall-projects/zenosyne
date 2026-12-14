@@ -9,7 +9,8 @@
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::month_short;
-use zenosyne_core::habits::{self, Bucket, Computed, Icons, Kind, Status, Streak};
+use zenosyne_core::habits::day_mark::{Face, Part, Tone};
+use zenosyne_core::habits::{self, Bucket, Computed, Status, Streak};
 
 /// The week the charts group by, matching the desktop.
 pub const FIRST_WEEKDAY: Weekday = Weekday::Mon;
@@ -88,77 +89,7 @@ pub fn Ring(score: f64, size: f32) -> Element {
 // ---------------------------------------------------------------- day marks
 
 /// What a day's mark shows, as on the desktop's list.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Mark {
-	pub status: Status,
-	pub goal: u32,
-	pub question_marks: bool,
-	pub icons: Icons,
-	pub kind: Kind,
-	/// How many times it was done, shown when more than once.
-	pub times: u32,
-	/// On a "No" habit: how many times it was resisted, shown on a clean day.
-	pub resisted: u32,
-	/// The number recorded for the day.
-	pub value: Option<f64>,
-}
-
-impl Mark {
-	pub fn of(habit: &habits::Habit, status: Status, day: NaiveDate) -> Self {
-		Self {
-			status,
-			goal: habit.frequency.per_day(),
-			question_marks: habit.question_marks,
-			icons: habit.icons,
-			kind: habit.kind,
-			times: habit.times_on(day),
-			resisted: habit.resisted_on(day),
-			value: habit.measure.as_ref().and(habit.value_on(day)),
-		}
-	}
-
-	/// A sample of one status, for the form's icon choice.
-	pub fn sample(status: Status, icons: Icons) -> Self {
-		Self {
-			status,
-			goal: 1,
-			question_marks: false,
-			icons,
-			kind: Kind::Yes,
-			times: 0,
-			resisted: 0,
-			value: None,
-		}
-	}
-
-	/// The face a day shows, and its color. A partial count says something a
-	/// face cannot, so it keeps what it always shows.
-	fn face(&self) -> Option<(Face, &'static str, &'static str)> {
-		const QUIET_INK: &str = "var(--habit-quiet-ink)";
-		const SLIP_INK: &str = "var(--habit-ink-0)";
-		const INK: &str = "var(--hc-ink)";
-		match self.status {
-			Status::Yes | Status::Clean => Some((Face::Happy, HC, INK)),
-			Status::Auto => Some((Face::Happy, QUIET, QUIET_INK)),
-			Status::Slipped(_) => Some((Face::Disappointed, SLIP, SLIP_INK)),
-			Status::Skip => Some((Face::Question, HC, INK)),
-			Status::No => Some((Face::Disappointed, QUIET, QUIET_INK)),
-			Status::Unknown if self.question_marks => Some((Face::Question, QUIET, QUIET_INK)),
-			Status::Unknown if self.kind == Kind::No => None,
-			Status::Unknown => Some((Face::Disappointed, QUIET, QUIET_INK)),
-			Status::Partial(_) => None,
-		}
-	}
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Face {
-	Happy,
-	Disappointed,
-	Question,
-}
-
-const CHECK: &[(f32, f32)] = &[(-5.5, 0.5), (-1.5, 4.5), (5.5, -4.0)];
+pub use zenosyne_core::habits::day_mark::DayMark as Mark;
 
 fn polyline(points: &[(f32, f32)], color: &str, width: f32) -> Element {
 	let points: Vec<String> = points
@@ -191,100 +122,41 @@ fn small_text(content: String, x: f32, y: f32, color: &str, size: f32) -> Elemen
 /// day's count and value around it.
 #[component]
 pub fn DayMark(mark: Mark, width: Option<f32>, height: Option<f32>) -> Element {
+	const QUIET_INK: &str = "var(--habit-quiet-ink)";
+	const SLIP_INK: &str = "var(--habit-ink-0)";
+	const INK: &str = "var(--hc-ink)";
 	let width = width.unwrap_or(40.0);
 	let height = height.unwrap_or(44.0);
 	let (cx, cy) = (width / 2.0, height / 2.0);
-	let at = |points: &[(f32, f32)]| -> Vec<(f32, f32)> {
-		points.iter().map(|(x, y)| (cx + x, cy + y)).collect()
+	let tint = |tone: Tone| match tone {
+		Tone::Habit => HC,
+		Tone::Quiet => QUIET,
+		Tone::Slip => SLIP,
 	};
-	let mut parts: Vec<Element> = Vec::new();
-
-	// Doing it again is worth noting, however little it changes the score.
-	if mark.times > 1 && mark.status == Status::Yes {
-		parts.push(small_text(
-			format!("×{}", mark.times),
-			cx,
-			cy + 13.0,
-			HC,
-			9.0,
-		));
-	}
-	if let Some(value) = mark.value {
-		parts.push(small_text(
-			habits::format_amount(value),
-			cx,
-			cy - 16.0,
-			HC,
-			9.0,
-		));
-	}
-	// As is holding back. A day that slipped shows its slips beside however
-	// many times it held back.
-	match mark.status {
-		Status::Clean if mark.resisted > 0 => {
-			parts.push(small_text(
-				format!("+{}", mark.resisted),
-				cx,
-				cy + 13.0,
-				HC,
-				9.0,
-			));
+	let parts = mark.parts().into_iter().map(|part| match part {
+		Part::Line {
+			points,
+			tone,
+			width,
+		} => {
+			let points: Vec<_> = points.iter().map(|(x, y)| (cx + x, cy + y)).collect();
+			polyline(&points, tint(tone), width)
 		}
-		Status::Slipped(slips) => {
-			let slips = slips.max(mark.times);
-			if mark.resisted > 0 {
-				parts.push(small_text(
-					format!("+{}", mark.resisted),
-					cx - 8.0,
-					cy + 13.0,
-					HC,
-					9.0,
-				));
-				parts.push(small_text(
-					format!("+{slips}"),
-					cx + 8.0,
-					cy + 13.0,
-					SLIP,
-					9.0,
-				));
-			} else {
-				parts.push(small_text(format!("+{slips}"), cx, cy + 13.0, SLIP, 9.0));
-			}
+		Part::Text {
+			content,
+			at: (x, y),
+			tone,
+			size,
+		} => small_text(content, cx + x, cy + y, tint(tone), size),
+		Part::Face { face, tone } => {
+			let ink = match tone {
+				Tone::Habit => INK,
+				Tone::Quiet => QUIET_INK,
+				Tone::Slip => SLIP_INK,
+			};
+			draw_face(cx, cy, face, tint(tone), ink)
 		}
-		_ => {}
-	}
-
-	let face = (mark.icons == Icons::Faces).then(|| mark.face()).flatten();
-	if let Some((face, tint, ink)) = face {
-		parts.push(draw_face(cx, cy, face, tint, ink));
-	} else {
-		let cross = |color: &str, reach: f32, width: f32| {
-			rsx! {
-				{polyline(&at(&[(-reach, -reach), (reach, reach)]), color, width)}
-				{polyline(&at(&[(reach, -reach), (-reach, reach)]), color, width)}
-			}
-		};
-		parts.push(match mark.status {
-			Status::Clean | Status::Yes => polyline(&at(CHECK), HC, 2.6),
-			// Doing what was meant to be avoided is the one mark that stands out.
-			Status::Slipped(_) => cross(SLIP, 4.5, 2.6),
-			// Before a "No" habit began there is nothing to judge.
-			Status::Unknown if mark.kind == Kind::No && !mark.question_marks => {
-				polyline(&at(&[(-3.0, 0.0), (3.0, 0.0)]), QUIET, 2.0)
-			}
-			// Covered by an earlier repetition: Loop's quieter check.
-			Status::Auto => polyline(&at(CHECK), QUIET, 2.2),
-			Status::Partial(reps) => small_text(format!("{reps}/{}", mark.goal), cx, cy, HC, 12.0),
-			Status::Skip => rsx! {
-				{polyline(&at(&[(-5.5, -4.5), (-0.5, 0.0), (-5.5, 4.5)]), HC, 2.2)}
-				{polyline(&at(&[(0.5, -4.5), (5.5, 0.0), (0.5, 4.5)]), HC, 2.2)}
-			},
-			Status::Unknown if mark.question_marks => {
-				small_text("?".to_owned(), cx, cy, QUIET, 15.0)
-			}
-			Status::No | Status::Unknown => cross(QUIET, 4.0, 2.0),
-		});
-	}
+	});
 
 	rsx! {
 		svg {
@@ -293,7 +165,7 @@ pub fn DayMark(mark: Mark, width: Option<f32>, height: Option<f32>) -> Element {
 			height: "{height}",
 			view_box: "0 0 {width} {height}",
 			"aria-hidden": "true",
-			{parts.into_iter()}
+			{parts}
 		}
 	}
 }

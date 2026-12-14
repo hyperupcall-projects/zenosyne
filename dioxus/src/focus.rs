@@ -1032,21 +1032,17 @@ fn session_times(
 mod tests {
 	use super::*;
 	use crate::day::AssignedTask;
-	use zenosyne_core::calendar::{Details, colors};
+
 	use zenosyne_core::task_db::TaskData;
 
 	fn event(id: &str, calendar: &str, title: &str, start: DateTime<Local>, minutes: i64) -> Event {
-		Event {
-			id: id.into(),
-			calendar_id: calendar.into(),
-			title: title.into(),
+		Event::new(
+			id,
+			calendar,
+			title,
 			start,
-			end: start + Duration::minutes(minutes),
-			all_day: false,
-			color: colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		}
+			start + Duration::minutes(minutes),
+		)
 	}
 
 	fn fixture() -> (TimeBlock, EditContext, Config) {

@@ -339,18 +339,12 @@ mod tests {
 			(at_clock(day(4), 9, 0), at_clock(day(4), 10, 30))
 		};
 		Event {
-			id: id.into(),
-			calendar_id: "cal".into(),
-			title: "Offsite".into(),
-			start,
-			end,
 			all_day,
-			color: crate::calendar::colors::DEFAULT_EVENT,
-			completed: false,
 			details: Details {
 				all_day_pair: pair.map(str::to_owned),
 				..Default::default()
 			},
+			..Event::new(id, "cal", "Offsite", start, end)
 		}
 	}
 

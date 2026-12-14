@@ -4095,7 +4095,7 @@ fn PresenceEditor(
 mod tests {
 	use super::*;
 	use chrono::{Duration, Local, TimeZone};
-	use zenosyne_core::calendar::{Calendar, Details, colors, sleep};
+	use zenosyne_core::calendar::{Calendar, colors, sleep};
 	use zenosyne_core::config::CalendarSettings;
 	use zenosyne_core::task_db::TaskData;
 	use zenosyne_core::timeblocking::Metadata;
@@ -4113,17 +4113,13 @@ mod tests {
 	}
 
 	fn event(id: &str, calendar_id: &str, title: &str) -> Event {
-		Event {
-			id: id.to_owned(),
-			calendar_id: calendar_id.to_owned(),
-			title: title.to_owned(),
-			start: at(9),
-			end: at(10),
-			all_day: false,
-			color: colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		}
+		Event::new(
+			id.to_owned(),
+			calendar_id.to_owned(),
+			title.to_owned(),
+			at(9),
+			at(10),
+		)
 	}
 
 	fn task() -> Event {

@@ -659,18 +659,17 @@ mod tests {
 				.unwrap()
 		};
 		Event {
-			id: id.to_owned(),
-			calendar_id: "work".to_owned(),
-			title: id.to_owned(),
-			start: at(hour),
-			end: at(hour + 1),
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
 			details: Details {
 				location: location.to_owned(),
 				..Details::default()
 			},
+			..Event::new(
+				id.to_owned(),
+				"work".to_owned(),
+				id.to_owned(),
+				at(hour),
+				at(hour + 1),
+			)
 		}
 	}
 

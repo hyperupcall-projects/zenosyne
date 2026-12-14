@@ -566,11 +566,6 @@ mod tests {
 		let date = on.unwrap_or(UNDATED);
 		let start = calendar::at_clock(date, 0, 0);
 		Event {
-			id: format!("task:{id}"),
-			calendar_id: "tasks:list".into(),
-			title: title.into(),
-			start,
-			end: start + Duration::days(1),
 			all_day: true,
 			color: calendar::colors::TASK,
 			completed,
@@ -584,20 +579,26 @@ mod tests {
 				}),
 				..Default::default()
 			},
+			..Event::new(
+				format!("task:{id}"),
+				"tasks:list",
+				title,
+				start,
+				start + Duration::days(1),
+			)
 		}
 	}
 
 	fn meeting(id: &str, on: NaiveDate, from: u32, to: u32) -> Event {
 		Event {
-			id: id.into(),
-			calendar_id: "work".into(),
-			title: id.into(),
-			start: calendar::at_clock(on, from, 0),
-			end: calendar::at_clock(on, to, 0),
-			all_day: false,
 			color: calendar::colors::TASK,
-			completed: false,
-			details: Default::default(),
+			..Event::new(
+				id,
+				"work",
+				id,
+				calendar::at_clock(on, from, 0),
+				calendar::at_clock(on, to, 0),
+			)
 		}
 	}
 

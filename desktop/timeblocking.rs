@@ -157,30 +157,6 @@ pub enum Action {
 	View(String),
 	Plan(String),
 	CloseView,
-	StartWork(String),
-	StopWork(String),
-	WorkTick,
-	SkipBreak,
-	PomodoroMenu(bool),
-	PomodoroReset,
-	PomodoroMinutes(bool, i32),
-	/// Open the editor for the work session at this index in the log.
-	EditSession(usize),
-	SessionStart(String),
-	SessionEnd(String),
-	SaveSession,
-	CloseSession,
-	DeleteSession,
-	/// Ask what distracted from the focused block, and for how long.
-	OpenDistraction,
-	CloseDistraction,
-	/// Answer what the distraction was, which moves on to how long it lasted.
-	ChooseDistraction(DistractionCause),
-	/// Record this many distracted minutes against the focused block, then
-	/// open the habit that caused them, if one did.
-	AddDistraction(u32),
-	/// Take back the focused block's latest distraction.
-	UndoDistraction,
 	HideOverdue(bool),
 	/// This task's due date field changed. Empty clears it.
 	DueDate(String, String),
@@ -515,58 +491,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.work_tracking.end_menu = false;
 			state.work_tracking.distraction_menu = None;
 			return Task::none();
-		}
-		Action::WorkTick => return crate::focus::update(state, crate::focus::Action::WorkTick),
-		Action::SkipBreak => {
-			return crate::focus::update(state, crate::focus::Action::SkipBreak);
-		}
-		Action::PomodoroMenu(open) => {
-			return crate::focus::update(state, crate::focus::Action::PomodoroMenu(open));
-		}
-		Action::PomodoroReset => {
-			return crate::focus::update(state, crate::focus::Action::PomodoroReset);
-		}
-		Action::PomodoroMinutes(work, delta) => {
-			return crate::focus::update(state, crate::focus::Action::PomodoroMinutes(work, delta));
-		}
-		Action::EditSession(index) => {
-			return crate::focus::update(state, crate::focus::Action::EditSession(index));
-		}
-		Action::SessionStart(value) => {
-			return crate::focus::update(state, crate::focus::Action::SessionStart(value));
-		}
-		Action::SessionEnd(value) => {
-			return crate::focus::update(state, crate::focus::Action::SessionEnd(value));
-		}
-		Action::SaveSession => {
-			return crate::focus::update(state, crate::focus::Action::SaveSession);
-		}
-		Action::CloseSession => {
-			return crate::focus::update(state, crate::focus::Action::CloseSession);
-		}
-		Action::DeleteSession => {
-			return crate::focus::update(state, crate::focus::Action::DeleteSession);
-		}
-		Action::OpenDistraction => {
-			return crate::focus::update(state, crate::focus::Action::OpenDistraction);
-		}
-		Action::CloseDistraction => {
-			return crate::focus::update(state, crate::focus::Action::CloseDistraction);
-		}
-		Action::ChooseDistraction(cause) => {
-			return crate::focus::update(state, crate::focus::Action::ChooseDistraction(cause));
-		}
-		Action::AddDistraction(minutes) => {
-			return crate::focus::update(state, crate::focus::Action::AddDistraction(minutes));
-		}
-		Action::UndoDistraction => {
-			return crate::focus::update(state, crate::focus::Action::UndoDistraction);
-		}
-		Action::StartWork(id) => {
-			return crate::focus::update(state, crate::focus::Action::StartWork(id));
-		}
-		Action::StopWork(id) => {
-			return crate::focus::update(state, crate::focus::Action::StopWork(id));
 		}
 		Action::HideOverdue(hide) => {
 			state.config.calendar.hide_overdue_tasks = hide;
@@ -1195,19 +1119,20 @@ fn new_todo_event(
 	when: DateTime<Local>,
 ) -> Event {
 	Event {
-		id: format!("task:{}", created.id),
-		calendar_id: ids::calendar_id(list_id),
-		title: created.title.clone(),
-		start: when,
-		end: when + chrono::Duration::minutes(30),
 		all_day: true,
 		color: calendar::colors::TASK,
-		completed: false,
 		details: calendar::Details {
 			task_updated_at: created.updated_at,
 			link: created.link.clone(),
 			..Default::default()
 		},
+		..Event::new(
+			format!("task:{}", created.id),
+			ids::calendar_id(list_id),
+			created.title.clone(),
+			when,
+			when + chrono::Duration::minutes(30),
+		)
 	}
 }
 
@@ -2177,20 +2102,20 @@ mod tests {
 	fn a_distraction_is_recorded_against_the_focused_block_and_can_be_undone() {
 		let mut state = estimate_state();
 		let key = block_key(state.calendar.event("standup").unwrap());
-		let _ = update(&mut state, Action::OpenDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
 		assert!(state.work_tracking.distraction_open);
-		let _ = update(&mut state, Action::CloseDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::CloseDistraction);
 		assert!(!state.work_tracking.distraction_open);
 		assert!(state.config.task_work.distractions.is_empty());
 
 		for minutes in [5, 10] {
-			let _ = update(&mut state, Action::OpenDistraction);
-			let _ = update(&mut state, Action::AddDistraction(minutes));
+			let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
+			let _ = crate::focus::update(&mut state, crate::focus::Action::AddDistraction(minutes));
 			assert!(!state.work_tracking.distraction_open);
 		}
 		assert_eq!(state.config.task_work.distracted(&key), (2, 15));
 
-		let _ = update(&mut state, Action::UndoDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::UndoDistraction);
 		assert_eq!(state.config.task_work.distracted(&key), (1, 5));
 	}
 
@@ -2208,15 +2133,15 @@ mod tests {
 	fn a_distraction_habit_is_chosen_timed_and_then_filled_out() {
 		let mut state = distraction_habit_state();
 		let key = block_key(state.calendar.event("standup").unwrap());
-		let _ = update(&mut state, Action::OpenDistraction);
-		let _ = update(
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
+		let _ = crate::focus::update(
 			&mut state,
-			Action::ChooseDistraction(DistractionCause::Habit("phone".into())),
+			crate::focus::Action::ChooseDistraction(DistractionCause::Habit("phone".into())),
 		);
 		assert!(state.work_tracking.distraction_open);
 		assert!(state.habits.day_dialog.is_none());
 
-		let _ = update(&mut state, Action::AddDistraction(10));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::AddDistraction(10));
 		assert!(!state.work_tracking.distraction_open);
 		assert_eq!(state.config.task_work.distracted(&key), (1, 10));
 		let dialog = state.habits.day_dialog.as_ref().unwrap();
@@ -2242,12 +2167,12 @@ mod tests {
 	fn a_distraction_no_habit_covers_is_only_timed() {
 		let mut state = distraction_habit_state();
 		let key = block_key(state.calendar.event("standup").unwrap());
-		let _ = update(&mut state, Action::OpenDistraction);
-		let _ = update(
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
+		let _ = crate::focus::update(
 			&mut state,
-			Action::ChooseDistraction(DistractionCause::Other),
+			crate::focus::Action::ChooseDistraction(DistractionCause::Other),
 		);
-		let _ = update(&mut state, Action::AddDistraction(5));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::AddDistraction(5));
 		assert_eq!(state.config.task_work.distracted(&key), (1, 5));
 		assert!(state.habits.day_dialog.is_none());
 	}
@@ -2255,42 +2180,51 @@ mod tests {
 	#[test]
 	fn reopening_the_distraction_questions_starts_from_the_first() {
 		let mut state = distraction_habit_state();
-		let _ = update(&mut state, Action::OpenDistraction);
-		let _ = update(
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
+		let _ = crate::focus::update(
 			&mut state,
-			Action::ChooseDistraction(DistractionCause::Habit("phone".into())),
+			crate::focus::Action::ChooseDistraction(DistractionCause::Habit("phone".into())),
 		);
-		let _ = update(&mut state, Action::CloseDistraction);
-		let _ = update(&mut state, Action::OpenDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::CloseDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
 		assert_eq!(state.work_tracking.distraction_cause, None);
 	}
 
 	#[test]
 	fn leaving_the_block_closes_the_distraction_choice() {
 		let mut state = estimate_state();
-		let _ = update(&mut state, Action::OpenDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
 		let _ = update(&mut state, Action::CloseView);
 		assert!(!state.work_tracking.distraction_open);
 		// Without a focused block there is nothing to ask about or record against.
-		let _ = update(&mut state, Action::OpenDistraction);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::OpenDistraction);
 		assert!(!state.work_tracking.distraction_open);
-		let _ = update(&mut state, Action::AddDistraction(5));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::AddDistraction(5));
 		assert!(state.config.task_work.distractions.is_empty());
 	}
 
 	#[test]
 	fn pomodoro_runs_with_work_and_selects_tasks_on_break() {
 		let mut state = estimate_state();
-		let _ = update(&mut state, Action::PomodoroMinutes(true, -24));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::PomodoroMinutes(true, -24));
 		assert_eq!(state.config.pomodoro.remaining, 60);
 		// Starting work starts the clock; stopping it pauses the clock.
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		assert!(state.config.task_work.active().is_some());
 		assert!(state.config.pomodoro.running());
-		let _ = update(&mut state, Action::StopWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StopWork("task:deep".into()),
+		);
 		assert!(!state.config.pomodoro.running());
 		assert!(state.config.pomodoro.paused_at.is_some());
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		assert!(state.config.pomodoro.running());
 		let now = crate::clock::utc_now();
 		state.config.pomodoro.running_since = Some(now);
@@ -2307,7 +2241,10 @@ mod tests {
 			now + chrono::Duration::seconds(61)
 		));
 		assert!(state.config.pomodoro.running());
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		assert!(state.config.task_work.active().is_none());
 		assert_eq!(
 			state.config.pomodoro.target.as_ref().unwrap().task_key,
@@ -2325,27 +2262,33 @@ mod tests {
 	#[test]
 	fn work_stopped_elsewhere_pauses_the_pomodoro_and_a_break_can_be_skipped() {
 		let mut state = estimate_state();
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		let now = crate::clock::utc_now();
 		state.config.task_work.stop_all(now);
-		let _ = update(&mut state, Action::WorkTick);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::WorkTick);
 		assert!(!state.config.pomodoro.running());
 
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		let timer = &mut state.config.pomodoro;
 		timer.running_since = Some(now);
 		timer.remaining = 1;
 		advance_pomodoro(&mut state, now + chrono::Duration::seconds(1));
 		assert_eq!(state.config.pomodoro.phase, crate::pomodoro::Phase::Break);
-		let _ = update(&mut state, Action::SkipBreak);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::SkipBreak);
 		assert_eq!(state.config.pomodoro.phase, crate::pomodoro::Phase::Work);
 		assert!(state.config.pomodoro.running());
 		assert!(state.config.task_work.active().is_some());
 
 		// Restarting keeps work going on a full interval.
 		state.config.pomodoro.remaining = 30;
-		let _ = update(&mut state, Action::PomodoroMenu(true));
-		let _ = update(&mut state, Action::PomodoroReset);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::PomodoroMenu(true));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::PomodoroReset);
 		assert!(!state.work_tracking.pomodoro_menu);
 		assert!(state.config.pomodoro.running());
 		assert_eq!(state.config.pomodoro.remaining, 25 * 60);
@@ -2361,7 +2304,10 @@ mod tests {
 			.unwrap()
 			.details
 			.task_data = None;
-		let _ = update(&mut state, Action::StartWork("task:deep".into()));
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::StartWork("task:deep".into()),
+		);
 		// Nothing is recorded under its Google identity meanwhile.
 		assert!(state.config.task_work.sessions.is_empty());
 		let data = crate::task_db::TaskData {
@@ -2416,14 +2362,17 @@ mod tests {
 				stopped_at: Some(end.with_timezone(&chrono::Utc)),
 			});
 
-		let _ = update(&mut state, Action::EditSession(0));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::EditSession(0));
 		assert_eq!(state.work_tracking.session_start, "09:00");
 		assert_eq!(state.work_tracking.session_end, "10:00");
 		assert_eq!(state.work_tracking.session_date, Some(day));
 
-		let _ = update(&mut state, Action::SessionStart("08:30".into()));
-		let _ = update(&mut state, Action::SessionEnd("09:15".into()));
-		let _ = update(&mut state, Action::SaveSession);
+		let _ = crate::focus::update(
+			&mut state,
+			crate::focus::Action::SessionStart("08:30".into()),
+		);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::SessionEnd("09:15".into()));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::SaveSession);
 		assert!(state.work_tracking.session_edit.is_none());
 		let session = &state.config.task_work.sessions[0];
 		assert_eq!(
@@ -2444,8 +2393,8 @@ mod tests {
 			"09:15"
 		);
 
-		let _ = update(&mut state, Action::EditSession(0));
-		let _ = update(&mut state, Action::DeleteSession);
+		let _ = crate::focus::update(&mut state, crate::focus::Action::EditSession(0));
+		let _ = crate::focus::update(&mut state, crate::focus::Action::DeleteSession);
 		assert!(state.config.task_work.sessions.is_empty());
 	}
 

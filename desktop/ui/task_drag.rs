@@ -1,6 +1,6 @@
 //! Whole-row task dragging that preserves button clicks until the pointer moves.
 use crate::{app::Message, timeblocking::Action};
-use iced::{Element, Length, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{Element, Rectangle, Renderer, Theme, mouse};
 
 #[derive(Default)]
 struct Gesture {
@@ -40,49 +40,15 @@ struct DraggableTask<'a> {
 }
 
 impl iced::advanced::widget::Widget<Message, Theme, Renderer> for DraggableTask<'_> {
+	crate::ui::delegate::delegate!(Message, content, child;
+		children, diff, size, layout, traverse, overlay);
+
 	fn tag(&self) -> iced::advanced::widget::tree::Tag {
 		iced::advanced::widget::tree::Tag::of::<Gesture>()
 	}
+
 	fn state(&self) -> iced::advanced::widget::tree::State {
 		iced::advanced::widget::tree::State::new(Gesture::default())
-	}
-	fn children(&self) -> Vec<iced::advanced::widget::Tree> {
-		vec![iced::advanced::widget::Tree::new(&self.content)]
-	}
-	fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
-		tree.diff_children(std::slice::from_ref(&self.content));
-	}
-
-	fn size(&self) -> Size<Length> {
-		self.content.as_widget().size()
-	}
-
-	fn layout(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		renderer: &Renderer,
-		limits: &iced::advanced::layout::Limits,
-	) -> iced::advanced::layout::Node {
-		self.content
-			.as_widget_mut()
-			.layout(&mut tree.children[0], renderer, limits)
-	}
-
-	fn operate(
-		&mut self,
-		tree: &mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'_>,
-		renderer: &Renderer,
-		operation: &mut dyn iced::advanced::widget::Operation,
-	) {
-		operation.traverse(&mut |operation| {
-			self.content.as_widget_mut().operate(
-				&mut tree.children[0],
-				layout,
-				renderer,
-				operation,
-			);
-		});
 	}
 
 	fn update(
@@ -203,29 +169,13 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for DraggableTask<
 			mouse::Interaction::None
 		}
 	}
-
-	fn overlay<'b>(
-		&'b mut self,
-		tree: &'b mut iced::advanced::widget::Tree,
-		layout: iced::advanced::Layout<'b>,
-		renderer: &Renderer,
-		viewport: &Rectangle,
-		translation: iced::Vector,
-	) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> {
-		self.content.as_widget_mut().overlay(
-			&mut tree.children[0],
-			layout,
-			renderer,
-			viewport,
-			translation,
-		)
-	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
 	use crate::app::EventMessage;
+	use iced::Size;
 	use iced::{
 		Point,
 		widget::{button, container, row, text},

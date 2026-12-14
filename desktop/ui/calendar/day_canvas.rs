@@ -3052,7 +3052,7 @@ impl DayCanvas {
 		if !stacked {
 			return joined;
 		}
-		let rects: Vec<Rectangle> = self
+		let reach: Vec<_> = self
 			.blocks
 			.iter()
 			.zip(slots)
@@ -3071,38 +3071,9 @@ impl DayCanvas {
 					.zip(&trips)
 					.map(|(trip, (slot, inset))| self.trip_rect(trip, *slot, *inset, width)),
 			)
+			.map(|rect| (rect.x, rect.x + rect.width))
 			.collect();
-		// The columns say a neighbour reaches a corner; check it still does
-		// once events are stepped in.
-		const SLACK: f32 = 0.5;
-		let reaches = |other: usize, x: f32| {
-			let rect = rects[other];
-			rect.x <= x + SLACK && x <= rect.x + rect.width + SLACK
-		};
-		for index in 0..joined.len() {
-			let span = all_spans[index];
-			let rect = rects[index];
-			let (left, right) = (rect.x, rect.x + rect.width);
-			let above = |x: f32| {
-				(0..all_spans.len()).any(|other| {
-					other != index
-						&& all_spans[other].end_min == span.start_min
-						&& reaches(other, x)
-				})
-			};
-			let below = |x: f32| {
-				(0..all_spans.len()).any(|other| {
-					other != index
-						&& all_spans[other].start_min == span.end_min
-						&& reaches(other, x)
-				})
-			};
-			let corners = &mut joined[index];
-			corners.top_left &= above(left);
-			corners.top_right &= above(right);
-			corners.bottom_left &= below(left);
-			corners.bottom_right &= below(right);
-		}
+		layout::trim_joins(&all_spans, &reach, &mut joined);
 		joined
 	}
 

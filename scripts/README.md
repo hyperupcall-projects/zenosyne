@@ -14,7 +14,7 @@ desktop session:
   `zenosyne daemon` so the global shortcuts (below) are ready and
   listening;
 - `zenosyne-slack.service` runs the Slack inbox bridge at login and restarts
-  it on failure. The installer requires Node **22.18+** and npm and installs
+  it on failure. The installer requires Node **22.18+** and pnpm and installs
   the bridge's production dependencies automatically.
 
 There is a single `zenosyne` binary. The side panel, the dock and the

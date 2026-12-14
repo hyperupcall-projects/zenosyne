@@ -294,19 +294,19 @@ pub fn create_event(new: &NewEvent, calendar_id: &str) -> Result<(), String> {
 	let color = calendar::colors::selection(&new.color_input)?;
 	let (start, end) = new.range()?;
 	let event = Event {
-		id: String::new(),
-		calendar_id: calendar_id.to_owned(),
-		title: new.title.trim().to_owned(),
-		start,
-		end,
 		all_day: new.all_day,
-		color: calendar::colors::DEFAULT_EVENT,
-		completed: false,
 		details: calendar::Details {
 			description: new.description.clone(),
 			color_id: color,
 			..Default::default()
 		},
+		..Event::new(
+			String::new(),
+			calendar_id.to_owned(),
+			new.title.trim().to_owned(),
+			start,
+			end,
+		)
 	};
 	let mut draft = calendar::EditDraft::from_event(&event);
 	draft.combined = new.combined && !new.all_day;
@@ -1380,23 +1380,23 @@ pub fn habit_row(habit: calendar::api::HabitEvent, settings: &CalendarSettings) 
 		),
 		color,
 		event: Event {
-			id: habit.id.clone(),
-			calendar_id: habit.calendar_id,
-			title: habit.title,
-			start: habit.start,
-			end: habit.end,
-			all_day: false,
 			color,
-			completed: false,
 			details: calendar::Details {
 				habit: true,
 				habit_id: habit.habit_id,
 				description: habit.notes,
 				recurrence: habit.recurrence,
-				recurring_event_id: Some(habit.id),
+				recurring_event_id: Some(habit.id.clone()),
 				color_id: habit.color_id,
 				..Default::default()
 			},
+			..Event::new(
+				habit.id,
+				habit.calendar_id,
+				habit.title,
+				habit.start,
+				habit.end,
+			)
 		},
 	}
 }
@@ -1567,7 +1567,7 @@ pub fn save_found_place(found: &Found) -> Result<Place, String> {
 mod tests {
 	use super::*;
 	use chrono::TimeZone;
-	use zenosyne_core::calendar::{Calendar, Details};
+	use zenosyne_core::calendar::Calendar;
 	use zenosyne_core::task_db::TaskData;
 	use zenosyne_core::timeblocking::Metadata;
 
@@ -1599,17 +1599,13 @@ mod tests {
 		start: DateTime<Local>,
 		end: DateTime<Local>,
 	) -> Event {
-		Event {
-			id: id.to_owned(),
-			calendar_id: calendar_id.to_owned(),
-			title: title.to_owned(),
+		Event::new(
+			id.to_owned(),
+			calendar_id.to_owned(),
+			title.to_owned(),
 			start,
 			end,
-			all_day: false,
-			color: calendar::colors::DEFAULT_EVENT,
-			completed: false,
-			details: Details::default(),
-		}
+		)
 	}
 
 	fn task(
