@@ -909,6 +909,8 @@ button.unresolved-bar:focus-visible {
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
+    background-color: var(--ev-fill);
+    color: var(--ev-ink);
     border: 1px solid var(--ev-edge);
     border-radius: var(--event-radius);
     box-shadow: var(--shadow-chip);
@@ -1045,6 +1047,10 @@ button.unresolved-bar:focus-visible {
     overflow: hidden;
     text-align: left;
     font-size: 13px;
+    /* Painted here, from the colors each event sets inline (see
+       `EventPalette::style`), never by an inline `background`. */
+    background-color: var(--ev-fill);
+    color: var(--ev-ink);
     border: 1px solid var(--ev-edge);
     border-radius: var(--gesture-corners, var(--event-corners, var(--event-radius)));
     box-shadow: var(--shadow-event);
@@ -1058,13 +1064,12 @@ button.unresolved-bar:focus-visible {
 }
 
 /* An invitation still waiting for an answer: the soft accent with a dotted
-   accent edge, as on the desktop, in place of its calendar's color. The
-   colors are inline on every event, hence the !important. */
+   accent edge, as on the desktop, in place of its calendar's color. */
 .grid-event.invitation,
 .all-day-chip.invitation {
-    background: var(--accent-soft) !important;
-    color: var(--on-accent-soft) !important;
-    --ev-time: var(--on-accent-soft) !important;
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    --ev-time: var(--on-accent-soft);
     border: 2px dotted var(--accent);
 }
 

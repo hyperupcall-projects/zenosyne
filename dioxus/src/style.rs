@@ -69,10 +69,13 @@ impl EventPalette {
 	}
 
 	/// Emit concrete colors so system theme changes only have to select a scheme.
+	///
+	/// Only custom properties go inline; `day.css` paints with them. Android's
+	/// WebView dropped an inline `background:var(...)` from blocks whose style
+	/// a re-layout patched, leaving them transparent while the same variable
+	/// still painted their buttons from the stylesheet.
 	pub(crate) fn style(&self, source: Color) -> String {
-		let mut css = String::from(
-			"background:var(--ev-fill,var(--ev-fill-light));color:var(--ev-ink,var(--ev-ink-light));",
-		);
+		let mut css = String::new();
 		for ((scheme, name), (surface, surface_text)) in
 			EVENT_SCHEMES.into_iter().zip(self.surfaces)
 		{
@@ -439,6 +442,34 @@ mod tests {
 			let original_fill = format!("--ev-fill-{name}:{};", css_color(source));
 			assert!(untuned.contains(&original_fill), "{untuned}");
 			assert!(!tuned.contains(&original_fill), "{tuned}");
+		}
+	}
+
+	#[test]
+	fn event_colors_are_only_inline_custom_properties() {
+		for appearance in [
+			AppearanceSettings::default(),
+			AppearanceSettings {
+				tune_colors: false,
+				..Default::default()
+			},
+		] {
+			let css = EventPalette::new(&appearance).style(colors::TIME_BLOCK);
+			for declaration in css.split(';').filter(|part| !part.is_empty()) {
+				assert!(declaration.starts_with("--"), "{declaration} in {css}");
+				assert!(!declaration.contains("var("), "{declaration} in {css}");
+			}
+		}
+		for rule in [".grid-event {", ".all-day-chip {"] {
+			let body = LAYOUT
+				.split_once(rule)
+				.unwrap()
+				.1
+				.split_once('}')
+				.unwrap()
+				.0;
+			assert!(body.contains("background-color: var(--ev-fill);"), "{rule}");
+			assert!(body.contains("color: var(--ev-ink);"), "{rule}");
 		}
 	}
 
