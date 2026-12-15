@@ -7,7 +7,7 @@ use iced::{Center, Color, Element, Fill};
 use super::layout::Metrics;
 use super::source_icon;
 use crate::app::{EventMessage, SystemMessage, TaskMessage};
-use crate::app::{Message, State};
+use crate::app::{Message, Screen, State};
 use crate::calendar::search::TextQuery;
 use crate::calendar::{self, Event};
 use crate::inbox::{self, Action, Capture, Draft};
@@ -39,12 +39,14 @@ pub fn triaged<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 }
 
 fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a, Message> {
-	let tasks = match list {
-		List::Overdue => inbox::unfinished_tasks(state),
-		List::Inbox => inbox::tasks(state),
-		List::Today => inbox::today_tasks(state),
-		List::Triaged => inbox::triaged_tasks(state),
+	let screen = match list {
+		List::Overdue => Screen::Overdue,
+		List::Inbox => Screen::Inbox,
+		List::Today => Screen::Today,
+		List::Triaged => Screen::Triaged,
 	};
+	// The same tasks a bulk action counts, so the two never disagree.
+	let tasks = crate::task_bulk::listed(state, screen);
 	let (heading, subtitle) = match list {
 		List::Overdue => (
 			"Unfinished",
@@ -116,6 +118,10 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 		);
 	}
 
+	if let Some(bar) = super::task_bulk::bar(state, screen, metrics) {
+		body = body.push(bar);
+	}
+
 	if !invitations.is_empty() {
 		body = body.push(
 			text("Invitations")
@@ -140,7 +146,13 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 		);
 	}
 	for task in tasks {
-		body = body.push(task_card(state, task, metrics, list));
+		body = body.push(super::task_bulk::with_tick(
+			state,
+			screen,
+			task,
+			task_card(state, task, metrics, list),
+			metrics,
+		));
 	}
 
 	container(crate::ui::controls::scrollable(body.width(Fill)))

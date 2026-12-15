@@ -259,6 +259,7 @@ pub fn TaskList(
 ) -> Element {
 	let mut sort_error = use_signal(|| None::<String>);
 	let query = use_signal(String::new);
+	let picks = crate::task_bulk::use_picks();
 	let settings = config.read().calendar.clone();
 	let now = zenosyne_core::clock::now();
 	let (heading, subtitle, tasks): (String, &str, Vec<&Event>) = match tab {
@@ -323,9 +324,11 @@ pub fn TaskList(
 		_ => "No tasks left to slot in today",
 	};
 	let time_format = config.read().appearance.time_format;
+	// The same tasks, in the same order, that a bulk action counts.
+	let shown: Vec<Event> = tasks.iter().map(|task| (*task).clone()).collect();
 	let cards: Vec<Element> = tasks
 		.into_iter()
-		.map(|task| task_card(task, tab, &config.read(), time_format, editing))
+		.map(|task| task_card(task, tab, &config.read(), time_format, editing, picks))
 		.collect();
 
 	rsx! {
@@ -384,6 +387,7 @@ pub fn TaskList(
 			if let Some(message) = sort_error() {
 				p { class: "editor-error", role: "alert", "{message}" }
 			}
+			crate::task_bulk::BulkBar { shown, picks, config, context, on_saved }
 			{invitations}
 			if count == 0 {
 				p { class: "empty-note", "{empty}" }
@@ -420,6 +424,7 @@ fn task_card(
 	config: &Config,
 	time_format: TimeFormat,
 	editing: Signal<Option<Event>>,
+	picks: crate::task_bulk::Picks,
 ) -> Element {
 	let mut editing = editing;
 	let opened = task.clone();
@@ -536,7 +541,10 @@ fn task_card(
 					editing.set(Some(opened.clone()));
 				}
 			},
-			div { class: "plan-card-title", "{task.title}" }
+			div { class: "plan-card-head",
+				{crate::task_bulk::tick(task, picks)}
+				div { class: "plan-card-title", "{task.title}" }
+			}
 			{fields.into_iter()}
 		}
 	}
@@ -636,6 +644,7 @@ fn Backlog(
 	let query = use_signal(String::new);
 	let busy = use_signal(|| None::<String>);
 	let error = use_signal(|| None::<String>);
+	let picks = crate::task_bulk::use_picks();
 	let settings = config.read().calendar.clone();
 	let list_name = backlog_list_name(&settings, &calendars);
 	let tasks = backlog_tasks(&events, &settings, &calendars);
@@ -645,11 +654,22 @@ fn Backlog(
 		.copied()
 		.filter(|task| wanted.matches(task))
 		.collect();
+	// Drawn a horizon at a time, which is the order a bulk action counts in.
+	let in_order: Vec<Event> = tb::BacklogSection::ALL
+		.into_iter()
+		.flat_map(|section| {
+			shown
+				.iter()
+				.filter(move |task| tb::metadata(task).backlog_section == section)
+				.map(|task| (*task).clone())
+		})
+		.collect();
+	let bulk_context = context.clone();
 	let sections = tb::BacklogSection::ALL.into_iter().map(|section| {
 		let rows: Vec<Element> = shown
 			.iter()
 			.filter(|task| tb::metadata(task).backlog_section == section)
-			.map(|task| backlog_row(task, context.clone(), busy, error, editing, on_saved))
+			.map(|task| backlog_row(task, context.clone(), busy, error, editing, on_saved, picks))
 			.collect();
 		rsx! {
 			section { key: "{section.label()}", class: "plan-section",
@@ -672,6 +692,13 @@ fn Backlog(
 				}
 			}
 			{search_box(query)}
+			crate::task_bulk::BulkBar {
+				shown: in_order,
+				picks,
+				config,
+				context: bulk_context,
+				on_saved,
+			}
 			if let Some(message) = error() {
 				p { class: "editor-error", role: "alert", "{message}" }
 			}
@@ -693,6 +720,7 @@ fn backlog_row(
 	error: Signal<Option<String>>,
 	editing: Signal<Option<Event>>,
 	on_saved: EventHandler<()>,
+	picks: crate::task_bulk::Picks,
 ) -> Element {
 	let mut editing = editing;
 	let mut busy = busy;
@@ -718,6 +746,7 @@ fn backlog_row(
 	rsx! {
 		div { key: "{task.id}", class: "plan-card backlog-row", "data-sending": task.details.sending,
 			div { class: "backlog-line",
+				{crate::task_bulk::tick(task, picks)}
 				button {
 					class: "backlog-check",
 					title: "Complete task",

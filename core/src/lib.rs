@@ -49,6 +49,7 @@ pub mod shared_data;
 pub mod slack;
 pub mod sleep_alarms;
 pub mod sounds;
+pub mod task_bulk;
 pub mod task_db;
 pub mod task_edit;
 pub mod task_input;

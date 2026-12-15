@@ -1741,18 +1741,8 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		});
 	let list_name = tb::task_list_name(state, &list_id);
 
-	let mut tasks: Vec<_> = state
-		.calendar
-		.events
-		.iter()
-		.filter(|event| {
-			event.is_task()
-				&& !event.completed
-				&& !tb::is_assigned(event)
-				&& tb::is_backlog_list(state, &event.calendar_id)
-		})
-		.collect();
-	tasks.sort_by_key(|event| tb::backlog_order(event));
+	// The same tasks a bulk action counts, so the two never disagree.
+	let tasks = crate::task_bulk::listed(state, crate::app::Screen::Backlog);
 
 	let query = crate::calendar::search::TextQuery::new(&state.timeblocking.backlog_query);
 	let shown: Vec<_> = tasks
@@ -1774,6 +1764,9 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		),
 	]
 	.spacing(8);
+	if let Some(bar) = super::task_bulk::bar(state, crate::app::Screen::Backlog, metrics) {
+		body = body.push(bar);
+	}
 	if tasks.is_empty() {
 		body = body.push(text(format!("No tasks on the {list_name} list")).style(text::secondary));
 	} else if shown.is_empty() {
@@ -1786,7 +1779,13 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 			.copied()
 			.filter(|task| tb::metadata(task).backlog_section == section)
 		{
-			contents = contents.push(task_row(state, task, metrics, true));
+			contents = contents.push(super::task_bulk::with_tick(
+				state,
+				crate::app::Screen::Backlog,
+				task,
+				task_row(state, task, metrics, true),
+				metrics,
+			));
 		}
 		let dragging = state.timeblocking.dragging.is_some();
 		let section_card =

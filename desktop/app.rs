@@ -527,6 +527,8 @@ pub struct State {
 	pub timeblocking: crate::timeblocking::Workspace,
 	pub task_editor: crate::task_editor::Editor,
 	pub task_operations: crate::task_operations::Pending,
+	/// The tasks picked in the task list on show, and what is done to them.
+	pub task_bulk: crate::task_bulk::Workspace,
 	pub work_tracking: crate::focus::Workspace,
 	/// The Brain dump screen and the page open in its editor.
 	pub brain_dump: crate::brain_dump::Workspace,
@@ -553,6 +555,8 @@ pub enum Message {
 	TaskEditor(crate::task_editor::Action),
 	WorkTracking(crate::focus::Action),
 	TaskOperations(crate::task_operations::Action),
+	/// Several tasks picked in a task list and changed together.
+	TaskBulk(crate::task_bulk::Action),
 	BrainDump(crate::brain_dump::Action),
 	Routines(crate::routines::Action),
 	Inbox(crate::inbox::Action),
@@ -1200,6 +1204,7 @@ impl State {
 			timeblocking: crate::timeblocking::Workspace::default(),
 			task_editor: Default::default(),
 			task_operations: Default::default(),
+			task_bulk: Default::default(),
 			work_tracking: Default::default(),
 			brain_dump: crate::brain_dump::Workspace::default(),
 			routines: crate::routines::Workspace::default(),
@@ -1853,6 +1858,7 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::TaskEditor(action) => crate::task_editor::update(state, action),
 		Message::WorkTracking(action) => crate::focus::update(state, action),
 		Message::TaskOperations(action) => crate::task_operations::update(state, action),
+		Message::TaskBulk(action) => crate::task_bulk::update(state, action),
 		Message::BrainDump(action) => crate::brain_dump::update(state, action),
 		Message::Routines(action) => crate::routines::update(state, action),
 		Message::Inbox(action) => {
@@ -2315,6 +2321,9 @@ pub(crate) fn key_message(
 
 	if state.calendar.pending_move.is_some() {
 		return escape(Message::Event(EventMessage::EventMoveCancelled));
+	}
+	if state.task_bulk.pending.is_some() {
+		return escape(Message::TaskBulk(crate::task_bulk::Action::Cancel));
 	}
 	if state.timeblocking.pending_into.is_some() {
 		return escape(Message::TimeBlocking(

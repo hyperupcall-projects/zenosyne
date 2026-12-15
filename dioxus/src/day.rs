@@ -1469,7 +1469,7 @@ pub fn save_task(task: Event, change: Change, context: &EditContext) -> Result<E
 }
 
 /// Every event of the day that holds, or could hold, assigned tasks.
-fn block_events(events: &[Event], settings: &CalendarSettings) -> Vec<Event> {
+pub(crate) fn block_events(events: &[Event], settings: &CalendarSettings) -> Vec<Event> {
 	let assigned = tb::holding_blocks(events, settings.day_start_hour());
 	events
 		.iter()

@@ -41,6 +41,7 @@ pub mod sleep;
 pub mod sleep_alarms;
 pub mod source_icon;
 mod step_icon;
+mod task_bulk;
 mod task_drag;
 pub(crate) mod task_drop;
 mod task_input;
@@ -332,6 +333,9 @@ fn push_dialogs<'a>(layers: &mut Vec<Element<'a, Message>>, state: &'a State, me
 	}
 	if state.calendar.pending_move.is_some() {
 		layers.push(calendar::move_confirmation(state, metrics));
+	}
+	if state.task_bulk.pending.is_some() {
+		layers.push(task_bulk::confirmation(state, metrics));
 	}
 	if state.description_popup.is_some() {
 		layers.push(description::overlay(state, metrics));

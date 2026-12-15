@@ -243,7 +243,7 @@ pub fn saved(state: &mut State, key: BusyKey, result: Result<Event, String>) -> 
 	apply_result(state, key, result, Some(origin))
 }
 
-fn apply_result(
+pub(crate) fn apply_result(
 	state: &mut State,
 	key: BusyKey,
 	result: Result<Event, String>,

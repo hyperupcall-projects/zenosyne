@@ -40,6 +40,7 @@ mod sleep;
 mod sleep_alarms;
 mod sleep_automations;
 mod style;
+mod task_bulk;
 mod time_span;
 mod travel;
 mod warnings;

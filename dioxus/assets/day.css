@@ -6758,3 +6758,104 @@ html.assist-peek .app {
     .timeline-action-primary + .timeline-more { border-left: 0; border-radius: 0 5px 5px 0; }
     .timeline-menu-primary { display: none; }
 }
+
+/* ------------------------------------------------------------ bulk actions */
+
+/* A task card's title, after the box that picks it for a bulk action. */
+.plan-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.plan-card-head .plan-card-title {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The box that picks a task. Its label is a comfortable target to tap, and
+   keeps the room of a box even for a task that can't be picked. */
+.bulk-tick {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: -5px 0 -5px -6px;
+    cursor: pointer;
+}
+
+.bulk-tick input,
+.bulk-all input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.bulk-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+}
+
+.bulk-bar p {
+    margin: 0;
+}
+
+.bulk-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.bulk-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    cursor: pointer;
+}
+
+.bulk-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* The warning sits in the middle, apart from the sheets that rise from below. */
+.bulk-backdrop {
+    align-items: center;
+}
+
+.bulk-warning {
+    width: min(380px, 100%);
+}
+
+.bulk-warning-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+}
+
+.bulk-warning-body p {
+    margin: 0;
+}
+
+.bulk-titles {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
