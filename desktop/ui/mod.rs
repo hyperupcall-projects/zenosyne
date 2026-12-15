@@ -1670,6 +1670,9 @@ fn activity_button<'a>(
 	.into()
 }
 
+/// The space either side of a log entry's time, inside its copy button.
+const LOG_TIME_PAD: f32 = 3.0;
+
 /// The log of background work, in a card floating just above the foot of the
 /// panel, inset from its edges the way the New list is, so its rounded
 /// corners and border never land on the footer's rule or the window's edge.
@@ -1681,12 +1684,26 @@ fn activity_log<'a>(
 	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
 		.on_press(Message::Navigation(NavigationMessage::ActivityLogToggled));
 	let time_format = state.config.appearance.time_format;
+	let time_size = metrics.label() - 1.0;
+	let times: Vec<String> = state
+		.activity
+		.log()
+		.map(|entry| crate::calendar::time_format::clock(entry.at, time_format))
+		.collect();
+	// The times are right-aligned in a column as wide as the widest, so
+	// "4p" and "10:46p" end at the same place and every entry's text starts
+	// at the same place.
+	let time_width = times
+		.iter()
+		.collect::<std::collections::BTreeSet<_>>()
+		.into_iter()
+		.map(|time| calendar::text_width_of(time, time_size).ceil())
+		.fold(0.0, f32::max);
 
 	let mut entries = column![].spacing(6.0).width(Fill);
 	let mut empty = true;
-	for entry in state.activity.log() {
+	for (entry, time) in state.activity.log().zip(times) {
 		empty = false;
-		let time = crate::calendar::time_format::clock(entry.at, time_format);
 		let what = if entry.repeats > 1 {
 			format!("{} (×{})", entry.text, entry.repeats)
 		} else {
@@ -1702,11 +1719,14 @@ fn activity_log<'a>(
 		// error can be pasted into a report.
 		let time = button(
 			text(time)
-				.size(metrics.label() - 1.0)
+				.size(time_size)
 				.style(text::secondary)
-				.wrapping(text::Wrapping::None),
+				.wrapping(text::Wrapping::None)
+				.align_x(iced::alignment::Horizontal::Right)
+				.width(Fill),
 		)
-		.padding([0, 3])
+		.width(time_width + 2.0 * LOG_TIME_PAD)
+		.padding([0.0, LOG_TIME_PAD])
 		.style(crate::ui::controls::bare)
 		.on_press(Message::Navigation(
 			NavigationMessage::ActivityLogEntryCopied(entry.text.clone()),
