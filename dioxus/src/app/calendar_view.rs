@@ -296,12 +296,15 @@ pub(super) fn DayBody() -> Element {
 		travel = local_travel;
 	}
 	let time_format = config.read().appearance.time_format;
-	let pending = matches!(*data.state().read(), UseResourceState::Pending);
-	let fetch_error = data
+	let failure = data
 		.read()
 		.as_ref()
 		.and_then(|result| result.as_ref().err())
 		.cloned();
+	let fetch_error = failure.as_ref().and_then(calendar_data::LoadError::shown);
+	// With nothing loaded yet, a retry on its way is still loading.
+	let pending = matches!(*data.state().read(), UseResourceState::Pending)
+		|| failure.is_some_and(|failure| failure.quiet);
 
 	let SleepControl {
 		sleep_busy,
@@ -431,7 +434,7 @@ fn IssueTracker() -> Element {
 		.read()
 		.as_ref()
 		.and_then(|result| result.as_ref().err())
-		.cloned();
+		.and_then(calendar_data::LoadError::shown);
 	let notice = snapshot_memo
 		.read()
 		.as_ref()
@@ -459,8 +462,19 @@ fn Warnings() -> Element {
 		..
 	} = use_context::<Auth>();
 	let DayData { loaded: data, .. } = use_context::<DayData>();
+	let SyncState { google_outage, .. } = use_context::<SyncState>();
 	let pending = matches!(*data.state().read(), UseResourceState::Pending);
+	// Not yet an error: see `calendar_data::LoadError::quiet`.
+	let retrying = {
+		let outage = google_outage.read();
+		outage.ongoing() && !outage.reportable(zenosyne_core::clock::now())
+	};
 	rsx! {
+		if retrying {
+			p { class: "log-entry hint", role: "status",
+				"Can't reach Google right now. Trying again shortly; what was loaded stays."
+			}
+		}
 		warnings::IssueList {
 			pending,
 			connecting: connecting(),
@@ -650,6 +664,7 @@ pub(super) fn PanelFooter() -> Element {
 		database_sync_status,
 		database_unsent,
 		mut seen_log_failure,
+		google_outage,
 		..
 	} = use_context::<SyncState>();
 	let Panels {
@@ -683,9 +698,10 @@ pub(super) fn PanelFooter() -> Element {
 	let loading = matches!(*data.state().read(), UseResourceState::Pending);
 	let sending = google_sending();
 	let unsent = database_unsent();
-	let retrying =
+	let database_waiting =
 		unsent > 0 && zenosyne_core::database_sync::waiting_status(&database_sync_status());
-	let syncing = unsent > 0 && !retrying;
+	let syncing = unsent > 0 && !database_waiting;
+	let retrying = database_waiting || google_outage.read().ongoing();
 	let error = use_context::<warnings::Issues>().has_any();
 	let attention = error;
 	let label = activity_label(sending > 0, loading, syncing, retrying, error);

@@ -92,6 +92,17 @@ impl GoogleError {
 		}
 	}
 
+	/// Likely to pass if tried again shortly: Google could not be reached, as
+	/// when the network is not back yet after sleep, or it was busy. Nothing
+	/// for the user to fix, unlike a refused sign-in or a missing permission.
+	pub fn is_transient(&self) -> bool {
+		match self.kind {
+			Kind::Transport | Kind::RateLimited { .. } => true,
+			Kind::Http => self.status.is_some_and(|status| status >= 500),
+			_ => false,
+		}
+	}
+
 	pub fn diagnostics(&self) -> String {
 		use fmt::Write;
 		let mut details = format!("{self}\n");
@@ -296,6 +307,23 @@ mod tests {
 			kind(429, "Slow down"),
 			Kind::RateLimited { retry_after: None }
 		);
+	}
+
+	#[test]
+	fn only_failures_to_reach_google_or_its_busy_answers_are_transient() {
+		let transient =
+			|status, detail| GoogleError::from_status("Google", status, detail).is_transient();
+		assert!(GoogleError::transport("Google Calendar", "dns failed").is_transient());
+		assert!(transient(503, "Backend Error"));
+		assert!(transient(429, "Slow down"));
+		assert!(!transient(401, "Invalid Credentials"));
+		assert!(!transient(
+			403,
+			"Request had insufficient authentication scopes."
+		));
+		assert!(!transient(400, "Bad Request"));
+		assert!(!GoogleError::auth("Not connected to Google Calendar").is_transient());
+		assert!(!GoogleError::from("offline").is_transient());
 	}
 
 	#[test]

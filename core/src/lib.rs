@@ -34,6 +34,7 @@ pub mod logging;
 pub mod marks;
 pub mod more_menu;
 pub mod notes;
+pub mod outage;
 pub mod people;
 pub mod places;
 pub mod pomodoro;

@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local};
+use zenosyne_core::outage::Outage;
 
 /// How long each of several things under way stays on show before the next.
 pub const ROTATE_EVERY: Duration = Duration::from_secs(3);
@@ -61,6 +62,10 @@ pub struct Activity {
 	/// A failure was written into the log while it was closed. The Logs
 	/// button stays slightly red until [`Self::toggle_log`] opens the log.
 	pub unseen_failure: bool,
+	/// Google out of reach of background syncs, which retry it quietly.
+	pub google: Outage,
+	/// The database sync server out of reach. Sync retries it by itself.
+	database: Outage,
 }
 
 impl Activity {
@@ -142,7 +147,16 @@ impl Activity {
 		} else {
 			log::info!("{text}");
 		}
-		self.record_at(crate::clock::now(), text, failed);
+		self.record_at(crate::clock::now(), text, failed, failed);
+	}
+
+	/// Notes a failure to reach a server that will likely pass, as when the
+	/// network is not back yet after sleep. It is logged as a failure, but
+	/// only tints the Logs button once `report` says it has gone on too long.
+	pub fn record_outage(&mut self, text: impl Into<String>, report: bool) {
+		let text = text.into();
+		log::warn!("{text}");
+		self.record_at(crate::clock::now(), text, true, report);
 	}
 
 	/// The Logs button was pressed. The log opens or closes, and its fill
@@ -152,8 +166,10 @@ impl Activity {
 		self.open = !self.open;
 	}
 
-	fn record_at(&mut self, at: DateTime<Local>, text: String, failed: bool) {
-		if failed && !self.open {
+	/// Writes an entry. `tint` leaves the Logs button slightly red if the
+	/// log is closed.
+	fn record_at(&mut self, at: DateTime<Local>, text: String, failed: bool, tint: bool) {
+		if tint && !self.open {
 			self.unseen_failure = true;
 		}
 		if let Some(last) = self.log.back_mut()
@@ -181,13 +197,38 @@ impl Activity {
 	}
 
 	/// Copies in what database sync has done since it was last asked.
+	///
+	/// Its only failures are being offline or waiting to retry, which it
+	/// does by itself while edits wait locally. Those tint the Logs button
+	/// only once the server has been out of reach for long.
 	pub fn pull_database_log(&mut self) {
-		for entry in zenosyne_core::database_sync::log_since(self.database_sequence) {
+		self.pull_database_entries(
+			zenosyne_core::database_sync::log_since(self.database_sequence),
+			zenosyne_core::database_sync::waiting(),
+			crate::clock::now(),
+		);
+	}
+
+	fn pull_database_entries(
+		&mut self,
+		entries: Vec<zenosyne_core::database_sync::LogEntry>,
+		waiting: bool,
+		now: DateTime<Local>,
+	) {
+		for entry in entries {
 			self.database_sequence = self.database_sequence.max(entry.sequence);
-			let failed = !entry.text.starts_with("Sent")
-				&& !entry.text.starts_with("Received")
-				&& !entry.text.starts_with("Connected");
-			self.record_at(entry.at, entry.text, failed);
+			let failed = zenosyne_core::database_sync::waiting_status(&entry.text);
+			if failed {
+				self.database.failed(entry.at);
+			} else {
+				self.database.recovered();
+			}
+			let tint = failed && self.database.reportable(entry.at);
+			self.record_at(entry.at, entry.text, failed, tint);
+		}
+		// Sync writes nothing new while it stays offline with the same error.
+		if waiting && self.database.report_due(now) && !self.open {
+			self.unseen_failure = true;
 		}
 	}
 
@@ -199,7 +240,7 @@ impl Activity {
 		for entry in zenosyne_core::calendar::operations::log_since(self.google_sequence) {
 			self.google_sequence = self.google_sequence.max(entry.sequence);
 			refused |= entry.failed;
-			self.record_at(entry.at, entry.text, entry.failed);
+			self.record_at(entry.at, entry.text, entry.failed, entry.failed);
 		}
 		refused
 	}
@@ -307,6 +348,94 @@ mod tests {
 			start,
 		);
 		assert_eq!(activity.label(), "Loading");
+	}
+
+	fn database_entry(
+		sequence: u64,
+		at: DateTime<Local>,
+		text: &str,
+	) -> zenosyne_core::database_sync::LogEntry {
+		zenosyne_core::database_sync::LogEntry {
+			sequence,
+			at,
+			text: text.into(),
+		}
+	}
+
+	#[test]
+	fn database_sync_offline_after_sleep_is_logged_without_tinting() {
+		let start = crate::clock::now();
+		let minutes = |count| start + chrono::Duration::minutes(count);
+		let mut activity = Activity::default();
+		let offline = "Database sync offline; edits saved locally: connection refused";
+		activity.pull_database_entries(
+			vec![
+				database_entry(1, start, offline),
+				database_entry(2, minutes(1), "Database synced"),
+				database_entry(3, minutes(1), "Sent 1 habit to the cloud"),
+			],
+			false,
+			minutes(1),
+		);
+		let log: Vec<_> = activity.log().collect();
+		assert_eq!(log.len(), 3);
+		assert!(log[2].failed);
+		assert!(!log[1].failed, "being synced is not a failure");
+		assert!(!activity.unseen_failure);
+		assert_eq!(activity.label(), IDLE_LABEL);
+	}
+
+	#[test]
+	fn database_sync_offline_for_long_tints_once() {
+		let start = crate::clock::now();
+		let minutes = |count| start + chrono::Duration::minutes(count);
+		let mut activity = Activity::default();
+		let offline = "Database sync offline; edits saved locally: connection refused";
+		activity.pull_database_entries(vec![database_entry(1, start, offline)], true, start);
+		activity.pull_database_entries(Vec::new(), true, minutes(9));
+		assert!(!activity.unseen_failure);
+		// Still offline with the same error, so sync wrote nothing new.
+		activity.pull_database_entries(Vec::new(), true, minutes(10));
+		assert!(activity.unseen_failure);
+		activity.toggle_log();
+		activity.toggle_log();
+		activity.pull_database_entries(Vec::new(), true, minutes(11));
+		assert!(!activity.unseen_failure, "the same outage tints only once");
+
+		// Back, then offline again for long: an entry written late enough
+		// tints by itself.
+		activity.pull_database_entries(
+			vec![database_entry(2, minutes(12), "Database synced")],
+			false,
+			minutes(12),
+		);
+		activity.pull_database_entries(
+			vec![database_entry(3, minutes(13), offline)],
+			true,
+			minutes(13),
+		);
+		assert!(!activity.unseen_failure);
+		activity.pull_database_entries(
+			vec![database_entry(
+				4,
+				minutes(23),
+				"Database sync waiting; local data saved: timed out",
+			)],
+			true,
+			minutes(23),
+		);
+		assert!(activity.unseen_failure);
+	}
+
+	#[test]
+	fn an_outage_is_logged_but_only_tints_when_reported() {
+		let mut activity = Activity::default();
+		activity.record_outage("Google sync failed, retrying: dns failed", false);
+		assert!(!activity.unseen_failure);
+		assert!(activity.log().next().unwrap().failed);
+		activity.record_outage("Google sync failed, retrying: dns failed", true);
+		assert!(activity.unseen_failure);
+		assert_eq!(activity.log().next().unwrap().repeats, 2);
 	}
 
 	#[test]

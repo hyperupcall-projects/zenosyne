@@ -7,14 +7,69 @@ use std::sync::{Arc, Mutex};
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
+use zenosyne_core::calendar::google::GoogleError;
 use zenosyne_core::calendar::{Snapshot, repository, sleep};
 use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::outage::Outage;
 
 #[derive(Clone, Default)]
 pub struct Loader(Arc<Mutex<Refresh>>);
 
 #[derive(Clone, Copy)]
 pub struct Changes(pub Signal<u64>);
+
+/// Google out of reach of the calendar's refreshes, shared by every view
+/// that loads the calendar, the footer that says Retrying..., and the timer
+/// that tries again.
+#[derive(Clone, Copy)]
+pub struct GoogleOutage(pub Signal<Outage>);
+
+/// A calendar load that failed, and whether to say so.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadError {
+	pub message: String,
+	/// Google could not be reached, and not for long: most often the network
+	/// is not back yet. The footer says Retrying... and another try is on its
+	/// way, so the views leave it unsaid.
+	pub quiet: bool,
+}
+
+impl LoadError {
+	/// The message to show, unless the failure is a quiet one.
+	pub fn shown(&self) -> Option<String> {
+		(!self.quiet).then(|| self.message.clone())
+	}
+}
+
+impl std::fmt::Display for LoadError {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(&self.message)
+	}
+}
+
+impl From<String> for LoadError {
+	fn from(message: String) -> Self {
+		Self {
+			message,
+			quiet: false,
+		}
+	}
+}
+
+impl From<&str> for LoadError {
+	fn from(message: &str) -> Self {
+		message.to_owned().into()
+	}
+}
+
+impl From<GoogleError> for LoadError {
+	fn from(error: GoogleError) -> Self {
+		Self {
+			message: error.to_string(),
+			quiet: error.is_transient(),
+		}
+	}
+}
 
 /// Answers to invitations on their way to Google, shared by the sheet that
 /// sends them and the views that draw the events.
@@ -50,13 +105,12 @@ impl Loader {
 		dates: &[NaiveDate],
 		settings: &CalendarSettings,
 		revision: u32,
-	) -> Result<(Snapshot, bool), String> {
+	) -> Result<(Snapshot, bool), LoadError> {
 		let path = zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
 		self.load_with(&path, dates, settings, revision, || {
 			if !crate::day::signed_in() {
 				return Err(
-					"Not connected to Google Calendar. Connect an account to load your day."
-						.to_owned(),
+					"Not connected to Google Calendar. Connect an account to load your day.".into(),
 				);
 			}
 			sleep::sync(settings, dates[0], dates).map_err(Into::into)
@@ -69,8 +123,8 @@ impl Loader {
 		dates: &[NaiveDate],
 		settings: &CalendarSettings,
 		revision: u32,
-		fetch: impl FnOnce() -> Result<Snapshot, String>,
-	) -> Result<(Snapshot, bool), String> {
+		fetch: impl FnOnce() -> Result<Snapshot, LoadError>,
+	) -> Result<(Snapshot, bool), LoadError> {
 		// Hold the lock through persistence, so a request from another view
 		// observes both the new records and the completed refresh generation.
 		let mut refresh = self.0.lock().map_err(|_| "The calendar worker stopped")?;
@@ -97,7 +151,7 @@ impl Loader {
 }
 
 pub type CachedView = Signal<Option<(Vec<NaiveDate>, Snapshot)>>;
-pub type CalendarResource = Resource<Result<(Vec<NaiveDate>, Snapshot), String>>;
+pub type CalendarResource = Resource<Result<(Vec<NaiveDate>, Snapshot), LoadError>>;
 
 /// Read the local events on either side of the view ahead of a swipe. The
 /// regular loader still owns network sync for the dates the user has opened.
@@ -146,6 +200,7 @@ pub fn use_calendar(
 ) -> (CalendarResource, CachedView) {
 	let loader = use_context::<Loader>();
 	let Changes(mut changes) = use_context::<Changes>();
+	let GoogleOutage(outage) = use_context::<GoogleOutage>();
 	let mut cached = use_signal(|| None);
 	let loaded = use_resource(use_reactive!(|(dates, settings, active)| {
 		let revision = revision();
@@ -164,12 +219,18 @@ pub fn use_calendar(
 				cached.set(Some((dates.clone(), snapshot.clone())));
 			}
 			if !active {
-				return saved.map(|snapshot| (dates, snapshot));
+				return saved
+					.map(|snapshot| (dates, snapshot))
+					.map_err(LoadError::from);
 			}
 
 			let wanted = dates.clone();
-			let (snapshot, fetched) =
-				crate::editor::worker(move || loader.load(&wanted, &settings, revision)).await?;
+			let loaded =
+				crate::editor::worker(move || Ok(loader.load(&wanted, &settings, revision)))
+					.await
+					.map_err(LoadError::from)
+					.and_then(|loaded| loaded);
+			let (snapshot, fetched) = follow_outage(outage, loaded, zenosyne_core::clock::now())?;
 			if fetched {
 				let next = *changes.peek() + 1;
 				changes.set(next);
@@ -178,6 +239,31 @@ pub fn use_calendar(
 		}
 	}));
 	(loaded, cached)
+}
+
+/// Notes in `outage` what a load says about reaching Google. A quiet failure
+/// stops being quiet once Google has been out of reach for long.
+fn follow_outage<T>(
+	mut outage: Signal<Outage>,
+	loaded: Result<(T, bool), LoadError>,
+	now: chrono::DateTime<chrono::Local>,
+) -> Result<(T, bool), LoadError> {
+	match loaded {
+		Err(mut error) if error.quiet => {
+			outage.write().failed(now);
+			error.quiet = !outage.peek().reportable(now);
+			Err(error)
+		}
+		// Only a fetch reached Google; a cached read says nothing about it.
+		Ok((_, false)) => loaded,
+		// Google answered, or the failure was not a connection's.
+		_ => {
+			if outage.peek().ongoing() {
+				outage.write().recovered();
+			}
+			loaded
+		}
+	}
 }
 
 #[cfg(test)]
@@ -212,6 +298,54 @@ mod tests {
 			.unwrap();
 		}
 		tx.commit().unwrap();
+	}
+
+	#[test]
+	fn a_load_that_cannot_reach_google_stays_quiet_until_it_has_gone_on_for_long() {
+		let mut dom = VirtualDom::new(|| rsx! {});
+		dom.rebuild_in_place();
+		dom.in_runtime(|| {
+			let outage = Signal::new_in_scope(Outage::default(), ScopeId::ROOT);
+			let start = zenosyne_core::clock::now();
+			let unreachable = || {
+				Err::<((), bool), _>(LoadError::from(GoogleError::transport(
+					"Google token refresh failed",
+					"dns failed",
+				)))
+			};
+			let error = follow_outage(outage, unreachable(), start).unwrap_err();
+			assert!(error.quiet);
+			assert_eq!(error.shown(), None);
+			assert!(outage.peek().ongoing());
+			assert!(outage.peek().pending().is_some());
+			// A read from the cache did not reach Google.
+			follow_outage(outage, Ok(((), false)), start).unwrap();
+			assert!(outage.peek().ongoing());
+
+			let later = start + chrono::Duration::minutes(10);
+			let error = follow_outage(outage, unreachable(), later).unwrap_err();
+			assert_eq!(
+				error.shown().as_deref(),
+				Some("Google token refresh failed: dns failed")
+			);
+			follow_outage(outage, Ok(((), true)), later).unwrap();
+			assert!(!outage.peek().ongoing());
+
+			// What retrying cannot fix is shown at once.
+			let refused = Err::<((), bool), _>(LoadError::from(GoogleError::from_status(
+				"Google Calendar",
+				401,
+				"Invalid Credentials",
+			)));
+			follow_outage(outage, unreachable(), later).unwrap_err();
+			assert!(
+				follow_outage(outage, refused, later)
+					.unwrap_err()
+					.shown()
+					.is_some()
+			);
+			assert!(!outage.peek().ongoing());
+		});
 	}
 
 	#[test]

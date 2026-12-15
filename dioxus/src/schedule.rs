@@ -192,7 +192,7 @@ pub fn Planner(
 		.read()
 		.as_ref()
 		.and_then(|result| result.as_ref().err())
-		.cloned();
+		.and_then(crate::calendar_data::LoadError::shown);
 	let month_rows = use_memo(use_reactive!(|dates, settings, full_month| {
 		snapshot
 			.read()
@@ -602,6 +602,8 @@ mod tests {
 		use_context_provider(|| crate::habits::EventNames(names));
 		let changes = use_signal(|| 0);
 		use_context_provider(|| crate::calendar_data::Changes(changes));
+		let outage = use_signal(zenosyne_core::outage::Outage::default);
+		use_context_provider(|| crate::calendar_data::GoogleOutage(outage));
 		let day = date(2026, 11, 8);
 		let view = use_signal(|| PlanView::ALL[MODE]);
 		let anchor = use_signal(move || day);

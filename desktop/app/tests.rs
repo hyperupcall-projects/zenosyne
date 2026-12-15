@@ -1995,6 +1995,61 @@ fn resync_forgets_cached_days() {
 	assert_eq!(state.calendar.sync, SyncState::Idle);
 }
 
+#[test]
+fn a_sync_that_cannot_reach_google_retries_without_an_error() {
+	use crate::calendar::google::GoogleError;
+	let mut state = State::blank();
+	state.calendar.connection = Connection::SignedIn;
+	let unreachable = || {
+		Message::Calendar(CalendarMessage::CalendarSynced(Err(
+			GoogleError::transport("Google token refresh failed", "dns failed"),
+		)))
+	};
+	let _ = update(&mut state, unreachable());
+	assert!(state.calendar.error.is_none());
+	assert!(!state.errors.is_open());
+	assert!(!state.activity.unseen_failure);
+	assert!(
+		state
+			.current_activities()
+			.iter()
+			.any(|item| item.label == zenosyne_core::footer::RETRYING_LABEL)
+	);
+	assert!(state.activity.log().next().unwrap().failed);
+
+	// Still out of reach ten minutes on: now it is worth a look, though
+	// not a dialog.
+	let later = crate::clock::now() + chrono::Duration::minutes(10);
+	{
+		let _clock = crate::clock::freeze(later.to_utc());
+		let _ = update(&mut state, unreachable());
+	}
+	assert!(state.activity.unseen_failure);
+	assert!(!state.errors.is_open());
+
+	// Something retrying cannot fix is shown, and ends the retries.
+	let retry = state.activity.google.pending().unwrap();
+	let _ = update(
+		&mut state,
+		Message::Calendar(CalendarMessage::CalendarSynced(Err(
+			GoogleError::from_status(
+				"Google Calendar",
+				403,
+				"Request had insufficient authentication scopes.",
+			),
+		))),
+	);
+	assert!(state.errors.is_open());
+	assert!(!state.activity.google.ongoing());
+	assert!(!state.activity.google.clone().take_retry(retry));
+	assert!(
+		state
+			.current_activities()
+			.iter()
+			.all(|item| item.label != zenosyne_core::footer::RETRYING_LABEL)
+	);
+}
+
 fn at_in(minutes: i64) -> DateTime<Local> {
 	alarms::minute_of(crate::clock::now()) + chrono::Duration::minutes(minutes)
 }

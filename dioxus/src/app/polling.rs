@@ -20,6 +20,8 @@ pub(super) struct SyncState {
 	/// The newest failed log line the log has been open to show. A later
 	/// failure tints Logs until the log is opened again.
 	pub seen_log_failure: Signal<u64>,
+	/// Google out of reach of the calendar's refreshes.
+	pub google_outage: Signal<zenosyne_core::outage::Outage>,
 }
 
 pub(super) fn use_session() -> Session {
@@ -38,7 +40,9 @@ pub(super) fn use_sync_state() -> SyncState {
 	let database_unsent = use_signal(|| 0usize);
 	let database_sync_log = use_signal(Vec::<zenosyne_core::database_sync::LogEntry>::new);
 	let seen_log_failure = use_signal(|| 0u64);
+	let google_outage = use_signal(zenosyne_core::outage::Outage::default);
 	use_context_provider(|| calendar_data::Changes(local_edits));
+	use_context_provider(|| calendar_data::GoogleOutage(google_outage));
 	let replies = use_signal(Vec::new);
 	use_context_provider(|| calendar_data::Replies(replies));
 	use_context_provider(|| habits::EventNames(habit_names));
@@ -52,6 +56,7 @@ pub(super) fn use_sync_state() -> SyncState {
 		database_unsent,
 		database_sync_log,
 		seen_log_failure,
+		google_outage,
 	}
 }
 
@@ -76,6 +81,21 @@ pub(super) fn RefreshCalendar() -> Element {
 		draft_range,
 		..
 	} = use_context::<Selection>();
+	let calendar_data::GoogleOutage(mut outage) = use_context();
+	// A refresh that could not reach Google tries again soon, as when the
+	// network is not back yet after the phone wakes. Several views failing
+	// together ask for one retry: only the newest is made.
+	use_effect(move || {
+		let Some(retry) = outage.read().pending() else {
+			return;
+		};
+		spawn(async move {
+			tokio::time::sleep(retry.after).await;
+			if outage.peek().pending() == Some(retry) && outage.write().take_retry(retry) {
+				revision.set(revision() + 1);
+			}
+		});
+	});
 	// Pull again on the same cadence as the iced app, and roll the view over
 	// to the new day at the configured boundary unless the user stepped away.
 	use_future(move || async move {

@@ -85,7 +85,7 @@ pub fn AgendaDays(
 		.read()
 		.as_ref()
 		.and_then(|result| result.as_ref().err())
-		.cloned();
+		.and_then(crate::calendar_data::LoadError::shown);
 	match snapshot {
 		None if error.is_some() => {
 			let message = error.as_deref().unwrap_or_default();

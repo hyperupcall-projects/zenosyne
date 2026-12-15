@@ -3,7 +3,7 @@ use super::*;
 
 #[derive(Clone, Copy)]
 pub(super) struct DayData {
-	pub loaded: Resource<Result<(Vec<NaiveDate>, calendar::Snapshot), String>>,
+	pub loaded: calendar_data::CalendarResource,
 	pub disk_view: calendar_data::CachedView,
 	pub snapshot: Memo<Option<calendar::Snapshot>>,
 	#[cfg(target_os = "android")]
@@ -274,7 +274,7 @@ fn use_platform_publication() {
 /// A failed fetch keeps the disk copy available, but only under its own heading.
 fn snapshot_for_day(
 	day: NaiveDate,
-	fetched: Option<&Result<(Vec<NaiveDate>, calendar::Snapshot), String>>,
+	fetched: Option<&Result<(Vec<NaiveDate>, calendar::Snapshot), calendar_data::LoadError>>,
 	cached: impl FnOnce() -> Option<(Vec<NaiveDate>, calendar::Snapshot)>,
 ) -> Option<calendar::Snapshot> {
 	match fetched {

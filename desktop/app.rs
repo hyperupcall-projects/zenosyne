@@ -870,6 +870,8 @@ pub enum CalendarMessage {
 	/// Drop cached days and pull the day in view from Google again.
 	CalendarResyncRequested,
 	CalendarSynced(Result<calendar::Snapshot, calendar::google::GoogleError>),
+	/// The wait after a sync that could not reach Google is over.
+	CalendarRetryDue(zenosyne_core::outage::Retry),
 	CalendarSyncedAt(
 		u64,
 		Result<calendar::Snapshot, calendar::google::GoogleError>,
@@ -1371,6 +1373,11 @@ impl State {
 			current.push(Current {
 				kind: Kind::LoadingFromCloud,
 				label: LOADING_LABEL.into(),
+			});
+		} else if self.activity.google.ongoing() && self.calendar.is_signed_in() {
+			current.push(Current {
+				kind: Kind::LoadingFromCloud,
+				label: RETRYING_LABEL.into(),
 			});
 		}
 		if self.database_unsent > 0 {

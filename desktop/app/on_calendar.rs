@@ -362,6 +362,7 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			}
 			match result {
 				Ok(mut snapshot) => {
+					state.activity.google.recovered();
 					state
 						.activity
 						.record(crate::activity::synced_text(&snapshot.events), false);
@@ -393,6 +394,7 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			}
 		}
 		CalendarMessage::CalendarSynced(Ok(mut snapshot)) => {
+			state.activity.google.recovered();
 			state
 				.activity
 				.record(crate::activity::synced_text(&snapshot.events), false);
@@ -423,8 +425,32 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 				reconcile
 			}
 		}
+		// Most often the network is not back yet after sleep. What was loaded
+		// stays, the footer says Retrying..., and the sync tries again soon:
+		// no error to dismiss unless it goes on for long.
+		CalendarMessage::CalendarSynced(Err(error)) if error.is_transient() => {
+			state.calendar.sync = SyncState::Idle;
+			let now = crate::clock::now();
+			let retry = state.activity.google.failed(now);
+			let report = state.activity.google.reportable(now);
+			state
+				.activity
+				.record_outage(format!("Google sync failed, retrying: {error}"), report);
+			blocking::run(move || std::thread::sleep(retry.after))
+				.map(move |()| Message::Calendar(CalendarMessage::CalendarRetryDue(retry)))
+		}
+		CalendarMessage::CalendarRetryDue(retry) => {
+			if state.activity.google.take_retry(retry) {
+				sync_calendar(state)
+			} else {
+				Task::none()
+			}
+		}
 		CalendarMessage::CalendarSynced(Err(error)) => {
 			log::warn!("calendar sync failed: {error}");
+			// Google answered, or the failure was not a connection's: retrying
+			// will not fix it, so it is shown.
+			state.activity.google.recovered();
 			state
 				.activity
 				.record(format!("Google sync failed: {error}"), true);
