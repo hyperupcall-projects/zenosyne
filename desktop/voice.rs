@@ -18,8 +18,8 @@ use std::{
 	time::{Duration, Instant},
 };
 
-use zenosyne_core::ai_input::ModelId;
 pub use zenosyne_core::ai_input::voice::{Patch, due_start};
+use zenosyne_core::ai_input::{ModelId, voice::Extraction};
 pub use zenosyne_core::ai_input::{Settings, VoiceProvider as Provider};
 #[derive(Debug, Clone, Copy)]
 pub enum InputSection {
@@ -176,7 +176,7 @@ enum Progress {
 	Level(f32),
 	Phase(&'static str),
 	Transcript(String),
-	Done(Result<Patch, String>),
+	Done(Result<Extraction, String>),
 }
 fn msg(action: Action) -> Message {
 	Message::Inbox(inbox::Action::Voice(action))
@@ -316,7 +316,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 						Some(&tx),
 						"Pipeline result",
 						match &result {
-							Ok(patch) => format!("Validated patch: {patch:#?}"),
+							Ok(result) => format!("Validated extraction: {result:#?}"),
 							Err(error) => format!("ERROR: {error}"),
 						},
 					);
@@ -351,16 +351,24 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 					Progress::Done(result) => {
 						state.inbox.voice.rx = None;
 						state.inbox.voice.reset_level();
-						match result {
-							Ok(patch) => {
+						state.inbox.voice.phase.clear();
+						state.inbox.voice.error = match result {
+							Ok(Extraction::Task(patch)) if state.inbox.image.selected.is_none() => {
 								inbox::apply_voice(state, patch);
-								state.inbox.voice.phase.clear();
+								None
 							}
-							Err(e) => {
-								state.inbox.voice.phase.clear();
-								state.inbox.voice.error = Some(e);
-							}
-						}
+							Ok(Extraction::Task(_)) => Some(
+								"Finish reviewing the calendar events before dictating a task."
+									.into(),
+							),
+							Ok(Extraction::Events(events)) => crate::image_input::propose(
+								state,
+								events,
+								crate::image_input::Origin::Voice,
+							)
+							.err(),
+							Err(error) => Some(error),
+						};
 					}
 				}
 			}
@@ -384,7 +392,7 @@ fn pipeline(
 	stop: &Arc<AtomicBool>,
 	cancel: &Arc<AtomicBool>,
 	tx: &mpsc::Sender<Progress>,
-) -> anyhow::Result<Patch> {
+) -> anyhow::Result<Extraction> {
 	zenosyne_core::ai_input::voice::check_settings(settings, true)?;
 	let dir = tempfile::tempdir()?;
 	let wav = dir.path().join("recording.wav");
@@ -469,7 +477,7 @@ fn pipeline(
 	file.write_all(&pcm)?;
 	drop(file);
 	if settings.voice_provider != Provider::Whisper {
-		let _ = tx.send(Progress::Phase("Extracting task details"));
+		let _ = tx.send(Progress::Phase("Extracting details"));
 		return zenosyne_core::ai_input::voice::extract_audio(
 			settings,
 			context,
@@ -514,7 +522,7 @@ fn pipeline(
 	};
 	debug(Some(tx), "Whisper transcript", &transcript);
 	let _ = tx.send(Progress::Transcript(transcript.clone()));
-	let _ = tx.send(Progress::Phase("Extracting task details"));
+	let _ = tx.send(Progress::Phase("Extracting details"));
 	extract(settings, context, &transcript, cancel, Some(tx))
 }
 fn extract(
@@ -523,7 +531,7 @@ fn extract(
 	transcript: &str,
 	cancel: &AtomicBool,
 	tx: Option<&mpsc::Sender<Progress>>,
-) -> anyhow::Result<Patch> {
+) -> anyhow::Result<Extraction> {
 	zenosyne_core::ai_input::voice::extract(
 		settings,
 		context,
@@ -742,7 +750,7 @@ pub fn panel(state: &State) -> iced::Element<'_, Message> {
 	let mut content = column![iced::widget::container(mic).id("voice-record")].spacing(4);
 	let processing = match voice.phase.as_str() {
 		"Transcribing" => Some("Transcribing..."),
-		"Extracting task details" => Some("Extracting..."),
+		"Extracting details" => Some("Extracting..."),
 		_ => None,
 	};
 	if let Some(label) = processing {
@@ -756,7 +764,7 @@ pub fn panel(state: &State) -> iced::Element<'_, Message> {
 			content = content.push(text(&voice.phase).size(12));
 		} else if !recording {
 			content = content.push(
-				text("Say what to do and when; the task below fills in as it is understood.")
+				text("Dictate a task or ask to add calendar events.")
 					.size(12)
 					.style(text::secondary),
 			);
@@ -1056,7 +1064,7 @@ mod tests {
 	#[ignore = "requires a running local Ollama with qwen3.5:4b"]
 	fn local_ollama_extracts_metadata_only_update() {
 		let context = json!({"title":"Pay rent","due":"","deadline":"2026-12-05","projects":[],"metadata":{"labels":["home"]}});
-		let p = extract(
+		let Extraction::Task(p) = extract(
 			&Settings {
 				model: "qwen3.5:4b".into(),
 				..Settings::default()
@@ -1066,7 +1074,9 @@ mod tests {
 			&AtomicBool::new(false),
 			None,
 		)
-		.unwrap();
+		.unwrap() else {
+			panic!("expected a task patch")
+		};
 		assert_eq!(p.due.as_deref(), Some("2027-11-03"));
 		assert!(p.title.is_none());
 		assert!(p.deadline.is_none());
@@ -1110,7 +1120,7 @@ mod tests {
 	#[ignore = "requires a running local Ollama with qwen3.5:4b"]
 	fn local_ollama_extracts_implicit_today_at_nine_pm() {
 		let context = json!({"title":"Buy bread","due":"","today":chrono::Local::now().date_naive().to_string(),"due_time":null,"projects":[]});
-		let patch = extract(
+		let Extraction::Task(patch) = extract(
 			&Settings {
 				model: "qwen3.5:4b".into(),
 				..Settings::default()
@@ -1120,7 +1130,9 @@ mod tests {
 			&AtomicBool::new(false),
 			None,
 		)
-		.unwrap();
+		.unwrap() else {
+			panic!("expected a task patch")
+		};
 		assert_eq!(patch.due_time.as_deref(), Some("21:00"));
 		assert_eq!(
 			patch.due.as_deref(),
@@ -1174,7 +1186,7 @@ mod tests {
 		state.inbox.voice.rx = Some(rx);
 		for (phase, label) in [
 			("Transcribing", "Transcribing..."),
-			("Extracting task details", "Extracting..."),
+			("Extracting details", "Extracting..."),
 		] {
 			tx.send(Progress::Phase(phase)).unwrap();
 			tx.send(Progress::Debug(format!("{phase} live diagnostics")))
@@ -1248,7 +1260,7 @@ mod tests {
 		use chrono::Timelike;
 		for previous_title in ["", "Buy groceries"] {
 			let context = json!({"title":previous_title,"due":"","today":chrono::Local::now().date_naive().to_string(),"due_time":null,"projects":[],"metadata":{"labels":["study"]}});
-			let patch = extract(
+			let Extraction::Task(patch) = extract(
 				&Settings {
 					model: "qwen3.5:4b".into(),
 					..Settings::default()
@@ -1258,7 +1270,9 @@ mod tests {
 				&AtomicBool::new(false),
 				None,
 			)
-			.unwrap();
+			.unwrap() else {
+				panic!("expected a task patch")
+			};
 			assert_eq!(patch.title.as_deref(), Some("Study machine learning"));
 			assert_eq!(patch.due_time.as_deref(), Some("22:00"));
 			let mut state = State::blank();

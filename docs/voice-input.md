@@ -222,9 +222,10 @@ is sent to the selected image provider for recognition.
 A short extraction prompt requests a JSON object containing an `events` array.
 Each event has a title, date/end date, start/end time, description, and location;
 unknown values are null. Both providers receive the JSON schema. Detected events
-appear below the creation tabs and above the form. Select one to edit its fields,
-or use × to remove it. Add saves only the selected event and leaves the others
-for review. Cancel discards the remaining proposals. A missing date must be
+appear as date tiles above the form. Select one to edit its fields, or use × to
+remove it. **Add** saves the selected event and leaves the others for review.
+**Add all (n)** adds every remaining proposal. Cancel discards the remaining
+proposals. A missing date must be
 entered before adding; missing start times use an all-day draft and missing end
 times use a one-hour duration. Location text is retained in the editable notes.
 
@@ -244,10 +245,16 @@ closes and clears once they arrive; if nothing is found, the text stays for
 editing. Ollama's context window is enlarged for long texts so they are not
 silently cut off.
 
+## Calendar events from recordings
+
+In **Record voice**, ask to add calendar events or dictate an appointment. The
+events appear in the same date-tile review queue as text and picture proposals.
+Spoken tasks and task metadata edits still fill the task editor.
+
 ## Android input
 
 The mobile Add sheet has the same microphone, text and picture controls beside
-the title. Voice input is available for tasks. Tap once to record, then again to
+the title. Tap once to record, then again to
 finish; the input meter, two-minute limit, transcription/extraction states,
 in-memory model debug log and explicit Add step follow the desktop flow. Task
 metadata remains editable under **Task details**, and later recordings refine

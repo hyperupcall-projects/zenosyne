@@ -212,7 +212,7 @@ pub fn Controls(
 	mut active: Signal<bool>,
 	#[props(default)] shared_picture: Option<PathBuf>,
 	on_patch: EventHandler<Patch>,
-	/// Events read from a picture or text, and which of the two ("picture", "text").
+	/// Events read from a picture, text or recording, with the source name.
 	on_events: EventHandler<(Vec<ai_input::events::Found>, &'static str)>,
 ) -> Element {
 	let session = use_hook(|| Arc::new(Session::new()));
@@ -375,10 +375,14 @@ pub fn Controls(
 						log.write().push_str(&entry);
 					}
 
-					let patch = result?;
+					use ai_input::voice::Extraction;
+					let result = result?;
 					log.write()
-						.push_str(&format!("Validated patch\n{patch:#?}"));
-					on_patch.call(patch);
+						.push_str(&format!("Validated extraction\n{result:#?}"));
+					match result {
+						Extraction::Task(patch) => on_patch.call(patch),
+						Extraction::Events(events) => on_events.call((events, "recording")),
+					}
 				} else {
 					phase.set("Reading picture…".into());
 					let events = worker(move || {
@@ -420,7 +424,7 @@ pub fn Controls(
 						}
 					}
 					if !active() {
-						p { class: "hint", "Say what to do and when; the task below fills in as it is understood." }
+						p { class: "hint", "Dictate a task or ask to add calendar events." }
 					}
 				},
 				Capture::Text => rsx! {

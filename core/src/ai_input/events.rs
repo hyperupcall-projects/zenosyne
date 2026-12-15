@@ -24,8 +24,52 @@ pub struct Found {
 }
 
 pub fn schema() -> Value {
+	json!({"type":"object","additionalProperties":false,"required":["events"],"properties":{"events":array_schema()}})
+}
+
+pub(super) fn array_schema() -> Value {
 	let nullable = json!({"type":["string","null"]});
-	json!({"type":"object","additionalProperties":false,"required":["events"],"properties":{"events":{"type":"array","maxItems":MAX_EVENTS,"items":{"type":"object","additionalProperties":false,"required":["title","date","end_date","start_time","end_time","description","location"],"properties":{"title":{"type":"string"},"date":nullable,"end_date":nullable,"start_time":nullable,"end_time":nullable,"description":nullable,"location":nullable}}}}})
+	json!({"type":"array","maxItems":MAX_EVENTS,"items":{"type":"object","additionalProperties":false,"required":["title","date","end_date","start_time","end_time","description","location"],"properties":{"title":{"type":"string"},"date":nullable,"end_date":nullable,"start_time":nullable,"end_time":nullable,"description":nullable,"location":nullable}}})
+}
+
+/// The compact date tile and schedule beside a review draft's title.
+pub struct ReviewDate {
+	pub month: String,
+	pub day: String,
+	pub schedule: String,
+}
+
+impl ReviewDate {
+	pub fn new(
+		date: &str,
+		start: &str,
+		all_day: bool,
+		format: crate::calendar::time_format::TimeFormat,
+	) -> Self {
+		use chrono::{NaiveDate, NaiveTime};
+		let date = NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").ok();
+		let time = if all_day {
+			"All day".to_owned()
+		} else {
+			crate::calendar::parse_clock(start)
+				.and_then(|(hour, minute)| NaiveTime::from_hms_opt(hour, minute, 0))
+				.map(|time| crate::calendar::time_format::clock(time, format))
+				.unwrap_or_else(|| "No time".to_owned())
+		};
+		let (month, day, schedule) = match date {
+			Some(date) => (
+				date.format("%b").to_string(),
+				date.format("%d").to_string(),
+				time,
+			),
+			None => (String::new(), "–".into(), format!("No date · {time}")),
+		};
+		Self {
+			month,
+			day,
+			schedule,
+		}
+	}
 }
 
 /// OpenRouter's form of [`schema`].

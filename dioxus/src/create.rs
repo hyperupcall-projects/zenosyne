@@ -3,6 +3,7 @@
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
+use zenosyne_core::ai_input::events::ReviewDate;
 use zenosyne_core::calendar::all_day::Mode;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::calendar::{self, Calendar, Details, Event, sleep};
@@ -198,10 +199,12 @@ pub fn CreateSheet(
 		});
 	let mut calendar_id = use_signal(move || event_default.unwrap_or_default());
 	let mut busy = use_signal(|| false);
+	let mut adding_all = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
 	let ai_active = use_signal(|| false);
 	let mut task_details = use_signal(|| range.map(task_in_range).unwrap_or_default());
 	let mut proposals = use_signal(Vec::<NewEvent>::new);
+	let mut voice_task = use_signal(|| None::<NewEvent>);
 	let mut selected = use_signal(|| None::<usize>);
 	let capture = use_signal(move || capture);
 	let form = EventForm {
@@ -299,72 +302,75 @@ pub fn CreateSheet(
 	};
 
 	let submit_projects = projects.clone();
-	let submit = move |event: FormEvent| {
-		event.prevent_default();
-		if busy() || ai_active() || capture().reads_events() && selected().is_none() {
+	let save = Callback::new(move |batch: bool| {
+		if busy() || ai_active() || (capture().reads_events() && selected().is_none()) {
 			return;
+		}
+		if batch {
+			if selected().is_none() || proposals.read().len() < 2 {
+				return;
+			}
+			review.select(0);
 		}
 		let settings = settings.clone();
 		let projects = submit_projects.clone();
-		// A time block is always timed.
-		let chosen_all_day = kind() == Kind::Event && all_day();
-		let new = NewEvent {
-			color_input: color_input(),
-			title: title(),
-			description: description(),
-			date: date(),
-			end_date: end_date(),
-			start: start(),
-			end: end(),
-			all_day: chosen_all_day,
-			combined: kind() == Kind::Event && combined(),
-		};
 		let target = calendar_id();
 		let chosen = kind();
-		let text = title();
-		let (task_title, mut task) = task_details().merge(&text, today, &projects);
-		let saving_proposal = if chosen == Kind::Event {
-			selected()
-		} else {
-			None
-		};
 		busy.set(true);
+		adding_all.set(batch);
 		error.set(None);
 		spawn(async move {
-			let result = worker(move || match chosen {
-				Kind::Task => {
-					task.metadata.color =
-						zenosyne_core::calendar::colors::selection(&new.color_input)?;
-					task.save(&task_title, &new.description, &settings)
-				}
-				Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
-				Kind::Event => day::create_event(&new, &target),
-				Kind::Block => day::create_time_block(&new, &settings),
-				Kind::Sleep => create_sleep(&new, &settings),
-			})
-			.await;
-			busy.set(false);
-			match result {
-				Ok(()) => {
-					on_created.call(());
-					if let Some(index) = saving_proposal {
-						proposals.write().remove(index);
-						selected.set(None);
-						if !proposals.read().is_empty() {
-							review.select(index.min(proposals.read().len() - 1));
-							return;
-						}
+			loop {
+				let mut new = form.get();
+				new.all_day &= chosen == Kind::Event;
+				new.combined &= chosen == Kind::Event;
+				let settings = settings.clone();
+				let target = target.clone();
+				let saving_proposal = selected().filter(|_| chosen == Kind::Event);
+				let (task_title, mut task) = task_details().merge(&new.title, today, &projects);
+				let result = worker(move || match chosen {
+					Kind::Task => {
+						task.metadata.color = calendar::colors::selection(&new.color_input)?;
+						task.save(&task_title, &new.description, &settings)
 					}
-					on_close.call(());
+					Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
+					Kind::Event => day::create_event(&new, &target),
+					Kind::Block => day::create_time_block(&new, &settings),
+					Kind::Sleep => create_sleep(&new, &settings),
+				})
+				.await;
+				if let Err(message) = result {
+					error.set(Some(message));
+					break;
 				}
-				Err(message) => error.set(Some(message)),
+				on_created.call(());
+				if let Some(index) = saving_proposal {
+					proposals.write().remove(index);
+					selected.set(None);
+					let remaining = proposals.read().len();
+					if remaining > 0 {
+						review.select(index.min(remaining - 1));
+						if batch {
+							continue;
+						}
+						break;
+					}
+				}
+				adding_all.set(false);
+				busy.set(false);
+				on_close.call(());
+				return;
 			}
+			adding_all.set(false);
+			busy.set(false);
 		});
-	};
+	});
+	let proposal_count = proposals.read().len();
+	let batch = selected().is_some() && (proposal_count > 1 || adding_all());
 
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
-			form { class: "modal editor", role: "dialog", aria_label: "Add", onsubmit: submit,
+			form { class: "modal editor", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
 					// How the item is being taken in, as chosen from the footer's New buttons.
 					span { class: "capture-heading",
@@ -400,6 +406,11 @@ pub fn CreateSheet(
 							settings: models, context: ai_context, capture: capture(), disabled: busy(), active: ai_active,
 							shared_picture,
 							on_patch: move |patch: zenosyne_core::ai_input::voice::Patch| {
+								if selected().is_some() {
+									error.set(Some("Finish reviewing the calendar events before dictating a task.".into()));
+									return;
+								}
+								error.set(None);
 								let (plain_title, mut draft) = task_details().merge(&title(), today, &patch_projects);
 								draft.apply(&patch);
 								title.set(patch.title.unwrap_or(plain_title));
@@ -409,6 +420,10 @@ pub fn CreateSheet(
 							on_events: move |(found, source): (Vec<zenosyne_core::ai_input::events::Found>, &'static str)| {
 								match found.into_iter().map(|found| found_draft(found, source)).collect::<Result<Vec<_>,_>>() {
 									Ok(events) => {
+										error.set(None);
+										if capture() == Capture::Voice && kind() == Kind::Task {
+											voice_task.set(Some(form.get()));
+										}
 										if kind() == Kind::Event { review.stash(); }
 										selected.set(None);
 										let first = proposals.read().len();
@@ -420,16 +435,18 @@ pub fn CreateSheet(
 							},
 						}
 					}
-					if capture().reads_events() && !proposals.read().is_empty() {
-						div { class: "ai-review",
-							p { class:"hint", "Detected events — select one to review, or remove it." }
-							for (index, proposal) in proposals().iter().enumerate() {
-								div { class:"ai-proposal",
-									button { class:"btn", r#type:"button",disabled:busy() || ai_active(),aria_pressed:(selected() == Some(index)).to_string(),
-										onclick:move |_| { review.select(index); kind.set(Kind::Event); }, "{proposal.title}" }
-									button {class:"btn",r#type:"button",aria_label:"Remove event proposal",disabled:busy() || ai_active(),onclick:move |_|review.remove(index), "×"}
+					if let Some(current) = selected() {
+						EventReview {
+							proposals: proposals(), current, edited: form.get(), time_format, disabled: busy() || ai_active(),
+							on_select: move |index| { review.select(index); error.set(None); },
+							on_remove: move |index| {
+								if selected() == Some(index) { error.set(None); }
+								review.remove(index);
+								if selected().is_none() && let Some(task) = voice_task.take() {
+									form.set(task);
+									kind.set(Kind::Task);
 								}
-							}
+							},
 						}
 					}
 					if !awaiting && kind() != Kind::Sleep {
@@ -439,6 +456,7 @@ pub fn CreateSheet(
 								r#type: "text",
 								placeholder: "Add title",
 								aria_label: "Title",
+								disabled: busy(),
 								value: "{title}",
 								oninput: move |event| title.set(event.value()),
 							}
@@ -581,11 +599,69 @@ pub fn CreateSheet(
 						}
 					}
 				}
-				div { class: "editor-footer",
-					button { class: "btn primary editor-wide", r#type: "submit", disabled: busy() || ai_active() || awaiting,
-						if busy() { "Adding…" } else { "Add" }
+				CreateActions {
+					batch_count: batch.then_some(proposal_count),
+					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active() || awaiting,
+					on_batch: move |_| save.call(true),
+				}
+			}
+		}
+	}
+}
+
+#[component]
+fn EventReview(
+	proposals: Vec<NewEvent>,
+	current: usize,
+	edited: NewEvent,
+	time_format: TimeFormat,
+	disabled: bool,
+	on_select: EventHandler<usize>,
+	on_remove: EventHandler<usize>,
+) -> Element {
+	rsx! {
+		div { class: "ai-review", role: "group", aria_label: "Detected events",
+			for (index, cached) in proposals.iter().enumerate() {
+				{
+					let proposal = if index == current { &edited } else { cached };
+					let date = ReviewDate::new(&proposal.date, &proposal.start, proposal.all_day, time_format);
+					let name = if proposal.title.trim().is_empty() { "Untitled event" } else { &proposal.title };
+					rsx! {
+						div { class: "ai-proposal",
+							button { class: "btn ai-proposal-pick", r#type: "button", disabled, aria_pressed: (index == current).to_string(),
+								onclick: move |_| on_select.call(index),
+								span { class: "ai-proposal-date", span { "{date.month}" } strong { "{date.day}" } }
+								span { class: "ai-proposal-summary", strong { "{name}" } small { "{date.schedule}" } }
+							}
+							button { class: "btn icon ai-proposal-remove", r#type: "button", aria_label: "Remove {name}", disabled,
+								onclick: move |_| on_remove.call(index), "×"
+							}
+						}
 					}
 				}
+			}
+		}
+		hr { class: "ai-review-divider" }
+	}
+}
+
+#[component]
+fn CreateActions(
+	batch_count: Option<usize>,
+	busy: bool,
+	adding_all: bool,
+	disabled: bool,
+	on_batch: EventHandler<()>,
+) -> Element {
+	rsx! {
+		div { class: if batch_count.is_some() { "editor-footer create-actions-batch" } else { "editor-footer" },
+			if let Some(count) = batch_count {
+				button { class: "btn", r#type: "button", disabled, onclick: move |_| on_batch.call(()),
+					if adding_all { "Adding all…" } else { "Add all ({count})" }
+				}
+			}
+			button { class: "btn primary editor-wide", r#type: "submit", disabled,
+				if busy && !adding_all { "Adding…" } else { "Add" }
 			}
 		}
 	}
@@ -594,6 +670,56 @@ pub fn CreateSheet(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn event_review_renders_live_date_tiles_and_counted_footer_actions() {
+		fn app() -> Element {
+			let event = |title: &str, date: &str, start: Option<&str>| {
+				found_draft(
+					zenosyne_core::ai_input::events::Found {
+						title: title.into(),
+						date: Some(date.into()),
+						end_date: None,
+						start_time: start.map(str::to_owned),
+						end_time: None,
+						description: None,
+						location: None,
+					},
+					"text",
+				)
+				.unwrap()
+			};
+			let proposals = vec![
+				event("Old title", "2026-12-16", Some("13:00")),
+				event("Conference", "2026-12-18", None),
+			];
+			rsx! {
+				EventReview { proposals, current: 0, edited: event("New title", "2026-12-17", Some("14:00")),
+					time_format: TimeFormat::TwentyFourHour, disabled: false, on_select: |_| {}, on_remove: |_| {}, }
+				CreateActions { batch_count: Some(2), busy: false, adding_all: false, disabled: false, on_batch: |_| {} }
+			}
+		}
+		let mut dom = VirtualDom::new(app);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		for label in [
+			">Dec<",
+			">17<",
+			">18<",
+			">14:00<",
+			">All day<",
+			"Remove New title",
+			"aria-pressed=\"true\"",
+		] {
+			assert!(html.contains(label), "missing {label}");
+		}
+		assert!(!html.contains("Old title"));
+		let divider = html.find("ai-review-divider").unwrap();
+		let footer = html.find("create-actions-batch").unwrap();
+		let batch = html.find(">Add all (2)<").unwrap();
+		let add = html.find(">Add<").unwrap();
+		assert!(divider < footer && footer < batch && batch < add);
+	}
 
 	#[test]
 	fn a_new_event_starts_at_the_next_hour_today_and_at_nine_otherwise() {

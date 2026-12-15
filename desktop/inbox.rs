@@ -436,7 +436,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			fetched(state, lookup, result);
 			Task::none()
 		}
-		Action::Create if state.inbox.image.busy || awaiting_proposal(state) => Task::none(),
+		Action::Create
+			if state.inbox.image.busy || state.inbox.voice.active() || awaiting_proposal(state) =>
+		{
+			Task::none()
+		}
 		Action::Create => {
 			if state.inbox.draft.as_ref().and_then(|d| d.kind).is_some() {
 				creation::create(state)

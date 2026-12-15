@@ -77,9 +77,8 @@ pub(crate) fn select(state: &mut State, kind: DraftKind) -> Task<Message> {
 	operation::focus(TITLE_FIELD)
 }
 
-/// Takes the item in another way. A voice note fills in a task, and a text or
-/// picture is read into events reviewed one at a time; manual entry offers
-/// every type.
+/// Switches the input controls while keeping any event proposals available for
+/// review across multimedia sources.
 pub(crate) fn capture(state: &mut State, capture: Capture) -> Task<Message> {
 	let busy = state.inbox.voice.active() || state.inbox.image.busy;
 	let Some(draft) = state.inbox.draft.as_mut() else {
@@ -91,7 +90,7 @@ pub(crate) fn capture(state: &mut State, capture: Capture) -> Task<Message> {
 	draft.capture = capture;
 	draft.error = None;
 	state.inbox.image.error = None;
-	if capture.reads_events() {
+	if capture.reads_events() || capture == Capture::Voice && !state.inbox.image.events.is_empty() {
 		// What was read before stays up for review whichever way it came in.
 		if state.inbox.image.selected.is_none() && !state.inbox.image.events.is_empty() {
 			crate::image_input::select(state, 0);
@@ -207,6 +206,16 @@ pub(crate) fn reset_event_entry(state: &mut State) {
 		let event = entry_event(state, DraftKind::Event);
 		state.calendar.edit_draft = Some(entry_draft(&event));
 	}
+}
+
+/// Reveals the task draft that was open before voice supplied event proposals.
+pub(crate) fn resume_voice_task(state: &mut State) {
+	release_edit_draft(state);
+	state.picker = None;
+	state.calendar.error = None;
+	let form = state.inbox.draft.as_mut().unwrap();
+	form.entry = None;
+	form.kind = None;
 }
 
 fn is_entry(draft: &calendar::EditDraft) -> bool {

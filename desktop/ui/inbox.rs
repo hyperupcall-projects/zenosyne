@@ -743,11 +743,14 @@ fn creation_form<'a>(
 			);
 		}
 		Capture::Voice => form = form.push(crate::voice::panel(state)),
-		_ => {
-			form = form
-				.push(crate::image_input::panel(state, capture))
-				.push(crate::image_input::review(state));
-		}
+		_ => form = form.push(crate::image_input::panel(state, capture)),
+	}
+	let reviewing = !state.inbox.image.events.is_empty() && capture != inbox::Capture::Manual;
+	if reviewing {
+		form = form.push(crate::image_input::review(state));
+	}
+	if state.inbox.image.selected.is_some() {
+		form = form.push(iced::widget::rule::horizontal(1).style(super::footer_divider));
 	}
 	if kind == calendar::DraftKind::Task
 		&& let Some(source) = &draft.source
@@ -770,13 +773,13 @@ fn creation_form<'a>(
 	};
 	form = form.push(crate::ui::controls::scrollable(fields).height(Fill));
 	if let Some(error) = draft.error.as_ref()
-		&& (!capture.reads_events() || state.inbox.image.events.is_empty())
+		&& !reviewing
 	{
 		form = form.push(draft_error(error, label));
 	}
 
 	let add = button(
-		text(if draft.saving {
+		text(if draft.saving && !state.inbox.image.adding_all {
 			"Adding…"
 		} else if draft.fetching {
 			"Reading link…"
@@ -790,18 +793,28 @@ fn creation_form<'a>(
 	.on_press_maybe(
 		(!busy && !crate::inbox::awaiting_proposal(state)).then_some(msg(Action::Create)),
 	);
-	form = form.push(
-		row![
-			view_in_calendar_button(state, metrics),
-			Space::new().width(Fill),
-			button(text("Cancel").size(label).center())
-				.style(crate::ui::controls::secondary)
-				.on_press_maybe(cancel),
-			add,
+	let footer = row![
+		view_in_calendar_button(state, metrics),
+		Space::new().width(Fill),
+		button(text("Cancel").size(label).center())
+			.style(crate::ui::controls::secondary)
+			.on_press_maybe(cancel),
+	]
+	.spacing(metrics.spacing)
+	.align_y(Center);
+	let footer: Element<'_, Message> = match crate::image_input::batch_button(state, label) {
+		Some(batch) if metrics.size.width < 320.0 => column![
+			footer,
+			row![Space::new().width(Fill), batch, add]
+				.spacing(metrics.spacing)
+				.align_y(Center),
 		]
 		.spacing(metrics.spacing)
-		.align_y(Center),
-	);
+		.into(),
+		Some(batch) => footer.push(batch).push(add).into(),
+		None => footer.push(add).into(),
+	};
+	form = form.push(footer);
 	// The heading sits apart from the rest, over a rule that runs the card's
 	// full width, with room under it before the form begins. The sides and
 	// top keep the preview's insets, so moving between them shifts nothing.

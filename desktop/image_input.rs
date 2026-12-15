@@ -25,16 +25,18 @@ pub struct Session {
 }
 /// What the proposed events were read from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum Origin {
+pub(crate) enum Origin {
 	#[default]
 	Picture,
 	Text,
+	Voice,
 }
 impl Origin {
 	fn noun(self) -> &'static str {
 		match self {
 			Origin::Picture => "picture",
 			Origin::Text => "text",
+			Origin::Voice => "recording",
 		}
 	}
 }
@@ -139,33 +141,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let origin = state.inbox.image.reading;
 			match result {
 				Ok(Some(found)) => {
-					let calendar_id = state
-						.calendar
-						.default_calendar_id(&state.config.calendar)
-						.unwrap_or_default();
-					let drafts: Result<Vec<_>, _> = found
-						.into_iter()
-						.map(|f| draft(f, calendar_id.clone(), origin))
-						.collect();
-					match drafts {
-						Ok(drafts) if drafts.is_empty() => {
-							state.inbox.image.error = Some(match origin {
-								Origin::Picture => "No events found. Try a clearer picture.".into(),
-								Origin::Text => "No events found in this text.".into(),
-							})
-						}
-						Ok(drafts) => {
-							// The text has become the proposals to review.
-							if origin == Origin::Text {
-								state.inbox.image.text = text_editor::Content::new();
-							}
-							stash(state);
-							let first = state.inbox.image.events.len();
-							state.inbox.image.events.extend(drafts);
-							select(state, first);
-						}
-						Err(e) => state.inbox.image.error = Some(e),
-					}
+					state.inbox.image.error = propose(state, found, origin).err();
 				}
 				Ok(None) => {}
 				Err(e) => state.inbox.image.error = Some(e),
@@ -195,7 +171,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Select(i) => select(state, i),
 		Action::AddAll => {
-			if state.inbox.image.events.is_empty() || state.inbox.image.selected.is_none() {
+			if state.inbox.image.events.len() < 2 || state.inbox.image.selected.is_none() {
 				return Task::none();
 			}
 			select(state, 0);
@@ -212,7 +188,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.inbox.image.selected = None;
 			if state.inbox.image.events.is_empty() {
 				state.inbox.draft.as_mut().unwrap().error = None;
-				inbox::creation::reset_event_entry(state);
+				if state.inbox.draft.as_ref().unwrap().capture == inbox::Capture::Voice {
+					inbox::creation::resume_voice_task(state);
+				} else {
+					inbox::creation::reset_event_entry(state);
+				}
 			} else {
 				let next = selected
 					.map(|s| if s > i { s - 1 } else { s })
@@ -224,6 +204,33 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	}
 	Task::none()
 }
+/// Adds results from any capture source to the same review queue.
+pub(crate) fn propose(state: &mut State, found: Vec<Found>, origin: Origin) -> Result<(), String> {
+	if found.is_empty() {
+		return Err(match origin {
+			Origin::Picture => "No events found. Try a clearer picture.".into(),
+			Origin::Text => "No events found in this text.".into(),
+			Origin::Voice => "No events found in this recording.".into(),
+		});
+	}
+	let calendar_id = state
+		.calendar
+		.default_calendar_id(&state.config.calendar)
+		.unwrap_or_default();
+	let drafts = found
+		.into_iter()
+		.map(|found| draft(found, calendar_id.clone(), origin))
+		.collect::<Result<Vec<_>, _>>()?;
+	if origin == Origin::Text {
+		state.inbox.image.text = text_editor::Content::new();
+	}
+	stash(state);
+	let first = state.inbox.image.events.len();
+	state.inbox.image.events.extend(drafts);
+	select(state, first);
+	Ok(())
+}
+
 /// Marks a read as started, returning the id its answer must carry.
 fn begin(state: &mut State, origin: Origin) -> u64 {
 	// Globally unique across closing and reopening a creation session.
@@ -330,12 +337,13 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 			text(match state.inbox.image.reading {
 				Origin::Picture => "Reading picture…",
 				Origin::Text => "Reading text…",
+				Origin::Voice => "Reading recording…",
 			})
 			.size(12),
 		);
 	} else if state.inbox.image.events.is_empty() {
 		body = body.push(
-			text("Each event found is listed below to review and add one at a time.")
+			text("Review any events found before adding them.")
 				.size(12)
 				.style(text::secondary),
 		);
@@ -362,41 +370,52 @@ pub fn review(state: &State) -> Element<'_, Message> {
 		} else {
 			cached
 		};
-		list = list.push(
+		let date = zenosyne_core::ai_input::events::ReviewDate::new(
+			&d.date_text,
+			&d.start_text,
+			d.all_day,
+			state.config.appearance.time_format,
+		);
+		let tile = iced::widget::container(
+			column![text(date.month).size(10), text(date.day).size(16)].align_x(iced::Center),
+		)
+		.center_x(34)
+		.center_y(36)
+		.style(crate::ui::controls::row_surface);
+		let font = iced::Font {
+			weight: iced::font::Weight::Semibold,
+			..iced::Font::DEFAULT
+		};
+		let title = if d.title.trim().is_empty() {
+			"Untitled event"
+		} else {
+			&d.title
+		};
+		let pick = button(
 			row![
-				button(
-					text(format!(
-						"{} · {} {}",
-						d.title,
-						d.date_text,
-						if d.all_day { "All-day" } else { &d.start_text }
-					))
-					.size(12)
-				)
-				.width(iced::Fill)
-				.style(crate::ui::controls::nav(selected))
-				.on_press_maybe((!locked).then_some(msg(Action::Select(i)))),
-				button("×").on_press_maybe((!locked).then_some(msg(Action::Remove(i))))
+				tile,
+				column![
+					text(title).font(font).size(14),
+					text(date.schedule).size(11).style(text::secondary)
+				]
+				.width(iced::Fill),
 			]
-			.spacing(4),
-		);
-	}
-	let mut heading = row![text(format!("{} detected events", session.events.len())).size(12)]
-		.align_y(iced::Center)
-		.spacing(8);
-	if session.events.len() > 1 || session.adding_all {
-		heading = heading.push(Space::new().width(iced::Fill)).push(
-			button(if session.adding_all {
-				"Adding all…"
-			} else {
-				"Add all"
-			})
-			.style(crate::ui::controls::secondary)
-			.on_press_maybe((!locked && session.selected.is_some()).then_some(msg(Action::AddAll))),
-		);
+			.spacing(8)
+			.align_y(iced::Center),
+		)
+		.padding([3, 6])
+		.width(iced::Fill)
+		.style(crate::ui::controls::nav(selected))
+		.on_press_maybe((!locked).then_some(msg(Action::Select(i))));
+		let remove = button(text("×").size(16).center())
+			.width(34)
+			.height(36)
+			.padding(0)
+			.style(crate::ui::controls::ghost)
+			.on_press_maybe((!locked).then_some(msg(Action::Remove(i))));
+		list = list.push(row![pick, remove].spacing(3).align_y(iced::Center));
 	}
 	let mut review = column![
-		heading,
 		iced::widget::container(crate::ui::controls::scrollable(list).height(iced::Length::Shrink))
 			.max_height(180),
 	]
@@ -408,8 +427,29 @@ pub fn review(state: &State) -> Element<'_, Message> {
 			review = review.push(crate::ui::inbox::draft_error(error, 12.0));
 		}
 	}
-	iced::widget::container(review).padding([4, 16]).into()
+	review.width(iced::Fill).into()
 }
+
+/// The batch action sits beside the ordinary Add action in the creation footer.
+pub(crate) fn batch_button(state: &State, size: f32) -> Option<Element<'_, Message>> {
+	let session = &state.inbox.image;
+	let count = session.events.len();
+	if session.selected.is_none() || (count < 2 && !session.adding_all) {
+		return None;
+	}
+	let label = if session.adding_all {
+		"Adding all…".into()
+	} else {
+		format!("Add all ({count})")
+	};
+	Some(
+		button(text(label).size(size).center())
+			.style(crate::ui::controls::secondary)
+			.on_press_maybe((!locked(state)).then_some(msg(Action::AddAll)))
+			.into(),
+	)
+}
+
 struct Picture;
 impl iced::widget::canvas::Program<Message> for Picture {
 	type State = ();
@@ -658,14 +698,58 @@ mod tests {
 		assert!(!saved(&mut s));
 	}
 	#[test]
+	fn every_capture_uses_date_tiles_and_the_counted_footer_action() {
+		use iced::Size;
+		use iced_test::{Simulator, core::Settings};
+
+		let size = Size::new(440., 700.);
+		let metrics = crate::ui::layout::Metrics::of(size);
+		for (capture, origin) in [
+			(inbox::Capture::Text, Origin::Text),
+			(inbox::Capture::Picture, Origin::Picture),
+			(inbox::Capture::Upload, Origin::Picture),
+			(inbox::Capture::Voice, Origin::Voice),
+		] {
+			let mut state = State::blank();
+			let _ = inbox::update(&mut state, inbox::Action::NewMultimedia(capture));
+			propose(
+				&mut state,
+				vec![found("First event"), found("Second event")],
+				origin,
+			)
+			.unwrap();
+			let mut ui = Simulator::with_size(
+				Settings::default(),
+				size,
+				crate::ui::inbox::add_something_overlay(&state, &metrics),
+			);
+			for label in ["Nov", "08", "First event", "Add all (2)", "Add"] {
+				assert!(ui.find(label).is_ok(), "{capture:?} is missing {label}");
+			}
+			assert!(ui.find("2 detected events").is_err());
+			let mut list = Simulator::with_size(Settings::default(), size, review(&state));
+			assert!(list.find("Add all (2)").is_err());
+			drop(list);
+			drop(ui);
+			let _ = update(&mut state, Action::Remove(0));
+			assert!(batch_button(&state, 14.).is_none());
+		}
+	}
+	#[test]
 	fn a_batch_keeps_the_current_proposal_until_confirmation_and_stops_on_error() {
 		use iced::Size;
 		use iced_test::{Simulator, core::Settings};
 
 		let mut s = state();
 		let _ = inbox::update(&mut s, inbox::Action::Capture(inbox::Capture::Upload));
-		let mut ui = Simulator::with_size(Settings::default(), Size::new(420., 260.), review(&s));
-		ui.click("Add all").unwrap();
+		let size = Size::new(440., 700.);
+		let metrics = crate::ui::layout::Metrics::of(size);
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			size,
+			crate::ui::inbox::add_something_overlay(&s, &metrics),
+		);
+		ui.click("Add all (2)").unwrap();
 		let add_all = ui.into_messages().next().unwrap();
 		let _ = crate::app::update(&mut s, add_all);
 		assert!(s.inbox.image.adding_all);
