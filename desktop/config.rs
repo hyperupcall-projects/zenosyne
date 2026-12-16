@@ -269,15 +269,45 @@ pub struct ViewSettings {
 	/// Whether the dock shows only the hours the side panel's grid shows, at
 	/// its zoom and scroll, rather than the whole day.
 	pub dock_follows_panel: bool,
-	/// Whether the dock shows a strip on every monitor, rather than only on
-	/// the one the side panel is set to show on.
+	/// The "Multimonitor" choices in effect most recently. A set of monitors
+	/// not seen before starts with these. `None` until they are first set,
+	/// when the two settings they replaced stand in for them.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub monitors: Option<MonitorPlacement>,
+	/// The "Multimonitor" choices for each set of monitors seen, by
+	/// [`crate::monitors::setup`].
+	#[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+	pub monitor_setups: std::collections::BTreeMap<String, MonitorPlacement>,
+	/// Replaced by `monitors`, and only read to carry an earlier choice
+	/// over: whether the dock was on every monitor rather than with the
+	/// side panel.
 	pub dock_all_monitors: bool,
-	/// The output name (e.g. `DP-1`) of the monitor the side panel shows on,
-	/// and the dock too when it is not on every monitor. `None` leaves it to
-	/// the compositor, which puts it on the active monitor; so does a monitor
-	/// that is not connected.
+	/// Replaced by `monitors`, like `dock_all_monitors`: the output name of
+	/// the monitor the side panel was on, or `None` for the active one.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub panel_monitor: Option<String>,
+}
+
+/// Where the dock or the side panel shows when there are several monitors.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorChoice {
+	/// On every monitor connected.
+	All,
+	/// On the monitor in use as it opens, which the compositor picks.
+	#[default]
+	Active,
+	/// On the monitor with this output name, e.g. `DP-1`. While it is not
+	/// connected, on the active monitor instead.
+	Named(String),
+}
+
+/// The "Multimonitor" choices for one set of connected monitors.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MonitorPlacement {
+	pub dock: MonitorChoice,
+	pub panel: MonitorChoice,
 }
 
 /// Which screen edge the dock strip hugs.
@@ -378,6 +408,8 @@ impl Default for ViewSettings {
 			fade_duration_ms: 150,
 			dock_hour_lines: true,
 			dock_follows_panel: false,
+			monitors: None,
+			monitor_setups: std::collections::BTreeMap::new(),
 			dock_all_monitors: false,
 			panel_monitor: None,
 			dock_reserve_space: false,
@@ -490,6 +522,54 @@ impl ViewSettings {
 
 	pub fn border_width(&self) -> f32 {
 		FrameSettings::clamp_border_width(self.border_width)
+	}
+
+	/// The "Multimonitor" choices for the monitors connected now, `setup`
+	/// (see [`crate::monitors::setup`]): those made for that set of monitors,
+	/// or for a set not seen before, or not known, the current ones.
+	pub fn monitors(&self, setup: Option<&str>) -> MonitorPlacement {
+		setup
+			.and_then(|setup| self.monitor_setups.get(setup))
+			.cloned()
+			.unwrap_or_else(|| self.current_monitors())
+	}
+
+	fn current_monitors(&self) -> MonitorPlacement {
+		self.monitors.clone().unwrap_or_else(|| {
+			// Before: the panel on one monitor or the active one, and the
+			// dock on every monitor or with the panel.
+			let panel = self
+				.panel_monitor
+				.clone()
+				.map_or(MonitorChoice::Active, MonitorChoice::Named);
+			let dock = if self.dock_all_monitors {
+				MonitorChoice::All
+			} else {
+				panel.clone()
+			};
+			MonitorPlacement { dock, panel }
+		})
+	}
+
+	/// Notes that the monitors `setup` are the ones connected now. A set
+	/// seen before brings back the choices made for it; a new one keeps the
+	/// current choices until others are made. Whether anything changed.
+	pub fn monitors_connected(&mut self, setup: &str) -> bool {
+		let before = self.clone();
+		self.set_monitors(Some(setup), self.monitors(Some(setup)));
+		*self != before
+	}
+
+	/// Makes `placement` the "Multimonitor" choices, for the monitors
+	/// connected now, `setup`, when they are known.
+	pub fn set_monitors(&mut self, setup: Option<&str>, placement: MonitorPlacement) {
+		if let Some(setup) = setup {
+			self.monitor_setups
+				.insert(setup.to_owned(), placement.clone());
+		}
+		self.monitors = Some(placement);
+		self.dock_all_monitors = false;
+		self.panel_monitor = None;
 	}
 
 	fn width(value: f32, fallback: f32) -> f32 {
@@ -1048,6 +1128,107 @@ mod tests {
 		let saved = toml::to_string(&views).unwrap();
 		assert!(saved.contains("panel_border_inner_width"));
 		assert!(!saved.contains("border_outer"));
+	}
+
+	#[test]
+	fn each_set_of_monitors_keeps_its_own_choices() {
+		use MonitorChoice::{Active, All, Named};
+		let laptop = "eDP-1";
+		let desk = "DP-1 (Dell U2720Q), eDP-1";
+		let mut views = ViewSettings::default();
+		assert!(views.monitors_connected(laptop));
+		let on_laptop = MonitorPlacement {
+			dock: All,
+			panel: Named("eDP-1".into()),
+		};
+		views.set_monitors(Some(laptop), on_laptop.clone());
+
+		// Plugging a monitor in keeps the choices in effect, until others
+		// are made for that set of monitors.
+		assert!(views.monitors_connected(desk));
+		assert_eq!(views.monitors(Some(desk)), on_laptop);
+		let at_desk = MonitorPlacement {
+			dock: Active,
+			panel: Named("DP-1".into()),
+		};
+		views.set_monitors(Some(desk), at_desk.clone());
+
+		// Unplugged, the laptop's come back; plugged in again, the desk's.
+		views.monitors_connected(laptop);
+		assert_eq!(views.monitors(Some(laptop)), on_laptop);
+		views.monitors_connected(desk);
+		assert_eq!(views.monitors(Some(desk)), at_desk);
+
+		// Another monitor starts with those in effect as it is plugged in,
+		// not with whichever were chosen last.
+		views.monitors_connected(laptop);
+		let office = "HDMI-A-1, eDP-1";
+		assert!(views.monitors_connected(office));
+		assert_eq!(views.monitors(Some(office)), on_laptop);
+		assert!(!views.monitors_connected(office), "nothing new to note");
+		// Monitors that cannot be listed get the current choices.
+		assert_eq!(views.monitors(None), on_laptop);
+	}
+
+	#[test]
+	fn the_earlier_multimonitor_settings_carry_over() {
+		use MonitorChoice::{Active, All, Named};
+		let views = ViewSettings {
+			panel_monitor: Some("DP-2".into()),
+			..ViewSettings::default()
+		};
+		// The dock was with the panel unless on every monitor.
+		assert_eq!(
+			views.monitors(Some("DP-2, eDP-1")),
+			MonitorPlacement {
+				dock: Named("DP-2".into()),
+				panel: Named("DP-2".into()),
+			}
+		);
+		let mut views = ViewSettings {
+			dock_all_monitors: true,
+			..views
+		};
+		let carried = MonitorPlacement {
+			dock: All,
+			panel: Named("DP-2".into()),
+		};
+		assert_eq!(views.monitors(None), carried);
+		assert_eq!(
+			ViewSettings::default().monitors(None),
+			MonitorPlacement {
+				dock: Active,
+				panel: Active,
+			}
+		);
+
+		assert!(views.monitors_connected("DP-2, eDP-1"));
+		assert!(!views.dock_all_monitors);
+		assert_eq!(views.panel_monitor, None);
+		assert_eq!(views.monitors(Some("DP-2, eDP-1")), carried);
+	}
+
+	#[test]
+	fn the_multimonitor_choices_are_stored() {
+		let (_directory, path) = database();
+		zenosyne_core::settings::update(&path, |config: &mut Config| {
+			config.views.dock_all_monitors = true;
+		})
+		.unwrap();
+		let baseline = read(&path);
+		let mut config = baseline.clone();
+		config.views.set_monitors(
+			Some("DP-1 (Dell U2720Q), eDP-1"),
+			MonitorPlacement {
+				dock: MonitorChoice::All,
+				panel: MonitorChoice::Named("DP-1".into()),
+			},
+		);
+		config.save_at(&path, &baseline).unwrap();
+
+		let saved = read(&path);
+		assert_eq!(saved.views, config.views);
+		assert!(!saved.views.dock_all_monitors, "replaced");
 	}
 
 	#[test]

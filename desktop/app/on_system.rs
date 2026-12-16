@@ -371,6 +371,15 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			state.scale_factors.insert(id, scale);
 			Task::none()
 		}
+		SystemMessage::MonitorsChanged(monitors) => {
+			state.monitors = monitors;
+			// A set of monitors seen before brings back its own choices,
+			// and a new one is saved with the current ones.
+			match state.monitor_setup() {
+				Some(setup) if state.config.views.monitors_connected(&setup) => queue_save(state),
+				_ => Task::none(),
+			}
+		}
 		SystemMessage::WindowClosed(id) => {
 			state.scale_factors.remove(&id);
 			if state.editor_window == Some(id) {
@@ -466,7 +475,7 @@ fn show_panel(state: &mut State) -> Task<Message> {
 
 /// Moves a visible side panel to the monitor its settings now name. Its
 /// surface cannot change monitors, so it is closed and opened again there.
-pub(super) fn move_panel(state: &mut State) -> Task<Message> {
+pub(crate) fn move_panel(state: &mut State) -> Task<Message> {
 	if state.sidebar.is_none() || state.panel_expected_close {
 		return Task::none();
 	}

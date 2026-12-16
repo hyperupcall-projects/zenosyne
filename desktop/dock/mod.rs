@@ -52,7 +52,9 @@ use chrono::NaiveDate;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle, channel};
+use smithay_client_toolkit::reexports::calloop::{
+	EventLoop, LoopHandle, RegistrationToken, channel,
+};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{
@@ -154,15 +156,10 @@ pub fn run() -> Result<()> {
 				let updated = dock.config.clone().with_views(&config.views);
 				if updated != dock.config {
 					let follow_changed = updated.follows_panel != dock.config.follows_panel;
-					let moved = (updated.all_monitors, &updated.monitor)
-						!= (dock.config.all_monitors, &dock.config.monitor);
 					dock.config = updated;
 					for strip in &mut dock.strips {
 						configure_layer(&strip.layer, &dock.config);
 						strip.regions_for = None;
-					}
-					if moved {
-						dock.place_strips(None);
 					}
 					if follow_changed {
 						dock.window = day_window(&dock.config);
@@ -170,7 +167,11 @@ pub fn run() -> Result<()> {
 					}
 					dock.draw();
 				}
+				let monitors = dock.app_config.views.monitors(dock.setup().as_deref());
 				dock.app_config.views = config.views;
+				if dock.app_config.views.monitors(dock.setup().as_deref()).dock != monitors.dock {
+					dock.place_strips(None);
+				}
 				if dock.app_config.appearance.time_format != config.appearance.time_format {
 					dock.app_config.appearance.time_format = config.appearance.time_format;
 					dock.refresh_segments();
@@ -261,6 +262,7 @@ pub fn run() -> Result<()> {
 		wake,
 		closing: false,
 		exit: false,
+		noting: None,
 	};
 	dock.refresh_segments();
 
@@ -270,6 +272,7 @@ pub fn run() -> Result<()> {
 	event_queue.roundtrip(&mut dock)?;
 	dock.placing = true;
 	dock.place_strips(None);
+	dock.note_setup();
 
 	WaylandSource::new(connection, event_queue)
 		.insert(handle.clone())
@@ -525,29 +528,6 @@ impl Scroll {
 	}
 }
 
-/// Where strips go: one per monitor with `all` on, otherwise one on the
-/// monitor named `monitor`. `None` leaves the monitor to the compositor,
-/// which picks the active one; it is also where a strip goes when the named
-/// monitor is not connected, or there are no monitors to list yet.
-fn placements<T: Clone>(
-	all: bool,
-	monitor: Option<&str>,
-	outputs: &[(T, Option<String>)],
-) -> Vec<Option<T>> {
-	if all && !outputs.is_empty() {
-		return outputs
-			.iter()
-			.map(|(output, _)| Some(output.clone()))
-			.collect();
-	}
-	let named = monitor.and_then(|monitor| {
-		outputs
-			.iter()
-			.find(|(_, name)| name.as_deref() == Some(monitor))
-	});
-	vec![named.map(|(output, _)| output.clone())]
-}
-
 /// The strip on one monitor, and what the pointer is doing over it.
 struct Strip {
 	layer: LayerSurface,
@@ -634,6 +614,8 @@ struct Dock {
 	/// Whether the strips are fading out so the dock can quit.
 	closing: bool,
 	exit: bool,
+	/// Waits for the monitors to settle after a change, to note them then.
+	noting: Option<RegistrationToken>,
 }
 
 impl Dock {
@@ -647,6 +629,36 @@ impl Dock {
 			.position(|strip| strip.layer.wl_surface() == surface)
 	}
 
+	/// The monitors connected, but for `gone`, a monitor being disconnected,
+	/// which is still listed while that is announced.
+	fn outputs(
+		&self,
+		gone: Option<&wl_output::WlOutput>,
+	) -> Vec<(wl_output::WlOutput, Option<crate::monitors::Monitor>)> {
+		self.output_state
+			.outputs()
+			.filter(|output| Some(output) != gone)
+			.map(|output| {
+				let monitor = self.output_state.info(&output).and_then(|info| {
+					let name = info.name.clone()?;
+					Some(crate::monitors::monitor(name, &info))
+				});
+				(output, monitor)
+			})
+			.collect()
+	}
+
+	/// What the "Multimonitor" choices for the monitors connected now are
+	/// saved under.
+	fn setup(&self) -> Option<String> {
+		let monitors: Vec<_> = self
+			.outputs(None)
+			.into_iter()
+			.filter_map(|(_, monitor)| monitor)
+			.collect();
+		crate::monitors::setup(&monitors)
+	}
+
 	/// Puts a strip on every monitor that should have one, and takes it off
 	/// those that should not. `gone` is a monitor being disconnected, which
 	/// is still listed while that is announced.
@@ -654,20 +666,18 @@ impl Dock {
 		if !self.placing || self.closing {
 			return;
 		}
-		let outputs: Vec<_> = self
-			.output_state
-			.outputs()
-			.filter(|output| Some(output) != gone)
-			.map(|output| {
-				let name = self.output_state.info(&output).and_then(|info| info.name);
-				(output, name)
-			})
+		let outputs = self.outputs(gone);
+		let monitors: Vec<_> = outputs
+			.iter()
+			.filter_map(|(_, monitor)| monitor.clone())
 			.collect();
-		let wanted = placements(
-			self.config.all_monitors,
-			self.config.monitor.as_deref(),
-			&outputs,
-		);
+		let setup = crate::monitors::setup(&monitors);
+		let choice = self.app_config.views.monitors(setup.as_deref()).dock;
+		let named: Vec<_> = outputs
+			.into_iter()
+			.map(|(output, monitor)| (output, monitor.map(|monitor| monitor.name)))
+			.collect();
+		let wanted = crate::monitors::placements(&choice, &named);
 		self.strips.retain(|strip| wanted.contains(&strip.output));
 		for output in wanted {
 			if !self.strips.iter().any(|strip| strip.output == output) {
@@ -711,6 +721,47 @@ impl Dock {
 			hovered_control: None,
 			pointer_position: None,
 		});
+	}
+
+	/// Notes the monitors connected once they have settled, so the
+	/// "Multimonitor" choices are kept for each set of them (see
+	/// [`crate::config::ViewSettings::monitors_connected`]).
+	fn note_setup_soon(&mut self) {
+		if let Some(token) = self.noting.take() {
+			self.loop_handle.remove(token);
+		}
+		let settled = Timer::from_duration(crate::monitors::SETTLE);
+		match self.loop_handle.insert_source(settled, |_, _, dock| {
+			dock.noting = None;
+			dock.note_setup();
+			TimeoutAction::Drop
+		}) {
+			Ok(token) => self.noting = Some(token),
+			Err(error) => log::warn!("could not wait for the monitors to settle: {error}"),
+		}
+	}
+
+	fn note_setup(&mut self) {
+		let Some(setup) = self.setup() else {
+			return;
+		};
+		// Noted here as well, so a set is saved once even before the saved
+		// settings come back.
+		if !self.app_config.views.monitors_connected(&setup) {
+			return;
+		}
+		let saving = std::thread::Builder::new()
+			.name("dock-monitors".into())
+			.spawn(move || {
+				if let Err(error) = Config::update_stored(|config| {
+					config.views.monitors_connected(&setup);
+				}) {
+					log::warn!("could not save the monitors connected: {error}");
+				}
+			});
+		if let Err(error) = saving {
+			log::warn!("could not save the monitors connected: {error}");
+		}
 	}
 
 	/// The name of the monitor a strip is on, so the popover can open beside
@@ -1198,10 +1249,12 @@ impl OutputHandler for Dock {
 
 	fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
 		self.place_strips(None);
+		self.note_setup_soon();
 	}
 
 	fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
 		self.place_strips(None);
+		self.note_setup_soon();
 	}
 
 	fn output_destroyed(
@@ -1211,6 +1264,7 @@ impl OutputHandler for Dock {
 		output: wl_output::WlOutput,
 	) {
 		self.place_strips(Some(&output));
+		self.note_setup_soon();
 	}
 }
 
@@ -1497,35 +1551,6 @@ mod tests {
 			value120,
 			..AxisScroll::default()
 		}
-	}
-
-	fn monitors() -> Vec<(u32, Option<String>)> {
-		vec![
-			(1, Some("eDP-1".into())),
-			(2, Some("DP-1".into())),
-			(3, None),
-		]
-	}
-
-	#[test]
-	fn on_all_monitors_every_monitor_gets_a_strip() {
-		assert_eq!(
-			placements(true, Some("DP-1"), &monitors()),
-			[Some(1), Some(2), Some(3)]
-		);
-	}
-
-	#[test]
-	fn otherwise_one_strip_goes_on_the_named_monitor() {
-		assert_eq!(placements(false, Some("DP-1"), &monitors()), [Some(2)]);
-	}
-
-	#[test]
-	fn the_compositor_picks_when_no_monitor_or_a_missing_one_is_named() {
-		assert_eq!(placements(false, None, &monitors()), [None]);
-		assert_eq!(placements(false, Some("HDMI-A-1"), &monitors()), [None]);
-		// Before any monitor is known there is still a strip.
-		assert_eq!(placements::<u32>(true, None, &[]), [None]);
 	}
 
 	#[test]

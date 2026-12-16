@@ -181,11 +181,7 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 		// Settings says whether the tokens work, as of now.
 		state.inbox.voice.recheck_token();
 		state.travel.mapbox.0.recheck();
-		// The monitors offered under "Multimonitor" are the ones connected now.
-		let monitors =
-			crate::blocking::run(|| crate::monitors::list().map_err(|error| format!("{error:#}")))
-				.map(|listed| Message::Settings(SettingsMessage::MonitorsListed(listed)));
-		Task::batch([close, super::on_settings::check_tokens(state), monitors])
+		Task::batch([close, super::on_settings::check_tokens(state)])
 	} else {
 		close
 	}

@@ -33,6 +33,7 @@ mod on_selection;
 pub use on_selection::{SelectMode, Selection};
 mod on_settings;
 mod on_system;
+pub(crate) use on_system::move_panel;
 mod on_task;
 mod pane_resize;
 pub use pane_resize::{Pane, PaneResize, ResizeEdge};
@@ -466,7 +467,8 @@ pub struct State {
 	/// Set when the panel window is closed to open it again on another
 	/// monitor.
 	pub panel_reopen: bool,
-	/// The monitors connected, as of when Settings was last opened.
+	/// The monitors connected, kept up to date in the side panel. Empty
+	/// where they cannot be listed.
 	pub monitors: Vec<crate::monitors::Monitor>,
 	pub flash: Option<Flash>,
 	/// True while a sound or flash is still asking to be dismissed.
@@ -669,13 +671,10 @@ pub enum SettingsMessage {
 	WindowAnimationSelected(config::WindowAnimation),
 	DockHourLinesToggled(bool),
 	DockFollowsPanelToggled(bool),
-	/// "Enable dock on all monitors" was switched.
-	DockAllMonitorsToggled(bool),
-	/// "Show panel on" was set to the monitor with this output name, or to
-	/// the active monitor.
-	PanelMonitorSelected(Option<String>),
-	/// The monitors connected now, or why they could not be listed.
-	MonitorsListed(Result<Vec<crate::monitors::Monitor>, String>),
+	/// "Show dock on" was chosen, for the monitors connected now.
+	DockMonitorSelected(config::MonitorChoice),
+	/// "Show panel on" was chosen, for the monitors connected now.
+	PanelMonitorSelected(config::MonitorChoice),
 	/// Daily backups of the database were turned on or off.
 	BackupsToggled(bool),
 	/// Quit and start again from the binary on disk.
@@ -807,6 +806,8 @@ pub enum SystemMessage {
 	/// A window opened or its scale may have changed, so it is asked again.
 	WindowScaleChanged(window::Id),
 	WindowScaleFactor(window::Id, f32),
+	/// The monitors connected now, which have changed.
+	MonitorsChanged(Vec<crate::monitors::Monitor>),
 	FlashFinished,
 	/// Show/hide commands from the panel daemon are waiting to be read.
 	PanelCommandPolled,
@@ -1234,6 +1235,29 @@ impl State {
 		)
 	}
 
+	/// What the "Multimonitor" choices for the monitors connected now are
+	/// saved under, when they are known.
+	pub fn monitor_setup(&self) -> Option<String> {
+		crate::monitors::setup(&self.monitors)
+	}
+
+	/// The "Multimonitor" choices for the monitors connected now.
+	pub fn monitor_choices(&self) -> config::MonitorPlacement {
+		self.config.views.monitors(self.monitor_setup().as_deref())
+	}
+
+	/// The output names of the monitors the side panel goes on: each of them
+	/// with "All monitors", otherwise just one. `None` leaves the monitor to
+	/// the compositor, which picks the active one.
+	pub fn panel_outputs(&self) -> Vec<Option<String>> {
+		let outputs: Vec<_> = self
+			.monitors
+			.iter()
+			.map(|monitor| (monitor.name.clone(), Some(monitor.name.clone())))
+			.collect();
+		crate::monitors::placements(&self.monitor_choices().panel, &outputs)
+	}
+
 	/// The window border, snapped to whole device pixels. At fractional
 	/// scales a logical width would otherwise round differently per side.
 	pub fn frame_border_width(&self, window: Option<window::Id>) -> f32 {
@@ -1569,6 +1593,12 @@ pub fn boot_sidebar() -> (State, Task<Message>) {
 	});
 
 	state.panel_config = Some(panel.clone());
+	// Known before the panel first opens, so it opens where its settings
+	// say for these monitors.
+	state.monitors = crate::monitors::list().unwrap_or_else(|error| {
+		log::warn!("could not list the monitors: {error:#}");
+		Vec::new()
+	});
 	state.reminders.active = true;
 	state.slack.active = true;
 
@@ -1973,6 +2003,12 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 			Subscription::none()
 		},
 		config::watch().map(|v0| Message::System(SystemMessage::ConfigReloaded(v0))),
+		// The side panel follows the monitors as they come and go.
+		if state.sidebar.is_some() {
+			crate::monitors::watch().map(|v0| Message::System(SystemMessage::MonitorsChanged(v0)))
+		} else {
+			Subscription::none()
+		},
 		iced::system::theme_changes()
 			.map(|mode| Message::System(SystemMessage::SystemThemeMode(mode))),
 		window::close_events().map(|v0| Message::System(SystemMessage::WindowClosed(v0))),

@@ -11,6 +11,17 @@ pub(super) fn check_tokens(state: &mut State) -> Task<Message> {
 	])
 }
 
+/// Makes `choices` the "Multimonitor" settings for the monitors connected
+/// now, and the ones a set of monitors not seen before starts with.
+fn choose_monitors(state: &mut State, choices: config::MonitorPlacement) -> Task<Message> {
+	if choices == state.monitor_choices() {
+		return Task::none();
+	}
+	let setup = state.monitor_setup();
+	state.config.views.set_monitors(setup.as_deref(), choices);
+	queue_save(state)
+}
+
 pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Message> {
 	match message {
 		SettingsMessage::EncryptionPassword(value) => {
@@ -371,24 +382,17 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.views.dock_follows_panel = on;
 			queue_save(state)
 		}
-		SettingsMessage::DockAllMonitorsToggled(on) => {
-			state.config.views.dock_all_monitors = on;
-			queue_save(state)
+		// The side panel's surfaces follow these at once (see
+		// `panel::layer`), and the dock once they are saved.
+		SettingsMessage::DockMonitorSelected(choice) => {
+			let mut choices = state.monitor_choices();
+			choices.dock = choice;
+			choose_monitors(state, choices)
 		}
-		SettingsMessage::PanelMonitorSelected(monitor) => {
-			if state.config.views.panel_monitor == monitor {
-				return Task::none();
-			}
-			state.config.views.panel_monitor = monitor;
-			let moved = super::on_system::move_panel(state);
-			Task::batch([moved, queue_save(state)])
-		}
-		SettingsMessage::MonitorsListed(listed) => {
-			match listed {
-				Ok(monitors) => state.monitors = monitors,
-				Err(error) => log::warn!("could not list the monitors: {error}"),
-			}
-			Task::none()
+		SettingsMessage::PanelMonitorSelected(choice) => {
+			let mut choices = state.monitor_choices();
+			choices.panel = choice;
+			choose_monitors(state, choices)
 		}
 		SettingsMessage::BackupsToggled(on) => {
 			state.config.backups.enabled = on;

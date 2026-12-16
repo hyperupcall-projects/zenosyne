@@ -28,6 +28,8 @@ enum Message {
 	Opened(window::Id, iced::Size),
 	Focused(window::Id),
 	Unfocused(window::Id),
+	/// The pointer came onto a surface.
+	Entered(window::Id),
 	PopoverPolled,
 }
 
@@ -75,6 +77,45 @@ struct Panel {
 	moving: Option<window::Id>,
 	/// The surface of this process that has the keyboard, if any.
 	focused: Option<window::Id>,
+	/// The output name of the monitor the side panel's main surface, `id`,
+	/// was put on, or `None` when that was left to the compositor.
+	placed_on: Option<String>,
+	/// The side panel's surfaces on the other monitors, with "All monitors",
+	/// each with its monitor's output name. They show the same as `id`.
+	mirrors: Vec<(window::Id, String)>,
+	/// The monitors the side panel was last put on, as
+	/// [`State::panel_outputs`] named them.
+	wanted: Vec<Option<String>>,
+	/// The side panel surface the pointer or the keyboard was last on.
+	in_use: Option<window::Id>,
+}
+
+impl Panel {
+	/// The output name of the monitor of `id`, if it is one of the side
+	/// panel's other surfaces.
+	fn mirror(&self, id: window::Id) -> Option<&str> {
+		self.mirrors
+			.iter()
+			.find(|(mirror, _)| *mirror == id)
+			.map(|(_, output)| output.as_str())
+	}
+
+	/// Whether `id` is one of the side panel's surfaces.
+	fn is_panel(&self, id: window::Id) -> bool {
+		Some(id) == self.id || self.mirror(id).is_some()
+	}
+
+	/// The side panel's surfaces: the main one, then the others.
+	fn surfaces(&self) -> impl Iterator<Item = window::Id> + '_ {
+		self.id
+			.into_iter()
+			.chain(self.mirrors.iter().map(|(id, _)| *id))
+	}
+
+	/// The side panel surface on the monitor in use.
+	fn in_use(&self) -> Option<window::Id> {
+		self.in_use.filter(|&id| self.is_panel(id)).or(self.id)
+	}
 }
 
 type ClockSignal = smithay_client_toolkit::reexports::calloop::channel::Sender<ClockStatus>;
@@ -383,19 +424,144 @@ fn relocate(panel: &mut Panel, output: String) -> Task<Message> {
 	layer(id, LayerAction::RemoveWindow)
 }
 
-/// The monitor for the panel's surfaces, or for the dock's popover.
+/// The monitor for the panel's main surface, or for the dock's popover.
 fn output_option(panel: &Panel) -> OutputOption {
-	let named = if panel.commands.is_some() {
-		panel.output.clone()
-	} else {
-		panel.app.config.views.panel_monitor.clone()
-	};
-	match named {
-		Some(name) => OutputOption::OutputName(name),
+	if panel.commands.is_some() {
 		// The popover stays where it always was until the dock says.
-		None if panel.commands.is_some() => OutputOption::LastOutput,
-		// The compositor puts it on the active monitor.
-		None => OutputOption::Active,
+		return panel
+			.output
+			.clone()
+			.map_or(OutputOption::LastOutput, OutputOption::OutputName);
+	}
+	if panel.app.task_creation_window {
+		// `zenosyne add` goes with a panel kept on one monitor.
+		return match panel.app.monitor_choices().panel {
+			crate::config::MonitorChoice::Named(name) => OutputOption::OutputName(name),
+			_ => OutputOption::Active,
+		};
+	}
+	// The compositor puts it on the active monitor when none is named.
+	panel
+		.placed_on
+		.clone()
+		.map_or(OutputOption::Active, OutputOption::OutputName)
+}
+
+/// The monitor for what opens beside the side panel: that of its surface
+/// in use.
+fn beside_panel(panel: &Panel) -> OutputOption {
+	match panel.in_use.and_then(|id| panel.mirror(id)) {
+		Some(output) => OutputOption::OutputName(output.to_owned()),
+		None => output_option(panel),
+	}
+}
+
+/// Opens another surface of the side panel, like its main one, on the
+/// monitor named `output`.
+fn open_mirror(panel: &mut Panel, output: String) -> Task<Message> {
+	let id = window::Id::unique();
+	panel.mirrors.push((id, output.clone()));
+	let side = panel
+		.app
+		.sidebar
+		.as_ref()
+		.map_or(Side::Left, |sidebar| sidebar.side);
+	layer(
+		id,
+		LayerAction::NewLayerShell {
+			id,
+			settings: NewLayerShellSettings {
+				size: Some((panel.width, 0)),
+				layer: Layer::Top,
+				anchor: anchor(side),
+				exclusive_zone: Some(exclusive_zone(&panel.app.config.views, panel.width)),
+				margin: Some((0, 0, 0, 0)),
+				keyboard_interactivity: KeyboardInteractivity::OnDemand,
+				output_option: OutputOption::OutputName(output),
+				events_transparent: false,
+				namespace: Some("zenosyne-panel".to_owned()),
+			},
+		},
+	)
+}
+
+/// Keeps a visible side panel on the monitors its settings name, as they or
+/// the monitors connected change. With "All monitors" a surface opens on
+/// each monitor plugged in and closes on each taken away. When the main
+/// surface's monitor is no longer one of them, the panel opens again where
+/// it should be.
+fn follow_monitors(panel: &mut Panel) -> Task<Message> {
+	if panel.commands.is_some() || panel.app.task_creation_window || panel.app.sidebar.is_none() {
+		return Task::none();
+	}
+	let wanted = panel.app.panel_outputs();
+	// Hidden, still opening, or closing to open again: it opens where they
+	// say anyway.
+	if wanted == panel.wanted
+		|| panel.id.is_none()
+		|| panel.app.main_window != panel.id
+		|| panel.app.panel_expected_close
+	{
+		return Task::none();
+	}
+	panel.wanted = wanted.clone();
+	if !wanted.contains(&panel.placed_on) {
+		return adapt(app::move_panel(&mut panel.app));
+	}
+	let others: Vec<String> = wanted
+		.into_iter()
+		.flatten()
+		.filter(|output| Some(output) != panel.placed_on.as_ref())
+		.collect();
+	let mut tasks = Vec::new();
+	panel.mirrors.retain(|(id, output)| {
+		let keep = others.contains(output);
+		if !keep {
+			tasks.push(layer(*id, LayerAction::RemoveWindow));
+		}
+		keep
+	});
+	for output in others {
+		if panel.mirrors.iter().all(|(_, mirror)| *mirror != output) {
+			tasks.push(open_mirror(panel, output));
+		}
+	}
+	Task::batch(tasks)
+}
+
+/// One of the side panel's surfaces closed. When the compositor closes the
+/// main one, as its monitor has gone, another takes its place, so the panel
+/// stays on the monitors left.
+fn surface_closed(panel: &mut Panel, id: window::Id) {
+	panel.mirrors.retain(|(mirror, _)| *mirror != id);
+	if Some(id) == panel.id
+		&& panel.commands.is_none()
+		&& !panel.app.panel_expected_close
+		&& !panel.mirrors.is_empty()
+	{
+		let (next, output) = panel.mirrors.remove(0);
+		panel.id = Some(next);
+		panel.placed_on = Some(output);
+		panel.app.main_window = Some(next);
+	}
+}
+
+/// Where the pointer is over another of the side panel's surfaces, it is
+/// over the same place on the main one, the only one the app knows.
+fn as_main(panel: &Panel, message: Message) -> Message {
+	use app::{Message as App, TaskMessage};
+	let main = |id| match panel.id {
+		Some(main) if panel.mirror(id).is_some() => main,
+		_ => id,
+	};
+	match message {
+		Message::App(App::Task(TaskMessage::TaskDragMoved(id, position))) => {
+			Message::App(App::Task(TaskMessage::TaskDragMoved(main(id), position)))
+		}
+		Message::App(App::Task(TaskMessage::TaskDragReleased(id))) => {
+			Message::App(App::Task(TaskMessage::TaskDragReleased(main(id))))
+		}
+		message => message,
 	}
 }
 
@@ -542,6 +708,9 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 		app::Message::System(app::SystemMessage::WindowClosed(id)) => Some(*id),
 		_ => None,
 	};
+	if let Some(id) = closed {
+		surface_closed(panel, id);
+	}
 	let before = showing(&panel.app);
 	let task = if panel.commands.is_some() {
 		if let app::Message::Inbox(action) = message {
@@ -603,18 +772,12 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 	let reservation = if !panel.app.task_creation_window
 		&& (previous != panel.app.config.views.panel_reserve_space || previous_width != panel.width)
 	{
-		panel
-			.id
-			.map(|id| {
-				layer(
-					id,
-					LayerAction::ExclusiveZoneChange(exclusive_zone(
-						&panel.app.config.views,
-						panel.width,
-					)),
-				)
-			})
-			.unwrap_or_else(Task::none)
+		let zone = exclusive_zone(&panel.app.config.views, panel.width);
+		Task::batch(
+			panel
+				.surfaces()
+				.map(|id| layer(id, LayerAction::ExclusiveZoneChange(zone))),
+		)
 	} else {
 		Task::none()
 	};
@@ -630,15 +793,23 @@ fn update_app(panel: &mut Panel, message: app::Message) -> Task<Message> {
 	} else {
 		Task::none()
 	};
-	Task::batch([adapt(task), reservation, hide, placement, reopen])
+	let follow = follow_monitors(panel);
+	Task::batch([adapt(task), reservation, hide, placement, reopen, follow])
 }
 
 fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 	match message {
-		Message::Focused(id) => panel.focused = Some(id),
+		Message::Focused(id) => {
+			panel.focused = Some(id);
+			if panel.is_panel(id) {
+				panel.in_use = Some(id);
+			}
+		}
 		Message::Unfocused(id) if panel.focused == Some(id) => panel.focused = None,
+		Message::Entered(id) if panel.is_panel(id) => panel.in_use = Some(id),
 		_ => {}
 	}
+	let message = as_main(panel, message);
 	let task = handle(panel, message);
 	report_focus(panel);
 	Task::batch([task, sync_clock(panel)])
@@ -649,7 +820,7 @@ fn update(panel: &mut Panel, message: Message) -> Task<Message> {
 fn report_focus(panel: &Panel) {
 	let focused = panel
 		.focused
-		.is_some_and(|id| Some(id) == panel.id || panel.app.editor_window == Some(id));
+		.is_some_and(|id| panel.is_panel(id) || panel.app.editor_window == Some(id));
 	panel
 		.app
 		.panel_focused
@@ -765,6 +936,7 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 				Task::none()
 			}
 		}
+		Message::Entered(_) => Task::none(),
 		Message::Unfocused(id) => {
 			if panel.app.task_creation_window && Some(id) == panel.id {
 				blurred(panel, Instant::now())
@@ -777,7 +949,8 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 			app::SystemMessage::PanelFocusRequested(id),
 		))) => {
 			if Some(id) == panel.id && !panel.app.task_creation_window {
-				take_keyboard(id)
+				// The surface on the monitor in use takes it.
+				take_keyboard(panel.in_use().unwrap_or(id))
 			} else {
 				Task::none()
 			}
@@ -835,6 +1008,7 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 				let popover = panel.app.task_creation_window && !flash;
 				let editor_window = panel.app.editor_window == Some(id);
 				let mut margin = (0, 0, 0, 0);
+				let mut stale = Vec::new();
 				let (anchor, size, zone, namespace) = if editor_window {
 					let side = panel.app.sidebar.as_ref().map_or(Side::Left, |s| s.side);
 					margin = editor_window_margin(panel);
@@ -855,6 +1029,12 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 				} else {
 					panel.id = Some(id);
 					panel.width = width;
+					// With "All monitors" this is the surface on the first,
+					// and the others open alongside it.
+					panel.wanted = panel.app.panel_outputs();
+					panel.placed_on = panel.wanted.first().cloned().flatten();
+					stale = std::mem::take(&mut panel.mirrors);
+					panel.in_use = None;
 					let side = panel
 						.app
 						.sidebar
@@ -868,7 +1048,22 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 					)
 				};
 				panel.opening.insert(id, sender);
-				layer(
+				let main = Some(id) == panel.id && !popover;
+				let mirrors = if main {
+					// Any left from before are closed rather than left behind.
+					let stale = stale
+						.into_iter()
+						.map(|(mirror, _)| layer(mirror, LayerAction::RemoveWindow));
+					let others: Vec<_> = panel.wanted.iter().skip(1).flatten().cloned().collect();
+					let opened: Vec<_> = others
+						.into_iter()
+						.map(|output| open_mirror(panel, output))
+						.collect();
+					Task::batch(stale.chain(opened))
+				} else {
+					Task::none()
+				};
+				let open = layer(
 					id,
 					LayerAction::NewLayerShell {
 						id,
@@ -897,10 +1092,13 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 									KeyboardInteractivity::OnDemand
 								}
 							},
-							// A flash covers the monitor in use. Everything else
-							// goes with the panel, or beside the dock's strip.
+							// A flash covers the monitor in use. An editor goes
+							// beside the panel surface in use, and everything
+							// else with the panel, or beside the dock's strip.
 							output_option: if flash {
 								OutputOption::LastOutput
+							} else if editor_window {
+								beside_panel(panel)
 							} else {
 								output_option(panel)
 							},
@@ -916,7 +1114,18 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 							namespace: Some(namespace),
 						},
 					},
-				)
+				);
+				open.chain(mirrors)
+			}
+			WindowAction::Close(id) if Some(id) == panel.id && !panel.mirrors.is_empty() => {
+				// The panel's other surfaces go with it.
+				let others: Vec<_> = panel
+					.mirrors
+					.drain(..)
+					.map(|(mirror, _)| layer(mirror, LayerAction::RemoveWindow))
+					.collect();
+				let close = Action::<Infallible>::Window(WindowAction::Close(id));
+				Task::batch(others).chain(iced_runtime::task::effect(close))
 			}
 			WindowAction::Resize(id, size) if panel.app.editor_window == Some(id) => {
 				let margin = editor_window_margin(panel);
@@ -932,27 +1141,31 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 				// Height stays compositor-controlled between the top/bottom
 				// anchors. Iced's transparent screen gutter is already part
 				// of this width. Widget overlays never change it.
-				let resize = layer(id, LayerAction::SizeChange((panel.width, 0)));
-				let reserve = layer(
-					id,
-					LayerAction::ExclusiveZoneChange(exclusive_zone(
-						&panel.app.config.views,
-						panel.width,
-					)),
-				);
+				let width = panel.width;
+				let zone = exclusive_zone(&panel.app.config.views, width);
+				// Its surfaces on other monitors are resized with it.
+				let surfaces: Vec<_> = panel
+					.surfaces()
+					.map(|id| {
+						let resize = layer(id, LayerAction::SizeChange((width, 0)));
+						let reserve = layer(id, LayerAction::ExclusiveZoneChange(zone));
+						// Release the old work area before shrinking the
+						// surface. When growing, establish the larger surface
+						// before reserving it.
+						if width < previous_width {
+							reserve.chain(resize)
+						} else {
+							resize.chain(reserve)
+						}
+					})
+					.collect();
 				// The overlay starts where the panel ends, so it moves with it.
 				let follow = panel
 					.app
 					.editor_window
 					.map(|id| layer(id, LayerAction::MarginChange(editor_window_margin(panel))))
 					.unwrap_or_else(Task::none);
-				// Release the old work area before shrinking the surface.
-				// When growing, establish the larger surface before reserving it.
-				if panel.width < previous_width {
-					reserve.chain(resize).chain(follow)
-				} else {
-					resize.chain(reserve).chain(follow)
-				}
+				Task::batch(surfaces).chain(follow)
 			}
 			WindowAction::GetMonitorSize(_, sender) => {
 				// Like winit on Wayland: there is no global monitor geometry.
@@ -1017,6 +1230,10 @@ fn boot_surface(popover: bool) -> (Panel, Task<Message>) {
 			output: None,
 			moving: None,
 			focused: None,
+			placed_on: None,
+			mirrors: Vec::new(),
+			wanted: Vec::new(),
+			in_use: None,
 		},
 		adapt(task),
 	)
@@ -1044,6 +1261,7 @@ fn subscription(panel: &Panel) -> Subscription<Message> {
 			}
 			iced::Event::Window(window::Event::Focused) => Some(Message::Focused(id)),
 			iced::Event::Window(window::Event::Unfocused) => Some(Message::Unfocused(id)),
+			iced::Event::Mouse(iced::mouse::Event::CursorEntered) => Some(Message::Entered(id)),
 			_ => None,
 		}),
 	])
@@ -1151,6 +1369,10 @@ mod tests {
 			output: None,
 			moving: None,
 			focused: None,
+			placed_on: None,
+			mirrors: Vec::new(),
+			wanted: vec![None],
+			in_use: None,
 		}
 	}
 
@@ -1734,19 +1956,325 @@ mod tests {
 			.expect("a surface is opened")
 	}
 
+	fn monitors(names: &[&str]) -> Vec<crate::monitors::Monitor> {
+		names
+			.iter()
+			.map(|name| crate::monitors::Monitor {
+				name: (*name).into(),
+				description: String::new(),
+			})
+			.collect()
+	}
+
+	/// Puts the side panel on `choice` for the monitors connected.
+	fn choose(panel: &mut Panel, choice: crate::config::MonitorChoice) {
+		let setup = panel.app.monitor_setup();
+		let mut choices = panel.app.monitor_choices();
+		choices.panel = choice;
+		panel
+			.app
+			.config
+			.views
+			.set_monitors(setup.as_deref(), choices);
+	}
+
+	/// Asks the runtime to open the side panel as `id`, which the app then
+	/// knows as its main window.
+	fn show(panel: &mut Panel, id: window::Id) -> Vec<Message> {
+		let (sender, _receiver) = oneshot::channel();
+		let messages = outputs(update(
+			panel,
+			Message::Runtime(Action::Window(WindowAction::Open(
+				id,
+				window::Settings {
+					size: iced::Size::new(216.0, 10_000.0),
+					..Default::default()
+				},
+				sender,
+			))),
+		));
+		panel.app.main_window = Some(id);
+		messages
+	}
+
+	/// The surfaces opened, and on which monitors.
+	fn opened(messages: Vec<Message>) -> Vec<(window::Id, OutputOption)> {
+		messages
+			.into_iter()
+			.filter_map(|message| match message {
+				Message::Layer(LayerShellCustomActionWithId(
+					None,
+					LayerAction::NewLayerShell { id, settings },
+				)) => Some((id, settings.output_option)),
+				_ => None,
+			})
+			.collect()
+	}
+
+	fn removed(messages: &[Message]) -> Vec<window::Id> {
+		messages
+			.iter()
+			.filter_map(|message| match message {
+				Message::Layer(LayerShellCustomActionWithId(
+					Some(id),
+					LayerAction::RemoveWindow,
+				)) => Some(*id),
+				_ => None,
+			})
+			.collect()
+	}
+
+	fn closes(messages: &[Message], id: window::Id) -> bool {
+		messages.iter().any(|message| {
+			matches!(message, Message::Runtime(Action::Window(WindowAction::Close(target))) if *target == id)
+		})
+	}
+
+	fn connect(panel: &mut Panel, names: &[&str]) -> Vec<Message> {
+		outputs(update_app(
+			panel,
+			app::Message::System(app::SystemMessage::MonitorsChanged(monitors(names))),
+		))
+	}
+
+	fn select(panel: &mut Panel, choice: crate::config::MonitorChoice) -> Vec<Message> {
+		outputs(update_app(
+			panel,
+			app::Message::Settings(app::SettingsMessage::PanelMonitorSelected(choice)),
+		))
+	}
+
 	#[test]
 	fn the_panel_opens_on_its_chosen_monitor_or_the_active_one() {
+		use crate::config::MonitorChoice::Named;
 		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1", "DP-2"]);
 		assert_eq!(
 			opened_on(&mut panel, window::Id::unique()),
 			OutputOption::Active
 		);
 
-		panel.app.config.views.panel_monitor = Some("DP-2".into());
+		choose(&mut panel, Named("DP-2".into()));
 		assert_eq!(
 			opened_on(&mut panel, window::Id::unique()),
 			OutputOption::OutputName("DP-2".into())
 		);
+
+		// One that is not connected leaves it to the compositor.
+		choose(&mut panel, Named("HDMI-A-1".into()));
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::Active
+		);
+	}
+
+	#[test]
+	fn on_all_monitors_the_panel_opens_on_each_and_hides_from_each() {
+		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		choose(&mut panel, crate::config::MonitorChoice::All);
+		let id = window::Id::unique();
+		let opened = opened(show(&mut panel, id));
+		assert_eq!(opened.len(), 2);
+		assert_eq!(opened[0], (id, OutputOption::OutputName("eDP-1".into())));
+		let (mirror, ref output) = opened[1];
+		assert_eq!(*output, OutputOption::OutputName("DP-1".into()));
+
+		// Resized together.
+		let messages = outputs(update(
+			&mut panel,
+			Message::Runtime(Action::Window(WindowAction::Resize(
+				id,
+				iced::Size::new(300.0, 800.0),
+			))),
+		));
+		for surface in [id, mirror] {
+			assert!(messages.iter().any(|message| matches!(message,
+				Message::Layer(LayerShellCustomActionWithId(Some(target), LayerAction::SizeChange((300, 0))))
+					if *target == surface)));
+		}
+
+		// Hidden together.
+		let messages = outputs(update(
+			&mut panel,
+			Message::Runtime(Action::Window(WindowAction::Close(id))),
+		));
+		assert_eq!(removed(&messages), [mirror]);
+		assert!(panel.mirrors.is_empty());
+	}
+
+	#[test]
+	fn on_all_monitors_the_panel_follows_them_as_they_are_plugged_in_and_out() {
+		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1"]);
+		choose(&mut panel, crate::config::MonitorChoice::All);
+		let id = window::Id::unique();
+		assert_eq!(opened(show(&mut panel, id)).len(), 1);
+
+		// The new set of monitors keeps "All monitors", so the new one gets
+		// the panel too, and the one already showing it stays.
+		let opened = opened(connect(&mut panel, &["eDP-1", "DP-1"]));
+		let [(mirror, ref output)] = opened[..] else {
+			panic!("one more surface: {opened:?}");
+		};
+		assert_eq!(*output, OutputOption::OutputName("DP-1".into()));
+		assert_eq!(panel.id, Some(id));
+		assert!(!panel.app.panel_expected_close);
+
+		let messages = connect(&mut panel, &["eDP-1"]);
+		assert_eq!(removed(&messages), [mirror]);
+		assert!(panel.mirrors.is_empty());
+		assert!(connect(&mut panel, &["eDP-1"]).is_empty());
+	}
+
+	#[test]
+	fn when_the_main_panels_monitor_goes_another_takes_its_place() {
+		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		choose(&mut panel, crate::config::MonitorChoice::All);
+		let id = window::Id::unique();
+		let mirror = opened(show(&mut panel, id))[1].0;
+
+		// The compositor closes the surface on the monitor unplugged.
+		let messages = outputs(update_app(
+			&mut panel,
+			app::Message::System(app::SystemMessage::WindowClosed(id)),
+		));
+		assert!(
+			!messages
+				.iter()
+				.any(|message| matches!(message, Message::Runtime(Action::Exit))),
+			"the panel does not quit"
+		);
+		assert_eq!(panel.id, Some(mirror));
+		assert_eq!(panel.app.main_window, Some(mirror));
+		assert!(panel.mirrors.is_empty());
+
+		// Then the monitors are listed without it: nothing more to do.
+		assert!(connect(&mut panel, &["DP-1"]).is_empty());
+		assert_eq!(panel.id, Some(mirror));
+	}
+
+	#[test]
+	fn choosing_another_monitor_moves_a_visible_panel_there() {
+		use crate::config::MonitorChoice::{All, Named};
+		let mut panel = panel();
+		panel.app.panel_config = Some(crate::panel::PanelConfig::default());
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		choose(&mut panel, Named("eDP-1".into()));
+		let id = window::Id::unique();
+		let _ = show(&mut panel, id);
+
+		// Onto every monitor: the one it is on keeps it.
+		let opened = opened(select(&mut panel, All));
+		let [(mirror, ref output)] = opened[..] else {
+			panic!("one more surface: {opened:?}");
+		};
+		assert_eq!(*output, OutputOption::OutputName("DP-1".into()));
+		assert!(!panel.app.panel_expected_close);
+
+		// Onto the other monitor alone: it closes everywhere to open there.
+		let messages = select(&mut panel, Named("DP-1".into()));
+		assert!(closes(&messages, id));
+		assert!(panel.app.panel_expected_close);
+		assert!(panel.app.panel_reopen);
+		let messages = outputs(update(
+			&mut panel,
+			Message::Runtime(Action::Window(WindowAction::Close(id))),
+		));
+		assert_eq!(removed(&messages), [mirror]);
+
+		// Closing does not quit: it opens again, on DP-1.
+		let reopen = update_app(
+			&mut panel,
+			app::Message::System(app::SystemMessage::WindowClosed(id)),
+		);
+		assert!(panel.app.main_window.is_none());
+		assert!(!panel.app.panel_expected_close);
+		assert!(block_on(async {
+			let mut stream = iced_runtime::task::into_stream(reopen).unwrap();
+			let mut opens = false;
+			while let Some(action) = stream.next().await {
+				if let Action::Output(Message::Runtime(Action::Window(WindowAction::Open(
+					id,
+					_,
+					sender,
+				)))) = action
+				{
+					opens = true;
+					let _ = sender.send(id);
+				}
+			}
+			opens
+		}));
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::OutputName("DP-1".into())
+		);
+	}
+
+	#[test]
+	fn choosing_a_monitor_for_a_hidden_panel_waits_for_it_to_be_shown() {
+		let mut panel = panel();
+		panel.id = None;
+		panel.app.main_window = None;
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		let messages = select(
+			&mut panel,
+			crate::config::MonitorChoice::Named("DP-1".into()),
+		);
+		assert!(messages.is_empty());
+		assert!(!panel.app.panel_expected_close);
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::OutputName("DP-1".into())
+		);
+	}
+
+	#[test]
+	fn what_opens_beside_the_panel_goes_to_the_monitor_in_use() {
+		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		choose(&mut panel, crate::config::MonitorChoice::All);
+		let id = window::Id::unique();
+		let mirror = opened(show(&mut panel, id))[1].0;
+
+		let _ = update(&mut panel, Message::Entered(mirror));
+		let editor = window::Id::unique();
+		panel.app.editor_window = Some(editor);
+		assert_eq!(
+			opened_on(&mut panel, editor),
+			OutputOption::OutputName("DP-1".into())
+		);
+		// The keyboard comes to the panel there, and counts as the panel's.
+		let messages = outputs(update(
+			&mut panel,
+			Message::App(app::Message::System(
+				app::SystemMessage::PanelFocusRequested(id),
+			)),
+		));
+		assert_eq!(
+			keyboard_changes(&messages),
+			[
+				(mirror, KeyboardInteractivity::None),
+				(mirror, KeyboardInteractivity::OnDemand)
+			]
+		);
+		let _ = update(&mut panel, Message::Focused(mirror));
+		assert!(
+			panel
+				.app
+				.panel_focused
+				.load(std::sync::atomic::Ordering::Relaxed)
+		);
+		// A task dropped there lands as it would on the main surface.
+		assert!(matches!(
+			as_main(
+				&panel,
+				Message::App(app::Message::Task(app::TaskMessage::TaskDragReleased(mirror)))
+			),
+			Message::App(app::Message::Task(app::TaskMessage::TaskDragReleased(target))) if target == id
+		));
 	}
 
 	#[test]

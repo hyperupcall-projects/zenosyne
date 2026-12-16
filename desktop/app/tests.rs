@@ -4203,48 +4203,56 @@ fn the_window_border_is_whole_device_pixels_on_every_side() {
 }
 
 #[test]
-fn choosing_another_monitor_moves_a_visible_panel_there() {
-	let mut state = State::blank();
-	state.sidebar = Some(Sidebar {
-		width: 200.0,
-		side: panel::Side::Left,
+fn a_monitor_plugged_in_keeps_the_multimonitor_choices_until_others_are_made() {
+	use crate::config::MonitorChoice::{All, Named};
+	use crate::monitors::Monitor;
+	let laptop = vec![Monitor {
+		name: "eDP-1".into(),
+		description: String::new(),
+	}];
+	let mut desk = laptop.clone();
+	desk.push(Monitor {
+		name: "DP-1".into(),
+		description: "Dell U2720Q".into(),
 	});
-	state.panel_config = Some(panel::PanelConfig::default());
-	let id = window::Id::unique();
-	state.main_window = Some(id);
+	let connect = |state: &mut State, monitors: &[Monitor]| {
+		let _ = update(
+			state,
+			Message::System(SystemMessage::MonitorsChanged(monitors.to_vec())),
+		);
+	};
 
+	let mut state = State::blank();
+	connect(&mut state, &laptop);
 	let _ = update(
 		&mut state,
-		Message::Settings(SettingsMessage::PanelMonitorSelected(Some("DP-1".into()))),
+		Message::Settings(SettingsMessage::DockMonitorSelected(All)),
 	);
-	assert_eq!(state.config.views.panel_monitor.as_deref(), Some("DP-1"));
-	assert!(state.panel_expected_close);
-	assert!(state.panel_reopen);
-
-	// Closing it does not quit: it opens again, which puts it on DP-1.
-	let reopen = update(&mut state, Message::System(SystemMessage::WindowClosed(id)));
-	assert!(state.main_window.is_none());
-	assert!(!state.panel_expected_close);
-	assert!(!state.panel_reopen);
-	assert!(
-		geometry_actions(reopen)
-			.iter()
-			.any(|action| matches!(action, GeometryAction::Open(_)))
-	);
-}
-
-#[test]
-fn choosing_a_monitor_for_a_hidden_panel_waits_for_it_to_be_shown() {
-	let mut state = State::blank();
-	state.sidebar = Some(Sidebar {
-		width: 200.0,
-		side: panel::Side::Left,
-	});
 	let _ = update(
 		&mut state,
-		Message::Settings(SettingsMessage::PanelMonitorSelected(Some("DP-1".into()))),
+		Message::Settings(SettingsMessage::PanelMonitorSelected(Named("eDP-1".into()))),
 	);
-	assert_eq!(state.config.views.panel_monitor.as_deref(), Some("DP-1"));
-	assert!(!state.panel_expected_close);
-	assert!(!state.panel_reopen);
+	let on_laptop = state.monitor_choices();
+	assert_eq!(on_laptop.dock, All);
+	assert_eq!(on_laptop.panel, Named("eDP-1".into()));
+
+	state.save_queued = false;
+	connect(&mut state, &desk);
+	assert_eq!(state.monitor_choices(), on_laptop, "not reset");
+	assert!(state.save_queued, "the new set is saved with them");
+	let _ = update(
+		&mut state,
+		Message::Settings(SettingsMessage::PanelMonitorSelected(Named("DP-1".into()))),
+	);
+
+	connect(&mut state, &laptop);
+	assert_eq!(state.monitor_choices(), on_laptop);
+	connect(&mut state, &desk);
+	assert_eq!(state.monitor_choices().dock, All);
+	assert_eq!(state.monitor_choices().panel, Named("DP-1".into()));
+
+	// The same monitors again change nothing.
+	state.save_queued = false;
+	connect(&mut state, &desk);
+	assert!(!state.save_queued);
 }
