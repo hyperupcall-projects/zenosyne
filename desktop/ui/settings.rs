@@ -78,10 +78,35 @@ fn number_dropdown<'a>(
 		.iter()
 		.find(|option| option.value == selected)
 		.cloned();
-	super::controls::pick_list(options, selected, move |option| on_select(option.value))
-		.text_size(metrics.label())
-		.width(Fill)
-		.into()
+	fitted(
+		super::controls::pick_list(options, selected, move |option| on_select(option.value))
+			.text_size(metrics.label()),
+		metrics,
+	)
+}
+
+/// A dropdown beside its caption, as wide as its longest option.
+///
+/// A dropdown draws its choice on one line and wraps whatever does not fit
+/// out of sight, under its arrow, so sizing it to the row cut off longer
+/// choices. It is kept to half the window so a long option still leaves its
+/// caption room. Stacked under its caption, it spans the row like the rest.
+fn fitted<'a, T, L, V>(
+	select: iced::widget::PickList<'a, T, L, V, Message, iced::Theme, iced::Renderer>,
+	metrics: &Metrics,
+) -> Element<'a, Message>
+where
+	T: ToString + PartialEq + Clone + 'a,
+	L: std::borrow::Borrow<[T]> + 'a,
+	V: std::borrow::Borrow<T> + 'a,
+{
+	if metrics.breakpoint.is_compact() {
+		select.width(Fill).into()
+	} else {
+		container(select.width(Length::Shrink))
+			.max_width(metrics.size.width / 2.0)
+			.into()
+	}
 }
 
 fn days_shown<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
@@ -340,10 +365,11 @@ where
 	} else {
 		field(
 			label,
-			crate::ui::controls::pick_list(options, selected, on_select)
-				.text_size(metrics.label())
-				.width(Fill)
-				.into(),
+			fitted(
+				crate::ui::controls::pick_list(options, selected, on_select)
+					.text_size(metrics.label()),
+				metrics,
+			),
 			metrics,
 		)
 	}
@@ -1197,12 +1223,17 @@ fn google_calendar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 
 	section = section.push(field(
 		"Default calendar for new events",
-		crate::ui::controls::pick_list(option_map, selected_option, |option: CalendarOption| {
-			Message::Settings(SettingsMessage::DefaultCalendarSelected(option.id))
-		})
-		.text_size(metrics.label())
-		.width(Fill)
-		.into(),
+		fitted(
+			crate::ui::controls::pick_list(
+				option_map,
+				selected_option,
+				|option: CalendarOption| {
+					Message::Settings(SettingsMessage::DefaultCalendarSelected(option.id))
+				},
+			)
+			.text_size(metrics.label()),
+			metrics,
+		),
 		metrics,
 	));
 
@@ -1266,14 +1297,15 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	);
 	section = section.push(field(
 		"Google Tasks list for backlog tasks",
-		crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
-			Message::TimeBlocking(crate::timeblocking::Action::BacklogDestination(
-				(!option.id.is_empty()).then_some(option.id),
-			))
-		})
-		.text_size(metrics.label())
-		.width(Fill)
-		.into(),
+		fitted(
+			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
+				Message::TimeBlocking(crate::timeblocking::Action::BacklogDestination(
+					(!option.id.is_empty()).then_some(option.id),
+				))
+			})
+			.text_size(metrics.label()),
+			metrics,
+		),
 		metrics,
 	));
 
@@ -1284,14 +1316,15 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	);
 	section = section.push(field(
 		"Google Tasks list for triaged tasks",
-		crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
-			Message::TimeBlocking(crate::timeblocking::Action::TriagedDestination(
-				(!option.id.is_empty()).then_some(option.id),
-			))
-		})
-		.text_size(metrics.label())
-		.width(Fill)
-		.into(),
+		fitted(
+			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
+				Message::TimeBlocking(crate::timeblocking::Action::TriagedDestination(
+					(!option.id.is_empty()).then_some(option.id),
+				))
+			})
+			.text_size(metrics.label()),
+			metrics,
+		),
 		metrics,
 	));
 
@@ -1302,14 +1335,15 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	);
 	section = section.push(field(
 		"Google Tasks list for new tasks (the Inbox)",
-		crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
-			Message::Inbox(crate::inbox::Action::List(
-				(!option.id.is_empty()).then_some(option.id),
-			))
-		})
-		.text_size(metrics.label())
-		.width(Fill)
-		.into(),
+		fitted(
+			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
+				Message::Inbox(crate::inbox::Action::List(
+					(!option.id.is_empty()).then_some(option.id),
+				))
+			})
+			.text_size(metrics.label()),
+			metrics,
+		),
 		metrics,
 	));
 
