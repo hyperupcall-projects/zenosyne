@@ -532,16 +532,19 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		Page::Review => review_page(state, metrics),
 	};
 
+	let inset = metrics.padding;
 	let view = container(
 		column![
-			controls::page_title("Life", None, metrics),
-			tabs,
-			controls::scrollable(body).width(Fill).height(Fill),
+			controls::inset_right(controls::page_title("Life", None, metrics), inset),
+			controls::inset_right(tabs, inset),
+			controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
+				.width(Fill)
+				.height(Fill),
 		]
 		.spacing(metrics.spacing)
 		.height(Fill),
 	)
-	.padding(metrics.padding)
+	.padding(controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill);
 	// A card in the air keeps the closed hand wherever the pointer goes.
@@ -1116,13 +1119,19 @@ fn open_panel<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Elemen
 	}
 	.unwrap_or_else(|| Space::new().into());
 
+	let inset = metrics.padding;
 	container(
-		column![top, controls::scrollable(body).width(Fill).height(Fill),]
-			.spacing(metrics.spacing)
-			.width(Fill)
-			.height(Fill),
+		column![
+			controls::inset_right(top, inset),
+			controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
+				.width(Fill)
+				.height(Fill),
+		]
+		.spacing(metrics.spacing)
+		.width(Fill)
+		.height(Fill),
 	)
-	.padding(metrics.padding)
+	.padding(controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill)
 	.into()

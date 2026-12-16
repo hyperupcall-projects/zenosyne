@@ -123,7 +123,9 @@ fn list_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.spacing(metrics.spacing);
 
 	let metrics = *metrics;
-	body.push(
+	let inset = metrics.padding;
+	column![
+		crate::ui::controls::inset_right(body, inset),
 		responsive(move |space| {
 			if notes.is_empty() {
 				let empty = if store.library.notes.is_empty() {
@@ -145,13 +147,15 @@ fn list_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			}
 			let cards = row(columns.into_iter().map(Element::from))
 				.spacing(metrics.spacing)
-				.padding(iced::Padding::default().right(12))
 				.width(Fill);
-			crate::ui::controls::scrollable(cards).height(Fill).into()
+			crate::ui::controls::scroll_pane(cards, iced::Padding::ZERO.right(inset))
+				.height(Fill)
+				.into()
 		})
 		.height(Fill),
-	)
-	.padding(metrics.padding)
+	]
+	.spacing(metrics.spacing)
+	.padding(crate::ui::controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill)
 	.into()
@@ -254,11 +258,10 @@ fn editor_page<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Eleme
 			})
 			.into(),
 		Tab::View => container(
-			crate::ui::controls::scrollable(rendered(&note.body, size + 1.0))
+			crate::ui::controls::scroll_pane(rendered(&note.body, size + 1.0), 10.0)
 				.width(Fill)
 				.height(Fill),
 		)
-		.padding(10.0)
 		.width(Fill)
 		.height(Fill)
 		.style(note_surface(color))

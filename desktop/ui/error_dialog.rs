@@ -34,29 +34,35 @@ pub(crate) fn host<'a>(state: &'a State, content: Element<'a, Message>) -> Eleme
 					)
 			});
 		let reserved_height = if sign_in.is_some() { 200.0 } else { 150.0 };
+		let inset = 16.0;
 		let mut content = column![
-			text("Error").size(crate::ui::controls::popup_title_size(
-				&crate::ui::layout::Metrics::of(size)
-			)),
-			container(crate::ui::controls::scrollable(
-				text(details).size(14).wrapping(text::Wrapping::WordOrGlyph)
+			super::controls::inset_right(
+				text("Error").size(crate::ui::controls::popup_title_size(
+					&crate::ui::layout::Metrics::of(size)
+				)),
+				inset
+			),
+			container(crate::ui::controls::scroll_pane(
+				text(details).size(14).wrapping(text::Wrapping::WordOrGlyph),
+				iced::Padding::ZERO.right(inset),
 			))
 			.max_height((size.height - reserved_height).max(40.0)),
 		];
 		if let Some(sign_in) = sign_in {
-			content = content.push(sign_in);
+			content = content.push(super::controls::inset_right(sign_in, inset));
 		}
 		let card = container(
 			content
-				.push(
+				.push(super::controls::inset_right(
 					button(text("Close").center().width(Fill))
 						.width(Fill)
 						.on_press(Message::CloseError),
-				)
+					inset,
+				))
 				.spacing(12),
 		)
 		.id("error-dialog")
-		.padding(16)
+		.padding(super::controls::edge_padding(inset))
 		.width((size.width - 24.0).clamp(1.0, 560.0))
 		.style(super::controls::card_surface);
 		container(card)

@@ -155,11 +155,13 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 		));
 	}
 
-	container(crate::ui::controls::scrollable(body.width(Fill)))
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill)
-		.into()
+	container(crate::ui::controls::scroll_pane(
+		body.width(Fill),
+		metrics.padding,
+	))
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 /// An invitation waiting for an answer, which can be given right here. Answering

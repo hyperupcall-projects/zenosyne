@@ -229,8 +229,8 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	.id(iced::widget::Id::new(RANGE_SCROLL))
 	.on_scroll(grid_scrolled)
 	.direction(scrollable::Direction::Both {
-		vertical: scrollable::Scrollbar::new(),
-		horizontal: scrollable::Scrollbar::new(),
+		vertical: crate::ui::controls::scrollbar(),
+		horizontal: crate::ui::controls::scrollbar(),
 	})
 	.width(Fill)
 	.height(Fill);

@@ -979,8 +979,7 @@ pub fn preview<'a>(
 		grid,
 	]
 	.spacing(10);
-	let card = container(controls::scrollable(body))
-		.padding(14)
+	let card = container(controls::scroll_pane(body, 14))
 		.width(columns as f32 * 230.0 + 28.0 + (columns - 1) as f32 * 10.0)
 		.max_height((metrics.size.height - 32.0).max(100.0))
 		.style(controls::surface);

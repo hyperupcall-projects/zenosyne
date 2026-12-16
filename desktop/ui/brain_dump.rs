@@ -57,11 +57,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		body = body.push(entry_card(entry.date, &entry.text, metrics));
 	}
 
-	container(crate::ui::controls::scrollable(body.width(Fill)))
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill)
-		.into()
+	container(crate::ui::controls::scroll_pane(
+		body.width(Fill),
+		metrics.padding,
+	))
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 /// One day's page in the list. The date is the title, and clicking it opens

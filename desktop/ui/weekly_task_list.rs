@@ -153,8 +153,8 @@ pub(super) fn view<'a>(
 				.iter()
 				.map(|&day| day_column(state, day, width, size.height))))
 			.direction(scrollable::Direction::Both {
-				vertical: scrollable::Scrollbar::new().width(4).scroller_width(4),
-				horizontal: scrollable::Scrollbar::new().width(4).scroller_width(4),
+				vertical: crate::ui::controls::scrollbar(),
+				horizontal: crate::ui::controls::scrollbar(),
 			})
 			.id(widget::Id::new("cal-week"))
 			.on_scroll(|viewport| {

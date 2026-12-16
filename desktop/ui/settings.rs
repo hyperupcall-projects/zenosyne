@@ -185,21 +185,24 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.width(Fill);
 
 	column![
-		super::controls::section_heading(
-			"Settings",
-			None,
-			if metrics.breakpoint.is_compact() {
-				16.0
-			} else {
-				21.0
-			}
+		super::controls::inset_right(
+			super::controls::section_heading(
+				"Settings",
+				None,
+				if metrics.breakpoint.is_compact() {
+					16.0
+				} else {
+					21.0
+				}
+			),
+			metrics.padding
 		),
-		crate::ui::controls::scrollable(content)
+		crate::ui::controls::scroll_pane(content, iced::Padding::ZERO.right(metrics.padding))
 			.height(Fill)
 			.width(Fill),
 	]
 	.spacing(metrics.spacing)
-	.padding(metrics.padding)
+	.padding(super::controls::edge_padding(metrics.padding))
 	.width(Fill)
 	.height(Fill)
 	.into()

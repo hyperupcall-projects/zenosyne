@@ -50,8 +50,8 @@ pub fn two_week_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 			.id(iced::widget::Id::new(RANGE_SCROLL))
 			.on_scroll(grid_scrolled)
 			.direction(scrollable::Direction::Both {
-				vertical: scrollable::Scrollbar::new(),
-				horizontal: scrollable::Scrollbar::new(),
+				vertical: crate::ui::controls::scrollbar(),
+				horizontal: crate::ui::controls::scrollbar(),
 			})
 			.width(Fill)
 			.height(Fill);
@@ -471,14 +471,19 @@ fn more_popup<'a>(state: &'a State, day: NaiveDate, metrics: &Metrics) -> Elemen
 	)
 	.spacing(ROW_GAP)
 	.width(Fill);
-	let list = Element::from(crate::ui::controls::scrollable(items)).map(move |message| {
-		Message::Calendar(CalendarMessage::WeekDayAction(day, Box::new(message)))
-	});
-	let card = container(column![title, list].spacing(metrics.spacing))
-		.padding(metrics.padding)
-		.width(POPUP_WIDTH.min(metrics.size.width))
-		.max_height((metrics.size.height - metrics.padding * 2.0).max(1.0))
-		.style(crate::ui::controls::surface);
+	let inset = metrics.padding;
+	let list = Element::from(crate::ui::controls::scroll_pane(
+		items,
+		iced::Padding::ZERO.right(inset),
+	))
+	.map(move |message| Message::Calendar(CalendarMessage::WeekDayAction(day, Box::new(message))));
+	let card = container(
+		column![crate::ui::controls::inset_right(title, inset), list].spacing(metrics.spacing),
+	)
+	.padding(crate::ui::controls::edge_padding(inset))
+	.width(POPUP_WIDTH.min(metrics.size.width))
+	.max_height((metrics.size.height - metrics.padding * 2.0).max(1.0))
+	.style(crate::ui::controls::surface);
 	stack![
 		dismiss,
 		container(iced::widget::opaque(card))

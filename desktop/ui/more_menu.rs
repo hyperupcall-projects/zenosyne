@@ -52,9 +52,8 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	}
 
 	let width = (metrics.size.width - metrics.padding * 2.0).clamp(96.0, CARD_WIDTH);
-	let card = container(controls::scrollable(panel))
+	let card = container(controls::scroll_pane(panel, CARD_PADDING))
 		.width(Length::Fixed(width))
-		.padding(CARD_PADDING)
 		.style(controls::surface);
 
 	let aligned = column![

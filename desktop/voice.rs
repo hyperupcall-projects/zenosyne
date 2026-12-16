@@ -623,21 +623,25 @@ pub fn debug_overlay<'a>(
 	};
 	let card = container(
 		column![
-			row![
-				text("Voice model debug").size(20).width(Fill),
-				button("Close").on_press(msg(Action::Debug(false)))
-			]
-			.spacing(8),
-			text(&voice.phase).size(12),
-			crate::ui::controls::scrollable(
-				text(log).font(iced::Font::MONOSPACE).size(12).width(Fill)
+			crate::ui::controls::inset_right(
+				row![
+					text("Voice model debug").size(20).width(Fill),
+					button("Close").on_press(msg(Action::Debug(false)))
+				]
+				.spacing(8),
+				16.0
+			),
+			crate::ui::controls::inset_right(text(&voice.phase).size(12), 16.0),
+			crate::ui::controls::scroll_pane(
+				text(log).font(iced::Font::MONOSPACE).size(12).width(Fill),
+				iced::Padding::ZERO.right(16.0),
 			)
 			.height(Fill),
 			button("Copy debug log").on_press(msg(Action::CopyDebug))
 		]
 		.spacing(10),
 	)
-	.padding(16)
+	.padding(crate::ui::controls::edge_padding(16.0))
 	.width(Fill)
 	.max_width(760)
 	.height((metrics.size.height - 32.0).max(80.0))

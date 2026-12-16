@@ -668,8 +668,7 @@ pub fn overlay<'a>(
 			.size(size - 2.0)
 			.style(text::secondary),
 	);
-	let card = container(scrollable(body))
-		.padding(14)
+	let card = container(scroll_pane(body, 14))
 		.width(320)
 		.max_height((metrics.size.height - 32.0).max(100.0))
 		.style(surface);
@@ -1664,30 +1663,74 @@ where
 
 /// How wide a scrollbar is drawn.
 pub const SCROLLBAR_WIDTH: f32 = 6.0;
-/// The gap between a vertical scrollbar and the content it scrolls.
-const SCROLLBAR_SPACING: f32 = 4.0;
-/// The width a vertical scrollbar takes from its content while it is shown.
-pub const SCROLLBAR_GUTTER: f32 = SCROLLBAR_WIDTH + SCROLLBAR_SPACING;
+/// The room on either side of a scrollbar, between it and the content and
+/// between it and the edge of the pane it runs along.
+pub const SCROLLBAR_MARGIN: f32 = 3.0;
+/// The width a scrollbar takes beside its content, margins included.
+pub const SCROLLBAR_GUTTER: f32 = SCROLLBAR_WIDTH + SCROLLBAR_MARGIN * 2.0;
+
+/// The one look every scrollbar in the app shares: a narrow bar with a little
+/// room on either side.
+pub fn scrollbar() -> iced::widget::scrollable::Scrollbar {
+	iced::widget::scrollable::Scrollbar::new()
+		.width(SCROLLBAR_WIDTH)
+		.scroller_width(SCROLLBAR_WIDTH)
+		.margin(SCROLLBAR_MARGIN)
+}
 
 /// A vertical scroller whose bar takes room of its own beside the content, but
 /// only while there is something to scroll. When everything fits the content
 /// keeps the full width.
+///
+/// The bar runs along the scroller's own right edge, so a scroller inside a
+/// padded card draws it inside that padding; [`scroll_pane`] puts it on the
+/// card's edge instead.
 pub fn scrollable<'a, M: 'a>(
 	content: impl Into<Element<'a, M>>,
 ) -> iced::widget::scrollable::Scrollable<'a, M, Theme, iced::Renderer> {
 	iced::widget::scrollable(content)
 		.direction(iced::widget::scrollable::Direction::Vertical(
-			iced::widget::scrollable::Scrollbar::new()
-				.width(SCROLLBAR_WIDTH)
-				.scroller_width(SCROLLBAR_WIDTH)
-				.spacing(SCROLLBAR_SPACING),
+			scrollbar().spacing(0),
 		))
 		.style(scrollable_style)
 }
 
-/// The room on either side of a time grid's scrollbar, which runs to the edge
-/// of its card rather than of padding around it.
-pub const GRID_SCROLLBAR_MARGIN: f32 = 3.0;
+/// A [`scrollable`] that pads its content itself, for a scroller that fills a
+/// card or panel: its bar then runs along the edge of the card, as the time
+/// grids' do, rather than inside padding around the scroller.
+///
+/// The bar sits in the content's right padding and takes only what more room
+/// it needs while there is something to scroll, so the content is never
+/// further from the bar than [`SCROLLBAR_MARGIN`] beyond that padding.
+pub fn scroll_pane<'a, M: 'a>(
+	content: impl Into<Element<'a, M>>,
+	padding: impl Into<iced::Padding>,
+) -> iced::widget::scrollable::Scrollable<'a, M, Theme, iced::Renderer> {
+	let padding = padding.into();
+	iced::widget::scrollable(container(content).padding(padding))
+		.direction(iced::widget::scrollable::Direction::Vertical(
+			// A negative spacing gives back the part of the bar's room that the
+			// right padding already leaves free.
+			scrollbar().spacing(-padding.right.min(SCROLLBAR_GUTTER)),
+		))
+		.style(scrollable_style)
+}
+
+/// The padding of a pane whose [`scroll_pane`] runs along its right edge: all
+/// of `padding` but the right side, which the scroller and the pane's other
+/// parts, through [`inset_right`], each pad themselves.
+pub fn edge_padding(padding: f32) -> iced::Padding {
+	iced::Padding::new(padding).right(0.0)
+}
+
+/// A part of a pane padded with [`edge_padding`], kept as far from the pane's
+/// right edge as the content of the pane's [`scroll_pane`].
+pub fn inset_right<'a, M: 'a>(
+	content: impl Into<Element<'a, M>>,
+	padding: f32,
+) -> container::Container<'a, M, Theme, Renderer> {
+	container(content).padding(iced::Padding::ZERO.right(padding))
+}
 
 /// A vertical scroller whose bar floats over the content, for time grids
 /// whose columns have to stay lined up with headings outside the scroller.
@@ -1695,18 +1738,14 @@ pub fn overlaid_scrollable<'a, M: 'a>(
 	content: impl Into<Element<'a, M>>,
 ) -> iced::widget::scrollable::Scrollable<'a, M, Theme, iced::Renderer> {
 	iced::widget::scrollable(content)
-		.direction(iced::widget::scrollable::Direction::Vertical(
-			iced::widget::scrollable::Scrollbar::new()
-				.width(SCROLLBAR_WIDTH)
-				.scroller_width(SCROLLBAR_WIDTH)
-				.margin(GRID_SCROLLBAR_MARGIN),
-		))
+		.direction(iced::widget::scrollable::Direction::Vertical(scrollbar()))
 		.style(scrollable_style)
 }
 
-/// A header above a [`scrollable`] whose right edge moves in with the list's
-/// while the list's scrollbar is shown, so columns in the header stay over the
-/// columns of the rows below.
+/// A header above a [`scrollable`] or [`scroll_pane`] whose right edge moves in
+/// with the list's while the list's scrollbar is shown, so columns in the
+/// header stay over the columns of the rows below. The list's content has to
+/// fill its width.
 pub fn scroll_header<'a, M: 'a>(
 	header: impl Into<Element<'a, M>>,
 	list: impl Into<Element<'a, M>>,
@@ -1761,12 +1800,14 @@ impl<M> Widget<M, Theme, Renderer> for ScrollHeader<'_, M> {
 				iced::Size::new(max.width, (max.height - top).max(0.0)),
 			),
 		);
-		let overflows = list_node
+		// Whatever room the shown bar takes from the list's content.
+		let gutter = list_node
 			.children()
 			.first()
-			.is_some_and(|content| content.size().height > list_node.size().height);
-		if overflows {
-			header_node = lay_out_header((max.width - SCROLLBAR_GUTTER).max(0.0));
+			.filter(|content| content.size().height > list_node.size().height)
+			.map_or(0.0, |content| list_node.size().width - content.size().width);
+		if gutter > 0.0 {
+			header_node = lay_out_header((max.width - gutter).max(0.0));
 		}
 		let height = top + list_node.size().height;
 		layout::Node::with_children(
@@ -2293,5 +2334,41 @@ mod tests {
 		};
 		assert_eq!(header_width(40.0), 200.0);
 		assert_eq!(header_width(400.0), 200.0 - SCROLLBAR_GUTTER);
+	}
+
+	/// A pane's bar runs along its edge, in the content's right padding, and
+	/// takes only the room that padding leaves short, so the content always
+	/// ends one margin before the bar, as a time grid's does.
+	#[test]
+	fn a_scroll_pane_puts_its_bar_in_the_content_padding() {
+		let bar_left = 200.0 - SCROLLBAR_MARGIN - SCROLLBAR_WIDTH;
+		for padding in [0.0, 4.0, 8.0, 12.0, 16.0] {
+			let fits = lay_out(scroll_pane(rows(60.0), padding).height(Fill).into());
+			assert_eq!(fits.children()[0].size().width, 200.0);
+
+			let overflows = lay_out(scroll_pane(rows(600.0), padding).height(Fill).into());
+			let content = overflows.children()[0].size().width;
+			assert_eq!(content, 200.0 - (SCROLLBAR_GUTTER - padding).max(0.0));
+			let content_right = content - padding;
+			assert_eq!(
+				bar_left - content_right,
+				SCROLLBAR_MARGIN.max(padding - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN),
+				"with {padding} padding"
+			);
+		}
+	}
+
+	#[test]
+	fn a_scroll_header_moves_in_with_a_pane_by_what_its_bar_takes() {
+		let header_width = |list_height: f32| {
+			let node = lay_out(scroll_header(
+				rows(20.0),
+				scroll_pane(rows(list_height), iced::Padding::ZERO.right(8.0)).height(Fill),
+				4.0,
+			));
+			node.children()[0].size().width
+		};
+		assert_eq!(header_width(40.0), 200.0);
+		assert_eq!(header_width(400.0), 200.0 - (SCROLLBAR_GUTTER - 8.0));
 	}
 }

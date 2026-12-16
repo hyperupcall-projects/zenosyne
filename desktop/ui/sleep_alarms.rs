@@ -285,27 +285,31 @@ pub fn editor_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 		Action::Delete(editor.id)
 	};
 	let chrome = metrics.icon_button() * 4.0 + metrics.spacing * 3.0 + metrics.padding * 4.0 + 10.0;
+	let inset = metrics.padding;
 	let panel = column![
-		text(title).size(metrics.label() + 1.0),
-		container(super::controls::scrollable(body).width(Fill))
+		super::controls::inset_right(text(title).size(metrics.label() + 1.0), inset),
+		container(super::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).width(Fill))
 			.max_height((metrics.size.height - chrome).max(80.0)),
-		row![
-			button(text("Delete").size(metrics.label()))
-				.style(super::controls::danger)
-				.on_press(msg(delete)),
-			Space::new().width(Fill),
-			button(text("Done").size(metrics.label()))
-				.style(super::controls::primary)
-				.on_press(msg(Action::Close)),
-		]
-		.spacing(metrics.spacing)
-		.align_y(Center),
+		super::controls::inset_right(
+			row![
+				button(text("Delete").size(metrics.label()))
+					.style(super::controls::danger)
+					.on_press(msg(delete)),
+				Space::new().width(Fill),
+				button(text("Done").size(metrics.label()))
+					.style(super::controls::primary)
+					.on_press(msg(Action::Close)),
+			]
+			.spacing(metrics.spacing)
+			.align_y(Center),
+			inset
+		),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
 	let card = mouse_area(
 		container(panel)
-			.padding(metrics.padding)
+			.padding(super::controls::edge_padding(inset))
 			.width(Fill)
 			.max_width(560)
 			.style(super::controls::card_surface),

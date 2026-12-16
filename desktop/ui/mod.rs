@@ -1745,13 +1745,19 @@ fn activity_log<'a>(
 		);
 	}
 
+	let inset = 10.0;
 	let panel = column![
-		text("Logs").size(metrics.label() + 2.0).font(iced::Font {
-			weight: iced::font::Weight::Bold,
-			..iced::Font::DEFAULT
-		}),
-		container(crate::ui::controls::scrollable(entries).width(Fill))
-			.max_height((metrics.size.height * 0.6).max(120.0)),
+		crate::ui::controls::inset_right(
+			text("Logs").size(metrics.label() + 2.0).font(iced::Font {
+				weight: iced::font::Weight::Bold,
+				..iced::Font::DEFAULT
+			}),
+			inset
+		),
+		container(
+			crate::ui::controls::scroll_pane(entries, Padding::ZERO.right(inset)).width(Fill)
+		)
+		.max_height((metrics.size.height * 0.6).max(120.0)),
 	]
 	.spacing(8.0)
 	.width(Fill);
@@ -1759,7 +1765,7 @@ fn activity_log<'a>(
 	let card = container(panel)
 		.id("activity-log")
 		.width(Fill)
-		.padding(10.0)
+		.padding(crate::ui::controls::edge_padding(inset))
 		.style(crate::ui::controls::surface);
 
 	let aligned = column![

@@ -96,20 +96,24 @@ pub fn details_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 
 	// The footer sizes to its own contents; the scrollable takes whatever
 	// vertical room remains.
-	let scrolling = crate::ui::controls::scrollable(body)
+	let inset = metrics.padding;
+	let scrolling = crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
 		.width(Fill)
 		.height(Fill);
 
 	let pane = container(
 		column![
 			scrolling,
-			column(footer_items).spacing(metrics.spacing).width(Fill),
+			crate::ui::controls::inset_right(
+				column(footer_items).spacing(metrics.spacing).width(Fill),
+				inset
+			),
 		]
 		.spacing(metrics.spacing)
 		.width(Fill)
 		.height(Fill),
 	)
-	.padding(metrics.padding)
+	.padding(crate::ui::controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill)
 	.style(crate::ui::controls::surface);

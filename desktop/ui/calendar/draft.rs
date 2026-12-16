@@ -256,12 +256,11 @@ pub(super) fn calendar_dropdown_overlay<'a>(
 		list = list.push(Space::new().height(4.0));
 	}
 
-	let scrollable = crate::ui::controls::scrollable(list)
+	let scrollable = crate::ui::controls::scroll_pane(list, 4.0)
 		.width(Fill)
-		.height(Length::Fixed(320.0));
+		.height(Length::Fixed(328.0));
 
 	let card = container(scrollable)
-		.padding(4.0)
 		.width(Fill)
 		.height(Length::Fixed(328.0))
 		.style(|theme: &Theme| {

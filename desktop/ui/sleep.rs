@@ -164,17 +164,20 @@ pub fn details<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Me
 	let body = column![summary, wake].spacing(18).width(Fill);
 
 	let chrome = 100.0 + metrics.padding * 4.0;
+	let inset = metrics.padding + 4.0;
 	let panel = column![
-		head,
-		container(crate::ui::controls::scrollable(body).width(Fill))
-			.max_height((metrics.size.height - chrome).max(120.0)),
+		crate::ui::controls::inset_right(head, inset),
+		container(
+			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).width(Fill)
+		)
+		.max_height((metrics.size.height - chrome).max(120.0)),
 	]
 	.spacing(metrics.spacing + 4.0)
 	.width(Fill);
 	let card = mouse_area(
 		container(panel)
 			.id("sleep-details")
-			.padding(metrics.padding + 4.0)
+			.padding(crate::ui::controls::edge_padding(inset))
 			.width(Fill)
 			.max_width(420)
 			.style(crate::ui::controls::card_surface),

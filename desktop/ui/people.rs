@@ -92,12 +92,16 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		}
 	}
 
-	column![head, crate::ui::controls::scrollable(list).height(Fill),]
-		.spacing(metrics.spacing)
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill)
-		.into()
+	let inset = metrics.padding;
+	column![
+		crate::ui::controls::inset_right(head, inset),
+		crate::ui::controls::scroll_pane(list, iced::Padding::ZERO.right(inset)).height(Fill),
+	]
+	.spacing(metrics.spacing)
+	.padding(crate::ui::controls::edge_padding(inset))
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 /// The domains a search would reach, as a phrase.
@@ -358,19 +362,27 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	// The fields stay as they were sent, outlined and out of reach, until
 	// Google answers.
 	let body = crate::ui::controls::locked(body, draft.saving);
-	let mut pane = column![header, crate::ui::controls::scrollable(body).height(Fill),]
-		.spacing(metrics.spacing)
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill);
+	let inset = metrics.padding;
+	let mut pane = column![
+		crate::ui::controls::inset_right(header, inset),
+		crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
+	]
+	.spacing(metrics.spacing)
+	.padding(crate::ui::controls::edge_padding(inset))
+	.width(Fill)
+	.height(Fill);
 	if let Some(problem) = &draft.problem {
-		pane = pane.push(
+		pane = pane.push(crate::ui::controls::inset_right(
 			text(problem.message.as_str())
 				.size(metrics.label())
 				.style(text::danger),
-		);
+			inset,
+		));
 	}
-	pane = pane.push(footer(draft, metrics));
+	pane = pane.push(crate::ui::controls::inset_right(
+		footer(draft, metrics),
+		inset,
+	));
 	pane.into()
 }
 

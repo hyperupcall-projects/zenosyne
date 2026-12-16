@@ -63,11 +63,13 @@ pub fn popup<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let width = (metrics.size.width - metrics.padding * 2.0).clamp(96.0, CARD_WIDTH);
 	let room = (metrics.size.height - top - metrics.padding).max(120.0);
 	let inner = width - CARD_PADDING * 2.0;
-	let card = container(controls::scrollable(content(state, Place::Panel, inner)))
-		.width(Length::Fixed(width))
-		.max_height(room)
-		.padding(CARD_PADDING)
-		.style(clock_surface);
+	let card = container(controls::scroll_pane(
+		content(state, Place::Panel, inner),
+		CARD_PADDING,
+	))
+	.width(Length::Fixed(width))
+	.max_height(room)
+	.style(clock_surface);
 	let aligned = column![
 		Space::new().height(top),
 		container(row![Space::new().width(Fill), iced::widget::opaque(card)])
@@ -166,12 +168,15 @@ fn dock_popup<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.align_y(Alignment::Center);
 	let width = (metrics.size.width).min(CARD_WIDTH);
 	container(column![
-		header,
-		controls::scrollable(content(state, Place::Dock, width - CARD_PADDING * 2.0))
+		controls::inset_right(header, CARD_PADDING),
+		controls::scroll_pane(
+			content(state, Place::Dock, width - CARD_PADDING * 2.0),
+			Padding::ZERO.right(CARD_PADDING),
+		)
 	])
 	.width(Length::Fixed(width))
 	.max_height((metrics.size.height - 8.0).max(160.0))
-	.padding(CARD_PADDING)
+	.padding(controls::edge_padding(CARD_PADDING))
 	.style(clock_surface)
 	.into()
 }
@@ -1741,9 +1746,7 @@ fn condensed<'a>(state: &'a State, ringing: bool) -> Element<'a, Message> {
 			.extend(finished_laps(watch))
 			.into()
 	};
-	let body = container(controls::scrollable(body))
-		.padding([2, 4])
-		.max_height(CONDENSED_BODY_HEIGHT);
+	let body = container(controls::scroll_pane(body, [2, 4])).max_height(CONDENSED_BODY_HEIGHT);
 	let card = container(column![header, body].spacing(2))
 		.width(Length::Fixed(CONDENSED_WIDTH))
 		.padding(Padding {

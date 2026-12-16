@@ -30,15 +30,12 @@ const PREVIEW: usize = 4;
 const ESTIMATES: [u32; 6] = [15, 30, 45, 60, 90, 120];
 
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	// Each page pads itself, so its scrollbar runs along the window's edge.
 	let body = match &state.routines.flow {
 		Some(flow) => flow_view(state, flow, metrics),
 		None => overview(state, metrics),
 	};
-	container(body)
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill)
-		.into()
+	container(body).width(Fill).height(Fill).into()
 }
 
 fn bold() -> iced::Font {
@@ -577,7 +574,9 @@ fn overview<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		page = page.push(section);
 	}
 
-	controls::scrollable(page).height(Fill).into()
+	controls::scroll_pane(page, metrics.padding)
+		.height(Fill)
+		.into()
 }
 
 /// The overview's line about a routine's period.
@@ -830,12 +829,22 @@ fn flow_view<'a>(state: &'a State, flow: &'a Flow, metrics: &Metrics) -> Element
 		Step::Objectives => objectives(state, flow, metrics),
 		Step::Schedule => schedule(state, flow, metrics),
 	};
-	let scroll = controls::scrollable(container(content).width(Fill)).height(Fill);
+	let inset = metrics.padding;
+	let scroll = controls::scroll_pane(
+		container(content).width(Fill),
+		iced::Padding::ZERO.right(inset),
+	)
+	.height(Fill);
 
-	column![top, scroll, footer(state, flow, metrics)]
-		.spacing(metrics.spacing)
-		.height(Fill)
-		.into()
+	column![
+		controls::inset_right(top, inset),
+		scroll,
+		controls::inset_right(footer(state, flow, metrics), inset),
+	]
+	.spacing(metrics.spacing)
+	.padding(controls::edge_padding(inset))
+	.height(Fill)
+	.into()
 }
 
 fn footer<'a>(state: &'a State, flow: &'a Flow, metrics: &Metrics) -> Element<'a, Message> {

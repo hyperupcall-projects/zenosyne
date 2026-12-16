@@ -399,9 +399,8 @@ fn quick_add_help(metrics: &Metrics) -> Element<'static, Message> {
 	.spacing(10)
 	.padding(iced::Padding::from([0, 6]))
 	.width(Fill);
-	container(crate::ui::controls::scrollable(body).height(Length::Shrink))
+	container(crate::ui::controls::scroll_pane(body, 14).height(Length::Shrink))
 		.max_height(460)
-		.padding(14)
 		.width(Fill)
 		.style(super::controls::surface)
 		.into()
@@ -1367,8 +1366,7 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		metrics,
 	));
 	mouse_area(
-		container(crate::ui::controls::scrollable(body))
-			.padding(16)
+		container(crate::ui::controls::scroll_pane(body, 16))
 			.width(Fill)
 			.height(Fill),
 	)
@@ -1810,11 +1808,11 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		body = body
 			.push(mouse_area(section_card).on_release(msg(Action::DropBacklogSection(section))));
 	}
-	let content: Element<'a, Message> = container(crate::ui::controls::scrollable(body))
-		.padding(metrics.padding)
-		.width(Fill)
-		.height(Fill)
-		.into();
+	let content: Element<'a, Message> =
+		container(crate::ui::controls::scroll_pane(body, metrics.padding))
+			.width(Fill)
+			.height(Fill)
+			.into();
 	content
 }
 
@@ -1892,8 +1890,7 @@ pub fn estimate_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, 
 				.on_press(msg(crate::task_editor::Action::CloseEstimate)),
 		);
 	}
-	let card = container(crate::ui::controls::scrollable(body))
-		.padding(16)
+	let card = container(crate::ui::controls::scroll_pane(body, 16))
 		.width(Fill)
 		.max_width(420)
 		.max_height((metrics.size.height - 32.0).max(80.0))

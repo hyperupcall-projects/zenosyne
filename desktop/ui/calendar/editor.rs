@@ -1258,23 +1258,29 @@ pub(super) fn sleep_editor<'a>(
 		}
 		Element::from(button)
 	});
+	let inset = metrics.padding;
 	container(
-		column![crate::ui::controls::scrollable(body).height(Fill),]
-			.push(go_to_bed)
-			.push(
-				column![
-					save,
-					button(text("Close").center().width(Fill))
-						.width(Fill)
-						.on_press(Message::Event(EventMessage::EventClosed))
-						.style(crate::ui::controls::secondary),
-				]
-				.spacing(metrics.spacing),
-			)
-			.spacing(metrics.spacing)
-			.height(Fill),
+		column![
+			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
+		]
+		.push(
+			go_to_bed.map(|button| Element::from(crate::ui::controls::inset_right(button, inset))),
+		)
+		.push(crate::ui::controls::inset_right(
+			column![
+				save,
+				button(text("Close").center().width(Fill))
+					.width(Fill)
+					.on_press(Message::Event(EventMessage::EventClosed))
+					.style(crate::ui::controls::secondary),
+			]
+			.spacing(metrics.spacing),
+			inset,
+		))
+		.spacing(metrics.spacing)
+		.height(Fill),
 	)
-	.padding(metrics.padding)
+	.padding(crate::ui::controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill)
 	.style(crate::ui::controls::surface)

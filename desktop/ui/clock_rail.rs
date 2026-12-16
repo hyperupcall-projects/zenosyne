@@ -121,8 +121,9 @@ pub fn view<'a>(
 	let board: Element<'a, Message> = if board_width > available {
 		scrollable(board)
 			.direction(scrollable::Direction::Horizontal(
-				scrollable::Scrollbar::new(),
+				super::controls::scrollbar(),
 			))
+			.style(super::controls::scrollable_style)
 			.width(Fill)
 			.into()
 	} else {

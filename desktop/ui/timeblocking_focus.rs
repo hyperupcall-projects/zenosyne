@@ -1211,7 +1211,7 @@ fn distraction_causes<'a>(habits: Vec<&'a crate::habits::Habit>) -> Element<'a, 
 	}
 	choices = choices
 		.push(choice("Something else", DistractionCause::Other).style(crate::ui::controls::ghost));
-	crate::ui::controls::scrollable(choices).spacing(6).into()
+	crate::ui::controls::scrollable(choices).into()
 }
 
 /// How long the distraction lasted. One press records it and closes.

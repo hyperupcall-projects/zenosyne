@@ -488,17 +488,20 @@ pub(super) fn view_sheet<'a>(
 	.spacing(metrics.spacing)
 	.width(Fill);
 
-	let body = crate::ui::controls::scrollable(panel).height(Length::Shrink);
+	let inset = metrics.padding;
+	let body = crate::ui::controls::scroll_pane(panel, iced::Padding::ZERO.right(inset))
+		.height(Length::Shrink);
 
-	let card = container(column![tabs, body].spacing(metrics.spacing))
-		.max_height(
-			(state.main_size.height - header_offset(state, metrics) - metrics.padding * 2.0)
-				.max(120.0),
-		)
-		.max_width(VIEW_SHEET_WIDTH)
-		.padding(metrics.padding)
-		.width(Fill)
-		.style(crate::ui::controls::surface);
+	let card = container(
+		column![crate::ui::controls::inset_right(tabs, inset), body].spacing(metrics.spacing),
+	)
+	.max_height(
+		(state.main_size.height - header_offset(state, metrics) - metrics.padding * 2.0).max(120.0),
+	)
+	.max_width(VIEW_SHEET_WIDTH)
+	.padding(crate::ui::controls::edge_padding(inset))
+	.width(Fill)
+	.style(crate::ui::controls::surface);
 
 	let aligned = column![
 		// Keep the header row tappable; the sheet starts below it.

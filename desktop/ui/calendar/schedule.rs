@@ -140,18 +140,21 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 		format!("{} ▾", state.week_anchor.format("%b %-d, %Y")),
 		metrics,
 	);
-	let list = crate::ui::controls::scrollable(days)
+	let list = crate::ui::controls::scroll_pane(days, iced::Padding::ZERO.right(metrics.padding))
 		.id(iced::widget::Id::new(RANGE_SCROLL))
 		.height(Fill)
 		.width(Fill);
 	range_layers(
 		state,
 		metrics,
-		column![heading, list]
-			.spacing(metrics.spacing)
-			.padding(metrics.padding)
-			.height(Fill)
-			.into(),
+		column![
+			crate::ui::controls::inset_right(heading, metrics.padding),
+			list
+		]
+		.spacing(metrics.spacing)
+		.padding(crate::ui::controls::edge_padding(metrics.padding))
+		.height(Fill)
+		.into(),
 	)
 }
 

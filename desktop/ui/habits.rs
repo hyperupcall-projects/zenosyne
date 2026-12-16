@@ -108,12 +108,17 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		);
 	}
 
-	let mut body = column![toolbar].spacing(metrics.spacing).width(Fill);
+	// The page pads itself but for the right, so the list's scrollbar runs
+	// along the window's edge.
+	let inset = metrics.padding;
+	let mut body = column![crate::ui::controls::inset_right(toolbar, inset)]
+		.spacing(metrics.spacing)
+		.width(Fill);
 
 	let visible = store.visible();
 	let listed = !visible.is_empty();
 	if !listed {
-		body = body.push(
+		body = body.push(crate::ui::controls::inset_right(
 			text(if store.library.habits.is_empty() {
 				"No habits yet. Press + to add one."
 			} else {
@@ -121,7 +126,8 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			})
 			.size(metrics.label())
 			.style(text::secondary),
-		);
+			inset,
+		));
 	}
 
 	let mut rows = column![].spacing(3).width(Fill);
@@ -139,14 +145,14 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if let Some(edit) = store.section_edit.as_ref().filter(|edit| edit.id.is_none()) {
 		rows = rows.push(section_editor(edit, metrics));
 	}
-	let list = crate::ui::controls::scrollable(rows)
+	let list = crate::ui::controls::scroll_pane(rows, iced::Padding::ZERO.right(inset))
 		.width(Fill)
 		.height(Fill);
 	body = body.push(if listed {
 		// The day labels line up with the marks below, whose right edge moves in
 		// while the list's scrollbar is shown.
 		crate::ui::controls::scroll_header(
-			container(days).padding(iced::Padding::ZERO.right(4.0)),
+			container(days).padding(iced::Padding::ZERO.right(4.0 + inset)),
 			list,
 			metrics.spacing,
 		)
@@ -155,7 +161,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	});
 
 	let page = container(body)
-		.padding(metrics.padding)
+		.padding(crate::ui::controls::edge_padding(inset))
 		.width(Fill)
 		.height(Fill);
 
@@ -1349,7 +1355,7 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
 					.into(),
 			],
 		),
-		crate::ui::controls::scrollable(container(fields).padding(14)).height(Fill),
+		crate::ui::controls::scroll_pane(fields, 14).height(Fill),
 	]
 	.width(Fill)
 	.height(Fill)

@@ -59,11 +59,10 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	));
 
 	container(
-		crate::ui::controls::scrollable(body)
+		crate::ui::controls::scroll_pane(body, metrics.padding)
 			.width(Fill)
 			.height(Fill),
 	)
-	.padding(metrics.padding)
 	.width(Fill)
 	.height(Fill)
 	.into()
@@ -596,12 +595,16 @@ pub fn leg_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		.on_press(msg(Action::CloseLeg))
 		.style(crate::ui::controls::secondary);
 
+	let inset = metrics.padding;
 	container(
-		column![crate::ui::controls::scrollable(body).height(Fill), close]
-			.spacing(metrics.spacing)
-			.height(Fill),
+		column![
+			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
+			crate::ui::controls::inset_right(close, inset),
+		]
+		.spacing(metrics.spacing)
+		.height(Fill),
 	)
-	.padding(metrics.padding)
+	.padding(crate::ui::controls::edge_padding(inset))
 	.width(Fill)
 	.height(Fill)
 	.style(crate::ui::controls::surface)

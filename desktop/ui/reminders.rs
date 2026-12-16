@@ -212,17 +212,21 @@ pub fn editor_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 			.push(save_cancel)
 			.into()
 	};
+	let inset = metrics.padding;
 	let panel = column![
-		text(format!("{} alarm", editor.category.label())).size(metrics.label() + 1.0),
-		container(super::controls::scrollable(body).width(Fill))
+		super::controls::inset_right(
+			text(format!("{} alarm", editor.category.label())).size(metrics.label() + 1.0),
+			inset
+		),
+		container(super::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).width(Fill))
 			.max_height((metrics.size.height - 160.0).max(80.0)),
-		actions,
+		super::controls::inset_right(actions, inset),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
 	let card = mouse_area(
 		container(panel)
-			.padding(metrics.padding)
+			.padding(super::controls::edge_padding(inset))
 			.width(Fill)
 			.max_width(560)
 			.style(super::controls::card_surface),

@@ -39,14 +39,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			.height(Fill)
 			.into(),
 		Tab::View => container(
-			crate::ui::controls::scrollable(super::notes::rendered(
-				&state.config.notepad.text,
-				size,
-			))
+			crate::ui::controls::scroll_pane(
+				super::notes::rendered(&state.config.notepad.text, size),
+				10.0,
+			)
 			.width(Fill)
 			.height(Fill),
 		)
-		.padding(10.0)
 		.width(Fill)
 		.height(Fill)
 		.style(super::notes::note_surface(

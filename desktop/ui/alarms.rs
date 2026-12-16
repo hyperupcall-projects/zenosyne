@@ -125,16 +125,20 @@ pub fn editor_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 	let chrome = metrics.icon_button() * 4.0 + metrics.spacing * 3.0 + metrics.padding * 4.0 + 10.0;
 	let room = (metrics.size.height - chrome).max(80.0);
 
+	let inset = metrics.padding;
 	let panel = column![
-		header,
-		container(crate::ui::controls::scrollable(body).width(Fill)).max_height(room),
-		actions,
+		crate::ui::controls::inset_right(header, inset),
+		container(
+			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).width(Fill)
+		)
+		.max_height(room),
+		crate::ui::controls::inset_right(actions, inset),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
 
 	let card = container(panel)
-		.padding(metrics.padding)
+		.padding(crate::ui::controls::edge_padding(inset))
 		.width(Fill)
 		.style(|theme: &Theme| {
 			let palette = theme.extended_palette();
