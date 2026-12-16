@@ -1416,25 +1416,14 @@ impl canvas::Program<Message> for DayCanvas {
 					.get()
 					.unwrap_or(Rectangle::with_size(bounds.size())),
 			);
-			let palette = theme.extended_palette();
-			menu.fill_rectangle(
-				menu_bounds.position(),
-				menu_bounds.size(),
-				palette.background.weakest.color,
+			let labels: Vec<&str> = actions.iter().map(|(label, _)| *label).collect();
+			draw_action_menu(
+				&mut menu,
+				theme,
+				menu_bounds,
+				&labels,
+				state.menu_selection.get(),
 			);
-			for (index, (label, _)) in actions.iter().enumerate() {
-				let row = menu_row(menu_bounds, index);
-				if index == state.menu_selection.get() {
-					menu.fill_rectangle(row.position(), row.size(), palette.primary.weak.color);
-				}
-				draw_action(
-					&mut menu,
-					row,
-					label,
-					palette.background.base.text,
-					palette.background.strong.color,
-				);
-			}
 			layers.push(menu.into_geometry());
 		}
 		layers
@@ -1835,13 +1824,15 @@ impl DayCanvas {
 			);
 			let kind = block.action_kind();
 			let (_, primary, more) = timeline_controls(kind, block_bounds);
-			if primary.width > 0.0 {
-				if block.completion.is_some_and(Completion::completed) {
-					frame.fill_rectangle(primary.position(), primary.size(), ink.scale_alpha(0.16));
-				}
-				draw_action(frame, primary, kind.primary().unwrap(), ink, edge);
-			}
-			draw_action(frame, more, "⌄", ink, edge);
+			draw_controls(
+				frame,
+				kind,
+				primary,
+				more,
+				block.completion.is_some_and(Completion::completed),
+				ink,
+				edge,
+			);
 		}
 	}
 
@@ -2242,15 +2233,16 @@ impl DayCanvas {
 		let (_, ink) = block.paint(theme, self.tuning);
 		match part {
 			HoverPart::Body => {}
-			HoverPart::Action(bounds) => {
-				let shape = Path::rounded_rectangle(
-					bounds.position(),
-					bounds.size(),
-					BLOCK_ACTION_RADIUS.into(),
+			HoverPart::Action(part) => {
+				let (_, primary, more) = timeline_controls(block.action_kind(), bounds);
+				let part = snap(part);
+				let radius = control_radius(snap(primary), snap(more), part);
+				frame.fill(
+					&Path::rounded_rectangle(part.position(), part.size(), radius),
+					ink.scale_alpha(0.09),
 				);
-				frame.fill(&shape, ink.scale_alpha(0.09));
 				frame.stroke(
-					&shape,
+					&inner_outline(part, radius, 1.0),
 					Stroke {
 						style: Style::Solid(color),
 						width: 1.0,
@@ -3176,7 +3168,7 @@ pub(super) fn timeline_controls(
 
 pub(super) fn action_menu_bounds(block: Rectangle, count: usize, viewport: Rectangle) -> Rectangle {
 	let width = 112.0_f32.min(viewport.width);
-	let height = count as f32 * 28.0;
+	let height = count as f32 * MENU_ROW + 2.0 * MENU_PADDING;
 	Rectangle {
 		x: (block.x + block.width - width).clamp(
 			viewport.x,
@@ -3192,13 +3184,85 @@ pub(super) fn action_menu_bounds(block: Rectangle, count: usize, viewport: Recta
 	}
 }
 
+/// A block menu's rows sit inside a little padding, like the webview's.
+const MENU_PADDING: f32 = 3.0;
+const MENU_ROW: f32 = 28.0;
+const MENU_RADIUS: f32 = 6.0;
+const MENU_ROW_RADIUS: f32 = 4.0;
+
 pub(super) fn menu_row(bounds: Rectangle, index: usize) -> Rectangle {
 	Rectangle {
-		y: bounds.y + index as f32 * 28.0,
-		height: 28.0,
-		..bounds
+		x: bounds.x + MENU_PADDING,
+		y: bounds.y + MENU_PADDING + index as f32 * MENU_ROW,
+		width: (bounds.width - 2.0 * MENU_PADDING).max(0.0),
+		height: MENU_ROW,
 	}
 }
+
+/// Draws a block's menu as one card, a raised panel with its rows inside,
+/// and the selected row picked out without an outline of its own.
+fn draw_action_menu(
+	frame: &mut Frame,
+	theme: &Theme,
+	bounds: Rectangle,
+	labels: &[&str],
+	selected: usize,
+) {
+	let palette = theme.extended_palette();
+	let bounds = snap(bounds);
+	let radius = iced::border::Radius::from(MENU_RADIUS);
+	for (drop, alpha) in EVENT_DROPS {
+		frame.fill(
+			&Path::rounded_rectangle(
+				Point::new(bounds.x, bounds.y + drop * 2.0),
+				bounds.size(),
+				radius,
+			),
+			Color::BLACK.scale_alpha(if palette.is_dark { alpha * 2.5 } else { alpha }),
+		);
+	}
+	frame.fill(
+		&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
+		palette.background.base.color,
+	);
+	frame.stroke(
+		&inner_outline(bounds, radius, 1.0),
+		Stroke {
+			style: Style::Solid(palette.background.strong.color),
+			width: 1.0,
+			..Stroke::default()
+		},
+	);
+	for (index, label) in labels.iter().enumerate() {
+		let row = menu_row(bounds, index);
+		let ink = if index == selected {
+			frame.fill(
+				&Path::rounded_rectangle(row.position(), row.size(), MENU_ROW_RADIUS.into()),
+				palette.primary.weak.color,
+			);
+			palette.primary.weak.text
+		} else {
+			palette.background.base.text
+		};
+		let room = (row.width - 2.0 * MENU_LABEL_INSET).max(0.0);
+		fill_glyphs(
+			frame,
+			Text {
+				content: fit_line(label, MENU_TEXT, room),
+				position: Point::new(row.x + MENU_LABEL_INSET, row.center_y()),
+				color: ink,
+				size: Pixels(MENU_TEXT),
+				align_x: iced::alignment::Horizontal::Left.into(),
+				align_y: iced::alignment::Vertical::Center,
+				max_width: room,
+				..Text::default()
+			},
+		);
+	}
+}
+
+const MENU_TEXT: f32 = 12.0;
+const MENU_LABEL_INSET: f32 = 8.0;
 
 /// A stroke of `width` drawn wholly inside `bounds`, so outlining a block
 /// leaves its size and edges where they are.
@@ -3221,16 +3285,118 @@ fn inner_outline(bounds: Rectangle, radius: iced::border::Radius, width: f32) ->
 }
 
 /// One of the buttons drawn on a block.
-fn draw_action(frame: &mut Frame, rect: Rectangle, name: &str, ink: Color, edge: Color) {
-	let shape = Path::rounded_rectangle(rect.position(), rect.size(), BLOCK_ACTION_RADIUS.into());
+/// Draws a block's controls as one split button, like the webview's: the
+/// primary action, when there's room for it, joined to the menu by a single
+/// divider, all under one outline.
+fn draw_controls(
+	frame: &mut Frame,
+	kind: ActionKind,
+	primary: Rectangle,
+	more: Rectangle,
+	done: bool,
+	ink: Color,
+	edge: Color,
+) {
+	let (primary, more) = (snap(primary), snap(more));
+	if more.width <= 0.0 || more.height <= 0.0 {
+		return;
+	}
+	let joined = primary.width > 0.0;
+	let whole = if joined {
+		Rectangle {
+			width: more.x + more.width - primary.x,
+			..primary
+		}
+	} else {
+		more
+	};
+	let radius = iced::border::Radius::from(BLOCK_ACTION_RADIUS);
+	frame.fill(
+		&Path::rounded_rectangle(whole.position(), whole.size(), radius),
+		ink.scale_alpha(0.05),
+	);
+	let line = Stroke {
+		style: Style::Solid(edge),
+		width: 1.0,
+		..Stroke::default()
+	};
+	if joined {
+		if done {
+			frame.fill(
+				&Path::rounded_rectangle(
+					primary.position(),
+					primary.size(),
+					control_radius(primary, more, primary),
+				),
+				ink.scale_alpha(0.16),
+			);
+		}
+		draw_action_label(frame, primary, kind.primary().unwrap_or_default(), ink);
+		frame.stroke(
+			&Path::line(
+				Point::new(more.x + 0.5, more.y),
+				Point::new(more.x + 0.5, more.y + more.height),
+			),
+			line,
+		);
+	}
+	draw_caret(frame, more, ink);
+	frame.stroke(&inner_outline(whole, radius, 1.0), line);
+}
+
+/// Rounds a control's edges to whole pixels so its hairlines stay crisp.
+fn snap(rect: Rectangle) -> Rectangle {
+	let (x, y) = (rect.x.round(), rect.y.round());
+	Rectangle {
+		x,
+		y,
+		width: ((rect.x + rect.width).round() - x).max(0.0),
+		height: ((rect.y + rect.height).round() - y).max(0.0),
+	}
+}
+
+/// The corners `part` rounds as one half of a block's split button: the
+/// primary keeps its left corners and the menu its right ones.
+fn control_radius(primary: Rectangle, more: Rectangle, part: Rectangle) -> iced::border::Radius {
+	let round = BLOCK_ACTION_RADIUS;
+	if primary.width <= 0.0 {
+		return round.into();
+	}
+	let left = part.x <= primary.x;
+	let right = part.x + part.width >= more.x + more.width;
+	iced::border::Radius {
+		top_left: if left { round } else { 0.0 },
+		bottom_left: if left { round } else { 0.0 },
+		top_right: if right { round } else { 0.0 },
+		bottom_right: if right { round } else { 0.0 },
+	}
+}
+
+/// A small downward chevron centred in the menu button.
+fn draw_caret(frame: &mut Frame, rect: Rectangle, ink: Color) {
+	let half = (rect.width.min(rect.height) * 0.16).min(3.5);
+	if half < 1.5 {
+		return;
+	}
+	let center = rect.center();
+	let caret = Path::new(|path| {
+		path.move_to(Point::new(center.x - half, center.y - half / 2.0));
+		path.line_to(Point::new(center.x, center.y + half / 2.0));
+		path.line_to(Point::new(center.x + half, center.y - half / 2.0));
+	});
 	frame.stroke(
-		&shape,
+		&caret,
 		Stroke {
-			style: Style::Solid(edge),
-			width: 1.0,
+			style: Style::Solid(ink),
+			width: 1.2,
+			line_cap: canvas::LineCap::Round,
+			line_join: canvas::LineJoin::Round,
 			..Stroke::default()
 		},
 	);
+}
+
+fn draw_action_label(frame: &mut Frame, rect: Rectangle, name: &str, ink: Color) {
 	// Keep the label inside its box even in overlapping columns.
 	let size = (10.0 * ((rect.width - 2.0).max(0.0) / text_width_of(name, 10.0)).min(1.0))
 		.min(rect.height.max(0.0));
