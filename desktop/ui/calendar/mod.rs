@@ -41,6 +41,11 @@ pub use schedule::*;
 pub(crate) use search::*;
 pub use two_week::*;
 pub use week::*;
+
+/// The size of the time grid's hour labels, which other time rulers match.
+pub fn hour_label_size(compact: bool) -> f32 {
+	if compact { 10.0 } else { 11.0 }
+}
 use zoom_wheel::*;
 
 use crate::calendar::time_format::TimeFormat;

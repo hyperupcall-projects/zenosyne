@@ -3254,8 +3254,9 @@ fn put_in_gap(
 	task: Event,
 	block: &Event,
 	context: &EditContext,
-	(stream, offset, _): crate::block_planner::Gap,
+	(stream, start, end): crate::block_planner::Gap,
 ) -> Result<Event, String> {
+	let offset = tb::planner::slot_start(block, (start, end), zenosyne_core::clock::now());
 	if task.is_recurring() {
 		let old = task.id.clone();
 		let mut saved = day::save_task(

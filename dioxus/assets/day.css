@@ -6596,11 +6596,11 @@ html.assist-peek .app {
 }
 .block-rail-columns {
     --streams: 1;
-    min-width: calc(49px + var(--streams) * 126px);
+    min-width: calc(var(--rail-gutter, 44px) + var(--streams) * 126px);
 }
 .block-rail-head, .block-rail-segment {
     display: grid;
-    grid-template-columns: 49px repeat(var(--streams), minmax(0, 1fr));
+    grid-template-columns: var(--rail-gutter, 44px) repeat(var(--streams), minmax(0, 1fr));
 }
 .block-rail-head { border-block: 1px solid var(--edge); }
 .block-rail-lane-head, .block-rail-track { border-inline-start: 1px solid var(--edge); }
@@ -6636,7 +6636,8 @@ html.assist-peek .app {
     transform: translateY(-50%);
     color: var(--muted);
     white-space: nowrap;
-    font-size: .65rem;
+    /* The same size as the time grid's .hour-label. */
+    font-size: 11px;
 }
 .block-rail-tick.end { color: var(--text); font-weight: 700; }
 .block-rail-line { position: absolute; inset-inline: 0; border-top: 1px dotted var(--edge); }

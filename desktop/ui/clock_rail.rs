@@ -12,7 +12,16 @@ use iced::widget::{Row, Space, button, canvas, column, container, row, scrollabl
 use iced::{Alignment, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::timeblocking::planner as plan;
 
-const GUTTER: f32 = 47.0;
+/// The time column's width: long enough for the widest label in the format,
+/// so labels sit close to the lines without wrapping.
+fn gutter(format: crate::calendar::time_format::TimeFormat) -> f32 {
+	match format {
+		crate::calendar::time_format::TimeFormat::TwelveHour => 54.0,
+		_ => 44.0,
+	}
+}
+/// The space between the time labels' right edge and the lines they mark.
+const LABEL_GAP: f32 = 5.0;
 const MIN_LANE: f32 = 81.0;
 const INSET: f32 = 8.0;
 const PANEL_PADDING: f32 = 7.0;
@@ -32,10 +41,12 @@ pub fn view<'a>(
 	let tasks = tb::assigned_all(state, block);
 	let lanes = plan::lanes(block, &tasks);
 	let duration = (block.end - block.start).num_minutes().max(1);
-	let rail = plan::Rail::new(duration, &lanes);
+	let now = (crate::clock::now() - block.start).num_minutes();
+	let rail = plan::Rail::new(duration, &lanes, now);
 	let workspace = &state.timeblocking.planner;
+	let gutter = gutter(state.config.appearance.time_format);
 	let available = (metrics.size.width - 32.0 - super::controls::SCROLLBAR_GUTTER).max(1.0);
-	let board_width = available.max(GUTTER + MIN_LANE * lanes.len() as f32);
+	let board_width = available.max(gutter + MIN_LANE * lanes.len() as f32);
 	let editor_metrics = Metrics::of(Size::new(
 		(available - PANEL_PADDING * 2.0).max(1.0),
 		metrics.size.height,
@@ -48,8 +59,8 @@ pub fn view<'a>(
 				.map(|index| (lane, index, draft))
 		})
 	});
-	let lane_width = (board_width - GUTTER) / lanes.len() as f32;
-	let heading = row([Space::new().width(GUTTER).into()]
+	let lane_width = (board_width - gutter) / lanes.len() as f32;
+	let heading = row([Space::new().width(gutter).into()]
 		.into_iter()
 		.chain(lanes.iter().map(|lane| {
 			let open = workspace.menu == Some(lane.id);
@@ -115,7 +126,9 @@ pub fn view<'a>(
 		})));
 	let board = column![
 		heading,
-		track(state, block, &lanes, &rail, duration, lane_width, metrics),
+		track(
+			state, block, &lanes, &rail, duration, now, lane_width, metrics
+		),
 	]
 	.width(board_width);
 	let board: Element<'a, Message> = if board_width > available {
@@ -293,16 +306,19 @@ fn item_editor<'a>(
 	editor.into()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn track<'a>(
 	state: &'a State,
 	block: &'a Event,
 	lanes: &[plan::Lane<'a>],
 	rail: &plan::Rail,
 	duration: i64,
+	now: i64,
 	lane_width: f32,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let height = rail.y(rail.extent) + INSET * 2.0;
+	let gutter = gutter(state.config.appearance.time_format);
 	let workspace = &state.timeblocking.planner;
 	let dragging = state.timeblocking.dragging.as_deref();
 	let enabled = !workspace.saving && state.task_operations.busy.is_empty();
@@ -310,6 +326,7 @@ fn track<'a>(
 		rail: rail.clone(),
 		duration,
 		stream_ids: lanes.iter().map(|lane| lane.id).collect(),
+		gutter,
 		lane_width,
 		start: block.start,
 		format: state.config.appearance.time_format,
@@ -322,20 +339,20 @@ fn track<'a>(
 				.find(|entry| workspace.item.as_deref() == Some(&entry.task.id))
 				.map(|entry| (column, entry.task.id.clone(), entry.start, entry.end))
 		}),
-		now: (crate::clock::now() - block.start).num_minutes(),
+		now,
 	})
 	.width(Fill)
 	.height(height);
 	let mut layers: Vec<Element<'a, Message>> =
 		vec![Space::new().width(Fill).height(height).into()];
 	for (column, lane) in lanes.iter().enumerate() {
-		let x = GUTTER + lane_width * column as f32;
+		let x = gutter + lane_width * column as f32;
 		let position = |start, end| {
 			let from = rail.y(start);
 			let height = rail.y(end) - from - 2.0;
 			(height > 0.0).then_some((from + INSET, height))
 		};
-		for (start, end) in plan::insertion_slots(lane, duration) {
+		for (start, end) in plan::insertion_slots(lane, duration, now) {
 			if let Some((offset, h)) = position(start, end) {
 				let gap = if start >= duration {
 					"+ Add after block".to_owned()
@@ -422,6 +439,7 @@ struct RailCanvas {
 	rail: plan::Rail,
 	duration: i64,
 	stream_ids: Vec<u8>,
+	gutter: f32,
 	lane_width: f32,
 	start: chrono::DateTime<chrono::Local>,
 	format: crate::calendar::time_format::TimeFormat,
@@ -444,10 +462,10 @@ impl canvas::Program<Message> for RailCanvas {
 	) -> Option<canvas::Action<Message>> {
 		use iced::Event::Mouse;
 		let p = cursor.position_in(bounds)?;
-		if p.x < GUTTER {
+		if p.x < self.gutter {
 			return None;
 		}
-		let column = ((p.x - GUTTER) / self.lane_width).floor() as usize;
+		let column = ((p.x - self.gutter) / self.lane_width).floor() as usize;
 		let stream = *self.stream_ids.get(column)?;
 		let y = p.y - INSET;
 		match event {
@@ -468,7 +486,7 @@ impl canvas::Program<Message> for RailCanvas {
 			{
 				let (lane, id, start, end) = self.resize.as_ref()?;
 				if *lane != column
-					|| ((p.x - GUTTER) % self.lane_width - self.lane_width / 2.0).abs() > 15.0
+					|| ((p.x - self.gutter) % self.lane_width - self.lane_width / 2.0).abs() > 15.0
 				{
 					return None;
 				}
@@ -504,7 +522,7 @@ impl canvas::Program<Message> for RailCanvas {
 		let y_at = |minute| self.rail.y(minute) + INSET;
 		let stroke = |color| Stroke::default().with_color(color).with_width(1.0);
 		for stream in 0..self.stream_ids.len() {
-			let x = GUTTER + self.lane_width * stream as f32;
+			let x = self.gutter + self.lane_width * stream as f32;
 			frame.stroke(
 				&Path::line(Point::new(x, 0.0), Point::new(x, bounds.height)),
 				stroke(colors.background.strong.color.scale_alpha(0.55)),
@@ -519,15 +537,18 @@ impl canvas::Program<Message> for RailCanvas {
 				(self.start + chrono::Duration::minutes(tick)).time(),
 				self.format,
 			);
+			// Right-aligned like the time grid's, so the periods line up.
 			frame.fill_text(canvas::Text {
 				content: label,
-				position: Point::new(2.0, y - 6.0),
+				position: Point::new(self.gutter - LABEL_GAP, y),
 				color: colors.background.base.text,
-				size: iced::Pixels(9.0),
+				size: iced::Pixels(super::calendar::hour_label_size(false)),
+				align_x: iced::alignment::Horizontal::Right.into(),
+				align_y: iced::alignment::Vertical::Center,
 				..Default::default()
 			});
 			frame.stroke(
-				&Path::line(Point::new(GUTTER, y), Point::new(bounds.width, y)),
+				&Path::line(Point::new(self.gutter, y), Point::new(bounds.width, y)),
 				stroke(if tick == self.duration {
 					colors.background.base.text.scale_alpha(0.5)
 				} else {
@@ -538,14 +559,20 @@ impl canvas::Program<Message> for RailCanvas {
 		let now = y_at(self.now);
 		if (0..self.duration).contains(&self.now) && (0.0..bounds.height).contains(&now) {
 			let color = iced::Color::from_rgb8(173, 23, 49);
-			frame.fill(&Path::circle(Point::new(GUTTER - 2.0, now), 3.0), color);
+			frame.fill(
+				&Path::circle(Point::new(self.gutter - 2.0, now), 3.0),
+				color,
+			);
 			frame.stroke(
-				&Path::line(Point::new(GUTTER - 2.0, now), Point::new(bounds.width, now)),
+				&Path::line(
+					Point::new(self.gutter - 2.0, now),
+					Point::new(bounds.width, now),
+				),
 				stroke(color),
 			);
 		}
 		if let Some((lane, _, start, end)) = self.resize {
-			let center = GUTTER + (lane as f32 + 0.5) * self.lane_width;
+			let center = self.gutter + (lane as f32 + 0.5) * self.lane_width;
 			for y in [y_at(start) + 4.0, y_at(end) - 6.0] {
 				if (0.0..bounds.height).contains(&y) {
 					frame.stroke(
@@ -557,10 +584,10 @@ impl canvas::Program<Message> for RailCanvas {
 		}
 		if self.dragging
 			&& let Some(point) = cursor.position_in(bounds)
-			&& point.x >= GUTTER
+			&& point.x >= self.gutter
 		{
-			let lane = ((point.x - GUTTER) / self.lane_width).floor();
-			let left = GUTTER + lane * self.lane_width;
+			let lane = ((point.x - self.gutter) / self.lane_width).floor();
+			let left = self.gutter + lane * self.lane_width;
 			let y = y_at(self.rail.minute_at(point.y - INSET));
 			frame.stroke(
 				&Path::line(

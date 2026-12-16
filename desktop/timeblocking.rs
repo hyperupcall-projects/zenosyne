@@ -704,11 +704,16 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			}
 			if state.timeblocking.block.as_deref() == Some(&block)
-				&& let Some((stream, offset, _)) = state.timeblocking.planner.gap
+				&& let Some((stream, start, end)) = state.timeblocking.planner.gap
 				&& let Some(task) = self::event(state, &id)
 					.filter(|task| task.is_task())
 					.cloned()
 			{
+				let offset = zenosyne_core::timeblocking::planner::slot_start(
+					event,
+					(start, end),
+					crate::clock::now(),
+				);
 				return clock_rail::update(
 					state,
 					clock_rail::Action::Apply(zenosyne_core::timeblocking::planner::Edit::Insert {
@@ -997,11 +1002,18 @@ pub(crate) fn add_block_item(
 		return Task::none();
 	};
 	let key = block_key(&block);
+	let now = crate::clock::now();
 	let gap = state
 		.timeblocking
 		.planner
 		.gap
-		.filter(|_| state.timeblocking.block.as_deref() == Some(block_id));
+		.filter(|_| state.timeblocking.block.as_deref() == Some(block_id))
+		.map(|(stream, start, end)| {
+			(
+				stream,
+				zenosyne_core::timeblocking::planner::slot_start(&block, (start, end), now),
+			)
+		});
 	let start = block.start;
 	let end = block.end;
 	let join = repeat.then(|| Change::join_block_series(&block)).flatten();
@@ -1036,7 +1048,7 @@ pub(crate) fn add_block_item(
 		forget_occurrences(state, calendar_id, id, *scope);
 	}
 	blocking::run(move || {
-		let changed = if let Some((stream, offset, _)) = gap {
+		let changed = if let Some((stream, offset)) = gap {
 			let task = task_edit::create_inbox_task(
 				&settings,
 				&title,

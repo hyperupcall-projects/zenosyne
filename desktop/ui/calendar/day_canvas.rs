@@ -1596,7 +1596,7 @@ impl DayCanvas {
 			crate::theme::is_high_contrast(theme),
 		);
 		let grid_left = self.gutter;
-		let label_size = if self.compact { 10.0 } else { 11.0 };
+		let label_size = super::hour_label_size(self.compact);
 
 		for hour in 0..24 {
 			let y = hour as f32 * self.hour_height;

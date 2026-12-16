@@ -153,15 +153,34 @@ pub fn lanes<'a>(block: &Event, tasks: &[&'a Event]) -> Vec<Lane<'a>> {
 	lanes
 }
 
-pub fn gaps(lane: &Lane<'_>, duration: i64) -> Vec<(i64, i64)> {
+/// Where free time starts: the current minute while the block is running, so
+/// time that has already passed is not offered for planning. Past and future
+/// blocks offer their whole length.
+pub fn earliest(duration: i64, now: i64) -> i64 {
+	if (0..duration).contains(&now) { now } else { 0 }
+}
+
+/// Where to insert into a free slot that was picked earlier. The clock may have
+/// moved on while a task was chosen, so a slot already under way starts at the
+/// current minute. An exact point, such as a drop, is kept as it is.
+pub fn slot_start(block: &Event, (start, end): (i64, i64), now: DateTime<Local>) -> i64 {
+	if start == end {
+		return start;
+	}
+	let duration = (block.end - block.start).num_minutes().max(1);
+	start.max(earliest(duration, (now - block.start).num_minutes()))
+}
+
+/// Free stretches of a lane, in minutes from the block start, from `now` on.
+pub fn gaps(lane: &Lane<'_>, duration: i64, now: i64) -> Vec<(i64, i64)> {
 	let mut gaps = Vec::new();
-	let mut end = 0;
+	let mut end = earliest(duration, now);
 	for task in &lane.items {
 		let until = task.start.min(duration);
 		if until > end {
 			gaps.push((end, until));
 		}
-		end = task.end;
+		end = end.max(task.end);
 	}
 	if duration > end {
 		gaps.push((end, duration));
@@ -170,8 +189,8 @@ pub fn gaps(lane: &Lane<'_>, duration: i64) -> Vec<(i64, i64)> {
 }
 
 /// An exhausted stream can still accept items after its last task.
-pub fn insertion_slots(lane: &Lane<'_>, duration: i64) -> Vec<(i64, i64)> {
-	let mut slots = gaps(lane, duration);
+pub fn insertion_slots(lane: &Lane<'_>, duration: i64, now: i64) -> Vec<(i64, i64)> {
+	let mut slots = gaps(lane, duration, now);
 	if let Some(end) = lane
 		.items
 		.last()
@@ -196,11 +215,11 @@ fn regular(minute: i64) -> f32 {
 }
 
 impl Rail {
-	pub fn new(duration: i64, lanes: &[Lane<'_>]) -> Self {
+	pub fn new(duration: i64, lanes: &[Lane<'_>], now: i64) -> Self {
 		let slots = lanes
 			.iter()
 			.flat_map(|lane| {
-				insertion_slots(lane, duration)
+				insertion_slots(lane, duration, now)
 					.into_iter()
 					.chain(lane.items.iter().map(|item| (item.start, item.end)))
 			})
@@ -702,6 +721,41 @@ mod tests {
 	}
 
 	#[test]
+	fn free_time_in_a_running_block_starts_at_the_current_minute() {
+		let (block, tasks) = fixture();
+		let refs = tasks.iter().collect::<Vec<_>>();
+		let lanes = lanes(&block, &refs);
+		let (first, parallel) = (&lanes[0], &lanes[1]);
+		assert_eq!(gaps(first, 60, -5), [(20, 30), (50, 60)]);
+		assert_eq!(gaps(first, 60, 60), [(20, 30), (50, 60)]);
+		assert_eq!(gaps(first, 60, 25), [(25, 30), (50, 60)]);
+		assert_eq!(gaps(first, 60, 40), [(50, 60)]);
+		assert_eq!(gaps(parallel, 60, 5), [(20, 60)]);
+		assert_eq!(gaps(parallel, 60, 25), [(25, 60)]);
+		let (_, edits) = changes(
+			&block,
+			&refs,
+			Edit::Insert {
+				task: Box::new(Event {
+					id: "new".into(),
+					..tasks[0].clone()
+				}),
+				stream: parallel.id,
+				offset: gaps(parallel, 60, 25)[0].0,
+			},
+		)
+		.unwrap();
+		let inserted = &edits.iter().find(|(task, _)| task.id == "new").unwrap().1;
+		assert_eq!(inserted.start, block.start + Duration::minutes(25));
+		let at = |minutes| block.start + Duration::minutes(minutes);
+		assert_eq!(slot_start(&block, (25, 60), at(28)), 28);
+		assert_eq!(slot_start(&block, (40, 60), at(28)), 40);
+		assert_eq!(slot_start(&block, (25, 25), at(28)), 25);
+		assert_eq!(slot_start(&block, (20, 60), at(90)), 20);
+		assert_eq!(slot_start(&block, (60, 70), at(28)), 60);
+	}
+
+	#[test]
 	fn shortening_the_start_is_clamped_and_the_shared_axis_round_trips() {
 		let (block, tasks) = fixture();
 		let refs = tasks.iter().collect::<Vec<_>>();
@@ -717,7 +771,7 @@ mod tests {
 		.unwrap();
 		assert!(edits.iter().all(|(_, plan)| plan.start >= block.start));
 		let lanes = lanes(&block, &refs);
-		let rail = Rail::new(120, &lanes);
+		let rail = Rail::new(120, &lanes, -1);
 		assert_eq!(rail.minute_at(rail.y(75)), 75);
 		assert!(rail.y(120) < 2.0 * rail.y(60));
 	}

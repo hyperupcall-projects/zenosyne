@@ -51,8 +51,15 @@ pub fn ClockRail(
 	let tasks: Vec<_> = tasks.iter().collect();
 	let lanes = plan::lanes(&block, &tasks);
 	let duration = (block.end - block.start).num_minutes().max(1);
-	let rail = plan::Rail::new(duration, &lanes);
+	let now = (zenosyne_core::clock::now() - block.start).num_minutes();
+	let rail = plan::Rail::new(duration, &lanes, now);
 	let height = rail.y(rail.extent) + 17.0;
+	// Wide enough for the format's longest label, such as "10:30PM".
+	let gutter = if format == TimeFormat::TwelveHour {
+		54
+	} else {
+		44
+	};
 	let editing = lanes.iter().find_map(|lane| {
 		lane.items
 			.iter()
@@ -64,7 +71,7 @@ pub fn ClockRail(
 		.or_else(|| gap.map(|(_, start, end)| (rail.y(start) + 28.0).min(rail.y(end)) + 8.0));
 	let track = |top, end| {
 		segment(
-			&block, &lanes, &rail, duration, format, busy, top, end, on_item, on_gap,
+			&block, &lanes, &rail, duration, now, format, busy, top, end, on_item, on_gap,
 		)
 	};
 	let first = track(0.0, split.unwrap_or(height));
@@ -91,7 +98,7 @@ pub fn ClockRail(
 		}
 		div { class: "block-clock-rail", "data-plan-rail": "",
 			div { class: "block-rail-scroller",
-				div { class: "block-rail-columns", style: "--streams: {lanes.len()};",
+				div { class: "block-rail-columns", style: "--streams: {lanes.len()};--rail-gutter: {gutter}px;",
 					div { class: "block-rail-head",
 						span { aria_hidden: "true" }
 						for lane in &lanes {
@@ -205,6 +212,7 @@ fn segment(
 	lanes: &[plan::Lane<'_>],
 	rail: &plan::Rail,
 	duration: i64,
+	now: i64,
 	format: TimeFormat,
 	busy: bool,
 	top: f32,
@@ -214,7 +222,6 @@ fn segment(
 ) -> Element {
 	let height = (end - top).max(1.0);
 	let y = |time| 8.0 + rail.y(time) - top;
-	let now = (zenosyne_core::clock::now() - block.start).num_minutes();
 	let ticks = rail.ticks(duration);
 	let visible = |minute| (4.0..height - 1.0).contains(&y(minute));
 	let position = |start, end| {
@@ -241,7 +248,7 @@ fn segment(
 								style: "top:{y(tick):.2}px" }
 						}
 					}
-					for (start, end) in plan::insertion_slots(lane, duration) {
+					for (start, end) in plan::insertion_slots(lane, duration, now) {
 						if let Some(style) = position(start, end) {
 							button { class: "block-rail-gap", style,
 								disabled: busy,
