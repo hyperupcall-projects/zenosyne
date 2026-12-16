@@ -18,8 +18,9 @@ use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsF
 use crate::time_span::{AllDay, DateChip, Length, TimeChip, TimeSpan};
 use serde_json::json;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
+/// What the sheet adds, one per tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
 	Task,
 	Event,
 	Block,
@@ -145,6 +146,10 @@ pub fn CreateSheet(
 	/// Manual entry shows the type tabs. Anything else opens the multimedia menu.
 	#[props(default)]
 	capture: Capture,
+	/// The tab to open on, as Android's launcher shortcuts ask. Otherwise an
+	/// event for a chosen time and a task for anything else.
+	#[props(default)]
+	initial_kind: Option<Kind>,
 	/// Title and description supplied by Android's Share menu.
 	#[props(default)]
 	initial_text: (String, String),
@@ -167,7 +172,9 @@ pub fn CreateSheet(
 		},
 	);
 	let mut kind = use_signal(|| {
-		if range.is_some() {
+		if let Some(kind) = initial_kind {
+			kind
+		} else if range.is_some() {
 			Kind::Event
 		} else {
 			Kind::Task

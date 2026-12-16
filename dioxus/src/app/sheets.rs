@@ -8,6 +8,7 @@ pub(super) fn NewItemSheet(
 	day: NaiveDate,
 	#[props(default)] range: Option<calendar_gestures::TimeRange>,
 	capture: ai_input::Capture,
+	#[props(default)] initial_kind: Option<create::Kind>,
 	#[props(default)] initial_text: (String, String),
 	#[props(default)] shared_picture: Option<std::path::PathBuf>,
 	on_close: EventHandler<()>,
@@ -35,6 +36,7 @@ pub(super) fn NewItemSheet(
 			day,
 			range,
 			capture,
+			initial_kind,
 			initial_text,
 			shared_picture,
 			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
@@ -64,6 +66,7 @@ pub(super) fn CalendarSheets() -> Element {
 		mut agenda_filter,
 		mut show_create,
 		create_capture,
+		mut create_kind,
 		mut show_agenda,
 		mut create_range,
 		mut show_scratch,
@@ -162,12 +165,16 @@ pub(super) fn CalendarSheets() -> Element {
 	let create_sheet = show_create().then(|| {
 		rsx! {
 			NewItemSheet {
+				// A launcher shortcut for another kind replaces an open sheet.
+				key: "{create_kind:?}",
 				day: selected_day,
 				range: create_range(),
 				capture: create_capture(),
+				initial_kind: create_kind(),
 				on_close: move |()| {
 					show_create.set(false);
 					create_range.set(None);
+					create_kind.set(None);
 				},
 			}
 		}

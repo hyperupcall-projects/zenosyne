@@ -11,7 +11,10 @@ pub(super) fn Workspace() -> Element {
 	use_context_provider(|| data);
 	warnings::Issues::provide();
 	#[cfg(target_os = "android")]
-	let shared = rsx! { super::share::SharedCreateSheet {} };
+	let shared = rsx! {
+		super::share::SharedCreateSheet {}
+		super::shortcut::LauncherShortcuts {}
+	};
 	#[cfg(not(target_os = "android"))]
 	let shared = rsx! {};
 	rsx! {

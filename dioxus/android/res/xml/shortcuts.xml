@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offered when Zenosyne's launcher icon is held. Each opens the creation
+     sheet on its tab, through ShortcutActivity (android/kotlin/dev/kofler/
+     zenosyne/shortcuts). The package is the application ID in Dioxus.toml. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_event"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new_event"
+        android:shortcutShortLabel="@string/shortcut_new_event"
+        android:shortcutLongLabel="@string/shortcut_new_event">
+        <intent
+            android:action="dev.kofler.zenosyne.shortcuts.NEW"
+            android:targetPackage="dev.kofler.zenosyne"
+            android:targetClass="dev.kofler.zenosyne.shortcuts.ShortcutActivity">
+            <extra android:name="kind" android:value="event" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new_task"
+        android:shortcutShortLabel="@string/shortcut_new_task"
+        android:shortcutLongLabel="@string/shortcut_new_task">
+        <intent
+            android:action="dev.kofler.zenosyne.shortcuts.NEW"
+            android:targetPackage="dev.kofler.zenosyne"
+            android:targetClass="dev.kofler.zenosyne.shortcuts.ShortcutActivity">
+            <extra android:name="kind" android:value="task" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_time_block"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new_time_block"
+        android:shortcutShortLabel="@string/shortcut_new_time_block"
+        android:shortcutLongLabel="@string/shortcut_new_time_block">
+        <intent
+            android:action="dev.kofler.zenosyne.shortcuts.NEW"
+            android:targetPackage="dev.kofler.zenosyne"
+            android:targetClass="dev.kofler.zenosyne.shortcuts.ShortcutActivity">
+            <extra android:name="kind" android:value="block" />
+        </intent>
+    </shortcut>
+</shortcuts>

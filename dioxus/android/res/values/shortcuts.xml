@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_new_event">New event</string>
+    <string name="shortcut_new_task">New task</string>
+    <string name="shortcut_new_time_block">New time block</string>
+</resources>

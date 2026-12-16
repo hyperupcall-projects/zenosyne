@@ -1,0 +1,45 @@
+package dev.kofler.zenosyne.shortcuts
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * What the launcher's shortcuts start: holding Zenosyne's icon offers New
+ * event, New task and New time block (res/xml/shortcuts.xml). This records
+ * which one was picked, then brings the app forward, and
+ * `dioxus/src/app/shortcut.rs` opens the creation sheet on that tab.
+ */
+class ShortcutActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val kind = intent.getStringExtra(EXTRA_KIND)
+        if (savedInstanceState == null && kind in KINDS) {
+            runCatching { record(kind!!) }
+            packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+                // The launcher's own intent, so this resumes the task the app is in.
+                startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    private fun record(kind: String) {
+        val request = JSONObject().put("kind", kind).put("at", System.currentTimeMillis())
+        val pending = File(filesDir, "$REQUEST_FILE.pending")
+        pending.writeText(request.toString())
+        // Publish only after writing the whole file for the Rust reader.
+        check(pending.renameTo(File(filesDir, REQUEST_FILE)))
+    }
+
+    companion object {
+        const val EXTRA_KIND = "kind"
+        /** Read and deleted by Rust. */
+        const val REQUEST_FILE = "create-shortcut"
+        private val KINDS = setOf("event", "task", "block")
+    }
+}

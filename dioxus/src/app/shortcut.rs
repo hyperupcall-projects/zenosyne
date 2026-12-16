@@ -1,0 +1,116 @@
+//! The launcher's shortcuts: holding Zenosyne's icon offers New event, New
+//! task and New time block. `android/kotlin/dev/kofler/zenosyne/shortcuts`
+//! records which one was picked, then brings the app forward, and this opens
+//! the creation sheet on that tab.
+
+use dioxus::prelude::*;
+use serde::Deserialize;
+
+use super::navigation::Panels;
+use crate::{ai_input::Capture, create::Kind};
+
+/// Written by `ShortcutActivity` in `Context.getFilesDir()`.
+const REQUEST_FILE: &str = "create-shortcut";
+
+/// How long after the tap the sheet is still wanted. Beyond this, the request
+/// is from an app start that never reached the screen.
+const FRESH_MILLIS: u128 = 30_000;
+
+#[derive(Deserialize)]
+struct Request {
+	kind: String,
+	at: u128,
+}
+
+/// The kind a request written at `now` asks for, when it is fresh and known.
+fn parse(text: &str, now: u128) -> Option<Kind> {
+	let request: Request = serde_json::from_str(text).ok()?;
+	if now.saturating_sub(request.at) >= FRESH_MILLIS {
+		return None;
+	}
+	match request.kind.as_str() {
+		"event" => Some(Kind::Event),
+		"task" => Some(Kind::Task),
+		"block" => Some(Kind::Block),
+		_ => None,
+	}
+}
+
+/// Whether a shortcut was just picked, and which. Consumes the request.
+fn take_request() -> Option<Kind> {
+	// Android's launcher setup points HOME to the activity's filesDir.
+	let path = std::path::PathBuf::from(std::env::var_os("HOME")?).join(REQUEST_FILE);
+	let text = std::fs::read_to_string(&path).ok()?;
+	let _ = std::fs::remove_file(&path);
+	let now = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.ok()?
+		.as_millis();
+	parse(&text, now)
+}
+
+#[component]
+pub(super) fn LauncherShortcuts() -> Element {
+	let Panels {
+		mut show_create,
+		mut create_capture,
+		mut create_kind,
+		mut create_range,
+		..
+	} = use_context::<Panels>();
+	use_future(move || async move {
+		// As for shares: Android can bring an already-focused window to the
+		// front without a focus event, so also check while visible.
+		let mut watcher = document::eval(
+			r#"
+const check = () => {
+    if (document.visibilityState === 'visible') dioxus.send(true);
+};
+document.addEventListener('visibilitychange', check);
+window.addEventListener('focus', check);
+setInterval(check, 1000);
+check();
+await new Promise(() => {});
+"#,
+		);
+		while watcher.recv::<bool>().await.is_ok() {
+			let Some(kind) = take_request() else {
+				continue;
+			};
+			create_capture.set(Capture::Manual);
+			create_range.set(None);
+			create_kind.set(Some(kind));
+			show_create.set(true);
+		}
+	});
+	rsx! {}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_fresh_request_opens_its_tab() {
+		let at = 1_000_000;
+		for (name, kind) in [
+			("event", Kind::Event),
+			("task", Kind::Task),
+			("block", Kind::Block),
+		] {
+			let text = format!(r#"{{"kind":"{name}","at":{at}}}"#);
+			assert_eq!(parse(&text, at + 500), Some(kind));
+		}
+	}
+
+	#[test]
+	fn a_stale_or_unknown_request_is_ignored() {
+		let at = 1_000_000;
+		assert_eq!(
+			parse(r#"{"kind":"event","at":1000000}"#, at + FRESH_MILLIS),
+			None
+		);
+		assert_eq!(parse(r#"{"kind":"sleep","at":1000000}"#, at), None);
+		assert_eq!(parse("event", at), None);
+	}
+}

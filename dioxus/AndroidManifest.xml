@@ -46,7 +46,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- New event, New task and New time block, when the icon is held. -->
+            <meta-data android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- What those shortcuts start. Not exported: the launcher starts a
+             shortcut as this app. Sources in android/kotlin/dev/kofler/zenosyne/shortcuts. -->
+        <activity android:name="dev.kofler.zenosyne.shortcuts.ShortcutActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity android:name="dev.kofler.zenosyne.notes.NotesFolderActivity"
             android:exported="false" android:excludeFromRecents="true"

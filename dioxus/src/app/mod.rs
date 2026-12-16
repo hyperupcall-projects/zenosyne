@@ -9,6 +9,8 @@ pub(crate) mod settings;
 #[cfg(target_os = "android")]
 mod share;
 mod sheets;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod shortcut;
 mod sleep_controls;
 #[cfg(test)]
 mod tests;
