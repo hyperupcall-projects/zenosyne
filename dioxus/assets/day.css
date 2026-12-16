@@ -974,22 +974,24 @@ button.unresolved-bar:focus-visible {
     overflow-anchor: none;
 }
 
-.timeline-scroll::-webkit-scrollbar,
-.sidebar-scroll::-webkit-scrollbar,
-.all-day-lane::-webkit-scrollbar,
-.planner-column-heads::-webkit-scrollbar,
-.settings-body::-webkit-scrollbar,
-.modal-body::-webkit-scrollbar {
-    width: 6px;
+/* Every scrollbar, as in the desktop app: a 6px bar with 3px of room on
+   either side, between it and the content and between it and the edge it
+   runs along. The transparent border is that room; the bar is drawn inside
+   it. Strips that hide their bar do so with more specific rules. */
+::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
 }
 
-.timeline-scroll::-webkit-scrollbar-thumb,
-.sidebar-scroll::-webkit-scrollbar-thumb,
-.all-day-lane::-webkit-scrollbar-thumb,
-.planner-column-heads::-webkit-scrollbar-thumb,
-.settings-body::-webkit-scrollbar-thumb,
-.modal-body::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
     background: var(--edge);
+    background-clip: padding-box;
+    border: 3px solid transparent;
     border-radius: 99px;
 }
 
