@@ -25,17 +25,17 @@ impl Destination {
 		match self {
 			Self::Backlog => (
 				"settings-backlog-list",
-				"Google Tasks list for backlog tasks",
+				"List for backlog tasks",
 				CalendarSettings::DEFAULT_BACKLOG_LIST,
 			),
 			Self::Triaged => (
 				"settings-triaged-list",
-				"Google Tasks list for triaged tasks",
+				"List for triaged tasks",
 				CalendarSettings::DEFAULT_TRIAGED_LIST,
 			),
 			Self::Inbox => (
 				"settings-inbox-list",
-				"Google Tasks list for new tasks (the Inbox)",
+				"List for new tasks (Inbox)",
 				calendar::scheduled::DEFAULT_LIST,
 			),
 		}

@@ -418,7 +418,7 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 			{
 				preference_choice(
 					"settings-week-range",
-					"Days shown in week view",
+					"Days in week view",
 					WeekRange::ALL,
 					settings.calendar.week_range(),
 					move |value| save.call(PreferenceChange::WeekRange(value)),
@@ -560,7 +560,7 @@ fn BorderDepth(config: Signal<Config>, save: Callback<PreferenceChange>) -> Elem
 					set_depth(value);
 				}
 			},
-			label { r#for: "settings-border-depth", "Border depth (px, 0–{max})" }
+			label { r#for: "settings-border-depth", "Border depth" }
 			div { class: "settings-stepper",
 				button {
 					r#type: "button", aria_label: "Decrease border depth", disabled: depth <= 0.0,

@@ -32,7 +32,7 @@ with editors and other tools opening in sheets:
   with its **Unfinished**, **Inbox**, **Today** and **Backlog** lists,
   **More** and **Settings**.
 - **Settings → Preferences** has the desktop's time formats, first day of the
-  week, days shown in week view, end-of-day hour, distance units and themes.
+  week, Days in week view, end-of-day hour, distance units and themes.
   Settings fills the page below the navigation, just like Do and Tasks.
   Preference changes save immediately; theme is chosen separately on each device.
 - Joining meetings and answering invitations.

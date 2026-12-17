@@ -111,7 +111,7 @@ where
 
 fn days_shown<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	choice(
-		"Days shown in week view",
+		"Days in week view",
 		config::WeekRange::ALL.to_vec(),
 		Some(state.config.calendar.week_range()),
 		|range| Message::Settings(SettingsMessage::CalendarWeekRangeChanged(range)),
@@ -600,12 +600,7 @@ fn reserve_space<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message
 fn borders<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let views = &state.config.views;
 	column![
-		layout_number(
-			"Border depth (px, 0–5)",
-			LayoutField::BorderWidth,
-			state,
-			metrics
-		),
+		layout_number("Border depth", LayoutField::BorderWidth, state, metrics),
 		border_color_input("Border color", views.border_color, state, metrics),
 	]
 	.spacing(metrics.spacing)
@@ -622,29 +617,14 @@ fn dock<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			metrics,
 		),
 		layout_number(
-			"Corner radius (px, 0–30)",
+			"Corner radius",
 			LayoutField::DockBorderRadius,
 			state,
 			metrics
 		),
-		layout_number(
-			"Dock width (px, 2–40)",
-			LayoutField::DockWidth,
-			state,
-			metrics
-		),
-		layout_number(
-			"Left margin (px, 0–100)",
-			LayoutField::DockLeftMargin,
-			state,
-			metrics,
-		),
-		layout_number(
-			"Right margin (px, 0–100)",
-			LayoutField::DockRightMargin,
-			state,
-			metrics,
-		),
+		layout_number("Dock width", LayoutField::DockWidth, state, metrics),
+		layout_number("Left margin", LayoutField::DockLeftMargin, state, metrics),
+		layout_number("Right margin", LayoutField::DockRightMargin, state, metrics),
 		with_info(
 			container(switch(
 				"Match the side panel's hours",
@@ -758,14 +738,9 @@ fn multimonitor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 
 fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
+		layout_number("Screen margin", LayoutField::ScreenMargin, state, metrics),
 		layout_number(
-			"Screen margin (px, 0–30)",
-			LayoutField::ScreenMargin,
-			state,
-			metrics,
-		),
-		layout_number(
-			"Corner radius (px, 0–30)",
+			"Corner radius",
 			LayoutField::PanelBorderRadius,
 			state,
 			metrics
@@ -828,7 +803,7 @@ fn restart<'a>(metrics: &Metrics) -> Element<'a, Message> {
 fn windowing<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let views = &state.config.views;
 	let mut section = column![choice(
-		"When the window appears",
+		"Window animation",
 		crate::config::WindowAnimation::ALL.to_vec(),
 		Some(views.window_animation),
 		|v0| Message::Settings(SettingsMessage::WindowAnimationSelected(v0)),
@@ -1329,7 +1304,7 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		settings.backlog_list.as_deref(),
 	);
 	section = section.push(field(
-		"Google Tasks list for backlog tasks",
+		"List for backlog tasks",
 		fitted(
 			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
 				Message::TimeBlocking(crate::timeblocking::Action::BacklogDestination(
@@ -1348,7 +1323,7 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		settings.triaged_list.as_deref(),
 	);
 	section = section.push(field(
-		"Google Tasks list for triaged tasks",
+		"List for triaged tasks",
 		fitted(
 			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
 				Message::TimeBlocking(crate::timeblocking::Action::TriagedDestination(
@@ -1367,7 +1342,7 @@ fn google_tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		settings.inbox_list.as_deref(),
 	);
 	section = section.push(field(
-		"Google Tasks list for new tasks (the Inbox)",
+		"List for new tasks (Inbox)",
 		fitted(
 			crate::ui::controls::pick_list(options, selected, |option: CalendarOption| {
 				Message::Inbox(crate::inbox::Action::List(
@@ -1900,7 +1875,7 @@ mod tests {
 		// The default Google Tasks lists are a subsection of Tasks, below the
 		// triage requirements.
 		let mut ui = Simulator::with_size(Settings::default(), size, tasks(&state, &metrics));
-		let positions: Vec<_> = ["Google Tasks", "Google Tasks list for backlog tasks"]
+		let positions: Vec<_> = ["Google Tasks", "List for backlog tasks"]
 			.into_iter()
 			.map(|label| ui.find(label).unwrap().bounds().y)
 			.collect();
