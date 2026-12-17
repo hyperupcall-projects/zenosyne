@@ -6580,11 +6580,12 @@ html.assist-peek .app {
 }
 .block-rail-columns {
     --streams: 1;
-    min-width: calc(var(--rail-gutter, 44px) + var(--streams) * 126px);
+    --rail-gutter: 44px;
+    min-width: calc(var(--rail-gutter) + var(--streams) * 126px);
 }
 .block-rail-head, .block-rail-segment {
     display: grid;
-    grid-template-columns: var(--rail-gutter, 44px) repeat(var(--streams), minmax(0, 1fr));
+    grid-template-columns: var(--rail-gutter) repeat(var(--streams), minmax(0, 1fr));
 }
 .block-rail-head { border-block: 1px solid var(--edge); }
 .block-rail-lane-head, .block-rail-track { border-inline-start: 1px solid var(--edge); }

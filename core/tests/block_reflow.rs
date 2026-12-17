@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use chrono::Duration;
 use zenosyne_core::{calendar, config::CalendarSettings, task_edit, timeblocking};
 

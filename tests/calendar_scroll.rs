@@ -1,4 +1,6 @@
 //! Preserve the actual scroll widget state while opening time block panels.
+zenosyne_core::init_test_storage!();
+
 use iced::advanced::widget::{Id, Operation, operation::scrollable};
 use iced::{Font, Pixels, Rectangle, Size, Vector};
 use iced_test::core::renderer::Headless;

@@ -1,5 +1,11 @@
 //! This links core as an ordinary dependency, without cfg(test) or opt-in features.
+zenosyne_core::init_test_storage!();
+
 use zenosyne_core::{calendar, config, secrets, task_db};
+
+#[cfg(target_os = "linux")]
+#[path = "support/isolation.rs"]
+mod fixture;
 
 #[test]
 fn default_storage_is_temporary() {
@@ -9,7 +15,7 @@ fn default_storage_is_temporary() {
 	);
 	let dirs = config::project_dirs().unwrap();
 	let root = dirs.config_dir().parent().unwrap();
-	assert!(root.starts_with(std::env::temp_dir()));
+	assert!(root.starts_with(std::env::temp_dir().canonicalize().unwrap()));
 	assert!(
 		root.file_name()
 			.unwrap()
@@ -30,6 +36,10 @@ fn default_storage_is_temporary() {
 	assert!(database.starts_with(root));
 	assert!(config::config_path().unwrap().starts_with(root));
 	assert!(secrets::path().unwrap().starts_with(root));
+	assert_eq!(
+		zenosyne_core::test_storage::runtime_dir().unwrap(),
+		root.join("runtime")
+	);
 	task_db::write_document(&database, "isolation_probe", &"temporary").unwrap();
 	assert_eq!(
 		task_db::read_document::<String>(&database, "isolation_probe")
@@ -60,31 +70,18 @@ fn default_storage_is_temporary() {
 }
 
 #[test]
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn default_writes_leave_existing_user_storage_untouched() {
-	let home = tempfile::tempdir().unwrap();
-	let mut sentinels = Vec::new();
-	for directory in ["config", "data", "cache", "state"] {
-		let path = home.path().join(directory).join("zenosyne");
-		std::fs::create_dir_all(&path).unwrap();
-		for file in [
-			"zenosyne.sqlite3",
-			"tasks.sqlite3",
-			"secrets.json",
-			"config.toml",
-		] {
-			let file = path.join(file);
-			std::fs::write(&file, b"existing user data: do not modify").unwrap();
-			sentinels.push(file);
-		}
+	let profile = fixture::FakeProfile::new();
+	let before = profile.snapshot();
+	let binary = profile.path().join("relocated-core-test");
+	let executable = std::env::current_exe().unwrap();
+	if std::fs::hard_link(&executable, &binary).is_err() {
+		std::fs::copy(executable, &binary).unwrap();
 	}
-	let output = std::process::Command::new(std::env::current_exe().unwrap())
+	let output = profile
+		.command(binary)
 		.args(["--exact", "default_storage_is_temporary", "--nocapture"])
-		.env("HOME", home.path())
-		.env("XDG_CONFIG_HOME", home.path().join("config"))
-		.env("XDG_DATA_HOME", home.path().join("data"))
-		.env("XDG_CACHE_HOME", home.path().join("cache"))
-		.env("XDG_STATE_HOME", home.path().join("state"))
 		.output()
 		.unwrap();
 	assert!(
@@ -93,20 +90,5 @@ fn default_writes_leave_existing_user_storage_untouched() {
 		String::from_utf8_lossy(&output.stdout),
 		String::from_utf8_lossy(&output.stderr)
 	);
-	for file in sentinels {
-		assert_eq!(
-			std::fs::read(&file).unwrap(),
-			b"existing user data: do not modify",
-			"{}",
-			file.display()
-		);
-	}
-	for directory in ["config", "data", "cache", "state"] {
-		assert_eq!(
-			std::fs::read_dir(home.path().join(directory).join("zenosyne"))
-				.unwrap()
-				.count(),
-			4
-		);
-	}
+	assert!(before == profile.snapshot(), "fake user profile changed");
 }

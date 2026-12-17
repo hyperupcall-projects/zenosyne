@@ -1,5 +1,7 @@
 //! Shared dialogs use the floating editor; task creation stays in the sidebar
 //! and Focus in the main window's day timeline.
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, window};
 use iced_test::{Simulator, core::Settings};
 use zenosyne::{

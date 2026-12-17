@@ -2,6 +2,8 @@
 //!
 //! TP_PERF_DB=/path/to/copy.sqlite3 cargo test --test perf_range_views -- --ignored --nocapture
 
+zenosyne_core::init_test_storage!();
+
 use std::time::{Duration, Instant};
 
 use iced::advanced::renderer::Headless;

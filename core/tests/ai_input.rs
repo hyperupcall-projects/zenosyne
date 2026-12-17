@@ -1,4 +1,6 @@
 //! A reviewed timed task is submitted complete in one write, without a follow-up edit.
+zenosyne_core::init_test_storage!();
+
 use chrono::{Duration, Local, TimeZone};
 use zenosyne_core::{
 	calendar::{self, operations},

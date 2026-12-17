@@ -46,8 +46,8 @@ const MAX_REQUEST: u64 = 1024 * 1024;
 
 /// The path of a socket, preferring the XDG runtime directory.
 pub fn path(name: &str) -> PathBuf {
-	std::env::var_os("XDG_RUNTIME_DIR")
-		.map(PathBuf::from)
+	zenosyne_core::test_storage::runtime_dir()
+		.or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
 		.unwrap_or_else(std::env::temp_dir)
 		.join(name)
 }
@@ -139,6 +139,10 @@ mod tests {
 	#[test]
 	fn a_request_gets_the_reply_of_the_server() {
 		let name = format!("zenosyne-test-{}.sock", std::process::id());
+		assert_eq!(
+			path(&name).parent().unwrap(),
+			zenosyne_core::test_storage::runtime_dir().unwrap()
+		);
 		let listener = bind(&name).unwrap();
 		std::thread::spawn(move || {
 			let _ = serve(listener, |command| match command {

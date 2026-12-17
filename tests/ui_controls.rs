@@ -1,4 +1,6 @@
 //! Calendar selection and multiline forms exercised through the real widget tree.
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, widget::text_editor};
 use iced_test::{Simulator, core::Settings};
 use zenosyne::app::{EventDraftMessage, EventEditMessage, EventMessage};

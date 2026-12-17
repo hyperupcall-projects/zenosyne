@@ -1374,17 +1374,21 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.into()
 }
 
+/// Everything that can go into the block, laid flat under the rail: a field
+/// for a new task, then the tasks and habits already on the list.
 fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<'a, Message> {
 	let block_id = block.id.clone();
 	let all_tasks = !state.timeblocking.available_today_only;
 	let body = column![
-		row![
-			text("Add to block").size(metrics.label() + 2.0).width(Fill),
-			crate::ui::controls::quiet_button("×").on_press(msg(Action::ClockRail(
-				crate::timeblocking::clock_rail::Action::CloseInline
-			))),
-		],
-		planned_slot(state, &block_id, metrics),
+		column![
+			text("Add to block").size(metrics.label() + 2.0),
+			text(destination(state, block))
+				.size(metrics.label() - 1.0)
+				.style(text::secondary),
+		]
+		.spacing(2),
+		todo_field(state, &block_id, metrics),
+		container(iced::widget::rule::horizontal(1).style(super::footer_divider)).padding([4, 0]),
 		crate::ui::controls::text_input(
 			"Search tasks and habits",
 			&state.timeblocking.available_query,
@@ -1621,106 +1625,65 @@ fn item_note<'a>(
 	.into()
 }
 
-/// The add-task box directly under the planned tasks. Clicking it opens a
-/// field that creates a Google Task in this block. Dropping a task on the box
-/// assigns it without opening the field.
-fn planned_slot<'a>(state: &'a State, block_id: &str, metrics: &Metrics) -> Element<'a, Message> {
-	let adding = state.task_operations.busy.adding_todo();
-	let open = state.timeblocking.todo_open || adding || state.timeblocking.todo_error.is_some();
-	let dragging = state.timeblocking.dragging.is_some();
-	if !open {
-		return button(text("Add task").size(metrics.label()).center().width(Fill))
-			.padding(10)
-			.width(Fill)
-			.on_press(msg(Action::OpenTodo))
-			.style(move |theme: &iced::Theme, status| add_slot_style(theme, status, dragging))
-			.into();
+/// Where what is added next goes: the free time picked on the rail, or after
+/// the last item. The stream is named only when there is more than one.
+fn destination(state: &State, block: &Event) -> String {
+	let tasks = tb::assigned_all(state, block);
+	let lanes = zenosyne_core::timeblocking::planner::lanes(block, &tasks);
+	let picked = state.timeblocking.planner.gap;
+	let target = lanes
+		.iter()
+		.find(|lane| picked.is_none_or(|(stream, ..)| lane.id == stream));
+	let lane = target
+		.filter(|_| lanes.len() > 1)
+		.map(|lane| format!(" in {}", lane.name))
+		.unwrap_or_default();
+	let Some((_, start, end)) = picked else {
+		let place = if target.is_some_and(|lane| lane.items.is_empty()) {
+			"at the start of the block"
+		} else {
+			"after the last task"
+		};
+		return format!("Adds {place}{lane}, or in free time picked on the rail.");
+	};
+	if start >= (block.end - block.start).num_minutes().max(1) {
+		return format!("Adds after the block ends{lane}.");
 	}
-	container(todo_editor(state, block_id, metrics))
-		.padding(10)
-		.width(Fill)
-		.style(move |theme: &iced::Theme| add_slot_container(theme, dragging))
-		.into()
+	let at =
+		zenosyne_core::timeblocking::planner::slot_start(block, (start, end), crate::clock::now());
+	let clock = crate::calendar::time_format::clock(
+		(block.start + chrono::Duration::minutes(at)).time(),
+		state.config.appearance.time_format,
+	);
+	format!("Adds at {clock}{lane}.")
 }
 
-/// A free-text line that becomes a Google Task in this block.
-fn todo_editor<'a>(state: &'a State, block_id: &str, metrics: &Metrics) -> Element<'a, Message> {
+/// A free-text line that becomes a Google Task in this block, always ready to
+/// type into. Enter adds it too.
+fn todo_field<'a>(state: &'a State, block_id: &str, metrics: &Metrics) -> Element<'a, Message> {
 	let adding = state.task_operations.busy.adding_todo();
 	let ready =
 		state.task_operations.busy.is_empty() && !state.timeblocking.todo_draft.trim().is_empty();
 	let mut input = crate::ui::controls::text_input("Write a task", &state.timeblocking.todo_draft)
-		.id(iced::widget::Id::new("time-block-todo"))
+		.id(iced::widget::Id::new(tb::TODO_INPUT))
 		.size(metrics.label())
 		.width(Fill);
 	let mut add = crate::ui::controls::action_button(
 		text(if adding { "Adding…" } else { "Add task" }).size(metrics.label()),
 	);
-	let mut cancel = button(text("Cancel").size(metrics.label())).style(crate::ui::controls::ghost);
 	if !adding {
 		input = input.on_input(|value| msg(Action::TodoDraft(value)));
-		cancel = cancel.on_press(msg(Action::CloseTodo));
 	}
 	if ready {
 		let id = block_id.to_owned();
 		input = input.on_submit(msg(Action::AddTodo(id.clone())));
 		add = add.on_press(msg(Action::AddTodo(id)));
 	}
-	let mut body = column![input, row![add, cancel].spacing(8)].spacing(6);
+	let mut body = column![row![input, add].spacing(6).align_y(iced::Center)].spacing(4);
 	if let Some(error) = &state.timeblocking.todo_error {
 		body = body.push(text(error).size(metrics.label()).style(text::danger));
 	}
 	body.into()
-}
-
-fn add_slot_style(theme: &iced::Theme, status: button::Status, dragging: bool) -> button::Style {
-	let palette = theme.extended_palette();
-	let hot = dragging || matches!(status, button::Status::Hovered | button::Status::Pressed);
-	button::Style {
-		background: Some(
-			if hot {
-				palette.primary.weak.color
-			} else {
-				palette.background.weakest.color
-			}
-			.into(),
-		),
-		text_color: palette.primary.base.color,
-		border: iced::Border {
-			color: if hot {
-				palette.primary.strong.color
-			} else {
-				palette.background.strong.color
-			},
-			width: if dragging { 2.0 } else { 1.0 },
-			radius: crate::ui::controls::RADIUS_ROW.into(),
-		},
-		shadow: crate::ui::controls::shadow(theme, 0.1, 1.0, 3.0),
-		..Default::default()
-	}
-}
-
-fn add_slot_container(theme: &iced::Theme, dragging: bool) -> container::Style {
-	let palette = theme.extended_palette();
-	container::Style {
-		background: Some(
-			if dragging {
-				palette.primary.weak.color
-			} else {
-				palette.background.weakest.color
-			}
-			.into(),
-		),
-		border: iced::Border {
-			color: if dragging {
-				palette.primary.strong.color
-			} else {
-				palette.background.strong.color
-			},
-			width: if dragging { 2.0 } else { 1.0 },
-			radius: crate::ui::controls::RADIUS_ROW.into(),
-		},
-		..Default::default()
-	}
 }
 /// The Backlog tab: only the Google Tasks on the chosen backlog list, so a
 /// task is here because it was deliberately parked, not merely because it is

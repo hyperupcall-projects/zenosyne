@@ -1,5 +1,7 @@
 //! Zenosyne: master the day with Zenosyne.
 
+zenosyne_core::init_test_storage!();
+
 use zenosyne::cli::{self, Mode};
 use zenosyne::{dock, panel, webextension};
 

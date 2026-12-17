@@ -287,7 +287,11 @@ pub(crate) fn apply_result(
 			if key == BusyKey::AddingTodo {
 				state.timeblocking.todo_draft.clear();
 				state.timeblocking.todo_error = None;
-				state.timeblocking.todo_open = false;
+			}
+			// The chosen free time is now taken, so later items go at the end
+			// again rather than in front of this one.
+			if matches!(key, BusyKey::AddingTodo | BusyKey::AddingHabit) {
+				state.timeblocking.planner.gap = None;
 			}
 			if event.is_calendar_task() && state.config.calendar.app_calendar.is_none() {
 				state.config.calendar.app_calendar = Some(event.calendar_id.clone());
@@ -319,7 +323,6 @@ pub(crate) fn apply_result(
 		}
 		Err(error) if key == BusyKey::AddingTodo => {
 			state.timeblocking.todo_error = Some(error);
-			state.timeblocking.todo_open = true;
 		}
 		Err(_) => {}
 	}

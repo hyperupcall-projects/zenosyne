@@ -1408,7 +1408,7 @@ impl ProjectDirs {
 }
 
 pub fn project_dirs() -> Option<ProjectDirs> {
-	if let Some(root) = isolated_root() {
+	if let Some(root) = crate::test_storage::root() {
 		return Some(ProjectDirs::under(root));
 	}
 	let dirs = ProjectDirs::from(directories::ProjectDirs::from(
@@ -1503,49 +1503,9 @@ fn migrate_legacy_dirs(legacy: &ProjectDirs, current: &ProjectDirs, name: &str) 
 	log::info!("renamed the database to {}", database.display());
 }
 
-/// Whether this process is a test run that must not touch the user's files or
-/// accounts. Every path then lives in a fresh scratch directory, so tests never
-/// see the real database, config or Google tokens, and background workers that
-/// talk to Google or the sync server stay off.
-///
-/// Core's own tests and Cargo test executables are always isolated, including
-/// when this crate is compiled as an ordinary dependency without `cfg(test)`.
-/// Detection must not depend on features enabled by the calling test crate.
-/// Normal app binaries live outside the directories Cargo builds tests in.
+/// Whether this process uses disposable storage and local sync responses.
 pub fn isolated() -> bool {
-	isolated_root().is_some()
-}
-
-/// Whether `executable` is in a directory Cargo builds test executables in:
-/// `target/<profile>/deps/`, or since Rust 1.100
-/// `target/<profile>/build/<package>/<hash>/out/`. Binaries started by
-/// `cargo run` or installed by the installer are elsewhere.
-fn cargo_test_executable(executable: &Path) -> bool {
-	let mut parents = executable.ancestors().skip(1).map(Path::file_name);
-	match parents.next().flatten() {
-		Some(name) if name == "deps" => true,
-		Some(name) if name == "out" => parents.nth(2).flatten().is_some_and(|name| name == "build"),
-		_ => false,
-	}
-}
-
-fn isolated_root() -> Option<&'static Path> {
-	static ROOT: OnceLock<Option<tempfile::TempDir>> = OnceLock::new();
-	ROOT.get_or_init(|| {
-		let executable = std::env::current_exe().expect("cannot determine storage isolation");
-		if !cfg!(test) && !cargo_test_executable(&executable) {
-			return None;
-		}
-		// Fail closed: never fall back to the user's files if allocation fails.
-		Some(
-			tempfile::Builder::new()
-				.prefix("zenosyne-test-")
-				.tempdir()
-				.expect("tests need a scratch directory instead of the real data"),
-		)
-	})
-	.as_ref()
-	.map(tempfile::TempDir::path)
+	crate::test_storage::root().is_some()
 }
 
 /// The settings file older versions kept. The first start of this version
@@ -1815,28 +1775,6 @@ impl Config {
 #[cfg(test)]
 mod tests {
 	use super::*;
-
-	#[test]
-	fn test_executables_are_recognised_in_both_cargo_build_layouts() {
-		for (path, test) in [
-			("/repo/target/debug/deps/zenosyne-12db440b4b74b397", true),
-			(
-				"/repo/target/debug/build/zenosyne/12db440b4b74b397/out/zenosyne-12db440b4b74b397",
-				true,
-			),
-			(
-				"/repo/target/debug/build/zenosyne-core/4c7ea63c90125c2e/out/test_isolation-4c7ea63c90125c2e",
-				true,
-			),
-			("/repo/target/debug/zenosyne", false),
-			("/repo/target/release/zenosyne", false),
-			("/home/me/.local/bin/zenosyne", false),
-			("/srv/out/zenosyne", false),
-			("zenosyne", false),
-		] {
-			assert_eq!(cargo_test_executable(Path::new(path)), test, "{path}");
-		}
-	}
 
 	#[test]
 	fn projects_and_habits_saved_without_an_area_are_read_as_unassigned() {

@@ -1,5 +1,7 @@
 //! Headless tests for routine navigation, starting a flow, and resuming it.
 
+zenosyne_core::init_test_storage!();
+
 use iced::Size;
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator};

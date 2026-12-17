@@ -6,6 +6,8 @@
 //! Settings the settings. Tapping an item opens a sheet that edits it; a time
 //! block first lists its assigned tasks.
 
+zenosyne_core::init_test_storage!();
+
 mod about;
 mod agenda;
 mod ai_input;

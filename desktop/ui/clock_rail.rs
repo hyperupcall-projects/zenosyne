@@ -5,12 +5,18 @@ use crate::{
 	calendar::Event,
 	timeblocking::{
 		self as tb,
-		clock_rail::{Action, ResizeGrip},
+		clock_rail::{Action, Resize},
 	},
 };
 use iced::widget::{Row, Space, button, canvas, column, container, row, scrollable, stack, text};
 use iced::{Alignment, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::timeblocking::planner as plan;
+
+/// How far into an item its top and bottom edges can be taken hold of to
+/// change its length, at most. Short items keep most of their middle.
+const EDGE_GRAB: f32 = 6.0;
+/// How far outside an item its edges can still be taken hold of.
+const EDGE_SLACK: f32 = 3.0;
 
 /// The time column's width: long enough for the widest label in the format,
 /// so labels sit close to the lines without wrapping.
@@ -24,7 +30,6 @@ fn gutter(format: crate::calendar::time_format::TimeFormat) -> f32 {
 const LABEL_GAP: f32 = 5.0;
 const MIN_LANE: f32 = 81.0;
 const INSET: f32 = 8.0;
-const PANEL_PADDING: f32 = 7.0;
 const MENU_WIDTH: f32 = 220.0;
 
 fn msg(action: Action) -> Message {
@@ -35,22 +40,21 @@ pub fn view<'a>(
 	state: &'a State,
 	block: &'a Event,
 	picker: impl FnOnce(&Metrics) -> Element<'a, Message>,
-	mut footer: Row<'a, Message>,
+	footer: Row<'a, Message>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let tasks = tb::assigned_all(state, block);
-	let lanes = plan::lanes(block, &tasks);
 	let duration = (block.end - block.start).num_minutes().max(1);
 	let now = (crate::clock::now() - block.start).num_minutes();
-	let rail = plan::Rail::new(duration, &lanes, now);
 	let workspace = &state.timeblocking.planner;
+	// The scale comes from the plan as saved, so it holds still under the
+	// pointer while an edge is dragged and the items around it move.
+	let rail = plan::Rail::new(duration, &plan::lanes(block, &tasks), now);
+	let lanes = tb::clock_rail::previewed(block, &tasks, workspace.resize.as_ref());
 	let gutter = gutter(state.config.appearance.time_format);
 	let available = (metrics.size.width - 32.0 - super::controls::SCROLLBAR_GUTTER).max(1.0);
 	let board_width = available.max(gutter + MIN_LANE * lanes.len() as f32);
-	let editor_metrics = Metrics::of(Size::new(
-		(available - PANEL_PADDING * 2.0).max(1.0),
-		metrics.size.height,
-	));
+	let editor_metrics = Metrics::of(Size::new(available, metrics.size.height));
 	let editing = workspace.draft.as_ref().and_then(|draft| {
 		lanes.iter().find_map(|lane| {
 			lane.items
@@ -142,38 +146,7 @@ pub fn view<'a>(
 	} else {
 		board.into()
 	};
-	let inline = if let Some((lane, index, draft)) = editing {
-		let can_save = state.task_operations.busy.is_empty()
-			&& !workspace.saving
-			&& !lane.items[index].task.details.sending
-			&& draft.end > draft.start;
-		footer = footer.push(
-			super::controls::action_button(text("Save").size(metrics.label()).center().width(Fill))
-				.width(Fill)
-				.on_press_maybe(can_save.then(|| msg(Action::SaveTime))),
-		);
-		Some(item_editor(
-			state,
-			block,
-			lane,
-			index,
-			draft,
-			&editor_metrics,
-		))
-	} else if workspace.gap.is_some() {
-		Some(picker(&editor_metrics))
-	} else {
-		None
-	};
 	let mut body = column![board].spacing(10).width(Fill);
-	if let Some(inline) = inline {
-		body = body.push(
-			container(inline)
-				.padding(PANEL_PADDING)
-				.width(Fill)
-				.style(super::controls::surface),
-		);
-	}
 	if let Some(error) = &workspace.error {
 		body = body.push(
 			text(error.clone())
@@ -181,7 +154,22 @@ pub fn view<'a>(
 				.style(text::danger),
 		);
 	}
-	body.push(footer).into()
+	if let Some((lane, index, draft)) = editing {
+		body = body
+			.push(iced::widget::rule::horizontal(1).style(super::footer_divider))
+			.push(item_editor(
+				state,
+				block,
+				lane,
+				index,
+				draft,
+				&editor_metrics,
+			));
+	}
+	body.push(iced::widget::rule::horizontal(1).style(super::footer_divider))
+		.push(picker(&editor_metrics))
+		.push(footer)
+		.into()
 }
 
 fn item_editor<'a>(
@@ -303,7 +291,16 @@ fn item_editor<'a>(
 			state, task, block, metrics,
 		));
 	}
-	editor.into()
+	editor
+		.push(
+			super::controls::action_button(text("Save").size(size).center().width(Fill))
+				.width(Fill)
+				.on_press_maybe(
+					(enabled && state.task_operations.busy.is_empty() && draft.end > draft.start)
+						.then(|| msg(Action::SaveTime)),
+				),
+		)
+		.into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -317,9 +314,15 @@ fn track<'a>(
 	lane_width: f32,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let height = rail.y(rail.extent) + INSET * 2.0;
-	let gutter = gutter(state.config.appearance.time_format);
 	let workspace = &state.timeblocking.planner;
+	let resize = workspace.resize.as_ref();
+	// A stream pushed further than the rail had room for still shows in full.
+	let last = lanes
+		.iter()
+		.flat_map(|lane| lane.items.iter().map(|entry| entry.end))
+		.fold(rail.extent, i64::max);
+	let height = rail.y(last) + INSET * 2.0;
+	let gutter = gutter(state.config.appearance.time_format);
 	let dragging = state.timeblocking.dragging.as_deref();
 	let enabled = !workspace.saving && state.task_operations.busy.is_empty();
 	let ruler = canvas(RailCanvas {
@@ -331,20 +334,29 @@ fn track<'a>(
 		start: block.start,
 		format: state.config.appearance.time_format,
 		dragging: dragging.is_some(),
-		grip: workspace.resizing,
 		enabled,
-		resize: lanes.iter().enumerate().find_map(|(column, lane)| {
-			lane.items
-				.iter()
-				.find(|entry| workspace.item.as_deref() == Some(&entry.task.id))
-				.map(|entry| (column, entry.task.id.clone(), entry.start, entry.end))
-		}),
+		spans: lanes
+			.iter()
+			.enumerate()
+			.flat_map(|(column, lane)| {
+				lane.items
+					.iter()
+					.filter(|entry| !entry.task.details.sending)
+					.map(move |entry| Span {
+						column,
+						id: entry.task.id.clone(),
+						start: entry.start,
+						end: entry.end,
+					})
+			})
+			.collect(),
+		resize: resize.cloned(),
 		now,
 	})
 	.width(Fill)
 	.height(height);
-	let mut layers: Vec<Element<'a, Message>> =
-		vec![Space::new().width(Fill).height(height).into()];
+	let mut cards: Vec<Element<'a, Message>> = vec![Space::new().width(Fill).height(height).into()];
+	let mut gaps: Vec<Element<'a, Message>> = Vec::new();
 	for (column, lane) in lanes.iter().enumerate() {
 		let x = gutter + lane_width * column as f32;
 		let position = |start, end| {
@@ -352,20 +364,48 @@ fn track<'a>(
 			let height = rail.y(end) - from - 2.0;
 			(height > 0.0).then_some((from + INSET, height))
 		};
-		for (start, end) in plan::insertion_slots(lane, duration, now) {
+		// Free time moves with the items while an edge is dragged, so it
+		// comes back once the new length is let go.
+		for (start, end) in plan::insertion_slots(lane, duration, now)
+			.into_iter()
+			.filter(|_| resize.is_none())
+		{
 			if let Some((offset, h)) = position(start, end) {
-				let gap = if start >= duration {
-					"+ Add after block".to_owned()
-				} else {
-					format!("+ {} free", crate::calendar::span::label(end - start))
+				let picked = workspace.gap == Some((lane.id, start, end));
+				let gap = match (picked, start >= duration) {
+					(false, true) => "+ Add after block".to_owned(),
+					(false, false) => {
+						format!("+ {} free", crate::calendar::span::label(end - start))
+					}
+					(true, true) => "Adding after block".to_owned(),
+					(true, false) => {
+						format!(
+							"Adding here · {}",
+							crate::calendar::span::label(end - start)
+						)
+					}
 				};
-				let card = button(text(gap).size(metrics.label() - 1.0).style(text::secondary))
-					.padding([2, 5])
-					.height(h)
-					.width(lane_width - 6.0)
-					.style(super::controls::ghost)
-					.on_press_maybe(enabled.then(|| msg(Action::Gap(lane.id, start, end))));
-				layers.push(
+				let card = button(text(gap).size(metrics.label() - 1.0).style(
+					move |theme: &Theme| {
+						if picked {
+							text::Style {
+								color: Some(theme.extended_palette().primary.base.color),
+							}
+						} else {
+							text::secondary(theme)
+						}
+					},
+				))
+				.padding([2, 5])
+				.height(h)
+				.width(lane_width - 6.0)
+				.style(if picked {
+					picked_gap
+				} else {
+					super::controls::ghost
+				})
+				.on_press_maybe(enabled.then(|| msg(Action::Gap(lane.id, start, end))));
+				gaps.push(
 					column![
 						Space::new().height(offset),
 						row![Space::new().width(x + 3.0), card]
@@ -374,11 +414,13 @@ fn track<'a>(
 				);
 			}
 		}
+		let lane_end = lane.items.last().map_or(0, |entry| entry.end);
 		for entry in &lane.items {
 			let Some((offset, h)) = position(entry.start, entry.end) else {
 				continue;
 			};
 			let task = entry.task;
+			let resizing = resize.is_some_and(|resize| resize.id == task.id);
 			let title = button(text(task.title.clone()).size(metrics.label()).width(Fill))
 				.style(super::controls::ghost)
 				.padding([1, 4])
@@ -390,7 +432,16 @@ fn track<'a>(
 				.on_press_maybe(
 					enabled.then(|| Message::Task(TaskMessage::TaskToggled(task.id.clone()))),
 				);
-			let card = container(row![check, title].align_y(Alignment::Center))
+			let mut content = row![check, title].align_y(Alignment::Center);
+			if resizing {
+				content = content.push(length_label(
+					entry.end - entry.start,
+					lane_end - duration,
+					metrics,
+				));
+			}
+			let card = container(content)
+				.id(iced::widget::Id::from(format!("planned-task:{}", task.id)))
 				.padding([1, 3])
 				.width(lane_width - 7.0)
 				.height(h)
@@ -409,7 +460,7 @@ fn track<'a>(
 						),
 						border: iced::Border {
 							color: accent,
-							width: 1.0,
+							width: if resizing { 2.0 } else { 1.0 },
 							radius: 5.0.into(),
 						},
 						..Default::default()
@@ -419,7 +470,7 @@ fn track<'a>(
 				task_drag::task_drag(card, &task.id, dragging),
 				task.details.sending,
 			);
-			layers.push(
+			cards.push(
 				column![
 					Space::new().height(offset),
 					row![Space::new().width(x + 3.0), card]
@@ -428,11 +479,76 @@ fn track<'a>(
 			);
 		}
 	}
-	layers.push(ruler.into());
-	stack(layers)
-		.width(Fill)
-		.height(Length::Fixed(height))
+	cards.extend(gaps);
+	// The canvas stays the second of two layers however many items the rail
+	// holds, so an edge drag keeps its state while the items around it move.
+	stack![
+		stack(cards).width(Fill).height(Length::Fixed(height)),
+		ruler
+	]
+	.width(Fill)
+	.height(Length::Fixed(height))
+	.into()
+}
+
+/// The new length of an item whose edge is being dragged, and how far its
+/// stream now runs past the end of the block.
+fn length_label<'a>(minutes: i64, over: i64, metrics: &Metrics) -> Element<'a, Message> {
+	let length = zenosyne_core::alarms::compact(minutes.max(0) as u64);
+	let label = if over > 0 {
+		format!(
+			"{length} · {} over",
+			zenosyne_core::alarms::compact(over as u64)
+		)
+	} else {
+		length
+	};
+	text(label)
+		.size(metrics.label() - 1.0)
+		.wrapping(text::Wrapping::None)
+		.style(move |theme: &Theme| {
+			let palette = theme.extended_palette();
+			text::Style {
+				color: Some(if over > 0 {
+					palette.danger.base.color
+				} else {
+					palette.background.base.text.scale_alpha(0.7)
+				}),
+			}
+		})
 		.into()
+}
+
+/// Free time picked on the rail: what is added next goes here.
+fn picked_gap(theme: &Theme, status: button::Status) -> button::Style {
+	let palette = theme.extended_palette();
+	let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+	button::Style {
+		background: Some(
+			palette
+				.primary
+				.weak
+				.color
+				.scale_alpha(if hovered { 0.5 } else { 0.35 })
+				.into(),
+		),
+		text_color: palette.primary.base.color,
+		border: iced::Border {
+			color: palette.primary.base.color,
+			width: 1.0,
+			radius: 5.0.into(),
+		},
+		..Default::default()
+	}
+}
+
+/// An item's place on the rail, for taking hold of its edges.
+#[derive(Clone, Debug)]
+struct Span {
+	column: usize,
+	id: String,
+	start: i64,
+	end: i64,
 }
 
 struct RailCanvas {
@@ -444,73 +560,185 @@ struct RailCanvas {
 	start: chrono::DateTime<chrono::Local>,
 	format: crate::calendar::time_format::TimeFormat,
 	dragging: bool,
-	grip: Option<ResizeGrip>,
 	enabled: bool,
-	resize: Option<(usize, String, i64, i64)>,
+	/// The items whose edges can be dragged, where they are drawn.
+	spans: Vec<Span>,
+	resize: Option<Resize>,
 	now: i64,
 }
 
+/// What the rail remembers between pointer events.
+#[derive(Default)]
+struct Pointer {
+	/// The edge under the pointer, so its handle is drawn only while the
+	/// pointer is on it.
+	hover: Option<(String, bool)>,
+	/// Where an edge was taken hold of, until the pointer has moved far
+	/// enough to be a drag rather than a click.
+	origin: Option<f32>,
+	/// The minute last reported for the edge being dragged, so moves within
+	/// the same minute stay quiet.
+	reported: Option<i64>,
+}
+
+/// The pointer's position, even while it is outside the rail's scroll area.
+fn pointer_position(cursor: mouse::Cursor) -> Option<Point> {
+	match cursor {
+		mouse::Cursor::Available(point) | mouse::Cursor::Levitating(point) => Some(point),
+		mouse::Cursor::Unavailable => None,
+	}
+}
+
+impl RailCanvas {
+	fn y_at(&self, minute: i64) -> f32 {
+		self.rail.y(minute) + INSET
+	}
+
+	/// Where an item's card is drawn.
+	fn card(&self, span: &Span) -> Rectangle {
+		let top = self.y_at(span.start);
+		Rectangle {
+			x: self.gutter + self.lane_width * span.column as f32 + 3.0,
+			y: top,
+			width: self.lane_width - 7.0,
+			height: self.y_at(span.end) - top - 2.0,
+		}
+	}
+
+	/// The item edge at `point`: the item, whether it is the top edge, and
+	/// how far the pointer is from the edge's minute. Where one item ends
+	/// as the next begins, the end is taken, as making the earlier item
+	/// longer is what pushes the rest of the stream along.
+	fn edge_at(&self, point: Point) -> Option<(&Span, bool, f32)> {
+		let mut top = None;
+		for span in &self.spans {
+			let card = self.card(span);
+			if card.height <= 0.0 || point.x < card.x || point.x > card.x + card.width {
+				continue;
+			}
+			let grab = EDGE_GRAB.min(card.height / 4.0);
+			let bottom = card.y + card.height;
+			if (bottom - grab..=bottom + EDGE_SLACK).contains(&point.y) {
+				return Some((span, false, point.y - self.y_at(span.end)));
+			}
+			if top.is_none() && (card.y - EDGE_SLACK..=card.y + grab).contains(&point.y) {
+				top = Some((span, true, point.y - self.y_at(span.start)));
+			}
+		}
+		top
+	}
+
+	fn hovered_edge(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<(&Span, bool)> {
+		if !self.enabled || self.dragging || self.resize.is_some() {
+			return None;
+		}
+		let (span, start_edge, _) = self.edge_at(cursor.position_in(bounds)?)?;
+		Some((span, start_edge))
+	}
+
+	fn resizing(&self) -> Option<&Resize> {
+		self.resize.as_ref().filter(|resize| !resize.released)
+	}
+}
+
 impl canvas::Program<Message> for RailCanvas {
-	type State = ();
+	type State = Pointer;
 
 	fn update(
 		&self,
-		_: &mut (),
+		pointer: &mut Pointer,
 		event: &iced::Event,
 		bounds: Rectangle,
 		cursor: mouse::Cursor,
 	) -> Option<canvas::Action<Message>> {
-		use iced::Event::Mouse;
+		use iced::Event::{Keyboard, Mouse};
+		if let Some(resize) = self.resizing() {
+			return match event {
+				Mouse(mouse::Event::CursorMoved { .. }) => {
+					let y = pointer_position(cursor)?.y - bounds.y;
+					if pointer
+						.origin
+						.is_some_and(|origin| (y - origin).abs() < 3.0)
+					{
+						return None;
+					}
+					pointer.origin = None;
+					let minute = self.rail.minute_at(y - INSET - resize.grab);
+					(pointer.reported != Some(minute)).then(|| {
+						pointer.reported = Some(minute);
+						canvas::Action::publish(msg(Action::ResizeTo(minute)))
+					})
+				}
+				Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+					Some(canvas::Action::publish(msg(Action::EndResize)).and_capture())
+				}
+				Keyboard(iced::keyboard::Event::KeyPressed {
+					key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+					..
+				})
+				| iced::Event::Window(iced::window::Event::Unfocused) => {
+					Some(canvas::Action::publish(msg(Action::CancelResize)).and_capture())
+				}
+				_ => None,
+			};
+		}
+		if let Mouse(mouse::Event::CursorMoved { .. }) = event {
+			let hover = self
+				.hovered_edge(bounds, cursor)
+				.map(|(span, start_edge)| (span.id.clone(), start_edge));
+			if hover == pointer.hover {
+				return None;
+			}
+			pointer.hover = hover;
+			return Some(canvas::Action::request_redraw());
+		}
 		let p = cursor.position_in(bounds)?;
 		if p.x < self.gutter {
 			return None;
 		}
 		let column = ((p.x - self.gutter) / self.lane_width).floor() as usize;
 		let stream = *self.stream_ids.get(column)?;
-		let y = p.y - INSET;
 		match event {
 			Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if self.dragging => {
-				let message = if let Some(grip) = self.grip {
-					if cursor.position()?.distance(grip.point) < 4.0 {
-						Message::TimeBlocking(tb::Action::CancelDrag)
-					} else {
-						msg(Action::Drop(stream, self.rail.minute_at(y - grip.offset)))
-					}
-				} else {
-					msg(Action::Drop(stream, self.rail.minute_at(y)))
-				};
+				let message = msg(Action::Drop(stream, self.rail.minute_at(p.y - INSET)));
 				Some(canvas::Action::publish(message).and_capture())
 			}
 			Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
 				if self.enabled && !self.dragging =>
 			{
-				let (lane, id, start, end) = self.resize.as_ref()?;
-				if *lane != column
-					|| ((p.x - self.gutter) % self.lane_width - self.lane_width / 2.0).abs() > 15.0
-				{
-					return None;
-				}
-				let top = (y - self.rail.y(*start) - 4.0).abs() <= 5.0;
-				let bottom = (y - self.rail.y(*end) + 6.0).abs() <= 5.0;
-				(top || bottom).then(|| {
+				let (span, start_edge, grab) = self.edge_at(p)?;
+				pointer.origin = Some(p.y);
+				pointer.reported = None;
+				pointer.hover = None;
+				Some(
 					canvas::Action::publish(msg(Action::StartResize(
-						id.clone(),
-						ResizeGrip {
-							start: top,
-							point: cursor.position().unwrap(),
-							offset: y - self.rail.y(if top { *start } else { *end }),
-						},
+						span.id.clone(),
+						start_edge,
+						grab,
 					)))
-					.and_capture()
-				})
+					.and_capture(),
+				)
 			}
 			_ => None,
 		}
 	}
 
+	fn mouse_interaction(
+		&self,
+		_: &Pointer,
+		bounds: Rectangle,
+		cursor: mouse::Cursor,
+	) -> mouse::Interaction {
+		if self.resizing().is_some() || self.hovered_edge(bounds, cursor).is_some() {
+			mouse::Interaction::ResizingVertically
+		} else {
+			mouse::Interaction::None
+		}
+	}
+
 	fn draw(
 		&self,
-		_: &(),
+		_: &Pointer,
 		renderer: &Renderer,
 		theme: &Theme,
 		bounds: Rectangle,
@@ -519,7 +747,7 @@ impl canvas::Program<Message> for RailCanvas {
 		use canvas::{Path, Stroke};
 		let mut frame = canvas::Frame::new(renderer, bounds.size());
 		let colors = theme.extended_palette();
-		let y_at = |minute| self.rail.y(minute) + INSET;
+		let y_at = |minute| self.y_at(minute);
 		let stroke = |color| Stroke::default().with_color(color).with_width(1.0);
 		for stream in 0..self.stream_ids.len() {
 			let x = self.gutter + self.lane_width * stream as f32;
@@ -571,16 +799,69 @@ impl canvas::Program<Message> for RailCanvas {
 				stroke(color),
 			);
 		}
-		if let Some((lane, _, start, end)) = self.resize {
-			let center = self.gutter + (lane as f32 + 0.5) * self.lane_width;
-			for y in [y_at(start) + 4.0, y_at(end) - 6.0] {
-				if (0.0..bounds.height).contains(&y) {
-					frame.stroke(
-						&Path::line(Point::new(center - 10.0, y), Point::new(center + 10.0, y)),
-						stroke(colors.primary.base.color).with_width(2.0),
-					);
-				}
+		// A short bar across the middle of an edge that can be dragged.
+		let handle = |frame: &mut canvas::Frame, span: &Span, start_edge: bool| {
+			let card = self.card(span);
+			let y = if start_edge {
+				card.y + 1.5
+			} else {
+				card.y + card.height - 1.5
+			};
+			let center = card.x + card.width / 2.0;
+			frame.stroke(
+				&Path::line(Point::new(center - 10.0, y), Point::new(center + 10.0, y)),
+				Stroke {
+					line_cap: canvas::LineCap::Round,
+					..stroke(colors.primary.base.color).with_width(3.0)
+				},
+			);
+		};
+		if let Some(resize) = self.resizing()
+			&& let Some(span) = self.spans.iter().find(|span| span.id == resize.id)
+		{
+			// The part of the stream that no longer fits in the block.
+			let lane_end = self
+				.spans
+				.iter()
+				.filter(|other| other.column == span.column)
+				.map(|other| other.end)
+				.fold(0, i64::max);
+			if lane_end > self.duration {
+				let left = self.gutter + self.lane_width * span.column as f32;
+				let top = y_at(self.duration);
+				frame.fill_rectangle(
+					Point::new(left + 1.0, top),
+					Size::new(self.lane_width - 2.0, y_at(lane_end) - top),
+					colors.danger.base.color.scale_alpha(0.12),
+				);
 			}
+			handle(&mut frame, span, resize.start_edge);
+			// The edge's time, in the time column, where the pointer is.
+			let edge = if resize.start_edge {
+				span.start
+			} else {
+				span.end
+			};
+			let y = y_at(edge);
+			let tag = Size::new(self.gutter - 2.0, 17.0);
+			frame.fill(
+				&Path::rounded_rectangle(Point::new(1.0, y - tag.height / 2.0), tag, 4.0.into()),
+				colors.primary.base.color,
+			);
+			frame.fill_text(canvas::Text {
+				content: crate::calendar::time_format::clock(
+					(self.start + chrono::Duration::minutes(edge)).time(),
+					self.format,
+				),
+				position: Point::new(self.gutter - LABEL_GAP, y),
+				color: colors.primary.base.text,
+				size: iced::Pixels(super::calendar::hour_label_size(false)),
+				align_x: iced::alignment::Horizontal::Right.into(),
+				align_y: iced::alignment::Vertical::Center,
+				..Default::default()
+			});
+		} else if let Some((span, start_edge)) = self.hovered_edge(bounds, cursor) {
+			handle(&mut frame, span, start_edge);
 		}
 		if self.dragging
 			&& let Some(point) = cursor.position_in(bounds)

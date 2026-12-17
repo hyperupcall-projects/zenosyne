@@ -6,6 +6,8 @@
 //! no golden images are involved, which is what makes them worth running on
 //! every change.
 
+zenosyne_core::init_test_storage!();
+
 use chrono::Local;
 use iced::{Element, Point, Size};
 use iced_test::core::Settings;
@@ -1408,7 +1410,6 @@ fn planning_a_time_block_opens_a_panel_and_keeps_it_open_when_switching_blocks()
 	}
 	drop(ui);
 	state.timeblocking.planner.gap = Some((0, 90, 120));
-	state.timeblocking.todo_open = true;
 	state.timeblocking.todo_draft = "Call the client".into();
 	let mut ui = render(&state, Size::new(900.0, 900.0));
 	let _ = ui.click("Add task")?;
@@ -1868,7 +1869,8 @@ fn task_actions_are_ordered_reachable_and_delete_requires_confirmation() -> Resu
 }
 
 #[test]
-fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), Error> {
+fn the_task_field_is_always_open_beside_its_button_and_the_add_area_accepts_a_drop()
+-> Result<(), Error> {
 	use zenosyne::timeblocking::Action;
 	let mut state = timeblocking_state();
 	let _ = app::update(
@@ -1879,16 +1881,30 @@ fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), E
 		&mut state,
 		Message::TimeBlocking(Action::AvailableAll(true)),
 	);
-	state.timeblocking.planner.gap = Some((0, 90, 120));
-	let mut ui = render(&state, Size::new(900.0, 900.0));
-	let _ = ui.click("Add task")?;
-	assert!(
-		ui.into_messages()
-			.any(|message| matches!(message, Message::TimeBlocking(Action::OpenTodo)))
-	);
+	// Nothing has to be picked on the rail or clicked first.
+	assert!(state.timeblocking.planner.gap.is_none());
+	let size = Size::new(400.0, 1200.0);
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	let field = ui.find("Write a task")?.bounds();
+	let add = ui.find("Add task")?.bounds();
+	let search = ui.find("Search tasks and habits")?.bounds();
+	assert!(ui.find("Cancel").is_err());
+	assert!(ui.find("×").is_err());
+	// The button sits beside the field, and searching comes after both.
+	assert!(field.x + field.width <= add.x);
+	assert!(add.y < field.y + field.height && field.y < add.y + add.height);
+	assert!(field.y + field.height < search.y);
+	assert!(add.y + add.height < search.y);
+	ui.click("Write a task")?;
+	ui.typewrite("Call the client");
+	assert!(ui.into_messages().any(|message| matches!(
+		message,
+		Message::TimeBlocking(Action::TodoDraft(text)) if text == "Call the client"
+	)));
 
-	let mut ui = render(&state, Size::new(900.0, 900.0));
-	let slot = ui.find("Add task")?;
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	let slot = ui.find("Write a task")?;
 	let task = ui.find("Research outline")?;
 	let start = task.bounds().center();
 	let end = slot.bounds().center();
@@ -1901,20 +1917,97 @@ fn the_planned_tasks_box_opens_a_task_field_and_accepts_a_drop() -> Result<(), E
 	ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
 		position: end,
 	})]);
-	ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
-		iced::mouse::Button::Left,
-	))]);
 	let messages: Vec<_> = ui.into_messages().collect();
 	assert!(messages.iter().any(
 		|message| matches!(message, Message::TimeBlocking(Action::Drag(id, _)) if id == "task:backlog")
 	));
-	assert!(messages.iter().any(|message| {
+	for message in messages {
+		let _ = app::update(&mut state, message);
+	}
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	ui.point_at(end);
+	ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+		iced::mouse::Button::Left,
+	))]);
+	assert!(ui.into_messages().any(|message| {
 		matches!(message, Message::TimeBlocking(Action::DropBlock(id)) if id == "standup")
 	}));
+	Ok(())
+}
+
+#[test]
+fn picking_free_time_shows_where_new_items_go() -> Result<(), Error> {
+	let mut state = timeblocking_state();
+	let _ = app::update(
+		&mut state,
+		Message::TimeBlocking(zenosyne::timeblocking::Action::Plan("standup".into())),
+	);
+	let size = Size::new(400.0, 1200.0);
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
 	assert!(
-		!messages
-			.iter()
-			.any(|message| matches!(message, Message::TimeBlocking(Action::OpenTodo)))
+		ui.find("Adds after the last task, or in free time picked on the rail.")
+			.is_ok()
+	);
+	ui.click("+ Add after block")?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	assert_eq!(state.timeblocking.planner.gap, Some((0, 90, 100)));
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	assert!(ui.find("Adds after the block ends.").is_ok());
+	// The picked free time says so, and picking it again unpicks it.
+	ui.click("Adding after block")?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	assert!(state.timeblocking.planner.gap.is_none());
+	Ok(())
+}
+
+#[test]
+fn dragging_a_planned_task_edge_changes_the_card_before_release() -> Result<(), Error> {
+	use iced::{Event, mouse};
+	use zenosyne::timeblocking::Action;
+
+	let mut state = timeblocking_state();
+	let _ = app::update(
+		&mut state,
+		Message::TimeBlocking(Action::Plan("standup".into())),
+	);
+	let size = Size::new(400.0, 1200.0);
+	let metrics = zenosyne::ui::layout::Metrics::of(size);
+	let card = iced::widget::Id::new("planned-task:task:planned");
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	let before = ui.find(card.clone())?.bounds();
+	let edge = Point::new(before.center_x(), before.y + before.height - 1.0);
+	ui.point_at(edge);
+	ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+		mouse::Button::Left,
+	))]);
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	let resize = state.timeblocking.planner.resize.as_ref().unwrap();
+	assert_eq!(resize.id, "task:planned");
+	assert!(!resize.start_edge);
+
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	let position = edge + iced::Vector::new(0.0, 20.0);
+	ui.point_at(position);
+	ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position })]);
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	let mut ui = at(size, zenosyne::ui::timeblocking::panel(&state, &metrics));
+	assert!(ui.find(card)?.bounds().height > before.height);
+	ui.point_at(position);
+	ui.simulate([Event::Mouse(mouse::Event::ButtonReleased(
+		mouse::Button::Left,
+	))]);
+	assert!(
+		ui.into_messages()
+			.any(|message| matches!(message, Message::TimeBlocking(Action::ClockRail(_))))
 	);
 	Ok(())
 }
@@ -1960,7 +2053,7 @@ fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Err
 	let end_day = day_caption(draft.end.date_naive());
 
 	for width in [180.0, 260.0, 400.0] {
-		let size = Size::new(width, 1000.0);
+		let size = Size::new(width, 1500.0);
 		let mut ui = at(size, panel(&state, &Metrics::of(size)));
 		let rail_end = ui.find("+ Add after block")?.visible_bounds().unwrap();
 		let start = ui.find("Start")?.visible_bounds().unwrap();
@@ -1983,11 +2076,12 @@ fn planned_item_editor_shows_both_endpoints_at_narrow_widths() -> Result<(), Err
 		let close = ui.find("Close")?.visible_bounds().unwrap();
 		let save = ui.find("Save")?.visible_bounds().unwrap();
 		let remove = ui.find("Remove")?.visible_bounds().unwrap();
+		let add_task = ui.find("Write a task")?.visible_bounds().unwrap();
 		assert_eq!(cancel.size(), remove.size());
 		assert!(end_time.y + end_time.height <= cancel.y, "at {width}px");
 		assert!(remove.y + remove.height <= save.y, "at {width}px");
-		assert_eq!(close.y, save.y);
-		assert!(close.x + close.width <= save.x, "at {width}px");
+		assert!(save.y + save.height <= add_task.y, "at {width}px");
+		assert!(add_task.y + add_task.height <= close.y, "at {width}px");
 	}
 	Ok(())
 }

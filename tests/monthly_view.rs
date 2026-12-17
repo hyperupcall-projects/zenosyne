@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
 use iced::{Element, Size};
 use iced_test::{Simulator, core::Settings};

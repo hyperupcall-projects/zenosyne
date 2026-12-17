@@ -17,16 +17,30 @@ pub struct Workspace {
 	pub name: String,
 	pub draft: Option<EditDraft>,
 	pub saving: bool,
-	pub resizing: Option<ResizeGrip>,
+	pub resize: Option<Resize>,
 	pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct ResizeGrip {
-	pub start: bool,
-	pub point: iced::Point,
-	pub offset: f32,
+/// An item's edge being dragged on the rail. The stream is drawn as it will
+/// be saved while the pointer is down, and saved once it is let go.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resize {
+	pub id: String,
+	/// The top edge, which moves the start and keeps the end.
+	pub start_edge: bool,
+	/// How far the pointer was from the edge when it took hold, in pixels,
+	/// so the edge does not jump to the pointer.
+	pub grab: f32,
+	/// Where the edge was before the drag, in minutes from the block start.
+	pub from: i64,
+	/// Where the edge is now.
+	pub to: i64,
+	/// Let go and being saved: the preview stays until the save lands.
+	pub released: bool,
 }
+
+/// The shortest an item can be dragged to, in minutes.
+pub const MIN_MINUTES: i64 = 5;
 
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -40,7 +54,12 @@ pub enum Action {
 	Field(plan::Field),
 	SaveTime,
 	Apply(plan::Edit),
-	StartResize(String, ResizeGrip),
+	/// Take hold of an item's edge: `(id, start_edge, grab)`.
+	StartResize(String, bool, f32),
+	/// The dragged edge is under this minute now.
+	ResizeTo(i64),
+	EndResize,
+	CancelResize,
 	Drop(u8, i64),
 	Saved {
 		block: String,
@@ -77,6 +96,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			rail.item = None;
 			rail.draft = None;
 			rail.menu = None;
+			// Picking where something goes is the first step of adding it.
+			if rail.gap.is_some() {
+				return iced::widget::operation::focus(iced::widget::Id::new(super::TODO_INPUT));
+			}
 		}
 		Action::Item(id) => {
 			if state.timeblocking.planner.item.as_deref() == Some(&id) {
@@ -132,12 +155,86 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				}),
 			);
 		}
-		Action::StartResize(id, grip) => {
-			state.timeblocking.planner.resizing = Some(grip);
-			return super::update(state, super::Action::Drag(id, grip.point));
+		Action::StartResize(id, start_edge, grab) => {
+			let rail = &state.timeblocking.planner;
+			if rail.saving || rail.resize.is_some() || !state.task_operations.busy.is_empty() {
+				return Task::none();
+			}
+			let tasks = super::assigned_all(state, &block);
+			let Some(entry) = plan::lanes(&block, &tasks)
+				.into_iter()
+				.flat_map(|lane| lane.items)
+				.find(|entry| entry.task.id == id && !entry.task.details.sending)
+			else {
+				return Task::none();
+			};
+			let from = if start_edge { entry.start } else { entry.end };
+			let rail = &mut state.timeblocking.planner;
+			rail.menu = None;
+			rail.error = None;
+			rail.resize = Some(Resize {
+				id,
+				start_edge,
+				grab,
+				from,
+				to: from,
+				released: false,
+			});
+		}
+		Action::ResizeTo(minute) => {
+			let Some(resize) = state
+				.timeblocking
+				.planner
+				.resize
+				.as_ref()
+				.filter(|resize| !resize.released)
+			else {
+				return Task::none();
+			};
+			let tasks = super::assigned_all(state, &block);
+			let to = edge_limit(&plan::lanes(&block, &tasks), resize, minute);
+			if let Some(resize) = &mut state.timeblocking.planner.resize {
+				resize.to = to;
+			}
+		}
+		Action::EndResize => {
+			let Some(resize) = state
+				.timeblocking
+				.planner
+				.resize
+				.take_if(|resize| !resize.released)
+			else {
+				return Task::none();
+			};
+			if resize.to == resize.from {
+				return Task::none();
+			}
+			let task = update(
+				state,
+				Action::Apply(plan::Edit::Resize {
+					id: resize.id.clone(),
+					start_edge: resize.start_edge,
+					offset: resize.to,
+				}),
+			);
+			// Keep showing the new length until the saved plan replaces it.
+			let rail = &mut state.timeblocking.planner;
+			if rail.saving {
+				rail.resize = Some(Resize {
+					released: true,
+					..resize
+				});
+			}
+			return task;
+		}
+		Action::CancelResize => {
+			state
+				.timeblocking
+				.planner
+				.resize
+				.take_if(|resize| !resize.released);
 		}
 		Action::Drop(stream, offset) => {
-			let resizing = state.timeblocking.planner.resizing.take();
 			let Some(id) = super::drag::take_drag(state) else {
 				return Task::none();
 			};
@@ -150,15 +247,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				}
 				return task;
 			}
-			let edit = match resizing {
-				None => plan::Edit::Move { id, stream, offset },
-				Some(grip) => plan::Edit::Resize {
-					id,
-					start_edge: grip.start,
-					offset,
-				},
-			};
-			return update(state, Action::Apply(edit));
+			return update(
+				state,
+				Action::Apply(plan::Edit::Move { id, stream, offset }),
+			);
 		}
 		Action::Apply(edit) => {
 			let rail = &mut state.timeblocking.planner;
@@ -174,7 +266,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let events = state.calendar.events.clone();
 			let (inserted, timed_item) = match &edit {
 				plan::Edit::Insert { task, .. } => (Some(task.id.clone()), None),
-				plan::Edit::Timing { id, .. } => (None, Some(id.clone())),
+				// The item editor, if open on it, shows the times it is saved with.
+				plan::Edit::Timing { id, .. } | plan::Edit::Resize { id, .. } => {
+					(None, Some(id.clone()))
+				}
 				_ => (None, None),
 			};
 			let join = if inserted.is_some() && !state.timeblocking.one_off {
@@ -198,6 +293,61 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		Action::Saved { .. } => unreachable!("handled before looking up the block"),
 	}
 	Task::none()
+}
+
+/// Keeps a dragged edge where the planner can put it: the start no earlier
+/// than the item before it ends, and every item at least [`MIN_MINUTES`] long
+/// unless it already was shorter.
+fn edge_limit(lanes: &[plan::Lane<'_>], resize: &Resize, minute: i64) -> i64 {
+	let Some((lane, index)) = lanes.iter().find_map(|lane| {
+		lane.items
+			.iter()
+			.position(|entry| entry.task.id == resize.id)
+			.map(|index| (lane, index))
+	}) else {
+		return resize.from;
+	};
+	let entry = &lane.items[index];
+	let shortest = MIN_MINUTES.min(entry.end - entry.start).max(1);
+	if resize.start_edge {
+		let earliest = index.checked_sub(1).map_or(0, |i| lane.items[i].end);
+		minute
+			.min(entry.end - shortest)
+			.max(earliest.min(entry.start))
+	} else {
+		minute.max(entry.start + shortest)
+	}
+}
+
+/// The rail's items with a dragged edge applied, placed as saving it would
+/// place them. Without a drag in progress the lanes are as saved.
+pub fn previewed<'a>(
+	block: &Event,
+	tasks: &[&'a Event],
+	resize: Option<&Resize>,
+) -> Vec<plan::Lane<'a>> {
+	let mut lanes = plan::lanes(block, tasks);
+	let Some(resize) = resize.filter(|resize| resize.to != resize.from) else {
+		return lanes;
+	};
+	let Ok(placed) = plan::preview(
+		block,
+		tasks,
+		plan::Edit::Resize {
+			id: resize.id.clone(),
+			start_edge: resize.start_edge,
+			offset: resize.to,
+		},
+	) else {
+		return lanes;
+	};
+	for entry in lanes.iter_mut().flat_map(|lane| &mut lane.items) {
+		if let Some((_, start, end)) = placed.iter().find(|(id, ..)| *id == entry.task.id) {
+			entry.start = *start;
+			entry.end = *end;
+		}
+	}
+	lanes
 }
 
 fn item_draft(state: &State, block: &Event, id: &str) -> Option<EditDraft> {
@@ -242,6 +392,7 @@ fn finish(
 			.and_then(|id| item_draft(state, super::event(state, block)?, id));
 		let rail = &mut state.timeblocking.planner;
 		rail.saving = false;
+		rail.resize = None;
 		match result {
 			Ok(_) => {
 				rail.item = saved_draft.as_ref().map(|draft| draft.id.clone());
@@ -262,6 +413,99 @@ fn finish(
 mod tests {
 	use super::*;
 	use crate::{calendar, task_db::TaskData, timeblocking as tb};
+
+	/// The sample block with two tasks end to end: "deep" for 30 minutes,
+	/// then "other" for 20.
+	fn two_planned() -> (State, Event) {
+		let mut state = State::blank();
+		state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
+		let block = state.calendar.event("standup").unwrap().clone();
+		let mut other = state.calendar.event("deep").unwrap().clone();
+		other.id = "other".into();
+		state.calendar.add_event(other);
+		for (index, (id, minutes)) in [("deep", 30), ("other", 20)].into_iter().enumerate() {
+			let task = state.calendar.event_mut(id).unwrap();
+			task.calendar_id = block.calendar_id.clone();
+			task.details.task_data = Some(TaskData {
+				id: 100 + index as i64,
+				metadata: tb::Metadata {
+					block: Some(tb::block_key(&block)),
+					minutes,
+					order: (index as i64) << 32,
+					..Default::default()
+				},
+			});
+		}
+		let _ = tb::open(&mut state, block.id.clone());
+		(state, block)
+	}
+
+	fn shown(state: &State, block: &Event) -> Vec<(String, i64, i64)> {
+		let tasks = tb::assigned_all(state, block);
+		previewed(block, &tasks, state.timeblocking.planner.resize.as_ref())
+			.into_iter()
+			.flat_map(|lane| lane.items)
+			.map(|entry| (entry.task.id.clone(), entry.start, entry.end))
+			.collect()
+	}
+
+	#[test]
+	fn dragging_an_edge_moves_what_follows_before_anything_is_saved() {
+		let (mut state, block) = two_planned();
+		let saved = shown(&state, &block);
+		assert_eq!(saved, [("deep".into(), 0, 30), ("other".into(), 30, 50)]);
+
+		let _ = update(&mut state, Action::StartResize("deep".into(), false, 0.0));
+		let resize = state.timeblocking.planner.resize.clone().unwrap();
+		assert_eq!((resize.from, resize.to), (30, 30));
+		let _ = update(&mut state, Action::ResizeTo(45));
+		// The longer item pushes the next one along, as saving it would.
+		assert_eq!(
+			shown(&state, &block),
+			[("deep".into(), 0, 45), ("other".into(), 45, 65)]
+		);
+		// An item is never dragged shorter than five minutes.
+		let _ = update(&mut state, Action::ResizeTo(-20));
+		assert_eq!(state.timeblocking.planner.resize.as_ref().unwrap().to, 5);
+		// Escape puts everything back without saving.
+		let _ = update(&mut state, Action::CancelResize);
+		assert!(state.timeblocking.planner.resize.is_none());
+		assert!(!state.timeblocking.planner.saving);
+		assert_eq!(shown(&state, &block), saved);
+
+		// The top edge stops where the item before it ends.
+		let _ = update(&mut state, Action::StartResize("other".into(), true, 0.0));
+		let _ = update(&mut state, Action::ResizeTo(10));
+		assert_eq!(state.timeblocking.planner.resize.as_ref().unwrap().to, 30);
+		// Letting go where it started saves nothing.
+		let _ = update(&mut state, Action::EndResize);
+		assert!(state.timeblocking.planner.resize.is_none());
+		assert!(!state.timeblocking.planner.saving);
+	}
+
+	#[test]
+	fn a_let_go_edge_keeps_its_preview_while_it_saves() {
+		let (mut state, block) = two_planned();
+		// The worker refuses a block that is still saving before it reaches
+		// any storage, so nothing is written.
+		state.calendar.event_mut(&block.id).unwrap().details.sending = true;
+		let _ = update(&mut state, Action::StartResize("deep".into(), false, 0.0));
+		let _ = update(&mut state, Action::ResizeTo(45));
+		let _ = update(&mut state, Action::EndResize);
+		let rail = &state.timeblocking.planner;
+		assert!(rail.saving);
+		assert!(rail.resize.as_ref().unwrap().released);
+		// Nothing can take hold of an edge or move it until it lands.
+		let _ = update(&mut state, Action::ResizeTo(60));
+		let _ = update(&mut state, Action::StartResize("other".into(), false, 0.0));
+		let _ = update(&mut state, Action::CancelResize);
+		let resize = state.timeblocking.planner.resize.as_ref().unwrap();
+		assert_eq!((resize.id.as_str(), resize.to), ("deep", 45));
+		assert_eq!(
+			shown(&state, &block),
+			[("deep".into(), 0, 45), ("other".into(), 45, 65)]
+		);
+	}
 
 	#[test]
 	fn saving_timing_keeps_the_item_editor_open_with_the_saved_times() {

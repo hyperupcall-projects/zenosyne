@@ -33,9 +33,11 @@ for moment in "2026-11-01 00:30:00" "2026-11-01 01:30:00" "2027-03-14 01:30:00" 
     while read -r directory binary; do
         # A separate data directory: tests must not see each other's files.
         scratch=$(mktemp -d)
+        mkdir -m 700 "$scratch"/{home,runtime,tmp}
         (
             cd "$directory"
             env TZ=America/Los_Angeles \
+                HOME="$scratch/home" TMPDIR="$scratch/tmp" XDG_RUNTIME_DIR="$scratch/runtime" \
                 XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" \
                 XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" \
                 LD_PRELOAD="$library" FAKETIME="@$moment" \

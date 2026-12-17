@@ -1,5 +1,7 @@
 //! Dragging the panel and overlay edges changes the widths they are drawn at.
 
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, Task, futures::StreamExt, window};
 use iced_test::runtime::{self, Action, window::Action as WindowAction};
 use zenosyne::app::{

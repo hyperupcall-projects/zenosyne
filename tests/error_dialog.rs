@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use iced::futures::{StreamExt, executor::block_on};
 use iced::{Size, keyboard, window};
 use iced_test::{Simulator, core::Settings};

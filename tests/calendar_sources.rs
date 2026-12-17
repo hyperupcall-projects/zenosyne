@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, window};
 use iced_test::{Simulator, core::Settings};
 use zenosyne::app::Popup;

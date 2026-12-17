@@ -1,6 +1,8 @@
 //! The clock's Alarm tool lists the calendar's alarms, and More no longer
 //! does.
 
+zenosyne_core::init_test_storage!();
+
 use chrono::Duration;
 use iced::{Size, window};
 use iced_test::{Simulator, core::Settings};

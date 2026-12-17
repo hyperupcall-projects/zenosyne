@@ -30,6 +30,8 @@ pub use recurring::{minutes_in_block, repeats_on_its_own};
 pub const PANEL_WIDTH: f32 = 400.0;
 pub use crate::task_operations::{Busy, BusyKey};
 use zenosyne_core::task_edit::MAX_TITLE_CHARS as MAX_TODO_CHARS;
+/// The planning panel's field for typing a new task into the block.
+pub const TODO_INPUT: &str = "time-block-todo";
 /// What a recurring item being added to a time block is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurringItem {
@@ -82,8 +84,6 @@ pub struct Workspace {
 	/// The line being typed into the open time block, before it is saved.
 	pub todo_draft: String,
 	pub todo_error: Option<String>,
-	/// The planned-tasks box is open so a task title can be typed.
-	pub todo_open: bool,
 	/// Text that narrows the available tasks and habits in the block picker.
 	pub available_query: String,
 	/// Limit the available tasks to the current day.
@@ -236,10 +236,6 @@ pub enum Action {
 	Priority(String, Option<Priority>),
 	/// Set where this task happens, by `config::Place::id`, or clear it.
 	Location(String, Option<u64>),
-	/// Open the planned-tasks box so a task can be typed.
-	OpenTodo,
-	/// Close the typed-task box without saving.
-	CloseTodo,
 	/// The free-text todo being typed into a time block changed.
 	TodoDraft(String),
 	/// Save the typed line as a Google Task in this time block.
@@ -392,7 +388,6 @@ pub fn close(state: &mut State) -> Task<Message> {
 	state.timeblocking.available_planned = false;
 	// A save still in flight keeps the draft so its result can land on the same field.
 	if !state.task_operations.busy.adding_todo() {
-		state.timeblocking.todo_open = false;
 		state.timeblocking.todo_draft.clear();
 		state.timeblocking.todo_error = None;
 	}
@@ -405,7 +400,6 @@ pub fn open(state: &mut State, id: String) -> Task<Message> {
 		state.timeblocking.available_today_only = false;
 		state.timeblocking.available_planned = false;
 		if !state.task_operations.busy.adding_todo() {
-			state.timeblocking.todo_open = false;
 			state.timeblocking.todo_draft.clear();
 			state.timeblocking.todo_error = None;
 		}
@@ -582,10 +576,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Close => return close(state),
 		Action::ClockRail(action) => return clock_rail::update(state, action),
-		Action::CancelDrag => {
-			state.timeblocking.planner.resizing = None;
-			return drag::update(state, drag::Action::CancelDrag);
-		}
+		Action::CancelDrag => return drag::update(state, drag::Action::CancelDrag),
 		Action::Details(id) => {
 			state.calendar.open_event = Some(id);
 			return Task::none();
@@ -843,19 +834,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				state,
 				crate::task_editor::Action::Location(id, location),
 			);
-		}
-		Action::OpenTodo => {
-			state.timeblocking.todo_open = true;
-			return iced::widget::operation::focus(iced::widget::Id::new("time-block-todo"));
-		}
-		Action::CloseTodo => {
-			if state.task_operations.busy.adding_todo() {
-				return Task::none();
-			}
-			state.timeblocking.todo_open = false;
-			state.timeblocking.todo_draft.clear();
-			state.timeblocking.todo_error = None;
-			return Task::none();
 		}
 		Action::TodoDraft(value) => {
 			state.timeblocking.todo_draft = value;
@@ -2546,8 +2524,8 @@ mod tests {
 	#[test]
 	fn a_saved_todo_replaces_the_draft_and_a_failure_keeps_it() {
 		let mut state = estimate_state();
-		state.timeblocking.todo_open = true;
 		state.timeblocking.todo_draft = "Call the client".into();
+		state.timeblocking.planner.gap = Some((0, 15, 45));
 		crate::task_operations::begin(&mut state, BusyKey::AddingTodo);
 		let event = new_todo_event(
 			"has-time",
@@ -2562,21 +2540,22 @@ mod tests {
 		assert!(event.is_task());
 		let _ = update(&mut state, Action::Saved(BusyKey::AddingTodo, Ok(event)));
 		assert!(state.timeblocking.todo_draft.is_empty());
-		assert!(!state.timeblocking.todo_open);
+		// The free time it went into is taken now.
+		assert!(state.timeblocking.planner.gap.is_none());
 		assert!(state.task_operations.busy.is_empty());
 		assert_eq!(
 			state.calendar.event("task:fresh").unwrap().title,
 			"Call the client"
 		);
 
-		state.timeblocking.todo_open = true;
 		state.timeblocking.todo_draft = "Call the client".into();
+		state.timeblocking.planner.gap = Some((0, 15, 45));
 		crate::task_operations::begin(&mut state, BusyKey::AddingTodo);
 		let _ = update(
 			&mut state,
 			Action::Saved(BusyKey::AddingTodo, Err("Not connected to Google".into())),
 		);
-		assert!(state.timeblocking.todo_open);
+		assert_eq!(state.timeblocking.planner.gap, Some((0, 15, 45)));
 		assert_eq!(state.timeblocking.todo_draft, "Call the client");
 		assert_eq!(
 			state.timeblocking.todo_error.as_deref(),

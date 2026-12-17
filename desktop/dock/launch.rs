@@ -21,8 +21,7 @@ pub const SIDEBAR_COMMAND: &str = "sidebar";
 /// always there, whatever was installed.
 pub fn open_dock() -> Result<Child> {
 	let exe = main_binary()?;
-	Command::new(&exe)
-		.arg(DOCK_COMMAND)
+	zenosyne_core::test_storage::inherit(Command::new(&exe).arg(DOCK_COMMAND))
 		.spawn()
 		.with_context(|| format!("failed to run {}", exe.display()))
 }
@@ -30,8 +29,7 @@ pub fn open_dock() -> Result<Child> {
 /// Starts a side panel process, which opens its window straight away.
 pub fn open_sidebar() -> Result<Child> {
 	let exe = main_binary()?;
-	Command::new(&exe)
-		.arg(SIDEBAR_COMMAND)
+	zenosyne_core::test_storage::inherit(Command::new(&exe).arg(SIDEBAR_COMMAND))
 		.spawn()
 		.with_context(|| format!("failed to run {}", exe.display()))
 }
@@ -63,15 +61,20 @@ pub fn relaunch() -> Result<()> {
 		None => exe,
 	};
 
-	Command::new("sh")
+	let script = if zenosyne_core::config::isolated() {
+		"sleep 0.7; exec \"$0\" \"$@\""
+	} else {
+		"sleep 0.7; systemctl --user try-restart zenosyne-shortcuts.service \
+         >/dev/null 2>&1; exec \"$0\" \"$@\""
+	};
+	let mut command = Command::new("sh");
+	command
 		.arg("-c")
-		.arg(
-			"sleep 0.7; systemctl --user try-restart zenosyne-shortcuts.service \
-             >/dev/null 2>&1; exec \"$0\" \"$@\"",
-		)
+		.arg(script)
 		.arg(&exe)
 		.args(std::env::args_os().skip(1))
-		.process_group(0)
+		.process_group(0);
+	zenosyne_core::test_storage::inherit(&mut command)
 		.spawn()
 		.with_context(|| format!("failed to relaunch {}", exe.display()))?;
 	Ok(())

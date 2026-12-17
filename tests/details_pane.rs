@@ -1,5 +1,7 @@
 //! Details use an independent editor window and never resize the main view.
 
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, Task, futures::StreamExt, window};
 use iced_test::runtime::{self, Action, window::Action as WindowAction};
 use zenosyne::app::{

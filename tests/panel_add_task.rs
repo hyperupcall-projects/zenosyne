@@ -1,3 +1,8 @@
+zenosyne_core::init_test_storage!();
+
+#[path = "../core/tests/support/isolation.rs"]
+mod isolation_fixture;
+
 use iced::{Size, widget::Id};
 use iced_test::{Simulator, core::Settings};
 use zenosyne::app::{EventMessage, SystemMessage};
@@ -5,6 +10,114 @@ use zenosyne::{
 	app::{self, Message, Sidebar, State},
 	calendar, inbox, panel,
 };
+
+fn native_reply(
+	command: &mut std::process::Command,
+	request: serde_json::Value,
+) -> zenosyne::webextension::Reply {
+	use std::io::{Cursor, Read, Write};
+	use std::process::Stdio;
+
+	let mut child = command
+		.arg("webextension")
+		.stdin(Stdio::piped())
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped())
+		.spawn()
+		.unwrap();
+	let request = serde_json::to_vec(&request).unwrap();
+	let mut input = child.stdin.take().unwrap();
+	input
+		.write_all(&(request.len() as u32).to_ne_bytes())
+		.unwrap();
+	input.write_all(&request).unwrap();
+	drop(input);
+	let output = child.wait_with_output().unwrap();
+	assert!(
+		output.status.success(),
+		"{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let mut reader = Cursor::new(output.stdout);
+	let mut length = [0; 4];
+	reader.read_exact(&mut length).unwrap();
+	assert_eq!(
+		u32::from_ne_bytes(length) as usize,
+		reader.get_ref().len() - 4
+	);
+	serde_json::from_reader(reader).unwrap()
+}
+
+#[test]
+fn a_native_host_started_by_a_test_uses_disposable_storage() {
+	let profile = isolation_fixture::FakeProfile::new();
+	let before = profile.snapshot();
+	let mut command = profile.command(env!("CARGO_BIN_EXE_zenosyne"));
+	let title = "A native host fixture";
+	let reply = native_reply(
+		zenosyne_core::test_storage::inherit(&mut command),
+		serde_json::json!({"command": "add-to-inbox", "title": title, "fetch": false}),
+	);
+	assert_eq!(reply.via.as_deref(), Some("direct"), "{reply:?}");
+	let task = reply.task.unwrap();
+	assert_eq!(task.title, title);
+	let database = zenosyne::task_db::path().unwrap();
+	let db =
+		rusqlite::Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+			.unwrap();
+	let stored: String = db
+		.query_row(
+			"SELECT event FROM google_entities WHERE event_id = ?1 AND acknowledged_at IS NOT NULL",
+			[task.id],
+			|row| row.get(0),
+		)
+		.unwrap();
+	assert_eq!(
+		serde_json::from_str::<calendar::Event>(&stored)
+			.unwrap()
+			.title,
+		title
+	);
+	assert!(
+		before == profile.snapshot(),
+		"the native host changed the fake profile"
+	);
+}
+
+#[test]
+fn a_normal_native_host_launch_reads_the_profiles_settings() {
+	let profile = isolation_fixture::FakeProfile::new();
+	let reply = native_reply(
+		&mut profile.command(env!("CARGO_BIN_EXE_zenosyne")),
+		serde_json::json!({"command": "theme"}),
+	);
+	assert!(reply.ok, "{reply:?}");
+	assert_eq!(reply.theme.unwrap().name, "Dark");
+	assert!(
+		profile
+			.path()
+			.join("profile/config/zenosyne/config.toml.imported")
+			.is_file()
+	);
+}
+
+#[test]
+fn a_native_host_with_missing_test_storage_exits_before_opening_the_profile() {
+	let profile = isolation_fixture::FakeProfile::new();
+	let before = profile.snapshot();
+	let output = profile
+		.command(env!("CARGO_BIN_EXE_zenosyne"))
+		.env("ZENOSYNE_TEST_STORAGE", profile.path().join("missing"))
+		.arg("webextension")
+		.output()
+		.unwrap();
+	assert!(!output.status.success());
+	assert!(String::from_utf8_lossy(&output.stderr).contains("must point to storage"));
+	assert!(
+		before == profile.snapshot(),
+		"the native host opened the fake profile"
+	);
+}
 
 fn state(side: panel::Side, width: f32) -> State {
 	let mut state = State::blank();

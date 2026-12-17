@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use zenosyne::config::Config;
 
 #[test]

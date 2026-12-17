@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use rusqlite::Connection;
 use zenosyne_core::{
 	calendar::task_metadata,

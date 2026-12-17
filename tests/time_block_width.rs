@@ -1,4 +1,6 @@
 //! All task/event/habit/block editors share one independent window lifecycle.
+zenosyne_core::init_test_storage!();
+
 use iced::{Size, Task, futures::StreamExt, window};
 use iced_test::runtime::{self, Action, window::Action as WindowAction};
 use zenosyne::app::{EventMessage, NavigationMessage, SettingsMessage, SystemMessage};

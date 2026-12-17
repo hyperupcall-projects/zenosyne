@@ -12,6 +12,11 @@
 //! * `webextension` — the browser native-messaging host (see
 //!   [`webextension`]), which adds a link to the inbox and exits.
 
+zenosyne_core::init_test_storage!();
+
+#[cfg(all(test, target_os = "linux"))]
+mod test_isolation;
+
 pub use zenosyne_core::{
 	calendar, clock, database_sync, fsutil, hex, recurrence, secrets, settings, shared_data,
 	task_db, task_input,

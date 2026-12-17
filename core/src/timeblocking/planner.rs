@@ -333,7 +333,104 @@ fn locate(rows: &[(u8, Vec<Row>)], id: &str) -> Result<(usize, usize), String> {
 
 type Changes = (Option<Vec<Stream>>, Vec<(Event, Placement)>);
 
+/// The streams after an edit, before anything is saved.
+struct Rearranged {
+	streams: Option<Vec<Stream>>,
+	rows: Vec<(u8, Vec<Row>)>,
+	/// Streams whose items are saved again.
+	affected: Vec<u8>,
+	/// Streams whose gaps are worked out again from each item's offset.
+	repack: Vec<u8>,
+}
+
+impl Rearranged {
+	/// Each saved item with its gap and its start in minutes from the block
+	/// start, stream by stream in order.
+	fn laid_out(self) -> impl Iterator<Item = (u8, usize, Row, u32, i64)> {
+		let Self {
+			rows,
+			affected,
+			repack,
+			..
+		} = self;
+		rows.into_iter()
+			.filter(move |(id, _)| affected.contains(id))
+			.flat_map(move |(stream, entries)| {
+				let repack = repack.contains(&stream);
+				let mut next = 0i64;
+				entries.into_iter().enumerate().map(move |(index, row)| {
+					let gap = if repack {
+						(row.offset - next).clamp(0, i64::from(u32::MAX)) as u32
+					} else {
+						row.gap
+					};
+					let start = next + i64::from(gap);
+					next = start + i64::from(row.minutes);
+					(stream, index, row, gap, start)
+				})
+			})
+	}
+}
+
+/// Where the items in the streams an edit touches would sit once it is saved,
+/// as `(id, start, end)` in minutes from the block start. A drag shows this
+/// while the pointer is still down, so it lands where it was shown.
+pub fn preview(
+	block: &Event,
+	tasks: &[&Event],
+	edit: Edit,
+) -> Result<Vec<(String, i64, i64)>, String> {
+	Ok(rearrange(block, tasks, edit)?
+		.laid_out()
+		.map(|(_, _, row, _, start)| (row.task.id, start, start + i64::from(row.minutes)))
+		.collect())
+}
+
 fn changes(block: &Event, tasks: &[&Event], edit: Edit) -> Result<Changes, String> {
+	let rearranged = rearrange(block, tasks, edit)?;
+	let streams = rearranged.streams.clone();
+	let mut placements = Vec::new();
+	for (stream, index, row, gap, offset) in rearranged.laid_out() {
+		let start = block
+			.start
+			.checked_add_signed(Duration::minutes(offset))
+			.ok_or("This time is outside the calendar")?;
+		let end = start
+			.checked_add_signed(Duration::minutes(i64::from(row.minutes)))
+			.ok_or("This time is outside the calendar")?;
+		let order = (index as i64) << 32;
+		let old = metadata(&row.task);
+		let assigned = !tasks.iter().any(|task| task.id == row.task.id);
+		if assigned
+			|| stream != old.block_stream
+			|| gap != old.block_gap
+			|| order != old.order
+			|| row.minutes != membership::task_minutes(&row.task) as u32
+			|| (!row.task.completed && (start != row.task.start || end != row.task.end))
+		{
+			// The picker can create a task and immediately assign it.
+			// The calendar worker resolves its ID after creation.
+			if row.task.details.sending && !assigned {
+				return Err("Wait for the current calendar change to finish".into());
+			}
+			placements.push((
+				row.task,
+				Placement {
+					block: assigned.then(|| block_key(block)),
+					stream,
+					gap,
+					order,
+					minutes: row.minutes,
+					start,
+				},
+			));
+		}
+	}
+	placements.sort_by_key(|(_, placement)| placement.block.is_none());
+	Ok((streams, placements))
+}
+
+fn rearrange(block: &Event, tasks: &[&Event], edit: Edit) -> Result<Rearranged, String> {
 	let lanes = lanes(block, tasks);
 	let mut names: Vec<_> = lanes
 		.iter()
@@ -507,54 +604,12 @@ fn changes(block: &Event, tasks: &[&Event], edit: Edit) -> Result<Changes, Strin
 			repack.push(stream);
 		}
 	}
-	let mut placements = Vec::new();
-	for (stream, entries) in rows.into_iter().filter(|(id, _)| affected.contains(id)) {
-		let mut next = 0i64;
-		for (index, row) in entries.into_iter().enumerate() {
-			let gap = if repack.contains(&stream) {
-				(row.offset - next).clamp(0, i64::from(u32::MAX)) as u32
-			} else {
-				row.gap
-			};
-			let start = block
-				.start
-				.checked_add_signed(Duration::minutes(next + i64::from(gap)))
-				.ok_or("This time is outside the calendar")?;
-			let end = start
-				.checked_add_signed(Duration::minutes(i64::from(row.minutes)))
-				.ok_or("This time is outside the calendar")?;
-			next += i64::from(gap) + i64::from(row.minutes);
-			let order = (index as i64) << 32;
-			let old = metadata(&row.task);
-			let assigned = !tasks.iter().any(|task| task.id == row.task.id);
-			if assigned
-				|| stream != old.block_stream
-				|| gap != old.block_gap
-				|| order != old.order
-				|| row.minutes != membership::task_minutes(&row.task) as u32
-				|| (!row.task.completed && (start != row.task.start || end != row.task.end))
-			{
-				// The picker can create a task and immediately assign it.
-				// The calendar worker resolves its ID after creation.
-				if row.task.details.sending && !assigned {
-					return Err("Wait for the current calendar change to finish".into());
-				}
-				placements.push((
-					row.task,
-					Placement {
-						block: assigned.then(|| block_key(block)),
-						stream,
-						gap,
-						order,
-						minutes: row.minutes,
-						start,
-					},
-				));
-			}
-		}
-	}
-	placements.sort_by_key(|(_, placement)| placement.block.is_none());
-	Ok((streams, placements))
+	Ok(Rearranged {
+		streams,
+		rows,
+		affected,
+		repack,
+	})
 }
 
 pub fn save(
@@ -753,6 +808,52 @@ mod tests {
 		assert_eq!(slot_start(&block, (25, 25), at(28)), 25);
 		assert_eq!(slot_start(&block, (20, 60), at(90)), 20);
 		assert_eq!(slot_start(&block, (60, 70), at(28)), 60);
+	}
+
+	#[test]
+	fn a_resize_preview_shows_the_stream_as_it_will_be_saved() {
+		let (block, tasks) = fixture();
+		let refs = tasks.iter().collect::<Vec<_>>();
+		let at = |offset| block.start + Duration::minutes(offset);
+		for (start_edge, offset) in [(false, 45), (false, 10), (true, 5)] {
+			let edit = || Edit::Resize {
+				id: "first".into(),
+				start_edge,
+				offset,
+			};
+			let shown = preview(&block, &refs, edit()).unwrap();
+			// Only the stream being resized moves.
+			assert!(shown.iter().all(|(id, ..)| id != "parallel"));
+			let (_, saved) = changes(&block, &refs, edit()).unwrap();
+			for (task, placement) in saved {
+				let (_, start, end) = shown.iter().find(|(id, ..)| *id == task.id).unwrap();
+				assert_eq!(at(*start), placement.start, "{start_edge} {offset}");
+				assert_eq!(end - start, i64::from(placement.minutes));
+			}
+		}
+		// Lengthening packs what follows; shortening keeps its gap.
+		let end_of = |offset| {
+			let shown = preview(
+				&block,
+				&refs,
+				Edit::Resize {
+					id: "first".into(),
+					start_edge: false,
+					offset,
+				},
+			)
+			.unwrap();
+			shown
+				.into_iter()
+				.map(|(id, start, end)| (id, (start, end)))
+				.collect::<std::collections::HashMap<_, _>>()
+		};
+		let longer = end_of(45);
+		assert_eq!(longer["first"], (0, 45));
+		assert_eq!(longer["second"], (45, 65));
+		let shorter = end_of(10);
+		assert_eq!(shorter["first"], (0, 10));
+		assert_eq!(shorter["second"], (20, 40));
 	}
 
 	#[test]

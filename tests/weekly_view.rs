@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use chrono::{Duration, Local, NaiveDate};
 use iced::futures::{StreamExt, executor::block_on};
 use iced::{Element, Size};

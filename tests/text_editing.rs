@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use iced::advanced::{renderer::Headless, widget::operation::focusable};
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::{Id, text_editor};

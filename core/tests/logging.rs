@@ -1,3 +1,5 @@
+zenosyne_core::init_test_storage!();
+
 use serde_json::{Value, json};
 use zenosyne_core::{calendar::google::Request, config, logging};
 

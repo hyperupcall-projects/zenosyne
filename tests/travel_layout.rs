@@ -1,6 +1,8 @@
 //! The Travel tab, the calendar menu's Travel toggle, the place search and the
 //! trip card, rendered headlessly at the widths the layout is designed around.
 
+zenosyne_core::init_test_storage!();
+
 use iced::{Element, Point, Size};
 use iced_test::core::Settings;
 use iced_test::{Error, Simulator as Sim};
