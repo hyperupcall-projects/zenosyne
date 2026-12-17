@@ -80,7 +80,7 @@ struct Panel {
 	/// The output name of the monitor the side panel's main surface, `id`,
 	/// was put on, or `None` when that was left to the compositor.
 	placed_on: Option<String>,
-	/// The side panel's surfaces on the other monitors, with "All monitors",
+	/// The side panel's surfaces on the other monitors, with "All displays",
 	/// each with its monitor's output name. They show the same as `id`.
 	mirrors: Vec<(window::Id, String)>,
 	/// The monitors the side panel was last put on, as
@@ -486,7 +486,7 @@ fn open_mirror(panel: &mut Panel, output: String) -> Task<Message> {
 }
 
 /// Keeps a visible side panel on the monitors its settings name, as they or
-/// the monitors connected change. With "All monitors" a surface opens on
+/// the monitors connected change. With "All displays" a surface opens on
 /// each monitor plugged in and closes on each taken away. When the main
 /// surface's monitor is no longer one of them, the panel opens again where
 /// it should be.
@@ -1029,7 +1029,7 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 				} else {
 					panel.id = Some(id);
 					panel.width = width;
-					// With "All monitors" this is the surface on the first,
+					// With "All displays" this is the surface on the first,
 					// and the others open alongside it.
 					panel.wanted = panel.app.panel_outputs();
 					panel.placed_on = panel.wanted.first().cloned().flatten();
@@ -1962,6 +1962,7 @@ mod tests {
 			.map(|name| crate::monitors::Monitor {
 				name: (*name).into(),
 				description: String::new(),
+				primary: false,
 			})
 			.collect()
 	}
@@ -2069,6 +2070,37 @@ mod tests {
 	}
 
 	#[test]
+	fn the_panel_opens_on_the_primary_display_and_follows_it() {
+		let mut panel = panel();
+		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
+		panel.app.monitors[1].primary = true;
+		choose(&mut panel, crate::config::MonitorChoice::Primary);
+		let id = window::Id::unique();
+		assert_eq!(
+			opened(show(&mut panel, id)),
+			[(id, OutputOption::OutputName("DP-1".into()))]
+		);
+
+		// Another made primary in the display settings: the panel moves.
+		let mut monitors = panel.app.monitors.clone();
+		monitors[0].primary = true;
+		monitors[1].primary = false;
+		let messages = outputs(update_app(
+			&mut panel,
+			app::Message::System(app::SystemMessage::MonitorsChanged(monitors)),
+		));
+		assert!(closes(&messages, id));
+		assert_eq!(
+			panel.app.monitor_choices().panel,
+			crate::config::MonitorChoice::Primary
+		);
+		assert_eq!(
+			opened_on(&mut panel, window::Id::unique()),
+			OutputOption::OutputName("eDP-1".into())
+		);
+	}
+
+	#[test]
 	fn on_all_monitors_the_panel_opens_on_each_and_hides_from_each() {
 		let mut panel = panel();
 		panel.app.monitors = monitors(&["eDP-1", "DP-1"]);
@@ -2111,7 +2143,7 @@ mod tests {
 		let id = window::Id::unique();
 		assert_eq!(opened(show(&mut panel, id)).len(), 1);
 
-		// The new set of monitors keeps "All monitors", so the new one gets
+		// The new set of monitors keeps "All displays", so the new one gets
 		// the panel too, and the one already showing it stays.
 		let opened = opened(connect(&mut panel, &["eDP-1", "DP-1"]));
 		let [(mirror, ref output)] = opened[..] else {

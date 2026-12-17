@@ -297,6 +297,9 @@ pub enum MonitorChoice {
 	/// On the monitor in use as it opens, which the compositor picks.
 	#[default]
 	Active,
+	/// On the primary display, as KWin's display settings have it. Where
+	/// the compositor does not say which that is, on the active monitor.
+	Primary,
 	/// On the monitor with this output name, e.g. `DP-1`. While it is not
 	/// connected, on the active monitor instead.
 	Named(String),

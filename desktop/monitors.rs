@@ -11,11 +11,17 @@ use anyhow::{Context, Result, anyhow};
 use smithay_client_toolkit::output::{OutputHandler, OutputInfo, OutputState};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+use smithay_client_toolkit::reexports::client::globals::GlobalList;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::wl_output;
-use smithay_client_toolkit::reexports::client::{Connection, QueueHandle};
+use smithay_client_toolkit::reexports::client::{
+	Connection, Dispatch, QueueHandle, delegate_dispatch,
+};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
+use wayland_protocols_plasma::output_order::v1::client::kde_output_order_v1::{
+	self, KdeOutputOrderV1,
+};
 
 use crate::config::MonitorChoice;
 
@@ -32,6 +38,9 @@ pub struct Monitor {
 	/// The make and model, or whatever else the compositor calls it. Empty
 	/// when it says nothing more than the name.
 	pub description: String,
+	/// Whether it is the primary display, as KWin's display settings have
+	/// it. No monitor is where the compositor does not say.
+	pub primary: bool,
 }
 
 impl Monitor {
@@ -55,26 +64,95 @@ pub fn setup(monitors: &[Monitor]) -> Option<String> {
 }
 
 /// Where whatever `choice` is for goes, given the outputs connected and their
-/// names: on each of them for "All monitors", otherwise on the one named.
-/// `None` leaves the monitor to the compositor, which picks the active one;
-/// so does a named monitor that is not connected, or "All monitors" before
-/// any monitor is known.
+/// names, and the name of the primary one: on each of them for "All
+/// displays", otherwise on the primary one or the one named. `None` leaves
+/// the monitor to the compositor, which picks the active one; so does a
+/// monitor that is not connected or not known, or "All displays" before any
+/// monitor is known.
 pub fn placements<T: Clone>(
 	choice: &MonitorChoice,
 	outputs: &[(T, Option<String>)],
+	primary: Option<&str>,
 ) -> Vec<Option<T>> {
+	let named = |monitor: Option<&str>| {
+		vec![monitor.and_then(|monitor| {
+			outputs
+				.iter()
+				.find(|(_, name)| name.as_deref() == Some(monitor))
+				.map(|(output, _)| output.clone())
+		})]
+	};
 	match choice {
 		MonitorChoice::All if !outputs.is_empty() => outputs
 			.iter()
 			.map(|(output, _)| Some(output.clone()))
 			.collect(),
-		MonitorChoice::Named(monitor) => vec![
-			outputs
-				.iter()
-				.find(|(_, name)| name.as_deref() == Some(monitor))
-				.map(|(output, _)| output.clone()),
-		],
+		MonitorChoice::Named(monitor) => named(Some(monitor)),
+		MonitorChoice::Primary => named(primary),
 		MonitorChoice::All | MonitorChoice::Active => vec![None],
+	}
+}
+
+/// The order KWin ranks the monitors in, from `kde_output_order_v1`: the
+/// first is the primary display. Other compositors say nothing, and then
+/// none is primary.
+#[derive(Default)]
+pub(crate) struct OutputOrder {
+	/// Kept so the compositor goes on sending changes.
+	_order: Option<KdeOutputOrderV1>,
+	/// The output names, the primary one first.
+	names: Vec<String>,
+	/// The list being announced, until it is done.
+	pending: Vec<String>,
+}
+
+impl OutputOrder {
+	pub(crate) fn bind<D>(globals: &GlobalList, qh: &QueueHandle<D>) -> Self
+	where
+		D: Dispatch<KdeOutputOrderV1, ()> + 'static,
+	{
+		Self {
+			_order: globals.bind(qh, 1..=1, ()).ok(),
+			..Self::default()
+		}
+	}
+
+	/// The output name of the primary display, once the compositor has said.
+	pub(crate) fn primary(&self) -> Option<&str> {
+		self.names.first().map(String::as_str)
+	}
+}
+
+/// What keeps an [`OutputOrder`] and hears when it changes.
+pub(crate) trait OrdersOutputs {
+	fn output_order(&mut self) -> &mut OutputOrder;
+	fn output_order_changed(&mut self);
+}
+
+impl<D> Dispatch<KdeOutputOrderV1, (), D> for OutputOrder
+where
+	D: Dispatch<KdeOutputOrderV1, ()> + OrdersOutputs,
+{
+	fn event(
+		state: &mut D,
+		_: &KdeOutputOrderV1,
+		event: kde_output_order_v1::Event,
+		_: &(),
+		_: &Connection,
+		_: &QueueHandle<D>,
+	) {
+		let order = state.output_order();
+		match event {
+			kde_output_order_v1::Event::Output { output_name } => order.pending.push(output_name),
+			kde_output_order_v1::Event::Done => {
+				let names = std::mem::take(&mut order.pending);
+				if names != order.names {
+					order.names = names;
+					state.output_order_changed();
+				}
+			}
+			_ => {}
+		}
 	}
 }
 
@@ -179,24 +257,28 @@ pub(crate) fn monitor(name: String, info: &OutputInfo) -> Monitor {
 	} else {
 		description.trim().to_owned()
 	};
-	Monitor { name, description }
+	Monitor {
+		name,
+		description,
+		primary: false,
+	}
 }
 
 struct Lister {
 	registry: RegistryState,
 	outputs: OutputState,
-	/// Counts the outputs coming, changing and going.
+	order: OutputOrder,
+	/// Counts the outputs coming, changing and going, and their order
+	/// changing.
 	changes: u64,
 }
 
 impl Lister {
-	fn new(
-		globals: &smithay_client_toolkit::reexports::client::globals::GlobalList,
-		qh: &QueueHandle<Self>,
-	) -> Self {
+	fn new(globals: &GlobalList, qh: &QueueHandle<Self>) -> Self {
 		Self {
 			registry: RegistryState::new(globals),
 			outputs: OutputState::new(globals, qh),
+			order: OutputOrder::bind(globals, qh),
 			changes: 0,
 		}
 	}
@@ -210,7 +292,9 @@ impl Lister {
 			.filter_map(|info| {
 				let name = info.name.clone()?;
 				let position = info.logical_position.unwrap_or(info.location);
-				Some((position, monitor(name, &info)))
+				let mut monitor = monitor(name, &info);
+				monitor.primary = self.order.primary() == Some(monitor.name.as_str());
+				Some((position, monitor))
 			})
 			.collect();
 		found.sort_by_key(|&((x, y), _)| (x, y));
@@ -236,6 +320,16 @@ impl OutputHandler for Lister {
 	}
 }
 
+impl OrdersOutputs for Lister {
+	fn output_order(&mut self) -> &mut OutputOrder {
+		&mut self.order
+	}
+
+	fn output_order_changed(&mut self) {
+		self.changes += 1;
+	}
+}
+
 impl ProvidesRegistryState for Lister {
 	fn registry(&mut self) -> &mut RegistryState {
 		&mut self.registry
@@ -245,6 +339,7 @@ impl ProvidesRegistryState for Lister {
 
 delegate_dispatch2!(Lister);
 delegate_registry!(Lister);
+delegate_dispatch!(Lister: [KdeOutputOrderV1: ()] => OutputOrder);
 
 #[cfg(test)]
 mod tests {
@@ -254,6 +349,7 @@ mod tests {
 		Monitor {
 			name: name.into(),
 			description: description.into(),
+			primary: false,
 		}
 	}
 
@@ -272,6 +368,10 @@ mod tests {
 		// Another monitor on the same output is another set.
 		let other = [monitor("eDP-1", ""), monitor("DP-1", "LG 27UL850")];
 		assert_ne!(setup(&desk), setup(&other));
+		// Which one is primary is a setting of the set, not another set.
+		let mut primary = desk.clone();
+		primary[1].primary = true;
+		assert_eq!(setup(&desk), setup(&primary));
 		assert_eq!(setup(&[]), None);
 	}
 
@@ -286,7 +386,7 @@ mod tests {
 	#[test]
 	fn on_all_monitors_every_monitor_gets_one() {
 		assert_eq!(
-			placements(&MonitorChoice::All, &outputs()),
+			placements(&MonitorChoice::All, &outputs(), None),
 			[Some(1), Some(2), Some(3)]
 		);
 	}
@@ -294,19 +394,32 @@ mod tests {
 	#[test]
 	fn otherwise_one_goes_on_the_named_monitor() {
 		assert_eq!(
-			placements(&MonitorChoice::Named("DP-1".into()), &outputs()),
+			placements(&MonitorChoice::Named("DP-1".into()), &outputs(), None),
 			[Some(2)]
 		);
 	}
 
 	#[test]
 	fn the_compositor_picks_the_active_monitor_or_for_a_missing_one() {
-		assert_eq!(placements(&MonitorChoice::Active, &outputs()), [None]);
+		assert_eq!(placements(&MonitorChoice::Active, &outputs(), None), [None]);
 		assert_eq!(
-			placements(&MonitorChoice::Named("HDMI-A-1".into()), &outputs()),
+			placements(&MonitorChoice::Named("HDMI-A-1".into()), &outputs(), None),
 			[None]
 		);
 		// Before any monitor is known there is still one.
-		assert_eq!(placements::<u32>(&MonitorChoice::All, &[]), [None]);
+		assert_eq!(placements::<u32>(&MonitorChoice::All, &[], None), [None]);
+	}
+
+	#[test]
+	fn the_primary_display_is_the_one_the_compositor_ranks_first() {
+		assert_eq!(
+			placements(&MonitorChoice::Primary, &outputs(), Some("DP-1")),
+			[Some(2)]
+		);
+		// Where the compositor does not say, it picks the active one.
+		assert_eq!(
+			placements(&MonitorChoice::Primary, &outputs(), None),
+			[None]
+		);
 	}
 }

@@ -263,6 +263,7 @@ pub fn run() -> Result<()> {
 		closing: false,
 		exit: false,
 		noting: None,
+		output_order: crate::monitors::OutputOrder::bind(&globals, &qh),
 	};
 	dock.refresh_segments();
 
@@ -616,6 +617,8 @@ struct Dock {
 	exit: bool,
 	/// Waits for the monitors to settle after a change, to note them then.
 	noting: Option<RegistrationToken>,
+	/// Which monitor is the primary display.
+	output_order: crate::monitors::OutputOrder,
 }
 
 impl Dock {
@@ -677,7 +680,7 @@ impl Dock {
 			.into_iter()
 			.map(|(output, monitor)| (output, monitor.map(|monitor| monitor.name)))
 			.collect();
-		let wanted = crate::monitors::placements(&choice, &named);
+		let wanted = crate::monitors::placements(&choice, &named, self.output_order.primary());
 		self.strips.retain(|strip| wanted.contains(&strip.output));
 		for output in wanted {
 			if !self.strips.iter().any(|strip| strip.output == output) {
@@ -1241,6 +1244,17 @@ impl CompositorHandler for Dock {
 	}
 }
 
+/// Another monitor becoming the primary display moves a strip kept there.
+impl crate::monitors::OrdersOutputs for Dock {
+	fn output_order(&mut self) -> &mut crate::monitors::OutputOrder {
+		&mut self.output_order
+	}
+
+	fn output_order_changed(&mut self) {
+		self.place_strips(None);
+	}
+}
+
 /// Monitors coming and going, or being renamed, move the strips.
 impl OutputHandler for Dock {
 	fn output_state(&mut self) -> &mut OutputState {
@@ -1465,6 +1479,9 @@ impl ShmHandler for Dock {
 
 delegate_dispatch2!(Dock);
 delegate_registry!(Dock);
+smithay_client_toolkit::reexports::client::delegate_dispatch!(Dock: [
+	wayland_protocols_plasma::output_order::v1::client::kde_output_order_v1::KdeOutputOrderV1: ()
+] => crate::monitors::OutputOrder);
 
 impl ProvidesRegistryState for Dock {
 	fn registry(&mut self) -> &mut RegistryState {

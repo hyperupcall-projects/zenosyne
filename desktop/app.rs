@@ -1247,7 +1247,7 @@ impl State {
 	}
 
 	/// The output names of the monitors the side panel goes on: each of them
-	/// with "All monitors", otherwise just one. `None` leaves the monitor to
+	/// with "All displays", otherwise just one. `None` leaves the monitor to
 	/// the compositor, which picks the active one.
 	pub fn panel_outputs(&self) -> Vec<Option<String>> {
 		let outputs: Vec<_> = self
@@ -1255,7 +1255,12 @@ impl State {
 			.iter()
 			.map(|monitor| (monitor.name.clone(), Some(monitor.name.clone())))
 			.collect();
-		crate::monitors::placements(&self.monitor_choices().panel, &outputs)
+		let primary = self
+			.monitors
+			.iter()
+			.find(|monitor| monitor.primary)
+			.map(|monitor| monitor.name.as_str());
+		crate::monitors::placements(&self.monitor_choices().panel, &outputs, primary)
 	}
 
 	/// The window border, snapped to whole device pixels. At fractional

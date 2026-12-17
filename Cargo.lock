@@ -11057,6 +11057,7 @@ dependencies = [
  "ureq",
  "url",
  "urlencoding",
+ "wayland-protocols-plasma",
  "winit-common",
  "zbus 6.6.0",
  "zenosyne-core",

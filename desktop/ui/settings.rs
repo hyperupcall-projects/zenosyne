@@ -23,7 +23,7 @@ const DOCK_RESERVATION_INFO: &str =
 const PANEL_RESERVATION_INFO: &str =
 	"Enabling prevents maximized windows from overlapping the panel.";
 const DOCK_FOLLOWS_PANEL_INFO: &str = "Instead of the whole day, the dock shows only the hours the side panel's calendar showed, at its zoom and scroll position.";
-const MULTIMONITOR_INFO: &str = "Remembered for each combination of connected monitors. A new combination keeps the current choices until you change them.";
+const MULTIMONITOR_INFO: &str = "Remembered for each combination of connected displays. A new combination keeps the current choices until you change them. The primary display is the one set in the system's display settings.";
 const TRANSITION_INFO: &str = "Customize the app's transition effects for KDE.";
 const CALENDAR_ORDER_INFO: &str =
 	"Top to bottom sets left to right when events overlap. App-managed task lists are omitted.";
@@ -675,18 +675,23 @@ impl std::fmt::Display for MonitorOption {
 	}
 }
 
-/// "All monitors", "Active monitor", then every monitor connected, then
-/// `chosen` if it is a monitor not connected now, so the choice still shows.
+/// "All displays", "Active display", "Primary display", then every monitor
+/// connected, then `chosen` if it is a monitor not connected now, so the
+/// choice still shows.
 fn monitor_options(state: &State, chosen: &config::MonitorChoice) -> Vec<MonitorOption> {
 	use config::MonitorChoice;
 	let mut options = vec![
 		MonitorOption {
 			choice: MonitorChoice::All,
-			label: "All monitors".to_owned(),
+			label: "All displays".to_owned(),
 		},
 		MonitorOption {
 			choice: MonitorChoice::Active,
-			label: "Active monitor".to_owned(),
+			label: "Active display".to_owned(),
+		},
+		MonitorOption {
+			choice: MonitorChoice::Primary,
+			label: "Primary display".to_owned(),
 		},
 	];
 	options.extend(state.monitors.iter().map(|monitor| MonitorOption {
@@ -2051,10 +2056,12 @@ mod tests {
 			Monitor {
 				name: "eDP-1".into(),
 				description: String::new(),
+				primary: false,
 			},
 			Monitor {
 				name: "DP-1".into(),
 				description: "Dell U2720Q".into(),
+				primary: true,
 			},
 		]
 	}
@@ -2074,8 +2081,9 @@ mod tests {
 			assert_eq!(
 				labels,
 				[
-					"All monitors",
-					"Active monitor",
+					"All displays",
+					"Active display",
+					"Primary display",
 					"eDP-1",
 					"DP-1 (Dell U2720Q)"
 				]
@@ -2094,7 +2102,7 @@ mod tests {
 	#[test]
 	fn the_dock_and_the_panel_are_each_put_on_a_monitor() {
 		use crate::app;
-		use crate::config::MonitorChoice::{Active, All, Named};
+		use crate::config::MonitorChoice::{Active, All, Named, Primary};
 		use iced_test::{Simulator, core::Settings};
 
 		let mut state = State::blank();
@@ -2111,10 +2119,11 @@ mod tests {
 			("Show panel on", SettingsMessage::PanelMonitorSelected),
 		] {
 			for (shown, next) in [
-				("Active monitor", Named("eDP-1".into())),
+				("Active display", Primary),
+				("Primary display", Named("eDP-1".into())),
 				("eDP-1", Named("DP-1".into())),
 				("DP-1 (Dell U2720Q)", All),
-				("All monitors", Active),
+				("All displays", Active),
 			] {
 				let chosen = if label == "Show dock on" {
 					state.monitor_choices().dock
@@ -2155,7 +2164,12 @@ mod tests {
 			.collect();
 		assert_eq!(
 			labels,
-			["All monitors", "Active monitor", "DP-3 (not connected)"]
+			[
+				"All displays",
+				"Active display",
+				"Primary display",
+				"DP-3 (not connected)"
+			]
 		);
 	}
 

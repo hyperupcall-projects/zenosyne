@@ -4209,11 +4209,13 @@ fn a_monitor_plugged_in_keeps_the_multimonitor_choices_until_others_are_made() {
 	let laptop = vec![Monitor {
 		name: "eDP-1".into(),
 		description: String::new(),
+		primary: true,
 	}];
 	let mut desk = laptop.clone();
 	desk.push(Monitor {
 		name: "DP-1".into(),
 		description: "Dell U2720Q".into(),
+		primary: false,
 	});
 	let connect = |state: &mut State, monitors: &[Monitor]| {
 		let _ = update(

@@ -68,6 +68,8 @@ futures-util = { version = "0.3.34", default-features = false }
 # The dock strip is a zwlr_layer_shell_v1 surface drawn in software.
 # Keyboard input is used by the dock task popover.
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+# KWin's kde_output_order_v1 says which monitor is the primary one.
+wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
 cosmic-text = "0.19"
 
