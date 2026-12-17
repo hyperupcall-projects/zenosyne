@@ -415,15 +415,11 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.appearance.hue = hue;
 			queue_save(state)
 		}
-		SettingsMessage::TuneColorsToggled(on) => {
-			state.config.appearance.tune_colors = on;
-			queue_save(state)
-		}
-		SettingsMessage::TuneStrengthSelected(strength) => {
-			if state.config.appearance.tune_strength == strength {
+		SettingsMessage::ColorTuningSelected(tuning) => {
+			if state.config.appearance.calendar_tuning() == tuning {
 				return Task::none();
 			}
-			state.config.appearance.tune_strength = strength;
+			state.config.appearance.set_calendar_tuning(tuning);
 			queue_save(state)
 		}
 		SettingsMessage::DistanceUnitSelected(unit) => {

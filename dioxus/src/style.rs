@@ -64,7 +64,7 @@ impl EventPalette {
 		});
 		Self {
 			surfaces,
-			tuning: appearance.tune_colors.then_some(appearance.tune_strength),
+			tuning: appearance.calendar_tuning(),
 		}
 	}
 

@@ -451,20 +451,8 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 						|hue| Message::Settings(SettingsMessage::HueSelected(hue)),
 						metrics,
 					),
-					switch(
-						"Tune colors",
-						state.config.appearance.tune_colors,
-						|on| Message::Settings(SettingsMessage::TuneColorsToggled(on)),
-						metrics,
-					),
+					color_tuning(state.config.appearance.calendar_tuning(), metrics),
 				]
-				.push(
-					state
-						.config
-						.appearance
-						.calendar_tuning()
-						.map(|strength| tune_strength(strength, metrics)),
-				)
 				.spacing(metrics.spacing)
 				.width(Fill)
 				.into(),
@@ -1615,24 +1603,30 @@ pub(super) fn switch<'a>(
 		.into()
 }
 
-/// How far "Tune colors" moves calendar colors toward the theme, in three
-/// steps from Low to High.
-fn tune_strength<'a>(
-	strength: zenosyne_core::theme::calendar::TuneStrength,
+/// How far calendar colors move toward the theme: Off, then three steps
+/// from Low to High. The chosen stop is named above the slider.
+fn color_tuning<'a>(
+	tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	use zenosyne_core::theme::calendar::TuneStrength;
-	indent(
-		field(
-			format!("Strength: {strength}"),
-			crate::ui::controls::slider(0..=2_u8, strength.position(), |position| {
-				Message::Settings(SettingsMessage::TuneStrengthSelected(
-					TuneStrength::from_position(position),
-				))
-			})
-			.into(),
-			metrics,
-		),
+	field(
+		"Color tuning",
+		column![
+			text(TuneStrength::tuning_label(tuning)).size(metrics.label()),
+			crate::ui::controls::slider(
+				0..=TuneStrength::TUNING_MAX,
+				TuneStrength::tuning_position(tuning),
+				|position| {
+					Message::Settings(SettingsMessage::ColorTuningSelected(
+						TuneStrength::tuning_at(position),
+					))
+				},
+			),
+		]
+		.spacing(2.0)
+		.width(Fill)
+		.into(),
 		metrics,
 	)
 }
@@ -2004,6 +1998,42 @@ mod tests {
 			desktop_preferences(&state, &metrics),
 		);
 		assert!(ui.find(iced::widget::Id::from("dock-hour-lines")).is_err());
+	}
+
+	#[test]
+	fn color_tuning_names_its_stop_and_turning_it_off_keeps_the_strength() {
+		use crate::app;
+		use iced_test::{Simulator, core::Settings};
+		use zenosyne_core::theme::calendar::TuneStrength;
+
+		let mut state = State::blank();
+		let size = iced::Size::new(420.0, 800.0);
+		let metrics = Metrics::of(size);
+		let mut ui = Simulator::with_size(Settings::default(), size, preferences(&state, &metrics));
+		assert!(ui.find("Color tuning").is_ok());
+		assert!(ui.find("Medium").is_ok());
+		assert!(ui.find("Tune colors").is_err());
+		drop(ui);
+
+		for (tuning, shown) in [
+			(Some(TuneStrength::High), "High"),
+			(None, "Off"),
+			(Some(TuneStrength::Low), "Low"),
+		] {
+			let before = state.config.appearance.tune_strength;
+			let _ = app::update(
+				&mut state,
+				Message::Settings(SettingsMessage::ColorTuningSelected(tuning)),
+			);
+			assert_eq!(state.config.appearance.calendar_tuning(), tuning);
+			assert_eq!(
+				state.config.appearance.tune_strength,
+				tuning.unwrap_or(before)
+			);
+			let mut ui =
+				Simulator::with_size(Settings::default(), size, preferences(&state, &metrics));
+			assert!(ui.find(shown).is_ok(), "{shown}");
+		}
 	}
 
 	#[test]

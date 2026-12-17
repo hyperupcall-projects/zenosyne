@@ -227,6 +227,20 @@ impl Default for AppearanceSettings {
 	}
 }
 
+impl AppearanceSettings {
+	pub fn calendar_tuning(&self) -> Option<crate::theme::calendar::TuneStrength> {
+		self.tune_colors.then_some(self.tune_strength)
+	}
+
+	/// Turns tuning off, keeping the last strength for when it comes back on.
+	pub fn set_calendar_tuning(&mut self, tuning: Option<crate::theme::calendar::TuneStrength>) {
+		self.tune_colors = tuning.is_some();
+		if let Some(strength) = tuning {
+			self.tune_strength = strength;
+		}
+	}
+}
+
 /// A project that tasks can be filed under.
 ///
 /// Tasks refer to a project by `id`, never by name, so a project can be

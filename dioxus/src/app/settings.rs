@@ -342,8 +342,7 @@ enum PreferenceChange {
 	DayEnd(u32),
 	DistanceUnit(DistanceUnit),
 	Hue(Hue),
-	TuneColors(bool),
-	TuneStrength(TuneStrength),
+	ColorTuning(Option<TuneStrength>),
 	BorderWidth(f32),
 }
 
@@ -363,8 +362,7 @@ impl PreferenceChange {
 					config.appearance.distance_unit = value;
 				}
 				Self::Hue(value) => config.appearance.hue = value,
-				Self::TuneColors(value) => config.appearance.tune_colors = value,
-				Self::TuneStrength(value) => config.appearance.tune_strength = value,
+				Self::ColorTuning(value) => config.appearance.set_calendar_tuning(value),
 				Self::BorderWidth(value) => {
 					config.views.border_width = FrameSettings::clamp_border_width(value)
 				}
@@ -394,6 +392,8 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 	let settings = config.read();
 	let time_format = settings.appearance.time_format;
 	let day_end = settings.calendar.day_start_hour();
+	let tuning = settings.appearance.calendar_tuning();
+	let tuning_label = TuneStrength::tuning_label(tuning);
 	rsx! {
 		section { class: "settings-section", aria_label: "Preferences",
 			h3 { class: "settings-heading", "Preferences" }
@@ -490,35 +490,23 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 						move |value| save.call(PreferenceChange::Hue(value)),
 					)
 				}
-				label { class: "settings-theme-toggle",
-					input {
-						r#type: "checkbox",
-						checked: settings.appearance.tune_colors,
-						onchange: move |event: FormEvent| save.call(PreferenceChange::TuneColors(event.checked())),
-					}
-					"Tune colors"
-				}
-				if settings.appearance.tune_colors {
-					label { class: "settings-theme-strength",
-						span { "Strength: {settings.appearance.tune_strength}" }
+				div { class: "settings-field settings-color-tuning",
+					label { r#for: "settings-color-tuning", "Color tuning" }
+					div { class: "settings-color-tuning-control",
+						output { "aria-hidden": "true", "{tuning_label}" }
 						input {
-							id: "settings-tune-strength",
+							id: "settings-color-tuning",
 							r#type: "range",
 							min: "0",
-							max: "2",
+							max: "{TuneStrength::TUNING_MAX}",
 							step: "1",
-							value: "{settings.appearance.tune_strength.position()}",
-							aria_valuetext: "{settings.appearance.tune_strength}",
+							value: "{TuneStrength::tuning_position(tuning)}",
+							aria_valuetext: "{tuning_label}",
 							onchange: move |event: FormEvent| {
 								if let Ok(position) = event.value().parse::<u8>() {
-									save.call(PreferenceChange::TuneStrength(TuneStrength::from_position(position)));
+									save.call(PreferenceChange::ColorTuning(TuneStrength::tuning_at(position)));
 								}
 							},
-						}
-						div { class: "settings-theme-strength-steps", "aria-hidden": "true",
-							for strength in TuneStrength::ALL {
-								span { key: "{strength}", "{strength}" }
-							}
 						}
 					}
 				}
@@ -1001,10 +989,10 @@ mod tests {
 		assert!(defaults.appearance.tune_colors);
 		PreferenceChange::Hue(Hue::Blue).save(&path).unwrap();
 		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
-		PreferenceChange::TuneStrength(TuneStrength::Low)
+		PreferenceChange::ColorTuning(Some(TuneStrength::Low))
 			.save(&path)
 			.unwrap();
-		PreferenceChange::TuneColors(false).save(&path).unwrap();
+		PreferenceChange::ColorTuning(None).save(&path).unwrap();
 		let saved = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;

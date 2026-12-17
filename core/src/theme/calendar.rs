@@ -345,6 +345,30 @@ impl TuneStrength {
 		self as u8
 	}
 
+	/// The last stop on the "Color tuning" slider, which runs Off, Low,
+	/// Medium, High.
+	pub const TUNING_MAX: u8 = Self::ALL.len() as u8;
+
+	/// Where `tuning` sits on the "Color tuning" slider: 0 is Off.
+	pub fn tuning_position(tuning: Option<Self>) -> u8 {
+		tuning.map_or(0, |strength| strength.position() + 1)
+	}
+
+	/// The tuning at a stop on the "Color tuning" slider.
+	pub fn tuning_at(position: u8) -> Option<Self> {
+		position.checked_sub(1).map(Self::from_position)
+	}
+
+	/// How the "Color tuning" setting names `tuning`.
+	pub fn tuning_label(tuning: Option<Self>) -> &'static str {
+		match tuning {
+			None => "Off",
+			Some(Self::Low) => "Low",
+			Some(Self::Medium) => "Medium",
+			Some(Self::High) => "High",
+		}
+	}
+
 	const fn source_mix(self) -> f32 {
 		match self {
 			Self::Low => 1.0,
@@ -553,6 +577,30 @@ fn mix(from: Color, to: Color, amount: f32) -> Color {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn the_color_tuning_slider_runs_off_low_medium_high() {
+		let stops: Vec<_> = (0..=TuneStrength::TUNING_MAX)
+			.map(TuneStrength::tuning_at)
+			.collect();
+		assert_eq!(
+			stops,
+			[
+				None,
+				Some(TuneStrength::Low),
+				Some(TuneStrength::Medium),
+				Some(TuneStrength::High),
+			]
+		);
+		let labels: Vec<_> = stops
+			.iter()
+			.map(|&t| TuneStrength::tuning_label(t))
+			.collect();
+		assert_eq!(labels, ["Off", "Low", "Medium", "High"]);
+		for (position, tuning) in (0..).zip(stops) {
+			assert_eq!(TuneStrength::tuning_position(tuning), position);
+		}
+	}
 
 	#[test]
 	fn hues_saved_under_their_old_names_still_load() {

@@ -129,6 +129,17 @@ impl Appearance {
 	pub fn calendar_tuning(&self) -> Option<zenosyne_core::theme::calendar::TuneStrength> {
 		self.tune_colors.then_some(self.tune_strength)
 	}
+
+	/// Turns tuning off, keeping the last strength for when it comes back on.
+	pub fn set_calendar_tuning(
+		&mut self,
+		tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
+	) {
+		self.tune_colors = tuning.is_some();
+		if let Some(strength) = tuning {
+			self.tune_strength = strength;
+		}
+	}
 }
 
 /// The notepad: a page of free text that is kept between sessions. Its text

@@ -2087,38 +2087,22 @@ button.unresolved-bar:focus-visible {
     font-weight: 650;
 }
 
-.settings-theme-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    cursor: pointer;
-}
-
-.settings-theme-toggle input {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent);
-}
-
-.settings-theme-strength {
+.settings-color-tuning-control {
     display: grid;
-    gap: 4px;
-    padding-left: 24px;
+    gap: 2px;
+    min-width: 0;
 }
 
-.settings-theme-strength input {
+.settings-color-tuning-control output {
+    font-size: 13px;
+    color: var(--on-card);
+}
+
+.settings-color-tuning-control input {
     width: 100%;
     min-height: 32px;
     margin: 0;
     accent-color: var(--accent);
-}
-
-.settings-theme-strength-steps {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--muted);
 }
 
 .settings-field > .client-input {

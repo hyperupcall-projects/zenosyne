@@ -641,8 +641,8 @@ pub enum SettingsMessage {
 	DatabaseSyncUrlChanged(String),
 	ThemeSelected(String),
 	HueSelected(zenosyne_core::theme::calendar::Hue),
-	TuneColorsToggled(bool),
-	TuneStrengthSelected(zenosyne_core::theme::calendar::TuneStrength),
+	/// A stop on the "Color tuning" slider; `None` is Off.
+	ColorTuningSelected(Option<zenosyne_core::theme::calendar::TuneStrength>),
 	TimeFormatSelected(TimeFormat),
 	DistanceUnitSelected(config::DistanceUnit),
 	FirstDayOfWeekSelected(calendar::first_day::FirstDayOfWeek),
