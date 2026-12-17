@@ -95,6 +95,7 @@ impl Entry {
 		let palette = Palette {
 			background: extended.background.base.color,
 			text: extended.background.base.text,
+			primary: extended.primary.base.color,
 			..scheme.palette()
 		};
 		let theme = Theme::custom_with_fn(scheme.name().to_owned(), palette, |_| extended);
