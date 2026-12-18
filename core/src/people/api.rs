@@ -11,10 +11,10 @@ const CONTEXT: &str = "Google Contacts";
 
 /// What is read of a contact. `metadata` is not optional: an update has to send
 /// its sources back.
-const PERSON_FIELDS: &str = "names,emailAddresses,phoneNumbers,organizations,addresses,urls,biographies,memberships,metadata";
+const PERSON_FIELDS: &str = "names,emailAddresses,phoneNumbers,organizations,addresses,urls,biographies,memberships,photos,metadata";
 /// Directory entries have no notes or labels of the reader's to show.
 const DIRECTORY_FIELDS: &str =
-	"names,emailAddresses,phoneNumbers,organizations,addresses,urls,metadata";
+	"names,emailAddresses,phoneNumbers,organizations,addresses,urls,photos,metadata";
 /// The contact's own data only. Merging in the person's public profile would
 /// give `names` a second value, and an update allows just one.
 const SOURCES: &str = "sources=READ_SOURCE_TYPE_CONTACT";
@@ -137,6 +137,30 @@ pub fn contacts(token: &str) -> Result<Vec<Value>, Problem> {
 	)
 }
 
+/// Every contact's photos, including the one on their Google profile, which
+/// is what Google Contacts shows for most people. Only photos are read this
+/// way: the profile's other fields must not end up in an edit.
+pub fn photos(token: &str) -> Result<Vec<Value>, Problem> {
+	all_pages(
+		&format!(
+			"{API}/people/me/connections?personFields=photos&sources=READ_SOURCE_TYPE_CONTACT&sources=READ_SOURCE_TYPE_PROFILE&pageSize=1000"
+		),
+		"connections",
+		token,
+	)
+}
+
+/// Every contact, with the profile photos [`photos`] finds. Without those, the
+/// contacts still come: a picture is not worth failing over.
+pub fn contacts_with_photos(token: &str) -> Result<Vec<Value>, Problem> {
+	let mut people = contacts(token)?;
+	match photos(token) {
+		Ok(photos) => super::merge_photos(&mut people, photos),
+		Err(problem) => log::warn!("could not read contact photos: {}", problem.message),
+	}
+	Ok(people)
+}
+
 /// The account's own labels. System groups such as "My Contacts" hold nearly
 /// everyone and cannot be chosen in Google's own interface, so they are left out.
 pub fn groups(token: &str) -> Result<Vec<Group>, Problem> {
@@ -173,6 +197,45 @@ pub fn create_group(token: &str, name: &str) -> Result<Group, Problem> {
 			.to_owned(),
 		name: name.to_owned(),
 	})
+}
+
+/// Gives a label a new name.
+pub fn rename_group(token: &str, resource: &str, name: &str) -> Result<Group, Problem> {
+	// Google checks the label has not changed since it was read, and the list
+	// of labels does not keep what it needs for that.
+	let current = get(&format!("{API}/{resource}"), token).map_err(describe)?;
+	let renamed = send(
+		"PUT",
+		&format!("{API}/{resource}"),
+		token,
+		&json!({
+			"contactGroup": { "resourceName": resource, "etag": current["etag"], "name": name },
+			"updateGroupFields": "name",
+		}),
+	)?;
+	Ok(Group {
+		resource: resource.to_owned(),
+		name: renamed["formattedName"]
+			.as_str()
+			.or(renamed["name"].as_str())
+			.unwrap_or(name)
+			.to_owned(),
+	})
+}
+
+/// Deletes a label. Its contacts stay, as Google Contacts' "Keep all contacts".
+pub fn delete_group(token: &str, resource: &str) -> Result<(), Problem> {
+	let url = format!("{API}/{resource}?deleteContacts=false");
+	let authorization = format!("Bearer {token}");
+	let request = google::Request::new(CONTEXT, "DELETE", &url, token);
+	let result = api::run(
+		"DELETE",
+		&url,
+		&[("Authorization", authorization.as_str())],
+		(),
+	);
+	request.send(result).map_err(describe)?;
+	Ok(())
 }
 
 /// Sends the fields named in `fields`. Returns the contact as Google now has it.

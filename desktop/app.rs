@@ -1699,6 +1699,9 @@ fn boot_state() -> State {
 	state.calendar.restore(database.clone());
 	state.notes.go_live(zenosyne_core::notes::directory());
 	state.people.go_live(database.clone());
+	state
+		.people
+		.keep_photos_in(zenosyne_core::people::photo::directory());
 	let routes = state.config.travel.routes.clone();
 	state.travel.seed(&routes);
 

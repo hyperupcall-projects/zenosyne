@@ -1,11 +1,14 @@
-//! The People screen: contacts grouped under the account they belong to, and an
-//! editor for the chosen one in the side panel.
+//! The People screen: contacts grouped under the account they belong to, each
+//! with its picture and star, favorites first, narrowed by favorites or a label
+//! as in Google Contacts; and an editor for the chosen one in the side panel.
 
 use super::layout::Metrics;
 use crate::app::{Message, NavigationMessage, Screen, SettingsMessage, State};
-use crate::people::{Action, Book, Contact, Draft, Field, List, Next, Target};
+use crate::people::{
+	Action, Book, Contact, Draft, Field, Filter, LabelTool, List, Next, Store, Target,
+};
 use iced::widget::{button, column, container, row, text};
-use iced::{Alignment, Element, Fill, Length};
+use iced::{Alignment, Color, Element, Fill, Length};
 
 fn people(action: Action) -> Message {
 	Message::People(action)
@@ -47,9 +50,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			refresh.into(),
 			metrics,
 		),
-		crate::ui::controls::text_input("Search names, notes and labels…", &store.query)
-			.on_input(|query| people(Action::QueryChanged(query)))
-			.size(metrics.label()),
+		crate::ui::controls::with_info(
+			crate::ui::controls::text_input("Search names, notes and labels…", &store.query)
+				.on_input(|query| people(Action::QueryChanged(query)))
+				.size(metrics.label()),
+			SEARCH_TIP,
+			metrics.label(),
+		),
 	]
 	.spacing(metrics.spacing);
 	if store.books.len() > 1 {
@@ -68,6 +75,26 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			)
 			.text_size(metrics.label())
 			.width(Fill),
+		);
+	}
+	if !store.books.is_empty() {
+		head = head.push(filters(store, metrics));
+	}
+	if let Some(name) = store.filter.label() {
+		head = head.push(label_tools(store, name, metrics));
+	}
+	if let Some(problem) = &store.notice {
+		head = head.push(
+			row![
+				text(problem.message.as_str())
+					.size(metrics.label())
+					.style(text::danger)
+					.width(Fill),
+				crate::ui::controls::quiet_button(text("Dismiss").size(metrics.label()))
+					.on_press(people(Action::NoticeDismissed)),
+			]
+			.spacing(metrics.spacing)
+			.align_y(Alignment::Center),
 		);
 	}
 
@@ -102,6 +129,202 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.width(Fill)
 	.height(Fill)
 	.into()
+}
+
+/// What the search box takes beyond words.
+const SEARCH_TIP: &str = "Type is:starred to search your favorites, or label:Family to search a label. Put a label of two words in quotes: label:\"Book club\".";
+
+/// Google Contacts' sidebar, as a row of choices: everyone, the favorites,
+/// and each label, with how many contacts each holds.
+fn filters<'a>(store: &'a Store, metrics: &Metrics) -> Element<'a, Message> {
+	let small = (metrics.label() - 1.0).max(10.0);
+	let chip = |name: String, count: usize, filter: Filter| -> Element<'a, Message> {
+		let on = store.filter == filter;
+		button(
+			row![
+				text(name).size(metrics.label()),
+				text(count.to_string()).size(small).style(text::secondary),
+			]
+			.spacing(6)
+			.align_y(Alignment::Center),
+		)
+		.padding([2, 8])
+		.style(crate::ui::controls::nav(on))
+		.on_press(people(Action::FilterChosen(filter)))
+		.into()
+	};
+	let mut chips = vec![
+		chip("All".to_owned(), store.contact_count(), Filter::All),
+		chip(
+			"★ Favorites".to_owned(),
+			store.favorites(),
+			Filter::Favorites,
+		),
+	];
+	for label in store.labels() {
+		let filter = Filter::Label(label.name.clone());
+		chips.push(chip(label.name, label.count, filter));
+	}
+	row(chips).spacing(4).wrap().into()
+}
+
+/// Renaming or deleting the label the list is narrowed to.
+fn label_tools<'a>(store: &'a Store, name: &'a str, metrics: &Metrics) -> Element<'a, Message> {
+	let size = metrics.label();
+	match &store.label_tool {
+		None => row![
+			text(format!("Label: {name}"))
+				.size(size)
+				.style(text::secondary)
+				.width(Fill),
+			crate::ui::controls::quiet_button(text("Rename").size(size))
+				.on_press(people(Action::RenameLabel)),
+			crate::ui::controls::quiet_button(text("Delete label").size(size))
+				.on_press(people(Action::DeleteLabel)),
+		]
+		.spacing(4)
+		.align_y(Alignment::Center)
+		.into(),
+		Some(LabelTool::Renaming(typed)) => {
+			let submit = (!typed.trim().is_empty()).then(|| people(Action::RenameLabelSubmitted));
+			row![
+				crate::ui::controls::text_input("Label name", typed)
+					.on_input(|name| people(Action::LabelNameEdited(name)))
+					.on_submit_maybe(submit.clone())
+					.size(size)
+					.width(Fill),
+				crate::ui::controls::action_button(text("Rename").size(size))
+					.on_press_maybe(submit),
+				crate::ui::controls::quiet_button(text("Cancel").size(size))
+					.on_press(people(Action::LabelToolClosed)),
+			]
+			.spacing(4)
+			.align_y(Alignment::Center)
+			.into()
+		}
+		Some(LabelTool::Deleting) => {
+			let count = store
+				.labels()
+				.into_iter()
+				.find(|label| label.name.eq_ignore_ascii_case(name))
+				.map_or(0, |label| label.count);
+			let contacts = if count == 1 { "contact" } else { "contacts" };
+			column![
+				text(format!(
+					"Delete the label \u{201c}{name}\u{201d}? Its {count} {contacts} will be kept."
+				))
+				.size(size),
+				row![
+					button(text("Delete label").size(size))
+						.style(crate::ui::controls::danger)
+						.on_press(people(Action::DeleteLabelConfirmed)),
+					crate::ui::controls::quiet_button(text("Cancel").size(size))
+						.on_press(people(Action::LabelToolClosed)),
+				]
+				.spacing(4),
+			]
+			.spacing(4)
+			.into()
+		}
+		Some(LabelTool::Working(_)) => text("Updating the label…")
+			.size(size)
+			.style(text::secondary)
+			.into(),
+	}
+}
+
+/// The background of a contact's initial, one of [`crate::people::TINTS`]
+/// colors deep enough for white text in either theme.
+fn tint(index: usize) -> Color {
+	const TINTS: [(u8, u8, u8); crate::people::TINTS] = [
+		(0x15, 0x65, 0xC0),
+		(0x2E, 0x7D, 0x32),
+		(0xC6, 0x28, 0x28),
+		(0x6A, 0x1B, 0x9A),
+		(0xB2, 0x4A, 0x00),
+		(0x00, 0x69, 0x5C),
+		(0x5D, 0x40, 0x37),
+		(0x28, 0x35, 0x93),
+	];
+	let (r, g, b) = TINTS[index % TINTS.len()];
+	Color::from_rgb8(r, g, b)
+}
+
+/// The contact's picture in a circle, or its initial while there is none.
+fn avatar<'a>(store: &'a Store, contact: &Contact, size: f32) -> Element<'a, Message> {
+	if let Some(handle) = store.photo(contact) {
+		return iced::widget::image(handle.clone())
+			.width(size)
+			.height(size)
+			.content_fit(iced::ContentFit::Cover)
+			.border_radius(size / 2.0)
+			.into();
+	}
+	let background = tint(contact.tint());
+	container(
+		text(contact.initial())
+			.size((size * 0.45).round())
+			.font(bold())
+			.color(Color::WHITE),
+	)
+	.center(size)
+	.style(move |_| container::Style {
+		background: Some(background.into()),
+		border: iced::Border {
+			radius: (size / 2.0).into(),
+			..Default::default()
+		},
+		..Default::default()
+	})
+	.into()
+}
+
+/// The star that adds a saved contact to the favorites or takes it out.
+fn star<'a>(
+	state: &'a State,
+	account: &str,
+	contact: &Contact,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let store = &state.people;
+	let on = store.is_starred(account, contact);
+	let busy = store.is_starring(account, &contact.resource)
+		|| store.is_saving(account, &contact.resource);
+	let glyph = text(if on { "★" } else { "☆" })
+		.size(metrics.label() + 3.0)
+		.font(crate::ui::controls::pending_font(iced::Font::DEFAULT, busy))
+		.center();
+	let glyph = if on {
+		glyph.style(text::primary)
+	} else {
+		glyph.style(text::secondary)
+	};
+	let press = (!busy).then(|| {
+		people(Action::StarToggled(
+			account.to_owned(),
+			contact.resource.clone(),
+		))
+	});
+	iced::widget::tooltip(
+		button(glyph)
+			.padding([2, 6])
+			.style(crate::ui::controls::ghost)
+			.on_press_maybe(press),
+		text(if on {
+			"Remove from favorites"
+		} else {
+			"Add to favorites"
+		})
+		.size(12),
+		iced::widget::tooltip::Position::Left,
+	)
+	.style(crate::ui::controls::surface)
+	.into()
+}
+
+/// The size of a picture in the list.
+fn row_avatar(metrics: &Metrics) -> f32 {
+	(metrics.label() * 2.4).round().max(24.0)
 }
 
 /// The domains a search would reach, as a phrase.
@@ -151,17 +374,48 @@ fn section<'a>(state: &'a State, book: &'a Book, metrics: &Metrics) -> Element<'
 	if book.loading && book.contacts.is_empty() {
 		body = body.push(quiet("Loading contacts…", metrics));
 	} else if contacts.is_empty() && book.problem.is_none() {
+		let searching = !store.query.trim().is_empty();
 		body = body.push(quiet(
 			if book.contacts.is_empty() {
 				"No contacts in this account"
+			} else if searching {
+				"No matching contacts"
+			} else if store.filter == Filter::Favorites {
+				"No favorites in this account. Press ☆ beside a contact to add it."
+			} else if store.filter.label().is_some() {
+				"No contacts in this account have this label"
 			} else {
 				"No matching contacts"
 			},
 			metrics,
 		));
 	}
-	body = rows(state, body, book, &contacts, false, metrics);
+	// Favorites come first, as in Google Contacts, unless only favorites
+	// are on show anyway.
+	let (favorites, others) = crate::people::favorites_first(contacts);
+	if !favorites.is_empty() && store.filter != Filter::Favorites {
+		body = body.push(group_heading("Favorites", favorites.len(), metrics));
+		body = rows(state, body, book, &favorites, false, metrics);
+		if !others.is_empty() {
+			body = body.push(group_heading("Contacts", others.len(), metrics));
+		}
+	} else if !favorites.is_empty() {
+		body = rows(state, body, book, &favorites, false, metrics);
+	}
+	body = rows(state, body, book, &others, false, metrics);
 	body.into()
+}
+
+/// A part of an account's list: its favorites, or everyone else.
+fn group_heading<'a>(label: &'a str, count: usize, metrics: &Metrics) -> Element<'a, Message> {
+	let small = (metrics.label() - 1.0).max(10.0);
+	row![
+		text(label).size(small).font(bold()).style(text::secondary),
+		text(count.to_string()).size(small).style(text::secondary),
+	]
+	.spacing(6)
+	.padding(iced::Padding::ZERO.top(4))
+	.into()
 }
 
 /// The people from the account's directory who match the search.
@@ -228,6 +482,7 @@ fn contact_row<'a>(
 	let small = (metrics.label() - 1.0).max(10.0);
 	let saving = state.people.is_saving(book.account(), &contact.resource);
 	let font = crate::ui::controls::pending_font(iced::Font::DEFAULT, saving);
+	let picture = avatar(&state.people, contact, row_avatar(metrics));
 	let mut lines = column![text(contact.name.as_str()).size(metrics.label()).font(font)]
 		.spacing(2)
 		.width(Fill);
@@ -255,20 +510,27 @@ fn contact_row<'a>(
 			.wrap(),
 		);
 	}
-	crate::ui::controls::locked(
-		button(lines)
-			.width(Fill)
-			.padding([4, 6])
-			.style(crate::ui::controls::nav(
-				state.people.is_open(book.account(), &contact.resource),
-			))
-			.on_press(people(Action::Open(Target {
-				account: book.account().to_owned(),
-				resource: contact.resource.clone(),
-				directory,
-			}))),
-		saving,
-	)
+	let open = button(row![picture, lines].spacing(8).align_y(Alignment::Center))
+		.width(Fill)
+		.padding([4, 6])
+		.style(crate::ui::controls::nav(
+			state.people.is_open(book.account(), &contact.resource),
+		))
+		.on_press(people(Action::Open(Target {
+			account: book.account().to_owned(),
+			resource: contact.resource.clone(),
+			directory,
+		})));
+	// A directory entry is no contact of the account's until it is added.
+	let line: Element<'a, Message> = if directory {
+		open.into()
+	} else {
+		row![open, star(state, book.account(), contact, metrics)]
+			.spacing(2)
+			.align_y(Alignment::Center)
+			.into()
+	};
+	crate::ui::controls::locked(line, saving)
 }
 
 fn quiet<'a>(message: &'a str, metrics: &Metrics) -> Element<'a, Message> {
@@ -334,16 +596,12 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	};
 	let close = crate::ui::controls::quiet_button(text("Close").size(metrics.label()))
 		.on_press_maybe((!draft.saving).then(|| people(Action::Close)));
-	let header = column![
-		row![
-			text(draft.contact.name.as_str())
-				.size(metrics.label() + 4.0)
-				.font(crate::ui::controls::pending_font(bold(), draft.saving))
-				.width(Fill),
-			close,
-		]
-		.spacing(metrics.spacing)
-		.align_y(Alignment::Center),
+	let contact = state.people.open_contact().unwrap_or(&draft.contact);
+	let titles = column![
+		text(draft.contact.name.as_str())
+			.size(metrics.label() + 4.0)
+			.font(crate::ui::controls::pending_font(bold(), draft.saving))
+			.wrapping(text::Wrapping::WordOrGlyph),
 		text(if draft.read_only {
 			format!("In the directory of {}", draft.account)
 		} else {
@@ -352,7 +610,18 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.size(metrics.label())
 		.style(text::secondary),
 	]
-	.spacing(2);
+	.spacing(2)
+	.width(Fill);
+	let mut header = row![
+		avatar(&state.people, contact, (row_avatar(metrics) * 1.5).round()),
+		titles
+	]
+	.spacing(metrics.spacing)
+	.align_y(Alignment::Center);
+	if !draft.read_only {
+		header = header.push(star(state, &draft.account, contact, metrics));
+	}
+	let header = header.push(close);
 
 	let body: Element<'a, Message> = if draft.read_only {
 		read_only(state, draft, metrics)
@@ -873,6 +1142,104 @@ mod tests {
 		drop(ui);
 		state.screen = Screen::Settings;
 		assert!(!state.people_panel_open());
+	}
+
+	fn star(state: &mut State) {
+		let contact = &mut state.people.books[0].contacts[0];
+		let mut person = contact.person().clone();
+		person["memberships"].as_array_mut().unwrap().push(
+			json!({ "contactGroupMembership": { "contactGroupResourceName": people::STARRED } }),
+		);
+		state.people.books[0].store(person);
+	}
+
+	#[test]
+	fn favorites_come_first_with_a_filled_star() {
+		let mut state = state();
+		star(&mut state);
+		let mut ui = render(&state, 420.0);
+		for label in ["Favorites", "★", "☆", "★ Favorites", "All"] {
+			assert!(ui.find(label).is_ok(), "{label} missing");
+		}
+		ui.click("★").unwrap();
+		assert!(ui.into_messages().any(|message| matches!(
+			message,
+			Message::People(Action::StarToggled(account, resource))
+				if account == "me@gmail.com" && resource == "people/1"
+		)));
+	}
+
+	#[test]
+	fn a_label_narrows_the_list_and_can_be_renamed_or_deleted() {
+		let mut state = state();
+		let mut ui = render(&state, 420.0);
+		ui.click("Family").unwrap();
+		assert!(ui.into_messages().any(|message| matches!(
+			message,
+			Message::People(Action::FilterChosen(Filter::Label(name))) if name == "Family"
+		)));
+
+		state.people.filter = Filter::Label("Family".to_owned());
+		let mut ui = render(&state, 420.0);
+		assert!(ui.find("Ada").is_ok());
+		assert!(ui.find("Grace").is_err());
+		assert!(
+			ui.find("No contacts in this account have this label")
+				.is_ok()
+		);
+		assert!(ui.find("Rename").is_ok());
+		ui.click("Delete label").unwrap();
+		assert!(
+			ui.into_messages()
+				.any(|message| matches!(message, Message::People(Action::DeleteLabel)))
+		);
+
+		state.people.label_tool = Some(crate::people::LabelTool::Deleting);
+		let mut ui = render(&state, 420.0);
+		assert!(
+			ui.find("Delete the label \u{201c}Family\u{201d}? Its 1 contact will be kept.")
+				.is_ok()
+		);
+	}
+
+	#[test]
+	fn a_contact_without_a_picture_shows_its_initial_until_one_comes() {
+		let mut state = state();
+		{
+			let mut ui = render(&state, 420.0);
+			assert!(ui.find("A").is_ok());
+		}
+		let mut person = state.people.books[0].contacts[0].person().clone();
+		person["photos"] =
+			json!([{ "url": "https://g/ada", "metadata": { "source": { "type": "CONTACT" } } }]);
+		state.people.books[0].store(person);
+		state.people.photos.insert(
+			"https://g/ada".to_owned(),
+			crate::people::Photo::Ready(iced::widget::image::Handle::from_rgba(
+				1,
+				1,
+				vec![255, 0, 0, 255],
+			)),
+		);
+		let mut ui = render(&state, 420.0);
+		assert!(ui.find("A").is_err());
+		assert!(ui.find("Ada").is_ok());
+	}
+
+	#[test]
+	fn the_open_contact_shows_its_picture_and_star() {
+		let mut state = state();
+		star(&mut state);
+		open(&mut state, "me@gmail.com", "people/1", false);
+		let size = Size::new(360.0, 900.0);
+		let mut ui =
+			Simulator::with_size(Settings::default(), size, panel(&state, &Metrics::of(size)));
+		assert!(ui.find("A").is_ok());
+		ui.click("★").unwrap();
+		assert!(ui.into_messages().any(|message| matches!(
+			message,
+			Message::People(Action::StarToggled(_, resource)) if resource == "people/1"
+		)));
 	}
 
 	#[test]

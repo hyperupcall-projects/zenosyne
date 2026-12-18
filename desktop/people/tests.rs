@@ -746,3 +746,211 @@ fn store_with_book_for_guests() -> Store {
 		..Store::default()
 	}
 }
+
+fn starred_person() -> Value {
+	let mut starred = person();
+	starred["etag"] = json!("starred-etag");
+	starred["memberships"]
+		.as_array_mut()
+		.unwrap()
+		.push(json!({ "contactGroupMembership": { "contactGroupResourceName": STARRED } }));
+	starred
+}
+
+fn asked_to_star(state: &mut State, starred: bool) {
+	state.people.starring.push(Starring {
+		account: account(),
+		resource: "people/c1".to_owned(),
+		starred,
+	});
+}
+
+#[test]
+fn a_star_shows_at_once_and_moves_the_contact_to_the_favorites_when_google_agrees() {
+	let mut state = book_state();
+	asked_to_star(&mut state, true);
+	let ada = &state.people.books[0].contacts[0];
+	assert!(!ada.starred);
+	assert!(state.people.is_starred(&account(), ada));
+	assert!(state.people.is_starring(&account(), "people/c1"));
+
+	let _ = update(
+		&mut state,
+		Action::Starred(account(), "people/c1".to_owned(), Ok(starred_person())),
+	);
+	let ada = &state.people.books[0].contacts[0];
+	assert!(ada.starred && state.people.is_starred(&account(), ada));
+	assert!(!state.people.is_starring(&account(), "people/c1"));
+	assert_eq!(state.people.books[0].favorites(), 1);
+	assert_eq!(ada.labels, ["Book club"], "the star is no label");
+}
+
+#[test]
+fn an_open_contact_keeps_its_edits_through_a_star_and_saves_against_the_new_version() {
+	let mut state = book_state();
+	let _ = update(&mut state, Action::Open(target("people/c1", false)));
+	let _ = update(
+		&mut state,
+		Action::FieldEdited(Field::GivenName, "Augusta".to_owned()),
+	);
+	asked_to_star(&mut state, true);
+	// The star's answer is what a save has to be checked against.
+	let _ = update(&mut state, Action::Save);
+	assert!(!state.people.draft.as_ref().unwrap().saving);
+
+	let _ = update(
+		&mut state,
+		Action::Starred(account(), "people/c1".to_owned(), Ok(starred_person())),
+	);
+	let draft = state.people.draft.as_ref().unwrap();
+	assert_eq!(draft.given, "Augusta");
+	let (fields, body) = draft.patch();
+	assert_eq!(fields, ["names"]);
+	assert_eq!(body["etag"], "starred-etag");
+	let _ = update(&mut state, Action::Save);
+	assert!(state.people.draft.as_ref().unwrap().saving);
+}
+
+#[test]
+fn a_failed_star_puts_it_back_and_says_why() {
+	let mut state = book_state();
+	asked_to_star(&mut state, true);
+	let _ = update(
+		&mut state,
+		Action::Starred(
+			account(),
+			"people/c1".to_owned(),
+			Err(Problem::other("Google is rate limiting. Try again shortly")),
+		),
+	);
+	let ada = &state.people.books[0].contacts[0];
+	assert!(!state.people.is_starred(&account(), ada));
+	let notice = state.people.notice.as_ref().unwrap();
+	assert_eq!(
+		notice.message,
+		"Could not add Ada Lovelace to favorites. Google is rate limiting. Try again shortly"
+	);
+	let _ = update(&mut state, Action::NoticeDismissed);
+	assert!(state.people.notice.is_none());
+}
+
+#[test]
+fn favorites_and_labels_narrow_the_list_and_leave_the_directory_out() {
+	let mut state = book_state();
+	let mut grace = person();
+	grace["resourceName"] = json!("people/c2");
+	grace["names"] = json!([{ "displayName": "Grace Hopper" }]);
+	grace["memberships"] = json!([]);
+	let groups = state.people.books[0].groups.clone();
+	state.people.books[0].store(grace);
+	let _ = state.people.books[0].store(starred_person());
+	assert_eq!(state.people.books[0].groups, groups);
+
+	let _ = update(&mut state, Action::QueryChanged("gr".to_owned()));
+	assert!(state.people.searches_directory());
+	assert!(!state.people.books[0].directory.is_empty());
+
+	let _ = update(&mut state, Action::FilterChosen(Filter::Favorites));
+	assert!(!state.people.searches_directory());
+	assert!(state.people.books[0].directory.is_empty());
+	let _ = update(&mut state, Action::QueryChanged(String::new()));
+	let shown: Vec<&str> = state
+		.people
+		.visible(&state.people.books[0])
+		.iter()
+		.map(|c| c.name.as_str())
+		.collect();
+	assert_eq!(shown, ["Ada Lovelace"]);
+
+	let _ = update(
+		&mut state,
+		Action::FilterChosen(Filter::Label("book club".to_owned())),
+	);
+	assert_eq!(state.people.visible(&state.people.books[0]).len(), 1);
+	assert_eq!(state.people.labels()[0].name, "Book club");
+	assert_eq!(state.people.labels()[0].count, 1);
+	let _ = update(&mut state, Action::FilterChosen(Filter::All));
+	assert_eq!(state.people.visible(&state.people.books[0]).len(), 2);
+}
+
+#[test]
+fn the_search_box_takes_favorites_and_labels_too() {
+	let mut state = book_state();
+	let _ = update(&mut state, Action::QueryChanged("is:starred".to_owned()));
+	assert!(state.people.visible(&state.people.books[0]).is_empty());
+	assert!(!state.people.searches_directory());
+	let _ = update(
+		&mut state,
+		Action::QueryChanged(r#"label:"Book club" ada"#.to_owned()),
+	);
+	assert_eq!(state.people.visible(&state.people.books[0]).len(), 1);
+}
+
+#[test]
+fn a_label_is_renamed_or_deleted_from_the_list_and_offline_nothing_is_sent() {
+	let mut state = book_state();
+	let _ = update(&mut state, Action::RenameLabel);
+	assert!(state.people.label_tool.is_none(), "no label is chosen");
+	let _ = update(
+		&mut state,
+		Action::FilterChosen(Filter::Label("Book club".to_owned())),
+	);
+	let _ = update(&mut state, Action::RenameLabel);
+	assert_eq!(
+		state.people.label_tool,
+		Some(LabelTool::Renaming("Book club".to_owned()))
+	);
+	let _ = update(&mut state, Action::LabelNameEdited("Readers".to_owned()));
+	// A store that isn't live never reaches Google.
+	let _ = update(&mut state, Action::RenameLabelSubmitted);
+	assert_eq!(
+		state.people.label_tool,
+		Some(LabelTool::Renaming("Readers".to_owned()))
+	);
+
+	state.people.label_tool = Some(LabelTool::Working(1));
+	let _ = update(
+		&mut state,
+		Action::LabelRenamed(
+			account(),
+			"contactGroups/friends1".to_owned(),
+			Ok(group("friends1", "Readers")),
+		),
+	);
+	assert!(state.people.label_tool.is_none());
+	assert_eq!(state.people.filter, Filter::Label("Readers".to_owned()));
+	assert_eq!(state.people.books[0].contacts[0].labels, ["Readers"]);
+
+	let _ = update(&mut state, Action::DeleteLabel);
+	assert_eq!(state.people.label_tool, Some(LabelTool::Deleting));
+	let _ = update(&mut state, Action::LabelToolClosed);
+	assert!(state.people.label_tool.is_none());
+	state.people.label_tool = Some(LabelTool::Working(1));
+	let _ = update(
+		&mut state,
+		Action::LabelDeleted(account(), "contactGroups/friends1".to_owned(), Ok(())),
+	);
+	assert_eq!(state.people.filter, Filter::All);
+	assert!(state.people.books[0].contacts[0].labels.is_empty());
+	assert_eq!(state.people.books[0].groups, [group("work2", "Work")]);
+}
+
+#[test]
+fn pictures_are_decoded_off_the_interface_thread_and_a_bad_one_is_missing() {
+	// The smallest picture there is: a portable pixmap, two pixels wide.
+	assert!(decode(b"P6\n2 1\n255\n\xff\x00\x00\x00\xff\x00".to_vec()).is_some());
+	assert!(decode(b"<html>not a picture</html>".to_vec()).is_none());
+
+	let mut state = book_state();
+	let _ = update(
+		&mut state,
+		Action::PhotosFetched(vec![("https://g/ada".to_owned(), None)]),
+	);
+	assert!(matches!(
+		state.people.photos.get("https://g/ada"),
+		Some(Photo::Missing)
+	));
+	// A test store never fetches.
+	let _ = update(&mut state, Action::ShowMore);
+	assert_eq!(state.people.photos.len(), 1);
+}
