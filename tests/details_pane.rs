@@ -368,7 +368,10 @@ fn a_habits_start_and_end_can_be_edited_independently() {
 	assert!(draft.validate().is_ok());
 	let _ = app::update(
 		&mut state,
-		Message::EventEdit(EventEditMessage::EventEditLengthChanged(90)),
+		Message::EventEdit(EventEditMessage::EventEditLengthChanged {
+			minutes: 90,
+			track_limit: 120,
+		}),
 	);
 	let draft = state.calendar.edit_draft.as_ref().unwrap();
 	assert_eq!(draft.start, start);

@@ -203,6 +203,102 @@ pub fn Length(
 	}
 }
 
+/// Resize a draft in place. The native range owns the gesture so its touch
+/// behavior and accessible slider semantics work in the Android webview.
+#[component]
+pub fn DurationSlider(
+	minutes: i64,
+	#[props(default)] longest: Option<i64>,
+	occupied: Vec<span::Occupied>,
+	disabled: bool,
+	on_change: EventHandler<i64>,
+) -> Element {
+	let mut anchor = use_signal(|| None::<i64>);
+	let limit = span::track_limit(minutes, longest, anchor());
+	let value = minutes.clamp(span::MIN_RESIZE, limit);
+	let min = span::MIN_RESIZE as f64;
+	let width = (limit as f64 - min).max(1.0);
+	let position = |minute: f64| ((minute - min) / width).clamp(0.0, 1.0) * 100.0;
+	let end = position(value as f64);
+	let label = span::resize_label(minutes);
+	let conflict = occupied
+		.iter()
+		.any(|slot| slot.overlap(minutes).is_some())
+		.to_string();
+	let mut adjust = move |next, finished| {
+		let limit = if finished {
+			span::track_limit_after_adjustment(next, limit, longest)
+		} else {
+			limit
+		};
+		if *anchor.peek() != Some(limit) {
+			anchor.set(Some(limit));
+		}
+		on_change.call(next);
+	};
+	let pointer_stops = occupied.clone();
+	let commit_stops = occupied.clone();
+	let key_stops = occupied.clone();
+	let fine = anchor().is_some() && !disabled;
+	rsx! {
+		div { class: "duration-resize",
+			div { class: "duration-slider", "data-conflict": conflict, style: "--duration-end: {end}%",
+				div { class: "duration-rail", aria_hidden: "true",
+					for (i, slot) in occupied.iter().enumerate() {
+						if slot.from < limit as f64 {
+							span { key: "busy-{i}", class: "duration-busy", style: "left: {position(slot.from)}%; right: {100.0 - position(slot.to)}%" }
+						}
+					}
+					span { class: "duration-fill" }
+					for (i, slot) in occupied.iter().enumerate() {
+						if let Some((from, to)) = slot.overlap(minutes) {
+							span { key: "overlap-{i}", class: "duration-overlap", style: "left: {position(from)}%; right: {100.0 - position(to)}%" }
+						}
+						if slot.from > 0.0 && slot.from < limit as f64 {
+							span { key: "boundary-{i}", class: "duration-boundary", "data-snapped": (value == slot.from.floor() as i64).to_string(), style: "left: {position(slot.from)}%" }
+						}
+					}
+					span { class: "duration-handle" }
+					span { class: "duration-value", style: "--duration-label-width: {label.chars().count()}ch", "{label}" }
+				}
+				input {
+					class: "duration-input", r#type: "range", min: "{span::MIN_RESIZE}", max: "{limit}", step: "any", value: "{value}", disabled,
+					aria_label: "Duration", aria_valuetext: label,
+					oninput: move |event| {
+						if let Ok(raw) = event.value().parse::<f64>() {
+							adjust(span::snap(raw, limit, &pointer_stops), false);
+						}
+					},
+					onchange: move |event| {
+						if let Ok(raw) = event.value().parse::<f64>() {
+							adjust(span::snap(raw, limit, &commit_stops), true);
+						}
+					},
+					onkeydown: move |event| {
+						let next = match event.key() {
+							Key::ArrowLeft | Key::ArrowDown => span::next_stop(value, false, limit, &key_stops),
+							Key::ArrowRight | Key::ArrowUp => span::next_stop(value, true, limit, &key_stops),
+							Key::Home => span::MIN_RESIZE,
+							Key::End => limit,
+							_ => return,
+						};
+						event.prevent_default();
+						adjust(next, true);
+					},
+				}
+				if fine {
+					div { class: "duration-fine",
+						button { class: "btn", r#type: "button", aria_label: "Shorten by 1 minute", disabled: minutes <= span::MIN_RESIZE,
+							onclick: move |_| adjust(minutes - 1, true), "−" }
+						button { class: "btn", r#type: "button", aria_label: "Lengthen by 1 minute", disabled: longest.is_some_and(|max| minutes >= max),
+							onclick: move |_| adjust(minutes + 1, true), "+" }
+					}
+				}
+			}
+		}
+	}
+}
+
 /// The All-day control: one icon per mode in `modes`, side by side in a
 /// track, the chosen one raised, and its name beside them.
 #[component]
@@ -262,6 +358,12 @@ pub fn CalendarIcon() -> Element {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use dioxus::core::{ElementId, Mutation, Mutations};
+	use dioxus::html::{
+		PlatformEventData, SerializedFormData, SerializedHtmlEventConverter, SerializedMouseData,
+		set_event_converter,
+	};
+	use std::{any::Any, rc::Rc};
 
 	#[test]
 	fn clock_captions_follow_the_time_format_and_keep_their_minutes() {
@@ -271,5 +373,103 @@ mod tests {
 		assert_eq!(clock_caption(time, TimeFormat::TwentyFourHour), "14:00");
 		let midnight = NaiveTime::from_hms_opt(0, 5, 0).unwrap();
 		assert_eq!(clock_caption(midnight, TimeFormat::TwelveHour), "12:05 AM");
+	}
+
+	fn listener(edits: &Mutations, event: &str, index: usize) -> ElementId {
+		edits
+			.edits
+			.iter()
+			.filter_map(|edit| match edit {
+				Mutation::NewEventListener { name, id } if name == event => Some(*id),
+				_ => None,
+			})
+			.nth(index)
+			.unwrap()
+	}
+
+	fn dispatch(dom: &VirtualDom, name: &str, id: ElementId, data: impl Any) {
+		let data = Rc::new(PlatformEventData::new(Box::new(data))) as Rc<dyn Any>;
+		dom.runtime()
+			.handle_event(name, dioxus::core::Event::new(data, true), id);
+	}
+
+	#[test]
+	fn resizing_reveals_minute_buttons_and_stripes_without_warning_text() {
+		fn editor() -> Element {
+			let mut minutes = use_signal(|| 40);
+			rsx! {
+				DurationSlider {
+					minutes: minutes(),
+					occupied: vec![span::Occupied { from: 47.0, to: 70.0 }],
+					disabled: false,
+					on_change: move |next| minutes.set(next),
+				}
+			}
+		}
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new(editor);
+		let mounted = dom.rebuild_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("40 min"));
+		assert!(!html.contains("Lengthen by 1 minute"));
+		dispatch(
+			&dom,
+			"input",
+			listener(&mounted, "input", 0),
+			SerializedFormData::new("47.2".into(), Vec::new()),
+		);
+		let adjusted = dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("47 min"));
+		assert!(!html.contains("duration-overlap"));
+		dispatch(
+			&dom,
+			"click",
+			listener(&adjusted, "click", 1),
+			SerializedMouseData::default(),
+		);
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("48 min"));
+		assert!(html.contains("duration-overlap"));
+		assert!(!html.contains("Overlaps"));
+		assert!(!html.contains("Apply"));
+		assert!(!html.contains("Cancel"));
+	}
+
+	#[test]
+	fn committing_a_range_drag_extends_the_track_without_changing_its_value() {
+		fn editor() -> Element {
+			let mut minutes = use_signal(|| 40);
+			rsx! {
+				DurationSlider { minutes: minutes(), occupied: vec![], disabled: false, on_change: move |next| minutes.set(next) }
+			}
+		}
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new(editor);
+		let mounted = dom.rebuild_to_vec();
+		for (limit, label) in [(120, "2 hr"), (150, "2 hr 30 min")] {
+			dispatch(
+				&dom,
+				"input",
+				listener(&mounted, "input", 0),
+				SerializedFormData::new(limit.to_string(), Vec::new()),
+			);
+			dom.render_immediate_to_vec();
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(&format!("max=\"{limit}\"")));
+			assert!(html.contains(&format!("value=\"{limit}\"")));
+			dispatch(
+				&dom,
+				"change",
+				listener(&mounted, "change", 0),
+				SerializedFormData::new(limit.to_string(), Vec::new()),
+			);
+			dom.render_immediate_to_vec();
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(&format!("max=\"{}\"", limit + 30)));
+			assert!(html.contains(&format!("value=\"{limit}\"")));
+			assert!(html.contains(&format!("aria-valuetext=\"{label}\"")));
+		}
 	}
 }

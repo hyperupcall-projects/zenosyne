@@ -1070,7 +1070,10 @@ pub enum EventEditMessage {
 	/// The edited event's end field was edited, as `HH:MM`.
 	EventEditEndChanged(String),
 	/// The edited event's length was stepped, in minutes; the end follows.
-	EventEditLengthChanged(i64),
+	EventEditLengthChanged {
+		minutes: i64,
+		track_limit: i64,
+	},
 	/// The edited event's All-day control was moved: Intraday, Intraday &
 	/// All-day or All-day.
 	EventEditAllDayMode(calendar::all_day::Mode),

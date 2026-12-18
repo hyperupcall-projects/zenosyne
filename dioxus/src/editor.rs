@@ -24,7 +24,7 @@ use zenosyne_core::timeblocking as tb;
 use crate::css_color;
 use crate::day::{self, AssignedTask, EditContext, TaskFields, TimeBlock};
 use crate::repeat::RepeatEditor;
-use crate::time_span::{self, AllDay, DateChip, Length, TimeChip, TimeSpan};
+use crate::time_span::{self, AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
 use zenosyne_core::calendar::colors::on_color;
 
 const NO_PROJECT_COLOR: &str = "#9a9a9e";
@@ -1679,10 +1679,16 @@ fn EventEditor(
 						}
 					},
 					length: (!values.all_day).then(|| rsx! {
-						Length {
+						DurationSlider {
+							key: "{values.id}",
 							minutes: (values.end - values.start).num_minutes(),
+							occupied: calendar::span::occupied(values.start, Some(&event), &context.events, &context.calendars, &context.settings),
 							disabled: is_busy || assigned,
-							on_change: move |minutes| draft.write().set_duration(minutes),
+							on_change: move |minutes| {
+								if (draft.peek().end - draft.peek().start).num_minutes() != minutes {
+									draft.write().set_duration(minutes);
+								}
+							},
 						}
 					}),
 					// An all-day end date is the last day covered, not Google's
@@ -2711,12 +2717,18 @@ fn SleepEditor(
 						}
 					},
 					length: rsx! {
-						Length {
+						DurationSlider {
+							key: "{values.id}",
 							minutes: (values.end - values.start).num_minutes(),
 							// The clocks alone have to place the night within a day.
-							longest: 24 * 60 - calendar::span::STEP_MINUTES,
+							longest: 24 * 60 - 1,
+							occupied: calendar::span::occupied(values.start, Some(&event), &context.events, &context.calendars, &context.settings),
 							disabled: is_busy,
-							on_change: move |minutes| draft.write().set_duration(minutes),
+							on_change: move |minutes| {
+								if (draft.peek().end - draft.peek().start).num_minutes() != minutes {
+									draft.write().set_duration(minutes);
+								}
+							},
 						}
 					},
 					end_label: "Wake-up",
@@ -4610,8 +4622,9 @@ mod tests {
 			"aria-label=\"Start date\"",
 			">9:00 AM<",
 			"aria-label=\"Start time\"",
-			"aria-label=\"Length\"",
+			"class=\"duration-slider\"",
 			">1 hr<",
+			"aria-label=\"Duration\"",
 			"span-rail span-end",
 			">End<",
 			"aria-label=\"End date\"",
@@ -4979,7 +4992,7 @@ mod tests {
 				"kind-chip",
 				">Time Block<",
 				"Deep work",
-				"aria-label=\"Length\"",
+				"aria-label=\"Duration\"",
 			],
 		);
 		// A time block is always timed.
@@ -5048,7 +5061,7 @@ mod tests {
 				"kind-chip",
 				"aria-label=\"Occurrence\"",
 				">Oct 26<",
-				"aria-label=\"Length\"",
+				"aria-label=\"Duration\"",
 				"aria-label=\"Wake-up time\"",
 			],
 		);

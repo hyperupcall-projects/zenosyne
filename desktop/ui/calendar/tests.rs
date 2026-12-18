@@ -941,11 +941,12 @@ fn a_habit_uses_the_shared_end_clock_and_duration_controls() {
 			metrics.size,
 			details_pane(&state, &metrics),
 		);
-		assert!(ui.find("30 min").is_ok());
-		ui.click("+").unwrap();
+		assert!(ui.find("+").is_err());
+		ui.click(iced::widget::Id::new("event-duration-track"))
+			.unwrap();
 		assert!(ui.into_messages().any(|message| matches!(
 			message,
-			Message::EventEdit(EventEditMessage::EventEditLengthChanged(45))
+			Message::EventEdit(EventEditMessage::EventEditLengthChanged { minutes: 60, .. })
 		)));
 
 		let end = state.calendar.edit_draft.as_ref().unwrap().end_text.clone();
@@ -1012,9 +1013,11 @@ fn the_all_day_control_offers_intraday_and_all_day_modes() {
 	let draft = state.calendar.edit_draft.as_ref().unwrap();
 	assert_eq!(draft.all_day_mode(), Mode::Combined);
 	assert!(!draft.all_day);
+	assert_eq!((draft.end - draft.start).num_minutes(), 30);
+	let duration_track = || iced::widget::Id::new("event-duration-track");
 	let mut ui = render(&state, &metrics);
 	assert!(ui.find("Intraday & All-day").is_ok());
-	assert!(ui.find("30 min").is_ok());
+	assert!(ui.find(duration_track()).is_ok());
 	drop(ui);
 
 	// All-day has no clock times.
@@ -1024,7 +1027,7 @@ fn the_all_day_control_offers_intraday_and_all_day_modes() {
 	);
 	let mut ui = render(&state, &metrics);
 	assert!(ui.find("All-day").is_ok());
-	assert!(ui.find("30 min").is_err());
+	assert!(ui.find(duration_track()).is_err());
 }
 
 #[test]
@@ -1058,7 +1061,18 @@ fn either_half_of_a_combined_pair_opens_as_the_pair() {
 #[test]
 fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	let mut state = State::blank();
-	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
+	let mut snapshot = calendar::sample_snapshot();
+	snapshot.events.retain(|event| event.id == "standup");
+	let event = &snapshot.events[0];
+	let busy_at = event.start + chrono::Duration::minutes(47);
+	snapshot.events.push(calendar::Event::new(
+		"review",
+		event.calendar_id.clone(),
+		"Design review",
+		busy_at,
+		busy_at + chrono::Duration::minutes(15),
+	));
+	state.calendar = calendar::Store::with_snapshot(snapshot);
 	state.calendar.open_event = Some("standup".into());
 	let event = state.calendar.event("standup").unwrap();
 	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(event));
@@ -1070,13 +1084,78 @@ fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	);
 	assert!(ui.find("Start").is_ok());
 	assert!(ui.find("End").is_ok());
-	assert!(ui.find("30 min").is_ok());
-	// The stepper between the ends lengthens by a quarter hour.
-	let _ = ui.click("+").unwrap();
-	assert!(ui.into_messages().any(|message| matches!(
-		message,
-		Message::EventEdit(EventEditMessage::EventEditLengthChanged(45))
-	)));
+	assert!(ui.find("+").is_err());
+	let track = ui
+		.find(iced::widget::Id::new("event-duration-track"))
+		.unwrap()
+		.bounds();
+	let at = |minute| {
+		Point::new(
+			track.x + 8.0 + (track.width - 16.0) * minute / 120.0,
+			track.center().y,
+		)
+	};
+	ui.point_at(at(30.0));
+	ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(
+		mouse::Button::Left,
+	))]);
+	let position = at(47.0);
+	ui.point_at(position);
+	ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved { position })]);
+	ui.simulate([iced::Event::Mouse(mouse::Event::ButtonReleased(
+		mouse::Button::Left,
+	))]);
+	let adjustment = ui
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+				Message::EventEdit(EventEditMessage::EventEditLengthChanged { minutes: 47, .. })
+			)
+		})
+		.unwrap();
+	let _ = crate::app::update(&mut state, adjustment);
+	assert_eq!(state.calendar.edit_draft.as_ref().unwrap().end, busy_at);
+	let mut ui = iced_test::Simulator::with_size(
+		Default::default(),
+		metrics.size,
+		details_pane(&state, &metrics),
+	);
+	assert_eq!(
+		ui.find(iced::widget::Id::new("event-duration-track"))
+			.unwrap()
+			.bounds(),
+		track,
+	);
+	// Float puts the buttons above their layout bounds without moving the track.
+	let buttons = ui
+		.find(iced::widget::Id::new("duration-minute-buttons"))
+		.unwrap()
+		.bounds();
+	let plus = ui.find("+").unwrap().bounds().center();
+	ui.point_at(Point::new(plus.x, plus.y - buttons.height));
+	ui.simulate([
+		iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+		iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+	]);
+	let nudge = ui
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+				Message::EventEdit(EventEditMessage::EventEditLengthChanged { minutes: 48, .. })
+			)
+		})
+		.unwrap();
+	let _ = crate::app::update(&mut state, nudge);
+	let mut ui = iced_test::Simulator::with_size(
+		Default::default(),
+		metrics.size,
+		details_pane(&state, &metrics),
+	);
+	assert!(ui.find("⚠ Overlaps Design review").is_err());
+	assert!(ui.find(iced::widget::Id::new("event-save")).is_ok());
+	drop(ui);
 	// The start's time is one field that opens a popover of its hours and
 	// minutes.
 	let start = state
@@ -1141,6 +1220,55 @@ fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	assert!(ui.find("Description").is_ok());
 	assert!(ui.find("Details").is_ok());
 	assert!(ui.find("Edit").is_err());
+}
+
+#[test]
+fn releasing_at_the_end_of_the_duration_track_leaves_thirty_more_minutes() {
+	let mut state = State::blank();
+	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
+	state.calendar.begin_edit("standup");
+	state.calendar.open_event = Some("standup".into());
+	let metrics = Metrics::of(Size::new(300.0, 800.0));
+	for limit in [120, 150] {
+		let draft = state.calendar.edit_draft.as_ref().unwrap();
+		let minutes = (draft.end - draft.start).num_minutes();
+		let mut ui = iced_test::Simulator::with_size(
+			Default::default(),
+			metrics.size,
+			details_pane(&state, &metrics),
+		);
+		let track = ui
+			.find(iced::widget::Id::new("event-duration-track"))
+			.unwrap()
+			.bounds();
+		let left = track.x + 8.0;
+		let width = track.width - 16.0;
+		let y = track.center().y;
+		ui.point_at(Point::new(left + width * minutes as f32 / limit as f32, y));
+		ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(
+			mouse::Button::Left,
+		))]);
+		let position = Point::new(left + width, y);
+		ui.point_at(position);
+		ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved { position })]);
+		ui.simulate([iced::Event::Mouse(mouse::Event::ButtonReleased(
+			mouse::Button::Left,
+		))]);
+		let changes: Vec<_> = ui.into_messages().filter(|message| {
+			matches!(message, Message::EventEdit(EventEditMessage::EventEditLengthChanged { minutes, .. }) if *minutes == limit)
+		}).collect();
+		assert!(matches!(&changes[..],
+			[Message::EventEdit(EventEditMessage::EventEditLengthChanged { track_limit: during, .. }),
+			 Message::EventEdit(EventEditMessage::EventEditLengthChanged { track_limit: after, .. })]
+			if *during == limit && *after == limit + 30
+		));
+		for change in changes {
+			let _ = crate::app::update(&mut state, change);
+		}
+		let draft = state.calendar.edit_draft.as_ref().unwrap();
+		assert_eq!((draft.end - draft.start).num_minutes(), limit);
+		assert_eq!(draft.duration_track_limit, Some(limit + 30));
+	}
 }
 
 #[test]

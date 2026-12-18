@@ -585,6 +585,9 @@ pub struct EditDraft {
 	pub start_text: String,
 	/// The `HH:MM` text shown in the end field.
 	pub end_text: String,
+	/// The inline duration track's scale after its first adjustment.
+	#[serde(skip)]
+	pub duration_track_limit: Option<i64>,
 	/// The shared repeat controls, seeded from the event's own recurrence.
 	pub rule: crate::recurrence::Rule,
 	/// The first month the repeat preview shows, while it is open.
@@ -730,6 +733,7 @@ impl EditDraft {
 			calendar_dropdown_open: false,
 			start: event.start,
 			end: event.end,
+			duration_track_limit: None,
 			date_text: event.start.date_naive().to_string(),
 			// An all-day event has no clock times of its own; these are what
 			// switching it to a timed event starts from.

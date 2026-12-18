@@ -12,6 +12,8 @@ use crate::calendar::span;
 use iced::widget::{Space, button, column, container, row, svg, text};
 use iced::{Alignment, Element, Fill, Font, Length, Theme, font::Weight};
 
+pub(in crate::ui) mod resize;
+
 /// One end of the span.
 pub struct Endpoint<'a> {
 	pub label: &'static str,
@@ -33,7 +35,7 @@ const DOT: f32 = 9.0;
 /// runs unbroken between them.
 const GAP: f32 = 4.0;
 
-/// `start` and, when the span has one, its `length` stepper and `end`.
+/// `start` and, when the span has one, its `length` control and `end`.
 /// `all_day`, from [`all_day`], sits above them, in line with the fields.
 pub fn view<'a>(
 	start: Endpoint<'a>,

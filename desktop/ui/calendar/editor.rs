@@ -275,15 +275,8 @@ pub fn event_editor<'a>(
 			EventEditMessage::EventEditEndChanged,
 		),
 	};
-	let length = (!draft.all_day).then(|| {
-		crate::ui::time_span::length(
-			(draft.end - draft.start).num_minutes(),
-			None,
-			!draft.saving,
-			size,
-			|minutes| Message::EventEdit(EventEditMessage::EventEditLengthChanged(minutes)),
-		)
-	});
+	let length = (!draft.all_day)
+		.then(|| crate::ui::time_span::resize::view(state, event, draft, None, size));
 	scheduling = scheduling.push(
 		container(crate::ui::time_span::view(
 			start,
@@ -1198,13 +1191,13 @@ pub(super) fn sleep_editor<'a>(
 			&draft.start_text,
 			EventEditMessage::EventEditStartChanged,
 		),
-		Some(crate::ui::time_span::length(
-			(draft.end - draft.start).num_minutes(),
+		Some(crate::ui::time_span::resize::view(
+			state,
+			event,
+			draft,
 			// The clocks alone have to place the night within a day.
-			Some(24 * 60 - calendar::span::STEP_MINUTES),
-			!draft.saving,
+			Some(24 * 60 - 1),
 			size,
-			|minutes| Message::EventEdit(EventEditMessage::EventEditLengthChanged(minutes)),
 		)),
 		Some(end(
 			"Wake-up",

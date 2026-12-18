@@ -170,14 +170,20 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 			}
 			Task::none()
 		}
-		EventEditMessage::EventEditLengthChanged(minutes) => {
+		EventEditMessage::EventEditLengthChanged {
+			minutes,
+			track_limit,
+		} => {
 			if let Some(draft) = state
 				.calendar
 				.edit_draft
 				.as_mut()
-				.filter(|draft| !draft.saving && !draft.loading)
+				.filter(|draft| !draft.saving && !draft.loading && !draft.all_day)
 			{
-				draft.set_duration(minutes);
+				draft.duration_track_limit = Some(track_limit);
+				if (draft.end - draft.start).num_minutes() != minutes {
+					draft.set_duration(minutes);
+				}
 			}
 			Task::none()
 		}

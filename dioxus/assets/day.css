@@ -3017,6 +3017,141 @@ button.unresolved-bar:focus-visible {
     opacity: 0.7;
 }
 
+.duration-resize {
+    max-width: 420px;
+    min-width: 0;
+}
+
+.duration-fine {
+    position: absolute;
+    inset-inline-end: 8px;
+    inset-block-end: 100%;
+    z-index: 2;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    box-shadow: var(--shadow-floating);
+}
+
+.duration-fine .btn {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 20px;
+}
+
+.duration-slider {
+    --duration-end: 0%;
+    position: relative;
+    height: 44px;
+    border-radius: var(--radius-control);
+}
+
+.duration-slider:has(.duration-input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.duration-slider:has(.duration-input:disabled) { opacity: 0.65; }
+
+.duration-rail {
+    position: absolute;
+    inset: 4px 8px;
+    border-radius: var(--radius-control);
+    background: var(--pressed);
+    box-shadow: inset 0 0 0 1px var(--edge);
+    pointer-events: none;
+}
+
+.duration-busy, .duration-fill, .duration-overlap, .duration-boundary, .duration-handle, .duration-value {
+    position: absolute;
+}
+
+.duration-busy {
+    inset-block: 3px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--success) 30%, var(--card));
+}
+
+.duration-fill {
+    inset: 0 auto 0 0;
+    width: var(--duration-end);
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+    background: color-mix(in srgb, var(--accent) 38%, var(--card));
+}
+
+.duration-overlap {
+    inset-block: 1px;
+    background: repeating-linear-gradient(135deg, var(--danger-soft) 0 4px, color-mix(in srgb, var(--danger) 52%, var(--card)) 4px 7px);
+    box-shadow: inset 0 1px var(--danger), inset 0 -1px var(--danger);
+}
+
+.duration-boundary {
+    inset-block: 0;
+    border-left: 1px dashed var(--muted);
+}
+
+.duration-boundary[data-snapped="true"] { border-left: 2px solid var(--accent); }
+
+.duration-handle {
+    inset-block: 4px;
+    left: var(--duration-end);
+    width: 14px;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--accent);
+}
+
+.duration-handle::before {
+    content: "";
+    width: 4px;
+    height: 11px;
+    border-inline: 1px solid currentColor;
+}
+
+.duration-slider[data-conflict="true"] .duration-handle { color: var(--danger); }
+
+.duration-value {
+    --duration-label-width: 0ch;
+    top: 50%;
+    left: clamp(4px, calc((var(--duration-label-width) + 23px - var(--duration-end)) * 1000), calc(var(--duration-end) + 10px));
+    transform: translateY(-50%);
+    max-width: calc(100% - 7px);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.duration-input {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.duration-input::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 32px;
+}
+
 /* The `− 40 min +` stepper. */
 .span-length,
 .repeat-number,

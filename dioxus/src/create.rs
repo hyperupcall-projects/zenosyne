@@ -15,7 +15,7 @@ use crate::ai_input::{self, Capture, CaptureIcons, TaskDraft};
 use crate::calendar_gestures::TimeRange;
 use crate::day::{self, NewEvent};
 use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsField, worker};
-use crate::time_span::{AllDay, DateChip, Length, TimeChip, TimeSpan};
+use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
 use serde_json::json;
 
 /// What the sheet adds, one per tab.
@@ -235,8 +235,9 @@ pub fn CreateSheet(
 	let patch_projects = projects.clone();
 
 	let targets: Vec<Calendar> = calendars
-		.into_iter()
+		.iter()
 		.filter(|calendar| !calendar.is_task_list() && !calendar.is_app_calendar(&settings))
+		.cloned()
 		.collect();
 	// The kind chip beside the title, in the color chosen so far or else the
 	// kind's own, as an item that exists shows it.
@@ -271,12 +272,17 @@ pub fn CreateSheet(
 	};
 	// Whether the span has clock times, and how long it lasts when it does.
 	let timed = !(kind() == Kind::Event && all_day());
-	let span_minutes = date_time(&date(), &start())
-		.zip(date_time(&end_date(), &end()))
-		.map(|(from, to)| (to - from).num_minutes())
-		.filter(|minutes| *minutes > 0);
+	let timed_span = date_time(&date(), &start())
+		.map(calendar::local_time)
+		.zip(date_time(&end_date(), &end()).map(calendar::local_time))
+		.filter(|(from, to)| from < to);
+	let duration_occupied = timed_span
+		.filter(|_| timed)
+		.map_or_else(Vec::new, |(from, _)| {
+			calendar::span::occupied(from, None, &events, &calendars, &settings)
+		});
 	// The clocks alone have to place a night within a day.
-	let span_longest = (kind() == Kind::Sleep).then_some(24 * 60 - calendar::span::STEP_MINUTES);
+	let span_longest = (kind() == Kind::Sleep).then_some(24 * 60 - 1);
 	let (start_label, end_label, start_time_label, end_time_label) = if kind() == Kind::Sleep {
 		("Bedtime", "Wake-up", "Bedtime", "Wake-up")
 	} else {
@@ -535,15 +541,17 @@ pub fn CreateSheet(
 										}
 									}
 								},
-								length: span_minutes.filter(|_| timed).map(|minutes| rsx! {
-									Length {
-										minutes,
+								length: timed_span.filter(|_| timed).map(|(from, to)| rsx! {
+									DurationSlider {
+										key: "{kind():?}",
+										minutes: (to - from).num_minutes(),
 										longest: span_longest,
+										occupied: duration_occupied,
 										disabled: busy(),
 										on_change: move |minutes: i64| {
-											if let Some(from) = date_time(&date(), &start()) {
+											if let Some(from) = date_time(&date(), &start()).map(calendar::local_time) {
 												let to = from + chrono::Duration::minutes(minutes);
-												end_date.set(to.date().to_string());
+												end_date.set(to.date_naive().to_string());
 												end.set(to.format("%H:%M").to_string());
 											}
 										},
@@ -1392,8 +1400,8 @@ mod media_tests {
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
 		assert!(
-			html.contains("aria-label=\"Length\""),
-			"event length stepper"
+			html.contains("type=\"range\"") && html.contains("aria-label=\"Duration\""),
+			"event duration slider"
 		);
 		assert!(html.contains("45 min"), "{html}");
 	}
