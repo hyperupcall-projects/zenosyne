@@ -54,10 +54,12 @@ impl Hue {
 	}
 
 	/// The hue's own accent and the soft fill behind accent-colored text, or
-	/// `None` where it keeps the default sage.
+	/// `None` where it keeps the default coffee brown.
 	fn accent(self, dark: bool) -> Option<(u32, u32)> {
 		let (light, dark_pair) = match self {
-			Self::Cream | Self::Beige => return None,
+			Self::Cream => return None,
+			// Navy reads as a classic pairing with beige, apart from Cream's brown.
+			Self::Beige => ((0x3E5372, 0xE7E9EC), (0xA3B1C6, 0x333A44)),
 			Self::Blue => ((0x4B6E92, 0xE6EDF6), (0x9BBCE1, 0x30465D)),
 			Self::Teal => ((0x3B7C77, 0xE1EFED), (0x7FC3BC, 0x24423F)),
 			Self::Purple => ((0x6A5FA3, 0xECE9F6), (0xB4A9E8, 0x3A3558)),

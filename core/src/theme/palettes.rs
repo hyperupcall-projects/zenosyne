@@ -14,21 +14,21 @@ const fn rgb(hex: u32) -> Color {
 	)
 }
 
-/// Warm paper, white cards and a muted sage accent.
+/// Warm paper, white cards and a coffee-brown accent.
 pub const LIGHT: Palette = Palette {
 	background: rgb(0xF7F5F0),
 	text: rgb(0x2E2C29),
-	primary: rgb(0x6F9373),
+	primary: rgb(0x7E5C42),
 	success: rgb(0x6F9373),
 	warning: rgb(0xC89A6B),
 	danger: rgb(0xB85C50),
 };
 
-/// The same warm neutrals and sage accent, for dark surroundings.
+/// The same warm neutrals with a latte accent, for dark surroundings.
 pub const DARK: Palette = Palette {
 	background: rgb(0x1F1E1C),
 	text: rgb(0xECE8E1),
-	primary: rgb(0x8FB893),
+	primary: rgb(0xC9A88A),
 	success: rgb(0x8FB893),
 	warning: rgb(0xD4A878),
 	danger: rgb(0xE08A7E),

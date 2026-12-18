@@ -20,8 +20,8 @@ use zenosyne_core::calendar::GoogleClient;
 use zenosyne_core::calendar::oauth;
 use zenosyne_core::config::CalendarSettings;
 use zenosyne_core::people::{
-	self as shared, Book, Contact, Directory, Edit, Field, Group, List, Login, PAGE, Problem, api,
-	cache,
+	self as shared, Book, Contact, Directory, Edit, Field, Filter, Group, LabelCount, List, Login,
+	PAGE, Problem, Query, api, cache,
 };
 
 /// A row of the list.
@@ -102,6 +102,41 @@ pub enum Call {
 		login: Login,
 		name: String,
 	},
+	/// Add a contact to the favorites or take it out.
+	Star {
+		login: Login,
+		resource: String,
+		fields: Vec<&'static str>,
+		body: Value,
+	},
+	RenameLabel {
+		login: Login,
+		resource: String,
+		name: String,
+	},
+	DeleteLabel {
+		login: Login,
+		resource: String,
+	},
+}
+
+/// A star on its way to Google.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Starring {
+	account: String,
+	resource: String,
+	starred: bool,
+}
+
+/// What is being done to the label the list is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LabelTool {
+	/// Its new name, as typed so far.
+	Renaming(String),
+	/// Asking before it is deleted.
+	Deleting,
+	/// Google has been asked, by this many accounts still to answer.
+	Working(usize),
 }
 
 /// Everything the People sheet holds. Lives as long as the app, so reopening
@@ -121,9 +156,15 @@ pub struct Store {
 	pub query: String,
 	/// Show only this account.
 	pub account: Option<String>,
+	/// Show only favorites, or one label: Google Contacts' sidebar.
+	pub filter: Filter,
 	/// Further pages shown of every section.
 	pub more: usize,
 	pub open: Option<Opened>,
+	starring: Vec<Starring>,
+	pub label_tool: Option<LabelTool>,
+	/// What went wrong with something done from the list, such as a star.
+	pub notice: Option<Problem>,
 	generation: u64,
 	search_generation: u64,
 	guest_generation: u64,
@@ -167,8 +208,58 @@ impl Store {
 		PAGE * (self.more + 1)
 	}
 
+	/// Whether the directories are searched too. Favorites and labels are the
+	/// account's own: a directory has neither.
 	pub fn searches_directory(&self) -> bool {
-		shared::searches_directory(&self.query)
+		self.filter == Filter::All && shared::searches_directory(&self.query)
+	}
+
+	/// The words a directory is asked about, without `is:` and `label:`.
+	fn directory_query(&self) -> String {
+		Query::parse(&self.query).text()
+	}
+
+	/// `book`'s contacts that the filter admits and that match the search.
+	pub fn visible<'a>(&self, book: &'a Book) -> Vec<&'a Contact> {
+		book.shown(&self.query, &self.filter)
+	}
+
+	/// The labels of the shown accounts, with how many contacts have each.
+	pub fn labels(&self) -> Vec<LabelCount> {
+		shared::label_counts(self.shown_books())
+	}
+
+	/// How many of the shown accounts' contacts are favorites.
+	pub fn favorites(&self) -> usize {
+		self.shown_books().map(Book::favorites).sum()
+	}
+
+	/// How many contacts the shown accounts have.
+	pub fn contact_count(&self) -> usize {
+		self.shown_books().map(|book| book.contacts.len()).sum()
+	}
+
+	/// Whether the star shows as on: what was asked for, while Google has yet
+	/// to answer.
+	pub fn is_starred(&self, account: &str, contact: &Contact) -> bool {
+		self.starring
+			.iter()
+			.find(|s| s.account == account && s.resource == contact.resource)
+			.map_or(contact.starred, |s| s.starred)
+	}
+
+	/// Whether this contact's star is on its way to Google.
+	pub fn is_starring(&self, account: &str, resource: &str) -> bool {
+		self.starring
+			.iter()
+			.any(|s| s.account == account && s.resource == resource)
+	}
+
+	/// Whether this contact's change is on its way to Google.
+	pub fn is_saving(&self, account: &str, resource: &str) -> bool {
+		self.open
+			.as_ref()
+			.is_some_and(|open| open.saving && open.is(account, resource))
 	}
 
 	pub fn busy(&self) -> bool {
@@ -198,7 +289,7 @@ impl Store {
 				} else {
 					0
 				};
-				book.matching(&self.query).len() + directory
+				self.visible(book).len() + directory
 			})
 			.sum()
 	}
@@ -307,6 +398,22 @@ impl Store {
 	pub fn set_query(&mut self, query: String) -> Option<u64> {
 		self.query = query;
 		self.more = 0;
+		self.query_changed()
+	}
+
+	/// Narrows the list to favorites or a label, or shows everyone. Returns
+	/// the search to send once typing pauses, as [`Store::set_query`] does,
+	/// since going back to everyone searches the directories again.
+	pub fn choose_filter(&mut self, filter: Filter) -> Option<u64> {
+		if self.filter != filter {
+			self.label_tool = None;
+		}
+		self.filter = filter;
+		self.more = 0;
+		self.query_changed()
+	}
+
+	fn query_changed(&mut self) -> Option<u64> {
 		self.search_generation += 1;
 		if !self.searches_directory() {
 			for book in &mut self.books {
@@ -316,11 +423,28 @@ impl Store {
 			}
 			return None;
 		}
-		let query = self.query.trim().to_owned();
+		let query = self.directory_query();
 		for book in self.books.iter_mut().filter(|book| book.may_search()) {
 			book.show_seen(&query);
 		}
 		Some(self.search_generation)
+	}
+
+	/// Shows only this account, or every account.
+	pub fn choose_account(&mut self, account: Option<String>) {
+		self.account = account;
+		self.more = 0;
+		// A label only the hidden account has can't narrow the list.
+		let gone = self.filter.label().is_some_and(|name| {
+			!self
+				.labels()
+				.iter()
+				.any(|label| label.name.eq_ignore_ascii_case(name))
+		});
+		if gone {
+			self.filter = Filter::All;
+			self.label_tool = None;
+		}
 	}
 
 	/// The accounts to ask about the query, marked as being asked.
@@ -443,6 +567,12 @@ impl Store {
 	}
 
 	fn begin_save(&mut self) -> Option<Call> {
+		let open = self.open.as_ref()?;
+		// The star's answer changes the contact this save would be checked
+		// against.
+		if self.is_starring(open.account(), &open.edit.contact.resource) {
+			return None;
+		}
 		let open = self.open.as_mut()?;
 		if open.saving || !open.edit.dirty() {
 			return None;
@@ -559,6 +689,236 @@ impl Store {
 		true
 	}
 
+	// ------------------------------------------------------------ favorites
+
+	/// Stars a saved contact, or unstars it, straight away as Google Contacts
+	/// does.
+	pub fn begin_star(&mut self, account: &str, resource: &str) -> Option<Call> {
+		if self.is_starring(account, resource) || self.is_saving(account, resource) {
+			return None;
+		}
+		let book = self.book(account)?;
+		let contact = book.contact(resource)?;
+		let starred = !contact.starred;
+		let (fields, body) = contact.star_patch(starred);
+		let login = book.login.clone();
+		self.notice = None;
+		self.starring.push(Starring {
+			account: account.to_owned(),
+			resource: resource.to_owned(),
+			starred,
+		});
+		Some(Call::Star {
+			login,
+			resource: resource.to_owned(),
+			fields,
+			body,
+		})
+	}
+
+	/// Google answered a star with the contact as it now holds it. Returns
+	/// whether to write the cache.
+	fn starred(&mut self, account: &str, resource: &str, result: Result<Value, Problem>) -> bool {
+		let asked = self
+			.starring
+			.iter()
+			.position(|s| s.account == account && s.resource == resource)
+			.map(|at| self.starring.remove(at));
+		let person = match result {
+			Ok(person) => person,
+			Err(problem) => {
+				let name = self
+					.book(account)
+					.and_then(|book| book.contact(resource))
+					.map_or_else(|| "the contact".to_owned(), |c| c.name.clone());
+				let message = if asked.is_some_and(|s| s.starred) {
+					format!("Could not add {name} to favorites. {}", problem.message)
+				} else {
+					format!(
+						"Could not remove {name} from favorites. {}",
+						problem.message
+					)
+				};
+				self.notice = Some(Problem {
+					message,
+					reconnect: problem.reconnect,
+				});
+				return false;
+			}
+		};
+		let Some(book) = self.book_mut(account) else {
+			return false;
+		};
+		let login = book.login.clone();
+		let Some(contact) = book.store(person) else {
+			return false;
+		};
+		// The open contact takes Google's version, keeping any changes made
+		// to it meanwhile, so that its save is checked against the starred one.
+		if let Some(open) = &mut self.open
+			&& open.is(account, resource)
+			&& !open.edit.read_only
+		{
+			if open.edit.dirty() {
+				open.edit = open.edit.rebase(&contact);
+			} else {
+				let saved = open.saved;
+				*open = Opened::new(&login, &contact, false);
+				open.saved = saved;
+			}
+		}
+		true
+	}
+
+	// ------------------------------------------------------------ labels
+
+	/// The label the list is narrowed to, in each shown account that has it.
+	fn chosen_groups(&self) -> Vec<(Login, Group)> {
+		let Some(name) = self.filter.label() else {
+			return Vec::new();
+		};
+		self.shown_books()
+			.filter_map(|book| Some((book.login.clone(), book.group_named(name)?.clone())))
+			.collect()
+	}
+
+	pub fn start_rename(&mut self) {
+		if let Some(name) = self.filter.label() {
+			self.label_tool = Some(LabelTool::Renaming(name.to_owned()));
+		}
+	}
+
+	pub fn type_label_name(&mut self, name: String) {
+		if let Some(LabelTool::Renaming(typed)) = &mut self.label_tool {
+			*typed = name;
+		}
+	}
+
+	pub fn start_delete(&mut self) {
+		if self.filter.label().is_some() {
+			self.label_tool = Some(LabelTool::Deleting);
+		}
+	}
+
+	pub fn close_label_tool(&mut self) {
+		if !matches!(self.label_tool, Some(LabelTool::Working(_))) {
+			self.label_tool = None;
+		}
+	}
+
+	/// Renames the chosen label in every shown account that has it, since the
+	/// list shows them as one.
+	fn begin_rename(&mut self) -> Vec<Call> {
+		let Some(LabelTool::Renaming(typed)) = &self.label_tool else {
+			return Vec::new();
+		};
+		let name = typed.trim().to_owned();
+		let groups = self.chosen_groups();
+		if name.is_empty() || groups.is_empty() {
+			return Vec::new();
+		}
+		if self.filter.label() == Some(name.as_str()) {
+			self.label_tool = None;
+			return Vec::new();
+		}
+		self.notice = None;
+		self.label_tool = Some(LabelTool::Working(groups.len()));
+		groups
+			.into_iter()
+			.map(|(login, group)| Call::RenameLabel {
+				login,
+				resource: group.resource,
+				name: name.clone(),
+			})
+			.collect()
+	}
+
+	/// Deletes the chosen label from every shown account that has it. The
+	/// contacts stay.
+	fn begin_delete(&mut self) -> Vec<Call> {
+		if self.label_tool != Some(LabelTool::Deleting) {
+			return Vec::new();
+		}
+		let groups = self.chosen_groups();
+		if groups.is_empty() {
+			self.label_tool = None;
+			return Vec::new();
+		}
+		self.notice = None;
+		self.label_tool = Some(LabelTool::Working(groups.len()));
+		groups
+			.into_iter()
+			.map(|(login, group)| Call::DeleteLabel {
+				login,
+				resource: group.resource,
+			})
+			.collect()
+	}
+
+	/// One account has answered about the label. Returns whether it was the
+	/// last.
+	fn label_answered(&mut self) -> bool {
+		match &mut self.label_tool {
+			Some(LabelTool::Working(left)) if *left > 1 => {
+				*left -= 1;
+				false
+			}
+			_ => {
+				self.label_tool = None;
+				true
+			}
+		}
+	}
+
+	/// Returns whether to write the cache.
+	fn renamed(&mut self, account: &str, resource: &str, result: Result<Group, Problem>) -> bool {
+		let renamed = match result {
+			Ok(group) => {
+				if let Some(book) = self.book_mut(account) {
+					book.rename_group(resource, &group.name);
+				}
+				self.filter = Filter::Label(group.name);
+				true
+			}
+			Err(problem) => {
+				self.notice = Some(problem);
+				false
+			}
+		};
+		self.label_answered();
+		renamed
+	}
+
+	/// Returns whether every account has answered, so the cache is to be
+	/// written and the accounts loaded again: Google took the label off its
+	/// contacts, which changes them.
+	fn deleted(&mut self, account: &str, resource: &str, result: Result<(), Problem>) -> bool {
+		match result {
+			Ok(()) => {
+				if let Some(book) = self.book_mut(account) {
+					book.remove_group(resource);
+				}
+				if let Some(open) = &mut self.open
+					&& open.account() == account
+				{
+					open.edit.labels.retain(|label| label != resource);
+				}
+			}
+			Err(problem) => self.notice = Some(problem),
+		}
+		if !self.label_answered() {
+			return false;
+		}
+		let still_there = self
+			.filter
+			.label()
+			.is_some_and(|name| self.books.iter().any(|b| b.group_named(name).is_some()));
+		if !still_there {
+			self.filter = Filter::All;
+		}
+		true
+	}
+
 	/// Everyone matching `query` across all accounts' contacts, directories,
 	/// and people seen on loaded calendar events, excluding `taken`.
 	pub fn search_people(
@@ -615,7 +975,7 @@ fn identify(settings: &CalendarSettings) -> Vec<Login> {
 fn load(settings: &CalendarSettings) -> Result<(Vec<Value>, Vec<Group>), Problem> {
 	let token = token(settings)?;
 	let groups = api::groups(&token)?;
-	Ok((api::contacts(&token)?, groups))
+	Ok((api::contacts_with_photos(&token)?, groups))
 }
 
 /// Runs blocking work on a worker thread.
@@ -676,7 +1036,7 @@ fn search_directories(mut store: Signal<Store>, settings: CalendarSettings, gene
 	if !store.peek().live {
 		return;
 	}
-	let query = store.peek().query.trim().to_owned();
+	let query = store.peek().directory_query();
 	let asking = store.write().begin_search(generation);
 	for login in asking {
 		let (settings, query) = (settings.clone(), query.clone());
@@ -767,16 +1127,8 @@ pub fn search_guests(mut store: Signal<Store>, settings: CalendarSettings, query
 /// Takes in what was typed in the search box, and asks the directories once
 /// typing pauses.
 pub fn search(mut store: Signal<Store>, settings: CalendarSettings, query: String) {
-	let Some(generation) = store.write().set_query(query) else {
-		return;
-	};
-	if !store.peek().live {
-		return;
-	}
-	spawn_forever(async move {
-		tokio::time::sleep(shared::SEARCH_DELAY).await;
-		search_directories(store, settings, generation);
-	});
+	let generation = store.write().set_query(query);
+	search_after_pause(store, settings, generation);
 }
 
 /// Sends what the store asked for, and gives it Google's answer.
@@ -815,6 +1167,45 @@ fn send(mut store: Signal<Store>, settings: CalendarSettings, call: Option<Call>
 				let result = worker(move || api::create_group(&token(&settings)?, &name)).await;
 				store.write().label_created(&login.label, result)
 			}
+			Call::Star {
+				login,
+				resource,
+				fields,
+				body,
+			} => {
+				let reach = settings.clone();
+				let sent = resource.clone();
+				let result =
+					worker(move || api::update(&token(&reach)?, &sent, &fields, &body)).await;
+				let was_loading = store.peek().book(&login.label).is_some_and(|b| b.loading);
+				let stored = store.write().starred(&login.label, &resource, result);
+				// A reload begun before the star would bring back the contact
+				// without it.
+				if stored && was_loading {
+					refresh(store, settings);
+				}
+				stored
+			}
+			Call::RenameLabel {
+				login,
+				resource,
+				name,
+			} => {
+				let sent = resource.clone();
+				let result =
+					worker(move || api::rename_group(&token(&settings)?, &sent, &name)).await;
+				store.write().renamed(&login.label, &resource, result)
+			}
+			Call::DeleteLabel { login, resource } => {
+				let sent = resource.clone();
+				let reach = settings.clone();
+				let result = worker(move || api::delete_group(&token(&reach)?, &sent)).await;
+				let done = store.write().deleted(&login.label, &resource, result);
+				if done {
+					refresh(store, settings);
+				}
+				done
+			}
 		};
 		if persist_after {
 			persist(store);
@@ -822,7 +1213,33 @@ fn send(mut store: Signal<Store>, settings: CalendarSettings, call: Option<Call>
 	});
 }
 
+/// Sends each of `calls`.
+fn send_all(store: Signal<Store>, settings: CalendarSettings, calls: Vec<Call>) {
+	for call in calls {
+		send(store, settings.clone(), Some(call));
+	}
+}
+
 // ---------------------------------------------------------------- the sheet
+
+/// The calendar settings, for the rows' stars deep in the list.
+#[derive(Clone)]
+struct PeopleSettings(CalendarSettings);
+
+/// Asks the directories about the search once typing pauses, if
+/// `generation` is a search to send.
+fn search_after_pause(store: Signal<Store>, settings: CalendarSettings, generation: Option<u64>) {
+	let Some(generation) = generation else {
+		return;
+	};
+	if !store.peek().live {
+		return;
+	}
+	spawn_forever(async move {
+		tokio::time::sleep(shared::SEARCH_DELAY).await;
+		search_directories(store, settings, generation);
+	});
+}
 
 #[component]
 pub fn PeopleSheet(
@@ -852,6 +1269,7 @@ pub fn PeopleSheet(
 		on_reconnect.call(());
 	};
 
+	use_context_provider(|| PeopleSettings(settings.clone()));
 	let shown = store.read();
 	let busy = shown.busy();
 	let has_open = shown.open.is_some();
@@ -908,13 +1326,18 @@ fn ContactList(
 	let no_accounts = shown.books.is_empty();
 	let listing = shown.listing;
 	let books: Vec<Book> = shown.shown_books().cloned().collect();
+	let notice = shown.notice.clone();
+	let label = shown.filter.label().map(str::to_owned);
 	drop(shown);
+	let filter_settings = settings.clone();
+	let label_settings = settings.clone();
 	rsx! {
 		div { class: "sheet-row",
 			input {
 				class: "client-input",
 				r#type: "search",
 				placeholder: "Search names, notes and labels…",
+				title: "{SEARCH_TIP}",
 				aria_label: "Search people",
 				value: "{query}",
 				oninput: move |event| search(store, settings.clone(), event.value()),
@@ -928,9 +1351,7 @@ fn ContactList(
 				value: "{chosen}",
 				onchange: move |event: FormEvent| {
 					let value = event.value();
-					let mut store = store.write();
-					store.account = (!value.is_empty()).then_some(value);
-					store.more = 0;
+					store.write().choose_account((!value.is_empty()).then_some(value));
 				},
 				option { value: "", selected: chosen.is_empty(), "All accounts" }
 				for account in accounts {
@@ -947,7 +1368,19 @@ fn ContactList(
 				}
 			}
 		}
-		if !searches && !domains.is_empty() {
+		if !no_accounts {
+			Filters { store, settings: filter_settings }
+		}
+		if let Some(name) = label {
+			LabelTools { store, settings: label_settings, name }
+		}
+		if let Some(problem) = notice {
+			div { class: "people-notice", role: "alert",
+				p { class: "editor-error", "{problem.message}" }
+				button { class: "btn small", onclick: move |_| store.write().notice = None, "Dismiss" }
+			}
+		}
+		if !searches && !domains.is_empty() && store.read().filter == Filter::All {
 			p { class: "hint", "Type to also search the {domains} directory" }
 		}
 		for book in books {
@@ -961,31 +1394,240 @@ fn ContactList(
 	}
 }
 
-/// One account's contacts under its address.
+/// What the search box takes beyond words.
+const SEARCH_TIP: &str = "Type is:starred to search your favorites, or label:Family to search a label. Put a label of two words in quotes: label:\"Book club\".";
+
+/// Google Contacts' sidebar, as a row of choices: everyone, the favorites,
+/// and each label, with how many contacts each holds.
+#[component]
+fn Filters(store: Signal<Store>, settings: CalendarSettings) -> Element {
+	let shown = store.read();
+	let mut chips = vec![
+		("All".to_owned(), shown.contact_count(), Filter::All),
+		(
+			"★ Favorites".to_owned(),
+			shown.favorites(),
+			Filter::Favorites,
+		),
+	];
+	for label in shown.labels() {
+		let filter = Filter::Label(label.name.clone());
+		chips.push((label.name, label.count, filter));
+	}
+	let chosen = shown.filter.clone();
+	drop(shown);
+	rsx! {
+		div { class: "people-filters", role: "group", aria_label: "Show",
+			for (name, count, filter) in chips {
+				{
+					let on = chosen == filter;
+					let settings = settings.clone();
+					rsx! {
+						button {
+							key: "{name}",
+							class: "nav-tab people-filter",
+							aria_pressed: "{on}",
+							onclick: move |_| {
+								let generation = store.write().choose_filter(filter.clone());
+								search_after_pause(store, settings.clone(), generation);
+							},
+							"{name}"
+							span { class: "people-filter-count", "{count}" }
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// Renaming or deleting the label the list is narrowed to.
+#[component]
+fn LabelTools(store: Signal<Store>, settings: CalendarSettings, name: String) -> Element {
+	let tool = store.read().label_tool.clone();
+	match tool {
+		None => rsx! {
+			div { class: "people-label-tools",
+				span { class: "hint people-grow", "Label: {name}" }
+				button { class: "btn small", onclick: move |_| store.write().start_rename(), "Rename" }
+				button { class: "btn small", onclick: move |_| store.write().start_delete(), "Delete label" }
+			}
+		},
+		Some(LabelTool::Renaming(typed)) => {
+			let ready = !typed.trim().is_empty();
+			rsx! {
+				form {
+					class: "people-label-tools",
+					onsubmit: move |event| {
+						event.prevent_default();
+						let calls = store.write().begin_rename();
+						send_all(store, settings.clone(), calls);
+					},
+					input {
+						class: "client-input people-grow",
+						r#type: "text",
+						aria_label: "Label name",
+						placeholder: "Label name",
+						value: "{typed}",
+						oninput: move |event| store.write().type_label_name(event.value()),
+					}
+					button { class: "btn small primary", r#type: "submit", disabled: !ready, "Rename" }
+					button {
+						class: "btn small",
+						r#type: "button",
+						onclick: move |_| store.write().close_label_tool(),
+						"Cancel"
+					}
+				}
+			}
+		}
+		Some(LabelTool::Deleting) => {
+			let count = store
+				.read()
+				.labels()
+				.into_iter()
+				.find(|label| label.name.eq_ignore_ascii_case(&name))
+				.map_or(0, |label| label.count);
+			let contacts = if count == 1 { "contact" } else { "contacts" };
+			rsx! {
+				div { class: "editor-confirm people-label-confirm", role: "alert",
+					p { "Delete the label \u{201c}{name}\u{201d}? Its {count} {contacts} will be kept." }
+					div { class: "editor-row",
+						button {
+							class: "btn danger editor-grow",
+							onclick: move |_| {
+								let calls = store.write().begin_delete();
+								send_all(store, settings.clone(), calls);
+							},
+							"Delete label"
+						}
+						button {
+							class: "btn editor-grow",
+							onclick: move |_| store.write().close_label_tool(),
+							"Cancel"
+						}
+					}
+				}
+			}
+		}
+		Some(LabelTool::Working(_)) => rsx! {
+			p { class: "hint", "Updating the label…" }
+		},
+	}
+}
+
+/// One account's contacts under its address, favorites first.
 #[component]
 fn Section(store: Signal<Store>, book: Book, on_reconnect: EventHandler<()>) -> Element {
-	let query = store.read().query.clone();
-	let contacts: Vec<Contact> = book.matching(&query).into_iter().cloned().collect();
+	let shown = store.read();
+	let contacts: Vec<Contact> = shown.visible(&book).into_iter().cloned().collect();
+	let searching = !shown.query.trim().is_empty();
+	let filter = shown.filter.clone();
+	drop(shown);
 	let empty = if book.contacts.is_empty() {
 		"No contacts in this account"
+	} else if searching {
+		"No matching contacts"
+	} else if filter == Filter::Favorites {
+		"No favorites in this account. Press ☆ beside a contact to add it."
+	} else if filter.label().is_some() {
+		"No contacts in this account have this label"
 	} else {
 		"No matching contacts"
 	};
+	let count = contacts.len();
+	let (favorites, others): (Vec<Contact>, Vec<Contact>) =
+		contacts.into_iter().partition(|contact| contact.starred);
+	// Favorites come first, as in Google Contacts, unless only favorites are
+	// on show anyway.
+	let grouped = !favorites.is_empty() && filter != Filter::Favorites;
+	let account = book.account().to_owned();
 	rsx! {
 		section { class: "panel-section people-section",
 			div { class: "section-head",
 				span { class: "section-title", "{book.account()}" }
-				span { class: "count-pill", "{contacts.len()}" }
+				span { class: "count-pill", "{count}" }
 			}
 			if let Some(problem) = book.problem.clone() {
 				ProblemLine { problem, on_reconnect }
 			}
 			if book.loading && book.contacts.is_empty() {
 				p { class: "empty-note", "Loading contacts…" }
-			} else if contacts.is_empty() && book.problem.is_none() {
+			} else if count == 0 && book.problem.is_none() {
 				p { class: "empty-note", "{empty}" }
 			}
-			Rows { store, account: book.account().to_owned(), contacts, directory: false }
+			if grouped {
+				h4 { class: "people-group-head", "Favorites " span { class: "people-filter-count", "{favorites.len()}" } }
+				Rows { store, account: account.clone(), contacts: favorites, directory: false }
+				if !others.is_empty() {
+					h4 { class: "people-group-head", "Contacts " span { class: "people-filter-count", "{others.len()}" } }
+				}
+			} else if !favorites.is_empty() {
+				Rows { store, account: account.clone(), contacts: favorites, directory: false }
+			}
+			Rows { store, account, contacts: others, directory: false }
+		}
+	}
+}
+
+/// The contact's picture in a circle, or its initial. The initial stays
+/// beneath the picture, so a picture that can't load leaves it showing.
+#[component]
+fn Avatar(contact: Contact, large: bool) -> Element {
+	let class = if large {
+		"people-avatar large"
+	} else {
+		"people-avatar"
+	};
+	let initial = contact.initial();
+	let tint = contact.tint();
+	rsx! {
+		span { class: "{class}", "data-tint": "{tint}", aria_hidden: "true",
+			"{initial}"
+			if let Some(url) = contact.photo.clone() {
+				img { src: "{url}", alt: "", loading: "lazy", referrerpolicy: "no-referrer" }
+			}
+		}
+	}
+}
+
+/// The star that adds a saved contact to the favorites or takes it out.
+#[component]
+fn Star(
+	store: Signal<Store>,
+	settings: CalendarSettings,
+	account: String,
+	contact: Contact,
+) -> Element {
+	let shown = store.read();
+	let on = shown.is_starred(&account, &contact);
+	let busy = shown.is_starring(&account, &contact.resource)
+		|| shown.is_saving(&account, &contact.resource);
+	drop(shown);
+	let label = if on {
+		format!("Remove {} from favorites", contact.name)
+	} else {
+		format!("Add {} to favorites", contact.name)
+	};
+	let tip = if on {
+		"Remove from favorites"
+	} else {
+		"Add to favorites"
+	};
+	let resource = contact.resource.clone();
+	rsx! {
+		button {
+			class: "people-star",
+			aria_pressed: "{on}",
+			aria_label: "{label}",
+			title: "{tip}",
+			"data-sending": "{busy}",
+			disabled: busy,
+			onclick: move |_| {
+				let call = store.write().begin_star(&account, &resource);
+				send(store, settings.clone(), call);
+			},
+			if on { "★" } else { "☆" }
 		}
 	}
 }
@@ -1016,6 +1658,7 @@ fn DirectorySection(store: Signal<Store>, book: Book, on_reconnect: EventHandler
 
 #[component]
 fn Rows(store: Signal<Store>, account: String, contacts: Vec<Contact>, directory: bool) -> Element {
+	let settings = use_context::<PeopleSettings>().0;
 	let shown = store.read();
 	let limit = shown.limit();
 	let query = shown.query.clone();
@@ -1038,23 +1681,37 @@ fn Rows(store: Signal<Store>, account: String, contacts: Vec<Contact>, directory
 					let summary = contact.summary();
 					let hint = contact.note_hint(&query).map(str::to_owned);
 					rsx! {
-						button {
-							key: "{contact.resource}",
-							class: "people-row",
-							aria_pressed: "{open}",
-							onclick: move |_| store.write().go(Next::Open(target.clone())),
-							span { class: "people-name", "{contact.name}" }
-							if !summary.is_empty() {
-								span { class: "people-sub", "{summary}" }
-							}
-							if let Some(hint) = hint {
-								span { class: "people-sub", "Notes: {hint}" }
-							}
-							if !contact.labels.is_empty() {
-								span { class: "people-labels",
-									for label in contact.labels.iter() {
-										span { key: "{label}", class: "meta-pill", "{label}" }
+						div { key: "{contact.resource}", class: "people-line",
+							button {
+								class: "people-row",
+								aria_pressed: "{open}",
+								onclick: move |_| store.write().go(Next::Open(target.clone())),
+								Avatar { contact: contact.clone(), large: false }
+								span { class: "people-text",
+									span { class: "people-name", "{contact.name}" }
+									if !summary.is_empty() {
+										span { class: "people-sub", "{summary}" }
 									}
+									if let Some(hint) = hint {
+										span { class: "people-sub", "Notes: {hint}" }
+									}
+									if !contact.labels.is_empty() {
+										span { class: "people-labels",
+											for label in contact.labels.iter() {
+												span { key: "{label}", class: "meta-pill", "{label}" }
+											}
+										}
+									}
+								}
+							}
+							// A directory entry is no contact of the account's
+							// until it is added.
+							if !directory {
+								Star {
+									store,
+									settings: settings.clone(),
+									account: account.clone(),
+									contact: contact.clone(),
 								}
 							}
 						}
@@ -1100,6 +1757,13 @@ fn ContactPanel(
 	} else {
 		format!("Saved in {}", open.account())
 	};
+	// The contact as the account now has it, for its star.
+	let current = store
+		.read()
+		.book(open.account())
+		.and_then(|book| book.contact(&edit.contact.resource))
+		.cloned()
+		.unwrap_or_else(|| edit.contact.clone());
 	rsx! {
 		div { class: "people-detail-head",
 			button {
@@ -1108,9 +1772,18 @@ fn ContactPanel(
 				onclick: move |_| store.write().go(Next::Close),
 				"‹ People"
 			}
-			div { class: "modal-titles",
+			Avatar { contact: current.clone(), large: true }
+			div { class: "modal-titles people-grow",
 				h3 { class: "modal-title", "{edit.contact.name}" }
 				p { class: "modal-sub", "{place}" }
+			}
+			if !edit.read_only {
+				Star {
+					store,
+					settings: settings.clone(),
+					account: open.account().to_owned(),
+					contact: current,
+				}
 			}
 		}
 		if let Some(problem) = open.problem.clone() {
@@ -1631,6 +2304,156 @@ mod tests {
 		// Clearing the search empties the directory section.
 		assert!(store.set_query("h".to_owned()).is_none());
 		assert!(store.books[0].directory.is_empty());
+	}
+
+	/// Ada, starred as Google would return her.
+	fn starred_ada() -> Value {
+		let mut ada = contact("people/1", "Ada", "Likes tea", &[group()])
+			.person()
+			.clone();
+		ada["etag"] = json!("e2");
+		ada["memberships"].as_array_mut().unwrap().push(
+			json!({ "contactGroupMembership": { "contactGroupResourceName": shared::STARRED } }),
+		);
+		ada["photos"] =
+			json!([{ "url": "https://g/ada", "metadata": { "source": { "type": "PROFILE" } } }]);
+		ada
+	}
+
+	#[test]
+	fn favorites_come_first_with_pictures_and_stars() {
+		let html = render(|store| {
+			let ada = starred_ada();
+			store.books[0].store(ada);
+		});
+		assert_shows(
+			&html,
+			&[
+				"Favorites",
+				"★ Favorites",
+				r#"src="https://g/ada""#,
+				"people-avatar",
+				r#"aria-label="Remove Ada from favorites""#,
+				r#"aria-label="Add Grace to favorites""#,
+				">G<",
+			],
+		);
+		let favorites = html
+			.find("Favorites </h4>")
+			.or(html.find("Favorites <"))
+			.unwrap();
+		assert!(html.find("Ada").unwrap() > favorites);
+	}
+
+	#[test]
+	fn a_star_is_sent_alone_and_googles_answer_keeps_an_open_edit() {
+		let mut store = store();
+		store.go(Next::Open(target("people/1", false)));
+		store.change(Change::Field(Field::GivenName, "Augusta".to_owned()));
+		let Some(Call::Star { fields, body, .. }) = store.begin_star("me@csumb.edu", "people/1")
+		else {
+			panic!("a saved contact can be starred");
+		};
+		assert_eq!(fields, ["memberships"]);
+		assert!(body.get("names").is_none());
+		assert!(
+			store.begin_star("me@csumb.edu", "people/1").is_none(),
+			"one at a time"
+		);
+		let ada = store.books[0].contacts[0].clone();
+		assert!(store.is_starred("me@csumb.edu", &ada) && !ada.starred);
+		assert!(store.begin_save().is_none(), "the save waits for the star");
+
+		assert!(store.starred("me@csumb.edu", "people/1", Ok(starred_ada())));
+		assert!(store.books[0].contacts[0].starred);
+		let open = store.open.as_ref().unwrap();
+		assert_eq!(open.edit.given, "Augusta");
+		let Some(Call::Save { fields, body, .. }) = store.begin_save() else {
+			panic!("the edit is still there to save");
+		};
+		assert_eq!(fields, ["names"]);
+		assert_eq!(body["etag"], "e2");
+	}
+
+	#[test]
+	fn a_failed_star_says_why() {
+		let mut store = store();
+		assert!(store.begin_star("me@csumb.edu", "people/2").is_some());
+		assert!(!store.starred("me@csumb.edu", "people/2", Err(Problem::other("offline"))));
+		let grace = store.books[0].contacts[1].clone();
+		assert!(!store.is_starred("me@csumb.edu", &grace));
+		assert_eq!(
+			store.notice.as_ref().unwrap().message,
+			"Could not add Grace to favorites. offline"
+		);
+	}
+
+	#[test]
+	fn favorites_and_labels_narrow_the_list_without_the_directory() {
+		let mut store = store();
+		assert!(store.set_query("hed".to_owned()).is_some());
+		assert!(store.searches_directory());
+		assert!(store.choose_filter(Filter::Favorites).is_none());
+		assert!(store.books[0].directory.is_empty());
+		store.books[0].store(starred_ada());
+		store.set_query(String::new());
+		let shown: Vec<String> = store
+			.visible(&store.books[0])
+			.iter()
+			.map(|c| c.name.clone())
+			.collect();
+		assert_eq!(shown, ["Ada"]);
+		store.choose_filter(Filter::Label("family".to_owned()));
+		assert_eq!(store.visible(&store.books[0]).len(), 1);
+		store.choose_filter(Filter::All);
+		assert_eq!(store.total(), 2);
+		store.set_query("is:starred".to_owned());
+		assert_eq!(store.total(), 1);
+	}
+
+	#[test]
+	fn a_label_is_renamed_and_deleted_in_every_account_that_has_it() {
+		let mut store = store();
+		store.choose_filter(Filter::Label("Family".to_owned()));
+		let html = {
+			let mut dom = VirtualDom::new_with_props(
+				Harness,
+				HarnessProps {
+					setup: |store| {
+						store.choose_filter(Filter::Label("Family".to_owned()));
+					},
+				},
+			);
+			dom.rebuild_in_place();
+			dioxus_ssr::render(&dom)
+		};
+		assert_shows(&html, &["Label: Family", "Rename", "Delete label"]);
+		assert!(!html.contains("Grace"));
+
+		store.start_rename();
+		store.type_label_name("Relatives".to_owned());
+		let calls = store.begin_rename();
+		assert!(matches!(
+			calls.as_slice(),
+			[Call::RenameLabel { resource, name, .. }] if resource == "contactGroups/1" && name == "Relatives"
+		));
+		assert_eq!(store.label_tool, Some(LabelTool::Working(1)));
+		let relatives = Group {
+			resource: "contactGroups/1".to_owned(),
+			name: "Relatives".to_owned(),
+		};
+		assert!(store.renamed("me@csumb.edu", "contactGroups/1", Ok(relatives)));
+		assert_eq!(store.filter, Filter::Label("Relatives".to_owned()));
+		assert_eq!(store.books[0].contacts[0].labels, ["Relatives"]);
+		assert!(store.label_tool.is_none());
+
+		store.start_delete();
+		let calls = store.begin_delete();
+		assert_eq!(calls.len(), 1);
+		assert!(store.deleted("me@csumb.edu", "contactGroups/1", Ok(())));
+		assert_eq!(store.filter, Filter::All);
+		assert!(store.books[0].groups.is_empty());
+		assert!(store.books[0].contacts[0].labels.is_empty());
 	}
 
 	#[test]

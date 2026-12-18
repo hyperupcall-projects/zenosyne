@@ -737,11 +737,11 @@ pub(super) fn event_scope_control<'a>(
 				.height(height)
 				.padding(0)
 				.on_press_maybe((!busy).then_some(request))
-				.style(super::super::view_half_style(false));
+				.style(super::super::controls::split_half(false));
 			return container(single)
 				.id(iced::widget::Id::new("event-delete"))
 				.clip(true)
-				.style(super::super::view_button_style(false))
+				.style(super::super::controls::split_shell(false))
 				.into();
 		}
 		let single = button(
@@ -753,11 +753,11 @@ pub(super) fn event_scope_control<'a>(
 		.width(Fill)
 		.height(height)
 		.on_press_maybe((!busy).then_some(request))
-		.style(super::super::view_half_style(true));
+		.style(super::super::controls::split_half(true));
 		return container(single)
 			.id(iced::widget::Id::new("event-save"))
 			.clip(true)
-			.style(super::super::view_button_style(true))
+			.style(super::super::controls::split_shell(true))
 			.into();
 	}
 
@@ -781,7 +781,7 @@ pub(super) fn event_scope_control<'a>(
 				.height(height)
 				.padding(0)
 				.on_press_maybe((!busy).then_some(request.clone()))
-				.style(super::super::view_half_style(false)),
+				.style(super::super::controls::split_half(false)),
 		)
 		.id(iced::widget::Id::new("event-delete"))
 		.into()
@@ -796,7 +796,7 @@ pub(super) fn event_scope_control<'a>(
 			.width(Fill)
 			.height(height)
 			.on_press_maybe((!busy).then_some(request.clone()))
-			.style(super::super::view_half_style(true)),
+			.style(super::super::controls::split_half(true)),
 		)
 		.id(iced::widget::Id::new("event-save"))
 		.width(Fill)
@@ -818,7 +818,7 @@ pub(super) fn event_scope_control<'a>(
 		.height(height)
 		.padding(0)
 		.on_press_maybe((!busy).then_some(toggle.clone()))
-		.style(super::super::view_half_style(!deleting)),
+		.style(super::super::controls::split_half(!deleting)),
 	)
 	.id(iced::widget::Id::new(if deleting {
 		"event-delete-menu"
@@ -847,7 +847,7 @@ pub(super) fn event_scope_control<'a>(
 	)
 	.width(if deleting { Length::Shrink } else { Fill })
 	.clip(true)
-	.style(super::super::view_button_style(!deleting));
+	.style(super::super::controls::split_shell(!deleting));
 
 	let open = state.calendar.edit_draft.as_ref().is_some_and(|draft| {
 		if deleting {
