@@ -1065,6 +1065,44 @@ pub fn secondary(t: &Theme, s: button::Status) -> button::Style {
 	)
 }
 
+/// One side of a split button: the filled primary or the plain secondary
+/// label, clear at rest so the shell's rounded fill and edge show through, and
+/// tinted on its own when hovered or pressed.
+pub fn split_half(filled: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+	move |t, s| {
+		let mut style = if filled {
+			primary(t, s)
+		} else {
+			secondary(t, s)
+		};
+		if matches!(s, button::Status::Active | button::Status::Disabled) {
+			style.background = None;
+		}
+		style.border = Border::default();
+		style.shadow = Shadow::default();
+		style
+	}
+}
+
+/// The outline, fill, and lift a split button's halves sit in, matching a
+/// single primary or secondary button at rest.
+pub fn split_shell(filled: bool) -> impl Fn(&Theme) -> container::Style {
+	move |t| {
+		let style = if filled {
+			primary(t, button::Status::Active)
+		} else {
+			secondary(t, button::Status::Active)
+		};
+		container::Style {
+			background: style.background,
+			text_color: Some(style.text_color),
+			border: style.border,
+			shadow: style.shadow,
+			..Default::default()
+		}
+	}
+}
+
 /// The secondary button with square corners, for buttons flush against the
 /// panel's edges.
 pub fn square(t: &Theme, s: button::Status) -> button::Style {
@@ -2241,6 +2279,38 @@ mod tests {
 					>= 4.5,
 				"{name}: muted text"
 			);
+		}
+	}
+
+	#[test]
+	fn split_buttons_draw_labels_and_chevrons_that_stand_out_from_their_fill() {
+		let catalog = crate::theme::Catalog::built_in();
+		for (hue, name) in zenosyne_core::theme::calendar::Hue::ALL
+			.into_iter()
+			.flat_map(|hue| catalog.names().into_iter().map(move |name| (hue, name)))
+		{
+			let theme = &catalog.resolve_hue(&name, hue).theme;
+			let name = format!("{name} {hue:?}");
+			let palette = theme.extended_palette();
+			// The Save side's chevron and divider use the filled accent's label;
+			// the Delete side's use the page text.
+			for (filled, mark) in [
+				(true, palette.primary.base.text),
+				(false, palette.background.base.text),
+			] {
+				let Some(iced::Background::Color(fill)) = split_shell(filled)(theme).background
+				else {
+					panic!("{name}: missing split fill");
+				};
+				let label = split_half(filled)(theme, button::Status::Active).text_color;
+				for (what, color) in [("label", label), ("chevron", mark)] {
+					assert!(
+						fill.relative_contrast(color) >= 3.0,
+						"{name}: split {what} on {} fill",
+						if filled { "save" } else { "delete" }
+					);
+				}
+			}
 		}
 	}
 
