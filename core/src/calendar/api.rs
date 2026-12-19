@@ -1230,7 +1230,9 @@ fn editor_event(mut entry: EventEntry, original: &Event) -> Result<Event, String
 		primary: false,
 		selected_by_google: true,
 	};
-	parse_event(entry, &calendar, original.start.date_naive())
+	// The editor fetched this event by ID. The series can start on a
+	// different day from the occurrence being edited.
+	parse_event_in_range(entry, &calendar, NaiveDate::MIN, NaiveDate::MAX)
 		.ok_or_else(|| "Could not read habit series".into())
 }
 
@@ -3477,6 +3479,50 @@ mod tests {
 		assert!(parse_event_in_range(entry(), &calendar, day(14), day(22)).is_some());
 		assert!(parse_event_in_range(entry(), &calendar, day(14), day(19)).is_none());
 		assert!(parse_event_in_range(entry(), &calendar, day(22), day(25)).is_none());
+	}
+
+	#[test]
+	fn the_editor_loads_an_all_day_series_that_started_before_the_clicked_occurrence() {
+		use super::*;
+		use crate::calendar::EditDraft;
+		use serde_json::json;
+
+		let day = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+		let mut occurrence = Event::new(
+			"series_20261217",
+			"work",
+			"Stand Up (rescheduled)",
+			date_at(day, 9, 0),
+			date_at(day, 9, 30),
+		);
+		occurrence.details.recurring_event_id = Some("series".into());
+		let master = with_transport(
+			Box::new(|method, url, body| {
+				assert_eq!(method, "GET");
+				assert!(url.contains("/work/events/series?"));
+				assert!(body.is_none());
+				Ok(json!({
+					"id": "series",
+					"summary": "Stand Up",
+					"start": { "date": "2026-12-10" },
+					"end": { "date": "2026-12-11" },
+					"recurrence": ["RRULE:FREQ=WEEKLY"]
+				})
+				.to_string())
+			}),
+			|| fetch_event("fake-token", &occurrence, "series"),
+		)
+		.unwrap();
+
+		assert!(master.all_day);
+		assert_eq!(master.start.date_naive(), day - chrono::Days::new(7));
+		let draft = EditDraft::from_habit_occurrence(&occurrence, &master);
+		assert_eq!(draft.series_id.as_deref(), Some("series"));
+		assert_eq!(draft.rule.repeat, crate::recurrence::RepeatMode::Weekly);
+		assert_eq!(draft.id, occurrence.id);
+		assert_eq!(draft.title, occurrence.title);
+		assert_eq!(draft.start, occurrence.start);
+		assert_eq!(draft.end, occurrence.end);
 	}
 
 	#[test]
