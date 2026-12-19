@@ -142,6 +142,11 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			if state.calendar.open_event.as_deref() == Some(id.as_str()) {
 				match result {
 					Ok((event, draft)) => {
+						// The master may stand in for the occurrence that was
+						// opened; its editor stays open if it was.
+						if state.calendar.editing.as_deref() == Some(id.as_str()) {
+							state.calendar.editing = Some(event.id.clone());
+						}
 						state.calendar.open_event = Some(event.id.clone());
 						if state.calendar.detail_event.is_some() || event.id != id {
 							state.calendar.detail_event = Some(event);
@@ -383,10 +388,20 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 					})
 				});
 			state.calendar.open_event = Some(id);
+			state.calendar.editing = None;
 			// Recorded during this click, before the message is handled.
 			state.calendar.details_below = ui::calendar::click_was_in_the_top_half();
 			state.inbox.picker = None;
 			Task::batch(close_block.into_iter().chain(habit_load).chain(series_load))
+		}
+		EventMessage::EventEditOpened(id) => {
+			let opened = update(state, EventMessage::EventOpened(id));
+			let started = update(state, EventMessage::EventEditStarted);
+			Task::batch([opened, started])
+		}
+		EventMessage::EventEditStarted => {
+			state.calendar.editing = state.calendar.open_event.clone();
+			Task::none()
 		}
 		EventMessage::EventClosed => {
 			let save_task_desc = state
@@ -402,6 +417,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			state.clock_open = None;
 			state.notes.attach_target = None;
 			state.calendar.open_event = None;
+			state.calendar.editing = None;
 			state.travel.open = None;
 			state.calendar_selection.clear();
 			if state.timeblocking.block.is_none() && state.timeblocking.focus.is_none() {

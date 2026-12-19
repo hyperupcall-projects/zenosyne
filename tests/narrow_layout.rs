@@ -1661,7 +1661,7 @@ fn the_task_editor_sets_project_and_priority_and_offers_a_location() -> Result<(
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened("task:backlog".into())),
+		Message::Event(EventMessage::EventEditOpened("task:backlog".into())),
 	);
 	// Tall enough to fit the whole editor, since a click needs its target on screen.
 	let size = Size::new(560.0, 2000.0);
@@ -1740,7 +1740,7 @@ fn the_task_editor_adds_custom_labels() -> Result<(), Error> {
 	let mut state = timeblocking_state();
 	let _ = app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened("task:backlog".into())),
+		Message::Event(EventMessage::EventEditOpened("task:backlog".into())),
 	);
 
 	// Open the label picker, type a custom label, and click "Create label".
@@ -1777,7 +1777,7 @@ fn task_actions_are_ordered_reachable_and_delete_requires_confirmation() -> Resu
 			state.screen = screen;
 			let _ = app::update(
 				&mut state,
-				Message::Event(EventMessage::EventOpened("task:backlog".into())),
+				Message::Event(EventMessage::EventEditOpened("task:backlog".into())),
 			);
 			let size = Size::new(width, 800.0);
 			// Render the independent details editor at its configured width.
@@ -2362,7 +2362,7 @@ fn backlog_shows_unscheduled_tasks_with_independent_deadline_and_time_editors() 
 	));
 	let _ = app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened("task:backlog".into())),
+		Message::Event(EventMessage::EventEditOpened("task:backlog".into())),
 	);
 	assert_eq!(state.task_editor().title, "Research outline");
 	let _ = app::update(
@@ -3075,7 +3075,7 @@ fn deadline_and_time_editors_stay_inside_narrow_backlog_windows() -> Result<(), 
 			Some(zenosyne_core::calendar::deadline::parse_input("2026-12-31").unwrap());
 		let _ = app::update(
 			&mut state,
-			Message::Event(EventMessage::EventOpened("task:backlog".into())),
+			Message::Event(EventMessage::EventEditOpened("task:backlog".into())),
 		);
 		assert_eq!(state.task_editor().deadline, "2026-12-31");
 		let mut ui = render(&state, Size::new(width, 720.0));

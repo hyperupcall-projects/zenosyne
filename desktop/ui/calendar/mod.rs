@@ -17,6 +17,7 @@ mod schedule;
 mod search;
 #[cfg(test)]
 mod sleep_tests;
+mod summary;
 #[cfg(test)]
 mod tests;
 mod two_week;
@@ -39,6 +40,7 @@ pub use pointer::*;
 pub use preview::preview_view;
 pub use schedule::*;
 pub(crate) use search::*;
+use summary::{shows_summary, summary_pane};
 pub use two_week::*;
 pub use week::*;
 

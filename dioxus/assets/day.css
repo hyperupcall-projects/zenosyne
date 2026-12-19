@@ -2592,6 +2592,42 @@ button.unresolved-bar:focus-visible {
     align-items: stretch;
 }
 
+/* The read-only sheet an item opens with. Edit takes the Save button's place. */
+.summary-edit {
+    flex: 3;
+    min-width: 0;
+    min-height: 40px;
+}
+
+.summary-when {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.summary-when p,
+.summary-value {
+    margin: 0;
+}
+
+.summary-date {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.summary-value {
+    overflow-wrap: anywhere;
+}
+
+.summary-value.urgent {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.summary-description {
+    white-space: pre-wrap;
+}
+
 .editor-trash-group {
     flex: none;
     display: flex;

@@ -28,6 +28,7 @@ pub mod shared_sign_in;
 pub mod sleep;
 pub mod sources;
 pub mod span;
+pub mod summary;
 pub mod task_metadata;
 pub mod task_sort;
 pub mod time_format;
@@ -1332,6 +1333,10 @@ pub struct Store {
 	pub hour_height: f32,
 	/// The event whose details are open, by id.
 	pub open_event: Option<String>,
+	/// The open event whose editor is showing, by id. Any other open event
+	/// shows its read-only summary, so opening another item goes back to
+	/// reading.
+	pub editing: Option<String>,
 	/// An off-day habit master or unsaved habit shown only in the details pane.
 	pub detail_event: Option<Event>,
 	/// The details card sits at the bottom when the click was in the top half.
@@ -1441,6 +1446,7 @@ impl Store {
 			error: None,
 			hour_height: DEFAULT_HOUR_HEIGHT,
 			open_event: None,
+			editing: None,
 			detail_event: None,
 			details_below: false,
 			color_editor: None,
@@ -1479,6 +1485,7 @@ impl Store {
 			error: None,
 			hour_height: DEFAULT_HOUR_HEIGHT,
 			open_event: None,
+			editing: None,
 			detail_event: None,
 			details_below: false,
 			color_editor: None,

@@ -42,6 +42,7 @@ mod sleep;
 mod sleep_alarms;
 mod sleep_automations;
 mod style;
+mod summary;
 mod task_bulk;
 mod time_span;
 mod travel;
@@ -1636,7 +1637,7 @@ fn TimelineActions(
 					}
 				}
 				button { r#type: "button", role: "menuitem", disabled,
-					onclick: move |_| { close_edit(); on_edit.call(()); }, "Edit"
+					onclick: move |_| { close_edit(); editor::open_next_in_editor(); on_edit.call(()); }, "Edit"
 				}
 			}
 		}

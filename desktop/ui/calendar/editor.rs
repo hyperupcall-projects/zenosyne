@@ -136,10 +136,9 @@ pub fn event_editor<'a>(
 	if draft.loading {
 		let mut loading = column![text("Loading recurrence…").size(metrics.label())].spacing(6);
 		if state.calendar.error.is_some() {
-			loading = loading.push(
-				crate::ui::controls::quiet_button("Retry")
-					.on_press(Message::Event(EventMessage::EventOpened(event.id.clone()))),
-			);
+			loading = loading.push(crate::ui::controls::quiet_button("Retry").on_press(
+				Message::Event(EventMessage::EventEditOpened(event.id.clone())),
+			));
 		}
 		return loading.into();
 	}

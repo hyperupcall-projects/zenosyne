@@ -380,6 +380,8 @@ fn event_footer_and_delete_menu_keep_their_layout() {
 	event.details.link = "https://calendar.google.com/event?eid=1".into();
 	event.details.recurring_event_id = Some("series".into());
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(
 		state.calendar.event("standup").unwrap(),
 	));
@@ -505,6 +507,8 @@ fn a_repeating_time_block_can_be_deleted_with_its_planned_tasks() {
 	event.details.recurring_event_id = Some("series".into());
 	let calendar_id = event.calendar_id.clone();
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(
 		state.calendar.event("standup").unwrap(),
 	));
@@ -612,6 +616,8 @@ fn a_single_time_block_with_planned_tasks_offers_deleting_them_too() {
 	snapshot.events = vec![block.clone()];
 	state.calendar = calendar::Store::with_snapshot(snapshot);
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(&block));
 	let metrics = Metrics::of(Size::new(360.0, 800.0));
 	let label = "Delete including planned tasks";
@@ -933,6 +939,8 @@ fn a_habit_uses_the_shared_end_clock_and_duration_controls() {
 		habit.details.habit = true;
 		state.calendar = calendar::Store::with_snapshot(snapshot);
 		state.calendar.open_event = Some("standup".into());
+		// The editor, not the read-only summary an item opens with.
+		state.calendar.editing = state.calendar.open_event.clone();
 		let event = state.calendar.event("standup").unwrap();
 		state.calendar.edit_draft = Some(calendar::EditDraft::from_event(event));
 		let metrics = Metrics::of(Size::new(width, 1000.0));
@@ -981,8 +989,12 @@ fn the_all_day_control_offers_intraday_and_all_day_modes() {
 	let mut state = State::blank();
 	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	state.calendar.begin_edit("standup");
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	let metrics = Metrics::of(Size::new(360.0, 1000.0));
 	fn render<'a>(state: &'a State, metrics: &Metrics) -> iced_test::Simulator<'a, Message> {
 		iced_test::Simulator::with_size(
@@ -1074,6 +1086,8 @@ fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	));
 	state.calendar = calendar::Store::with_snapshot(snapshot);
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	let event = state.calendar.event("standup").unwrap();
 	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(event));
 	let metrics = Metrics::of(Size::new(300.0, 800.0));
@@ -1228,6 +1242,8 @@ fn releasing_at_the_end_of_the_duration_track_leaves_thirty_more_minutes() {
 	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
 	state.calendar.begin_edit("standup");
 	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
 	let metrics = Metrics::of(Size::new(300.0, 800.0));
 	for limit in [120, 150] {
 		let draft = state.calendar.edit_draft.as_ref().unwrap();
@@ -1294,7 +1310,7 @@ fn details_organization_meeting_and_labels_follow_reorganized_layout() {
 	state.calendar = calendar::Store::with_snapshot(snapshot);
 	let _ = crate::app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened("standup".into())),
+		Message::Event(EventMessage::EventEditOpened("standup".into())),
 	);
 	let metrics = Metrics::of(Size::new(420.0, 1400.0));
 	let mut ui = iced_test::Simulator::with_size(
@@ -1345,7 +1361,7 @@ fn event_title_click_enters_rename_and_enter_saves() {
 	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
 	let _ = crate::app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened("standup".into())),
+		Message::Event(EventMessage::EventEditOpened("standup".into())),
 	);
 	let metrics = Metrics::of(Size::new(400.0, 1000.0));
 	let title = state.calendar.event("standup").unwrap().title.clone();
@@ -1410,7 +1426,7 @@ fn a_habit_planned_in_a_block_opens_with_habit_details() {
 		}
 		let _ = crate::app::update(
 			&mut state,
-			Message::Event(EventMessage::EventOpened("planned-read".into())),
+			Message::Event(EventMessage::EventEditOpened("planned-read".into())),
 		);
 		let metrics = Metrics::of(Size::new(440.0, 2200.0));
 		let mut ui = iced_test::Simulator::with_size(
@@ -1726,8 +1742,9 @@ fn time_block_regions_dispatch_different_actions() {
 				1 => assert!(
 					matches!(&messages[0], Message::TimeBlocking(crate::timeblocking::Action::Plan(id)) if id == "standup")
 				),
+				// Edit opens the editor rather than the read-only summary.
 				_ => assert!(
-					matches!(&messages[0], Message::Event(EventMessage::EventOpened(id)) if id == "standup")
+					matches!(&messages[0], Message::Event(EventMessage::EventEditOpened(id)) if id == "standup")
 				),
 			}
 		}
@@ -4810,7 +4827,7 @@ fn scheduled_task_deadline_follows_repeat_and_opens_the_original_task() {
 	);
 	let _ = crate::app::update(
 		&mut state,
-		Message::Event(EventMessage::EventOpened(markers[0].id.clone())),
+		Message::Event(EventMessage::EventEditOpened(markers[0].id.clone())),
 	);
 	assert_eq!(state.calendar.open_event.as_deref(), Some("standup"));
 	let draft = state.calendar.edit_draft.as_ref().unwrap();

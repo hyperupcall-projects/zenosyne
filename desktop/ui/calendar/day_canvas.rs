@@ -105,7 +105,7 @@ impl Block {
 		}
 		actions.push((
 			"Edit",
-			Message::Event(EventMessage::EventOpened(self.id.clone())),
+			Message::Event(EventMessage::EventEditOpened(self.id.clone())),
 		));
 		actions
 	}

@@ -131,7 +131,38 @@ pub(crate) async fn worker<T: Send + 'static>(
 		.and_then(|result| result)
 }
 
-/// The sheet for whatever kind of item `event` is.
+/// Set by a menu's Edit just before it opens the sheet, so the sheet starts
+/// in the editor rather than the read-only summary. Taken when it mounts.
+static OPEN_IN_EDITOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Makes the next sheet to open start in its editor.
+pub(crate) fn open_next_in_editor() {
+	OPEN_IN_EDITOR.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Ticks a task or habit off, or back on, and returns it as written. Blocks.
+pub(crate) fn toggle_completion(event: &Event) -> Result<Event, String> {
+	let mut updated = event.clone();
+	updated.completed = !updated.completed;
+	updated.details.habit_completed_at = updated.completed.then(zenosyne_core::clock::now);
+	if updated.is_task() {
+		calendar::set_linked_task_status(
+			&updated,
+			if updated.completed {
+				tb::TaskStatus::Completed
+			} else {
+				tb::TaskStatus::Active
+			},
+		)
+	} else {
+		calendar::set_habit_completed(&updated)?;
+		Ok(updated)
+	}
+}
+
+/// The sheet for whatever kind of item `event` is. An item opens read-only,
+/// apart from sleep and a habit being added, and its Edit button brings up
+/// the editor.
 #[component]
 pub fn Editor(
 	event: Event,
@@ -140,20 +171,54 @@ pub fn Editor(
 	on_saved: EventHandler<()>,
 	on_config: EventHandler<Config>,
 ) -> Element {
-	let event = if calendar::deadline::is_marker(&event) {
-		let Some(original) = context
+	let mut editing =
+		use_signal(|| OPEN_IN_EDITOR.swap(false, std::sync::atomic::Ordering::Relaxed));
+	// The item as the summary last wrote it, such as just ticked off.
+	let mut edited = use_signal(|| None::<Event>);
+	let Some(event) = opened(event, &context) else {
+		return rsx! {};
+	};
+	if editing() || event.details.sleep.is_some() || event.id == crate::habits::NEW_HABIT_ID {
+		let event = edited().unwrap_or(event);
+		rsx! { EditSheet { event, context, on_close, on_saved, on_config } }
+	} else {
+		rsx! {
+			crate::summary::SummarySheet {
+				event, context, on_close, on_saved,
+				on_edit: move |current| {
+					edited.set(Some(current));
+					editing.set(true);
+				},
+			}
+		}
+	}
+}
+
+/// What opens for `event`: a deadline marker opens its task, and a habit's
+/// event is named after the habit.
+fn opened(event: Event, context: &EditContext) -> Option<Event> {
+	let mut event = if calendar::deadline::is_marker(&event) {
+		context
 			.events
 			.iter()
-			.find(|original| original.id == calendar::deadline::source_id(&event.id))
-		else {
-			return rsx! {};
-		};
-		original.clone()
+			.find(|original| original.id == calendar::deadline::source_id(&event.id))?
+			.clone()
 	} else {
 		event
 	};
-	let mut event = event;
 	crate::habits::name_events(std::slice::from_mut(&mut event));
+	Some(event)
+}
+
+/// The editor for whatever kind of item `event` is.
+#[component]
+fn EditSheet(
+	event: Event,
+	context: EditContext,
+	on_close: EventHandler<()>,
+	on_saved: EventHandler<()>,
+	on_config: EventHandler<Config>,
+) -> Element {
 	if event.details.sleep.is_some() {
 		rsx! { SleepEditor { event, context, on_close, on_saved, on_config } }
 	} else if event.is_task() && !(event.is_calendar_task() && event.is_habit()) {
@@ -166,7 +231,7 @@ pub fn Editor(
 /// The frame every editor shares. Tapping outside does nothing: a stray tap
 /// must not throw away what has been typed.
 #[component]
-fn Sheet(
+pub(crate) fn Sheet(
 	title: String,
 	source: day::Source,
 	on_close: EventHandler<()>,
@@ -1306,29 +1371,11 @@ fn EventEditor(
 		if completing() {
 			return;
 		}
-		let mut updated = original();
-		updated.completed = !updated.completed;
-		updated.details.habit_completed_at = updated.completed.then(zenosyne_core::clock::now);
+		let current = original();
 		completing.set(true);
 		error.set(None);
 		spawn(async move {
-			let written = updated.clone();
-			let result = worker(move || {
-				if written.is_task() {
-					calendar::set_linked_task_status(
-						&written,
-						if written.completed {
-							tb::TaskStatus::Completed
-						} else {
-							tb::TaskStatus::Active
-						},
-					)
-				} else {
-					calendar::set_habit_completed(&written)?;
-					Ok(written)
-				}
-			})
-			.await;
+			let result = worker(move || toggle_completion(&current)).await;
 			completing.set(false);
 			match result {
 				Ok(updated) => {
@@ -2329,7 +2376,7 @@ fn MeetingEditor(
 
 /// Joining a call, and answering an invitation.
 #[component]
-fn MeetingActions(
+pub(crate) fn MeetingActions(
 	event: Event,
 	settings: CalendarSettings,
 	/// Whether an occurrence is answered for its whole series, as on the
@@ -4177,8 +4224,27 @@ mod tests {
 		event: Event,
 	}
 
+	/// The editor behind the read-only summary's Edit button.
 	#[allow(non_snake_case)]
 	fn Harness(props: HarnessProps) -> Element {
+		let context = context();
+		let Some(event) = opened(props.event, &context) else {
+			return rsx! {};
+		};
+		rsx! {
+			EditSheet {
+				event,
+				context,
+				on_close: |_| {},
+				on_saved: |_| {},
+				on_config: |_| {},
+			}
+		}
+	}
+
+	/// The sheet as it opens.
+	#[allow(non_snake_case)]
+	fn OpeningHarness(props: HarnessProps) -> Element {
 		rsx! {
 			Editor {
 				event: props.event,
@@ -4188,6 +4254,49 @@ mod tests {
 				on_config: |_| {},
 			}
 		}
+	}
+
+	fn render_opening(event: Event) -> String {
+		let mut dom = VirtualDom::new_with_props(OpeningHarness, HarnessProps { event });
+		dom.rebuild_in_place();
+		dioxus_ssr::render(&dom)
+	}
+
+	#[test]
+	fn an_item_opens_read_only_with_edit_in_place_of_save() {
+		let mut event = task();
+		event.details.description = "Check the totals".into();
+		let html = render_opening(event);
+		assert!(html.contains(">Check the totals<"), "{html}");
+		assert!(
+			html.contains(">Status<") && html.contains(">Not done<"),
+			"{html}"
+		);
+		let footer = html.split("class=\"editor-footer\"").nth(1).unwrap();
+		let close = footer.find(">Close<").unwrap();
+		let edit = footer.find(">Edit<").unwrap();
+		assert!(close < edit);
+		// Changing, moving and deleting wait behind Edit.
+		for editor_only in [
+			">Save<",
+			">Move to inbox<",
+			"aria-label=\"Delete\"",
+			"Organization",
+		] {
+			assert!(!html.contains(editor_only), "{editor_only} in {html}");
+		}
+	}
+
+	#[test]
+	fn sleep_and_a_new_habit_open_in_their_editors() {
+		let mut habit = event(crate::habits::NEW_HABIT_ID, "blocks", "Stretch");
+		habit.details.habit = true;
+		let html = render_opening(habit);
+		assert!(!html.contains(">Edit<"), "{html}");
+		let mut night = event("night", "blocks", "Sleep");
+		night.details.sleep = Some(calendar::sleep::Record::planned(night.end.date_naive()));
+		let html = render_opening(night);
+		assert!(!html.contains(">Edit<"), "{html}");
 	}
 
 	fn render(event: Event) -> String {

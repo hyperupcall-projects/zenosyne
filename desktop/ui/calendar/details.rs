@@ -1,4 +1,4 @@
-//! The read-only details of an event.
+//! The details pane of an event: its read-only summary, or its editor.
 
 use super::*;
 use iced::widget::column;
@@ -24,6 +24,11 @@ pub fn details_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	if event.details.sleep.is_some() {
 		return sleep_editor(state, event, metrics);
 	}
+	if shows_summary(state, event)
+		&& let Some(pane) = summary_pane(state, event, metrics)
+	{
+		return pane;
+	}
 	let mut body = column![].spacing(metrics.spacing).width(Fill);
 	if let Some(banner) = invitation_banner(state, event, metrics) {
 		body = body.push(banner);
@@ -31,8 +36,8 @@ pub fn details_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	if event.task_ref().is_some() {
 		body = body.push(super::super::timeblocking::fields(state, event, metrics));
 	} else {
-		// An event is edited right here. There is no separate Edit button and
-		// no popup: every field the app can write is in the pane.
+		// Behind the summary's Edit button, every field the app can write is
+		// in the pane: there is no popup.
 		body = body.push(event_editor(state, event, metrics));
 	}
 

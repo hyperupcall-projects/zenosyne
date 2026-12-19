@@ -977,7 +977,12 @@ pub enum EventMessage {
 	EventLabelPicked(String),
 	EventLabelRemove(String),
 	FormEdited(FormField, text_editor::Action),
+	/// Opens an item's details, read-only unless it is being created.
 	EventOpened(String),
+	/// Opens an item straight into its editor.
+	EventEditOpened(String),
+	/// Edit on the read-only details: the open item's editor replaces them.
+	EventEditStarted,
 	EventClosed,
 	/// The user moved or resized an event on the day grid. Preview the time,
 	/// then ask for recurrence scope and guest notifications before saving.
