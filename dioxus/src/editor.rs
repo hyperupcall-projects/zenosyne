@@ -3573,6 +3573,35 @@ pub(crate) fn ProjectsField(
 	}
 }
 
+#[component]
+pub(crate) fn MultilineInput(
+	class: &'static str,
+	label: &'static str,
+	placeholder: &'static str,
+	value: String,
+	#[props(default)] disabled: bool,
+	#[props(default)] rows: Option<usize>,
+	on_input: EventHandler<String>,
+	#[props(default)] on_commit: Option<EventHandler<String>>,
+) -> Element {
+	rsx! {
+		textarea {
+			class: "client-input {class}",
+			aria_label: label,
+			placeholder,
+			rows: rows.map(|rows| rows.to_string()),
+			disabled,
+			value,
+			oninput: move |event| on_input.call(event.value()),
+			onchange: move |event| {
+				if let Some(on_commit) = on_commit {
+					on_commit.call(event.value());
+				}
+			},
+		}
+	}
+}
+
 /// Estimates how many visual lines `value` occupies in the compact mobile textarea.
 fn description_visual_lines(value: &str) -> usize {
 	let mut total = 0usize;
@@ -3602,21 +3631,21 @@ pub(crate) fn DescriptionField(
 	let rows = lines.clamp(2, 6);
 	let overflows = lines > 6;
 	let value_for_open = value.clone();
-	let value_for_blur = value.clone();
 
 	rsx! {
 		Field { label: "Description",
-			if overflows {
-				div { class: "editor-description-box",
-					textarea {
-						class: "client-input editor-notes",
-						rows: "{rows}",
-						placeholder: "Add description",
-						disabled: busy,
-						value: "{value}",
-						oninput: move |event| on_input.call(event.value()),
-						onchange: move |_| on_commit.call(value_for_blur.clone()),
-					}
+			div { class: "editor-description-box", "data-overflows": overflows.to_string(),
+				MultilineInput {
+					class: "editor-notes",
+					label: "Description",
+					placeholder: "Add description",
+					rows,
+					disabled: busy,
+					value,
+					on_input,
+					on_commit,
+				}
+				if overflows {
 					button {
 						class: "editor-see-more",
 						r#type: "button",
@@ -3626,16 +3655,6 @@ pub(crate) fn DescriptionField(
 						},
 						"See more"
 					}
-				}
-			} else {
-				textarea {
-					class: "client-input editor-notes",
-					rows: "{rows}",
-					placeholder: "Add description",
-					disabled: busy,
-					value: "{value}",
-					oninput: move |event| on_input.call(event.value()),
-					onchange: move |_| on_commit.call(value_for_blur.clone()),
 				}
 			}
 		}
@@ -3659,12 +3678,13 @@ pub(crate) fn DescriptionField(
 						}
 					}
 					div { class: "modal-body",
-						textarea {
-							class: "client-input editor-description-full",
+						MultilineInput {
+							class: "editor-description-full",
+							label: "Description",
 							placeholder: "Add description",
 							disabled: busy,
-							value: "{popup_draft}",
-							oninput: move |event| popup_draft.set(event.value()),
+							value: popup_draft(),
+							on_input: move |value| popup_draft.set(value),
 						}
 					}
 					div { class: "editor-footer",
@@ -4262,6 +4282,56 @@ mod tests {
 		let mut dom = VirtualDom::new_with_props(OpeningHarness, HarnessProps { event });
 		dom.rebuild_in_place();
 		dioxus_ssr::render(&dom)
+	}
+
+	#[test]
+	fn a_description_keeps_the_same_input_when_see_more_appears_and_disappears() {
+		use dioxus::core::{Event as DomEvent, Mutation};
+		use dioxus::html::{
+			PlatformEventData, SerializedFormData, SerializedHtmlEventConverter,
+			set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
+
+		fn description() -> Element {
+			let mut value = use_signal(|| "One line".to_owned());
+			rsx! {
+				DescriptionField {
+					value: value(),
+					busy: false,
+					on_input: move |text| value.set(text),
+					on_commit: |_| {},
+				}
+			}
+		}
+
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new(description);
+		let input = dom
+			.rebuild_to_vec()
+			.edits
+			.into_iter()
+			.find_map(|edit| match edit {
+				Mutation::NewEventListener { name, id } if name == "input" => Some(id),
+				_ => None,
+			})
+			.unwrap();
+		for (value, rows, see_more) in [("1\n2\n3\n4\n5\n6\n7", 6, true), ("Short again", 2, false)]
+		{
+			let data = SerializedFormData::new(value.to_owned(), Vec::new());
+			let data = Rc::new(PlatformEventData::new(Box::new(data))) as Rc<dyn Any>;
+			dom.runtime()
+				.handle_event("input", DomEvent::new(data, true), input);
+			let edits = dom.render_immediate_to_vec();
+			assert!(!edits.edits.iter().any(|edit| matches!(
+				edit,
+				Mutation::NewEventListener { name, .. } if name == "input"
+			)));
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(&format!("rows=\"{rows}\"")), "{html}");
+			assert!(html.contains(value), "{html}");
+			assert_eq!(html.contains(">See more<"), see_more, "{html}");
+		}
 	}
 
 	#[test]

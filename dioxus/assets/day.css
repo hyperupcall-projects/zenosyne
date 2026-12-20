@@ -2727,16 +2727,23 @@ button.unresolved-bar:focus-visible {
 .editor-description-box {
     display: flex;
     flex-direction: column;
+}
+
+.editor-description-box[data-overflows="true"] {
     border: 1px solid var(--edge);
     border-radius: var(--radius-control);
     overflow: hidden;
     background: var(--card);
 }
 
-.editor-description-box .editor-notes {
+.editor-description-box[data-overflows="true"] > .editor-notes {
     border: 0;
     border-radius: 0;
     background: transparent;
+}
+
+.editor-description-box[data-overflows="true"]:focus-within {
+    border-color: var(--accent);
 }
 
 .editor-see-more {
@@ -4578,16 +4585,12 @@ button.unresolved-bar:focus-visible {
     border-radius: 8px;
 }
 
-.note-title,
-.note-text {
+.note-title {
     width: 100%;
     border: none;
     outline: none;
     background: transparent;
     color: inherit;
-}
-
-.note-title {
     font-size: 18px;
     font-weight: 600;
 }
@@ -4598,6 +4601,11 @@ button.unresolved-bar:focus-visible {
     border-color: transparent;
     color: inherit;
     resize: vertical;
+}
+
+.note-text::placeholder {
+    color: inherit;
+    opacity: 0.65;
 }
 
 .note-swatches {

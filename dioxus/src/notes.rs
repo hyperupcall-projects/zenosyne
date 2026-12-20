@@ -14,6 +14,8 @@ use zenosyne_core::habits::Library as HabitLibrary;
 use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
 use zenosyne_core::notes::{self, Library, Link, Pastel};
 
+use crate::editor::MultilineInput;
+
 /// How long typing must pause before the local copy is written.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// Shown while notes have nowhere to go.
@@ -556,13 +558,13 @@ fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Eleme
 						if viewing() {
 							NoteView { source: note.body.clone() }
 						} else {
-							textarea {
+							MultilineInput {
 								class: "note-text",
-								aria_label: "Text",
+								label: "Note text",
 								placeholder: "Write in Markdown",
-								value: "{note.body}",
-								oninput: move |event| {
-									library.write().edit(&body_id, |note| note.body = event.value());
+								value: note.body.clone(),
+								on_input: move |value| {
+									library.write().edit(&body_id, |note| note.body = value);
 									store.touched();
 								},
 							}
