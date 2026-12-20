@@ -557,6 +557,10 @@ pub struct ProjectsSettings {
 	/// In the order they are listed.
 	#[serde(default = "default_areas")]
 	pub areas: Vec<LifeArea>,
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	project_goals: BTreeMap<u64, u64>,
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	habit_goals: BTreeMap<String, u64>,
 	/// Weekly reviews, oldest first.
 	#[serde(skip_serializing_if = "Vec::is_empty")]
 	pub reviews: Vec<Review>,
@@ -590,6 +594,8 @@ impl Default for ProjectsSettings {
 		let mut settings = Self {
 			items,
 			areas: default_areas(),
+			project_goals: BTreeMap::new(),
+			habit_goals: BTreeMap::new(),
 			reviews: Vec::new(),
 			objective_goals_migrated: true,
 		};
@@ -679,6 +685,89 @@ impl ProjectsSettings {
 
 	pub fn remove(&mut self, id: u64) {
 		self.items.retain(|project| project.id != id);
+		self.project_goals.remove(&id);
+	}
+
+	pub fn project_goal(&self, project: &Project) -> Option<u64> {
+		let assigned = self.project_goals.get(&project.id).copied().filter(|goal| {
+			self.area(project.area)
+				.is_some_and(|area| area.goal(*goal).is_some())
+		});
+		self.resolve_goal(project.area, assigned, |objective| {
+			objective.projects.contains(&project.id)
+		})
+	}
+
+	pub fn habit_goal(&self, habit: &crate::habits::Habit) -> Option<u64> {
+		self.resolve_goal(
+			habit.area,
+			self.habit_goals.get(&habit.id).copied(),
+			|objective| objective.habits.contains(&habit.id),
+		)
+	}
+
+	pub fn habit_area(&self, habit: &crate::habits::Habit) -> u64 {
+		self.habit_goals
+			.get(&habit.id)
+			.and_then(|goal| self.find_goal(*goal))
+			.map_or_else(|| self.resolve_area(habit.area), |(area, _)| area.id)
+	}
+
+	fn resolve_goal(
+		&self,
+		area: u64,
+		assigned: Option<u64>,
+		linked: impl Fn(&Objective) -> bool,
+	) -> Option<u64> {
+		assigned
+			.filter(|id| self.find_goal(*id).is_some())
+			.or_else(|| {
+				let area = self.area(area)?;
+				area.objectives
+					.iter()
+					.find(|objective| linked(objective) && area.goal(objective.goal).is_some())
+					.map(|objective| objective.goal)
+					.or_else(|| area.goals.first().map(|goal| goal.id))
+			})
+	}
+
+	/// Record the inferred goal for legacy items once their goals are available.
+	pub fn migrate_item_goals(&mut self, habits: &[crate::habits::Habit]) -> bool {
+		let projects: Vec<_> = self
+			.items
+			.iter()
+			.filter(|project| !self.project_goals.contains_key(&project.id))
+			.filter_map(|project| self.project_goal(project).map(|goal| (project.id, goal)))
+			.collect();
+		let habits: Vec<_> = habits
+			.iter()
+			.filter(|habit| !self.habit_goals.contains_key(&habit.id))
+			.filter_map(|habit| self.habit_goal(habit).map(|goal| (habit.id.clone(), goal)))
+			.collect();
+		let changed = !projects.is_empty() || !habits.is_empty();
+		self.project_goals.extend(projects);
+		self.habit_goals.extend(habits);
+		changed
+	}
+
+	pub fn set_project_goal(&mut self, id: u64, goal: Option<u64>) {
+		if let Some(goal) = goal {
+			self.project_goals.insert(id, goal);
+		} else {
+			self.project_goals.remove(&id);
+		}
+	}
+
+	pub fn set_habit_goal(&mut self, id: &str, goal: Option<u64>) -> bool {
+		if self.habit_goals.get(id).copied() == goal {
+			return false;
+		}
+		if let Some(goal) = goal {
+			self.habit_goals.insert(id.to_owned(), goal);
+		} else {
+			self.habit_goals.remove(id);
+		}
+		true
 	}
 
 	pub fn area(&self, id: u64) -> Option<&LifeArea> {
@@ -810,6 +899,12 @@ impl ProjectsSettings {
 	/// kept elsewhere and are unassigned by the caller.
 	pub fn remove_area(&mut self, id: u64) {
 		if !matches!(id, PERSONAL_AREA | OTHER_AREA) {
+			if let Some(area) = self.areas.iter().find(|area| area.id == id) {
+				self.project_goals
+					.retain(|_, goal| area.goal(*goal).is_none());
+				self.habit_goals
+					.retain(|_, goal| area.goal(*goal).is_none());
+			}
 			self.areas.retain(|area| area.id != id);
 			for project in &mut self.items {
 				if project.area == id {
@@ -919,6 +1014,8 @@ impl ProjectsSettings {
 			return false;
 		}
 		area.goals.retain(|goal| goal.id != id);
+		self.project_goals.retain(|_, goal| *goal != id);
+		self.habit_goals.retain(|_, goal| *goal != id);
 		true
 	}
 
@@ -1796,6 +1893,46 @@ mod tests {
 		// From now on the area is always written.
 		let written = serde_json::to_value(&habit).unwrap();
 		assert_eq!(written["area"], OTHER_AREA);
+	}
+
+	#[test]
+	fn legacy_items_keep_their_inferred_goals_after_reordering() {
+		let mut projects = ProjectsSettings::default();
+		let first = projects.add_goal(PERSONAL_AREA, "First".into()).unwrap();
+		let second = projects.add_goal(PERSONAL_AREA, "Second".into()).unwrap();
+		let objective = projects
+			.add_objective(PERSONAL_AREA, second, "Existing link".into())
+			.unwrap();
+		let project = projects.add("Legacy project".into());
+		projects
+			.items
+			.iter_mut()
+			.find(|p| p.id == project)
+			.unwrap()
+			.area = PERSONAL_AREA;
+		let mut habit = crate::habits::Habit::new("legacy", "Legacy habit");
+		habit.area = PERSONAL_AREA;
+		projects
+			.objective_mut(objective)
+			.unwrap()
+			.habits
+			.push(habit.id.clone());
+		assert!(projects.migrate_item_goals(std::slice::from_ref(&habit)));
+		assert!(!projects.migrate_item_goals(std::slice::from_ref(&habit)));
+
+		let mut restored: ProjectsSettings =
+			toml::from_str(&toml::to_string(&projects).unwrap()).unwrap();
+		restored.area_mut(PERSONAL_AREA).unwrap().goals.swap(0, 1);
+		assert_eq!(
+			restored.project_goal(restored.get(project).unwrap()),
+			Some(first)
+		);
+		assert_eq!(restored.habit_goal(&habit), Some(second));
+		assert!(restored.remove_goal(first));
+		assert_eq!(
+			restored.project_goal(restored.get(project).unwrap()),
+			Some(second)
+		);
 	}
 
 	#[test]

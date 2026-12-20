@@ -628,6 +628,16 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 	if !habit.notes.is_empty() {
 		subtitle = subtitle.push(text(&habit.notes).size(metrics.label()).style(medium));
 	}
+	let projects = &state.config.projects;
+	let id = habit.id.clone();
+	subtitle = subtitle
+		.push(field_label("Life goal", metrics))
+		.push(super::life::goal_picker(
+			projects,
+			projects.habit_goal(habit),
+			move |goal| Message::Life(crate::life::Action::HabitGoal(id.clone(), goal)),
+			metrics,
+		));
 	let subtitle = container(subtitle)
 		.padding([10, 16])
 		.width(Fill)
@@ -1298,6 +1308,18 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
         ]
         .spacing(3),
         section_field(state, form, metrics),
+        column![
+            field_label("Life goal", metrics),
+            super::life::goal_picker(
+                &state.config.projects,
+                form.life_goal.or_else(|| {
+                    state.habits.library.habit(form.id.as_deref()?)
+                        .and_then(|habit| state.config.projects.habit_goal(habit))
+                }),
+                |goal| form_msg(FormAction::LifeGoal(goal)),
+                metrics,
+            ),
+        ].spacing(3),
         column![field_label("Color", metrics), color_section(form.color)].spacing(3),
         icons_section(form, metrics),
         goal_section(form, metrics),

@@ -3433,6 +3433,65 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 }
 
 #[test]
+fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let projects = &mut state.config.projects;
+	let goal = projects
+		.add_goal(config::PERSONAL_AREA, "Get fit".into())
+		.unwrap();
+	let second = projects
+		.add_goal(config::PERSONAL_AREA, "Explore".into())
+		.unwrap();
+	let project = projects.add("Trail plan".into());
+	projects
+		.items
+		.iter_mut()
+		.find(|p| p.id == project)
+		.unwrap()
+		.area = config::PERSONAL_AREA;
+	projects.set_project_goal(project, Some(second));
+	let mut habit = crate::habits::Habit::new("walk", "Walk every morning");
+	habit.area = config::PERSONAL_AREA;
+	state.habits.library.habits.push(habit);
+
+	let _ = update(
+		&mut state,
+		Message::Life(Action::Open(Selection::Area(config::PERSONAL_AREA))),
+	);
+	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
+	let messages = {
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Trail plan").is_err());
+		assert!(panel.find("Walk every morning").is_err());
+		panel.click("Show all").unwrap();
+		panel.into_messages().collect::<Vec<_>>()
+	};
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	let fit = panel.find("Get fit").unwrap().bounds();
+	let walk = panel.find("Walk every morning").unwrap().bounds();
+	let explore = panel.find("Explore").unwrap().bounds();
+	let plan = panel.find("Trail plan").unwrap().bounds();
+	assert!(fit.y < walk.y && walk.y < explore.y && explore.y < plan.y);
+	assert!(state.life.beside.is_none());
+	assert_eq!(
+		state
+			.config
+			.projects
+			.habit_goal(state.habits.library.habit("walk").unwrap()),
+		Some(goal)
+	);
+}
+
+#[test]
 fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 	use crate::life::{Action, Selection};
 	use iced::Settings;
