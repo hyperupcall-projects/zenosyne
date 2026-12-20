@@ -123,7 +123,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			// The phone can flip this switch too, through the synced config.
 			state.travel.show = state.config.travel.show;
 			if previous.notepad.text != state.config.notepad.text {
-				state.notepad = text_editor::Content::with_text(&state.config.notepad.text);
+				state.notepad = editor::Content::with_text(&state.config.notepad.text);
 			}
 			// Keep an open brain dump in step with an edit made outside the
 			// app, without disturbing a page that is not open.
@@ -136,7 +136,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 					.get(date)
 					.unwrap_or_default()
 					.to_owned();
-				state.brain_dump.editor = text_editor::Content::with_text(&text);
+				state.brain_dump.editor = iced::widget::text_editor::Content::with_text(&text);
 			}
 			state.audio.set_gain(state.config.alarm.sound.gain());
 			state.calendar.apply_task_colors(&state.config.calendar);

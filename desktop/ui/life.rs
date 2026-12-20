@@ -565,6 +565,36 @@ fn area_choices(projects: &ProjectsSettings) -> Vec<Choice<u64>> {
 		.collect()
 }
 
+pub(crate) fn goal_picker<'a>(
+	projects: &ProjectsSettings,
+	current: Option<u64>,
+	on_select: impl Fn(u64) -> Message + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let choices: Vec<_> = projects
+		.areas
+		.iter()
+		.flat_map(|area| {
+			area.goals.iter().map(move |goal| Choice {
+				id: goal.id,
+				name: format!("{} / {}", area.name, goal.name),
+			})
+		})
+		.collect();
+	if choices.is_empty() {
+		return label("No life goals yet.", metrics).into();
+	}
+	let current = choices
+		.iter()
+		.find(|choice| Some(choice.id) == current)
+		.cloned();
+	controls::pick_list(choices, current, move |to| on_select(to.id))
+		.placeholder("Choose a goal")
+		.text_size(metrics.label() - 1.0)
+		.width(Fill)
+		.into()
+}
+
 // ---------------------------------------------------------------------------
 // The main window.
 
@@ -1319,7 +1349,6 @@ fn area_panel<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
-	let projects = &state.config.projects;
 	let score = score_of(state);
 	let editable = area.id != OTHER_AREA;
 	// The goal or project open in the panel beside, marked in the lists.
@@ -1420,9 +1449,23 @@ fn area_panel<'a>(
 		})
 		.text_size(size - 1.0);
 		page = page.push(gap());
+		let mut goals_header = panel_heading("Goals", None, metrics).push(filter_picker);
+		if !area.goals.is_empty() {
+			goals_header = goals_header.push(
+				button(
+					text(if open.show_all {
+						"Show less"
+					} else {
+						"Show all"
+					})
+					.size(size),
+				)
+				.on_press(msg(Action::ShowAll))
+				.style(controls::secondary),
+			);
+		}
 		page = page.push(
-			panel_heading("Goals", None, metrics)
-				.push(filter_picker)
+			goals_header
 				.push(add_toggle(
 					"Add goal",
 					Adding::Goal,
@@ -1470,6 +1513,13 @@ fn area_panel<'a>(
 					.width(Fill)
 					.style(picked_card(picked == Some(Selection::Goal(goal.id)))),
 			);
+			if open.show_all {
+				page = page.push(
+					container(goal_items(state, area.id, goal.id, open, metrics))
+						.padding([0, 10])
+						.width(Fill),
+				);
+			}
 		}
 		if area.goals.is_empty() {
 			page = page.push(label(
@@ -1484,61 +1534,14 @@ fn area_panel<'a>(
 		}
 	}
 
-	// Projects.
-	page = page.push(gap());
-	let in_area: Vec<_> = projects
-		.sorted()
-		.into_iter()
-		.filter(|project| projects.resolve_area(project.area) == area.id)
-		.collect();
-	page = page.push(
-		panel_heading("Projects", None, metrics)
-			.push(add_toggle(
-				"Add project",
-				Adding::Project,
-				open.adding_project,
-				metrics,
-			))
-			.spacing(8),
-	);
-	if open.adding_project {
-		page = page.push(add_box(
-			Adding::Project,
-			"New project, e.g. School/Physics",
-			&open.new_project,
-			|name| msg(Action::NewProject(name)),
-			msg(Action::AddProject),
-			metrics,
-		));
-		if let Some(error) = &open.new_project_error {
-			page = page.push(text(error).size(size).style(text::danger));
-		}
+	if area.goals.is_empty() {
+		page = page
+			.push(gap())
+			.push(project_list(state, area.id, None, open, metrics));
+		page = page
+			.push(gap())
+			.push(habit_list(state, area.id, None, metrics));
 	}
-	if area.id == OTHER_AREA && in_area.is_empty() {
-		page = page.push(label("No unassigned projects.", metrics));
-	}
-	for project in in_area {
-		page = page.push(
-			button(
-				row![
-					color_circle(project.color().unwrap_or(NO_COLOR)),
-					text(&project.name)
-						.size(size + 3.0)
-						.wrapping(text::Wrapping::WordOrGlyph)
-						.width(Fill),
-					text("›").size(size + 2.0),
-				]
-				.spacing(8)
-				.align_y(Alignment::Center),
-			)
-			.on_press(open_beside_msg(Selection::Project(project.id)))
-			.padding([6, 10])
-			.width(Fill)
-			.style(picked_card(picked == Some(Selection::Project(project.id)))),
-		);
-	}
-
-	page = page.push(gap()).push(area_habits(state, area.id, metrics));
 
 	if editable && area.id != crate::config::PERSONAL_AREA {
 		page = page.push(gap());
@@ -1553,9 +1556,127 @@ fn area_panel<'a>(
 	page.into()
 }
 
-/// The habits in an area, each opening its page from the Habits tab to the
-/// right, where its area can be changed.
-fn area_habits<'a>(state: &'a State, area: u64, metrics: &Metrics) -> Element<'a, Message> {
+fn goal_items<'a>(
+	state: &'a State,
+	area: u64,
+	goal: u64,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let draft = open.new_projects.get(&goal);
+	let mut projects = column![
+		project_list(state, area, Some(goal), open, metrics),
+		add_row(
+			"New project",
+			draft.map_or("", |draft| draft.name.as_str()),
+			"Add project",
+			move |name| msg(Action::NewProject(goal, name)),
+			msg(Action::AddProject(goal)),
+			controls::primary,
+			metrics,
+		),
+	]
+	.spacing(6);
+	if let Some(error) = draft.and_then(|draft| draft.error.as_deref()) {
+		projects = projects.push(text(error).size(metrics.label()).style(text::danger));
+	}
+	column![projects, habit_list(state, area, Some(goal), metrics)]
+		.spacing(metrics.spacing)
+		.width(Fill)
+		.into()
+}
+
+fn project_list<'a>(
+	state: &'a State,
+	area: u64,
+	goal: Option<u64>,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let projects = &state.config.projects;
+	let size = metrics.label();
+	let picked = match open.selection {
+		Selection::Area(_) => state.life.beside.as_ref().map(|beside| beside.selection),
+		_ => None,
+	};
+	let in_area: Vec<_> = projects
+		.sorted()
+		.into_iter()
+		.filter(|project| match goal {
+			Some(goal) => projects.project_goal(project) == Some(goal),
+			None => {
+				projects.project_goal(project).is_none()
+					&& projects.resolve_area(project.area) == area
+			}
+		})
+		.collect();
+	let mut list = column![].spacing(6);
+	match goal {
+		Some(_) => list = list.push(panel_heading("Projects", None, metrics)),
+		None => {
+			list = list.push(
+				panel_heading("Projects", None, metrics)
+					.push(add_toggle(
+						"Add project",
+						Adding::Project,
+						open.adding_project,
+						metrics,
+					))
+					.spacing(8),
+			);
+			if open.adding_project {
+				list = list.push(add_box(
+					Adding::Project,
+					"New project, e.g. School/Physics",
+					&open.new_project,
+					|name| msg(Action::NewAreaProject(name)),
+					msg(Action::AddAreaProject),
+					metrics,
+				));
+				if let Some(error) = &open.new_project_error {
+					list = list.push(text(error).size(size).style(text::danger));
+				}
+			}
+		}
+	}
+	if in_area.is_empty() {
+		list = list.push(label("No projects.", metrics));
+	}
+	for project in in_area {
+		list = list.push(
+			button(
+				row![
+					color_circle(project.color().unwrap_or(NO_COLOR)),
+					text(&project.name)
+						.size(size + 3.0)
+						.wrapping(text::Wrapping::WordOrGlyph)
+						.width(Fill),
+					text("›").size(size + 2.0),
+				]
+				.spacing(8)
+				.align_y(Alignment::Center),
+			)
+			.on_press(match open.selection {
+				Selection::Area(_) => open_beside_msg(Selection::Project(project.id)),
+				_ => open_msg(Selection::Project(project.id)),
+			})
+			.padding([6, 10])
+			.width(Fill)
+			.style(picked_card(picked == Some(Selection::Project(project.id)))),
+		);
+	}
+	list.into()
+}
+
+/// The habits in an area with no goals, or under a goal. On an area's page
+/// each opens its page from the Habits tab to the right, where its area and
+/// goal can be changed.
+fn habit_list<'a>(
+	state: &'a State,
+	area: u64,
+	goal: Option<u64>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
 	let projects = &state.config.projects;
 	let size = metrics.label();
 	let picked = state
@@ -1568,10 +1689,13 @@ fn area_habits<'a>(state: &'a State, area: u64, metrics: &Metrics) -> Element<'a
 		.library
 		.habits
 		.iter()
-		.filter(|habit| projects.resolve_area(habit.area) == area)
+		.filter(|habit| match goal {
+			Some(goal) => projects.habit_goal(habit) == Some(goal),
+			None => projects.habit_goal(habit).is_none() && projects.habit_area(habit) == area,
+		})
 		.peekable();
 	if habits.peek().is_none() {
-		list = list.push(label("No habits in this area.", metrics));
+		list = list.push(label("No habits.", metrics));
 	}
 	for habit in habits {
 		let caption = if habit.archived {
@@ -1621,7 +1745,7 @@ pub(crate) fn habit_area_picker<'a>(
 	let options = area_choices(projects);
 	let current = options
 		.iter()
-		.find(|choice| choice.id == projects.resolve_area(habit.area))
+		.find(|choice| choice.id == projects.habit_area(habit))
 		.cloned();
 	let id = habit.id.clone();
 	controls::pick_list(options, current, move |to: Choice<u64>| {
@@ -1735,6 +1859,10 @@ fn goal_panel<'a>(
 	for objective in objectives {
 		page = page.push(objective_row(state, area, objective, metrics));
 	}
+
+	page = page
+		.push(gap())
+		.push(goal_items(state, area.id, id, open, metrics));
 
 	page = page.push(gap());
 	if has_objectives {
@@ -2305,6 +2433,13 @@ fn project_panel<'a>(
 		column![
 			label("Life area", metrics),
 			area_picker,
+			label("Goal", metrics),
+			goal_picker(
+				projects,
+				projects.project_goal(project),
+				move |goal| msg(Action::ProjectGoal(id, goal)),
+				metrics
+			),
 			label("Directory", metrics),
 			directory,
 		]

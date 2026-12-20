@@ -176,7 +176,7 @@ pub enum Action {
 	SyntaxHelp(bool),
 	AcceptToken(std::ops::Range<usize>),
 	DismissToken(std::ops::Range<usize>),
-	Description(iced::widget::text_editor::Action),
+	Description(crate::editor::Action),
 	Deadline(String),
 	Due(String),
 	/// Forget the recognized link without touching the title.
@@ -414,8 +414,9 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 		Action::Description(action) => {
-			if state.inbox.draft.as_ref().is_some_and(|d| !d.saving) {
-				state.task_description.perform(action);
+			if state.inbox.draft.as_ref().is_some_and(|d| !d.saving)
+				&& state.task_description.perform(action)
+			{
 				let value = state.task_description.text();
 				if let Some(event) = state.inbox.draft.as_mut().and_then(|d| d.event.as_mut()) {
 					event.details.description = value;
@@ -560,7 +561,7 @@ fn open_draft(state: &mut State, capture: Capture) {
 			..Draft::default()
 		});
 		state.calendar.error = None;
-		state.task_description = iced::widget::text_editor::Content::new();
+		state.task_description = crate::editor::Content::new();
 	}
 }
 
@@ -1116,7 +1117,7 @@ pub(crate) fn apply_voice(state: &mut State, patch: crate::voice::Patch) {
 		}
 		if let Some(value) = patch.description {
 			event.details.description = value.clone();
-			state.task_description = iced::widget::text_editor::Content::with_text(&value);
+			state.task_description = crate::editor::Content::with_text(&value);
 		}
 		if let Some(data) = event.details.task_data.as_mut() {
 			if let Some(value) = patch.priority {
@@ -1406,8 +1407,10 @@ mod tests {
 		}
 		let _ = update(
 			&mut state,
-			Action::Description(iced::widget::text_editor::Action::Edit(
-				iced::widget::text_editor::Edit::Insert('!'),
+			Action::Description(crate::editor::Action::Editor(
+				iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Insert(
+					'!',
+				)),
 			)),
 		);
 		let task = state.inbox.draft.as_ref().unwrap().event.as_ref().unwrap();

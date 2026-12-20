@@ -952,6 +952,9 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				}
 			}
 			state.habits.library.habits.retain(|habit| habit.id != id);
+			if state.config.projects.set_habit_goal(&id, None) {
+				let _ = crate::app::queue_save(state);
+			}
 			state.habits.computed.remove(&id);
 			if state.habits.selected.as_deref() == Some(id.as_str()) {
 				state.habits.selected = None;
@@ -1203,6 +1206,9 @@ fn save_form(state: &mut State) -> Task<Message> {
 			return Task::none();
 		}
 	};
+	if let Some(goal) = form.life_goal {
+		crate::life::set_habit_goal(state, &id, goal);
+	}
 	state.habits.recompute_one(&id);
 	state.habits.form = None;
 	state.habits.selected = Some(id);

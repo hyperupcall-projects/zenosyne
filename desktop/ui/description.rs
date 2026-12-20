@@ -3,7 +3,8 @@
 use super::layout::Metrics;
 use crate::app::EventMessage;
 use crate::app::{Message, State};
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text, text_editor};
+use crate::editor;
+use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
 use iced::{Border, Color, Element, Fill, Theme};
 
 const MIN_LINES: usize = 2;
@@ -29,11 +30,11 @@ pub fn visual_lines(value: &str, size: f32, available_width: f32) -> usize {
 /// button directly beneath the textarea when the text exceeds 6 lines.
 pub fn inline_editor<'a>(
 	id: &str,
-	content: &'a text_editor::Content,
+	content: &'a editor::Content,
 	value: &str,
 	disabled: bool,
 	metrics: &Metrics,
-	on_action: impl Fn(text_editor::Action) -> Message + 'a,
+	on_action: impl Fn(editor::Action) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let available_width = (metrics.size.width - metrics.padding * 2.0 - 24.0 - 16.0).max(120.0);
@@ -42,17 +43,17 @@ pub fn inline_editor<'a>(
 	let height = shown as f32 * (size * 1.35) + 12.0;
 	let overflows = lines > MAX_LINES;
 
-	let mut editor = crate::ui::controls::text_editor(content)
-		.placeholder("Add description")
-		.size(size)
-		.height(height);
-	if !disabled {
-		editor = editor.on_action(on_action);
+	let editor = if disabled {
+		super::controls::text_editor(&content.raw)
+	} else {
+		super::controls::text_editor_with_history(content, on_action)
 	}
-
-	let field: Element<'a, Message> = if overflows {
-		let editor = editor.style(|theme: &Theme, status| {
-			let mut style = crate::ui::controls::editor_style(theme, status);
+	.placeholder("Add description")
+	.size(size)
+	.height(height)
+	.style(move |theme: &Theme, status| {
+		let mut style = super::controls::editor_style(theme, status);
+		if overflows {
 			style.border = Border {
 				color: Color::TRANSPARENT,
 				width: 0.0,
@@ -63,8 +64,13 @@ pub fn inline_editor<'a>(
 					bottom_left: 0.0,
 				},
 			};
-			style
-		});
+		}
+		style
+	});
+
+	// Keep the editor at the same position in the widget tree across resizes.
+	let mut field = column![editor].width(Fill);
+	if overflows {
 		let see_more = button(text("See more").size(size - 1.0).center().width(Fill))
 			.width(Fill)
 			.padding([5, 8])
@@ -92,26 +98,26 @@ pub fn inline_editor<'a>(
 					..button::Style::default()
 				}
 			});
-		container(
-			column![editor, iced::widget::rule::horizontal(1), see_more,]
-				.spacing(0)
-				.width(Fill),
-		)
-		.clip(true)
+		field = field.push(iced::widget::rule::horizontal(1)).push(see_more);
+	}
+	let field = container(field)
+		.clip(overflows)
 		.width(Fill)
-		.style(|theme: &Theme| container::Style {
-			background: Some(crate::ui::controls::card_color(theme).color.into()),
-			border: Border {
-				color: crate::ui::controls::edge_color(theme),
-				width: 1.0,
-				radius: crate::ui::controls::RADIUS_CONTROL.into(),
-			},
-			..Default::default()
-		})
-		.into()
-	} else {
-		editor.into()
-	};
+		.style(move |theme: &Theme| {
+			if overflows {
+				container::Style {
+					background: Some(super::controls::card_color(theme).color.into()),
+					border: Border {
+						color: super::controls::edge_color(theme),
+						width: 1.0,
+						radius: super::controls::RADIUS_CONTROL.into(),
+					},
+					..Default::default()
+				}
+			} else {
+				container::Style::default()
+			}
+		});
 
 	let mut body = column![crate::ui::controls::field_label("Description", size), field,]
 		.spacing(6)
@@ -125,11 +131,12 @@ pub fn inline_editor<'a>(
 pub fn overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let mut description = column![
 		text("Description").size(metrics.label() + 6.0),
-		crate::ui::controls::text_editor(&state.description_editor)
-			.placeholder("Add description")
-			.on_action(|v0| Message::Event(EventMessage::DescriptionEdited(v0)))
-			.size(metrics.label())
-			.height((metrics.size.height - 180.0).clamp(80.0, 480.0)),
+		super::controls::text_editor_with_history(&state.description_editor, |action| {
+			Message::Event(EventMessage::DescriptionEdited(action))
+		})
+		.placeholder("Add description")
+		.size(metrics.label())
+		.height((metrics.size.height - 180.0).clamp(80.0, 480.0)),
 	]
 	.spacing(12);
 	if let Some(links) = super::links::for_editor(&state.description_editor.text(), metrics.label())
@@ -178,7 +185,94 @@ pub fn overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use iced::Size;
+	use iced::advanced::renderer::Headless;
+	use iced::keyboard::{Key, Modifiers, key::Named};
+	use iced::{Event, Renderer, Size, mouse};
+	use iced_runtime::{UserInterface, user_interface};
+
+	fn key_press(key: impl Into<Key>, modifiers: Modifiers) -> Event {
+		let key = key.into();
+		Event::Keyboard(iced::keyboard::Event::KeyPressed {
+			key: key.clone(),
+			modified_key: key,
+			physical_key: iced::keyboard::key::Physical::Unidentified(
+				iced::keyboard::key::NativeCode::Unidentified,
+			),
+			location: iced::keyboard::Location::Standard,
+			modifiers,
+			repeat: false,
+			text: None,
+		})
+	}
+
+	#[test]
+	fn multiline_description_keeps_focus_through_undo_and_redo() {
+		let size = Size::new(360.0, 400.0);
+		let metrics = Metrics::of(size);
+		let mut renderer = iced::futures::executor::block_on(Renderer::new(
+			iced::Font::DEFAULT,
+			iced::Pixels(16.0),
+			Some("tiny-skia"),
+		))
+		.unwrap();
+		let original = "one\ntwo\nthree\nfour\nfive\ncafé";
+		let expanded = "one\ntwo\nthree\nfour\nfive\ncafé\n";
+		let mut content = editor::Content::with_text(original);
+		let mut cache = user_interface::Cache::default();
+		let command = Modifiers::COMMAND;
+		let press = iced_test::simulator::click().chain([
+			key_press(Named::End, command),
+			key_press(Named::Enter, Modifiers::empty()),
+		]);
+		for (events, expected) in [
+			(press.collect::<Vec<_>>(), expanded),
+			(
+				vec![key_press(Key::Character("z".into()), command)],
+				original,
+			),
+			(
+				vec![key_press(
+					Key::Character("z".into()),
+					command | Modifiers::SHIFT,
+				)],
+				expanded,
+			),
+			(
+				vec![key_press(Key::Character("z".into()), command)],
+				original,
+			),
+			(
+				vec![key_press(Key::Character("y".into()), command)],
+				expanded,
+			),
+		] {
+			let value = content.text();
+			let mut ui = UserInterface::build(
+				inline_editor("item", &content, &value, false, &metrics, |action| {
+					Message::Event(EventMessage::DescriptionEdited(action))
+				}),
+				size,
+				cache,
+				&mut renderer,
+			);
+			let mut messages = Vec::new();
+			let (_, statuses) = ui.update(
+				&events,
+				mouse::Cursor::Available(iced::Point::new(16.0, 45.0)),
+				&mut renderer,
+				&mut iced::advanced::clipboard::Null,
+				&mut messages,
+			);
+			assert_eq!(statuses.last(), Some(&iced::event::Status::Captured));
+			cache = ui.into_cache();
+			for message in messages {
+				if let Message::Event(EventMessage::DescriptionEdited(action)) = message {
+					content.perform(action);
+				}
+			}
+			assert_eq!(content.text(), expected);
+		}
+	}
 
 	#[test]
 	fn description_links_open_the_full_http_or_https_url() {
@@ -188,7 +282,7 @@ mod tests {
 			"https://example.com/notes?q=1&view=full#section",
 		] {
 			let value = format!("{url}.\nMore notes");
-			let content = text_editor::Content::with_text(&value);
+			let content = editor::Content::with_text(&value);
 			let mut ui = iced_test::Simulator::with_size(
 				iced_test::core::Settings::default(),
 				Size::new(600.0, 300.0),
@@ -216,7 +310,7 @@ mod tests {
 	fn see_more_appears_only_past_six_lines_and_opens_popup() {
 		let metrics = Metrics::of(Size::new(360.0, 800.0));
 		let short = "line 1\nline 2\nline 3";
-		let short_content = text_editor::Content::with_text(short);
+		let short_content = editor::Content::with_text(short);
 		let mut ui_short = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			Size::new(360.0, 400.0),
@@ -228,7 +322,7 @@ mod tests {
 		assert!(ui_short.find("See more").is_err());
 
 		let long = "1\n2\n3\n4\n5\n6\n7";
-		let long_content = text_editor::Content::with_text(long);
+		let long_content = editor::Content::with_text(long);
 		let mut ui_long = iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			Size::new(360.0, 400.0),

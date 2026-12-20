@@ -11,6 +11,8 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
@@ -21,14 +23,14 @@ import kotlin.math.sqrt
 object MediaInput {
     private var id = ""
     private var state = JSONObject()
-    private var file: File? = null
+    private val files = mutableListOf<File>()
     private var stop = AtomicBoolean(false)
     @Synchronized fun current(token: String) = token == id
     @Synchronized fun result(token: String, value: JSONObject) { if (current(token)) state = value }
     fun fail(token: String, message: String) = result(token, JSONObject().put("error", message))
     @Synchronized fun output(context: Context, token: String, suffix: String): File {
         check(current(token)) { "Input cancelled" }
-        return File.createTempFile("ai-input-", suffix, context.cacheDir).also { file = it }
+        return File.createTempFile("ai-input-", suffix, context.cacheDir).also { files.add(it) }
     }
     @JvmStatic @Synchronized fun run(context: Context, input: String): String = try {
         val request = JSONObject(input)
@@ -36,8 +38,8 @@ object MediaInput {
         when (request.getString("op")) {
             "start" -> {
                 stop.set(true)
-                file?.delete()
-                file = null
+                files.forEach { it.delete() }
+                files.clear()
                 id = token
                 state = JSONObject().put("phase", "Opening input")
                 context.startActivity(Intent(context, MediaInputActivity::class.java)
@@ -48,7 +50,7 @@ object MediaInput {
             "poll" -> Unit
             "stop" -> if (current(token)) stop.set(true)
             "cancel" -> if (current(token)) {
-                stop.set(true); file?.delete(); file = null; id = ""; state = JSONObject()
+                stop.set(true); files.forEach { it.delete() }; files.clear(); id = ""; state = JSONObject()
             }
         }
         if (request.getString("op") == "poll") { if (current(token)) state.toString() else JSONObject().put("cancelled", true).toString() } else JSONObject().toString()
@@ -127,6 +129,9 @@ class MediaInputActivity : Activity() {
                     capture.clipData = ClipData.newRawUri("Picture", camera)
                     startActivityForResult(capture, 1)
                 }
+                "files" -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg", "image/webp", "text/*", "application/ics")), 1)
                 else -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
                     .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg", "image/webp")), 1)
             }
@@ -167,6 +172,29 @@ class MediaInputActivity : Activity() {
             MediaInput.result(token, JSONObject().put("path", target.absolutePath))
         } catch (error: Exception) { target.delete(); throw error }
     }
+    private fun readFiles(uris: List<Uri>) {
+        Thread {
+            val files = JSONArray()
+            for (uri in uris) {
+                if (!MediaInput.current(token)) break
+                var name = "Selected file"
+                try {
+                    name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
+                    val target = MediaInput.output(this, token, ".attachment")
+                    try {
+                        copyInput(this, uri, target)
+                        if (MediaInput.current(token)) files.put(JSONObject().put("name", name).put("path", target.absolutePath))
+                        else target.delete()
+                    } catch (error: Exception) { target.delete(); throw error }
+                } catch (error: Exception) {
+                    files.put(JSONObject().put("error", "$name: ${error.message ?: "Cannot read file"}"))
+                }
+            }
+            MediaInput.result(token, JSONObject().put("files", files))
+            runOnUiThread { finish() }
+        }.start()
+    }
     @Deprecated("Framework activity result API")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
@@ -177,13 +205,20 @@ class MediaInputActivity : Activity() {
                 val target = File(cacheDir, name)
                 check(target.length() in 1..20L * 1024 * 1024) { "Picture must be between 1 byte and 20 MB" }
                 MediaInput.result(token, JSONObject().put("path", target.absolutePath))
+            } else if (source == "files") {
+                val uris = data?.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
+                    ?: listOf(data?.data ?: error("No files selected"))
+                readFiles(uris)
+                return
             } else { readPicture(data?.data ?: error("No picture selected")); return }
         } catch (error: Exception) { MediaInput.fail(token, error.message ?: "Cannot read image") }
         finish()
     }
 }
 
-internal fun copyPicture(context: Context, uri: Uri, target: File) {
+internal fun copyPicture(context: Context, uri: Uri, target: File) = copyInput(context, uri, target)
+
+private fun copyInput(context: Context, uri: Uri, target: File) {
     val limit = 20 * 1024 * 1024
     context.contentResolver.openInputStream(uri)?.use { input ->
         target.outputStream().use { output ->
@@ -193,12 +228,12 @@ internal fun copyPicture(context: Context, uri: Uri, target: File) {
                 val size = input.read(buffer)
                 if (size < 0) break
                 total += size
-                check(total <= limit) { "Picture exceeds 20 MB" }
+                check(total <= limit) { "File exceeds 20 MB" }
                 output.write(buffer, 0, size)
             }
-            check(total > 0) { "Picture is empty" }
+            check(total > 0) { "File is empty" }
         }
-    } ?: error("Cannot read picture")
+    } ?: error("Cannot read file")
 }
 
 /** A single temporary camera output, granted only to the camera app. */

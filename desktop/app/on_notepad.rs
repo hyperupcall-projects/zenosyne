@@ -5,7 +5,9 @@ use super::*;
 pub(super) fn update(state: &mut State, message: NotepadMessage) -> Task<Message> {
 	match message {
 		NotepadMessage::NotepadEdited(action) => {
-			state.notepad.perform(action);
+			if !state.notepad.perform(action) {
+				return Task::none();
+			}
 
 			// The editor is the one holding the text while it is being typed,
 			// so the saved copy is taken from it after every change.

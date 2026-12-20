@@ -844,7 +844,7 @@ pub(crate) fn draft_error(error: &crate::inbox::DraftError, size: f32) -> Elemen
 
 /// The picture each way of capturing an item is shown with: the footer's
 /// hand for typing it in, or the colored picture of its multimedia source.
-fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Message> {
+pub(crate) fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Message> {
 	match capture {
 		Capture::Manual => super::footer_icon(super::FooterIcon::Manual, size),
 		Capture::Voice => super::layered_icon(zenosyne_core::footer::voice, size),
@@ -855,7 +855,7 @@ fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Message> {
 }
 
 /// How wide the footer's New list opens.
-const NEW_MENU_WIDTH: f32 = 260.0;
+const NEW_MENU_WIDTH: f32 = 300.0;
 
 /// The list the multimedia New button opens: the ways to take an item in
 /// from voice, text or a picture, in a card rising from the foot of the panel
@@ -1718,7 +1718,7 @@ mod tests {
 		let _ = crate::app::update(&mut state, msg(Action::Cancel));
 		let _ = crate::app::update(&mut state, msg(Action::NewMultimedia(Capture::Text)));
 		let mut ui = simulator(&state, 400.0);
-		assert!(ui.find("Paste text").is_ok());
+		assert!(ui.find(Capture::Text.label()).is_ok());
 		assert!(ui.find("Record voice").is_err());
 		// Only what is read is offered, and there is nothing to add yet.
 		assert!(ui.find("Find events").is_ok());
@@ -1764,7 +1764,7 @@ mod tests {
 			assert!(ui.find(Id::new("panel-add-task")).is_ok());
 		}
 
-		click_through(&mut state, "Paste text");
+		click_through(&mut state, Capture::Text.label());
 		assert_eq!(state.popup, None);
 		assert_eq!(
 			state.inbox.draft.as_ref().map(|draft| draft.capture),

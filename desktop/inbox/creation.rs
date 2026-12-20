@@ -68,7 +68,7 @@ pub(crate) fn select(state: &mut State, kind: DraftKind) -> Task<Message> {
 		if let Some(event) = &mut task.event {
 			event.title = title;
 			event.details.description = description.clone();
-			state.task_description = iced::widget::text_editor::Content::with_text(&description);
+			state.task_description = crate::editor::Content::with_text(&description);
 		}
 		return operation::focus(TITLE_FIELD);
 	}

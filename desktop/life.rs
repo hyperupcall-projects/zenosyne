@@ -213,8 +213,13 @@ pub enum VisionMode {
 	View,
 }
 
-/// What the side panel shows, and what is being typed into it. Everything
-/// but the selection and the way back is reset when another page opens.
+#[derive(Default)]
+pub struct ProjectDraft {
+	pub name: String,
+	pub error: Option<String>,
+}
+
+/// What the side panel shows and what is being typed into it.
 pub struct Open {
 	pub selection: Selection,
 	/// Pages to go back to, most recent last.
@@ -234,13 +239,16 @@ pub struct Open {
 	pub new_goal: String,
 	/// The objective typed into a goal's page.
 	pub new_objective: String,
-	/// The project typed into an area's page.
+	/// The project typed into the page of an area with no goals.
 	pub new_project: String,
 	/// Whether the boxes for a new goal, project or objective are shown.
 	pub adding_goal: bool,
 	pub adding_project: bool,
 	pub adding_objective: bool,
 	pub new_project_error: Option<String>,
+	/// Unsubmitted project names, one per goal on the page.
+	pub new_projects: HashMap<u64, ProjectDraft>,
+	pub show_all: bool,
 	/// The milestone typed into an objective's page.
 	pub new_milestone: String,
 	/// An objective's numbers as typed; saved whenever they parse.
@@ -283,6 +291,8 @@ impl Open {
 			adding_project: false,
 			adding_objective: false,
 			new_project_error: None,
+			new_projects: HashMap::new(),
+			show_all: false,
 			new_milestone: String::new(),
 			baseline: String::new(),
 			target: String::new(),
@@ -422,10 +432,18 @@ pub enum Action {
 	AddGoal,
 	/// Only list the goals with this progress.
 	GoalFilter(Status),
-	NewProject(String),
-	AddProject,
+	/// List each goal's projects and habits under it, or stop.
+	ShowAll,
+	/// The project typed into the page of an area with no goals.
+	NewAreaProject(String),
+	AddAreaProject,
+	/// The project typed under a goal.
+	NewProject(u64, String),
+	AddProject(u64),
 	MoveProject(u64, u64),
 	MoveHabit(String, u64),
+	ProjectGoal(u64, u64),
+	HabitGoal(String, u64),
 
 	// A goal.
 	GoalName(u64, String),
@@ -522,7 +540,13 @@ fn drop_area(state: &mut State, drag: AreaDrag) -> Task<Message> {
 
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	state.config.projects.ensure_personal_area();
-	if state.config.projects.migrate_objective_goals() {
+	let objectives_migrated = state.config.projects.migrate_objective_goals();
+	if state
+		.config
+		.projects
+		.migrate_item_goals(&state.habits.library.habits)
+		|| objectives_migrated
+	{
 		let _ = queue_save(state);
 	}
 
@@ -531,6 +555,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		Action::Beside(action) => match *action {
 			// An area always opens in the main panel.
 			Action::Open(Selection::Area(id)) => run(state, Action::Open(Selection::Area(id))),
+			// A habit takes the place of what is beside the area.
+			Action::OpenHabit(id) => run(state, Action::OpenHabit(id)),
 			action => {
 				if state.life.beside.is_none() {
 					return Task::none();
@@ -675,7 +701,14 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 
 		Action::OpenHabit(id) => {
 			let Some(Selection::Area(_)) = selected(state) else {
-				return Task::none();
+				// Away from an area's page, it opens on the Habits tab.
+				if state.habits.library.habit(&id).is_none() {
+					return Task::none();
+				}
+				let _ = crate::habits::update(state, crate::habits::Action::Open(id));
+				return Task::done(Message::Navigation(
+					crate::app::NavigationMessage::ScreenSelected(crate::app::Screen::Habits),
+				));
 			};
 			if state.habits.library.habit(&id).is_none()
 				|| (state.life.beside_habit.as_ref() == Some(&id)
@@ -893,6 +926,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					for habit in &mut state.habits.library.habits {
 						if id != PERSONAL_AREA && habit.area == id {
 							habit.area = OTHER_AREA;
+							projects.set_habit_goal(&habit.id, None);
 							habits_moved = true;
 						}
 					}
@@ -1010,7 +1044,14 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 
-		Action::NewProject(name) => {
+		Action::ShowAll => {
+			if let Some(open) = &mut state.life.open {
+				open.show_all = !open.show_all;
+			}
+			Task::none()
+		}
+
+		Action::NewAreaProject(name) => {
 			if let Some(open) = &mut state.life.open {
 				open.new_project = name;
 				open.new_project_error = None;
@@ -1018,7 +1059,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 
-		Action::AddProject => {
+		Action::AddAreaProject => {
 			let Some(open) = &mut state.life.open else {
 				return Task::none();
 			};
@@ -1045,48 +1086,76 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 
+		Action::NewProject(goal, name) => {
+			if let Some(open) = &mut state.life.open {
+				open.new_projects
+					.insert(goal, ProjectDraft { name, error: None });
+			}
+			Task::none()
+		}
+
+		Action::AddProject(goal) => {
+			let Some(open) = &mut state.life.open else {
+				return Task::none();
+			};
+			let projects = &mut state.config.projects;
+			let Some((area, _)) = projects.find_goal(goal) else {
+				return Task::none();
+			};
+			let area = area.id;
+			if !matches!(open.selection, Selection::Area(id) if id == area)
+				&& open.selection != Selection::Goal(goal)
+			{
+				return Task::none();
+			}
+			let draft = open.new_projects.entry(goal).or_default();
+			match projects.clean_name(&draft.name, None) {
+				Ok(name) => {
+					let id = projects.add(name);
+					if let Some(project) = projects.items.iter_mut().find(|p| p.id == id) {
+						project.area = area;
+					}
+					projects.set_project_goal(id, Some(goal));
+					open.new_projects.remove(&goal);
+					queue_save(state)
+				}
+				Err(error) => {
+					draft.error = Some(error);
+					Task::none()
+				}
+			}
+		}
+
 		Action::MoveProject(project, area) => {
 			if state.config.projects.area(area).is_none() {
 				return Task::none();
 			}
-			let Some(project) = state
-				.config
-				.projects
-				.items
-				.iter_mut()
-				.find(|item| item.id == project)
-			else {
+			move_project(state, project, area, None)
+		}
+
+		Action::ProjectGoal(project, goal) => {
+			let Some((area, _)) = state.config.projects.find_goal(goal) else {
 				return Task::none();
 			};
-			project.area = area;
-			queue_save(state)
+			move_project(state, project, area.id, Some(goal))
 		}
 
 		Action::MoveHabit(id, area) => {
-			let projects = &mut state.config.projects;
-			if projects.area(area).is_none() {
+			if state.config.projects.area(area).is_none() {
 				return Task::none();
 			}
-			let Some(habit) = state.habits.library.habit_mut(&id) else {
-				return Task::none();
-			};
-			if habit.area == area {
-				return Task::none();
-			}
-			habit.area = area;
-			let mut unlinked = false;
-			for other in projects.areas.iter_mut().filter(|other| other.id != area) {
-				for objective in &mut other.objectives {
-					let before = objective.habits.len();
-					objective.habits.retain(|habit| habit != &id);
-					unlinked |= objective.habits.len() != before;
-				}
-			}
-			let save = crate::habits::persist(state);
-			if unlinked {
-				Task::batch([save, queue_save(state)])
+			if assign_habit(state, &id, area, None) {
+				crate::habits::persist(state)
 			} else {
-				save
+				Task::none()
+			}
+		}
+
+		Action::HabitGoal(id, goal) => {
+			if set_habit_goal(state, &id, goal) {
+				crate::habits::persist(state)
+			} else {
+				Task::none()
 			}
 		}
 
@@ -1262,32 +1331,25 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 		}
 
 		Action::AddHabit(objective, habit) => {
-			let Some((area, _)) = state.config.projects.find_objective(objective) else {
+			let Some((_, target)) = state.config.projects.find_objective(objective) else {
 				return Task::none();
 			};
-			let area = area.id;
+			let goal = target.goal;
 			if state.habits.library.habit(&habit).is_none() {
 				return Task::none();
 			}
 			// A habit carries out one objective at a time.
-			for other in &mut state.config.projects.areas {
-				for o in &mut other.objectives {
+			for area in &mut state.config.projects.areas {
+				for o in &mut area.objectives {
 					o.habits.retain(|h| *h != habit);
 				}
 			}
 			let save = edit_objective(state, objective, |o| o.habits.push(habit.clone()));
-			// And it is listed in the area of that objective.
-			let projects = &state.config.projects;
-			let habit = state
-				.habits
-				.library
-				.habit_mut(&habit)
-				.expect("checked above");
-			if projects.resolve_area(habit.area) == area {
-				return save;
+			if set_habit_goal(state, &habit, goal) {
+				Task::batch([save, crate::habits::persist(state)])
+			} else {
+				save
 			}
-			habit.area = area;
-			Task::batch([save, crate::habits::persist(state)])
 		}
 
 		Action::RemoveHabit(objective, habit) => {
@@ -1368,8 +1430,55 @@ fn selected(state: &State) -> Option<Selection> {
 	state.life.open.as_ref().map(|open| open.selection)
 }
 
-/// Opens `selection` in the side panel. With `remember`, what was open
-/// before can be gone back to.
+fn move_project(state: &mut State, id: u64, area: u64, goal: Option<u64>) -> Task<Message> {
+	let projects = &mut state.config.projects;
+	let Some(project) = projects.items.iter_mut().find(|project| project.id == id) else {
+		return Task::none();
+	};
+	if project.area == area && goal.is_none() {
+		return Task::none();
+	}
+	project.area = area;
+	projects.set_project_goal(id, goal);
+	queue_save(state)
+}
+
+/// Updates the goal and area. Returns whether the habit record needs saving.
+pub(crate) fn set_habit_goal(state: &mut State, id: &str, goal: u64) -> bool {
+	let Some((area, _)) = state.config.projects.find_goal(goal) else {
+		return false;
+	};
+	assign_habit(state, id, area.id, Some(goal))
+}
+
+fn assign_habit(state: &mut State, id: &str, area: u64, goal: Option<u64>) -> bool {
+	let projects = &mut state.config.projects;
+	let Some(habit) = state.habits.library.habit_mut(id) else {
+		return false;
+	};
+	let moved = habit.area != area;
+	let changed_area = projects.habit_area(habit) != area;
+	if goal.is_none() && !changed_area {
+		return false;
+	}
+	habit.area = area;
+	let mut changed = projects.set_habit_goal(id, goal);
+	if changed_area {
+		for other in projects.areas.iter_mut().filter(|other| other.id != area) {
+			for objective in &mut other.objectives {
+				let before = objective.habits.len();
+				objective.habits.retain(|habit| habit != id);
+				changed |= objective.habits.len() != before;
+			}
+		}
+	}
+	if changed {
+		let _ = queue_save(state);
+	}
+	moved
+}
+
+/// Opens `selection` in the side panel, optionally preserving its back history.
 fn open(state: &mut State, selection: Selection, remember: bool) {
 	if !selection.exists(&state.config.projects) {
 		return;
@@ -1806,8 +1915,8 @@ mod tests {
 		let goal = add_goal(&mut state, health, "Fit");
 		let objective = add_objective(&mut state, goal, "5k");
 		let _ = update(&mut state, Action::Open(Selection::Area(health)));
-		let _ = update(&mut state, Action::NewProject("Gym".into()));
-		let _ = update(&mut state, Action::AddProject);
+		let _ = update(&mut state, Action::NewProject(goal, "Gym".into()));
+		let _ = update(&mut state, Action::AddProject(goal));
 		let project = state
 			.config
 			.projects
@@ -2108,11 +2217,35 @@ mod tests {
 	}
 
 	#[test]
+	fn projects_and_habits_can_be_reassigned_to_a_goal_in_another_area() {
+		let mut state = state();
+		let health = add(&mut state, "Health");
+		let goal = add_goal(&mut state, health, "Move more");
+		let personal = add_goal(&mut state, PERSONAL_AREA, "Explore");
+		let project = state.config.projects.add("Day hikes".into());
+		let habit = crate::habits::Habit::new("walk", "Walk");
+		state.habits.library.habits.push(habit);
+
+		let _ = update(&mut state, Action::ProjectGoal(project, personal));
+		let _ = update(&mut state, Action::HabitGoal("walk".into(), personal));
+		let _ = update(&mut state, Action::ProjectGoal(project, goal));
+		let _ = update(&mut state, Action::HabitGoal("walk".into(), goal));
+		let projects = &state.config.projects;
+		let project = projects.get(project).unwrap();
+		let habit = state.habits.library.habit("walk").unwrap();
+		assert_eq!(project.area, health);
+		assert_eq!(projects.project_goal(project), Some(goal));
+		assert_eq!(habit.area, health);
+		assert_eq!(projects.habit_goal(habit), Some(goal));
+	}
+
+	#[test]
 	fn projects_are_added_linked_edited_and_removed() {
 		let mut state = state();
 		let health = add(&mut state, "Health");
-		let _ = update(&mut state, Action::NewProject(" Gym / Plan ".into()));
-		let _ = update(&mut state, Action::AddProject);
+		let goal = add_goal(&mut state, health, "Strong");
+		let _ = update(&mut state, Action::NewProject(goal, " Gym / Plan ".into()));
+		let _ = update(&mut state, Action::AddProject(goal));
 		let id = state
 			.config
 			.projects
@@ -2122,20 +2255,22 @@ mod tests {
 			.unwrap()
 			.id;
 		assert_eq!(state.config.projects.get(id).unwrap().area, health);
-
-		let _ = update(&mut state, Action::NewProject("work".into()));
-		let _ = update(&mut state, Action::AddProject);
-		assert!(
+		assert_eq!(
 			state
-				.life
-				.open
-				.as_ref()
-				.unwrap()
-				.new_project_error
+				.config
+				.projects
+				.project_goal(state.config.projects.get(id).unwrap()),
+			Some(goal)
+		);
+
+		let _ = update(&mut state, Action::NewProject(goal, "work".into()));
+		let _ = update(&mut state, Action::AddProject(goal));
+		assert!(
+			state.life.open.as_ref().unwrap().new_projects[&goal]
+				.error
 				.is_some()
 		);
 
-		let goal = add_goal(&mut state, health, "Strong");
 		let objective = add_objective(&mut state, goal, "Squat 100 kg");
 		let _ = update(&mut state, Action::LinkProject(objective, id));
 		let _ = update(&mut state, Action::LinkProject(objective, id));
@@ -2460,8 +2595,8 @@ mod tests {
 		let _ = update(&mut state, Action::NewGoal("Get fit".into()));
 		let _ = update(&mut state, Action::AddGoal);
 		assert_eq!(adding(&state), (false, true, false));
-		let _ = update(&mut state, Action::NewProject(" ".into()));
-		let _ = update(&mut state, Action::AddProject);
+		let _ = update(&mut state, Action::NewAreaProject(" ".into()));
+		let _ = update(&mut state, Action::AddAreaProject);
 		assert!(
 			state
 				.life
@@ -2477,8 +2612,8 @@ mod tests {
 		assert!(open.new_project_error.is_none());
 		assert!(open.new_project.is_empty());
 		let _ = update(&mut state, Action::ToggleAdd(Adding::Project));
-		let _ = update(&mut state, Action::NewProject("Garden".into()));
-		let _ = update(&mut state, Action::AddProject);
+		let _ = update(&mut state, Action::NewAreaProject("Garden".into()));
+		let _ = update(&mut state, Action::AddAreaProject);
 		assert_eq!(adding(&state), (false, false, false));
 
 		// An objective on a goal's page.

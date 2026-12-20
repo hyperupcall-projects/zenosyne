@@ -42,6 +42,8 @@ pub struct Form {
 	pub notes: String,
 	/// The section it is listed under, by id.
 	pub section: Option<String>,
+	/// The life goal selected during this edit.
+	pub life_goal: Option<u64>,
 	pub color: u8,
 	pub kind: FrequencyKind,
 	pub per_day: String,
@@ -70,6 +72,7 @@ impl Form {
 			question: String::new(),
 			notes: String::new(),
 			section: None,
+			life_goal: None,
 			color: crate::habits::DEFAULT_COLOR,
 			kind: FrequencyKind::EveryDay,
 			per_day: "2".into(),
@@ -212,6 +215,7 @@ pub enum FormAction {
 	Name(String),
 	Question(String),
 	Section(Option<String>),
+	LifeGoal(u64),
 	Color(u8),
 	Kind(FrequencyKind),
 	PerDay(String),
@@ -549,6 +553,7 @@ impl Form {
 			FormAction::Name(value) => self.name = value,
 			FormAction::Question(value) => self.question = value,
 			FormAction::Section(value) => self.section = value,
+			FormAction::LifeGoal(value) => self.life_goal = Some(value),
 			FormAction::Color(value) => self.color = value,
 			FormAction::Kind(value) => self.kind = value,
 			FormAction::PerDay(value) => {

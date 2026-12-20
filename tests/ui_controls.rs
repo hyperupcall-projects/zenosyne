@@ -68,7 +68,9 @@ fn multiline_descriptions_survive_editing_a_new_habit() {
 		&mut state,
 		Message::Event(EventMessage::FormEdited(
 			zenosyne::app::FormField::EventEdit,
-			text_editor::Action::Edit(text_editor::Edit::Insert('!')),
+			zenosyne::editor::Action::Editor(text_editor::Action::Edit(text_editor::Edit::Insert(
+				'!',
+			))),
 		)),
 	);
 	let expected = state.form_editors.event_edit.text();
@@ -77,6 +79,18 @@ fn multiline_descriptions_survive_editing_a_new_habit() {
 		state.calendar.edit_draft.as_ref().unwrap().description,
 		expected
 	);
+	let form_action = |action| {
+		Message::Event(EventMessage::FormEdited(
+			zenosyne::app::FormField::EventEdit,
+			action,
+		))
+	};
+	let _ = app::update(&mut state, form_action(zenosyne::editor::Action::Undo));
+	assert_eq!(
+		state.calendar.edit_draft.as_ref().unwrap().description,
+		"First line\nSecond line"
+	);
+	let _ = app::update(&mut state, form_action(zenosyne::editor::Action::Redo));
 	let id = state.calendar.open_event.clone().unwrap();
 	let _ = app::update(
 		&mut state,

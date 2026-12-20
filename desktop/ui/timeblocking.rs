@@ -481,6 +481,7 @@ pub fn fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 				))
 			},
 		);
+		let mut description = column![editor].spacing(6).width(Fill);
 		if dirty {
 			let mut save_btn = button(text("Save description").size(metrics.label() - 1.0))
 				.style(super::controls::secondary);
@@ -490,10 +491,9 @@ pub fn fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 					value.clone(),
 				)));
 			}
-			column![editor, save_btn].spacing(6).width(Fill).into()
-		} else {
-			editor
+			description = description.push(save_btn);
 		}
+		description.into()
 	};
 	let mut details =
 		column![description, location_field(state, task, metrics)].spacing(metrics.spacing);

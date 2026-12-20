@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result as AnyhowResult;
 
+use crate::editor;
 use iced::keyboard::{self, Key};
+#[cfg(test)]
 use iced::widget::text_editor;
 use iced::{Element, Size, Subscription, Task, Theme, window};
 
@@ -100,21 +102,23 @@ pub enum FormField {
 /// One editor per [`FormField`]. Each keeps its cursor and selection between
 /// redraws, while the form's draft holds the saved copy of the text.
 pub struct FormEditors {
-	pub event_edit: text_editor::Content,
-	pub task_edit: text_editor::Content,
-	pub habit_notes: text_editor::Content,
+	pub event_edit: editor::Content,
+	pub task_edit: editor::Content,
+	pub habit_notes: editor::Content,
+	ids: [Option<String>; 3],
 }
 
 impl FormEditors {
 	fn new() -> Self {
 		Self {
-			event_edit: text_editor::Content::new(),
-			task_edit: text_editor::Content::new(),
-			habit_notes: text_editor::Content::new(),
+			event_edit: editor::Content::new(),
+			task_edit: editor::Content::new(),
+			habit_notes: editor::Content::new(),
+			ids: Default::default(),
 		}
 	}
 
-	fn get_mut(&mut self, field: FormField) -> &mut text_editor::Content {
+	fn get_mut(&mut self, field: FormField) -> &mut editor::Content {
 		match field {
 			FormField::EventEdit => &mut self.event_edit,
 			FormField::TaskDescription => &mut self.task_edit,
@@ -381,10 +385,10 @@ pub struct State {
 	/// preview when it sees a token it has not handled yet.
 	pub drag_cancel: u64,
 	/// Persistent cursor and selection state for new events, event edits and habits.
-	pub task_description: text_editor::Content,
+	pub task_description: editor::Content,
 	pub task_creation_window: bool,
 	pub description_popup: Option<String>,
-	pub description_editor: text_editor::Content,
+	pub description_editor: editor::Content,
 	pub form_editors: FormEditors,
 	pub config: Config,
 	pub catalog: Catalog,
@@ -523,7 +527,7 @@ pub struct State {
 	/// The widget keeps its own copy so the cursor and the selection survive
 	/// a redraw; the config keeps the saved copy, and the two are reconciled
 	/// on every edit.
-	pub notepad: text_editor::Content<iced::Renderer>,
+	pub notepad: editor::Content,
 	/// Whether the notepad shows its Markdown source or reads as rendered.
 	pub notepad_tab: crate::notes::Tab,
 
@@ -624,7 +628,7 @@ pub enum NavigationMessage {
 #[derive(Debug, Clone)]
 pub enum NotepadMessage {
 	/// The notepad was edited.
-	NotepadEdited(text_editor::Action),
+	NotepadEdited(editor::Action),
 	/// The text on the notepad was made bigger or smaller, by a number of
 	/// percentage points.
 	NotepadFontSizeChanged(i32),
@@ -962,7 +966,7 @@ pub enum EventMessage {
 	/// Google's answer to the reply to this event.
 	EventReplied(String, Result<(), String>),
 	DescriptionOpen(String),
-	DescriptionEdited(text_editor::Action),
+	DescriptionEdited(editor::Action),
 	DescriptionClose,
 	DescriptionSave,
 	EventTitleEdit,
@@ -982,7 +986,7 @@ pub enum EventMessage {
 	EventLabelAdd,
 	EventLabelPicked(String),
 	EventLabelRemove(String),
-	FormEdited(FormField, text_editor::Action),
+	FormEdited(FormField, editor::Action),
 	/// Opens an item's details, read-only unless it is being created.
 	EventOpened(String),
 	/// Opens an item straight into its editor.
@@ -1128,7 +1132,7 @@ impl State {
 
 		// The editor is seeded with the saved text, so the notepad opens on
 		// what was written last time.
-		let notepad = text_editor::Content::with_text(&config.notepad.text);
+		let notepad = editor::Content::with_text(&config.notepad.text);
 
 		Self {
 			picker: None,
@@ -1140,11 +1144,11 @@ impl State {
 			calendar_dragging: false,
 			calendar_selection: Selection::default(),
 			drag_cancel: 0,
-			task_description: text_editor::Content::new(),
+			task_description: editor::Content::new(),
 			task_creation_window: false,
 			popup: None,
 			description_popup: None,
-			description_editor: text_editor::Content::new(),
+			description_editor: editor::Content::new(),
 			form_editors: FormEditors::new(),
 			now: Instant::now(),
 			sidebar: None,
@@ -1239,7 +1243,7 @@ impl State {
 	pub fn set_notepad(&mut self, text: impl Into<String>) {
 		let text = text.into();
 
-		self.notepad = text_editor::Content::with_text(&text);
+		self.notepad = editor::Content::with_text(&text);
 		self.config.notepad.text = text;
 	}
 
@@ -1803,20 +1807,29 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	crate::routines::sync_editors(state);
 	let edit = state.calendar.edit_draft.as_ref();
 	let task_desc = state.task_editor.description.as_str();
-	for (editor, value) in [
+	let habit = state.habits.form.as_ref();
+	let fields = [
 		(
 			&mut state.form_editors.event_edit,
+			edit.map(|d| d.id.as_str()),
 			edit.map(|d| d.description.as_str()),
 		),
-		(&mut state.form_editors.task_edit, Some(task_desc)),
+		(
+			&mut state.form_editors.task_edit,
+			state.calendar.open_event.as_deref(),
+			Some(task_desc),
+		),
 		(
 			&mut state.form_editors.habit_notes,
-			state.habits.form.as_ref().map(|form| form.notes.as_str()),
+			habit.map(|form| form.id.as_deref().unwrap_or("")),
+			habit.map(|form| form.notes.as_str()),
 		),
-	] {
+	];
+	for ((editor, id, value), previous_id) in fields.into_iter().zip(&mut state.form_editors.ids) {
 		let value = value.unwrap_or("");
-		if editor.text() != value {
-			*editor = text_editor::Content::with_text(value);
+		if previous_id.as_deref() != id || editor.text() != value {
+			*editor = editor::Content::with_text(value);
+			*previous_id = id.map(str::to_owned);
 		}
 	}
 	let travel = if ticking {

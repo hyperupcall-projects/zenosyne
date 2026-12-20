@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::editor;
 use iced::Task;
+#[cfg(test)]
 use iced::widget::text_editor;
 use zenosyne_core::notes::{self, Library, Link, LinkKind, Pastel, Saved};
 
@@ -40,7 +42,7 @@ pub struct Store {
 	pub open: Option<String>,
 	pub tab: Tab,
 	/// The editor widget's own copy of the open note's text.
-	pub editor: text_editor::Content<iced::Renderer>,
+	pub editor: editor::Content,
 	/// Narrows the list of notes.
 	pub query: String,
 	/// The note whose color swatches are showing in the list.
@@ -68,7 +70,7 @@ impl Default for Store {
 			directory_input: String::new(),
 			open: None,
 			tab: Tab::default(),
-			editor: text_editor::Content::new(),
+			editor: editor::Content::new(),
 			query: String::new(),
 			color_menu: None,
 			attach_target: None,
@@ -210,7 +212,7 @@ impl Store {
 			.open_note()
 			.map(|note| note.body.clone())
 			.unwrap_or_default();
-		self.editor = text_editor::Content::with_text(&body);
+		self.editor = editor::Content::with_text(&body);
 	}
 
 	/// Puts the open note away. An untouched new note is not worth keeping.
@@ -249,7 +251,7 @@ pub enum Action {
 	Back,
 	ShowTab(Tab),
 	TitleChanged(String),
-	Edited(text_editor::Action),
+	Edited(editor::Action),
 	QueryChanged(String),
 	AttachPicker(Option<Link>),
 	AttachQueryChanged(String),
@@ -440,9 +442,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let Some(id) = state.notes.open.clone() else {
 				return Task::none();
 			};
-			let is_edit = action.is_edit();
-			state.notes.editor.perform(action);
-			if is_edit {
+			if state.notes.editor.perform(action) {
 				let body = state.notes.editor.text();
 				state.notes.library.edit(&id, |note| note.body = body);
 				state.notes.touched();
@@ -688,7 +688,9 @@ mod tests {
 		act(&mut state, Action::TitleChanged("Plans".into()));
 		act(
 			&mut state,
-			Action::Edited(text_editor::Action::Edit(text_editor::Edit::Insert('x'))),
+			Action::Edited(editor::Action::Editor(text_editor::Action::Edit(
+				text_editor::Edit::Insert('x'),
+			))),
 		);
 		let id = state.notes.open.clone().unwrap();
 		let note = state.notes.library.note(&id).unwrap();
@@ -696,10 +698,16 @@ mod tests {
 		assert!(note.body.starts_with('x'));
 		assert!(state.notes.cache_stale);
 
+		act(&mut state, Action::Edited(editor::Action::Undo));
+		assert!(state.notes.library.note(&id).unwrap().body.is_empty());
+		act(&mut state, Action::Edited(editor::Action::Redo));
+		assert_eq!(state.notes.library.note(&id).unwrap().body, "x");
+
 		act(&mut state, Action::Back);
 		act(&mut state, Action::Open(id));
 		assert_eq!(state.notes.tab, Tab::View);
-		assert!(state.notes.editor.text().starts_with('x'));
+		act(&mut state, Action::Edited(editor::Action::Undo));
+		assert_eq!(state.notes.editor.text(), "x");
 	}
 
 	#[test]
@@ -711,7 +719,9 @@ mod tests {
 		let revision = state.notes.library.note(&id).unwrap().revision;
 		act(
 			&mut state,
-			Action::Edited(text_editor::Action::Move(text_editor::Motion::Left)),
+			Action::Edited(editor::Action::Editor(text_editor::Action::Move(
+				text_editor::Motion::Left,
+			))),
 		);
 		assert_eq!(state.notes.library.note(&id).unwrap().revision, revision);
 	}
@@ -907,7 +917,9 @@ mod tests {
 		act(&mut state, Action::TitleChanged("Plans".into()));
 		act(
 			&mut state,
-			Action::Edited(text_editor::Action::Edit(text_editor::Edit::Insert('x'))),
+			Action::Edited(editor::Action::Editor(text_editor::Action::Edit(
+				text_editor::Edit::Insert('x'),
+			))),
 		);
 		// Match the save worker: these edits belong to the snapshot being saved.
 		state.notes.cache_stale = false;

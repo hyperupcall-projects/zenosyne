@@ -245,18 +245,19 @@ fn editor_page<'a>(state: &'a State, note: &'a Note, metrics: &Metrics) -> Eleme
 
 	let color = note.color;
 	let page: Element<'a, Message> = match store.tab {
-		Tab::Edit => crate::ui::controls::text_editor(&store.editor)
-			.placeholder("Write in Markdown: # headings, - bullets, **bold**, *italics*")
-			.on_action(|action| msg(Action::Edited(action)))
-			.size(size + 1.0)
-			.height(Fill)
-			.style(move |theme, status| text_editor::Style {
-				background: pastel(color).into(),
-				placeholder: FADED_INK,
-				value: INK,
-				..crate::ui::controls::editor_style(theme, status)
-			})
-			.into(),
+		Tab::Edit => crate::ui::controls::text_editor_with_history(&store.editor, |action| {
+			msg(Action::Edited(action))
+		})
+		.placeholder("Write in Markdown: # headings, - bullets, **bold**, *italics*")
+		.size(size + 1.0)
+		.height(Fill)
+		.style(move |theme, status| text_editor::Style {
+			background: pastel(color).into(),
+			placeholder: FADED_INK,
+			value: INK,
+			..crate::ui::controls::editor_style(theme, status)
+		})
+		.into(),
 		Tab::View => container(
 			crate::ui::controls::scroll_pane(rendered(&note.body, size + 1.0), 10.0)
 				.width(Fill)

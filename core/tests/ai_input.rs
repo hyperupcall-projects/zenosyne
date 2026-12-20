@@ -205,3 +205,42 @@ fn text_requests_use_the_configured_extraction_model_and_return_every_event() {
 		assert!(error.contains("Text extraction"), "{error}");
 	}
 }
+
+#[test]
+fn clipboard_files_use_the_matching_models_and_share_a_review_queue() {
+	use serde_json::json;
+	use zenosyne_core::ai_input::{
+		Settings,
+		clipboard::{self, Attachment},
+	};
+
+	let model_reply = |title| json!({"message":{"content":json!({"events":[{"title":title,"date":"2026-12-22"}]}).to_string()}});
+	let (text_url, text_server) = model_server(model_reply("Dentist"));
+	let (image_url, image_server) = model_server(model_reply("Book club"));
+	let files = [
+		Attachment::new("schedule.csv".into(), b"Dentist,December 22".to_vec()).unwrap(),
+		Attachment::new("screenshot.png".into(), b"\x89PNG\r\n\x1a\nimage".to_vec()).unwrap(),
+	];
+	let found = clipboard::extract(
+		"",
+		&files,
+		&Settings {
+			extraction_ollama_url: text_url,
+			extraction_ollama_model: "text model".into(),
+			image_ollama_url: image_url,
+			image_ollama_model: "image model".into(),
+			..Default::default()
+		},
+	)
+	.unwrap();
+	assert_eq!(
+		found
+			.iter()
+			.map(|event| event.title.as_str())
+			.collect::<Vec<_>>(),
+		["Dentist", "Book club"]
+	);
+	assert!(text_server.join().unwrap().contains("Dentist,December 22"));
+	assert!(image_server.join().unwrap().contains("\"images\""));
+	assert!(Attachment::new("unsupported.pdf".into(), b"%PDF".to_vec()).is_err());
+}

@@ -4115,12 +4115,12 @@ button.unresolved-bar:focus-visible {
 
 /* A failure is in the log and has not been opened yet. */
 .panel-activity.error {
-    background: color-mix(in srgb, var(--danger) 15%, var(--card));
+    background: color-mix(in srgb, var(--danger) 25%, var(--card));
 }
 
 .panel-activity.error:active,
 .panel-activity.error[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--danger) 15%, var(--footer-pressed));
+    background: color-mix(in srgb, var(--danger) 25%, var(--footer-pressed));
 }
 
 .panel-add:enabled:active {
@@ -6884,6 +6884,31 @@ button.unresolved-bar:focus-visible {
 .ai-microphone { transition: background 50ms ease-in-out; }
 .ai-microphone[aria-pressed="true"] { outline: 2px solid currentColor; }
 .ai-input, .ai-task-details { display: grid; gap: 8px; }
+.ai-attachments {
+    display: grid;
+    gap: 4px;
+    max-height: 144px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ai-attachments li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 2px 4px 2px 8px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+}
+.ai-attachments img { width: 52px; height: 40px; object-fit: contain; }
+.ai-attachments span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ai-attachments .btn { flex: none; min-width: 36px; min-height: 36px; padding: 0; }
+.ai-file-picker { position: relative; }
+.ai-file-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.ai-file-picker:focus-within { outline: 2px solid currentColor; }
+.ai-file-picker:has(input:disabled) { opacity: 0.5; }
 .ai-review {
     display: grid;
     flex: none;

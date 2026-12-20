@@ -381,8 +381,8 @@ fn the_notepad_keeps_what_was_written() {
 	for letter in "milk".chars() {
 		let _ = update(
 			&mut state,
-			Message::Notepad(NotepadMessage::NotepadEdited(text_editor::Action::Edit(
-				text_editor::Edit::Insert(letter),
+			Message::Notepad(NotepadMessage::NotepadEdited(editor::Action::Editor(
+				text_editor::Action::Edit(text_editor::Edit::Insert(letter)),
 			))),
 		);
 	}
@@ -3416,18 +3416,6 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
 		assert!(
 			panel
-				.find(
-					"This area is automatically generated for projects and habits without a life area."
-				)
-				.is_ok()
-		);
-		assert!(panel.find("Unassigned project").is_ok());
-		assert!(panel.find("Unassigned habit").is_ok());
-		assert!(panel.find("Assigned project").is_err());
-		assert!(panel.find("Assigned habit").is_err());
-		assert!(panel.find("Vision").is_err());
-		assert!(
-			panel
 				.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
 				.is_err()
 		);
@@ -3443,6 +3431,65 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
 	assert!(panel.find("Unassigned project").is_err());
 	assert!(panel.find("Unassigned habit").is_err());
+}
+
+#[test]
+fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let projects = &mut state.config.projects;
+	let goal = projects
+		.add_goal(config::PERSONAL_AREA, "Get fit".into())
+		.unwrap();
+	let second = projects
+		.add_goal(config::PERSONAL_AREA, "Explore".into())
+		.unwrap();
+	let project = projects.add("Trail plan".into());
+	projects
+		.items
+		.iter_mut()
+		.find(|p| p.id == project)
+		.unwrap()
+		.area = config::PERSONAL_AREA;
+	projects.set_project_goal(project, Some(second));
+	let mut habit = crate::habits::Habit::new("walk", "Walk every morning");
+	habit.area = config::PERSONAL_AREA;
+	state.habits.library.habits.push(habit);
+
+	let _ = update(
+		&mut state,
+		Message::Life(Action::Open(Selection::Area(config::PERSONAL_AREA))),
+	);
+	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
+	let messages = {
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Trail plan").is_err());
+		assert!(panel.find("Walk every morning").is_err());
+		panel.click("Show all").unwrap();
+		panel.into_messages().collect::<Vec<_>>()
+	};
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	let fit = panel.find("Get fit").unwrap().bounds();
+	let walk = panel.find("Walk every morning").unwrap().bounds();
+	let explore = panel.find("Explore").unwrap().bounds();
+	let plan = panel.find("Trail plan").unwrap().bounds();
+	assert!(fit.y < walk.y && walk.y < explore.y && explore.y < plan.y);
+	assert!(state.life.beside.is_none());
+	assert_eq!(
+		state
+			.config
+			.projects
+			.habit_goal(state.habits.library.habit("walk").unwrap()),
+		Some(goal)
+	);
 }
 
 #[test]
@@ -3551,8 +3598,8 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		.projects
 		.add_objective(area, fit, "Run 5 km".into())
 		.unwrap();
-	life(&mut state, Action::NewProject("Garden".into()));
-	life(&mut state, Action::AddProject);
+	life(&mut state, Action::NewProject(fit, "Garden".into()));
+	life(&mut state, Action::AddProject(fit));
 	let mut habit = crate::habits::Habit::new("walk", "Walk");
 	habit.area = area;
 	state.habits.library.habits.push(habit);
@@ -3605,15 +3652,15 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		// Bigger title and headings than before.
 		let title = panel.find("Personal").unwrap().bounds();
 		assert!(title.height >= metrics.label() + 13.0);
-		for (heading, add) in [("Goals", "Add goal"), ("Projects", "Add project")] {
-			let heading = panel.find(heading).unwrap().bounds();
-			assert!(heading.height >= metrics.label() + 7.0);
-			let add = panel.find(add).unwrap().bounds();
-			assert!(add.x > heading.x);
-			assert!((add.center_y() - heading.center_y()).abs() < add.height);
-		}
+		let heading = panel.find("Goals").unwrap().bounds();
+		assert!(heading.height >= metrics.label() + 7.0);
+		let add = panel.find("Add goal").unwrap().bounds();
+		assert!(add.x > heading.x);
+		assert!((add.center_y() - heading.center_y()).abs() < add.height);
 		assert!(panel.find(Id::new(Adding::Goal.input_id())).is_err());
-		assert!(panel.find(Id::new(Adding::Project.input_id())).is_err());
+		// With goals, projects and habits are listed under them.
+		assert!(panel.find("Add project").is_err());
+		assert!(panel.find("Garden").is_err());
 		// An active goal shows its summary, and nothing of why, its
 		// objectives or its status. The done one is not listed.
 		assert!(panel.find("Get fit").is_ok());
@@ -3621,11 +3668,16 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		assert!(panel.find("To keep up with the kids").is_err());
 		assert!(panel.find("1 objective").is_err());
 		assert!(panel.find("Learn piano").is_err());
+	}
+	life(&mut state, Action::ShowAll);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
 		// A project is only its name.
 		assert!(panel.find("Garden").is_ok());
 		assert!(panel.find("0 open tasks").is_err());
 		assert!(panel.find("Walk").is_ok());
 	}
+	life(&mut state, Action::ShowAll);
 
 	// Choosing another progress lists the goals with it.
 	life(&mut state, Action::GoalFilter(config::Status::Done));

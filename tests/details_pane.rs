@@ -187,8 +187,8 @@ fn description_popup_cancels_without_changing_the_draft() {
 	let _ = app::update(
 		&mut state,
 		Message::Event(EventMessage::DescriptionEdited(
-			iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Paste(
-				std::sync::Arc::new("Changed".to_owned()),
+			zenosyne::editor::Action::Editor(iced::widget::text_editor::Action::Edit(
+				iced::widget::text_editor::Edit::Paste(std::sync::Arc::new("Changed".to_owned())),
 			)),
 		)),
 	);
@@ -217,7 +217,7 @@ fn description_popup_stages_event_changes_without_saving_the_event() {
 		&mut state,
 		Message::Event(EventMessage::DescriptionOpen("standup".into())),
 	);
-	state.description_editor = iced::widget::text_editor::Content::with_text("New description");
+	state.description_editor = zenosyne::editor::Content::with_text("New description");
 
 	assert!(
 		actions(app::update(
@@ -235,6 +235,18 @@ fn description_popup_stages_event_changes_without_saving_the_event() {
 	assert_eq!(draft.title, "New title");
 	assert!(!draft.saving);
 	assert_eq!(state.calendar.event("standup"), Some(&original));
+
+	let _ = app::update(
+		&mut state,
+		Message::Event(EventMessage::FormEdited(
+			zenosyne::app::FormField::EventEdit,
+			zenosyne::editor::Action::Undo,
+		)),
+	);
+	assert_eq!(
+		state.calendar.edit_draft.as_ref().unwrap().description,
+		original.details.description
+	);
 }
 
 #[test]
@@ -260,7 +272,7 @@ fn dragged_habit_stays_editable_after_description_and_project_done() {
 		&mut state,
 		Message::Event(EventMessage::DescriptionOpen(habits::NEW_HABIT_ID.into())),
 	);
-	state.description_editor = iced::widget::text_editor::Content::with_text("Slow and steady");
+	state.description_editor = zenosyne::editor::Content::with_text("Slow and steady");
 
 	assert!(
 		actions(app::update(

@@ -1,5 +1,6 @@
 //! Shared model settings and validated AI input contracts for both apps.
 use serde::{Deserialize, Serialize};
+pub mod clipboard;
 pub mod events;
 pub mod image;
 pub mod text;
@@ -21,8 +22,8 @@ impl Capture {
 	/// The ways a recording, text or picture is read in.
 	pub const MULTIMEDIA: [Capture; 4] = [
 		Capture::Voice,
-		Capture::Text,
 		Capture::Picture,
+		Capture::Text,
 		Capture::Upload,
 	];
 
@@ -30,7 +31,7 @@ impl Capture {
 		match self {
 			Capture::Manual => crate::footer::MANUAL_TIP,
 			Capture::Voice => "Record voice",
-			Capture::Text => "Paste text",
+			Capture::Text => "Read text, screenshot, or file",
 			Capture::Picture => "Take picture",
 			Capture::Upload => "Upload file or screenshot",
 		}
