@@ -1679,7 +1679,7 @@ pub fn text_editor_with_history<'a, M: Clone + 'a>(
 	.on_action(move |action| on_action(Action::Editor(action)))
 }
 
-fn multiline_editor<'a, M: Clone + 'a>(
+pub(crate) fn multiline_editor<'a, M: Clone + 'a>(
 	content: &'a iced::widget::text_editor::Content,
 	extra_binding: impl Fn(
 		&iced::widget::text_editor::KeyPress,

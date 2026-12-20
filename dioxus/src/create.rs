@@ -1437,7 +1437,7 @@ mod media_tests {
 		let mut dom = VirtualDom::new(app);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains("Paste text"));
+		assert!(html.contains(Capture::Text.label()));
 		for other in [
 			Capture::Voice,
 			Capture::Picture,
@@ -1497,14 +1497,20 @@ mod media_tests {
 			"Start recording",
 			"Find events",
 			"Take picture",
-			"Choose file",
+			">Choose file<",
+			"Choose files",
 			"Paste screenshot",
 		];
+		let clipboard_controls: &[_] = if cfg!(target_os = "android") {
+			&["Find events", "Choose files", "Paste screenshot"]
+		} else {
+			&["Find events", "Choose files"]
+		};
 		for (capture, shown) in [
 			(Capture::Voice, &["Start recording"][..]),
-			(Capture::Text, &["Find events"][..]),
+			(Capture::Text, clipboard_controls),
 			(Capture::Picture, &["Take picture"][..]),
-			(Capture::Upload, &["Choose file", "Paste screenshot"][..]),
+			(Capture::Upload, &[">Choose file<"][..]),
 		] {
 			let html = render(capture, None);
 			for label in all {

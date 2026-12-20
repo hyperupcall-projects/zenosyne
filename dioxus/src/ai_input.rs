@@ -1,5 +1,6 @@
 //! AI controls shared by the task/event creation form.
 use crate::{day, editor::worker, media_input};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 use std::{
@@ -12,7 +13,11 @@ use std::{
 	time::Duration,
 };
 use zenosyne_core::{
-	ai_input::{self, ModelId, Settings, VoiceProvider, voice::Patch},
+	ai_input::{
+		self, ModelId, Settings, VoiceProvider,
+		clipboard::{self, Attachment},
+		voice::Patch,
+	},
 	config::{Config, ProjectsSettings},
 	timeblocking as tb,
 };
@@ -154,6 +159,49 @@ impl Drop for Session {
 
 pub use zenosyne_core::ai_input::Capture;
 
+#[derive(Clone)]
+struct StagedAttachment {
+	id: u64,
+	file: Attachment,
+	preview: Option<String>,
+}
+
+fn stage(
+	results: impl IntoIterator<Item = Result<Attachment, String>>,
+	mut attachments: Signal<Vec<StagedAttachment>>,
+	mut error: Signal<Option<String>>,
+) {
+	error.set(None);
+	for result in results {
+		match result {
+			Ok(file) => {
+				let id = NEXT.fetch_add(1, Ordering::Relaxed);
+				let preview = file.image_preview();
+				attachments
+					.write()
+					.push(StagedAttachment { id, file, preview });
+			}
+			Err(message) => error.set(Some(message)),
+		}
+	}
+}
+
+#[derive(serde::Deserialize)]
+struct PastedFile {
+	name: String,
+	data: Option<String>,
+	error: Option<String>,
+}
+
+impl PastedFile {
+	fn into_attachment(self) -> Result<Attachment, String> {
+		let bytes = STANDARD
+			.decode(self.data.ok_or_else(|| self.error.unwrap_or_default())?)
+			.map_err(|error| error.to_string())?;
+		Attachment::new(self.name.clone(), bytes).map_err(|error| format!("{}: {error}", self.name))
+	}
+}
+
 /// How a way of capturing an item is pictured.
 pub trait CaptureIcons {
 	fn colored_icon(self) -> Element;
@@ -219,43 +267,56 @@ pub fn Controls(
 	let mut phase = use_signal(String::new);
 	let mut level = use_signal(|| 0.0f64);
 	let mut text = use_signal(String::new);
+	let mut attachments = use_signal(Vec::<StagedAttachment>::new);
 	let mut error = use_signal(|| None::<String>);
 	let mut log = use_signal(String::new);
 	let mut debug = use_signal(|| false);
 	let id = session.id.clone();
+	let field_id = format!("clipboard-{id}");
+	let paste_listener = format!(
+		"const field = document.getElementById({});\n{}",
+		json!(field_id),
+		include_str!("clipboard_paste.js"),
+	);
+	let accept = clipboard::EXTENSIONS
+		.iter()
+		.map(|ext| format!(".{ext}"))
+		.collect::<Vec<_>>()
+		.join(",");
 	let text_settings = settings.clone();
 	let mut read_text = move || {
-		if active() || disabled || text().trim().is_empty() {
+		if active() || disabled || (text().trim().is_empty() && attachments.read().is_empty()) {
 			return;
 		}
 		let settings = text_settings.clone();
-		let missing = if settings.extraction_provider == "openrouter" {
-			settings.extraction_openrouter_model.trim().is_empty()
+		let files: Vec<_> = attachments
+			.read()
+			.iter()
+			.map(|item| item.file.clone())
+			.collect();
+		let source = if files.is_empty() {
+			"text"
 		} else {
-			settings.extraction_ollama_model.trim().is_empty()
+			"clipboard input"
 		};
-		if missing {
-			error.set(Some(
-				"Set the text extraction model in Settings → AI → Text extraction".into(),
-			));
-			return;
-		}
 		error.set(None);
-		phase.set("Reading text…".into());
+		log.set(String::new());
+		phase.set(format!("Reading {source}…"));
 		active.set(true);
 		let input = text();
 		spawn(async move {
 			let result = worker(move || {
-				ai_input::text::extract(&input, &settings).map_err(|e| e.to_string())
+				clipboard::extract(&input, &files, &settings).map_err(|e| format!("{e:#}"))
 			})
 			.await;
 			match result {
 				Ok(events) if events.is_empty() => {
-					error.set(Some("No calendar events found in this text".into()))
+					error.set(Some(format!("No calendar events found in the {source}")))
 				}
 				Ok(events) => {
 					text.set(String::new());
-					on_events.call((events, "text"));
+					attachments.write().clear();
+					on_events.call((events, source));
 				}
 				Err(message) => error.set(Some(message)),
 			}
@@ -271,7 +332,10 @@ pub fn Controls(
 		let context = context.clone();
 		let id = session.id.clone();
 		let cancel = session.cancel.clone();
-		let missing = if source == "voice" {
+		let staging = matches!(source, "clipboard" | "files");
+		let missing = if staging {
+			None
+		} else if source == "voice" {
 			ai_input::voice::check_settings(&settings, false)
 				.err()
 				.map(|error| error.to_string())
@@ -304,20 +368,30 @@ pub fn Controls(
 					return Ok(Some(()));
 				}
 				media_input::request(json!({"op":"start","id":id,"source":source}))?;
-				let path = loop {
+				let value = loop {
 					tokio::time::sleep(Duration::from_millis(50)).await;
 					let value = media_input::request(json!({"op":"poll","id":id}))?;
 					if value["cancelled"].as_bool() == Some(true) {
 						return Ok(None);
 					}
-					if let Some(path) = value["path"].as_str() {
-						break path.to_owned();
+					if value["path"].is_string() || value["files"].is_array() {
+						break value;
 					}
 					if let Some(p) = value["phase"].as_str() {
 						phase.set(p.to_owned());
 					}
 					level.set(value["level"].as_f64().unwrap_or_default());
 				};
+				if staging {
+					phase.set("Loading attachments…".into());
+					let files = worker(move || Ok(read_native_attachments(&value))).await?;
+					stage(files, attachments, error);
+					return Ok(Some(()));
+				}
+				let path = value["path"]
+					.as_str()
+					.ok_or("Missing media input")?
+					.to_owned();
 				level.set(0.0);
 				if source == "voice" {
 					enum VoiceSample {
@@ -410,6 +484,7 @@ pub fn Controls(
 	let mut voice_run = run.clone();
 	let mut camera_run = run.clone();
 	let mut paste_run = run.clone();
+	let mut attach_run = run.clone();
 	let listening = phase() == "Listening";
 	rsx! {
 		div { class: "ai-input",
@@ -428,9 +503,94 @@ pub fn Controls(
 					}
 				},
 				Capture::Text => rsx! {
-					textarea { class:"client-input", aria_label:"Text to read events from", placeholder:"Paste an email, message or schedule…", rows:"6", value:"{text}", disabled: active(), oninput:move |event| text.set(event.value()) }
+					textarea {
+						id: "{field_id}", class:"client-input", aria_label:"Text to read events from",
+						placeholder:"Paste text or a screenshot…", rows:"6", value:"{text}",
+						disabled: disabled || active(), oninput:move |event| text.set(event.value()),
+						onmounted: move |_| {
+							let mut listener = document::eval(&paste_listener);
+							spawn(async move {
+								let mut loading = false;
+								while let Ok(files) = listener.recv::<Option<Vec<PastedFile>>>().await {
+									match files {
+										None => {
+											loading = true;
+											phase.set("Loading attachments…".into());
+											active.set(true);
+										}
+										Some(files) => {
+											loading = false;
+											stage(files.into_iter().map(PastedFile::into_attachment), attachments, error);
+											active.set(false);
+											phase.set(String::new());
+										}
+									}
+								}
+								if loading {
+									error.set(Some("Could not read the pasted attachments".into()));
+									active.set(false);
+									phase.set(String::new());
+								}
+							});
+						},
+					}
+					if !attachments.read().is_empty() {
+						ul { class: "ai-attachments", aria_label: "Attachments to read",
+							for item in attachments.read().iter() {
+								li { key: "{item.id}",
+									if let Some(preview) = &item.preview {
+										img { src: "{preview}", alt: "" }
+									} else {
+										{Capture::Upload.icon()}
+									}
+									span { "{item.file.name}" }
+									button { class: "btn", r#type: "button", aria_label: "Remove {item.file.name}",
+										disabled: disabled || active(), onclick: {
+											let id = item.id;
+											move |_| attachments.write().retain(|attachment| attachment.id != id)
+										}, "×"
+									}
+								}
+							}
+						}
+					}
 					div { class: "ai-toolbar",
-						button { class:"btn primary", r#type:"button", disabled: disabled || active() || text().trim().is_empty(), onclick:move |_| read_text(), "Find events" }
+						if cfg!(target_os = "android") {
+							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard", None), "Paste screenshot" }
+							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| attach_run("files", None), "Choose files" }
+						} else {
+							label { class: "btn ai-source ai-file-picker", "Choose files",
+								input { r#type: "file", name: "attachments", multiple: true, accept,
+									disabled: disabled || active(),
+									onchange: move |event| {
+										let files = event.files();
+										if !active() && !disabled && !files.is_empty() {
+											phase.set("Loading attachments…".into());
+											active.set(true);
+											spawn(async move {
+												let mut results = Vec::new();
+												for file in files {
+													let name = file.name();
+													let result = if file.size() > clipboard::MAX_BYTES as u64 {
+														Err("File exceeds 20 MB".into())
+													} else {
+														match file.read_bytes().await {
+															Ok(bytes) => Attachment::new(name.clone(), bytes.to_vec()).map_err(|e| e.to_string()),
+															Err(error) => Err(error.to_string()),
+														}
+													};
+													results.push(result.map_err(|error| format!("{name}: {error}")));
+												}
+												stage(results, attachments, error);
+												active.set(false);
+												phase.set(String::new());
+											});
+										}
+									},
+								}
+							}
+						}
+						button { class:"btn primary", r#type:"button", disabled: disabled || active() || (text().trim().is_empty() && attachments.read().is_empty()), onclick:move |_| read_text(), "Find events" }
 					}
 				},
 				Capture::Picture => rsx! {
@@ -452,9 +612,6 @@ pub fn Controls(
 							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| run("file", None),
 								{Capture::Upload.icon()} "Choose file"
 							}
-							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard", None),
-								{Capture::Upload.icon()} "Paste screenshot"
-							}
 						}
 						p {class:"hint","A screenshot or picture: PNG, JPEG or WebP, up to 20 MB."}
 					}
@@ -475,6 +632,34 @@ pub fn Controls(
 			}
 		}
 	}
+}
+
+fn read_native_attachments(value: &Value) -> Vec<Result<Attachment, String>> {
+	let read = |name: &str, path: &str| {
+		std::fs::File::open(path)
+			.map_err(|error| error.to_string())
+			.and_then(|file| {
+				Attachment::read(name.to_owned(), file).map_err(|error| error.to_string())
+			})
+			.map_err(|error| format!("{name}: {error}"))
+	};
+	if let Some(path) = value["path"].as_str() {
+		return vec![read("Clipboard screenshot.png", path)];
+	}
+	value["files"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.map(
+			|file| match (file["name"].as_str(), file["path"].as_str()) {
+				(Some(name), Some(path)) => read(name, path),
+				_ => Err(file["error"]
+					.as_str()
+					.unwrap_or("Cannot read attachment")
+					.to_owned()),
+			},
+		)
+		.collect()
 }
 
 fn read_picture(path: &Path, settings: &Settings) -> Result<Vec<ai_input::events::Found>, String> {

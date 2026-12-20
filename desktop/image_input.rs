@@ -9,11 +9,19 @@ use iced::{
 	widget::{Space, button, column, row, text, text_editor},
 };
 use std::process::{Command, Stdio};
+use zenosyne_core::ai_input::clipboard::{self, Attachment};
+
+struct StagedAttachment {
+	file: Attachment,
+	preview: Option<iced::widget::image::Handle>,
+}
 
 #[derive(Default)]
 pub struct Session {
 	/// The text to read events from, typed or pasted in.
 	pub text: text_editor::Content,
+	attachments: Vec<StagedAttachment>,
+	loading_attachments: bool,
 	/// A picture or text is being read: `reading` says which.
 	pub busy: bool,
 	reading: Origin,
@@ -29,6 +37,7 @@ pub(crate) enum Origin {
 	#[default]
 	Picture,
 	Text,
+	Clipboard,
 	Voice,
 }
 impl Origin {
@@ -36,6 +45,7 @@ impl Origin {
 		match self {
 			Origin::Picture => "picture",
 			Origin::Text => "text",
+			Origin::Clipboard => "clipboard input",
 			Origin::Voice => "recording",
 		}
 	}
@@ -43,14 +53,18 @@ impl Origin {
 #[derive(Debug, Clone, Copy)]
 pub enum Source {
 	Camera,
-	Clipboard,
 	File,
 }
 #[derive(Debug, Clone)]
 pub enum Action {
 	Import(Source),
 	TextEdit(text_editor::Action),
-	/// Read the events out of the text box.
+	Paste,
+	PasteScreenshot,
+	AttachFiles,
+	ClipboardText(u64, Option<String>),
+	AttachmentsLoaded(u64, Vec<Result<Attachment, String>>),
+	RemoveAttachment(usize),
 	ImportText,
 	Loaded(u64, Result<Option<Vec<Found>>, String>),
 	Select(usize),
@@ -133,8 +147,47 @@ pub(crate) fn add_next(state: &mut State) -> Task<Message> {
 
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	match action {
+		Action::ClipboardText(id, value) => {
+			let session = &mut state.inbox.image;
+			if !session.loading_attachments || session.generation != id {
+				return Task::none();
+			}
+			if let Some(value) = value.filter(|value| !value.is_empty()) {
+				session
+					.text
+					.perform(text_editor::Action::Edit(text_editor::Edit::Paste(
+						std::sync::Arc::new(value),
+					)));
+				session.busy = false;
+				session.loading_attachments = false;
+			} else {
+				return stage_screenshot(id);
+			}
+		}
+		Action::AttachmentsLoaded(id, results) => {
+			let session = &mut state.inbox.image;
+			if !session.loading_attachments || session.generation != id {
+				return Task::none();
+			}
+			session.loading_attachments = false;
+			session.busy = false;
+			for result in results {
+				match result {
+					Ok(file) => {
+						let preview = file
+							.image()
+							.map(|bytes| iced::widget::image::Handle::from_bytes(bytes.to_vec()));
+						session.attachments.push(StagedAttachment { file, preview });
+					}
+					Err(error) => session.error = Some(error),
+				}
+			}
+		}
 		Action::Loaded(id, result) => {
-			if !state.inbox.image.busy || state.inbox.image.generation != id {
+			if !state.inbox.image.busy
+				|| state.inbox.image.loading_attachments
+				|| state.inbox.image.generation != id
+			{
 				return Task::none();
 			}
 			state.inbox.image.busy = false;
@@ -155,17 +208,50 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				.map(move |r| msg(Action::Loaded(id, r)));
 		}
 		Action::TextEdit(action) => state.inbox.image.text.perform(action),
+		Action::Paste | Action::PasteScreenshot | Action::AttachFiles => {
+			let id = begin(state, Origin::Clipboard);
+			state.inbox.image.loading_attachments = true;
+			return match action {
+				Action::Paste => {
+					iced::clipboard::read().map(move |value| msg(Action::ClipboardText(id, value)))
+				}
+				Action::PasteScreenshot => stage_screenshot(id),
+				_ => blocking::run(|| Ok::<_, String>(pick_attachments())).map(move |files| {
+					msg(Action::AttachmentsLoaded(
+						id,
+						files.unwrap_or_else(|e| vec![Err(e)]),
+					))
+				}),
+			};
+		}
+		Action::RemoveAttachment(i) => {
+			if i < state.inbox.image.attachments.len() {
+				state.inbox.image.attachments.remove(i);
+			}
+		}
 		Action::ImportText => {
 			let text = state.inbox.image.text.text();
-			if text.trim().is_empty() {
+			let attachments: Vec<_> = state
+				.inbox
+				.image
+				.attachments
+				.iter()
+				.map(|item| item.file.clone())
+				.collect();
+			if text.trim().is_empty() && attachments.is_empty() {
 				return Task::none();
 			}
-			let id = begin(state, Origin::Text);
+			let origin = if attachments.is_empty() {
+				Origin::Text
+			} else {
+				Origin::Clipboard
+			};
+			let id = begin(state, origin);
 			let settings = state.config.voice.clone();
 			return blocking::run(move || {
-				zenosyne_core::ai_input::text::extract(&text, &settings)
+				clipboard::extract(&text, &attachments, &settings)
 					.map(Some)
-					.map_err(|e| e.to_string())
+					.map_err(|e| format!("{e:#}"))
 			})
 			.map(move |r| msg(Action::Loaded(id, r)));
 		}
@@ -210,6 +296,7 @@ pub(crate) fn propose(state: &mut State, found: Vec<Found>, origin: Origin) -> R
 		return Err(match origin {
 			Origin::Picture => "No events found. Try a clearer picture.".into(),
 			Origin::Text => "No events found in this text.".into(),
+			Origin::Clipboard => "No events found in the clipboard inputs.".into(),
 			Origin::Voice => "No events found in this recording.".into(),
 		});
 	}
@@ -221,8 +308,9 @@ pub(crate) fn propose(state: &mut State, found: Vec<Found>, origin: Origin) -> R
 		.into_iter()
 		.map(|found| draft(found, calendar_id.clone(), origin))
 		.collect::<Result<Vec<_>, _>>()?;
-	if origin == Origin::Text {
+	if matches!(origin, Origin::Text | Origin::Clipboard) {
 		state.inbox.image.text = text_editor::Content::new();
+		state.inbox.image.attachments.clear();
 	}
 	stash(state);
 	let first = state.inbox.image.events.len();
@@ -282,18 +370,44 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 	match capture {
 		inbox::Capture::Text => {
 			let session = &state.inbox.image;
-			let mut editor = crate::ui::controls::text_editor(&session.text)
-				.id(iced::widget::Id::new(TEXT_FIELD))
-				.placeholder("Paste an email, message or schedule…")
-				.height(120);
+			let mut editor = crate::ui::controls::multiline_editor(&session.text, |press| {
+				use iced::widget::text_editor::Binding;
+				matches!(
+					Binding::<Message>::from_key_press(press.clone()),
+					Some(Binding::Paste)
+				)
+				.then(|| Binding::Custom(msg(Action::Paste)))
+			})
+			.id(iced::widget::Id::new(TEXT_FIELD))
+			.placeholder("Paste text or a screenshot…")
+			.height(120);
 			if ready {
 				editor = editor.on_action(|a| msg(Action::TextEdit(a)));
 			}
-			let filled = !session.text.text().trim().is_empty();
-			body = body.push(editor).push(
-				button("Find events")
-					.style(crate::ui::controls::primary)
-					.on_press_maybe((ready && filled).then_some(msg(Action::ImportText))),
+			let filled = !session.text.text().trim().is_empty() || !session.attachments.is_empty();
+			body = body.push(editor);
+			if !session.attachments.is_empty() {
+				body = body.push(attachments_preview(session, ready));
+			}
+			body = body.push(
+				row![
+					source_button(
+						picture_icon(20.0),
+						"Paste screenshot",
+						ready.then_some(msg(Action::PasteScreenshot))
+					),
+					source_button(
+						crate::ui::inbox::capture_icon(inbox::Capture::Upload, 20.0),
+						"Choose files…",
+						ready.then_some(msg(Action::AttachFiles))
+					),
+					button("Find events")
+						.padding([8, 14])
+						.style(crate::ui::controls::primary)
+						.on_press_maybe((ready && filled).then_some(msg(Action::ImportText))),
+				]
+				.spacing(6)
+				.wrap(),
 			);
 		}
 		inbox::Capture::Picture => {
@@ -308,22 +422,11 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 		}
 		inbox::Capture::Upload => {
 			body = body
-				.push(
-					row![
-						source_button(
-							picture_icon(24.0),
-							"Choose file…",
-							ready.then_some(msg(Action::Import(Source::File))),
-						),
-						source_button(
-							picture_icon(24.0),
-							"Paste screenshot",
-							ready.then_some(msg(Action::Import(Source::Clipboard))),
-						),
-					]
-					.spacing(6)
-					.wrap(),
-				)
+				.push(source_button(
+					picture_icon(24.0),
+					"Choose file…",
+					ready.then_some(msg(Action::Import(Source::File))),
+				))
 				.push(
 					text("A screenshot or picture: PNG, JPEG or WebP, up to 20 MB.")
 						.size(12)
@@ -334,10 +437,15 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 	}
 	if state.inbox.image.busy {
 		body = body.push(
-			text(match state.inbox.image.reading {
-				Origin::Picture => "Reading picture…",
-				Origin::Text => "Reading text…",
-				Origin::Voice => "Reading recording…",
+			text(if state.inbox.image.loading_attachments {
+				"Loading attachments…"
+			} else {
+				match state.inbox.image.reading {
+					Origin::Picture => "Reading picture…",
+					Origin::Text => "Reading text…",
+					Origin::Clipboard => "Reading clipboard inputs…",
+					Origin::Voice => "Reading recording…",
+				}
 			})
 			.size(12),
 		);
@@ -352,6 +460,43 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 		body = body.push(text(e).size(12).style(text::danger));
 	}
 	body.into()
+}
+
+fn attachments_preview(session: &Session, ready: bool) -> Element<'_, Message> {
+	use iced::widget::{container, image, tooltip};
+	let mut items = column![].spacing(4);
+	for (i, item) in session.attachments.iter().enumerate() {
+		let preview = match &item.preview {
+			Some(handle) => image(handle.clone()).width(52).height(40).into(),
+			None => crate::ui::inbox::capture_icon(inbox::Capture::Upload, 28.0),
+		};
+		let remove = button(text("×").size(18).center())
+			.width(32)
+			.height(32)
+			.padding(0)
+			.style(crate::ui::controls::ghost)
+			.on_press_maybe(ready.then_some(msg(Action::RemoveAttachment(i))));
+		items = items.push(
+			container(
+				row![
+					preview,
+					text(&item.file.name).size(13).width(iced::Fill),
+					tooltip(
+						remove,
+						text(format!("Remove {}", item.file.name)),
+						tooltip::Position::Top
+					),
+				]
+				.spacing(8)
+				.align_y(iced::Center),
+			)
+			.padding([3, 6])
+			.style(crate::ui::controls::row_surface),
+		);
+	}
+	container(crate::ui::controls::scrollable(items).height(iced::Length::Shrink))
+		.max_height(138)
+		.into()
 }
 pub fn review(state: &State) -> Element<'_, Message> {
 	if state.inbox.image.events.is_empty() {
@@ -488,6 +633,48 @@ impl iced::widget::canvas::Program<Message> for Picture {
 		vec![f.into_geometry()]
 	}
 }
+fn stage_screenshot(id: u64) -> Task<Message> {
+	blocking::run(|| clipboard_screenshot().map_err(|error| error.to_string()))
+		.map(move |result| msg(Action::AttachmentsLoaded(id, vec![result])))
+}
+
+fn clipboard_screenshot() -> anyhow::Result<Attachment> {
+	let output = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+		Command::new("wl-paste")
+			.args(["--no-newline", "--type", "image/png"])
+			.output()
+	} else {
+		Command::new("xclip")
+			.args(["-selection", "clipboard", "-t", "image/png", "-o"])
+			.output()
+	}
+	.map_err(|_| {
+		anyhow::anyhow!("Install wl-clipboard (Wayland) or xclip (X11) to paste pictures")
+	})?;
+	anyhow::ensure!(
+		output.status.success(),
+		"Clipboard has no PNG picture. Copy a picture and try again."
+	);
+	Attachment::new("Clipboard screenshot.png".into(), output.stdout)
+}
+
+fn pick_attachments() -> Vec<Result<Attachment, String>> {
+	rfd::FileDialog::new()
+		.add_filter("Images and text files", clipboard::EXTENSIONS)
+		.pick_files()
+		.unwrap_or_default()
+		.iter()
+		.map(|path| {
+			Attachment::from_path(path).map_err(|error| {
+				format!(
+					"{}: {error}",
+					path.file_name().unwrap_or_default().to_string_lossy()
+				)
+			})
+		})
+		.collect()
+}
+
 fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<Option<Vec<Found>>> {
 	let bytes = match source {
 		Source::File => {
@@ -502,25 +689,6 @@ fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<O
 				"Picture exceeds 20 MB"
 			);
 			std::fs::read(path)?
-		}
-		Source::Clipboard => {
-			let output = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-				Command::new("wl-paste")
-					.args(["--no-newline", "--type", "image/png"])
-					.output()
-			} else {
-				Command::new("xclip")
-					.args(["-selection", "clipboard", "-t", "image/png", "-o"])
-					.output()
-			}
-			.map_err(|_| {
-				anyhow::anyhow!("Install wl-clipboard (Wayland) or xclip (X11) to paste pictures")
-			})?;
-			anyhow::ensure!(
-				output.status.success(),
-				"Clipboard has no PNG picture. Copy a picture and try again."
-			);
-			output.stdout
 		}
 		Source::Camera => {
 			let output = Command::new("timeout")
@@ -817,21 +985,73 @@ mod tests {
 		)));
 		let mut ui = view(&s, inbox::Capture::Upload);
 		assert!(ui.find("Take picture").is_err());
-		ui.click("Paste screenshot").unwrap();
+		assert!(ui.find("Paste screenshot").is_err());
 		ui.click("Choose file…").unwrap();
-		let messages: Vec<_> = ui.into_messages().collect();
-		assert!(messages.iter().any(|m| matches!(
-			m,
-			Message::Inbox(inbox::Action::Image(Action::Import(Source::Clipboard)))
-		)));
-		assert!(messages.iter().any(|m| matches!(
+		assert!(ui.into_messages().any(|m| matches!(
 			m,
 			Message::Inbox(inbox::Action::Image(Action::Import(Source::File)))
 		)));
 		let mut ui = view(&s, inbox::Capture::Text);
 		assert!(ui.find("Find events").is_ok());
 		assert!(ui.find("Take picture").is_err());
+		ui.click("Paste screenshot").unwrap();
+		ui.click("Choose files…").unwrap();
+		let messages: Vec<_> = ui.into_messages().collect();
+		assert!(messages.iter().any(|m| matches!(
+			m,
+			Message::Inbox(inbox::Action::Image(Action::PasteScreenshot))
+		)));
+		assert!(
+			messages
+				.iter()
+				.any(|m| matches!(m, Message::Inbox(inbox::Action::Image(Action::AttachFiles))))
+		);
 	}
+	#[test]
+	fn clipboard_attachments_are_previewed_and_can_be_removed_before_reading() {
+		use iced::Size;
+		use iced_test::{Simulator, core::Settings};
+
+		let mut s = State::blank();
+		let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(inbox::Capture::Text));
+		let id = begin(&mut s, Origin::Clipboard);
+		s.inbox.image.loading_attachments = true;
+		let screenshot =
+			Attachment::new("Screenshot.png".into(), b"\x89PNG\r\n\x1a\nimage".to_vec());
+		let schedule = Attachment::new("Schedule.csv".into(), b"Dentist,9am".to_vec());
+		let _ = update(
+			&mut s,
+			Action::AttachmentsLoaded(id, vec![Ok(screenshot.unwrap()), Ok(schedule.unwrap())]),
+		);
+		assert!(!s.inbox.image.busy);
+		assert!(s.inbox.image.events.is_empty());
+		assert!(s.inbox.image.attachments[0].preview.is_some());
+		assert!(s.inbox.image.attachments[1].preview.is_none());
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			Size::new(440., 440.),
+			panel(&s, inbox::Capture::Text),
+		);
+		assert!(ui.find("Screenshot.png").is_ok());
+		assert!(ui.find("Schedule.csv").is_ok());
+		ui.click("×").unwrap();
+		let remove = ui
+			.into_messages()
+			.find(|message| {
+				matches!(
+					message,
+					Message::Inbox(inbox::Action::Image(Action::RemoveAttachment(0)))
+				)
+			})
+			.unwrap();
+		let _ = crate::app::update(&mut s, remove);
+		assert_eq!(s.inbox.image.attachments.len(), 1);
+		assert_eq!(s.inbox.image.attachments[0].file.name, "Schedule.csv");
+		let _ = update(&mut s, Action::RemoveAttachment(0));
+		let _ = update(&mut s, Action::ImportText);
+		assert!(!s.inbox.image.busy);
+	}
+
 	#[test]
 	fn text_is_read_into_proposals_and_the_box_closes() {
 		use std::sync::Arc;
