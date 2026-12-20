@@ -3879,12 +3879,12 @@ button.unresolved-bar:focus-visible {
 
 /* A failure is in the log and has not been opened yet. */
 .panel-activity.error {
-    background: color-mix(in srgb, var(--danger) 15%, var(--card));
+    background: color-mix(in srgb, var(--danger) 25%, var(--card));
 }
 
 .panel-activity.error:active,
 .panel-activity.error[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--danger) 15%, var(--footer-pressed));
+    background: color-mix(in srgb, var(--danger) 25%, var(--footer-pressed));
 }
 
 .panel-add:enabled:active {

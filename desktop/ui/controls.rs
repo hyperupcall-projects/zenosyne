@@ -1140,14 +1140,8 @@ pub fn footer_alert(t: &Theme, s: button::Status) -> button::Style {
 		return style;
 	}
 	if let Some(iced::Background::Color(background)) = style.background {
-		style.background = Some(
-			look::tint(
-				background,
-				t.extended_palette().danger.base.color,
-				look::TODAY_TINT,
-			)
-			.into(),
-		);
+		style.background =
+			Some(look::tint(background, t.extended_palette().danger.base.color, 0.25).into());
 	}
 	style
 }
