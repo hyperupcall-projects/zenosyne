@@ -1018,7 +1018,15 @@ fn handle(panel: &mut Panel, message: Message) -> Task<Message> {
 					let (anchor, size, margins) = task_popover(&panel.app.config.views);
 					margin = margins;
 					panel.width = size.0;
-					(anchor, size, 0, "zenosyne-task-popover".to_owned())
+					// The dock owns its animation. Its Time and task surface must
+					// use the same compositor policy as the strip on show and hide.
+					let namespace = "zenosyne-task-popover";
+					let namespace = if panel.commands.is_some() {
+						panel.app.config.views.window_animation.namespace(namespace)
+					} else {
+						namespace
+					};
+					(anchor, size, 0, namespace.to_owned())
 				} else if flash {
 					(
 						Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
@@ -1680,6 +1688,7 @@ mod tests {
 	fn warm_hidden_editor_has_valid_geometry_with_screen_margins() {
 		let mut panel = panel();
 		panel.app.task_creation_window = true;
+		panel.app.config.views.window_animation = crate::config::WindowAnimation::Instant;
 		let (_tx, rx) = std::sync::mpsc::channel();
 		panel.commands = Some(rx);
 		let id = window::Id::unique();
@@ -1696,7 +1705,7 @@ mod tests {
 			matches!(&messages[..], [Message::Layer(LayerShellCustomActionWithId(None,
             LayerAction::NewLayerShell { settings, .. }))]
             if settings.size == Some((440, 0)) && settings.keyboard_interactivity == KeyboardInteractivity::None
-                && settings.events_transparent)
+                && settings.events_transparent && settings.namespace.as_deref() == Some("dock"))
 		);
 		let messages = outputs(update(
 			&mut panel,
