@@ -962,6 +962,39 @@ fn pending_outline(_theme: &Theme) -> container::Style {
 }
 
 /// Floating dialogs and menus: the same card, lifted well off the page.
+/// How wide a dialog from [`modal`] is at most, its padding included.
+pub const MODAL_WIDTH: f32 = 460.0;
+/// The padding inside a dialog from [`modal`].
+pub const MODAL_PADDING: f32 = 20.0;
+
+/// A dialog over a dimmed backdrop; clicking the backdrop sends `cancel`.
+pub fn modal<'a>(body: impl Into<Element<'a, Message>>, cancel: Message) -> Element<'a, Message> {
+	let backdrop =
+		mouse_area(
+			container(Space::new())
+				.width(Fill)
+				.height(Fill)
+				.style(|_| container::Style {
+					background: Some(SCRIM.into()),
+					..Default::default()
+				}),
+		)
+		.on_press(cancel);
+	let card = container(
+		mouse_area(
+			container(body)
+				.padding(MODAL_PADDING)
+				.max_width(MODAL_WIDTH)
+				.style(surface),
+		)
+		.on_press(Message::Ignored),
+	)
+	.padding(16)
+	.center_x(Fill)
+	.center_y(Fill);
+	stack![backdrop, card].into()
+}
+
 pub fn surface(theme: &Theme) -> container::Style {
 	container::Style {
 		shadow: elevated(theme, look::FLOATING),

@@ -826,6 +826,8 @@ fn google_task_lists_can_be_given_individual_colors() -> Result<(), Error> {
 		color: zenosyne::calendar::colors::TASK,
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	state.calendar.color_editor = Some("tasks:errands".into());
 	// The menu's height follows the window, as the app would report it.
@@ -1382,6 +1384,8 @@ fn timeblocking_state() -> State {
 		color: iced::Color::from_rgb8(66, 133, 244),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	state.calendar = zenosyne::calendar::Store::with_snapshot(snapshot);
 	state
@@ -2395,6 +2399,8 @@ fn backlog_shows_only_the_parked_list_and_filters_by_search() -> Result<(), Erro
 		color: iced::Color::from_rgb8(52, 168, 83),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	let mut errand = state.calendar.event("task:backlog").unwrap().clone();
 	errand.id = "task:errand".into();

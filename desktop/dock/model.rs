@@ -605,6 +605,8 @@ mod tests {
 			color: Color::WHITE,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		}
 	}
 

@@ -3,15 +3,63 @@
 use super::*;
 use iced::widget::column;
 
-/// The palette shown under a source whose color is being changed. Six
-/// swatches per row keeps it inside the sheet even at 200px.
+/// `colors` as rows of six swatches, the same size as an event's color
+/// menu, the one equal to `current` checked. Google's event colors are named
+/// when pointed at.
+pub(super) fn palette_rows<'a>(
+	colors: impl IntoIterator<Item = Color>,
+	current: Option<Color>,
+	pick: impl Fn(Color) -> Message,
+) -> Element<'a, Message> {
+	let colors: Vec<Color> = colors.into_iter().collect();
+	column(colors.chunks(6).map(|chunk| {
+		row(chunk.iter().map(|&color| {
+			let name = colors::event_id(color).and_then(colors::event_name);
+			color_swatch(color, name, current == Some(color), pick(color))
+		}))
+		.spacing(SWATCH_GAP)
+		.into()
+	}))
+	.spacing(SWATCH_GAP)
+	.into()
+}
+
+/// A source's swatch, which opens `picker` in a card floating under it,
+/// over the rest of the sheet, as wide as an event's color menu. The card
+/// goes away on a click outside it or on Escape.
+pub(super) fn swatch_popover<'a>(
+	color: Color,
+	id: &str,
+	open: bool,
+	picker: impl FnOnce() -> Element<'a, Message>,
+) -> Element<'a, Message> {
+	let toggle = Message::Settings(SettingsMessage::SourceColorEditorToggled(id.to_owned()));
+	let card: Element<'a, Message> = if open {
+		iced::widget::opaque(
+			container(picker())
+				.padding(month::COLOR_MENU_PADDING)
+				.width(Fill)
+				.style(crate::ui::controls::surface),
+		)
+	} else {
+		Space::new().into()
+	};
+	crate::ui::anchored_menu::anchored_popover(
+		swatch_button(color, open, toggle.clone()),
+		card,
+		open,
+		toggle,
+		month::COLOR_MENU_WIDTH,
+	)
+}
+
+/// The palette a source's swatch opens.
 pub(super) fn source_color_picker<'a>(
 	id: &str,
 	current: Option<Color>,
 	is_tasks: bool,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let mut rows: Vec<Element<'a, Message>> = Vec::new();
 	let palette = if is_tasks {
 		colors::palette()
 	} else {
@@ -24,13 +72,6 @@ pub(super) fn source_color_picker<'a>(
 			Message::Settings(SettingsMessage::CalendarColorPicked(id.to_owned(), color))
 		}
 	};
-	for chunk in palette.chunks(6) {
-		let swatches: Vec<Element<'a, Message>> = chunk
-			.iter()
-			.map(|&color| swatch_button(color, current == Some(color), pick(Some(color))))
-			.collect();
-		rows.push(row(swatches).spacing(6.0).into());
-	}
 
 	let reset = button(
 		text("Reset to default")
@@ -50,38 +91,27 @@ pub(super) fn source_color_picker<'a>(
 		})
 		.size(metrics.label() - 1.0)
 		.style(text::secondary),
-		column(rows).spacing(6.0),
+		palette_rows(palette, current, |color| pick(Some(color))),
 		reset,
 	]
-	.spacing(6.0)
+	.spacing(10.0)
 	.width(Fill)
 	.into()
 }
 
-/// The palette shown under a Zenosyne calendar source.
+/// The palette a Zenosyne calendar source's swatch opens.
 pub(super) fn zenosyne_color_picker<'a>(
 	id: &str,
 	label: &str,
 	current: Option<Color>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let mut rows: Vec<Element<'a, Message>> = Vec::new();
-	for chunk in colors::palette().chunks(6) {
-		let swatches: Vec<Element<'a, Message>> = chunk
-			.iter()
-			.map(|&color| {
-				swatch_button(
-					color,
-					current == Some(color),
-					Message::Settings(SettingsMessage::ZenosyneColorPicked(
-						id.to_owned(),
-						Some(color),
-					)),
-				)
-			})
-			.collect();
-		rows.push(row(swatches).spacing(6.0).into());
-	}
+	let rows = palette_rows(colors::palette(), current, |color| {
+		Message::Settings(SettingsMessage::ZenosyneColorPicked(
+			id.to_owned(),
+			Some(color),
+		))
+	});
 
 	let reset = button(
 		text("Reset to default")
@@ -100,12 +130,33 @@ pub(super) fn zenosyne_color_picker<'a>(
 		text(format!("Color for {label}"))
 			.size(metrics.label() - 1.0)
 			.style(text::secondary),
-		column(rows).spacing(6.0),
+		rows,
 		reset,
 	]
-	.spacing(6.0)
+	.spacing(10.0)
 	.width(Fill)
 	.into()
+}
+
+/// A source's name. A Google calendar's opens its dialog, to rename it or
+/// change its description or color; a task list's is only its name.
+fn source_name<'a>(
+	source: &calendar::Calendar,
+	is_task_list: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let name = text(source.name.clone()).size(metrics.label());
+	if is_task_list {
+		return name.width(Fill).into();
+	}
+	button(name.wrapping(text::Wrapping::None))
+		.padding(0)
+		.width(Fill)
+		.on_press(Message::CalendarDialog(
+			crate::google_calendars::Action::Open(source.id.clone()),
+		))
+		.style(crate::ui::controls::bare)
+		.into()
 }
 
 /// A row of the Zoom section. `message` is `None` when there is no further to go.
@@ -171,7 +222,15 @@ fn zoom_section<'a>(state: &State, metrics: &Metrics) -> Element<'a, Message> {
 /// The calendar popup on show, if any.
 pub(super) fn popup_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	match state.popup {
-		Some(Popup::CalendarMenu) => menu_overlay(state, metrics),
+		// The timetable dialog sits over the sheet. The stack stays whether
+		// or not it is open, so the sheet keeps its scroll position.
+		Some(Popup::CalendarMenu) => stack![
+			menu_overlay(state, metrics),
+			super::timetable_editor::dialog(state, metrics)
+				.or_else(|| super::calendar_dialog::dialog(state, metrics))
+				.unwrap_or_else(|| Space::new().width(0.0).height(0.0).into()),
+		]
+		.into(),
 		Some(Popup::CalendarSearch) => search_overlay(state, metrics),
 		Some(Popup::CalendarOther) => other_overlay(state, metrics),
 		_ => Space::new().width(0.0).height(0.0).into(),
@@ -197,14 +256,22 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 			let enabled = state.calendar.calendar_enabled(&id, &state.config.calendar);
 			let editing = state.calendar.color_editor.as_deref() == Some(id.as_str());
 			let toggle_id = id.clone();
+			let current = if is_tasks {
+				state.config.calendar.task_color(&id)
+			} else {
+				state
+					.config
+					.calendar
+					.calendar_colors
+					.get(&id)
+					.map(|color| color.0)
+			};
 			section = section.push(
 				row![
-					swatch_button(
-						source.color,
-						editing,
-						Message::Settings(SettingsMessage::SourceColorEditorToggled(id.clone())),
-					),
-					text(source.name.clone()).size(metrics.label()).width(Fill),
+					swatch_popover(source.color, &id, editing, || {
+						source_color_picker(&id, current, is_tasks, metrics)
+					}),
+					source_name(source, is_tasks, metrics),
 					crate::ui::controls::toggler(enabled).on_toggle(move |value| {
 						Message::Calendar(CalendarMessage::CalendarToggled(
 							toggle_id.clone(),
@@ -215,23 +282,6 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 				.spacing(8.0)
 				.align_y(Alignment::Center),
 			);
-			if editing {
-				section = section.push(source_color_picker(
-					&id,
-					if is_tasks {
-						state.config.calendar.task_color(&id)
-					} else {
-						state
-							.config
-							.calendar
-							.calendar_colors
-							.get(&id)
-							.map(|color| color.0)
-					},
-					is_tasks,
-					metrics,
-				));
-			}
 		}
 		panel = panel.push(section);
 	}
@@ -248,11 +298,14 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 		let editing = state.calendar.color_editor.as_deref() == Some(id.as_str());
 		section = section.push(
 			row![
-				swatch_button(
-					source.color(&state.config.calendar),
-					editing,
-					Message::Settings(SettingsMessage::SourceColorEditorToggled(id.clone())),
-				),
+				swatch_popover(source.color(&state.config.calendar), &id, editing, || {
+					zenosyne_color_picker(
+						source.id(),
+						source.label(),
+						source.custom_color(&state.config.calendar),
+						metrics,
+					)
+				}),
 				text(source.label()).size(metrics.label()).width(Fill),
 				crate::ui::controls::toggler(
 					state
@@ -266,23 +319,23 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 			.spacing(8.0)
 			.align_y(Alignment::Center),
 		);
-		if editing {
-			section = section.push(zenosyne_color_picker(
-				source.id(),
-				source.label(),
-				source.custom_color(&state.config.calendar),
-				metrics,
-			));
-		}
 	}
 	let travel_id = calendar::sources::TRAVEL_SOURCE_ID;
 	let editing_travel = state.calendar.color_editor.as_deref() == Some(travel_id);
 	section = section.push(
 		row![
-			swatch_button(
+			swatch_popover(
 				state.config.calendar.travel_color(),
+				travel_id,
 				editing_travel,
-				Message::Settings(SettingsMessage::SourceColorEditorToggled(travel_id.into())),
+				|| {
+					zenosyne_color_picker(
+						travel_id,
+						"Travel",
+						state.config.calendar.travel_color.map(|color| color.0),
+						metrics,
+					)
+				},
 			),
 			text("Travel").size(metrics.label()).width(Fill),
 			crate::ui::controls::toggler(state.travel.show)
@@ -291,15 +344,8 @@ pub(super) fn menu_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element<'
 		.spacing(8.0)
 		.align_y(Alignment::Center),
 	);
-	if editing_travel {
-		section = section.push(zenosyne_color_picker(
-			travel_id,
-			"Travel",
-			state.config.calendar.travel_color.map(|color| color.0),
-			metrics,
-		));
-	}
 	panel = panel.push(section);
+	panel = panel.push(super::timetable_editor::section(state, metrics));
 	if state.calendar.calendars.is_empty() {
 		panel = panel.push(
 			text(if state.calendar.is_signed_in() {
@@ -410,7 +456,7 @@ pub(super) enum ViewTab {
 
 /// Wide enough for the filter's time control, and narrow enough on a large
 /// window to leave the view beside it in sight, updating as it changes.
-const VIEW_SHEET_WIDTH: f32 = 380.0;
+pub(super) const VIEW_SHEET_WIDTH: f32 = 380.0;
 
 /// The View button: the way into the Calendars, Filter and Other tabs. It stays lit
 /// while a filter is on, because the filter stays on after the sheet closes.

@@ -3,7 +3,7 @@
 //! The popup has a rail of four tools down its left and a dial exactly as
 //! tall as the rail beside it, which shows the chosen tool at a glance: the
 //! stopwatch's reading, the followed timer's countdown, the next alarm on a
-//! day-long ring, or a city's day with its time windows. Below both, using
+//! day-long ring, or a city's day. Below both, using
 //! the popup's whole width, is the tool itself.
 //!
 //! The side panel hangs the popup below its navigation like the More menu.
@@ -18,7 +18,7 @@ use iced::{
 	Renderer, Size, Theme, font::Weight, mouse,
 };
 use zenosyne_core::more_menu::Item;
-use zenosyne_core::timekeeping::{self as model, Stopwatch, Timer, Window, WindowState, Zone};
+use zenosyne_core::timekeeping::{self as model, Stopwatch, Timer, Zone};
 
 use super::clock_dial::{self, Unit, draw_sky_icon, sky_color};
 use super::controls;
@@ -26,7 +26,7 @@ use super::layout::Metrics;
 use crate::app::{Message, NavigationMessage, State, SystemMessage};
 use crate::calendar::colors;
 use crate::config::DockSide;
-use crate::timekeeping::{self as clock, Action, Tab, WindowField};
+use crate::timekeeping::{self as clock, Action, Tab};
 
 /// The popup's width, as the More menu's.
 const CARD_WIDTH: f32 = 320.0;
@@ -190,17 +190,7 @@ fn content<'a>(state: &'a State, place: Place, width: f32) -> Element<'a, Messag
 	let dial = iced::widget::canvas(StatusDial::new(state, tab))
 		.width(side)
 		.height(side);
-	let mut dial_area = column![dial].align_x(Alignment::Center).width(Fill);
-	if tab == Tab::World {
-		dial_area = dial_area.push(
-			controls::toggler(state.timekeeping.show_schedule)
-				.label("Show time intervals")
-				.text_size(SMALL)
-				.size(14)
-				.spacing(6)
-				.on_toggle(|show| msg(Action::ShowSchedule(show))),
-		);
-	}
+	let dial_area = column![dial].align_x(Alignment::Center).width(Fill);
 	let top = row![rail, dial_area].spacing(8).align_y(Alignment::Start);
 	let picker = PICKER_DIAL.min(width - 16.0).max(80.0);
 	let pane = match tab {
@@ -721,12 +711,10 @@ fn alarm_pane<'a>(state: &'a State, place: Place, dial: f32) -> Element<'a, Mess
 
 fn world_pane<'a>(state: &'a State, place: Place) -> Element<'a, Message> {
 	let clock = &state.timekeeping;
-	let selected_window = clock.selected_window();
 	let now = crate::clock::utc_now();
 	let local_midnight = local_midnight();
-	let editing = clock.window_form.as_ref().map(|form| form.zone);
 	let mut pane = column![].spacing(4);
-	if editing.is_none() {
+	{
 		let name = iana_time_zone::get_timezone()
 			.ok()
 			.and_then(|name| name.rsplit('/').next().map(|city| city.replace('_', " ")))
@@ -747,9 +735,6 @@ fn world_pane<'a>(state: &'a State, place: Place) -> Element<'a, Message> {
 		}));
 	}
 	for zone in &clock.library.zones {
-		if editing.is_some_and(|editing| editing != zone.id) {
-			continue;
-		}
 		let Some(time) = model::zone_time(&zone.tz, now) else {
 			continue;
 		};
@@ -781,28 +766,18 @@ fn world_pane<'a>(state: &'a State, place: Place) -> Element<'a, Message> {
 				Look::Ghost,
 			)]
 		};
-		let selected = clock.zone == Some(zone.id);
 		pane = pane.push(zone_row(ZoneRow {
-			selected: selected && selected_window.is_none(),
+			selected: clock.zone == Some(zone.id),
 			day: is_day(time.hour),
 			title: zone.city.clone(),
 			detail,
 			time: clock_of(time.hour, time.minute, state),
-			band: Band::of(
-				zone,
-				local_midnight,
-				selected_window
-					.filter(|(owner, _)| owner.id == zone.id)
-					.map(|(_, window)| window),
-			),
+			band: Band::of(zone, local_midnight),
 			on_press: msg(Action::ZoneShown(Some(zone.id))),
 			trailing,
 		}));
-		if selected {
-			pane = pane.push(windows(state, zone, &time));
-		}
 	}
-	if editing.is_none() {
+	{
 		let mut cities: Vec<_> = model::CITIES
 			.iter()
 			.filter(|(_, tz)| !clock.library.zones.iter().any(|zone| zone.tz == *tz))
@@ -864,304 +839,6 @@ impl std::fmt::Display for CityChoice {
 		}
 		write!(f, "  {}", self.name)
 	}
-}
-
-/// A world clock's time windows, and the form for one, under its row.
-fn windows<'a>(state: &'a State, zone: &Zone, time: &model::ZoneTime) -> Element<'a, Message> {
-	let clock = &state.timekeeping;
-	let mut list = column![].spacing(2);
-	let form = clock
-		.window_form
-		.as_ref()
-		.filter(|form| form.zone == zone.id);
-	for window in &zone.windows {
-		if form.is_some() {
-			break;
-		}
-		list = list.push(window_row(state, zone, window, time));
-	}
-	match form {
-		Some(form) => list = list.push(window_form(state, zone, form)),
-		None => {
-			list = list.push(
-				button(
-					row![
-						icon(Icon::Plus, 12.0, Tint::Muted),
-						text("Add time region").size(SMALL)
-					]
-					.spacing(5)
-					.align_y(Alignment::Center),
-				)
-				.padding([3, 6])
-				.on_press(msg(Action::WindowNew(zone.id)))
-				.style(controls::ghost),
-			);
-		}
-	}
-	container(list)
-		.padding(Padding {
-			left: 10.0,
-			bottom: 4.0,
-			..Default::default()
-		})
-		.into()
-}
-
-fn window_row<'a>(
-	state: &State,
-	zone: &Zone,
-	window: &Window,
-	time: &model::ZoneTime,
-) -> Element<'a, Message> {
-	let color = window.color;
-	let selected = state.timekeeping.window == Some(window.id);
-	let swatch =
-		container(Space::new().width(10).height(10)).style(move |theme: &Theme| container::Style {
-			background: Some(window_color(color, is_dark(theme)).into()),
-			border: Border {
-				radius: 3.0.into(),
-				..Border::default()
-			},
-			..Default::default()
-		});
-	let mut details = column![
-		text(window.label.clone())
-			.size(SMALL + 1.0)
-			.font(semibold()),
-		text(format!("{} {}", window_hours(state, window, 0), zone.city))
-			.size(SMALL)
-			.style(text::secondary),
-	]
-	.spacing(2)
-	.width(Fill);
-	let (status, open) = match model::window_state(window, time) {
-		WindowState::Open { left } => (
-			format!("Now · {} left", crate::alarms::compact(u64::from(left))),
-			true,
-		),
-		WindowState::Closed { opens_in } => (
-			format!("Opens in {}", crate::alarms::compact(u64::from(opens_in))),
-			false,
-		),
-	};
-	details = details.push(
-		text(status)
-			.size(SMALL)
-			.style(move |theme: &Theme| text::Style {
-				color: Some(if open {
-					window_color(color, is_dark(theme))
-				} else {
-					muted(theme)
-				}),
-			}),
-	);
-	if selected {
-		let offset =
-			model::difference(&zone.tz, crate::clock::utc_now()).map_or(0, |diff| diff.minutes);
-		if offset != 0 {
-			details = details.push(
-				text(format!("{} local", window_hours(state, window, offset)))
-					.size(SMALL)
-					.style(text::secondary),
-			);
-		}
-		if window.weekdays_only {
-			details = details.push(
-				text(format!("Weekdays in {}", zone.city))
-					.size(SMALL)
-					.style(text::secondary),
-			);
-		}
-		if !window.description.is_empty() {
-			details = details.push(
-				text(window.description.clone())
-					.size(SMALL)
-					.style(text::secondary),
-			);
-		}
-	}
-	let mut face = row![
-		button(
-			row![
-				container(swatch).padding(Padding {
-					top: 3.0,
-					..Default::default()
-				}),
-				details,
-			]
-			.spacing(6)
-		)
-		.width(Fill)
-		.padding([4, 6])
-		.on_press(msg(Action::WindowShown(zone.id, window.id)))
-		.style(move |theme, status| {
-			let mut style = controls::ghost(theme, status);
-			if selected {
-				let tint = window_color(color, is_dark(theme));
-				style.background = Some(
-					iced::theme::palette::mix(controls::card_color(theme).color, tint, 0.16).into(),
-				);
-				style.border.color = tint.scale_alpha(0.55);
-				style.border.width = 1.0;
-			}
-			style
-		}),
-	]
-	.spacing(2)
-	.align_y(Alignment::Start);
-	if selected {
-		face = face
-			.push(icon_button(
-				Icon::Pencil,
-				"Edit",
-				Some(msg(Action::WindowEdit(zone.id, window.id))),
-				Look::Ghost,
-			))
-			.push(icon_button(
-				Icon::Close,
-				"Delete",
-				Some(msg(Action::WindowDelete(zone.id, window.id))),
-				Look::Ghost,
-			));
-	}
-	face.into()
-}
-
-fn window_hours(state: &State, window: &Window, offset: i32) -> String {
-	let at = |minute| {
-		let minute = (i32::from(minute) - offset).rem_euclid(1_440) as u32;
-		clock_of(minute / 60, minute % 60, state)
-	};
-	format!("{} – {}", at(window.start_min), at(window.end_min))
-}
-
-fn window_form<'a>(
-	state: &'a State,
-	zone: &Zone,
-	form: &'a clock::WindowForm,
-) -> Element<'a, Message> {
-	let time_format = state.config.appearance.time_format;
-	let field = |action: fn(String) -> WindowField| {
-		move |value: String| msg(Action::WindowField(action(value)))
-	};
-	let time = |key: &str, value: &str, action: fn(String) -> WindowField| {
-		let key = format!("clock-window:{}:{key}", zone.id);
-		let open = controls::clock_state(state, &key);
-		controls::clock(
-			time_format,
-			value,
-			key,
-			open,
-			true,
-			SMALL + 1.0,
-			field(action),
-		)
-	};
-	let hint = window_hint(zone, form, state);
-	let colors = row((0..model::WINDOW_COLORS.len() as u8).map(|color| {
-		let chosen = form.color == color;
-		button(Space::new().width(16).height(16))
-			.padding(0)
-			.on_press(msg(Action::WindowField(WindowField::Color(color))))
-			.style(move |theme: &Theme, _| button::Style {
-				background: Some(window_color(color, is_dark(theme)).into()),
-				border: Border {
-					color: if chosen {
-						theme.extended_palette().background.base.text
-					} else {
-						Color::TRANSPARENT
-					},
-					width: 2.0,
-					radius: 5.0.into(),
-				},
-				..Default::default()
-			})
-			.into()
-	}))
-	.spacing(5);
-	let days = button(
-		text(if form.weekdays_only {
-			"Weekdays"
-		} else {
-			"Every day"
-		})
-		.size(SMALL),
-	)
-	.padding([3, 8])
-	.on_press(msg(Action::WindowField(WindowField::WeekdaysOnly(
-		!form.weekdays_only,
-	))))
-	.style(controls::secondary);
-	let mut form_column = column![
-		controls::text_input("Name", &form.label)
-			.on_input(field(WindowField::Label))
-			.size(SMALL + 1.0),
-		text(format!("Time in {}", zone.city))
-			.size(SMALL)
-			.style(text::secondary),
-		row![
-			time("start", &form.start, WindowField::Start),
-			text("–").size(SMALL + 1.0).style(text::secondary),
-			time("end", &form.end, WindowField::End),
-		]
-		.spacing(6)
-		.align_y(Alignment::Center),
-	]
-	.spacing(6);
-	if let Some(hint) = hint {
-		form_column = form_column.push(text(hint).size(SMALL - 0.5).style(text::secondary));
-	}
-	form_column = form_column
-		.push(
-			controls::text_input("Description", &form.description)
-				.on_input(field(WindowField::Description))
-				.size(SMALL + 1.0),
-		)
-		.push(
-			row![colors, Space::new().width(Fill), days]
-				.spacing(6)
-				.align_y(Alignment::Center),
-		)
-		.push(
-			row![
-				Space::new().width(Fill),
-				labelled_small("Cancel", msg(Action::WindowCancel), Look::Secondary),
-				labelled_small("Save", msg(Action::WindowSave), Look::Primary),
-			]
-			.spacing(6),
-		);
-	container(form_column)
-		.padding(6)
-		.style(controls::card_surface)
-		.into()
-}
-
-/// What the form's hours are here: `5:00 PM – 1:00 AM here`.
-fn window_hint(zone: &Zone, form: &clock::WindowForm, state: &State) -> Option<String> {
-	let parse = |text: &str| {
-		let time = zenosyne_core::alarms::parse_time(text)?;
-		Some((chrono::Timelike::hour(&time) * 60 + chrono::Timelike::minute(&time)) as u16)
-	};
-	let window = Window {
-		id: 0,
-		label: String::new(),
-		description: String::new(),
-		start_min: parse(&form.start)?,
-		end_min: parse(&form.end)?,
-		weekdays_only: false,
-		color: 0,
-	};
-	let mut runs = model::local_runs(&zone.tz, &window, local_midnight());
-	// A window that runs over the local midnight comes back as two runs.
-	if runs.len() == 2 && runs[0].0 == 0 && runs[1].1 == 1_440 {
-		runs = vec![(runs[1].0, runs[0].1)];
-	}
-	let at = |minutes: u16| clock_of(u32::from(minutes / 60 % 24), u32::from(minutes % 60), state);
-	let spans: Vec<String> = runs
-		.iter()
-		.map(|&(start, end)| format!("{} – {}", at(start), at(end)))
-		.collect();
-	(!spans.is_empty()).then(|| format!("{} here", spans.join(", ")))
 }
 
 struct ZoneRow {
@@ -1542,12 +1219,6 @@ fn muted(theme: &Theme) -> Color {
 		.scale_alpha(0.62)
 }
 
-fn window_color(index: u8, dark: bool) -> Color {
-	let (light, night) = model::WINDOW_COLORS[usize::from(index) % model::WINDOW_COLORS.len()];
-	let rgb = if dark { night } else { light };
-	Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
-}
-
 const DAY_START: u32 = 7;
 const NIGHT_START: u32 = DAY_START + 12;
 
@@ -1574,8 +1245,6 @@ fn local_midnight() -> DateTime<Utc> {
 /// One line of the condensed view.
 struct Line {
 	tab: Tab,
-	/// A window's own colour, for a time window.
-	color: Option<u8>,
 	label: String,
 	reading: String,
 	left: Option<f32>,
@@ -1592,7 +1261,6 @@ fn lines(state: &State, ringing: bool) -> Vec<Line> {
 	for timer in library.timers.iter().filter(|timer| timer.is_done(now)) {
 		lines.push(Line {
 			tab: Tab::Timer,
-			color: None,
 			label: timer_name(timer),
 			reading: model::timer_label(0),
 			left: None,
@@ -1604,7 +1272,6 @@ fn lines(state: &State, ringing: bool) -> Vec<Line> {
 	if state.alarm_active && !clock.timer_finished(now) && ringing {
 		lines.push(Line {
 			tab: Tab::Alarm,
-			color: None,
 			label: "Alarm".to_owned(),
 			reading: String::new(),
 			left: None,
@@ -1623,7 +1290,6 @@ fn lines(state: &State, ringing: bool) -> Vec<Line> {
 		let running = timer.running();
 		lines.push(Line {
 			tab: Tab::Timer,
-			color: None,
 			label: timer_name(timer),
 			reading: model::timer_label(timer.remaining_ms(now)),
 			left: Some(timer.left(now)),
@@ -1645,7 +1311,6 @@ fn lines(state: &State, ringing: bool) -> Vec<Line> {
 			crate::calendar::time_format::clock(alarm.at, state.config.appearance.time_format);
 		lines.push(Line {
 			tab: Tab::Alarm,
-			color: None,
 			label: Tab::Alarm.label().to_owned(),
 			reading: format!("{} until {time}", crate::alarms::compact(minutes)),
 			left: None,
@@ -1654,31 +1319,11 @@ fn lines(state: &State, ringing: bool) -> Vec<Line> {
 			on_press: msg(Action::Expand(Some(Tab::Alarm))),
 		});
 	}
-	for zone in &library.zones {
-		let Some(time) = model::zone_time(&zone.tz, now) else {
-			continue;
-		};
-		for window in &zone.windows {
-			if let WindowState::Open { left } = model::window_state(window, &time) {
-				lines.push(Line {
-					tab: Tab::World,
-					color: Some(window.color),
-					label: window.label.clone(),
-					reading: format!("{} left", crate::alarms::compact(u64::from(left))),
-					left: None,
-					control: None,
-					ringing: false,
-					on_press: msg(Action::WindowShown(zone.id, window.id)),
-				});
-			}
-		}
-	}
 	let watch = &library.stopwatch;
 	if !watch.is_reset() {
 		let running = watch.running();
 		lines.push(Line {
 			tab: Tab::Stopwatch,
-			color: None,
 			label: if watch.laps.is_empty() {
 				Tab::Stopwatch.label().to_owned()
 			} else {
@@ -1777,7 +1422,6 @@ fn condensed<'a>(state: &'a State, ringing: bool) -> Element<'a, Message> {
 fn condensed_line<'a>(line: Line) -> Element<'a, Message> {
 	let Line {
 		tab,
-		color,
 		label,
 		reading,
 		left,
@@ -1785,33 +1429,21 @@ fn condensed_line<'a>(line: Line) -> Element<'a, Message> {
 		ringing,
 		on_press,
 	} = line;
-	let tint = move |theme: &Theme| match color {
-		Some(color) => window_color(color, is_dark(theme)),
-		None => tab_color(tab, is_dark(theme)),
-	};
 	let control: Element<'a, Message> = match control {
 		Some((picture, name, message)) => small_icon(picture, name, message),
 		None => Space::new().width(20).into(),
 	};
 	let upcoming_alarm = tab == Tab::Alarm && !ringing;
 	let reading = text(reading)
-		.size(if color.is_some() || upcoming_alarm {
-			12.0
-		} else {
-			15.0
-		})
+		.size(if upcoming_alarm { 12.0 } else { 15.0 })
 		.width(if upcoming_alarm { Fill } else { Length::Shrink })
 		.align_x(iced::alignment::Horizontal::Right)
 		.style(move |theme: &Theme| text::Style {
-			color: if ringing {
-				Some(alarm_color(is_dark(theme)))
-			} else {
-				color.is_some().then(|| tint(theme))
-			},
+			color: ringing.then(|| alarm_color(is_dark(theme))),
 		});
 	let mut face = column![
 		row![
-			icon(tab_icon(tab), 13.0, Tint::Custom(color, tab)),
+			icon(tab_icon(tab), 13.0, Tint::Tab(tab, true)),
 			text(label)
 				.size(SMALL)
 				.wrapping(text::Wrapping::None)
@@ -1925,13 +1557,11 @@ impl canvas::Program<Message> for Bar {
 }
 
 /// A world clock's day lined up with the local one: bright through the
-/// city's working hours, dim while it is awake, dark at night, with its time
-/// windows over it and the red tick of now.
+/// city's working hours, dim while it is awake, dark at night, with the red
+/// tick of now.
 struct Band {
 	/// For each local hour: 2 at work, 1 awake, 0 asleep, in the city.
 	hours: [u8; 24],
-	/// Its windows, as minutes into the local day, and their colours.
-	runs: Vec<(u16, u16, u8)>,
 	now: f32,
 }
 
@@ -1939,34 +1569,19 @@ impl Band {
 	fn local() -> Self {
 		Self {
 			hours: std::array::from_fn(|hour| hour_kind(hour as u32)),
-			runs: Vec::new(),
 			now: chrono::Timelike::num_seconds_from_midnight(&crate::clock::now()) as f32 / 60.0,
 		}
 	}
 
-	fn of(zone: &Zone, midnight: DateTime<Utc>, window: Option<&Window>) -> Self {
+	fn of(zone: &Zone, midnight: DateTime<Utc>) -> Self {
 		let hours = std::array::from_fn(|hour| {
 			let at = midnight + chrono::Duration::minutes(hour as i64 * 60 + 30);
 			model::zone_time(&zone.tz, at).map_or(0, |time| hour_kind(time.hour))
 		});
-		let runs = window
-			.into_iter()
-			.flat_map(|window| {
-				model::local_runs(&zone.tz, window, midnight)
-					.into_iter()
-					.map(|(start, end)| (start, end, window.color))
-			})
-			.collect();
 		Self {
-			runs,
+			hours,
 			..Self::local()
 		}
-		.with_hours(hours)
-	}
-
-	fn with_hours(mut self, hours: [u8; 24]) -> Self {
-		self.hours = hours;
-		self
 	}
 }
 
@@ -2010,13 +1625,6 @@ impl canvas::Program<Message> for Band {
 			);
 		}
 		let minute = bounds.width / 1_440.0;
-		for &(start, end, color) in &self.runs {
-			frame.fill_rectangle(
-				Point::new(f32::from(start) * minute, 0.0),
-				Size::new(f32::from(end - start) * minute, bounds.height),
-				window_color(color, dark),
-			);
-		}
 		frame.fill_rectangle(
 			Point::new(self.now * minute - 1.0, 0.0),
 			Size::new(2.0, bounds.height),
@@ -2056,8 +1664,6 @@ enum StatusDial {
 		offset: Option<String>,
 		/// Minutes into the dial's day.
 		now: f32,
-		/// Its windows, as minutes into the dial's day, and their colours.
-		arcs: Vec<(u16, u16, u8)>,
 		twenty_four: bool,
 	},
 }
@@ -2115,9 +1721,7 @@ impl StatusDial {
 				}
 			}
 			Tab::World => {
-				let selected = clock.selected_window().filter(|_| clock.show_schedule);
-				if selected.is_none()
-					&& let Some(zone) = clock.zone.and_then(|id| clock.library.zone(id))
+				if let Some(zone) = clock.zone.and_then(|id| clock.library.zone(id))
 					&& let Some(time) = model::zone_time(&zone.tz, now)
 				{
 					return Self::World {
@@ -2126,50 +1730,16 @@ impl StatusDial {
 						offset: model::difference(&zone.tz, now)
 							.map(|difference| difference.offset_label()),
 						now: time.minute_of_day(),
-						arcs: if clock.show_schedule {
-							zone.windows
-								.iter()
-								.flat_map(|window| {
-									model::zone_runs(window, time.weekday)
-										.into_iter()
-										.map(|(start, end)| (start, end, window.color))
-								})
-								.collect()
-						} else {
-							Vec::new()
-						},
 						twenty_four,
 					};
 				}
 
 				let local = now.with_timezone(&Local);
-				let midnight = local_midnight();
-				let local_arcs = |zone: &Zone, window: &Window| {
-					let color = window.color;
-					model::local_runs(&zone.tz, window, midnight)
-						.into_iter()
-						.map(move |(start, end)| (start, end, color))
-				};
-				let arcs = match selected {
-					Some((zone, window)) => local_arcs(zone, window).collect(),
-					None if clock.show_schedule => clock
-						.library
-						.zones
-						.iter()
-						.flat_map(|zone| {
-							zone.windows
-								.iter()
-								.flat_map(|window| local_arcs(zone, window))
-						})
-						.collect(),
-					None => Vec::new(),
-				};
 				Self::World {
 					city: None,
 					time: crate::calendar::time_format::clock(local, time_format),
 					offset: None,
 					now: chrono::Timelike::num_seconds_from_midnight(&local) as f32 / 60.0,
-					arcs,
 					twenty_four,
 				}
 			}
@@ -2448,26 +2018,10 @@ impl canvas::Program<Message> for StatusDial {
 				time,
 				offset,
 				now,
-				arcs,
 				twenty_four,
 			} => {
 				day_night_face(&mut frame, center, radius, theme);
 				frame.stroke(&Path::circle(center, radius), ring(track, 3.0));
-				for &(start, end, color) in arcs {
-					let (start, end) = (f32::from(start), f32::from(end));
-					let open = (start..end).contains(now);
-					frame.stroke(
-						&arc(center, radius, start / 4.0, end / 4.0),
-						Stroke::default()
-							.with_color(window_color(color, dark).scale_alpha(if open {
-								1.0
-							} else {
-								0.7
-							}))
-							.with_width(if open { 7.0 } else { 5.0 })
-							.with_line_cap(LineCap::Butt),
-					);
-				}
 				ticks(&mut frame, center, radius - 6.0, 24, 6, dim);
 				day_labels(&mut frame, center, radius - 19.0, *twenty_four, dim);
 				// Now: a marker on the ring, clear of the writing in the middle.
@@ -2525,7 +2079,6 @@ enum Icon {
 	Expand,
 	Shrink,
 	Target,
-	Pencil,
 	Gutter,
 	Sun,
 	Moon,
@@ -2543,8 +2096,6 @@ enum Tint {
 	Accent,
 	/// A tool's colour while it is chosen, muted while it is not.
 	Tab(Tab, bool),
-	/// A window's colour if it has one, else a tool's.
-	Custom(Option<u8>, Tab),
 	/// The sun's warmth or the moon's pallor.
 	Sky(bool),
 }
@@ -2584,8 +2135,6 @@ impl canvas::Program<Message> for Picture {
 			Tint::Accent => palette.primary.base.color,
 			Tint::Tab(tab, true) => tab_color(tab, dark),
 			Tint::Tab(_, false) => muted(theme),
-			Tint::Custom(Some(color), _) => window_color(color, dark),
-			Tint::Custom(None, tab) => tab_color(tab, dark),
 			Tint::Sky(day) => sky_color(day, dark),
 		};
 		draw_icon(
@@ -2756,17 +2305,6 @@ fn draw_icon(frame: &mut Frame, picture: Icon, color: Color, size: f32) {
 			lines(frame, &[(12.0, 7.0), (12.0, 17.0)]);
 			circle(frame, 12.0, 12.0, 2.5);
 		}
-		Icon::Pencil => lines(
-			frame,
-			&[
-				(4.0, 20.0),
-				(8.0, 20.0),
-				(19.0, 9.0),
-				(15.0, 5.0),
-				(4.0, 16.0),
-				(4.0, 20.0),
-			],
-		),
 		Icon::Gutter => {
 			frame.stroke(
 				&Path::rounded_rectangle(
@@ -2827,126 +2365,21 @@ mod tests {
 		)
 	}
 
-	fn click_schedule(mut ui: Simulator<'_, Message>, show: bool) -> Message {
-		// The switch draws its own label, so it cannot be found as a text widget.
-		ui.point_at(Point::new(
-			(WORLD_TEST_WIDTH + RAIL_BUTTON + 8.0) / 2.0,
-			DIAL + 7.0,
-		));
-		ui.simulate(iced_test::simulator::click());
-		ui.into_messages()
-			.find(
-				|message| matches!(message, Message::Timekeeping(Action::ShowSchedule(on)) if *on == show),
-			)
-			.unwrap()
-	}
-
 	#[test]
-	fn schedule_switch_shows_the_afternoon_windows_on_the_utc_dial() {
+	fn a_world_clock_shows_its_city_without_time_regions() {
 		let _clock = crate::clock::freeze("2026-12-07T08:36:00Z".parse().unwrap());
 		let mut state = State::blank();
 		state.config.appearance.time_format = crate::calendar::time_format::TimeFormat::Compact;
-		let mut zone = Zone::new("UTC", "UTC");
-		for (id, start, end) in [(1, 13, 16), (2, 18, 22)] {
-			zone.windows.push(Window {
-				id,
-				label: "DeepSeek Peak Hours".into(),
-				description: String::new(),
-				start_min: start * 60,
-				end_min: end * 60,
-				weekdays_only: false,
-				color: 0,
-			});
-		}
+		let zone = Zone::new("UTC", "UTC");
 		state.timekeeping.zone = Some(zone.id);
 		state.timekeeping.library.zones.push(zone);
 		state.timekeeping.tab = Tab::World;
 
 		let mut ui = simulate_world(&state, Place::Panel);
-		assert!(ui.find("1:00 p – 4:00 p UTC").is_ok());
-		assert!(ui.find("6:00 p – 10:00 p UTC").is_ok());
-		assert!(ui.find("Opens in 4h 24m").is_ok());
-		assert!(ui.find("Opens in 9h 24m").is_ok());
+		assert!(ui.find("Add time region").is_err());
+		assert!(ui.find("Show time intervals").is_err());
 		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: Some(city), arcs, .. } if city == "UTC" && arcs.is_empty()));
-
-		let toggle = click_schedule(ui, true);
-		let _ = crate::app::update(&mut state, toggle);
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: Some(city), arcs, .. }
-				if city == "UTC" && arcs == [(780, 960, 0), (1080, 1320, 0)]));
-
-		let _ = clock::update(&mut state, Action::ZoneShown(None));
-		let expected = state.timekeeping.library.zones[0]
-			.windows
-			.iter()
-			.flat_map(|window| {
-				model::local_runs("UTC", window, local_midnight())
-					.into_iter()
-					.map(|(start, end)| (start, end, window.color))
-			})
-			.collect::<Vec<_>>();
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: None, offset: None, arcs, .. } if arcs == expected));
-
-		let toggle = click_schedule(simulate_world(&state, Place::Dock), false);
-		let _ = crate::app::update(&mut state, toggle);
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: None, offset: None, arcs, .. } if arcs.is_empty()));
-	}
-
-	#[test]
-	fn only_the_clicked_world_region_is_shown_in_local_time() {
-		let _clock = crate::clock::freeze("2025-01-15T12:00:00Z".parse().unwrap());
-		let mut state = State::blank();
-		let mut zone = Zone::new("Tokyo", "Asia/Tokyo");
-		for (id, label, description, start_min) in [
-			(1, "Morning", "Morning handover", 540),
-			(2, "Evening", "Evening handover", 1_080),
-		] {
-			zone.windows.push(Window {
-				id,
-				label: label.into(),
-				description: description.into(),
-				start_min,
-				end_min: start_min + 60,
-				weekdays_only: false,
-				color: id as u8,
-			});
-		}
-		let zone_id = zone.id;
-		state.timekeeping.library.zones.push(zone);
-		state.timekeeping.zone = Some(zone_id);
-		state.timekeeping.tab = Tab::World;
-
-		let mut ui = simulate_world(&state, Place::Panel);
-		assert!(ui.find("Morning handover").is_err());
-		assert!(ui.find("Evening handover").is_err());
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: Some(city), arcs, .. } if city == "Tokyo" && arcs.is_empty()));
-
-		ui.click("Evening").unwrap();
-		let selected = ui
-			.into_messages()
-			.find(|message| matches!(message, Message::Timekeeping(Action::WindowShown(_, 2))))
-			.unwrap();
-		let _ = crate::app::update(&mut state, selected);
-
-		let mut ui = simulate_world(&state, Place::Panel);
-		assert!(ui.find("Evening handover").is_ok());
-		assert!(ui.find("Morning handover").is_err());
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: Some(city), arcs, .. } if city == "Tokyo" && arcs.is_empty()));
-		drop(ui);
-
-		let _ = clock::update(&mut state, Action::ShowSchedule(true));
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: None, offset: None, arcs, .. }
-				if !arcs.is_empty() && arcs.iter().all(|arc| arc.2 == 2)));
-		let _ = clock::update(&mut state, Action::WindowShown(zone_id, 2));
-		assert!(state.timekeeping.selected_window().is_none());
-		assert!(matches!(StatusDial::new(&state, Tab::World),
-			StatusDial::World { city: Some(city), arcs, .. } if city == "Tokyo" && arcs.len() == 2));
+			StatusDial::World { city: Some(city), .. } if city == "UTC"));
 	}
 
 	#[test]

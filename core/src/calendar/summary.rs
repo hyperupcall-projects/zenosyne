@@ -468,6 +468,8 @@ mod tests {
 				color: colors::TASK,
 				primary: id == "primary",
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			})
 			.collect()
 	}

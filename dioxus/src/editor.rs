@@ -4213,6 +4213,8 @@ mod tests {
 				color: colors::DEFAULT_EVENT,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			}],
 			events: vec![task()],
 			time_format: calendar::time_format::TimeFormat::TwelveHour,

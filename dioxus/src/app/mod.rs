@@ -2,6 +2,7 @@
 mod authentication;
 mod calendar_state;
 mod calendar_view;
+mod google_calendars;
 pub(crate) use calendar_view::footer_picture;
 mod navigation;
 mod polling;
@@ -15,6 +16,7 @@ mod sleep_controls;
 #[cfg(test)]
 mod tests;
 pub(crate) mod timekeeping;
+pub(crate) mod timetables;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;

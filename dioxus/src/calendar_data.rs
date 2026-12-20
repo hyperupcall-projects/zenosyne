@@ -207,6 +207,7 @@ pub fn use_calendar(
 		let _ = changes();
 		let loader = loader.clone();
 		async move {
+			let imported = settings.invisible_imported;
 			let wanted = dates.clone();
 			let options = settings.clone();
 			let saved = crate::editor::worker(move || {
@@ -234,6 +235,23 @@ pub fn use_calendar(
 			if fetched {
 				let next = *changes.peek() + 1;
 				changes.set(next);
+				// Once the Invisible calendar has been fetched, it is copied
+				// into timetables, once. The settings poll brings them in.
+				if !imported {
+					let today = zenosyne_core::clock::now().date_naive();
+					let copied = crate::editor::worker(move || {
+						let path = zenosyne_core::task_db::path()
+							.ok_or("Cannot locate the local database")?;
+						zenosyne_core::timetables::import_invisible_calendar(&path, today)
+							.map_err(|error| error.to_string())
+					})
+					.await;
+					if let Err(error) = copied {
+						log::warn!(
+							"could not copy the Invisible calendar into timetables: {error}"
+						);
+					}
+				}
 			}
 			Ok((dates, snapshot))
 		}

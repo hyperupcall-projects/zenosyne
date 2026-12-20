@@ -1,4 +1,5 @@
-//! The inline duration track shared by the desktop event and sleep editors.
+//! The inline duration track shared by the desktop event and sleep editors,
+//! and the blocks of a timetable.
 
 use iced::widget::{button, canvas, container, float, row, stack, text, tooltip};
 use iced::{
@@ -30,6 +31,50 @@ pub(in crate::ui) fn view<'a>(
 		&state.calendar.calendars,
 		&state.config.calendar,
 	);
+	track(
+		Length {
+			minutes,
+			limit,
+			longest,
+			occupied,
+			enabled,
+			fine: draft.duration_track_limit.is_some(),
+		},
+		size,
+		change,
+	)
+}
+
+/// A length on a track, and what the track shows around it.
+pub(in crate::ui) struct Length {
+	pub minutes: i64,
+	/// How far the track reaches, from [`span::track_limit`].
+	pub limit: i64,
+	/// The most it can be.
+	pub longest: Option<i64>,
+	/// What else is going on, from the start, drawn under the track.
+	pub occupied: Vec<span::Occupied>,
+	pub enabled: bool,
+	/// Whether to offer a minute more or less, once the track has been used.
+	pub fine: bool,
+}
+
+/// The track for any length. `change` gets the new length in minutes and how
+/// far the track should reach next.
+pub(in crate::ui) fn track<'a>(
+	length: Length,
+	size: f32,
+	change: impl Fn(i64, i64) -> Message + 'a,
+) -> Element<'a, Message> {
+	let Length {
+		minutes,
+		limit,
+		longest,
+		occupied,
+		enabled,
+		fine,
+	} = length;
+	let change: std::rc::Rc<dyn Fn(i64, i64) -> Message + 'a> = std::rc::Rc::new(change);
 	let nudge = |glyph, hint, next| {
 		tooltip(
 			button(text(glyph).size(size + 2.0).center())
@@ -52,7 +97,7 @@ pub(in crate::ui) fn view<'a>(
 			tooltip::Position::Top,
 		)
 	};
-	let fine = (enabled && draft.duration_track_limit.is_some()).then(|| {
+	let fine = (enabled && fine).then(|| {
 		let buttons = container(
 			row![
 				nudge("−", "Shorten by 1 minute", minutes - 1),
@@ -76,6 +121,7 @@ pub(in crate::ui) fn view<'a>(
 			occupied,
 			enabled,
 			size: size.clamp(13.0, 16.0),
+			change: change.clone(),
 		})
 		.width(Fill)
 		.height(HEIGHT),
@@ -93,13 +139,14 @@ fn change(minutes: i64, track_limit: i64) -> Message {
 	})
 }
 
-struct Track {
+struct Track<'a> {
 	minutes: i64,
 	limit: i64,
 	longest: Option<i64>,
 	occupied: Vec<span::Occupied>,
 	enabled: bool,
 	size: f32,
+	change: std::rc::Rc<dyn Fn(i64, i64) -> Message + 'a>,
 }
 
 #[derive(Default)]
@@ -108,7 +155,7 @@ struct Drag {
 	last: Option<i64>,
 }
 
-impl Track {
+impl Track<'_> {
 	fn x(&self, width: f32, minute: f64) -> f32 {
 		INSET + (width - 2.0 * INSET).max(1.0) * (minute / self.limit as f64).clamp(0.0, 1.0) as f32
 	}
@@ -122,11 +169,11 @@ impl Track {
 		drag.offset = None;
 		let minutes = drag.last.take()?;
 		let limit = span::track_limit_after_adjustment(minutes, self.limit, self.longest);
-		(limit != self.limit).then(|| change(minutes, limit))
+		(limit != self.limit).then(|| (self.change)(minutes, limit))
 	}
 }
 
-impl canvas::Program<Message> for Track {
+impl canvas::Program<Message> for Track<'_> {
 	type State = Drag;
 
 	fn update(
@@ -162,7 +209,7 @@ impl canvas::Program<Message> for Track {
 					self.minute(bounds.width, x)
 				};
 				drag.last = Some(minutes);
-				Some(canvas::Action::publish(change(minutes, self.limit)).and_capture())
+				Some(canvas::Action::publish((self.change)(minutes, self.limit)).and_capture())
 			}
 			Event::Mouse(Mouse::CursorMoved { position })
 			| Event::Touch(touch::Event::FingerMoved { position, .. }) => {
@@ -172,7 +219,7 @@ impl canvas::Program<Message> for Track {
 					return Some(canvas::Action::capture());
 				}
 				drag.last = Some(minutes);
-				Some(canvas::Action::publish(change(minutes, self.limit)).and_capture())
+				Some(canvas::Action::publish((self.change)(minutes, self.limit)).and_capture())
 			}
 			Event::Mouse(Mouse::ButtonReleased(Button::Left))
 			| Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
@@ -204,7 +251,7 @@ impl canvas::Program<Message> for Track {
 					_ => return None,
 				};
 				let limit = span::track_limit_after_adjustment(minutes, self.limit, self.longest);
-				Some(canvas::Action::publish(change(minutes, limit)).and_capture())
+				Some(canvas::Action::publish((self.change)(minutes, limit)).and_capture())
 			}
 			_ => None,
 		}

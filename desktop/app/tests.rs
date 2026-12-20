@@ -2789,6 +2789,8 @@ fn event_open_with_app_calendar() -> State {
 		color: calendar::colors::DEFAULT_EVENT,
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	state.calendar = calendar::Store::with_snapshot(snapshot);
 	let _ = update(

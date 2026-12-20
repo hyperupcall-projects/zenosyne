@@ -296,6 +296,13 @@ pub(super) fn PollLocalChanges() -> Element {
 /// The local session's settings, sync outputs and shared stores.
 #[component]
 pub(super) fn SessionProvider(children: Element) -> Element {
+	// Once, before the settings and the clock are first read: the world
+	// clock's old time regions, and the Invisible calendar, become timetables.
+	use_hook(|| {
+		if let Some(database) = zenosyne_core::task_db::path() {
+			zenosyne_core::timetables::migrate(&database);
+		}
+	});
 	let session = use_session();
 	use_context_provider(|| session);
 	use_context_provider(calendar_data::Loader::default);
@@ -303,6 +310,7 @@ pub(super) fn SessionProvider(children: Element) -> Element {
 	use_context_provider(|| sync);
 	alarms::use_shared();
 	timekeeping::provide();
+	timetables::provide();
 	use_context_provider(notes::NotesStore::new);
 	let people_store = use_signal(people::Store::live);
 	use_context_provider(|| people_store);

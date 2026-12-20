@@ -59,6 +59,7 @@ pub mod test_storage;
 pub mod theme;
 pub mod timeblocking;
 pub mod timekeeping;
+pub mod timetables;
 pub mod unresolved;
 
 /// The color type used by calendar events and settings.

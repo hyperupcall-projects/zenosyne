@@ -20,8 +20,6 @@ struct Clock {
 	tab: Signal<Tab>,
 	focus: Signal<Option<u64>>,
 	zone: Signal<Option<u64>>,
-	show_intervals: Signal<bool>,
-	window: Signal<Option<u64>>,
 	timer_duration: Signal<[u32; 3]>,
 	timer_label: Signal<String>,
 	alarm_time: Signal<Option<[u32; 3]>>,
@@ -61,8 +59,6 @@ pub(super) fn provide() {
 	let tab = use_signal(Tab::default);
 	let focus = use_signal(|| None);
 	let zone = use_signal(|| None);
-	let show_intervals = use_signal(|| false);
-	let window = use_signal(|| None);
 	let timer_duration = use_signal(|| [0, 5, 0]);
 	let timer_label = use_signal(String::new);
 	let alarm_time = use_signal(|| None);
@@ -73,8 +69,6 @@ pub(super) fn provide() {
 		tab,
 		focus,
 		zone,
-		show_intervals,
-		window,
 		timer_duration,
 		timer_label,
 		alarm_time,
@@ -186,13 +180,6 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 				}
 				div { class: "clock-dial-area",
 					{reading}
-					if tab == Tab::World {
-						label { class: "clock-intervals",
-							input { r#type: "checkbox", checked: (clock.show_intervals)(),
-								onchange: move |event| clock.show_intervals.set(event.checked()) }
-							"Show time intervals"
-						}
-					}
 				}
 			}
 			if let Some(error) = (clock.error)() { p { class: "error-text", role: "alert", "{error}" } }

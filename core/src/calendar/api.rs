@@ -122,6 +122,11 @@ struct CalendarListEntry {
 	selected: Option<bool>,
 	#[serde(default)]
 	primary: Option<bool>,
+	#[serde(default)]
+	description: String,
+	/// `owner`, `writer`, `reader` or `freeBusyReader`.
+	#[serde(default, rename = "accessRole")]
+	access_role: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -371,6 +376,8 @@ fn resolve_app_calendar(
 				color: colors::TIME_BLOCK,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			});
 			Some(id)
 		}
@@ -413,6 +420,8 @@ fn fetch_calendars(access_token: &str) -> Result<Vec<Calendar>, String> {
 				color,
 				primary: entry.primary.unwrap_or(false),
 				selected_by_google: entry.selected.unwrap_or(true),
+				description: entry.description,
+				owned: entry.access_role == "owner",
 			}
 		})
 		.collect();
@@ -424,6 +433,19 @@ fn fetch_calendars(access_token: &str) -> Result<Vec<Calendar>, String> {
 			.then(left.name.cmp(&right.name))
 	});
 	Ok(calendars)
+}
+
+/// Renames the calendar `calendar_id` and sets its description. Google lets
+/// only the calendar's owner. Blocking: call it from `blocking::run`.
+pub fn patch_calendar(
+	access_token: &str,
+	calendar_id: &str,
+	name: &str,
+	description: &str,
+) -> Result<(), GoogleError> {
+	let url = format!("{EVENTS}/{}", urlencoding::encode(calendar_id));
+	let body = serde_json::json!({ "summary": name, "description": description });
+	patch(&url, access_token, &body.to_string(), "Google Calendar")
 }
 
 /// Every occurrence of the series `series_id` on `calendar` between the
@@ -1229,6 +1251,8 @@ fn editor_event(mut entry: EventEntry, original: &Event) -> Result<Event, String
 		color: original.color,
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	};
 	// The editor fetched this event by ID. The series can start on a
 	// different day from the occurrence being edited.
@@ -2790,6 +2814,8 @@ pub(super) fn parse_sleep(value: serde_json::Value, calendar_id: &str) -> Result
 		color: super::sleep::COLOR,
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	};
 	// Use the event's own interval: a sleep write need not overlap today's window.
 	let day = entry
@@ -3431,6 +3457,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: true,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		let day = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
 		let entry = EventEntry {
@@ -3462,6 +3490,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: true,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		let entry = || EventEntry {
 			id: "holiday".into(),
@@ -3535,6 +3565,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: true,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		let day = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
 		let entry = EventEntry {
@@ -3669,6 +3701,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: true,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		let day = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
 		let entry = EventEntry {
@@ -4164,6 +4198,60 @@ mod tests {
 				.unwrap();
 			})
 			.is_empty()
+		);
+	}
+
+	#[test]
+	fn a_calendar_s_list_entry_says_whether_it_is_owned_and_a_rename_patches_it() {
+		let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+		let seen = sent.clone();
+		let calendars = with_transport(
+			Box::new(move |method, url, body| {
+				seen.borrow_mut().push((
+					method.to_owned(),
+					url.to_owned(),
+					body.map(str::to_owned),
+				));
+				Ok(if method == "GET" {
+					serde_json::json!({ "items": [
+						{ "id": "mine", "summary": "Work", "description": "Day job",
+						  "accessRole": "owner" },
+						{ "id": "shared", "summary": "Holidays", "accessRole": "reader" },
+					]})
+					.to_string()
+				} else {
+					"{}".to_owned()
+				})
+			}),
+			|| {
+				patch_calendar("token", "a b@group", "Home", "Evenings").unwrap();
+				fetch_calendars("token").unwrap()
+			},
+		);
+		let mine = calendars
+			.iter()
+			.find(|calendar| calendar.id == "mine")
+			.unwrap();
+		assert!(mine.owned);
+		assert_eq!(mine.description, "Day job");
+		let shared = calendars
+			.iter()
+			.find(|calendar| calendar.id == "shared")
+			.unwrap();
+		assert!(!shared.owned);
+		assert_eq!(shared.description, "");
+
+		let sent = sent.borrow();
+		let (method, url, body) = &sent[0];
+		assert_eq!(method, "PATCH");
+		assert_eq!(
+			url,
+			"https://www.googleapis.com/calendar/v3/calendars/a%20b%40group"
+		);
+		let body: serde_json::Value = serde_json::from_str(body.as_deref().unwrap()).unwrap();
+		assert_eq!(
+			body,
+			serde_json::json!({ "summary": "Home", "description": "Evenings" })
 		);
 	}
 }

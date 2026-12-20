@@ -9,9 +9,9 @@
 //! The document belongs to this device: two computers sharing it would both
 //! ring the same timer.
 //!
-//! World clocks name an IANA time zone, read from the system's tz database,
-//! and may carry time windows: stretches of that city's day worth
-//! remembering, like a service's peak hours, given in the city's own time.
+//! World clocks name an IANA time zone, read from the system's tz database.
+//! They used to carry time regions as well; those are now timetables (see
+//! [`crate::timetables`]), and a clock that still has some is moved over once.
 
 use std::io;
 use std::path::Path;
@@ -256,7 +256,9 @@ pub struct Zone {
 	pub city: String,
 	/// The IANA name of its time zone, like `Asia/Tokyo`.
 	pub tz: String,
-	#[serde(default)]
+	/// Time regions from before timetables, kept only until
+	/// [`crate::timetables::migrate_clock_windows`] moves them.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub windows: Vec<Window>,
 }
 
@@ -269,13 +271,10 @@ impl Zone {
 			windows: Vec::new(),
 		}
 	}
-
-	pub fn window(&self, id: u64) -> Option<&Window> {
-		self.windows.iter().find(|window| window.id == id)
-	}
 }
 
-/// A stretch of a city's day worth remembering, in that city's own time.
+/// A time region from before timetables: a stretch of a city's day, in that
+/// city's own time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Window {
 	pub id: u64,
@@ -294,8 +293,8 @@ pub struct Window {
 	pub color: u8,
 }
 
-/// The colours a window can be drawn in, deep on a light theme and bright on
-/// a dark one.
+/// The colours a time region could be drawn in, deep on a light theme and
+/// bright on a dark one. Its timetable takes the deep one.
 pub const WINDOW_COLORS: [(u32, u32); 6] = [
 	(0xC0_56_21, 0xF6_AD_55),
 	(0xB8_32_80, 0xF6_87_B3),
@@ -320,29 +319,6 @@ impl Window {
 }
 
 const DAY: i32 = 1_440;
-
-/// Where a window stands at some moment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowState {
-	/// In it, with this many minutes left.
-	Open { left: u32 },
-	/// It next opens in this many minutes.
-	Closed { opens_in: u32 },
-}
-
-impl WindowState {
-	pub fn is_open(self) -> bool {
-		matches!(self, Self::Open { .. })
-	}
-
-	/// The minutes until it next changes.
-	pub fn minutes(self) -> u32 {
-		match self {
-			Self::Open { left } => left,
-			Self::Closed { opens_in } => opens_in,
-		}
-	}
-}
 
 /// A moment as a city sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -427,81 +403,6 @@ pub fn difference(tz: &str, at: DateTime<Utc>) -> Option<Difference> {
 		minutes: (city.offset_secs - here) / 60,
 		days: (city.date - local.date_naive()).num_days(),
 	})
-}
-
-/// Where `window` stands at `now` in the city it belongs to.
-pub fn window_state(window: &Window, now: &ZoneTime) -> WindowState {
-	let minute = now.minute_of_day();
-	let (start, length) = (i32::from(window.start_min), window.length());
-	// The window that opened yesterday may still be open, as may today's.
-	for days_ago in [1, 0] {
-		let opened = start - days_ago * DAY;
-		if (opened as f32) <= minute
-			&& minute < (opened + length) as f32
-			&& window.runs_on((now.weekday + 7 - days_ago as u32) % 7)
-		{
-			let left = (opened + length) as f32 - minute;
-			return WindowState::Open {
-				left: left.ceil() as u32,
-			};
-		}
-	}
-	for days_ahead in 0..=7 {
-		let opens = start + days_ahead * DAY;
-		if (opens as f32) > minute && window.runs_on((now.weekday + days_ahead as u32) % 7) {
-			return WindowState::Closed {
-				opens_in: (opens as f32 - minute).ceil() as u32,
-			};
-		}
-	}
-	// Only a weekdays-only window can get here, and it always opens within a
-	// week, so this is never reached.
-	WindowState::Closed { opens_in: 0 }
-}
-
-/// Where a window falls on `weekday` (Monday is 0) in its city's own time.
-pub fn zone_runs(window: &Window, weekday: u32) -> Vec<(u16, u16)> {
-	day_runs(window, weekday, 0)
-}
-
-/// Where a window of the city `tz` falls in the local day that begins at
-/// `local_midnight`, as `[start, end)` minutes into that day.
-///
-/// The city's offset is taken at the start of the day, so on the day either
-/// side changes its clocks a window can be drawn an hour off.
-pub fn local_runs(tz: &str, window: &Window, local_midnight: DateTime<Utc>) -> Vec<(u16, u16)> {
-	let Some(city) = zone_time(tz, local_midnight) else {
-		return Vec::new();
-	};
-	let at_midnight = (city.hour * 60 + city.minute) as i32;
-	day_runs(window, city.weekday, at_midnight)
-}
-
-fn day_runs(window: &Window, weekday: u32, at_midnight: i32) -> Vec<(u16, u16)> {
-	let (start, length) = (i32::from(window.start_min), window.length());
-	let mut runs = Vec::new();
-	// The city's day at midnight on the dial, and the ones either side of
-	// it, can each hold part of the displayed day.
-	for days in -1..=1 {
-		if !window.runs_on((weekday as i32 + 7 + days) as u32 % 7) {
-			continue;
-		}
-		let opens = days * DAY + start - at_midnight;
-		let (from, to) = (opens.max(0), (opens + length).min(DAY));
-		if from < to {
-			runs.push((from as u16, to as u16));
-		}
-	}
-	runs.sort_unstable();
-	// Two runs that touch, as a whole-day window does, are one.
-	let mut merged: Vec<(u16, u16)> = Vec::new();
-	for run in runs {
-		match merged.last_mut() {
-			Some(last) if last.1 >= run.0 => last.1 = last.1.max(run.1),
-			_ => merged.push(run),
-		}
-	}
-	merged
 }
 
 /// A stopwatch reading with only as many places as it needs: `07.3` under a
@@ -624,18 +525,6 @@ mod tests {
 		start + chrono::Duration::seconds(seconds)
 	}
 
-	fn window(start: u16, end: u16, weekdays_only: bool) -> Window {
-		Window {
-			id: 1,
-			label: "Peak".into(),
-			description: String::new(),
-			start_min: start,
-			end_min: end,
-			weekdays_only,
-			color: 0,
-		}
-	}
-
 	#[test]
 	fn the_stopwatch_reading_grows_its_places_as_it_needs_them() {
 		assert_eq!(stopwatch_label(0), "00.0");
@@ -742,125 +631,11 @@ mod tests {
 	}
 
 	#[test]
-	fn a_window_says_how_long_is_left_or_how_long_until_it_opens() {
-		let peak = window(8 * 60 + 30, 30, false);
-		let morning = ZoneTime {
-			hour: 7,
-			minute: 0,
-			second: 0,
-			weekday: 2,
-			date: NaiveDate::from_ymd_opt(2026, 12, 9).unwrap(),
-			offset_secs: 0,
-		};
-		assert_eq!(
-			window_state(&peak, &morning),
-			WindowState::Closed { opens_in: 90 }
-		);
-		let evening = ZoneTime {
-			hour: 23,
-			..morning
-		};
-		assert_eq!(
-			window_state(&peak, &evening),
-			WindowState::Open { left: 90 }
-		);
-		// Just after midnight it is still yesterday's window.
-		let late = ZoneTime {
-			hour: 0,
-			minute: 10,
-			..morning
-		};
-		assert_eq!(window_state(&peak, &late), WindowState::Open { left: 20 });
-	}
-
-	#[test]
-	fn a_weekdays_only_window_skips_the_weekend() {
-		let core = window(10 * 60, 16 * 60, true);
-		let saturday = ZoneTime {
-			hour: 12,
-			minute: 0,
-			second: 0,
-			weekday: 5,
-			date: NaiveDate::from_ymd_opt(2026, 12, 5).unwrap(),
-			offset_secs: 0,
-		};
-		// Closed all weekend: next open Monday at 10:00, 46 hours away.
-		assert_eq!(
-			window_state(&core, &saturday),
-			WindowState::Closed { opens_in: 46 * 60 }
-		);
-		let monday = ZoneTime {
-			weekday: 0,
-			..saturday
-		};
-		assert_eq!(
-			window_state(&core, &monday),
-			WindowState::Open { left: 240 }
-		);
-		// A window over midnight belongs to the day it opened.
-		let night = window(22 * 60, 2 * 60, true);
-		let saturday_small_hours = ZoneTime {
-			hour: 1,
-			..saturday
-		};
-		assert!(window_state(&night, &saturday_small_hours).is_open());
-		assert_eq!(zone_runs(&night, 5), [(0, 120)]);
-		let sunday_small_hours = ZoneTime {
-			hour: 1,
-			weekday: 6,
-			..saturday
-		};
-		assert!(!window_state(&night, &sunday_small_hours).is_open());
-		assert!(zone_runs(&night, 6).is_empty());
-		assert_eq!(zone_runs(&night, 0), [(1_320, 1_440)]);
-	}
-
-	#[test]
-	fn a_window_is_moved_into_the_local_day() {
-		// Midnight in UTC: Tokyo is at 09:00 on a Sunday.
-		let midnight = at("2026-12-06T00:00:00Z");
-		let evening = window(18 * 60, 22 * 60, false);
-		assert_eq!(
-			local_runs("Asia/Tokyo", &evening, midnight),
-			[(9 * 60, 13 * 60)]
-		);
-		// One over the city's midnight lands as one run in the local day.
-		let late = window(22 * 60, 2 * 60, false);
-		assert_eq!(
-			local_runs("Asia/Tokyo", &late, midnight),
-			[(13 * 60, 17 * 60)]
-		);
-		// One that runs into the local day from the city's day before.
-		let early = window(5 * 60, 10 * 60, false);
-		assert_eq!(
-			local_runs("Asia/Tokyo", &early, midnight),
-			[(0, 60), (20 * 60, DAY as u16)]
-		);
-		// A whole day is one run.
-		let always = window(0, 0, false);
-		assert_eq!(
-			local_runs("Asia/Tokyo", &always, midnight),
-			[(0, DAY as u16)]
-		);
-		// A weekdays-only window leaves out the weekend: this local day runs
-		// from Sunday 09:00 to Monday 09:00 in Tokyo, so the office is shut
-		// all of it, and opens at the very start of the next one.
-		let office = window(9 * 60, 17 * 60, true);
-		assert_eq!(local_runs("Asia/Tokyo", &office, midnight), []);
-		let next_midnight = at("2026-12-07T00:00:00Z");
-		assert_eq!(
-			local_runs("Asia/Tokyo", &office, next_midnight),
-			[(0, 8 * 60)]
-		);
-	}
-
-	#[test]
 	fn the_library_survives_a_round_trip() {
 		let dir = tempfile::tempdir().unwrap();
 		let path = dir.path().join("clock.sqlite3");
 		let now = at("2026-12-06T10:00:00Z");
-		let mut zone = Zone::new("Tokyo", "Asia/Tokyo");
-		zone.windows.push(window(60, 120, true));
+		let zone = Zone::new("Tokyo", "Asia/Tokyo");
 		let library = Library {
 			stopwatch: Stopwatch {
 				started_at: Some(now),

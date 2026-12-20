@@ -158,7 +158,7 @@ pub(super) struct AlarmMark {
 }
 
 /// What the clock adds to a day: where running timers end, and a world
-/// clock's hours and time windows beside the day's own.
+/// clock's hours beside the day's own.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ClockMarks {
 	pub(super) timers: Vec<TimerMark>,
@@ -173,21 +173,10 @@ pub(super) struct TimerMark {
 	pub(super) label: String,
 }
 
-/// A world clock's hours, one for each row of the grid, and its time windows
-/// as minutes from the top of the day.
+/// A world clock's hours, one for each row of the grid.
 #[derive(Debug, Clone)]
 pub(super) struct ZoneHours {
 	pub(super) labels: Vec<String>,
-	/// From and to, and which of the window colours.
-	pub(super) windows: Vec<(i32, i32, u8)>,
-}
-
-/// A time window's colour, as the clock draws it.
-fn window_color(index: u8, dark: bool) -> Color {
-	use zenosyne_core::timekeeping::WINDOW_COLORS;
-	let (light, night) = WINDOW_COLORS[usize::from(index) % WINDOW_COLORS.len()];
-	let rgb = if dark { night } else { light };
-	Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
 impl ZoneHours {
@@ -196,7 +185,52 @@ impl ZoneHours {
 		use std::hash::{Hash, Hasher};
 		let mut hasher = std::collections::hash_map::DefaultHasher::new();
 		self.labels.hash(&mut hasher);
-		self.windows.hash(&mut hasher);
+		hasher.finish()
+	}
+}
+
+/// The timetables switched on, beside a day: a narrow rail each at the right
+/// of the gutter, and the open hours of the one picked tinted across the grid.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Timetables {
+	pub(super) lanes: Vec<TimetableLane>,
+	/// The timetable picked by clicking its rail, whose open hours are tinted
+	/// and labelled.
+	pub(super) focus: Option<u64>,
+}
+
+/// One timetable's rail.
+#[derive(Debug, Clone)]
+pub(super) struct TimetableLane {
+	pub(super) id: u64,
+	pub(super) color: Color,
+	/// Where it is open, in minutes from the top of the day.
+	pub(super) runs: Vec<(i32, i32)>,
+	/// Where it opens and closes, labelled `Library Hours, 9a`.
+	pub(super) marks: Vec<zenosyne_core::timetables::Mark>,
+}
+
+impl Timetables {
+	/// The room the rails take at the right of the gutter.
+	pub(super) fn width(&self) -> f32 {
+		zenosyne_core::timetables::rails_width(self.lanes.len())
+	}
+
+	fn focused(&self) -> Option<&TimetableLane> {
+		let id = self.focus?;
+		self.lanes.iter().find(|lane| lane.id == id)
+	}
+
+	/// What the cached grid depends on: the rails, and the tint.
+	fn key(&self) -> u64 {
+		use std::hash::{Hash, Hasher};
+		let mut hasher = std::collections::hash_map::DefaultHasher::new();
+		self.focus.hash(&mut hasher);
+		for lane in &self.lanes {
+			lane.id.hash(&mut hasher);
+			lane.color.into_rgba8().hash(&mut hasher);
+			lane.runs.hash(&mut hasher);
+		}
 		hasher.finish()
 	}
 }
@@ -396,6 +430,7 @@ pub(super) struct DayCanvas {
 	/// The alarms that fall on this day.
 	pub(super) alarms: Vec<AlarmMark>,
 	pub(super) clock: ClockMarks,
+	pub(super) timetables: Timetables,
 	/// Whether the grid is in alarm setting mode: a purple needle follows the
 	/// pointer, and a click sets an alarm where it is.
 	pub(super) alarm_mode: bool,
@@ -583,6 +618,8 @@ pub(super) struct DrawState {
 	pub(super) group_drag: std::cell::Cell<bool>,
 	/// Event and control under the pointer. Kept out of the grid cache.
 	pub(super) hovered: std::cell::Cell<Option<HoverTarget>>,
+	/// The timetable whose rail is under the pointer.
+	pub(super) rail: std::cell::Cell<Option<u64>>,
 	/// The drag in progress, if any. Kept out of the grid cache so the preview
 	/// can follow the pointer without retracing the day.
 	pub(super) drag: std::cell::RefCell<Option<Drag>>,
@@ -661,6 +698,7 @@ impl Default for DrawState {
 			shift_held: std::cell::Cell::new(false),
 			group_drag: std::cell::Cell::new(false),
 			hovered: std::cell::Cell::new(None),
+			rail: std::cell::Cell::new(None),
 			drag: std::cell::RefCell::new(None),
 			create: std::cell::RefCell::new(None),
 			draft_drag: std::cell::RefCell::new(None),
@@ -880,6 +918,16 @@ impl canvas::Program<Message> for DayCanvas {
 					return Some(
 						canvas::Action::publish(Message::EventDraft(
 							EventDraftMessage::EventDraftCancelled,
+						))
+						.and_capture(),
+					);
+				}
+
+				// A timetable's rail picks it, or puts it back.
+				if let Some(id) = self.rail_at(point) {
+					return Some(
+						canvas::Action::publish(Message::Timetables(
+							crate::timetables::Action::Focus(id),
 						))
 						.and_capture(),
 					);
@@ -1107,6 +1155,14 @@ impl canvas::Program<Message> for DayCanvas {
 			return mouse::Interaction::Grabbing;
 		}
 
+		if cursor
+			.position_in(bounds)
+			.and_then(|point| self.rail_at(point))
+			.is_some()
+		{
+			return mouse::Interaction::Pointer;
+		}
+
 		if self.draft_selection.is_some()
 			&& let Some(draft_drag) = state.draft_drag()
 		{
@@ -1254,7 +1310,9 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_mul(31)
 		.wrapping_add(paint_key)
 		.wrapping_mul(31)
-		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key));
+		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key))
+		.wrapping_mul(31)
+		.wrapping_add(self.timetables.key());
 		let arranged = self.arranged(bounds.width);
 		let mut layers = {
 			let mut grids = state.grids.borrow_mut();
@@ -1320,6 +1378,7 @@ impl canvas::Program<Message> for DayCanvas {
 		{
 			self.draw_block_drop(&mut overlay, theme, block);
 		}
+		self.draw_timetable_marks(&mut overlay, state.rail.get());
 		self.draw_needle(&mut overlay);
 		self.draw_timers(&mut overlay);
 		self.draw_alarms(&mut overlay, cursor.position_in(bounds));
@@ -1590,12 +1649,25 @@ impl DayCanvas {
 		let palette = theme.extended_palette();
 		let surface = palette.background.base;
 		frame.fill_rectangle(Point::ORIGIN, frame.size(), surface.color);
+		// The picked timetable's open hours, tinted under the hour lines.
+		if let Some(lane) = self.timetables.focused() {
+			for &(from, to) in &lane.runs {
+				let (top, bottom) = (self.y_of(from), self.y_of(to));
+				frame.fill_rectangle(
+					Point::new(self.gutter, top),
+					Size::new((frame.width() - self.gutter).max(0.0), bottom - top),
+					lane.color.scale_alpha(TIMETABLE_TINT),
+				);
+			}
+		}
 		let gutter_ink = zenosyne_core::theme::calendar::ink(
 			surface.color,
 			palette.secondary.base.color,
 			crate::theme::is_high_contrast(theme),
 		);
 		let grid_left = self.gutter;
+		// The hours are written left of the timetables' rails.
+		let label_edge = self.gutter - self.timetables.width();
 		let label_size = super::hour_label_size(self.compact);
 
 		for hour in 0..24 {
@@ -1611,7 +1683,7 @@ impl DayCanvas {
 				);
 			}
 
-			if self.gutter == 0.0 {
+			if label_edge <= 0.0 {
 				continue;
 			}
 			fill_glyphs(
@@ -1621,7 +1693,7 @@ impl DayCanvas {
 						(self.day_start_hour + hour) % 24,
 						self.time_format,
 					),
-					position: Point::new(self.gutter - 6.0, y + 2.0),
+					position: Point::new(label_edge - 6.0, y + 2.0),
 					color: gutter_ink,
 					size: Pixels(label_size),
 					font: Font::DEFAULT,
@@ -1629,7 +1701,7 @@ impl DayCanvas {
 					align_y: iced::alignment::Vertical::Top,
 					line_height: text::LineHeight::default(),
 					shaping: text::Shaping::Basic,
-					max_width: self.gutter - 8.0,
+					max_width: label_edge - 8.0,
 				},
 			);
 			// The world clock's hour under the day's own.
@@ -1641,7 +1713,7 @@ impl DayCanvas {
 					frame,
 					Text {
 						content: label.clone(),
-						position: Point::new(self.gutter - 6.0, y + 3.0 + label_size * 1.2),
+						position: Point::new(label_edge - 6.0, y + 3.0 + label_size * 1.2),
 						// The world clock's teal, as in the clock.
 						color: zenosyne_core::more_menu::Item::Travel
 							.color(theme.extended_palette().is_dark),
@@ -1651,29 +1723,138 @@ impl DayCanvas {
 						align_y: iced::alignment::Vertical::Top,
 						line_height: text::LineHeight::default(),
 						shaping: text::Shaping::Basic,
-						max_width: self.gutter - 8.0,
+						max_width: label_edge - 8.0,
 					},
 				);
 			}
 		}
-		// The world clock's time windows run down the edge of the labels.
-		if self.gutter > 0.0
-			&& let Some(zone) = &self.clock.zone
-		{
-			let dark = theme.extended_palette().is_dark;
-			for &(start, end, color) in &zone.windows {
-				let color = window_color(color, dark);
-				let (top, bottom) = (self.y_of(start), self.y_of(end));
+		self.draw_rails(frame);
+	}
+
+	/// The timetables' rails, one narrow coloured bar for each open run,
+	/// side by side at the right of the gutter. With one picked, the others
+	/// step back.
+	fn draw_rails(&self, frame: &mut Frame) {
+		use zenosyne_core::timetables::RAIL_WIDTH;
+		let focus = self.timetables.focus;
+		for (index, lane) in self.timetables.lanes.iter().enumerate() {
+			let x = self.rail_x(index);
+			let dim = focus.is_some_and(|id| id != lane.id);
+			for &(from, to) in &lane.runs {
+				let (top, bottom) = (self.y_of(from), self.y_of(to));
 				frame.fill(
 					&Path::rounded_rectangle(
-						Point::new(self.gutter - 3.5, top),
-						Size::new(2.5, (bottom - top).max(1.0)),
-						1.0.into(),
+						Point::new(x, top + 1.0),
+						Size::new(RAIL_WIDTH, (bottom - top - 2.0).max(2.0)),
+						(RAIL_WIDTH / 2.0).into(),
 					),
-					color,
+					lane.color.scale_alpha(if dim { 0.32 } else { 1.0 }),
 				);
 			}
 		}
+	}
+
+	/// Where the rail of the `index`th timetable starts.
+	fn rail_x(&self, index: usize) -> f32 {
+		use zenosyne_core::timetables::{RAIL_GAP, RAIL_WIDTH};
+		self.gutter - self.timetables.width() + RAIL_GAP + index as f32 * (RAIL_WIDTH + RAIL_GAP)
+	}
+
+	/// The timetable whose rail is under `point`.
+	pub(super) fn rail_at(&self, point: Point) -> Option<u64> {
+		use zenosyne_core::timetables::{RAIL_GAP, RAIL_WIDTH};
+		if point.x >= self.gutter {
+			return None;
+		}
+		self.timetables
+			.lanes
+			.iter()
+			.enumerate()
+			.find(|(index, lane)| {
+				let x = self.rail_x(*index);
+				(x - RAIL_GAP / 2.0..x + RAIL_WIDTH + RAIL_GAP / 2.0).contains(&point.x)
+					&& lane.runs.iter().any(|&(from, to)| {
+						(self.y_of(from) - 3.0..=self.y_of(to) + 3.0).contains(&point.y)
+					})
+			})
+			.map(|(_, lane)| lane.id)
+	}
+
+	/// The picked timetable's opening and closing times, and the hovered
+	/// one's: a dashed line across the grid with the name and the time at
+	/// its right end, `Library Hours, 9a`, the time in bold.
+	fn draw_timetable_marks(&self, frame: &mut Frame, hovered: Option<u64>) {
+		let shown = self
+			.timetables
+			.lanes
+			.iter()
+			.filter(|lane| Some(lane.id) == self.timetables.focus || Some(lane.id) == hovered);
+		for lane in shown {
+			for mark in &lane.marks {
+				let y = self.y_of(mark.minutes).clamp(0.0, frame.height());
+				frame.stroke(
+					&Path::line(Point::new(self.gutter, y), Point::new(frame.width(), y)),
+					Stroke {
+						style: Style::Solid(lane.color),
+						width: 1.5,
+						line_dash: canvas::LineDash {
+							segments: &[5.0, 4.0],
+							offset: 0,
+						},
+						..Stroke::default()
+					},
+				);
+				self.draw_timetable_tag(frame, lane.color, mark, y);
+			}
+		}
+	}
+
+	/// A mark's label in a pill of the timetable's colour, above the line
+	/// where it opens and below it where it closes, so it sits outside the
+	/// open hours.
+	fn draw_timetable_tag(
+		&self,
+		frame: &mut Frame,
+		color: Color,
+		mark: &zenosyne_core::timetables::Mark,
+		y: f32,
+	) {
+		const BOLD: Font = Font {
+			weight: iced::font::Weight::Bold,
+			..Font::DEFAULT
+		};
+		let time = text_width_in(&mark.time, ALARM_PILL_TEXT, BOLD);
+		let room = (frame.width() - self.gutter - ALARM_PILL_MARGIN * 2.0).max(24.0);
+		let name = fit_line(&mark.name, ALARM_PILL_TEXT, (room - time - 12.0).max(0.0));
+		let width = (text_width_of(&name, ALARM_PILL_TEXT) + time + 12.0).min(room);
+		let above = mark.opens && y >= ALARM_PILL_HEIGHT + 2.0
+			|| !mark.opens && y + ALARM_PILL_HEIGHT + 2.0 > frame.height();
+		let pill = Rectangle {
+			x: (frame.width() - width - ALARM_PILL_MARGIN).max(self.gutter),
+			y: if above {
+				y - ALARM_PILL_HEIGHT - 1.0
+			} else {
+				y + 2.0
+			},
+			width,
+			height: ALARM_PILL_HEIGHT,
+		};
+		frame.fill(
+			&Path::rounded_rectangle(pill.position(), pill.size(), 4.0.into()),
+			color,
+		);
+		let text = |content: String, x: f32, font: Font| Text {
+			content,
+			position: Point::new(x, pill.center_y()),
+			color: Color::WHITE,
+			size: Pixels(ALARM_PILL_TEXT),
+			font,
+			align_y: iced::alignment::Vertical::Center,
+			..Text::default()
+		};
+		let right = pill.x + pill.width - 6.0;
+		fill_glyphs(frame, text(mark.time.clone(), right - time, BOLD));
+		fill_glyphs(frame, text(name, pill.x + 6.0, Font::DEFAULT));
 	}
 
 	fn draw_pieces(
@@ -2717,10 +2898,14 @@ impl DayCanvas {
 		cursor: mouse::Cursor,
 	) -> Option<canvas::Action<Message>> {
 		let hit = self.hover_at(cursor.position_in(bounds), bounds.width);
-		if state.hovered.get() == hit {
+		let rail = cursor
+			.position_in(bounds)
+			.and_then(|point| self.rail_at(point));
+		if state.hovered.get() == hit && state.rail.get() == rail {
 			return None;
 		}
 		state.hovered.set(hit);
+		state.rail.set(rail);
 		Some(canvas::Action::request_redraw())
 	}
 
@@ -3109,6 +3294,8 @@ impl DayCanvas {
 
 /// The text size inside an alarm's pill.
 pub(super) const ALARM_PILL_TEXT: f32 = 10.0;
+/// How strongly a picked timetable tints its open hours.
+const TIMETABLE_TINT: f32 = 0.11;
 pub(super) const ALARM_PILL_HEIGHT: f32 = 16.0;
 /// The gap between an alarm's pill and the right edge of the grid, which keeps
 /// it clear of the scrollbar.

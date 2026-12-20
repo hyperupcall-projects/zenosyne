@@ -324,6 +324,8 @@ mod tests {
 				color: calendar::colors::TASK,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			});
 		}
 		for (index, title) in titles.iter().enumerate() {

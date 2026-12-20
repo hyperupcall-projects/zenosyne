@@ -75,13 +75,56 @@ and appear at the foot of that day.
 
 - **Google Calendars** and **Google Task Lists**, each with a checkbox and a
   color swatch. A calendar's color can be changed for Zenosyne only;
-  **Reset to default** goes back to Google's color.
+  **Reset to default** goes back to Google's color. A swatch opens its colors
+  in a small card floating under it, over the rows below; clicking outside
+  the card, or pressing Escape, puts it away.
+  Clicking a Google calendar's name opens it in a dialog: its name and
+  description, which are saved to Google, and its color in Zenosyne. Google
+  lets only a calendar's owner rename it or change its description, so for a
+  calendar shared with you or subscribed to, those are shown but can't be
+  changed. **Save** keeps the color at once and waits for Google to take a new
+  name or description; if Google refuses, the dialog stays open and says why.
 - **Zenosyne**: the app's own kinds (Tasks, Time Blocks, Habits and
   Sleep), each of which can be shown or hidden and given its own color.
 - **Travel**: whether trips between events are drawn on the grid.
+- **Zenosyne Timetables**: each [timetable](#timetables) with a switch.
+  A timetable's swatch opens only its colors, and picking one saves it. Its
+  name opens the whole timetable in a dialog. The **+** beside the heading
+  adds one.
 
 The Inbox, Triaged and Backlog task lists hold the task workflow, so they
 aren't listed as calendar sources.
+
+### Timetables
+
+A timetable is a set of hours that repeat each week, such as a library's
+opening hours or someone's office hours. It is not an event, so a block that
+lasts most of the day never squeezes the events beside it into narrow
+columns.
+
+Each timetable switched on is a narrow colored rail between the hour labels
+and the grid, one rail per timetable, running through its open hours. Click
+(or tap) a rail to tint its open hours across the grid. A dashed line marks
+each opening and closing, labelled with the name and the time, such as
+`Library Hours, **9a**`. Click the rail again to put it away. On the
+desktop, pointing at a rail shows its labels without the tint. The week view
+leaves the rails out.
+
+A timetable has a name, a color, an optional description and, for each day of
+the week, any number of blocks. In its dialog, pick a day from **Mon** to
+**Sun**; days with no blocks are dimmed. Each block has a **Start**, a length
+track and an **End**, as an event has. An end at or before the start is on the
+next day, so a block can run past midnight. **Add block** adds one after the
+day's last. Nothing is saved until **Save**. **Delete** removes the timetable.
+
+Blocks are in local time, except timetables moved from the world clock, which
+keep their city's time zone.
+
+When the app first starts with timetables, it copies the events of a Google
+calendar named **Invisible** into timetables, one for each event title, with
+the blocks of a typical week. The events stay in the calendar. A copy is
+switched on only if the calendar was shown and the title still has events to
+come.
 
 ### Hiding one event
 

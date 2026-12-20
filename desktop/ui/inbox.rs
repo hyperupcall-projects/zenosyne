@@ -1091,6 +1091,8 @@ mod tests {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		let mut task = calendar::sample_snapshot().events.remove(0);
 		task.id = "task:one".into();

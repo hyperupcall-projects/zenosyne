@@ -1155,6 +1155,8 @@ mod tests {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		state.calendar = calendar::Store::with_snapshot(snapshot);
 		state
@@ -1696,6 +1698,8 @@ mod tests {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		let mut ready = task("ready", "triaged", UNDATED);
 		ready.title = "Research outline".into();

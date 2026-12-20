@@ -30,6 +30,8 @@ impl<'a> GoogleRemote<'a> {
 				color: colors::DEFAULT_EVENT,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			},
 			changed: Vec::new(),
 		}

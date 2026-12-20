@@ -25,6 +25,8 @@ fn state() -> State {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 	}
 	state
@@ -380,6 +382,8 @@ fn managed_lists_are_omitted_by_name_and_configured_id() {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 	}
 	state.config.calendar.inbox_list = Some("custom-inbox".into());
@@ -549,6 +553,8 @@ fn menu_groups_google_sources_before_all_zenosyne_types() {
 			color: calendar::colors::TIME_BLOCK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 	}
 	state.popup = Some(Popup::CalendarMenu);

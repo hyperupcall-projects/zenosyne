@@ -387,6 +387,22 @@ pub(super) fn ViewForm() -> Element {
 		.filter(|(_, rows)| !rows.is_empty())
 		.map(|(heading, rows)| {
 			let rows = rows.into_iter().map(|row| {
+				// A Google calendar's swatch and name open its colors and its
+				// dialog; a task list or one of the app's kinds is a switch.
+				if heading == "Google Calendars"
+					&& let Some(source) = calendars.iter().find(|source| source.id == row.id)
+				{
+					return rsx! {
+						google_calendars::Row {
+							key: "{row.id}",
+							source: source.clone(),
+							shown: row.color,
+							enabled: row.enabled,
+							calendars: calendars.clone(),
+							error: calendars_error,
+						}
+					};
+				}
 				let swatch = format!("background:{};", css_color(row.color));
 				let enabled = row.enabled;
 				let id = row.id.clone();
@@ -415,11 +431,30 @@ pub(super) fn ViewForm() -> Element {
 			let travel_row = (heading == "Zenosyne").then(|| {
 				rsx! {
 					div { class: "travel-source-row",
-						button {
-							class: "source-swatch", r#type: "button",
-							aria_label: "Color for Travel", aria_expanded: travel_color_open(),
-							style: "background:{travel_color};",
-							onclick: move |_| { let open = travel_color_open(); travel_color_open.set(!open); }
+						div { class: "color-popover-anchor",
+							button {
+								class: "source-swatch", r#type: "button",
+								aria_label: "Color for Travel", aria_expanded: travel_color_open(),
+								style: "background:{travel_color};",
+								onclick: move |_| { let open = travel_color_open(); travel_color_open.set(!open); }
+							}
+							if travel_color_open() {
+								timetables::ColorPopover { on_close: move |()| travel_color_open.set(false),
+									label { class: "item-color-custom",
+										"Travel color"
+										input { r#type: "color", value: "{travel_color}",
+											onchange: move |event| {
+												if let Ok(color) = zenosyne_core::hex::parse(&event.value()) {
+													save_travel_color(Some(zenosyne_core::hex::HexColor(color)));
+												}
+											}
+										}
+									}
+									button { class: "btn editor-wide", r#type: "button", disabled: !has_travel_color,
+										onclick: move |_| save_travel_color(None), "Reset to default"
+									}
+								}
+							}
 						}
 						button {
 							class: "source-row",
@@ -434,21 +469,6 @@ pub(super) fn ViewForm() -> Element {
 							},
 							span { class: "source-name", "Travel" }
 							span { class: "source-switch", span { class: "source-knob" } }
-						}
-					}
-					if travel_color_open() {
-						label { class: "item-color-custom",
-							"Travel color"
-							input { r#type: "color", value: "{travel_color}",
-								onchange: move |event| {
-									if let Ok(color) = zenosyne_core::hex::parse(&event.value()) {
-										save_travel_color(Some(zenosyne_core::hex::HexColor(color)));
-									}
-								}
-							}
-						}
-						button { class: "btn editor-wide", r#type: "button", disabled: !has_travel_color,
-							onclick: move |_| save_travel_color(None), "Reset to default"
 						}
 					}
 				}
@@ -518,6 +538,7 @@ pub(super) fn ViewForm() -> Element {
 					} else {
 						{error}
 						{sections}
+						timetables::Section { calendars: calendars.clone() }
 						if no_calendars {
 							p { class: "empty-note",
 								if signed_in() {

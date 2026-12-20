@@ -864,6 +864,8 @@ mod tests {
 				color: calendar::colors::DEFAULT_EVENT,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			})
 			.collect()
 	}

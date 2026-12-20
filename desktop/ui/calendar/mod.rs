@@ -2,6 +2,7 @@
 
 mod block_marks;
 mod block_text;
+mod calendar_dialog;
 mod day;
 mod day_canvas;
 mod details;
@@ -20,6 +21,7 @@ mod sleep_tests;
 mod summary;
 #[cfg(test)]
 mod tests;
+mod timetable_editor;
 mod two_week;
 mod week;
 mod zoom_wheel;

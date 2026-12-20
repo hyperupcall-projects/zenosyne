@@ -264,9 +264,12 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 		}
 		CalendarMessage::CalendarMenuToggled => {
 			let opened = state.toggle_popup(Popup::CalendarMenu);
-			// Dismissing the menu also puts away any open color picker, so it
-			// does not pop back up the next time the menu is opened.
+			// Dismissing the menu also puts away any open color picker or
+			// timetable dialog, so it does not pop back up the next time the
+			// menu is opened.
 			state.calendar.color_editor = None;
+			state.timetables.editor = None;
+			state.calendar_dialog = None;
 			if opened {
 				// The old single Zenosyne toggle is replaced by per-kind
 				// toggles. Preserve its hidden state without leaving an
@@ -418,7 +421,8 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			let fetch = fetch_pending_calendar_days(state, &days);
 			let invitations = crate::inbox::refresh_invitations(state);
 			let habits = Task::done(Message::Habits(crate::habits::Action::Refresh));
-			let reconcile = Task::batch([reconcile, fetch, invitations, habits]);
+			let timetables = crate::timetables::import_after_refresh(state);
+			let reconcile = Task::batch([reconcile, fetch, invitations, habits, timetables]);
 			if remember {
 				Task::batch([queue_save(state), reconcile])
 			} else {
@@ -700,6 +704,8 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 /// a color picker left open does not come back with the menu.
 fn clear_behind_sheet(state: &mut State) {
 	state.calendar.color_editor = None;
+	state.timetables.editor = None;
+	state.calendar_dialog = None;
 	state.calendar.month_open = false;
 	state.overview_month_open = false;
 }

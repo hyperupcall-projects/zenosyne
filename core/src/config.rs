@@ -1069,6 +1069,19 @@ pub struct CalendarSettings {
 	/// settings pane.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub default_calendar: Option<String>,
+	/// Opening hours and other weekly stretches, drawn as rails beside the
+	/// day view's hours. Each is switched on or off like a calendar, as
+	/// `timetable:<id>` in `disabled`.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub timetables: Vec<crate::timetables::Timetable>,
+	/// Whether the Invisible calendar's events have been copied into
+	/// timetables. Managed by the app.
+	#[serde(default, skip_serializing_if = "is_false")]
+	pub invisible_imported: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+	!value
 }
 
 impl Default for CalendarSettings {
@@ -1107,6 +1120,8 @@ impl Default for CalendarSettings {
 			habit_color: None,
 			travel_color: None,
 			default_calendar: None,
+			timetables: Vec::new(),
+			invisible_imported: false,
 		}
 	}
 }

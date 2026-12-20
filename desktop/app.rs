@@ -444,6 +444,10 @@ pub struct State {
 	pub life: crate::life::Workspace,
 	/// Places, place searches and trips: the Travel tab and travel on the day view.
 	pub travel: crate::travel::Workspace,
+	/// The timetable picked out on the day view, and the one being edited.
+	pub timetables: crate::timetables::Timetables,
+	/// The Google calendar whose dialog is open over View → Calendars.
+	pub calendar_dialog: Option<crate::google_calendars::Editor>,
 	pub main_window: Option<window::Id>,
 	pub main_size: Size,
 	/// Each open window's device pixels per logical pixel.
@@ -571,6 +575,8 @@ pub enum Message {
 	SleepAlarms(crate::sleep_alarms::Action),
 	Life(crate::life::Action),
 	Travel(crate::travel::Action),
+	Timetables(crate::timetables::Action),
+	CalendarDialog(crate::google_calendars::Action),
 	Habits(crate::habits::Action),
 	/// An event we deliberately do not act on, such as a key release or a
 	/// press that only needs to be swallowed.
@@ -1167,6 +1173,8 @@ impl State {
 			unresolved_open: false,
 			life: Default::default(),
 			travel: crate::travel::Workspace::starting(config.travel.show),
+			timetables: Default::default(),
+			calendar_dialog: None,
 			main_window: None,
 			main_size: Size::new(
 				config.views.calendar_width(config.window.width),
@@ -1690,6 +1698,12 @@ fn sidebar_settings(panel: &panel::PanelConfig, views: &config::ViewSettings) ->
 /// config, the same cached days and the same running track. It deliberately
 /// opens no window: the two callers want different ones.
 fn boot_state() -> State {
+	// The world clock's old time regions, and the Invisible calendar, become
+	// timetables once. Before the settings and the clock are read, so both
+	// come up already moved.
+	if let Some(database) = crate::task_db::path() {
+		zenosyne_core::timetables::migrate(&database);
+	}
 	let (config, problem) = Config::load_checked();
 	let mut state = State::new(config, Catalog::load());
 	state.config_error = problem;
@@ -1923,6 +1937,8 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::SleepAlarms(action) => crate::sleep_alarms::update(state, action),
 		Message::Life(action) => crate::life::update(state, action),
 		Message::Travel(action) => crate::travel::update(state, action),
+		Message::Timetables(action) => crate::timetables::update(state, action),
+		Message::CalendarDialog(action) => crate::google_calendars::update(state, action),
 		Message::Habits(action) => crate::habits::update(state, action),
 		Message::Picker(action) => crate::ui::controls::update(state, action),
 		Message::Ignored => Task::none(),

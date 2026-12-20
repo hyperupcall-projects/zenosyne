@@ -662,8 +662,9 @@ pub(crate) fn kind_chip<'a>(kind: String, color: Color, metrics: &Metrics) -> El
 
 /// The width of the color dropdown under a kind chip: six swatches and the
 /// gaps between them, inside the card's padding.
-const COLOR_MENU_WIDTH: f32 = 6.0 * SWATCH_SIZE + 5.0 * SWATCH_GAP + 2.0 * COLOR_MENU_PADDING;
-const COLOR_MENU_PADDING: f32 = 12.0;
+pub(super) const COLOR_MENU_WIDTH: f32 =
+	6.0 * SWATCH_SIZE + 5.0 * SWATCH_GAP + 2.0 * COLOR_MENU_PADDING;
+pub(super) const COLOR_MENU_PADDING: f32 = 12.0;
 
 /// A kind chip that opens `menu`, the item's color controls, below it. It
 /// takes the same heavier edge as an event on the grid when pointed at.

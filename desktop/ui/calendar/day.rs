@@ -206,14 +206,19 @@ pub(super) fn multi_day_body<'a>(
 	let columns = responsive(move |size| {
 		let now = crate::clock::now();
 		let today = calendar::day_at(now, state.config.calendar.day_start_hour());
-		// Only the first column labels the hours; the rest share them. Each
-		// column gets the same room for events, and the columns keep fixed
-		// widths so the headings line up with the hours whether or not the
-		// grid's scrollbar is showing.
+		// Only the first column labels the hours; the rest share them, and
+		// keep only their own day's timetable rails. Each column gets the
+		// same room for events, and the columns keep fixed widths so the
+		// headings line up with the hours whether or not the grid's
+		// scrollbar is showing.
 		let first_gutter = day_gutter(state);
+		let rails = rails_width(state);
+		let others = days.len().saturating_sub(1) as f32 * rails;
 		let events_total =
-			(size.width - GRID_SCROLLBAR_SPACE - first_gutter).max(days.len() as f32);
+			(size.width - GRID_SCROLLBAR_SPACE - first_gutter - others).max(days.len() as f32);
 		let events_width = events_total / days.len() as f32;
+		// Where the first column's events start, and where each later column
+		// starts, rails and all.
 		let day_start = |index: usize| {
 			first_gutter
 				+ if index == days.len() {
@@ -221,9 +226,12 @@ pub(super) fn multi_day_body<'a>(
 				} else {
 					(index as f32 * events_width).round()
 				}
+				+ index.saturating_sub(1) as f32 * rails
 		};
-		let gutter = |index: usize| if index == 0 { first_gutter } else { 0.0 };
-		let width = |index: usize| day_start(index + 1) - day_start(index) + gutter(index);
+		let gutter = |index: usize| if index == 0 { first_gutter } else { rails };
+		let width = |index: usize| {
+			day_start(index + 1) - day_start(index) + if index == 0 { first_gutter } else { 0.0 }
+		};
 		let day_metrics = Metrics::of(Size::new(events_width, metrics.size.height));
 		let dragging = state.timeblocking.dragging.is_some();
 		let in_day = |day: NaiveDate, element: Element<'a, Message>| {
@@ -276,6 +284,7 @@ pub(super) fn multi_day_body<'a>(
 					day,
 					gutter(index),
 					true,
+					true,
 				))
 				.width(Length::Fixed(width(index)))
 				.into(),
@@ -300,19 +309,51 @@ pub(super) fn day_canvas<'a>(
 	weekly: bool,
 ) -> Element<'a, Message> {
 	let gutter = if weekly { 32.0 } else { day_gutter(state) };
-	day_canvas_with_gutter(state, metrics, now, day, gutter, !weekly)
+	day_canvas_with_gutter(state, metrics, now, day, gutter, !weekly, !weekly)
 }
 
-/// The room the day view leaves for the hour labels left of its grid.
-fn day_gutter(state: &State) -> f32 {
-	if state.config.appearance.time_format.is_compact() {
+/// The room the day view leaves for the hour labels left of its grid, and
+/// the timetables' rails between them and the grid.
+pub(super) fn day_gutter(state: &State) -> f32 {
+	let hours = if state.config.appearance.time_format.is_compact() {
 		COMPACT_GUTTER
 	} else {
 		GUTTER
+	};
+	hours + rails_width(state)
+}
+
+/// The room the rails of the timetables switched on take.
+pub(super) fn rails_width(state: &State) -> f32 {
+	zenosyne_core::timetables::rails_width(
+		zenosyne_core::timetables::shown_in(&state.config.calendar).count(),
+	)
+}
+
+/// The timetables switched on, as rails beside `day`. The week view, with
+/// its narrow columns, leaves them out.
+fn timetables_on(state: &State, day: NaiveDate, day_start_hour: u32) -> Timetables {
+	use zenosyne_core::timetables as model;
+	let time_format = state.config.appearance.time_format;
+	let lanes = model::shown_in(&state.config.calendar)
+		.map(|table| {
+			let runs = table.runs_on(day, day_start_hour);
+			TimetableLane {
+				id: table.id,
+				color: table.color.into(),
+				runs: runs.iter().map(|run| (run.from, run.to)).collect(),
+				marks: model::marks(&table.name, &runs, time_format),
+			}
+		})
+		.collect();
+	Timetables {
+		lanes,
+		focus: state.timetables.focus,
 	}
 }
 
-/// A day's grid with an optional gutter for the shared hour labels.
+/// A day's grid with an optional gutter for the shared hour labels and the
+/// timetables' rails.
 fn day_canvas_with_gutter<'a>(
 	state: &'a State,
 	metrics: &Metrics,
@@ -320,6 +361,7 @@ fn day_canvas_with_gutter<'a>(
 	day: NaiveDate,
 	gutter: f32,
 	framed_top: bool,
+	with_timetables: bool,
 ) -> Element<'a, Message> {
 	let hour_height = state.calendar.hour_height;
 
@@ -584,6 +626,11 @@ fn day_canvas_with_gutter<'a>(
 		needle,
 		alarms: alarm_marks,
 		clock: clock_marks(state, day, offset, day_start_hour),
+		timetables: if with_timetables {
+			timetables_on(state, day, day_start_hour)
+		} else {
+			Timetables::default()
+		},
 		alarm_mode: state.alarms.mode,
 		hour_height,
 		gutter,
@@ -629,7 +676,7 @@ pub(super) const DAY_MINUTES: i32 = 24 * 60;
 /// time are never touched; only this offset moves. Values outside the window
 /// come back negative or past 24h and are clamped away by the caller.
 /// What the clock adds to `day`: where its running timers end, and the hours
-/// and time windows of the world clock chosen to show beside the day's.
+/// of the world clock chosen to show beside the day's.
 fn clock_marks(state: &State, day: NaiveDate, offset: i32, day_start_hour: u32) -> ClockMarks {
 	use zenosyne_core::timekeeping as model;
 	let library = &state.timekeeping.library;
@@ -677,17 +724,7 @@ fn clock_marks(state: &State, day: NaiveDate, offset: i32, day_start_hour: u32) 
 					})
 				})
 				.collect();
-			let windows = zone
-				.windows
-				.iter()
-				.flat_map(|window| {
-					let color = window.color;
-					model::local_runs(&zone.tz, window, top)
-						.into_iter()
-						.map(move |(start, end)| (i32::from(start), i32::from(end), color))
-				})
-				.collect();
-			Some(ZoneHours { labels, windows })
+			Some(ZoneHours { labels })
 		});
 	ClockMarks { timers, zone }
 }

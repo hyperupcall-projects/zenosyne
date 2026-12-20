@@ -214,6 +214,37 @@ pub(super) fn save_tasks(
 	tx.commit().map_err(|e| e.to_string())
 }
 
+/// The calendars and task lists of the last refresh, as cached.
+pub fn calendars(path: &Path) -> Result<Vec<Calendar>, String> {
+	let mut database = Database::open(path)?;
+	Ok(state(database.connection())?
+		.map(|state| state.calendars)
+		.unwrap_or_default())
+}
+
+/// Gives the cached calendar `id` a new name and description, so they show
+/// before the next refresh brings them back from Google.
+pub fn update_calendar(path: &Path, id: &str, name: &str, description: &str) -> Result<(), String> {
+	let mut database = Database::open(path)?;
+	let tx = database
+		.connection()
+		.transaction()
+		.map_err(|e| e.to_string())?;
+	let Some(mut state) = state(&tx)? else {
+		return Ok(());
+	};
+	for calendar in state
+		.calendars
+		.iter_mut()
+		.filter(|calendar| calendar.id == id)
+	{
+		calendar.name = name.to_owned();
+		calendar.description = description.to_owned();
+	}
+	save_state(&tx, &state)?;
+	tx.commit().map_err(|e| e.to_string())
+}
+
 /// All locally known events, for consumers such as the complete trips list.
 /// Uses exactly the same source ownership and local-operation projection as a range.
 pub fn all_events(path: &Path) -> Result<Vec<Event>, String> {
@@ -243,7 +274,7 @@ pub fn occurrence(path: &Path, calendar: &str, series: &str) -> Result<Option<Ev
 }
 
 #[cfg(test)]
-pub(super) fn seed(path: &Path, snapshot: &Snapshot, dates: &[NaiveDate], hour: u32) {
+pub(crate) fn seed(path: &Path, snapshot: &Snapshot, dates: &[NaiveDate], hour: u32) {
 	let mut database = Database::open(path).unwrap();
 	let tx = database.connection().transaction().unwrap();
 	for event in &snapshot.events {
@@ -369,6 +400,21 @@ mod tests {
 			.collect::<Vec<_>>();
 		assert_eq!(task_flags(&path), expected);
 		assert_eq!(expected.iter().filter(|(_, task)| *task).count(), 2);
+	}
+
+	#[test]
+	fn a_renamed_calendar_is_cached_with_its_new_name_and_description() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("calendar.sqlite3");
+		let snapshot = sample_snapshot();
+		seed(&path, &snapshot, &[snapshot.day], 0);
+		let id = snapshot.calendars[0].id.clone();
+		update_calendar(&path, &id, "Renamed", "What it is for").unwrap();
+		let calendars = calendars(&path).unwrap();
+		assert_eq!(calendars.len(), snapshot.calendars.len());
+		assert_eq!(calendars[0].name, "Renamed");
+		assert_eq!(calendars[0].description, "What it is for");
+		assert_eq!(calendars[1..], snapshot.calendars[1..]);
 	}
 
 	#[test]

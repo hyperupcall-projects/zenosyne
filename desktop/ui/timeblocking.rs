@@ -1945,7 +1945,7 @@ pub fn recurring_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Elemen
 			.on_press(msg(Action::CancelRecurring)),
 	]
 	.spacing(12);
-	modal(body, msg(Action::CancelRecurring))
+	super::controls::modal(body, msg(Action::CancelRecurring))
 }
 
 /// Asks before a one-off habit repeats with its block, since that ends the
@@ -1977,7 +1977,7 @@ pub fn join_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'a,
             .on_press(msg(Action::CancelRepeatWithBlock)),
     ]
     .spacing(12);
-	modal(body, msg(Action::CancelRepeatWithBlock))
+	super::controls::modal(body, msg(Action::CancelRepeatWithBlock))
 }
 
 /// Asks which occurrences of a repeating task or habit dragged onto a time
@@ -2038,36 +2038,7 @@ pub fn into_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'a,
 			.on_press(msg(Action::CancelIntoBlock)),
 	]
 	.spacing(12);
-	modal(body, msg(Action::CancelIntoBlock))
-}
-
-/// A dialog over a dimmed backdrop; clicking the backdrop sends `cancel`.
-fn modal<'a>(body: impl Into<Element<'a, Message>>, cancel: Message) -> Element<'a, Message> {
-	use iced::widget::{Space, stack};
-	let backdrop =
-		mouse_area(
-			container(Space::new())
-				.width(Fill)
-				.height(Fill)
-				.style(|_| container::Style {
-					background: Some(super::controls::SCRIM.into()),
-					..Default::default()
-				}),
-		)
-		.on_press(cancel);
-	let card = container(
-		mouse_area(
-			container(body)
-				.padding(20)
-				.max_width(460)
-				.style(super::controls::surface),
-		)
-		.on_press(Message::Ignored),
-	)
-	.padding(16)
-	.center_x(Fill)
-	.center_y(Fill);
-	stack![backdrop, card].into()
+	super::controls::modal(body, msg(Action::CancelIntoBlock))
 }
 
 /// Whether a block's "Available tasks" list offers `event`, which is in

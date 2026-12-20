@@ -260,7 +260,6 @@ pub(super) fn world(
 	reading: &str,
 	offset: &str,
 	now: f32,
-	arcs: &[(u16, u16, u8)],
 	format: TimeFormat,
 ) -> Element {
 	let (x1, y1) = polar(RADIUS - 8.0, now);
@@ -270,20 +269,6 @@ pub(super) fn world(
 		Tab::World,
 		rsx! {
 			{day_face(format, true)}
-			for &(start, end, color) in arcs {
-				{
-					let start = f32::from(start) / 1440.0;
-					let end = f32::from(end) / 1440.0;
-					let active = (start..end).contains(&now);
-					let color = super::world::color(color);
-					rsx! {
-						g { class: "clock-window-arc", style: color,
-							{ring(start, end - start, "var(--window-color)", if active { 7.0 } else { 5.0 },
-								"butt", if active { 1.0 } else { 0.7 })}
-						}
-					}
-				}
-			}
 			line { x1, y1, x2, y2, stroke: "var(--needle)", stroke_width: "2.5", stroke_linecap: "round" }
 			circle { cx: x2, cy: y2, r: "3", fill: "var(--needle)" }
 			if !city.is_empty() {

@@ -834,7 +834,7 @@ button.unresolved-bar:focus-visible {
 }
 
 .all-day-lane {
-    --day-strip-gutter: var(--gutter);
+    --day-strip-gutter: calc(var(--gutter) + var(--timetable-rails, 0px));
     display: grid;
     grid-template-columns: var(--day-strip-gutter) minmax(0, 1fr);
 }
@@ -887,7 +887,7 @@ button.unresolved-bar:focus-visible {
 
 /* A second gutter for the clock doubles the room left of the events. */
 .timeline-card:has(.clock-gutter) .all-day-lane {
-    --day-strip-gutter: calc(var(--gutter) * 2);
+    --day-strip-gutter: calc(var(--gutter) * 2 + var(--timetable-rails, 0px));
 }
 
 .all-day-lane :is(.day-strip-date, .day-strip-items),
@@ -1918,9 +1918,238 @@ button.unresolved-bar:focus-visible {
     gap: 10px;
 }
 
-.travel-source-row > .source-swatch {
+/* ---------------------------------------------------------------- timetables */
+
+/* The day view sets the rails' room and each piece its timetable's color. */
+.timeline-card {
+    --timetable-rails: 0px;
+}
+
+.timetable-rail,
+.timetable-band,
+.timetable-mark {
+    --timetable-color: var(--accent);
+}
+
+/* A narrow rail for each timetable switched on, between the hours and the
+   grid, so a block that lasts most of the day never squeezes the events. */
+.timetable-rails {
+    position: relative;
+    width: var(--timetable-rails);
+    flex: none;
+}
+
+.timetable-rail {
+    appearance: none;
+    position: absolute;
+    width: 5px;
+    min-height: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: var(--timetable-color);
+    cursor: pointer;
+}
+
+/* Reaches over the gaps, so a rail is easier to tap. */
+.timetable-rail::before {
+    content: "";
+    position: absolute;
+    inset: 0 -1px;
+}
+
+.timetable-rail[data-dim="true"] {
+    opacity: 0.32;
+}
+
+/* The tapped timetable's open hours, under the hour lines. */
+.timetable-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: color-mix(in srgb, var(--timetable-color) 11%, transparent);
+    pointer-events: none;
+}
+
+.timetable-mark {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 33;
+    border-top: 1.5px dashed var(--timetable-color);
+    pointer-events: none;
+}
+
+/* "Library Hours, 9a": above the line where it opens, below where it
+   closes, as an alarm's pill. */
+.timetable-tag {
+    position: absolute;
+    right: 10px;
+    bottom: 3px;
+    max-width: calc(100% - 20px);
+    padding: 1px 6px;
+    overflow: hidden;
+    border-radius: 99px;
+    background: var(--timetable-color);
+    color: white;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timetable-tag strong {
+    font-weight: 700;
+}
+
+.timetable-mark.below .timetable-tag {
+    top: 3px;
+    bottom: auto;
+}
+
+.timetable-editor {
+    gap: 10px;
+}
+
+/* Over the View sheet, whose own dialog sits at the same level. */
+.timetable-backdrop {
+    z-index: 61;
+}
+
+.timetable-days {
+    flex-wrap: nowrap;
+    padding: 0;
+}
+
+.timetable-days .nav-tab {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+}
+
+/* Days without blocks stay quiet, so the week's shape reads at a glance. */
+.timetable-days .nav-tab[data-empty="true"]:not([aria-pressed="true"]) {
+    color: var(--muted);
+}
+
+.timetable-block {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.timetable-remove {
+    align-self: flex-end;
+}
+
+.timetable-weekday {
+    min-width: 2.2em;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.travel-source-row .source-swatch {
     padding: 0;
     cursor: pointer;
+}
+
+.source-heading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 4px;
+}
+
+.source-heading-row .source-heading {
+    margin: 0;
+}
+
+/* The small way to add a timetable, beside its heading. */
+.source-add {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: inherit;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.source-add:active {
+    background: var(--pressed);
+}
+
+/* A timetable's name, which opens it, beside its own switch. */
+.source-name-button {
+    appearance: none;
+    min-height: 40px;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.source-switch-only {
+    width: auto;
+    flex: none;
+}
+
+/* A swatch's colors float under it, over the rows below, rather than
+   pushing them down. */
+.color-popover-anchor {
+    position: relative;
+    display: flex;
+    flex: none;
+}
+
+.color-popover-label {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.calendar-dialog-name {
+    margin: 0;
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.calendar-dialog-description {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.popover-dismiss {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+}
+
+.color-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 2;
+    width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-floating);
 }
 
 .source-name {
@@ -4365,6 +4594,9 @@ button.unresolved-bar:focus-visible {
 
 .note-text {
     min-height: 40vh;
+    background: transparent;
+    border-color: transparent;
+    color: inherit;
     resize: vertical;
 }
 

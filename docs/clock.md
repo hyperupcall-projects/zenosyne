@@ -69,31 +69,18 @@ marks the other half. The city dropdown puts each city's offset from your
 local time before its name and sorts from the furthest behind to the furthest
 ahead.
 
-Turn on **Show time intervals** under the dial to see today's time regions
-for the selected city. Choose **Local** to see all cities' regions in your time.
-
 The button beside a city's time (side panel only) shows its hours beside the
-day view's own, in teal, with its time windows as a strip down the edge of
-the hour labels.
+day view's own, in teal.
 
-#### Time regions
-
-A time region is a stretch of a city's day worth remembering, such as a
-service's peak hours. Select the city and choose **Add time region** to set a
-name, start and end in the city's own time, an optional description, a colour,
-and whether it runs every day or only Monday to Friday there. A region can
-run over midnight.
-
-Each region shows its hours in the city's time and when it opens or ends.
-Click a region to see its description and local hours. With **Show time
-intervals** on, this also shows just that region on the local dial. Click it
-again to collapse it. A region in progress also shows in the dock's
-condensed view.
+Stretches of a day worth remembering, such as a service's peak hours or a
+library's opening hours, are [timetables](./calendar.md#timetables). The
+clock's old time regions were moved into timetables once, in their city's
+time zone.
 
 ## In the dock
 
 - **Hover** the clock button to preview the condensed view beside the strip.
-  It shows timers, the next two alarms and time windows in progress. Alarms
+  It shows timers and the next two alarms. Alarms
   show the time remaining and when they go off, such as `55m until 2:13a`.
   The stopwatch sits at the bottom with its completed laps, newest first.
   Use the inline controls to lap, pause or resume. Clicking a tool's line

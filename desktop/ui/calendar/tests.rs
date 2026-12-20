@@ -1297,6 +1297,8 @@ fn details_organization_meeting_and_labels_follow_reorganized_layout() {
 		color: Color::from_rgb8(0x33, 0x88, 0x44),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	let standup = snapshot
 		.events
@@ -2139,6 +2141,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		needle: None,
 		alarms: Vec::new(),
 		clock: ClockMarks::default(),
+		timetables: Timetables::default(),
 		alarm_mode: false,
 		hour_height: 60.0,
 		gutter: GUTTER,
@@ -4037,6 +4040,8 @@ fn the_event_pane_offers_a_calendar_dropdown_without_zenosyne() {
 		color: calendar::colors::DEFAULT_EVENT,
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	state.calendar = calendar::Store::with_snapshot(snapshot);
 	let _ = crate::app::update(

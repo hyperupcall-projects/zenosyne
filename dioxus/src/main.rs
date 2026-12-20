@@ -1042,11 +1042,16 @@ fn timeline(
 	let anchor_top = scaled_px(8.0 * HOUR_HEIGHT);
 
 	let today = day::today(settings);
+	// The timetables switched on, as rails between the hours and the grid.
+	let timetables: Vec<_> = zenosyne_core::timetables::shown_in(settings)
+		.cloned()
+		.collect();
+	let rails = zenosyne_core::timetables::rails_width(timetables.len());
 
 	rsx! {
 		section { id: (!preview).then_some("calendar-pane"), class: "timeline-pane", aria_label: "Schedule",
 			UnresolvedBar { summary: model.summary }
-			div { class: "timeline-card",
+			div { class: "timeline-card", style: "--timetable-rails: {rails}px;",
 				div { class: "all-day-lane", aria_label: "All day",
 					div { class: "day-strip-gutter", aria_hidden: "true" }
 					{day_strip_date(model.day, today)}
@@ -1061,10 +1066,12 @@ fn timeline(
 					div { class: "timeline", style: "height: {grid_height};",
 						div { class: "gutter", style: "height: {grid_height};", {hours.into_iter()} }
 						app::timekeeping::Gutter { day: model.day, hour_start: model.hour_start, format: time_format }
+						app::timetables::Rails { tables: timetables.clone(), day: model.day, hour_start: model.hour_start }
 						div { class: "grid", style: "height: {grid_height};",
 							"data-calendar-day": model.day.to_string(),
 							"data-hour-start": model.hour_start,
 							"data-clock": calendar_gestures::clock_attr(time_format),
+							app::timetables::Bands { tables: timetables, day: model.day, hour_start: model.hour_start, format: time_format }
 							{lines.into_iter()}
 							alarms::AlarmLines { day: model.day, hour_start: model.hour_start }
 							{pieces.into_iter()}

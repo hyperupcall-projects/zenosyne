@@ -814,6 +814,8 @@ fn task_snapshot(
 			color: colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		let tasks = stored_tasks(database.connection(), list)?;
 		events.extend(task_events(

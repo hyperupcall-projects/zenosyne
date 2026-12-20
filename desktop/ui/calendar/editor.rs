@@ -1408,7 +1408,12 @@ pub(crate) fn item_color_picker<'a>(
 			.map(|&color| {
 				let id = calendar::colors::event_id(color).unwrap();
 				let name = calendar::colors::event_name(id).unwrap_or_default();
-				color_swatch(color, name, selected == Some(color), picked(id.to_owned()))
+				color_swatch(
+					color,
+					Some(name),
+					selected == Some(color),
+					picked(id.to_owned()),
+				)
 			})
 			.collect();
 		swatches = swatches.push(row(row_of).spacing(SWATCH_GAP));
@@ -1441,12 +1446,12 @@ pub(crate) fn item_color_picker<'a>(
 	.into()
 }
 
-/// A round swatch of one of Google's colors, checked when it is the item's.
-/// Pointing at it gives it the heavier edge an event on the grid takes, and
-/// names the color.
-fn color_swatch<'a>(
+/// A round swatch, checked when it is the item's. Pointing at it gives it
+/// the heavier edge an event on the grid takes, and names the color when it
+/// has a `name`, as Google's event colors do.
+pub(crate) fn color_swatch<'a>(
 	color: Color,
-	name: &'static str,
+	name: Option<&'static str>,
 	selected: bool,
 	on_press: Message,
 ) -> Element<'a, Message> {
@@ -1473,6 +1478,9 @@ fn color_swatch<'a>(
 		},
 		..button::Style::default()
 	});
+	let Some(name) = name else {
+		return swatch.into();
+	};
 	iced::widget::tooltip(
 		swatch,
 		container(text(name).size(12)).padding([2, 6]),

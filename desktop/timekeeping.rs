@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use iced::Task;
 pub use zenosyne_core::timekeeping::Tab;
-use zenosyne_core::timekeeping::{self as model, Library, Timer, Window, Zone};
+use zenosyne_core::timekeeping::{self as model, Library, Timer, Zone};
 
 use crate::app::{self, Message, NavigationMessage, Popup, Screen, State, SystemMessage};
 use crate::blocking;
@@ -81,21 +81,6 @@ impl AlarmDraft {
 	}
 }
 
-/// A time window being added to a world clock, or changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WindowForm {
-	pub zone: u64,
-	/// The window being changed; `None` for a new one.
-	pub id: Option<u64>,
-	pub label: String,
-	pub description: String,
-	/// `HH:MM`, in the city's time.
-	pub start: String,
-	pub end: String,
-	pub weekdays_only: bool,
-	pub color: u8,
-}
-
 /// The clock as the dock shows it.
 #[derive(Debug, Default)]
 pub struct DockView {
@@ -118,13 +103,8 @@ pub struct Timekeeping {
 	pub focus: Option<u64>,
 	/// The world clock the dial shows; `None` for this computer's.
 	pub zone: Option<u64>,
-	/// Whether the world clock dial shows scheduled regions.
-	pub show_schedule: bool,
-	/// The expanded region for the selected world clock.
-	pub window: Option<u64>,
 	pub timer_draft: TimerDraft,
 	pub alarm_draft: AlarmDraft,
-	pub window_form: Option<WindowForm>,
 	/// The city chosen to be added.
 	pub city: Option<String>,
 	pub dock: DockView,
@@ -170,16 +150,6 @@ impl Timekeeping {
 	pub fn adopt_shared(&mut self, library: Library) {
 		self.library = library;
 		self.zone = self.zone.filter(|&id| self.library.zone(id).is_some());
-		if self.selected_window().is_none() {
-			self.window = None;
-		}
-		if self
-			.window_form
-			.as_ref()
-			.is_some_and(|form| self.library.zone(form.zone).is_none())
-		{
-			self.window_form = None;
-		}
 	}
 
 	/// The timer the dial follows: the chosen one, else the first running,
@@ -190,11 +160,6 @@ impl Timekeeping {
 			.and_then(|id| self.library.timer(id))
 			.or_else(|| timers.iter().find(|timer| timer.running()))
 			.or_else(|| timers.first())
-	}
-
-	pub fn selected_window(&self) -> Option<(&Zone, &Window)> {
-		let zone = self.library.zone(self.zone?)?;
-		Some((zone, zone.window(self.window?)?))
 	}
 
 	/// Whether a timer has finished and is waiting to be stopped.
@@ -304,20 +269,11 @@ pub enum Action {
 	StopRinging,
 	/// Shows a world clock on the dial, or this computer's with `None`.
 	ZoneShown(Option<u64>),
-	ShowSchedule(bool),
 	City(String),
 	AddCity,
 	RemoveZone(u64),
 	/// Shows the world clock's hours beside the day view's, or stops.
 	Gutter(u64),
-	/// Expands or collapses a region in the world clock.
-	WindowShown(u64, u64),
-	WindowNew(u64),
-	WindowEdit(u64, u64),
-	WindowDelete(u64, u64),
-	WindowField(WindowField),
-	WindowSave,
-	WindowCancel,
 	/// Toggles whether the dock's clock stays visible.
 	TogglePin,
 	/// Shrinks the dock's popup back to the condensed view.
@@ -333,26 +289,12 @@ pub enum Action {
 	Saved(Result<(), String>),
 }
 
-/// One field of the time window form.
-#[derive(Debug, Clone)]
-pub enum WindowField {
-	Label(String),
-	Description(String),
-	Start(String),
-	End(String),
-	WeekdaysOnly(bool),
-	Color(u8),
-}
-
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	let now = crate::clock::utc_now();
 	let clock = &mut state.timekeeping;
 	match action {
 		Action::Tab(tab) => {
 			clock.tab = tab;
-			if tab != Tab::World {
-				clock.window_form = None;
-			}
 			Task::none()
 		}
 		Action::StopwatchToggle => {
@@ -478,15 +420,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 		Action::ZoneShown(zone) => {
-			if clock.window_form.as_ref().map(|form| form.zone) != zone {
-				clock.window_form = None;
-			}
 			clock.zone = zone;
-			clock.window = None;
-			Task::none()
-		}
-		Action::ShowSchedule(show) => {
-			clock.show_schedule = show;
 			Task::none()
 		}
 		Action::City(city) => {
@@ -506,7 +440,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			let zone = Zone::new(city, tz);
 			clock.zone = Some(zone.id);
-			clock.window = None;
 			clock.library.zones.push(zone);
 			clock.city = None;
 			save(state)
@@ -515,17 +448,9 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			clock.library.zones.retain(|zone| zone.id != id);
 			if clock.zone == Some(id) {
 				clock.zone = None;
-				clock.window = None;
 			}
 			if clock.library.gutter_zone == Some(id) {
 				clock.library.gutter_zone = None;
-			}
-			if clock
-				.window_form
-				.as_ref()
-				.is_some_and(|form| form.zone == id)
-			{
-				clock.window_form = None;
 			}
 			save(state)
 		}
@@ -534,126 +459,12 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			*gutter = (*gutter != Some(id)).then_some(id);
 			save(state)
 		}
-		Action::WindowShown(zone, id) => {
-			if clock
-				.library
-				.zone(zone)
-				.and_then(|zone| zone.window(id))
-				.is_none()
-			{
-				return Task::none();
-			}
-			let collapse = clock.zone == Some(zone) && clock.window == Some(id);
-			clock.zone = Some(zone);
-			clock.window =
-				(!collapse || (state.task_creation_window && !clock.dock.popup)).then_some(id);
-			if state.task_creation_window && !clock.dock.popup {
-				update(state, Action::Expand(Some(Tab::World)))
-			} else {
-				Task::none()
-			}
-		}
-		Action::WindowNew(zone) => {
-			let used = clock
-				.library
-				.zone(zone)
-				.map_or(0, |zone| zone.windows.len());
-			clock.zone = Some(zone);
-			clock.window = None;
-			clock.window_form = Some(WindowForm {
-				zone,
-				id: None,
-				label: String::new(),
-				description: String::new(),
-				start: "09:00".to_owned(),
-				end: "17:00".to_owned(),
-				weekdays_only: false,
-				color: (used % model::WINDOW_COLORS.len()) as u8,
-			});
-			Task::none()
-		}
-		Action::WindowEdit(zone, id) => {
-			let Some(window) = clock.library.zone(zone).and_then(|zone| zone.window(id)) else {
-				return Task::none();
-			};
-			clock.window_form = Some(WindowForm {
-				zone,
-				id: Some(id),
-				label: window.label.clone(),
-				description: window.description.clone(),
-				start: hm(window.start_min),
-				end: hm(window.end_min),
-				weekdays_only: window.weekdays_only,
-				color: window.color,
-			});
-			Task::none()
-		}
-		Action::WindowDelete(zone, id) => {
-			if let Some(zone) = clock.library.zone_mut(zone) {
-				zone.windows.retain(|window| window.id != id);
-			}
-			if clock.window_form.as_ref().and_then(|form| form.id) == Some(id) {
-				clock.window_form = None;
-			}
-			if clock.window == Some(id) {
-				clock.window = None;
-			}
-			save(state)
-		}
-		Action::WindowField(field) => {
-			if let Some(form) = clock.window_form.as_mut() {
-				match field {
-					WindowField::Label(label) => form.label = label,
-					WindowField::Description(text) => form.description = text,
-					WindowField::Start(time) => form.start = time,
-					WindowField::End(time) => form.end = time,
-					WindowField::WeekdaysOnly(only) => form.weekdays_only = only,
-					WindowField::Color(color) => form.color = color,
-				}
-			}
-			Task::none()
-		}
-		Action::WindowSave => {
-			let Some(form) = clock.window_form.take() else {
-				return Task::none();
-			};
-			let (Some(start), Some(end)) = (minutes_of(&form.start), minutes_of(&form.end)) else {
-				clock.window_form = Some(form);
-				return Task::none();
-			};
-			let Some(zone) = clock.library.zone_mut(form.zone) else {
-				return Task::none();
-			};
-			let label = match form.label.trim() {
-				"" => "Window".to_owned(),
-				label => label.to_owned(),
-			};
-			let window = Window {
-				id: form.id.unwrap_or_else(model::new_id),
-				label,
-				description: form.description.trim().to_owned(),
-				start_min: start,
-				end_min: end,
-				weekdays_only: form.weekdays_only,
-				color: form.color,
-			};
-			match zone.windows.iter_mut().find(|old| old.id == window.id) {
-				Some(old) => *old = window,
-				None => zone.windows.push(window),
-			}
-			save(state)
-		}
-		Action::WindowCancel => {
-			clock.window_form = None;
-			Task::none()
-		}
 		Action::TogglePin => {
 			clock.library.pinned = !clock.library.pinned;
 			save(state)
 		}
 		Action::Shrink => {
 			clock.dock.popup = false;
-			clock.window_form = None;
 			// Give the pointer time to reach the smaller card.
 			clock.dock.hide_at = Some(Instant::now() + SHRINK_GRACE);
 			Task::none()
@@ -669,7 +480,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Close => {
 			clock.dock.popup = false;
-			clock.window_form = None;
 			Task::none()
 		}
 		Action::CardHovered(on) => {
@@ -826,16 +636,6 @@ fn save(state: &mut State) -> Task<Message> {
 		.map(|result| Message::Timekeeping(Action::Saved(result)))
 }
 
-fn hm(minutes: u16) -> String {
-	format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
-}
-
-fn minutes_of(text: &str) -> Option<u16> {
-	use chrono::Timelike;
-	let time = zenosyne_core::alarms::parse_time(text)?;
-	Some((time.hour() * 60 + time.minute()) as u16)
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -887,49 +687,6 @@ mod tests {
 			.collect();
 		assert_eq!(labels, ["Going"]);
 		assert!(!ringing(&state));
-	}
-
-	#[test]
-	fn a_window_is_saved_on_the_city_it_was_opened_for() {
-		let mut state = State::blank();
-		let zone = Zone::new("Beijing", "Asia/Shanghai");
-		let id = zone.id;
-		state.timekeeping.library.zones.push(zone);
-		run(&mut state, Action::WindowNew(id));
-		run(
-			&mut state,
-			Action::WindowField(WindowField::Label("DeepSeek peak".into())),
-		);
-		run(
-			&mut state,
-			Action::WindowField(WindowField::Start("08:30".into())),
-		);
-		run(
-			&mut state,
-			Action::WindowField(WindowField::End("00:30".into())),
-		);
-		run(&mut state, Action::WindowSave);
-		let windows = &state.timekeeping.library.zones[0].windows;
-		assert_eq!(windows.len(), 1);
-		assert_eq!(
-			(
-				windows[0].label.as_str(),
-				windows[0].start_min,
-				windows[0].end_min
-			),
-			("DeepSeek peak", 510, 30)
-		);
-		assert!(state.timekeeping.window_form.is_none());
-		// Editing changes the same window.
-		let window = windows[0].id;
-		run(&mut state, Action::WindowEdit(id, window));
-		run(
-			&mut state,
-			Action::WindowField(WindowField::End("01:00".into())),
-		);
-		run(&mut state, Action::WindowSave);
-		let windows = &state.timekeeping.library.zones[0].windows;
-		assert_eq!((windows.len(), windows[0].end_min), (1, 60));
 	}
 
 	#[test]

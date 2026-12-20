@@ -109,6 +109,8 @@ fn refresh_in(path: &Path, entity: &str, series: Vec<SeriesRef>) -> Result<(), S
 				color: colors::DEFAULT_EVENT,
 				primary: false,
 				selected_by_google: true,
+				description: String::new(),
+				owned: false,
 			});
 		events.extend(
 			api::fetch_series_instances(&token, &calendar, &series.id, first, last, day_end_hour)

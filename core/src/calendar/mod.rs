@@ -71,6 +71,13 @@ pub struct Calendar {
 	pub color: Color,
 	pub primary: bool,
 	pub selected_by_google: bool,
+	/// Google's description of the calendar.
+	#[serde(default)]
+	pub description: String,
+	/// Whether the user owns the calendar, so may rename it and change its
+	/// description. A calendar shared with them, or subscribed to, is not.
+	#[serde(default)]
+	pub owned: bool,
 }
 
 impl Calendar {
@@ -1221,6 +1228,8 @@ pub fn display_sources(calendars: &[Calendar], settings: &CalendarSettings) -> V
 		color: settings.sleep_color(),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	});
 	// Stable sorting appends newly discovered sources in Google's order.
 	sources.sort_by_key(|source| {
@@ -1510,6 +1519,11 @@ impl Store {
 	pub fn restore(&mut self, database: Option<PathBuf>) {
 		self.database = database;
 		self.select_range(&[self.day]);
+	}
+
+	/// The database the calendar is read from, once it has one.
+	pub fn database(&self) -> Option<&std::path::Path> {
+		self.database.as_deref()
 	}
 
 	pub fn day_end_hour(&self) -> u32 {
@@ -3017,6 +3031,29 @@ pub fn reply_to_event(
 	)
 }
 
+/// Renames a Google calendar the user owns and sets its description, then
+/// keeps both in the cached calendar list. A blank name is refused, as
+/// Google refuses it. Blocking: run it off the UI thread.
+pub fn update_calendar(
+	settings: &CalendarSettings,
+	id: &str,
+	name: &str,
+	description: &str,
+) -> Result<(), String> {
+	let name = name.trim();
+	if name.is_empty() {
+		return Err("A calendar needs a name".to_owned());
+	}
+	let description = description.trim();
+	let token = GoogleClient::from_settings(settings)
+		.access_token()
+		.map_err(|error| error.to_string())?;
+	api::patch_calendar(&token, id, name, description)
+		.map_err(|error| describe_event_write_error(error).to_string())?;
+	let path = crate::task_db::path().ok_or("Cannot locate database")?;
+	repository::update_calendar(&path, id, name, description)
+}
+
 /// Deletes a single event on Google. Tasks are Google Tasks, not calendar
 /// events, so callers should guard with [`Event::is_task`] before reaching
 /// here.
@@ -3493,6 +3530,8 @@ pub fn sample_snapshot() -> Snapshot {
 		color: colors::calendar("16").unwrap_or(colors::DEFAULT_EVENT),
 		primary: true,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	};
 	let work = Calendar {
 		id: "work".into(),
@@ -3500,6 +3539,8 @@ pub fn sample_snapshot() -> Snapshot {
 		color: colors::event("6").unwrap_or(colors::DEFAULT_EVENT),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	};
 	let tasks = Calendar {
 		id: "tasks".into(),
@@ -3507,6 +3548,8 @@ pub fn sample_snapshot() -> Snapshot {
 		color: colors::event("2").unwrap_or(colors::DEFAULT_EVENT),
 		primary: false,
 		selected_by_google: true,
+		description: String::new(),
+		owned: false,
 	};
 
 	Snapshot {
@@ -3571,6 +3614,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		snapshot.calendars.push(Calendar {
 			id: "tasks:list".into(),
@@ -3578,6 +3623,8 @@ mod tests {
 			color: colors::DEFAULT_EVENT,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		let plain = snapshot
 			.events
@@ -4094,6 +4141,8 @@ mod tests {
 			color: calendar_red,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		assert_eq!(
 			all_day.display_color(&settings, std::slice::from_ref(&app)),
@@ -4231,6 +4280,8 @@ mod tests {
 			color: green,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		};
 		let mut event = sample_snapshot().events.remove(0);
 		event.calendar_id = "work".into();

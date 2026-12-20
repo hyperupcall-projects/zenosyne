@@ -159,6 +159,8 @@ time blocks by ID, so you can rename those freely.
 | `color` | color | Google's color, which a `calendar.sources/<id>` setting can override |
 | `primary` | bool | The account's primary calendar |
 | `selected_by_google` | bool | Checked in Google Calendar's own list |
+| `description` | string | Google's description of the calendar; empty when absent or cached before it was kept |
+| `owned` | bool | Google's `accessRole` is `owner`, so the user may rename it and change its description |
 
 Google Tasks lists are shown as **synthetic calendars** whose IDs start with
 `tasks:`. Three list names are reserved for the task workflow and are not
@@ -173,7 +175,9 @@ sleep.
 
 The catalog of calendars and the time of the last successful refresh are cached
 in the `calendar_sync_state` document, so a restart can show source names and
-honor the sync interval.
+honor the sync interval. Renaming a calendar from its dialog (see
+[Calendar](./calendar.md#choosing-what-is-shown)) patches the calendar on
+Google, then the cached entry, so the new name shows before the next refresh.
 
 Every calendar consumer (desktop, mobile, dock and reminders) reads through
 `calendar::repository`. A single database transaction assembles confirmed
@@ -890,10 +894,7 @@ computers sharing it would both ring the same timer.
   "timers": [{"id": 1234, "label": "Tea", "duration_ms": 300000,
               "accumulated_ms": 0, "started_at": "2026-12-06T10:01:00Z",
               "laps": []}],
-  "zones": [{"id": 5678, "city": "Beijing", "tz": "Asia/Shanghai",
-             "windows": [{"id": 9, "label": "Peak", "description": "",
-                          "start_min": 510, "end_min": 30,
-                          "weekdays_only": false, "color": 1}]}],
+  "zones": [{"id": 5678, "city": "Beijing", "tz": "Asia/Shanghai"}],
   "pinned": true,
   "gutter_zone": 5678
 }
@@ -904,11 +905,33 @@ computers sharing it would both ring the same timer.
   before then. A timer is finished once that adds up to `duration_ms`.
 - `laps` are running totals in milliseconds: the stopwatch's elapsed time, or
   how much of a timer was used, at each lap.
-- `tz` is an IANA name, read from the system's tz database. A window's
-  `start_min` and `end_min` are minutes into the city's day; an end before
-  the start runs over midnight. `color` indexes `timekeeping::WINDOW_COLORS`.
+- `tz` is an IANA name, read from the system's tz database.
+- Older versions kept time regions as a zone's `windows`. They are moved into
+  [timetables](#timetables) once, then cleared.
 - `pinned` keeps the dock's condensed view up; `gutter_zone` is the world
   clock shown beside the day view's hours.
+
+---
+
+## Timetables
+
+Timetables are settings, one row each: `calendar.timetables/<id>`, type
+`timetables::Timetable`.
+
+```json
+{"id": 1734567890123, "name": "Library Hours", "color": "#2B6CB0",
+ "description": "", "tz": "UTC",
+ "days": [[{"start": 480, "end": 1380}], [], [], [], [], [], []]}
+```
+
+- `days` runs Monday to Sunday. A block's `start` and `end` are minutes after
+  that day's midnight; `end` can pass `1440` by up to a day, into the next.
+- `tz` is an IANA name, for a timetable moved from the world clock; without
+  it, blocks are in the local time of whichever device shows them.
+- Whether one is shown is a calendar source switch under the id
+  `timetable:<id>`, in `calendar.disabled` like any other.
+- `calendar.invisible_imported` records that the Invisible calendar has been
+  copied into timetables, so no device copies it again.
 
 ---
 

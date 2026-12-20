@@ -434,6 +434,8 @@ mod tests {
 			color: calendar::colors::TASK,
 			primary: false,
 			selected_by_google: true,
+			description: String::new(),
+			owned: false,
 		});
 		for (id, title) in [
 			("one", "File the receipt"),
