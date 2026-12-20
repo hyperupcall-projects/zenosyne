@@ -370,9 +370,7 @@ impl LifeArea {
 
 static GENERATED_AREA: LazyLock<LifeArea> = LazyLock::new(|| {
 	let mut area = LifeArea::new(OTHER_AREA, "Other".to_owned());
-	area.summary =
-		"This area is automatically generated for projects and habits without a life area."
-			.to_owned();
+	area.summary = "Automatically generated for uncategorized things.".to_owned();
 	area
 });
 
@@ -1805,7 +1803,10 @@ mod tests {
 		let mut projects = ProjectsSettings::default();
 		let other = projects.area(OTHER_AREA).unwrap();
 		assert_eq!(other.name, "Other");
-		assert!(other.summary.contains("automatically generated"));
+		assert_eq!(
+			other.summary,
+			"Automatically generated for uncategorized things."
+		);
 		assert!(other.vision.is_empty());
 		assert!(projects.area_mut(OTHER_AREA).is_none());
 		assert!(projects.add_goal(OTHER_AREA, "Fit".into()).is_none());

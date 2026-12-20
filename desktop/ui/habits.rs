@@ -1316,12 +1316,11 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
         ),
         column![
             field_label("Notes", metrics),
-            crate::ui::controls::text_editor(&state.form_editors.habit_notes)
-                .placeholder("(Optional)")
-                .on_action(|action| Message::Event(EventMessage::FormEdited(
+            crate::ui::controls::text_editor_with_history(&state.form_editors.habit_notes, |action| Message::Event(EventMessage::FormEdited(
                     FormField::HabitNotes,
                     action,
                 )))
+                .placeholder("(Optional)")
                 .size(metrics.label())
                 .height(100)
                 .padding(8),
@@ -2578,7 +2577,7 @@ mod tests {
 				state,
 				Message::Event(EventMessage::FormEdited(
 					FormField::HabitNotes,
-					Editor::Edit(edit),
+					crate::editor::Action::Editor(Editor::Edit(edit)),
 				)),
 			);
 		};

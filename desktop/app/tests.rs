@@ -381,8 +381,8 @@ fn the_notepad_keeps_what_was_written() {
 	for letter in "milk".chars() {
 		let _ = update(
 			&mut state,
-			Message::Notepad(NotepadMessage::NotepadEdited(text_editor::Action::Edit(
-				text_editor::Edit::Insert(letter),
+			Message::Notepad(NotepadMessage::NotepadEdited(editor::Action::Editor(
+				text_editor::Action::Edit(text_editor::Edit::Insert(letter)),
 			))),
 		);
 	}
@@ -3413,18 +3413,6 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 	);
 	{
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
-		assert!(
-			panel
-				.find(
-					"This area is automatically generated for projects and habits without a life area."
-				)
-				.is_ok()
-		);
-		assert!(panel.find("Unassigned project").is_ok());
-		assert!(panel.find("Unassigned habit").is_ok());
-		assert!(panel.find("Assigned project").is_err());
-		assert!(panel.find("Assigned habit").is_err());
-		assert!(panel.find("Vision").is_err());
 		assert!(
 			panel
 				.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))

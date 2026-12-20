@@ -1643,21 +1643,64 @@ fn stepper_input_style(
 	style
 }
 
-pub fn text_editor<'a, M: Clone + 'a>(
-	content: &'a iced::widget::text_editor::Content<iced::Renderer>,
-) -> iced::widget::text_editor::TextEditor<
+type MultilineEditor<'a, M> = iced::widget::text_editor::TextEditor<
 	'a,
 	iced::advanced::text::highlighter::PlainText,
 	M,
 	Theme,
 	iced::Renderer,
-> {
+>;
+
+pub fn text_editor<'a, M: Clone + 'a>(
+	content: &'a iced::widget::text_editor::Content,
+) -> MultilineEditor<'a, M> {
+	multiline_editor(content, |_| None)
+}
+
+pub fn text_editor_with_history<'a, M: Clone + 'a>(
+	content: &'a crate::editor::Content,
+	on_action: impl Fn(crate::editor::Action) -> M + Clone + 'a,
+) -> MultilineEditor<'a, M> {
+	use crate::editor::Action;
+	use iced::widget::text_editor::{Binding, Status};
+
+	let on_shortcut = on_action.clone();
+	multiline_editor(&content.raw, move |press| {
+		if !matches!(press.status, Status::Focused { .. })
+			|| !press.modifiers.command()
+			|| press.modifiers.alt()
+		{
+			return None;
+		}
+		let action = match (
+			press.key.to_latin(press.physical_key)?.to_ascii_lowercase(),
+			press.modifiers.shift(),
+		) {
+			('z', false) => Action::Undo,
+			('z', true) | ('y', false) => Action::Redo,
+			_ => return None,
+		};
+		Some(Binding::Custom(on_shortcut(action)))
+	})
+	.on_action(move |action| on_action(Action::Editor(action)))
+}
+
+fn multiline_editor<'a, M: Clone + 'a>(
+	content: &'a iced::widget::text_editor::Content,
+	extra_binding: impl Fn(
+		&iced::widget::text_editor::KeyPress,
+	) -> Option<iced::widget::text_editor::Binding<M>>
+	+ 'a,
+) -> MultilineEditor<'a, M> {
 	use iced::keyboard::{Key, key::Named};
 	use iced::widget::text_editor::{Binding, Motion, Status};
 
 	iced::widget::text_editor(content)
 		.style(editor_style)
 		.key_binding(move |press| {
+			if let Some(binding) = extra_binding(&press) {
+				return Some(binding);
+			}
 			if matches!(press.status, Status::Focused { .. })
 				&& press.key == Key::Named(Named::Backspace)
 				&& press.modifiers.control()

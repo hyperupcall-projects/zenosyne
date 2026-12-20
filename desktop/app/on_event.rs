@@ -102,7 +102,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 				} else {
 					return Task::none();
 				};
-			state.description_editor = text_editor::Content::with_text(&value);
+			state.description_editor = editor::Content::with_text(&value);
 			state.description_popup = Some(id);
 			Task::none()
 		}
@@ -120,16 +120,34 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			};
 			let value = state.description_editor.text();
 			if let Some(draft) = state.calendar.edit_draft.as_mut().filter(|d| d.id == id) {
+				state
+					.form_editors
+					.event_edit
+					.replace_with(&state.description_editor);
 				draft.description = value;
 				// Keep this with the other staged fields until the editor's
 				// Save button is used. Saving a new habit here would close
 				// its pane as soon as the creation request finishes.
 				Task::none()
 			} else if id == crate::inbox::DRAFT_ID {
-				state.task_description = text_editor::Content::with_text(&value);
+				state
+					.task_description
+					.replace_with(&state.description_editor);
+				if let Some(event) = state
+					.inbox
+					.draft
+					.as_mut()
+					.and_then(|draft| draft.event.as_mut())
+				{
+					event.details.description = value;
+				}
 				Task::none()
 			} else {
 				if state.calendar.open_event.as_deref() == Some(id.as_str()) {
+					state
+						.form_editors
+						.task_edit
+						.replace_with(&state.description_editor);
 					state.task_editor.description = value.clone();
 				}
 				crate::timeblocking::update(
@@ -249,7 +267,9 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 		}
 		EventMessage::FormEdited(field, action) => {
 			let editor = state.form_editors.get_mut(field);
-			editor.perform(action);
+			if !editor.perform(action) {
+				return Task::none();
+			}
 			let value = editor.text();
 			match field {
 				FormField::EventEdit => {

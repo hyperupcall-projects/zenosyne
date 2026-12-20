@@ -31,13 +31,14 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let page: Element<'a, Message> = match state.notepad_tab {
 		// The editor keeps the text while it is being typed, so what is drawn
 		// is what the user has already written rather than what was last saved.
-		Tab::Edit => crate::ui::controls::text_editor(&state.notepad)
-			.id(input_id())
-			.placeholder("Write anything in Markdown. It is kept between sessions.")
-			.on_action(|v0| Message::Notepad(NotepadMessage::NotepadEdited(v0)))
-			.size(size)
-			.height(Fill)
-			.into(),
+		Tab::Edit => crate::ui::controls::text_editor_with_history(&state.notepad, |action| {
+			Message::Notepad(NotepadMessage::NotepadEdited(action))
+		})
+		.id(input_id())
+		.placeholder("Write anything in Markdown. It is kept between sessions.")
+		.size(size)
+		.height(Fill)
+		.into(),
 		Tab::View => container(
 			crate::ui::controls::scroll_pane(
 				super::notes::rendered(&state.config.notepad.text, size),

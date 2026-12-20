@@ -180,7 +180,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			assert!(!html.contains("task-tabs"));
 			assert!(html.contains(">Personal</h2>"));
 			assert!(html.contains(">Other</h2>"));
-			assert!(html.contains("automatically generated"));
+			assert!(html.contains("Automatically generated for uncategorized things."));
 			assert!(html.contains(">Work</li>"));
 			assert!(html.contains(">Stretch daily</li>"));
 			opened_life = true;
