@@ -387,6 +387,7 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 				if state.life_panel_open() {
 					state.life.open = None;
 					state.life.beside = None;
+					crate::life::close_habit(state);
 					return Task::none();
 				}
 				// Overview visibility belongs to its toggle, even if the

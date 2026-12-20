@@ -628,6 +628,14 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 	if !habit.notes.is_empty() {
 		subtitle = subtitle.push(text(&habit.notes).size(metrics.label()).style(medium));
 	}
+	subtitle = subtitle.push(
+		row![
+			text("Life area").size(metrics.label()).style(medium),
+			super::life::habit_area_picker(state, habit, metrics),
+		]
+		.spacing(8)
+		.align_y(Alignment::Center),
+	);
 	let subtitle = container(subtitle)
 		.padding([10, 16])
 		.width(Fill)

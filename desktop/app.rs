@@ -1366,6 +1366,20 @@ impl State {
 				.is_some_and(|beside| beside.selection.exists(&self.config.projects))
 	}
 
+	/// A habit picked from an area's page is open to its right, as its page
+	/// on the Habits tab.
+	pub fn life_habit_open(&self) -> bool {
+		self.life_panel_open()
+			&& matches!(
+				self.life.open.as_ref().map(|open| open.selection),
+				Some(crate::life::Selection::Area(_))
+			)
+			&& self.life.beside_habit.as_deref().is_some_and(|id| {
+				self.habits.selected.as_deref() == Some(id)
+					&& self.habits.library.habit(id).is_some()
+			})
+	}
+
 	/// The map picker is shown in the floating window at the right of the
 	/// panel, never in the panel itself. The dock has no such window, so
 	/// there it covers the dock instead.
@@ -2671,7 +2685,12 @@ pub(crate) fn key_message(
 			Some(Message::System(SystemMessage::Dismiss))
 		}
 		Key::Named(Named::Escape) => {
-			if state.life_beside_open() {
+			// An event opened from the habit's page closes before the habit.
+			if state.life_habit_open() && state.calendar.open_event.is_some() {
+				Some(Message::Event(EventMessage::EventClosed))
+			} else if state.life_habit_open() {
+				Some(Message::Life(crate::life::Action::CloseHabit))
+			} else if state.life_beside_open() {
 				Some(Message::Life(crate::life::Action::Beside(Box::new(
 					crate::life::Action::Close,
 				))))

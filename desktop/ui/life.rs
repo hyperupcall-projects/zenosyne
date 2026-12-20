@@ -12,7 +12,9 @@ use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
 use crate::config::{LifeArea, Measure, OTHER_AREA, Objective, Pace, ProjectsSettings, Status};
-use crate::life::{Action, Horizon, Open, Page, Selection, VisionMode, habit_score, project_tasks};
+use crate::life::{
+	Action, Adding, Horizon, Open, Page, Selection, VisionMode, habit_score, project_tasks,
+};
 
 use super::calendar::{color_chip, color_circle, item_color_picker, kind_chip};
 use super::controls;
@@ -25,6 +27,11 @@ const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
 pub const PANEL_WIDTH: f32 = 560.0;
 
 pub(crate) const AREA_SUMMARY_ID: &str = "life-area-summary";
+
+const BOLD: Font = Font {
+	weight: Weight::Bold,
+	..Font::DEFAULT
+};
 
 fn msg(action: Action) -> Message {
 	Message::Life(action)
@@ -80,6 +87,68 @@ fn heading<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	controls::section_heading(caption, count, metrics.label() + 2.0).into()
+}
+
+/// How big the name of what is open in the panel is.
+fn title_size(metrics: &Metrics) -> f32 {
+	metrics.label() + 13.0
+}
+
+/// A section's heading in the panel, which more can be put beside.
+fn panel_heading<'a>(
+	caption: impl Into<String>,
+	count: Option<usize>,
+	metrics: &Metrics,
+) -> iced::widget::Row<'a, Message> {
+	controls::section_heading(caption, count, metrics.label() + 7.0)
+}
+
+/// The Add button beside a list's heading, which shows the box to type the
+/// new item into, and puts it away again as Cancel.
+fn add_toggle<'a>(
+	caption: &'static str,
+	adding: Adding,
+	shown: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	button(
+		text(if shown { "Cancel" } else { caption })
+			.size(metrics.label())
+			.center(),
+	)
+	.on_press(msg(Action::ToggleAdd(adding)))
+	.style(if shown {
+		controls::secondary
+	} else {
+		controls::primary
+	})
+	.into()
+}
+
+/// The box a new item's name is typed into, shown under its list's heading
+/// once its Add button is pressed.
+fn add_box<'a>(
+	adding: Adding,
+	placeholder: &str,
+	value: &str,
+	on_input: impl Fn(String) -> Message + 'a,
+	on_submit: Message,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let input = controls::text_input(placeholder, value)
+		.id(iced::widget::Id::new(adding.input_id()))
+		.on_input(on_input)
+		.on_submit(on_submit.clone())
+		.size(size)
+		.width(Fill);
+	let add = button(text("Add").size(size).center())
+		.on_press(on_submit)
+		.style(controls::primary);
+	row![input, add]
+		.spacing(6)
+		.align_y(Alignment::Center)
+		.into()
 }
 
 fn gap<'a>() -> Element<'a, Message> {
@@ -162,14 +231,6 @@ fn pace_tone(pace: Pace) -> Tone {
 
 fn pace_chip<'a>(pace: Pace, size: f32) -> Element<'a, Message> {
 	chip(pace.label(), pace_tone(pace), size)
-}
-
-fn status_tone(status: Status) -> Tone {
-	match status {
-		Status::Active => Tone::Accent,
-		Status::Done => Tone::Good,
-		Status::Paused | Status::Dropped => Tone::Quiet,
-	}
 }
 
 /// When something is due, relative to today.
@@ -266,6 +327,7 @@ fn objective_card<'a>(
 			color_circle(area_color(area)),
 			text(&objective.name)
 				.size(size + 1.0)
+				.font(BOLD)
 				.wrapping(text::Wrapping::WordOrGlyph)
 				.width(Fill),
 			pace_chip(pace, size),
@@ -320,6 +382,7 @@ fn objective_row<'a>(
 		row![
 			text(&objective.name)
 				.size(size)
+				.font(BOLD)
 				.wrapping(text::Wrapping::WordOrGlyph)
 				.width(Fill),
 			right,
@@ -511,6 +574,9 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if state.editor_window.is_none() && state.life_panel_open() {
 		// With no room for both, what was picked from the area takes its
 		// place until it is closed.
+		if state.life_habit_open() {
+			return habit_panel(state, metrics);
+		}
 		if state.life_beside_open() {
 			return beside_panel(state, metrics);
 		}
@@ -518,13 +584,26 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	}
 
 	let page = state.life.page;
-	let tabs = segmented(
-		&Page::ALL,
-		page,
-		Page::label,
-		|page| msg(Action::ShowPage(page)),
-		metrics.label() + 1.0,
-	);
+	let mut tabs = row![
+		container(segmented(
+			&Page::ALL,
+			page,
+			Page::label,
+			|page| msg(Action::ShowPage(page)),
+			metrics.label() + 1.0,
+		))
+		.width(Fill)
+	]
+	.spacing(8)
+	.align_y(Alignment::Center);
+	if page == Page::Areas {
+		tabs = tabs.push(add_toggle(
+			"Add area",
+			Adding::Area,
+			state.life.adding_area,
+			metrics,
+		));
+	}
 
 	let body = match page {
 		Page::Areas => areas_page(state, metrics),
@@ -561,14 +640,6 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let projects = &state.config.projects;
 	let size = metrics.label();
 
-	let input = controls::text_input("New life area, e.g. Health", &state.life.new_name)
-		.on_input(|name| msg(Action::NewName(name)))
-		.on_submit(msg(Action::Add))
-		.size(size)
-		.width(Fill);
-	let add = button(text("Add area").size(size).center())
-		.on_press(msg(Action::Add))
-		.style(controls::primary);
 	// The gap a dragged card would be dropped into, counted from the gap
 	// above the first card: below the card it is over when moving down,
 	// above it when moving up.
@@ -620,23 +691,27 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.area(OTHER_AREA)
 		.expect("Other is always available");
 
-	let mut page = column![
-		mouse_area(list).on_exit(msg(Action::AreasExited)),
-		area_card(state, other, metrics),
-		row![input, add].spacing(6).align_y(Alignment::Center),
-	]
-	.spacing(metrics.spacing)
-	.width(Fill);
-	if let Some(error) = &state.life.add_error {
-		page = page.push(text(error).size(size).style(text::danger));
+	let mut page = column![].spacing(metrics.spacing).width(Fill);
+	if state.life.adding_area {
+		page = page.push(add_box(
+			Adding::Area,
+			"New life area, e.g. Health",
+			&state.life.new_name,
+			|name| msg(Action::NewName(name)),
+			msg(Action::Add),
+			metrics,
+		));
+		if let Some(error) = &state.life.add_error {
+			page = page.push(text(error).size(size).style(text::danger));
+		}
 	}
-
-	page.into()
+	page.push(mouse_area(list).on_exit(msg(Action::AreasExited)))
+		.push(area_card(state, other, metrics))
+		.into()
 }
 
 fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Element<'a, Message> {
 	let size = metrics.label();
-	let projects = &state.config.projects;
 	let selected = state
 		.life
 		.open
@@ -647,30 +722,14 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 	// Pressed and not yet moved, it is still a click.
 	let pressing = lifted && drag.is_some_and(|drag| !drag.moved);
 	let hovered = drag.is_none() && state.life.hovered == Some(area.id);
-	let project_count = projects
-		.items
-		.iter()
-		.filter(|project| projects.resolve_area(project.area) == area.id)
-		.count();
-	let habit_count = state
-		.habits
-		.library
-		.habits
-		.iter()
-		.filter(|habit| projects.resolve_area(habit.area) == area.id)
-		.count();
-	let active_goals = area.goals.iter().filter(|g| g.status.is_open()).count();
-	let active_objectives = area
-		.objectives
-		.iter()
-		.filter(|o| o.status.is_open())
-		.count();
 
+	// Only its name and summary: the rest is on its page.
 	let top = row![
 		color_circle(area_color(area)),
 		text(&area.name)
 			.wrapping(text::Wrapping::WordOrGlyph)
 			.size(size + 2.0)
+			.font(BOLD)
 			.width(Fill),
 	]
 	.spacing(8)
@@ -680,22 +739,6 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 	if !area.summary.trim().is_empty() {
 		content = content.push(label(area.summary.trim(), metrics));
 	}
-	let progress = area.progress(&score_of(state));
-	if progress.is_some() {
-		content = content.push(progress_line(progress, area_color(area), metrics));
-	}
-	let mut counts = Vec::new();
-	if area.id != OTHER_AREA {
-		counts.extend([
-			plural(active_goals, "goal", "goals"),
-			plural(active_objectives, "objective", "objectives"),
-		]);
-	}
-	counts.extend([
-		plural(project_count, "project", "projects"),
-		plural(habit_count, "habit", "habits"),
-	]);
-	content = content.push(label(counts.join(" · "), metrics).size(size - 2.0));
 
 	// The generated card uses a regular click. The others handle presses
 	// and releases through the mouse area so they can be dragged.
@@ -955,6 +998,7 @@ fn review_check_in<'a>(
 			button(
 				text(&objective.name)
 					.size(size)
+					.font(BOLD)
 					.wrapping(text::Wrapping::WordOrGlyph)
 			)
 			.padding(0)
@@ -1163,9 +1207,10 @@ fn panel_title<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
+	let title_size = title_size(metrics);
 	let area_prefix = |area: &LifeArea| {
 		text(format!("{}/", area.name))
-			.size(size + 6.0)
+			.size(title_size)
 			.wrapping(text::Wrapping::WordOrGlyph)
 	};
 	let editable = title.on_input.is_some();
@@ -1176,7 +1221,7 @@ fn panel_title<'a>(
 			.id(iced::widget::Id::new(open.title_id))
 			.on_input(on_input)
 			.on_submit(msg(Action::FinishTitle))
-			.size(size + 6.0)
+			.size(title_size)
 			.width(Fill);
 		let line: Element<'a, Message> = match title.area {
 			Some(area) => row![area_prefix(area).style(text::secondary), input]
@@ -1205,11 +1250,8 @@ fn panel_title<'a>(
 			title.name
 		};
 		let mut caption = text(shown)
-			.size(size + 6.0)
-			.font(Font {
-				weight: Weight::Bold,
-				..Font::DEFAULT
-			})
+			.size(title_size)
+			.font(BOLD)
 			.wrapping(text::Wrapping::WordOrGlyph);
 		if untitled {
 			caption = caption.style(text::secondary);
@@ -1317,7 +1359,7 @@ fn area_panel<'a>(
 		page = page.push(label(area.summary.as_str(), metrics));
 	} else {
 		page = page.push(gap());
-		page = page.push(heading("Summary", None, metrics));
+		page = page.push(panel_heading("Summary", None, metrics));
 		page = page.push(
 			controls::text_editor(&open.summary)
 				.id(iced::widget::Id::new(AREA_SUMMARY_ID))
@@ -1354,7 +1396,7 @@ fn area_panel<'a>(
 		page = page.push(gap());
 		page = page.push(
 			row![
-				container(heading("Vision", None, metrics)).width(Fill),
+				container(panel_heading("Vision", None, metrics)).width(Fill),
 				mode("Edit", VisionMode::Edit),
 				mode("View", VisionMode::View),
 			]
@@ -1363,32 +1405,64 @@ fn area_panel<'a>(
 		);
 		page = page.push(vision);
 
-		// Goals.
+		// Goals, with the progress they are listed by.
+		let filter = state.life.goal_filter;
+		let statuses: Vec<_> = Status::ALL
+			.into_iter()
+			.map(|status| Choice {
+				id: status,
+				name: status.label().to_owned(),
+			})
+			.collect();
+		let current = statuses.iter().find(|c| c.id == filter).cloned();
+		let filter_picker = controls::pick_list(statuses, current, |to: Choice<Status>| {
+			msg(Action::GoalFilter(to.id))
+		})
+		.text_size(size - 1.0);
 		page = page.push(gap());
-		page = page.push(heading("Goals", None, metrics));
-		for goal in &area.goals {
+		page = page.push(
+			panel_heading("Goals", None, metrics)
+				.push(filter_picker)
+				.push(add_toggle(
+					"Add goal",
+					Adding::Goal,
+					open.adding_goal,
+					metrics,
+				))
+				.spacing(8),
+		);
+		if open.adding_goal {
+			page = page.push(add_box(
+				Adding::Goal,
+				"New goal",
+				&open.new_goal,
+				|name| msg(Action::NewGoal(name)),
+				msg(Action::AddGoal),
+				metrics,
+			));
+		}
+		let goals: Vec<_> = area
+			.goals
+			.iter()
+			.filter(|goal| goal.status == filter)
+			.collect();
+		for goal in goals.iter().copied() {
 			let progress = area.goal_progress(goal, &score);
-			let count = area.objectives_of(goal.id).count();
 			let mut words = column![
-				row![
-					text(&goal.name)
-						.size(size + 1.0)
-						.wrapping(text::Wrapping::WordOrGlyph)
-						.width(Fill),
-					chip(goal.status.label(), status_tone(goal.status), size),
-				]
-				.spacing(8)
-				.align_y(Alignment::Center),
+				text(&goal.name)
+					.size(size + 3.0)
+					.font(BOLD)
+					.wrapping(text::Wrapping::WordOrGlyph)
+					.width(Fill),
 			]
 			.spacing(4)
 			.width(Fill);
-			if !goal.why.trim().is_empty() {
-				words = words.push(label(goal.why.as_str(), metrics));
-			}
 			if progress.is_some() {
 				words = words.push(progress_line(progress, area_color(area), metrics));
 			}
-			words = words.push(label(plural(count, "objective", "objectives"), metrics));
+			if !goal.description.trim().is_empty() {
+				words = words.push(label(goal.description.trim(), metrics));
+			}
 			page = page.push(
 				button(words)
 					.on_press(open_beside_msg(Selection::Goal(goal.id)))
@@ -1402,16 +1476,12 @@ fn area_panel<'a>(
 				"What do you want in this part of your life? Goals can be big and open-ended.",
 				metrics,
 			));
+		} else if goals.is_empty() {
+			page = page.push(label(
+				format!("No {} goals.", filter.label().to_lowercase()),
+				metrics,
+			));
 		}
-		page = page.push(add_row(
-			"New goal",
-			&open.new_goal,
-			"Add goal",
-			|name| msg(Action::NewGoal(name)),
-			msg(Action::AddGoal),
-			controls::primary,
-			metrics,
-		));
 	}
 
 	// Projects.
@@ -1421,32 +1491,41 @@ fn area_panel<'a>(
 		.into_iter()
 		.filter(|project| projects.resolve_area(project.area) == area.id)
 		.collect();
-	page = page.push(heading("Projects", None, metrics));
+	page = page.push(
+		panel_heading("Projects", None, metrics)
+			.push(add_toggle(
+				"Add project",
+				Adding::Project,
+				open.adding_project,
+				metrics,
+			))
+			.spacing(8),
+	);
+	if open.adding_project {
+		page = page.push(add_box(
+			Adding::Project,
+			"New project, e.g. School/Physics",
+			&open.new_project,
+			|name| msg(Action::NewProject(name)),
+			msg(Action::AddProject),
+			metrics,
+		));
+		if let Some(error) = &open.new_project_error {
+			page = page.push(text(error).size(size).style(text::danger));
+		}
+	}
 	if area.id == OTHER_AREA && in_area.is_empty() {
 		page = page.push(label("No unassigned projects.", metrics));
 	}
 	for project in in_area {
-		let tasks = project_tasks(state, project.id).len();
-		let serves = projects.objectives_of_project(project.id).count();
-		let mut detail = vec![plural(tasks, "open task", "open tasks")];
-		if serves > 0 {
-			detail.push(format!(
-				"serves {}",
-				plural(serves, "objective", "objectives")
-			));
-		}
 		page = page.push(
 			button(
 				row![
 					color_circle(project.color().unwrap_or(NO_COLOR)),
-					column![
-						text(&project.name)
-							.size(size)
-							.wrapping(text::Wrapping::WordOrGlyph),
-						label(detail.join(" · "), metrics),
-					]
-					.spacing(2)
-					.width(Fill),
+					text(&project.name)
+						.size(size + 3.0)
+						.wrapping(text::Wrapping::WordOrGlyph)
+						.width(Fill),
 					text("›").size(size + 2.0),
 				]
 				.spacing(8)
@@ -1457,18 +1536,6 @@ fn area_panel<'a>(
 			.width(Fill)
 			.style(picked_card(picked == Some(Selection::Project(project.id)))),
 		);
-	}
-	page = page.push(add_row(
-		"New project, e.g. School/Physics",
-		&open.new_project,
-		"Add project",
-		|name| msg(Action::NewProject(name)),
-		msg(Action::AddProject),
-		controls::primary,
-		metrics,
-	));
-	if let Some(error) = &open.new_project_error {
-		page = page.push(text(error).size(size).style(text::danger));
 	}
 
 	page = page.push(gap()).push(area_habits(state, area.id, metrics));
@@ -1486,12 +1553,16 @@ fn area_panel<'a>(
 	page.into()
 }
 
+/// The habits in an area, each opening its page from the Habits tab to the
+/// right, where its area can be changed.
 fn area_habits<'a>(state: &'a State, area: u64, metrics: &Metrics) -> Element<'a, Message> {
 	let projects = &state.config.projects;
 	let size = metrics.label();
-	let options = area_choices(projects);
-	let current = options.iter().find(|choice| choice.id == area);
-	let mut list = column![heading("Habits", None, metrics)].spacing(6);
+	let picked = state
+		.life_habit_open()
+		.then_some(state.life.beside_habit.as_deref())
+		.flatten();
+	let mut list = column![panel_heading("Habits", None, metrics)].spacing(6);
 	let mut habits = state
 		.habits
 		.library
@@ -1508,40 +1579,56 @@ fn area_habits<'a>(state: &'a State, area: u64, metrics: &Metrics) -> Element<'a
 		} else {
 			habit.name.clone()
 		};
-		let picker =
-			controls::pick_list(options.clone(), current.cloned(), move |to: Choice<u64>| {
-				msg(Action::MoveHabit(habit.id.clone(), to.id))
-			})
-			.text_size(size - 1.0);
-		let name = row![
-			habit_dot(habit.color),
-			text(caption)
-				.size(size)
-				.wrapping(text::Wrapping::WordOrGlyph),
-		]
-		.spacing(8)
-		.align_y(Alignment::Center)
-		.width(Fill);
-		let details = row![week_dots(state, habit), picker]
-			.spacing(8)
-			.align_y(Alignment::Center)
-			.wrap();
-		let content: Element<'a, Message> = if metrics.size.width < 360.0 {
-			column![name, details].spacing(4).into()
-		} else {
-			row![name, details]
-				.spacing(8)
-				.align_y(Alignment::Center)
-				.into()
-		};
 		list = list.push(
-			container(content)
-				.padding([6, 10])
-				.width(Fill)
-				.style(controls::row_surface),
+			button(
+				row![
+					habit_dot(habit.color),
+					text(caption)
+						.size(size)
+						.wrapping(text::Wrapping::WordOrGlyph)
+						.width(Fill),
+					week_dots(state, habit),
+					text("›").size(size + 2.0),
+				]
+				.spacing(8)
+				.align_y(Alignment::Center),
+			)
+			.on_press(msg(Action::OpenHabit(habit.id.clone())))
+			.padding([6, 10])
+			.width(Fill)
+			.style(picked_card(picked == Some(habit.id.as_str()))),
 		);
 	}
 	list.into()
+}
+
+/// The page of the habit picked from an area's page, as on the Habits tab.
+/// Its Back button closes it here.
+pub fn habit_panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	super::habits::panel(state, metrics).map(|message| match message {
+		Message::Habits(crate::habits::Action::Close) => msg(Action::CloseHabit),
+		message => message,
+	})
+}
+
+/// The life area a habit is listed in, chosen on its page.
+pub(crate) fn habit_area_picker<'a>(
+	state: &'a State,
+	habit: &'a crate::habits::Habit,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let projects = &state.config.projects;
+	let options = area_choices(projects);
+	let current = options
+		.iter()
+		.find(|choice| choice.id == projects.resolve_area(habit.area))
+		.cloned();
+	let id = habit.id.clone();
+	controls::pick_list(options, current, move |to: Choice<u64>| {
+		msg(Action::MoveHabit(id.clone(), to.id))
+	})
+	.text_size(metrics.label())
+	.into()
 }
 
 fn goal_panel<'a>(
@@ -1601,7 +1688,7 @@ fn goal_panel<'a>(
 		label("Why it matters", metrics),
 		why,
 		gap(),
-		heading("Progress", None, metrics),
+		panel_heading("Progress", None, metrics),
 		row![
 			status_picker,
 			container(progress_line(
@@ -1621,23 +1708,33 @@ fn goal_panel<'a>(
 	let objectives: Vec<_> = area.objectives_of(id).collect();
 	let has_objectives = !objectives.is_empty();
 	page = page.push(gap());
-	page = page.push(heading("Objectives", None, metrics));
+	page = page.push(
+		panel_heading("Objectives", None, metrics)
+			.push(add_toggle(
+				"Add objective",
+				Adding::Objective,
+				open.adding_objective,
+				metrics,
+			))
+			.spacing(8),
+	);
 	page = page.push(label(
 		"How will you reach it? Make each objective specific and measurable, with a date.",
 		metrics,
 	));
+	if open.adding_objective {
+		page = page.push(add_box(
+			Adding::Objective,
+			"New objective, e.g. Run 30 km a week by March",
+			&open.new_objective,
+			|name| msg(Action::NewObjective(name)),
+			msg(Action::AddObjective),
+			metrics,
+		));
+	}
 	for objective in objectives {
 		page = page.push(objective_row(state, area, objective, metrics));
 	}
-	page = page.push(add_row(
-		"New objective, e.g. Run 30 km a week by March",
-		&open.new_objective,
-		"Add objective",
-		|name| msg(Action::NewObjective(name)),
-		msg(Action::AddObjective),
-		controls::secondary,
-		metrics,
-	));
 
 	page = page.push(gap());
 	if has_objectives {
@@ -1778,7 +1875,7 @@ fn objective_panel<'a>(
 		);
 	}
 	page = page.push(gap());
-	page = page.push(heading("Time frame", None, metrics));
+	page = page.push(panel_heading("Time frame", None, metrics));
 	page = page.push(
 		row![
 			column![label("Start", metrics), start]
@@ -1795,7 +1892,7 @@ fn objective_panel<'a>(
 
 	// How progress is measured.
 	page = page.push(gap());
-	page = page.push(heading("Measure", None, metrics));
+	page = page.push(panel_heading("Measure", None, metrics));
 	page = page.push(segmented(
 		&Measure::ALL,
 		objective.measure,
@@ -1978,9 +2075,13 @@ fn objective_habits<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let id = objective.id;
-	let mut list = column![heading("Habits", Some(objective.habits.len()), metrics)]
-		.spacing(6)
-		.width(Fill);
+	let mut list = column![panel_heading(
+		"Habits",
+		Some(objective.habits.len()),
+		metrics
+	)]
+	.spacing(6)
+	.width(Fill);
 
 	for habit_id in &objective.habits {
 		let Some(habit) = state.habits.library.habit(habit_id) else {
@@ -2060,24 +2161,26 @@ fn objective_projects<'a>(
 	let size = metrics.label();
 	let id = objective.id;
 	let projects = &state.config.projects;
-	let mut list = column![heading("Projects", Some(objective.projects.len()), metrics)]
-		.spacing(6)
-		.width(Fill);
+	let mut list = column![panel_heading(
+		"Projects",
+		Some(objective.projects.len()),
+		metrics
+	)]
+	.spacing(6)
+	.width(Fill);
 	for &project_id in &objective.projects {
 		let Some(project) = projects.get(project_id) else {
 			continue;
 		};
-		let tasks = project_tasks(state, project_id).len();
 		list = list.push(
 			row![
 				button(
 					row![
 						color_circle(project.color().unwrap_or(NO_COLOR)),
 						text(projects.project_path(project))
-							.size(size)
+							.size(size + 3.0)
 							.wrapping(text::Wrapping::WordOrGlyph)
 							.width(Fill),
-						label(plural(tasks, "open task", "open tasks"), metrics),
 					]
 					.spacing(8)
 					.align_y(Alignment::Center),
@@ -2146,7 +2249,7 @@ fn project_panel<'a>(
 	// What it is for.
 	let serves: Vec<_> = projects.objectives_of_project(id).collect();
 	page = page.push(gap());
-	page = page.push(heading("Objectives it serves", None, metrics));
+	page = page.push(panel_heading("Objectives it serves", None, metrics));
 	if serves.is_empty() {
 		page = page.push(label(
 			"Link it from an objective's page to see how it moves your goals.",
@@ -2160,7 +2263,7 @@ fn project_panel<'a>(
 	// Its open tasks.
 	let tasks = project_tasks(state, id);
 	page = page.push(gap());
-	page = page.push(heading("Open tasks", None, metrics));
+	page = page.push(panel_heading("Open tasks", None, metrics));
 	if tasks.is_empty() {
 		page = page.push(label("No open tasks filed under it.", metrics));
 	}
@@ -2197,7 +2300,7 @@ fn project_panel<'a>(
 		.size(size)
 		.width(Fill);
 	page = page.push(gap());
-	page = page.push(heading("Details", None, metrics));
+	page = page.push(panel_heading("Details", None, metrics));
 	page = page.push(
 		column![
 			label("Life area", metrics),

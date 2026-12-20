@@ -25,7 +25,7 @@ pub enum Pane {
 	Month,
 	Habit,
 	Life,
-	/// The goal or project opened to the right of a life area's page.
+	/// The goal, project or habit opened to the right of a life area's page.
 	LifeBeside,
 }
 
@@ -124,8 +124,13 @@ impl State {
 			panes.push(Pane::Detail);
 		} else if visible && self.life_panel_open() {
 			panes.push(Pane::Life);
-			if self.life_beside_open() {
+			if self.life_beside_open() || self.life_habit_open() {
 				panes.push(Pane::LifeBeside);
+			}
+			// An event opened from the habit's page goes beside it, as on
+			// the Habits tab.
+			if self.life_habit_open() && self.calendar_details_open() {
+				panes.push(Pane::Detail);
 			}
 		} else if visible && self.habit_panel_open() {
 			panes.push(Pane::Habit);

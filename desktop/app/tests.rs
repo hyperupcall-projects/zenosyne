@@ -3306,11 +3306,10 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 		assert!(panel.find("Objectives without a goal").is_err());
 		assert!(panel.find("Add objective").is_err());
 		panel.click("Add goal").unwrap();
-		assert!(
-			panel
-				.into_messages()
-				.any(|message| matches!(message, Message::Life(Action::AddGoal)))
-		);
+		assert!(panel.into_messages().any(|message| matches!(
+			message,
+			Message::Life(Action::ToggleAdd(crate::life::Adding::Goal))
+		)));
 	}
 	state.save_queued = false;
 	let _ = update(
@@ -3493,7 +3492,8 @@ fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 		panel.click("Add objective").unwrap();
 		assert!(panel.into_messages().any(|message| matches!(
 			message,
-			Message::Life(Action::Beside(action)) if matches!(*action, Action::AddObjective)
+			Message::Life(Action::Beside(action))
+				if matches!(*action, Action::ToggleAdd(crate::life::Adding::Objective))
 		)));
 	}
 
@@ -3510,6 +3510,287 @@ fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 		assert_eq!(state.life.open.is_some(), open);
 	}
 	assert!(state.editor_window.is_none());
+}
+
+#[test]
+fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
+	use crate::life::{Action, Adding, Selection};
+	use iced::Settings;
+	use iced::widget::Id;
+	use iced_test::Simulator;
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let life = |state: &mut State, action| {
+		let _ = update(state, Message::Life(action));
+	};
+	let area = config::PERSONAL_AREA;
+	state.config.projects.area_mut(area).unwrap().summary = "Looking after myself".into();
+	life(&mut state, Action::Open(Selection::Area(area)));
+	for name in ["Get fit", "Learn piano"] {
+		life(&mut state, Action::NewGoal(name.into()));
+		life(&mut state, Action::AddGoal);
+	}
+	let goals: Vec<u64> = state
+		.config
+		.projects
+		.area(area)
+		.unwrap()
+		.goals
+		.iter()
+		.map(|goal| goal.id)
+		.collect();
+	let (fit, piano) = (goals[0], goals[1]);
+	let goal = state.config.projects.goal_mut(fit).unwrap();
+	goal.description = "Run three times a week".into();
+	goal.why = "To keep up with the kids".into();
+	life(&mut state, Action::GoalStatus(piano, config::Status::Done));
+	state
+		.config
+		.projects
+		.add_objective(area, fit, "Run 5 km".into())
+		.unwrap();
+	life(&mut state, Action::NewProject("Garden".into()));
+	life(&mut state, Action::AddProject);
+	let mut habit = crate::habits::Habit::new("walk", "Walk");
+	habit.area = area;
+	state.habits.library.habits.push(habit);
+	life(&mut state, Action::Close);
+
+	// The area's card has its name and summary, with nothing counted.
+	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+	let messages = {
+		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		assert!(list.find("Looking after myself").is_ok());
+		assert!(
+			list.find("1 goal · 1 objective · 1 project · 1 habit")
+				.is_err()
+		);
+		// Add sits beside the page's tabs, above the list, with its box put away.
+		let tab = list.find("Areas").unwrap().bounds();
+		let add = list.find("Add area").unwrap().bounds();
+		let card = list.find("Personal").unwrap().bounds();
+		assert!(add.x > tab.x + tab.width);
+		assert!((add.center_y() - tab.center_y()).abs() < add.height);
+		assert!(add.y + add.height < card.y);
+		assert!(list.find(Id::new(Adding::Area.input_id())).is_err());
+		list.click("Add area").unwrap();
+		list.into_messages().collect::<Vec<_>>()
+	};
+	assert!(
+		messages
+			.iter()
+			.any(|message| matches!(message, Message::Life(Action::ToggleAdd(Adding::Area))))
+	);
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	{
+		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		let input = list
+			.find(Id::new(Adding::Area.input_id()))
+			.unwrap()
+			.bounds();
+		let card = list.find("Personal").unwrap().bounds();
+		assert!(input.y < card.y);
+		assert!(list.find("Cancel").is_ok());
+		assert!(list.find("Add area").is_err());
+	}
+
+	life(&mut state, Action::Open(Selection::Area(area)));
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let metrics = ui::layout::Metrics::of(size);
+		// Bigger title and headings than before.
+		let title = panel.find("Personal").unwrap().bounds();
+		assert!(title.height >= metrics.label() + 13.0);
+		for (heading, add) in [("Goals", "Add goal"), ("Projects", "Add project")] {
+			let heading = panel.find(heading).unwrap().bounds();
+			assert!(heading.height >= metrics.label() + 7.0);
+			let add = panel.find(add).unwrap().bounds();
+			assert!(add.x > heading.x);
+			assert!((add.center_y() - heading.center_y()).abs() < add.height);
+		}
+		assert!(panel.find(Id::new(Adding::Goal.input_id())).is_err());
+		assert!(panel.find(Id::new(Adding::Project.input_id())).is_err());
+		// An active goal shows its summary, and nothing of why, its
+		// objectives or its status. The done one is not listed.
+		assert!(panel.find("Get fit").is_ok());
+		assert!(panel.find("Run three times a week").is_ok());
+		assert!(panel.find("To keep up with the kids").is_err());
+		assert!(panel.find("1 objective").is_err());
+		assert!(panel.find("Learn piano").is_err());
+		// A project is only its name.
+		assert!(panel.find("Garden").is_ok());
+		assert!(panel.find("0 open tasks").is_err());
+		assert!(panel.find("Walk").is_ok());
+	}
+
+	// Choosing another progress lists the goals with it.
+	life(&mut state, Action::GoalFilter(config::Status::Done));
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Learn piano").is_ok());
+		assert!(panel.find("Get fit").is_err());
+	}
+	life(&mut state, Action::GoalFilter(config::Status::Paused));
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("No paused goals.").is_ok());
+	}
+
+	// Add shows the box under the heading, which goes once the goal is added.
+	life(&mut state, Action::ToggleAdd(Adding::Goal));
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let heading = panel.find("Goals").unwrap().bounds();
+		let input = panel
+			.find(Id::new(Adding::Goal.input_id()))
+			.unwrap()
+			.bounds();
+		assert!(input.y > heading.y);
+		assert!(panel.find("Add goal").is_err());
+	}
+	life(&mut state, Action::NewGoal("Sleep well".into()));
+	life(&mut state, Action::AddGoal);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Sleep well").is_ok());
+		assert!(panel.find(Id::new(Adding::Goal.input_id())).is_err());
+	}
+}
+
+#[test]
+fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let mut habit = crate::habits::Habit::new("walk", "Walk");
+	habit.area = config::PERSONAL_AREA;
+	state.habits.library.habits.push(habit);
+	let _ = update(
+		&mut state,
+		Message::Life(Action::Open(Selection::Area(config::PERSONAL_AREA))),
+	);
+
+	// The habit's row opens it, and has no area picker of its own.
+	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+	let messages = {
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Life area").is_err());
+		panel.click("Walk").unwrap();
+		panel.into_messages().collect::<Vec<_>>()
+	};
+	assert!(messages.iter().any(|message| matches!(
+		message,
+		Message::Life(Action::OpenHabit(id)) if id == "walk"
+	)));
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	assert!(state.life_habit_open());
+	assert_eq!(state.habits.selected.as_deref(), Some("walk"));
+	assert_eq!(state.overlay_panes(), [Pane::Life, Pane::LifeBeside]);
+	assert_eq!(state.editor_window_size.width, 2.0 * ui::life::PANEL_WIDTH);
+
+	// Both pages show, the habit's with the area it is in.
+	let size = Size::new(2.0 * ui::life::PANEL_WIDTH, 900.0);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Goals").is_ok());
+		assert!(panel.find("Overview").is_ok());
+		assert!(panel.find("Life area").is_ok());
+	}
+	// It is the habit's page from the Habits tab, which has the picker too.
+	{
+		let size = Size::new(ui::habits::PANEL_WIDTH, 900.0);
+		let metrics = ui::layout::Metrics::of(size);
+		let mut page = Simulator::with_size(
+			Settings::default(),
+			size,
+			ui::habits::panel(&state, &metrics),
+		);
+		assert!(page.find("Life area").is_ok());
+	}
+	// The Back button at the top-left of its page closes it here rather
+	// than on the Habits tab.
+	{
+		let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+		let metrics = ui::layout::Metrics::of(size);
+		let mut page = Simulator::with_size(
+			Settings::default(),
+			size,
+			ui::life::habit_panel(&state, &metrics),
+		);
+		page.point_at(iced::Point::new(20.0, 20.0));
+		let _ = page.simulate(iced_test::simulator::click());
+		let messages: Vec<_> = page.into_messages().collect();
+		assert!(
+			messages
+				.iter()
+				.any(|message| matches!(message, Message::Life(Action::CloseHabit))),
+			"{messages:?}"
+		);
+		assert!(
+			!messages
+				.iter()
+				.any(|message| matches!(message, Message::Habits(_)))
+		);
+	}
+
+	// An event opened from it goes beside it, and Escape closes that first.
+	state.calendar.open_event = Some("event".into());
+	assert_eq!(
+		state.overlay_panes(),
+		[Pane::Life, Pane::LifeBeside, Pane::Detail]
+	);
+	let escape = |state: &State| {
+		key_message(
+			state,
+			Key::Named(keyboard::key::Named::Escape),
+			keyboard::Modifiers::default(),
+		)
+		.unwrap()
+	};
+	assert!(matches!(
+		escape(&state),
+		Message::Event(EventMessage::EventClosed)
+	));
+	state.calendar.open_event = None;
+
+	// Escape closes the habit, leaving the area open.
+	let message = escape(&state);
+	assert!(matches!(message, Message::Life(Action::CloseHabit)));
+	let _ = update(&mut state, message);
+	assert!(!state.life_habit_open());
+	assert!(state.habits.selected.is_none());
+	assert!(state.life_panel_open());
+	assert_eq!(state.overlay_panes(), [Pane::Life]);
+
+	// Opening a goal beside the area takes the habit's place.
+	let _ = update(&mut state, Message::Life(Action::OpenHabit("walk".into())));
+	assert!(state.life_habit_open());
+	let _ = update(&mut state, Message::Life(Action::NewGoal("Rest".into())));
+	let _ = update(&mut state, Message::Life(Action::AddGoal));
+	let goal = state
+		.config
+		.projects
+		.area(config::PERSONAL_AREA)
+		.unwrap()
+		.goals[0]
+		.id;
+	let _ = update(
+		&mut state,
+		Message::Life(Action::OpenBeside(Selection::Goal(goal))),
+	);
+	assert!(!state.life_habit_open());
+	assert!(state.life_beside_open());
+	assert!(state.habits.selected.is_none());
 }
 
 #[test]

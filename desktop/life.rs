@@ -113,17 +113,51 @@ impl Horizon {
 	}
 }
 
+/// A list whose Add button, beside its heading, shows the box to type a
+/// new item into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adding {
+	/// An area, on the Areas page.
+	Area,
+	/// A goal, on an area's page.
+	Goal,
+	/// A project, on an area's page.
+	Project,
+	/// An objective, on a goal's page.
+	Objective,
+}
+
+impl Adding {
+	/// The ID of the box the name is typed into, focused when it is shown.
+	pub fn input_id(self) -> &'static str {
+		match self {
+			Self::Area => "life-new-area",
+			Self::Goal => "life-new-goal",
+			Self::Project => "life-new-project",
+			Self::Objective => "life-new-objective",
+		}
+	}
+}
+
 #[derive(Default)]
 pub struct Workspace {
 	pub page: Page,
+	/// Whether the box for a new life area is shown on the Areas page.
+	pub adding_area: bool,
 	/// The life-area name typed into the Areas page.
 	pub new_name: String,
 	pub add_error: Option<String>,
+	/// The progress of the goals listed on an area's page.
+	pub goal_filter: Status,
 	/// What is open in the side panel.
 	pub open: Option<Open>,
 	/// What is open in the panel to the right of an area's page: a goal or
 	/// project picked from it, and anything stepped into from there.
 	pub beside: Option<Open>,
+	/// The habit picked from an area's page, whose page from the Habits tab
+	/// shows to its right instead. It is the habit selected there, and is
+	/// only shown while it still is.
+	pub beside_habit: Option<String>,
 	/// Whether an action is being run against `beside` rather than `open`.
 	in_beside: bool,
 	pub review: ReviewDraft,
@@ -156,6 +190,7 @@ impl std::fmt::Debug for Workspace {
 			.field("add_error", &self.add_error)
 			.field("open", &self.open.as_ref().map(|open| open.selection))
 			.field("beside", &self.beside.as_ref().map(|open| open.selection))
+			.field("beside_habit", &self.beside_habit)
 			.finish()
 	}
 }
@@ -201,6 +236,10 @@ pub struct Open {
 	pub new_objective: String,
 	/// The project typed into an area's page.
 	pub new_project: String,
+	/// Whether the boxes for a new goal, project or objective are shown.
+	pub adding_goal: bool,
+	pub adding_project: bool,
+	pub adding_objective: bool,
 	pub new_project_error: Option<String>,
 	/// The milestone typed into an objective's page.
 	pub new_milestone: String,
@@ -240,6 +279,9 @@ impl Open {
 			new_goal: String::new(),
 			new_objective: String::new(),
 			new_project: String::new(),
+			adding_goal: false,
+			adding_project: false,
+			adding_objective: false,
 			new_project_error: None,
 			new_milestone: String::new(),
 			baseline: String::new(),
@@ -324,6 +366,8 @@ fn parse_number(text: &str) -> Option<f64> {
 #[derive(Debug, Clone)]
 pub enum Action {
 	ShowPage(Page),
+	/// Show the box for adding to a list, or put it away.
+	ToggleAdd(Adding),
 	/// The life-area box on the Areas page changed.
 	NewName(String),
 	Add,
@@ -334,6 +378,11 @@ pub enum Action {
 	OpenBeside(Selection),
 	/// Do something in the panel to the right of the area's page.
 	Beside(Box<Action>),
+	/// Open a habit picked from the area's page to its right, as its page
+	/// on the Habits tab.
+	OpenHabit(String),
+	/// Close the habit open to the right of the area's page.
+	CloseHabit,
 	/// Go back to what was open before.
 	Back,
 	Close,
@@ -371,6 +420,8 @@ pub enum Action {
 	VisionEdited(text_editor::Action),
 	NewGoal(String),
 	AddGoal,
+	/// Only list the goals with this progress.
+	GoalFilter(Status),
 	NewProject(String),
 	AddProject,
 	MoveProject(u64, u64),
@@ -495,17 +546,30 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		action => run(state, action),
 	};
 	// The panel beside belongs to the area's page it was opened from.
-	if selected(state) != before
-		|| !matches!(before, Some(Selection::Area(_)))
-		|| state
-			.life
-			.beside
-			.as_ref()
-			.is_some_and(|beside| !beside.selection.exists(&state.config.projects))
+	if selected(state) != before || !matches!(before, Some(Selection::Area(_))) {
+		state.life.beside = None;
+		close_habit(state);
+	}
+	if state
+		.life
+		.beside
+		.as_ref()
+		.is_some_and(|beside| !beside.selection.exists(&state.config.projects))
 	{
 		state.life.beside = None;
 	}
 	task
+}
+
+/// Closes the habit open to the right of the area's page, and with it its
+/// page on the Habits tab, which it was.
+pub(crate) fn close_habit(state: &mut State) {
+	let Some(id) = state.life.beside_habit.take() else {
+		return;
+	};
+	if state.habits.selected.as_deref() == Some(id.as_str()) {
+		let _ = crate::habits::update(state, crate::habits::Action::Close);
+	}
 }
 
 /// Carries out `action` against the panel in `state.life.open`.
@@ -518,6 +582,43 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				prepare_review(state);
 			}
 			Task::none()
+		}
+
+		Action::ToggleAdd(Adding::Area) => {
+			let life = &mut state.life;
+			life.adding_area = !life.adding_area;
+			if !life.adding_area {
+				life.new_name.clear();
+				life.add_error = None;
+				return Task::none();
+			}
+			iced::widget::operation::focus(iced::widget::Id::new(Adding::Area.input_id()))
+		}
+
+		Action::ToggleAdd(adding) => {
+			let Some(open) = &mut state.life.open else {
+				return Task::none();
+			};
+			let (shown, typed) = match (adding, open.selection) {
+				// Other has no goals.
+				(Adding::Goal, Selection::Area(id)) if id != OTHER_AREA => {
+					(&mut open.adding_goal, &mut open.new_goal)
+				}
+				(Adding::Project, Selection::Area(_)) => {
+					open.new_project_error = None;
+					(&mut open.adding_project, &mut open.new_project)
+				}
+				(Adding::Objective, Selection::Goal(_)) => {
+					(&mut open.adding_objective, &mut open.new_objective)
+				}
+				_ => return Task::none(),
+			};
+			*shown = !*shown;
+			if !*shown {
+				typed.clear();
+				return Task::none();
+			}
+			iced::widget::operation::focus(iced::widget::Id::new(adding.input_id()))
 		}
 
 		Action::NewName(name) => {
@@ -536,6 +637,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					let id = state.config.projects.add_area(name);
 					state.life.new_name.clear();
 					state.life.add_error = None;
+					state.life.adding_area = false;
 					open(state, Selection::Area(id), false);
 					queue_save(state)
 				}
@@ -555,6 +657,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let Some(Selection::Area(_)) = selected(state) else {
 				return Task::none();
 			};
+			close_habit(state);
 			if !selection.exists(&state.config.projects)
 				|| state
 					.life
@@ -567,6 +670,34 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let mut beside = Open::new(state, selection, Vec::new());
 			beside.title_id = BESIDE_TITLE_ID;
 			state.life.beside = Some(beside);
+			Task::none()
+		}
+
+		Action::OpenHabit(id) => {
+			let Some(Selection::Area(_)) = selected(state) else {
+				return Task::none();
+			};
+			if state.habits.library.habit(&id).is_none()
+				|| (state.life.beside_habit.as_ref() == Some(&id)
+					&& state.habits.selected.as_ref() == Some(&id))
+			{
+				return Task::none();
+			}
+			state.life.beside = None;
+			state.life.beside_habit = Some(id.clone());
+			// Its calendar events are fetched when the Habits tab opens, which
+			// may not have happened yet.
+			let refresh = if state.habits.loaded {
+				Task::none()
+			} else {
+				Task::done(Message::Habits(crate::habits::Action::Refresh))
+			};
+			let open = crate::habits::update(state, crate::habits::Action::Open(id));
+			Task::batch([open, refresh])
+		}
+
+		Action::CloseHabit => {
+			close_habit(state);
 			Task::none()
 		}
 
@@ -867,8 +998,16 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			}
 			open.new_goal.clear();
+			open.adding_goal = false;
 			state.config.projects.add_goal(area, name);
+			// A new goal is active, so it is listed.
+			state.life.goal_filter = Status::Active;
 			queue_save(state)
+		}
+
+		Action::GoalFilter(status) => {
+			state.life.goal_filter = status;
+			Task::none()
 		}
 
 		Action::NewProject(name) => {
@@ -896,6 +1035,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					}
 					open.new_project.clear();
 					open.new_project_error = None;
+					open.adding_project = false;
 					queue_save(state)
 				}
 				Err(error) => {
@@ -982,6 +1122,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			};
 			let area = area.id;
 			open.new_objective.clear();
+			open.adding_objective = false;
 			let today = today();
 			if let Some(id) = state.config.projects.add_objective(area, goal, name)
 				&& let Some(objective) = state.config.projects.objective_mut(id)
@@ -2282,5 +2423,141 @@ mod tests {
 			serde_json::from_str(r##"{"id":1,"name":"Personal","vision":"# Calm"}"##).unwrap();
 		assert!(read.summary.is_empty());
 		assert_eq!(read.vision, "# Calm");
+	}
+
+	#[test]
+	fn add_boxes_open_beside_their_lists_and_close_once_something_is_added() {
+		let mut state = state();
+		let adding = |state: &State| {
+			let open = state.life.open.as_ref().unwrap();
+			(open.adding_goal, open.adding_project, open.adding_objective)
+		};
+
+		// An area: putting the box away forgets what was typed.
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Area));
+		assert!(state.life.adding_area);
+		let _ = update(&mut state, Action::NewName("Health".into()));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Area));
+		assert!(!state.life.adding_area);
+		assert!(state.life.new_name.is_empty());
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Area));
+		let _ = update(&mut state, Action::NewName("Personal".into()));
+		let _ = update(&mut state, Action::Add);
+		assert!(state.life.add_error.is_some());
+		assert!(state.life.adding_area, "kept open to fix the name");
+		let _ = update(&mut state, Action::NewName("Health".into()));
+		let _ = update(&mut state, Action::Add);
+		assert!(!state.life.adding_area);
+		let health = state.config.projects.areas[1].id;
+		assert_eq!(open_selection(&state), Some(Selection::Area(health)));
+
+		// A goal and a project on an area's page.
+		assert_eq!(adding(&state), (false, false, false));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Goal));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Project));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Objective));
+		assert_eq!(adding(&state), (true, true, false));
+		let _ = update(&mut state, Action::NewGoal("Get fit".into()));
+		let _ = update(&mut state, Action::AddGoal);
+		assert_eq!(adding(&state), (false, true, false));
+		let _ = update(&mut state, Action::NewProject(" ".into()));
+		let _ = update(&mut state, Action::AddProject);
+		assert!(
+			state
+				.life
+				.open
+				.as_ref()
+				.unwrap()
+				.new_project_error
+				.is_some()
+		);
+		assert_eq!(adding(&state), (false, true, false));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Project));
+		let open = state.life.open.as_ref().unwrap();
+		assert!(open.new_project_error.is_none());
+		assert!(open.new_project.is_empty());
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Project));
+		let _ = update(&mut state, Action::NewProject("Garden".into()));
+		let _ = update(&mut state, Action::AddProject);
+		assert_eq!(adding(&state), (false, false, false));
+
+		// An objective on a goal's page.
+		let goal = state.config.projects.area(health).unwrap().goals[0].id;
+		let _ = update(&mut state, Action::Open(Selection::Goal(goal)));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Goal));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Objective));
+		assert_eq!(adding(&state), (false, false, true));
+		let _ = update(&mut state, Action::NewObjective("Run 5 km".into()));
+		let _ = update(&mut state, Action::AddObjective);
+		assert_eq!(adding(&state), (false, false, false));
+		assert_eq!(
+			state.config.projects.area(health).unwrap().objectives.len(),
+			1
+		);
+
+		// Other has projects but no goals.
+		let _ = update(&mut state, Action::Open(Selection::Area(OTHER_AREA)));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Goal));
+		let _ = update(&mut state, Action::ToggleAdd(Adding::Project));
+		assert_eq!(adding(&state), (false, true, false));
+	}
+
+	#[test]
+	fn goals_are_listed_by_progress_and_a_new_goal_is_shown() {
+		let mut state = state();
+		assert_eq!(state.life.goal_filter, Status::Active);
+		let _ = update(&mut state, Action::GoalFilter(Status::Done));
+		assert_eq!(state.life.goal_filter, Status::Done);
+		// The filter is the page's, so it stays as other areas open.
+		let health = add(&mut state, "Health");
+		assert_eq!(state.life.goal_filter, Status::Done);
+		add_goal(&mut state, health, "Get fit");
+		assert_eq!(state.life.goal_filter, Status::Active);
+	}
+
+	#[test]
+	fn a_habit_picked_from_an_area_opens_beside_it_until_the_area_goes() {
+		let mut state = state();
+		let mut habit = crate::habits::Habit::new("h1", "Stretch");
+		habit.area = PERSONAL_AREA;
+		state.habits.library.habits.push(habit);
+
+		// Only from an area's page, and only a habit that exists.
+		let _ = update(&mut state, Action::OpenHabit("h1".into()));
+		assert!(state.life.beside_habit.is_none());
+		let _ = update(&mut state, Action::Open(Selection::Area(PERSONAL_AREA)));
+		let _ = update(&mut state, Action::OpenHabit("gone".into()));
+		assert!(state.life.beside_habit.is_none());
+
+		let _ = update(&mut state, Action::OpenHabit("h1".into()));
+		assert_eq!(state.life.beside_habit.as_deref(), Some("h1"));
+		assert_eq!(state.habits.selected.as_deref(), Some("h1"));
+
+		// Moving it to another area leaves it open.
+		let _ = update(&mut state, Action::MoveHabit("h1".into(), OTHER_AREA));
+		assert_eq!(state.habits.library.habit("h1").unwrap().area, OTHER_AREA);
+		assert_eq!(state.life.beside_habit.as_deref(), Some("h1"));
+
+		// A goal or project beside the area takes its place.
+		let goal = add_goal(&mut state, PERSONAL_AREA, "Rest");
+		let _ = update(&mut state, Action::OpenBeside(Selection::Goal(goal)));
+		assert!(state.life.beside_habit.is_none());
+		assert!(state.habits.selected.is_none());
+		let _ = update(&mut state, Action::OpenHabit("h1".into()));
+		assert!(state.life.beside.is_none());
+		assert_eq!(state.habits.selected.as_deref(), Some("h1"));
+
+		// It belongs to the area's page it was opened from.
+		let _ = update(&mut state, Action::Open(Selection::Goal(goal)));
+		assert!(state.life.beside_habit.is_none());
+		assert!(state.habits.selected.is_none());
+
+		// Closing it leaves a habit picked since on the Habits tab alone.
+		let _ = update(&mut state, Action::Open(Selection::Area(PERSONAL_AREA)));
+		let _ = update(&mut state, Action::OpenHabit("h1".into()));
+		state.habits.selected = Some("other".into());
+		let _ = update(&mut state, Action::CloseHabit);
+		assert!(state.life.beside_habit.is_none());
+		assert_eq!(state.habits.selected.as_deref(), Some("other"));
 	}
 }
