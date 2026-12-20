@@ -436,7 +436,8 @@ pub(super) struct DayCanvas {
 	pub(super) alarm_mode: bool,
 	pub(super) hour_height: f32,
 	pub(super) gutter: f32,
-	pub(super) framed_top: bool,
+	/// Where to draw the divider when the agenda supplies the top seam.
+	pub(super) leading_divider: Option<f32>,
 	pub(super) compact: bool,
 	/// The hour drawn at the top of the grid. The day's window opens here, so
 	/// with a 3am end of day the top row reads 3 AM and the small hours sit at
@@ -1273,18 +1274,26 @@ impl canvas::Program<Message> for DayCanvas {
 			solo.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
 		let palette = theme.extended_palette();
 		let surface = palette.background.base;
-		let paint_key = [surface.color, surface.text, palette.secondary.base.color]
-			.into_iter()
-			.fold(
-				self.tuning
-					.map_or(0, |strength| 1 + u64::from(strength.position()))
-					| (u64::from(crate::theme::is_high_contrast(theme)) << 2)
-					| (u64::from(self.framed_top) << 3),
-				|key, color| {
-					key.wrapping_mul(31)
-						.wrapping_add(u64::from(u32::from_be_bytes(color.into_rgba8())))
-				},
-			);
+		let divider_key = self
+			.leading_divider
+			.map_or(0, |x| 1 + u64::from(x.to_bits()));
+		let paint_key = [
+			surface.color,
+			surface.text,
+			palette.secondary.base.color,
+			palette.background.strong.color,
+		]
+		.into_iter()
+		.fold(
+			self.tuning
+				.map_or(0, |strength| 1 + u64::from(strength.position()))
+				| (u64::from(crate::theme::is_high_contrast(theme)) << 2)
+				| (divider_key << 3),
+			|key, color| {
+				key.wrapping_mul(31)
+					.wrapping_add(u64::from(u32::from_be_bytes(color.into_rgba8())))
+			},
+		);
 		let key = cache_key(
 			&self.blocks,
 			self.hour_height,
@@ -1672,7 +1681,7 @@ impl DayCanvas {
 
 		for hour in 0..24 {
 			let y = hour as f32 * self.hour_height;
-			if hour != 0 || !self.framed_top {
+			if hour != 0 || self.leading_divider.is_none() {
 				frame.stroke(
 					&Path::line(Point::new(grid_left, y), Point::new(frame.width(), y)),
 					Stroke {
@@ -1729,6 +1738,14 @@ impl DayCanvas {
 			}
 		}
 		self.draw_rails(frame);
+		// Time markers cross the column edge, so paint the divider with the grid.
+		if let Some(x) = self.leading_divider {
+			frame.fill_rectangle(
+				Point::new(x, 0.0),
+				Size::new(1.0, frame.height()),
+				palette.background.strong.color,
+			);
+		}
 	}
 
 	/// The timetables' rails, one narrow coloured bar for each open run,

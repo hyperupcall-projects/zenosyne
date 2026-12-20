@@ -117,9 +117,20 @@ fn the_agenda_seam_matches_the_day_dividers_and_ends_before_the_scrollbar() {
 	let edge = crate::ui::controls::edge_color(theme).into_rgba8();
 	let size = Size::new(415.0, 281.0);
 	let metrics = Metrics::of(size);
+	let day = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+	let now = calendar::at_clock(day, 1, 30);
+	let _frozen = crate::clock::freeze(now.to_utc());
 	for columns in [1, 2, 3] {
 		let mut state = State::blank();
+		state.calendar.day = day;
 		state.config.calendar.day_columns = columns;
+		state
+			.config
+			.calendar
+			.timetables
+			.push(zenosyne_core::timetables::Timetable::new("Work", &[]));
+		let gutter = day::day_gutter(&state);
+		let rails = day::rails_width(&state);
 		let mut simulator =
 			iced_test::Simulator::with_size(Default::default(), size, view(&state, &metrics));
 		let hours = simulator
@@ -172,6 +183,32 @@ fn the_agenda_seam_matches_the_day_dividers_and_ends_before_the_scrollbar() {
 				(end - 2..=end).any(|x| (y - 5..=y + 5).all(|row| is_rule(pixel(x, row)))),
 				"missing right edge with {columns} days at {scale}x"
 			);
+
+			let divider = ((hours.x + gutter) * scale).round() as usize;
+			let needle_y = ((hours.y + state.calendar.hour_height * 1.5) * scale).round() as usize;
+			let needle = colors::NEEDLE.into_rgba8();
+			assert!(
+				(divider - 1..=divider + 1).any(|x| is_rule(pixel(x, needle_y + 10))),
+				"missing gutter divider with {columns} days at {scale}x"
+			);
+			if columns > 1 {
+				let event_width =
+					(size.width - GRID_SCROLLBAR_SPACE - gutter - (columns - 1) as f32 * rails)
+						/ columns as f32;
+				let next = ((hours.x + gutter + event_width.round()) * scale).round() as usize;
+				for row in [y - 5, y + 5] {
+					assert!(
+						(next - 1..=next + 1).any(|x| is_rule(pixel(x, row))),
+						"missing second day divider with {columns} days at {scale}x"
+					);
+				}
+			}
+			for y in [needle_y - 3, needle_y + 3] {
+				assert!(
+					(divider - 1..=divider + 1).all(|x| pixel(x, y) == needle),
+					"gutter divider crosses the current-time dot with {columns} days at {scale}x"
+				);
+			}
 		}
 	}
 }
@@ -2145,7 +2182,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		alarm_mode: false,
 		hour_height: 60.0,
 		gutter: GUTTER,
-		framed_top: false,
+		leading_divider: None,
 		compact: false,
 		day_start_hour: 0,
 		day: chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),

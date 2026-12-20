@@ -28,8 +28,8 @@ pub(super) fn day_grid<'a>(
 		];
 		let hours = container(day_canvas(state, &metrics, now, day, false)).width(width);
 		grid_card(
-			day_dividers(container(lane).width(Fill).into(), [gutter]),
-			day_dividers(hours.into(), [gutter]),
+			agenda_dividers(container(lane).width(Fill).into(), [gutter]),
+			hours.into(),
 		)
 	})
 	.into()
@@ -110,9 +110,8 @@ fn lane_gutter<'a>(width: f32, size: f32) -> Element<'a, Message> {
 	.into()
 }
 
-/// The rules use the same positions as the start of each day's timed grid.
-/// Their layer takes no input, leaving event and drop targets underneath.
-fn day_dividers<'a>(
+/// Dividers in the all-day band align with the starts of the timed columns.
+fn agenda_dividers<'a>(
 	content: Element<'a, Message>,
 	positions: impl IntoIterator<Item = f32>,
 ) -> Element<'a, Message> {
@@ -283,7 +282,7 @@ pub(super) fn multi_day_body<'a>(
 					now,
 					day,
 					gutter(index),
-					true,
+					Some(if index == 0 { first_gutter } else { 0.0 }),
 					true,
 				))
 				.width(Length::Fixed(width(index)))
@@ -291,11 +290,10 @@ pub(super) fn multi_day_body<'a>(
 			)
 		});
 		let total = day_start(days.len());
-		let boundaries = (0..days.len()).map(day_start);
 		let lane = container(row(headings).width(Length::Fixed(total))).width(Fill);
 		grid_card(
-			day_dividers(lane.into(), boundaries.clone()),
-			day_dividers(row(grids).width(Length::Fixed(total)).into(), boundaries),
+			agenda_dividers(lane.into(), (0..days.len()).map(day_start)),
+			row(grids).width(Length::Fixed(total)).into(),
 		)
 	});
 	container(columns).height(Fill).width(Fill).into()
@@ -309,7 +307,15 @@ pub(super) fn day_canvas<'a>(
 	weekly: bool,
 ) -> Element<'a, Message> {
 	let gutter = if weekly { 32.0 } else { day_gutter(state) };
-	day_canvas_with_gutter(state, metrics, now, day, gutter, !weekly, !weekly)
+	day_canvas_with_gutter(
+		state,
+		metrics,
+		now,
+		day,
+		gutter,
+		(!weekly).then_some(gutter),
+		!weekly,
+	)
 }
 
 /// The room the day view leaves for the hour labels left of its grid, and
@@ -360,7 +366,7 @@ fn day_canvas_with_gutter<'a>(
 	now: DateTime<Local>,
 	day: NaiveDate,
 	gutter: f32,
-	framed_top: bool,
+	leading_divider: Option<f32>,
 	with_timetables: bool,
 ) -> Element<'a, Message> {
 	let hour_height = state.calendar.hour_height;
@@ -634,7 +640,7 @@ fn day_canvas_with_gutter<'a>(
 		alarm_mode: state.alarms.mode,
 		hour_height,
 		gutter,
-		framed_top,
+		leading_divider,
 		compact,
 		day_start_hour,
 		day,
