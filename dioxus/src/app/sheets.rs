@@ -283,6 +283,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 						Item::People => show_people.set(true),
 						Item::Travel => show_travel.set(true),
 						Item::BrainDump => show_scratch.set(Some(scratch::Page::BrainDump)),
+						Item::ScreenTime => page.set(Page::ScreenTime),
 						Item::Logs => show_log.set(true),
 						Item::About => show_about.set(true),
 						// The phone's More menu has no routines tile.

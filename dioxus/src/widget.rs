@@ -311,6 +311,8 @@ fn refresh() -> bool {
 	} else {
 		crate::sleep_alarms::publish(&config);
 	}
+	// Rules synced while the app was closed reach the screen time service.
+	crate::screen_time::device::publish(&config);
 	recorded
 }
 

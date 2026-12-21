@@ -1,0 +1,333 @@
+//! Screen time's page, rendered with a made-up phone report. Nothing here
+//! opens the settings database: the page's parts read the rules from the
+//! signal they are given, and saving is only reached by a tap.
+
+use chrono::Duration;
+use dioxus::prelude::*;
+use zenosyne_core::config::Config;
+use zenosyne_core::screen_time::report::{
+	AppDay, AppInfo, Day, Device, FocusDay, GroupDay, Report, Shizuku, Videos,
+};
+use zenosyne_core::screen_time::{Group, Schedule, ScheduleMode};
+use zenosyne_core::timetables::{Block, Timetable};
+
+use super::*;
+
+const MINUTE: u64 = 60_000;
+
+fn config() -> Config {
+	let mut config = Config::default();
+	let mut work = Timetable::new("Work", &[]);
+	work.id = 42;
+	for day in &mut work.days {
+		day.push(Block::new(0, 24 * 60));
+	}
+	config.calendar.timetables.push(work);
+	config.screen_time.groups.push(Group {
+		id: 7,
+		name: "Social".into(),
+		apps: vec!["com.instagram.android".into()],
+		sites: vec!["reddit.com".into()],
+		limits: [Some(60); 7],
+		..Group::default()
+	});
+	config.screen_time.groups.push(Group {
+		id: 8,
+		name: "Games".into(),
+		color: 1,
+		apps: vec!["com.game".into()],
+		schedule: Schedule {
+			mode: ScheduleMode::During,
+			timetables: vec![42],
+		},
+		..Group::default()
+	});
+	config
+}
+
+fn report() -> Report {
+	let today = zenosyne_core::clock::now().date_naive();
+	let mut days = Vec::new();
+	for back in (0..7).rev() {
+		let mut day = Day {
+			date: today - Duration::days(back),
+			unlocks: 30 + back as u32,
+			..Day::default()
+		};
+		day.apps.insert(
+			"com.instagram.android".into(),
+			AppDay {
+				ms: (40 + back as u64) * MINUTE,
+				opens: 12,
+				hours: vec![0; 24],
+			},
+		);
+		day.apps.insert(
+			"com.whatsapp".into(),
+			AppDay {
+				ms: 20 * MINUTE,
+				opens: 30,
+				hours: vec![],
+			},
+		);
+		day.hours = vec![0; 24];
+		day.hours[9] = 60 * MINUTE;
+		day.sites.insert("old.reddit.com".into(), 15 * MINUTE);
+		day.videos.insert(
+			"com.instagram.android".into(),
+			Videos {
+				count: 40,
+				ms: 400_000,
+			},
+		);
+		day.groups.insert(
+			"7".into(),
+			GroupDay {
+				ms: 70 * MINUTE,
+				opens: 9,
+				extensions: 0,
+			},
+		);
+		day.blocked.insert("com.game".into(), 3);
+		day.focus = FocusDay {
+			sessions: 1,
+			completed: 1,
+			ms: 25 * MINUTE,
+			blocked: 2,
+		};
+		days.push(day);
+	}
+	Report {
+		generated: 1,
+		device: Device {
+			sdk: 34,
+			accessibility: true,
+			usage_access: true,
+			notifications: true,
+			exact_alarms: true,
+			..Device::default()
+		},
+		apps: vec![
+			AppInfo {
+				package: "com.instagram.android".into(),
+				label: "Instagram".into(),
+				category: Some("social".into()),
+				..AppInfo::default()
+			},
+			AppInfo {
+				package: "com.whatsapp".into(),
+				label: "WhatsApp".into(),
+				..AppInfo::default()
+			},
+		],
+		days,
+		..Report::default()
+	}
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+	Today,
+	App,
+	Limits,
+	Focus,
+	Nudges,
+}
+
+#[component]
+fn Harness(part: Part) -> Element {
+	let config = use_signal(config);
+	let report = use_signal(|| Some(report()));
+	let app = use_signal(|| (part == Part::App).then(|| "com.instagram.android".to_owned()));
+	let tab = use_signal(|| Tab::Today);
+	let day = use_signal(|| None);
+	let error = use_signal(|| None);
+	use_context_provider(|| ScreenTime {
+		config,
+		report,
+		tab,
+		app,
+		day,
+		error,
+	});
+	match part {
+		Part::Today => rsx! { today::Today {} },
+		Part::App => rsx! { today::AppPage {} },
+		Part::Limits => rsx! { limits::Limits {} },
+		Part::Focus => rsx! { focus::Focus {} },
+		Part::Nudges => rsx! { nudges::Nudges {} },
+	}
+}
+
+fn render(part: Part) -> String {
+	let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { part });
+	dom.rebuild_in_place();
+	let html = dioxus_ssr::render(&dom);
+	// Text meant to be formatted, left as written.
+	assert!(
+		!html.contains("{label}") && !html.contains("{name}"),
+		"{html}"
+	);
+	// `ZENOSYNE_SCREEN_TIME_PREVIEW=<dir>` saves each part as a page to look at.
+	if let Ok(directory) = std::env::var("ZENOSYNE_SCREEN_TIME_PREVIEW") {
+		let name = match part {
+			Part::Today => "today",
+			Part::App => "app",
+			Part::Limits => "limits",
+			Part::Focus => "focus",
+			Part::Nudges => "nudges",
+		};
+		for theme in ["light", "dark"] {
+			std::fs::write(
+				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+				format!(
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\"><main class=\"screen-time-page\"><div class=\"settings-body screen-time-body\">{html}</div></main></div></body></html>",
+					crate::style::preview_css()
+				),
+			)
+			.unwrap();
+		}
+	}
+	html
+}
+
+#[test]
+fn today_leads_with_the_days_total_and_breaks_it_down() {
+	let html = render(Part::Today);
+	// Instagram's 40 minutes and WhatsApp's 20.
+	assert!(html.contains(">1h<"), "{html}");
+	for label in [
+		"Unlocks",
+		"Opens",
+		"Short videos",
+		"Blocked",
+		"By hour",
+		"Apps",
+		"Websites",
+		"Groups",
+	] {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+	// Apps come largest first.
+	let instagram = html.find(">Instagram<").expect("Instagram");
+	let whatsapp = html.find(">WhatsApp<").expect("WhatsApp");
+	assert!(instagram < whatsapp);
+	// Websites are counted under their domain.
+	assert!(html.contains(">reddit.com<"), "{html}");
+	// A group against its limit, over it, and the reason it is blocked.
+	assert!(html.contains("1h 10m of 1h"), "{html}");
+	assert!(html.contains("screen-meter over"), "{html}");
+	assert!(html.contains("Daily limit reached"), "{html}");
+	assert!(html.contains("Blocked · Work"), "{html}");
+	// Short videos with their attention span: 400 s over 40 videos.
+	assert!(html.contains("Instagram Reels"), "{html}");
+	assert!(html.contains("10s each"), "{html}");
+	// The week's chart picks today, with the average as a dashed line.
+	assert!(html.contains("screen-chart-bar picked"), "{html}");
+	assert!(html.contains("screen-chart-reference"), "{html}");
+	assert!(html.contains("Show as a table"), "{html}");
+}
+
+#[test]
+fn an_apps_page_offers_its_limit_blocking_and_nudges() {
+	let html = render(Part::App);
+	for label in [
+		"Instagram",
+		"Daily limit",
+		"Always block",
+		"Pause 15 min",
+		"Pause until tomorrow",
+		"Grayscale",
+		"Mindful messages",
+		"Pause before opening",
+		"In groups",
+	] {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+	// It belongs to Social already.
+	assert!(html.contains(r#"aria-pressed="true""#), "{html}");
+	assert!(html.contains("Shows Instagram in gray"), "{html}");
+}
+
+#[test]
+fn limits_list_the_groups_with_their_rules() {
+	let html = render(Part::Limits);
+	assert!(
+		html.contains(">Social<") && html.contains(">Games<"),
+		"{html}"
+	);
+	assert!(html.contains("1h a day"), "{html}");
+	assert!(html.contains("Blocked during Work"), "{html}");
+	assert!(html.contains("Pause blocked apps"), "{html}");
+	assert!(html.contains("New group"), "{html}");
+}
+
+#[test]
+fn focus_shows_its_stats_and_session_lengths() {
+	let html = render(Part::Focus);
+	for label in [
+		"Focus stats",
+		"Streak",
+		"7 days",
+		"Distractions blocked",
+		"Allow only some apps",
+		"Silence the phone",
+		"Urge surfing",
+		"Ride an urge now",
+	] {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+	// A week of finished sessions: 7 × 25 minutes.
+	assert!(html.contains("2h 55m"), "{html}");
+}
+
+#[test]
+fn every_nudge_has_its_switch() {
+	let html = render(Part::Nudges);
+	for label in [
+		"Mindful messages",
+		"Short video counter",
+		"Grayscale",
+		"Auto Do Not Disturb",
+		"Nudges",
+		"Sip and Stretch",
+		"Urge surfing",
+		"Pause before opening",
+		"Scheduled notifications",
+	] {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+}
+
+#[test]
+fn the_phone_is_asked_only_for_what_the_rules_need() {
+	let mut settings = config().screen_time;
+	let mut device = report().device;
+	assert!(needs(&settings, &device).is_empty());
+	settings.notifications.enabled = true;
+	settings.dnd.enabled = true;
+	settings.pause_apps = true;
+	device.shizuku = Shizuku::Missing;
+	device.accessibility = false;
+	let asked: Vec<&str> = needs(&settings, &device)
+		.into_iter()
+		.map(|(_, title, _)| title)
+		.collect();
+	assert_eq!(
+		asked,
+		[
+			"Accessibility service",
+			"Notification access",
+			"Do Not Disturb access",
+			"Shizuku"
+		]
+	);
+}
+
+#[test]
+fn the_plan_carries_the_timetables_its_groups_use() {
+	let json: serde_json::Value =
+		serde_json::from_slice(&device::plan_json(&config()).unwrap()).unwrap();
+	assert_eq!(json["timetables"][0]["id"], 42);
+	assert_eq!(json["settings"]["groups"].as_array().unwrap().len(), 2);
+}

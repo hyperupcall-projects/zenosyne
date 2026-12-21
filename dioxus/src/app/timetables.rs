@@ -117,7 +117,7 @@ pub(crate) fn Bands(
 
 /// A timetable being added or changed. Nothing is saved until Save.
 #[derive(Clone, PartialEq)]
-struct Draft {
+pub(crate) struct Draft {
 	table: Timetable,
 	is_new: bool,
 	/// The day of the week whose blocks are shown, Monday being 0.
@@ -125,6 +125,15 @@ struct Draft {
 }
 
 impl Draft {
+	/// A new timetable, opened on today's weekday, for [`Editor`].
+	pub(crate) fn new_table(others: &[Timetable]) -> Self {
+		Self {
+			table: Timetable::new("", others),
+			is_new: true,
+			day: today_index(),
+		}
+	}
+
 	fn blocks(&mut self) -> &mut Vec<Block> {
 		&mut self.table.days[self.day]
 	}
@@ -315,7 +324,7 @@ pub(super) fn ColorPopover(on_close: EventHandler<()>, children: Element) -> Ele
 /// colour and description, and for each day of the week its blocks, each set
 /// by a start, a length and an end as an event's are.
 #[component]
-fn Editor(
+pub(crate) fn Editor(
 	draft: Signal<Option<Draft>>,
 	format: TimeFormat,
 	on_done: EventHandler<Result<zenosyne_core::config::Config, String>>,

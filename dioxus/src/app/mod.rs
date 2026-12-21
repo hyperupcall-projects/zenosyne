@@ -68,10 +68,18 @@ fn Shell() -> Element {
 		document::Style { {style::FONT_FACE.as_str()} }
 		document::Style { {style::STYLESHEET.as_str()} }
 		polling::PollLocalChanges {}
+		ScreenTimePublisher {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
 		AppFrame { calendar_view::Workspace {} }
 	}
+}
+
+/// Hands screen time's rules to the phone whenever they change.
+#[component]
+fn ScreenTimePublisher() -> Element {
+	let config = use_context::<Session>().config;
+	rsx! { crate::screen_time::Publisher { config } }
 }
 
 #[component]

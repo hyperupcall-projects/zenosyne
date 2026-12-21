@@ -89,6 +89,8 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Travel => Some(Screen::Travel),
 		Item::BrainDump => Some(Screen::BrainDump),
 		Item::Routines => Some(Screen::Routines),
+		// Screen time measures Android apps; the desktop has no tile for it.
+		Item::ScreenTime => None,
 		// The desktop's alarms are in the clock.
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),

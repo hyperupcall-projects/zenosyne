@@ -19,10 +19,11 @@ use crate::css_color;
 const LAYOUT: &str = include_str!("../assets/day.css");
 const CLOCK: &str = include_str!("../assets/clock.css");
 const FOCUS: &str = include_str!("../assets/focus.css");
+const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
 
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}",
 		fixed_variables(),
 		scheme_rules(),
 	)
@@ -242,6 +243,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	}
 	css.push_str(&habit_variables(dark));
 	css.push_str(&more_variables(dark));
+	css.push_str(&screen_time_variables(dark));
 	let _ = write!(
 		css,
 		"--footer-manual:{};--footer-manual-fill:{};",
@@ -276,6 +278,19 @@ fn more_variables(dark: bool) -> String {
 			"--more-{slug}:{};--more-ink-{slug}:{};",
 			css_color(color),
 			css_color(colors::on_color(color))
+		);
+	}
+	css
+}
+
+/// Screen time's group colors for one scheme.
+fn screen_time_variables(dark: bool) -> String {
+	let mut css = String::new();
+	for index in 0..zenosyne_core::screen_time::COLOR_COUNT {
+		let _ = write!(
+			css,
+			"--screen-group-{index}:{};",
+			css_color(zenosyne_core::screen_time::group_color(index, dark))
 		);
 	}
 	css

@@ -935,6 +935,53 @@ Timetables are settings, one row each: `calendar.timetables/<id>`, type
 
 ---
 
+## Screen time
+
+The rules are shared settings in the `screen_time` section, type
+`screen_time::Settings`. Each group is a row of its own,
+`screen_time.groups/<id>`, so devices merge them group by group; the rest
+(`screen_time.focus`, `screen_time.mindful`, `screen_time.short_videos`,
+`screen_time.grayscale`, `screen_time.dnd`, `screen_time.nudges`,
+`screen_time.breaks`, `screen_time.urges`, `screen_time.notifications` and
+`screen_time.pause_apps`) are a row each.
+
+```json
+{"id": 1766300000000, "name": "Social", "color": 0, "enabled": true,
+ "apps": ["com.instagram.android"], "sites": ["reddit.com", "youtube.com/shorts"],
+ "new_apps": {"any": false, "categories": ["social"]}, "excluded": [],
+ "created_ms": 1766300000000, "limits": [60, 60, 60, 60, 60, 90, 90],
+ "open_limit": null, "warnings": [5], "blocked": false, "paused_until": null,
+ "schedule": {"mode": "during", "timetables": [1734567890123]}, "extensions": 1}
+```
+
+- `limits` are minutes, Monday to Sunday; `null` is no limit that day.
+- `sites` are kept normalized by `screen_time::sites`: no scheme, `www.`,
+  port, query or trailing slash. A domain covers its subdomains, a path the
+  pages under it.
+- `new_apps` catches apps first installed after `created_ms`; `excluded` are
+  apps taken out since, which do not rejoin.
+- `schedule.mode` is `off`, `during` (blocked while a timetable is open) or
+  `outside` (only usable while one is). Timetables are [timetables](#timetables).
+- `paused_until` and `notifications.deliveries` are milliseconds since the
+  epoch and minutes after midnight in the phone's time.
+
+What the phone measured stays on it, in the app's private
+`files/screen-time/`:
+
+- `plan.json`: the rules and the timetables they use, written by the app for
+  the Android service (`screen_time::plan::Plan`).
+- `report.json`: written by the service when the app asks
+  (`screen_time::report::Report`): what the phone allows, its apps, up to 30
+  days of use from Android's usage access merged with the service's own counts
+  (websites, short videos, groups, blocks, focus, nudges), the focus session,
+  held notifications, and apps caught by groups, which the app then adds to
+  them.
+- `state.json`: the service's own counts and state, and finished days kept
+  past Android's retention.
+- `icons/<package>.png`: app icons for the app's lists.
+
+---
+
 ## Reminders
 
 Notifications for upcoming items are configured in the shared `reminders.*`

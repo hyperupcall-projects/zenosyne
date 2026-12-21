@@ -72,7 +72,7 @@ struct Collection {
 }
 
 /// Fields stored one row per item.
-const COLLECTIONS: [Collection; 10] = [
+const COLLECTIONS: [Collection; 11] = [
 	Collection {
 		path: "sleep_alarms.alarms",
 		items: Items::Keyed(&["id"]),
@@ -95,6 +95,10 @@ const COLLECTIONS: [Collection; 10] = [
 	},
 	Collection {
 		path: "calendar.timetables",
+		items: Items::Keyed(&["id"]),
+	},
+	Collection {
+		path: "screen_time.groups",
 		items: Items::Keyed(&["id"]),
 	},
 	Collection {

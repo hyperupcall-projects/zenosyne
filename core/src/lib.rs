@@ -42,6 +42,7 @@ pub mod recurrence;
 pub mod relational;
 pub mod reminders;
 pub mod routines;
+pub mod screen_time;
 pub mod sealed;
 pub mod secrets;
 pub mod settings;

@@ -44,6 +44,8 @@ pub struct Config {
 	pub reminders: crate::reminders::ReminderSettings,
 	pub sleep_alarms: crate::sleep_alarms::Settings,
 	pub sleep_automations: crate::sleep_alarms::Automations,
+	/// App and website limits, blocking and nudges, shared with every device.
+	pub screen_time: crate::screen_time::Settings,
 }
 
 /// The device's own app frame. The Iced config stores more window options

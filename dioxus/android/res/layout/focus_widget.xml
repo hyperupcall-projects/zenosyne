@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Focus: today's focused time, the streak, and a button to start or end a
+     session. Drawn by screentime/Widgets.kt. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/focus_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/focus_widget_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/day_widget_background" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/focus_widget_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/zenosyne_sans_medium"
+            android:text="@string/focus_widget_label"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/focus_widget_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/zenosyne_sans_medium"
+            android:maxLines="1"
+            android:textSize="26sp" />
+
+        <TextView
+            android:id="@+id/focus_widget_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/zenosyne_sans"
+            android:maxLines="2"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/focus_widget_button"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/screen_time_widget_button"
+            android:fontFamily="@font/zenosyne_sans_medium"
+            android:textAllCaps="false"
+            android:textColor="#ffffff"
+            android:textSize="14sp" />
+    </LinearLayout>
+</FrameLayout>

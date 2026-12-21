@@ -211,6 +211,7 @@ pub(super) fn Topbar() -> Element {
 	let plan_active = plan_menu_open() || page() == Page::Plan;
 	let more_active = show_more()
 		|| page() == Page::Habits
+		|| page() == Page::ScreenTime
 		|| show_notes()
 		|| show_travel()
 		|| show_log()

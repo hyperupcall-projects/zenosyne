@@ -16,6 +16,7 @@ pub enum Item {
 	People,
 	Travel,
 	BrainDump,
+	ScreenTime,
 	Routines,
 	Alarms,
 	Logs,
@@ -37,7 +38,15 @@ pub const ROWS: [&[Item]; 5] = [
 ];
 
 /// The phone's tiles, with alarms reachable through the Clock shortcut.
-pub const PHONE_ROWS: [&[Item]; 5] = [ROWS[0], ROWS[1], ROWS[2], ROWS[3], &[Item::About]];
+/// Screen time is the phone's alone: it measures and limits Android apps.
+pub const PHONE_ROWS: [&[Item]; 6] = [
+	ROWS[0],
+	ROWS[1],
+	&[Item::ScreenTime],
+	ROWS[2],
+	ROWS[3],
+	&[Item::About],
+];
 
 /// The navbar's masonry tiles, in (x, y, width, height) on a 24-unit square.
 /// Each tile takes its color from one of the destinations in the menu.
@@ -89,6 +98,7 @@ impl Item {
 			Self::People => "People",
 			Self::Travel => "Travel",
 			Self::BrainDump => "Brain dump",
+			Self::ScreenTime => "Screen time",
 			Self::Routines => "Routines",
 			Self::Alarms => "Alarms",
 			Self::Logs => "Logs",
@@ -107,6 +117,7 @@ impl Item {
 			Self::People => "people",
 			Self::Travel => "travel",
 			Self::BrainDump => "brain-dump",
+			Self::ScreenTime => "screen-time",
 			Self::Routines => "routines",
 			Self::Alarms => "alarms",
 			Self::Logs => "logs",
@@ -125,6 +136,7 @@ impl Item {
 			Self::People => (0xB8_32_80, 0xF6_87_B3),
 			Self::Travel => (0x0F_76_6E, 0x4F_D1_C5),
 			Self::BrainDump => (0x6B_46_C1, 0xB7_94_F4),
+			Self::ScreenTime => (0x0E_6E_8C, 0x5C_C8_E6),
 			Self::Routines => (0x43_38_CA, 0x81_8C_F8),
 			Self::Alarms => (0xC5_30_30, 0xFC_81_81),
 			Self::Logs => (0x4A_55_68, 0xA0_AE_C0),
@@ -145,6 +157,7 @@ impl Item {
 			Self::People => PEOPLE,
 			Self::Travel => TRAVEL,
 			Self::BrainDump => BRAIN_DUMP,
+			Self::ScreenTime => SCREEN_TIME,
 			Self::Routines => ROUTINES,
 			Self::Alarms => ALARMS,
 			Self::Logs => LOGS,
@@ -299,6 +312,21 @@ const BRAIN_DUMP: &[Shape] = &[
 	},
 ];
 
+/// A phone with an hourglass on its screen.
+const SCREEN_TIME: &[Shape] = &[
+	Shape::RoundedRect {
+		x: 5.5,
+		y: 2.0,
+		width: 13.0,
+		height: 20.0,
+		radius: 2.5,
+	},
+	Shape::Lines(&[(10.5, 5.0), (13.5, 5.0)]),
+	Shape::Polygon(&[(9.0, 8.5), (15.0, 8.5), (12.0, 12.5)]),
+	Shape::Polygon(&[(12.0, 12.5), (15.0, 16.5), (9.0, 16.5)]),
+	Shape::Lines(&[(10.5, 19.0), (13.5, 19.0)]),
+];
+
 /// An arrow coming back around to where it started.
 const ROUTINES: &[Shape] = &[
 	Shape::Arc {
@@ -366,6 +394,7 @@ mod tests {
 				Item::Notepad,
 				Item::Habits,
 				Item::Notes,
+				Item::ScreenTime,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
@@ -373,6 +402,7 @@ mod tests {
 			]
 		);
 		assert!(!ROWS.iter().any(|row| row.contains(&Item::Logs)));
+		assert!(!ROWS.iter().any(|row| row.contains(&Item::ScreenTime)));
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
 	}
 

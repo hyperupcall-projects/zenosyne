@@ -35,6 +35,7 @@ mod reminders;
 mod repeat;
 mod schedule;
 mod scratch;
+mod screen_time;
 mod sealed_token;
 mod search;
 mod setup;
@@ -473,6 +474,8 @@ enum Page {
 	Tasks,
 	Habits,
 	Life,
+	/// More → Screen time.
+	ScreenTime,
 	Settings,
 }
 

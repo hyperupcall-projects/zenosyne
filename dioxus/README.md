@@ -83,6 +83,14 @@ with editors and other tools opening in sheets:
   which can be renamed, the day's connections and all connections. Each trip has a
   walk, bike or car method, and tapping it shows its route time, **Recalculate** and
   **Open in Maps**. Trips are worked out with Mapbox and shared with the desktop.
+- Screen time (**More → Screen time**): app and website usage with
+  interactive charts, groups of apps and websites with shared daily limits,
+  blocking and pauses (blocked apps turn gray with [Shizuku](https://shizuku.rikka.app)),
+  schedules from timetables, focus sessions and stats, mindful messages, a
+  short-video counter, per-app grayscale, Auto Do Not Disturb, nudges, Sip and
+  Stretch breaks, urge surfing, scheduled notifications, and Screen time and
+  Focus home-screen widgets. An accessibility service enforces the rules with
+  the app closed. See [Screen time](../docs/screen-time.md).
 - People (**More → People**): search the contacts of the Google account the
   calendar is signed in with, and its Workspace directory, then edit a
   contact's name, company, emails, phones, addresses, websites, labels and
@@ -276,7 +284,7 @@ lists beneath the navigation. The lists take the same tasks as the desktop's and
 sort settings; Backlog has a picker on each task for its planning horizon in
 place of dragging. At widths above 820px, Tasks keeps the grid beside
 its list. **More** is a set of picture tiles: **Notepad**, **Habits** beside **Notes**,
-**People**, **Travel** beside **Brain dump**, and **About**. On narrower screens
+**Screen time**, **People**, **Travel** beside **Brain dump**, and **About**. On narrower screens
 **Clock** and **Tree** can also appear at the top of **More**.
 
 ## What the day view shows

@@ -36,11 +36,14 @@ pub(super) fn Workspace() -> Element {
 #[component]
 pub(super) fn PageContent() -> Element {
 	let Navigation { page, .. } = use_context::<Navigation>();
+	let Session { config, .. } = use_context::<Session>();
 	rsx! {
 		if page() == Page::Settings {
 			settings::SettingsPage {}
 		} else if page() == Page::Life {
 			LifePage {}
+		} else if page() == Page::ScreenTime {
+			crate::screen_time::ScreenTimePage { config }
 		} else {
 			DayScreen {}
 		}

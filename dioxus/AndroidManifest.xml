@@ -5,7 +5,8 @@
   Backup. Tokens also live in getNoBackupFilesDir(), which excludes them from
   device transfers even on devices that ignore allowBackup for transfers.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The widget's background sync waits for a network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -26,6 +27,38 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Screen time (sources in android/kotlin/dev/kofler/zenosyne/screentime).
+         Usage access is granted in Settings; it gives the usage history and
+         exact totals. WRITE_SECURE_SETTINGS can only be granted with adb or
+         Shizuku, and is used for grayscale alone. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- The apps screen time can list, limit and block: those the launcher
+         shows, browsers (to read the site they show), keyboards and launchers
+         (never counted), and Shizuku (to pause apps). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -168,5 +201,69 @@
         <activity android:name="dev.kofler.zenosyne.sleepalarms.AlarmSoundActivity"
             android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Screen time. Sources in android/kotlin/dev/kofler/zenosyne/screentime. -->
+        <service android:name="dev.kofler.zenosyne.screentime.ScreenTimeService"
+            android:exported="true"
+            android:label="@string/screen_time_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/screen_time_accessibility" />
+        </service>
+        <service android:name="dev.kofler.zenosyne.screentime.HeldNotifications"
+            android:exported="true"
+            android:label="@string/screen_time_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver android:name="dev.kofler.zenosyne.screentime.ScreenTimeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="dev.kofler.zenosyne.screentime.SYNC" />
+                <action android:name="dev.kofler.zenosyne.screentime.REPORT" />
+                <action android:name="dev.kofler.zenosyne.screentime.TICK" />
+                <action android:name="dev.kofler.zenosyne.screentime.FOCUS_START" />
+                <action android:name="dev.kofler.zenosyne.screentime.FOCUS_STOP" />
+                <action android:name="dev.kofler.zenosyne.screentime.RELEASE" />
+                <action android:name="dev.kofler.zenosyne.screentime.GRANT_SECURE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="dev.kofler.zenosyne.screentime.AccessActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name="dev.kofler.zenosyne.screentime.ScreenTimeWidget"
+            android:exported="false"
+            android:label="@string/screen_time_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/screen_time_widget_info" />
+        </receiver>
+        <receiver android:name="dev.kofler.zenosyne.screentime.FocusWidget"
+            android:exported="false"
+            android:label="@string/focus_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/focus_widget_info" />
+        </receiver>
+        <!-- Receives Shizuku's binder, through which blocked apps are paused. -->
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="dev.kofler.zenosyne.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

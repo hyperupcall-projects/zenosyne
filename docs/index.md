@@ -107,6 +107,7 @@ AI-generated product documentation:
 - [Notes](./notes.md)
 - [Reminders](./reminders.md)
 - [Routines](./routines.md)
+- [Screen time](./screen-time.md)
 - [Shortcut daemon](./shortcut-daemon.md)
 - [Sleep alarms](./sleep-alarms.md)
 - [Tasks](./tasks.md)

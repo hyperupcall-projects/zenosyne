@@ -1,0 +1,599 @@
+/* ------------------------------------------------------------- screen time */
+
+.screen-time-page {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.screen-time-head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.screen-time-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 12px;
+    overflow-x: auto;
+}
+
+.screen-time-tabs .nav-tab {
+    flex: 1 0 auto;
+    justify-content: center;
+}
+
+.screen-time-body h4.settings-subheading {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* The one figure the page leads with, and the tiles under it. */
+.screen-hero {
+    gap: 6px;
+}
+
+.screen-hero-label,
+.screen-stat-label {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.screen-hero-value {
+    font-size: 48px;
+    font-weight: 650;
+    line-height: 1.05;
+    color: var(--on-card);
+}
+
+.screen-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.screen-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-row);
+    background: var(--bg);
+}
+
+.screen-stat-value {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--on-card);
+}
+
+.screen-stat-note {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+/* Charts: one series, the picked column in the accent and the rest a
+   quieter step of it, over hairline gridlines. */
+.screen-chart {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    --screen-bar: color-mix(in srgb, var(--accent) 30%, var(--card));
+}
+
+.screen-chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-chart-grid {
+    stroke: var(--hairline);
+    stroke-width: 1;
+}
+
+.screen-chart-baseline {
+    stroke: var(--edge);
+    stroke-width: 1;
+}
+
+.screen-chart-tick,
+.screen-chart-axis,
+.screen-chart-reference-label {
+    fill: var(--muted);
+    font-size: 9px;
+}
+
+.screen-chart-axis.picked {
+    fill: var(--on-card);
+    font-weight: 650;
+}
+
+.screen-chart-bar {
+    fill: var(--screen-bar);
+    transition: fill 120ms ease;
+}
+
+.screen-chart-bar.picked {
+    fill: var(--accent);
+}
+
+.screen-chart g:hover .screen-chart-bar:not(.picked) {
+    fill: color-mix(in srgb, var(--accent) 55%, var(--card));
+}
+
+.screen-chart-hit {
+    fill: transparent;
+    cursor: pointer;
+    outline: none;
+}
+
+.screen-chart-hit:focus-visible {
+    stroke: var(--accent);
+    stroke-width: 1.5;
+}
+
+.screen-chart-reference {
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+    pointer-events: none;
+}
+
+.screen-chart-reference-label {
+    font-weight: 600;
+    pointer-events: none;
+}
+
+/* A halo of the card's color keeps labels readable over the columns. */
+.screen-chart-reference-label,
+.screen-chart-tick {
+    paint-order: stroke;
+    stroke: var(--card);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+
+.screen-chart-readout {
+    min-height: 18px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.screen-chart-readout strong {
+    color: var(--on-card);
+}
+
+.screen-chart-table summary {
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.screen-chart-table table {
+    width: 100%;
+    margin-top: 4px;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-chart-table th,
+.screen-chart-table td {
+    padding: 3px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-weight: 400;
+    text-align: left;
+}
+
+.screen-chart-table td {
+    text-align: right;
+}
+
+.screen-filter {
+    display: flex;
+    gap: 6px;
+}
+
+/* A thin bar for a share, its track a lighter step of its own color. */
+.screen-meter {
+    --meter: var(--accent);
+    grid-column: 1 / -1;
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--meter) 18%, var(--card));
+}
+
+.screen-meter.close {
+    --meter: var(--warning);
+}
+
+.screen-meter.over {
+    --meter: var(--danger);
+}
+
+.screen-meter-fill {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--meter);
+}
+
+/* Ranked lists: a name and its figure, the bar beneath. */
+.screen-ranked {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.screen-ranked-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+}
+
+button.screen-ranked-row {
+    width: 100%;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+button.screen-ranked-row:active {
+    background: var(--pressed);
+}
+
+.screen-ranked-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.screen-ranked-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--on-card);
+    white-space: nowrap;
+}
+
+.screen-group-summary,
+.screen-status {
+    grid-column: 1 / -1;
+    font-size: 12px;
+}
+
+.screen-status {
+    justify-self: start;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--danger-soft);
+    color: var(--on-danger-soft);
+    font-weight: 600;
+}
+
+.screen-icon {
+    flex: none;
+    border-radius: 22%;
+    object-fit: cover;
+}
+
+.screen-icon-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--pressed);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.screen-app-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.screen-app-head .settings-heading {
+    margin: 0;
+    font-size: 20px;
+}
+
+/* Chips: chosen apps and websites, and choices that toggle. */
+.screen-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.screen-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 4px 3px 8px;
+    border: 1px solid var(--edge);
+    border-radius: 99px;
+    background: var(--bg);
+    font-size: 13px;
+}
+
+.screen-chip > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.screen-chip-remove {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.screen-chip-remove:active {
+    background: var(--pressed);
+}
+
+.screen-toggle-chip {
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 99px;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.screen-toggle-chip[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent-edge);
+    color: var(--on-accent);
+}
+
+.screen-switch .source-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.screen-switch-label {
+    color: var(--on-card);
+}
+
+.screen-switch-hint {
+    font-size: 12px;
+}
+
+.screen-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.screen-field > span,
+.screen-field-label {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.screen-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.screen-inline-form {
+    display: flex;
+    gap: 6px;
+}
+
+.screen-inline-form .client-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.screen-targets,
+.screen-timetables,
+.screen-times {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.screen-time-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.screen-time-row .client-input {
+    flex: 1;
+}
+
+.screen-messages {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.screen-messages li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-row);
+    font-size: 13px;
+}
+
+/* The app picker and the checklists. */
+.screen-picker {
+    max-height: min(86vh, 720px);
+    display: flex;
+    flex-direction: column;
+}
+
+.screen-picker .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.screen-picker-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.screen-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 2px;
+    border: none;
+    border-bottom: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--on-card);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.screen-picker-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.screen-check {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.screen-picker-row[aria-checked="true"] .screen-check {
+    background: var(--accent);
+    border-color: var(--accent-edge);
+    color: var(--on-accent);
+}
+
+.screen-group-editor .screen-editor-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+/* What the phone has to allow. */
+.screen-setup {
+    border-color: color-mix(in srgb, var(--warning) 60%, var(--edge));
+}
+
+.screen-setup-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.screen-setup-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.screen-command {
+    display: block;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border-radius: var(--radius-small);
+    background: var(--bg);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+/* Urge surfing: breathe in for four seconds, out for six. */
+.screen-urge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+}
+
+.screen-urge-wave {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 35%, var(--card));
+    animation: screen-urge-breathe 10s ease-in-out infinite;
+}
+
+.screen-urge-prompt {
+    margin: 0;
+    text-align: center;
+    color: var(--on-card);
+}
+
+@keyframes screen-urge-breathe {
+    0% { transform: scale(0.55); }
+    40% { transform: scale(1); }
+    100% { transform: scale(0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .screen-urge-wave {
+        animation-duration: 20s;
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_time_accessibility_label">Zenosyne Screen time</string>
+    <string name="screen_time_accessibility_description">Lets Zenosyne Screen time see which app is open, which website a browser shows and when short videos are scrolled, so it can keep your limits, block what you chose to block and show your nudges. It keeps only times, counts and website names, on this phone.</string>
+    <string name="screen_time_listener_label">Zenosyne Scheduled notifications</string>
+    <string name="screen_time_widget_label">Screen time</string>
+    <string name="screen_time_widget_description">Today\'s screen time and the apps it went to</string>
+    <string name="focus_widget_label">Focus</string>
+    <string name="focus_widget_description">Start a focus session and see how you focused today</string>
+</resources>
