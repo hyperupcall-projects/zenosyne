@@ -3589,14 +3589,13 @@ button.unresolved-bar:focus-visible {
 }
 
 .repeat-weekdays {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 4px;
 }
 
 .repeat-weekdays .btn {
-    min-width: 0;
-    padding: 0;
+    flex: 0 0 48px;
 }
 
 .repeat-choice {
