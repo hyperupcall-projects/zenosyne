@@ -277,7 +277,7 @@ pub(crate) fn needs(
 		rows.push((
 			Access::Accessibility,
 			"Accessibility service",
-			"Counts time in apps and on websites, blocks what you choose, counts short videos and shows nudges. Turn on “Zenosyne Screen time”.",
+			"Counts time in apps and on websites, blocks what you choose, counts short videos and shows nudges. Turn on “Zenosyne”.",
 		));
 	}
 	if !device.usage_access {

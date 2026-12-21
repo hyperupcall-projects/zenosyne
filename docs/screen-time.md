@@ -125,7 +125,7 @@ The page lists what is still missing for the rules you have on, each with an
 
 | Access | For |
 | --- | --- |
-| Accessibility service (*Zenosyne Screen time*) | Counting time in apps and on websites, blocking, short videos, overlays, nudges |
+| Accessibility service (*Zenosyne*) | Counting time in apps and on websites, blocking, short videos, overlays, nudges |
 | Usage access | The past week's history and exact totals |
 | Notifications | Warnings, nudges, focus sessions |
 | Notification access | Scheduled notifications (Android 8+) |
