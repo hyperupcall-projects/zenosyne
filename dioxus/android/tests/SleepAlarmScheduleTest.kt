@@ -208,4 +208,12 @@ fun main() {
     controller().restorePending()
     check(stream == 1 && saved == null)
     println("Sleep alarm volume: 22 checks passed")
+
+    // A notification posted under another's id replaces it: a screen-time
+    // nudge once took the ringing alarm's Stop button away.
+    val ids = dev.kofler.zenosyne.NotificationIds
+    check(ids.fixed.toSet().size == ids.fixed.size)
+    check(ids.fixed.none { it in ids.limits })
+    check(listOf(0L, 399L, 400L, -1L, Long.MIN_VALUE, Long.MAX_VALUE).all { ids.limit(it) in ids.limits })
+    println("Notification ids: 3 checks passed")
 }

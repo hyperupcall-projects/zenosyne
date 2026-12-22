@@ -11,27 +11,51 @@
         android:orientation="vertical"
         android:padding="24dp">
 
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/zenosyne_sans"
+            android:format12Hour="h:mm"
+            android:format24Hour="HH:mm"
+            android:textColor="#F5F3FF"
+            android:textSize="72sp" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:accessibilityHeading="true"
-            android:fontFamily="@font/zenosyne_sans"
+            android:fontFamily="@font/zenosyne_sans_medium"
             android:gravity="center"
             android:text="@string/sleep_alarm_title"
-            android:textSize="36sp" />
+            android:textColor="#C4B5FD"
+            android:textSize="24sp" />
 
         <Button
             android:id="@+id/dismiss_sleep_alarm"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:minWidth="224dp"
-            android:minHeight="64dp"
+            android:layout_marginTop="48dp"
+            android:minWidth="288dp"
+            android:minHeight="88dp"
             android:backgroundTint="#C4B5FD"
+            android:focusable="true"
             android:fontFamily="@font/zenosyne_sans_medium"
             android:text="@string/sleep_alarm_dismiss"
             android:textAllCaps="false"
             android:textColor="#171127"
-            android:textSize="20sp" />
+            android:textSize="24sp" />
+
+        <TextView
+            android:id="@+id/sleep_alarm_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite"
+            android:fontFamily="@font/zenosyne_sans"
+            android:gravity="center"
+            android:text="@string/sleep_alarm_hint"
+            android:textColor="#A6ADC8"
+            android:textSize="15sp" />
     </LinearLayout>
 </ScrollView>

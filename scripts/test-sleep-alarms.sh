@@ -6,6 +6,7 @@ compiler=${KOTLINC:-kotlinc}
 output=$(mktemp -d)
 trap 'rm -rf "$output"' EXIT HUP INT TERM
 "$compiler" \
+    "$repo/dioxus/android/kotlin/dev/kofler/zenosyne/NotificationIds.kt" \
     "$repo/dioxus/android/kotlin/dev/kofler/zenosyne/sleepalarms/SleepAlarmSchedule.kt" \
     "$repo/dioxus/android/kotlin/dev/kofler/zenosyne/sleepalarms/SleepAlarmRinging.kt" \
     "$repo/dioxus/android/kotlin/dev/kofler/zenosyne/sleepalarms/SleepAlarmVolume.kt" \

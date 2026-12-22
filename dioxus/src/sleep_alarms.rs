@@ -721,16 +721,32 @@ fn press_settled(wanted: bool, since: std::time::Instant, ringing: bool) -> bool
 	wanted == ringing || since.elapsed() > SETTLE
 }
 
-/// Tests the alarm, then stops it. The button follows what Android reports, so
-/// it also reads "Stop ringing" when the test ends by itself or a real alarm
-/// rings, and it shows each press at once until Android confirms it.
-#[component]
-fn TestAlarm(id: u64) -> Element {
-	let mut reported = use_signal(is_ringing);
+/// What Android reports about ringing, shown ahead of it while a press is
+/// still on its way.
+#[derive(Clone, Copy)]
+struct Ringing {
+	reported: Signal<bool>,
+	expected: Signal<Option<(bool, std::time::Instant)>>,
+}
+
+impl Ringing {
+	fn shown(&self) -> bool {
+		(self.expected)().map_or((self.reported)(), |(want, _)| want)
+	}
+
+	/// Shows `wanted` at once, until Android agrees or [`SETTLE`] passes.
+	fn expect(mut self, wanted: bool) {
+		self.expected.set(Some((wanted, std::time::Instant::now())));
+	}
+}
+
+/// Follows `read`, Android's ringing state, a few times a second.
+fn use_ringing(read: fn() -> bool) -> Ringing {
+	let mut reported = use_signal(read);
 	let mut expected = use_signal(|| None::<(bool, std::time::Instant)>);
 	use_future(move || async move {
 		loop {
-			let ringing = is_ringing();
+			let ringing = read();
 			if *reported.peek() != ringing {
 				reported.set(ringing);
 			}
@@ -742,7 +758,16 @@ fn TestAlarm(id: u64) -> Element {
 			tokio::time::sleep(std::time::Duration::from_millis(250)).await;
 		}
 	});
-	let ringing = expected().map_or(reported(), |(want, _)| want);
+	Ringing { reported, expected }
+}
+
+/// Tests the alarm, then stops it. The button follows what Android reports, so
+/// it also reads "Stop ringing" when the test ends by itself or a real alarm
+/// rings, and it shows each press at once until Android confirms it.
+#[component]
+fn TestAlarm(id: u64) -> Element {
+	let state = use_ringing(is_ringing);
+	let ringing = state.shown();
 	rsx! {
 		button {
 			class: if ringing { "btn primary" } else { "btn" },
@@ -750,9 +775,55 @@ fn TestAlarm(id: u64) -> Element {
 			disabled: !cfg!(target_os = "android"),
 			onclick: move |_| {
 				if ringing { stop_alarms() } else { test_alarm(id) }
-				expected.set(Some((!ringing, std::time::Instant::now())));
+				state.expect(!ringing);
 			},
 			if ringing { "Stop ringing" } else { "Test alarm" }
+		}
+	}
+}
+
+/// Brings back the full-screen alarm, for when it was swiped or switched away.
+fn show_alarm() {
+	#[cfg(target_os = "android")]
+	crate::reminders::send(
+		None,
+		&[],
+		Some("dev.kofler.zenosyne.sleepalarms.SleepAlarmActivity"),
+	);
+}
+
+/// A bar across the top of every screen while a sleep alarm rings, so it can
+/// be silenced from wherever the app is open, not only from the alarm screen,
+/// its notification or the alarm's own settings.
+#[component]
+pub(crate) fn RingingBanner() -> Element {
+	// Only the phone rings, so elsewhere there is nothing to watch for.
+	if !cfg!(target_os = "android") {
+		return rsx! {};
+	}
+	ringing_bar(is_ringing)
+}
+
+/// The bar, following `read`; called from a component's body for its hooks.
+fn ringing_bar(read: fn() -> bool) -> Element {
+	let state = use_ringing(read);
+	if !state.shown() {
+		return rsx! {};
+	}
+	rsx! {
+		div { class: "alarm-ringing-banner", role: "alert",
+			span { class: "alarm-ringing-dot", aria_hidden: "true" }
+			button { class: "alarm-ringing-label", r#type: "button", title: "Show the alarm screen",
+				onclick: move |_| show_alarm(),
+				"Sleep alarm ringing"
+			}
+			button { class: "btn alarm-ringing-stop", r#type: "button",
+				onclick: move |_| {
+					stop_alarms();
+					state.expect(false);
+				},
+				"Stop"
+			}
 		}
 	}
 }
@@ -993,6 +1064,56 @@ mod tests {
 			press_settled(false, long_ago, true),
 			"the stop never arrived"
 		);
+	}
+
+	#[test]
+	fn a_ringing_alarm_shows_a_stop_bar_that_hides_at_once_when_pressed() {
+		let runtime = runtime();
+		let _runtime = runtime.enter();
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		fn ringing() -> bool {
+			true
+		}
+		fn bar() -> Element {
+			ringing_bar(ringing)
+		}
+		let mut dom = VirtualDom::new(bar);
+		let mounted = dom.rebuild_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		for part in [
+			"alarm-ringing-banner",
+			"role=\"alert\"",
+			"Sleep alarm ringing",
+			">Stop<",
+		] {
+			assert!(html.contains(part), "{part} missing from {html}");
+		}
+		save_preview("ringing-banner.html", &html);
+		// The label reopens the alarm screen; the second button stops it.
+		dispatch(
+			&dom,
+			"click",
+			listener(&mounted, "click", 1),
+			SerializedMouseData::default(),
+		);
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(!html.contains("alarm-ringing-banner"), "{html}");
+	}
+
+	#[test]
+	fn nothing_ringing_leaves_no_bar() {
+		let runtime = runtime();
+		let _runtime = runtime.enter();
+		fn quiet() -> bool {
+			false
+		}
+		fn bar() -> Element {
+			ringing_bar(quiet)
+		}
+		let mut dom = VirtualDom::new(bar);
+		dom.rebuild_in_place();
+		assert_eq!(dioxus_ssr::render(&dom), "");
 	}
 
 	#[test]

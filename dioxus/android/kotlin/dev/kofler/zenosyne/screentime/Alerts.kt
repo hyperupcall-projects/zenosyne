@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import dev.kofler.zenosyne.NotificationIds
 import dev.kofler.zenosyne.R
 
 /** The screen-time notifications: limit warnings, nudges and focus sessions. */
@@ -66,8 +67,7 @@ internal object Alerts {
         return Notification.Action.Builder(null, label, pending).build()
     }
 
-    // Notification ids.
-    const val ID_FOCUS = 7401
-    const val ID_NUDGE = 7402
-    const val ID_LIMIT_BASE = 7500
+    // Notification ids, kept with the app's others so none is shared.
+    const val ID_FOCUS = NotificationIds.FOCUS
+    const val ID_NUDGE = NotificationIds.NUDGE
 }

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import dev.kofler.zenosyne.AppLog
+import dev.kofler.zenosyne.NotificationIds
 import java.util.Calendar
 import java.util.concurrent.Executors
 
@@ -601,14 +602,14 @@ class ScreenTimeService : AccessibilityService() {
             if (due.isNotEmpty()) {
                 Store.edit { due.forEach { day.warned.add("${group.id}:$it:${used.extensions}") } }
                 val minutes = (left + 59_999) / 60_000
-                Alerts.post(this, Alerts.LIMITS, Alerts.ID_LIMIT_BASE + (group.id % 400).toInt(),
+                Alerts.post(this, Alerts.LIMITS, NotificationIds.limit(group.id),
                     "$minutes ${if (minutes == 1L) "minute" else "minutes"} left on ${group.name}",
                     "You've used ${durationLabel(used.ms)} of your daily limit.")
             }
             val endKey = "${group.id}:0:${used.extensions}"
             if (left <= 0 && endKey !in day.warned) {
                 Store.edit { day.warned.add(endKey) }
-                Alerts.post(this, Alerts.LIMITS, Alerts.ID_LIMIT_BASE + (group.id % 400).toInt(),
+                Alerts.post(this, Alerts.LIMITS, NotificationIds.limit(group.id),
                     "Time's up for ${group.name}", "Its apps and sites are blocked until tomorrow.")
             }
         }

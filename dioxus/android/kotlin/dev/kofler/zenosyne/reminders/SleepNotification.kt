@@ -30,7 +30,7 @@ object SleepNotification {
     private const val CHANNEL = "sleep_timer"
 
     /** One notification, replaced in place as the night moves on. */
-    private const val ID = 0x51ee9
+    private const val ID = dev.kofler.zenosyne.NotificationIds.SLEEP_TIMER
 
     fun handle(context: Context, intent: Intent) {
         val manager = context.getSystemService(NotificationManager::class.java)

@@ -1,6 +1,7 @@
 package dev.kofler.zenosyne.sleepalarms
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -24,6 +25,7 @@ import dev.kofler.zenosyne.R
 import org.json.JSONObject
 import java.io.File
 import dev.kofler.zenosyne.AppLog
+import dev.kofler.zenosyne.NotificationIds
 
 /**
  * Temporarily pins Android's alarm stream to full scale while ringing so each
@@ -43,6 +45,8 @@ class SleepAlarmService : Service() {
     }
     private val alarmEndListeners = mutableSetOf<() -> Unit>()
     private val ringing = SleepAlarmRinging()
+    /** Whether the latest alarm to ring was a test, for the notification's wording. */
+    private var testing = false
     private val handler = Handler(Looper.getMainLooper())
     private val volume by lazy { volumeController(this) }
     private var wakeLock: PowerManager.WakeLock? = null
@@ -59,26 +63,18 @@ class SleepAlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { stopAndRecord(); return START_NOT_STICKY }
+        if (intent?.action == REPOST) {
+            // Android 14 lets a foreground service's notification be swiped
+            // away. While the alarm rings it is the way back to Stop, so it
+            // returns; a service started only for this has nothing to show.
+            if (deadlines.isEmpty()) stopSelf()
+            else getSystemService(NotificationManager::class.java).notify(NotificationIds.SLEEP_ALARM, notification())
+            return START_NOT_STICKY
+        }
         if (intent == null) { stopSelf(); return START_NOT_STICKY }
         SleepAlarms.ensureChannel(this)
-        val stop = PendingIntent.getService(this, 0,
-            Intent(this, SleepAlarmService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        val showAlarm = PendingIntent.getActivity(this, 0,
-            Intent(this, SleepAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE)
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, SleepAlarms.CHANNEL)
-            else @Suppress("DEPRECATION") Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
-        builder.setSmallIcon(R.drawable.zenosyne_reminder)
-            .setContentTitle(if (intent.getBooleanExtra("test", false)) "Test sleep alarm" else "Wake up")
-            .setContentText(if (intent.getBooleanExtra("test", false)) "Tap Stop to silence this test."
-                else "Tap Stop to silence sleep alarms and record your wake-up time.")
-            .setCategory(Notification.CATEGORY_ALARM).setOngoing(true)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(showAlarm)
-            .setFullScreenIntent(showAlarm, true)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
-        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        startForeground(7402, builder.build())
+        testing = intent.getBooleanExtra("test", false)
+        startForeground(NotificationIds.SLEEP_ALARM, notification())
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zenosyne:sleep-alarm")
@@ -118,6 +114,31 @@ class SleepAlarmService : Service() {
             }, duration)
         } else { stopSelf() }
         return START_NOT_STICKY
+    }
+
+    /** The ringing notification: Stop, and the way back to the alarm screen. */
+    private fun notification(): Notification {
+        val stop = PendingIntent.getService(this, 0,
+            Intent(this, SleepAlarmService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        val repost = PendingIntent.getService(this, 1,
+            Intent(this, SleepAlarmService::class.java).setAction(REPOST), PendingIntent.FLAG_IMMUTABLE)
+        val showAlarm = PendingIntent.getActivity(this, 0,
+            Intent(this, SleepAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, SleepAlarms.CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
+        builder.setSmallIcon(R.drawable.zenosyne_reminder)
+            .setContentTitle(if (testing) "Test sleep alarm" else "Wake up")
+            .setContentText(if (testing) "Tap Stop to silence this test."
+                else "Tap Stop to silence sleep alarms and record your wake-up time.")
+            .setCategory(Notification.CATEGORY_ALARM).setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(showAlarm)
+            .setFullScreenIntent(showAlarm, true)
+            .setDeleteIntent(repost)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        return builder.build()
     }
 
     /**
@@ -260,6 +281,7 @@ class SleepAlarmService : Service() {
 
     companion object {
         const val STOP = "dev.kofler.zenosyne.sleepalarms.STOP"
+        private const val REPOST = "dev.kofler.zenosyne.sleepalarms.REPOST"
         const val RINGING = "sleep-alarm-ringing.json"
         private const val FADE_STEP_MS = 50L
         private const val MAX_FADE_MS = 10_000L
@@ -309,6 +331,9 @@ class SleepAlarmService : Service() {
             service.alarmEndListeners.add(listener)
             return true
         }
+
+        /** Whether the alarm ringing now is a test, which records no wake-up. */
+        internal fun testing(): Boolean = current?.let { it.testing && it.deadlines.isNotEmpty() } == true
 
         internal fun unwatchForAlarmEnd(listener: () -> Unit) {
             current?.alarmEndListeners?.remove(listener)

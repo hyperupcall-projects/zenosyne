@@ -56,8 +56,11 @@ keeps its strength or length for the next time it is turned on.
 for ten seconds. While any sleep alarm is ringing, that same button turns
 primary and reads **Stop ringing**; press it to silence the alarm. It follows
 what the phone reports, so it returns to **Test alarm** when a test ends by
-itself. **Dismiss alarm** on the full-screen alarm, **Stop** in the notification,
-and **Stop ringing** in the alarm editor all silence currently ringing sleep
+itself. While an alarm rings, a **Sleep alarm ringing** bar also runs across
+the top of every screen of the app, above any open sheet. Tap its text to
+return to the full-screen alarm. **Dismiss alarm** on the full-screen alarm,
+**Stop** in the notification, **Stop** in that bar and **Stop ringing** in the
+alarm editor all silence currently ringing sleep
 alarms and move the night's wake-up to the time of the press, rounded down to
 the minute. The night is marked as woken by an alarm in its Google Calendar
 metadata (`woke_by_alarm`, beside `went_to_bed` for **Go to bed**). This works
@@ -134,9 +137,15 @@ See Android's [alarm scheduling documentation](https://developer.android.com/dev
 ## Full-screen dismiss screen
 
 A ringing sleep alarm can wake the display and show **Dismiss alarm** above the
-lock screen. The screen closes when the alarm stops or times out. When the
+lock screen. The screen closes when the alarm stops or times out. Back leaves
+it in place and points to **Dismiss alarm**, so a stray edge swipe cannot hide
+the button while the sound plays on. The screen is left out of Recents. After
+Home, return to it through the notification or the app's ringing bar. When the
 phone is unlocked, Android normally shows a notification. Tap it to open the
-alarm screen, or use **Stop** directly. See Android's
+alarm screen, or use **Stop** directly. Android 14 lets a foreground service's
+notification be swiped away. The ringing notification comes back while the
+alarm still rings. It has its own notification id, so no other Zenosyne
+notification (such as a screen-time nudge) can replace it. See Android's
 [time-sensitive notifications](https://developer.android.com/develop/ui/views/notifications/time-sensitive).
 
 On Android 14 or later, use **Allow full-screen alarms** under **Settings → Sleep →
@@ -156,6 +165,11 @@ On a phone, verify grants and denials, pick a device tone and an audio file,
 set different volumes on two alarms, then schedule alarms with the app closed
 and screen locked. Verify that **Dismiss alarm** closes the screen and stops
 playback, and that notification **Stop** and the timeout close an open screen.
+Press Back on the alarm screen and verify it stays with a hint. Press Home and
+verify the app's ringing bar and the notification both remain. Swipe the
+notification away on Android 14 or later and verify it returns. With screen-time
+nudges on, open a nudged app while the alarm rings and verify the alarm
+notification keeps its **Stop**.
 On Android 14 or later, turn off full-screen access and verify the notification
 still shows **Stop**. While unlocked, tap the ringing notification to open the
 alarm screen. Also verify reboot restoration, revoked exact access,
