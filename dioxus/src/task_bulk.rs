@@ -347,20 +347,22 @@ fn EditFields(
 					aria_label: "Priority",
 					onchange: move |event: FormEvent| {
 						let mut values = values.clone();
-						values.priority = Priority::ALL
+						if let Some(priority) = Priority::ALL
 							.into_iter()
-							.find(|priority| priority.label() == event.value());
+							.find(|priority| priority.label() == event.value())
+						{
+							values.priority = priority;
+						}
 						on_change.call(values);
 					},
 					for priority in Priority::ALL {
 						option {
 							key: "{priority.label()}",
 							value: "{priority.label()}",
-							selected: form.priority == Some(priority),
+							selected: form.priority == priority,
 							"{priority.label()}"
 						}
 					}
-					option { value: "", selected: form.priority.is_none(), "No priority" }
 				}
 			}
 		}

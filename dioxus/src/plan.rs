@@ -484,7 +484,9 @@ fn task_card(
 		fields.push(field(
 			"Priority",
 			match m.priority {
-				Some(priority) => plain(priority.label().to_owned()),
+				Some(priority) => rsx! {
+					span { class: "priority-badge", "data-priority": priority.key(), "{priority.label()}" }
+				},
 				None if strict => missing("No priority", true),
 				None => plain("None".to_owned()),
 			},

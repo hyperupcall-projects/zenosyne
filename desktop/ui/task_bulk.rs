@@ -419,9 +419,7 @@ mod tests {
 		dispatch(&mut state, messages);
 		for action in [
 			Action::Field(Field::Priority),
-			Action::Priority(PriorityChoice(Some(
-				zenosyne_core::timeblocking::Priority::P1,
-			))),
+			Action::Priority(PriorityChoice(zenosyne_core::timeblocking::Priority::P1)),
 		] {
 			let _ = crate::app::update(&mut state, Message::TaskBulk(action));
 		}

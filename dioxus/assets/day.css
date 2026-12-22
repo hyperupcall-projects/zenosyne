@@ -412,6 +412,61 @@ textarea {
     color: var(--on-danger);
 }
 
+/*
+ * A priority picker: P3, P2 and P1, the most urgent rightmost. P1 is red and
+ * P2 yellow, as a soft tint until chosen and filled once it is; P3 is the
+ * ordinary button, filled gray when chosen so it does not stand out.
+ */
+.btn.priority[data-priority="p1"] {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--on-danger-soft);
+}
+
+.btn.priority[data-priority="p2"] {
+    background: var(--warning-soft);
+    border-color: var(--warning);
+    color: var(--on-warning-soft);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p1"] {
+    background: var(--danger);
+    border-color: var(--danger-edge);
+    color: var(--on-danger);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p2"] {
+    background: var(--warning);
+    border-color: var(--warning-edge);
+    color: var(--on-warning);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p3"] {
+    background: var(--muted);
+    border-color: var(--muted-edge);
+    color: var(--on-muted);
+}
+
+.btn.priority:disabled {
+    opacity: 0.45;
+}
+
+/* A priority that is only shown, tinted like its picker button. */
+.priority-badge {
+    padding: 0 6px;
+    border-radius: var(--radius-control);
+}
+
+.priority-badge[data-priority="p1"] {
+    background: var(--danger-soft);
+    color: var(--on-danger-soft);
+}
+
+.priority-badge[data-priority="p2"] {
+    background: var(--warning-soft);
+    color: var(--on-warning-soft);
+}
+
 .btn.small {
     min-height: 32px;
     padding: 0 9px;

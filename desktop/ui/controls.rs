@@ -10,6 +10,7 @@ use iced::widget::{Space, button, column, container, mouse_area, row, rule, stac
 use iced::{Border, Color, Element, Fill, Renderer, Shadow, Theme, Vector, mouse};
 use std::sync::Arc;
 use zenosyne_core::theme as look;
+use zenosyne_core::timeblocking::Priority;
 
 /// Consistent section captions for metadata editors.
 /// Shows fields that are owned elsewhere grayed out, with `reason` above
@@ -1060,6 +1061,55 @@ pub fn primary(t: &Theme, s: button::Status) -> button::Style {
 
 pub fn danger(t: &Theme, s: button::Status) -> button::Style {
 	filled(t, s, t.extended_palette().danger.base)
+}
+
+/// The colors a priority is shown in: P1 red, P2 yellow, and P3 none of its
+/// own, so it does not stand out.
+fn priority_colors(
+	t: &Theme,
+	priority: Priority,
+) -> Option<(iced::theme::palette::Pair, iced::theme::palette::Pair)> {
+	let palette = t.extended_palette();
+	match priority {
+		Priority::P1 => Some((palette.danger.base, palette.danger.weak)),
+		Priority::P2 => Some((palette.warning.base, palette.warning.weak)),
+		Priority::P3 => None,
+	}
+}
+
+/// One button of a priority picker. The chosen one is filled with its
+/// priority's color, gray for P3; the others keep a soft tint of theirs.
+pub fn priority(
+	priority: Priority,
+	chosen: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+	move |t, s| match (priority_colors(t, priority), chosen) {
+		(Some((solid, _)), true) => filled(t, s, solid),
+		(Some((_, soft)), false) => filled(t, s, soft),
+		(None, true) => filled(t, s, t.extended_palette().secondary.base),
+		(None, false) => secondary(t, s),
+	}
+}
+
+/// A task's priority where it is only shown, tinted like its picker button.
+pub fn priority_badge<'a>(priority: Priority, size: f32) -> Element<'a, Message> {
+	container(
+		text(priority.label())
+			.size(size)
+			.style(move |t: &Theme| text::Style {
+				color: priority_colors(t, priority).map(|(_, soft)| soft.text),
+			}),
+	)
+	.padding([0, 6])
+	.style(move |t: &Theme| container::Style {
+		background: priority_colors(t, priority).map(|(_, soft)| soft.color.into()),
+		border: Border {
+			radius: RADIUS_CONTROL.into(),
+			..Default::default()
+		},
+		..Default::default()
+	})
+	.into()
 }
 
 pub fn secondary(t: &Theme, s: button::Status) -> button::Style {

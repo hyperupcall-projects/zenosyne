@@ -198,7 +198,7 @@ fn duration(minutes: u32) -> String {
 pub struct EditForm {
 	pub field: Field,
 	pub project: Option<u64>,
-	pub priority: Option<Priority>,
+	pub priority: Priority,
 	/// Minutes, as typed.
 	pub estimate: String,
 	/// `YYYY-MM-DD`, as typed or picked.
@@ -211,7 +211,7 @@ impl EditForm {
 	pub fn edit(&self) -> Result<Edit, String> {
 		Ok(match self.field {
 			Field::Project => Edit::Project(self.project),
-			Field::Priority => Edit::Priority(self.priority),
+			Field::Priority => Edit::Priority(Some(self.priority)),
 			Field::Estimate => {
 				let minutes = self
 					.estimate

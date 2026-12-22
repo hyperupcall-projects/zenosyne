@@ -101,6 +101,7 @@ pub fn detect(text: &str, today: NaiveDate, projects: &ProjectsSettings) -> Vec<
 		let value = match raw {
 			"p1" | "!1" => Some(Value::Priority(Priority::P1)),
 			"p2" | "!2" => Some(Value::Priority(Priority::P2)),
+			"p3" | "!3" => Some(Value::Priority(Priority::P3)),
 			_ if raw.starts_with('@') && raw.len() > 1 => Some(Value::Label(raw[1..].to_owned())),
 			_ if raw.starts_with('#') => projects
 				.items
@@ -209,10 +210,19 @@ mod tests {
 		assert_eq!(tokens[2].value, Value::Due(today.succ_opt().unwrap()));
 		assert!(matches!(tokens[3].value, Value::Deadline(_)));
 		assert_eq!(tokens[4].value, Value::Priority(Priority::P2));
+		for (raw, priority) in [
+			("p3", Priority::P3),
+			("!3", Priority::P3),
+			("p1", Priority::P1),
+		] {
+			let tokens = detect(&format!("Tidy up {raw}"), today, &projects);
+			assert_eq!(tokens.len(), 1, "{raw}");
+			assert_eq!(tokens[0].value, Value::Priority(priority), "{raw}");
+		}
 		assert_eq!(remove(text, tokens.into_iter().map(|t| t.range)), "Write");
 		assert!(
 			detect(
-				"Email me@example.com #unknown {not a date} ~0m !3",
+				"Email me@example.com #unknown {not a date} ~0m !4",
 				today,
 				&projects
 			)
@@ -259,7 +269,7 @@ mod tests {
 		assert_eq!(remove(text, tokens.into_iter().map(|t| t.range)), "  Café");
 		assert!(
 			detect(
-				"email a@b.com {nonsense} !3",
+				"email a@b.com {nonsense} !4",
 				today,
 				&ProjectsSettings::default()
 			)

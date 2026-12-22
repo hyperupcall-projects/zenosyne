@@ -1010,25 +1010,24 @@ fn TaskEditor(
 				Field { label: "Priority",
 					div { class: "editor-row",
 						{
-							std::iter::once((None, "None"))
-								.chain(tb::Priority::ALL.into_iter().map(|priority| (Some(priority), priority.label())))
-								.map(|(priority, label)| {
-									let selected = priority == metadata.priority;
-									rsx! {
-										button {
-											key: "{label}",
-											class: if selected { "btn primary editor-grow" } else { "btn editor-grow" },
-											aria_pressed: selected.to_string(),
-											disabled: is_busy,
-											onclick: move |_| {
-												if !selected {
-													apply.call(Change::Priority(priority));
-												}
-											},
-											"{label}"
-										}
+							tb::Priority::ALL.into_iter().map(|priority| {
+								let selected = Some(priority) == metadata.priority;
+								rsx! {
+									button {
+										key: "{priority.label()}",
+										class: "btn editor-grow priority",
+										"data-priority": priority.key(),
+										aria_pressed: selected.to_string(),
+										disabled: is_busy,
+										onclick: move |_| {
+											if !selected {
+												apply.call(Change::Priority(Some(priority)));
+											}
+										},
+										"{priority.label()}"
 									}
-								})
+								}
+							})
 						}
 					}
 				}
@@ -4766,6 +4765,21 @@ mod tests {
 				"P2",
 			],
 		);
+	}
+
+	#[test]
+	fn the_priority_picker_offers_p3_p2_p1_with_the_most_urgent_rightmost() {
+		let html = render(task());
+		let at = |priority: &str| {
+			html.find(&format!("data-priority=\"{priority}\""))
+				.unwrap_or_else(|| panic!("no {priority} button in {html}"))
+		};
+		assert!(at("p3") < at("p2") && at("p2") < at("p1"), "{html}");
+		// The task is P2, so only that button is pressed.
+		let pressed = html.matches("aria-pressed=\"true\"").count();
+		let p2 = &html[at("p2")..at("p1")];
+		assert!(p2.contains("aria-pressed=\"true\""), "{p2}");
+		assert_eq!(pressed, 1, "{html}");
 	}
 
 	#[test]

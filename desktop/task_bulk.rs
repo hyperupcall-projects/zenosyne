@@ -124,19 +124,20 @@ pub fn project_choices(state: &State) -> Vec<ProjectChoice> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PriorityChoice(pub Option<Priority>);
+pub struct PriorityChoice(pub Priority);
 
 impl PriorityChoice {
+	/// P3, P2 then P1: the most urgent last.
 	pub const ALL: [Self; 3] = [
-		Self(Some(Priority::P1)),
-		Self(Some(Priority::P2)),
-		Self(None),
+		Self(Priority::ALL[0]),
+		Self(Priority::ALL[1]),
+		Self(Priority::ALL[2]),
 	];
 }
 
 impl std::fmt::Display for PriorityChoice {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.write_str(self.0.map_or("No priority", Priority::label))
+		f.write_str(self.0.label())
 	}
 }
 

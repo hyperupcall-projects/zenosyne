@@ -100,7 +100,7 @@ below show only changed fields; a wire response includes the other keys as null.
 | `due` | `YYYY-MM-DD`; empty clears | Keep due date |
 | `due_time` | 24-hour `HH:MM`; empty clears time | Keep due time |
 | `deadline` | `YYYY-MM-DD` or `YYYY-MM-DD HH:MM`; empty clears | Keep deadline |
-| `priority` | `P1`, `P2`, or `none` to clear | Keep priority |
+| `priority` | `P1`, `P2`, `P3`, or `none` to clear | Keep priority |
 | `minutes` | Integer 0–10080; zero clears estimate | Keep estimate |
 | `labels` | Complete replacement array; empty clears | Keep labels |
 | `projects` | Complete replacement array of known IDs; empty clears | Keep projects |

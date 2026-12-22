@@ -174,6 +174,16 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 		("on-danger-soft", palette.danger.weak.text),
 		("success", palette.success.base.color),
 		("warning", palette.warning.base.color),
+		("on-warning", palette.warning.base.text),
+		(
+			"warning-edge",
+			look::shade(palette.warning.base.color, look::FILLED_EDGE_SHADE),
+		),
+		(
+			"muted-edge",
+			look::shade(palette.secondary.base.color, look::FILLED_EDGE_SHADE),
+		),
+		("on-muted", palette.secondary.base.text),
 		("warning-soft", palette.warning.weak.color),
 		("on-warning-soft", palette.warning.weak.text),
 		("day-today", day_today),

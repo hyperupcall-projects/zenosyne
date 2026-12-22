@@ -359,7 +359,7 @@ newer one.
 | `ignored` | bool | `false` | See [Task status](#task-status) |
 | `backlog_section` | enum | `someday` | `next_week_or_two`, `next_month`, `next_quarter`, `next_year`, `someday`, `never`. A planning horizon. It does not change due dates |
 | `deadline` | `{date, time?}`? | — | When the task must be finished. Without a time, the whole day counts |
-| `priority` | `"P1"` / `"P2"`? | — | `P1` is the most urgent. Unset means no priority |
+| `priority` | `"P1"` / `"P2"` / `"P3"`? | — | `P1` is the most urgent, `P3` the least. Unset means no priority |
 | `projects` | `u64[]` | `[]` | [Project](#life-areas-goals-objectives-and-projects) IDs |
 | `labels` | string[] | `[]` | Free-form labels |
 | `location` | `u64`? | — | [Place](#places-and-travel) ID |

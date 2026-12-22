@@ -365,7 +365,10 @@ fn quick_add_help(metrics: &Metrics) -> Element<'static, Message> {
 			"Add a label. Use braces for names with spaces."
 		),
 		example("#Project   ·   {#Project name}", "Add an existing project."),
-		example("p1 / !1   ·   p2 / !2", "Set priority 1 or 2."),
+		example(
+			"p1 / !1   ·   p2 / !2   ·   p3 / !3",
+			"Set priority 1, 2 or 3."
+		),
 		example("~30m", "Set an estimate in minutes."),
 		iced::widget::rule::horizontal(1),
 		text("Dates").size(size).font(bold),
@@ -1146,32 +1149,29 @@ fn labels_field<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Elemen
 	content.into()
 }
 
-/// The task's priority: none, P1 or P2.
+/// The task's priority: P3, P2 or P1, the most urgent rightmost.
 fn priority_field<'a>(state: &State, task: &Event, metrics: &Metrics) -> Element<'a, Message> {
 	let current = tb::metadata(task).priority;
 	let busy = state.task_operations.busy.contains_task(&task.id)
 		|| (task.id == crate::inbox::DRAFT_ID
 			&& state.inbox.draft.as_ref().is_some_and(|d| d.saving));
 
-	let choices = std::iter::once((None, "None")).chain(
-		tb::Priority::ALL
-			.into_iter()
-			.map(|priority| (Some(priority), priority.label())),
-	);
-
 	let mut options = row![].spacing(6);
-	for (priority, label) in choices {
-		let mut choice = button(text(label).size(metrics.label()).center().width(Fill))
-			.width(Fill)
-			.style(if priority == current {
-				crate::ui::controls::primary
-			} else {
-				crate::ui::controls::secondary
-			});
+	for priority in tb::Priority::ALL {
+		let chosen = current == Some(priority);
+		let mut choice = button(
+			text(priority.label())
+				.size(metrics.label())
+				.center()
+				.width(Fill),
+		)
+		.width(Fill)
+		.style(crate::ui::controls::priority(priority, chosen));
+		// Pressing the chosen one again changes nothing.
 		if !busy {
 			choice = choice.on_press(msg(crate::task_editor::Action::Priority(
 				task.id.clone(),
-				priority,
+				Some(priority),
 			)));
 		}
 		options = options.push(choice);

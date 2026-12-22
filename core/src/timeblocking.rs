@@ -101,21 +101,37 @@ impl BacklogSection {
 	}
 }
 
-/// How urgent a task is. P1 is the most urgent; a task with neither has no
-/// priority at all.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// How urgent a task is. P1 is the most urgent and P3 the least; a task that
+/// was never given one has no priority at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Priority {
 	P1,
 	P2,
+	/// The least urgent, and the one a picker starts on.
+	#[default]
+	P3,
 }
 
 impl Priority {
-	pub const ALL: [Priority; 2] = [Priority::P1, Priority::P2];
+	/// Every priority in the order they are offered: least urgent first, so
+	/// the most urgent is rightmost.
+	pub const ALL: [Priority; 3] = [Priority::P3, Priority::P2, Priority::P1];
 
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::P1 => "P1",
 			Self::P2 => "P2",
+			Self::P3 => "P3",
+		}
+	}
+
+	/// The lowercase name the views use to color a priority: `p1` red, `p2`
+	/// yellow and `p3` the ordinary gray.
+	pub fn key(self) -> &'static str {
+		match self {
+			Self::P1 => "p1",
+			Self::P2 => "p2",
+			Self::P3 => "p3",
 		}
 	}
 }
@@ -292,6 +308,18 @@ pub fn needs_slot(event: &Event, events: &[Event], day_start_hour: u32) -> bool 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn priorities_are_offered_least_urgent_first_and_keep_their_stored_names() {
+		assert_eq!(Priority::ALL, [Priority::P3, Priority::P2, Priority::P1]);
+		assert_eq!(Priority::ALL.map(Priority::label), ["P3", "P2", "P1"]);
+		assert_eq!(Priority::default(), Priority::P3);
+		for priority in Priority::ALL {
+			let stored = serde_json::to_string(&priority).unwrap();
+			assert_eq!(stored, format!("\"{}\"", priority.label()));
+			assert_eq!(serde_json::from_str::<Priority>(&stored).unwrap(), priority);
+		}
+	}
 
 	#[test]
 	fn planning_in_the_past_is_not_a_deadline() {

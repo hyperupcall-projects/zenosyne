@@ -1142,22 +1142,21 @@ fn TaskDetails(
 			Field { label: "Priority",
 				div { class: "editor-row",
 					{
-						std::iter::once((None, "None"))
-							.chain(tb::Priority::ALL.into_iter().map(|priority| (Some(priority), priority.label())))
-							.map(|(priority, label)| {
-								let selected = priority == metadata.priority;
-								rsx! {
-									button {
-										key: "{label}",
-										class: if selected { "btn primary editor-grow" } else { "btn editor-grow" },
-										r#type: "button",
-										aria_pressed: selected.to_string(),
-										disabled,
-										onclick: move |_| draft.write().metadata.priority = priority,
-										"{label}"
-									}
+						tb::Priority::ALL.into_iter().map(|priority| {
+							let selected = Some(priority) == metadata.priority;
+							rsx! {
+								button {
+									key: "{priority.label()}",
+									class: "btn editor-grow priority",
+									"data-priority": priority.key(),
+									r#type: "button",
+									aria_pressed: selected.to_string(),
+									disabled,
+									onclick: move |_| draft.write().metadata.priority = Some(priority),
+									"{priority.label()}"
 								}
-							})
+							}
+						})
 					}
 				}
 			}

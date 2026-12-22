@@ -367,23 +367,14 @@ fn metadata_rows<'a>(
 	rows.push(field_line("Project", project_value.into(), metrics));
 
 	// Priority.
-	let priority = text(match m.priority {
-		Some(priority) => priority.label(),
-		None => {
-			if strict {
-				"No priority"
-			} else {
-				"None"
-			}
-		}
-	})
-	.size(size)
-	.style(if m.priority.is_none() && strict {
-		text::danger
-	} else {
-		text::default
-	});
-	rows.push(field_line("Priority", priority.into(), metrics));
+	let priority = match m.priority {
+		Some(priority) => crate::ui::controls::priority_badge(priority, size),
+		None => text(if strict { "No priority" } else { "None" })
+			.size(size)
+			.style(if strict { text::danger } else { text::default })
+			.into(),
+	};
+	rows.push(field_line("Priority", priority, metrics));
 
 	// Estimate duration.
 	let estimate = text(if m.minutes == 0 {

@@ -70,7 +70,7 @@ removed from the title when the task is saved.
 
 | Type | Sets |
 | --- | --- |
-| `p1`, `!1`, `p2`, `!2` | Priority 1 or 2 |
+| `p1`, `!1`, `p2`, `!2`, `p3`, `!3` | Priority 1, 2 or 3 (P1 is the most urgent) |
 | `@label` | A label |
 | `#Project` | A project, by its name (case doesn't matter) |
 | `~30m` | An estimate in minutes |
@@ -103,7 +103,7 @@ Clicking a task's title opens its details beside the list:
 | Due Date | When it is planned: a day, or a day and a time. Moving the start keeps the task's length |
 | Deadline | When it must be finished: a date, optionally with a time. Without a time the whole day counts |
 | Estimate | Minutes. `0` means no estimate, and such a task is placed as 30 minutes |
-| Priority | P1, P2 or none. P1 is the most urgent |
+| Priority | P3, P2 or P1, shown in that order. P1 is the most urgent and red, P2 yellow, P3 gray |
 | Projects, Labels | Shared with events. Labels can be created from the picker |
 | Location | A saved place |
 | Repeat | The [repeat controls](./calendar.md#repeating). A task repeats from its due date, or from today |
