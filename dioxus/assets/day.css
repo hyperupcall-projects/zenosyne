@@ -52,7 +52,7 @@ textarea {
 
 /* ---------------------------------------------------------------- navigation */
 
-/* Agenda, Plan and Tasks, then More, Clock, Life and Settings. */
+/* Agenda/Tasks and Plan, then More, Clock, Life and Settings. */
 .nav-card {
     --nav-edge: var(--edge);
     flex: none;
@@ -244,6 +244,39 @@ textarea {
     height: 26px;
 }
 
+.nav-card .nav-agenda-tasks {
+    position: relative;
+    width: 40px;
+}
+
+.nav-agenda-tasks-main,
+.nav-agenda-tasks-corner {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    color: var(--on-card);
+}
+
+.nav-agenda-tasks-main {
+    top: 2px;
+    left: 4px;
+}
+
+.nav-agenda-tasks-corner {
+    right: 1px;
+    bottom: 1px;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--nav-edge);
+    border-radius: var(--radius-small);
+    background: var(--card);
+}
+
+.nav-card .nav-agenda-tasks-corner svg {
+    width: 12px;
+    height: 12px;
+}
+
 .nav-tab:hover,
 .nav-tab:active {
     background: var(--hover);
@@ -257,7 +290,8 @@ textarea {
     cursor: default;
 }
 
-.nav-tab[aria-pressed="true"] {
+.nav-tab[aria-pressed="true"],
+.nav-agenda-tasks[data-active="true"] {
     background: var(--accent-soft);
     color: var(--on-accent-soft);
     border-color: var(--accent);
@@ -5926,16 +5960,6 @@ button.unresolved-bar:focus-visible {
     }
 }
 
-@media (max-width: 485px) {
-    .agenda-label {
-        display: none;
-    }
-
-    .nav-card .nav-agenda {
-        padding-inline: 0;
-    }
-}
-
 @media (max-width: 405px) {
     .plan-label {
         display: none;
@@ -5986,6 +6010,10 @@ button.unresolved-bar:focus-visible {
 
     .plan-menu .nav-caption {
         width: 100%;
+    }
+
+    .nav-card .nav-agenda-tasks {
+        width: 40px;
     }
 }
 

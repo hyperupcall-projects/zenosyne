@@ -94,8 +94,8 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		});
 		use_context_provider(|| habits::EventNames(habit_names));
 		let navigation = navigation::use_navigation(config);
-		let mut page = navigation.page;
-		use_hook(move || page.set(Page::Tasks));
+		let page = navigation.page;
+		use_hook(move || navigation.select_page(Page::Tasks));
 		use_context_provider(|| navigation);
 		let panels = navigation::use_panels();
 		use_context_provider(|| panels);
@@ -110,6 +110,23 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		}
 	}
 
+	fn switch_icons(html: &str) -> &str {
+		html.split_once("class=\"nav-agenda-tasks-main\"")
+			.unwrap()
+			.1
+			.split_once("</button>")
+			.unwrap()
+			.0
+	}
+
+	let click = |dom: &mut VirtualDom, button| {
+		let event = dioxus::core::Event::new(
+			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
+			true,
+		);
+		dom.runtime().handle_event("click", event, button);
+		dom.render_immediate_to_vec();
+	};
 	set_event_converter(Box::new(SerializedHtmlEventConverter));
 	// Exercise each real navigation listener to find the page actions without
 	// depending on the renderer's order for static and dynamic button nodes.
@@ -122,21 +139,15 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		let initial = dom.rebuild_to_vec();
 		if index == 0 {
 			let html = dioxus_ssr::render(&dom);
-			assert!(html.contains("aria-label=\"Agenda\""));
+			assert!(html.contains("aria-label=\"Switch to Agenda\""));
 			assert!(html.contains("aria-label=\"Multi-day\""));
 			assert!(html.contains("title=\"Switch time interval\""));
 			assert!(html.contains("aria-label=\"Switch time interval\""));
-			let tasks = html
-				.split_once("title=\"Tasks\"")
-				.unwrap()
-				.1
-				.split_once("</button>")
-				.unwrap()
-				.0;
-			assert!(tasks.contains("aria-label=\"Tasks\""));
-			assert!(tasks.contains("aria-pressed=\"true\""));
-			assert!(tasks.contains(include_str!("../../../assets/tasks.svg")));
-			assert!(!tasks.contains(">Tasks<"));
+			let icons = switch_icons(&html);
+			let tasks = icons
+				.find(include_str!("../../../assets/tasks.svg"))
+				.unwrap();
+			assert!(tasks < icons.find("nav-agenda-tasks-corner").unwrap());
 			let more = html.find("title=\"More\"").unwrap();
 			let clock = html.find("title=\"Clock\"").unwrap();
 			let life = html.find("title=\"Life\"").unwrap();
@@ -158,12 +169,8 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		let Some(&button) = buttons.get(index) else {
 			break;
 		};
-		let event = dioxus::core::Event::new(
-			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
-			true,
-		);
-		dom.runtime().handle_event("click", event, button);
-		dom.render_immediate_to_vec();
+		let tasks_icons = switch_icons(&dioxus_ssr::render(&dom)).to_owned();
+		click(&mut dom, button);
 		let (mut navigation, panels) = handle.get().unwrap();
 		if *panels.show_clock.peek() {
 			assert_eq!(*navigation.page.peek(), Page::Tasks);
@@ -202,8 +209,12 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		assert!(settings.contains("aria-pressed=\"true\""));
 		assert!(!html.contains("task-tabs"));
 		assert!(!html.contains("modal-backdrop"));
-		dom.in_runtime(|| navigation.page.set(Page::Tasks));
-		dom.render_immediate_to_vec();
+		assert!(html.contains("aria-label=\"Return to Tasks\""));
+		assert_eq!(switch_icons(&html), tasks_icons);
+		dom.in_runtime(|| navigation.task_tab.set(TaskTab::Inbox));
+		click(&mut dom, buttons[0]);
+		assert_eq!(*navigation.page.peek(), Page::Tasks);
+		assert_eq!(*navigation.task_tab.peek(), TaskTab::Inbox);
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("task-tabs"));
 		let settings = html
@@ -214,6 +225,21 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			.unwrap()
 			.0;
 		assert!(settings.contains("aria-pressed=\"false\""));
+		click(&mut dom, buttons[0]);
+		assert_eq!(*navigation.page.peek(), Page::Do);
+		let html = dioxus_ssr::render(&dom);
+		let agenda_icons = switch_icons(&html).to_owned();
+		assert_ne!(agenda_icons, tasks_icons);
+		dom.in_runtime(|| navigation.select_page(Page::Plan));
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("aria-label=\"Return to Agenda\""));
+		assert_eq!(switch_icons(&html), agenda_icons);
+		click(&mut dom, buttons[0]);
+		assert_eq!(*navigation.page.peek(), Page::Do);
+		click(&mut dom, buttons[0]);
+		assert_eq!(*navigation.page.peek(), Page::Tasks);
+		assert_eq!(*navigation.task_tab.peek(), TaskTab::Inbox);
 		opened_settings = true;
 		if opened_clock && opened_life {
 			break;

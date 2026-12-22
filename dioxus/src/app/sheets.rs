@@ -54,14 +54,14 @@ pub(super) fn CalendarSheets() -> Element {
 		mut revision,
 		..
 	} = use_context::<Session>();
+	let navigation = use_context::<Navigation>();
 	let Navigation {
 		current_day,
-		mut page,
 		scrolled,
 		follow_today,
 		mut pending_open,
 		..
-	} = use_context::<Navigation>();
+	} = navigation;
 	let Panels {
 		mut agenda_filter,
 		mut show_create,
@@ -191,14 +191,14 @@ pub(super) fn CalendarSheets() -> Element {
 				on_day: move |day| {
 					show_agenda.set(false);
 					agenda_filter.set(None);
-					page.set(Page::Do);
+					navigation.select_page(Page::Do);
 					day_nav.go_to(day, day == day::today(&config.peek().calendar));
 				},
 				on_open: move |event: Event| {
 					let day = day::event_day(&event, &config.peek().calendar);
 					show_agenda.set(false);
 					agenda_filter.set(None);
-					page.set(Page::Do);
+					navigation.select_page(Page::Do);
 					day_nav.go_to(day, day == day::today(&config.peek().calendar));
 					pending_open.set(Some(event.id));
 				},

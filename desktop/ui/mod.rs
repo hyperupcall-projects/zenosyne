@@ -61,7 +61,7 @@ use crate::app::{
 use crate::app::{Message, Popup, Screen, State};
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
-use zenosyne_core::theme::plan_layout::{AGENDA_LABEL, PlanLayout, SWITCH_INTERVAL_LABEL};
+use zenosyne_core::theme::plan_layout::{PlanLayout, SWITCH_INTERVAL_LABEL};
 
 use layout::Metrics;
 
@@ -506,19 +506,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		// Adding/removing a wrapper resets the state of all its descendants.
 		// Keep one stack with the calendar first, and append active dialogs.
 		let mut layers = vec![base.into()];
-		let nav_folded = nav_fit(&nav_metrics).folded;
 		match state.popup {
-			// The menu hangs off the Plan button. On a narrow bar that button
-			// lives in the Do/Plan popup, so the popup stays up underneath it.
-			Some(Popup::ViewMenu) if nav_folded => {
-				layers.push(do_plan_menu(state, &nav_metrics));
-				layers.push(view_menu(state, &nav_metrics));
-			}
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
-			// The bar may have widened enough to show Agenda and Plan.
-			Some(Popup::DoPlanMenu) if nav_folded => {
-				layers.push(do_plan_menu(state, &nav_metrics));
-			}
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
 			Some(Popup::Clock) => layers.push(timekeeping::popup(state, &nav_metrics)),
 			Some(Popup::NewMenu) => layers.push(inbox::new_menu(&nav_metrics, footer_width)),
@@ -762,6 +751,7 @@ const TAB_GROUP_GAP: f32 = 8.0;
 const NAV_LABEL: f32 = 13.0;
 const NAV_TAB_HEIGHT: f32 = 30.0;
 const NAV_ICON: f32 = 22.0;
+const AGENDA_TASKS_WIDTH: f32 = 36.0;
 const NAV_CAPTION_GAP: f32 = 4.0;
 const PLAN_MENU_GAP: f32 = NAV_CAPTION_GAP + 2.0;
 
@@ -785,7 +775,7 @@ impl CalendarNavSize {
 	};
 
 	fn icon_row_width(self) -> f32 {
-		3.0 * self.icon + 2.0 * self.gap + self.arrow + 1.0
+		AGENDA_TASKS_WIDTH + self.icon + self.gap + self.arrow + 1.0
 	}
 
 	fn button_width(self, label: &str, show_label: bool, metrics: &Metrics) -> f32 {
@@ -797,11 +787,10 @@ impl CalendarNavSize {
 	}
 }
 
-/// Drops Agenda's label first, then Plan's. The remaining destinations move
-/// into More in order, before resorting to a single calendar button.
+/// Drops Plan's label before moving tools into More. At the tightest widths
+/// Plan opens its menu directly instead of using a split button.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct NavFit {
-	agenda_label: bool,
 	plan_label: bool,
 	clock_in_more: bool,
 	life_in_more: bool,
@@ -821,7 +810,6 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 		.into_iter()
 		.fold(side, f32::max)
 		- side;
-	let agenda_width = standard.button_width(AGENDA_LABEL, true, metrics) - side;
 	let room_with_two_tools = metrics.size.width - (chrome + 2.0 * side + gap);
 	let calendar_size = if room_with_two_tools < standard.icon_row_width() {
 		CalendarNavSize::TIGHT
@@ -829,7 +817,6 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 		standard
 	};
 	NavFit {
-		agenda_label: room >= plan_width + agenda_width,
 		plan_label: room >= plan_width,
 		clock_in_more: room < 0.0,
 		life_in_more: room < -(side + gap),
@@ -909,7 +896,7 @@ fn subtab_rows(labels: &[&str], metrics: &Metrics) -> Vec<usize> {
 	rows
 }
 
-/// Agenda, Plan and task lists on the left, with the tools on the right.
+/// The Agenda/Tasks switch and Plan on the left, with the tools on the right.
 ///
 /// Planning destinations show their submenus beneath the main row.
 pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
@@ -930,23 +917,12 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 				| Screen::About
 		);
 
-	let left: Element<'a, Message> = if fit.folded {
-		let planning = state.range_view_active();
-		let active = state.popup == Some(Popup::DoPlanMenu)
-			|| (!planning && state.screen == Screen::Calendar)
-			|| state.standalone_tasks
-			|| plan_active(state);
-		icon_tab(
-			nav_icon::Icon::Calendar,
-			"Calendars and tasks",
-			"nav-do-plan",
-			active,
-			Message::Navigation(NavigationMessage::DoPlanMenuToggled),
-			tab_height(metrics),
-		)
-	} else {
-		do_and_plan(state, metrics, fit, false)
-	};
+	let left = row![
+		agenda_tasks_switch(state, metrics),
+		plan_button(state, metrics, fit)
+	]
+	.spacing(fit.calendar_size.gap)
+	.align_y(Center);
 	let more = icon_tab(
 		nav_icon::Icon::Masonry,
 		"More",
@@ -1062,48 +1038,83 @@ fn plan_active(state: &State) -> bool {
 		|| (state.day_plan_active() && state.screen.is_task_list())
 }
 
-/// Agenda, the split Plan button and the task shortcut. The fallback popup
-/// stacks Agenda above the other two controls.
-fn do_and_plan<'a>(
-	state: &'a State,
-	metrics: &Metrics,
-	fit: NavFit,
-	stacked: bool,
-) -> Element<'a, Message> {
-	let size = fit.calendar_size;
-	let show_agenda = fit.agenda_label || stacked;
-	let show_plan = fit.plan_label;
-	let caption_padding = |show_label| if show_label { tab_pad(metrics) } else { 0.0 };
-	let agenda_active = !state.range_view_active() && state.screen == Screen::Calendar;
-	let agenda = button(nav_caption(
-		nav_icon::Icon::Calendar,
-		AGENDA_LABEL,
-		show_agenda,
-		agenda_active,
-	))
-	.width(size.button_width(AGENDA_LABEL, show_agenda, metrics))
-	.height(tab_height(metrics))
-	.padding(Padding::from([0.0, caption_padding(show_agenda)]))
-	.on_press(Message::Navigation(NavigationMessage::ScreenSelected(
-		Screen::Calendar,
-	)))
-	.style(controls::top_nav(agenda_active));
-	let agenda = nav_target(agenda, AGENDA_LABEL, "nav-agenda", !show_agenda);
+fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	let active = state.current_agenda_or_tasks().is_some();
+	let tasks = state.remembered_agenda_or_tasks().is_task_list();
+	let (main, alternate) = if tasks {
+		(nav_icon::Icon::Tasks, nav_icon::Icon::Calendar)
+	} else {
+		(nav_icon::Icon::Calendar, nav_icon::Icon::Tasks)
+	};
+	let label = match (active, tasks) {
+		(true, true) => "Switch to Agenda",
+		(true, false) => "Switch to Tasks",
+		(false, true) => "Return to Tasks",
+		(false, false) => "Return to Agenda",
+	};
+	let main = container(nav_icon::view(main, NAV_ICON, false))
+		.width(Fill)
+		.height(Fill)
+		.padding(Padding {
+			top: 2.0,
+			left: 4.0,
+			..Padding::ZERO
+		});
+	let badge = container(nav_icon::view(alternate, 12.0, false))
+		.padding(1)
+		.style(|theme| container::Style {
+			background: Some(controls::card_color(theme).color.into()),
+			border: iced::Border {
+				color: controls::nav_edge_color(theme),
+				width: 1.0,
+				radius: controls::RADIUS_SMALL.into(),
+			},
+			..Default::default()
+		});
+	let badge = container(badge)
+		.width(Fill)
+		.height(Fill)
+		.align_x(Alignment::End)
+		.align_y(Alignment::End)
+		.padding(1);
+	let switch = button(iced::widget::stack![main, badge])
+		.width(AGENDA_TASKS_WIDTH)
+		.height(tab_height(metrics))
+		.padding(0)
+		.on_press(Message::Navigation(NavigationMessage::AgendaTasksPressed))
+		.style(controls::top_nav(active));
+	nav_target(switch, label, "nav-agenda-tasks", true)
+}
 
+/// The Plan control retains the last planning period.
+fn plan_button<'a>(state: &'a State, metrics: &Metrics, fit: NavFit) -> Element<'a, Message> {
+	let size = fit.calendar_size;
+	let show_plan = fit.plan_label;
 	let active = plan_active(state);
+	let icon = nav_icon::Icon::Plan(planning_layout(state.plan_view));
+	if fit.folded {
+		return container(icon_tab(
+			icon,
+			SWITCH_INTERVAL_LABEL,
+			"plan-menu-toggle",
+			active,
+			Message::Navigation(NavigationMessage::ViewMenuToggled),
+			tab_height(metrics),
+		))
+		.id("plan-switch")
+		.into();
+	}
 	let label = plan_view_label(state);
-	let period = button(nav_caption(
-		nav_icon::Icon::Plan(planning_layout(state.plan_view)),
-		label,
-		show_plan,
-		active,
-	))
-	.width(size.button_width(label, show_plan, metrics))
-	.height(tab_height(metrics))
-	.padding(Padding::from([0.0, caption_padding(show_plan)]))
-	.on_press(plan_view_message(state.plan_view))
-	.style(view_half_style(active));
-	let plan = container(
+	let period = button(nav_caption(icon, label, show_plan, active))
+		.width(size.button_width(label, show_plan, metrics))
+		.height(tab_height(metrics))
+		.padding(Padding::from([
+			0.0,
+			if show_plan { tab_pad(metrics) } else { 0.0 },
+		]))
+		.on_press(plan_view_message(state.plan_view))
+		.style(view_half_style(active));
+	container(
 		row![
 			nav_target(period, label, "nav-plan", !show_plan),
 			iced::widget::rule::vertical(1).style(|theme| iced::widget::rule::Style {
@@ -1126,26 +1137,8 @@ fn do_and_plan<'a>(
 		.align_y(Center),
 	)
 	.id("plan-switch")
-	.style(view_button_style(active));
-	let tasks = icon_tab(
-		nav_icon::Icon::Tasks,
-		"Tasks",
-		"nav-tasks",
-		state.standalone_tasks,
-		Message::Navigation(NavigationMessage::TaskListsSelected),
-		size.icon,
-	);
-	let plan_and_tasks = row![plan, tasks].spacing(size.gap).align_y(Center);
-	if stacked {
-		column![agenda, plan_and_tasks]
-			.spacing(tab_gap(metrics))
-			.into()
-	} else {
-		row![agenda, plan_and_tasks]
-			.spacing(size.gap)
-			.align_y(Center)
-			.into()
-	}
+	.style(view_button_style(active))
+	.into()
 }
 
 fn nav_caption<'a>(
@@ -1326,7 +1319,7 @@ fn view_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	}
 
 	let fit = nav_fit(metrics);
-	let left = plan_button_x(metrics, fit);
+	let left = TAB_SIDE_MARGIN + AGENDA_TASKS_WIDTH + fit.calendar_size.gap;
 	let width = plan_menu_width(metrics).min((metrics.size.width - left).max(1.0));
 	let card = container(panel)
 		.id("plan-menu")
@@ -1334,12 +1327,7 @@ fn view_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.padding(POPUP_PAD)
 		.style(crate::ui::controls::surface);
 
-	let top = if fit.folded {
-		// The split button sits on the second row of the calendar popup.
-		do_plan_menu_top(state, metrics) + POPUP_PAD + 2.0 * tab_height(metrics) + tab_gap(metrics)
-	} else {
-		TAB_TOP_MARGIN + tab_height(metrics)
-	};
+	let top = TAB_TOP_MARGIN + tab_height(metrics);
 	let layers: Vec<Element<'a, Message>> = vec![dismiss.into(), below_nav(top, left, card.into())];
 	iced::widget::stack(layers).into()
 }
@@ -1353,44 +1341,8 @@ fn plan_menu_width(metrics: &Metrics) -> f32 {
 	longest + NAV_ICON + PLAN_MENU_GAP + 2.0 * (POPUP_PAD + tab_pad(metrics))
 }
 
-fn do_plan_menu_top(state: &State, metrics: &Metrics) -> f32 {
-	tabs_height(state, metrics) + metrics.spacing
-}
-
-/// Agenda and Plan, shown from the calendar icon at extremely small widths.
-fn do_plan_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
-		.on_press(Message::Navigation(NavigationMessage::DoPlanMenuToggled));
-	let card = container(do_and_plan(state, metrics, nav_fit(metrics), true))
-		.id("do-plan-menu")
-		.padding(POPUP_PAD)
-		.style(crate::ui::controls::surface);
-	let layers: Vec<Element<'a, Message>> = vec![
-		dismiss.into(),
-		below_nav(
-			do_plan_menu_top(state, metrics),
-			TAB_SIDE_MARGIN,
-			card.into(),
-		),
-	];
-	iced::widget::stack(layers).into()
-}
-
 /// Padding inside a navigation popup card.
 const POPUP_PAD: f32 = 6.0;
-
-/// The Plan button's left edge, beside or beneath Agenda.
-fn plan_button_x(metrics: &Metrics, fit: NavFit) -> f32 {
-	if fit.folded {
-		TAB_SIDE_MARGIN + POPUP_PAD
-	} else {
-		TAB_SIDE_MARGIN
-			+ fit
-				.calendar_size
-				.button_width(AGENDA_LABEL, fit.agenda_label, metrics)
-			+ fit.calendar_size.gap
-	}
-}
 
 /// Places a popup card `left` pixels from the window edge, `top` pixels down.
 fn below_nav<'a>(top: f32, left: f32, card: Element<'a, Message>) -> Element<'a, Message> {

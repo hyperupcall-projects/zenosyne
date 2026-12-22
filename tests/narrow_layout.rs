@@ -456,8 +456,7 @@ fn text_in<'a>(
 	}
 }
 
-/// The left labels disappear before the right icons move, in the same order
-/// for every remembered planning view.
+/// Plan's label disappears before the tool icons move into More.
 #[test]
 fn the_tabs_are_one_row_in_two_groups() {
 	use zenosyne::app::CalendarView;
@@ -468,24 +467,19 @@ fn the_tabs_are_one_row_in_two_groups() {
 		CalendarView::Month,
 		CalendarView::Schedule,
 	] {
-		for (width, agenda, plan, clock, life) in [
-			(900.0, true, true, true, true),
-			(355.0, false, true, true, true),
-			(295.0, false, false, true, true),
-			(255.0, false, false, false, true),
-			(180.0, false, false, false, false),
+		for (width, plan, clock, life) in [
+			(900.0, true, true, true),
+			(355.0, true, true, true),
+			(270.0, false, true, true),
+			(230.0, false, false, true),
+			(180.0, false, false, false),
 		] {
 			let mut state = state();
 			state.plan_view = view;
 			let label = zenosyne::ui::plan_view_label(&state);
 			let mut ui = render(&state, Size::new(width, 500.0));
-			let agenda_bounds = nav(&mut ui, "nav-agenda");
+			let agenda_bounds = nav(&mut ui, "nav-agenda-tasks");
 			let plan_bounds = nav(&mut ui, "nav-plan");
-			assert_eq!(
-				ui.find(text_in("Agenda", agenda_bounds)).is_ok(),
-				agenda,
-				"{width}px"
-			);
 			assert_eq!(
 				ui.find(text_in(label, plan_bounds)).is_ok(),
 				plan,
@@ -505,10 +499,8 @@ fn the_tabs_are_one_row_in_two_groups() {
 				agenda_bounds,
 				plan_bounds,
 				nav(&mut ui, "plan-menu-toggle"),
-				nav(&mut ui, "nav-tasks"),
 				nav(&mut ui, "nav-more"),
 			];
-			assert!(ui.find(text_in("Tasks", bounds[3])).is_err());
 			if clock {
 				bounds.push(nav(&mut ui, "nav-clock"));
 			}
@@ -556,68 +548,42 @@ fn the_tab_text_keeps_its_size() {
 	);
 }
 
-/// At widths below the window minimum, the calendar popup holds the left controls.
+/// At widths below the window minimum, Plan becomes a menu button.
 #[test]
-fn the_calendar_icon_shows_agenda_plan_and_tasks() -> Result<(), Error> {
+fn the_agenda_tasks_switch_stays_reachable_beside_the_compact_plan_menu() -> Result<(), Error> {
 	use zenosyne::app::CalendarView;
 	let size = Size::new(160.0, 500.0);
 	let mut state = state();
-	state.plan_view = CalendarView::Schedule;
 	let mut ui = render(&state, size);
-	ui.click(iced::widget::Id::from("nav-do-plan"))?;
-	for message in ui.into_messages() {
-		let _ = app::update(&mut state, message);
-	}
-	assert_eq!(state.popup, Some(Popup::DoPlanMenu));
-
-	let mut ui = render(&state, size);
-	let icon = nav(&mut ui, "nav-do-plan");
-	let menu = nav(&mut ui, "do-plan-menu");
-	assert!(menu.y >= icon.y + icon.height, "the popup covers the bar");
-	assert!(menu.x >= 0.0 && menu.x + menu.width <= size.width);
-	let tasks = nav(&mut ui, "nav-tasks");
-	let arrow = nav(&mut ui, "plan-menu-toggle");
-	assert!(arrow.x + arrow.width <= tasks.x && arrow.y == tasks.y);
-	ui.click(iced::widget::Id::from("nav-plan"))?;
-	for message in ui.into_messages() {
-		let _ = app::update(&mut state, message);
-	}
-	assert_eq!(state.view, CalendarView::Schedule);
-	assert_eq!(state.popup, None, "choosing Plan puts the popup away");
-
-	let _ = app::update(
-		&mut state,
-		Message::Navigation(NavigationMessage::DoPlanMenuToggled),
-	);
-	let mut ui = render(&state, size);
-	let menu = nav(&mut ui, "do-plan-menu");
-	ui.click(text_in("Agenda", menu))?;
-	for message in ui.into_messages() {
-		let _ = app::update(&mut state, message);
-	}
-	assert_eq!(state.screen, Screen::Calendar);
-	assert!(!state.range_view_active());
-	assert_eq!(state.popup, None, "choosing Agenda puts the popup away");
-
-	// The arrow opens the Plan menu in the popup's place.
-	let _ = app::update(
-		&mut state,
-		Message::Navigation(NavigationMessage::DoPlanMenuToggled),
-	);
-	let mut ui = render(&state, size);
+	let switch = nav(&mut ui, "nav-agenda-tasks");
+	let plan = nav(&mut ui, "plan-menu-toggle");
+	assert!(switch.x + switch.width <= plan.x);
+	assert!(ui.find(iced::widget::Id::from("nav-plan")).is_err());
 	ui.click(iced::widget::Id::from("plan-menu-toggle"))?;
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);
 	}
 	assert_eq!(state.popup, Some(Popup::ViewMenu));
 
-	// The Plan menu hangs from the Plan button in the popup, inside the window.
 	let mut ui = render(&state, size);
-	let switch = nav(&mut ui, "plan-switch");
 	let menu = nav(&mut ui, "plan-menu");
-	assert!((menu.x - switch.x).abs() < 0.01, "{menu:?} and {switch:?}");
-	assert_eq!(menu.y, switch.y + switch.height);
+	assert!((menu.x - plan.x).abs() < 0.01, "{menu:?} and {plan:?}");
+	assert_eq!(menu.y, plan.y + plan.height);
 	assert!(menu.x + menu.width <= size.width);
+	ui.click(text_in("Agenda", menu))?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	assert_eq!(state.view, CalendarView::Schedule);
+	assert_eq!(state.popup, None);
+
+	let mut ui = render(&state, size);
+	ui.click(iced::widget::Id::from("nav-agenda-tasks"))?;
+	for message in ui.into_messages() {
+		let _ = app::update(&mut state, message);
+	}
+	assert_eq!(state.screen, Screen::Calendar);
+	assert_eq!(state.view, CalendarView::Day);
 	Ok(())
 }
 
@@ -745,7 +711,7 @@ fn life_shows_its_pages_and_opens_an_area_in_a_side_panel() -> Result<(), Error>
 
 	let mut ui = render(&state, Size::new(200.0, 500.0));
 	assert!(ui.find("Actions").is_err());
-	assert!(ui.find(iced::widget::Id::new("nav-agenda")).is_ok());
+	assert!(ui.find(iced::widget::Id::new("nav-agenda-tasks")).is_ok());
 	drop(ui);
 
 	let _ = app::update(
@@ -1115,7 +1081,7 @@ fn the_notepad_is_the_first_regular_tile_under_more() {
 		assert!(ui.find("Notepad").is_err(), "Notepad is a tab at {width}px");
 
 		assert!(
-			ui.find(iced::widget::Id::new("nav-agenda")).is_ok(),
+			ui.find(iced::widget::Id::new("nav-agenda-tasks")).is_ok(),
 			"the way back is missing at {width}px"
 		);
 		drop(ui);
@@ -1134,7 +1100,7 @@ fn the_notepad_is_the_first_regular_tile_under_more() {
 fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 	for (width, clock, tree) in [
 		(295.0, false, false),
-		(255.0, true, false),
+		(230.0, true, false),
 		(180.0, true, true),
 	] {
 		let mut state = state();

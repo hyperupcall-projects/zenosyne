@@ -327,9 +327,6 @@ impl Flash {
 pub enum Popup {
 	/// The Plan menu under the left-hand navigation group.
 	ViewMenu,
-	/// Do and Plan, shown from the calendar icon when the navigation is too
-	/// narrow to show them itself.
-	DoPlanMenu,
 	/// The More menu under the right-hand navigation group.
 	MoreMenu,
 	/// The ways to add from voice, text or a picture, rising from the
@@ -418,6 +415,9 @@ pub struct State {
 	pub screen: Screen,
 	/// The checklist opens task lists independently of the planning calendar.
 	pub(crate) standalone_tasks: bool,
+	/// Last screen from the Agenda/Tasks pair, and its last standalone task list.
+	last_agenda_or_tasks: Screen,
+	last_task_list: Screen,
 	pub view: CalendarView,
 	/// Last period chosen for the Plan split button.
 	pub plan_view: CalendarView,
@@ -602,15 +602,13 @@ pub enum Message {
 #[derive(Debug, Clone)]
 pub enum NavigationMessage {
 	ScreenSelected(Screen),
-	TaskListsSelected,
+	AgendaTasksPressed,
 	/// Resolve on a row of the day view's unresolved-tasks bar: the Tasks
 	/// list where that kind of task is dealt with.
 	TaskListOpened(zenosyne_core::unresolved::Kind),
 	PlanTabSelected(PlanTab),
 	PlanDaySelected,
 	ViewMenuToggled,
-	/// The calendar icon standing in for Do and Plan was pressed.
-	DoPlanMenuToggled,
 	MoreMenuToggled,
 	/// The clock icon, between More and Life.
 	ClockToggled,
@@ -1160,6 +1158,8 @@ impl State {
 			sleep_details: None,
 			screen: Screen::Calendar,
 			standalone_tasks: false,
+			last_agenda_or_tasks: Screen::Calendar,
+			last_task_list: Screen::Overdue,
 			view: CalendarView::default(),
 			plan_view: CalendarView::Day,
 			week_anchor: calendar::day_at(crate::clock::now(), day_end_hour),
@@ -1324,10 +1324,9 @@ impl State {
 		}
 	}
 
-	/// Closes the Plan menu, and the Do and Plan popup it can be chosen from.
+	/// Closes the Plan menu if it is showing.
 	pub fn close_plan_menus(&mut self) {
 		self.close_popup(Popup::ViewMenu);
-		self.close_popup(Popup::DoPlanMenu);
 	}
 
 	/// Closes the calendar's popup, leaving the navigation menus alone.
@@ -1476,6 +1475,18 @@ impl State {
 
 	pub fn range_view_active(&self) -> bool {
 		self.view != CalendarView::Day
+	}
+
+	pub(crate) fn current_agenda_or_tasks(&self) -> Option<Screen> {
+		(!self.range_view_active()
+			&& (self.screen == Screen::Calendar
+				|| (self.standalone_tasks && self.screen.is_task_list())))
+		.then_some(self.screen)
+	}
+
+	pub(crate) fn remembered_agenda_or_tasks(&self) -> Screen {
+		self.current_agenda_or_tasks()
+			.unwrap_or(self.last_agenda_or_tasks)
 	}
 
 	/// The days the day view shows side by side, oldest first. One day is
@@ -1793,6 +1804,12 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	);
 	state.habits.roll_over();
 	let task = dispatch(state, message);
+	if let Some(screen) = state.current_agenda_or_tasks() {
+		state.last_agenda_or_tasks = screen;
+		if screen.is_task_list() {
+			state.last_task_list = screen;
+		}
+	}
 	// Columns that no longer hold the selected day start at it instead.
 	state.day_columns_start = state.day_dates()[0];
 	// Events and trips share one details pane, including newly created events.

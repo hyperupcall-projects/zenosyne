@@ -4,13 +4,17 @@ use super::*;
 
 pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Message> {
 	match message {
-		NavigationMessage::TaskListsSelected => {
-			let screen = if state.screen.is_task_list() {
-				state.screen
-			} else {
-				Screen::Overdue
+		NavigationMessage::AgendaTasksPressed => {
+			let target = match state.current_agenda_or_tasks() {
+				Some(Screen::Calendar) => state.last_task_list,
+				Some(_) => Screen::Calendar,
+				None => state.last_agenda_or_tasks,
 			};
-			open_task_lists(state, screen)
+			if target.is_task_list() {
+				open_task_lists(state, target)
+			} else {
+				select_top_level_screen(state, target)
+			}
 		}
 		NavigationMessage::TaskListOpened(kind) => {
 			use zenosyne_core::unresolved::Kind;
@@ -58,10 +62,6 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 		}
 		NavigationMessage::ViewMenuToggled => {
 			state.toggle_popup(Popup::ViewMenu);
-			Task::none()
-		}
-		NavigationMessage::DoPlanMenuToggled => {
-			state.toggle_popup(Popup::DoPlanMenu);
 			Task::none()
 		}
 		NavigationMessage::MoreMenuToggled => {

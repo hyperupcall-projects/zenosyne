@@ -1,10 +1,11 @@
 //! Page navigation and the transient selections shared by calendar surfaces.
 use super::*;
-use zenosyne_core::theme::plan_layout::{AGENDA_LABEL, SWITCH_INTERVAL_LABEL};
+use zenosyne_core::theme::plan_layout::SWITCH_INTERVAL_LABEL;
 #[derive(Clone, Copy)]
 pub(super) struct Navigation {
 	pub current_day: Signal<NaiveDate>,
 	pub page: Signal<Page>,
+	last_agenda_or_tasks: Signal<Page>,
 	pub plan_view: Signal<PlanView>,
 	pub plan_days: Signal<u8>,
 	pub task_tab: Signal<TaskTab>,
@@ -15,6 +16,15 @@ pub(super) struct Navigation {
 	pub scrolled: Signal<bool>,
 	pub follow_today: Signal<bool>,
 	pub pending_open: Signal<Option<String>>,
+}
+
+impl Navigation {
+	pub(super) fn select_page(mut self, page: Page) {
+		if matches!(page, Page::Do | Page::Tasks) {
+			self.last_agenda_or_tasks.set(page);
+		}
+		self.page.set(page);
+	}
 }
 #[derive(Clone, Copy)]
 pub(super) struct Panels {
@@ -55,6 +65,7 @@ pub(super) struct Selection {
 pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> Navigation {
 	let current_day = use_signal(|| day::today(&config.peek().calendar));
 	let page = use_signal(|| Page::Do);
+	let last_agenda_or_tasks = use_signal(|| Page::Do);
 	let plan_view = use_signal(|| PlanView::MultiDay);
 	let plan_days = use_signal(|| 3);
 	let task_tab = use_signal(|| TaskTab::Overdue);
@@ -68,6 +79,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 	Navigation {
 		current_day,
 		page,
+		last_agenda_or_tasks,
 		plan_view,
 		plan_days,
 		task_tab,
@@ -173,16 +185,18 @@ pub(super) fn SelectionLifetime() -> Element {
 
 #[component]
 pub(super) fn Topbar() -> Element {
+	let navigation = use_context::<Navigation>();
 	let Navigation {
 		current_day,
-		mut page,
+		page,
+		last_agenda_or_tasks,
 		plan_view,
 		task_tab,
 		mut plan_menu_open,
 		plan_anchor,
 		mut scrolled,
 		..
-	} = use_context::<Navigation>();
+	} = navigation;
 	let Panels {
 		show_notes,
 		show_scratch,
@@ -198,7 +212,7 @@ pub(super) fn Topbar() -> Element {
 		show_clock.set(false);
 		plan_menu_open.set(false);
 		scrolled.set(false);
-		page.set(Page::Settings);
+		navigation.select_page(Page::Settings);
 	};
 	let plan_nav = PlanNav {
 		page,
@@ -209,6 +223,23 @@ pub(super) fn Topbar() -> Element {
 	};
 	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
+	let switch_active = matches!(page(), Page::Do | Page::Tasks);
+	let shown = if switch_active {
+		page()
+	} else {
+		last_agenda_or_tasks()
+	};
+	let switch_label = match (switch_active, shown == Page::Tasks) {
+		(true, true) => "Switch to Agenda",
+		(true, false) => "Switch to Tasks",
+		(false, true) => "Return to Tasks",
+		(false, false) => "Return to Agenda",
+	};
+	let (main_icon, corner_icon) = if shown == Page::Tasks {
+		(NavIcon::Tasks, NavIcon::Calendar)
+	} else {
+		(NavIcon::Calendar, NavIcon::Tasks)
+	};
 	let more_active = show_more()
 		|| page() == Page::Habits
 		|| page() == Page::ScreenTime
@@ -248,17 +279,26 @@ pub(super) fn Topbar() -> Element {
 		header { class: "nav-card",
 			div { class: "nav-row",
 				button {
-					class: "nav-tab nav-caption nav-agenda",
-					title: AGENDA_LABEL,
-					aria_label: AGENDA_LABEL,
-					aria_pressed: (page() == Page::Do).to_string(),
+					class: "nav-tab nav-icon nav-agenda-tasks",
+					title: switch_label,
+					aria_label: switch_label,
+					"data-active": switch_active.to_string(),
 					onclick: move |_| {
 						show_clock.set(false);
 						plan_menu_open.set(false);
-						page.set(Page::Do);
+						let target = match *page.peek() {
+							Page::Do => Page::Tasks,
+							Page::Tasks => Page::Do,
+							_ => *last_agenda_or_tasks.peek(),
+						};
+						navigation.select_page(target);
 					},
-					{nav_icon(NavIcon::Calendar)}
-					span { class: "agenda-label", "{AGENDA_LABEL}" }
+					span { class: "nav-agenda-tasks-main", aria_hidden: "true",
+						{nav_icon(main_icon)}
+					}
+					span { class: "nav-agenda-tasks-corner", aria_hidden: "true",
+						{nav_icon(corner_icon)}
+					},
 				}
 				div { class: "plan-anchor",
 					div { class: if plan_active { "plan-switch active" } else { "plan-switch" },
@@ -287,22 +327,6 @@ pub(super) fn Topbar() -> Element {
 						}
 					}
 					{plan_menu}
-				}
-				button {
-					class: "nav-tab nav-icon",
-					title: "Tasks",
-					aria_label: "Tasks",
-					aria_pressed: (page() == Page::Tasks).to_string(),
-					onclick: move |_| {
-						show_clock.set(false);
-						plan_menu_open.set(false);
-						page.set(Page::Tasks);
-					},
-					span {
-						class: "nav-tasks-icon",
-						aria_hidden: "true",
-						dangerous_inner_html: include_str!("../../../assets/tasks.svg"),
-					}
 				}
 				div { class: "spacer" }
 				button {
@@ -341,7 +365,7 @@ pub(super) fn Topbar() -> Element {
 						show_more.set(false);
 						show_clock.set(false);
 						plan_menu_open.set(false);
-						page.set(Page::Life);
+						navigation.select_page(Page::Life);
 					},
 					{nav_icon(NavIcon::Life)}
 				}
@@ -367,14 +391,14 @@ pub(super) fn Topbar() -> Element {
 
 pub(super) fn use_begin_alarm() -> Callback<()> {
 	let Session { config, .. } = use_context::<Session>();
+	let navigation = use_context::<Navigation>();
 	let Navigation {
 		current_day,
-		mut page,
 		scrolled,
 		follow_today,
 		pending_open,
 		..
-	} = use_context::<Navigation>();
+	} = navigation;
 	let Panels {
 		mut show_actions,
 		mut show_clock,
@@ -398,7 +422,7 @@ pub(super) fn use_begin_alarm() -> Callback<()> {
 		let day = (at - chrono::Duration::hours(i64::from(hour_start))).date();
 		show_actions.set(false);
 		show_clock.set(false);
-		page.set(Page::Do);
+		navigation.select_page(Page::Do);
 		day_nav.go_to(day, day == day::today(&config.peek().calendar));
 		alarm_placement.set(Some(at));
 		spawn(async move {
@@ -435,7 +459,6 @@ pub(super) fn NavigationProvider(children: Element) -> Element {
 /// and then that list's tab would.
 fn resolve_tasks(navigation: Navigation, panels: Panels) -> Callback<crate::UnresolvedKind> {
 	let Navigation {
-		mut page,
 		mut task_tab,
 		mut plan_menu_open,
 		..
@@ -445,6 +468,6 @@ fn resolve_tasks(navigation: Navigation, panels: Panels) -> Callback<crate::Unre
 		show_clock.set(false);
 		plan_menu_open.set(false);
 		task_tab.set(crate::resolving_tab(kind));
-		page.set(Page::Tasks);
+		navigation.select_page(Page::Tasks);
 	})
 }

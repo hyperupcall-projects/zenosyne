@@ -593,7 +593,7 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 				let size = Size::new(width, 900.0);
 
 				let mut ui = render_main(&state, size);
-				let agenda = ui.find(iced::widget::Id::new("nav-agenda"))?.bounds();
+				let agenda = ui.find(iced::widget::Id::new("nav-agenda-tasks"))?.bounds();
 				let menu_anchor = ui.find(iced::widget::Id::new("plan-switch"))?.bounds();
 				assert!(agenda.x + agenda.width <= menu_anchor.x);
 				assert_eq!(agenda.y, menu_anchor.y);
@@ -662,7 +662,7 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 }
 
 #[test]
-fn the_task_icon_opens_standalone_lists_and_plan_reopens_the_calendar() -> Result<(), Error> {
+fn the_switch_restores_agenda_and_the_exact_standalone_task_list() -> Result<(), Error> {
 	use zenosyne::app::CalendarView;
 	for (width, entry) in [
 		(180.0, None),
@@ -678,15 +678,26 @@ fn the_task_icon_opens_standalone_lists_and_plan_reopens_the_calendar() -> Resul
 		),
 	] {
 		let mut state = state();
+		state.view = CalendarView::Day;
 		state.main_window = Some(iced::window::Id::unique());
+		let from_plan = entry.is_some();
 		if let Some(entry) = entry {
 			let _ = app::update(&mut state, entry);
 			assert!(state.editor_window.is_some());
 		}
 		let plan_view = state.plan_view;
 		let size = Size::new(width, 700.0);
+		if from_plan {
+			let mut ui = render_main(&state, size);
+			ui.click(iced::widget::Id::new("nav-agenda-tasks"))?;
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			assert_eq!(state.screen, Screen::Calendar);
+			assert!(!state.range_view_active());
+		}
 		let mut ui = render_main(&state, size);
-		ui.click(iced::widget::Id::new("nav-tasks"))?;
+		ui.click(iced::widget::Id::new("nav-agenda-tasks"))?;
 		for message in ui.into_messages() {
 			let _ = app::update(&mut state, message);
 		}
@@ -704,22 +715,38 @@ fn the_task_icon_opens_standalone_lists_and_plan_reopens_the_calendar() -> Resul
 		for message in ui.into_messages() {
 			let _ = app::update(&mut state, message);
 		}
-		let mut ui = render_main(&state, size);
-		ui.click(iced::widget::Id::new("nav-tasks"))?;
-		for message in ui.into_messages() {
-			let _ = app::update(&mut state, message);
-		}
-		assert_eq!(state.screen, Screen::Inbox);
-		assert!(state.editor_window.is_none());
 
-		let mut ui = render_main(&state, size);
-		ui.click(iced::widget::Id::new("nav-plan"))?;
-		for message in ui.into_messages() {
-			let _ = app::update(&mut state, message);
+		for away in ["nav-settings", "nav-plan"] {
+			let mut ui = render_main(&state, size);
+			ui.click(iced::widget::Id::new(away))?;
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			if away == "nav-plan" {
+				assert_eq!(state.view, plan_view);
+				assert!(state.day_plan_active() || state.range_view_active());
+				assert!(state.editor_window.is_some());
+			} else {
+				assert_eq!(state.screen, Screen::Settings);
+			}
+
+			let mut ui = render_main(&state, size);
+			ui.click(iced::widget::Id::new("nav-agenda-tasks"))?;
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			assert_eq!(state.screen, Screen::Inbox);
+			assert!(!state.day_plan_active());
+			assert!(state.editor_window.is_none());
 		}
-		assert_eq!(state.view, plan_view);
-		assert!(state.day_plan_active() || state.range_view_active());
-		assert!(state.editor_window.is_some());
+		for expected in [Screen::Calendar, Screen::Inbox] {
+			let mut ui = render_main(&state, size);
+			ui.click(iced::widget::Id::new("nav-agenda-tasks"))?;
+			for message in ui.into_messages() {
+				let _ = app::update(&mut state, message);
+			}
+			assert_eq!(state.screen, expected);
+		}
 	}
 	Ok(())
 }
@@ -736,13 +763,13 @@ fn agenda_exits_planning_and_opens_the_day_panel() -> Result<(), Error> {
 		let size = Size::new(180.0, 700.0);
 
 		let mut ui = render_main(&state, size);
-		ui.click(iced::widget::Id::new("nav-agenda"))?;
+		ui.click(iced::widget::Id::new("nav-agenda-tasks"))?;
 		let message = ui
 			.into_messages()
 			.find(|m| {
 				matches!(
 					m,
-					Message::Navigation(NavigationMessage::ScreenSelected(Screen::Calendar))
+					Message::Navigation(NavigationMessage::AgendaTasksPressed)
 				)
 			})
 			.unwrap();
@@ -946,7 +973,7 @@ fn weekly_picker_emits_hover_and_selection_and_tabs_remain_reachable() -> Result
 	state.overview_month_open = false;
 	for width in [180.0, 260.0, 900.0] {
 		let mut ui = render_main(&state, Size::new(width, 700.0));
-		let weekly = ui.find(iced::widget::Id::new("nav-agenda"))?.bounds();
+		let weekly = ui.find(iced::widget::Id::new("nav-agenda-tasks"))?.bounds();
 		assert!(weekly.x >= 0.0 && weekly.x + weekly.width <= width);
 		drop(ui);
 		open_plan(&mut state, Size::new(width, 700.0))?;

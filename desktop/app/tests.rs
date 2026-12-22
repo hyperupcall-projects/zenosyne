@@ -4014,10 +4014,6 @@ fn opening_a_popup_replaces_the_one_on_show() {
 			Popup::ViewMenu,
 		),
 		(
-			Message::Navigation(NavigationMessage::DoPlanMenuToggled),
-			Popup::DoPlanMenu,
-		),
-		(
 			Message::Navigation(NavigationMessage::MoreMenuToggled),
 			Popup::MoreMenu,
 		),
@@ -4051,7 +4047,6 @@ fn opening_a_popup_replaces_the_one_on_show() {
 fn escape_puts_away_the_popup_on_show() {
 	for popup in [
 		Popup::ViewMenu,
-		Popup::DoPlanMenu,
 		Popup::MoreMenu,
 		Popup::CalendarMenu,
 		Popup::CalendarSearch,
@@ -4142,7 +4137,6 @@ fn the_log_and_the_navigation_menus_keep_their_own_rules() {
 	// The log puts the menus away.
 	for popup in [
 		Popup::ViewMenu,
-		Popup::DoPlanMenu,
 		Popup::MoreMenu,
 		Popup::NewMenu,
 		Popup::Clock,

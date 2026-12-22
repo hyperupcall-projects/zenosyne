@@ -328,6 +328,7 @@ fn nav_tab(
 enum NavIcon {
 	Masonry,
 	Calendar,
+	Tasks,
 	Plan(look::plan_layout::PlanLayout),
 	Life,
 	Settings,
@@ -339,6 +340,11 @@ fn nav_icon(icon: NavIcon) -> Element {
 	use zenosyne_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
 
 	let drawing = match icon {
+		NavIcon::Tasks => {
+			return rsx! {
+				span { aria_hidden: "true", dangerous_inner_html: include_str!("../../assets/tasks.svg") }
+			};
+		}
 		NavIcon::Masonry => rsx! {
 			for (item, [x, y, width, height]) in MASONRY_TILES {
 				rect {
