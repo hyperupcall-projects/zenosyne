@@ -227,7 +227,7 @@ pub(super) fn DayHeader() -> Element {
 
 	rsx! {
 		div { class: "day-header",
-			div { class: "day-controls",
+			div { class: "day-controls compact-controls",
 				{month_picker(
 					calendar::weekday_month_day_label(selected_day),
 					selected_day,

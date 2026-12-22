@@ -498,6 +498,21 @@ textarea {
     gap: 2px 5px;
 }
 
+/* The Schedule's and the planner's headers share one compact size, so the
+   picker, steps, View and Actions look alike on every calendar page. */
+.compact-controls > .btn,
+.compact-controls > .month-anchor > .btn,
+.compact-controls > .step-group > .btn {
+    height: 2em;
+    min-height: 0;
+    padding: 0 8px;
+}
+
+.compact-controls > .step-group > .btn.step {
+    width: 2em;
+    padding: 0;
+}
+
 /* ---------------------------------------------------------------- month picker */
 
 .month-anchor {
@@ -5996,18 +6011,6 @@ button.unresolved-bar:focus-visible {
     flex-wrap: nowrap;
 }
 
-.planner-controls > .btn,
-.planner-controls > .month-anchor > .btn,
-.planner-controls > .step-group > .btn {
-    height: 2em;
-    min-height: 0;
-    padding: 0 8px;
-}
-
-.planner-controls > .step-group > .btn.step {
-    width: 2em;
-    padding: 0;
-}
 
 .planner-controls > .planner-heading {
     min-width: 0;

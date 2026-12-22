@@ -231,7 +231,7 @@ pub fn Planner(
 	rsx! {
 		section { class: if full_month { "mobile-planner month-mode" } else { "mobile-planner" }, aria_label: "Planning calendar",
 			div { class: "day-header",
-				div { class: "day-controls planner-controls",
+				div { class: "day-controls compact-controls planner-controls",
 					if full_month || agenda_mode {
 						button {
 							class: "btn planner-heading",
@@ -633,7 +633,7 @@ mod tests {
 			dom.rebuild_in_place();
 			let html = dioxus_ssr::render(&dom);
 			let toolbar = html
-				.split_once("class=\"day-controls planner-controls\">")
+				.split_once("class=\"day-controls compact-controls planner-controls\">")
 				.unwrap()
 				.1;
 			let actions = "</div><button class=\"btn\">View</button><div class=\"month-anchor\"><button class=\"btn\">Actions</button></div>";
