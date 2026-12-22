@@ -1,13 +1,14 @@
 //! Adding things: a task with the quick-add keywords, an event, a time block,
-//! or a night's sleep.
+//! or a habit. Sleep is recorded from the calendar itself, as on the desktop.
 
-use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
 use zenosyne_core::ai_input::events::ReviewDate;
 use zenosyne_core::calendar::all_day::Mode;
 use zenosyne_core::calendar::time_format::TimeFormat;
-use zenosyne_core::calendar::{self, Calendar, Details, Event, sleep};
+use zenosyne_core::calendar::{self, Calendar, Details, Event};
 use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
+use zenosyne_core::recurrence::{self, Rule};
 use zenosyne_core::task_input::{self, Value};
 use zenosyne_core::timeblocking as tb;
 
@@ -15,6 +16,7 @@ use crate::ai_input::{self, Capture, CaptureIcons, TaskDraft};
 use crate::calendar_gestures::TimeRange;
 use crate::day::{self, NewEvent};
 use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsField, worker};
+use crate::repeat::RepeatEditor;
 use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
 use serde_json::json;
 
@@ -24,7 +26,7 @@ pub enum Kind {
 	Task,
 	Event,
 	Block,
-	Sleep,
+	Habit,
 }
 
 /// When a new event starts by default: the next hour today, or 9 on another day.
@@ -35,20 +37,6 @@ fn default_times(day: NaiveDate, today: NaiveDate, now_hour: u32) -> (String, St
 		9
 	};
 	(format!("{hour:02}:00"), format!("{:02}:00", hour + 1))
-}
-
-/// A night ending on `day`, starting from the weekly schedule: (start date,
-/// wake-up date, bedtime, wake-up).
-fn sleep_defaults(day: NaiveDate, settings: &CalendarSettings) -> (String, String, String, String) {
-	let mut schedule = settings.sleep_schedule;
-	schedule[day.weekday().num_days_from_monday() as usize] = sleep::times_for(settings, day);
-	let (start, end) = sleep::plan(day, &schedule);
-	(
-		start.date_naive().to_string(),
-		end.date_naive().to_string(),
-		start.format("%H:%M").to_string(),
-		end.format("%H:%M").to_string(),
-	)
 }
 
 /// `date` (`YYYY-MM-DD`) at `time` (`HH:MM`), when both read.
@@ -86,33 +74,32 @@ fn task_in_range(range: TimeRange) -> TaskDraft {
 	task
 }
 
-/// Records a night typed in by hand. Blocking: callers run it on a worker.
-fn create_sleep(new: &NewEvent, settings: &CalendarSettings) -> Result<(), String> {
-	let (start, end) = NewEvent {
-		title: "Sleep".to_owned(),
-		..new.clone()
-	}
-	.range()?;
+/// Adds a habit event counting towards the habit of its title, which is
+/// created when there is none, as the desktop's Inbox does. Blocking: callers
+/// run it on a worker.
+fn create_habit(new: &NewEvent, rule: Rule, settings: &CalendarSettings) -> Result<(), String> {
+	let (start, end) = new.range()?;
+	let color = calendar::colors::selection(&new.color_input)?;
 	let event = Event {
-		color: sleep::COLOR,
 		details: Details {
-			sleep: Some(sleep::Record {
-				automatic: false,
-				estimated_start: false,
-				estimated_end: false,
-				..sleep::Record::planned(end.date_naive())
-			}),
+			description: new.description.clone(),
+			habit: true,
 			..Default::default()
 		},
 		..Event::new(
-			sleep::NEW_ID,
+			String::new(),
 			settings.app_calendar.clone().unwrap_or_default(),
-			"Sleep",
+			new.title.trim(),
 			start,
 			end,
 		)
 	};
-	sleep::save(settings, event, true).map(|_| ())
+	let mut draft = calendar::EditDraft::from_event(&event);
+	draft.rule = rule;
+	// A rule that cannot be written leaves no new habit behind.
+	draft.recurrence_lines()?;
+	let habit = crate::habits::for_title(&new.title)?;
+	calendar::create_habit(&draft, color.as_deref(), &habit).map(|_| ())
 }
 
 /// What a recognized keyword will set, in words.
@@ -184,6 +171,7 @@ pub fn CreateSheet(
 	let mut title = use_signal(move || initial_title);
 	let mut description = use_signal(move || initial_description);
 	let mut color_input = use_signal(String::new);
+	let mut habit_rule = use_signal(|| None::<Rule>);
 	let mut date = use_signal(|| range.map_or(day, |range| range.start.date()).to_string());
 	let mut end_date = use_signal(|| range.map_or(day, |range| range.end.date()).to_string());
 	let mut all_day = use_signal(|| false);
@@ -253,7 +241,7 @@ pub fn CreateSheet(
 					.map_or(colors::DEFAULT_EVENT, |calendar| calendar.color),
 			),
 			Kind::Block => ("Time block", settings.time_block_color()),
-			Kind::Sleep => ("Sleep", settings.sleep_color()),
+			Kind::Habit => ("Habit", settings.habit_color()),
 		};
 		day::Source {
 			name: name.to_owned(),
@@ -281,16 +269,12 @@ pub fn CreateSheet(
 		.map_or_else(Vec::new, |(from, _)| {
 			calendar::span::occupied(from, None, &events, &calendars, &settings)
 		});
-	// The clocks alone have to place a night within a day.
-	let span_longest = (kind() == Kind::Sleep).then_some(24 * 60 - 1);
-	let (start_label, end_label, start_time_label, end_time_label) = if kind() == Kind::Sleep {
-		("Bedtime", "Wake-up", "Bedtime", "Wake-up")
-	} else {
-		("Start", "End", "Start time", "End time")
-	};
-	let sleep_settings = settings.clone();
+	// A habit always repeats: weekly on its first day until another rule is
+	// chosen, as the desktop starts one.
+	let first_day = NaiveDate::parse_from_str(date().trim(), "%Y-%m-%d").unwrap_or(day);
+	let rule = habit_rule().unwrap_or_else(|| Rule::weekly(first_day));
+	let week_start = settings.first_day_of_week;
 	let tab = |label: &'static str, this: Kind| {
-		let sleep_settings = sleep_settings.clone();
 		rsx! {
 			button {
 				class: "nav-tab",
@@ -299,13 +283,6 @@ pub fn CreateSheet(
 				aria_pressed: (kind() == this).to_string(),
 				onclick: move |_| {
 					if kind() == Kind::Event { review.stash(); selected.set(None); }
-					if this == Kind::Sleep && kind() != Kind::Sleep && range.is_none() {
-						let (first, last, bedtime, wakeup) = sleep_defaults(day, &sleep_settings);
-						date.set(first);
-						end_date.set(last);
-						start.set(bedtime);
-						end.set(wakeup);
-					}
 					kind.set(this);
 					error.set(None);
 				},
@@ -315,6 +292,7 @@ pub fn CreateSheet(
 	};
 
 	let submit_projects = projects.clone();
+	let habit_rule_now = rule.clone();
 	let save = Callback::new(move |batch: bool| {
 		if busy() || ai_active() || (capture().reads_events() && selected().is_none()) {
 			return;
@@ -329,6 +307,7 @@ pub fn CreateSheet(
 		let projects = submit_projects.clone();
 		let target = calendar_id();
 		let chosen = kind();
+		let rule = habit_rule_now.clone();
 		busy.set(true);
 		adding_all.set(batch);
 		error.set(None);
@@ -339,6 +318,7 @@ pub fn CreateSheet(
 				new.combined &= chosen == Kind::Event;
 				let settings = settings.clone();
 				let target = target.clone();
+				let rule = rule.clone();
 				let saving_proposal = selected().filter(|_| chosen == Kind::Event);
 				let (task_title, mut task) = task_details().merge(&new.title, today, &projects);
 				let result = worker(move || match chosen {
@@ -349,7 +329,7 @@ pub fn CreateSheet(
 					Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
 					Kind::Event => day::create_event(&new, &target),
 					Kind::Block => day::create_time_block(&new, &settings),
-					Kind::Sleep => create_sleep(&new, &settings),
+					Kind::Habit => create_habit(&new, rule, &settings),
 				})
 				.await;
 				if let Err(message) = result {
@@ -407,7 +387,7 @@ pub fn CreateSheet(
 						{tab("Task", Kind::Task)}
 						{tab("Event", Kind::Event)}
 						{tab("Time block", Kind::Block)}
-						{tab("Sleep", Kind::Sleep)}
+						{tab("Habit", Kind::Habit)}
 					}
 				}
 				div { class: "modal-body editor-body",
@@ -462,7 +442,7 @@ pub fn CreateSheet(
 							},
 						}
 					}
-					if !awaiting && kind() != Kind::Sleep {
+					if !awaiting {
 						div { class: "create-title-row",
 							input {
 								class: "client-input create-title",
@@ -500,7 +480,7 @@ pub fn CreateSheet(
 					} else {
 						FormSection { title: "Occurrence",
 							TimeSpan {
-								// Time blocks and nights are always timed.
+								// Time blocks and habits are always timed.
 								all_day: (kind() == Kind::Event).then(|| rsx! {
 									AllDay {
 										mode: if combined() {
@@ -517,7 +497,7 @@ pub fn CreateSheet(
 										},
 									}
 								}),
-								start_label,
+								start_label: "Start",
 								start: rsx! {
 									DateChip {
 										value: date(),
@@ -534,7 +514,7 @@ pub fn CreateSheet(
 									if timed {
 										TimeChip {
 											value: start(),
-											label: start_time_label,
+											label: "Start time",
 											format: time_format,
 											disabled: busy(),
 											on_change: move |value| start.set(value),
@@ -545,7 +525,6 @@ pub fn CreateSheet(
 									DurationSlider {
 										key: "{kind():?}",
 										minutes: (to - from).num_minutes(),
-										longest: span_longest,
 										occupied: duration_occupied,
 										disabled: busy(),
 										on_change: move |minutes: i64| {
@@ -558,7 +537,7 @@ pub fn CreateSheet(
 									}
 								}),
 								// An all-day end date is the last day covered.
-								end_label,
+								end_label: "End",
 								end: rsx! {
 									DateChip {
 										value: end_date(),
@@ -569,7 +548,7 @@ pub fn CreateSheet(
 									if timed {
 										TimeChip {
 											value: end(),
-											label: end_time_label,
+											label: "End time",
 											format: time_format,
 											disabled: busy(),
 											on_change: move |value| end.set(value),
@@ -577,39 +556,45 @@ pub fn CreateSheet(
 									}
 								},
 							}
-							if kind() == Kind::Sleep {
-								p { class: "hint",
-									if range.is_none() { "Bedtime and wake-up, from your weekly schedule. " }
-									"A night added here is kept when the schedule changes."
+							if kind() == Kind::Habit {
+								RepeatEditor {
+									rule: rule.clone(),
+									anchor: first_day,
+									first_day: week_start,
+									busy: busy(),
+									locked: true,
+									on_action: move |action: recurrence::Action| {
+										let mut next = rule.clone();
+										next.apply_action(action, first_day);
+										habit_rule.set(Some(next));
+									},
 								}
 							}
 						}
-						if kind() != Kind::Sleep {
-							FormSection { title: "Details",
-								if kind() == Kind::Event {
-									Field { label: "Calendar",
-										select {
-											class: "client-input",
-											aria_label: "Calendar",
-											disabled: busy(),
-											onchange: move |event: FormEvent| calendar_id.set(event.value()),
-											for target in targets {
-												option {
-													key: "{target.id}",
-													value: "{target.id}",
-													selected: target.id == calendar_id(),
-													"{target.name}"
-												}
+						FormSection { title: "Details",
+							if kind() == Kind::Event {
+								Field { label: "Calendar",
+									select {
+										class: "client-input",
+										aria_label: "Calendar",
+										disabled: busy(),
+										onchange: move |event: FormEvent| calendar_id.set(event.value()),
+										for target in targets {
+											option {
+												key: "{target.id}",
+												value: "{target.id}",
+												selected: target.id == calendar_id(),
+												"{target.name}"
 											}
 										}
 									}
 								}
-								DescriptionField {
-									value: description(),
-									busy: busy(),
-									on_input: move |value| description.set(value),
-									on_commit: move |value| description.set(value),
-								}
+							}
+							DescriptionField {
+								value: description(),
+								busy: busy(),
+								on_input: move |value| description.set(value),
+								on_commit: move |value| description.set(value),
 							}
 						}
 					}
@@ -1301,10 +1286,18 @@ mod media_tests {
 			"value=\"00:45\"",
 			">Task<",
 			">Time block<",
-			">Sleep<",
+			">Habit<",
 		] {
 			assert!(html.contains(field), "{field} missing");
 		}
+		// The kinds of the desktop's Inbox, in its order; sleep is recorded
+		// from the calendar.
+		let tabs: Vec<usize> = [">Task<", ">Event<", ">Time block<", ">Habit<"]
+			.iter()
+			.map(|tab| html.find(tab).unwrap())
+			.collect();
+		assert!(tabs.is_sorted(), "tabs out of order");
+		assert!(!html.contains(">Sleep<"), "Sleep is offered");
 		assert!(html.contains("aria-label=\"Calendar\""), "opens on Event");
 		let task = task_in_range(TimeRange {
 			start: NaiveDate::from_ymd_opt(2026, 11, 17)

@@ -183,8 +183,9 @@ New items can also be added from the **+** button, by text, voice or picture;
 see [Tasks](./tasks.md#capturing-tasks) and [Voice input](./voice-input.md).
 
 On Android, hold empty grid space to draw a range, then adjust it and choose
-**Confirm time**. The **+** button adds a task, event, time block or night of
-sleep. A new event starts at the next hour today, or at 9:00 on another day.
+**Confirm time**. The **+** button adds a task, event, time block or habit,
+as on the desktop. A new event starts at the next hour today, or at 9:00 on
+another day.
 
 ## Editing
 

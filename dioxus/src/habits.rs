@@ -96,6 +96,25 @@ pub fn happened_now(id: &str, time_format: TimeFormat) -> Result<(), String> {
 	saved.error.map_or(Ok(()), Err)
 }
 
+/// The habit a new habit event named `title` counts towards: the one of that
+/// name, or else a new one, as the desktop finds it.
+pub fn for_title(title: &str) -> Result<String, String> {
+	let mut saved = read(zenosyne_core::task_db::path());
+	if let Some(error) = saved.error.take() {
+		return Err(error);
+	}
+	if let Some(habit) = saved.library.named(title) {
+		return Ok(habit.id.clone());
+	}
+	let id = zenosyne_core::habit_edit::new_id();
+	saved
+		.library
+		.habits
+		.push(Habit::new(id.clone(), title.trim().to_owned()));
+	saved.save();
+	saved.error.map_or(Ok(id), Err)
+}
+
 /// Changes the library and saves it.
 fn commit(mut saved: Signal<Saved>, change: impl FnOnce(&mut Library)) {
 	let mut saved = saved.write();
