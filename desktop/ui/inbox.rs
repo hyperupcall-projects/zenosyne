@@ -691,22 +691,11 @@ fn creation_form<'a>(
 	let mut title = row![].spacing(8).align_y(Center);
 	let title_size = crate::ui::controls::popup_title_size(metrics);
 	title = title.push(capture_icon(capture, title_size + 4.0));
-	let title = title.push(text(capture.label()).size(title_size).font(iced::Font {
+	// Cancel at the foot closes the form, so the heading has no close of its own.
+	let heading = title.push(text(capture.label()).size(title_size).font(iced::Font {
 		weight: iced::font::Weight::Bold,
 		..iced::Font::DEFAULT
 	}));
-	let heading = row![
-		title,
-		Space::new().width(Fill),
-		button(text("✕").size(label).center())
-			.width(iced::Length::Fixed(metrics.icon_button()))
-			.height(iced::Length::Fixed(metrics.icon_button()))
-			.padding(0)
-			.style(crate::ui::controls::secondary)
-			.on_press_maybe(cancel.clone()),
-	]
-	.spacing(8)
-	.align_y(Center);
 
 	let type_button = |name: &'static str, value: calendar::DraftKind| {
 		button(text(name).size(label).center())
@@ -1632,6 +1621,10 @@ mod tests {
 			let mut main = simulator(&state, 400.0);
 			assert!(main.find(Capture::Manual.label()).is_ok(), "{view:?}");
 			assert!(main.find("Cancel").is_ok(), "{view:?}");
+			assert!(
+				main.find("✕").is_err(),
+				"the heading has no close: {view:?}"
+			);
 			assert!(
 				main.find(Id::new("nav-settings")).is_err(),
 				"the navigation must be replaced by the form"

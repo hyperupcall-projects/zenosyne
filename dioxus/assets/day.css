@@ -2542,6 +2542,26 @@ button.unresolved-bar:focus-visible {
     z-index: 110;
 }
 
+/* The add sheet takes the whole screen rather than floating over it. */
+.modal-backdrop.create-backdrop {
+    padding: 0;
+    align-items: stretch;
+}
+
+.modal.create-sheet {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.create-sheet > .modal-head {
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+}
+
 .editor {
     height: 92vh;
     height: 92dvh;
@@ -7074,8 +7094,8 @@ button.unresolved-bar:focus-visible {
     box-shadow: none;
 }
 .ai-proposal .ai-proposal-remove:hover:not(:disabled) { background: var(--hover); }
-.create-actions-batch { flex-direction: row; }
-.create-actions-batch .editor-wide { flex: 1; width: auto; }
+.create-actions { flex-direction: row; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+.create-actions .editor-wide { flex: 1; width: auto; }
 .ai-task-details summary { cursor: pointer; padding: 8px 0; }
 .ai-task-details label { display: grid; gap: 4px; min-width: 0; }
 .ai-task-details .sheet-check { display: flex; }

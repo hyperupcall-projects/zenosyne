@@ -362,8 +362,10 @@ pub fn CreateSheet(
 	let batch = selected().is_some() && (proposal_count > 1 || adding_all());
 
 	rsx! {
-		div { class: "modal-backdrop editor-backdrop",
-			form { class: "modal editor", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
+		// A whole screen rather than a card over the calendar. Cancel at its foot
+		// closes it, so the heading has no close of its own.
+		div { class: "modal-backdrop editor-backdrop create-backdrop",
+			form { class: "modal editor create-sheet", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
 					// How the item is being taken in, as chosen from the footer's New buttons.
 					span { class: "capture-heading",
@@ -371,15 +373,6 @@ pub fn CreateSheet(
 						span { class: "capture-label",
 							if shared_picture.is_some() { "Shared picture" } else { "{capture().label()}" }
 						}
-					}
-					div { class: "modal-titles" }
-					button {
-						class: "modal-close",
-						r#type: "button",
-						title: "Close",
-						disabled: busy(),
-						onclick: move |_| on_close.call(()),
-						"×"
 					}
 				}
 				if capture() == Capture::Manual {
@@ -603,6 +596,7 @@ pub fn CreateSheet(
 					batch_count: batch.then_some(proposal_count),
 					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active() || awaiting,
 					on_batch: move |_| save.call(true),
+					on_cancel: move |_| on_close.call(()),
 				}
 			}
 		}
@@ -652,9 +646,11 @@ fn CreateActions(
 	adding_all: bool,
 	disabled: bool,
 	on_batch: EventHandler<()>,
+	on_cancel: EventHandler<()>,
 ) -> Element {
 	rsx! {
-		div { class: if batch_count.is_some() { "editor-footer create-actions-batch" } else { "editor-footer" },
+		div { class: "editor-footer create-actions",
+			button { class: "btn", r#type: "button", disabled: busy, onclick: move |_| on_cancel.call(()), "Cancel" }
 			if let Some(count) = batch_count {
 				button { class: "btn", r#type: "button", disabled, onclick: move |_| on_batch.call(()),
 					if adding_all { "Adding all…" } else { "Add all ({count})" }
@@ -696,7 +692,7 @@ mod tests {
 			rsx! {
 				EventReview { proposals, current: 0, edited: event("New title", "2026-12-17", Some("14:00")),
 					time_format: TimeFormat::TwentyFourHour, disabled: false, on_select: |_| {}, on_remove: |_| {}, }
-				CreateActions { batch_count: Some(2), busy: false, adding_all: false, disabled: false, on_batch: |_| {} }
+				CreateActions { batch_count: Some(2), busy: false, adding_all: false, disabled: false, on_batch: |_| {}, on_cancel: |_| {} }
 			}
 		}
 		let mut dom = VirtualDom::new(app);
@@ -715,10 +711,11 @@ mod tests {
 		}
 		assert!(!html.contains("Old title"));
 		let divider = html.find("ai-review-divider").unwrap();
-		let footer = html.find("create-actions-batch").unwrap();
+		let footer = html.find("create-actions").unwrap();
+		let cancel = html.find(">Cancel<").unwrap();
 		let batch = html.find(">Add all (2)<").unwrap();
 		let add = html.find(">Add<").unwrap();
-		assert!(divider < footer && footer < batch && batch < add);
+		assert!(divider < footer && footer < cancel && cancel < batch && batch < add);
 	}
 
 	#[test]
@@ -1325,6 +1322,16 @@ mod media_tests {
 		let title = html.find("aria-label=\"Title\"").unwrap();
 		let chip = html.find("aria-label=\"Change color for Task\"").unwrap();
 		assert!(chooser < tabs && tabs < title && title < chip);
+		// It fills the screen, and Cancel left of Add closes it in place of a
+		// close in the heading.
+		assert!(html.contains("create-sheet"));
+		assert!(
+			!html.contains("modal-close") && !html.contains(">×<"),
+			"{html}"
+		);
+		let cancel = html.find(">Cancel<").unwrap();
+		let add = html.find(">Add<").unwrap();
+		assert!(chip < cancel && cancel < add);
 		// The capture buttons and color controls are put away.
 		for gone in ["Start recording", "Find events", "Custom color"] {
 			assert!(!html.contains(gone), "{gone} shown");
