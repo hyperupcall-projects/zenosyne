@@ -137,16 +137,15 @@ changing anything.
 ## Sharing between devices
 
 Each device talks to Google itself. Everything else that is shared goes
-through Turso (`core/src/database_sync`):
+through Turso (`core/src/database_sync`): habits, brain dumps, work sessions,
+alarms, the notepad, projects, routines, settings and note metadata.
 
-- Habits, brain dumps, work sessions and distractions are normalized tables,
-  replicated as native Turso rows. Simultaneous edits to the same row have
-  one winner.
-- Four JSON documents (alarms, notepad, projects and routines), settings and
-  note metadata go through an edit journal and merge **field by field**, so
-  two devices editing different parts of the same document both keep their
-  changes. Old journal entries are folded into snapshots so the history stays
-  bounded.
+All of it merges **field by field**, by the same rules. Each device keeps the
+latest version of every field with the time it was set, so two devices editing
+different parts of the same thing both keep their changes, and of two edits to
+one field the later wins, whenever each device happens to connect. There is no
+history to replay. On the server a device only writes rows under its own name,
+so Turso never has to choose between two devices' versions.
 
 Only the process holding an OS lock opens the Turso replica; the SQLite file
 stays readable by everything else, including the Android widget. Credentials,

@@ -8,8 +8,8 @@ database is in storage that cannot be reached without root.
 ## What is saved
 
 The whole database, `zenosyne.sqlite3`: habits, alarms, projects and life
-areas, routines, brain dumps, work sessions, settings, the sync journal and the
-caches of Google data. The copy includes changes that are still in the
+areas, routines, brain dumps, work sessions, settings, what sync knows of them and
+the caches of Google data. The copy includes changes that are still in the
 database's write-ahead log, and it is consistent even while the app is writing.
 
 It does **not** include:
@@ -111,7 +111,12 @@ taken, but database sync then brings it up to date with the server. Shared data
 (habits, projects, routines, settings and the like) that changed after the
 backup, on any device, comes back from the server, and that includes deletions.
 So a restore with sync on is the right tool when the local file is damaged or
-lost. It will not undo a change that has already synced.
+lost. It will not undo a change that has already synced. Sync notices that the
+file is an older copy by itself; there is nothing to reset.
+
+Do not run Zenosyne on two copies of one database at the same time, on one
+computer or two. Both would send edits under the same name. Set up a second
+device with an empty database and let it sync.
 
 To get back something that was deleted or overwritten and then synced, unpack
 the backup to a separate file (see [Checking a backup](#checking-a-backup)),
@@ -119,3 +124,11 @@ find what you need in it, and enter it again in the app.
 
 With sync off (an empty sync URL), the restored database stays as it was in the
 backup.
+
+## Before the move to field-by-field sync
+
+The first version with [schema 24](./database-schema.md#moving-from-the-old-formats)
+saves one copy of the database as it was, next to it, as
+`zenosyne-before-sync-v2.sqlite3`. This happens on the phone too, and whether or
+not daily backups are on. It is never deleted automatically: remove it once you
+are happy that everything arrived.

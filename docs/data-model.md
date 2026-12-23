@@ -28,7 +28,7 @@ flowchart TB
     GC <-- "immediate writes + refresh" --> DB
     GT <-- "immediate writes + refresh" --> DB
     GP <-- "cache" --> DB
-    DB <-- "Normalized rows, four documents,<br/>settings and note metadata" --> TURSO
+    DB <-- "Habits, logs, four documents,<br/>settings and note metadata,<br/>field by field" --> TURSO
     NOTES <-. "you sync it" .-> SYNCTHING
 ```
 
@@ -60,7 +60,7 @@ name (unless that already exists) and renames `timeparagon.sqlite3` (or
 | --- | --- |
 | Database (settings included) | `~/.local/share/zenosyne/zenosyne.sqlite3` |
 | Settings of older versions | `~/.config/zenosyne/config.toml`, imported once and renamed `config.toml.imported` (see [Settings](#settings)) |
-| Turso replica | `~/.local/share/zenosyne/turso/replica.db` |
+| Turso replica, one per server URL | `~/.local/share/zenosyne/turso/replica-<hash>.db` |
 | Daily backups (desktop only), when turned on | `~/.local/share/zenosyne/backups/zenosyne-YYYY-MM-DD.sqlite3.gz` (see [Backups](./backups.md)) |
 | Secrets | `~/.local/state/zenosyne/secrets.json` (mode `0600`) |
 | Diagnostics | `~/.local/state/zenosyne/zenosyne.log` (mode `0600`) |
@@ -86,9 +86,7 @@ scratch directory and never contact Google or the sync server.
 
 ### What is shared between devices
 
-The revision transport replicates these four `documents` rows (`database_sync::SHARED_KEYS`),
-and every row of the `settings` table (see [Settings](#settings)) and of the
-`notes` metadata table:
+These four rows of `documents` are shared (`database_sync::tables::DOCUMENTS`):
 
 | Document | Holds |
 | --- | --- |
@@ -97,23 +95,26 @@ and every row of the `settings` table (see [Settings](#settings)) and of the
 | `shared.projects` | [Projects, life areas, goals, objectives](#life-areas-goals-objectives-and-projects) |
 | `shared.routines` | [Routines](#routines): plans and reflections per day, week and month |
 
-Habits, brain dumps, work sessions and distractions are stored in
-[normalized tables](./database-schema.md#normalized-habits-brain-dumps-and-task-work)
-and replicated as native Turso rows. They do not use the custom JSON merge
-engine. `shared_data` lays brain dump and work log models into `Config` while
-routing persistence to those tables. The `shared.` prefix is retained at the
-API boundary for compatibility; it does not imply document storage.
+So are the [normalized tables](./database-schema.md#normalized-habits-brain-dumps-and-task-work)
+that hold habits, brain dumps, work sessions and distractions, every row of
+`settings` (see [Settings](#settings)), note metadata (`notes`) and which events
+are hidden (`event_metadata`). `shared_data` lays brain dump and work log models
+into `Config` while routing persistence to their tables. The `shared.` prefix is
+retained at the API boundary for compatibility; it does not imply document
+storage.
 
 Everything else stays on the device. That includes the Google caches and the
 local copies of edits being sent (each device talks to Google itself), the
 stored nights of sleep (each device refreshes them from Google), contacts,
 calendar sync state, the Android theme, `device_settings`, secrets and notes.
 
-The four remaining documents and settings/note rows merge **field by field**;
-see [Merge rules](./database-schema.md#merge-rules). Normalized data uses native
-last-push-wins row conflicts: different dates or sessions survive independently,
-while simultaneous edits to the same row have one winner. Upgrade all devices
-together; old document writes are ignored after the one-time cutover.
+All of it merges **field by field**: two devices that changed different fields
+of the same habit, place or project both keep their edit, and for one field the
+latest edit wins, by when it was made. Two versions of the notepad or of a day's
+brain dump written at once are both kept. See
+[Merge rules](./database-schema.md#merge-rules). Upgrade all devices together: a
+device on a build from before schema 24 stops syncing, and keeps its edits, once
+another has moved the server to this format.
 
 ---
 
@@ -139,7 +140,7 @@ Many kinds of ID appear in the data. This table lists them all:
 | Note | its front matter `id` and database primary key | `local-6601e8a5ac899-2` | `notes::files`, `notes::store` |
 | Contact | People API resource name | `people/c123…` | Google |
 | Edited item | `google_entities (calendar_id, event_id)`; in memory joined by a newline | | `operations::key` |
-| Sync edit | 32 random hex chars, or `snapshot-` + 32 hex | | `database_sync` |
+| Sync device | 32 random hex chars, one per database | | `database_sync::store` |
 
 Names are never used as references. Tasks refer to projects, places and
 time blocks by ID, so you can rename those freely.
@@ -1126,9 +1127,8 @@ default left out), records `settings_imported_at` in `device_state`, and renames
 the file `config.toml.imported`. It is not read after that. A file that does
 not parse is left where it is and not imported; the error is logged.
 
-When two devices each import a file, the files' rows are journaled as the
-oldest possible edits, so a setting changed in the app afterwards, on any
-device, always wins over a file. Where only the two files disagree, one of
+When two devices each import a file, the files' rows count as older than any
+edit, so a setting changed in the app, on any device, always wins over a file. Where only the two files disagree, one of
 them wins and every device ends up with the same one. Places and other
 table rows from both files are kept.
 
@@ -1211,8 +1211,8 @@ request to the running app over its IPC socket.
 - **Empty shared sections are not stored**, so a new device cannot sync
   away existing data.
 - **Write documents through `task_db`/`shared_data`.** Direct SQL skips the
-  stale-view merge. It is still journaled for sync, but it can overwrite a
-  concurrent remote change.
+  stale-view merge. Sync still sends it, but it can overwrite a concurrent
+  remote change.
 - **The app calendar is identified by name** (`Zenosyne`) until its ID is
   recorded, so a fresh device can recognize it.
 - **References between settings are not enforced.** Two devices can

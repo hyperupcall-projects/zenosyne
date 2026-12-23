@@ -106,20 +106,16 @@ URL disables sync. Each device needs network access to that server. Changes save
 when offline and retry automatically. Local data stays in the data directory,
 because Android may empty an app's cache.
 
-On upgrade, existing records are enrolled transactionally in place. No phone
-backup is created. `zenosyne.sqlite3` remains the app/widget database, and a
-private `turso/replica.db` stores the native sync replica and its sidecars. Never
-copy a replica or its sync metadata to another device; enroll that device's own
-SQLite database instead. Edits and superseded versions remain in the SQLite
-journal and on the server. Export them with:
-
-```sh
-cargo run -p zenosyne-core --example database_history -- /path/to/zenosyne.sqlite3 /new/path/history.json
-```
+The first start of a version with a new sync format upgrades the database in
+place, and keeps a copy of it as it was (see
+[Backups](../docs/backups.md#before-the-move-to-field-by-field-sync)).
+`zenosyne.sqlite3` remains the app/widget database, and a private `turso/`
+folder stores the native sync replica and its sidecars. Never copy a replica to
+another device; let that device sync into its own database instead.
 
 Only one process per device opens the Turso replica. The desktop dock, panel
-and Android widget service continue using SQLite; journal triggers capture
-changes from every process. Credentials, theme, calendar/contacts/route
+and Android widget service continue using SQLite; triggers notice changes
+from every process. Credentials, theme, calendar/contacts/route
 caches and fetch timestamps stay local. Google Calendar and Tasks remain their
 own sources of truth. Settings that describe one device (its notes folder, sync
 server, window layout and so on) stay on it; see

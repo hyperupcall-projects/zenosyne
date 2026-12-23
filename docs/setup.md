@@ -29,8 +29,9 @@ Each device keeps its own local SQLite database. Habits, goals, settings, routin
 
 Sleep nights come from Google Calendar on each device; they appear after that
 device refreshes Google. The weekly sleep schedule still syncs through Turso.
-When upgrading from a version with separate settings tables, upgrade every
-syncing device and restart all Zenosyne processes on each device.
+Upgrade every syncing device together, and restart all Zenosyne processes on
+each. A device left on an older version may stop syncing until it is upgraded; it
+keeps its edits meanwhile.
 
 Every device needs the server's URL. On Android, setup does not continue until **Connect and sync** has succeeded, which does two things:
 

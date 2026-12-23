@@ -333,8 +333,6 @@ SQLite user documents and settings with the Turso server configured in
 only one process opens the native replica at a time. `--no-enable` installs the
 unit without starting it; uninstall removes the worker and unit but keeps data.
 
-The SQLite journal retains original and superseded versions. Export it with
-`cargo run -p zenosyne-core --example database_history -- DATABASE OUTPUT.json`.
-For recovery, keep the journal and the original database. Rebuild a damaged
-native replica from the server and replay pending journal entries; never clone
-native replica metadata between devices. Retain server backups separately.
+A replica that is damaged, or belongs to another server, is replaced on its own.
+It can also be deleted by hand (`turso/` next to the database) while Zenosyne is
+not running: it is rebuilt from the server. Never copy it to another device. Retain server backups separately.
