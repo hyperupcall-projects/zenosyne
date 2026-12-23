@@ -164,6 +164,11 @@ mod keys {
 	pub const SYNC_URL: &str = "sync_url";
 	/// The sync URL that last connected, so a test survives a restart.
 	pub const SYNC_TESTED: &str = "sync_tested";
+	/// [`YES`] when the URL is of a Zenosyne sync server, not of Turso.
+	pub const SYNC_ZENOSYNE: &str = "sync_zenosyne";
+	/// The password of that server. Forgotten once it is saved.
+	pub const SYNC_PASSWORD: &str = "sync_password";
+	pub const YES: &str = "yes";
 	pub const MAPBOX: &str = "mapbox";
 	pub const OPENROUTER: &str = "openrouter";
 	/// The password the tokens are encrypted with. One opens both. Forgotten
@@ -198,7 +203,7 @@ fn path() -> Option<PathBuf> {
 fn already_configured(config: &Config) -> bool {
 	!config.calendar.client_id.trim().is_empty()
 		&& day::signed_in()
-		&& !config.database_sync.url.trim().is_empty()
+		&& config.database_sync.server().is_some()
 		&& !config.notes.is_empty()
 }
 
@@ -265,6 +270,13 @@ impl Progress {
 			Step::GoogleClient => vec![
 				(keys::CLIENT_ID, config.calendar.client_id.clone()),
 				(keys::CLIENT_SECRET, config.calendar.client_secret.clone()),
+			],
+			Step::Sync if config.database_sync.zenosyne_server => vec![
+				(keys::SYNC_ZENOSYNE, keys::YES.into()),
+				(
+					keys::SYNC_URL,
+					config.database_sync.zenosyne_server_url.clone(),
+				),
 			],
 			Step::Sync => vec![(keys::SYNC_URL, config.database_sync.url.clone())],
 			Step::Mapbox => vec![(keys::MAPBOX, saved_token(Token::Mapbox))],
@@ -352,7 +364,7 @@ const SYNCING: &str = "Syncing the database…";
 /// How long the first sync may take before setup gives up on it.
 const FIRST_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
-/// Saves `url` as the sync server and waits for the first sync with it to
+/// Saves `url` as the Turso server and waits for the first sync with it to
 /// finish, so the pages after this one find what the server shares.
 /// Blocking.
 fn sync_from_server(url: &str) -> Result<(), String> {
@@ -360,7 +372,18 @@ fn sync_from_server(url: &str) -> Result<(), String> {
 	let after = database_sync::synced_cycles();
 	zenosyne_core::config::save_database_sync_url(url)
 		.map_err(|error| format!("Connected, but could not save the URL: {error}"))?;
+	if zenosyne_core::config::DatabaseSyncSettings::load().zenosyne_server {
+		database_sync::use_turso()?;
+	}
 	database_sync::wait_for_sync(url, after, FIRST_SYNC_TIMEOUT)
+}
+
+/// The same for a Zenosyne sync server, which is tested too.
+fn sync_from_zenosyne_server(url: &str, password: &str) -> Result<(), String> {
+	use zenosyne_core::database_sync;
+	let after = database_sync::synced_cycles();
+	let saved = database_sync::use_zenosyne_server(url, password)?;
+	database_sync::wait_for_sync(&saved.zenosyne_server_url, after, FIRST_SYNC_TIMEOUT)
 }
 
 fn open_link(url: String) {
@@ -600,8 +623,9 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::Sync => {
 			let url = draft(keys::SYNC_URL);
 			let connected = !url.trim().is_empty() && url.trim() == draft(keys::SYNC_TESTED).trim();
+			let zenosyne = draft(keys::SYNC_ZENOSYNE) == keys::YES;
 			rsx! {
-				p { "Every device keeps a local SQLite database that is synced using a Turso sync server." }
+				p { "Every device keeps a local SQLite database that is synced using a sync server: Turso, or Zenosyne's own." }
 				label { r#for: "setup-sync-url", "Sync server URL" }
 				input {
 					id: "setup-sync-url",
@@ -614,6 +638,32 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 					placeholder: "https://desktop.tail1234.ts.net:8443",
 					value: "{url}",
 					oninput: move |event| set_draft(keys::SYNC_URL, event.value()),
+				}
+				label { class: "checkbox-line",
+					input {
+						r#type: "checkbox",
+						checked: zenosyne,
+						disabled: busy(),
+						onchange: move |event| {
+							let chosen = if event.checked() { keys::YES } else { "" };
+							set_draft(keys::SYNC_ZENOSYNE, chosen.into());
+							set_draft(keys::SYNC_TESTED, String::new());
+						},
+					}
+					"This is a Zenosyne sync server"
+				}
+				if zenosyne {
+					label { r#for: "setup-sync-password", "Server password" }
+					input {
+						id: "setup-sync-password",
+						class: "client-input",
+						r#type: "password",
+						autocomplete: "off",
+						autocapitalize: "off",
+						spellcheck: "false",
+						value: "{draft(keys::SYNC_PASSWORD)}",
+						oninput: move |event| set_draft(keys::SYNC_PASSWORD, event.value()),
+					}
 				}
 				if let Some(phase) = sync_phase() {
 					div { class: "setup-syncing", role: "status",
@@ -637,9 +687,14 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 							busy.set(true);
 							error.set(None);
 							sync_phase.set(Some(TESTING));
+							let password = draft(keys::SYNC_PASSWORD);
 							spawn(async move {
 								let tested = url.clone();
 								let result = tokio::task::spawn_blocking(move || {
+									// The other kind is tested as it is saved.
+									if zenosyne {
+										return Ok(());
+									}
 									zenosyne_core::database_sync::test_connection(&tested)
 								})
 								.await
@@ -649,7 +704,13 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 									Ok(()) => {
 										sync_phase.set(Some(SYNCING));
 										let saved = url.clone();
-										tokio::task::spawn_blocking(move || sync_from_server(&saved))
+										tokio::task::spawn_blocking(move || {
+											if zenosyne {
+												sync_from_zenosyne_server(&saved, &password)
+											} else {
+												sync_from_server(&saved)
+											}
+										})
 											.await
 											.map_err(|error| format!("Syncing stopped: {error}"))
 											.and_then(|result| result)
@@ -659,7 +720,10 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 								busy.set(false);
 								sync_phase.set(None);
 								match result {
-									Ok(()) => set_draft(keys::SYNC_TESTED, url),
+									Ok(()) => {
+										set_draft(keys::SYNC_TESTED, url);
+										set_draft(keys::SYNC_PASSWORD, String::new());
+									}
 									Err(message) => error.set(Some(message)),
 								}
 							});

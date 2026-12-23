@@ -43,6 +43,22 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			crate::travel::retry_failed_routes(state);
 			check_tokens(state)
 		}
+		SettingsMessage::SyncServer(change) => {
+			if let crate::sync_server::Change::Done(Ok(saved)) = &change {
+				// Saved already, so the next save must not undo it.
+				for config in [&mut state.config, &mut state.disk_config] {
+					let settings = &mut config.database_sync;
+					settings.zenosyne_server = saved.zenosyne_server;
+					settings
+						.zenosyne_server_url
+						.clone_from(&saved.zenosyne_server_url);
+				}
+			}
+			state
+				.sync_server
+				.update(&state.config.database_sync, change)
+				.map(|change| Message::Settings(SettingsMessage::SyncServer(change)))
+		}
 		SettingsMessage::NotesDirectoryChanged(value) => {
 			state.notes.directory_input = value;
 			Task::none()

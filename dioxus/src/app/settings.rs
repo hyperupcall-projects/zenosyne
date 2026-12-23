@@ -1,6 +1,7 @@
 //! Settings drafts and theme preference; field edits subscribe only this form.
 use super::*;
 mod sections;
+mod sync_server;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, FrameSettings, WeekRange};
@@ -149,7 +150,7 @@ pub(super) fn SettingsPage() -> Element {
 					h3 { class: "settings-heading", "Database sync" }
 					div { class: "settings-title",
 						label { r#for: "settings-sync-url", "Sync server URL" }
-						Info { title: "Sync server URL", text: "Leave blank to disable sync." }
+						Info { title: "Sync server URL", text: "The Turso server. Leave blank to disable sync." }
 					}
 					form {
 						class: "client-form settings-form",
@@ -197,7 +198,11 @@ pub(super) fn SettingsPage() -> Element {
 							}
 						}
 					}
-					p { class: "hint", "{database_sync_status}" }
+					if config.read().database_sync.zenosyne_server {
+						p { class: "hint", {zenosyne_core::database_sync::TURSO_NOT_USED} }
+					} else {
+						p { class: "hint", "{database_sync_status}" }
+					}
 				}
 				section { class: "settings-section", aria_label: "Notes",
 					notes::NotesSettings { config }
@@ -326,6 +331,7 @@ pub(super) fn SettingsPage() -> Element {
 						p { class: "error-text", role: "alert", "{message}" }
 					}
 					crate::sealed_token::EncryptionPasswordField { config }
+					sync_server::SyncServer { config }
 				}
 			}
 		}
@@ -694,6 +700,29 @@ mod tests {
 			connect_google,
 		});
 		rsx! { AppFrame { navigation::Topbar {} calendar_view::PageContent {} } }
+	}
+
+	fn render(config: Config) -> String {
+		let mut dom = VirtualDom::new_with_props(preview, config);
+		dom.rebuild_in_place();
+		dioxus_ssr::render(&dom)
+	}
+
+	#[test]
+	fn the_sync_server_switch_is_the_last_setting_and_starts_off() {
+		let html = render(Config::default());
+		let (_, last) = html.rsplit_once("<form").unwrap();
+		assert!(last.contains("Use the Zenosyne sync server"));
+		assert!(!last.contains("settings-sync-server-url"));
+
+		let mut config = Config::default();
+		config.database_sync.zenosyne_server = true;
+		config.database_sync.zenosyne_server_url = "https://sync.example.com".into();
+		let html = render(config);
+		let (rest, last) = html.rsplit_once("<form").unwrap();
+		assert!(last.contains("value=\"https://sync.example.com\""));
+		// The other server's section says why its address does nothing.
+		assert!(rest.contains(zenosyne_core::database_sync::TURSO_NOT_USED));
 	}
 
 	fn account_section(html: &str) -> &str {

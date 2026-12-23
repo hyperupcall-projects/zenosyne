@@ -518,6 +518,7 @@ pub struct State {
 	/// Last disk snapshot, including our own writes, to ignore save echoes.
 	disk_config: Config,
 	pub encryption_password: crate::sealed_token::PasswordEntry,
+	pub sync_server: crate::sync_server::Entry,
 	/// Why settings are not reaching the disk.
 	pub config_error: Option<String>,
 	pub(crate) errors: errors::Errors,
@@ -642,6 +643,7 @@ pub enum SettingsMessage {
 	EncryptionPassword(crate::sealed_token::Secret),
 	SaveEncryptionPassword,
 	EncryptionPasswordSaved(Result<&'static str, String>),
+	SyncServer(crate::sync_server::Change),
 	NotesDirectoryChanged(String),
 	NotesDirectoryApply,
 	NotesDirectoryBrowse,
@@ -1211,6 +1213,7 @@ impl State {
 			save_queued: false,
 			disk_config: config.clone(),
 			encryption_password: Default::default(),
+			sync_server: Default::default(),
 			config_error: None,
 			errors: errors::Errors::default(),
 			catalog,

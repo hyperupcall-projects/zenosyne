@@ -51,6 +51,7 @@ pub mod routines;
 pub mod sealed_token;
 pub mod slack;
 pub mod sleep_alarms;
+pub mod sync_server;
 pub mod theme;
 pub mod timekeeping;
 pub mod timetables;

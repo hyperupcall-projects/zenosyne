@@ -2802,7 +2802,21 @@ button.unresolved-bar:focus-visible {
     font-size: 13px;
 }
 
-.encryption-password .settings-info p {
+.checkbox-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.checkbox-line input {
+    flex: none;
+    margin: 0;
+}
+
+/* The last settings on the page: below them there is no room. */
+.encryption-password .settings-info p,
+.sync-server .settings-info p {
     bottom: 100%;
     margin: 0 0 4px;
 }
