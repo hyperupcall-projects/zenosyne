@@ -22,7 +22,7 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt
       # Be explicit about packages to exclude vendored dependencies.
-      - run: cargo fmt -p zenosyne -p zenosyne-core -p zenosyne-dioxus -- --check
+      - run: cargo fmt -p zenosyne -p zenosyne-core -p zenosyne-dioxus -p zenosyne-sync-server -- --check
 
   test-rust:
     name: Run Rust tests
