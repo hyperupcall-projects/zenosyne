@@ -27,6 +27,8 @@ The Android setup flow keeps its place: the page you are on and everything you h
 
 Each device keeps its own local SQLite database. Habits, goals, settings, routines, alarms and the rest are swapped between devices through a [Turso](https://turso.tech) sync server that **you** run, usually on your desktop or a home server.
 
+There is also a [sync server of Zenosyne's own](#zenosyne-sync-server-opt-in), which shows an edit on your other devices at once. It is opt-in; everything up to there is about Turso.
+
 Sleep nights come from Google Calendar on each device; they appear after that
 device refreshes Google. The weekly sleep schedule still syncs through Turso.
 Upgrade every syncing device together, and restart all Zenosyne processes on
@@ -80,6 +82,102 @@ Enter that same URL on every device.
 - *Timed out*: the device can't reach the server. Check that Tailscale is connected on it, that the server is awake, and that `tailscale serve status` lists the port.
 - *Connection refused*: the server is reachable but nothing is listening. Check that `turso --sync-server` is running and that the ports in the `tailscale serve` command match.
 - *Certificate errors*: use the full `*.ts.net` name, not the machine's short name or its `100.x.y.z` address, and check that HTTPS certificates are enabled for the tailnet.
+
+## Zenosyne sync server (opt-in)
+
+This server takes the place of Turso. What is synced and how edits merge is the same. The differences are:
+
+| | Turso | Zenosyne sync server |
+| --- | --- | --- |
+| An edit shows on another device | within about 10 seconds | in well under a second, on a good connection |
+| An idle device | asks the server every 5 seconds | leaves one request open |
+| Password | none | one, made up when you install it |
+
+While the phone app is closed, neither is quicker: Android allows a sync about every 30 minutes, if you use the widget, and otherwise the next time you open the app.
+
+Devices sync only with others that use the same server, so switch **all** of them.
+
+### Installing it
+
+You need a Linux computer that is on whenever your devices should sync. It can be the one that runs Turso, as the two use different ports. It needs [Rust](https://rustup.rs) and a C compiler. In a copy of this repository on that computer:
+
+```sh
+scripts/install-sync-server.sh
+```
+
+This builds the server, installs it as `~/.local/bin/zenosyne-sync-server`, and starts it as a systemd user service, `zenosyne-sync-server.service`, that also starts with the computer. At the end it prints the password to enter on your devices. To see it again:
+
+```sh
+~/.local/bin/zenosyne-sync-server password
+```
+
+The server listens on `127.0.0.1:8090`, which only that computer can reach. Use `--port` for another port. Then let your other devices reach it. With [Tailscale set up as above](#reaching-it-with-tailscale-recommended), that is:
+
+```sh
+sudo tailscale serve --bg --https 8444 8090
+```
+
+The address is then `https://<machine-name>.<tailnet-name>.ts.net:8444`. Any HTTPS proxy will do, if it lets a request stay open for 30 seconds. Do not put the port on a network without one, as the password would be sent unencrypted.
+
+<details>
+<summary>Without systemd, or without building on that computer</summary>
+
+Build it elsewhere with `cargo build --release -p zenosyne-sync-server` and copy `target/release/zenosyne-sync-server`. It is one file, but the computer has to have the same kind of processor and a C library at least as new.
+
+Run it however you run services:
+
+```sh
+zenosyne-sync-server --listen 127.0.0.1:8090 --data /var/lib/zenosyne-sync-server
+```
+
+`--data` is where it keeps `sync.sqlite3` and `password`. Without it, that is `~/.local/share/zenosyne-sync-server`. Print the password with the same `--data`.
+
+</details>
+
+### Switching your devices to it
+
+First let every device sync with Turso once more, so that each has everything. Edits that have not been sent are not lost by switching, but this way there are none to wonder about. Then, on each device:
+
+1. Open **Settings** and go to the very bottom, under **Application**.
+2. Turn on **Use the Zenosyne sync server**.
+3. Enter the server's address and its password, and press **Connect**.
+
+The device stays on Turso until the server has answered and accepted the password. The first device fills the server with all it has, and the others merge with that.
+
+To check that it works, change something on one device and watch it appear on another.
+
+To set up a new phone, turn on **This is a Zenosyne sync server** on the sync page of its setup.
+
+### Going back to Turso
+
+Turn the switch off. The device then syncs with the server under **Database sync** again, and takes the edits made in the meantime along. Do this on every device. It works for as long as you keep the Turso server.
+
+### Removing Turso
+
+Once all of your devices have used the new server for a while:
+
+1. Look at the bottom of Settings on **every** device: the switch is on, and it says *Database synced* below it.
+2. Clear the address under **Settings → Database sync** on each. It is not used any more.
+3. Stop the Turso server on the computer that runs it, however you start it there, and keep it from starting again.
+4. Take it off Tailscale: `sudo tailscale serve --https=8443 off`, with the port you gave it.
+5. Delete its database file when you are sure that you will not go back. Your devices do not need it: each has a complete copy of its own.
+
+### Updating or removing it
+
+Run `scripts/install-sync-server.sh` again after updating the repository. The port, the data and the password stay. `--uninstall` removes the server and keeps its data.
+
+To change the password, delete `~/.local/share/zenosyne-sync-server/password`, run `systemctl --user restart zenosyne-sync-server`, and enter the new one on every device.
+
+The server's data needs no backup. If it is lost, the devices fill the server again.
+
+### If it does not connect
+
+- *The server did not accept the password*: print it again, on the server.
+- *This is not a Zenosyne sync server*: the address leads to something else, such as the Turso server's port.
+- *Connection refused*, or a timeout: see `systemctl --user status zenosyne-sync-server` on the server, and check that the port in `tailscale serve status` is the one it listens on.
+- *It takes up to about 40 seconds after a phone changes networks*: the old connection can die without the phone being told. Edits made on the phone go out right away all the same.
+
+`journalctl --user -u zenosyne-sync-server` shows the server's messages.
 
 ## Encryption password (optional)
 

@@ -783,7 +783,9 @@ What is shared (four [documents](#documents), the rows of `settings`, `notes`
 and `event_metadata`, and the
 [normalized tables](#normalized-habits-brain-dumps-and-task-work)) syncs one
 field at a time, through the Turso server in `database_sync.url`. All of it
-follows the same rules (`core/src/database_sync`).
+follows the same rules (`core/src/database_sync`). On devices that opted in,
+[another server](#the-zenosyne-sync-server) takes the place of Turso; only
+[On the server](#on-the-server) is different then.
 
 Sync keeps the latest version of every field, a **cell**, with the time it was
 set. It keeps no history of edits, so there is nothing to replay or compact.
@@ -924,6 +926,39 @@ published (`remote::ask`) before it opens the replica, after any failed
 exchange, and every 60 exchanges, and starts a new replica if the server has
 less from this device than it sent. An answer it cannot understand is not taken
 as a server without data.
+
+### The Zenosyne sync server
+
+A device uses this server (`sync-server`, set up as in
+[Setup](./setup.md#zenosyne-sync-server-opt-in)) when its
+`database_sync.zenosyne_server` setting is on, at
+`database_sync.zenosyne_server_url`. The password is `sync_server_password` in
+`secrets.json`. It keeps the same two tables, `changes` and `devices`, in a
+SQLite file of its own, and there is no replica: `database_sync::live` asks for
+what it needs. Every request is a `POST` with JSON.
+
+| Request | Answer |
+| --- | --- |
+| `/v1/devices` | The last `seq` each device has published |
+| `/v1/pull` `{device, after}` | That device's changes after a `seq`, at most 10,000 |
+| `/v1/push` `{device, seq, changes, retired}` | Nothing, once all of it is stored |
+| `/v1/wait` `{device, known}` | As `/v1/devices`, once a device other than the asking one has published something not in `known`, or after 25 seconds |
+
+Nothing is asked at intervals. An exchange, the same one as with Turso, follows
+when
+
+- `/v1/wait` is answered with something new, or fails;
+- some process wrote to the database (`local_changes::Watch`) and the triggers
+  noted a shared row;
+- the clock moved much further than the worker waited: the device slept, or
+  Android froze the app, and its connections are taken for dead.
+
+These only say *when* to exchange. What to send and read is worked out from the
+`seq`s each time, so a notice that was lost delays an edit and never drops it.
+
+Changing servers is meeting a new one, so the device reads everything there and
+compares it with everything it has. Both servers can hold an old state of a
+device; the newest version of each field wins as always.
 
 ### Moving from the old formats
 

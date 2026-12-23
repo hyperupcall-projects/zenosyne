@@ -1,0 +1,13 @@
+[Unit]
+Description=Zenosyne sync server
+
+[Service]
+Type=simple
+ExecStart="@SERVER_BINARY@" --listen 127.0.0.1:@PORT@
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

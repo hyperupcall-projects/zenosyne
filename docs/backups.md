@@ -14,7 +14,7 @@ database's write-ahead log, and it is consistent even while the app is writing.
 
 It does **not** include:
 
-- `secrets.json` (Google tokens and the encryption password).
+- `secrets.json` (Google tokens, the encryption password and the sync server's password).
 - The notes folder. Your notes are Markdown files and are not in the database.
 - Anything stored only in Google (events, tasks and contacts live there; the
   database only holds a cache).

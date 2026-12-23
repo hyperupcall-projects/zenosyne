@@ -22,7 +22,7 @@ flowchart TB
         SEC[secrets.json /<br/>Android Keystore blob]
         NOTES[Notes directory<br/>*.md]
     end
-    TURSO[(Turso sync server)]
+    TURSO[(Sync server:<br/>Turso or Zenosyne's own)]
     SYNCTHING[[Syncthing or similar]]
 
     GC <-- "immediate writes + refresh" --> DB
@@ -37,8 +37,8 @@ flowchart TB
 | **Google Calendar** | Events, time blocks, scheduled (dated) tasks, habit occurrences, sleep nights, meeting guests and replies | Google |
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
-| **SQLite** `zenosyne.sqlite3` | Habits, alarms, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | Turso, for normalized rows, four documents, settings and note metadata |
-| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens | Not shared |
+| **SQLite** `zenosyne.sqlite3` | Habits, alarms, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
+| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
 Google is authoritative for everything it stores. SQLite holds a cache of that
@@ -62,6 +62,7 @@ name (unless that already exists) and renames `timeparagon.sqlite3` (or
 | Settings of older versions | `~/.config/zenosyne/config.toml`, imported once and renamed `config.toml.imported` (see [Settings](#settings)) |
 | Turso replica, one per server URL | `~/.local/share/zenosyne/turso/replica-<hash>.db` |
 | Daily backups (desktop only), when turned on | `~/.local/share/zenosyne/backups/zenosyne-YYYY-MM-DD.sqlite3.gz` (see [Backups](./backups.md)) |
+| Zenosyne sync server, on the computer that runs it | `~/.local/share/zenosyne-sync-server/sync.sqlite3` and `password` (mode `0600`) |
 | Secrets | `~/.local/state/zenosyne/secrets.json` (mode `0600`) |
 | Diagnostics | `~/.local/state/zenosyne/zenosyne.log` (mode `0600`) |
 | IPC sockets | `$XDG_RUNTIME_DIR/zenosyne-sidebar.sock`, `zenosyne-dock.sock` |
@@ -1089,6 +1090,7 @@ setup and the timer running on it. Another device would be broken by them.
 | Projects, notepad text, routines | their [documents](#what-is-shared-between-devices) | ✅ |
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |
 | `database_sync.url`. Empty disables sync | `device_settings` | — |
+| `database_sync.zenosyne_server`, `database_sync.zenosyne_server_url`: whether to use the Zenosyne sync server instead, and its address. Its password is in `secrets.json` | `device_settings` | — |
 | `notes.directory` | `device_settings` | — |
 | `backups.enabled`: daily [backups](./backups.md) of the desktop's database | `device_settings` | — |
 | `window.*`, `views.*`, `panel.*`: sizes, dock and panel geometry, borders, animation, shortcuts | `device_settings` | — |

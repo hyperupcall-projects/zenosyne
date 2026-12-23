@@ -102,7 +102,8 @@ Alarms, habits, the notepad, brain dumps, projects, work sessions and most
 settings (calendars, places, reminders, the sleep schedule, …) sync through the
 Turso server configured in **Settings → Database sync** on each device. The URL
 is the `database_sync.url` device setting, which stays on the device; a blank
-URL disables sync. Each device needs network access to that server. Changes save locally
+URL disables sync. The [Zenosyne sync server](../docs/setup.md#zenosyne-sync-server-opt-in)
+can take its place, chosen at the bottom of Settings. Each device needs network access to its server. Changes save locally
 when offline and retry automatically. Local data stays in the data directory,
 because Android may empty an app's cache.
 
@@ -252,8 +253,8 @@ the same relative layout as it does on desktop.
 
 ### Settings and data sync
 
-Turso is required for shared data sync, including habits, projects and
-settings. Notes are files and are not synced through Turso. Both apps notice
+A sync server (Turso, or the Zenosyne sync server) is required for shared data
+sync, including habits, projects and settings. Notes are files and are not synced through it. Both apps notice
 settings changed by another process or by sync and reload them; they do not
 upload or download settings through Google Drive, and Google sign-in does not
 request Drive access.
