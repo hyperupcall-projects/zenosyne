@@ -446,59 +446,65 @@ textarea {
     color: var(--on-danger);
 }
 
-/*
- * A priority picker: P3, P2 and P1, the most urgent rightmost. P1 is red and
- * P2 yellow, as a soft tint until chosen and filled once it is; P3 is the
- * ordinary button, filled gray when chosen so it does not stand out.
- */
-.btn.priority[data-priority="p1"] {
-    background: var(--danger-soft);
-    border-color: var(--danger);
-    color: var(--on-danger-soft);
+/* Priority colors are shared with the desktop pickers and badges. */
+:is(.btn.priority, .priority-badge)[data-priority="p1"] {
+    --priority-fill: var(--priority-p1-fill);
+    --priority-ink: var(--priority-p1-ink);
+    --priority-edge: var(--priority-p1-edge);
 }
 
-.btn.priority[data-priority="p2"] {
-    background: var(--warning-soft);
-    border-color: var(--warning);
-    color: var(--on-warning-soft);
+:is(.btn.priority, .priority-badge)[data-priority="p2"] {
+    --priority-fill: var(--priority-p2-fill);
+    --priority-ink: var(--priority-p2-ink);
+    --priority-edge: var(--priority-p2-edge);
 }
 
 .btn.priority[aria-pressed="true"][data-priority="p1"] {
-    background: var(--danger);
-    border-color: var(--danger-edge);
-    color: var(--on-danger);
+    --priority-fill: var(--priority-p1-selected-fill);
+    --priority-ink: var(--priority-p1-selected-ink);
+    --priority-edge: var(--priority-p1-selected-edge);
 }
 
 .btn.priority[aria-pressed="true"][data-priority="p2"] {
-    background: var(--warning);
-    border-color: var(--warning-edge);
-    color: var(--on-warning);
+    --priority-fill: var(--priority-p2-selected-fill);
+    --priority-ink: var(--priority-p2-selected-ink);
+    --priority-edge: var(--priority-p2-selected-edge);
 }
 
 .btn.priority[aria-pressed="true"][data-priority="p3"] {
-    background: var(--muted);
-    border-color: var(--muted-edge);
-    color: var(--on-muted);
+    --priority-fill: var(--pressed);
+    --priority-ink: var(--on-card);
+    --priority-edge: var(--edge-strong);
+}
+
+.btn.priority[aria-pressed="true"] {
+    border-width: 2px;
+}
+
+.btn.priority:is([data-priority="p1"], [data-priority="p2"], [aria-pressed="true"]) {
+    --priority-interaction: 0%;
+    background: color-mix(in srgb-linear, var(--priority-fill), var(--priority-ink) var(--priority-interaction));
+    border-color: var(--priority-edge);
+    color: var(--priority-ink);
+}
+
+.btn.priority:hover:not(:disabled) {
+    --priority-interaction: 3%;
+}
+
+.btn.priority:active:not(:disabled) {
+    --priority-interaction: 6%;
 }
 
 .btn.priority:disabled {
     opacity: 0.45;
 }
 
-/* A priority that is only shown, tinted like its picker button. */
 .priority-badge {
     padding: 0 6px;
     border-radius: var(--radius-control);
-}
-
-.priority-badge[data-priority="p1"] {
-    background: var(--danger-soft);
-    color: var(--on-danger-soft);
-}
-
-.priority-badge[data-priority="p2"] {
-    background: var(--warning-soft);
-    color: var(--on-warning-soft);
+    background: var(--priority-fill, transparent);
+    color: var(--priority-ink, inherit);
 }
 
 .btn.small {

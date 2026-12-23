@@ -13,6 +13,7 @@ use zenosyne_core::footer;
 use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
+use zenosyne_core::timeblocking::Priority;
 
 use crate::css_color;
 
@@ -174,16 +175,6 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 		("on-danger-soft", palette.danger.weak.text),
 		("success", palette.success.base.color),
 		("warning", palette.warning.base.color),
-		("on-warning", palette.warning.base.text),
-		(
-			"warning-edge",
-			look::shade(palette.warning.base.color, look::FILLED_EDGE_SHADE),
-		),
-		(
-			"muted-edge",
-			look::shade(palette.secondary.base.color, look::FILLED_EDGE_SHADE),
-		),
-		("on-muted", palette.secondary.base.text),
 		("warning-soft", palette.warning.weak.color),
 		("on-warning-soft", palette.warning.weak.text),
 		("day-today", day_today),
@@ -206,6 +197,25 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	let mut css = format!("color-scheme: {};", if dark { "dark" } else { "light" });
 	for (name, color) in colors {
 		let _ = write!(css, "--{name}:{};", css_color(color));
+	}
+	for priority in Priority::ALL {
+		for (selected, suffix) in [(false, ""), (true, "-selected")] {
+			let Some(paint) = look::priority::paint(priority, dark, selected) else {
+				continue;
+			};
+			for (token, color) in [
+				("fill", paint.fill),
+				("ink", paint.ink),
+				("edge", paint.edge),
+			] {
+				let _ = write!(
+					css,
+					"--priority-{}{suffix}-{token}:{};",
+					priority.key(),
+					css_color(color),
+				);
+			}
+		}
 	}
 	if dark {
 		css.push_str(

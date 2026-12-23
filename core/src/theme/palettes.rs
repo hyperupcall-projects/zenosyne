@@ -6,7 +6,7 @@ use iced_core::theme::{
 	palette::{self, Background, Extended, Pair},
 };
 
-const fn rgb(hex: u32) -> Color {
+pub(super) const fn rgb(hex: u32) -> Color {
 	Color::from_rgb8(
 		((hex >> 16) & 0xFF) as u8,
 		((hex >> 8) & 0xFF) as u8,

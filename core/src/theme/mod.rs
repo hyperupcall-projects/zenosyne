@@ -11,6 +11,7 @@ pub mod clock_icon;
 pub mod life_tree;
 pub mod palettes;
 pub mod plan_layout;
+pub mod priority;
 pub mod settings_sliders;
 
 use iced_core::Color;
