@@ -191,7 +191,7 @@ impl Food {
 				if own.is_empty() || metric_only(own) {
 					format!("Serving ({} {})", trimmed(amount, 1), self.base_unit())
 				} else {
-					format!("Serving ({own})")
+					format!("Serving: {own}")
 				}
 			}
 			Unit::Portion(index) => match self.portions.get(index) {
@@ -418,7 +418,7 @@ mod tests {
 		assert_eq!(bread.amount_label(2.0, Unit::Portion(2)), "2 × loaf");
 		assert_eq!(
 			bread.unit_label(Unit::Serving),
-			"Serving (2 slices (56,5 g))"
+			"Serving: 2 slices (56,5 g)"
 		);
 		let plain = Food {
 			serving_label: "30 g".into(),

@@ -38,7 +38,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `23` | Upgraded to 24 on open: see below. |
+| `2` through `24` | Upgraded to 25 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -57,8 +57,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `21` | The app's tables, indexes and triggers are prefixed `zenosyne_` instead of `timeparagon_` (or `timeslay_`), and the built-in calendar sources' IDs are prefixed `zenosyne:` instead of `timeparagon:` (or `timeslay:`). |
 | `22` | AI model IDs are shared settings instead of this device's own. |
 | `23` | Hidden events are shared in `event_metadata`. |
-| `24` | Current (`task_db::SCHEMA_VERSION`). Everything shared syncs field by field ([Device sync](#device-sync-turso)). The tables of the two formats before it go. |
-| anything else | Refused: `Unsupported database schema N; expected 24`. |
+| `24` | Everything shared syncs field by field ([Device sync](#device-sync-turso)). The tables of the two formats before it go. |
+| `25` | Current (`task_db::SCHEMA_VERSION`). The [food tables](#food). |
+| anything else | Refused: `Unsupported database schema N; expected 25`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -71,6 +72,9 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**24 → 25** creates the [food tables](#food) with their triggers. Nothing else
+changes, and a device already in sync shares them from then on.
 
 **23 → 24** (`database_sync::store::enroll`, last in the setup transaction)
 moves to field-by-field sync. See
@@ -261,7 +265,7 @@ The only foreign key SQLite enforces is `task_aliases.task_id`. The other
 relationships in the diagram are logical: the code keeps them, not
 constraints.
 
-The tables fall into six groups:
+The tables fall into these groups:
 
 | Group | Tables | Created by |
 | --- | --- | --- |
@@ -270,12 +274,13 @@ The tables fall into six groups:
 | [Google cache](#google-cache) | `google_sync_events`, `google_task_records`, `google_sync_windows` | `task_db::Database::set_up` |
 | [Google writes](#google-writes) | `google_entities`, `google_id_map` | `task_db::Database::set_up` |
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
+| [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_weights`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
 | [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
 | [Device sync](#device-sync-turso) | `zenosyne_sync_state`, `zenosyne_sync_cells`, `zenosyne_sync_dirty`, `zenosyne_sync_peers`, `zenosyne_sync_retired`, `zenosyne_sync_texts` + triggers | `database_sync::store::enroll` |
 
-None of the Google tables, nor `sleep_nights`, are replicated between
-devices. Four `documents` rows, the rows of `settings`, `notes` and
-`event_metadata`, and the normalized habit, brain dump and task work tables are. See
+None of the Google tables, nor `sleep_nights` and `food_products`, are
+replicated between devices. Four `documents` rows, the rows of `settings`,
+`notes`, `event_metadata` and the other food tables, and the normalized habit, brain dump and task work tables are. See
 [What is shared between devices](./data-model.md#what-is-shared-between-devices).
 
 ---
@@ -750,6 +755,7 @@ CREATE TABLE zenosyne_change_counters (
 | `doc:<key>` | Any `INSERT`/`UPDATE`/`DELETE` on `documents`, `caches` or `device_state` for that key |
 | `google.overlay` | Any change to `google_entities` or `google_id_map` (so a write being answered unlocks its item everywhere) |
 | `settings` | Any change to `settings` or `device_settings`, by an app or by sync |
+| `food` | Any change to a [food table](#food) other than `food_products` |
 
 `Counters::config` is `settings` plus the `doc:` counters of the four
 `shared.*` documents: it moves whenever anything the apps' `Config` holds
@@ -779,8 +785,8 @@ knows nothing about them still increments the counters.
 
 ## Device sync (Turso)
 
-What is shared (four [documents](#documents), the rows of `settings`, `notes`
-and `event_metadata`, and the
+What is shared (four [documents](#documents), the rows of `settings`, `notes`,
+`event_metadata` and the [food tables](#food), and the
 [normalized tables](#normalized-habits-brain-dumps-and-task-work)) syncs one
 field at a time, through the Turso server in `database_sync.url`. All of it
 follows the same rules (`core/src/database_sync`). On devices that opted in,
@@ -1069,3 +1075,38 @@ missing IDs, and rewrites the migrated files after committing their metadata.
 Existing database metadata takes precedence on repeat imports. All unused front
 matter is removed, leaving only `id`. Explicit note deletion removes the row; an externally
 missing file leaves metadata intact to tolerate delays in folder sync.
+
+## Food
+
+What the [Food Tracker](./food-tracker.md) records (`food::store`). Numbers are
+JSON in `TEXT` columns, like the values of `settings`, so that sync writes them
+the same on every device.
+
+```sql
+CREATE TABLE food_entries (id TEXT PRIMARY KEY, date TEXT, time TEXT, meal TEXT, food TEXT, amount TEXT, unit TEXT);
+CREATE TABLE food_workouts (id TEXT PRIMARY KEY, date TEXT, time TEXT, code TEXT, name TEXT, minutes TEXT, kcal TEXT);
+CREATE TABLE food_drinks (id TEXT PRIMARY KEY, date TEXT, time TEXT, ml TEXT);
+CREATE TABLE food_weights (date TEXT PRIMARY KEY, kg TEXT);
+CREATE TABLE food_fasts (id TEXT PRIMARY KEY, started_at TEXT, minutes TEXT, ended_at TEXT);
+CREATE TABLE food_library (id TEXT PRIMARY KEY, kind TEXT, body TEXT);
+CREATE TABLE food_days (date TEXT PRIMARY KEY, goals TEXT);
+CREATE TABLE food_products (code TEXT PRIMARY KEY, food TEXT, used_at TEXT);
+```
+
+Every column but `food_fasts.ended_at` is `NOT NULL` with a default. The first
+three tables have an index on `date`.
+
+| Table | One row per |
+| --- | --- |
+| `food_entries` | Something eaten. `meal` is `breakfast`, `lunch`, `dinner` or `snack`. `food` is the whole food as it was then, as JSON, so a later edit to it or to a recipe leaves the diary alone. `unit` is `g`, `ml`, `oz`, `fl.oz`, `serving` or `portion#` and the place of one of the food's portions |
+| `food_workouts` | An activity and the energy it burned. `code` is its number in the Compendium of Physical Activities |
+| `food_drinks` | A drink of water |
+| `food_weights` | A day's body weight |
+| `food_fasts` | A timed fast. One without `ended_at` is running |
+| `food_library` | A saved food or a recipe (`kind`), as JSON in `body` |
+| `food_days` | A recorded day's goals, so a change to the profile leaves the past as it was |
+| `food_products` | A food looked up on this device, to find it again offline. Not shared |
+
+`food`, `body` and `goals` hold JSON but sync as one value each, because half of
+one device's record and half of another's would be neither. The profile the
+goals are worked out from is in `settings`, under `food.*`.

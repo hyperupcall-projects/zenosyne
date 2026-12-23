@@ -103,6 +103,22 @@ impl Nutrient {
 	pub fn micronutrients() -> impl Iterator<Item = Self> {
 		Self::ALL.iter().copied().skip(7)
 	}
+
+	/// The macros, in the order they are shown.
+	pub const MACROS: [Self; 3] = [Self::Carbs, Self::Fat, Self::Protein];
+
+	/// The color a macro is drawn in. OpenNutriTracker's amber, red and teal,
+	/// moved apart so that they also differ with a color-vision deficiency.
+	pub fn color(self, dark: bool) -> iced_core::Color {
+		let (light, night) = match self {
+			Self::Carbs => (0xB9_85_00, 0xBD_8D_14),
+			Self::Fat => (0xBE_2F_48, 0xD9_4A_66),
+			Self::Protein => (0x10_9A_8A, 0x2D_B5_A4),
+			_ => (0x4A_55_68, 0xA0_AE_C0),
+		};
+		let rgb: u32 = if dark { night } else { light };
+		iced_core::Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+	}
 }
 
 /// A number, or text holding one, as Open Food Facts mixes the two.

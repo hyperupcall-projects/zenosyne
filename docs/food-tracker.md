@@ -1,0 +1,118 @@
+# Food Tracker
+
+**More → Food Tracker** in the Android app and the Dioxus desktop build is a
+diary of what you eat, with water, weight, activity and fasts beside it. It is
+a port of [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker)
+(GPL-3.0) to Rust: its formulas, tables and wording are kept, and what it
+records is stored and [synced](./database-schema.md#food) like everything else
+in Zenosyne. The Iced desktop app has no page for it yet.
+
+The page has four tabs, and a **+** between them that adds to the day in view.
+
+## Home
+
+- **Weight** and **water** at the top. Tap one to log it.
+- **Energy left** today in a ring, with what was eaten and what was burned
+  beside it. Energy burned by an activity adds to the day's goal.
+- **Carbs, fat and protein** against their goals.
+- **Activity** and the four meals. **+** under a meal adds to it, tapping an
+  item changes its amount or meal, copies it to today or deletes it, and a
+  meal's **⋮** copies or deletes all of it, or sorts it. A deletion can be
+  undone for a few seconds.
+
+Until the profile is filled in, **Set your daily goal** asks for it. The diary
+works without it, only without goals.
+
+## Adding food
+
+- **Search** asks [Open Food Facts](https://world.openfoodfacts.org) for
+  products and [USDA FoodData Central](https://fdc.nal.usda.gov) for plain
+  foods, when you press Search and not while you type: Open Food Facts allows
+  10 searches a minute. Your own foods, recipes and what this device looked up
+  before are found without a connection.
+- **Barcode** reads a photo of one, or its number typed in. The photo is read
+  on the device.
+- **Photo** and **Describe** turn a picture, or a sentence such as "2 eggs,
+  100g toast", into a list to check before it is saved. A plain list is read on
+  the device. Anything else goes to the text or image model chosen under
+  [Voice input](./voice-input.md), which only names foods and amounts: the
+  values always come from the food databases.
+- **Recently** and **Saved** log again with one tap, with the last amount.
+- **Quick add** takes only energy, and macros if you know them. **New food**
+  takes the values from a label.
+
+A food shows its values per 100 g and for the amount chosen, in grams, ounces,
+servings or household portions. **—** means that the source does not say, which
+is not the same as 0. The star saves it.
+
+**Recipes** add up several foods into one, by weight and by serving. Changing or
+deleting one leaves what was logged from it alone.
+
+## Diary
+
+A month with a dot under each recorded day: full for a day on track, a ring for
+one off it. Below are that day's energy, macros and meals, and under **The day's
+nutrients** every vitamin and mineral with its recommended intake, for the day
+or as the average of the week up to it.
+
+## Trends
+
+Days on track in a row, then energy, macros, water and weight over 7, 30 or 90
+days or all of them, each against its goal. Weight also shows its 7-day average
+and how long the target weight will take at the present pace. Every chart has
+its numbers **As a table**.
+
+## You
+
+- **Body mass index**, with what the WHO's bands say about it.
+- **Daily goal** shows how the number comes about: the energy a day takes by the
+  Institute of Medicine's 2005 equations, changed for losing or gaining weight,
+  an adjustment of your own, and today's activity.
+- **Goal**, activity level, weekly rate and target weight. With **Ease off near
+  the target**, the goal returns to keeping your weight over the last 5 kg.
+- **Fasting timer**: counts from a start to a length you choose. It keeps no
+  streaks, and shows a warning and where to find help before it is first used.
+- **Settings**: units, kcal or kJ, the macro split, how the day's energy is
+  shared between meals, and which parts to hide.
+
+This is not a medical application. The goals are estimates for adults: under
+19, check them with a doctor or dietitian.
+
+## With the rest of the app
+
+- **Do** shows a line above each day with what was eaten of the goal. Tapping it
+  opens that day here. **Show on the calendar** under Settings turns it off.
+- The day turns over at the [calendar's day end](./calendar.md), so a snack after
+  midnight still counts for the evening before.
+- The profile, diary, recipes and saved foods sync to your other devices. What
+  was only looked up stays on the device.
+
+## What leaves the device
+
+| To | What |
+| --- | --- |
+| Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
+| The AI provider you chose | The sentence or the photo, only when a plain list was not enough |
+| Your sync server | What is recorded, like all other shared data |
+
+USDA answers without a key of your own through its `DEMO_KEY`, a few searches an
+hour. A [free key](https://fdc.nal.usda.gov/api-key-signup) lifts that. Paste it
+under **You → Settings → USDA FoodData Central key**. It stays on the device, in
+`secrets.json`.
+
+## Not carried over
+
+From OpenNutriTracker, these are left out so far: several profiles, import and
+export as CSV or JSON, Health Connect, the home screen widget, templates for
+custom activities, and preferring products sold in your country.
+
+## Code
+
+| Part | Where |
+| --- | --- |
+| Formulas, databases, search, reading lists and barcodes, storage | `core/src/food/` |
+| The page | `dioxus/src/food/`, styled by `dioxus/assets/food.css` |
+
+Its tests use a database in a directory of their own and recorded answers.
+`ZENOSYNE_FOOD_PREVIEW=<dir> cargo test -p zenosyne-dioxus food` also saves every
+screen as an HTML page, light and dark.

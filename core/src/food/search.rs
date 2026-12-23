@@ -228,7 +228,8 @@ pub struct Match {
 }
 
 impl Match {
-	fn new(mention: Mention, candidates: Vec<Food>) -> Self {
+	/// Takes the first of `candidates`.
+	pub fn new(mention: Mention, candidates: Vec<Food>) -> Self {
 		let mut result = Self {
 			mention,
 			candidates,

@@ -21,10 +21,11 @@ const LAYOUT: &str = include_str!("../assets/day.css");
 const CLOCK: &str = include_str!("../assets/clock.css");
 const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
+const FOOD: &str = include_str!("../assets/food.css");
 
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}",
 		fixed_variables(),
 		scheme_rules(),
 	)
@@ -264,6 +265,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	css.push_str(&habit_variables(dark));
 	css.push_str(&more_variables(dark));
 	css.push_str(&screen_time_variables(dark));
+	css.push_str(&food_variables(dark));
 	let _ = write!(
 		css,
 		"--footer-manual:{};--footer-manual-fill:{};",
@@ -311,6 +313,20 @@ fn screen_time_variables(dark: bool) -> String {
 			css,
 			"--screen-group-{index}:{};",
 			css_color(zenosyne_core::screen_time::group_color(index, dark))
+		);
+	}
+	css
+}
+
+/// The macros' colors for one scheme.
+fn food_variables(dark: bool) -> String {
+	let mut css = String::new();
+	for nutrient in zenosyne_core::food::Nutrient::MACROS {
+		let _ = write!(
+			css,
+			"--food-{}:{};",
+			nutrient.key(),
+			css_color(nutrient.color(dark))
 		);
 	}
 	css

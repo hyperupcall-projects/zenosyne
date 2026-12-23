@@ -44,6 +44,8 @@ pub(super) fn PageContent() -> Element {
 			LifePage {}
 		} else if page() == Page::ScreenTime {
 			crate::screen_time::ScreenTimePage { config }
+		} else if page() == Page::Food {
+			crate::food::FoodPage { config }
 		} else {
 			DayScreen {}
 		}
@@ -199,7 +201,7 @@ pub(super) fn DayHeader() -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let Navigation {
 		current_day,
-		page,
+		mut page,
 		month_open,
 		month_shown,
 		scrolled,
@@ -207,6 +209,7 @@ pub(super) fn DayHeader() -> Element {
 		pending_open,
 		..
 	} = use_context::<Navigation>();
+	let crate::food::Opening(mut food_day) = use_context();
 	let Selection { selected_block, .. } = use_context::<Selection>();
 	let day_nav = DayNav {
 		current_day,
@@ -241,6 +244,16 @@ pub(super) fn DayHeader() -> Element {
 				)}
 				{day_steps(selected_day, today, day_nav)}
 				HeaderActions {}
+			}
+			if page() == Page::Do {
+				crate::food::DayFood {
+					config,
+					date: selected_day,
+					on_open: move |date| {
+						food_day.set(Some(date));
+						page.set(Page::Food);
+					},
+				}
 			}
 		}
 	}

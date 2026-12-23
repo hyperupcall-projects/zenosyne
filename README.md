@@ -152,7 +152,10 @@ Of course, there's also week, 2-week, and month views:
 	- Deep deep work/Distractions
 	- locations been
 	- Location and exercise
-	- Food?
+- **Food Tracker** (Android and the Dioxus desktop build), after [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker):
+	- Log meals by search (Open Food Facts, USDA), barcode, photo, or a sentence like "2 eggs, 100 g toast".
+	- See the energy left today, macros and micronutrients, against a goal worked out from your profile.
+	- Track activity, water, weight and fasts, and save recipes and foods of your own.
 
 ## Documentation
 

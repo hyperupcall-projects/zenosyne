@@ -243,6 +243,7 @@ pub(super) fn Topbar() -> Element {
 	let more_active = show_more()
 		|| page() == Page::Habits
 		|| page() == Page::ScreenTime
+		|| page() == Page::Food
 		|| show_notes()
 		|| show_travel()
 		|| show_log()

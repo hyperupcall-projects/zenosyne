@@ -17,6 +17,7 @@ pub enum Item {
 	Travel,
 	BrainDump,
 	ScreenTime,
+	Food,
 	Routines,
 	Alarms,
 	Logs,
@@ -38,11 +39,12 @@ pub const ROWS: [&[Item]; 5] = [
 ];
 
 /// The phone's tiles, with alarms reachable through the Clock shortcut.
-/// Screen time is the phone's alone: it measures and limits Android apps.
+/// Screen time is the phone's alone: it measures and limits Android apps. So
+/// is the Food Tracker, which has no page on the desktop yet.
 pub const PHONE_ROWS: [&[Item]; 6] = [
 	ROWS[0],
 	ROWS[1],
-	&[Item::ScreenTime],
+	&[Item::Food, Item::ScreenTime],
 	ROWS[2],
 	ROWS[3],
 	&[Item::About],
@@ -99,6 +101,7 @@ impl Item {
 			Self::Travel => "Travel",
 			Self::BrainDump => "Brain dump",
 			Self::ScreenTime => "Screen time",
+			Self::Food => "Food Tracker",
 			Self::Routines => "Routines",
 			Self::Alarms => "Alarms",
 			Self::Logs => "Logs",
@@ -118,6 +121,7 @@ impl Item {
 			Self::Travel => "travel",
 			Self::BrainDump => "brain-dump",
 			Self::ScreenTime => "screen-time",
+			Self::Food => "food",
 			Self::Routines => "routines",
 			Self::Alarms => "alarms",
 			Self::Logs => "logs",
@@ -137,6 +141,7 @@ impl Item {
 			Self::Travel => (0x0F_76_6E, 0x4F_D1_C5),
 			Self::BrainDump => (0x6B_46_C1, 0xB7_94_F4),
 			Self::ScreenTime => (0x0E_6E_8C, 0x5C_C8_E6),
+			Self::Food => (0x5B_77_12, 0xB5_D3_5B),
 			Self::Routines => (0x43_38_CA, 0x81_8C_F8),
 			Self::Alarms => (0xC5_30_30, 0xFC_81_81),
 			Self::Logs => (0x4A_55_68, 0xA0_AE_C0),
@@ -158,6 +163,7 @@ impl Item {
 			Self::Travel => TRAVEL,
 			Self::BrainDump => BRAIN_DUMP,
 			Self::ScreenTime => SCREEN_TIME,
+			Self::Food => FOOD,
 			Self::Routines => ROUTINES,
 			Self::Alarms => ALARMS,
 			Self::Logs => LOGS,
@@ -274,6 +280,27 @@ const TRAVEL: &[Shape] = &[
 		y: 10.0,
 		radius: 2.5,
 	},
+];
+
+/// A fork and a knife.
+const FOOD: &[Shape] = &[
+	Shape::Lines(&[(5.0, 3.0), (5.0, 8.0)]),
+	Shape::Lines(&[(8.0, 3.0), (8.0, 21.0)]),
+	Shape::Lines(&[(11.0, 3.0), (11.0, 8.0)]),
+	Shape::Arc {
+		x: 8.0,
+		y: 8.0,
+		radius: 3.0,
+		from: 0.0,
+		to: 180.0,
+	},
+	Shape::Lines(&[
+		(17.5, 21.0),
+		(17.5, 3.0),
+		(14.5, 7.0),
+		(14.5, 13.5),
+		(17.5, 13.5),
+	]),
 ];
 
 /// A thought cloud with its trail of bubbles.
@@ -394,6 +421,7 @@ mod tests {
 				Item::Notepad,
 				Item::Habits,
 				Item::Notes,
+				Item::Food,
 				Item::ScreenTime,
 				Item::People,
 				Item::Travel,
@@ -402,7 +430,11 @@ mod tests {
 			]
 		);
 		assert!(!ROWS.iter().any(|row| row.contains(&Item::Logs)));
-		assert!(!ROWS.iter().any(|row| row.contains(&Item::ScreenTime)));
+		assert!(
+			!ROWS
+				.iter()
+				.any(|row| row.contains(&Item::ScreenTime) || row.contains(&Item::Food))
+		);
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
 	}
 

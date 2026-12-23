@@ -28,7 +28,7 @@ flowchart TB
     GC <-- "immediate writes + refresh" --> DB
     GT <-- "immediate writes + refresh" --> DB
     GP <-- "cache" --> DB
-    DB <-- "Habits, logs, four documents,<br/>settings and note metadata,<br/>field by field" --> TURSO
+    DB <-- "Habits, logs, food, four documents,<br/>settings and note metadata,<br/>field by field" --> TURSO
     NOTES <-. "you sync it" .-> SYNCTHING
 ```
 
@@ -37,8 +37,8 @@ flowchart TB
 | **Google Calendar** | Events, time blocks, scheduled (dated) tasks, habit occurrences, sleep nights, meeting guests and replies | Google |
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
-| **SQLite** `zenosyne.sqlite3` | Habits, alarms, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
-| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server | Not shared |
+| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
+| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
 Google is authoritative for everything it stores. SQLite holds a cache of that
@@ -98,8 +98,9 @@ These four rows of `documents` are shared (`database_sync::tables::DOCUMENTS`):
 
 So are the [normalized tables](./database-schema.md#normalized-habits-brain-dumps-and-task-work)
 that hold habits, brain dumps, work sessions and distractions, every row of
-`settings` (see [Settings](#settings)), note metadata (`notes`) and which events
-are hidden (`event_metadata`). `shared_data` lays brain dump and work log models
+`settings` (see [Settings](#settings)), note metadata (`notes`), which events
+are hidden (`event_metadata`) and the [food tables](./database-schema.md#food)
+other than the foods looked up on this device (`food_products`). `shared_data` lays brain dump and work log models
 into `Config` while routing persistence to their tables. The `shared.` prefix is
 retained at the API boundary for compatibility; it does not imply document
 storage.
@@ -1087,6 +1088,7 @@ setup and the timer running on it. Another device would be broken by them.
 | `reminders.*`: the switches, and each kind of reminder | `settings` | ✅ |
 | `alarm.*`: the default alarm profile | `settings` | ✅ |
 | `appearance.*`: theme, time format, distance unit | `settings` | ✅ |
+| `food.*`: the [Food Tracker](./food-tracker.md)'s profile, goal, units and what it shows. A USDA key is in `secrets.json` | `settings` | ✅ |
 | Projects, notepad text, routines | their [documents](#what-is-shared-between-devices) | ✅ |
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |
 | `database_sync.url`. Empty disables sync | `device_settings` | — |

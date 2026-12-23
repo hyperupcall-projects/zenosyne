@@ -492,6 +492,36 @@ fn note_metadata_replicates_updates_and_deletions() {
 	assert_eq!(read(&phone), None);
 }
 
+/// A device that synced before there was food shares it once upgraded, and
+/// keeps what it had.
+#[test]
+fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
+	use crate::food::{Store, Weight};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	write_notepad(&phone, "Kept");
+	server.settle(&[&desktop, &phone]);
+	open(&phone)
+		.unwrap()
+		.execute_batch(
+			"DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
+			 DROP TABLE food_weights; DROP TABLE food_fasts; DROP TABLE food_library;
+			 DROP TABLE food_days; DROP TABLE food_products;
+			 PRAGMA user_version=24;",
+		)
+		.unwrap();
+	let weight = Weight {
+		date: chrono::NaiveDate::from_ymd_opt(2030, 5, 1).unwrap(),
+		kg: 71.5,
+	};
+	Store::at(&phone).put_weight(weight).unwrap();
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(Store::at(&desktop).weights().unwrap(), [weight]);
+	assert_eq!(notepad(&phone), "Kept");
+	assert_eq!(notepad(&desktop), "Kept");
+}
+
 /// Food reaches the other device whole, two devices' meals both stay, and
 /// what a device only looked up is not shared.
 #[test]

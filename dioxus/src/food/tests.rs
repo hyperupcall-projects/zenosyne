@@ -1,0 +1,743 @@
+//! The Food Tracker's screens, drawn from a made-up diary in a directory of
+//! its own. Nothing here opens the app's database, and no search leaves the
+//! device: the screens are only drawn, and answers are put in by hand.
+
+use std::time::{Duration as Wait, Instant};
+
+use chrono::Duration;
+use zenosyne_core::food::activities;
+use zenosyne_core::food::item::Portion;
+use zenosyne_core::food::parser::parse;
+use zenosyne_core::food::profile::{Activity, Gender, Goal};
+use zenosyne_core::food::recipe::Ingredient;
+use zenosyne_core::food::store::now;
+use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
+
+use super::*;
+
+fn config(change: fn(&mut Settings)) -> Config {
+	let mut config = Config::default();
+	config.food = Settings {
+		birthday: NaiveDate::from_ymd_opt(1994, 5, 17),
+		gender: Gender::Male,
+		height_cm: Some(180.0),
+		activity: Activity::LowActive,
+		goal: Goal::Lose,
+		target_weight_kg: Some(76.0),
+		..Settings::default()
+	};
+	change(&mut config.food);
+	config
+}
+
+fn food(name: &str, source: Source, values: [f64; 4]) -> Food {
+	let [kcal, carbs, fat, protein] = values;
+	Food {
+		code: format!("test-{name}"),
+		name: name.to_owned(),
+		source,
+		per_100: Nutrients {
+			kcal: Some(kcal),
+			carbs: Some(carbs),
+			fat: Some(fat),
+			protein: Some(protein),
+			fiber: Some(2.4),
+			sugars: Some(5.0),
+			sodium: Some(120.0),
+			..Nutrients::default()
+		},
+		..Food::default()
+	}
+}
+
+fn banana() -> Food {
+	Food {
+		portions: vec![Portion {
+			label: "medium".into(),
+			grams: 118.0,
+		}],
+		..food("Banana, raw", Source::Usda, [89.0, 22.8, 0.3, 1.1])
+	}
+}
+
+fn yogurt() -> Food {
+	Food {
+		brand: "Example Dairy".into(),
+		serving: Some(150.0),
+		serving_label: "1 pot (150 g)".into(),
+		..food("Greek yogurt", Source::OpenFoodFacts, [97.0, 4.0, 5.0, 9.0])
+	}
+}
+
+fn porridge() -> Recipe {
+	Recipe {
+		id: "test-porridge".into(),
+		name: "Porridge with banana".into(),
+		ingredients: vec![
+			Ingredient::new(
+				food("Oats", Source::Usda, [379.0, 67.7, 6.5, 13.2]),
+				50.0,
+				Unit::Gram,
+			),
+			Ingredient::new(banana(), 1.0, Unit::Portion(0)),
+			Ingredient::new(yogurt(), 1.0, Unit::Serving),
+		],
+		servings: Some(2.0),
+		tags: vec!["breakfast".into()],
+		..Recipe::default()
+	}
+}
+
+/// Five weeks of meals, drinks, workouts and weights.
+fn fill(store: &Store, config: &Config) {
+	let settings = &config.food;
+	let today = crate::day::today(&config.calendar);
+	let time = |hour| chrono::NaiveTime::from_hms_opt(hour, 15, 0).unwrap();
+	let mut entries = Vec::new();
+	for back in 0..35i64 {
+		let date = today - Duration::days(back);
+		store
+			.put_weight(Weight {
+				date,
+				kg: 80.0 + back as f64 * 0.09 + (back % 3) as f64 * 0.2,
+			})
+			.unwrap();
+		if back % 9 == 5 {
+			continue;
+		}
+		let recipe = porridge().food();
+		let entry = |hour, meal, food: Food, amount, unit| {
+			Entry::new((date, time(hour)), meal, food, amount, unit)
+		};
+		entries.push(entry(7, Meal::Breakfast, recipe, 1.0, Unit::Serving));
+		let curry = food("Chickpea curry", Source::Custom, [140.0, 16.0, 5.5, 6.2]);
+		entries.push(entry(
+			12,
+			Meal::Lunch,
+			curry,
+			380.0 + (back % 4) as f64 * 60.0,
+			Unit::Gram,
+		));
+		entries.push(entry(16, Meal::Snack, banana(), 1.0, Unit::Portion(0)));
+		if back > 0 {
+			let pasta = food("Pasta with tomato", Source::Custom, [150.0, 27.0, 2.8, 5.0]);
+			entries.push(entry(19, Meal::Dinner, pasta, 450.0, Unit::Gram));
+		}
+		for hour in [9, 13, 17] {
+			store
+				.put_drink(&Drink {
+					id: new_id(),
+					date,
+					time: time(hour),
+					ml: 350.0 + (back % 5) as f64 * 100.0,
+				})
+				.unwrap();
+		}
+	}
+	let goals = food::store::goals(settings, &store.weights().unwrap(), today);
+	store.put_entries(&entries, goals).unwrap();
+	let running = activities::ACTIVITIES
+		.iter()
+		.find(|activity| activity.name.to_lowercase().contains("running"))
+		.unwrap();
+	store
+		.put_workout(
+			&Workout {
+				id: new_id(),
+				date: today,
+				time: time(8),
+				code: running.code.into(),
+				name: running.name.into(),
+				minutes: 30.0,
+				kcal: 310.0,
+			},
+			goals,
+		)
+		.unwrap();
+	store.save(&Saved::Recipe(porridge())).unwrap();
+	store.save(&Saved::Food(yogurt())).unwrap();
+}
+
+#[component]
+fn Harness(
+	config: Callback<(), Config>,
+	store: CopyValue<Store>,
+	prepare: Callback<Tracker>,
+) -> Element {
+	let config = use_signal(|| config.call(()));
+	let tracker = use_tracker(config, store.peek().clone(), Sources::default());
+	use_loading(tracker);
+	use_hook(|| prepare.call(tracker));
+	rsx! { Shell {} }
+}
+
+/// A copy of [`fill`]'s diary, which is only written once.
+fn filled(path: &std::path::Path) {
+	static DIARY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+	let diary = DIARY.get_or_init(|| {
+		let directory = tempfile::tempdir().unwrap();
+		let store = Store::at(&directory.path().join("diary.sqlite3"));
+		fill(&store, &config(unchanged));
+		// In one file, without what is still in the log beside it.
+		let copy = directory.path().join("copy.sqlite3");
+		rusqlite::Connection::open(store.path())
+			.unwrap()
+			.execute("VACUUM INTO ?1", [copy.to_str().unwrap()])
+			.unwrap();
+		std::fs::read(copy).unwrap()
+	});
+	std::fs::write(path, diary).unwrap();
+}
+
+/// Draws a screen once everything it reads has been read. `has_diary` is
+/// whether anything was recorded yet.
+fn render(
+	name: &str,
+	has_diary: bool,
+	change: fn(&mut Settings),
+	prepare: fn(Tracker),
+	ready: &str,
+) -> String {
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("zenosyne.sqlite3");
+	if has_diary {
+		filled(&path);
+	}
+	let store = Store::at(&path);
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	#[derive(Clone)]
+	struct Setup(Store, fn(&mut Settings), fn(Tracker));
+	#[component]
+	fn Root() -> Element {
+		let Setup(store, change, prepare) = use_context::<Setup>();
+		let store = use_hook(|| CopyValue::new(store));
+		let config = use_callback(move |()| config(change));
+		let prepare = use_callback(move |tracker| prepare(tracker));
+		rsx! { Harness { config, store, prepare } }
+	}
+	let html = runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(Setup(store, change, prepare));
+		dom.rebuild_in_place();
+		let until = Instant::now() + Wait::from_secs(20);
+		loop {
+			let html = dioxus_ssr::render(&dom);
+			let done = html.contains(ready) && !html.contains("Loading…");
+			if done || Instant::now() > until {
+				break html;
+			}
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	preview(name, &html);
+	assert!(html.contains(ready), "{name} never showed {ready}: {html}");
+	assert!(!html.contains(r#"role="alert""#), "{name}: {html}");
+	html
+}
+
+/// `ZENOSYNE_FOOD_PREVIEW=<dir>` saves each screen as a page to look at.
+fn preview(name: &str, html: &str) {
+	let Ok(directory) = std::env::var("ZENOSYNE_FOOD_PREVIEW") else {
+		return;
+	};
+	for theme in ["light", "dark"] {
+		std::fs::write(
+			std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+			format!(
+				"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\">{html}</div></body></html>",
+				crate::style::preview_css()
+			),
+		)
+		.unwrap();
+	}
+}
+
+fn unchanged(_: &mut Settings) {}
+
+fn show(tracker: Tracker, tab: Tab) {
+	let mut shown = tracker.tab;
+	shown.set(tab);
+}
+
+fn assert_all(html: &str, labels: &[&str]) {
+	for label in labels {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+}
+
+#[test]
+fn home_shows_what_is_left_the_macros_and_the_meals() {
+	let html = render("home", true, unchanged, |_| {}, "kcal left");
+	assert_all(
+		&html,
+		&[
+			"supplied",
+			"burned",
+			"Carbs",
+			"Fat",
+			"Protein",
+			"Breakfast",
+			"Lunch",
+			"Dinner",
+			"Snack",
+			"Porridge with banana",
+			"Chickpea curry",
+			"Add",
+		],
+	);
+	assert!(!html.contains("Set your daily goal"), "{html}");
+}
+
+#[test]
+fn home_asks_for_the_profile_before_there_is_a_goal() {
+	let html = render(
+		"home-new",
+		false,
+		|settings| *settings = Settings::default(),
+		|_| {},
+		"Set your daily goal",
+	);
+	assert!(!html.contains("kcal left"), "{html}");
+	assert!(!html.contains("NaN"), "{html}");
+}
+
+#[test]
+fn hidden_parts_stay_hidden() {
+	let html = render(
+		"home-hidden",
+		true,
+		|settings| {
+			settings.hide_activity = true;
+			settings.hide_water = true;
+			settings.hide_weight = true;
+		},
+		|_| {},
+		"kcal left",
+	);
+	assert!(!html.contains("burned"), "{html}");
+	assert!(!html.contains(" ml"), "{html}");
+}
+
+#[test]
+fn the_diary_shows_a_month_a_day_and_its_nutrients() {
+	let html = render(
+		"diary",
+		true,
+		unchanged,
+		|tracker| {
+			show(tracker, Tab::Diary);
+			let mut day = tracker.day;
+			let yesterday = *day.peek() - Duration::days(1);
+			day.set(yesterday);
+		},
+		"Pasta with tomato",
+	);
+	assert_all(
+		&html,
+		&[r#"data-mark="o"#, "nutrients", r#"aria-pressed="true""#],
+	);
+}
+
+#[test]
+fn trends_chart_energy_water_and_weight() {
+	let html = render(
+		"trends",
+		true,
+		unchanged,
+		|tracker| show(tracker, Tab::Trends),
+		"Calories",
+	);
+	assert_all(
+		&html,
+		&[
+			"on track in a row",
+			"30d",
+			"Daily average",
+			"Water",
+			"Weight",
+			"kg/week",
+			"to goal",
+			"As a table",
+			"7-day average",
+			"food-chart-line",
+		],
+	);
+}
+
+#[test]
+fn trends_without_any_data_say_so() {
+	let html = render(
+		"trends-empty",
+		false,
+		unchanged,
+		|tracker| show(tracker, Tab::Trends),
+		"No meals in this time",
+	);
+	assert!(!html.contains("NaN"), "{html}");
+}
+
+#[test]
+fn you_shows_the_body_the_goal_and_the_profile() {
+	let html = render(
+		"you",
+		true,
+		unchanged,
+		|tracker| show(tracker, Tab::You),
+		"BMI",
+	);
+	assert_all(
+		&html,
+		&[
+			"Normal",
+			"Daily goal",
+			"Lose",
+			"Target weight",
+			"to go",
+			"Water goal",
+			"180 cm",
+			"Recipes",
+			"1 recipe",
+			"not a medical application",
+			"Open Food Facts",
+			"OpenNutriTracker",
+		],
+	);
+}
+
+#[test]
+fn imperial_units_and_kilojoules_reach_every_number() {
+	let html = render(
+		"you-imperial",
+		true,
+		|settings| {
+			settings.imperial = true;
+			settings.kilojoules = true;
+		},
+		|tracker| show(tracker, Tab::You),
+		"BMI",
+	);
+	assert_all(&html, &[" lb", " kJ", "fl oz", "5 ft 11 in"]);
+	assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
+}
+
+#[test]
+fn adding_offers_every_way_and_what_was_eaten_lately() {
+	let html = render(
+		"add",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Add),
+		"Banana, raw",
+	);
+	assert_all(
+		&html,
+		&[
+			"Barcode",
+			"Photo",
+			"Describe",
+			"Recipes",
+			"Recently",
+			"Saved",
+			"Products",
+			"Quick add",
+			"New food",
+			"Porridge with banana",
+		],
+	);
+}
+
+#[test]
+fn an_ingredient_is_chosen_without_a_meal() {
+	let html = render(
+		"add-ingredient",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::RecipeEdit);
+			tracker.open(Screen::Add);
+		},
+		"Banana, raw",
+	);
+	assert!(html.contains("Add ingredient"), "{html}");
+	assert!(!html.contains(">Recipes<"), "{html}");
+}
+
+#[test]
+fn a_food_shows_its_portions_and_values() {
+	let html = render(
+		"detail",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Detail(Box::new(yogurt())));
+		},
+		"Greek yogurt",
+	);
+	// One pot of 150 g at 97 kcal per 100 g.
+	assert_all(
+		&html,
+		&[
+			"1 pot (150 g)",
+			"146 kcal",
+			"Fiber",
+			"Add to Snack",
+			"Open Food Facts",
+		],
+	);
+}
+
+#[test]
+fn a_new_food_asks_for_its_label() {
+	let html = render(
+		"edit",
+		false,
+		unchanged,
+		|tracker| tracker.open(Screen::Edit(Box::default())),
+		"New food",
+	);
+	assert_all(&html, &["Energy", "Carbs", "Fat", "Protein", "Save"]);
+}
+
+#[test]
+fn a_reading_is_checked_before_it_is_saved() {
+	let html = render(
+		"review",
+		true,
+		unchanged,
+		|tracker| {
+			let mut matches = tracker.matches;
+			let mentions = parse("1 banana, 2 pots of yogurt, unobtainium").mentions;
+			assert_eq!(mentions.len(), 3, "{mentions:?}");
+			matches.set(
+				mentions
+					.into_iter()
+					.zip([vec![banana()], vec![yogurt(), banana()], Vec::new()])
+					.map(|(mention, candidates)| Match::new(mention, candidates))
+					.collect(),
+			);
+			tracker.open(Screen::Review);
+		},
+		"Banana, raw",
+	);
+	assert_all(&html, &["Greek yogurt", "unobtainium", "Log 2 items"]);
+}
+
+#[test]
+fn recipes_are_listed_and_written() {
+	let html = render(
+		"recipes",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Recipes),
+		"Porridge with banana",
+	);
+	assert_all(&html, &["1 serving", "breakfast"]);
+	let html = render(
+		"recipe",
+		true,
+		unchanged,
+		|tracker| {
+			let mut recipe = tracker.recipe;
+			recipe.set(porridge());
+			tracker.open(Screen::RecipeEdit);
+		},
+		"Edit recipe",
+	);
+	assert_all(
+		&html,
+		&[
+			"Ingredients",
+			"Oats",
+			"Greek yogurt",
+			"1 ml ≈ 1 g",
+			"Servings",
+			"Duplicate",
+		],
+	);
+	let html = render(
+		"recipes-empty",
+		false,
+		unchanged,
+		|tracker| tracker.open(Screen::Recipes),
+		"No recipes yet",
+	);
+	assert!(html.contains("New recipe"), "{html}");
+}
+
+#[test]
+fn activities_are_listed_by_kind() {
+	let html = render(
+		"activities",
+		false,
+		unchanged,
+		|tracker| tracker.open(Screen::Activities),
+		"Custom activity",
+	);
+	for kind in activities::Kind::ALL {
+		assert!(html.contains(kind.label()), "{}", kind.label());
+	}
+}
+
+#[test]
+fn fasting_warns_before_the_first_time_and_then_counts() {
+	let html = render(
+		"fasting-new",
+		false,
+		unchanged,
+		|tracker| tracker.open(Screen::Fasting),
+		"Before you start",
+	);
+	assert_all(&html, &["BEAT (UK)", "NEDA (US)", "Not for me"]);
+	assert!(!html.contains("Start timer"), "{html}");
+	let html = render(
+		"fasting",
+		false,
+		|settings| settings.fasting_acknowledged = true,
+		|tracker| {
+			let store = tracker.store.peek().clone();
+			store
+				.start_fast(
+					16 * 60,
+					zenosyne_core::clock::utc_now() - Duration::hours(5),
+				)
+				.unwrap();
+			tracker.open(Screen::Fasting);
+		},
+		"Elapsed",
+	);
+	assert_all(&html, &["remaining", "Target: 16", "End fast"]);
+}
+
+#[test]
+fn setup_asks_what_the_goal_needs() {
+	let html = render(
+		"setup",
+		false,
+		|settings| *settings = Settings::default(),
+		|tracker| tracker.open(Screen::Setup),
+		"Calculate my goal",
+	);
+	assert_all(
+		&html,
+		&[
+			"Birthday",
+			"Gender",
+			"Height",
+			"Weight",
+			"How active are you?",
+			"Maintain",
+		],
+	);
+}
+
+/// Every sheet that can lie over a tab.
+#[test]
+fn every_sheet_can_be_drawn() {
+	macro_rules! sheet {
+		($name:literal, $ready:literal, $dialog:expr) => {
+			render(
+				concat!("sheet-", $name),
+				true,
+				|settings| settings.gender = Gender::NonBinary,
+				|tracker| {
+					show(tracker, Tab::You);
+					let make: fn(Tracker) -> Dialog = $dialog;
+					let mut dialog = tracker.dialog;
+					let made = make(tracker);
+					dialog.set(Some(made));
+				},
+				$ready,
+			)
+		};
+	}
+	use you::Field;
+	let running = sheet!("activity", "Duration", |_| Dialog::Activity(
+		&activities::ACTIVITIES[0]
+	));
+	assert!(running.contains("kcal"), "{running}");
+	sheet!("add", "Water", |tracker| Dialog::Add(tracker.today()));
+	sheet!("water", "Water", |tracker| Dialog::Water(tracker.today()));
+	sheet!("weight", "Save", |tracker| Dialog::Weight(tracker.today()));
+	sheet!("quick", "Quick add", |_| Dialog::Quick);
+	sheet!("custom", "Custom activity", |_| Dialog::CustomActivity);
+	sheet!("meal", "Breakfast", |tracker| Dialog::Meal(
+		tracker.today(),
+		Meal::Breakfast
+	));
+	let entry = sheet!("entry", "Delete", |_| Dialog::Entry(Box::new(Entry::new(
+		now(),
+		Meal::Snack,
+		banana(),
+		1.0,
+		Unit::Portion(0),
+	))));
+	assert!(entry.contains("Banana, raw"), "{entry}");
+	sheet!("goal", "Daily goal", |_| Dialog::Profile(Field::Goal));
+	sheet!("level", "Low active", |_| Dialog::Profile(Field::Activity));
+	sheet!("rate", "7,700 kcal", |_| Dialog::Profile(Field::Rate));
+	sheet!("target", "Healthy range", |_| Dialog::Profile(
+		Field::TargetWeight
+	));
+	sheet!("weights", "Weight history", |_| Dialog::Profile(
+		Field::Weights
+	));
+	sheet!("water-goal", "A day", |_| Dialog::Profile(Field::Water));
+	sheet!("height", "Height", |_| Dialog::Profile(Field::Height));
+	sheet!("birthday", "1994-05-17", |_| Dialog::Profile(
+		Field::Birthday
+	));
+	sheet!("gender", "Non-binary", |_| Dialog::Profile(Field::Gender));
+	sheet!("reference", "Calorie reference", |_| Dialog::Profile(
+		Field::Reference
+	));
+	sheet!("adjustment", "Daily adjustment", |_| Dialog::Profile(
+		Field::Adjustment
+	));
+	sheet!("macros", "Together 100%", |_| Dialog::Profile(
+		Field::Macros
+	));
+	sheet!("shares", "Quick presets", |_| Dialog::Profile(
+		Field::Shares
+	));
+	let explained = sheet!("explained", "Energy a day takes", |_| Dialog::Profile(
+		Field::Explained
+	));
+	assert_all(&explained, &["−", "starting point"]);
+}
+
+#[test]
+fn the_calendar_line_sums_up_a_day() {
+	let settings = Settings::default();
+	let empty = Day::default();
+	// Nothing to say about a day without food or a goal.
+	assert_eq!(today::summary(&empty, true, &settings), None);
+	let entry = Entry::new(now(), Meal::Lunch, banana(), 200.0, Unit::Gram);
+	let mut day = Day {
+		entries: vec![entry],
+		..Day::default()
+	};
+	assert_eq!(
+		today::summary(&day, false, &settings),
+		Some((0.0, "178 kcal".into(), "Lunch".into()))
+	);
+	day.goals = food::store::goals(
+		&config(unchanged).food,
+		&[Weight {
+			date: now().0,
+			kg: 80.0,
+		}],
+		now().0,
+	);
+	let (part, energy, _) = today::summary(&day, false, &settings).unwrap();
+	assert!(part > 0.05 && part < 0.12, "{part}");
+	assert!(energy.starts_with("178 / "), "{energy}");
+	// A goal to follow is shown for today only.
+	day.entries.clear();
+	assert_eq!(today::summary(&day, false, &settings), None);
+	let (_, energy, note) = today::summary(&day, true, &settings).unwrap();
+	assert!(energy.starts_with("0 / "), "{energy}");
+	assert_eq!(note, "Nothing logged yet");
+}

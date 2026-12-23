@@ -24,6 +24,7 @@ mod day;
 mod day_layout;
 mod editor;
 mod focus;
+mod food;
 mod habits;
 mod habits_charts;
 mod media_input;
@@ -482,6 +483,8 @@ enum Page {
 	Life,
 	/// More → Screen time.
 	ScreenTime,
+	/// More → Food Tracker.
+	Food,
 	Settings,
 }
 

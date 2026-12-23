@@ -42,6 +42,8 @@ pub(super) fn use_sync_state() -> SyncState {
 	let seen_log_failure = use_signal(|| 0u64);
 	let google_outage = use_signal(zenosyne_core::outage::Outage::default);
 	use_context_provider(|| calendar_data::Changes(local_edits));
+	use_context_provider(|| crate::food::Changes(Signal::new(0)));
+	use_context_provider(|| crate::food::Opening(Signal::new(None)));
 	use_context_provider(|| calendar_data::GoogleOutage(google_outage));
 	let replies = use_signal(Vec::new);
 	use_context_provider(|| calendar_data::Replies(replies));
@@ -146,6 +148,7 @@ pub(super) fn PollLocalChanges() -> Element {
 	} = use_context::<SyncState>();
 	let saved_alarms = use_context::<alarms::Shared>();
 	let notes_store = use_context::<notes::NotesStore>();
+	let crate::food::Changes(mut food_changes) = use_context();
 	// Follow the settings, which another process or another device (through
 	// sync) can change. The view is only re-rendered when what it was given
 	// differs, so the desktop saving its window size, say, costs one read.
@@ -261,6 +264,9 @@ pub(super) fn PollLocalChanges() -> Element {
 				&& names != *habit_names.peek()
 			{
 				habit_names.set(names);
+			}
+			if moved(|c| c.food) {
+				food_changes += 1;
 			}
 			if moved(|c| c.alarms) {
 				saved_alarms.reload();
