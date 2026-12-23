@@ -15,10 +15,15 @@
 //! [`model`]'s `lineage`), then deleted here and on the server. Their IDs stay
 //! behind as tombstones for [`TOMBSTONE_LIFETIME`], so a stale copy arriving
 //! late is recognized.
+// Not used yet: the next step moves sync onto these.
+#[allow(dead_code)]
+mod cells;
 mod legacy;
 pub mod model;
 pub(crate) mod projection;
 mod rows;
+#[allow(dead_code)]
+pub(crate) mod tree;
 use model::Edit;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{
