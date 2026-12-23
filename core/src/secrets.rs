@@ -1,6 +1,6 @@
-//! Credentials: Google sign-in, Gmail accounts, and the password that opens
-//! the OpenRouter and Mapbox tokens and the shared Google sign-in (see
-//! `sealed`).
+//! Credentials: Google sign-in, Gmail accounts, the password that opens the
+//! OpenRouter and Mapbox tokens and the shared Google sign-in (see `sealed`),
+//! and the password of the sync server.
 //!
 //! They are kept out of the database, in `$XDG_STATE_HOME/zenosyne/secrets.json`,
 //! readable by this user only. Each kind is one key of a JSON object. Android
@@ -20,6 +20,8 @@ pub mod keys {
 	/// Set when Google was disconnected on this device, so it does not take up
 	/// the sign-in the other devices share until it signs in again.
 	pub const GOOGLE_SIGNED_OUT: &str = "google_signed_out";
+	/// The password of the Zenosyne sync server.
+	pub const SYNC_SERVER_PASSWORD: &str = "sync_server_password";
 }
 
 /// The secrets file on this device.

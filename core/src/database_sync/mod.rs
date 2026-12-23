@@ -1,21 +1,23 @@
-//! Shares the user's data between their devices through a Turso server.
+//! Shares the user's data between their devices through a server: Turso, or
+//! where that is chosen, the Zenosyne sync server ([`live`]).
 //!
 //! The apps read and write ordinary SQLite tables and never wait for sync.
-//! One worker, in whichever process holds the lock, does the rest every few
-//! seconds:
+//! One worker, in whichever process holds the lock, does the rest: every few
+//! seconds with Turso, and as things happen with the other.
 //!
 //! 1. Triggers have noted which rows changed. [`store::capture`] compares each
 //!    with what was last known of it and stamps the fields that differ.
 //! 2. New fields from other devices are read from the server and merged, field
 //!    by field, the latest edit winning ([`cells`]).
 //! 3. The result is written back to the tables ([`store`]), and this device's
-//!    new fields are sent ([`remote`]).
+//!    new fields are sent ([`remote`], or [`live`]).
 //!
 //! What is shared is listed in [`tables`]. Credentials, Google caches and
 //! device settings are not. [`legacy`] moves data over from the formats used
 //! before schema 24.
 mod cells;
 pub(crate) mod legacy;
+mod live;
 pub(crate) mod projection;
 mod remote;
 pub(crate) mod store;
@@ -37,6 +39,8 @@ use std::{
 };
 use store::{Row, other};
 use tables::Synced;
+
+use crate::config::{DatabaseSyncSettings, SyncServer};
 
 static STARTED: OnceLock<()> = OnceLock::new();
 static STATUS: Mutex<String> = Mutex::new(String::new());
@@ -175,6 +179,22 @@ pub fn start() {
 		}
 	});
 }
+/// Tells how an exchange with the server at `url` went.
+fn report(result: io::Result<&Exchanged>, url: &str) {
+	match result {
+		Ok(exchanged) => {
+			exchanged.log();
+			if set_status("Database synced".into()) {
+				remember_activity("Database synced".into());
+			}
+			note_synced(url);
+		}
+		Err(error) => set_failure(format!(
+			"Database sync offline; edits saved locally: {error}"
+		)),
+	}
+}
+
 fn note_synced(url: &str) {
 	if let Ok(mut synced) = SYNCED.lock() {
 		synced.0 += 1;
@@ -272,6 +292,44 @@ pub fn test_connection(url: &str) -> Result<(), String> {
 	result.map_err(|error| format!("Could not connect: {error}"))
 }
 
+/// What Settings says about the Zenosyne sync server.
+pub const ZENOSYNE_SERVER_INFO: &str = "Takes the place of Turso, and sends an edit to your other devices as soon as you make it. The setup guide says how to run one. Devices sync only with those on the same server, so switch every device.";
+/// What it says by the address of the Turso server while the other is used.
+pub const TURSO_NOT_USED: &str =
+	"Not used while the Zenosyne sync server is turned on, under Application.";
+
+/// Tests the Zenosyne sync server at `url` and, if it answers, has this device
+/// use it from now on. A blank `password` stands for the one saved before.
+/// Blocking, for up to half a minute.
+pub fn use_zenosyne_server(url: &str, password: &str) -> Result<DatabaseSyncSettings, String> {
+	let url = crate::config::zenosyne_server_url(url)?;
+	let password = match password.trim() {
+		"" => crate::config::sync_server_password().unwrap_or_default(),
+		password => password.to_owned(),
+	};
+	if password.is_empty() {
+		return Err("Enter the server's password".into());
+	}
+	live::Client::new(&url, &password)
+		.devices()
+		.map_err(|error| format!("Could not connect: {error}"))?;
+	crate::config::save_zenosyne_sync_server(&url, &password)
+		.map_err(|error| format!("Connected, but could not save it: {error}"))?;
+	Ok(DatabaseSyncSettings::load())
+}
+
+/// Has this device use the Turso server again.
+pub fn use_turso() -> Result<DatabaseSyncSettings, String> {
+	crate::config::stop_zenosyne_sync_server()
+		.map_err(|error| format!("Could not save it: {error}"))?;
+	Ok(DatabaseSyncSettings::load())
+}
+
+/// The server this device is to sync with, or `None` when sync is off.
+fn chosen() -> Option<SyncServer> {
+	DatabaseSyncSettings::load().server()
+}
+
 fn run() {
 	let Some(path) = crate::task_db::path() else {
 		set_status("Database sync: no data directory".into());
@@ -280,15 +338,11 @@ fn run() {
 	let parent = path.parent().expect("database directory");
 	let lock_path = parent.join("zenosyne-sync.owner");
 	loop {
-		let url = crate::config::DatabaseSyncSettings::load()
-			.url
-			.trim()
-			.to_owned();
-		if url.is_empty() {
+		let Some(server) = chosen() else {
 			set_status("Database sync disabled; configure a server URL in Settings".into());
 			std::thread::sleep(Duration::from_secs(5));
 			continue;
-		}
+		};
 		let attempt = (|| -> io::Result<()> {
 			let lock = fs::OpenOptions::new()
 				.write(true)
@@ -304,13 +358,24 @@ fn run() {
 			set_status("Database sync connecting…".into());
 			// Brings the database up to date if nothing else has yet.
 			drop(crate::task_db::Database::open(&path).map_err(other)?);
+			let url = match &server {
+				SyncServer::Turso { url } => url,
+				SyncServer::Zenosyne { url, password } => {
+					// Only repeats what the Turso server has.
+					remove_replicas(parent, None);
+					let still = || chosen().as_ref() == Some(&server);
+					live::run(&path, url, password, still, |result| report(result, url))?;
+					drop(lock);
+					return Ok(());
+				}
+			};
 			let _ = rustls::crypto::ring::default_provider().install_default();
 			let runtime = tokio::runtime::Builder::new_current_thread()
 				.enable_all()
 				.build()?;
 			// The replica only repeats what the server has. Whatever is wrong
 			// with it, a new one is the way on, not this thread ending.
-			let work = std::panic::AssertUnwindSafe(|| runtime.block_on(transport(&path, &url)));
+			let work = std::panic::AssertUnwindSafe(|| runtime.block_on(transport(&path, url)));
 			std::panic::catch_unwind(work).unwrap_or_else(|_| {
 				remove_replicas(parent, None);
 				Err(other("the sync engine stopped unexpectedly"))
@@ -403,7 +468,7 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 	let mut patience = FIRST_PATIENCE;
 	let mut checked = Some(0);
 	loop {
-		if crate::config::DatabaseSyncSettings::load().url.trim() != url {
+		if chosen() != Some(SyncServer::Turso { url: url.into() }) {
 			return Ok(());
 		}
 		// Whether or not the server answers, edits keep the time they had.
@@ -423,15 +488,11 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 			Ok(Ok(Some(exchanged))) => {
 				patience = PATIENCE;
 				checked = checked.map(|cycles| cycles + 1);
-				exchanged.log();
-				if set_status("Database synced".into()) {
-					remember_activity("Database synced".into());
-				}
-				note_synced(url);
+				report(Ok(&exchanged), url);
 			}
 			Ok(Err(e)) => {
 				checked = None;
-				set_failure(format!("Database sync offline; edits saved locally: {e}"));
+				report(Err(e), url);
 			}
 			Err(e) => return Err(other(e)),
 		}

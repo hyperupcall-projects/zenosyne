@@ -9,9 +9,13 @@
 //! The counters live in the database rather than in memory, so a change made
 //! by any process (or by an older build without these triggers' knowledge,
 //! since the triggers belong to the file) is seen by every other process.
+//!
+//! [`Watch`] tells when to look at them, so that a change shows at once and
+//! not at the next poll.
 
 use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
+use std::time::Duration;
 
 /// Counter for one document of the `documents` table.
 fn document(key: &str) -> String {
@@ -176,9 +180,165 @@ impl Reader {
 	}
 }
 
+/// Tells when any process writes to the database, without reading it.
+///
+/// It says that something was written, not what, and may say so once too
+/// often. Where files cannot be watched, only the time passes.
+pub struct Watch {
+	#[cfg(any(target_os = "linux", target_os = "android"))]
+	inotify: Option<inotify::Inotify>,
+}
+
+impl Watch {
+	pub fn new(database: &Path) -> Self {
+		#[cfg(any(target_os = "linux", target_os = "android"))]
+		return Self {
+			inotify: inotify::Inotify::new(database)
+				.map_err(|error| log::warn!("could not watch the database: {error}"))
+				.ok(),
+		};
+		#[cfg(not(any(target_os = "linux", target_os = "android")))]
+		{
+			let _ = database;
+			Self {}
+		}
+	}
+
+	/// Waits until the database is written to, for up to `at_most`, and
+	/// returns whether it was. Writes since the last call count.
+	pub fn wait(&mut self, at_most: Duration) -> bool {
+		#[cfg(any(target_os = "linux", target_os = "android"))]
+		if let Some(inotify) = &mut self.inotify {
+			match inotify.wait(at_most) {
+				Ok(written) => return written,
+				Err(error) => {
+					log::warn!("could not watch the database any longer: {error}");
+					self.inotify = None;
+				}
+			}
+		}
+		std::thread::sleep(at_most);
+		false
+	}
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod inotify {
+	use std::ffi::OsString;
+	use std::io;
+	use std::mem::MaybeUninit;
+	use std::os::fd::OwnedFd;
+	use std::path::Path;
+	use std::time::{Duration, Instant};
+
+	use rustix::event::{PollFd, PollFlags, Timespec};
+	use rustix::fs::inotify::{CreateFlags, Reader, WatchFlags};
+	use rustix::io::Errno;
+
+	pub(super) struct Inotify {
+		file: OwnedFd,
+		/// The database and the files SQLite writes a commit to first.
+		names: [OsString; 3],
+	}
+
+	impl Inotify {
+		pub(super) fn new(database: &Path) -> io::Result<Self> {
+			let missing = || io::Error::from(io::ErrorKind::NotFound);
+			let name = database.file_name().ok_or_else(missing)?;
+			let directory = database.parent().ok_or_else(missing)?;
+			let file = rustix::fs::inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+			// The directory, as SQLite deletes and makes the other two anew.
+			rustix::fs::inotify::add_watch(&file, directory, WatchFlags::MODIFY)?;
+			let with = |end: &str| {
+				let mut name = name.to_owned();
+				name.push(end);
+				name
+			};
+			Ok(Self {
+				file,
+				names: [name.to_owned(), with("-wal"), with("-journal")],
+			})
+		}
+
+		pub(super) fn wait(&mut self, at_most: Duration) -> io::Result<bool> {
+			let until = Instant::now() + at_most;
+			loop {
+				if self.read()? {
+					return Ok(true);
+				}
+				let left = until.saturating_duration_since(Instant::now());
+				if left.is_zero() {
+					return Ok(false);
+				}
+				let left = Timespec::try_from(left).map_err(io::Error::other)?;
+				let mut files = [PollFd::new(&self.file, PollFlags::IN)];
+				match rustix::event::poll(&mut files, Some(&left)) {
+					Ok(_) | Err(Errno::INTR) => {}
+					Err(error) => return Err(error.into()),
+				}
+			}
+		}
+
+		/// Takes in what has happened, and returns whether any of it was a
+		/// write to the database.
+		fn read(&self) -> io::Result<bool> {
+			let mut buffer = [MaybeUninit::uninit(); 4096];
+			let mut reader = Reader::new(&self.file, &mut buffer);
+			let mut written = false;
+			loop {
+				match reader.next() {
+					Ok(event) => {
+						use std::os::unix::ffi::OsStrExt;
+						// Without a name: so much happened that some was dropped.
+						written |= event.file_name().is_none_or(|name| {
+							self.names
+								.iter()
+								.any(|known| known.as_bytes() == name.to_bytes())
+						});
+					}
+					Err(Errno::AGAIN) => return Ok(written),
+					Err(Errno::INTR) => {}
+					Err(error) => return Err(error.into()),
+				}
+			}
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	#[cfg(any(target_os = "linux", target_os = "android"))]
+	fn a_write_by_another_connection_ends_the_wait() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("zenosyne.sqlite3");
+		read(&path).unwrap();
+		let mut watch = Watch::new(&path);
+		assert!(watch.inotify.is_some());
+		// Looking is not writing, or a poll would set off the next.
+		read(&path).unwrap();
+		std::fs::write(dir.path().join("something-else"), "x").unwrap();
+		assert!(!watch.wait(Duration::from_millis(200)));
+
+		let long = Duration::from_secs(20);
+		let writer = path.clone();
+		let writing = std::thread::spawn(move || {
+			std::thread::sleep(Duration::from_millis(200));
+			crate::task_db::write_document_json(&writer, "routes", "[1]").unwrap();
+			std::time::Instant::now()
+		});
+		assert!(watch.wait(long));
+		let woken = std::time::Instant::now();
+		let written = writing.join().unwrap();
+		assert!(woken.saturating_duration_since(written) < Duration::from_secs(5));
+
+		// One made while nobody was waiting is not missed.
+		while watch.wait(Duration::from_millis(100)) {}
+		crate::task_db::write_document_json(&path, "routes", "[2]").unwrap();
+		assert!(watch.wait(long));
+	}
 
 	#[test]
 	fn each_watched_change_moves_only_its_own_counter() {

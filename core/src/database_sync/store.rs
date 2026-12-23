@@ -916,6 +916,11 @@ pub(crate) struct Received {
 }
 
 /// Whether any app has changed a shared row since the last [`capture`].
+/// Whether an app has changed anything shared since [`capture`] last looked.
+pub(crate) fn edited(path: &Path) -> io::Result<bool> {
+	dirty(&open(path)?)
+}
+
 fn dirty(db: &Connection) -> io::Result<bool> {
 	db.query_row(
 		"SELECT EXISTS(SELECT 1 FROM zenosyne_sync_dirty)",

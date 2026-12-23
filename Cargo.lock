@@ -11113,6 +11113,7 @@ dependencies = [
  "pulldown-cmark",
  "ring",
  "rusqlite",
+ "rustix 1.1.6",
  "rustls",
  "rustybuzz",
  "serde",
@@ -11127,6 +11128,7 @@ dependencies = [
  "ureq",
  "urlencoding",
  "webbrowser",
+ "zenosyne-sync-server",
 ]
 
 [[package]]

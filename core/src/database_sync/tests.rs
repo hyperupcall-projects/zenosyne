@@ -171,7 +171,7 @@ fn config(path: &Path) -> Config {
 	load::<Config>(path, |_| {}).unwrap().value
 }
 
-fn notepad(path: &Path) -> String {
+pub(super) fn notepad(path: &Path) -> String {
 	read_document::<Value>(path, "shared.notepad")
 		.unwrap()
 		.map_or_else(String::new, |value| {
@@ -179,7 +179,7 @@ fn notepad(path: &Path) -> String {
 		})
 }
 
-fn write_notepad(path: &Path, text: &str) {
+pub(super) fn write_notepad(path: &Path, text: &str) {
 	// Read first, as the editor does, so this replaces what it showed.
 	notepad(path);
 	write_document(path, "shared.notepad", &json!({"text": text})).unwrap();
