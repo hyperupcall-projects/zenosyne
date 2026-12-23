@@ -212,10 +212,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 12px 14px;
+    padding: 12px max(14px, calc(50% - 346px));
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--edge);
@@ -1288,6 +1285,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+/* Its text grows with it, so it stops growing before that looks odd. */
+.food-chart .screen-chart-svg {
+    max-width: 480px;
+    margin: 0 auto;
 }
 
 /* Stays legible where the line runs behind it. */
