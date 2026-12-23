@@ -1016,12 +1016,15 @@ mod tests {
 		let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(inbox::Capture::Text));
 		let id = begin(&mut s, Origin::Clipboard);
 		s.inbox.image.loading_attachments = true;
-		let screenshot =
-			Attachment::new("Screenshot.png".into(), b"\x89PNG\r\n\x1a\nimage".to_vec());
-		let schedule = Attachment::new("Schedule.csv".into(), b"Dentist,9am".to_vec());
+		let screenshot = Attachment::new(
+			"Screenshot.png".into(),
+			include_bytes!("../webextension/icons/icon-16.png").to_vec(),
+		)
+		.unwrap();
+		let schedule = Attachment::new("Schedule.csv".into(), b"Dentist,9am".to_vec()).unwrap();
 		let _ = update(
 			&mut s,
-			Action::AttachmentsLoaded(id, vec![Ok(screenshot.unwrap()), Ok(schedule.unwrap())]),
+			Action::AttachmentsLoaded(id, vec![Ok(screenshot), Ok(schedule)]),
 		);
 		assert!(!s.inbox.image.busy);
 		assert!(s.inbox.image.events.is_empty());
