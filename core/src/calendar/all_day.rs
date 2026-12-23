@@ -127,6 +127,7 @@ impl EditDraft {
 			self.id = id;
 		}
 		self.combined = true;
+		self.settle();
 		self
 	}
 
@@ -193,7 +194,7 @@ impl EditDraft {
 /// One write a save of a pair makes. At most two live at once, so their
 /// size does not matter.
 #[allow(clippy::large_enum_variant)]
-enum Write {
+pub(super) enum Write {
 	Save(Event, EditDraft),
 	Create(EditDraft),
 	Delete(Event),
@@ -201,7 +202,7 @@ enum Write {
 
 /// The writes saving `draft` over `original` with `scope` makes, with
 /// `partner` the other half of its pair when it has one.
-fn plan(
+pub(super) fn plan(
 	original: &Event,
 	partner: Option<&Event>,
 	draft: &EditDraft,

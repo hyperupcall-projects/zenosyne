@@ -1855,6 +1855,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	let travel = if ticking {
 		Task::none()
 	} else {
+		state.calendar.refresh_preview(&state.habits.library);
 		crate::travel::reconcile(state)
 	};
 	state.details_pane_open = detail_pane_visible(state);

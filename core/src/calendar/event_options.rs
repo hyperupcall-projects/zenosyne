@@ -136,6 +136,20 @@ impl EventOptions {
 			})
 	}
 
+	/// Whether both notify at the same times, however each came to say so.
+	pub(crate) fn same_notifications(&self, other: &Self) -> bool {
+		let of = |options: &Self| {
+			let settings = options.notifications();
+			let additional: Vec<_> = settings
+				.additional
+				.iter()
+				.map(|reminder| (reminder.method, reminder.minutes))
+				.collect();
+			(settings.calendar, settings.category, additional)
+		};
+		of(self) == of(other)
+	}
+
 	pub fn additional_reminders(&self) -> &[Reminder] {
 		if let Some(settings) = &self.notification_settings {
 			&settings.additional

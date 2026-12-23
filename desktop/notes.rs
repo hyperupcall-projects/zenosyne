@@ -412,8 +412,20 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			task
 		}
 		Action::Stage(id, connect) => {
+			// Back to how the note is already leaves nothing to save.
+			let connected = state
+				.calendar
+				.edit_draft
+				.as_ref()
+				.and_then(|draft| state.calendar.event(&draft.id))
+				.and_then(|event| target_of(state, event))
+				.zip(state.notes.library.note(&id))
+				.is_some_and(|(target, note)| note.is_linked(&target));
 			if let Some(draft) = &mut state.calendar.edit_draft {
 				draft.stage_note(&id, connect);
+				if connect == connected {
+					draft.notes.retain(|(note, _)| *note != id);
+				}
 			}
 			state.notes.attach_target = None;
 			Task::none()

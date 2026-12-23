@@ -189,7 +189,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 				&& draft.id == id
 				&& !draft.recurrence_changed
 			{
-				draft.rule = loaded.rule;
+				draft.load_rule(loaded.rule);
 				draft.series_id = loaded.series_id;
 			}
 			Task::none()
@@ -289,6 +289,8 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			}
 			Task::none()
 		}
+		// Only drawn while another event is edited: there is nothing to open.
+		EventMessage::EventOpened(id) if calendar::edits::is_preview(&id) => Task::none(),
 		EventMessage::EventOpened(id) => {
 			state.calendar_dragging = false;
 			// A plain click lets go of the selection and is where a

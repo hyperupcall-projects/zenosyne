@@ -210,9 +210,14 @@ event is edited in place: there's no separate Edit step.
 | Meeting | Video calls, guests and invitations; see [Meetings](./meetings.md) |
 | Notes | Connected Markdown notes; see [Notes](./notes.md) |
 
-Changes to an event wait for **Save**. On Android a task saves each field as
-it changes, and an event stages its fields until Save, apart from its location
-and a habit's completion.
+Changes to an event wait for **Save**. On the desktop the calendar shows them
+as you make them, and the button counts the fields that differ from what is
+saved: **Save (3)**. **Close** puts the calendar back. Changes to an event that
+already repeats show only on the day you opened, since how far they reach is
+chosen when you save.
+
+On Android a task saves each field as it changes, and an event stages its
+fields until Save, apart from its location and a habit's completion.
 
 ### All-day
 

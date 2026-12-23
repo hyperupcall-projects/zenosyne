@@ -1337,13 +1337,18 @@ fn event_habit_chosen(state: &mut State, habit_id: Option<String>) -> Task<Messa
 		return Task::none();
 	}
 	let open = state.calendar.open_event.clone();
+	let linked = open
+		.as_deref()
+		.and_then(|id| state.calendar.event(id))
+		.and_then(|event| event.linked_habit_id())
+		.map(str::to_owned);
 	if let Some(draft) = state
 		.calendar
 		.edit_draft
 		.as_mut()
 		.filter(|draft| open.as_ref() == Some(&draft.id))
 	{
-		draft.habit_changed = true;
+		draft.habit_changed = habit_id != linked;
 		draft.habit_id = habit_id;
 		return Task::none();
 	}

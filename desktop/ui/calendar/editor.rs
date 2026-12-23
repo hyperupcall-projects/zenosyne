@@ -104,8 +104,9 @@ fn card<'a>(heading: Element<'a, Message>, fields: Element<'a, Message>) -> Elem
 /// The in-place editor for a calendar event or time block.
 ///
 /// It is the same set of fields the new-event dialog collects, bound to the
-/// event's live [`calendar::EditDraft`] so changes appear in the pane rather
-/// than in a popup. Save writes them to Google; Close discards the draft.
+/// event's live [`calendar::EditDraft`]. Changes appear in the pane and on the
+/// calendar as they are made (see [`calendar::edits`]), Save writes them to
+/// Google, and Close discards them.
 pub fn event_editor<'a>(
 	state: &'a State,
 	event: &'a Event,
@@ -656,6 +657,27 @@ pub(super) fn event_presence<'a>(
 	.into()
 }
 
+/// What the Save button of `event`'s editor reads: `idle`, and how many fields
+/// hold a change that is not saved yet. Something still being added is saved
+/// whole, so it has no count.
+fn save_label(state: &State, event: &Event, idle: &str) -> String {
+	let Some(draft) = state
+		.calendar
+		.edit_draft
+		.as_ref()
+		.filter(|draft| draft.id == event.id)
+	else {
+		return idle.to_owned();
+	};
+	let unsaved = [crate::inbox::NEW_EVENT_ID, calendar::sleep::NEW_ID];
+	match draft.change_count() {
+		_ if draft.saving => "Saving…".to_owned(),
+		0 => idle.to_owned(),
+		_ if unsaved.contains(&event.id.as_str()) => idle.to_owned(),
+		count => format!("{idle} ({count})"),
+	}
+}
+
 /// Split save button with independent pointer targets and an upward scope menu.
 pub(super) fn event_save_control<'a>(
 	state: &'a State,
@@ -744,7 +766,7 @@ pub(super) fn event_scope_control<'a>(
 				.into();
 		}
 		let single = button(
-			text(if saving { "Saving…" } else { "Save" })
+			text(save_label(state, event, "Save"))
 				.size(metrics.label())
 				.center()
 				.width(Fill),
@@ -787,7 +809,7 @@ pub(super) fn event_scope_control<'a>(
 	} else {
 		container(
 			button(
-				text(if saving { "Saving…" } else { "Save" })
+				text(save_label(state, event, "Save"))
 					.size(metrics.label())
 					.center()
 					.width(Fill),
@@ -1224,13 +1246,9 @@ pub(super) fn sleep_editor<'a>(
 	.width(Fill);
 	body = body.push(sleep_details(state, record, &preview, metrics));
 	let mut save = crate::ui::controls::action_button(
-		text(if draft.saving {
-			"Saving…"
-		} else {
-			"Save sleep"
-		})
-		.center()
-		.width(Fill),
+		text(save_label(state, event, "Save sleep"))
+			.center()
+			.width(Fill),
 	)
 	.width(Fill);
 	if !draft.saving {

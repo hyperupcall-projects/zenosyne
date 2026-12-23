@@ -600,10 +600,15 @@ impl Form {
 			&& conference_of(details) != Conference::Zoom
 	}
 
-	/// What was just written is now the starting point for the next save.
 	/// Whether guests, their permissions, the call or the organizer differ
 	/// from what was last saved, so saving has something to write.
 	pub fn edited(&self) -> bool {
+		self.edit_count() > 0
+	}
+
+	/// How many of guests, their permissions, the call and the organizer
+	/// differ from what was last saved.
+	pub fn edit_count(&self) -> usize {
 		let flags = |guests: &[Guest]| -> Vec<(String, bool)> {
 			let mut flags: Vec<_> = guests
 				.iter()
@@ -612,12 +617,18 @@ impl Form {
 			flags.sort();
 			flags
 		};
-		flags(&self.guests) != flags(&self.saved_guests)
-			|| self.permissions != self.saved_permissions
-			|| self.conference != self.saved_conference
-			|| self.new_organizer.is_some()
+		[
+			flags(&self.guests) != flags(&self.saved_guests),
+			self.permissions != self.saved_permissions,
+			self.conference != self.saved_conference,
+			self.new_organizer.is_some(),
+		]
+		.into_iter()
+		.filter(|edited| *edited)
+		.count()
 	}
 
+	/// What was just written is now the starting point for the next save.
 	pub fn mark_saved(&mut self) {
 		self.saved_guests = self.guests.clone();
 		self.saved_permissions = self.permissions;

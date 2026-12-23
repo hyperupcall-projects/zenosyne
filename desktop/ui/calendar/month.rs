@@ -724,7 +724,8 @@ pub(crate) fn titled<'a>(
 	color_menu: Option<Element<'a, Message>>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let (kind, color) = event_kind(state, event);
+	// A plain event's chip has its color, which the editor may have changed.
+	let (kind, color) = event_kind(state, state.calendar.previewed(event));
 	let chip = match color_menu {
 		Some(menu) => color_chip(
 			kind,

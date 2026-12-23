@@ -7,6 +7,7 @@ pub mod calendar_tasks;
 pub mod client;
 pub mod colors;
 pub mod deadline;
+pub mod edits;
 mod event_color;
 pub mod event_options;
 pub mod first_day;
@@ -625,6 +626,10 @@ pub struct EditDraft {
 	/// the times are the timed half's.
 	#[serde(default)]
 	pub combined: bool,
+	/// This draft as the editor opened with it or last saved it. What differs
+	/// from it is what the user edited; see [`edits`].
+	#[serde(skip)]
+	saved: Option<Box<EditDraft>>,
 }
 
 /// A place picked for an event in its editor.
@@ -710,7 +715,7 @@ impl EditDraft {
 
 	/// Build an edit draft from an existing event.
 	pub fn from_event(event: &Event) -> Self {
-		Self {
+		let mut draft = Self {
 			hidden: None,
 			creation_id: None,
 			color_input: event.details.color_id.clone().unwrap_or_default(),
@@ -766,7 +771,10 @@ impl EditDraft {
 			habit_id: None,
 			all_day_pair: event.details.all_day_pair.clone(),
 			combined: false,
-		}
+			saved: None,
+		};
+		draft.settle();
+		draft
 	}
 
 	/// Keep the selected habit occurrence's values and date while loading its
@@ -778,7 +786,56 @@ impl EditDraft {
 			master.start.date_naive(),
 			&crate::recurrence::Recurrence::from_lines(&master.details.recurrence),
 		);
+		draft.settle();
 		draft
+	}
+
+	/// `original` as saving this draft with `scope` leaves it.
+	fn applied_to(
+		&self,
+		original: &Event,
+		scope: SaveScope,
+		description: &str,
+	) -> Result<Event, String> {
+		let color = colors::selection(&self.color_input)?;
+		let mut event = original.clone();
+		event.title = self.title.clone();
+		event.calendar_id = self.calendar_id.clone();
+		event.start = self.start;
+		event.end = self.end;
+		event.all_day = self.all_day;
+		event.details.description = description.into();
+		event.details.color_id.clone_from(&color);
+		event.details.options = self.options.clone();
+		event.details.projects = self.projects.ids.clone();
+		event.details.labels = self.labels.clone();
+		event.details.all_day_pair = self.all_day_pair.clone();
+		let deadline = deadline::edited(original, self.deadline()?);
+		if let Some(data) = &mut event.details.task_data {
+			data.metadata.color = color;
+			data.metadata.deadline = deadline;
+			data.metadata.projects = self.projects.ids.clone();
+			data.metadata.labels = self.labels.clone();
+			if !self.all_day {
+				data.metadata.minutes =
+					(self.end - self.start).num_minutes().clamp(0, 10080) as u32;
+			}
+		}
+		if self.recurrence_changed {
+			event.details.recurrence = self.recurrence_lines()?;
+		}
+		if let Some(place) = &self.place {
+			event.details.location.clone_from(&place.location);
+		}
+		if self.habit_changed {
+			if original.is_occurrence() && scope == SaveScope::Current {
+				event.details.habit_override = Some(self.habit_id.clone().unwrap_or_default());
+			} else {
+				event.details.habit_id.clone_from(&self.habit_id);
+				event.details.habit_override = None;
+			}
+		}
+		Ok(event)
 	}
 
 	/// Applies the date field's text, keeping the clock times. See
@@ -1372,6 +1429,9 @@ pub struct Store {
 	pub draft: Option<Draft>,
 	/// The existing event being edited, if the edit-event popup is open.
 	pub edit_draft: Option<EditDraft>,
+	/// What the views draw differently for `edit_draft`'s unsaved changes.
+	/// Kept by [`Store::refresh_preview`], and read through [`Store::shown`].
+	preview: edits::Preview,
 	/// The event a delete is being confirmed for, by id. While set, the details
 	/// card is replaced by an "are you sure" prompt so a stray click cannot
 	/// wipe an event.
@@ -1466,6 +1526,7 @@ impl Store {
 			replies: Vec::new(),
 			draft: None,
 			edit_draft: None,
+			preview: Default::default(),
 			pending_delete: None,
 			pending_delete_scope: SaveScope::Current,
 			pending_delete_notify: true,
@@ -1507,6 +1568,7 @@ impl Store {
 			replies: Vec::new(),
 			draft: None,
 			edit_draft: None,
+			preview: Default::default(),
 			pending_delete: None,
 			pending_delete_scope: SaveScope::Current,
 			pending_delete_notify: true,
@@ -1646,7 +1708,7 @@ impl Store {
 				.find(|event| event.id == draft.id)
 			&& let Some(habit) = event.linked_habit_id().and_then(|id| library.habit(id))
 		{
-			draft.title.clone_from(&habit.name);
+			draft.load_title(&habit.name);
 			draft.editing_title = false;
 		}
 	}
@@ -1756,18 +1818,16 @@ impl Store {
 	/// The search does not depend on the day, so a view showing many days
 	/// works these out once and picks each day's with [`deadline::on_day`].
 	pub fn deadline_markers(&self, settings: &CalendarSettings) -> Vec<Event> {
-		self.events
+		let events: Vec<&Event> = self.shown().collect();
+		events
 			.iter()
+			.copied()
 			.enumerate()
 			// Only a task with a deadline has a marker. They are few, so the
 			// checks below run for a handful of events rather than all.
 			.filter(|(_, event)| event.is_task() && deadline::get(event).is_some())
 			// The first event with an id stands for it.
-			.filter(|&(index, event)| {
-				!self.events[..index]
-					.iter()
-					.any(|earlier| earlier.id == event.id)
-			})
+			.filter(|&(index, event)| !events[..index].iter().any(|earlier| earlier.id == event.id))
 			.filter(|(_, event)| {
 				self.event_enabled(event, settings)
 					&& self.search.shows(event, &self.events, settings)
@@ -1829,7 +1889,7 @@ impl Store {
 		let blocks = self.blocks_on(day, settings);
 		// The cheap tests go first: most events are timed, and most tasks
 		// belong to another day. A range view asks this for every day.
-		self.events.iter().filter(move |event| {
+		self.shown().filter(move |event| {
 			event.in_all_day_row()
 				&& event_on_day(event, day, settings.day_start_hour())
 				&& (!event.is_task()
@@ -1846,8 +1906,7 @@ impl Store {
 		settings: &'a CalendarSettings,
 	) -> impl Iterator<Item = &'a Event> {
 		let bounds = day_bounds(self.day, settings.day_start_hour());
-		self.events
-			.iter()
+		self.shown()
 			.filter(move |event| event_on_day_within(event, self.day, || bounds))
 			.filter(|event| self.event_enabled(event, settings))
 	}
@@ -1982,7 +2041,14 @@ impl Store {
 
 	/// Google accepted the write, so the chip is final again.
 	pub fn confirm_time_change(&mut self, id: &str) {
-		self.pending.remove(id);
+		if self.pending.remove(id).is_none() {
+			return;
+		}
+		if let Some(draft) = self.edit_draft.as_mut().filter(|draft| draft.id == id)
+			&& let Some(event) = self.events.iter().find(|event| event.id == id)
+		{
+			draft.follow_time(event);
+		}
 	}
 
 	/// Plain events belong on regular Google calendars, not task lists or
@@ -2145,8 +2211,7 @@ impl Store {
 		let start = at_clock(day, settings.day_start_hour(), 0);
 		let end = at_clock(day.succ_opt().unwrap_or(day), settings.day_start_hour(), 0);
 		let mut events: Vec<_> = self
-			.events
-			.iter()
+			.shown()
 			.filter(|event| event.details.sleep.is_none())
 			.filter(|event| self.event_enabled(event, settings))
 			.filter(|event| {
@@ -2173,14 +2238,10 @@ impl Store {
 	) -> Vec<&'a Event> {
 		// Which sources are shown is the dearest test, so it runs only for the
 		// events that are on the day at all.
-		let mut found: Vec<&Event> = timed_in(
-			self.events.iter(),
-			self.blocks_on(day, settings),
-			day,
-			settings,
-		)
-		.filter(|event| self.event_enabled(event, settings))
-		.collect();
+		let mut found: Vec<&Event> =
+			timed_in(self.shown(), self.blocks_on(day, settings), day, settings)
+				.filter(|event| self.event_enabled(event, settings))
+				.collect();
 		found.sort_by_key(|event| (event.start, event.end));
 		found
 	}
@@ -2194,13 +2255,11 @@ impl Store {
 		settings: &'a CalendarSettings,
 	) -> Vec<Vec<&'a Event>> {
 		let timed: Vec<&Event> = self
-			.events
-			.iter()
+			.shown()
 			.filter(|event| !event.all_day && self.event_enabled(event, settings))
 			.collect();
 		let blocks: Vec<&Event> = self
-			.events
-			.iter()
+			.shown()
 			.filter(|event| crate::timeblocking::is_block(event, settings))
 			.collect();
 		let hour = settings.day_start_hour();
@@ -2261,8 +2320,7 @@ impl Store {
 			let index =
 				crate::timeblocking::membership::BlockIndex::new(blocks, settings.day_start_hour());
 			for task in self
-				.events
-				.iter()
+				.shown()
 				.filter(|event| !event.all_day && crate::timeblocking::names_block(event))
 			{
 				let Some(block) = index.block_of(task) else {
@@ -2296,8 +2354,7 @@ impl Store {
 	/// recognized as already drawn beside its block.
 	fn blocks_on<'a>(&'a self, day: NaiveDate, settings: &CalendarSettings) -> Vec<&'a Event> {
 		let bounds = day_bounds(day, settings.day_start_hour());
-		self.events
-			.iter()
+		self.shown()
 			.filter(|event| {
 				crate::timeblocking::is_block(event, settings)
 					&& event_on_day_within(event, day, || bounds)
@@ -2914,42 +2971,7 @@ pub fn save_event_scope(
 		color_id
 	};
 
-	let mut event = original.clone();
-	event.title = draft.title.clone();
-	event.calendar_id = draft.calendar_id.clone();
-	event.start = draft.start;
-	event.end = draft.end;
-	event.all_day = draft.all_day;
-	event.details.description = description.into();
-	event.details.color_id = colors::selection(&draft.color_input)?;
-	event.details.options = draft.options.clone();
-	event.details.projects = draft.projects.ids.clone();
-	event.details.labels = draft.labels.clone();
-	event.details.all_day_pair = draft.all_day_pair.clone();
-	let deadline = deadline::edited(original, draft.deadline()?);
-	if let Some(data) = &mut event.details.task_data {
-		data.metadata.color = colors::selection(&draft.color_input)?;
-		data.metadata.deadline = deadline;
-		data.metadata.projects = draft.projects.ids.clone();
-		data.metadata.labels = draft.labels.clone();
-		if !draft.all_day {
-			data.metadata.minutes = (draft.end - draft.start).num_minutes().clamp(0, 10080) as u32;
-		}
-	}
-	if draft.recurrence_changed {
-		event.details.recurrence = draft.recurrence_lines()?;
-	}
-	if let Some(place) = &draft.place {
-		event.details.location.clone_from(&place.location);
-	}
-	if draft.habit_changed {
-		if original.is_occurrence() && scope == SaveScope::Current {
-			event.details.habit_override = Some(draft.habit_id.clone().unwrap_or_default());
-		} else {
-			event.details.habit_id.clone_from(&draft.habit_id);
-			event.details.habit_override = None;
-		}
-	}
+	let event = draft.applied_to(original, scope, description)?;
 	operations::submit(
 		operations::Job::Edit {
 			original: Box::new(original.clone()),

@@ -531,6 +531,10 @@ fn assign(state: &mut State, target: &PickTarget, place: Option<u64>) -> Task<Me
 				.and_then(|id| state.config.travel.place(id))
 				.map(location_text)
 				.unwrap_or_default();
+			// Picking the place it has already leaves nothing to save.
+			let unchanged = state.calendar.event(id).is_some_and(|event| {
+				event.details.location == text && place_of(&state.config.travel, event) == place
+			});
 			// In the event's editor the place waits for Save, like the
 			// editor's other fields, and goes as far as the save's scope.
 			if let Some(draft) = state
@@ -539,7 +543,7 @@ fn assign(state: &mut State, target: &PickTarget, place: Option<u64>) -> Task<Me
 				.as_mut()
 				.filter(|draft| draft.id == *id)
 			{
-				draft.place = Some(crate::calendar::PlacePick {
+				draft.place = (!unchanged).then_some(crate::calendar::PlacePick {
 					id: place,
 					location: text,
 				});
@@ -550,19 +554,35 @@ fn assign(state: &mut State, target: &PickTarget, place: Option<u64>) -> Task<Me
 	}
 }
 
-/// The place an event's editor shows: the one picked there and not saved
-/// yet, or else the event's own.
-pub fn shown_place(state: &State, event: &Event) -> Option<u64> {
-	match state
+/// The place picked for an event in its editor and not saved yet.
+fn picked_place<'a>(state: &'a State, event: &Event) -> Option<&'a crate::calendar::PlacePick> {
+	state
 		.calendar
 		.edit_draft
 		.as_ref()
 		.filter(|draft| draft.id == event.id)
 		.and_then(|draft| draft.place.as_ref())
-	{
+}
+
+/// The place an event is shown at: the one picked in its editor and not saved
+/// yet, or else the event's own.
+pub fn shown_place(state: &State, event: &Event) -> Option<u64> {
+	match picked_place(state, event) {
 		Some(pick) => pick.id,
 		None => place_of(&state.config.travel, event),
 	}
+}
+
+/// Where the location mark of an event on the calendar leads, if it has one.
+/// A place picked in its editor counts before it is saved.
+pub fn shown_location_url(state: &State, event: &Event) -> Option<String> {
+	let travel = &state.config.travel;
+	if picked_place(state, event).is_none() {
+		return travel.location_url(event);
+	}
+	// The place saved for the event is not the one shown. The pick is found
+	// by its text, which `event` has as its location.
+	zenosyne_core::places::location_url(travel.map_app, &travel.places, &Default::default(), event)
 }
 
 /// Keeps an event's place here, so trips are known at once, and shows its
@@ -768,7 +788,7 @@ fn hops_of(state: &State, events: Vec<&Event>) -> Vec<Hop> {
 		.map(|event| Stop {
 			id: event.id.clone(),
 			title: event.title.clone(),
-			place: place_of(&state.config.travel, event),
+			place: shown_place(state, event),
 		})
 		.collect();
 

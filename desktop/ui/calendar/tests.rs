@@ -1263,7 +1263,7 @@ fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 		details_pane(&state, &metrics),
 	);
 	// A one-off event has nothing to scope a save or delete to.
-	assert!(ui.find("Save").is_ok());
+	assert!(ui.find("Save (1)").is_ok());
 	assert!(ui.find(iced::widget::Id::new("event-delete")).is_ok());
 	assert!(ui.find(iced::widget::Id::new("event-save-menu")).is_err());
 	assert!(ui.find(iced::widget::Id::new("event-delete-menu")).is_err());
@@ -5458,4 +5458,137 @@ fn a_task_keeps_its_checkbox_in_view_under_a_later_event() {
 		canvas.completion_at(checkbox.center(), 600.0),
 		Some(("standup", Completion::Task(false)))
 	);
+}
+
+/// Edits made in an event's pane, up to its Save.
+mod live_edits {
+	use super::*;
+
+	fn open_editor(id: &str) -> State {
+		let mut state = State::blank();
+		state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
+		let _ = crate::app::update(
+			&mut state,
+			Message::Event(EventMessage::EventEditOpened(id.into())),
+		);
+		state
+	}
+
+	fn edit(state: &mut State, message: EventEditMessage) {
+		let _ = crate::app::update(state, Message::EventEdit(message));
+	}
+
+	fn in_pane(state: &State, label: &str) -> bool {
+		let size = Size::new(320.0, 900.0);
+		let metrics = Metrics::of(size);
+		iced_test::Simulator::with_size(Default::default(), size, details_pane(state, &metrics))
+			.find(label)
+			.is_ok()
+	}
+
+	/// Whether the calendar's grids and lists are given an event titled so.
+	fn on_calendar(state: &State, title: &str) -> bool {
+		state
+			.calendar
+			.timed_events_on(state.calendar.day, &state.config.calendar)
+			.iter()
+			.any(|event| event.title == title)
+	}
+
+	#[test]
+	fn an_edit_shows_on_the_calendar_at_once_and_the_save_button_counts_it() {
+		let mut state = open_editor("standup");
+		assert!(in_pane(&state, "Save"));
+		assert!(on_calendar(&state, "Standup"));
+
+		edit(
+			&mut state,
+			EventEditMessage::EventEditTitleChanged("Planning".into()),
+		);
+		assert!(in_pane(&state, "Save (1)"));
+		assert!(on_calendar(&state, "Planning"));
+		assert!(!on_calendar(&state, "Standup"));
+		edit(&mut state, EventEditMessage::ColorChanged("5".into()));
+		assert!(in_pane(&state, "Save (2)"));
+		// Nothing is saved yet.
+		let saved = state.calendar.event("standup").unwrap();
+		assert_eq!(saved.title, "Standup");
+		assert_eq!(saved.details.color_id, None);
+
+		edit(
+			&mut state,
+			EventEditMessage::EventEditTitleChanged("Standup".into()),
+		);
+		assert!(in_pane(&state, "Save (1)"));
+		assert!(on_calendar(&state, "Standup"));
+	}
+
+	#[test]
+	fn closing_the_editor_puts_the_calendar_back() {
+		let mut state = open_editor("standup");
+		edit(
+			&mut state,
+			EventEditMessage::EventEditTitleChanged("Planning".into()),
+		);
+		let _ = crate::app::update(&mut state, Message::Event(EventMessage::EventClosed));
+		assert!(on_calendar(&state, "Standup"));
+		assert!(!on_calendar(&state, "Planning"));
+	}
+
+	#[test]
+	fn hiding_counts_only_while_it_differs_from_the_event() {
+		let mut state = open_editor("standup");
+		edit(&mut state, EventEditMessage::EventEditHiddenToggled(true));
+		assert!(in_pane(&state, "Save (1)"));
+		assert!(!on_calendar(&state, "Standup"));
+		edit(&mut state, EventEditMessage::EventEditHiddenToggled(false));
+		assert!(in_pane(&state, "Save"));
+		assert!(on_calendar(&state, "Standup"));
+	}
+
+	#[test]
+	fn a_finished_save_keeps_the_edit_and_a_failed_one_keeps_the_count() {
+		let mut state = open_editor("standup");
+		edit(
+			&mut state,
+			EventEditMessage::EventEditTitleChanged("Planning".into()),
+		);
+		state.calendar.edit_draft.as_mut().unwrap().saving = true;
+		assert!(in_pane(&state, "Saving…"));
+		edit(
+			&mut state,
+			EventEditMessage::EventEditSaved(Err("offline".into())),
+		);
+		assert!(in_pane(&state, "Save (1)"));
+		assert!(on_calendar(&state, "Planning"));
+
+		state.calendar.edit_draft.as_mut().unwrap().saving = true;
+		edit(
+			&mut state,
+			EventEditMessage::EventEditSaved(Ok(Default::default())),
+		);
+		assert!(in_pane(&state, "Save"));
+		assert!(on_calendar(&state, "Planning"));
+		assert_eq!(state.calendar.event("standup").unwrap().title, "Planning");
+	}
+
+	#[test]
+	fn a_staged_note_marks_the_block_and_the_drawn_only_days_do_not_open() {
+		let mut state = open_editor("standup");
+		let note = state.notes.library.create("Agenda", Vec::new());
+		let stage = |connect| Message::Notes(crate::notes::Action::Stage(note.clone(), connect));
+		let _ = crate::app::update(&mut state, stage(true));
+		let event = state.calendar.event("standup").unwrap().clone();
+		assert_eq!(newest_note(&state, &event), Some(note.clone()));
+		assert!(in_pane(&state, "Save (1)"));
+		let _ = crate::app::update(&mut state, stage(false));
+		assert_eq!(newest_note(&state, &event), None);
+		assert!(in_pane(&state, "Save"));
+
+		let _ = crate::app::update(
+			&mut state,
+			Message::Event(EventMessage::EventOpened("zenosyne-preview:0".into())),
+		);
+		assert_eq!(state.calendar.open_event.as_deref(), Some("standup"));
+	}
 }

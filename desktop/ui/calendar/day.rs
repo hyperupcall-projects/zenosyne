@@ -472,7 +472,7 @@ fn day_canvas_with_gutter<'a>(
 				sleep: !hidden && event.details.sleep.is_some(),
 				note: (!hidden).then(|| newest_note(state, event)).flatten(),
 				location: (!hidden)
-					.then(|| state.config.travel.location_url(event))
+					.then(|| crate::travel::shown_location_url(state, event))
 					.flatten(),
 				joined: layout::Joined::default(),
 				// Planned capacity is independent of standalone task visibility.
@@ -668,8 +668,27 @@ fn day_canvas_with_gutter<'a>(
 /// habit's notes.
 pub(super) fn newest_note(state: &State, event: &Event) -> Option<String> {
 	let link = crate::notes::target_of(state, event)?;
-	let note = state.notes.library.linked(&link).into_iter().next()?;
-	Some(note.id.clone())
+	// Notes chosen in the event's editor show before they are saved.
+	let staged = state
+		.calendar
+		.edit_draft
+		.as_ref()
+		.filter(|draft| draft.id == event.id);
+	if let Some((id, _)) = staged
+		.into_iter()
+		.flat_map(|draft| draft.notes.iter().rev())
+		.find(|(_, connect)| *connect)
+	{
+		return Some(id.clone());
+	}
+	state
+		.notes
+		.library
+		.linked(&link)
+		.into_iter()
+		.map(|note| &note.id)
+		.find(|id| staged.is_none_or(|draft| draft.staged_note(id).is_none()))
+		.cloned()
 }
 
 /// Minutes in a day, the height of the grid in minutes.

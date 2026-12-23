@@ -18,11 +18,12 @@ fn edited_event(state: &State) -> Option<&calendar::Event> {
 pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Message> {
 	match message {
 		EventEditMessage::EventEditHiddenToggled(hidden) => {
+			let saved = edited_event(state).is_some_and(|event| event.details.hidden);
 			if let Some(draft) = &mut state.calendar.edit_draft
 				&& !draft.loading
 				&& !draft.saving
 			{
-				draft.hidden = Some(hidden);
+				draft.hidden = (hidden != saved).then_some(hidden);
 			}
 			Task::none()
 		}
@@ -397,6 +398,14 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 			}
 			// Only the draft still marked as saving is the one Google just
 			// wrote; another event may have been opened in the meantime.
+			if state
+				.calendar
+				.edit_draft
+				.as_ref()
+				.is_some_and(|draft| draft.saving)
+			{
+				state.calendar.commit_preview();
+			}
 			let mut moved = None;
 			if let Some(draft) = &mut state.calendar.edit_draft {
 				if draft.saving {
@@ -407,6 +416,7 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 					draft.habit_changed = false;
 					draft.habit_id = None;
 					draft.hidden = None;
+					draft.settle();
 				}
 				draft.editing_title = false;
 				draft.saving = false;
