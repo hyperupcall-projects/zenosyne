@@ -72,10 +72,10 @@ pub struct TaskData {
 /// The schema this build sets up, kept in SQLite's `user_version`.
 ///
 /// Schema changes are applied transactionally by [`Database::set_up`].
-pub const SCHEMA_VERSION: i64 = 24;
+pub const SCHEMA_VERSION: i64 = 25;
 
 /// Older schemas [`Database::set_up`] can bring up to date.
-const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=23;
+const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=24;
 
 fn schema_version(db: &Connection) -> Result<i64, String> {
 	db.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -184,7 +184,8 @@ impl Database {
 		// Schema 5: the settings, which used to be config.toml.
 		tx.execute_batch(crate::settings::schema::CREATE)
 			.map_err(|e| e.to_string())?;
-		// Schema 7 adds the synced metadata table for Markdown notes.
+		// Schema 7 adds the synced metadata table for Markdown notes, and
+		// schema 25 the Food Tracker's tables.
 		crate::settings::schema::create_data(&tx).map_err(|e| e.to_string())?;
 		// Schema 8: incremental Google sync used to create these on first use.
 		crate::calendar::api::incremental::install_schema(&tx).map_err(|e| e.to_string())?;

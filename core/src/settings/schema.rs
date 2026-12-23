@@ -94,10 +94,135 @@ pub(crate) const EVENT_METADATA: Table = Table {
 	noun: "event metadata",
 };
 
-/// Synced tables of app data rather than preferences: database sync
-/// replicates their rows like the settings', but they are not part of
+/// Something eaten. `food` is the food as it was then, as JSON, kept as text
+/// so that sync treats it as one value: half of one device's record and half
+/// of another's would be neither food (see `food::store`).
+pub(crate) const FOOD_ENTRIES: Table = Table {
+	name: "food_entries",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("date", Text),
+		column("time", Text),
+		column("meal", Text),
+		column("food", Text),
+		column("amount", Json),
+		column("unit", Text),
+	],
+	synced: true,
+	noun: "food entry",
+};
+
+/// An activity that burned energy.
+pub(crate) const FOOD_WORKOUTS: Table = Table {
+	name: "food_workouts",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("date", Text),
+		column("time", Text),
+		column("code", Text),
+		column("name", Text),
+		column("minutes", Json),
+		column("kcal", Json),
+	],
+	synced: true,
+	noun: "activity",
+};
+
+/// A drink of water.
+pub(crate) const FOOD_DRINKS: Table = Table {
+	name: "food_drinks",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("date", Text),
+		column("time", Text),
+		column("ml", Json),
+	],
+	synced: true,
+	noun: "drink",
+};
+
+/// Body weight, one measurement a day.
+pub(crate) const FOOD_WEIGHTS: Table = Table {
+	name: "food_weights",
+	key: &["date"],
+	columns: &[column("date", Text), column("kg", Json)],
+	synced: true,
+	noun: "weight",
+};
+
+/// A timed fast. One without `ended_at` is running.
+pub(crate) const FOOD_FASTS: Table = Table {
+	name: "food_fasts",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("started_at", Text),
+		column("minutes", Json),
+		column("ended_at", Text),
+	],
+	synced: true,
+	noun: "fast",
+};
+
+/// The person's own foods and recipes. `body` is JSON kept as text, like
+/// `food_entries.food`.
+pub(crate) const FOOD_LIBRARY: Table = Table {
+	name: "food_library",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("kind", Text),
+		column("body", Text),
+	],
+	synced: true,
+	noun: "saved food",
+};
+
+/// The goals each recorded day had, so that a later change to the profile
+/// leaves the past as it was.
+pub(crate) const FOOD_DAYS: Table = Table {
+	name: "food_days",
+	key: &["date"],
+	columns: &[column("date", Text), column("goals", Text)],
+	synced: true,
+	noun: "food goal",
+};
+
+/// Foods looked up on this device, so they are found again offline.
+pub(crate) const FOOD_PRODUCTS: Table = Table {
+	name: "food_products",
+	key: &["code"],
+	columns: &[
+		column("code", Text),
+		column("food", Text),
+		column("used_at", Text),
+	],
+	synced: false,
+	noun: "looked-up food",
+};
+
+/// What the Food Tracker keeps, `food_products` on this device only.
+pub(crate) const FOOD_TABLES: [&Table; 8] = [
+	&FOOD_ENTRIES,
+	&FOOD_WORKOUTS,
+	&FOOD_DRINKS,
+	&FOOD_WEIGHTS,
+	&FOOD_FASTS,
+	&FOOD_LIBRARY,
+	&FOOD_DAYS,
+	&FOOD_PRODUCTS,
+];
+
+/// Tables of app data rather than preferences: database sync replicates the
+/// rows of the synced ones like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 2] = [&NOTES, &EVENT_METADATA];
+pub(crate) const DATA_TABLES: [&Table; 10] = {
+	let [a, b, c, d, e, f, g, h] = FOOD_TABLES;
+	[&NOTES, &EVENT_METADATA, a, b, c, d, e, f, g, h]
+};
 
 /// Creates [`DATA_TABLES`], and `sleep_nights`, the nights of sleep as Google
 /// Calendar last had them (see `calendar::sleep::store`). Those stay on the
@@ -107,7 +232,18 @@ pub(crate) const DATA_TABLES: [&Table; 2] = [&NOTES, &EVENT_METADATA];
 pub(crate) const CREATE_DATA: &str = "
     CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT 'butter', links TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS event_metadata (calendar_id TEXT NOT NULL, event_id TEXT NOT NULL, hidden TEXT NOT NULL DEFAULT 'false', PRIMARY KEY (calendar_id, event_id));
-    CREATE TABLE IF NOT EXISTS sleep_nights (calendar_id TEXT NOT NULL, id TEXT NOT NULL, wake_date TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (calendar_id, id));";
+    CREATE TABLE IF NOT EXISTS sleep_nights (calendar_id TEXT NOT NULL, id TEXT NOT NULL, wake_date TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (calendar_id, id));
+    CREATE TABLE IF NOT EXISTS food_entries (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', meal TEXT NOT NULL DEFAULT 'snack', food TEXT NOT NULL DEFAULT '{}', amount TEXT NOT NULL DEFAULT '0', unit TEXT NOT NULL DEFAULT 'g');
+    CREATE INDEX IF NOT EXISTS food_entries_by_date ON food_entries (date);
+    CREATE TABLE IF NOT EXISTS food_workouts (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', code TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', minutes TEXT NOT NULL DEFAULT '0', kcal TEXT NOT NULL DEFAULT '0');
+    CREATE INDEX IF NOT EXISTS food_workouts_by_date ON food_workouts (date);
+    CREATE TABLE IF NOT EXISTS food_drinks (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', ml TEXT NOT NULL DEFAULT '0');
+    CREATE INDEX IF NOT EXISTS food_drinks_by_date ON food_drinks (date);
+    CREATE TABLE IF NOT EXISTS food_weights (date TEXT PRIMARY KEY, kg TEXT NOT NULL DEFAULT '0');
+    CREATE TABLE IF NOT EXISTS food_fasts (id TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT '', minutes TEXT NOT NULL DEFAULT '0', ended_at TEXT);
+    CREATE TABLE IF NOT EXISTS food_library (id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'food', body TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS food_days (date TEXT PRIMARY KEY, goals TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS food_products (code TEXT PRIMARY KEY, food TEXT NOT NULL DEFAULT '{}', used_at TEXT NOT NULL DEFAULT '');";
 
 /// Creates [`CREATE_DATA`]'s tables and the change counters' triggers on
 /// them. Idempotent and cheap once done.
@@ -266,15 +402,30 @@ impl Table {
 
 	/// Every row, each column as JSON of its kind.
 	pub(crate) fn select_all(&self, db: &Connection) -> rusqlite::Result<Vec<Map<String, Value>>> {
+		self.select(db, "", [])
+	}
+
+	/// The rows that `condition` (`WHERE …`, or nothing) picks, by key unless
+	/// it says otherwise.
+	pub(crate) fn select(
+		&self,
+		db: &Connection,
+		condition: &str,
+		params: impl rusqlite::Params,
+	) -> rusqlite::Result<Vec<Map<String, Value>>> {
+		let order = if condition.contains("ORDER BY") {
+			String::new()
+		} else {
+			format!("ORDER BY {}", self.key.join(","))
+		};
 		let names: Vec<&str> = self.columns.iter().map(|column| column.name).collect();
 		let mut query = db.prepare(&format!(
-			"SELECT {} FROM {} ORDER BY {}",
+			"SELECT {} FROM {} {condition} {order}",
 			names.join(","),
 			self.name,
-			self.key.join(",")
 		))?;
 		query
-			.query_map([], |row| {
+			.query_map(params, |row| {
 				let mut object = Map::new();
 				for (index, column) in self.columns.iter().enumerate() {
 					object.insert(

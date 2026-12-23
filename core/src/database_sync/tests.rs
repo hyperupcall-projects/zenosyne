@@ -492,6 +492,76 @@ fn note_metadata_replicates_updates_and_deletions() {
 	assert_eq!(read(&phone), None);
 }
 
+/// Food reaches the other device whole, two devices' meals both stay, and
+/// what a device only looked up is not shared.
+#[test]
+fn food_recorded_on_two_devices_ends_up_on_both() {
+	use crate::food::{Drink, Entry, Food, Meal, Nutrients, Store, Unit};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let date = chrono::NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+	let at = |hour| (date, chrono::NaiveTime::from_hms_opt(hour, 0, 0).unwrap());
+	let entry = |hour, name: &str| {
+		let food = Food {
+			code: name.into(),
+			name: name.into(),
+			source: crate::food::Source::Usda,
+			per_100: Nutrients {
+				kcal: Some(52.0),
+				iron: Some(0.1),
+				..Default::default()
+			},
+			..Default::default()
+		};
+		Entry::new(at(hour), Meal::Snack, food, 150.0, Unit::Gram)
+	};
+	let (apple, pear) = (entry(9, "Apple"), entry(10, "Pear"));
+	let (here, there) = (Store::at(&desktop), Store::at(&phone));
+	here.put_entries(std::slice::from_ref(&apple), None)
+		.unwrap();
+	here.remember(&[apple.food.clone()], chrono::Utc::now())
+		.unwrap();
+	there
+		.put_entries(std::slice::from_ref(&pear), None)
+		.unwrap();
+	let drink = Drink {
+		id: "d".into(),
+		date,
+		time: at(11).1,
+		ml: 250.0,
+	};
+	there.put_drink(&drink).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for store in [&here, &there] {
+		let day = store.day(date, None).unwrap();
+		assert_eq!(day.entries, [apple.clone(), pear.clone()]);
+		assert_eq!(day.drinks, [drink.clone()]);
+	}
+	assert!(there.search_remembered("apple").unwrap().is_empty());
+
+	// Each device changes another part of one entry: both changes stay.
+	let mut heavier = apple.clone();
+	heavier.amount = 200.0;
+	here.put_entries(&[heavier], None).unwrap();
+	open(&phone)
+		.unwrap()
+		.execute(
+			"UPDATE food_entries SET meal='lunch' WHERE id=?1",
+			[&apple.id],
+		)
+		.unwrap();
+	server.settle(&[&desktop, &phone]);
+	for store in [&here, &there] {
+		let entries = store.day(date, None).unwrap().entries;
+		assert_eq!((entries[0].amount, entries[0].meal), (200.0, Meal::Lunch));
+		assert_eq!(entries[0].food, apple.food);
+	}
+	here.delete_entries(&[pear.id]).unwrap();
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(there.day(date, None).unwrap().entries.len(), 1);
+}
+
 #[test]
 fn what_is_not_shared_never_leaves_the_device() {
 	let (_a, desktop) = database();

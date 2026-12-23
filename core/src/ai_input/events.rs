@@ -72,9 +72,34 @@ impl ReviewDate {
 	}
 }
 
-/// OpenRouter's form of [`schema`].
-pub fn response_format() -> Value {
-	json!({"type":"json_schema","json_schema":{"name":"calendar_events","strict":true,"schema":schema()}})
+/// What to ask a model for: the instructions, and the JSON it must answer in.
+pub(crate) struct Request {
+	/// What the answer is called in errors and logs ("event").
+	pub noun: &'static str,
+	pub prompt: String,
+	/// The words sent along with a picture, for models that want some.
+	pub nudge: &'static str,
+	/// Every property must be required: OpenRouter's strict mode wants that.
+	pub schema: Value,
+	/// The schema's name, for OpenRouter.
+	pub schema_name: &'static str,
+}
+
+impl Request {
+	pub(super) fn events(intro: &str) -> Self {
+		Self {
+			noun: "event",
+			prompt: prompt(intro),
+			nudge: "Extract calendar events from this picture.",
+			schema: schema(),
+			schema_name: "calendar_events",
+		}
+	}
+
+	/// OpenRouter's form of the schema.
+	pub(super) fn response_format(&self) -> Value {
+		json!({"type":"json_schema","json_schema":{"name":self.schema_name,"strict":true,"schema":self.schema}})
+	}
 }
 
 /// The system prompt: `intro` says what to read, the rest how to answer.
@@ -87,21 +112,22 @@ pub fn prompt(intro: &str) -> String {
 }
 
 /// Posts a chat request `body` built for OpenRouter or Ollama and returns the
-/// events in the answer. `what` names the model in errors ("Image") and
-/// `check` lists what to check in settings when the request fails.
-pub fn ask(
+/// JSON in the answer. `what` names the model in errors ("Image"), `noun`
+/// what it was asked for ("event"), and `check` lists what to check in
+/// settings when the request fails.
+pub(super) fn ask(
 	openrouter: bool,
 	url: &str,
 	body: Value,
-	what: &str,
+	(what, noun): (&str, &str),
 	check: &str,
-) -> anyhow::Result<Vec<Found>> {
+) -> anyhow::Result<String> {
 	let started = Instant::now();
 	let provider = if openrouter { "OpenRouter" } else { "Ollama" };
 	let model = body["model"].as_str().unwrap_or_default().to_owned();
 	let failure = |status: Option<u16>, stage: &str, error: &str| {
 		log::warn!(
-			"{what} event extraction ({provider}, model {model}) {stage} after {:.2}s, HTTP {status:?}: {error}",
+			"{what} {noun} extraction ({provider}, model {model}) {stage} after {:.2}s, HTTP {status:?}: {error}",
 			started.elapsed().as_secs_f64()
 		);
 	};
@@ -166,18 +192,12 @@ pub fn ask(
 	.ok_or_else(|| {
 		failure(
 			Some(status.as_u16()),
-			"returned no event JSON",
+			"returned no JSON",
 			"Missing message content",
 		);
-		anyhow::anyhow!("{what} model returned no event JSON")
+		anyhow::anyhow!("{what} model returned no {noun} JSON")
 	})?;
-	parse(content, what).inspect_err(|error| {
-		failure(
-			Some(status.as_u16()),
-			"returned an invalid event list",
-			&error.to_string(),
-		);
-	})
+	Ok(content.to_owned())
 }
 
 /// The events in a model's JSON answer, which must match [`schema`] exactly.
@@ -197,6 +217,12 @@ pub fn parse(content: &str, what: &str) -> anyhow::Result<Vec<Found>> {
 		"Too many events at once (maximum {MAX_EVENTS})"
 	);
 	Ok(response.events)
+}
+
+/// [`parse`], noting in the log what was wrong with the answer.
+pub(super) fn read(content: &str, what: &str) -> anyhow::Result<Vec<Found>> {
+	parse(content, what)
+		.inspect_err(|error| log::warn!("{what} model returned an invalid event list: {error}"))
 }
 
 #[cfg(test)]

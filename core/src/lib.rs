@@ -22,6 +22,7 @@ pub mod database_migration;
 pub mod database_sync;
 pub mod focus;
 pub mod fonts;
+pub mod food;
 pub mod footer;
 pub mod fsutil;
 pub mod habit_edit;

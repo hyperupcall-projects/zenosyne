@@ -22,6 +22,8 @@ pub mod keys {
 	pub const GOOGLE_SIGNED_OUT: &str = "google_signed_out";
 	/// The password of the Zenosyne sync server.
 	pub const SYNC_SERVER_PASSWORD: &str = "sync_server_password";
+	/// This device's key for USDA FoodData Central.
+	pub const USDA_KEY: &str = "usda_key";
 }
 
 /// The secrets file on this device.

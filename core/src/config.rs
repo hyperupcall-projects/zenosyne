@@ -47,6 +47,8 @@ pub struct Config {
 	pub sleep_automations: crate::sleep_alarms::Automations,
 	/// App and website limits, blocking and nudges, shared with every device.
 	pub screen_time: crate::screen_time::Settings,
+	/// Who the Food Tracker's goals are for, shared with every device.
+	pub food: crate::food::Settings,
 }
 
 /// The device's own app frame. The Iced config stores more window options

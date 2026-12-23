@@ -49,6 +49,9 @@ pub struct Counters {
 	pub sleep: i64,
 	/// Moves whenever note metadata changes, including changes from sync.
 	pub notes: i64,
+	/// Moves whenever something eaten, or anything else the Food Tracker
+	/// shares, changes.
+	pub food: i64,
 }
 
 const CREATE: &str = "CREATE TABLE IF NOT EXISTS zenosyne_change_counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL);";
@@ -83,7 +86,15 @@ pub(crate) fn install_data(db: &Connection) -> rusqlite::Result<()> {
 	db.execute_batch(CREATE)?;
 	watch(db, "sleep_nights", SLEEP)?;
 	watch(db, crate::settings::schema::EVENT_METADATA.name, "calendar")?;
-	watch(db, crate::settings::schema::NOTES.name, "notes")
+	watch(db, crate::settings::schema::NOTES.name, "notes")?;
+	// Looking a food up is no news to the screens.
+	for table in crate::settings::schema::FOOD_TABLES
+		.iter()
+		.filter(|table| table.synced)
+	{
+		watch(db, table.name, "food")?;
+	}
+	Ok(())
 }
 
 pub(crate) fn install_calendar(db: &Connection) -> rusqlite::Result<()> {
@@ -163,6 +174,7 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 		config,
 		sleep: value(SLEEP)?,
 		notes: value("notes")?,
+		food: value("food")?,
 	})
 }
 
