@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 use std::io;
 
+use super::cells;
 use super::tree::{self, Node, Nodes, Part, Path};
 use crate::relational::{self, TABLES};
 use crate::settings::schema;
@@ -709,4 +710,40 @@ fn has_parent(db: &Connection, table: usize, row: &[Value]) -> io::Result<bool> 
 		ENTRIES => exists(db, DAYS, &row[..2]),
 		_ => Ok(true),
 	}
+}
+
+/// `now`, a stored typed row, with the changes from `before` to `after` made
+/// to it. Columns that belong together change together.
+pub(crate) fn rebase_row(
+	table: usize,
+	before: &[Value],
+	now: &[Value],
+	after: &[Value],
+) -> Vec<Value> {
+	let columns = TABLES[table].columns;
+	let changed = |index: usize| match group_of(table, columns[index].0) {
+		Some((_, _, members)) => columns
+			.iter()
+			.enumerate()
+			.any(|(other, (name, _))| members.contains(name) && before[other] != after[other]),
+		None => before[index] != after[index],
+	};
+	let mut row: Vec<Value> = (0..columns.len())
+		.map(|index| {
+			if changed(index) {
+				&after[index]
+			} else {
+				&now[index]
+			}
+		})
+		.cloned()
+		.collect();
+	if table == BRAIN_DUMPS
+		&& let [_, Value::String(before), ..] = before
+		&& let [_, Value::String(now), ..] = now
+		&& let [_, Value::String(after), ..] = after
+	{
+		row[1] = cells::rebase_text(before, now, after).into();
+	}
+	row
 }

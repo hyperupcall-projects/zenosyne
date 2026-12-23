@@ -8,7 +8,7 @@ pub(crate) use codec::encode;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::Value;
 use std::{
-	collections::BTreeMap,
+	collections::{BTreeMap, BTreeSet},
 	io,
 	path::{Path, PathBuf},
 	sync::{Mutex, OnceLock},
@@ -704,6 +704,10 @@ pub(crate) fn save_from(
 	)?;
 	mark_initialized(db, key)
 }
+/// Stores what changed between `baseline`, the view a save was made from, and
+/// `desired`. What the view did not touch stays as it is stored now, down to
+/// the other fields of a row that did change: sync may have brought them in
+/// the meantime.
 pub(crate) fn write_diff(db: &Connection, baseline: &Rows, desired: &Rows) -> io::Result<()> {
 	if baseline == desired {
 		return Ok(());
@@ -714,16 +718,16 @@ pub(crate) fn write_diff(db: &Connection, baseline: &Rows, desired: &Rows) -> io
 		.next()
 		.map(|(i, _)| TABLES[*i].document);
 	let current = all(db, document)?;
-	for ((i, key), row) in desired {
-		if baseline.get(&(*i, key.clone())) == Some(row)
-			|| current.get(&(*i, key.clone())) == Some(row)
-		{
+	let (mut baseline, mut desired) = (baseline.clone(), desired.clone());
+	for (table, column) in POSITIONS {
+		settle_positions(table, column, &mut baseline, &mut desired, &current);
+	}
+	for ((i, key), row) in &desired {
+		let id = (*i, key.clone());
+		if baseline.get(&id) == Some(row) || current.get(&id) == Some(row) {
 			continue;
 		}
-		if *i <= 1
-			&& baseline.contains_key(&(*i, key.clone()))
-			&& !current.contains_key(&(*i, key.clone()))
-		{
+		if *i <= 1 && baseline.contains_key(&id) && !current.contains_key(&id) {
 			continue;
 		}
 		// A stale day/log save cannot resurrect a habit deleted elsewhere.
@@ -736,7 +740,12 @@ pub(crate) fn write_diff(db: &Connection, baseline: &Rows, desired: &Rows) -> io
 				continue;
 			}
 		}
-		let mut row = row.clone();
+		let mut row = match (baseline.get(&id), current.get(&id)) {
+			(Some(before), Some(now)) => {
+				crate::database_sync::tables::rebase_row(*i, before, now, row)
+			}
+			_ => row.clone(),
+		};
 		if *i == 1 && !row[14].is_null() {
 			let exists: bool = db
 				.query_row(
@@ -759,6 +768,128 @@ pub(crate) fn write_diff(db: &Connection, baseline: &Rows, desired: &Rows) -> io
 		}
 	}
 	Ok(())
+}
+
+/// The tables whose rows are kept in an order of the user's, and the column
+/// that says where each goes.
+const POSITIONS: [(usize, usize); 5] = [(0, 3), (1, 21), (6, 2), (7, 10), (8, 5)];
+
+/// The room left between two rows, so another can go there later.
+const GAP: i64 = 1024;
+
+/// Replaces the positions in `desired`, which only count the rows of a view,
+/// by the stored ones, changing as few of those as the new order allows.
+///
+/// Were every row numbered again, moving one habit would be an edit to all of
+/// those after it. `baseline` gets the stored positions too, so that only rows
+/// that moved differ in them.
+fn settle_positions(
+	table: usize,
+	column: usize,
+	baseline: &mut Rows,
+	desired: &mut Rows,
+	current: &Rows,
+) {
+	let in_order = |rows: &Rows| -> Vec<String> {
+		let mut keys: Vec<(i64, &String)> = rows
+			.range((table, String::new())..(table + 1, String::new()))
+			.map(|((_, key), row)| (row[column].as_i64().unwrap_or(0), key))
+			.collect();
+		keys.sort();
+		keys.into_iter().map(|(_, key)| key.clone()).collect()
+	};
+	let stored = |key: &String| {
+		current
+			.get(&(table, key.clone()))
+			.and_then(|row| row[column].as_i64())
+	};
+	let order = in_order(desired);
+	let before: BTreeMap<String, usize> = in_order(baseline)
+		.into_iter()
+		.enumerate()
+		.map(|(rank, key)| (key, rank))
+		.collect();
+	let ranked: Vec<(&String, usize)> = order
+		.iter()
+		.filter_map(|key| Some((key, *before.get(key)?)))
+		.collect();
+	let ranks: Vec<usize> = ranked.iter().map(|(_, rank)| *rank).collect();
+	let kept: BTreeMap<&String, i64> = longest_rising(&ranks)
+		.into_iter()
+		.filter_map(|index| Some((ranked[index].0, stored(ranked[index].0)?)))
+		.collect();
+
+	let last = current
+		.range((table, String::new())..(table + 1, String::new()))
+		.filter_map(|(_, row)| row[column].as_i64())
+		.max();
+	let mut positions = Vec::<i64>::with_capacity(order.len());
+	let mut crowded = false;
+	let mut index = 0;
+	while index < order.len() {
+		if let Some(position) = kept.get(&order[index]) {
+			positions.push(*position);
+			index += 1;
+			continue;
+		}
+		let run = order[index..]
+			.iter()
+			.take_while(|key| !kept.contains_key(key))
+			.count();
+		let previous = positions.last().copied();
+		let next = order.get(index + run).map(|key| kept[key]);
+		let count = run as i64;
+		match (previous, next) {
+			// At the end, after rows this view has not seen as well.
+			(previous, None) => {
+				let from = previous.max(last).map_or(0, |position| position + GAP);
+				positions.extend((0..count).map(|n| from + n * GAP));
+			}
+			(None, Some(next)) => positions.extend((0..count).map(|n| next - (count - n) * GAP)),
+			(Some(previous), Some(next)) => {
+				crowded |= next - previous <= count;
+				positions
+					.extend((1..=count).map(|n| previous + (next - previous) * n / (count + 1)));
+			}
+		}
+		index += run;
+	}
+	if crowded {
+		positions = (0..order.len() as i64).map(|n| n * GAP).collect();
+	}
+	for (key, position) in order.iter().zip(positions) {
+		if let Some(row) = desired.get_mut(&(table, key.clone())) {
+			row[column] = position.into();
+		}
+	}
+	for ((_, key), row) in baseline.range_mut((table, String::new())..(table + 1, String::new())) {
+		if let Some(position) = stored(key) {
+			row[column] = position.into();
+		}
+	}
+}
+
+/// The indexes of a longest run of rising values, not necessarily adjacent.
+fn longest_rising(values: &[usize]) -> BTreeSet<usize> {
+	// `ends[n]` is where the lowest-ending run of n + 1 values ends.
+	let mut ends = Vec::<usize>::new();
+	let mut previous = vec![None; values.len()];
+	for (index, value) in values.iter().enumerate() {
+		let length = ends.partition_point(|end| values[*end] < *value);
+		previous[index] = length.checked_sub(1).map(|shorter| ends[shorter]);
+		if length == ends.len() {
+			ends.push(index);
+		} else {
+			ends[length] = index;
+		}
+	}
+	let mut result = BTreeSet::new();
+	let mut at = ends.last().copied();
+	while let Some(index) = at {
+		result.insert(index);
+		at = previous[index];
+	}
+	result
 }
 pub(crate) fn handles(key: &str) -> bool {
 	matches!(key, "habits" | "shared.brain_dump" | "shared.task_work")

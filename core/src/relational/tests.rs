@@ -504,6 +504,78 @@ fn frequencies_and_measures_changed_at_once_stay_whole() {
 	}
 }
 #[test]
+fn a_save_from_an_old_view_keeps_the_other_fields_that_changed_meanwhile() {
+	let (_dir, path) = database();
+	let load = || habits::store::Storage::load(Some(path.clone())).unwrap();
+	let (first, mut a) = load();
+	a.habits.push(Habit::new("a", "Read"));
+	first.save(&a).unwrap();
+	let (second, mut b) = load();
+	b.habits[0].color = 3;
+	second.save(&b).unwrap();
+	a.habits[0].name = "Read more".into();
+	first.save(&a).unwrap();
+	let habit = &load().1.habits[0];
+	assert_eq!((habit.name.as_str(), habit.color), ("Read more", 3));
+}
+#[test]
+fn moving_a_row_changes_only_its_own_position() {
+	let (_dir, path) = database();
+	let load = || habits::store::Storage::load(Some(path.clone())).unwrap();
+	let ids =
+		|library: &Library| -> String { library.habits.iter().map(|h| h.id.as_str()).collect() };
+	let (storage, mut l) = load();
+	for id in ["a", "b", "c", "d", "e"] {
+		l.habits.push(Habit::new(id, id));
+	}
+	storage.save(&l).unwrap();
+	acknowledge(&path);
+	let mut move_habit = |from: usize, to: usize, expected: &str| {
+		let habit = l.habits.remove(from);
+		l.habits.insert(to, habit);
+		storage.save(&l).unwrap();
+		assert_eq!(ids(&load().1), expected);
+		let changed = pending(&path);
+		acknowledge(&path);
+		changed
+	};
+	assert_eq!(move_habit(0, 2, "bcade"), [r#"habits ["a"]"#]);
+	assert_eq!(move_habit(4, 0, "ebcad"), [r#"habits ["e"]"#]);
+	assert_eq!(move_habit(1, 4, "ecadb"), [r#"habits ["b"]"#]);
+	// Between the same two rows until there is no room left.
+	for _ in 0..15 {
+		let changed = pending(&path);
+		assert!(changed.is_empty());
+		let habit = l.habits.pop().unwrap();
+		l.habits.insert(1, habit);
+		storage.save(&l).unwrap();
+		assert_eq!(ids(&load().1), ids(&l));
+		acknowledge(&path);
+	}
+	// Removing one leaves the others alone.
+	let gone = l.habits.remove(2).id;
+	storage.save(&l).unwrap();
+	assert_eq!(pending(&path), [format!(r#"habits ["{gone}"]"#)]);
+}
+#[test]
+fn an_order_set_in_an_old_view_leaves_rows_it_has_not_seen() {
+	let (_dir, path) = database();
+	let load = || habits::store::Storage::load(Some(path.clone())).unwrap();
+	let (first, mut a) = load();
+	for id in ["a", "b"] {
+		a.habits.push(Habit::new(id, id));
+	}
+	first.save(&a).unwrap();
+	let (second, mut b) = load();
+	b.habits.push(Habit::new("c", "c"));
+	second.save(&b).unwrap();
+	a.habits.push(Habit::new("d", "d"));
+	a.habits.swap(0, 1);
+	first.save(&a).unwrap();
+	let ids: String = load().1.habits.iter().map(|h| h.id.as_str()).collect();
+	assert_eq!(ids, "bacd");
+}
+#[test]
 fn a_received_habit_deletion_wins_over_unseen_child_rows() {
 	let (_d1, a) = database();
 	let (_d2, b) = database();
