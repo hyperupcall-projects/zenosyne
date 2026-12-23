@@ -23,7 +23,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What this device had when it first kept cells. It loses to anything the
-/// server knows.
+/// server knows: see [`super::store::join`].
 pub(crate) const BASELINE: i64 = 0;
 /// Imported from the old sync format, or from a settings file. The same on
 /// every device, and older than any edit.

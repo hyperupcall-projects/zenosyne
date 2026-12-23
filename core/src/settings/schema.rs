@@ -170,21 +170,21 @@ impl Table {
 			.map_or(Text, |column| column.kind)
 	}
 
-	/// The row as JSON, the way the sync journal holds it: `json_object(…)`
-	/// over the columns of `prefix` (`NEW.`, `OLD.` or nothing).
-	pub(crate) fn object_sql(&self, prefix: &str) -> String {
+	/// The row as JSON: `json_object(…)` over its columns.
+	fn object_sql(&self) -> String {
 		let fields: Vec<String> = self
 			.columns
 			.iter()
 			.map(|column| match column.kind {
-				Json => format!("'{0}',json({prefix}{0})", column.name),
-				Text => format!("'{0}',{prefix}{0}", column.name),
+				Json => format!("'{0}',json({0})", column.name),
+				Text => format!("'{0}',{0}", column.name),
 			})
 			.collect();
 		format!("json_object({})", fields.join(","))
 	}
 
-	/// The primary key as a JSON array, which names the row in the journal.
+	/// The primary key as a JSON array, which names the row in sync. The
+	/// columns are those of `prefix` (`NEW.`, `OLD.` or nothing).
 	pub(crate) fn key_sql(&self, prefix: &str) -> String {
 		let columns: Vec<String> = self
 			.key
@@ -287,16 +287,13 @@ impl Table {
 			.collect()
 	}
 
-	/// One row as the sync journal would hold it, or `None` when it is absent.
-	pub(crate) fn journal_row(
-		&self,
-		db: &Connection,
-		key: &[Value],
-	) -> rusqlite::Result<Option<String>> {
+	/// One row as a JSON object, or `None` when it is absent. Damaged JSON in
+	/// it is an error.
+	pub(crate) fn row(&self, db: &Connection, key: &[Value]) -> rusqlite::Result<Option<String>> {
 		db.query_row(
 			&format!(
 				"SELECT {} FROM {} WHERE {}",
-				self.object_sql(""),
+				self.object_sql(),
 				self.name,
 				self.where_key()
 			),
@@ -365,12 +362,11 @@ mod tests {
 			"only the given columns change"
 		);
 
-		let journal: Value =
-			serde_json::from_str(&NOTES.journal_row(&db, &["n1".into()]).unwrap().unwrap())
-				.unwrap();
-		assert_eq!(journal["links"][0]["id"], "h1");
+		let row: Value =
+			serde_json::from_str(&NOTES.row(&db, &["n1".into()]).unwrap().unwrap()).unwrap();
+		assert_eq!(row["links"][0]["id"], "h1");
 		NOTES.delete(&db, &["n1".into()]).unwrap();
-		assert!(NOTES.journal_row(&db, &["n1".into()]).unwrap().is_none());
+		assert!(NOTES.row(&db, &["n1".into()]).unwrap().is_none());
 
 		db.execute_batch(CREATE).unwrap();
 		let setting = serde_json::json!({"key": "alarm.sound", "value": {"volume": 25}});

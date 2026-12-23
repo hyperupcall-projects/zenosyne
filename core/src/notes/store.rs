@@ -77,7 +77,7 @@ pub(super) fn read(directory: &Path, db: &mut Connection) -> io::Result<Library>
 			note.migrate = true;
 		}
 		// An ID-only file can arrive before its database row during sync.
-		// Do not journal default metadata that could overwrite that row.
+		// Do not store default metadata, which would be sent as an edit to it.
 		if missing_id || note.migrate {
 			insert(&tx, note, false)?;
 		}

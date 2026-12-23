@@ -5,8 +5,8 @@
 //! [`crate::settings`] lays these models into the settings tree when it is
 //! read, and stores a changed section back here when it is saved.
 //!
-//! Brain dumps and work logs use normalized tables with native row sync.
-//! The other sections use documents. A fresh device stores no default data
+//! Brain dumps and work logs use normalized tables. The other sections use
+//! documents. A fresh device stores no default data
 //! that could replace another device's data during sync.
 
 use std::io;

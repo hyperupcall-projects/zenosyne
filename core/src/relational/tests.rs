@@ -1,4 +1,5 @@
 use super::*;
+use crate::database_sync::tests::{Server, acknowledge, as_old_format, changed_at, pending};
 use crate::habits::{self, DayLog, Frequency, Habit, Library, LogEntry, Mark, Measure, Section};
 use crate::task_db;
 use chrono::{DateTime, NaiveDate, NaiveTime};
@@ -111,7 +112,7 @@ fn work() -> crate::task_work::WorkLog {
 	w
 }
 #[test]
-fn schema_10_documents_migrate_atomically_and_reopen_without_journaling_collections() {
+fn schema_10_documents_migrate_atomically_and_are_not_edits() {
 	let dir = tempfile::tempdir().unwrap();
 	let path = dir.path().join("old.db");
 	let raw = db(&path);
@@ -161,7 +162,6 @@ fn schema_10_documents_migrate_atomically_and_reopen_without_journaling_collecti
 		.unwrap(),
 		0
 	);
-	assert_eq!(raw.query_row("SELECT count(*) FROM zenosyne_sync_edits WHERE document IN ('habits','shared.task_work','shared.brain_dump')",[],|r|r.get::<_,i64>(0)).unwrap(),0);
 	assert_eq!(
 		raw.query_row("SELECT count(*) FROM habit_entries", [], |r| r
 			.get::<_, i64>(0))
@@ -174,17 +174,10 @@ fn schema_10_documents_migrate_atomically_and_reopen_without_journaling_collecti
 			.unwrap()
 			.is_none()
 	);
-	let pending = sync::pending(&raw).unwrap();
+	// The upgrade itself is not an edit, and neither is opening again.
+	assert!(pending(&path).is_empty());
 	task_db::Database::open(&path).unwrap();
-	crate::database_sync::enroll(&path).unwrap();
-	assert_eq!(
-		pending.iter().map(|c| &c.revision).collect::<Vec<_>>(),
-		sync::pending(&raw)
-			.unwrap()
-			.iter()
-			.map(|c| &c.revision)
-			.collect::<Vec<_>>()
-	);
+	assert!(pending(&path).is_empty());
 }
 #[test]
 fn invalid_or_duplicate_legacy_records_leave_the_original_and_schema_intact() {
@@ -223,7 +216,7 @@ fn invalid_or_duplicate_legacy_records_leave_the_original_and_schema_intact() {
 	}
 }
 #[test]
-fn ticking_one_day_journals_one_small_row_and_repeated_ticks_coalesce() {
+fn ticking_one_day_sends_one_row_and_repeated_ticks_coalesce() {
 	let (_dir, path) = database();
 	let (storage, mut l) = habits::store::Storage::load(Some(path.clone())).unwrap();
 	let mut h = Habit::new("a", "A");
@@ -233,31 +226,19 @@ fn ticking_one_day_journals_one_small_row_and_repeated_ticks_coalesce() {
 	}
 	l.habits.push(h);
 	storage.save(&l).unwrap();
-	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
+	acknowledge(&path);
 	let counters = crate::local_changes::read(&path).unwrap();
 	for mark in [Mark::No, Mark::Yes, Mark::Skip] {
 		l.habits[0].marks.insert(day(2), mark);
 		storage.save(&l).unwrap();
 	}
-	let pending = sync::pending(&raw).unwrap();
-	assert_eq!(pending.len(), 1);
-	assert_eq!(TABLES[pending[0].table].name, "habit_days");
-	assert!(pending[0].row.as_ref().unwrap().len() < 10);
+	assert_eq!(pending(&path), [r#"habit_days ["a","2026-11-02"]"#]);
 	assert!(crate::local_changes::read(&path).unwrap().habits > counters.habits);
-	let total: i64 = raw
-		.query_row(
-			"SELECT count(*) FROM zenosyne_sync_edits WHERE document='habits'",
-			[],
-			|r| r.get(0),
-		)
-		.unwrap();
-	assert_eq!(total, 0);
+	let at = || changed_at(&path, "habit_days", r#"["a","2026-11-02"]"#);
+	let before = at();
 	storage.save(&l).unwrap();
-	assert_eq!(
-		sync::pending(&raw).unwrap()[0].revision,
-		pending[0].revision
-	);
+	assert_eq!(pending(&path).len(), 1);
+	assert_eq!(at(), before, "saving the same again is not an edit");
 }
 #[test]
 fn independent_habit_views_preserve_unseen_habits_and_dates() {
@@ -296,25 +277,6 @@ fn stale_habit_or_day_changes_do_not_resurrect_a_deleted_habit() {
 	);
 }
 #[test]
-fn acknowledgement_does_not_clear_a_newer_local_edit() {
-	let (_dir, path) = database();
-	task_db::write_document(
-		&path,
-		"shared.brain_dump",
-		&json!({"entries":[{"date":"2026-11-18","text":"one"}]}),
-	)
-	.unwrap();
-	let raw = db(&path);
-	let sending = sync::pending(&raw).unwrap();
-	raw.execute("UPDATE brain_dump_entries SET text='two'", [])
-		.unwrap();
-	sync::acknowledge(&raw, &sending).unwrap();
-	let pending = sync::pending(&raw).unwrap();
-	assert_eq!(pending.len(), 1);
-	assert_ne!(pending[0].revision, sending[0].revision);
-	assert_eq!(pending[0].row.as_ref().unwrap()[1], "two");
-}
-#[test]
 fn primary_key_changes_record_the_old_deletion_and_new_identity() {
 	let (_dir, path) = database();
 	task_db::write_document(
@@ -323,211 +285,65 @@ fn primary_key_changes_record_the_old_deletion_and_new_identity() {
 		&json!({"entries":[{"date":"2026-11-18","text":"one"}]}),
 	)
 	.unwrap();
-	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-	raw.execute("UPDATE brain_dump_entries SET date='2026-11-19'", [])
+	acknowledge(&path);
+	db(&path)
+		.execute("UPDATE brain_dump_entries SET date='2026-11-19'", [])
 		.unwrap();
-	let pending = sync::pending(&raw).unwrap();
-	assert_eq!(pending.len(), 2);
-	assert_eq!(pending.iter().filter(|c| c.deleted).count(), 1);
+	assert_eq!(
+		pending(&path),
+		[
+			r#"brain_dump_entries ["2026-11-18"]"#,
+			r#"brain_dump_entries ["2026-11-19"]"#
+		]
+	);
+	let (_dir, other) = database();
+	Server::default().settle(&[&path, &other]);
+	let dates: String = db(&other)
+		.query_row(
+			"SELECT group_concat(date) FROM brain_dump_entries",
+			[],
+			|r| r.get(0),
+		)
+		.unwrap();
+	assert_eq!(dates, "2026-11-19");
 }
-
-fn runtime() -> tokio::runtime::Runtime {
-	tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build()
-		.unwrap()
-}
-async fn server(path: &Path) -> (turso::Database, turso::Connection) {
-	let db = turso::Builder::new_local(path.to_str().unwrap())
-		.build()
-		.await
-		.unwrap();
-	let conn = db.connect().unwrap();
-	// The sync engine records every write on its connection; match it.
-	conn.execute("PRAGMA capture_data_changes_conn('full,turso_cdc')", ())
-		.await
-		.unwrap();
-	sync::install(&conn).await.unwrap();
-	conn.execute(
-		"CREATE TABLE zenosyne_revisions_v1(id TEXT PRIMARY KEY,payload TEXT NOT NULL)",
-		(),
+#[test]
+fn typed_rows_round_trip_offline_edits_deletions_and_all_scalar_types() {
+	let (_d1, p1) = database();
+	let (_d2, p2) = database();
+	let mut server = Server::default();
+	let l = library();
+	task_db::write_document(&p1, "habits", &l).unwrap();
+	task_db::write_document(&p1, "shared.task_work", &work()).unwrap();
+	task_db::write_document(
+		&p1,
+		"shared.brain_dump",
+		&json!({"entries":[{"date":"2026-11-18","text":"hello"}]}),
 	)
-	.await
 	.unwrap();
-	(db, conn)
-}
-async fn send(conn: &turso::Connection, path: &Path) {
-	let raw = db(path);
-	let pending = sync::pending(&raw).unwrap();
-	sync::send(conn, &pending).await.unwrap();
-	sync::acknowledge(&raw, &pending).unwrap();
-}
-async fn pull(conn: &turso::Connection, path: &Path) {
-	let raw = db(path);
-	let changes = sync::receive(conn, &raw).await.unwrap();
-	sync::apply(&raw, &changes).unwrap();
-}
-#[test]
-fn native_tables_round_trip_offline_edits_deletions_and_all_scalar_types() {
-	runtime().block_on(async {
-		let (d1, p1) = database();
-		let (_d2, p2) = database();
-		let (_server, conn) = server(&d1.path().join("remote.db")).await;
-		let l = library();
-		task_db::write_document(&p1, "habits", &l).unwrap();
-		task_db::write_document(&p1, "shared.task_work", &work()).unwrap();
-		task_db::write_document(
-			&p1,
-			"shared.brain_dump",
-			&json!({"entries":[{"date":"2026-11-18","text":"hello"}]}),
-		)
-		.unwrap();
-		send(&conn, &p1).await;
-		pull(&conn, &p2).await;
-		assert_eq!(
-			without_ids(
-				task_db::read_document::<Library>(&p2, "habits")
-					.unwrap()
-					.unwrap()
-			),
-			l
-		);
-		assert_eq!(
-			work_without_ids(
-				task_db::read_document::<crate::task_work::WorkLog>(&p2, "shared.task_work")
-					.unwrap()
-					.unwrap()
-			),
-			work_without_ids(work())
-		);
-		assert!(sync::pending(&db(&p2)).unwrap().is_empty());
-		let (s1, mut a) = habits::store::Storage::load(Some(p1.clone())).unwrap();
-		let (s2, mut b) = habits::store::Storage::load(Some(p2.clone())).unwrap();
-		a.habits[0].marks.insert(day(10), Mark::Yes);
-		b.habits[1].marks.insert(day(11), Mark::No);
-		s1.save(&a).unwrap();
-		s2.save(&b).unwrap();
-		send(&conn, &p1).await;
-		send(&conn, &p2).await;
-		pull(&conn, &p1).await;
-		pull(&conn, &p2).await;
-		let a = habits::store::Storage::load(Some(p1.clone())).unwrap().1;
-		let b = habits::store::Storage::load(Some(p2.clone())).unwrap().1;
-		assert_eq!(a, b);
-		assert_eq!(a.habits[0].marks.get(&day(10)), Some(&Mark::Yes));
-		assert_eq!(a.habits[1].marks.get(&day(11)), Some(&Mark::No));
-		task_db::remove_document(&p1, "shared.brain_dump").unwrap();
-		send(&conn, &p1).await;
-		pull(&conn, &p2).await;
-		assert!(
-			task_db::read_document::<crate::brain_dump::Dumps>(&p2, "shared.brain_dump")
-				.unwrap()
-				.unwrap()
-				.is_empty()
-		);
-		let raw = db(&p2);
-		let changes = sync::receive(&conn, &raw).await.unwrap();
-		assert!(changes.is_empty());
-	});
-}
-#[test]
-fn stopping_a_work_session_beside_others_syncs_the_longer_row() {
-	runtime().block_on(async {
-		let (d1, p1) = database();
-		let (_d2, p2) = database();
-		let (_server, conn) = server(&d1.path().join("remote.db")).await;
-		let block = format!(
-			"{}@group.calendar.google.com/{}",
-			"a".repeat(64),
-			"b".repeat(32)
-		);
-		let mut w = crate::task_work::WorkLog::default();
-		for i in 0..7 {
-			let at = DateTime::from_timestamp(1000 + i * 60, 598590497).unwrap();
-			w.start(
-				(100 + i).to_string(),
-				format!("Study session {i}"),
-				Some(block.clone()),
-				at,
-			);
-		}
-		task_db::write_document(&p1, "shared.task_work", &w).unwrap();
-		send(&conn, &p1).await;
-		// Stopping the active session lengthens a row that shares its page.
-		w.stop_all(DateTime::from_timestamp(2000, 235675389).unwrap());
-		task_db::write_document(&p1, "shared.task_work", &w).unwrap();
-		// A retry after a lost acknowledgement resends identical rows.
-		let raw = db(&p1);
-		let pending = sync::pending(&raw).unwrap();
-		assert_eq!(pending.len(), 1);
-		sync::send(&conn, &pending).await.unwrap();
-		sync::send(&conn, &pending).await.unwrap();
-		sync::acknowledge(&raw, &pending).unwrap();
-		pull(&conn, &p2).await;
-		assert_eq!(
-			task_db::read_document::<crate::task_work::WorkLog>(&p2, "shared.task_work")
-				.unwrap()
-				.unwrap(),
-			w
-		);
-	});
-}
-#[test]
-fn old_cloud_history_is_imported_once_then_ignored_after_cutover() {
-	runtime().block_on(async {
-		let (dir, path) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let edit = crate::database_sync::model::Edit {
-			id: "old".into(),
-			document: "shared.brain_dump".into(),
-			after: Some(json!({"entries":[{"date":"2026-11-18","text":"cloud"}]}).to_string()),
-			clock: 1,
-			..Default::default()
-		};
-		conn.execute(
-			"INSERT INTO zenosyne_revisions_v1 VALUES(?1,?2)",
-			(edit.id.clone(), serde_json::to_string(&edit).unwrap()),
-		)
-		.await
-		.unwrap();
-		assert!(sync::bootstrap(&conn, &path, "test-server").await.unwrap());
-		send(&conn, &path).await;
-		assert_eq!(
-			task_db::read_document::<crate::brain_dump::Dumps>(&path, "shared.brain_dump")
-				.unwrap()
-				.unwrap()
-				.get(day(18)),
-			Some("cloud")
-		);
-		task_db::remove_document(&path, "shared.brain_dump").unwrap();
-		send(&conn, &path).await;
-		let (_dir, new_path) = database();
-		assert!(
-			!sync::bootstrap(&conn, &new_path, "test-server")
-				.await
-				.unwrap()
-		);
-		pull(&conn, &new_path).await;
-		assert!(
-			task_db::read_document::<crate::brain_dump::Dumps>(&new_path, "shared.brain_dump")
-				.unwrap()
-				.unwrap()
-				.is_empty()
-		);
-	});
-}
-#[test]
-fn late_upgrades_keep_new_edits_without_restoring_old_cloud_rows() {
-	runtime().block_on(async {
-        let (dir,path)=database();let (_server,conn)=server(&dir.path().join("remote.db")).await;
-        conn.execute("INSERT INTO zenosyne_relational_cutover VALUES(1)",()).await.unwrap();
-        let old=json!({"entries":[{"date":"2026-11-01","text":"old"},{"date":"2026-11-02","text":"also old"}]});
-        let oldpath=dir.path().join("late.db");let raw=db(&oldpath);raw.execute_batch("CREATE TABLE documents(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=10;").unwrap();raw.execute("INSERT INTO documents VALUES('shared.brain_dump',?1)",[old.to_string()]).unwrap();drop(raw);
-        let mut old=old;task_db::Database::open(&oldpath).unwrap();let _: Value=task_db::read_document(&oldpath,"shared.brain_dump").unwrap().unwrap();old["entries"][0]["text"]=json!("new local edit");task_db::write_document(&oldpath,"shared.brain_dump",&old).unwrap();
-        sync::bootstrap(&conn,&oldpath,"test-server").await.unwrap();send(&conn,&oldpath).await;pull(&conn,&path).await;
-        let dumps=task_db::read_document::<crate::brain_dump::Dumps>(&path,"shared.brain_dump").unwrap().unwrap();assert_eq!(dumps.entries.len(),1);assert_eq!(dumps.get(day(1)),Some("new local edit"));
-    });
+	server.settle(&[&p1, &p2]);
+	let habits = |path: &Path| habits::store::Storage::load(Some(path.to_owned())).unwrap();
+	assert_eq!(without_ids(habits(&p2).1), l);
+	assert_eq!(work_without_ids(work_log(&p2)), work_without_ids(work()));
+	assert!(pending(&p2).is_empty());
+	let (s1, mut a) = habits(&p1);
+	let (s2, mut b) = habits(&p2);
+	a.habits[0].marks.insert(day(10), Mark::Yes);
+	b.habits[1].marks.insert(day(11), Mark::No);
+	s1.save(&a).unwrap();
+	s2.save(&b).unwrap();
+	task_db::remove_document(&p1, "shared.brain_dump").unwrap();
+	server.settle(&[&p1, &p2]);
+	let (a, b) = (habits(&p1).1, habits(&p2).1);
+	assert_eq!(a, b);
+	assert_eq!(a.habits[0].marks.get(&day(10)), Some(&Mark::Yes));
+	assert_eq!(a.habits[1].marks.get(&day(11)), Some(&Mark::No));
+	assert!(
+		task_db::read_document::<crate::brain_dump::Dumps>(&p2, "shared.brain_dump")
+			.unwrap()
+			.unwrap()
+			.is_empty()
+	);
 }
 
 fn areas(raw: &Connection) -> Vec<Option<String>> {
@@ -550,15 +366,15 @@ fn schema_19_habits_without_an_area_are_put_in_other() {
 		"{}; INSERT INTO old({names}) SELECT {names} FROM habits; DROP TABLE habits;
 		 ALTER TABLE old RENAME TO habits;",
 		TABLES[1]
-			.create_as("old", false)
+			.create_as("old")
 			.replace("area_id TEXT NOT NULL", "area_id TEXT")
 	))
 	.unwrap();
 	raw.execute_batch("PRAGMA foreign_keys=ON").unwrap();
 	install(&raw).unwrap();
+	as_old_format(&raw);
 	raw.execute("UPDATE habits SET area_id=NULL", []).unwrap();
 	raw.execute_batch("PRAGMA user_version=19").unwrap();
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
 	let rows = all(&raw, None).unwrap().len();
 	drop(raw);
 
@@ -567,10 +383,8 @@ fn schema_19_habits_without_an_area_are_put_in_other() {
 	assert!(areas(&raw).iter().all(|a| a.as_deref() == Some("0")));
 	assert!(raw.execute("UPDATE habits SET area_id=NULL", []).is_err());
 	assert_eq!(all(&raw, None).unwrap().len(), rows);
-	// Each habit's new area is sent to the other devices.
-	let pending = sync::pending(&raw).unwrap();
-	assert_eq!(pending.len(), areas(&raw).len());
-	assert!(pending.iter().all(|c| c.table == 1));
+	// Every device does the same, so it is not an edit.
+	assert!(pending(&path).is_empty());
 	let library = task_db::read_document::<Library>(&path, "habits")
 		.unwrap()
 		.unwrap();
@@ -583,144 +397,139 @@ fn schema_19_habits_without_an_area_are_put_in_other() {
 }
 #[test]
 fn a_habit_received_without_an_area_is_put_in_other() {
-	let (_dir, path) = database();
-	let mut library = library();
-	for habit in &mut library.habits {
-		habit.area = crate::config::PERSONAL_AREA;
-	}
-	task_db::write_document(&path, "habits", &library).unwrap();
-	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-	let ((_, key), mut row) = all(&raw, Some("habits"))
-		.unwrap()
-		.into_iter()
-		.find(|((table, _), _)| *table == 1)
-		.unwrap();
+	let mut rows = codec::encode("habits", &json!(library())).unwrap();
+	let mut row = rows.remove(&(1, r#"["b"]"#.to_owned())).unwrap();
 	row[19] = Value::Null;
-	let change = sync::Change {
-		table: 1,
-		key,
-		revision: "older device".into(),
-		deleted: false,
-		row: Some(row),
-	};
-	sync::apply(&raw, &[change]).unwrap();
-	assert!(areas(&raw).contains(&Some("0".into())));
-	assert!(!areas(&raw).contains(&None));
-}
-#[test]
-fn malformed_native_rows_roll_back_the_entire_received_batch() {
+	let mut server = Server::default();
+	server.legacy =
+		crate::database_sync::legacy::cells(Vec::new(), Some(vec![(1, row, false)])).unwrap();
 	let (_dir, path) = database();
-	let raw = db(&path);
-	let good = sync::Change {
-		table: 6,
-		key: json!(["2026-11-18"]).to_string(),
-		revision: "good".into(),
-		deleted: false,
-		row: Some(vec![json!("2026-11-18"), json!("text"), json!(0)]),
-	};
-	let bad = sync::Change {
-		table: 6,
-		key: json!(["invalid-date"]).to_string(),
-		revision: "bad".into(),
-		deleted: false,
-		row: Some(vec![json!("invalid-date"), json!("text"), json!(1)]),
-	};
-	assert!(sync::apply(&raw, &[good, bad]).is_err());
-	assert!(all(&raw, Some("shared.brain_dump")).unwrap().is_empty());
-	assert!(sync::pending(&raw).unwrap().is_empty());
-	assert_eq!(
-		raw.query_row(
-			"SELECT projecting FROM zenosyne_relational_control",
-			[],
-			|r| r.get::<_, i64>(0)
-		)
-		.unwrap(),
-		0
-	);
+	server.settle(&[&path]);
+	assert_eq!(areas(&db(&path)), [Some("0".to_owned())]);
 }
 #[test]
-fn concurrent_changes_to_the_same_date_use_the_last_native_write() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_dir, b) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let doc = |text| json!({"entries":[{"date":"2026-11-18","text":text}]});
-		task_db::write_document(&a, "shared.brain_dump", &doc("original")).unwrap();
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		task_db::write_document(&a, "shared.brain_dump", &doc("from A")).unwrap();
-		task_db::write_document(&b, "shared.brain_dump", &doc("from B")).unwrap();
-		send(&conn, &a).await;
-		send(&conn, &b).await;
-		pull(&conn, &a).await;
-		pull(&conn, &b).await;
-		for path in [&a, &b] {
-			assert_eq!(
-				task_db::read_document::<crate::brain_dump::Dumps>(path, "shared.brain_dump")
-					.unwrap()
-					.unwrap()
-					.get(day(18)),
-				Some("from B")
-			);
+fn both_texts_written_for_one_day_at_once_are_kept() {
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let text = |path: &Path| {
+		task_db::read_document::<crate::brain_dump::Dumps>(path, "shared.brain_dump")
+			.unwrap()
+			.unwrap()
+			.get(day(18))
+			.unwrap()
+			.to_owned()
+	};
+	let write = |path: &Path, text: &str| {
+		let dump = json!({"entries":[{"date":"2026-11-18","text":text}]});
+		task_db::write_document(path, "shared.brain_dump", &dump).unwrap();
+	};
+	write(&a, "original");
+	server.settle(&[&a, &b]);
+	assert_eq!(text(&a), text(&b));
+	write(&a, "original\nfrom A");
+	write(&b, "original\nfrom B");
+	server.settle(&[&a, &b]);
+	assert_eq!(text(&a), text(&b));
+	for line in ["original", "from A", "from B"] {
+		assert_eq!(text(&a).matches(line).count(), 1, "{}", text(&a));
+	}
+}
+#[test]
+fn edits_to_different_fields_of_one_habit_or_day_both_survive() {
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let load = |path: &Path| habits::store::Storage::load(Some(path.to_owned())).unwrap();
+	let (storage, mut l) = load(&a);
+	l.habits.push(Habit::new("a", "Read"));
+	l.habits.push(Habit::new("b", "Run"));
+	l.habits.push(Habit::new("c", "Rest"));
+	storage.save(&l).unwrap();
+	server.settle(&[&a, &b]);
+	let (sa, mut la) = load(&a);
+	let (sb, mut lb) = load(&b);
+	la.habits[0].name = "Read more".into();
+	la.habits[0].marks.insert(day(1), Mark::Reps(2));
+	la.habits[2].name = "Rest well".into();
+	lb.habits[0].color = 3;
+	lb.habits[0].values.insert(day(1), 1250);
+	// Moving one habit does not touch what the others say.
+	lb.habits.rotate_right(1);
+	sa.save(&la).unwrap();
+	sb.save(&lb).unwrap();
+	server.settle(&[&a, &b]);
+	let merged = load(&a).1;
+	assert_eq!(merged, load(&b).1);
+	let ids: Vec<&str> = merged.habits.iter().map(|h| h.id.as_str()).collect();
+	assert_eq!(ids, ["c", "a", "b"]);
+	assert_eq!(merged.habits[0].name, "Rest well");
+	let habit = &merged.habits[1];
+	assert_eq!((habit.name.as_str(), habit.color), ("Read more", 3));
+	assert_eq!(habit.marks[&day(1)], Mark::Reps(2));
+	assert_eq!(habit.values[&day(1)], 1250);
+}
+#[test]
+fn frequencies_and_measures_changed_at_once_stay_whole() {
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let load = |path: &Path| habits::store::Storage::load(Some(path.to_owned())).unwrap();
+	let (storage, mut l) = load(&a);
+	l.habits.push(Habit::new("a", "Read"));
+	storage.save(&l).unwrap();
+	server.settle(&[&a, &b]);
+	let weekly = |day: usize| {
+		let mut days = [false; 7];
+		days[day] = true;
+		Frequency::Weekdays { days }
+	};
+	for (first, second) in [
+		(weekly(0), weekly(3)),
+		(Frequency::TimesPerDay { times: 2 }, weekly(1)),
+		(
+			Frequency::Interval { times: 3, days: 7 },
+			Frequency::TimesPerDay { times: 4 },
+		),
+	] {
+		for (path, frequency) in [(&a, first), (&b, second)] {
+			let (storage, mut l) = load(path);
+			l.habits[0].frequency = frequency;
+			storage.save(&l).unwrap();
 		}
-	});
+		server.settle(&[&a, &b]);
+		let merged = load(&a).1;
+		assert_eq!(merged, load(&b).1);
+		assert!([first, second].contains(&merged.habits[0].frequency));
+	}
 }
 #[test]
 fn a_received_habit_deletion_wins_over_unseen_child_rows() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_dir, b) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let mut l = Library::default();
-		l.habits.push(Habit::new("a", "A"));
-		task_db::write_document(&a, "habits", &l).unwrap();
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		let (sa, mut la) = habits::store::Storage::load(Some(a.clone())).unwrap();
-		let (sb, mut lb) = habits::store::Storage::load(Some(b.clone())).unwrap();
-		la.habits.clear();
-		sa.save(&la).unwrap();
-		lb.habits[0].marks.insert(day(18), Mark::Yes);
-		sb.save(&lb).unwrap();
-		send(&conn, &a).await;
-		send(&conn, &b).await;
-		pull(&conn, &a).await;
-		pull(&conn, &b).await;
-		for path in [&a, &b] {
-			assert!(
-				habits::store::Storage::load(Some(path.clone()))
-					.unwrap()
-					.1
-					.habits
-					.is_empty()
-			);
-			assert!(sync::pending(&db(path)).unwrap().is_empty());
-		}
-	});
-}
-#[test]
-fn a_new_server_is_seeded_with_previously_acknowledged_rows() {
-	runtime().block_on(async {
-		let (dir, path) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		task_db::write_document(&path, "shared.task_work", &work()).unwrap();
-		let raw = db(&path);
-		sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-		assert!(sync::pending(&raw).unwrap().is_empty());
-		assert!(sync::bootstrap(&conn, &path, "new-server").await.unwrap());
-		send(&conn, &path).await;
-		let (_dir, b) = database();
-		pull(&conn, &b).await;
-		assert_eq!(
-			work_without_ids(
-				task_db::read_document::<crate::task_work::WorkLog>(&b, "shared.task_work")
-					.unwrap()
-					.unwrap()
-			),
-			work_without_ids(work())
-		);
-	});
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let load = |path: &Path| habits::store::Storage::load(Some(path.to_owned())).unwrap();
+	let mut l = Library::default();
+	l.habits.push(Habit::new("a", "A"));
+	task_db::write_document(&a, "habits", &l).unwrap();
+	server.settle(&[&a, &b]);
+	let (sa, mut la) = load(&a);
+	let (sb, mut lb) = load(&b);
+	let deleted = la.clone();
+	la.habits.clear();
+	sa.save(&la).unwrap();
+	lb.habits[0].marks.insert(day(18), Mark::Yes);
+	sb.save(&lb).unwrap();
+	server.settle(&[&a, &b]);
+	for path in [&a, &b] {
+		assert!(load(path).1.habits.is_empty());
+	}
+	// Taking the deletion back shows the mark made meanwhile as well.
+	sa.save(&deleted).unwrap();
+	server.settle(&[&a, &b]);
+	for path in [&a, &b] {
+		assert_eq!(load(path).1.habits[0].marks[&day(18)], Mark::Yes);
+	}
 }
 
 fn strict(raw: &Connection, table: &str) -> bool {
@@ -815,21 +624,11 @@ fn the_tables_refuse_values_of_the_wrong_type_or_shape() {
 	);
 }
 #[test]
-fn schema_14_tables_are_rebuilt_strict_with_their_rows_triggers_and_outbox() {
+fn schema_14_tables_are_rebuilt_strict_with_their_rows_and_triggers() {
 	let (_dir, path) = database();
 	task_db::write_document(&path, "habits", &library()).unwrap();
 	task_db::write_document(&path, "shared.task_work", &work()).unwrap();
 	let raw = db(&path);
-	let outbox = |raw: &Connection| -> Vec<(String, String, String)> {
-		raw.prepare(
-			"SELECT table_name,row_key,revision FROM zenosyne_relational_state ORDER BY 1,2",
-		)
-		.unwrap()
-		.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-		.unwrap()
-		.collect::<rusqlite::Result<_>>()
-		.unwrap()
-	};
 	let objects = |raw: &Connection| -> i64 {
 		raw.query_row(
 			"SELECT count(*) FROM sqlite_master WHERE type IN ('trigger','index') AND sql IS NOT NULL",
@@ -838,7 +637,8 @@ fn schema_14_tables_are_rebuilt_strict_with_their_rows_triggers_and_outbox() {
 		)
 		.unwrap()
 	};
-	let (rows, pending, triggers) = (all(&raw, None).unwrap(), outbox(&raw), objects(&raw));
+	let (rows, triggers) = (all(&raw, None).unwrap(), objects(&raw));
+	as_old_format(&raw);
 	loosen(&raw);
 	assert!(objects(&raw) < triggers);
 	drop(raw);
@@ -848,7 +648,7 @@ fn schema_14_tables_are_rebuilt_strict_with_their_rows_triggers_and_outbox() {
 		assert!(strict(&raw, table.name), "{}", table.name);
 	}
 	assert_eq!(all(&raw, None).unwrap(), rows);
-	assert_eq!(outbox(&raw), pending);
+	assert!(pending(&path).is_empty());
 	assert_eq!(objects(&raw), triggers);
 	assert!(
 		raw.query_row("PRAGMA foreign_key_check", [], |_| Ok(()))
@@ -857,16 +657,16 @@ fn schema_14_tables_are_rebuilt_strict_with_their_rows_triggers_and_outbox() {
 			.is_none()
 	);
 	// The triggers are back: a change is recorded for sync.
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
 	raw.execute("UPDATE habits SET name='renamed' WHERE id='b'", [])
 		.unwrap();
-	assert_eq!(sync::pending(&raw).unwrap().len(), 1);
+	assert_eq!(pending(&path), [r#"habits ["b"]"#]);
 }
 #[test]
 fn a_value_that_does_not_fit_leaves_the_tables_loose_and_the_file_opening() {
 	let (_dir, path) = database();
 	task_db::write_document(&path, "habits", &library()).unwrap();
 	let raw = db(&path);
+	as_old_format(&raw);
 	loosen(&raw);
 	raw.execute("UPDATE habits SET archived=7 WHERE id='b'", [])
 		.unwrap();
@@ -912,41 +712,34 @@ fn notes(path: &Path) -> Vec<String> {
 }
 #[test]
 fn log_entries_added_on_two_devices_at_once_are_both_kept() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_dir, b) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let mut l = Library::default();
-		l.habits.push(Habit::new("a", "Water"));
-		task_db::write_document(&a, "habits", &l).unwrap();
-		logged(&a, (8, 0), "breakfast");
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		// Both append the second entry of the day while offline.
-		logged(&a, (12, 0), "lunch on A");
-		logged(&b, (13, 0), "lunch on B");
-		send(&conn, &a).await;
-		send(&conn, &b).await;
-		pull(&conn, &a).await;
-		pull(&conn, &b).await;
-		for path in [&a, &b] {
-			assert_eq!(notes(path), ["breakfast", "lunch on A", "lunch on B"]);
-		}
-		// Removing the first entry leaves the others' rows alone.
-		let raw = db(&a);
-		sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-		let (storage, mut library) = habits::store::Storage::load(Some(a.clone())).unwrap();
-		let habit = &mut library.habits[0];
-		let rest = habit.log[&day(18)].happened[1..].to_vec();
-		habit.set_log(day(18), &rest, &[]);
-		storage.save(&library).unwrap();
-		let pending = sync::pending(&raw).unwrap();
-		let entries = pending
-			.iter()
-			.filter(|c| TABLES[c.table].name == "habit_entries");
-		assert_eq!(entries.clone().count(), 1);
-		assert!(entries.clone().all(|c| c.deleted));
-	});
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let mut l = Library::default();
+	l.habits.push(Habit::new("a", "Water"));
+	task_db::write_document(&a, "habits", &l).unwrap();
+	logged(&a, (8, 0), "breakfast");
+	server.settle(&[&a, &b]);
+	// Both append the second entry of the day while offline.
+	logged(&a, (12, 0), "lunch on A");
+	logged(&b, (13, 0), "lunch on B");
+	server.settle(&[&a, &b]);
+	for path in [&a, &b] {
+		assert_eq!(notes(path), ["breakfast", "lunch on A", "lunch on B"]);
+	}
+	// Removing the first entry leaves the others' rows alone.
+	let (storage, mut library) = habits::store::Storage::load(Some(a.clone())).unwrap();
+	let habit = &mut library.habits[0];
+	let rest = habit.log[&day(18)].happened[1..].to_vec();
+	habit.set_log(day(18), &rest, &[]);
+	storage.save(&library).unwrap();
+	let changed = pending(&a);
+	let entries = changed
+		.iter()
+		.filter(|row| row.starts_with("habit_entries"));
+	assert_eq!(entries.count(), 1);
+	server.settle(&[&a, &b]);
+	assert_eq!(notes(&b), ["lunch on A", "lunch on B"]);
 }
 #[test]
 fn an_edited_log_entry_or_work_session_stays_the_same_row() {
@@ -960,8 +753,7 @@ fn an_edited_log_entry_or_work_session_stays_the_same_row() {
 	w.start("2875".into(), "Write report".into(), None, start);
 	w.stop("2875", start + chrono::Duration::minutes(30));
 	task_db::write_document(&path, "shared.task_work", &w).unwrap();
-	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
+	acknowledge(&path);
 	// What the entry records changes, as the day's dialog changes it.
 	let (storage, mut library) = habits::store::Storage::load(Some(path.clone())).unwrap();
 	let habit = &mut library.habits[0];
@@ -982,162 +774,81 @@ fn an_edited_log_entry_or_work_session_stays_the_same_row() {
 		.unwrap();
 	w.sessions[0].started_at -= chrono::Duration::minutes(10);
 	task_db::write_document(&path, "shared.task_work", &w).unwrap();
-	let pending = sync::pending(&raw).unwrap();
-	let changed = pending
-		.iter()
-		.filter(|c| matches!(TABLES[c.table].name, "habit_entries" | "work_sessions"))
-		.map(|c| (TABLES[c.table].name, c.deleted))
-		.collect::<Vec<_>>();
-	assert_eq!(
-		changed,
-		[("habit_entries", false), ("work_sessions", false)]
-	);
+	let changed: Vec<String> = pending(&path)
+		.into_iter()
+		.filter(|row| row.starts_with("habit_entries") || row.starts_with("work_sessions"))
+		.collect();
+	assert_eq!(changed.len(), 2, "{changed:?}");
+	let entries: i64 = db(&path)
+		.query_row("SELECT count(*) FROM habit_entries", [], |r| r.get(0))
+		.unwrap();
+	assert_eq!(entries, 1);
 	assert_eq!(notes(&path), ["a late breakfast"]);
 }
 #[test]
 fn identical_entries_logged_on_two_devices_are_both_kept() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_dir, b) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let mut l = Library::default();
-		l.habits.push(Habit::new("a", "Water"));
-		task_db::write_document(&a, "habits", &l).unwrap();
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		logged(&a, (8, 0), "a glass");
-		logged(&b, (8, 0), "a glass");
-		for path in [&a, &b] {
-			send(&conn, path).await;
-		}
-		for path in [&a, &b] {
-			pull(&conn, path).await;
-			assert_eq!(notes(path), ["a glass", "a glass"]);
-		}
-	});
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let mut server = Server::default();
+	let mut l = Library::default();
+	l.habits.push(Habit::new("a", "Water"));
+	task_db::write_document(&a, "habits", &l).unwrap();
+	server.settle(&[&a, &b]);
+	logged(&a, (8, 0), "a glass");
+	logged(&b, (8, 0), "a glass");
+	server.settle(&[&a, &b]);
+	for path in [&a, &b] {
+		assert_eq!(notes(path), ["a glass", "a glass"]);
+	}
 }
 #[test]
-fn schema_11_log_entries_move_to_their_new_keys_with_their_sync_state() {
+fn schema_11_log_entries_move_to_their_new_keys_and_unsent_ones_are_still_sent() {
 	let (_dir, path) = database();
 	task_db::write_document(&path, "habits", &library()).unwrap();
 	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
 	let expected = all(&raw, Some("habits")).unwrap();
-	let tokens = |raw: &Connection| -> BTreeMap<String, (String, i64)> {
-		raw.prepare(
-			"SELECT row_key,revision,dirty FROM zenosyne_relational_state WHERE table_name='habit_entries'",
-		)
-		.unwrap()
-		.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
-		.unwrap()
-		.collect::<rusqlite::Result<_>>()
-		.unwrap()
-	};
-	let synced = tokens(&raw);
-	assert_eq!(synced.len(), 3);
-	// Rebuild the schema 11 table from the current rows, as an old build left it.
+	as_old_format(&raw);
+	// Rebuild the schema 11 table from the current rows, as an old build left
+	// it. One entry was edited and another deleted before the upgrade, unsent.
 	raw.execute_batch(
-		"UPDATE zenosyne_relational_control SET projecting=1;
-		 CREATE TABLE habit_log_entries(habit_id TEXT NOT NULL,date TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('happened','resisted')),position INTEGER NOT NULL,at TEXT,amount INTEGER,note TEXT NOT NULL,PRIMARY KEY(habit_id,date,kind,position),FOREIGN KEY(habit_id,date) REFERENCES habit_days(habit_id,date) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED);
-		 CREATE TEMP TABLE dense AS SELECT *, row_number() OVER (PARTITION BY habit_id,date,kind ORDER BY at,position) - 1 AS dense FROM habit_entries;
-		 INSERT INTO habit_log_entries SELECT habit_id,date,kind,dense,at,amount,note FROM dense;
-		 UPDATE zenosyne_relational_state SET table_name='habit_log_entries',
-		   row_key=(SELECT json_array(e.habit_id,e.date,e.kind,e.dense) FROM dense e WHERE json_array(e.habit_id,e.date,e.id)=row_key)
-		   WHERE table_name='habit_entries';
+		"CREATE TABLE habit_log_entries(habit_id TEXT NOT NULL,date TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('happened','resisted')),position INTEGER NOT NULL,at TEXT,amount INTEGER,note TEXT NOT NULL,PRIMARY KEY(habit_id,date,kind,position),FOREIGN KEY(habit_id,date) REFERENCES habit_days(habit_id,date) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED);
+		 INSERT INTO habit_log_entries SELECT habit_id,date,kind,row_number() OVER (PARTITION BY habit_id,date,kind ORDER BY at,position) - 1,at,amount,note FROM habit_entries;
+		 INSERT INTO zenosyne_relational_state SELECT 'habit_log_entries',json_array(habit_id,date,kind,position),'synced',0,0 FROM habit_log_entries;
 		 DELETE FROM habit_entries;
-		 UPDATE zenosyne_relational_control SET projecting=0;",
-	)
-	.unwrap();
-	// One entry was edited and another deleted before the upgrade, unsent.
-	raw.execute_batch(
-		"UPDATE habit_log_entries SET note='edited' WHERE kind='resisted';
-		 UPDATE zenosyne_relational_state SET dirty=1,revision='edited' WHERE row_key LIKE '%\"resisted\",0]';
+		 UPDATE habit_log_entries SET note='edited' WHERE kind='resisted';
+		 UPDATE zenosyne_relational_state SET dirty=1 WHERE row_key LIKE '%\"resisted\",0]';
 		 INSERT INTO zenosyne_relational_state VALUES('habit_log_entries','[\"a\",\"2026-11-01\",\"happened\",9]','gone',1,1);
 		 PRAGMA user_version=11;",
 	)
 	.unwrap();
-	drop(raw);
 	task_db::Database::open(&path).unwrap();
-	let raw = db(&path);
-	let exists = |name: &str| -> bool {
-		raw.query_row(
-			"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name=?1)",
-			[name],
-			|r| r.get(0),
-		)
-		.unwrap()
-	};
-	assert!(!exists("habit_log_entries"));
-	let mut expected = expected;
-	for ((i, _), row) in expected.iter_mut() {
-		if TABLES[*i].name == "habit_entries" && row[3] == "resisted" {
-			row[7] = json!("edited");
-		}
-	}
-	let actual = all(&raw, Some("habits")).unwrap();
-	// The edited entry's content, and so its key, changed; the others kept theirs.
-	assert_eq!(actual.len(), expected.len());
-	let notes = |rows: &Rows| {
-		let mut notes = rows
-			.iter()
+	assert!(!has_table(&raw, "habit_log_entries").unwrap());
+	let entries = |rows: &Rows| -> Vec<(String, String)> {
+		rows.iter()
 			.filter(|((i, _), _)| TABLES[*i].name == "habit_entries")
-			.map(|(_, r)| r[7].to_string())
-			.collect::<Vec<_>>();
-		notes.sort();
-		notes
+			.map(|((_, key), row)| (key.clone(), row[7].as_str().unwrap().to_owned()))
+			.collect()
 	};
-	assert_eq!(notes(&actual), notes(&expected));
-	let migrated = tokens(&raw);
-	assert_eq!(migrated.len(), 3);
-	for (key, (revision, dirty)) in &migrated {
-		match synced.get(key) {
-			Some(token) => assert_eq!(&(revision.clone(), *dirty), token),
-			None => assert_eq!((revision.as_str(), *dirty), ("edited", 1)),
-		}
-	}
-	assert_eq!(
-		raw.query_row(
-			"SELECT count(*) FROM zenosyne_relational_state WHERE table_name='habit_log_entries'",
-			[],
-			|r| r.get::<_, i64>(0)
-		)
-		.unwrap(),
-		0
+	let (before, after) = (
+		entries(&expected),
+		entries(&all(&raw, Some("habits")).unwrap()),
 	);
+	assert_eq!(after.len(), before.len());
+	// The edited entry's content, and so its key, changed; the others kept theirs.
+	let edited: Vec<_> = after
+		.iter()
+		.filter(|entry| !before.contains(entry))
+		.collect();
+	assert_eq!(edited.len(), 1);
+	assert_eq!(edited[0].1, "edited");
+	for (key, _) in &after {
+		let unsent = changed_at(&path, "habit_entries", key) > Some(0);
+		assert_eq!(unsent, *key == edited[0].0, "{key}");
+	}
 	// Reading and saving the migrated habits changes nothing.
 	let (storage, library) = habits::store::Storage::load(Some(path.clone())).unwrap();
 	storage.save(&library).unwrap();
-	assert_eq!(sync::pending(&raw).unwrap().len(), 1);
-}
-#[test]
-fn confirmed_rows_the_server_lacks_are_sent_again() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		task_db::write_document(&a, "shared.task_work", &work()).unwrap();
-		// Confirmed locally, as rows moved by an upgrade are, but never sent.
-		let raw = db(&a);
-		sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-		pull(&conn, &a).await;
-		let resent = sync::pending(&raw).unwrap();
-		assert_eq!(
-			resent.len(),
-			work().sessions.len() + work().distractions.len()
-		);
-		send(&conn, &a).await;
-		pull(&conn, &a).await;
-		assert!(sync::pending(&raw).unwrap().is_empty());
-		let (_dir, b) = database();
-		pull(&conn, &b).await;
-		assert_eq!(
-			work_without_ids(
-				task_db::read_document::<crate::task_work::WorkLog>(&b, "shared.task_work")
-					.unwrap()
-					.unwrap()
-			),
-			work_without_ids(work())
-		);
-	});
+	assert!(pending(&path).is_empty());
 }
 
 #[test]
@@ -1184,23 +895,49 @@ fn merged_work_rows_choose_the_latest_session_and_distraction_by_time() {
 }
 
 #[test]
-fn retiring_documents_with_old_triggers_does_not_journal_a_user_deletion() {
-	runtime().block_on(async {
-        let dir=tempfile::tempdir().unwrap();let path=dir.path().join("old.db");let raw=db(&path);
-        raw.execute_batch("CREATE TABLE documents(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-            CREATE TABLE zenosyne_sync_control(singleton INTEGER PRIMARY KEY,projecting INTEGER NOT NULL,generation INTEGER NOT NULL);
-            INSERT INTO zenosyne_sync_control VALUES(1,0,0);
-            CREATE TABLE zenosyne_sync_edits(id TEXT PRIMARY KEY,document TEXT NOT NULL,before_json TEXT,after_json TEXT,clock INTEGER NOT NULL,uploaded INTEGER NOT NULL DEFAULT 0);
-            CREATE TRIGGER zenosyne_sync_delete AFTER DELETE ON documents WHEN OLD.key='habits' AND (SELECT projecting FROM zenosyne_sync_control)=0 BEGIN
-            INSERT INTO zenosyne_sync_edits VALUES('migration-must-not-delete',OLD.key,OLD.value,NULL,2,0); END;
-            PRAGMA user_version=10;").unwrap();
-        let l=library();raw.execute("INSERT INTO documents VALUES('habits',?1)",[json!(l).to_string()]).unwrap();
-        raw.execute("INSERT INTO zenosyne_sync_edits VALUES('original','habits',NULL,?1,1,1)",[json!(l).to_string()]).unwrap();
-        task_db::Database::open(&path).unwrap();
-        assert_eq!(raw.query_row("SELECT count(*) FROM zenosyne_sync_edits WHERE document='habits' AND after_json IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
-        let (_server,conn)=server(&dir.path().join("remote.db")).await;sync::bootstrap(&conn,&path,"test-server").await.unwrap();
-        assert_eq!(without_ids(habits::store::Storage::load(Some(path)).unwrap().1),l);
-    });
+fn retiring_documents_with_old_triggers_is_not_taken_for_a_deletion() {
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("old.db");
+	let raw = db(&path);
+	raw.execute_batch(
+		"CREATE TABLE documents(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+		 CREATE TABLE zenosyne_sync_control(singleton INTEGER PRIMARY KEY,projecting INTEGER NOT NULL,generation INTEGER NOT NULL);
+		 INSERT INTO zenosyne_sync_control VALUES(1,0,0);
+		 CREATE TABLE zenosyne_sync_edits(id TEXT PRIMARY KEY,document TEXT NOT NULL,before_json TEXT,after_json TEXT,clock INTEGER NOT NULL,uploaded INTEGER NOT NULL DEFAULT 0);
+		 CREATE TRIGGER zenosyne_sync_delete AFTER DELETE ON documents WHEN OLD.key='habits' AND (SELECT projecting FROM zenosyne_sync_control)=0 BEGIN
+		 INSERT INTO zenosyne_sync_edits VALUES('must-not-delete',OLD.key,OLD.value,NULL,2,0); END;
+		 PRAGMA user_version=10;",
+	)
+	.unwrap();
+	let l = library();
+	let text = json!(l).to_string();
+	raw.execute("INSERT INTO documents VALUES('habits',?1)", [&text])
+		.unwrap();
+	// One habit was renamed since the last time anything was sent.
+	let mut sent = l.clone();
+	sent.habits[0].name = "Before".into();
+	raw.execute(
+		"INSERT INTO zenosyne_sync_edits VALUES('original','habits',NULL,?1,1,1),('unsent','habits',?1,?2,2,0)",
+		[json!(sent).to_string(), text],
+	)
+	.unwrap();
+	drop(raw);
+	task_db::Database::open(&path).unwrap();
+	let mut server = Server::default();
+	let history = vec![crate::database_sync::legacy::journal::Edit {
+		id: "original".into(),
+		document: "habits".into(),
+		after: Some(json!(sent).to_string()),
+		clock: 1,
+		..Default::default()
+	}];
+	server.legacy = crate::database_sync::legacy::cells(history, None).unwrap();
+	let (_dir, other) = database();
+	server.settle(&[&path, &other]);
+	for path in [&path, &other] {
+		let habits = habits::store::Storage::load(Some(path.clone())).unwrap().1;
+		assert_eq!(without_ids(habits), l);
+	}
 }
 
 const TASK: &str = "2875093487120931";
@@ -1209,6 +946,7 @@ const GOOGLE: &str = "tasks:one/task:abc";
 /// its work tables as they were.
 fn as_schema_17_knowing_the_task(path: &Path) {
 	let raw = db(path);
+	as_old_format(&raw);
 	old_work_tables(&raw);
 	raw.execute_batch(&format!(
 		"INSERT INTO tasks VALUES({TASK},'{{}}');
@@ -1231,19 +969,18 @@ fn old_work_tables(raw: &Connection) {
 	)
 	.unwrap();
 }
-/// Each of `table`'s rows in the outbox: its sync token, and whether it is
-/// deleted and still to be sent.
-fn states(raw: &Connection, table: &str) -> BTreeMap<String, (String, bool, bool)> {
-	raw.prepare(
-		"SELECT row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
-	)
-	.unwrap()
-	.query_map([table], |r| {
-		Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
-	})
-	.unwrap()
-	.collect::<rusqlite::Result<_>>()
-	.unwrap()
+/// Which of `table`'s rows wait to be sent since before the upgrade, and which
+/// of those are deleted.
+fn unsent(path: &Path, table: &str) -> BTreeMap<String, bool> {
+	db(path)
+		.prepare(
+			"SELECT row_key,max(life)%2=0 FROM zenosyne_sync_cells WHERE table_name=?1 GROUP BY row_key HAVING max(hlc)=2",
+		)
+		.unwrap()
+		.query_map([table], |r| Ok((r.get(0)?, r.get(1)?)))
+		.unwrap()
+		.collect::<rusqlite::Result<_>>()
+		.unwrap()
 }
 /// Work on each shape of task and block a session can have, all of it done.
 fn shapes() -> crate::task_work::WorkLog {
@@ -1353,61 +1090,53 @@ fn work_tasks_and_blocks_are_kept_in_their_parts() {
 }
 #[test]
 fn schema_18_work_moves_to_tables_that_keep_tasks_and_blocks_in_parts() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_dir, b) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let log = shapes();
-		// Sent, with a distraction since taken back.
-		let mut taken_back = log.clone();
-		taken_back
-			.distractions
-			.push(crate::task_work::Distraction::new(
-				"work/block".into(),
-				1,
-				DateTime::from_timestamp(2_000_000, 0).unwrap(),
-			));
-		task_db::write_document(&a, "shared.task_work", &taken_back).unwrap();
-		send(&conn, &a).await;
-		task_db::write_document(&a, "shared.task_work", &log).unwrap();
-		send(&conn, &a).await;
-		// The rows as a schema 18 file had them, sent to the server's old tables.
-		let raw = db(&a);
-		let sessions = states(&raw, "work_sessions");
-		let distractions = states(&raw, "work_distractions");
-		assert!(distractions.values().any(|(_, deleted, _)| *deleted));
-		old_work_tables(&raw);
-		raw.execute_batch("PRAGMA user_version=18").unwrap();
-		task_db::Database::open(&a).unwrap();
-		assert_eq!(work_log(&a), log);
-		assert_eq!(states(&raw, "work_sessions"), sessions);
-		assert_eq!(states(&raw, "work_distractions"), distractions);
-		for old in ["task_work_sessions", "task_work_distractions"] {
-			assert!(states(&raw, old).is_empty());
-			let left: i64 = raw
-				.query_row(
-					"SELECT count(*) FROM sqlite_master WHERE tbl_name=?1",
-					[old],
-					|r| r.get(0),
-				)
-				.unwrap();
-			assert_eq!(left, 0, "{old} and its triggers are gone");
-		}
-		// The rows the server's new tables lack are sent to them, and another
-		// device gets them from there.
-		let (_new_server, conn) = server(&dir.path().join("new.db")).await;
-		pull(&conn, &a).await;
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		assert_eq!(work_log(&b), log);
-		assert!(sync::pending(&raw).unwrap().is_empty());
-	});
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let log = shapes();
+	task_db::write_document(&a, "shared.task_work", &log).unwrap();
+	let raw = db(&a);
+	as_old_format(&raw);
+	// One session and a taken-back distraction were still to be sent.
+	let first = json!([log.sessions[0].id]).to_string();
+	raw.execute_batch(
+		"INSERT INTO zenosyne_relational_state SELECT 'work_sessions',json_array(id),'t',0,0 FROM work_sessions;
+		 INSERT INTO zenosyne_relational_state SELECT 'work_distractions',json_array(id),'t',0,0 FROM work_distractions;
+		 INSERT INTO zenosyne_relational_state VALUES('work_distractions','[\"taken back\"]','t',1,1);",
+	)
+	.unwrap();
+	raw.execute(
+		"UPDATE zenosyne_relational_state SET dirty=1 WHERE row_key=?1",
+		[&first],
+	)
+	.unwrap();
+	old_work_tables(&raw);
+	raw.execute_batch("PRAGMA user_version=18").unwrap();
+	task_db::Database::open(&a).unwrap();
+	assert_eq!(work_log(&a), log);
+	assert_eq!(unsent(&a, "work_sessions"), [(first, false)].into());
+	assert_eq!(
+		unsent(&a, "work_distractions"),
+		[(r#"["taken back"]"#.to_owned(), true)].into()
+	);
+	for old in ["task_work_sessions", "task_work_distractions"] {
+		let left: i64 = raw
+			.query_row(
+				"SELECT count(*) FROM sqlite_master WHERE tbl_name=?1",
+				[old],
+				|r| r.get(0),
+			)
+			.unwrap();
+		assert_eq!(left, 0, "{old} and its triggers are gone");
+	}
+	Server::default().settle(&[&a, &b]);
+	assert_eq!(work_log(&b), log);
 }
 #[test]
 fn a_work_row_that_fits_no_shape_fails_the_upgrade_and_leaves_the_file() {
 	let (_dir, path) = database();
 	task_db::write_document(&path, "shared.task_work", &shapes()).unwrap();
 	let raw = db(&path);
+	as_old_format(&raw);
 	old_work_tables(&raw);
 	raw.execute_batch(
 		"UPDATE task_work_sessions SET task_key='task:deep' WHERE started_at=(SELECT min(started_at) FROM task_work_sessions);
@@ -1461,13 +1190,9 @@ fn schema_17_work_under_a_google_identity_moves_to_the_task_id() {
 	};
 	task_db::write_document(&path, "shared.task_work", &log).unwrap();
 	let raw = db(&path);
-	sync::acknowledge(&raw, &sync::pending(&raw).unwrap()).unwrap();
-	let tokens = |raw: &Connection| states(raw, "work_sessions");
 	let row = |s: &crate::task_work::Session| {
 		json!([codec::session_id(&s.task_key, &json!(s.started_at), 0)]).to_string()
 	};
-	let synced = tokens(&raw);
-	assert_eq!(synced.len(), 5);
 	as_schema_17_knowing_the_task(&path);
 	task_db::Database::open(&path).unwrap();
 	let moved = work_log(&path);
@@ -1478,20 +1203,17 @@ fn schema_17_work_under_a_google_identity_moves_to_the_task_id() {
 	}
 	assert_eq!(work_without_ids(moved.clone()), expected);
 	assert_eq!(moved.seconds(TASK, chrono::Utc::now()), (10 + 30 + 5) * 60);
-	let migrated = tokens(&raw);
-	// Both copies under the Google identity are deleted, to be sent.
-	for old in [&log.sessions[1], &log.sessions[2]] {
-		assert!(matches!(migrated[&row(old)], (_, true, true)));
-	}
-	// The moved session keeps its token, to be sent with that deletion.
-	let (revision, ..) = &synced[&row(&log.sessions[1])];
+	// Both copies under the Google identity are deleted, to be sent, and so is
+	// the session that moved.
 	assert_eq!(
-		migrated[&row(&expected.sessions[1])],
-		(revision.clone(), false, true)
+		unsent(&path, "work_sessions"),
+		[
+			(row(&log.sessions[1]), true),
+			(row(&log.sessions[2]), true),
+			(row(&expected.sessions[1]), false),
+		]
+		.into()
 	);
-	for kept in [&log.sessions[0], &log.sessions[3], &log.sessions[4]] {
-		assert_eq!(migrated[&row(kept)], synced[&row(kept)]);
-	}
 	// The moved rows have the IDs that saving the work would give them.
 	let keys = |rows: Rows| rows.into_keys().collect::<Vec<_>>();
 	assert_eq!(
@@ -1501,38 +1223,31 @@ fn schema_17_work_under_a_google_identity_moves_to_the_task_id() {
 }
 #[test]
 fn devices_that_move_the_same_work_agree_and_others_receive_the_move() {
-	runtime().block_on(async {
-		let (dir, a) = database();
-		let (_b_dir, b) = database();
-		let (_c_dir, c) = database();
-		let (_server, conn) = server(&dir.path().join("remote.db")).await;
-		let log = crate::task_work::WorkLog {
-			sessions: vec![worked(GOOGLE, 0, 30)],
-			..Default::default()
-		};
-		task_db::write_document(&a, "shared.task_work", &log).unwrap();
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		pull(&conn, &c).await;
-		// `a` and `b` upgrade; `c` does not know the task and moves nothing.
-		for path in [&a, &b] {
-			as_schema_17_knowing_the_task(path);
-			task_db::Database::open(path).unwrap();
-		}
-		send(&conn, &a).await;
-		pull(&conn, &b).await;
-		send(&conn, &b).await;
-		for path in [&a, &b, &c] {
-			pull(&conn, path).await;
-		}
-		let mut expected = log.clone();
-		expected.sessions[0].task_key = TASK.into();
-		for path in [&a, &b, &c] {
-			assert_eq!(work_without_ids(work_log(path)), expected);
-			assert!(sync::pending(&db(path)).unwrap().is_empty());
-		}
-		let (_d_dir, d) = database();
-		pull(&conn, &d).await;
-		assert_eq!(work_without_ids(work_log(&d)), expected);
-	});
+	let (_d1, a) = database();
+	let (_d2, b) = database();
+	let (_d3, c) = database();
+	let log = crate::task_work::WorkLog {
+		sessions: vec![worked(GOOGLE, 0, 30)],
+		..Default::default()
+	};
+	let rows = codec::encode("shared.task_work", &json!(log)).unwrap();
+	let rows = rows
+		.into_iter()
+		.map(|((i, _), row)| (i, row, false))
+		.collect();
+	let mut server = Server::default();
+	server.legacy = crate::database_sync::legacy::cells(Vec::new(), Some(rows)).unwrap();
+	// `a` and `b` have it from the server and upgrade; `c` is new, and does
+	// not know the task.
+	for path in [&a, &b] {
+		task_db::write_document(path, "shared.task_work", &log).unwrap();
+		as_schema_17_knowing_the_task(path);
+		task_db::Database::open(path).unwrap();
+	}
+	server.settle(&[&a, &b, &c]);
+	let mut expected = log.clone();
+	expected.sessions[0].task_key = TASK.into();
+	for path in [&a, &b, &c] {
+		assert_eq!(work_without_ids(work_log(path)), expected);
+	}
 }

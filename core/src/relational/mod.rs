@@ -1,8 +1,9 @@
 //! Normalized storage for habits, work logs and brain dumps. JSON is only an
 //! interchange format at the UI boundary; no collection is persisted as JSON.
-//! These tables bypass database_sync::model and replicate as native Turso rows.
+//! `database_sync` watches these tables and shares their rows field by field.
 mod codec;
-pub(crate) mod sync;
+
+pub(crate) use codec::encode;
 
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::Value;
@@ -91,24 +92,20 @@ impl Table {
 				.join(",")
 		)
 	}
-	pub fn create(&self, remote: bool) -> String {
-		self.create_as(self.name, remote)
+	pub fn create(&self) -> String {
+		self.create_as(self.name)
 	}
-	/// The local table is `STRICT`, so a value of the wrong type is refused
-	/// rather than stored. `STRICT` has no `BOOLEAN`: such a column is an
-	/// `INTEGER` holding 0 or 1, and decodes as a boolean by its listed type.
-	/// The server's copy keeps only each column's type, since its tombstones
-	/// leave the other columns empty.
-	fn create_as(&self, name: &str, remote: bool) -> String {
+	/// The table is `STRICT`, so a value of the wrong type is refused rather
+	/// than stored. `STRICT` has no `BOOLEAN`: such a column is an `INTEGER`
+	/// holding 0 or 1, and decodes as a boolean by its listed type.
+	fn create_as(&self, name: &str) -> String {
 		let columns = self
 			.columns
 			.iter()
 			.enumerate()
 			.map(|(i, (column, ty))| {
 				let key = if i < self.keys { " NOT NULL" } else { "" };
-				if remote {
-					format!("{column} {}{key}", ty.split_whitespace().next().unwrap())
-				} else if let Some(rest) = ty.strip_prefix("BOOLEAN") {
+				if let Some(rest) = ty.strip_prefix("BOOLEAN") {
 					format!("{column} INTEGER{rest}{key} CHECK({column} IN (0,1))")
 				} else {
 					format!("{column} {ty}{key}")
@@ -122,14 +119,8 @@ impl Table {
 			.collect::<Vec<_>>()
 			.join(",");
 		format!(
-			"CREATE TABLE IF NOT EXISTS {name}({columns}{},PRIMARY KEY({keys}){}){}",
-			if remote {
-				",sync_revision TEXT NOT NULL,sync_deleted INTEGER NOT NULL DEFAULT 0"
-			} else {
-				""
-			},
-			if remote { "" } else { self.constraints },
-			if remote { "" } else { " STRICT" }
+			"CREATE TABLE IF NOT EXISTS {name}({columns},PRIMARY KEY({keys}){}) STRICT",
+			self.constraints
 		)
 	}
 	pub fn upsert_sql(&self) -> String {
@@ -241,15 +232,13 @@ pub(crate) fn key_for(table: usize, values: &[Value]) -> String {
 }
 
 pub(crate) fn install(db: &Connection) -> io::Result<()> {
-	db.execute_batch("CREATE TABLE IF NOT EXISTS zenosyne_relational_control(id INTEGER PRIMARY KEY CHECK(id=1),projecting INTEGER NOT NULL DEFAULT 0); INSERT OR IGNORE INTO zenosyne_relational_control VALUES(1,0);
-        CREATE TABLE IF NOT EXISTS zenosyne_relational_state(table_name TEXT NOT NULL,row_key TEXT NOT NULL,revision TEXT NOT NULL,deleted INTEGER NOT NULL,dirty INTEGER NOT NULL,PRIMARY KEY(table_name,row_key));
-        CREATE INDEX IF NOT EXISTS zenosyne_relational_dirty ON zenosyne_relational_state(dirty);
-        CREATE TABLE IF NOT EXISTS zenosyne_relational_legacy(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS zenosyne_relational_initialized(key TEXT PRIMARY KEY);
-		CREATE TABLE IF NOT EXISTS zenosyne_relational_ignored(id TEXT PRIMARY KEY);
-        CREATE TABLE IF NOT EXISTS zenosyne_relational_servers(url TEXT PRIMARY KEY);").map_err(error)?;
+	db.execute_batch(
+		"CREATE TABLE IF NOT EXISTS zenosyne_relational_legacy(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+		 CREATE TABLE IF NOT EXISTS zenosyne_relational_initialized(key TEXT PRIMARY KEY);",
+	)
+	.map_err(error)?;
 	for table in TABLES {
-		db.execute_batch(&table.create(false)).map_err(error)?;
+		db.execute_batch(&table.create()).map_err(error)?;
 		crate::local_changes::watch(
 			db,
 			table.name,
@@ -260,34 +249,6 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 			},
 		)
 		.map_err(error)?;
-		for (op, prefix, deleted) in [
-			("INSERT", "NEW.", 0),
-			("UPDATE", "NEW.", 0),
-			("DELETE", "OLD.", 1),
-		] {
-			let changed = if op == "UPDATE" {
-				let object = |prefix: &str| {
-					format!(
-						"json_array({})",
-						table
-							.columns
-							.iter()
-							.map(|c| format!("{prefix}{}", c.0))
-							.collect::<Vec<_>>()
-							.join(",")
-					)
-				};
-				format!(" AND {} IS NOT {}", object("OLD."), object("NEW."))
-			} else {
-				String::new()
-			};
-			// A coalescing outbox: one token per row, no before/after copies.
-			db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS zenosyne_relational_{}_{op} AFTER {op} ON {} WHEN (SELECT projecting FROM zenosyne_relational_control WHERE id=1)=0{changed} BEGIN
-                INSERT INTO zenosyne_relational_state(table_name,row_key,revision,deleted,dirty) VALUES('{}',{},lower(hex(randomblob(16))),{deleted},1)
-                ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,dirty=1; END;",table.name,table.name,table.name,table.key_sql(prefix))).map_err(error)?;
-		}
-		db.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS zenosyne_relational_{}_rekey AFTER UPDATE ON {} WHEN (SELECT projecting FROM zenosyne_relational_control WHERE id=1)=0 AND {} IS NOT {} BEGIN
-            INSERT INTO zenosyne_relational_state VALUES('{}',{},lower(hex(randomblob(16))),1,1) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=1,dirty=1; END;", table.name, table.name, table.key_sql("OLD."), table.key_sql("NEW."), table.name, table.key_sql("OLD."))).map_err(error)?;
 	}
 	db.execute_batch("CREATE INDEX IF NOT EXISTS habit_days_date ON habit_days(date,habit_id);
         CREATE INDEX IF NOT EXISTS habits_section ON habits(section_id);
@@ -316,54 +277,18 @@ pub(crate) fn install(db: &Connection) -> io::Result<()> {
 			)
 			.map_err(error)?;
 			mark_initialized(db, key)?;
-			// Old schema-10 triggers still watch these keys during the upgrade.
-			// Removing the source is migration, not a user deletion to replay
-			// when importing legacy cloud history at the first connection.
-			let has_control: bool = db
-				.query_row(
-					"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='zenosyne_sync_control')",
-					[],
-					|r| r.get(0),
-				)
-				.map_err(error)?;
-			let projecting: Option<i64> = if has_control {
-				db.query_row(
-					"SELECT projecting FROM zenosyne_sync_control WHERE singleton=1",
-					[],
-					|r| r.get(0),
-				)
-				.optional()
-				.map_err(error)?
-			} else {
-				None
-			};
-			if projecting.is_some() {
-				db.execute(
-					"UPDATE zenosyne_sync_control SET projecting=1 WHERE singleton=1",
-					[],
-				)
-				.map_err(error)?;
-			}
 			db.execute("DELETE FROM documents WHERE key=?1", [key])
 				.map_err(error)?;
-			if let Some(projecting) = projecting {
-				db.execute(
-					"UPDATE zenosyne_sync_control SET projecting=?1 WHERE singleton=1",
-					[projecting],
-				)
-				.map_err(error)?;
-			}
 		}
 	}
 	Ok(())
 }
 /// Schema 12: `habit_log_entries`, keyed by `(habit_id, date, kind, position)`,
 /// becomes `habit_entries`, keyed by `(habit_id, date, id)`. Each entry keeps
-/// its sync token and whether it still has to be sent, under its new key, so
-/// devices that migrate the same synced rows agree on them. An unsent deletion
+/// whether it still has to be sent, under its new key. An unsent deletion
 /// cannot be carried over (the deleted entry's content, which its new ID comes
-/// from, is gone) and is dropped. The server's old table is left for builds
-/// that still use it. Idempotent: does nothing once the old table is gone.
+/// from, is gone) and is dropped. Idempotent: does nothing once the old table
+/// is gone.
 fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 	const OLD: &str = "habit_log_entries";
 	let exists: bool = db
@@ -419,61 +344,27 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 			]);
 		}
 	}
-	// The copies are not new edits: their sync state moves with them below.
-	let projecting: i64 = db
-		.query_row(
-			"SELECT projecting FROM zenosyne_relational_control WHERE id=1",
-			[],
-			|r| r.get(0),
-		)
-		.map_err(error)?;
-	db.execute(
-		"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
-		[],
-	)
-	.map_err(error)?;
 	for row in &rows {
 		table.upsert(db, row)?;
 	}
-	let states = db
-		.prepare(
-			"SELECT row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
-		)
-		.and_then(|mut q| {
-			q.query_map([OLD], |r| {
-				Ok((
-					r.get::<_, String>(0)?,
-					r.get::<_, String>(1)?,
-					r.get::<_, i64>(2)?,
-					r.get::<_, i64>(3)?,
-				))
-			})?
-			.collect::<rusqlite::Result<Vec<_>>>()
-		})
-		.map_err(error)?;
-	for (key, revision, deleted, dirty) in states {
-		if let (0, Some(key)) = (deleted, renamed.get(&key)) {
-			db.execute(
-				"INSERT INTO zenosyne_relational_state VALUES(?1,?2,?3,0,?4) ON CONFLICT(table_name,row_key) DO UPDATE SET revision=excluded.revision,deleted=0,dirty=excluded.dirty",
-				params![table.name, key, revision, dirty],
+	// The copies are not edits: what of them was still to be sent moves along.
+	if has_table(db, STATE)? {
+		let unsent = db
+			.prepare(
+				"SELECT row_key FROM zenosyne_relational_state WHERE table_name=?1 AND deleted=0 AND dirty=1",
 			)
+			.and_then(|mut q| {
+				q.query_map([OLD], |r| r.get::<_, String>(0))?
+					.collect::<rusqlite::Result<Vec<_>>>()
+			})
 			.map_err(error)?;
+		for key in unsent.iter().filter_map(|key| renamed.get(key)) {
+			crate::database_sync::legacy::note_row(db, table.name, key, false)?;
 		}
 	}
-	db.execute(
-		"DELETE FROM zenosyne_relational_state WHERE table_name=?1",
-		[OLD],
-	)
-	.map_err(error)?;
 	// Also drops its triggers.
 	db.execute_batch(&format!("DROP TABLE {OLD};"))
-		.map_err(error)?;
-	db.execute(
-		"UPDATE zenosyne_relational_control SET projecting=?1 WHERE id=1",
-		[projecting],
-	)
-	.map_err(error)?;
-	Ok(())
+		.map_err(error)
 }
 
 /// Schema 18: work started on a Google Task before the task had its
@@ -482,14 +373,16 @@ fn migrate_log_entries(db: &Connection) -> io::Result<()> {
 /// session whose identity is an alias of a task moves to that task's ID,
 /// where the task's later work is. The moved session is a new row, with the
 /// ID a session from before sessions had one would have under the task's ID
-/// (see [`codec::session_id`]): the triggers record the old row's deletion
-/// and the new row, sent together, and the new row keeps the old one's sync
-/// token, so devices that move the same synced session agree on it. A session
-/// another device already moved, and sent here, is kept, and the copy under
-/// the Google identity goes. A session whose identity is no task's alias
-/// keeps it. Runs after [`move_work_tables`]. Idempotent.
+/// (see [`codec::session_id`]), so devices that move the same session agree on
+/// it. A session another device already moved, and sent here, is kept, and the
+/// copy under the Google identity goes. A session whose identity is no task's
+/// alias keeps it. Runs after [`move_work_tables`]. Idempotent.
 pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 	const TABLE: &str = "work_sessions";
+	let note = |db, table, id: &str, deleted| {
+		let key = serde_json::json!([id]).to_string();
+		crate::database_sync::legacy::note_row(db, table, &key, deleted)
+	};
 	let sessions = db
 		.prepare(
 			"SELECT s.id,a.task_id,s.started_at FROM work_sessions s
@@ -509,14 +402,6 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 		.map_err(error)?;
 	for (old, task, started_at) in sessions {
 		let new = codec::session_id(&task.to_string(), &Value::String(started_at), 0);
-		let revision: Option<String> = db
-			.query_row(
-				"SELECT revision FROM zenosyne_relational_state WHERE table_name=?1 AND row_key=?2 AND deleted=0",
-				params![TABLE, serde_json::json!([old]).to_string()],
-				|r| r.get(0),
-			)
-			.optional()
-			.map_err(error)?;
 		let moved: bool = db
 			.query_row(
 				"SELECT EXISTS(SELECT 1 FROM work_sessions WHERE id=?1)",
@@ -527,6 +412,7 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 		if moved {
 			db.execute("DELETE FROM work_sessions WHERE id=?1", [&old])
 				.map_err(error)?;
+			note(db, TABLE, &old, true)?;
 			continue;
 		}
 		db.execute(
@@ -534,13 +420,8 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 			params![old, new, task],
 		)
 		.map_err(error)?;
-		if let Some(revision) = revision {
-			db.execute(
-				"UPDATE zenosyne_relational_state SET revision=?3 WHERE table_name=?1 AND row_key=?2",
-				params![TABLE, serde_json::json!([new]).to_string(), revision],
-			)
-			.map_err(error)?;
-		}
+		note(db, TABLE, &old, true)?;
+		note(db, TABLE, &new, false)?;
 	}
 	Ok(())
 }
@@ -548,21 +429,12 @@ pub(crate) fn rekey_work_sessions(db: &Connection) -> io::Result<()> {
 /// Schema 19: `task_work_sessions` and `task_work_distractions` kept a task
 /// or block as one string (`timeblocking::task_key`, `block_key`). Their rows
 /// move to `work_sessions` and `work_distractions`, which keep its parts in
-/// columns of their own ([`codec::session_row`]). Each row keeps its ID, its
-/// sync token and whether it is still to be sent. The server's tables are new
-/// too, so the next sync sends the rows there (`sync::resend_missing`); its
-/// old ones are left for builds that still use them. A row whose task or block
-/// fits no shape fails the upgrade, leaving the file as it was. Idempotent:
-/// does nothing once the old tables are gone.
+/// columns of their own ([`codec::session_row`]). Each row keeps its ID and
+/// whether it is still to be sent. A row whose task or block fits no shape
+/// fails the upgrade, leaving the file as it was. Idempotent: does nothing once
+/// the old tables are gone.
 pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
-	let exists = |name: &str| -> io::Result<bool> {
-		db.query_row(
-			"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-			[name],
-			|r| r.get(0),
-		)
-		.map_err(error)
-	};
+	let exists = |name: &str| has_table(db, name);
 	let moves: [(&str, &str, &str); 2] = [
 		(
 			"task_work_sessions",
@@ -616,19 +488,6 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 	if !found {
 		return Ok(());
 	}
-	// The copies are not new edits: their sync state moves with them below.
-	let projecting: i64 = db
-		.query_row(
-			"SELECT projecting FROM zenosyne_relational_control WHERE id=1",
-			[],
-			|r| r.get(0),
-		)
-		.map_err(error)?;
-	db.execute(
-		"UPDATE zenosyne_relational_control SET projecting=1 WHERE id=1",
-		[],
-	)
-	.map_err(error)?;
 	for (table, row) in &rows {
 		table.upsert(db, row)?;
 	}
@@ -636,41 +495,32 @@ pub(crate) fn move_work_tables(db: &Connection) -> io::Result<()> {
 		if !exists(old)? {
 			continue;
 		}
-		db.execute(
-			"INSERT OR IGNORE INTO zenosyne_relational_state(table_name,row_key,revision,deleted,dirty)
-             SELECT ?2,row_key,revision,deleted,dirty FROM zenosyne_relational_state WHERE table_name=?1",
-			params![old, new],
-		)
-		.map_err(error)?;
-		db.execute(
-			"DELETE FROM zenosyne_relational_state WHERE table_name=?1",
-			[old],
-		)
-		.map_err(error)?;
+		if has_table(db, STATE)? {
+			db.execute(
+				"UPDATE OR REPLACE zenosyne_relational_state SET table_name=?2 WHERE table_name=?1",
+				[old, new],
+			)
+			.map_err(error)?;
+		}
 		// Also drops its triggers and indexes.
 		db.execute_batch(&format!("DROP TABLE {old};"))
 			.map_err(error)?;
 	}
-	db.execute(
-		"UPDATE zenosyne_relational_control SET projecting=?1 WHERE id=1",
-		[projecting],
-	)
-	.map_err(error)?;
 	Ok(())
 }
 
 /// Schema 15: rebuilds each table of [`TABLES`] made before it was `STRICT` and
 /// had its `CHECK`s, the way SQLite documents changing a table's definition:
 /// with foreign keys off, so rebuilding a parent leaves its children alone, and
-/// checked before committing. Triggers and indexes go with the old tables;
-/// [`install`] puts them back in the same transaction, so no write goes
-/// unrecorded in between. Must run outside a transaction, since the foreign key
-/// pragma cannot change inside one. A row that does not fit fails the whole
-/// rebuild, leaving every table as it was, and the error is returned.
+/// checked before committing. Indexes and change counters go with the old
+/// tables, and [`install`] puts them back. Must run outside a transaction,
+/// since the foreign key pragma cannot change inside one. A row that does not
+/// fit fails the whole rebuild, leaving every table as it was, and the error is
+/// returned.
 ///
 /// Schema 20 rebuilds the same way a table with a column that has since become
 /// `NOT NULL`: `habits.area_id`, now that every habit is in a life area. Those
-/// without one are marked unassigned first, recorded for sync like any edit.
+/// without one are marked unassigned first, as every device does.
 pub(crate) fn make_strict(db: &Connection) -> io::Result<()> {
 	let loose = |db: &Connection| -> io::Result<Vec<&'static Table>> {
 		let mut loose = Vec::new();
@@ -710,7 +560,7 @@ pub(crate) fn make_strict(db: &Connection) -> io::Result<()> {
 			tx.execute_batch(&format!(
 				"{}; INSERT INTO zenosyne_strict_new({names}) SELECT {names} FROM {table};
                  DROP TABLE {table}; ALTER TABLE zenosyne_strict_new RENAME TO {table};",
-				table.create_as("zenosyne_strict_new", false),
+				table.create_as("zenosyne_strict_new"),
 				table = table.name,
 			))
 			.map_err(error)?;
@@ -753,6 +603,23 @@ fn nullable(db: &Connection, table: &Table) -> io::Result<bool> {
 	Ok(false)
 }
 
+/// Where the row-by-row sync of older builds kept what it had to send.
+const STATE: &str = "zenosyne_relational_state";
+
+fn has_table(db: &Connection, name: &str) -> io::Result<bool> {
+	db.query_row(
+		"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+		[name],
+		|r| r.get(0),
+	)
+	.map_err(error)
+}
+
+/// Fails unless everything stored for `key` can be read back, as the apps do.
+pub(crate) fn check(db: &Connection, key: &str) -> io::Result<()> {
+	codec::decode(key, &all(db, Some(key))?).map(|_| ())
+}
+
 pub(crate) fn initialized(db: &Connection, key: &str) -> io::Result<bool> {
 	db.query_row(
 		"SELECT EXISTS(SELECT 1 FROM zenosyne_relational_initialized WHERE key=?1)",
@@ -761,7 +628,7 @@ pub(crate) fn initialized(db: &Connection, key: &str) -> io::Result<bool> {
 	)
 	.map_err(error)
 }
-fn mark_initialized(db: &Connection, key: &str) -> io::Result<()> {
+pub(crate) fn mark_initialized(db: &Connection, key: &str) -> io::Result<()> {
 	db.execute(
 		"INSERT OR IGNORE INTO zenosyne_relational_initialized VALUES(?1)",
 		[key],

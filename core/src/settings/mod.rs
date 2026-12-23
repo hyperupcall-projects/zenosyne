@@ -39,39 +39,28 @@ use schema::{DEVICE_SETTINGS, SETTINGS};
 
 use crate::task_db::Database;
 
-/// Promotes device-local model IDs to the shared settings journal.
+/// Promotes device-local model IDs to shared settings. They count as older
+/// than any edit, and never bring back one that was cleared.
 pub(crate) fn share_model_ids(db: &Connection) -> io::Result<()> {
 	let tx =
 		rusqlite::Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(other)?;
-	let journaled_before: i64 = tx
-		.query_row(
-			"SELECT coalesce(max(rowid),0) FROM zenosyne_sync_edits",
-			[],
-			|row| row.get(0),
-		)
-		.map_err(other)?;
-	for id in crate::ai_input::ModelId::ALL {
-		let key = format!("voice.{}", id.key());
-		let document = format!("settings:{}", serde_json::json!([key]));
-		tx.execute(
-			"INSERT OR IGNORE INTO settings(key,value)
-			 SELECT key,value FROM device_settings WHERE key=?1 AND value<>'\"\"'
-			 AND NOT EXISTS (SELECT 1 FROM zenosyne_sync_edits WHERE document=?2
-			                 UNION ALL SELECT 1 FROM zenosyne_sync_snapshots WHERE document=?2)",
-			rusqlite::params![key, document],
-		)
-		.map_err(other)?;
-		tx.execute("DELETE FROM device_settings WHERE key=?1", [&key])
-			.map_err(other)?;
-	}
-	tx.execute(
-		"UPDATE zenosyne_sync_edits SET clock=1,id=?2 || id WHERE rowid>?1",
-		rusqlite::params![
-			journaled_before,
-			crate::database_sync::model::SEED_ID_PREFIX
-		],
-	)
-	.map_err(other)?;
+	crate::database_sync::store::seeding(&tx, || {
+		for id in crate::ai_input::ModelId::ALL {
+			let key = format!("voice.{}", id.key());
+			let row = serde_json::json!([key]).to_string();
+			if !crate::database_sync::store::known(&tx, SETTINGS.name, &row)? {
+				tx.execute(
+					"INSERT OR IGNORE INTO settings(key,value)
+					 SELECT key,value FROM device_settings WHERE key=?1 AND value<>'\"\"'",
+					[&key],
+				)
+				.map_err(other)?;
+			}
+			tx.execute("DELETE FROM device_settings WHERE key=?1", [&key])
+				.map_err(other)?;
+		}
+		Ok(())
+	})?;
 	tx.commit().map_err(other)
 }
 
@@ -223,7 +212,7 @@ fn write_rows(tx: &Connection, before: &Rows, after: &Rows) -> io::Result<()> {
 			(before, after) if before == after => {}
 			(Some(before), Some(after)) => {
 				let value = match stored(tx, table, name)? {
-					Some(current) => crate::database_sync::model::rebase(
+					Some(current) => crate::database_sync::tree::rebase(
 						Some(current.to_string()),
 						Some(before.to_string()),
 						Some(after.to_string()),
@@ -584,7 +573,7 @@ mod tests {
 		{
 			let mut db = Database::open(&path).unwrap();
 			// JSON that does not parse can only come from outside the apps:
-			// the journal's triggers refuse it.
+			// the triggers refuse it.
 			let connection = db.connection();
 			assert!(
 				connection
@@ -598,9 +587,9 @@ mod tests {
 				.execute_batch(
 					"INSERT INTO settings VALUES('calendar.weekly_day_width','\"often\"');
                      INSERT INTO settings VALUES('future.setting','1');
-                     UPDATE zenosyne_sync_control SET projecting=1;
+                     UPDATE zenosyne_sync_state SET mode=1;
                      INSERT INTO settings VALUES('calendar.weekly_days','not json');
-                     UPDATE zenosyne_sync_control SET projecting=0;",
+                     UPDATE zenosyne_sync_state SET mode=0;",
 				)
 				.unwrap();
 		}

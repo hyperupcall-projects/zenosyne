@@ -93,30 +93,6 @@ fn store(
 	let defaults = mapping::rows(&tree_of(&crate::config::Config::default())?);
 	let rows = mapping::without_defaults(mapping::rows(&tree), &defaults);
 
-	let journal = tx
-		.query_row(
-			"SELECT 1 FROM sqlite_master WHERE type='table' AND name='zenosyne_sync_edits'",
-			[],
-			|_| Ok(()),
-		)
-		.optional()
-		.map_err(other)?
-		.is_some();
-	let journaled_before: i64 = if journal {
-		tx.query_row(
-			"SELECT coalesce(max(rowid),0) FROM zenosyne_sync_edits",
-			[],
-			|row| row.get(0),
-		)
-		.map_err(other)?
-	} else {
-		0
-	};
-
-	for ((table, key), value) in &rows {
-		super::put(tx, table, key, value)?;
-	}
-
 	// A document already in the database is newer than the file's copy: the
 	// apps have stored these in the database, not the file, for a while.
 	let empty = Map::new();
@@ -136,16 +112,13 @@ fn store(
 			missing.push(section);
 		}
 	}
-	let stored = crate::shared_data::store_in(tx, path, file, &missing, None)?;
-
-	if journal {
-		tx.execute(
-			"UPDATE zenosyne_sync_edits SET clock=1 WHERE rowid>?1",
-			[journaled_before],
-		)
-		.map_err(other)?;
-	}
-	Ok(stored)
+	// Another device may have changed any of this since the file was written.
+	crate::database_sync::store::seeding(tx, || {
+		for ((table, key), value) in &rows {
+			super::put(tx, table, key, value)?;
+		}
+		crate::shared_data::store_in(tx, path, file, &missing, None)
+	})
 }
 
 /// Imports the settings file at `file` into the database `db` (at `path`),
@@ -352,46 +325,32 @@ dock_width = nan
 	}
 
 	#[test]
-	fn imported_rows_are_journaled_as_the_oldest_edits() {
+	fn imported_settings_lose_to_any_edit_on_any_device() {
+		use crate::database_sync::tests::{Server, database};
 		let (_directory, path, file) = setup();
-		crate::task_db::write_document_json(&path, "habits", "{}").unwrap();
-		import_file(&path, &file).unwrap();
-		crate::settings::update(&path, |config: &mut Config| {
-			config.calendar.weekly_day_width = 200;
+		let (_other, phone) = database();
+		// Long before the desktop starts the version that imports its file.
+		crate::settings::update(&phone, |config: &mut Config| {
+			config.calendar.weekly_day_width = 300;
 		})
 		.unwrap();
-		let journal = rows(
-			&path,
-			"SELECT document, clock FROM zenosyne_sync_edits ORDER BY rowid",
-		);
-		let clock = |document: &str| -> Vec<i64> {
-			journal
-				.iter()
-				.filter(|(name, _)| name.starts_with(document))
-				.map(|(_, clock)| clock.parse().unwrap())
-				.collect()
-		};
-		assert!(clock("settings:").len() > 2);
-		assert!(
-			clock("settings:[\"appearance")
-				.iter()
-				.all(|clock| *clock == 1)
-		);
-		assert!(
-			clock("settings:[\"travel.places/")
-				.iter()
-				.all(|clock| *clock == 1)
-		);
-		assert_eq!(clock("settings:[\"travel.places/").len(), 1);
-		assert_eq!(
-			clock("settings:[\"calendar.weekly_day_width\"]"),
-			[2],
-			"an edit after it sorts after it"
-		);
-		assert!(
-			clock("device_settings").is_empty(),
-			"device settings are never journaled"
-		);
+		let mut server = Server::default();
+		server.exchange(&phone);
+		import_file(&path, &file).unwrap();
+		server.settle(&[&path, &phone]);
+		for path in [&path, &phone] {
+			let config: Config = super::super::load(path, |_| {}).unwrap().value;
+			assert_eq!(config.calendar.weekly_day_width, 300);
+			assert_eq!(config.travel.places[0].name, "Home");
+		}
+		// What the file had can be changed afterwards.
+		crate::settings::update(&path, |config: &mut Config| {
+			config.travel.places[0].name = "Flat".into();
+		})
+		.unwrap();
+		server.settle(&[&path, &phone]);
+		let config: Config = super::super::load(&phone, |_| {}).unwrap().value;
+		assert_eq!(config.travel.places[0].name, "Flat");
 	}
 
 	#[test]

@@ -1,6 +1,8 @@
 //! A UI can keep a document open while remote edits arrive. Its next save
 //! applies only the changes from what it last read, preserving unseen fields.
-use super::{model, other, shared};
+use super::store::other;
+use super::tables::DOCUMENTS;
+use super::{cells, tree};
 use rusqlite::{Connection, OptionalExtension};
 use std::{
 	collections::BTreeMap,
@@ -44,7 +46,30 @@ pub(crate) fn prepare(
 	if current == baseline {
 		return Ok(desired.clone());
 	}
-	model::rebase(current, baseline, desired.clone()).map_err(other)
+	let texts = [&baseline, &current, desired].map(|text| notepad_text(key, text.as_deref()));
+	let merged = tree::rebase(current, baseline, desired.clone()).map_err(other)?;
+	// Clearing the notepad deletes the document, so an absent one is empty.
+	let [Some(before), Some(now), Some(after)] = texts else {
+		return Ok(merged);
+	};
+	let text = cells::rebase_text(&before, &now, &after);
+	Ok((!text.is_empty()).then(|| serde_json::json!({"text": text}).to_string()))
+}
+
+/// What the notepad says in its document, which holds nothing else.
+fn notepad_text(key: &str, document: Option<&str>) -> Option<String> {
+	if key != "shared.notepad" {
+		return None;
+	}
+	let Some(document) = document else {
+		return Some(String::new());
+	};
+	let value: serde_json::Value = serde_json::from_str(document).ok()?;
+	Some(value.get("text")?.as_str()?.to_owned())
+}
+
+fn shared(key: &str) -> bool {
+	DOCUMENTS.contains(&key)
 }
 #[cfg(test)]
 mod tests {

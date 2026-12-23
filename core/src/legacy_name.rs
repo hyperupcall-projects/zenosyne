@@ -4,18 +4,13 @@
 //! The directories and the database file are moved by
 //! `config::migrate_legacy_dirs`. This renames what lives inside the
 //! database (the tables and triggers prefixed `timeslay_` or `timeparagon_`,
-//! and the built-in calendar sources' `timeslay:` or `timeparagon:` IDs) and
-//! the sync server's table.
+//! and the built-in calendar sources' `timeslay:` or `timeparagon:` IDs).
 use rusqlite::{Connection, params};
 
 /// The prefixes of the tables, indexes and triggers the app created under
 /// its old names.
 const OLD_PREFIXES: [&str; 2] = ["timeparagon_", "timeslay_"];
 const NEW_PREFIX: &str = "zenosyne_";
-
-/// The sync server's table under the old names.
-pub(crate) const OLD_REVISIONS_TABLES: [&str; 2] =
-	["timeparagon_revisions_v1", "timeslay_revisions_v1"];
 
 /// Renames the app's own tables. Their triggers and indexes are dropped
 /// rather than renamed: the callers recreate them under the new names right

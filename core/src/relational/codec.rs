@@ -164,7 +164,7 @@ pub(super) fn distraction_row(
 	Ok(row)
 }
 
-pub(super) fn encode(key: &str, v: &Value) -> io::Result<Rows> {
+pub(crate) fn encode(key: &str, v: &Value) -> io::Result<Rows> {
 	let mut rows = Rows::new();
 	match key {
 		"habits" => {

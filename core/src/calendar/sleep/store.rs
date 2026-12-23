@@ -274,7 +274,7 @@ mod tests {
 		// One night moved and one gone on Google: one change each.
 		replace(path, "app", from, to, &[night("app", "a", 5, 9)]).unwrap();
 		assert_eq!(changes(), 4);
-		assert!(crate::database_sync::history(path).unwrap().is_empty());
+		assert!(crate::database_sync::tests::pending(path).is_empty());
 	}
 
 	#[test]

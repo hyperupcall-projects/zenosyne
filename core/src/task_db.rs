@@ -72,10 +72,10 @@ pub struct TaskData {
 /// The schema this build sets up, kept in SQLite's `user_version`.
 ///
 /// Schema changes are applied transactionally by [`Database::set_up`].
-pub const SCHEMA_VERSION: i64 = 23;
+pub const SCHEMA_VERSION: i64 = 24;
 
 /// Older schemas [`Database::set_up`] can bring up to date.
-const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=22;
+const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=23;
 
 fn schema_version(db: &Connection) -> Result<i64, String> {
 	db.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -121,6 +121,13 @@ impl Database {
         {
             return Err("Unversioned task databases are no longer supported".into());
         }
+		if version != 0
+			&& version < 24
+			&& !memory
+			&& let Err(error) = crate::database_sync::legacy::keep_copy(&db, path)
+		{
+			log::warn!("could not keep a copy of the database before upgrading it: {error}");
+		}
 		if version == 2 {
 			Self::drop_legacy_key(&db).map_err(|e| e.to_string())?;
 		}
@@ -149,6 +156,10 @@ impl Database {
 		// Schemas 6 and 21: the app's own tables lose the old project names,
 		// TimeSlay and then TimeParagon.
 		crate::legacy_name::rename_schema(&tx).map_err(|e| e.to_string())?;
+		// Schema 24: field-by-field sync. From here until `enroll` below, the
+		// changes made are not edits. Also schema 10: the retired settings
+		// tables move into `settings`.
+		crate::database_sync::legacy::begin(&tx).map_err(|e| e.to_string())?;
 		tx.execute_batch("
             CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, metadata TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS task_aliases (calendar_id TEXT NOT NULL, event_id TEXT NOT NULL, task_id INTEGER NOT NULL REFERENCES tasks(id), PRIMARY KEY (calendar_id, event_id));
@@ -188,17 +199,14 @@ impl Database {
 		// columns of their own. After `install`, which creates the new tables.
 		crate::relational::move_work_tables(&tx).map_err(|e| e.to_string())?;
 		// Schema 18: work sessions keyed by a Google identity move to the
-		// task's own ID. After the move, and after `install`, whose triggers
-		// record this one.
+		// task's own ID. After the move.
 		crate::relational::rekey_work_sessions(&tx).map_err(|e| e.to_string())?;
+		// Last, once every shared table has its final shape.
+		crate::database_sync::store::enroll(&tx).map_err(|e| e.to_string())?;
 		tx.commit().map_err(|e| e.to_string())?;
 
 		if !memory {
-			// Schema 10 is applied here: the retired settings tables move
-			// into `settings`, with their sync history.
-			crate::database_sync::enroll(path).map_err(|e| e.to_string())?;
-			crate::database_sync::install_snapshots(db).map_err(|e| e.to_string())?;
-			// After enrolling, so the imported settings are journaled for sync.
+			// After enrolling, so the imported settings are shared.
 			// Only this device's own database takes its config file. A failed
 			// import must not keep the database from opening; it is logged
 			// and the file left in place.
@@ -818,14 +826,8 @@ mod tests {
 		connection
 			.execute("INSERT INTO notes(id) VALUES('n1')", [])
 			.unwrap();
-		let pending: i64 = connection
-			.query_row(
-				"SELECT count(*) FROM zenosyne_sync_edits WHERE document='notes:[\"n1\"]'",
-				[],
-				|r| r.get(0),
-			)
-			.unwrap();
-		assert_eq!(pending, 1);
+		let pending = crate::database_sync::tests::pending(&path);
+		assert_eq!(pending, ["notes [\"n1\"]"]);
 		assert_eq!(
 			crate::local_changes::read_from(connection).unwrap().notes,
 			1
@@ -867,14 +869,10 @@ mod tests {
 		)
 		.unwrap();
 		assert_eq!(crate::local_changes::read_from(db).unwrap().sleep, 1);
-		let edits: i64 = db
-			.query_row(
-				"SELECT count(*) FROM zenosyne_sync_edits WHERE document GLOB 'sleep_nights:*'",
-				[],
-				|row| row.get(0),
-			)
-			.unwrap();
-		assert_eq!(edits, 0, "nights stay on the device");
+		assert!(
+			crate::database_sync::tests::pending(&path).is_empty(),
+			"nights stay on the device"
+		);
 	}
 
 	#[test]
@@ -897,8 +895,8 @@ mod tests {
 		)
 		.unwrap();
 		drop(db);
+		let pending = crate::database_sync::tests::pending(&path);
 		let before = crate::database_migration::inspect(&path).unwrap();
-		let history = crate::database_sync::history(&path).unwrap();
 		for _ in 0..2 {
 			let mut database = Database::open(&path).unwrap();
 			assert_eq!(
@@ -906,7 +904,7 @@ mod tests {
 				SCHEMA_VERSION
 			);
 			assert_eq!(crate::database_migration::inspect(&path).unwrap(), before);
-			assert_eq!(crate::database_sync::history(&path).unwrap(), history);
+			assert_eq!(crate::database_sync::tests::pending(&path), pending);
 			let db = database.connection();
 			let token: String = db
 				.query_row("SELECT sync_token FROM google_sync_calendars", [], |r| {

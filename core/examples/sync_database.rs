@@ -1,4 +1,4 @@
-//! Enroll and sync the local app database without starting a graphical window.
+//! Sync the local app database without starting a graphical window.
 use std::time::{Duration, Instant};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let watch = std::env::args().skip(1).any(|arg| arg == "--watch");
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			return Ok(());
 		}
 		if !watch && Instant::now() > deadline {
-			return Err("sync did not finish; local data and journal retained".into());
+			return Err("sync did not finish; local edits are kept and sent next time".into());
 		}
 		std::thread::sleep(Duration::from_millis(250));
 	}
