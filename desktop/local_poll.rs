@@ -50,6 +50,44 @@ pub struct Polled {
 	database_unsent: usize,
 }
 
+/// How soon after one write the next is told of.
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Tells each time any process, also this one, has written to the database.
+pub fn written() -> iced::Subscription<()> {
+	iced::Subscription::run(writes)
+}
+
+fn writes() -> impl iced::futures::Stream<Item = ()> {
+	iced::stream::channel(1, async move |mut output| {
+		use iced::futures::{SinkExt, StreamExt};
+		let Some(database) = zenosyne_core::task_db::path() else {
+			return;
+		};
+		let (sender, mut receiver) = iced::futures::channel::mpsc::unbounded();
+		let watching = std::thread::Builder::new()
+			.name("zenosyne-database-watch".into())
+			.spawn(move || {
+				let mut watch = zenosyne_core::local_changes::Watch::new(&database);
+				while !sender.is_closed() {
+					if watch.wait(std::time::Duration::from_secs(5)) {
+						let _ = sender.unbounded_send(());
+						std::thread::sleep(PAUSE);
+					}
+				}
+			});
+		if let Err(error) = watching {
+			log::warn!("could not watch the database: {error}");
+			return;
+		}
+		while let Some(()) = receiver.next().await {
+			if output.send(()).await.is_err() {
+				break;
+			}
+		}
+	})
+}
+
 /// Starts a poll unless one is already running.
 pub fn start(state: &mut State) -> Task<Message> {
 	if state.poll.in_flight {

@@ -2075,6 +2075,8 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 		crate::travel::map::subscription(state),
 		iced::time::every(std::time::Duration::from_secs(2))
 			.map(|_| Message::System(SystemMessage::DatabaseSyncPolled)),
+		// What another process or device changed shows without waiting for that.
+		crate::local_poll::written().map(|()| Message::System(SystemMessage::DatabaseSyncPolled)),
 		if state.activity.rotating() {
 			iced::time::every(std::time::Duration::from_millis(500))
 				.map(|_| Message::System(SystemMessage::ActivityTick))

@@ -155,6 +155,10 @@ pub(super) fn PollLocalChanges() -> Element {
 		// notes only when their directory's fingerprint moved.
 		let mut changes: Option<zenosyne_core::local_changes::Counters> = None;
 		let mut reader = None::<zenosyne_core::local_changes::Reader>;
+		let Some(database) = zenosyne_core::task_db::path() else {
+			return;
+		};
+		let mut watch = zenosyne_core::local_changes::Watch::new(&database);
 		loop {
 			let status = zenosyne_core::database_sync::status();
 			if status != *database_sync_status.peek() {
@@ -286,7 +290,20 @@ pub(super) fn PollLocalChanges() -> Element {
 					config.set(reloaded);
 				}
 			}
-			tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+			// At once after a write, which may be another device's edit coming in.
+			let waited = tokio::task::spawn_blocking(move || {
+				if watch.wait(std::time::Duration::from_secs(2)) {
+					std::thread::sleep(std::time::Duration::from_millis(250));
+				}
+				watch
+			});
+			watch = match waited.await {
+				Ok(watch) => watch,
+				Err(error) => {
+					log::warn!("Could not watch the database: {error}");
+					return;
+				}
+			};
 		}
 	});
 
