@@ -1,6 +1,6 @@
 [package]
 name = "zenosyne-sync-server"
-version = "0.130.0"
+version = "0.131.0"
 edition = "2024"
 publish = false
 description = "Keeps Zenosyne's devices in sync"
