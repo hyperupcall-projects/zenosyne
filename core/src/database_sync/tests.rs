@@ -714,6 +714,69 @@ fn a_server_that_lost_its_data_is_filled_again() {
 }
 
 #[test]
+fn a_server_is_recognized_as_replaced_only_when_it_has_less_than_before() {
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let replaced = |path: &Path, server: Option<&Server>| {
+		replaced(path, URL, server.map(|server| &server.devices)).unwrap()
+	};
+	// Never met: whatever it has is fine.
+	assert!(!replaced(&phone, Some(&server)));
+	server.settle(&[&phone, &desktop]);
+	let old = server.clone();
+	assert!(!replaced(&phone, Some(&server)));
+	write_notepad(&desktop, "one");
+	server.settle(&[&desktop]);
+	assert!(!replaced(&phone, Some(&server)), "it has more");
+	server.settle(&[&phone, &desktop]);
+	// The phone never sent anything, and still notices both.
+	assert!(replaced(&phone, Some(&Server::default())));
+	assert!(replaced(&phone, Some(&old)));
+	assert!(!replaced(&phone, None), "it did not say");
+	let empty = Devices::new();
+	assert!(!super::store::replaced(&phone, "https://other.example", Some(&empty)).unwrap());
+	// An edit waiting to be sent is no reason to think so.
+	write_notepad(&phone, "two");
+	capture_local(&phone).unwrap();
+	assert!(!replaced(&phone, Some(&server)));
+}
+
+#[test]
+fn each_server_has_a_replica_of_its_own() {
+	let directory = tempfile::tempdir().unwrap();
+	let replicas = directory.path().join(REPLICAS);
+	fs::create_dir(&replicas).unwrap();
+	let (here, there) = (replica_name(URL), replica_name("https://other.example"));
+	assert_ne!(here, there);
+	for name in [
+		"replica.db",
+		"replica.db-wal",
+		"notes.txt",
+		&there,
+		&here,
+		&format!("{here}-info"),
+	] {
+		fs::write(replicas.join(name), "").unwrap();
+	}
+	let left = || -> Vec<String> {
+		let mut names: Vec<String> = fs::read_dir(&replicas)
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+			.collect();
+		names.sort();
+		names
+	};
+	remove_replicas(directory.path(), Some(&here));
+	assert_eq!(
+		left(),
+		["notes.txt".to_owned(), here.clone(), format!("{here}-info")]
+	);
+	remove_replicas(directory.path(), None);
+	assert_eq!(left(), ["notes.txt"]);
+}
+
+#[test]
 fn a_database_put_back_from_a_backup_catches_up_and_can_still_send() {
 	let (_a, desktop) = database();
 	let (_b, phone) = database();

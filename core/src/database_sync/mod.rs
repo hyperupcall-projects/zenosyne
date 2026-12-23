@@ -308,7 +308,13 @@ fn run() {
 			let runtime = tokio::runtime::Builder::new_current_thread()
 				.enable_all()
 				.build()?;
-			runtime.block_on(transport(&path, &url))?;
+			// The replica only repeats what the server has. Whatever is wrong
+			// with it, a new one is the way on, not this thread ending.
+			let work = std::panic::AssertUnwindSafe(|| runtime.block_on(transport(&path, &url)));
+			std::panic::catch_unwind(work).unwrap_or_else(|_| {
+				remove_replicas(parent, None);
+				Err(other("the sync engine stopped unexpectedly"))
+			})?;
 			drop(lock);
 			Ok(())
 		})();
@@ -326,6 +332,43 @@ fn run() {
 const PATIENCE: Duration = Duration::from_secs(45);
 const FIRST_PATIENCE: Duration = Duration::from_secs(600);
 
+/// How many exchanges pass before the server is asked again whether it is
+/// still the one the replica is of. A failed one has it asked right away.
+const CHECK_EVERY: u32 = 60;
+
+/// The folder of the replicas, next to the database.
+const REPLICAS: &str = "turso";
+
+/// Each server has a replica of its own. One that met another server would
+/// mix the pages of both.
+fn replica_name(url: &str) -> String {
+	use sha2::Digest;
+	let digest = sha2::Sha256::digest(url.as_bytes());
+	let hex: String = digest[..8]
+		.iter()
+		.map(|byte| format!("{byte:02x}"))
+		.collect();
+	format!("replica-{hex}.db")
+}
+
+/// Deletes the replicas in `parent`'s folder of them, with the files that
+/// belong to each, except the one named `keep`.
+fn remove_replicas(parent: &Path, keep: Option<&str>) {
+	let Ok(entries) = fs::read_dir(parent.join(REPLICAS)) else {
+		return;
+	};
+	for entry in entries.flatten() {
+		let name = entry.file_name();
+		let name = name.to_string_lossy();
+		if name.starts_with("replica")
+			&& keep.is_none_or(|keep| !name.starts_with(keep))
+			&& let Err(error) = fs::remove_file(entry.path())
+		{
+			log::warn!("could not remove an old sync replica: {error}");
+		}
+	}
+}
+
 async fn transport(path: &Path, url: &str) -> io::Result<()> {
 	// Before the server is asked anything: started without a network, this gets
 	// no further, and each edit keeps the time it had.
@@ -333,10 +376,17 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 	let parent = path
 		.parent()
 		.ok_or_else(|| other("missing database directory"))?;
-	let replica_directory = parent.join("turso");
+	let replica_directory = parent.join(REPLICAS);
 	fs::create_dir_all(&replica_directory)?;
 	crate::fsutil::make_private(&replica_directory)?;
-	let replica_path = replica_directory.join("replica.db");
+	let name = replica_name(url);
+	if store::replaced(path, url, remote::ask(url)?.as_ref())? {
+		log_activity("The sync server lost data; sending it what is here".into());
+		remove_replicas(parent, None);
+	} else {
+		remove_replicas(parent, Some(&name));
+	}
+	let replica_path = replica_directory.join(name);
 	let future = turso::sync::Builder::new_remote(
 		replica_path
 			.to_str()
@@ -351,15 +401,28 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 	crate::fsutil::make_private(&replica_path)?;
 	let conn = replica.connect().await.map_err(other)?;
 	let mut patience = FIRST_PATIENCE;
+	let mut checked = Some(0);
 	loop {
 		if crate::config::DatabaseSyncSettings::load().url.trim() != url {
 			return Ok(());
 		}
 		// Whether or not the server answers, edits keep the time they had.
 		store::capture_local(path)?;
-		match tokio::time::timeout(patience, cycle(&conn, &replica, path, url)).await {
-			Ok(Ok(exchanged)) => {
+		let exchange = async {
+			if checked.is_none_or(|cycles| cycles >= CHECK_EVERY) {
+				if store::replaced(path, url, remote::ask(url)?.as_ref())? {
+					return Ok(None);
+				}
+				checked = Some(0);
+			}
+			cycle(&conn, &replica, path, url).await.map(Some)
+		};
+		match tokio::time::timeout(patience, exchange).await {
+			// Connecting again starts a new replica.
+			Ok(Ok(None)) => return Ok(()),
+			Ok(Ok(Some(exchanged))) => {
 				patience = PATIENCE;
+				checked = checked.map(|cycles| cycles + 1);
 				exchanged.log();
 				if set_status("Database synced".into()) {
 					remember_activity("Database synced".into());
@@ -367,6 +430,7 @@ async fn transport(path: &Path, url: &str) -> io::Result<()> {
 				note_synced(url);
 			}
 			Ok(Err(e)) => {
+				checked = None;
 				set_failure(format!("Database sync offline; edits saved locally: {e}"));
 			}
 			Err(e) => return Err(other(e)),

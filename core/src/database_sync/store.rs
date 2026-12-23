@@ -831,7 +831,7 @@ pub(crate) struct Plan {
 ///
 /// Usually that is what each device published since last time. Everything is
 /// read on the first contact with a server, when it no longer has what it had
-/// ([`lost`]), and when it has more from this device than this device ever
+/// ([`replaced`]), and when it has more from this device than this device ever
 /// sent: then this database is an older copy that was put back.
 pub(crate) fn plan(path: &Path, url: &str, server: &Devices) -> io::Result<Plan> {
 	let db = open(path)?;
@@ -878,6 +878,21 @@ fn lost(state: &State, known: &Devices, server: &Devices) -> bool {
 		|| known
 			.iter()
 			.any(|(device, seq)| server.get(device).is_none_or(|published| published < seq))
+}
+
+/// Whether the server at `url` is not the one this device last synced with
+/// there, but one that was emptied or put back from a backup. `server` is
+/// what it says it has, if it says.
+///
+/// The replica cannot tell: it only asks for what is newer than the point it
+/// has reached, so it would see nothing new, or pages that do not fit its own.
+pub(crate) fn replaced(path: &Path, url: &str, server: Option<&Devices>) -> io::Result<bool> {
+	let db = open(path)?;
+	let state = state(&db)?;
+	let Some(server) = server.filter(|_| state.server.as_deref() == Some(url)) else {
+		return Ok(false);
+	};
+	Ok(lost(&state, &peers(&db)?, server))
 }
 
 /// What was read from the server.

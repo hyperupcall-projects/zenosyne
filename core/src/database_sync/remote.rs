@@ -76,6 +76,50 @@ async fn has_table(conn: &turso::Connection, name: &str) -> io::Result<bool> {
 	Ok(rows.next().await.map_err(other)?.is_some())
 }
 
+/// How far each device has published, asked of the server at `url` itself
+/// rather than of the replica. `None` when its answer cannot be understood.
+pub(super) fn ask(url: &str) -> io::Result<Option<Devices>> {
+	let base = match url.split_once("://") {
+		Some(("libsql" | "turso", rest)) => format!("https://{rest}"),
+		_ => url.to_owned(),
+	};
+	let agent: ureq::Agent = ureq::Agent::config_builder()
+		.timeout_global(Some(std::time::Duration::from_secs(15)))
+		.http_status_as_error(false)
+		.build()
+		.into();
+	let question = serde_json::json!({"requests": [{"type": "execute", "stmt": {
+		"sql": format!("SELECT device,seq FROM {DEVICES}"), "want_rows": true,
+	}}]});
+	let answer: serde_json::Value = agent
+		.post(format!("{}/v2/pipeline", base.trim_end_matches('/')))
+		.send_json(question)
+		.map_err(other)?
+		.body_mut()
+		.read_json()
+		.unwrap_or_default();
+	Ok(read_answer(&answer))
+}
+
+fn read_answer(answer: &serde_json::Value) -> Option<Devices> {
+	let error = answer.pointer("/results/0/error/message");
+	if error.is_some_and(|message| message.to_string().contains("no such table")) {
+		return Some(Devices::new());
+	}
+	answer
+		.pointer("/results/0/response/result/rows")?
+		.as_array()?
+		.iter()
+		.map(|row| {
+			let device = row.pointer("/0/value")?.as_str()?.to_owned();
+			// Integers are sent as text, for readers that only have doubles.
+			let seq = row.pointer("/1/value")?;
+			let seq = seq.as_i64().or_else(|| seq.as_str()?.parse().ok())?;
+			Some((device, seq))
+		})
+		.collect()
+}
+
 /// How far each device has published.
 pub(super) async fn devices(conn: &turso::Connection) -> io::Result<Devices> {
 	let mut rows = conn
@@ -329,4 +373,32 @@ async fn retire(conn: &turso::Connection) -> io::Result<()> {
 		}
 	}
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use serde_json::json;
+
+	#[test]
+	fn the_servers_answer_is_read_and_anything_else_is_no_answer() {
+		let rows = |rows: serde_json::Value| {
+			json!({"baton": null, "results": [{"type": "ok", "response": {"type": "execute",
+				"result": {"cols": [], "rows": rows}}}]})
+		};
+		let some = rows(json!([
+			[{"type": "text", "value": "a"}, {"type": "integer", "value": "12"}],
+			[{"type": "text", "value": "b"}, {"type": "integer", "value": 0}],
+		]));
+		let devices: Devices = [("a".to_owned(), 12), ("b".to_owned(), 0)].into();
+		assert_eq!(read_answer(&some), Some(devices));
+		assert_eq!(read_answer(&rows(json!([]))), Some(Devices::new()));
+		let error =
+			|message: &str| json!({"results": [{"type": "error", "error": {"message": message}}]});
+		let empty = error("Parse error: no such table: zenosyne_devices_v2");
+		assert_eq!(read_answer(&empty), Some(Devices::new()));
+		for answer in [error("busy"), json!(null), rows(json!([[{"value": 1}]]))] {
+			assert_eq!(read_answer(&answer), None);
+		}
+	}
 }
