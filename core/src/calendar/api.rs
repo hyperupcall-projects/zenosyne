@@ -1458,6 +1458,33 @@ fn move_event(
 	.map(|_| ())
 }
 
+/// Puts an event's color back after [`move_event`], which drops its label:
+/// labels belong to one calendar. The event has moved by then, so failing to
+/// is only logged.
+fn restore_color(
+	access_token: &str,
+	destination: &str,
+	event_id: &str,
+	picked: Option<&str>,
+	before: &serde_json::Value,
+) {
+	let color = picked
+		.or_else(|| before["colorId"].as_str())
+		.unwrap_or_default();
+	let calendar_url = format!("{EVENTS}/{}", urlencoding::encode(destination));
+	if color.is_empty() && !super::kind_labels::used_by(&calendar_url) {
+		return;
+	}
+	let url = format!(
+		"{calendar_url}/events/{}?sendUpdates=none",
+		urlencoding::encode(event_id)
+	);
+	let body = serde_json::json!({"colorId": color}).to_string();
+	if let Err(error) = patch(&url, access_token, &body, "Google Calendar") {
+		log::warn!("could not restore a moved event's color: {error}");
+	}
+}
+
 /// Writes a single occurrence, its whole series, or a new series from here,
 /// taking it to `draft.calendar_id` (or transferring ownership to
 /// `draft.meeting.new_organizer`) when requested.
@@ -1612,6 +1639,9 @@ pub fn save_event_scope(
 				destination,
 				move_updates,
 			)?;
+			if new_organizer.is_none() {
+				restore_color(access_token, destination, &original.id, color_id, &instance);
+			}
 			if written.zoom_needed && new_organizer.is_none() {
 				link = link_after_move(access_token, destination, &original.id)?;
 			}
@@ -1722,6 +1752,9 @@ pub fn save_event_scope(
 		let mut link = master["htmlLink"].as_str().unwrap_or_default().to_owned();
 		if moving {
 			move_event(access_token, source, series_id, destination, move_updates)?;
+			if new_organizer.is_none() {
+				restore_color(access_token, destination, series_id, color_id, &master);
+			}
 			if written.zoom_needed && new_organizer.is_none() {
 				link = link_after_move(access_token, destination, series_id)?;
 			}
@@ -3339,6 +3372,69 @@ mod tests {
 				super::EVENTS
 			)
 		);
+	}
+
+	#[test]
+	fn an_event_moved_to_another_calendar_gets_its_color_back() {
+		let mut original = super::super::sample_snapshot().events.remove(0);
+		original.calendar_id = "work".into();
+		for color in [None, Some("#123456")] {
+			let mut draft = super::super::EditDraft::from_event(&original);
+			draft.calendar_id = "home".into();
+			let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+			let recorded = calls.clone();
+			super::with_transport(
+				Box::new(move |method, url, body| {
+					recorded.borrow_mut().push((
+						method.to_owned(),
+						url.to_owned(),
+						body.unwrap_or_default().to_owned(),
+					));
+					let labels = serde_json::json!([
+						{"id": "at-work", "backgroundColor": "#123456"}
+					]);
+					Ok(if url.contains("/events") {
+						serde_json::json!({"id": "a", "eventLabelId": color.map(|_| "at-work")})
+					} else if url.contains("/work") {
+						serde_json::json!({"labelProperties": {"eventLabels": labels}})
+					} else {
+						serde_json::json!({"id": "home"})
+					}
+					.to_string())
+				}),
+				|| {
+					super::save_event_scope(
+						"token",
+						&original,
+						&draft,
+						super::super::SaveScope::Current,
+						&draft.description,
+						None,
+					)
+					.unwrap();
+				},
+			);
+			let calls = calls.borrow();
+			let moved = calls
+				.iter()
+				.position(|(_, url, _)| url.contains("/move?"))
+				.unwrap();
+			let after = &calls[moved + 1..];
+			if color.is_none() {
+				assert!(after.is_empty(), "{after:?}");
+				continue;
+			}
+			// The new calendar gets a label of that color, then the event does.
+			let (method, url, body) = after.last().unwrap();
+			assert_eq!(method, "PATCH");
+			assert!(url.contains("/home/events/"), "{url}");
+			let body: serde_json::Value = serde_json::from_str(body).unwrap();
+			let (_, _, labels) = after.iter().find(|(method, ..)| method == "PUT").unwrap();
+			let labels: serde_json::Value = serde_json::from_str(labels).unwrap();
+			let label = &labels["labelProperties"]["eventLabels"][0];
+			assert_eq!(label["backgroundColor"], "#123456");
+			assert_eq!(body["eventLabelId"], label["id"]);
+		}
 	}
 
 	#[test]

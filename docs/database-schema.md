@@ -449,6 +449,7 @@ empty value, so callers can refuse to save over data they could not read.
 | `settings_imported_at` | `device_state` | RFC 3339 string | Schema 5 setup | When this database imported `config.toml`, or found none to import. Present means it never imports one again |
 | `google_deletes` | `device_state` | map of `operations::Deleting` | Google write worker | What each delete on its way to Google takes with it, by `google_entities` row |
 | `google_series_edits` | `device_state` | map of `operations::SeriesEdit` | Google write worker | What each series edit on its way locks, by `google_entities` row |
+| `google_kind_labels` | `device_state` | `kind_labels::Agreed` | Calendar sync | The Zenosyne calendar's ID and the block colors last agreed with Google, to tell which side changed one, and whether the blocks made before there were labels have been given them |
 
 `shared_data` (`core/src/shared_data.rs`) writes the remaining `shared.*` documents and routes brain dumps and task work to normalized tables.
 The apps' `Config` holds them as `notepad.text`, `brain_dump`, `projects` and

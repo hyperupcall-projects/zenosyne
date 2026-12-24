@@ -15,6 +15,7 @@ pub mod google;
 pub mod hidden;
 pub mod holidays;
 pub mod identity;
+pub mod kind_labels;
 pub mod layout;
 pub mod meeting;
 pub mod oauth;

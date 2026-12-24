@@ -642,7 +642,15 @@ pub fn sync(
 	let window = nights_window(now.date_naive());
 	// The nights are listed alongside the calendar fetch whenever the app
 	// calendar is already known, so planning adds no round trip of its own.
+	let sync_colors = |id: &str| {
+		if let Err(error) = super::kind_labels::sync(&token, id) {
+			log::warn!("could not sync the block colors: {error}");
+		}
+	};
 	let (snapshot, listed) = std::thread::scope(|scope| {
+		if let Some(id) = settings.app_calendar.as_deref() {
+			scope.spawn(move || sync_colors(id));
+		}
 		let listing = settings.app_calendar.as_deref().map(|id| {
 			let token = &token;
 			(
@@ -680,6 +688,11 @@ pub fn sync(
 				.map(|c| c.id.clone())
 		});
 	if let Some(calendar_id) = calendar_id {
+		// Before planning, so that new nights get their label.
+		if settings.app_calendar.as_ref() != Some(&calendar_id) {
+			sync_colors(&calendar_id);
+		}
+		super::kind_labels::label_existing(&token, &calendar_id);
 		let nights = match listed {
 			Some((id, nights)) if id == calendar_id => nights,
 			_ => fetch_nights(&token, &calendar_id, window.0, window.1),

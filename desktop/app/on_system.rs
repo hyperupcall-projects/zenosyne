@@ -202,9 +202,31 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			state.save_queued = false;
 			let baseline = std::mem::replace(&mut state.disk_config, state.config.clone());
 			let config = state.config.clone();
+			let recolored = state.calendar.is_signed_in()
+				&& calendar::sources::ZenosyneSource::ALL
+					.into_iter()
+					.any(|kind| kind.color(&baseline.calendar) != kind.color(&config.calendar));
+			let settings = config.calendar.clone();
 
-			blocking::run(move || config.save(&baseline).map_err(|error| error.to_string()))
-				.map(|v0| Message::System(SystemMessage::ConfigSaved(v0)))
+			let save =
+				blocking::run(move || config.save(&baseline).map_err(|error| error.to_string()))
+					.map(|v0| Message::System(SystemMessage::ConfigSaved(v0)));
+			if !recolored {
+				return save;
+			}
+			// Google gets the colors as saved. If it can't be reached, the
+			// next calendar sync sends them.
+			let send = move || {
+				if let Err(error) = calendar::kind_labels::sync_saved(&settings) {
+					log::warn!("could not send the block colors to Google: {error}");
+				}
+			};
+			// `run` starts at once, so it is only called once the save is done.
+			save.chain(
+				Task::done(())
+					.then(move |()| blocking::run(send.clone()))
+					.discard(),
+			)
 		}
 		SystemMessage::AudioStatusPolled => {
 			if let audio::Status::Unavailable(reason) = state.audio.status() {

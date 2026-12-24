@@ -33,13 +33,15 @@ pub mod keys {
 	pub const GOOGLE_SERIES_EDITS: &str = "google_series_edits";
 	/// The stopwatch, timers and world clocks: see `timekeeping`.
 	pub const CLOCK: &str = "clock";
+	/// The block colors last agreed with Google: see `calendar::kind_labels`.
+	pub const KIND_LABELS: &str = "google_kind_labels";
 
 	/// Kept in `caches`: copies of what Google, Mapbox and the People API
 	/// hold, fetched again when missing.
 	pub const CACHED: [&str; 2] = [CONTACTS, SYNC_STATE];
 	/// Kept in `device_state`: what this device keeps about itself and its
 	/// own writes in progress. Never replicated, and not rebuilt if lost.
-	pub const DEVICE: [&str; 7] = [
+	pub const DEVICE: [&str; 8] = [
 		THEME,
 		SETTINGS_IMPORTED_AT,
 		SLEEP_ALARMS_IMPORTED,
@@ -47,6 +49,7 @@ pub mod keys {
 		GOOGLE_DELETES,
 		GOOGLE_SERIES_EDITS,
 		CLOCK,
+		KIND_LABELS,
 	];
 }
 

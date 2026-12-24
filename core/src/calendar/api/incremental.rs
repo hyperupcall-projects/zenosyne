@@ -108,6 +108,19 @@ fn clear(connection: &Connection) -> rusqlite::Result<()> {
 	Ok(())
 }
 
+/// Forgets one calendar's sync token, so the next sync lists it in full.
+pub(in crate::calendar) fn relist(path: &Path, calendar: &str) -> Result<(), String> {
+	let _syncing = sync_guard()?;
+	Database::open(path)?
+		.connection()
+		.execute(
+			"DELETE FROM google_sync_calendars WHERE calendar_id=?1",
+			[calendar],
+		)
+		.map(|_| ())
+		.map_err(|e| e.to_string())
+}
+
 /// Drops a deleted task from the stored lists, so the next snapshot does not
 /// show it again before Google's own report of the deletion arrives.
 pub(super) fn forget_task(task_id: &str) {

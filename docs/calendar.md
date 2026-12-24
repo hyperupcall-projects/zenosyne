@@ -87,7 +87,12 @@ and appear at the foot of that day.
   **Open in Google Calendar Settings** opens the calendar's settings page in
   the browser.
 - **Zenosyne**: the app's own kinds (Tasks, Time Blocks, Habits and
-  Sleep), each of which can be shown or hidden and given its own color.
+  Sleep), each of which can be shown or hidden and given its own color. The
+  color is also the color of that kind's label in Google Calendar, so changing
+  it here recolors the blocks there, and changing the label's color in Google
+  changes it here at the next sync. A block given a color of its own keeps it.
+  Blocks made before there were labels are given theirs once, in the
+  background, after a sync.
 - **Travel**: whether trips between events are drawn on the grid.
 - **Zenosyne Timetables**: each [timetable](#timetables) with a switch.
   A timetable's swatch opens only its colors, and picking one saves it. Its
