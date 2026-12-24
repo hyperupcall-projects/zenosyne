@@ -4875,6 +4875,39 @@ button.unresolved-bar:focus-visible {
     padding: 4px 12px;
 }
 
+.notepad-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.notepad-title-chip {
+    padding: 6px 9px;
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.notepad-mode-action {
+    appearance: none;
+    height: 30px;
+    margin-left: auto;
+    min-width: 54px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    font: inherit;
+    font-weight: 650;
+}
+
+.editor .modal-head .modal-close {
+    margin-left: auto;
+}
+
 .sheet-check {
     display: flex;
     align-items: center;
