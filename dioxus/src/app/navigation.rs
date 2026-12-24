@@ -41,6 +41,9 @@ pub(super) struct Panels {
 	pub create_capture: Signal<crate::ai_input::Capture>,
 	/// The tab a launcher shortcut asked the creation sheet to open on.
 	pub create_kind: Signal<Option<create::Kind>>,
+	/// Whether the open creation sheet starts its capture by itself, as the
+	/// quick menu asks: recording, or opening the camera or the file picker.
+	pub create_started: Signal<bool>,
 	pub show_agenda: Signal<bool>,
 	pub show_scratch: Signal<Option<scratch::Page>>,
 	pub show_more: Signal<bool>,
@@ -108,6 +111,7 @@ pub(super) fn use_panels() -> Panels {
 	let show_create = use_signal(|| false);
 	let create_capture = use_signal(crate::ai_input::Capture::default);
 	let create_kind = use_signal(|| None::<create::Kind>);
+	let create_started = use_signal(|| false);
 	let show_agenda = use_signal(|| false);
 	let show_scratch = use_signal(|| None::<scratch::Page>);
 	let show_more = use_signal(|| false);
@@ -127,6 +131,7 @@ pub(super) fn use_panels() -> Panels {
 		show_create,
 		create_capture,
 		create_kind,
+		create_started,
 		show_agenda,
 		show_scratch,
 		show_more,

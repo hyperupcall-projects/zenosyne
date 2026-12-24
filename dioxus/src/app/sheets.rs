@@ -11,6 +11,7 @@ pub(super) fn NewItemSheet(
 	#[props(default)] initial_kind: Option<create::Kind>,
 	#[props(default)] initial_text: (String, String),
 	#[props(default)] shared_picture: Option<std::path::PathBuf>,
+	#[props(default)] start_capture: bool,
 	on_close: EventHandler<()>,
 ) -> Element {
 	let Session {
@@ -40,6 +41,7 @@ pub(super) fn NewItemSheet(
 			initial_kind,
 			initial_text,
 			shared_picture,
+			start_capture,
 			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
 			time_format: current.appearance.time_format,
 			on_config: move |saved| config.set(saved),
@@ -69,6 +71,7 @@ pub(super) fn CalendarSheets() -> Element {
 		mut show_create,
 		create_capture,
 		mut create_kind,
+		mut create_started,
 		mut show_agenda,
 		mut create_range,
 		mut show_scratch,
@@ -173,10 +176,12 @@ pub(super) fn CalendarSheets() -> Element {
 				range: create_range(),
 				capture: create_capture(),
 				initial_kind: create_kind(),
+				start_capture: create_started(),
 				on_close: move |()| {
 					show_create.set(false);
 					create_range.set(None);
 					create_kind.set(None);
+					create_started.set(false);
 				},
 			}
 		}

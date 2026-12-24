@@ -30,6 +30,8 @@ pub const ERROR_LABEL: &str = "Error";
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
 pub const MANUAL_TIP: &str = "Add manually";
+/// The phone's middle button, which fans out the [quick menu](crate::quick_menu).
+pub const QUICK_TIP: &str = "Quick add";
 
 /// Logs: a terminal, as on the phone's More tile.
 pub const LOGS: &[Shape] = crate::more_menu::LOGS;

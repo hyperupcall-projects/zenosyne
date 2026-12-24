@@ -208,6 +208,9 @@ pub fn CreateSheet(
 	#[props(default)]
 	initial_text: (String, String),
 	#[props(default)] shared_picture: Option<std::path::PathBuf>,
+	/// Start recording, or open the camera or the file picker, right away.
+	#[props(default)]
+	start_capture: bool,
 	/// What is loaded, from which label suggestions are drawn.
 	#[props(default)]
 	events: Vec<Event>,
@@ -462,7 +465,7 @@ pub fn CreateSheet(
 					if capture() != Capture::Manual {
 						ai_input::Controls {
 							settings: models, context: ai_context, capture: capture(), disabled: busy(), active: ai_active,
-							shared_picture,
+							shared_picture, start: start_capture,
 							on_patch: move |patch: zenosyne_core::ai_input::voice::Patch| {
 								if selected().is_some() {
 									error.set(Some("Finish reviewing the calendar events before dictating a task.".into()));
@@ -2030,5 +2033,45 @@ mod media_tests {
 		assert!(html.contains("Find events in shared picture"));
 		assert!(!html.contains("Choose file"));
 		assert!(!html.contains("Paste screenshot"));
+	}
+
+	#[test]
+	fn a_capture_from_the_quick_menu_starts_without_another_tap() {
+		// With no image model set, starting stops at asking for one, so the
+		// message tells whether the capture's button was pressed.
+		const MISSING: &str = "Set the image model in Settings";
+		#[component]
+		fn App(capture: Capture, start: bool) -> Element {
+			let active = use_signal(|| false);
+			let settings = zenosyne_core::ai_input::Settings {
+				image_provider: "openrouter".into(),
+				image_openrouter_model: String::new(),
+				..Default::default()
+			};
+			rsx! {
+				ai_input::Controls {
+					settings, context: json!({}), capture, disabled: false, active, start,
+					on_patch: |_| {}, on_events: |_| {},
+				}
+			}
+		}
+		for (capture, start, started) in [
+			(Capture::Picture, true, true),
+			(Capture::Upload, true, true),
+			(Capture::Picture, false, false),
+			// Text waits to be typed, pasted or chosen.
+			(Capture::Text, true, false),
+		] {
+			let mut dom = VirtualDom::new_with_props(App, AppProps { capture, start });
+			dom.rebuild_in_place();
+			dom.process_events();
+			dom.render_immediate_to_vec();
+			let html = dioxus_ssr::render(&dom);
+			assert_eq!(
+				html.contains(MISSING),
+				started,
+				"{capture:?} {start}: {html}"
+			);
+		}
 	}
 }

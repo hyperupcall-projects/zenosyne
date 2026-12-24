@@ -2646,6 +2646,16 @@ button.unresolved-bar:focus-visible {
     overflow-wrap: anywhere;
 }
 
+/* The quick menu's circles: short names beside long choices. */
+.settings-quick {
+    display: grid;
+    gap: 8px;
+}
+
+.settings-quick .settings-field {
+    grid-template-columns: 4.5em minmax(0, 1fr);
+}
+
 .settings-theme {
     display: grid;
     gap: 8px;
@@ -4351,7 +4361,7 @@ button.unresolved-bar:focus-visible {
 /* ------------------------------------------------------------- added sheets */
 
 /* The desktop's panel footer: what is happening in the background (or
-   Logs), beside the New button. */
+   Logs), beside the New button, with the quick menu's button between. */
 .panel-footer {
     flex: none;
     position: relative;
@@ -4364,11 +4374,11 @@ button.unresolved-bar:focus-visible {
     container-type: inline-size;
 }
 
-/* The activity gets a third of the bar, and New the rest. It needs about
-   104px for its picture and its widest label ("Retrying..."), so on a bar
-   narrower than three of that the labels go and only the pictures are left.
-   The buttons keep their names in aria-label. */
-@container (max-width: 320px) {
+/* The activity and New share the bar evenly, so the quick menu's button stands
+   in its middle. The activity needs about 104px for its picture and its widest
+   label ("Retrying..."), so on a bar too narrow for that the labels go and only
+   the pictures are left. The buttons keep their names in aria-label. */
+@container (max-width: 280px) {
     .panel-activity > span,
     .panel-add > span {
         display: none;
@@ -4402,9 +4412,9 @@ button.unresolved-bar:focus-visible {
     transition: background-color 220ms ease-out;
 }
 
-.panel-add {
-    flex-grow: 2;
-    border-left: 1px solid var(--edge);
+.panel-quick-space {
+    flex: none;
+    width: 64px;
 }
 
 .panel-activity.attention {
@@ -4458,6 +4468,182 @@ button.unresolved-bar:focus-visible {
 .panel-add:disabled .panel-footer-icon {
     filter: grayscale(1);
     opacity: 0.6;
+}
+
+/* The quick menu stands on the foot of the screen without taking any height.
+   Its button rises out of the footer, both to be big enough for a thumb and to
+   start a slide clear of Android's own gesture at the very bottom. */
+.quick-menu {
+    --quick-button: 48px;
+    --quick-circle: 64px;
+    /* From the button to the middle of each circle. Every circle is an eighth
+       of a turn from the next, which leaves about 20px between them. */
+    --quick-reach: 112px;
+    --quick-foot: env(safe-area-inset-bottom, 0px);
+    flex: none;
+    position: relative;
+    z-index: 19;
+    height: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Over the page and its menus, but under the sheets. */
+.quick-menu[data-open] {
+    z-index: 44;
+}
+
+.quick-scrim {
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    visibility: hidden;
+    touch-action: none;
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+}
+
+.quick-menu[data-open] :is(.quick-scrim, .quick-action) {
+    transition-delay: 0s;
+}
+
+.quick-menu[data-open] .quick-scrim {
+    opacity: 1;
+    visibility: visible;
+}
+
+.quick-toggle {
+    appearance: none;
+    position: absolute;
+    left: calc(50% - var(--quick-button) / 2);
+    bottom: var(--quick-foot);
+    display: grid;
+    place-items: center;
+    width: var(--quick-button);
+    height: var(--quick-button);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    /* Cuts it out of the bar. */
+    box-shadow: 0 0 0 4px var(--card);
+    cursor: pointer;
+    /* The whole slide belongs to the script; none of it scrolls. */
+    touch-action: none;
+}
+
+.quick-menu[data-open] .quick-toggle {
+    background: var(--accent-hover);
+}
+
+.quick-toggle svg {
+    width: 30px;
+    height: 30px;
+}
+
+.quick-toggle:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.quick-toggle:focus-visible,
+.quick-action:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+/* --x and --y are the cosine and sine of the circle's direction. */
+.quick-action {
+    appearance: none;
+    position: absolute;
+    left: calc(50% + var(--x) * var(--quick-reach) - var(--quick-circle) / 2);
+    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--y) * var(--quick-reach) - var(--quick-circle) / 2);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: var(--quick-circle);
+    height: var(--quick-circle);
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    box-shadow: var(--shadow-menu);
+    cursor: pointer;
+    touch-action: manipulation;
+    opacity: 0;
+    visibility: hidden;
+    /* Folded into the button until the menu opens. */
+    transform: translate(calc(var(--x) * var(--quick-reach) * -0.6), calc(var(--y) * var(--quick-reach) * 0.6)) scale(0.4);
+    /* Hidden only once they have faded, but shown at once, since a hidden
+       circle cannot take the focus. */
+    transition: transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 90ms ease-out, visibility 0s 90ms;
+}
+
+.quick-action:nth-of-type(1) { --x: -0.924; --y: 0.383; }
+.quick-action:nth-of-type(2) { --x: -0.383; --y: 0.924; }
+.quick-action:nth-of-type(3) { --x: 0.383; --y: 0.924; }
+.quick-action:nth-of-type(4) { --x: 0.924; --y: 0.383; }
+
+.quick-menu[data-open] .quick-action {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+}
+
+.quick-menu[data-open] .quick-action:is([data-active], :active) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    transform: scale(1.18);
+}
+
+.quick-action svg {
+    width: 26px;
+    height: 26px;
+}
+
+.quick-kind {
+    border-radius: 50%;
+}
+
+.quick-name {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+/* What the circle under the finger adds, above the fan where the thumb does
+   not cover it. */
+.quick-caption {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--quick-reach) + var(--quick-circle) / 2 + 14px);
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--on-card);
+    box-shadow: var(--shadow-menu);
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.quick-caption:empty {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .quick-scrim,
+    .quick-action { transition: none; }
 }
 
 /* The log, in a card floating just above the footer as on the desktop. It
@@ -7089,9 +7275,9 @@ button.unresolved-bar:focus-visible {
 /* Media entry follows the desktop draft: compact controls and a review queue. */
 /* The add sheet's heading: how the item is being captured. */
 /* Its words are a popup title's, the size of About's, beside their picture. */
-.capture-heading { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 40px; font-size: 30px; line-height: 1.15; font-weight: 700; }
+.capture-heading { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; min-height: 40px; font-size: 30px; line-height: 1.15; font-weight: 700; }
 .capture-heading .capture-icon,
-.capture-heading .panel-footer-icon { width: 32px; height: 32px; }
+.capture-heading .panel-footer-icon { flex: none; width: 32px; height: 32px; }
 .capture-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .capture-option:hover { background: var(--hover); }
 .capture-icon-slot { display: inline-flex; width: 20px; height: 20px; flex: none; }

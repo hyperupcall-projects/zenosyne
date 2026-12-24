@@ -50,6 +50,8 @@ pub struct Config {
 	pub screen_time: crate::screen_time::Settings,
 	/// Who the Food Tracker's goals are for, shared with every device.
 	pub food: crate::food::Settings,
+	/// Preferences only the phone has a use for.
+	pub mobile: crate::quick_menu::MobileSettings,
 }
 
 /// The device's own app frame. The Iced config stores more window options

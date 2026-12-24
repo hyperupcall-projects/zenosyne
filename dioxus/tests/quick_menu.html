@@ -1,0 +1,191 @@
+<!doctype html>
+<!-- Open in a browser, or run Chrome with --headless --allow-file-access-from-files
+     --virtual-time-budget=10000 --dump-dom file:///absolute/path/to/this/file.
+     The result element reports passed/failed; no packages or server are needed. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quick menu gesture regressions</title>
+<link rel="stylesheet" href="../assets/day.css">
+<style>
+    :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --accent: #26c; --accent-hover: #14a;
+        --on-accent: #fff; --scrim: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px; }
+    body { margin: 0; }
+    #result { flex: 1; margin: 0; overflow: auto; }
+</style>
+<!-- As app/quick_menu.rs and app/calendar_view.rs lay it out. -->
+<div class="app">
+    <pre id="result" data-status="running">Running…</pre>
+    <footer class="panel-footer">
+        <button class="panel-activity"><span>Logs</span></button>
+        <span class="panel-quick-space"></span>
+        <button class="panel-add"><span>New</span></button>
+    </footer>
+    <div class="quick-menu">
+        <div class="quick-scrim"></div>
+        <div id="quick-actions" class="quick-actions" role="menu" aria-label="Quick add">
+            <button class="quick-action" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
+            <button class="quick-action" role="menuitem" aria-label="Take picture"><span class="quick-name">Picture</span></button>
+            <button class="quick-action" role="menuitem" aria-label="Read text, screenshot, or file"><span class="quick-name">Text</span></button>
+            <button class="quick-action" role="menuitem" aria-label="Upload file or screenshot"><span class="quick-name">Upload</span></button>
+            <div class="quick-caption" aria-hidden="true"></div>
+        </div>
+        <button class="quick-toggle" aria-label="Quick add" aria-expanded="false"></button>
+    </div>
+</div>
+<script>
+    const picked = [], ticks = [];
+    navigator.vibrate = length => ticks.push(length);
+    for (const circle of document.querySelectorAll('.quick-action'))
+        circle.addEventListener('click', () => picked.push(circle.innerText));
+</script>
+<script type="module" src="../src/quick_menu.js"></script>
+<script type="module">
+    const result = document.querySelector('#result');
+    const menu = document.querySelector('.quick-menu'), toggle = document.querySelector('.quick-toggle');
+    const caption = document.querySelector('.quick-caption');
+    const circles = [...document.querySelectorAll('.quick-action')];
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const assert = (value, message) => { if (!value) throw new Error(message); };
+    const same = (actual, expected, message) =>
+        assert(JSON.stringify(actual) === JSON.stringify(expected), `${message}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+    const open = () => menu.hasAttribute('data-open');
+    const active = () => circles.filter(circle => circle.hasAttribute('data-active')).map(circle => circle.innerText);
+    const middle = element => {
+        const rect = element.getBoundingClientRect();
+        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    };
+    const button = middle(toggle);
+    let start = button;
+    function touch(type, x, y, pointerId = 7) {
+        toggle.dispatchEvent(new PointerEvent('pointer' + type, {bubbles: true, cancelable: true,
+            pointerId, pointerType: 'touch', isPrimary: pointerId === 7, button: 0, clientX: x, clientY: y}));
+    }
+    function press(dx = 0, dy = 0) {
+        picked.length = ticks.length = 0;
+        start = {x: button.x + dx, y: button.y + dy};
+        touch('down', start.x, start.y);
+    }
+    // Slides to `distance` from where the finger landed, `angle` degrees above the right.
+    const slide = (angle, distance) => touch('move', start.x + distance * Math.cos(angle * Math.PI / 180),
+        start.y - distance * Math.sin(angle * Math.PI / 180));
+    const release = () => touch('up', start.x, start.y);
+    const tests = {
+        'the fan opens under the finger and fits a narrow phone': async () => {
+            press();
+            assert(open(), 'open on press');
+            same(toggle.getAttribute('aria-expanded'), 'true', 'expanded');
+            await delay(200);
+            const boxes = circles.map(circle => circle.getBoundingClientRect());
+            const spread = Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
+            assert(spread <= 320, `${spread}px wide`);
+            assert(boxes.every(box => box.width >= 48), 'big enough to tap');
+            const footer = document.querySelector('.panel-footer').getBoundingClientRect();
+            assert(boxes.every(box => box.bottom <= footer.top + 1), 'clear of the footer');
+            boxes.slice(1).forEach((box, i) => {
+                const [a, b] = [boxes[i], box].map(({left, top, width}) => [left + width / 2, top + width / 2]);
+                assert(Math.hypot(a[0] - b[0], a[1] - b[1]) >= box.width + 8, 'apart');
+            });
+            assert(Math.abs(button.x - innerWidth / 2) < 1, 'the button is in the middle');
+            release();
+            touch('down', button.x, button.y); release();
+        },
+        'a slide picks by direction, at any length': () => {
+            for (const [angle, name] of [[170, 'Voice'], [157, 'Voice'], [112, 'Picture'], [68, 'Text'], [22, 'Upload'], [0, 'Upload']])
+                for (const distance of [30, 110, 260]) {
+                    press(); slide(angle, distance);
+                    same(active(), [name], `${angle}° ${distance}px`);
+                    release();
+                    same(picked, [name], `picked at ${angle}° ${distance}px`);
+                    assert(!open(), 'closed after a pick');
+                }
+        },
+        'a flick faster than the animation still picks': () => {
+            press(); slide(112, 60); release();
+            same(picked, ['Picture'], 'picked');
+        },
+        'landing on the edge of the button does not shift the circles': () => {
+            for (const dx of [-20, 20]) for (const circle of circles) {
+                press(dx, 6);
+                const box = {x: menu.getBoundingClientRect().left + circle.offsetLeft + 32, y: menu.getBoundingClientRect().top + circle.offsetTop + 32};
+                touch('move', box.x, box.y);
+                same(active(), [circle.innerText], `from ${dx}px`);
+                release();
+            }
+        },
+        'the circle under the finger is named and ticks once': () => {
+            press(); slide(112, 60); slide(110, 80); slide(114, 100);
+            same([caption.textContent, ticks.length], ['Take picture', 1], 'first');
+            slide(68, 100);
+            same([caption.textContent, ticks.length], ['Read text, screenshot, or file', 2], 'second');
+            release();
+            same([caption.textContent, active()], ['', []], 'cleared');
+        },
+        'a finger resting between two circles does not flicker': () => {
+            press(); slide(100, 200);
+            for (const angle of [89, 91, 88, 92]) slide(angle, 200);
+            same([active(), ticks.length], [['Picture'], 1], 'kept');
+            slide(80, 200);
+            same([active(), ticks.length], [['Text'], 2], 'moved on');
+            release();
+        },
+        'sliding back, or down off the fan, cancels': () => {
+            press(); slide(112, 100); slide(112, 10);
+            same([caption.textContent, active()], ['Cancel', []], 'back');
+            release();
+            same([picked, open()], [[], false], 'nothing picked');
+            press(); slide(-90, 60); release();
+            same([picked, open()], [[], false], 'down');
+        },
+        'a tap leaves the circles open to tap': () => {
+            press(); slide(80, 6); release();
+            assert(open(), 'open');
+            toggle.click();
+            assert(open(), "the tap's own click does not close it");
+            circles[3].click();
+            same([picked, open()], [['Upload'], false], 'tapped');
+        },
+        'a second tap, a tap outside and Escape close it': () => {
+            press(); release(); press(); release();
+            assert(!open(), 'second tap');
+            press(); release(); document.querySelector('.quick-scrim').click();
+            assert(!open(), 'outside');
+            press(); release(); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+            assert(!open(), 'Escape');
+            same(picked, [], 'nothing picked');
+        },
+        'a click without a press opens it for keys and screen readers': async () => {
+            await delay(450);
+            picked.length = 0;
+            toggle.click();
+            assert(open(), 'open');
+            assert(document.activeElement === circles[0], 'the first circle has the focus');
+            circles[0].click();
+            same([picked, open()], [['Voice'], false], 'picked');
+        },
+        'Android taking the touch away, or a second finger, picks nothing': () => {
+            press(); slide(112, 100); touch('cancel', 0, 0);
+            same([picked, open()], [[], false], 'cancelled');
+            press(); slide(112, 100);
+            touch('down', button.x, button.y, 8); touch('move', 0, 0, 8); touch('up', 0, 0, 8);
+            same([picked, active(), open()], [[], ['Picture'], true], 'the first finger still has it');
+            release();
+            same(picked, ['Picture'], 'picked');
+        },
+        'nothing opens before the calendar has loaded': () => {
+            toggle.disabled = true;
+            press();
+            assert(!open(), 'closed');
+            release();
+            toggle.disabled = false;
+        },
+    };
+    const lines = [];
+    let failed = false;
+    for (const [name, test] of Object.entries(tests)) {
+        try { await test(); lines.push(`ok   ${name}`); }
+        catch (error) { failed = true; lines.push(`FAIL ${name}: ${error.message}`); }
+        window.__quickMenu && open() && document.querySelector('.quick-scrim').click();
+    }
+    result.textContent = lines.join('\n');
+    result.dataset.status = failed ? 'failed' : 'passed';
+</script>

@@ -119,6 +119,15 @@ something before the form opens:
 - The [browser extension](../webextension) and the Slack app, which send the
   current page or message to the inbox.
 
+On Android, the round button in the middle of the footer adds things in one
+movement. Press it and four circles fan out above it. Slide toward one until it
+is highlighted, then let go. The direction is what counts, so a short flick is
+enough. Slide back to the button to cancel. You can also tap the button and then
+tap a circle. **Record voice**, **Take picture** and **Upload file or
+screenshot** start straight away, without another tap. Choose what each circle
+adds in **Settings → Mobile preferences**. The four choices are shared between
+your phones by database sync. **New**, beside it, still opens the form.
+
 **View in calendar** previews the new items on the day or week before they
 are saved. A new task goes on the Inbox list unless it is given a date.
 
