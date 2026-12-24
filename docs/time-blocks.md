@@ -132,7 +132,7 @@ project and by task.
 ### Distractions
 
 **Distracted** asks what distracted you, if any habits are marked as
-distraction habits (Settings → Distraction habits), and then how long it
+distraction habits (Settings → Habits), and then how long it
 lasted: 1, 5, 10, 15 or 30 minutes. One press records it against the block.
 A distraction habit also gets a slip recorded in its own record for the day.
 **Something else** records the time only.

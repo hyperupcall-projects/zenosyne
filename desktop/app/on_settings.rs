@@ -374,19 +374,26 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			moment.set(&mut state.config.slack.pause_notifications_when, on);
 			queue_save(state)
 		}
-		SettingsMessage::SlackCustomStatusToggled(on) => {
-			state.config.slack.custom_status = on;
-			queue_save(state)
-		}
 		SettingsMessage::SlackStatusEmojiSelected(emoji) => {
+			if !state.config.slack.custom_status {
+				state.config.slack.status_text =
+					zenosyne_core::slack::DEFAULT_STATUS_TEXT.to_owned();
+			}
+			state.config.slack.custom_status = true;
 			state.config.slack.status_emoji = emoji;
 			queue_save(state)
 		}
 		SettingsMessage::SlackStatusTextChanged(text) => {
+			if !state.config.slack.custom_status {
+				state.config.slack.status_emoji = zenosyne_core::slack::StatusEmoji::default();
+			}
+			state.config.slack.custom_status = true;
 			state.config.slack.status_text = text;
 			queue_save(state)
 		}
-		SettingsMessage::SlackStatusTextReset => {
+		SettingsMessage::SlackStatusReset => {
+			state.config.slack.custom_status = false;
+			state.config.slack.status_emoji = zenosyne_core::slack::StatusEmoji::default();
 			state.config.slack.status_text = zenosyne_core::slack::DEFAULT_STATUS_TEXT.to_owned();
 			queue_save(state)
 		}
