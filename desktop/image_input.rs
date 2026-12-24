@@ -244,7 +244,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				Ok(Some(file)) => {
 					session.picture = preview(&file);
 					let settings = state.config.voice.clone();
-					return blocking::run(move || {
+					return run_live_input(move || {
 						zenosyne_core::ai_input::image::extract(
 							file.image().unwrap_or_default(),
 							&settings,
@@ -273,7 +273,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		Action::Import(source) => {
 			let id = begin(state, Origin::Picture);
 			state.inbox.image.fetching = Some(source);
-			return blocking::run(move || fetch(source).map_err(|e| e.to_string()))
+			return run_live_input(move || fetch(source).map_err(|e| e.to_string()))
 				.map(move |r| msg(Action::Fetched(id, r)));
 		}
 		Action::TextEdit(action) => state.inbox.image.text.perform(action),
@@ -285,7 +285,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 					iced::clipboard::read().map(move |value| msg(Action::ClipboardText(id, value)))
 				}
 				Action::PasteScreenshot => stage_screenshot(id),
-				_ => blocking::run(|| Ok::<_, String>(pick_attachments())).map(move |files| {
+				_ => run_live_input(|| Ok(pick_attachments())).map(move |files| {
 					msg(Action::AttachmentsLoaded(
 						id,
 						files.unwrap_or_else(|e| vec![Err(e)]),
@@ -317,7 +317,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			};
 			let id = begin(state, origin);
 			let settings = state.config.voice.clone();
-			return blocking::run(move || {
+			return run_live_input(move || {
 				clipboard::extract(&text, &attachments, &settings)
 					.map(Some)
 					.map_err(|e| format!("{e:#}"))
@@ -723,8 +723,19 @@ impl iced::widget::canvas::Program<Message> for Picture {
 		vec![f.into_geometry()]
 	}
 }
+fn run_live_input<T: Send + 'static>(
+	work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Task<Result<T, String>> {
+	// Workers start as soon as they are created. Tests supply completion
+	// messages with fixtures, so check isolation before spawning any worker.
+	if zenosyne_core::config::isolated() {
+		return Task::done(Err("Live image and text input is disabled in tests".into()));
+	}
+	blocking::run(work)
+}
+
 fn stage_screenshot(id: u64) -> Task<Message> {
-	blocking::run(|| clipboard_screenshot().map_err(|error| error.to_string()))
+	run_live_input(|| clipboard_screenshot().map_err(|error| error.to_string()))
 		.map(move |result| msg(Action::AttachmentsLoaded(id, vec![result])))
 }
 
@@ -895,6 +906,20 @@ fn draft(f: Found, calendar_id: String, origin: Origin) -> Result<calendar::Edit
 mod tests {
 	use super::*;
 	use serde_json::json;
+
+	#[test]
+	fn isolated_tests_do_not_run_live_input_workers() {
+		use iced::futures::{StreamExt, executor::block_on};
+		use iced_runtime::{Action, task};
+
+		let task = run_live_input::<()>(|| panic!("started a live input worker"));
+		let mut stream = task::into_stream(task).unwrap();
+		let Some(Action::Output(Err(error))) = block_on(stream.next()) else {
+			panic!("expected the test isolation error");
+		};
+		assert_eq!(error, "Live image and text input is disabled in tests");
+	}
+
 	fn found(title: &str) -> Found {
 		serde_json::from_value(json!({"title":title,"date":"2026-11-08","end_date":null,"start_time":"09:30","end_time":"10:45","description":"Bring notes","location":"Room 2"})).unwrap()
 	}
