@@ -246,7 +246,20 @@ pub fn reflow(
 	followers: bool,
 ) -> Result<Vec<Event>, String> {
 	let tasks = crate::timeblocking::tasks_in(block, tasks, settings.day_start_hour());
-	let slots = crate::timeblocking::layout(block, &tasks);
+	// A task dropped among a block's tasks has no length of its own yet.
+	let timed: Vec<_> = tasks
+		.iter()
+		.map(|task| {
+			let mut task = (*task).clone();
+			if task.all_day {
+				let minutes = settings.task_minutes(crate::timeblocking::metadata(&task).minutes);
+				task.end = task.start + chrono::Duration::minutes(i64::from(minutes));
+				task.all_day = false;
+			}
+			task
+		})
+		.collect();
+	let slots = crate::timeblocking::layout(block, &timed.iter().collect::<Vec<_>>());
 	let mut changed = Vec::new();
 	for (task, (start, end)) in tasks.into_iter().cloned().zip(slots) {
 		if !task.completed

@@ -1042,6 +1042,7 @@ pub(crate) fn new_something_at(
 
 /// Apply a fully validated voice patch as a new quick-add baseline.
 pub(crate) fn apply_voice(state: &mut State, patch: crate::voice::Patch) {
+	let settings = &state.config.calendar;
 	let Some(draft) = state.inbox.draft.as_mut().filter(|d| !d.saving) else {
 		return;
 	};
@@ -1071,13 +1072,11 @@ pub(crate) fn apply_voice(state: &mut State, patch: crate::voice::Patch) {
 					.map(|e| e.end - e.start)
 					.filter(|d| *d > Duration::zero())
 					.unwrap_or_else(|| {
-						Duration::minutes(
-							patch
-								.minutes
-								.or_else(|| old.map(|e| tb::metadata(e).minutes))
-								.filter(|m| *m > 0)
-								.unwrap_or(30) as i64,
-						)
+						let estimate = patch
+							.minutes
+							.or_else(|| old.map(|e| tb::metadata(e).minutes))
+							.unwrap_or(0);
+						Duration::minutes(i64::from(settings.task_minutes(estimate)))
 					});
 				(start, start + duration, false)
 			})

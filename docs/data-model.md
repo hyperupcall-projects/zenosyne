@@ -355,7 +355,7 @@ newer one.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `minutes` | `u32` | required | Estimated duration. A timed task's length. `0` = no estimate (placed as 30 min) |
+| `minutes` | `u32` | required | Estimated duration. A timed task's length. `0` = no estimate: the task is scheduled for `calendar.default_task_minutes`, and in a block keeps the length it was scheduled for |
 | `block` | string? | required (nullable) | For a one-off in a time block, the block key of the occurrence it is in. Ignored on an occurrence of a task repeating with a block. See [Time blocks](#time-blocks) |
 | `block_series` | string? | — | For a task repeating with a time block, the block's series as `<calendar>/<series id>`. See [Time blocks](#time-blocks) |
 | `order` | `i64` | `0` | Position within its block or day |
@@ -1078,7 +1078,7 @@ setup and the timer running on it. Another device would be broken by them.
 
 | Settings | Where | Shared |
 | --- | --- | :---: |
-| `calendar.*`: OAuth client, app calendar and task-list IDs, task sorts, triage requirements, day-end hour, first day of week, week view, colors per kind | `settings` | ✅ |
+| `calendar.*`: OAuth client, app calendar and task-list IDs, task sorts, triage requirements, default task duration, day-end hour, first day of week, week view, colors per kind | `settings` | ✅ |
 | Hidden calendars, source order, colors per calendar or task list | `settings`, a row per source | ✅ |
 | Weekly bedtime and wake-up times, and dated changes to them | `settings`, a row per weekday and per change | ✅ |
 | Card order on the week board | `settings`, a row per day | ✅ |

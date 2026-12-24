@@ -134,11 +134,9 @@ impl TaskDraft {
 			Some((
 				start,
 				start
-					+ chrono::Duration::minutes(if self.metadata.minutes == 0 {
-						30
-					} else {
-						self.metadata.minutes
-					} as i64),
+					+ chrono::Duration::minutes(i64::from(
+						settings.task_minutes(self.metadata.minutes),
+					)),
 			))
 		};
 		create_task_with_schedule(

@@ -420,9 +420,15 @@ pub fn tasks_in<'a>(
 	tasks
 }
 
-/// How long a task takes in a block: its estimate, or half an hour.
+/// How long a task takes in a block: its estimate, or without one the length
+/// it was scheduled for, so choosing another default duration in Settings
+/// does not move what is already planned. Half an hour if it has neither.
 pub fn task_minutes(task: &Event) -> i64 {
 	match metadata(task).minutes {
+		0 if !task.all_day => match (task.end - task.start).num_minutes() {
+			minutes @ 1..=1440 => minutes,
+			_ => 30,
+		},
 		0 => 30,
 		minutes => i64::from(minutes),
 	}
@@ -778,6 +784,8 @@ mod tests {
 		});
 		let mut repeating = occurrence("task", 9, 9);
 		repeating.id = "repeating".into();
+		// Without an estimate, it keeps the length it was scheduled for.
+		repeating.end = repeating.start + chrono::Duration::minutes(30);
 		repeating.details.task_data = Some(TaskData {
 			id: 101,
 			metadata: Metadata {

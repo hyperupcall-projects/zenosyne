@@ -86,7 +86,7 @@ pub fn minutes_in_block(state: &State, event: &Event) -> Option<u32> {
 		return None;
 	}
 	if event.is_calendar_task() {
-		return u32::try_from(membership::task_minutes(event)).ok();
+		return Some(state.config.calendar.task_minutes(metadata(event).minutes));
 	}
 	(!event.is_task() && event.details.habit && state.habits.habit_of(event).is_some())
 		.then(|| habit_minutes(event))

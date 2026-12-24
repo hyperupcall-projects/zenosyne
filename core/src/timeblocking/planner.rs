@@ -85,11 +85,12 @@ pub enum Edit {
 		id: String,
 		earlier: bool,
 	},
-	/// Assign a one-off from the task picker.
+	/// Assign a one-off from the task picker, lasting `minutes`.
 	Insert {
 		task: Box<Event>,
 		stream: u8,
 		offset: i64,
+		minutes: u32,
 	},
 }
 
@@ -581,6 +582,7 @@ fn rearrange(block: &Event, tasks: &[&Event], edit: Edit) -> Result<Rearranged, 
 			task,
 			stream,
 			offset,
+			minutes,
 		} => {
 			if task.is_recurring() || tasks.iter().any(|existing| existing.id == task.id) {
 				return Err("Choose how the existing plan repeats first".into());
@@ -589,7 +591,6 @@ fn rearrange(block: &Event, tasks: &[&Event], edit: Edit) -> Result<Rearranged, 
 				.iter_mut()
 				.find(|row| row.0 == stream)
 				.ok_or("Work stream unavailable")?;
-			let minutes = membership::task_minutes(&task) as u32;
 			insert(
 				destination,
 				Row {
@@ -797,6 +798,7 @@ mod tests {
 				}),
 				stream: parallel.id,
 				offset: gaps(parallel, 60, 25)[0].0,
+				minutes: metadata(&tasks[0]).minutes,
 			},
 		)
 		.unwrap();

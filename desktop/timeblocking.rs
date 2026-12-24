@@ -179,6 +179,7 @@ pub enum Action {
 	TriagedDestination(Option<String>),
 	/// Require an estimate before a task can be triaged.
 	RequireEstimate(bool),
+	DefaultTaskMinutes(u32),
 	/// Require a project before a task can be triaged.
 	RequireProject(bool),
 	/// Require a priority before a task can be triaged.
@@ -566,6 +567,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.config.calendar.triage.estimate = required;
 			return crate::app::queue_save(state);
 		}
+		Action::DefaultTaskMinutes(minutes) => {
+			state.config.calendar.default_task_minutes = minutes;
+			return crate::app::queue_save(state);
+		}
 		Action::RequireProject(required) => {
 			state.config.calendar.triage.project = required;
 			return crate::app::queue_save(state);
@@ -705,12 +710,14 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 					(start, end),
 					crate::clock::now(),
 				);
+				let minutes = state.config.calendar.task_minutes(metadata(&task).minutes);
 				return clock_rail::update(
 					state,
 					clock_rail::Action::Apply(zenosyne_core::timeblocking::planner::Edit::Insert {
 						task: Box::new(task),
 						stream,
 						offset,
+						minutes,
 					}),
 				);
 			}
@@ -1034,6 +1041,7 @@ pub(crate) fn add_block_item(
 				Some(start.date_naive()),
 				initial_metadata,
 			)?;
+			let minutes = settings.task_minutes(metadata(&task).minutes);
 			zenosyne_core::timeblocking::planner::save(
 				&block,
 				&related,
@@ -1042,6 +1050,7 @@ pub(crate) fn add_block_item(
 					task: Box::new(task),
 					stream,
 					offset,
+					minutes,
 				},
 			)?
 		} else {
@@ -1343,19 +1352,25 @@ mod tests {
 		task.all_day = false;
 		task.start = calendar::at_clock(source, 23, 30);
 		task.end = task.start + chrono::Duration::minutes(90);
-		let (start, end) = week_drop_times(task, destination, 0).unwrap();
+		let (start, end) =
+			week_drop_times(task, destination, &CalendarSettings::default()).unwrap();
 		assert_eq!(start.date_naive(), destination);
 		assert_eq!(start.time(), task.start.time());
 		assert_eq!(end - start, task.end - task.start);
 		task.start = calendar::at_clock(source.succ_opt().unwrap(), 1, 30);
 		task.end = task.start + chrono::Duration::minutes(90);
-		let (start, end) = week_drop_times(task, destination, 3).unwrap();
+		let late = CalendarSettings {
+			day_end_hour: 3,
+			..Default::default()
+		};
+		let (start, end) = week_drop_times(task, destination, &late).unwrap();
 		assert_eq!(calendar::day_at(start, 3), destination);
 		assert_eq!(start.hour(), 1);
 		assert_eq!(end - start, task.end - task.start);
 		// Tasks dragged from the inbox become timed cards rather than disappearing.
 		task.all_day = true;
-		let (start, end) = week_drop_times(task, destination, 0).unwrap();
+		let (start, end) =
+			week_drop_times(task, destination, &CalendarSettings::default()).unwrap();
 		assert_eq!(start, calendar::at_clock(destination, 9, 0));
 		assert_eq!((end - start).num_minutes(), 35);
 	}
@@ -1381,7 +1396,8 @@ mod tests {
 			});
 			let result = if success {
 				let mut moved = original.clone();
-				let (start, end) = week_drop_times(&moved, destination, 0).unwrap();
+				let (start, end) =
+					week_drop_times(&moved, destination, &CalendarSettings::default()).unwrap();
 				moved.id = "task:new-list-id".into();
 				moved.start = start;
 				moved.end = end;
@@ -1523,8 +1539,35 @@ mod tests {
 			Action::DueAllDay("task:deep".into(), crate::calendar::all_day::Mode::Intraday),
 		);
 		assert_eq!(state.task_editor().start_time, "09:00");
-		assert_eq!(state.task_editor().end_time, "09:30");
+		// As long as its estimate.
+		assert_eq!(state.task_editor().end_time, "09:35");
 		assert!(state.task_operations.busy.contains_task("task:deep"));
+	}
+
+	#[test]
+	fn a_task_without_an_estimate_is_scheduled_for_the_default_duration() {
+		let mut state = estimate_state();
+		let _ = update(&mut state, Action::DefaultTaskMinutes(15));
+		let serialized = toml::to_string(&state.config).unwrap();
+		let restored: crate::config::Config = toml::from_str(&serialized).unwrap();
+		assert_eq!(restored.calendar.default_task_minutes(), 15);
+
+		let day = NaiveDate::from_ymd_opt(2026, 10, 29).unwrap();
+		let task = state.calendar.event_mut("task:deep").unwrap();
+		task.all_day = true;
+		task.details.task_data.as_mut().unwrap().metadata.minutes = 0;
+		let task = task.clone();
+		let (start, end) = week_drop_times(&task, day, &state.config.calendar).unwrap();
+		assert_eq!((end - start).num_minutes(), 15);
+
+		state.task_editor_mut().seed_schedule(&task);
+		state.task_editor_mut().date = day.to_string();
+		let _ = update(
+			&mut state,
+			Action::DueAllDay("task:deep".into(), crate::calendar::all_day::Mode::Intraday),
+		);
+		assert_eq!(state.task_editor().start_time, "09:00");
+		assert_eq!(state.task_editor().end_time, "09:15");
 	}
 
 	#[test]

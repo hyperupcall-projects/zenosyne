@@ -174,12 +174,10 @@ pub fn apply(
 			if let Change::Block(key, _, _) = change {
 				data.metadata.block = Some(key.clone());
 				data.metadata.order = order;
-				task.end = *start
-					+ Duration::minutes(i64::from(if data.metadata.minutes == 0 {
-						30
-					} else {
-						data.metadata.minutes
-					}));
+				// Without an estimate it stays without one: the block's layout
+				// goes by the length it is given here.
+				let minutes = settings.task_minutes(data.metadata.minutes);
+				task.end = *start + Duration::minutes(i64::from(minutes));
 			} else {
 				if matches!(change, Change::Time(..)) {
 					data.metadata.block = None;
@@ -754,6 +752,24 @@ mod tests {
 		assert!(undated.is_calendar_task() && undated.all_day);
 		assert_eq!(undated.start.date_naive(), day);
 		assert_eq!(undated.details.recurrence, ["RRULE:FREQ=DAILY;INTERVAL=1"]);
+	}
+
+	#[test]
+	fn a_task_without_an_estimate_takes_the_default_duration_into_a_block() {
+		let day = chrono::NaiveDate::from_ymd_opt(2030, 11, 4).unwrap();
+		let start = super::super::at_clock(day, 9, 0);
+		let mut settings = settings();
+		settings.default_task_minutes = 15;
+		for (estimate, expected) in [(0, 15), (45, 45)] {
+			let mut task = task();
+			task.details.task_data.as_mut().unwrap().metadata.minutes = estimate;
+			let change = Change::Block("app/block".into(), start, start + Duration::hours(1));
+			let placed = apply(task, &settings, &change, 0).unwrap();
+			assert_eq!((placed.end - placed.start).num_minutes(), expected);
+			// It is laid out that long without being given an estimate.
+			assert_eq!(tb::membership::task_minutes(&placed), expected);
+			assert_eq!(tb::metadata(&placed).minutes, estimate);
+		}
 	}
 
 	#[test]

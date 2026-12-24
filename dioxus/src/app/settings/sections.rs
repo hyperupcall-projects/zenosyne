@@ -8,6 +8,7 @@ enum Change {
 	Estimate(bool),
 	Project(bool),
 	Priority(bool),
+	DefaultMinutes(u32),
 	Destination(Destination, Option<String>),
 }
 
@@ -81,6 +82,7 @@ impl Change {
 				Self::Estimate(value) => settings.triage.estimate = value,
 				Self::Project(value) => settings.triage.project = value,
 				Self::Priority(value) => settings.triage.priority = value,
+				Self::DefaultMinutes(value) => settings.default_task_minutes = value,
 				Self::Destination(destination, value) => match destination {
 					Destination::Backlog => settings.backlog_list = value,
 					Destination::Triaged => settings.triaged_list = value,
@@ -179,9 +181,10 @@ pub(super) fn Tasks(config: Signal<Config>, calendars: Vec<calendar::Calendar>) 
 	let (save, error) = use_save(config);
 	let settings = config.read();
 	let triage = &settings.calendar.triage;
+	let default_minutes = settings.calendar.default_task_minutes();
 	rsx! {
 		section { class: "settings-section", aria_label: "Tasks",
-			sleep::InfoTitle { title: "Tasks", info: "A task cannot leave the Inbox until every required field is filled in." }
+			sleep::InfoTitle { title: "Tasks", info: "A task cannot leave the Inbox until every required field is filled in. The default duration is how long a task without an estimated time lasts once you give it a time or put it in a time block. Tasks already scheduled keep their length." }
 			for (label, checked, change) in [
 				("Require an estimated time", triage.estimate, Change::Estimate as fn(bool) -> Change),
 				("Require a project", triage.project, Change::Project as fn(bool) -> Change),
@@ -190,6 +193,15 @@ pub(super) fn Tasks(config: Signal<Config>, calendars: Vec<calendar::Calendar>) 
 				label { class: "settings-field", key: "{label}",
 					span { "{label}" }
 					input { r#type: "checkbox", checked, onchange: move |event| save.call(change(event.checked())) }
+				}
+			}
+			div { class: "settings-field",
+				label { r#for: "settings-default-task-minutes", "Default duration" }
+				select { id: "settings-default-task-minutes", class: "client-input", value: "{default_minutes}",
+					onchange: move |event: FormEvent| { if let Ok(minutes) = event.value().parse() { save.call(Change::DefaultMinutes(minutes)); } },
+					for minutes in CalendarSettings::TASK_MINUTES {
+						option { key: "{minutes}", value: "{minutes}", selected: minutes == default_minutes, "{minutes} minutes" }
+					}
 				}
 			}
 			h4 { class: "settings-subheading", "Google Tasks" }
@@ -298,6 +310,7 @@ mod tests {
 		Change::Estimate(false).save(&path).unwrap();
 		Change::Project(false).save(&path).unwrap();
 		Change::Priority(false).save(&path).unwrap();
+		Change::DefaultMinutes(15).save(&path).unwrap();
 		for destination in Destination::ALL {
 			let saved = Change::Destination(destination, Some("tasks:custom".into()))
 				.save(&path)
@@ -319,6 +332,7 @@ mod tests {
 		assert!(!saved.calendar.triage.estimate);
 		assert!(!saved.calendar.triage.project);
 		assert!(!saved.calendar.triage.priority);
+		assert_eq!(saved.calendar.default_task_minutes(), 15);
 		let saved = Change::MoveSource(calendars, first.clone(), true)
 			.save(&path)
 			.unwrap();

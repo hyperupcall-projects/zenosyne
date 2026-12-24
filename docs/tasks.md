@@ -102,7 +102,7 @@ Clicking a task's title opens its details beside the list:
 | Description | |
 | Due Date | When it is planned: a day, or a day and a time. Moving the start keeps the task's length |
 | Deadline | When it must be finished: a date, optionally with a time. Without a time the whole day counts |
-| Estimate | Minutes. `0` means no estimate, and such a task is placed as 30 minutes |
+| Estimate | Minutes. `0` means no estimate, and such a task is placed with the **Default duration** from Settings > Tasks (30 minutes unless changed) |
 | Priority | P3, P2 or P1, shown in that order. P1 is the most urgent and red, P2 yellow, P3 gray |
 | Projects, Labels | Shared with events. Labels can be created from the picker |
 | Location | A saved place |

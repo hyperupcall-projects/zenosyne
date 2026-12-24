@@ -1219,6 +1219,10 @@ pub struct CalendarSettings {
 	/// Which metadata a task needs before it can leave the Inbox.
 	#[serde(default)]
 	pub triage: TriageRequirements,
+	/// Minutes a task without an estimate lasts once it is given a time or
+	/// goes into a time block, one of [`Self::TASK_MINUTES`]. Read it through
+	/// [`Self::task_minutes`].
+	pub default_task_minutes: u32,
 	/// The hour the day ends, 0-5. 0 is midnight, the usual boundary. Set it
 	/// to 3 and the day runs 3am to 3am, so the small hours stay with the
 	/// evening they belong to. This only moves the view: an event keeps its
@@ -1313,6 +1317,7 @@ impl Default for CalendarSettings {
 			inbox_sort: Default::default(),
 			overdue_sort: Default::default(),
 			triage: TriageRequirements::default(),
+			default_task_minutes: Self::DEFAULT_TASK_MINUTES,
 			day_end_hour: 0,
 			sleep_schedule: [Default::default(); 7],
 			sleep_schedule_changes: Vec::new(),
@@ -1396,6 +1401,12 @@ impl CalendarSettings {
 	/// Synthetic source shared by every Google Tasks list.
 	pub const GOOGLE_TASKS_ID: &str = "tasks:";
 
+	/// The default task durations offered in Settings, in minutes.
+	pub const TASK_MINUTES: [u32; 6] = [5, 10, 15, 20, 30, 60];
+
+	/// The default task duration until another is chosen in Settings.
+	pub const DEFAULT_TASK_MINUTES: u32 = 30;
+
 	/// The Google Tasks list tasks are moved to for the backlog, unless
 	/// another is chosen in Settings.
 	pub const DEFAULT_BACKLOG_LIST: &str = "Backlog";
@@ -1465,6 +1476,25 @@ impl CalendarSettings {
 	/// How many days the day view shows, clamped to what it supports.
 	pub fn day_columns(&self) -> u32 {
 		self.day_columns.clamp(1, Self::MAX_DAY_COLUMNS)
+	}
+
+	/// How long a task with this `estimate` lasts when it is scheduled: the
+	/// estimate, or the default duration when it has none (0).
+	pub fn task_minutes(&self, estimate: u32) -> u32 {
+		if estimate > 0 {
+			estimate
+		} else {
+			self.default_task_minutes()
+		}
+	}
+
+	/// The default task duration, ignoring a saved one that is not offered.
+	pub fn default_task_minutes(&self) -> u32 {
+		if Self::TASK_MINUTES.contains(&self.default_task_minutes) {
+			self.default_task_minutes
+		} else {
+			Self::DEFAULT_TASK_MINUTES
+		}
 	}
 
 	/// Minutes past midnight at which the day ends, clamped to a real hour.
@@ -2001,6 +2031,18 @@ impl Config {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn an_estimate_wins_over_the_default_task_duration() {
+		let mut settings: CalendarSettings = serde_json::from_str("{}").unwrap();
+		assert_eq!(settings.task_minutes(0), 30);
+		settings.default_task_minutes = 5;
+		assert_eq!(settings.task_minutes(0), 5);
+		assert_eq!(settings.task_minutes(45), 45);
+		// Not offered, so not from this app's Settings.
+		settings.default_task_minutes = 0;
+		assert_eq!(settings.task_minutes(0), 30);
+	}
 
 	#[test]
 	fn projects_and_habits_saved_without_an_area_are_read_as_unassigned() {

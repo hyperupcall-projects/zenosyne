@@ -141,8 +141,8 @@ from the extracted title.
 A clock time without a date keeps an existing due day, otherwise uses today,
 even if that time has already passed. Due-time extraction updates both the visible
 clock fields and the draft event; saving uses the same scheduling path as entering
-a time manually. A new timed task uses its estimate as its duration, or 30 minutes
-if no estimate is set. Rescheduling an already timed draft keeps its duration.
+a time manually. A new timed task uses its estimate as its duration, or the
+default duration from Settings > Tasks if no estimate is set. Rescheduling an already timed draft keeps its duration.
 A date-only correction keeps its clock time. Clearing `due_time` makes the task
 all-day and keeps the date; clearing `due` removes its timed schedule too.
 Invalid times (including nonexistent local times during a DST change) are rejected

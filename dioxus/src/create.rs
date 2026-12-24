@@ -345,6 +345,7 @@ pub fn CreateSheet(
 	// A habit always repeats, so its switch is locked on.
 	let rule = item_rule(extras.read().rule.as_ref(), habit, first_day);
 	let week_start = settings.first_day_of_week;
+	let default_minutes = settings.default_task_minutes();
 	let tab = |label: &'static str, this: Kind| {
 		rsx! {
 			button {
@@ -541,6 +542,7 @@ pub fn CreateSheet(
 							time_format,
 							today,
 							repeat_anchor: task_anchor,
+							default_minutes,
 							week_start,
 							disabled: busy(),
 							on_config,
@@ -1097,6 +1099,8 @@ fn TaskDetails(
 	time_format: TimeFormat,
 	today: NaiveDate,
 	repeat_anchor: NaiveDate,
+	/// How long it lasts without an estimate.
+	default_minutes: u32,
 	week_start: FirstDayOfWeek,
 	disabled: bool,
 	on_config: Option<EventHandler<Config>>,
@@ -1110,9 +1114,9 @@ fn TaskDetails(
 	let start = calendar::parse_clock(&values.due_time)
 		.filter(|_| timed)
 		.map(|(hour, minute)| i64::from(hour * 60 + minute));
-	// The estimate sets how long it lasts, half an hour without one.
+	// The estimate sets how long it lasts, the default duration without one.
 	let length = i64::from(if metadata.minutes == 0 {
-		30
+		default_minutes
 	} else {
 		metadata.minutes
 	});

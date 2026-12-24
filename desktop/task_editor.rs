@@ -121,12 +121,16 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			if schedule_locked(state, &id) {
 				return Task::none();
 			}
+			let estimate = due_task(state, &id).map_or(0, |task| metadata(task).minutes);
+			let minutes = state.config.calendar.task_minutes(estimate);
 			let schedule = state.task_editor_mut();
 			if calendar::parse_clock(&schedule.start_time).is_none()
 				|| calendar::parse_clock(&schedule.end_time).is_none()
 			{
 				schedule.start_time = "09:00".into();
-				schedule.end_time = "09:30".into();
+				// A task starts and ends on its one day.
+				let end = (9 * 60 + minutes).min(24 * 60 - 1);
+				schedule.end_time = format!("{:02}:{:02}", end / 60, end % 60);
 			}
 			let Some(change) = due_change(state, mode != Mode::Only) else {
 				return Task::none();
@@ -455,13 +459,15 @@ impl Editor {
 			task.start.date_naive().to_string()
 		};
 		self.deadline = calendar::deadline::input_text(task);
+		// Blank until the task is given a time, which then lasts as long as its
+		// estimate, or the default duration.
 		self.start_time = if task.all_day {
-			"09:00".into()
+			String::new()
 		} else {
 			calendar::clock_label(task.start)
 		};
 		self.end_time = if task.all_day {
-			"09:30".into()
+			String::new()
 		} else {
 			calendar::clock_label(task.end)
 		};

@@ -448,7 +448,8 @@ fn TaskEditor(
 	let initial = event.clone();
 	let mut task = use_signal(move || initial);
 	let seed = event.clone();
-	let mut fields = use_signal(move || TaskFields::new(&seed));
+	let seed_settings = context.settings.clone();
+	let mut fields = use_signal(move || TaskFields::new(&seed, &seed_settings));
 	let mut busy = use_signal(|| false);
 	let mut closing = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
@@ -592,12 +593,13 @@ fn TaskEditor(
 		error.set(None);
 		let current = task();
 		let context = write_context.clone();
+		let settings = context.settings.clone();
 		spawn(async move {
 			let result = worker(move || day::save_task(current, change, &context)).await;
 			busy.set(false);
 			match result {
 				Ok(saved) => {
-					fields.set(TaskFields::new(&saved));
+					fields.set(TaskFields::new(&saved, &settings));
 					task.set(saved);
 					on_saved.call(());
 					if closing() {
@@ -934,7 +936,7 @@ fn TaskEditor(
 					on_input: move |value: String| fields.write().description = value,
 					on_commit: move |value: String| {
 						fields.write().description = value.clone();
-						if value != TaskFields::new(&task.peek()).description {
+						if value != task.peek().details.description {
 							apply.call(Change::Description(value));
 						}
 					},
@@ -3364,6 +3366,7 @@ fn put_in_gap(
 		&context.events,
 		&context.settings,
 		tb::planner::Edit::Insert {
+			minutes: context.settings.task_minutes(tb::metadata(&task).minutes),
 			task: Box::new(task),
 			stream,
 			offset,

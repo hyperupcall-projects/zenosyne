@@ -30,6 +30,7 @@ const CALENDAR_ORDER_INFO: &str =
 const SLEEP_INFO: &str = "Each row is the night ending on that weekday. Bedtimes later than wake-up are on the preceding evening. Changes apply from today through four weeks ahead.";
 const GOOGLE_OAUTH_INFO: &str = "Create a Desktop OAuth client in Google Cloud; enable the Calendar API, Tasks API, and the Gmail API. Allow http://127.0.0.1 as a redirect.";
 const TASKS_INFO: &str = "A task cannot leave the Inbox until every required field is filled in.";
+const DEFAULT_DURATION_INFO: &str = "How long a task without an estimated time lasts once you give it a time or put it in a time block. Tasks already scheduled keep their length.";
 const DISTRACTION_INFO: &str = "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.";
 const SLACK_INFO: &str = "Done through the Zenosyne Slack bridge, which must be running. Connect each workspace with the bridge's private link so it may change your status and notifications. Changes end with the time block, and are undone when the routine ends or Zenosyne closes.";
 const GMAIL_INFO: &str = "Use to fetch the title and description of Gmail emails from their URL, and to list contacts under People.";
@@ -62,13 +63,14 @@ impl std::fmt::Display for NumberOption {
 
 /// Show every value in a dropdown, including in narrow panels.
 fn number_dropdown<'a>(
-	range: std::ops::RangeInclusive<u32>,
+	values: impl IntoIterator<Item = u32>,
 	selected: u32,
 	label: impl Fn(u32) -> String,
 	on_select: impl Fn(u32) -> Message + 'a,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let options: Vec<_> = range
+	let options: Vec<_> = values
+		.into_iter()
 		.map(|value| NumberOption {
 			value,
 			label: label(value),
@@ -1380,6 +1382,20 @@ fn tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		|required| Message::TimeBlocking(crate::timeblocking::Action::RequirePriority(required)),
 		metrics,
 	));
+	section = section.push(field_with_info(
+		"Default duration",
+		DEFAULT_DURATION_INFO,
+		number_dropdown(
+			config::CalendarSettings::TASK_MINUTES,
+			settings.default_task_minutes(),
+			|minutes| format!("{minutes} minutes"),
+			|minutes| {
+				Message::TimeBlocking(crate::timeblocking::Action::DefaultTaskMinutes(minutes))
+			},
+			metrics,
+		),
+		metrics,
+	));
 	indent(
 		column![
 			section,
@@ -1885,6 +1901,48 @@ mod tests {
 			.collect();
 		assert!(positions[0] > 0.0, "the triage switches come first");
 		assert!(positions[0] < positions[1]);
+		assert!(ui.find("Default duration").unwrap().bounds().y < positions[0]);
+
+		// The dropdown opens onto every duration, also in a narrow panel.
+		for width in [200.0, 420.0] {
+			let size = iced::Size::new(width, 2400.0);
+			let metrics = Metrics::of(size);
+			let mut chosen = Vec::new();
+			// Its options are drawn rather than found by their text, so click
+			// down the open menu.
+			for offset in (12..260).step_by(6) {
+				let mut ui =
+					Simulator::with_size(Settings::default(), size, tasks(&state, &metrics));
+				let label = ui.find("Default duration").unwrap().bounds();
+				let y = if metrics.breakpoint.is_compact() {
+					label.y + label.height + 14.0
+				} else {
+					label.center_y()
+				};
+				for y in [y, y + offset as f32] {
+					let position = iced::Point::new(width - 50.0, y);
+					ui.point_at(position);
+					let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+						position,
+					})]);
+					let _ = ui.simulate(iced_test::simulator::click());
+				}
+				for message in ui.into_messages() {
+					if let Message::TimeBlocking(crate::timeblocking::Action::DefaultTaskMinutes(
+						minutes,
+					)) = message
+					{
+						chosen.push(minutes);
+					}
+				}
+			}
+			chosen.dedup();
+			assert_eq!(
+				chosen,
+				config::CalendarSettings::TASK_MINUTES,
+				"at {width}px"
+			);
+		}
 	}
 
 	#[test]

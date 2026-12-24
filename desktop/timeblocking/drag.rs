@@ -50,8 +50,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			let Some(id) = take_drag(state) else {
 				return Task::none();
 			};
-			let minutes = event(state, &id).map(|t| metadata(t).minutes).unwrap_or(0);
-			let minutes = if minutes == 0 { 30 } else { minutes };
+			let estimate = event(state, &id).map_or(0, |t| metadata(t).minutes);
+			let minutes = state.config.calendar.task_minutes(estimate);
 			return plan(
 				state,
 				super::Action::Schedule(
@@ -218,8 +218,7 @@ fn drop_week_list(state: &mut State, target: Option<String>, after: bool) -> Tas
 		place_week_card(state, &id, day, target.as_deref(), after);
 		return Task::none();
 	}
-	let Some((start, end)) = week_drop_times(&task, day, state.config.calendar.day_start_hour())
-	else {
+	let Some((start, end)) = week_drop_times(&task, day, &state.config.calendar) else {
 		state.calendar.error = Some("This time does not exist on the destination day".into());
 		return Task::none();
 	};
@@ -237,16 +236,16 @@ fn drop_week_list(state: &mut State, target: Option<String>, after: bool) -> Tas
 pub(crate) fn week_drop_times(
 	task: &Event,
 	day: NaiveDate,
-	boundary: u32,
+	settings: &crate::config::CalendarSettings,
 ) -> Option<(DateTime<Local>, DateTime<Local>)> {
 	let (start, duration) = if task.all_day {
-		let minutes = metadata(task).minutes;
+		let minutes = settings.task_minutes(metadata(task).minutes);
 		(
 			calendar::at_clock(day, 9, 0),
-			chrono::Duration::minutes(i64::from(if minutes == 0 { 30 } else { minutes })),
+			chrono::Duration::minutes(i64::from(minutes)),
 		)
 	} else {
-		let source_day = calendar::day_at(task.start, boundary);
+		let source_day = calendar::day_at(task.start, settings.day_start_hour());
 		let offset = task.start.date_naive().signed_duration_since(source_day);
 		let date = day.checked_add_signed(offset)?;
 		(

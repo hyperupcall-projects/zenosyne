@@ -31,7 +31,7 @@ pub(crate) fn timed(state: &State) -> Option<Event> {
 	};
 	let mut task = task.clone();
 	task.start = start;
-	task.end = start + duration(&task);
+	task.end = start + duration(state, &task);
 	task.all_day = false;
 	Some(task)
 }
@@ -66,7 +66,7 @@ pub(crate) fn week_list(state: &State, day: NaiveDate) -> Option<(Option<String>
 	// Matches `drop_week_list`: a task already timed on the day keeps its
 	// time and only moves in the list.
 	if task.all_day || calendar::day_at(task.start, boundary) != day {
-		let (start, end) = tb::week_drop_times(task, day, boundary)?;
+		let (start, end) = tb::week_drop_times(task, day, &state.config.calendar)?;
 		preview.start = start;
 		preview.end = end;
 		preview.all_day = false;
@@ -155,24 +155,23 @@ impl Slot {
 }
 
 /// How long the task runs once timed, matching [`Action::DropTime`].
-fn duration(task: &Event) -> chrono::Duration {
-	chrono::Duration::minutes(i64::from(match tb::metadata(task).minutes {
-		0 => 30,
-		minutes => minutes,
-	}))
+fn duration(state: &State, task: &Event) -> chrono::Duration {
+	let settings = &state.config.calendar;
+	chrono::Duration::minutes(i64::from(settings.task_minutes(tb::metadata(task).minutes)))
 }
 
 /// When a task dropped between `above` and `below` would start: right as the
 /// timed row above ends, or so it ends as the timed row below starts. With no
 /// timed row on either side it goes on the day as a whole.
 fn gap_start(
+	state: &State,
 	task: &Event,
 	above: Option<&Slot>,
 	below: Option<&Slot>,
 ) -> Option<chrono::DateTime<chrono::Local>> {
 	match (above.filter(|s| !s.all_day), below.filter(|s| !s.all_day)) {
 		(Some(above), _) => Some(above.end),
-		(None, Some(below)) => Some(below.start - duration(task)),
+		(None, Some(below)) => Some(below.start - duration(state, task)),
 		(None, None) => None,
 	}
 }
@@ -190,7 +189,7 @@ fn between(state: &State, day: NaiveDate) -> Option<(Option<String>, Event)> {
 	let mut task = task.clone();
 	match start {
 		Some(start) => {
-			task.end = *start + duration(&task);
+			task.end = *start + duration(state, &task);
 			task.start = *start;
 			task.all_day = false;
 		}
@@ -237,7 +236,7 @@ pub(crate) fn day_list<'a>(
 		let below = neighbours.get(k);
 		wrap(Message::TimeBlocking(Action::DropAt {
 			after: above.map(|slot| slot.id.clone()),
-			start: gap_start(task, above, below),
+			start: gap_start(state, task, above, below),
 		}))
 	};
 	let shown = between(state, day).and_then(|(after, moved)| {

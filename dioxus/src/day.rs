@@ -1190,7 +1190,7 @@ pub struct TaskFields {
 }
 
 impl TaskFields {
-	pub fn new(task: &Event) -> Self {
+	pub fn new(task: &Event, settings: &CalendarSettings) -> Self {
 		let deadline = calendar::deadline::input_text(task);
 		Self {
 			color_input: tb::metadata(task)
@@ -1211,7 +1211,10 @@ impl TaskFields {
 				calendar::clock_label(task.start)
 			},
 			end: if task.all_day {
-				"09:30".to_owned()
+				// A task starts and ends on its one day.
+				let minutes = settings.task_minutes(tb::metadata(task).minutes);
+				let end = (9 * 60 + minutes).min(24 * 60 - 1);
+				format!("{:02}:{:02}", end / 60, end % 60)
 			} else {
 				calendar::clock_label(task.end)
 			},
@@ -2504,7 +2507,7 @@ mod tests {
 			.metadata
 			.deadline =
 			Some(zenosyne_core::calendar::deadline::parse_input("2026-11-05 17:30").unwrap());
-		let mut fields = TaskFields::new(&timed);
+		let mut fields = TaskFields::new(&timed, &CalendarSettings::default());
 		assert_eq!(fields.description, "Notes");
 		assert_eq!(fields.estimate, "45");
 		assert_eq!(fields.date, "2026-10-26");
@@ -2555,7 +2558,10 @@ mod tests {
 
 	#[test]
 	fn task_fields_refuse_what_google_would_not_keep() {
-		let mut fields = TaskFields::new(&task("a", "Write", None, 1, 45, false));
+		let mut fields = TaskFields::new(
+			&task("a", "Write", None, 1, 45, false),
+			&CalendarSettings::default(),
+		);
 		fields.estimate = "soon".into();
 		assert!(fields.estimate_change().is_err());
 		fields.estimate = "10081".into();

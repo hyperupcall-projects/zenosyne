@@ -4,6 +4,63 @@ use chrono::Duration;
 use zenosyne_core::{calendar, config::CalendarSettings, task_edit, timeblocking};
 
 #[test]
+fn unestimated_tasks_keep_the_default_duration_they_were_planned_with() {
+	let mut settings = CalendarSettings {
+		default_task_minutes: 15,
+		..Default::default()
+	};
+	let mut block = calendar::sample_snapshot().events.remove(0);
+	block.id = "default-duration-block".into();
+	block.calendar_id = "app".into();
+	block.all_day = false;
+	block.end = block.start + Duration::hours(2);
+	let key = timeblocking::block_key(&block);
+	let day = block.start.date_naive();
+	let mut tasks: Vec<calendar::Event> = Vec::new();
+	for (order, change) in [
+		task_edit::Change::Block(key.clone(), block.start, block.end),
+		task_edit::Change::Reorder(Some(key.clone()), 1, day),
+		task_edit::Change::Block(key.clone(), block.start, block.end),
+	]
+	.into_iter()
+	.enumerate()
+	{
+		// Another default applies only to what is planned after it.
+		if order == 2 {
+			settings.default_task_minutes = 60;
+		}
+		let title = format!("default duration {order}");
+		let task =
+			calendar::operations::create_task(&settings, &title, "", Some(day), None).unwrap();
+		for task in task_edit::save_and_reflow(
+			task,
+			settings.clone(),
+			change,
+			order as i64,
+			vec![block.clone()],
+			tasks.clone(),
+		)
+		.unwrap()
+		{
+			tasks.retain(|previous| previous.id != task.id);
+			tasks.push(task);
+		}
+	}
+	tasks.sort_by_key(|task| timeblocking::metadata(task).order);
+	let lengths: Vec<_> = tasks
+		.iter()
+		.map(|task| (task.end - task.start).num_minutes())
+		.collect();
+	assert_eq!(lengths, [15, 15, 60]);
+	assert_eq!(tasks[2].start, block.start + Duration::minutes(30));
+	assert!(
+		tasks
+			.iter()
+			.all(|task| timeblocking::metadata(task).minutes == 0)
+	);
+}
+
+#[test]
 fn adding_four_tasks_keeps_all_four_assigned_after_automatic_layout() {
 	let settings = CalendarSettings::default();
 	let mut block = calendar::sample_snapshot().events.remove(0);
@@ -266,6 +323,7 @@ fn parallel_stream_names_and_item_times_survive_reloading() {
 				task: Box::new(task),
 				stream,
 				offset,
+				minutes: 45,
 			},
 		)
 		.unwrap();
