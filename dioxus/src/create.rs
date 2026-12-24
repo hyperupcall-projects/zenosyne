@@ -5,9 +5,12 @@ use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
 use zenosyne_core::ai_input::events::ReviewDate;
 use zenosyne_core::calendar::all_day::Mode;
+use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::calendar::{self, Calendar, Details, Event};
-use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
+use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::habits::Habit;
+use zenosyne_core::places::{Place, PlaceSettings};
 use zenosyne_core::recurrence::{self, Rule};
 use zenosyne_core::task_input::{self, Value};
 use zenosyne_core::timeblocking as tb;
@@ -15,7 +18,10 @@ use zenosyne_core::timeblocking as tb;
 use crate::ai_input::{self, Capture, CaptureIcons, TaskDraft};
 use crate::calendar_gestures::TimeRange;
 use crate::day::{self, NewEvent};
-use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsField, worker};
+use crate::editor::{
+	DescriptionField, Field, FormSection, HabitField, LabelsField, LocationField, ProjectsField,
+	add_label, worker,
+};
 use crate::repeat::RepeatEditor;
 use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
 use serde_json::json;
@@ -74,16 +80,38 @@ fn task_in_range(range: TimeRange) -> TaskDraft {
 	task
 }
 
-/// Adds a habit event counting towards the habit of its title, which is
-/// created when there is none, as the desktop's Inbox does. Blocking: callers
-/// run it on a worker.
-fn create_habit(new: &NewEvent, rule: Rule, settings: &CalendarSettings) -> Result<(), String> {
+/// What a new time block or habit has besides an event's fields.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Extras {
+	/// `None` until one is chosen: a time block then happens once, and a habit
+	/// repeats weekly.
+	rule: Option<Rule>,
+	projects: Vec<u64>,
+	labels: Vec<String>,
+	/// The habit picked for a habit event. `None` matches the title.
+	habit: Option<String>,
+}
+
+/// A new time block or habit as the draft that edits one once it exists.
+fn item_draft(
+	new: &NewEvent,
+	extras: &Extras,
+	habit: bool,
+	settings: &CalendarSettings,
+) -> Result<calendar::EditDraft, String> {
 	let (start, end) = new.range()?;
-	let color = calendar::colors::selection(&new.color_input)?;
 	let event = Event {
 		details: Details {
 			description: new.description.clone(),
-			habit: true,
+			color_id: calendar::colors::selection(&new.color_input)?,
+			habit,
+			projects: extras.projects.clone(),
+			// Habits have no labels, as in their editor.
+			labels: if habit {
+				Vec::new()
+			} else {
+				extras.labels.clone()
+			},
 			..Default::default()
 		},
 		..Event::new(
@@ -95,11 +123,48 @@ fn create_habit(new: &NewEvent, rule: Rule, settings: &CalendarSettings) -> Resu
 		)
 	};
 	let mut draft = calendar::EditDraft::from_event(&event);
-	draft.rule = rule;
-	// A rule that cannot be written leaves no new habit behind.
+	draft.rule = item_rule(extras.rule.as_ref(), habit, start.date_naive());
+	// Refused here, a rule that cannot be written leaves no new habit behind.
 	draft.recurrence_lines()?;
-	let habit = crate::habits::for_title(&new.title)?;
-	calendar::create_habit(&draft, color.as_deref(), &habit).map(|_| ())
+	Ok(draft)
+}
+
+/// The rule chosen, or the one a time block or habit starts from.
+fn item_rule(chosen: Option<&Rule>, habit: bool, first_day: NaiveDate) -> Rule {
+	chosen.cloned().unwrap_or_else(|| {
+		if habit {
+			Rule::weekly(first_day)
+		} else {
+			Rule::never(first_day)
+		}
+	})
+}
+
+/// Blocking: callers run it on a worker. Returns the block's id and calendar.
+fn create_time_block(
+	new: &NewEvent,
+	extras: &Extras,
+	settings: &CalendarSettings,
+) -> Result<(String, String), String> {
+	let draft = item_draft(new, extras, false, settings)?;
+	calendar::create_time_block_from(settings.app_calendar.as_deref(), &draft)
+}
+
+/// Adds a habit event counting towards the habit picked, or else the one of
+/// its title, which is created when there is none, as the desktop's Inbox
+/// does. Blocking: callers run it on a worker.
+fn create_habit(
+	new: &NewEvent,
+	extras: &Extras,
+	settings: &CalendarSettings,
+) -> Result<calendar::api::HabitEvent, String> {
+	let draft = item_draft(new, extras, true, settings)?;
+	let habit = match &extras.habit {
+		Some(id) => id.clone(),
+		None => crate::habits::for_title(&new.title)?,
+	};
+	let color = Some(draft.color_input.as_str()).filter(|color| !color.is_empty());
+	calendar::create_habit(&draft, color, &habit)
 }
 
 /// What a recognized keyword will set, in words.
@@ -124,6 +189,7 @@ pub fn CreateSheet(
 	settings: CalendarSettings,
 	#[props(default)] models: zenosyne_core::ai_input::Settings,
 	projects: ProjectsSettings,
+	#[props(default)] places: PlaceSettings,
 	calendars: Vec<Calendar>,
 	default_calendar: Option<String>,
 	day: NaiveDate,
@@ -146,6 +212,7 @@ pub fn CreateSheet(
 	#[props(default)]
 	events: Vec<Event>,
 	#[props(default = TimeFormat::TwentyFourHour)] time_format: TimeFormat,
+	#[props(default)] on_config: Option<EventHandler<Config>>,
 	on_created: EventHandler<()>,
 	on_close: EventHandler<()>,
 ) -> Element {
@@ -172,7 +239,8 @@ pub fn CreateSheet(
 	let mut title = use_signal(move || initial_title);
 	let mut description = use_signal(move || initial_description);
 	let mut color_input = use_signal(String::new);
-	let mut habit_rule = use_signal(|| None::<Rule>);
+	let block_extras = use_signal(Extras::default);
+	let habit_extras = use_signal(Extras::default);
 	let mut date = use_signal(|| range.map_or(day, |range| range.start.date()).to_string());
 	let mut end_date = use_signal(|| range.map_or(day, |range| range.end.date()).to_string());
 	let mut all_day = use_signal(|| false);
@@ -220,6 +288,7 @@ pub fn CreateSheet(
 		form,
 	};
 	let (context_title, context_task) = task_details().merge(&title(), today, &projects);
+	let task_anchor = calendar::deadline::parse_date(&context_task.due).unwrap_or(today);
 	let ai_context = json!({"title":context_title,"description":description(),"due":context_task.due,"due_time":context_task.due_time,"deadline":context_task.deadline,"metadata":context_task.metadata,"projects":projects.items,"today":today.to_string()});
 	let patch_projects = projects.clone();
 
@@ -270,10 +339,11 @@ pub fn CreateSheet(
 		.map_or_else(Vec::new, |(from, _)| {
 			calendar::span::occupied(from, None, &events, &calendars, &settings)
 		});
-	// A habit always repeats: weekly on its first day until another rule is
-	// chosen, as the desktop starts one.
 	let first_day = NaiveDate::parse_from_str(date().trim(), "%Y-%m-%d").unwrap_or(day);
-	let rule = habit_rule().unwrap_or_else(|| Rule::weekly(first_day));
+	let habit = kind() == Kind::Habit;
+	let mut extras = if habit { habit_extras } else { block_extras };
+	// A habit always repeats, so its switch is locked on.
+	let rule = item_rule(extras.read().rule.as_ref(), habit, first_day);
 	let week_start = settings.first_day_of_week;
 	let tab = |label: &'static str, this: Kind| {
 		rsx! {
@@ -293,7 +363,6 @@ pub fn CreateSheet(
 	};
 
 	let submit_projects = projects.clone();
-	let habit_rule_now = rule.clone();
 	let save = Callback::new(move |batch: bool| {
 		if busy() || ai_active() || (capture().reads_events() && selected().is_none()) {
 			return;
@@ -308,7 +377,7 @@ pub fn CreateSheet(
 		let projects = submit_projects.clone();
 		let target = calendar_id();
 		let chosen = kind();
-		let rule = habit_rule_now.clone();
+		let extras = extras();
 		busy.set(true);
 		adding_all.set(batch);
 		error.set(None);
@@ -319,18 +388,19 @@ pub fn CreateSheet(
 				new.combined &= chosen == Kind::Event;
 				let settings = settings.clone();
 				let target = target.clone();
-				let rule = rule.clone();
+				let extras = extras.clone();
 				let saving_proposal = selected().filter(|_| chosen == Kind::Event);
 				let (task_title, mut task) = task_details().merge(&new.title, today, &projects);
 				let result = worker(move || match chosen {
 					Kind::Task => {
 						task.metadata.color = calendar::colors::selection(&new.color_input)?;
 						task.save(&task_title, &new.description, &settings)
+							.map(|_| ())
 					}
 					Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
 					Kind::Event => day::create_event(&new, &target),
-					Kind::Block => day::create_time_block(&new, &settings),
-					Kind::Habit => create_habit(&new, rule, &settings),
+					Kind::Block => create_time_block(&new, &extras, &settings).map(|_| ()),
+					Kind::Habit => create_habit(&new, &extras, &settings).map(|_| ()),
 				})
 				.await;
 				if let Err(message) = result {
@@ -466,10 +536,15 @@ pub fn CreateSheet(
 							draft: task_details,
 							description,
 							projects: projects.clone(),
+							places: places.clone(),
 							events: events.clone(),
 							time_format,
 							today,
+							repeat_anchor: task_anchor,
+							week_start,
 							disabled: busy(),
+							on_config,
+							on_error: move |message| error.set(Some(message)),
 						}
 					} else {
 						FormSection { title: "Occurrence",
@@ -550,17 +625,18 @@ pub fn CreateSheet(
 									}
 								},
 							}
-							if kind() == Kind::Habit {
+							if kind() != Kind::Event {
 								RepeatEditor {
+									key: "{kind():?}",
 									rule: rule.clone(),
 									anchor: first_day,
 									first_day: week_start,
 									busy: busy(),
-									locked: true,
+									locked: habit,
 									on_action: move |action: recurrence::Action| {
 										let mut next = rule.clone();
 										next.apply_action(action, first_day);
-										habit_rule.set(Some(next));
+										extras.write().rule = Some(next);
 									},
 								}
 							}
@@ -589,6 +665,45 @@ pub fn CreateSheet(
 								busy: busy(),
 								on_input: move |value| description.set(value),
 								on_commit: move |value| description.set(value),
+							}
+						}
+						if kind() != Kind::Event {
+							FormSection { key: "{kind():?}", title: "Organization",
+								ProjectsField {
+									selected: extras.read().projects.clone(),
+									projects: projects.clone(),
+									busy: busy(),
+									on_add: move |id| {
+										let mut extras = extras.write();
+										if !extras.projects.contains(&id) {
+											extras.projects.push(id);
+											extras.projects.sort_unstable();
+										}
+									},
+									on_remove: move |id| extras.write().projects.retain(|existing| *existing != id),
+								}
+								if habit {
+									HabitField {
+										current: extras.read().habit.clone(),
+										none: Some("Match the title"),
+										busy: busy(),
+										on_pick: move |habit: Option<Habit>| {
+											// The event goes by its habit's name.
+											if let Some(habit) = &habit {
+												title.set(habit.name.clone());
+											}
+											extras.write().habit = habit.map(|habit| habit.id);
+										},
+									}
+								} else {
+									LabelsField {
+										labels: extras.read().labels.clone(),
+										events: events.clone(),
+										busy: busy(),
+										on_add: move |label: String| add_label(&mut extras.write().labels, &label),
+										on_remove: move |label: String| extras.write().labels.retain(|existing| existing != &label),
+									}
+								}
 							}
 						}
 					}
@@ -977,10 +1092,15 @@ fn TaskDetails(
 	mut draft: Signal<TaskDraft>,
 	mut description: Signal<String>,
 	projects: ProjectsSettings,
+	places: PlaceSettings,
 	events: Vec<Event>,
 	time_format: TimeFormat,
 	today: NaiveDate,
+	repeat_anchor: NaiveDate,
+	week_start: FirstDayOfWeek,
 	disabled: bool,
+	on_config: Option<EventHandler<Config>>,
+	on_error: EventHandler<String>,
 ) -> Element {
 	let values = draft();
 	let metadata = values.metadata.clone();
@@ -1002,6 +1122,8 @@ fn TaskDetails(
 	});
 	let (deadline_day, deadline_time) = deadline_parts(&values.deadline);
 	let has_deadline = !deadline_day.is_empty();
+	let place = metadata.location.and_then(|id| places.place(id)).cloned();
+	let rule = values.repeat.unwrap_or_else(|| Rule::never(repeat_anchor));
 	// A length chosen on the span is the estimate.
 	let set_minutes = move |minutes: i64| {
 		let mut draft = draft;
@@ -1041,13 +1163,7 @@ fn TaskDetails(
 							value: values.due.clone(),
 							label: "Due date",
 							disabled,
-							on_change: move |value: String| {
-								let mut draft = draft.write();
-								if value.is_empty() {
-									draft.due_time.clear();
-								}
-								draft.due = value;
-							},
+							on_change: move |value| draft.write().set_due(value),
 						}
 						if timed {
 							TimeChip {
@@ -1065,11 +1181,7 @@ fn TaskDetails(
 								aria_label: "Clear due date",
 								title: "Clear due date",
 								disabled,
-								onclick: move |_| {
-									let mut draft = draft.write();
-									draft.due.clear();
-									draft.due_time.clear();
-								},
+								onclick: move |_| draft.write().set_due(String::new()),
 								"×"
 							}
 						}
@@ -1102,6 +1214,13 @@ fn TaskDetails(
 				if !dated {
 					p { class: "hint", "Without a day, it goes to the Inbox, unless the title names one." }
 				}
+			}
+			RepeatEditor {
+				rule,
+				anchor: repeat_anchor,
+				first_day: week_start,
+				busy: disabled,
+				on_action: move |action| draft.write().change_repeat(action, repeat_anchor),
 			}
 			Field { label: "Deadline",
 				div { class: "span-fields",
@@ -1147,6 +1266,22 @@ fn TaskDetails(
 				on_input: move |value| description.set(value),
 				on_commit: move |value| description.set(value),
 			}
+			LocationField {
+				current: place,
+				text: String::new(),
+				places: places.clone(),
+				busy: disabled,
+				on_error,
+				on_pick: move |place: Option<Place>| {
+					let id = place.map(|place| place.id);
+					if let Some(on_config) = on_config
+						&& id.is_some_and(|id| places.place(id).is_none())
+					{
+						on_config.call(day::load_config());
+					}
+					draft.write().metadata.location = id;
+				},
+			}
 		}
 		FormSection { title: "Organization",
 			ProjectsField {
@@ -1166,19 +1301,7 @@ fn TaskDetails(
 				labels: metadata.labels.clone(),
 				events,
 				busy: disabled,
-				on_add: move |label: String| {
-					let label = label.trim().trim_start_matches('#').to_owned();
-					let mut draft = draft.write();
-					if !label.is_empty()
-						&& !draft
-							.metadata
-							.labels
-							.iter()
-							.any(|existing| existing.eq_ignore_ascii_case(&label))
-					{
-						draft.metadata.labels.push(label);
-					}
-				},
+				on_add: move |label: String| add_label(&mut draft.write().metadata.labels, &label),
 				on_remove: move |label: String| draft.write().metadata.labels.retain(|existing| existing != &label),
 			}
 			Field { label: "Estimate (minutes)",
@@ -1435,6 +1558,11 @@ mod media_tests {
 		let mut dom = VirtualDom::new(task_app);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
+		let occurrence = html.find("aria-label=\"Occurrence\"").unwrap();
+		let details = html.find("aria-label=\"Details\"").unwrap();
+		let organization = html.find("aria-label=\"Organization\"").unwrap();
+		assert!(html[occurrence..details].contains(">Repeat</span>"));
+		assert!(html[details..organization].contains(">Add location</button>"));
 		for shown in [
 			"aria-label=\"Occurrence\"",
 			"aria-label=\"Details\"",
@@ -1473,6 +1601,243 @@ mod media_tests {
 			"event duration slider"
 		);
 		assert!(html.contains("45 min"), "{html}");
+	}
+
+	#[test]
+	fn a_new_task_saves_its_location_and_repeat_together() {
+		use calendar::operations;
+		use recurrence::{Action, RepeatMode};
+
+		let day = NaiveDate::from_ymd_opt(2031, 6, 12).unwrap();
+		let settings = CalendarSettings::default();
+		for (time, title) in [
+			("", "Return library books"),
+			("14:30", "Meet at the library"),
+		] {
+			let mut draft = TaskDraft::default();
+			draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+			assert_eq!(draft.due, day.to_string());
+			draft.change_repeat(Action::Repeat(RepeatMode::Daily), day);
+			draft.change_repeat(Action::Count("3".into()), day);
+			draft.due_time = time.into();
+			draft.deadline = "2031-06-13".into();
+			draft.metadata.location = Some(42);
+			let (_, draft) = draft.merge(title, day, &ProjectsSettings::default());
+			let task = draft.save(title, "Bring the book bag", &settings).unwrap();
+			let saved = operations::cached_event(&task.calendar_id, &task.id)
+				.unwrap()
+				.unwrap();
+			assert_eq!(saved.start.date_naive(), day);
+			assert_eq!(saved.all_day, time.is_empty());
+			if !time.is_empty() {
+				assert_eq!(calendar::clock_label(saved.start), time);
+			}
+			assert_eq!(tb::metadata(&saved).location, Some(42));
+			assert!(tb::metadata(&saved).deadline.unwrap().each.is_some());
+			assert_eq!(
+				saved.details.recurrence,
+				["RRULE:FREQ=DAILY;INTERVAL=1;COUNT=3"]
+			);
+		}
+
+		let mut draft = TaskDraft::default();
+		draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+		draft.change_repeat(Action::Repeat(RepeatMode::Never), day);
+		assert!(draft.repeat.is_none());
+		draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+		draft.set_due(String::new());
+		assert!(draft.repeat.is_none());
+	}
+
+	/// The add sheet open on `kind`, with a habit library to pick from.
+	#[component]
+	fn ItemSheet(kind: Kind) -> Element {
+		let habits = use_signal(|| zenosyne_core::habits::Library {
+			habits: vec![Habit::new("read", "Read a book")],
+			..Default::default()
+		});
+		use_context_provider(|| crate::habits::EventNames(habits));
+		rsx! {
+			CreateSheet {
+				settings: CalendarSettings::default(),
+				projects: ProjectsSettings::default(),
+				calendars: vec![],
+				default_calendar: None,
+				day: NaiveDate::from_ymd_opt(2026, 11, 17).unwrap(),
+				initial_kind: kind,
+				on_created: |_| {},
+				on_close: |_| {},
+			}
+		}
+	}
+
+	#[test]
+	fn a_new_time_block_and_habit_offer_repeat_and_organization() {
+		for kind in [Kind::Event, Kind::Block, Kind::Habit] {
+			let mut dom = VirtualDom::new_with_props(ItemSheet, ItemSheetProps { kind });
+			dom.rebuild_in_place();
+			let html = dioxus_ssr::render(&dom);
+			let section = |title: &str| {
+				html.split(&format!("aria-label=\"{title}\""))
+					.nth(1)
+					.and_then(|rest| rest.split("</section>").next())
+					.unwrap_or_default()
+			};
+			assert_eq!(
+				section("Occurrence").contains(">Repeat</span>"),
+				kind != Kind::Event,
+				"{kind:?}"
+			);
+			let organization = section("Organization");
+			assert_eq!(organization.contains("Add project"), kind != Kind::Event);
+			assert_eq!(organization.contains("Add label"), kind == Kind::Block);
+			for habit in ["aria-label=\"Habit\"", "Match the title", "Read a book"] {
+				assert_eq!(organization.contains(habit), kind == Kind::Habit, "{habit}");
+			}
+			if kind != Kind::Event {
+				assert!(html.find("\"Details\"") < html.find("\"Organization\""));
+				// A block starts off happening once; a habit always repeats.
+				let on = section("Occurrence").contains("aria-checked=\"true\"");
+				assert_eq!(on, kind == Kind::Habit);
+			}
+			// Every button but Add leaves the form unsubmitted.
+			let submits = html.matches("type=\"submit\"").count();
+			assert_eq!(submits, 1);
+			assert_eq!(
+				html.matches("<button").count(),
+				html.matches("type=\"button\"").count() + submits
+			);
+		}
+	}
+
+	#[test]
+	fn repeat_and_the_habit_picked_change_the_add_sheet() {
+		use dioxus::core::{Mutation, Mutations};
+		use dioxus::html::{
+			PlatformEventData, SerializedFormData, SerializedHtmlEventConverter,
+			SerializedMouseData, set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
+
+		fn dispatch(
+			dom: &mut VirtualDom,
+			edits: &Mutations,
+			name: &str,
+			data: fn() -> Box<dyn Any>,
+		) {
+			let ids: Vec<_> = edits
+				.edits
+				.iter()
+				.filter_map(|edit| match edit {
+					Mutation::NewEventListener { name: found, id } if found == name => Some(*id),
+					_ => None,
+				})
+				.collect();
+			// The controls are not told apart here, so each is tried until one
+			// has the effect looked for.
+			for id in ids {
+				let data = Rc::new(PlatformEventData::new(data())) as Rc<dyn Any>;
+				dom.runtime()
+					.handle_event(name, dioxus::core::Event::new(data, false), id);
+				dom.render_immediate(&mut dioxus::core::NoOpMutations);
+				let html = dioxus_ssr::render(dom);
+				if html.contains("Repeat interval") && name == "click"
+					|| html.contains("value=\"Read a book\"")
+				{
+					return;
+				}
+			}
+			panic!("no {name} listener had an effect");
+		}
+
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new_with_props(ItemSheet, ItemSheetProps { kind: Kind::Block });
+		let edits = dom.rebuild_to_vec();
+		assert!(!dioxus_ssr::render(&dom).contains("Repeat interval"));
+		dispatch(&mut dom, &edits, "click", || {
+			Box::<SerializedMouseData>::default()
+		});
+
+		// Picking a habit names the event after it.
+		let mut dom = VirtualDom::new_with_props(ItemSheet, ItemSheetProps { kind: Kind::Habit });
+		let edits = dom.rebuild_to_vec();
+		dispatch(&mut dom, &edits, "change", || {
+			Box::new(SerializedFormData::new("read".into(), Vec::new()))
+		});
+	}
+
+	#[test]
+	fn a_new_time_block_and_habit_save_their_repeat_and_organization() {
+		use calendar::operations::cached_event;
+		use recurrence::{Action, RepeatMode};
+
+		let day = NaiveDate::from_ymd_opt(2031, 6, 12).unwrap();
+		let settings = CalendarSettings {
+			app_calendar: Some("blocks".into()),
+			..Default::default()
+		};
+		let new = NewEvent {
+			title: " Deep work ".into(),
+			description: "Phone away".into(),
+			date: day.to_string(),
+			end_date: day.to_string(),
+			start: "09:00".into(),
+			end: "10:30".into(),
+			all_day: false,
+			combined: false,
+			color_input: String::new(),
+		};
+		let mut rule = Rule::never(day);
+		rule.apply_action(Action::Repeat(RepeatMode::Daily), day);
+		rule.apply_action(Action::Count("3".into()), day);
+		let mut extras = Extras {
+			projects: vec![4, 7],
+			habit: Some("read".into()),
+			..Default::default()
+		};
+		add_label(&mut extras.labels, " #focus ");
+		add_label(&mut extras.labels, "Focus");
+		add_label(&mut extras.labels, "#");
+		assert_eq!(extras.labels, ["focus"]);
+
+		let block = |extras: &Extras| {
+			let (id, calendar) = create_time_block(&new, extras, &settings).unwrap();
+			assert_eq!(calendar, "blocks");
+			cached_event(&calendar, &id).unwrap().unwrap()
+		};
+		assert!(block(&extras).details.recurrence.is_empty());
+		extras.rule = Some(rule);
+		let saved = block(&extras);
+		assert_eq!(saved.title, "Deep work");
+		assert_eq!(calendar::clock_label(saved.start), "09:00");
+		assert_eq!(calendar::clock_label(saved.end), "10:30");
+		assert!(saved.details.description.contains("Phone away"));
+		assert_eq!(saved.details.projects, [4, 7]);
+		assert_eq!(saved.details.labels, ["focus"]);
+		assert_eq!(
+			saved.details.recurrence,
+			["RRULE:FREQ=DAILY;INTERVAL=1;COUNT=3"]
+		);
+
+		let habit = |extras: &Extras| {
+			let made = create_habit(&new, extras, &settings).unwrap();
+			let saved = cached_event(&made.calendar_id, &made.id).unwrap().unwrap();
+			(made.habit_id.unwrap(), saved)
+		};
+		let (id, saved) = habit(&extras);
+		assert_eq!(id, "read");
+		assert!(saved.is_habit());
+		assert_eq!(saved.details.projects, [4, 7]);
+		assert!(saved.details.labels.is_empty());
+		assert_eq!(
+			saved.details.recurrence,
+			["RRULE:FREQ=DAILY;INTERVAL=1;COUNT=3"]
+		);
+		// Without one picked or a rule chosen, it matches the title and
+		// repeats weekly.
+		let (id, saved) = habit(&Extras::default());
+		assert_eq!(crate::habits::for_title("deep work").unwrap(), id);
+		assert!(saved.details.recurrence[0].contains("FREQ=WEEKLY"));
 	}
 
 	#[test]

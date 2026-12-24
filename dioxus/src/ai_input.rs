@@ -19,6 +19,7 @@ use zenosyne_core::{
 		voice::Patch,
 	},
 	config::{Config, ProjectsSettings},
+	recurrence::{Action, Rule},
 	timeblocking as tb,
 };
 
@@ -28,8 +29,28 @@ pub struct TaskDraft {
 	pub due_time: String,
 	pub deadline: String,
 	pub metadata: tb::Metadata,
+	pub repeat: Option<Rule>,
 }
 impl TaskDraft {
+	pub fn set_due(&mut self, due: String) {
+		if due.is_empty() {
+			self.due_time.clear();
+			self.repeat = None;
+		}
+		self.due = due;
+	}
+
+	pub fn change_repeat(&mut self, action: Action, anchor: chrono::NaiveDate) {
+		let mut rule = self.repeat.take().unwrap_or_else(|| Rule::never(anchor));
+		rule.apply_action(action, anchor);
+		if rule.repeats() {
+			if self.due.is_empty() {
+				self.due = anchor.to_string();
+			}
+			self.repeat = Some(rule);
+		}
+	}
+
 	pub fn merge(
 		&self,
 		text: &str,
@@ -61,10 +82,7 @@ impl TaskDraft {
 	}
 	pub fn apply(&mut self, patch: &Patch) {
 		if let Some(v) = &patch.due {
-			self.due = v.clone();
-			if v.is_empty() {
-				self.due_time.clear();
-			}
+			self.set_due(v.clone());
 		}
 		if let Some(v) = &patch.due_time {
 			self.due_time = v.clone();
@@ -90,7 +108,9 @@ impl TaskDraft {
 		title: &str,
 		description: &str,
 		settings: &zenosyne_core::config::CalendarSettings,
-	) -> Result<(), String> {
+	) -> Result<zenosyne_core::calendar::Event, String> {
+		use zenosyne_core::calendar::operations::{TaskSchedule, create_task_with_schedule};
+
 		if title.trim().is_empty() || title.chars().count() > 1024 {
 			return Err("Enter a task name (maximum 1024 characters)".into());
 		}
@@ -121,15 +141,17 @@ impl TaskDraft {
 					} as i64),
 			))
 		};
-		zenosyne_core::calendar::operations::create_task_at(
+		create_task_with_schedule(
 			settings,
 			title.trim(),
 			description,
-			due,
 			Some(self.metadata),
-			schedule,
+			TaskSchedule {
+				due,
+				time: schedule,
+				repeat: self.repeat,
+			},
 		)
-		.map(|_| ())
 	}
 }
 

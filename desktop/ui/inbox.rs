@@ -1929,6 +1929,21 @@ mod tests {
 	}
 
 	#[test]
+	fn only_an_event_is_created_with_a_meeting() {
+		let mut state = sidebar_state();
+		for (kind, meets) in [
+			(calendar::DraftKind::Event, true),
+			(calendar::DraftKind::TimeBlock, false),
+			(calendar::DraftKind::Habit, false),
+		] {
+			let _ = crate::app::update(&mut state, msg(Action::KindSelected(kind)));
+			let mut ui = simulator_of(&state, Size::new(400.0, 1600.0));
+			assert!(ui.find("Organization").is_ok(), "{kind:?}");
+			assert_eq!(ui.find("Meeting").is_ok(), meets, "{kind:?}");
+		}
+	}
+
+	#[test]
 	fn view_in_calendar_previews_the_form_and_returns_to_it() {
 		use crate::inbox::preview::PreviewAction;
 		for kind in [calendar::DraftKind::Task, calendar::DraftKind::Event] {

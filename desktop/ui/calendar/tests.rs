@@ -565,11 +565,21 @@ fn a_repeating_time_block_can_be_deleted_with_its_planned_tasks() {
 		details_pane(&state, &metrics),
 	);
 	assert!(ui.find("Delete all events").is_ok());
+	assert!(ui.find("Meeting").is_ok());
 	for label in labels {
 		assert!(ui.find(label).is_err());
 	}
 	drop(ui);
 	state.config.calendar.app_calendar = Some(calendar_id);
+	// Nor does a time block have a meeting.
+	let mut ui = iced_test::Simulator::with_size(
+		Default::default(),
+		metrics.size,
+		details_pane(&state, &metrics),
+	);
+	assert!(ui.find("Organization").is_ok());
+	assert!(ui.find("Meeting").is_err());
+	drop(ui);
 	for (label, scope) in labels.into_iter().zip([
 		calendar::SaveScope::CurrentAndFuture,
 		calendar::SaveScope::All,

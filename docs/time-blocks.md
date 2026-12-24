@@ -149,6 +149,7 @@ to Google.
 
 ## Android
 
+A new block can repeat, and be given projects and labels, from the **+** sheet.
 Tapping a time block on the phone opens the clock rail. Tasks can be added
 to a block and repeat with it the same way. **Focus** in
 the block's sheet opens the same focus mode, with the Pomodoro, distraction

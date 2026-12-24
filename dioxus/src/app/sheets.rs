@@ -14,7 +14,7 @@ pub(super) fn NewItemSheet(
 	on_close: EventHandler<()>,
 ) -> Element {
 	let Session {
-		config,
+		mut config,
 		mut revision,
 	} = use_context::<Session>();
 	let DayData {
@@ -22,15 +22,16 @@ pub(super) fn NewItemSheet(
 		calendar_sources,
 		..
 	} = use_context::<DayData>();
-	let config = config.read();
-	let settings = config.calendar.clone();
+	let current = config.read();
+	let settings = current.calendar.clone();
 	let calendars = calendar_sources();
 	let default_calendar = calendar::default_calendar_id(&calendars, &settings);
 	rsx! {
 		create::CreateSheet {
-			models: config.voice.clone(),
+			models: current.voice.clone(),
 			settings,
-			projects: config.projects.clone(),
+			projects: current.projects.clone(),
+			places: current.travel.clone(),
 			calendars,
 			default_calendar,
 			day,
@@ -40,7 +41,8 @@ pub(super) fn NewItemSheet(
 			initial_text,
 			shared_picture,
 			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
-			time_format: config.appearance.time_format,
+			time_format: current.appearance.time_format,
+			on_config: move |saved| config.set(saved),
 			on_created: move |()| revision.set(revision() + 1),
 			on_close,
 		}

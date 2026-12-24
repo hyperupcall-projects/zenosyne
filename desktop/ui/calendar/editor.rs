@@ -409,38 +409,15 @@ pub fn event_editor<'a>(
 		}
 	}
 	body = body.push(item_section(Section::Organization, organization, metrics));
-	if !event.is_task() && !event.details.habit && !new_habit {
-		let mut meeting = column![].spacing(metrics.spacing).width(Fill);
-		if !block {
-			meeting = meeting.push(meeting_section(
-				state,
-				&draft.meeting,
-				(!unsaved).then_some(event),
-				metrics,
-				|v| Message::EventEdit(EventEditMessage::EventEditMeeting(v)),
-			));
-		} else {
-			if !event.details.organizer.is_empty() {
-				meeting = meeting.push(
-					column![
-						label("Organizer"),
-						super::super::links::text(event.details.organizer.clone(), metrics.label()),
-					]
-					.spacing(4)
-					.width(Fill),
-				);
-			}
-			for link in super::super::meetings::links(event) {
-				meeting = meeting.push(super::super::meetings::join_button(link, metrics));
-			}
-			if !event.details.attendees.is_empty() && event.details.attendance.guests.is_empty() {
-				meeting = meeting.push(detail_line(
-					"Guests",
-					event.details.attendees.join("\n"),
-					metrics,
-				));
-			}
-		}
+	// A time block is time set aside for yourself, so it has no meeting.
+	if !block && !event.is_task() && !event.details.habit && !new_habit {
+		let meeting = meeting_section(
+			state,
+			&draft.meeting,
+			(!unsaved).then_some(event),
+			metrics,
+			|v| Message::EventEdit(EventEditMessage::EventEditMeeting(v)),
+		);
 		body = body.push(item_section(Section::Meeting, meeting, metrics));
 	}
 	let hidden = (!creating && !is_new_habit(event) && event.id != crate::inbox::NEW_EVENT_ID)
