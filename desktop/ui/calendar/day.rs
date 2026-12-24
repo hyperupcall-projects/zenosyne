@@ -144,7 +144,12 @@ fn grid_card<'a>(
 	let hours = crate::ui::controls::scrollable(content)
 		.direction(scrollable::Direction::Vertical(grid_scrollbar()))
 		.id(iced::widget::Id::new(DAY_SCROLL))
-		.on_scroll(grid_scrolled)
+		.on_scroll(|viewport| {
+			Message::Calendar(CalendarMessage::CalendarDayGridScrolled(
+				viewport.absolute_offset().y,
+				viewport.bounds().height,
+			))
+		})
 		.height(Fill)
 		.width(Fill);
 	// Draw the seam on top of the grid so a fractionally positioned canvas

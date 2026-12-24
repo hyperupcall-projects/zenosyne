@@ -434,6 +434,10 @@ pub struct State {
 	/// How far down the calendar grid is scrolled, and how much of it shows.
 	/// A zoom with no pointer to hold still holds the middle of this instead.
 	pub grid_scroll: (f32, f32),
+	/// How many hours down the panel's day grid is scrolled. Another screen in
+	/// the panel drops the grid, so this is where it comes back to. Counted in
+	/// hours because a range view can zoom while the grid is away.
+	day_scroll_hours: f32,
 	/// Whether the month picker is showing over the range overview. The day
 	/// panel's own picker is `calendar.month_open`.
 	pub overview_month_open: bool,
@@ -857,6 +861,8 @@ pub enum CalendarMessage {
 	WeekScrolled(f32),
 	/// The vertical scroll of whichever grid is showing: its top and height.
 	CalendarGridScrolled(f32, f32),
+	/// The same for the day grid, in the panel or beside it.
+	CalendarDayGridScrolled(f32, f32),
 	/// Scroll the hour grid by a number of hours, from the arrow keys.
 	CalendarGridStepped(i32),
 	/// An event or time block is being dragged on a grid.
@@ -1171,6 +1177,7 @@ impl State {
 			week_hover: None,
 			week_scroll_x: 0.0,
 			grid_scroll: (0.0, 0.0),
+			day_scroll_hours: 0.0,
 			overview_month_open: false,
 			overview_month: calendar::first_of_month(calendar::day_at(
 				crate::clock::now(),
@@ -1511,6 +1518,14 @@ impl State {
 			.collect()
 	}
 
+	/// Whether the panel itself is showing the day grid. Writing a new task
+	/// takes the whole sidebar, grid included.
+	fn panel_day_grid_showing(&self) -> bool {
+		!self.task_creation_window
+			&& self.screen == Screen::Calendar
+			&& !(self.sidebar.is_some() && self.inbox.draft.is_some())
+	}
+
 	/// Day planning keeps the task list in the panel and the calendar beside it.
 	pub fn day_plan_active(&self) -> bool {
 		!self.task_creation_window
@@ -1808,6 +1823,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 		Message::System(SystemMessage::FlashFrame(_)) | Message::Task(TaskMessage::WeekDragScroll)
 	);
 	state.habits.roll_over();
+	let had_day_grid = state.panel_day_grid_showing();
 	let task = dispatch(state, message);
 	if let Some(screen) = state.current_agenda_or_tasks() {
 		state.last_agenda_or_tasks = screen;
@@ -1876,7 +1892,13 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	let activities = state.current_activities();
 	state.activity.observe(activities, Instant::now());
 	errors::capture(state);
-	Task::batch([task, routine, selection, editor, travel, fetch])
+	// A day grid that comes back is a new widget, scrolled to midnight.
+	let scroll = if !had_day_grid && state.panel_day_grid_showing() {
+		ui::calendar::scroll_day_to(state.day_scroll_hours * state.calendar.hour_height)
+	} else {
+		Task::none()
+	};
+	Task::batch([task, routine, selection, editor, travel, fetch, scroll])
 }
 
 /// Keep the floating range view/editor separate from panel geometry and reservation.

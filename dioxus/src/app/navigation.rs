@@ -14,6 +14,8 @@ pub(super) struct Navigation {
 	pub month_open: Signal<bool>,
 	pub month_shown: Signal<NaiveDate>,
 	pub scrolled: Signal<bool>,
+	/// The planner's period whose timeline has been put in place.
+	pub plan_scrolled: Signal<Option<schedule::Period>>,
 	pub follow_today: Signal<bool>,
 	pub pending_open: Signal<Option<String>>,
 }
@@ -74,6 +76,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 	let month_open = use_signal(|| false);
 	let month_shown = use_signal(|| calendar::first_of_month(*current_day.peek()));
 	let scrolled = use_signal(|| false);
+	let plan_scrolled = use_signal(|| None);
 	let follow_today = use_signal(|| true);
 	let pending_open = use_signal(|| None::<String>);
 	Navigation {
@@ -88,6 +91,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 		month_open,
 		month_shown,
 		scrolled,
+		plan_scrolled,
 		follow_today,
 		pending_open,
 	}
@@ -194,7 +198,6 @@ pub(super) fn Topbar() -> Element {
 		task_tab,
 		mut plan_menu_open,
 		plan_anchor,
-		mut scrolled,
 		..
 	} = navigation;
 	let Panels {
@@ -211,7 +214,6 @@ pub(super) fn Topbar() -> Element {
 		show_more.set(false);
 		show_clock.set(false);
 		plan_menu_open.set(false);
-		scrolled.set(false);
 		navigation.select_page(Page::Settings);
 	};
 	let plan_nav = PlanNav {

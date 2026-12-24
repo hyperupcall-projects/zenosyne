@@ -109,7 +109,6 @@ pub(super) fn CalendarEffects() -> Element {
 	let Navigation {
 		current_day,
 		page,
-		task_tab,
 		mut scrolled,
 		mut pending_open,
 		..
@@ -139,23 +138,27 @@ pub(super) fn CalendarEffects() -> Element {
 		}
 	});
 	// Put the current time in view once, without yanking the scroll position
-	// on every later refresh.
+	// on every later refresh. Another page drops the timeline, so coming back
+	// puts it where it was left.
 	use_effect(move || {
-		// Retry when the grid comes into view, if the day loaded on another page.
-		if page() == Page::Plan {
+		// Runs again when the grid comes into view, if the day loaded on
+		// another page.
+		if page() != Page::Do {
 			return;
 		}
-		task_tab();
 		let pending = matches!(*data.state().read(), UseResourceState::Pending);
 		let loaded_day = match data.read().as_ref() {
 			Some(Ok((_, snapshot))) => Some(snapshot.day),
 			_ => None,
 		};
 		let requested_day = current_day();
-		if loaded_day == Some(requested_day) && !pending && !scrolled() {
+		if scrolled() {
 			spawn(async move {
-				if matches!(document::eval(SCROLL_SCRIPT).join::<bool>().await, Ok(true))
-					&& current_day() == requested_day
+				place_timeline(TimelinePane::Day, true).await;
+			});
+		} else if loaded_day == Some(requested_day) && !pending {
+			spawn(async move {
+				if place_timeline(TimelinePane::Day, false).await && current_day() == requested_day
 				{
 					scrolled.set(true);
 				}

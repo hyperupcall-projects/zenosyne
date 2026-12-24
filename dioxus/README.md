@@ -292,7 +292,8 @@ its list. **More** is a set of picture tiles: **Notepad**, **Habits** beside **N
   time block they belong to.
 - **The timed grid** with calendar events and time blocks, using the same
   overlap packing and end-of-day boundary as the iced app.
-- A live **current-time needle**, automatic scroll to now, day navigation,
+- A live **current-time needle**, automatic scroll to now (leaving for another page
+  and coming back keeps your place), day navigation,
   manual refresh, and a refresh every two minutes.
 - Tapping a **time block** opens a popup listing **every task assigned to that
   block**, in planned order, with each task's list, status and estimate, and the

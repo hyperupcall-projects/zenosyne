@@ -549,6 +549,7 @@ pub(super) fn DayScreen() -> Element {
 		plan_days,
 		plan_anchor,
 		scrolled,
+		plan_scrolled,
 		follow_today,
 		mut pending_open,
 		..
@@ -594,20 +595,21 @@ pub(super) fn DayScreen() -> Element {
 				view: plan_view,
 				count: plan_days,
 				anchor: plan_anchor,
+				scrolled_for: plan_scrolled,
 				today,
 				revision,
 				time_format,
 				search: search_state.read().clone(),
 				header_actions: rsx! { HeaderActions {} },
-				on_day: move |day| day_nav.go_to(day, day == day::today(&config.peek().calendar)),
+				on_day: move |day| day_nav.show(day, day == day::today(&config.peek().calendar)),
 				on_block: move |event: Event| {
 					let day = day::event_day(&event, &config.peek().calendar);
-					day_nav.go_to(day, day == day::today(&config.peek().calendar));
+					day_nav.show(day, day == day::today(&config.peek().calendar));
 					selected_block.set(Some(event.id));
 				},
 				on_open: move |event: Event| {
 					let day = day::event_day(&event, &config.peek().calendar);
-					day_nav.go_to(day, day == day::today(&config.peek().calendar));
+					day_nav.show(day, day == day::today(&config.peek().calendar));
 					pending_open.set(Some(event.id));
 				},
 			}

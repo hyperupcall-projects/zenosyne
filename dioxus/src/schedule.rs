@@ -24,6 +24,9 @@ pub(crate) fn schedule_dates(
 	}
 }
 
+/// What the planner shows: its anchor, how it is laid out, and its days.
+pub(crate) type Period = (NaiveDate, PlanView, u8);
+
 /// Where the arrows go from `anchor`: a day or a month.
 fn step(period: PlanView, anchor: NaiveDate, forward: bool) -> NaiveDate {
 	match period {
@@ -56,6 +59,9 @@ pub fn Planner(
 	mut view: Signal<PlanView>,
 	mut count: Signal<u8>,
 	mut anchor: Signal<NaiveDate>,
+	/// The period whose timeline has been put in place, kept while another
+	/// page is open so coming back leaves it there.
+	mut scrolled_for: Signal<Option<Period>>,
 	today: NaiveDate,
 	mut revision: Signal<u32>,
 	time_format: TimeFormat,
@@ -114,10 +120,10 @@ pub fn Planner(
 		on_day.call(anchor());
 	});
 	// Scroll a newly displayed schedule once, leaving later refreshes alone.
-	let mut scrolled_for = use_signal(|| None::<(NaiveDate, PlanView, u8)>);
+	// One coming back after another page or the month goes where it was left.
 	use_effect(move || {
 		let key = (anchor(), view(), count());
-		if matches!(key.1, PlanView::Month | PlanView::Schedule) || scrolled_for() == Some(key) {
+		if matches!(key.1, PlanView::Month | PlanView::Schedule) {
 			return;
 		}
 		let ready = loaded.read().as_ref().is_some_and(|result| {
@@ -125,12 +131,10 @@ pub fn Planner(
 				.as_ref()
 				.is_ok_and(|(dates, _)| dates.first() == Some(&key.0))
 		});
-		if ready {
+		let recall = scrolled_for() == Some(key);
+		if recall || ready {
 			spawn(async move {
-				if matches!(
-					document::eval(crate::SCROLL_SCRIPT).join::<bool>().await,
-					Ok(true)
-				) {
+				if crate::place_timeline(crate::TimelinePane::Plan, recall).await && !recall {
 					scrolled_for.set(Some(key));
 				}
 			});
@@ -611,8 +615,9 @@ mod tests {
 		let zoom = use_signal(|| 1.0f32);
 		let config = use_signal(Config::default);
 		let count = use_signal(|| 3);
+		let scrolled_for = use_signal(|| None);
 		rsx! { Planner {
-			config, zoom, settings: CalendarSettings::default(), view, count, anchor, today: day,
+			config, zoom, settings: CalendarSettings::default(), view, count, anchor, scrolled_for, today: day,
 			revision, time_format: TimeFormat::TwelveHour, search: Search::default(),
 			header_actions: rsx! {
 				button { class: "btn", "View" }

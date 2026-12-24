@@ -77,17 +77,29 @@ const EVENT_MIN_HEIGHT: f32 = 22.0;
 /// The line heights of an event's title and time in the stylesheet.
 const TITLE_LINE: f32 = 16.0;
 const TIME_LINE: f32 = 15.0;
-const SCROLL_SCRIPT: &str = r#"
-await new Promise(resolve => requestAnimationFrame(resolve));
-const scroller = [...document.querySelectorAll('.timeline-scroll')].find(el => !el.closest('[data-swipe-preview]'));
-const anchor = scroller?.querySelector('.alarm-needle') || scroller?.querySelector('#now-line') || scroller?.querySelector('#timeline-anchor');
-if (scroller && anchor && scroller.clientHeight) {
-    scroller.scrollTop += anchor.getBoundingClientRect().top
-        - scroller.getBoundingClientRect().top - scroller.clientHeight / 2;
-    return true;
+
+/// A page's timeline, whose place is kept while another page is open.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TimelinePane {
+	/// The Agenda's.
+	Day,
+	/// The planner's.
+	Plan,
 }
-return false;
-"#;
+
+/// Puts a timeline that just came into view back where it was left if `recall`
+/// is set, and otherwise puts the current time in its middle. False if there
+/// is no timeline yet.
+async fn place_timeline(pane: TimelinePane, recall: bool) -> bool {
+	let pane = match pane {
+		TimelinePane::Day => "day",
+		TimelinePane::Plan => "plan",
+	};
+	let script = include_str!("timeline_scroll.js");
+	let script =
+		format!("{script}\nreturn await window.__timelineScroll.place('{pane}', {recall});");
+	matches!(document::eval(&script).join::<bool>().await, Ok(true))
+}
 
 #[cfg(not(target_os = "android"))]
 fn main() {
@@ -467,6 +479,14 @@ impl DayNav {
 		self.scrolled.set(false);
 		self.follow_today.set(follow_today);
 		self.pending_open.set(None);
+	}
+
+	/// Goes to the day of something in view elsewhere. If that is the day
+	/// already shown, its timeline stays where it was scrolled.
+	fn show(mut self, day: NaiveDate, follow_today: bool) {
+		let scrolled = *self.scrolled.peek() && *self.current_day.peek() == day;
+		self.go_to(day, follow_today);
+		self.scrolled.set(scrolled);
 	}
 }
 

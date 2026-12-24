@@ -481,6 +481,16 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			publish_day_window(state);
 			Task::none()
 		}
+		CalendarMessage::CalendarDayGridScrolled(top, height) => {
+			// Planning a day shows its grid beside the panel, which is not
+			// where the panel's own grid was left.
+			if state.panel_day_grid_showing() {
+				state.day_scroll_hours = top / state.calendar.hour_height;
+			}
+			state.grid_scroll = (top, height);
+			publish_day_window(state);
+			Task::none()
+		}
 		CalendarMessage::CalendarGridStepped(hours) => {
 			let delta = hours as f32 * state.calendar.hour_height;
 			ui::calendar::scroll_by(state.view, delta)

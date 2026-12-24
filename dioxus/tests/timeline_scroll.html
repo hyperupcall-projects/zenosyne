@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- Open in a browser. The result element reports passed/failed; no packages or
+     server are needed. It waits for real frames, which headless Chrome's
+     virtual time can hold back. -->
+<meta charset="utf-8">
+<title>Timeline scroll regressions</title>
+<style>
+    .timeline-scroll { height: 400px; width: 300px; overflow-y: auto; }
+    .timeline { position: relative; height: calc(1440px * var(--calendar-zoom, 1)); }
+    .now-line { position: absolute; top: 50%; }
+</style>
+<pre id="result" data-status="running">Running…</pre>
+<div id="page"></div>
+<script src="../src/timeline_scroll.js"></script>
+<script type="module">
+    const result = document.querySelector('#result'), page = document.querySelector('#page');
+    // Scroll events come just before a frame's callbacks.
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const settle = async () => { await frame(); await frame(); };
+    const equal = (actual, expected, message) => {
+        if (Math.abs(actual - expected) > 1) throw new Error(`${message}: ${actual}, not ${expected}`);
+    };
+    const timeline = '<div class="timeline-scroll"><div class="timeline"><div id="now-line" class="now-line"></div></div></div>';
+    const preview = `<div data-swipe-preview>${timeline.replace('id="now-line"', '')}</div>`;
+    const show = html => { page.innerHTML = html; };
+    const agenda = () => show(`${preview}<section id="calendar-pane">${timeline}</section>`);
+    const planner = () => show(`<section class="mobile-planner">${timeline}</section>`);
+    const scroller = () => [...page.querySelectorAll('.timeline-scroll')].at(-1);
+    const {place} = window.__timelineScroll;
+    try {
+        agenda();
+        await place('day', false);
+        equal(scroller().scrollTop, 520, 'A new timeline opens on the current time');
+
+        // Left without being scrolled by hand.
+        show('Tasks'); agenda();
+        await place('day', true);
+        equal(scroller().scrollTop, 520, 'The opening position is remembered');
+
+        scroller().scrollTop = 900;
+        await settle();
+        show('Tasks'); agenda();
+        await place('day', true);
+        equal(scroller().scrollTop, 900, 'The position is remembered');
+
+        // A refresh asks again without moving what is being scrolled.
+        scroller().scrollTop = 300;
+        await place('day', true);
+        equal(scroller().scrollTop, 300, 'A placed timeline stays put');
+        await settle();
+
+        planner();
+        await place('plan', false);
+        scroller().scrollTop = 100;
+        await settle();
+        document.documentElement.style.setProperty('--calendar-zoom', 2);
+        agenda();
+        await place('day', true);
+        equal(scroller().scrollTop, 600, 'The agenda keeps its own hour through a zoom');
+        planner();
+        await settle();
+        await place('plan', true);
+        equal(scroller().scrollTop, scroller().scrollHeight * 100 / 1440, 'The planner keeps its own');
+
+        // The page can arrive after the request.
+        show('Tasks');
+        const placing = place('day', true);
+        agenda();
+        await placing;
+        equal(scroller().scrollTop, 600, 'A timeline that comes late is still placed');
+        await place('day', false);
+        equal(scroller().scrollTop, 1240, 'Today goes back to the current time');
+
+        show('Tasks');
+        if (await place('day', true)) throw new Error('No timeline cannot be placed');
+        result.dataset.status = 'passed';
+        result.textContent = 'PASS: timelines return to where they were left';
+    } catch (error) {
+        result.dataset.status = 'failed';
+        result.textContent = 'FAIL: ' + error.stack;
+    }
+</script>
