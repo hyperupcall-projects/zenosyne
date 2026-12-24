@@ -1828,14 +1828,16 @@ mod tests {
 	#[test]
 	fn the_media_list_puts_itself_away_without_closing_the_form() {
 		use zenosyne_core::footer::FROM_MEDIA_LABEL;
-		// Clicking what is under the list only puts the list away.
-		for target in ["Cancel", FROM_MEDIA_LABEL] {
+		// Clicking the form beside the list, or the button again, only puts the
+		// list away.
+		for target in ["Event", FROM_MEDIA_LABEL] {
 			let mut state = sidebar_state();
 			click_through(&mut state, FROM_MEDIA_LABEL);
 			click_through(&mut state, target);
 			assert_eq!(state.popup, None, "{target}");
 			let draft = state.inbox.draft.as_ref().expect("the form stays");
 			assert_eq!(draft.capture, Capture::Manual);
+			assert_eq!(draft.kind, None, "the form under it takes no click");
 		}
 		// The form closing takes the list with it.
 		let mut state = sidebar_state();
