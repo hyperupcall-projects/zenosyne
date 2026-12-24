@@ -361,6 +361,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::NewMultimedia(capture) => {
 			state.close_popup(crate::app::Popup::NewMenu);
+			state.close_popup(crate::app::Popup::MediaMenu);
 			if state.inbox.draft.is_some() {
 				return creation::capture(state, capture);
 			}
@@ -569,6 +570,7 @@ fn close_draft(state: &mut State) {
 	state.inbox.voice.cancel();
 	state.inbox.image = Default::default();
 	state.inbox.preview = None;
+	state.close_popup(crate::app::Popup::MediaMenu);
 	state.calendar.draft = state.inbox.previous_calendar_draft.take();
 	state.inbox.entry_drafts.clear();
 	creation::release_edit_draft(state);

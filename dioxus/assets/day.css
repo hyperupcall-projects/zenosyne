@@ -4173,7 +4173,7 @@ button.unresolved-bar:focus-visible {
 /* ------------------------------------------------------------- added sheets */
 
 /* The desktop's panel footer: what is happening in the background (or
-   Logs), beside the two New buttons for multimedia and manual entry. */
+   Logs), beside the New button. */
 .panel-footer {
     flex: none;
     position: relative;
@@ -4186,10 +4186,10 @@ button.unresolved-bar:focus-visible {
     container-type: inline-size;
 }
 
-/* Each button gets a third of the bar and needs about 104px for its
-   picture and its widest label ("Retrying..."), so on a bar narrower than
-   that the labels go and only the pictures are left. The buttons keep
-   their names in aria-label. */
+/* The activity gets a third of the bar, and New the rest. It needs about
+   104px for its picture and its widest label ("Retrying..."), so on a bar
+   narrower than three of that the labels go and only the pictures are left.
+   The buttons keep their names in aria-label. */
 @container (max-width: 320px) {
     .panel-activity > span,
     .panel-add > span {
@@ -4224,8 +4224,8 @@ button.unresolved-bar:focus-visible {
     transition: background-color 220ms ease-out;
 }
 
-.panel-activity + .panel-add,
-.panel-add + .panel-add {
+.panel-add {
+    flex-grow: 2;
     border-left: 1px solid var(--edge);
 }
 
@@ -4234,8 +4234,8 @@ button.unresolved-bar:focus-visible {
     color: var(--on-warning-soft);
 }
 
-/* The pictures nearly fill the bar: the logs and the multimedia picture
-   are painted in layers of color; the hand is filled in an emoji's yellow. */
+/* The pictures nearly fill the bar: the logs are painted in layers of
+   color, and the hand is filled in an emoji's yellow. */
 .panel-footer-icon {
     flex: none;
     width: 23px;
@@ -4280,16 +4280,6 @@ button.unresolved-bar:focus-visible {
 .panel-add:disabled .panel-footer-icon {
     filter: grayscale(1);
     opacity: 0.6;
-}
-
-/* While the New list is up the footer rises above the calendar's own
-   floating marks, so nothing on the grid can cover the list. */
-.panel-footer.menu-open {
-    z-index: 40;
-}
-
-.panel-add[aria-expanded="true"] {
-    background: var(--footer-pressed);
 }
 
 /* The log, in a card floating just above the footer as on the desktop. It
@@ -4394,9 +4384,32 @@ button.unresolved-bar:focus-visible {
     color: var(--danger);
 }
 
-/* The ways to add from voice, text or a picture, rising from the
-   multimedia New button over the middle of the footer. */
-.new-menu {
+/* From media, on a row of its own at the very foot of the add sheet. */
+.create-actions.with-media {
+    flex-wrap: wrap;
+}
+
+.from-media {
+    position: relative;
+    flex: 0 0 100%;
+}
+
+.from-media-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+}
+
+.from-media-button:disabled .panel-footer-icon {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+/* The ways to add from voice, text or a picture, rising over the sheet
+   from the From media button. */
+.media-menu {
     position: absolute;
     z-index: 21;
     bottom: calc(100% + 6px);
@@ -7040,9 +7053,9 @@ button.unresolved-bar:focus-visible {
 .capture-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .capture-option:hover { background: var(--hover); }
 .capture-icon-slot { display: inline-flex; width: 20px; height: 20px; flex: none; }
-/* The New list's pictures are as big as the footer's. */
-.new-menu .capture-icon-slot,
-.new-menu .capture-icon { width: 23px; height: 23px; }
+/* The From media list's pictures are as big as the footer's. */
+.media-menu .capture-icon-slot,
+.media-menu .capture-icon { width: 23px; height: 23px; }
 .capture-icon { flex: none; }
 .ai-source { gap: 8px; padding-inline: 14px; }
 /* A new item's title, boxed like any input with only a sliver of room

@@ -4091,7 +4091,7 @@ fn an_open_event_closes_before_a_calendar_popup_but_not_before_a_menu() {
 		Some(Message::Navigation(NavigationMessage::PopupDismissed))
 	));
 
-	state.popup = Some(Popup::NewMenu);
+	state.popup = Some(Popup::MediaMenu);
 	assert!(matches!(
 		escape(&state),
 		Some(Message::Navigation(NavigationMessage::PopupDismissed))
@@ -4138,7 +4138,7 @@ fn the_log_and_the_navigation_menus_keep_their_own_rules() {
 	for popup in [
 		Popup::ViewMenu,
 		Popup::MoreMenu,
-		Popup::NewMenu,
+		Popup::MediaMenu,
 		Popup::Clock,
 	] {
 		state.popup = Some(popup);
@@ -4148,7 +4148,7 @@ fn the_log_and_the_navigation_menus_keep_their_own_rules() {
 		assert_eq!(state.popup, None, "{popup:?} makes way for the log");
 	}
 
-	// More and the New list put the log away, and Plan leaves it open.
+	// More and the From media list put the log away, and Plan leaves it open.
 	let _ = update(
 		&mut state,
 		Message::Navigation(NavigationMessage::MoreMenuToggled),
@@ -4159,10 +4159,10 @@ fn the_log_and_the_navigation_menus_keep_their_own_rules() {
 	state.activity.open = true;
 	let _ = update(
 		&mut state,
-		Message::Navigation(NavigationMessage::NewMenuToggled),
+		Message::Navigation(NavigationMessage::MediaMenuToggled),
 	);
 	assert!(!state.activity.open);
-	assert_eq!(state.popup, Some(Popup::NewMenu));
+	assert_eq!(state.popup, Some(Popup::MediaMenu));
 
 	state.popup = None;
 	state.activity.open = true;

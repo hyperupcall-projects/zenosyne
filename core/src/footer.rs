@@ -1,4 +1,5 @@
-//! The panel footer's words and pictures: Logs, and the two New buttons.
+//! The panel footer's words and pictures: Logs and the New button, and the
+//! From media button at the foot of the form New opens.
 //!
 //! The desktop and the phone both draw their footers from here, in the same
 //! strokes as the More menu's pictures, so the two cannot drift apart.
@@ -6,8 +7,11 @@
 use crate::more_menu::Shape;
 use iced_core::Color;
 
-/// What the footer's two New buttons say beside their pictures.
+/// What the footer's New button says beside its hand.
 pub const NEW_LABEL: &str = "New";
+/// What the button at the foot of the manual entry form says. It lists the
+/// ways to add from voice, text or a picture.
+pub const FROM_MEDIA_LABEL: &str = "From media";
 
 /// What the activity segment says when nothing is under way. It opens the log.
 pub const LOGS_LABEL: &str = "Logs";

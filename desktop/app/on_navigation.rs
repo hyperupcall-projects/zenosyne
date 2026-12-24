@@ -82,14 +82,13 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				state.close_plan_menus();
 				state.close_popup(Popup::MoreMenu);
 				state.close_popup(Popup::Clock);
-				state.close_popup(Popup::NewMenu);
+				state.close_popup(Popup::MediaMenu);
 			}
 			Task::none()
 		}
 		NavigationMessage::ActivityLogEntryCopied(text) => iced::clipboard::write(text),
-		NavigationMessage::NewMenuToggled => {
-			// The list and the log rise from the same place.
-			if state.toggle_popup(Popup::NewMenu) {
+		NavigationMessage::MediaMenuToggled => {
+			if state.toggle_popup(Popup::MediaMenu) {
 				state.activity.open = false;
 			}
 			Task::none()

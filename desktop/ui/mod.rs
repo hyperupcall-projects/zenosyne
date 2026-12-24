@@ -510,7 +510,6 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
 			Some(Popup::Clock) => layers.push(timekeeping::popup(state, &nav_metrics)),
-			Some(Popup::NewMenu) => layers.push(inbox::new_menu(&nav_metrics, footer_width)),
 			_ => {}
 		}
 		if state.activity.open {
@@ -695,7 +694,7 @@ fn drag_ghost<'a>(
 
 /// Height of the bottom footer bar.
 const PANEL_ACTION_HEIGHT: f32 = 26.0;
-/// The footer's pictures, and the smallest the New list's may be.
+/// The footer's pictures, and the smallest the From media list's may be.
 pub(super) const FOOTER_ICON: f32 = 23.0;
 /// The space around the Logs card, between it and the footer and window edges.
 const ACTIVITY_LOG_GAP: f32 = 4.0;
@@ -1369,7 +1368,7 @@ enum FooterIcon {
 	Manual,
 }
 
-/// The hand of the manual New button.
+/// The hand of the New button.
 struct Hand;
 
 impl iced::widget::canvas::Program<Message> for Hand {
@@ -1477,90 +1476,77 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 	}
 }
 
+/// The footer's New button is twice as wide as the activity beside it.
+const NEW_SHARE: Length = Length::FillPortion(2);
+
 /// The bottom action bar: background activity / Logs on the left, beside
-/// the two New buttons, a picture for multimedia entry and a hand for manual
-/// entry. The picture opens a list of the ways to add, rising from the footer.
-/// Its words are the size of the navigation's, and its pictures nearly fill
-/// the bar's height.
+/// the New button and its hand, which opens the manual entry form. Its words
+/// are the size of the navigation's, and its pictures nearly fill the bar's
+/// height.
 fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let compact = available_width < 320.0;
-	// Each button gets a third of the bar. In the compact layout one needs
-	// about 97px for its picture and its widest label ("Retrying..."), so on
-	// a narrower bar the labels go and only the pictures are left.
+	// The activity gets a third of the bar and New the rest. In the compact
+	// layout the activity needs about 97px for its picture and its widest
+	// label ("Retrying..."), so on a narrower bar the labels go and only the
+	// pictures are left.
 	let labels = available_width >= 300.0;
 	let font_size = NAV_LABEL;
 	let icon_size = FOOTER_ICON;
 	let gap = if compact { 4.0 } else { 6.0 };
 	let pad = if compact { [0, 4] } else { [0, 6] };
 
-	let new_menu_open = state.popup == Some(Popup::NewMenu);
-	let entry_button = |id: &'static str, icon, tip: &'static str, message, open: bool| {
-		let content = row![footer_icon(icon, icon_size)]
-			.push(labels.then(|| {
-				text(footer::NEW_LABEL)
-					.size(font_size)
-					.wrapping(text::Wrapping::None)
-			}))
-			.spacing(gap)
-			.align_y(Alignment::Center);
-		container(
-			tooltip(
-				button(
-					container(content)
-						.clip(true)
-						.width(Fill)
-						.height(Fill)
-						.center_x(Fill)
-						.center_y(Fill),
-				)
-				.width(Fill)
-				.height(Fill)
-				.padding(pad)
-				.style(move |theme: &iced::Theme, status| {
-					crate::ui::controls::footer_neutral(theme, footer_status(status, open))
-				})
-				.on_press(message),
-				text(tip).size(12),
-				tooltip::Position::Top,
+	let new = row![footer_icon(FooterIcon::Manual, icon_size)]
+		.push(labels.then(|| {
+			text(footer::NEW_LABEL)
+				.size(font_size)
+				.wrapping(text::Wrapping::None)
+		}))
+		.spacing(gap)
+		.align_y(Alignment::Center);
+	let new = container(
+		tooltip(
+			button(
+				container(new)
+					.clip(true)
+					.width(Fill)
+					.height(Fill)
+					.center_x(Fill)
+					.center_y(Fill),
 			)
-			.style(crate::ui::controls::surface),
+			.width(Fill)
+			.height(Fill)
+			.padding(pad)
+			.style(crate::ui::controls::footer_neutral)
+			.on_press(Message::Inbox(crate::inbox::Action::NewTask)),
+			text(footer::MANUAL_TIP).size(12),
+			tooltip::Position::Top,
 		)
-		.id(id)
-		.width(Fill)
-		.height(Fill)
-	};
+		.style(crate::ui::controls::surface),
+	)
+	.id("panel-add-task")
+	.width(NEW_SHARE)
+	.height(Fill);
 
 	let buttons = row![
 		activity_button(state, labels, font_size, icon_size, gap, pad),
 		Space::new().width(1),
-		entry_button(
-			"panel-add-multimedia",
-			FooterIcon::Multimedia,
-			footer::MULTIMEDIA_TIP,
-			Message::Navigation(NavigationMessage::NewMenuToggled),
-			new_menu_open,
-		),
-		Space::new().width(1),
-		entry_button(
-			"panel-add-task",
-			FooterIcon::Manual,
-			footer::MANUAL_TIP,
-			Message::Inbox(crate::inbox::Action::NewTask),
-			false,
-		),
+		new,
 	]
 	.spacing(0)
 	.width(Fill)
 	.height(Fill)
 	.align_y(Alignment::Center);
-	// The dividers lie over the buttons, in a row of the same widths. Drawn
-	// between them, one could vanish under the next button's fill when the
-	// thirds fall between pixels.
-	let segment = || Space::new().width(Fill).height(Fill);
-	let divider = || iced::widget::rule::vertical(1).style(footer_divider);
-	let dividers = row![segment(), divider(), segment(), divider(), segment()]
-		.width(Fill)
-		.height(Fill);
+	// The divider lies over the buttons, in a row of the same widths. Drawn
+	// between them, it could vanish under New's fill when the thirds fall
+	// between pixels.
+	let segment = |width: Length| Space::new().width(width).height(Fill);
+	let dividers = row![
+		segment(Fill),
+		iced::widget::rule::vertical(1).style(footer_divider),
+		segment(NEW_SHARE),
+	]
+	.width(Fill)
+	.height(Fill);
 
 	container(
 		column![
@@ -1648,8 +1634,8 @@ fn activity_button<'a>(
 const LOG_TIME_PAD: f32 = 3.0;
 
 /// The log of background work, in a card floating just above the foot of the
-/// panel, inset from its edges the way the New list is, so its rounded
-/// corners and border never land on the footer's rule or the window's edge.
+/// panel, inset from its edges, so its rounded corners and border never land
+/// on the footer's rule or the window's edge.
 fn activity_log<'a>(
 	state: &'a State,
 	metrics: &Metrics,

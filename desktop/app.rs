@@ -329,9 +329,11 @@ pub enum Popup {
 	ViewMenu,
 	/// The More menu under the right-hand navigation group.
 	MoreMenu,
-	/// The ways to add from voice, text or a picture, rising from the
-	/// multimedia New button at the foot of the panel.
+	/// The ways to add that the dock's plus opens, before any form.
 	NewMenu,
+	/// The ways to add from voice, text or a picture, rising from the From
+	/// media button at the foot of the manual entry form.
+	MediaMenu,
 	/// The Calendars tab of the calendar header's View sheet.
 	CalendarMenu,
 	/// The Filter tab of the same sheet. The filter stays on after it closes.
@@ -617,8 +619,8 @@ pub enum NavigationMessage {
 	ActivityLogToggled,
 	/// A log entry's time was pressed, copying the entry's text.
 	ActivityLogEntryCopied(String),
-	/// The multimedia New button at the foot of the panel was pressed.
-	NewMenuToggled,
+	/// The From media button at the foot of the manual entry form was pressed.
+	MediaMenuToggled,
 	/// Escape put away the popup on show.
 	PopupDismissed,
 }

@@ -130,7 +130,8 @@ pub fn CreateSheet(
 	/// The time already chosen on the grid, which every kind starts from.
 	#[props(default)]
 	range: Option<TimeRange>,
-	/// Manual entry shows the type tabs. Anything else opens the multimedia menu.
+	/// Manual entry shows the type tabs, and From media at its foot. Anything
+	/// else shows the controls that read the item in.
 	#[props(default)]
 	capture: Capture,
 	/// The tab to open on, as Android's launcher shortcuts ask. Otherwise an
@@ -201,7 +202,7 @@ pub fn CreateSheet(
 	let mut proposals = use_signal(Vec::<NewEvent>::new);
 	let mut voice_task = use_signal(|| None::<NewEvent>);
 	let mut selected = use_signal(|| None::<usize>);
-	let capture = use_signal(move || capture);
+	let mut capture = use_signal(move || capture);
 	let form = EventForm {
 		title,
 		description,
@@ -367,7 +368,7 @@ pub fn CreateSheet(
 		div { class: "modal-backdrop editor-backdrop create-backdrop",
 			form { class: "modal editor create-sheet", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
-					// How the item is being taken in, as chosen from the footer's New buttons.
+					// How the item is being taken in: by hand, or as chosen from From media.
 					span { class: "capture-heading",
 						{capture().colored_icon()}
 						span { class: "capture-label",
@@ -597,6 +598,12 @@ pub fn CreateSheet(
 					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active() || awaiting,
 					on_batch: move |_| save.call(true),
 					on_cancel: move |_| on_close.call(()),
+					on_media: (capture() == Capture::Manual).then(|| EventHandler::new(move |chosen| {
+						// A recording fills in a task.
+						if chosen == Capture::Voice { kind.set(Kind::Task); }
+						error.set(None);
+						capture.set(chosen);
+					})),
 				}
 			}
 		}
@@ -647,9 +654,11 @@ fn CreateActions(
 	disabled: bool,
 	on_batch: EventHandler<()>,
 	on_cancel: EventHandler<()>,
+	/// Takes the item in another way, offered while it is entered by hand.
+	on_media: Option<EventHandler<Capture>>,
 ) -> Element {
 	rsx! {
-		div { class: "editor-footer create-actions",
+		div { class: if on_media.is_some() { "editor-footer create-actions with-media" } else { "editor-footer create-actions" },
 			button { class: "btn", r#type: "button", disabled: busy, onclick: move |_| on_cancel.call(()), "Cancel" }
 			if let Some(count) = batch_count {
 				button { class: "btn", r#type: "button", disabled, onclick: move |_| on_batch.call(()),
@@ -658,6 +667,61 @@ fn CreateActions(
 			}
 			button { class: "btn primary editor-wide", r#type: "submit", disabled,
 				if busy && !adding_all { "Adding…" } else { "Add" }
+			}
+			if let Some(on_choose) = on_media {
+				FromMedia { disabled, on_choose }
+			}
+		}
+	}
+}
+
+/// The button at the very foot of the manual entry sheet, and the list that
+/// rises from it: each way to take the item in from voice, text or a picture.
+#[component]
+fn FromMedia(disabled: bool, on_choose: EventHandler<Capture>) -> Element {
+	use zenosyne_core::footer;
+	let mut open = use_signal(|| false);
+	let shown = open() && !disabled;
+	rsx! {
+		div { class: "from-media",
+			button {
+				class: "btn from-media-button",
+				r#type: "button",
+				disabled,
+				aria_haspopup: "menu",
+				aria_expanded: shown.to_string(),
+				onclick: move |_| open.toggle(),
+				{crate::more::layered_icon("panel-footer-icon", "multimedia", footer::multimedia(false))}
+				{footer::FROM_MEDIA_LABEL}
+			}
+			if shown {
+				MediaMenu {
+					on_choose: move |capture| {
+						open.set(false);
+						on_choose.call(capture);
+					},
+					on_close: move |()| open.set(false),
+				}
+			}
+		}
+	}
+}
+
+#[component]
+fn MediaMenu(on_choose: EventHandler<Capture>, on_close: EventHandler<()>) -> Element {
+	rsx! {
+		div { class: "menu-dismiss", onclick: move |_| on_close.call(()) }
+		div { class: "media-menu", role: "menu", aria_label: zenosyne_core::footer::MULTIMEDIA_TIP,
+			for option in Capture::MULTIMEDIA {
+				button {
+					key: "{option.label()}",
+					class: "capture-option",
+					r#type: "button",
+					role: "menuitem",
+					onclick: move |_| on_choose.call(option),
+					span { class: "capture-icon-slot", {option.colored_icon()} }
+					"{option.label()}"
+				}
 			}
 		}
 	}
@@ -1332,6 +1396,12 @@ mod media_tests {
 		let cancel = html.find(">Cancel<").unwrap();
 		let add = html.find(">Add<").unwrap();
 		assert!(chip < cancel && cancel < add);
+		// The ways to add from media wait behind a button at the very foot.
+		let media = html.find(zenosyne_core::footer::FROM_MEDIA_LABEL).unwrap();
+		assert!(add < media);
+		for capture in Capture::MULTIMEDIA {
+			assert!(!html.contains(capture.label()), "{capture:?} shown");
+		}
 		// The capture buttons and color controls are put away.
 		for gone in ["Start recording", "Find events", "Custom color"] {
 			assert!(!html.contains(gone), "{gone} shown");
@@ -1428,6 +1498,72 @@ mod media_tests {
 		assert_eq!(date_time("", "23:30"), None);
 	}
 
+	/// What the From media list was last told: a way to add, or to close.
+	type Outcome = std::rc::Rc<std::cell::Cell<Option<Option<Capture>>>>;
+
+	fn media_menu(outcome: Outcome) -> Element {
+		let chosen = outcome.clone();
+		rsx! {
+			MediaMenu {
+				on_choose: move |capture| chosen.set(Some(Some(capture))),
+				on_close: move |()| outcome.set(Some(None)),
+			}
+		}
+	}
+
+	#[test]
+	fn the_media_list_offers_each_way_to_add_and_reports_the_one_tapped() {
+		use dioxus::core::Mutation;
+		use dioxus::html::{
+			PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+			set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
+
+		let mut dom = VirtualDom::new_with_props(media_menu, Outcome::default());
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		let mut from = 0;
+		for capture in Capture::MULTIMEDIA {
+			let at = html[from..]
+				.find(capture.label())
+				.unwrap_or_else(|| panic!("{}", capture.label()));
+			from += at;
+		}
+
+		// Tap each listener in turn, without leaning on the renderer's order.
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut outcomes = Vec::new();
+		for index in 0.. {
+			let outcome = Outcome::default();
+			let mut dom = VirtualDom::new_with_props(media_menu, outcome.clone());
+			let clicks: Vec<_> = dom
+				.rebuild_to_vec()
+				.edits
+				.into_iter()
+				.filter_map(|edit| match edit {
+					Mutation::NewEventListener { name, id } if name == "click" => Some(id),
+					_ => None,
+				})
+				.collect();
+			let Some(&target) = clicks.get(index) else {
+				break;
+			};
+			let event = dioxus::core::Event::new(
+				Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default()))
+					as Rc<dyn Any>,
+				true,
+			);
+			dom.runtime().handle_event("click", event, target);
+			outcomes.push(outcome.get().expect("every tap answers"));
+		}
+		assert_eq!(outcomes.len(), Capture::MULTIMEDIA.len() + 1);
+		assert!(outcomes.contains(&None), "tapping outside closes the list");
+		for capture in Capture::MULTIMEDIA {
+			assert!(outcomes.contains(&Some(capture)), "{capture:?}");
+		}
+	}
+
 	#[test]
 	fn a_multimedia_sheet_names_its_way_in_without_offering_the_others() {
 		fn app() -> Element {
@@ -1446,6 +1582,7 @@ mod media_tests {
 			assert!(!html.contains(other.label()), "{other:?} offered");
 		}
 		assert!(!html.contains("aria-haspopup"));
+		assert!(!html.contains(zenosyne_core::footer::FROM_MEDIA_LABEL));
 	}
 	#[test]
 	fn a_shared_link_opens_a_task_draft_with_the_original_url() {

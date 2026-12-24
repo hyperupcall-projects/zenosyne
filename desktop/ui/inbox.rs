@@ -687,7 +687,7 @@ fn creation_form<'a>(
 	let cancel = (!draft.saving).then_some(msg(Action::Cancel));
 
 	let capture = draft.capture;
-	// How the item is being taken in, as chosen from the footer's New buttons.
+	// How the item is being taken in: by hand, or as chosen from From media.
 	let mut title = row![].spacing(8).align_y(Center);
 	let title_size = crate::ui::controls::popup_title_size(metrics);
 	title = title.push(capture_icon(capture, title_size + 4.0));
@@ -797,26 +797,35 @@ fn creation_form<'a>(
 		None => footer.push(add).into(),
 	};
 	form = form.push(footer);
+	let media_open = state.popup == Some(crate::app::Popup::MediaMenu);
+	if capture == Capture::Manual {
+		form = form.push(from_media_button(media_open, busy, metrics));
+	}
 	// The heading sits apart from the rest, over a rule that runs the card's
 	// full width, with room under it before the form begins. The sides and
 	// top keep the preview's insets, so moving between them shifts nothing.
-	column![
+	let form = column![
 		container(heading).padding([8, 12]).width(Fill),
 		iced::widget::rule::horizontal(1).style(super::footer_divider),
 		container(form)
 			.padding(iced::Padding {
 				top: 12.0,
 				right: 12.0,
-				bottom: 8.0,
+				bottom: FORM_FOOT_PAD,
 				left: 12.0,
 			})
 			.width(Fill)
 			.height(Fill),
 	]
 	.width(Fill)
-	.height(Fill)
-	.into()
+	.height(Fill);
+	// Always a stack, so the form keeps its state when the list comes and goes.
+	let menu = (capture == Capture::Manual && media_open).then(|| media_menu(metrics));
+	stack![form].push(menu).into()
 }
+
+/// The space under the creation form's last row.
+const FORM_FOOT_PAD: f32 = 8.0;
 
 pub(crate) fn draft_error(error: &crate::inbox::DraftError, size: f32) -> Element<'_, Message> {
 	text(&error.message).size(size).style(text::danger).into()
@@ -834,38 +843,75 @@ pub(crate) fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Messa
 	}
 }
 
-/// How wide the footer's New list opens.
-const NEW_MENU_WIDTH: f32 = 300.0;
+/// How wide the From media list opens.
+const MEDIA_MENU_WIDTH: f32 = 300.0;
 
-/// The list the multimedia New button opens: the ways to take an item in
-/// from voice, text or a picture, in a card rising from the foot of the panel
-/// over that button. Choosing one opens the form already set to it.
-pub(super) fn new_menu<'a>(metrics: &Metrics, footer_width: f32) -> Element<'a, Message> {
-	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill)).on_press(
-		Message::Navigation(crate::app::NavigationMessage::NewMenuToggled),
-	);
+/// How tall the From media button is, so its list can rise from just above it.
+fn from_media_height(metrics: &Metrics) -> f32 {
+	metrics.label().max(super::FOOTER_ICON) + 12.0
+}
+
+/// The button at the very foot of the manual entry form that lists the ways
+/// to take the item in from voice, text or a picture instead.
+fn from_media_button<'a>(open: bool, busy: bool, metrics: &Metrics) -> Element<'a, Message> {
+	use zenosyne_core::footer;
+	let content = row![
+		super::footer_icon(super::FooterIcon::Multimedia, super::FOOTER_ICON),
+		text(footer::FROM_MEDIA_LABEL)
+			.size(metrics.label())
+			.wrapping(text::Wrapping::None),
+	]
+	.spacing(6)
+	.align_y(Center);
+	container(
+		button(container(content).center_x(Fill).center_y(Fill))
+			.width(Fill)
+			.height(Fill)
+			.padding([0, 6])
+			.style(move |theme: &iced::Theme, status| {
+				crate::ui::controls::secondary(theme, super::footer_status(status, open))
+			})
+			.on_press_maybe((!busy).then_some(Message::Navigation(
+				crate::app::NavigationMessage::MediaMenuToggled,
+			))),
+	)
+	.id("from-media")
+	.width(Fill)
+	.height(from_media_height(metrics))
+	.into()
+}
+
+/// The list the From media button opens: the ways to take an item in from
+/// voice, text or a picture, in a card rising over the form from that button.
+/// Choosing one sets the form to it.
+fn media_menu<'a>(metrics: &Metrics) -> Element<'a, Message> {
+	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
+		.on_press(Message::Navigation(
+			crate::app::NavigationMessage::MediaMenuToggled,
+		))
+		.on_scroll(|_| Message::Ignored);
 	let list = multimedia_items(column![].spacing(2).width(Fill), metrics, 10.0);
-	let width = (footer_width - 12.0).clamp(96.0, NEW_MENU_WIDTH);
 	let card = container(list)
-		.id("new-menu")
-		.width(width)
+		.id("media-menu")
+		.width(Fill)
+		.max_width(MEDIA_MENU_WIDTH)
 		.padding(4)
 		.style(crate::ui::controls::surface);
-	let aligned = column![
-		Space::new().height(Fill),
-		container(iced::widget::opaque(card))
-			.center_x(footer_width)
-			.padding(iced::Padding {
-				bottom: super::PANEL_ACTION_HEIGHT + 4.0,
-				..Default::default()
-			}),
-	]
-	.width(Fill)
-	.height(Fill);
+	let aligned = container(iced::widget::opaque(card))
+		.width(Fill)
+		.height(Fill)
+		.align_x(iced::alignment::Horizontal::Center)
+		.align_y(iced::alignment::Vertical::Bottom)
+		.padding(iced::Padding {
+			top: 0.0,
+			right: 6.0,
+			bottom: FORM_FOOT_PAD + from_media_height(metrics) + 4.0,
+			left: 6.0,
+		});
 	stack![dismiss, aligned].into()
 }
 
-/// A row in one of the New lists: a picture, then what it does.
+/// A row in the dock's or the From media list: a picture, then what it does.
 fn menu_item<'a>(
 	icon: Option<Element<'a, Message>>,
 	label: &'static str,
@@ -1634,7 +1680,7 @@ mod tests {
 				"the task list must be replaced by the form"
 			);
 			assert!(
-				main.find(Id::new("panel-add-multimedia")).is_err(),
+				main.find(Id::new("panel-add-task")).is_err(),
 				"the footer must be replaced by the form"
 			);
 			let mut editor = iced_test::Simulator::with_size(
@@ -1715,68 +1761,87 @@ mod tests {
 	}
 
 	#[test]
-	fn the_multimedia_new_button_lists_the_ways_to_add_before_opening_the_form() {
-		use crate::app::{Popup, Sidebar};
+	fn the_footers_new_button_takes_everything_beside_the_logs() {
 		use iced::widget::Id;
-		let mut state = state_with_task("");
-		state.sidebar = Some(Sidebar {
-			width: 400.0,
-			side: crate::panel::Side::Left,
-		});
-		{
-			let mut ui = simulator(&state, 400.0);
-			for capture in Capture::MULTIMEDIA {
-				assert!(ui.find(capture.label()).is_err(), "{capture:?}");
-			}
-		}
-		let messages: Vec<_> = {
-			let mut ui = simulator(&state, 400.0);
-			ui.click(Id::new("panel-add-multimedia")).unwrap();
-			ui.into_messages().collect()
-		};
-		for message in messages {
-			let _ = crate::app::update(&mut state, message);
-		}
-		assert_eq!(state.popup, Some(Popup::NewMenu));
-		assert!(state.inbox.draft.is_none(), "the form waits for a choice");
-		{
-			let mut ui = simulator(&state, 400.0);
-			for capture in Capture::MULTIMEDIA {
-				assert!(ui.find(capture.label()).is_ok(), "{capture:?}");
-			}
-			// The footer stays put underneath.
-			assert!(ui.find(Id::new("panel-add-task")).is_ok());
-		}
-
-		click_through(&mut state, Capture::Text.label());
-		assert_eq!(state.popup, None);
-		assert_eq!(
-			state.inbox.draft.as_ref().map(|draft| draft.capture),
-			Some(Capture::Text)
-		);
+		let mut state = sidebar_state();
+		let _ = crate::app::update(&mut state, msg(Action::Cancel));
 		let mut ui = simulator(&state, 400.0);
-		assert!(ui.find("Find events").is_ok());
-		assert!(ui.find(Id::new("new-menu")).is_err());
+		let footer = ui.find(Id::new("panel-footer")).unwrap().bounds();
+		let logs = ui.find(Id::new("activity-status")).unwrap().bounds();
+		let new = ui.find(Id::new("panel-add-task")).unwrap().bounds();
+		assert!(
+			(new.width - 2.0 * logs.width).abs() < 2.0,
+			"{logs:?} {new:?}"
+		);
+		assert!((new.x + new.width - footer.x - footer.width).abs() < 1.0);
 	}
 
 	#[test]
-	fn the_new_list_puts_itself_away_when_clicked_outside() {
-		use crate::app::{NavigationMessage, Popup};
-		let mut state = state_with_task("");
-		let _ = crate::app::update(
-			&mut state,
-			Message::Navigation(NavigationMessage::NewMenuToggled),
-		);
-		let messages: Vec<_> = {
+	fn from_media_lists_the_ways_to_add_over_the_foot_of_the_form() {
+		use crate::app::Popup;
+		use iced::widget::Id;
+		use zenosyne_core::footer::FROM_MEDIA_LABEL;
+		for dock in [false, true] {
+			let mut state = if dock {
+				let mut state = state_with_task("");
+				state.task_creation_window = true;
+				let _ = crate::app::update(&mut state, msg(Action::NewTask));
+				state
+			} else {
+				sidebar_state()
+			};
+			let _ = crate::app::update(&mut state, msg(Action::Title("Plan launch".into())));
+			{
+				let mut ui = simulator(&state, 400.0);
+				let media = ui.find(Id::new("from-media")).unwrap().bounds();
+				let cancel = ui.find("Cancel").unwrap().bounds();
+				assert!(media.y >= cancel.y + cancel.height, "at the very bottom");
+				for capture in Capture::MULTIMEDIA {
+					assert!(ui.find(capture.label()).is_err(), "{capture:?}");
+				}
+			}
+			click_through(&mut state, FROM_MEDIA_LABEL);
+			assert_eq!(state.popup, Some(Popup::MediaMenu));
+			{
+				let mut ui = simulator(&state, 400.0);
+				let media = ui.find(Id::new("from-media")).unwrap().bounds();
+				let menu = ui.find(Id::new("media-menu")).unwrap().bounds();
+				let gap = media.y - (menu.y + menu.height);
+				assert!((gap - 4.0).abs() < 1.0, "{menu:?} {media:?}");
+				for capture in Capture::MULTIMEDIA {
+					assert!(ui.find(capture.label()).is_ok(), "{capture:?}");
+				}
+			}
+
+			click_through(&mut state, Capture::Voice.label());
+			assert_eq!(state.popup, None);
+			let draft = state.inbox.draft.as_ref().unwrap();
+			assert_eq!(draft.capture, Capture::Voice);
+			assert_eq!(draft.title, "Plan launch", "what was typed is kept");
 			let mut ui = simulator(&state, 400.0);
-			ui.click("Reply to Sam").unwrap();
-			ui.into_messages().collect()
-		};
-		for message in messages {
-			let _ = crate::app::update(&mut state, message);
+			assert!(ui.find("Start recording").is_ok());
+			assert!(ui.find(FROM_MEDIA_LABEL).is_err());
+			assert!(ui.find(Id::new("media-menu")).is_err());
 		}
-		assert_ne!(state.popup, Some(Popup::NewMenu));
-		assert!(state.inbox.draft.is_none());
+	}
+
+	#[test]
+	fn the_media_list_puts_itself_away_without_closing_the_form() {
+		use zenosyne_core::footer::FROM_MEDIA_LABEL;
+		// Clicking what is under the list only puts the list away.
+		for target in ["Cancel", FROM_MEDIA_LABEL] {
+			let mut state = sidebar_state();
+			click_through(&mut state, FROM_MEDIA_LABEL);
+			click_through(&mut state, target);
+			assert_eq!(state.popup, None, "{target}");
+			let draft = state.inbox.draft.as_ref().expect("the form stays");
+			assert_eq!(draft.capture, Capture::Manual);
+		}
+		// The form closing takes the list with it.
+		let mut state = sidebar_state();
+		click_through(&mut state, FROM_MEDIA_LABEL);
+		let _ = crate::app::update(&mut state, msg(Action::Cancel));
+		assert_eq!(state.popup, None);
 	}
 
 	#[test]

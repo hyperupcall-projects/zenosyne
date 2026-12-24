@@ -209,7 +209,7 @@ pub trait CaptureIcons {
 }
 
 impl CaptureIcons for Capture {
-	/// The colored picture it is shown with in the New list and atop the
+	/// The colored picture it is shown with in the From media list and atop the
 	/// creation sheet: the footer's hand for typing it in by hand.
 	fn colored_icon(self) -> Element {
 		use zenosyne_core::footer;
