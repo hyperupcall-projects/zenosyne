@@ -362,6 +362,13 @@ pub struct SleepDetails {
 	pub id: String,
 }
 
+/// A calendar-view source being dragged to a new position in Settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarSourceDrag {
+	pub id: String,
+	pub moved: bool,
+}
+
 pub struct State {
 	pub picker: Option<crate::ui::controls::Picker>,
 	/// The time field whose hour and minute popover is open, by its key.
@@ -378,6 +385,8 @@ pub struct State {
 	pub draft_dragging: bool,
 	/// Whether an event or time block is being dragged on a calendar grid.
 	pub calendar_dragging: bool,
+	/// The calendar-view source being dragged to a new order in Settings.
+	pub calendar_source_drag: Option<CalendarSourceDrag>,
 	/// Events picked out on the day grid with Ctrl or Shift, to move together.
 	pub calendar_selection: Selection,
 	/// Bumped when Escape cancels a calendar drag. The canvas clears its
@@ -886,8 +895,12 @@ pub enum CalendarMessage {
 	CalendarEventUnhidden(String, String),
 	CalendarSearch(calendar::search::Action),
 	CalendarToggled(String, bool),
-	/// Move a calendar-view source one position up (left) or down (right).
-	CalendarSourceMoved(String, bool),
+	/// A calendar-view source was pressed, starting a reorder drag.
+	CalendarSourcePressed(String),
+	/// The pointer reached another source while dragging one.
+	CalendarSourceEntered(String),
+	/// The pointer was let go anywhere, ending a source drag.
+	CalendarSourceDragEnded,
 	CalendarSyncRequested,
 	CalendarAutoSyncRequested,
 	/// Drop cached days and pull the day in view from Google again.
@@ -1150,6 +1163,7 @@ impl State {
 			database_unsent: 0,
 			draft_dragging: false,
 			calendar_dragging: false,
+			calendar_source_drag: None,
 			calendar_selection: Selection::default(),
 			drag_cancel: 0,
 			task_description: editor::Content::new(),
@@ -2190,6 +2204,21 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 					))
 				))
 			.then_some(Message::Life(crate::life::Action::DragEnded))
+		}));
+	}
+
+	// Letting go of a calendar source anywhere, even outside its list, ends the
+	// reorder drag.
+	if state.calendar_source_drag.is_some() {
+		subscriptions.push(iced::event::listen_with(|event, status, _window| {
+			(status == iced::event::Status::Ignored
+				&& matches!(
+					event,
+					iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+						iced::mouse::Button::Left
+					))
+				))
+			.then_some(Message::Calendar(CalendarMessage::CalendarSourceDragEnded))
 		}));
 	}
 
