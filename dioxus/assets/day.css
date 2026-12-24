@@ -2694,6 +2694,61 @@ button.unresolved-bar:focus-visible {
     min-height: 44px;
 }
 
+/* Calendar view order: rows reorder by dragging the grip on the left. */
+.calendar-order {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.calendar-order-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 10px 4px 6px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+    user-select: none;
+}
+
+.calendar-order-row.dragging {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-floating);
+}
+
+.calendar-order-grip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.calendar-order-row.dragging .calendar-order-grip {
+    color: var(--on-card);
+    cursor: grabbing;
+}
+
+.calendar-order-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--on-card);
+}
+
 @media (max-width: 380px) {
     .settings-field {
         grid-template-columns: minmax(0, 1fr);

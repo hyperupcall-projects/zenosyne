@@ -128,22 +128,23 @@ fn regular_calendar_menu_shows_a_picker_at_narrow_widths() {
 	}
 }
 
+fn drag_source(state: &mut State, id: &str, target: &str) {
+	for message in [
+		Message::Calendar(CalendarMessage::CalendarSourcePressed(id.into())),
+		Message::Calendar(CalendarMessage::CalendarSourceEntered(target.into())),
+		Message::Calendar(CalendarMessage::CalendarSourceDragEnded),
+	] {
+		let _ = app::update(state, message);
+	}
+}
+
 #[test]
 fn ordering_individual_lists_retains_hidden_sources_and_survives_restart_and_sync() {
 	let mut state = state();
 	state.config.calendar.disabled = vec!["work".into()];
 	state.config.calendar.show_tasks = false;
-	let _ = app::update(
-		&mut state,
-		Message::Calendar(CalendarMessage::CalendarSourceMoved("work".into(), true)),
-	);
-	let _ = app::update(
-		&mut state,
-		Message::Calendar(CalendarMessage::CalendarSourceMoved(
-			"tasks:one".into(),
-			true,
-		)),
-	);
+	drag_source(&mut state, "work", "personal");
+	drag_source(&mut state, "tasks:one", "tasks");
 	let ids = |state: &State| {
 		state
 			.calendar
@@ -178,25 +179,28 @@ fn ordering_individual_lists_retains_hidden_sources_and_survives_restart_and_syn
 		]
 	);
 	let order = state.config.calendar.source_order.clone();
-	let _ = app::update(
-		&mut state,
-		Message::Calendar(CalendarMessage::CalendarSourceMoved("work".into(), true)),
-	);
-	let _ = app::update(
-		&mut state,
-		Message::Calendar(CalendarMessage::CalendarSourceMoved(
-			"zenosyne:sleep".into(),
-			false,
-		)),
-	);
-	let _ = app::update(
-		&mut state,
-		Message::Calendar(CalendarMessage::CalendarSourceMoved(
-			"missing".into(),
-			false,
-		)),
-	);
+	// A press with no target changes nothing, and absent sources are ignored.
+	drag_source(&mut state, "work", "work");
+	drag_source(&mut state, "zenosyne:sleep", "zenosyne:sleep");
+	drag_source(&mut state, "missing", "work");
+	drag_source(&mut state, "work", "missing");
 	assert_eq!(state.config.calendar.source_order, order);
+	// A drag that only hovers, then is released elsewhere, still saves.
+	let _ = app::update(
+		&mut state,
+		Message::Calendar(CalendarMessage::CalendarSourcePressed("personal".into())),
+	);
+	let _ = app::update(
+		&mut state,
+		Message::Calendar(CalendarMessage::CalendarSourceEntered("work".into())),
+	);
+	let _ = app::update(
+		&mut state,
+		Message::Calendar(CalendarMessage::CalendarSourceDragEnded),
+	);
+	assert_eq!(state.calendar_source_drag, None);
+	assert_eq!(state.config.calendar.source_order[0], "personal");
+	assert_eq!(state.config.calendar.source_order[1], "work");
 }
 
 #[test]
@@ -229,8 +233,6 @@ fn menu_and_settings_offer_individual_task_lists_and_work_at_narrow_widths() {
 			"Tasks",
 			"First task list",
 			"Second task list",
-			"Up",
-			"Down",
 		] {
 			let bounds = ui.find(label).unwrap().bounds();
 			assert!(
@@ -238,9 +240,11 @@ fn menu_and_settings_offer_individual_task_lists_and_work_at_narrow_widths() {
 				"{label} is outside the window at {width}px"
 			);
 		}
-		ui.click("Down").unwrap();
+		assert!(ui.find("Up").is_err(), "no Up button at {width}px");
+		assert!(ui.find("Down").is_err(), "no Down button at {width}px");
+		ui.click("Personal").unwrap();
 		assert!(ui.into_messages().any(|message| matches!(message,
-            Message::Calendar(CalendarMessage::CalendarSourceMoved(id, false)) if id == "personal")));
+            Message::Calendar(CalendarMessage::CalendarSourcePressed(id)) if id == "personal")));
 	}
 }
 

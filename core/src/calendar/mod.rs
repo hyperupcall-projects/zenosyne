@@ -1354,6 +1354,46 @@ pub fn display_sources(calendars: &[Calendar], settings: &CalendarSettings) -> V
 	sources
 }
 
+/// Moves `id` onto `target` in the displayed source order, preserving any
+/// saved positions for sources temporarily absent from Google.
+///
+/// Returns whether the order changed.
+pub fn move_source(
+	settings: &mut CalendarSettings,
+	calendars: &[Calendar],
+	id: &str,
+	target: &str,
+) -> bool {
+	let mut order: Vec<_> = display_sources(calendars, settings)
+		.into_iter()
+		.map(|source| source.id)
+		.collect();
+	let Some(from) = order.iter().position(|source| source == id) else {
+		return false;
+	};
+	let Some(to) = order.iter().position(|source| source == target) else {
+		return false;
+	};
+	if from == to {
+		return false;
+	}
+	let moved = order.remove(from);
+	order.insert(to, moved);
+	set_source_order(settings, order);
+	true
+}
+
+/// Keeps saved positions for sources not present in `order` after the visible
+/// ones, in their previous relative order.
+pub fn set_source_order(settings: &mut CalendarSettings, mut order: Vec<String>) {
+	for saved in &settings.source_order {
+		if !order.contains(saved) {
+			order.push(saved.clone());
+		}
+	}
+	settings.source_order = order;
+}
+
 pub fn default_calendar_id(sources: &[Calendar], settings: &CalendarSettings) -> Option<String> {
 	let calendars: Vec<_> = sources
 		.iter()
@@ -3670,6 +3710,42 @@ pub fn sample_snapshot() -> Snapshot {
 #[cfg(test)]
 mod tests {
 	use super::first_day::FirstDayOfWeek;
+
+	#[test]
+	fn moving_a_source_onto_another_preserves_absent_entries() {
+		let calendars = sample_snapshot().calendars;
+		let mut settings = CalendarSettings {
+			source_order: vec!["temporarily-unavailable".into()],
+			..Default::default()
+		};
+		let ids = |settings: &CalendarSettings| -> Vec<String> {
+			display_sources(&calendars, settings)
+				.into_iter()
+				.map(|source| source.id)
+				.collect()
+		};
+		let original = ids(&settings);
+		assert!(original.len() >= 3, "{original:?}");
+		let first = original[0].clone();
+		let third = original[2].clone();
+		assert!(move_source(&mut settings, &calendars, &first, &third));
+		let mut expected = original.clone();
+		let moved = expected.remove(0);
+		expected.insert(2, moved);
+		assert_eq!(ids(&settings), expected);
+		assert_eq!(
+			settings.source_order.last().map(String::as_str),
+			Some("temporarily-unavailable")
+		);
+		assert!(
+			!move_source(&mut settings, &calendars, &third, &third),
+			"moving a source onto itself reports no change"
+		);
+		let unchanged = settings.source_order.clone();
+		assert!(!move_source(&mut settings, &calendars, "missing", &first));
+		assert!(!move_source(&mut settings, &calendars, &first, "missing"));
+		assert_eq!(settings.source_order, unchanged);
+	}
 
 	#[test]
 	fn a_calendar_s_settings_page_opens_on_the_right_account() {

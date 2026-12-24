@@ -2,8 +2,8 @@
 
 use crate::calendar::first_day::FirstDayOfWeek;
 use crate::calendar::time_format::TimeFormat;
-use iced::widget::{button, column, container, row, text};
-use iced::{Center, Element, Fill, Length};
+use iced::widget::{button, column, container, mouse_area, row, text};
+use iced::{Center, Element, Fill, Length, Theme};
 
 use crate::app::{CalendarMessage, SettingsMessage};
 use crate::app::{LayoutField, Message, SlackMoment, State};
@@ -1009,38 +1009,45 @@ fn display_shortcut(shortcut: &str) -> String {
 
 fn calendar_order<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let sources = state.calendar.display_sources(&state.config.calendar);
-	let mut section = column![].spacing(metrics.spacing).width(Fill);
-	for (index, source) in sources.iter().enumerate() {
-		let mut up = button(text("Up").size(metrics.label())).style(crate::ui::controls::secondary);
-		let mut down =
-			button(text("Down").size(metrics.label())).style(crate::ui::controls::secondary);
-		if index > 0 {
-			up = up.on_press(Message::Calendar(CalendarMessage::CalendarSourceMoved(
-				source.id.clone(),
-				true,
-			)));
-		}
-		if index + 1 < sources.len() {
-			down = down.on_press(Message::Calendar(CalendarMessage::CalendarSourceMoved(
-				source.id.clone(),
-				false,
-			)));
-		}
-		let controls = row![up, down].spacing(4.0);
-		let entry: Element<'a, Message> = if metrics.breakpoint.is_compact() {
-			column![text(source.name.clone()).size(metrics.label()), controls]
-				.spacing(2.0)
-				.width(Fill)
-				.into()
-		} else {
-			row![
-				text(source.name.clone()).size(metrics.label()).width(Fill),
-				controls
-			]
-			.spacing(metrics.spacing)
-			.align_y(Center)
-			.into()
-		};
+	let dragging = state.calendar_source_drag.is_some();
+	let mut section = column![].spacing(6.0).width(Fill);
+	for source in sources {
+		let id = source.id.clone();
+		let lifted = state
+			.calendar_source_drag
+			.as_ref()
+			.is_some_and(|drag| drag.id == source.id);
+		let content = row![
+			text("⠿").size(metrics.label() + 2.0).style(text::secondary),
+			text(source.name).size(metrics.label()).width(Fill),
+		]
+		.spacing(8.0)
+		.align_y(Center)
+		.width(Fill);
+		let area = mouse_area(content)
+			.on_press(Message::Calendar(CalendarMessage::CalendarSourcePressed(
+				id.clone(),
+			)))
+			.on_enter(Message::Calendar(CalendarMessage::CalendarSourceEntered(
+				id.clone(),
+			)))
+			.on_release(Message::Calendar(CalendarMessage::CalendarSourceDragEnded))
+			.interaction(if dragging {
+				iced::mouse::Interaction::Grabbing
+			} else {
+				iced::mouse::Interaction::Grab
+			});
+		let entry = container(area)
+			.padding([8, 10])
+			.width(Fill)
+			.style(move |theme: &Theme| {
+				let mut style = crate::ui::controls::row_surface(theme);
+				if lifted {
+					style.border.color = theme.extended_palette().primary.base.color;
+					style.border.width = 1.0;
+				}
+				style
+			});
 		section = section.push(entry);
 	}
 	indent(section.into(), metrics)
@@ -1882,6 +1889,11 @@ mod tests {
 		.map(|label| ui.find(label).unwrap().bounds().y)
 		.collect();
 		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+		assert!(ui.find("Up").is_err(), "no Up button");
+		assert!(ui.find("Down").is_err(), "no Down button");
+		let grip = ui.find("⠿").unwrap().bounds();
+		let personal = ui.find("Personal").unwrap().bounds();
+		assert!(grip.x < personal.x, "the grip is on the left");
 	}
 
 	#[test]

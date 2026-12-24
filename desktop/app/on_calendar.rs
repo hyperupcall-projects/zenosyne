@@ -314,33 +314,41 @@ pub(super) fn update(state: &mut State, message: CalendarMessage) -> Task<Messag
 			);
 			queue_save(state)
 		}
-		CalendarMessage::CalendarSourceMoved(id, up) => {
-			let mut order: Vec<_> = state
-				.calendar
-				.display_sources(&state.config.calendar)
-				.into_iter()
-				.map(|source| source.id)
-				.collect();
-			let Some(index) = order.iter().position(|source| source == &id) else {
+		CalendarMessage::CalendarSourcePressed(id) => {
+			state.calendar_source_drag = Some(CalendarSourceDrag { id, moved: false });
+			Task::none()
+		}
+		CalendarMessage::CalendarSourceEntered(target) => {
+			let Some(id) = state
+				.calendar_source_drag
+				.as_ref()
+				.map(|drag| drag.id.clone())
+			else {
 				return Task::none();
 			};
-			let next = if up {
-				index.checked_sub(1)
-			} else {
-				index.checked_add(1).filter(|&next| next < order.len())
-			};
-			let Some(next) = next else {
-				return Task::none();
-			};
-			order.swap(index, next);
-			// Keep preferences for calendars temporarily absent from the account.
-			for saved in &state.config.calendar.source_order {
-				if !order.contains(saved) {
-					order.push(saved.clone());
-				}
+			if id != target
+				&& calendar::move_source(
+					&mut state.config.calendar,
+					&state.calendar.calendars,
+					&id,
+					&target,
+				)
+				&& let Some(drag) = &mut state.calendar_source_drag
+			{
+				drag.moved = true;
 			}
-			state.config.calendar.source_order = order;
-			queue_save(state)
+			Task::none()
+		}
+		CalendarMessage::CalendarSourceDragEnded => {
+			let moved = state
+				.calendar_source_drag
+				.take()
+				.is_some_and(|drag| drag.moved);
+			if moved {
+				queue_save(state)
+			} else {
+				Task::none()
+			}
 		}
 		CalendarMessage::CalendarSyncRequested => sync_calendar(state),
 		CalendarMessage::CalendarAutoSyncRequested => {
