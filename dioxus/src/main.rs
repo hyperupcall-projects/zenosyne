@@ -2528,7 +2528,8 @@ mod sheet_tests {
 			rsx! { scratch::ScratchSheet { config, on_close: |_| {} } }
 		}
 		let html = render(app);
-		assert_offers(&html, &[">Notepad<", ">Edit<", ">View<", "Markdown"]);
+		assert_offers(&html, &[">Notepad<", ">View<", "Markdown"]);
+		assert!(!html.contains(">Edit<"), "{html}");
 		for other in [">Brain dump<", ">Projects<"] {
 			assert!(!html.contains(other), "{other} is in {html}");
 		}

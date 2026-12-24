@@ -47,7 +47,12 @@ pub fn ScratchSheet(
 		div { class: "modal-backdrop editor-backdrop",
 			div { class: "modal editor", role: "dialog", aria_label: "{title}",
 				div { class: "modal-head",
-					div { class: "modal-titles", h2 { class: "modal-title", "{title}" } }
+				{match page {
+					Page::Notepad => rsx! {},
+					Page::BrainDump => rsx! {
+						div { class: "modal-titles", h2 { class: "modal-title", "{title}" } }
+					},
+				}}
 					button {
 						class: "modal-close",
 						title: "Close",
@@ -171,21 +176,15 @@ fn SavingText(
 #[component]
 fn Notepad(config: Signal<Config>) -> Element {
 	let mut viewing = use_signal(|| false);
-	let tab = move |label: &'static str, view: bool| {
-		rsx! {
-			button {
-				class: "nav-tab",
-				aria_pressed: (viewing() == view).to_string(),
-				onclick: move |_| viewing.set(view),
-				"{label}"
-			}
-		}
-	};
 	let surface = crate::notes::pastel_css(Pastel::default());
 	rsx! {
-		div { class: "sheet-tabs",
-			{tab("Edit", false)}
-			{tab("View", true)}
+		div { class: "notepad-header",
+			div { class: "notepad-title-chip", "Notepad" }
+			button {
+				class: "notepad-mode-action",
+				onclick: move |_| viewing.set(!viewing()),
+				{if viewing() { "Edit" } else { "View" }}
+			}
 		}
 		if viewing() {
 			div { class: "note-surface", style: "{surface}",

@@ -6,7 +6,7 @@
 //! else: the rest of the interface is left as it is drawn.
 
 use iced::widget::{Space, button, column, container, row, text};
-use iced::{Element, Fill, Length};
+use iced::{Border, Element, Fill, Length};
 
 use crate::app::NotepadMessage;
 use crate::app::{Message, State};
@@ -55,18 +55,37 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.into(),
 	};
 
-	let tab = |label: &'static str, which: Tab| {
-		button(text(label).size(metrics.label()))
-			.on_press(Message::Notepad(NotepadMessage::NotepadTab(which)))
-			.style(crate::ui::controls::nav(state.notepad_tab == which))
+	let (mode_label, mode_tab) = match state.notepad_tab {
+		Tab::Edit => ("View", Tab::View),
+		Tab::View => ("Edit", Tab::Edit),
 	};
+	let mode_action = button(text(mode_label).size(metrics.label()))
+		.on_press(Message::Notepad(NotepadMessage::NotepadTab(mode_tab)))
+		.style(crate::ui::controls::nav(false));
+
+	let title = container(
+		text("Notepad")
+			.size(metrics.label() + 4.0)
+			.font(iced::Font {
+				weight: iced::font::Weight::Bold,
+				..iced::Font::DEFAULT
+			}),
+	)
+	.padding([6.0, 9.0])
+	.style(|theme: &iced::Theme| container::Style {
+		background: Some(theme.extended_palette().background.weak.color.into()),
+		border: Border {
+			radius: 7.0.into(),
+			..Border::default()
+		},
+		..container::Style::default()
+	});
 
 	let controls = row![
-		super::controls::section_heading("Notepad", None, metrics.label() + 4.0),
+		title,
 		text_size(state, metrics),
 		Space::new().width(Fill),
-		tab("Edit", Tab::Edit),
-		tab("View", Tab::View),
+		mode_action,
 	]
 	.spacing(metrics.spacing)
 	.align_y(iced::Center);

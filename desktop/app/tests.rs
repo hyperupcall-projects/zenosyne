@@ -397,6 +397,17 @@ fn the_notepad_reads_its_markdown_on_the_view_tab() {
 	state.set_notepad("# Groceries\n\n- **milk**");
 	assert_eq!(state.notepad_tab, crate::notes::Tab::Edit);
 
+	let edit_metrics = crate::ui::layout::Metrics::of(iced::Size::new(900.0, 700.0));
+	let mut edit_ui = iced_test::Simulator::with_settings(
+		iced_test::core::Settings::default(),
+		iced::widget::container(crate::ui::notepad::view(&state, &edit_metrics))
+			.width(900)
+			.height(700),
+	);
+	assert!(edit_ui.find("View").is_ok());
+	assert!(edit_ui.find("Edit").is_err());
+	drop(edit_ui);
+
 	let _ = update(
 		&mut state,
 		Message::Notepad(NotepadMessage::NotepadTab(crate::notes::Tab::View)),
@@ -413,6 +424,8 @@ fn the_notepad_reads_its_markdown_on_the_view_tab() {
 	);
 	// Rich text has no selector, but a list item's marker does.
 	ui.find("•").unwrap();
+	assert!(ui.find("Edit").is_ok());
+	assert!(ui.find("View").is_err());
 	ui.click("Edit").unwrap();
 	assert!(ui.into_messages().any(|message| matches!(
 		message,
