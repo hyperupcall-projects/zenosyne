@@ -316,6 +316,7 @@ fn finish(
 	)?;
 	tx.commit().map_err(|e| e.to_string())?;
 	super::operations::request_reconcile();
+	super::operations::send_unsent();
 	let dates: Vec<_> = first.iter_days().take_while(|date| *date <= last).collect();
 	let mut snapshot = super::repository::read(&path, &dates, day_end_hour)?.snapshot;
 	snapshot.day = day;
@@ -2492,6 +2493,7 @@ fn details_of(entry: &EventEntry) -> crate::calendar::Details {
 		projects: super::projects::read(&entry.extended_properties),
 		task_data: None,
 		sending: false,
+		unsynced: false,
 		location: entry.location.trim().to_owned(),
 		description: plain_text(&entry.description),
 		status: match entry.status.as_deref() {

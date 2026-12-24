@@ -397,7 +397,10 @@ fn task_row<'a>(
 	let title = button(
 		text(&task.title)
 			.size(metrics.label())
-			.font(controls::pending_font(bold(), pending))
+			.font(controls::pending_font(
+				bold(),
+				pending || task.details.unsynced,
+			))
 			.wrapping(text::Wrapping::WordOrGlyph)
 			.width(Fill),
 	)
@@ -1551,7 +1554,10 @@ fn triage<'a>(state: &'a State, flow: &'a Flow, metrics: &Metrics) -> Element<'a
 		button(
 			text(&task.title)
 				.size(metrics.label() + 3.0)
-				.font(controls::pending_font(bold(), pending(state, task)))
+				.font(controls::pending_font(
+					bold(),
+					pending(state, task) || task.details.unsynced
+				))
 				.wrapping(text::Wrapping::WordOrGlyph)
 				.width(Fill)
 		)

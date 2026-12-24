@@ -45,7 +45,8 @@ Google is authoritative for everything it stores. SQLite holds a cache of that
 data so the app starts instantly and can be read offline. Changes are sent to
 Google straight away; the changed item shows greyed out and locked until Google
 accepts it, and a refused change is undone and logged. There is no queue, so
-changes cannot be made offline (see
+existing items cannot be changed offline. A new task is kept on the device, in
+italics, until a later sync gets it to Google (see
 [Google writes](./database-schema.md#google-writes)).
 
 ### File locations

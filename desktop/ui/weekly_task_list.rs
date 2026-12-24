@@ -428,7 +428,7 @@ fn card<'a>(state: &'a State, event: &CalendarEvent, preview: bool) -> Element<'
 		.size(13)
 		.font(super::controls::pending_font(
 			iced::Font::DEFAULT,
-			event.details.sending,
+			event.details.unconfirmed(),
 		))
 	]
 	.spacing(5)
@@ -579,7 +579,7 @@ fn card<'a>(state: &'a State, event: &CalendarEvent, preview: bool) -> Element<'
 	} else {
 		content.into()
 	};
-	super::controls::locked(content, event.details.sending)
+	super::controls::unconfirmed(content, &event.details, false)
 }
 
 /// Which side of its target card a drop on a [`DropTarget`] goes.

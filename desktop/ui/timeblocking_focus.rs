@@ -527,7 +527,7 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 				top,
 				column_width,
 				height,
-				crate::ui::controls::locked(
+				crate::ui::controls::unconfirmed(
 					plan_card(
 						state,
 						item.task,
@@ -536,7 +536,8 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 						current == Some(item.task.id.as_str()),
 						now,
 					),
-					item.task.details.sending,
+					&item.task.details,
+					false,
 				),
 			));
 		}
@@ -962,7 +963,7 @@ fn title_text<'a>(
 	wrapping: text::Wrapping,
 ) -> Element<'a, Message> {
 	let font = if bold { SEMIBOLD } else { iced::Font::DEFAULT };
-	let font = crate::ui::controls::pending_font(font, task.details.sending);
+	let font = crate::ui::controls::pending_font(font, task.details.unconfirmed());
 	if tb::task_status(task) == tb::TaskStatus::Ignored {
 		rich_text::<(), _, _, _>([span(task.title.as_str()).strikethrough(true).font(font)])
 			.size(size)

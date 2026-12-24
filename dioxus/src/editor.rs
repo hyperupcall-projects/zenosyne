@@ -3413,7 +3413,7 @@ fn AssignedRow(
 	let minutes = day::duration_label(task.minutes);
 
 	rsx! {
-		div { class: "assigned-task", "data-sending": task.event.details.sending,
+		div { class: "assigned-task", "data-sending": task.event.details.sending, "data-unsynced": task.event.details.unsynced,
 			button {
 				class: "assigned-open",
 				title: "Edit this task",

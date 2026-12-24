@@ -20,6 +20,8 @@ pub(super) struct Block {
 	/// The block is drawn lighter, and cannot be opened, dragged or ticked
 	/// off, until the write is confirmed.
 	pub(super) pending: bool,
+	/// A new task only on this device: it looks pending, but can be used.
+	pub(super) unsynced: bool,
 	/// An invitation the user has yet to answer: drawn in the theme's primary
 	/// color with a dotted edge, rather than its calendar's color.
 	pub(super) invitation: bool,
@@ -1979,7 +1981,7 @@ impl DayCanvas {
 			// so the block reads as not yet final until Google answers.
 			frame.stroke(
 				&shape,
-				if block.pending {
+				if block.pending || block.unsynced {
 					Stroke {
 						style: Style::Solid(crate::ui::controls::PENDING_BORDER),
 						width: 2.0,
@@ -2007,7 +2009,7 @@ impl DayCanvas {
 					None,
 					ink,
 					title_size,
-					block.pending,
+					block.pending || block.unsynced,
 				)
 			} else {
 				label_bounds.y

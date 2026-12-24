@@ -306,7 +306,7 @@ fn event_label<'a>(state: &State, event: &Event, label: String, size: f32) -> El
 			.size(size)
 			.font(crate::ui::controls::pending_font(
 				iced::Font::DEFAULT,
-				event.details.sending,
+				event.details.unconfirmed(),
 			))
 			.wrapping(text::Wrapping::None)
 			.width(Fill)

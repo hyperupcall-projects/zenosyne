@@ -491,14 +491,14 @@ fn schedule_grid(
 											let open_task = opened.clone();
 											rsx! {
 												if completable {
-													div { class: "all-day-chip has-check", "data-sending": sending, style: "{style}",
+													div { class: "all-day-chip has-check", "data-sending": sending, "data-unsynced": event.details.unsynced, style: "{style}",
 														button { class: "event-open", r#type: "button", disabled: sending,
 															onclick: move |_| on_open.call(open_task.clone()), "{title}"
 														}
 														{crate::completion_control(&task)}
 													}
 												} else {
-													button { class: chip_class, "data-sending": sending, disabled: sending, style: "{style}",
+													button { class: chip_class, "data-sending": sending, "data-unsynced": event.details.unsynced, disabled: sending, style: "{style}",
 														onclick: move |_| on_open.call(opened.clone()), "{title}"
 													}
 												}
@@ -1107,9 +1107,9 @@ fn schedule_day(
 						let opened = event.clone();
 						let task = event.clone();
 						let entry_id = event.id.clone();
-						let sending = event.details.sending;
+						let (sending, unsynced) = (event.details.sending, event.details.unsynced);
 						rsx! {
-							div { key: "{entry_id}", class: "schedule-entry", "data-sending": sending,
+							div { key: "{entry_id}", class: "schedule-entry", "data-sending": sending, "data-unsynced": unsynced,
 								if needle == Some(index) { div { class: "schedule-now", role: "separator", aria_label: "Current time" } }
 								if completable {
 									div { class: "schedule-line",

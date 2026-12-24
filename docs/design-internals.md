@@ -73,7 +73,7 @@ events isn't fetched again and again.
 
 ## Writing to Google
 
-Writes go to Google straight away; there is no offline queue
+Writes go to Google straight away; only new tasks are kept while offline
 (`core/src/calendar/operations.rs`):
 
 1. The edit is **recorded locally** in `google_entities`: the item's wanted
@@ -83,14 +83,16 @@ Writes go to Google straight away; there is no offline queue
    were made, so an edit can't overtake the creation of its item.
 3. On success the mark is cleared. On failure the local copy is dropped, so
    the item falls back to what Google has, and the failure is logged in the
-   activity log. Nothing is retried.
+   activity log. A new task is kept instead, as its local copy is the only
+   one: it shows in italics with a grey outline, can be changed, and is sent
+   again after later syncs until Google has it. Nothing else is retried.
 4. A fetch that started **after** Google confirmed the write marks it
    observed. Until then the local copy wins over fetched data, so a fetch that
    began before the write can't put the old version back. Observed copies are
    pruned after an hour.
 
 A write cut off by the process quitting is given up on after ten minutes,
-and its item is unlocked.
+and its item is unlocked. A new task cut off this way is kept and sent again.
 
 ### Deletes and series edits
 

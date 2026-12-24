@@ -129,9 +129,10 @@ pub fn task_row<'a>(
 				..crate::ui::controls::row_surface(theme)
 			}
 		});
-	crate::ui::controls::locked(
+	crate::ui::controls::unconfirmed(
 		super::task_drag::task_drag(card, &task.id, state.timeblocking.dragging.as_deref()),
-		task.details.sending,
+		&task.details,
+		false,
 	)
 }
 
@@ -187,7 +188,7 @@ pub(super) fn drag_ghost<'a>(
 }
 
 pub(super) fn task_title<'a>(task: &'a Event, size: f32) -> Element<'a, Message> {
-	let font = crate::ui::controls::pending_font(iced::Font::DEFAULT, task.details.sending);
+	let font = crate::ui::controls::pending_font(iced::Font::DEFAULT, task.details.unconfirmed());
 	if tb::task_status(task) == tb::TaskStatus::Ignored {
 		rich_text::<(), _, _, _>([span(task.title.as_str()).strikethrough(true).font(font)])
 			.size(size)

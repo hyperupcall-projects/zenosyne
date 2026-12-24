@@ -437,6 +437,7 @@ fn task_row(
 			"data-task-row": "{task.id}",
 			"data-picked": picked,
 			"data-sending": locked,
+			"data-unsynced": task.details.unsynced,
 			role: "button",
 			tabindex: "0",
 			aria_pressed: if picking > 0 { Some(picked) } else { None },
@@ -770,6 +771,7 @@ fn finished(here: Here, world: &World, editing: Signal<Option<Event>>) -> Elemen
 			div {
 				key: "{task.id}", class: "tasks-row finished", role: "button", tabindex: "0",
 				"data-sending": locked,
+				"data-unsynced": task.details.unsynced,
 				onclick: move |_| editing.set(Some(opened.clone())),
 				{ring(here, task, locked)}
 				{face(world, task)}
@@ -940,6 +942,7 @@ fn card(
 		div {
 			key: "{task.id}",
 			class: "task-card",
+			"data-unsynced": task.details.unconfirmed(),
 			"data-task-card": if left > 1 { "more" } else { "last" },
 			"data-swipe-share": "{lists::SWIPE_SHARE}",
 			span { class: "task-swipe-hint done", "aria-hidden": "true", {icon(TaskIcon::Done, 18)} "Done" }
@@ -1210,6 +1213,20 @@ mod tests {
 		for id in ids {
 			lists.toggle(TaskTab::Inbox, id, &shown);
 		}
+	}
+
+	#[test]
+	fn a_task_only_on_this_device_is_marked_and_can_still_be_used() {
+		let mut events = inbox();
+		events[0].details.unsynced = true;
+		events[1].details.sending = true;
+		let html = render(TaskTab::Inbox, events, |_| {});
+		let (unsynced, sending) = (row(&html, "0"), row(&html, "1"));
+		assert!(unsynced.contains("data-unsynced=true"), "{unsynced}");
+		assert!(unsynced.contains("data-sending=false"), "{unsynced}");
+		assert!(unsynced.contains("task-actions"), "{unsynced}");
+		assert!(!sending.contains("task-actions"), "{sending}");
+		assert!(sending.contains("data-sending=true"), "{sending}");
 	}
 
 	#[test]

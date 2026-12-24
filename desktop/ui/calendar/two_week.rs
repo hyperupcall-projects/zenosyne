@@ -267,18 +267,20 @@ fn day_items<'a>(
 			if event.start.date_naive() == day {
 				items.push((
 					Some(crate::ui::drop_preview::Slot::of(event)),
-					crate::ui::controls::locked(
+					crate::ui::controls::unconfirmed(
 						task_row(state, event, metrics),
-						event.details.sending,
+						&event.details,
+						false,
 					),
 				));
 			}
 		} else {
 			items.push((
 				Some(crate::ui::drop_preview::Slot::of(event)),
-				crate::ui::controls::locked(
+				crate::ui::controls::unconfirmed(
 					all_day_row(state, event, event.end <= now, metrics),
-					event.details.sending,
+					&event.details,
+					false,
 				),
 			));
 		}
@@ -300,9 +302,10 @@ fn day_items<'a>(
 		if calendar::day_at(event.start, day_start_hour) == day || day == first_shown {
 			items.push((
 				Some(crate::ui::drop_preview::Slot::of(event)),
-				crate::ui::controls::locked(
+				crate::ui::controls::unconfirmed(
 					timed_row(state, event, event.end <= now, metrics),
-					event.details.sending,
+					&event.details,
+					false,
 				),
 			));
 		}
@@ -429,7 +432,7 @@ fn task_row<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Element<'a
 			.size(metrics.label())
 			.font(crate::ui::controls::pending_font(
 				iced::Font::DEFAULT,
-				task.details.sending,
+				task.details.unconfirmed(),
 			))
 			.wrapping(text::Wrapping::None),
 	)

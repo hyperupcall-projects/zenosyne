@@ -48,7 +48,7 @@ pub(super) fn job(mut job: Job, aliases: &[(String, String, String)]) -> Result<
 			}
 		}
 		Job::HabitCompleted { event } | Job::Reply { event, .. } => resolver.event(event)?,
-		Job::CreateCalendarTask { task } => resolver.references(task)?,
+		Job::CreateCalendarTask { task } | Job::NewTask { task } => resolver.references(task)?,
 		Job::CreateTask { task, metadata, .. } => {
 			resolver.references(task)?;
 			if let Some(metadata) = metadata {

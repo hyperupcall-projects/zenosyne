@@ -4,8 +4,11 @@
 //! `google_entities`, marked as sending) so the interface can show it, greyed
 //! out and locked, straight away. A worker thread then sends it to Google.
 //! Success clears the mark; failure drops the local copy so the item falls
-//! back to what Google has. Nothing is retried and nothing waits in a queue:
-//! every write is logged (see [`log_since`]) instead.
+//! back to what Google has. Every write is logged (see [`log_since`]).
+//!
+//! A new task is the exception, as its local copy is the only one: it is kept
+//! until Google has it, can be changed meanwhile, and is sent again after a
+//! later sync (see [`Unsent`]). Nothing else is retried.
 use super::*;
 use crate::{config::CalendarSettings, task_db, task_edit};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
@@ -124,6 +127,11 @@ pub enum Job {
 		due: Option<NaiveDate>,
 		metadata: Option<crate::timeblocking::Metadata>,
 	},
+	/// A new task an earlier try did not get to Google, as it is by now: on
+	/// any list or day, finished or not (see [`Unsent`]).
+	NewTask {
+		task: Box<Event>,
+	},
 }
 /// A write that has been recorded locally and is on its way to Google.
 #[derive(Clone)]
@@ -137,6 +145,195 @@ struct Write {
 	done: Option<Answer>,
 	/// The caller's stack before an event insert crosses to the Google worker.
 	submitted_at: Option<Arc<Backtrace>>,
+	/// Its place among the writes recorded by this process.
+	sequence: u64,
+}
+
+/// A new task Google does not have yet, kept per `google_entities` row in the
+/// local-only document [`UNSENT`] from when it is made until Google has it.
+/// Its row is the only copy there is, so a failed write does not drop it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Unsent {
+	/// A try to send it failed. From then on it is sent as its row has it,
+	/// since the edits made meanwhile have nothing on Google to change.
+	failed: bool,
+	/// How many syncs have sent it again, and when the last one did.
+	retries: u32,
+	tried_at: Option<DateTime<Utc>>,
+}
+
+/// The `device_state` key holding each new task's [`Unsent`].
+const UNSENT: &str = task_db::keys::GOOGLE_NEW_TASKS;
+
+impl Unsent {
+	fn of(job: &Job) -> Option<Self> {
+		matches!(
+			job,
+			Job::CreateTask { .. } | Job::CreateCalendarTask { .. } | Job::NewTask { .. }
+		)
+		.then(Self::default)
+	}
+
+	/// Whether a sync may send it again. The first may at once, as the network
+	/// is likely back; a task Google keeps refusing is tried ever less often.
+	fn due(&self, now: DateTime<Utc>) -> bool {
+		self.tried_at
+			.is_none_or(|tried| now - tried >= chrono::Duration::minutes(1 << self.retries.min(6)))
+	}
+}
+
+fn read_unsent(tx: &rusqlite::Connection) -> Result<HashMap<String, Unsent>, String> {
+	read_records(tx, UNSENT)
+}
+
+/// Numbers writes as they are recorded, inside their transaction.
+static WRITE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Per database and item, the last write already part of a new task when it
+/// was sent as its row had it. Those still waiting their turn have nothing
+/// left to do.
+static COVERED: Mutex<Option<HashMap<(PathBuf, String), u64>>> = Mutex::new(None);
+
+fn covered(path: &Path, write: &Write) -> bool {
+	COVERED.lock().is_ok_and(|map| {
+		map.as_ref()
+			.and_then(|map| map.get(&(path.to_owned(), write.entity.clone())))
+			.is_some_and(|last| *last >= write.sequence)
+	})
+}
+
+/// What to send for `write`, given that its item may not be on Google yet.
+enum Sending {
+	/// The write as it was made.
+	AsMade,
+	/// The new task as its row has it, with every write up to this one.
+	NewTask(Box<Event>, u64),
+	/// Nothing: Google never had what this deletes.
+	Nothing,
+}
+
+fn sending_for(path: &Path, write: &Write) -> Result<Sending, String> {
+	let mut db = task_db::Database::open(path)?;
+	// Immediate, so no write is recorded between reading the row and the count.
+	let tx = db
+		.connection()
+		.transaction_with_behavior(TransactionBehavior::Immediate)
+		.map_err(|e| e.to_string())?;
+	let Some(unsent) = read_unsent(&tx)?.remove(&write.entity) else {
+		return Ok(Sending::AsMade);
+	};
+	if matches!(write.job, Job::Delete { .. } | Job::DeleteTask { .. }) {
+		return Ok(Sending::Nothing);
+	}
+	if !unsent.failed {
+		return Ok(Sending::AsMade);
+	}
+	let (calendar, id) = columns(&write.entity);
+	let json: Option<String> = tx
+		.query_row(
+			"SELECT event FROM google_entities WHERE calendar_id=?1 AND event_id=?2",
+			[calendar, id],
+			|r| r.get(0),
+		)
+		.optional()
+		.map_err(|e| e.to_string())?
+		.flatten();
+	match json {
+		// Deleted since, by a write still to come.
+		None => Ok(Sending::Nothing),
+		Some(json) => Ok(Sending::NewTask(
+			serde_json::from_str(&json).map_err(|e| e.to_string())?,
+			WRITE_SEQUENCE.load(Ordering::Relaxed),
+		)),
+	}
+}
+
+/// Marks the new tasks due another try as sending, and returns their writes.
+fn claim_unsent(path: &Path, now: DateTime<Utc>) -> Result<Vec<Write>, String> {
+	let mut db = task_db::Database::open(path)?;
+	let tx = db
+		.connection()
+		.transaction_with_behavior(TransactionBehavior::Immediate)
+		.map_err(|e| e.to_string())?;
+	let mut unsent = read_unsent(&tx)?;
+	if unsent.is_empty() {
+		return Ok(Vec::new());
+	}
+	let cutoff = stale_cutoff();
+	let mut writes = Vec::new();
+	for entity in unsent.keys().cloned().collect::<Vec<_>>() {
+		let (calendar, id) = columns(&entity);
+		let row = tx
+			.query_row(
+				"SELECT event,sending_since FROM google_entities WHERE calendar_id=?1 AND event_id=?2",
+				[calendar, id],
+				|r| {
+					Ok((
+						r.get::<_, Option<String>>(0)?,
+						r.get::<_, Option<String>>(1)?,
+					))
+				},
+			)
+			.optional()
+			.map_err(|e| e.to_string())?;
+		let Some((json, sending_since)) = row else {
+			unsent.remove(&entity);
+			continue;
+		};
+		// Another process may be sending it.
+		if in_flight(path, &entity) || sending_since.is_some_and(|since| since >= cutoff) {
+			continue;
+		}
+		let (Some(json), Some(record)) = (json, unsent.get_mut(&entity)) else {
+			continue;
+		};
+		if !record.due(now) {
+			continue;
+		}
+		let task: Event = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+		record.failed = true;
+		record.retries += 1;
+		record.tried_at = Some(now);
+		tx.execute(
+			"UPDATE google_entities SET sending_since=?3 WHERE calendar_id=?1 AND event_id=?2",
+			params![calendar, id, crate::clock::utc_now().to_rfc3339()],
+		)
+		.map_err(|e| e.to_string())?;
+		let job = Job::NewTask {
+			task: Box::new(task.clone()),
+		};
+		writes.push(Write {
+			label: describe(&job, Some(&task)),
+			entity,
+			job,
+			done: None,
+			submitted_at: None,
+			sequence: WRITE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1,
+		});
+	}
+	write_records(&tx, UNSENT, &unsent)?;
+	tx.commit().map_err(|e| e.to_string())?;
+	for write in &writes {
+		begin(path, &write.entity);
+	}
+	Ok(writes)
+}
+
+/// Sends the tasks made here that Google does not have yet, as after a sync,
+/// which shows that Google can be reached.
+pub(super) fn send_unsent() {
+	if crate::config::isolated() {
+		return;
+	}
+	let Some(path) = task_db::path() else {
+		return;
+	};
+	if let Err(error) =
+		claim_unsent(&path, crate::clock::utc_now()).and_then(|writes| dispatch(&path, writes))
+	{
+		log::warn!("could not send new tasks again: {error}");
+	}
 }
 
 /// What a delete on its way to Google takes away besides the item it names,
@@ -526,11 +723,14 @@ fn stale_cutoff() -> String {
 	(crate::clock::utc_now() - STALE_SENDING).to_rfc3339()
 }
 
-/// Forgets local copies whose write was cut off before Google answered.
+/// Forgets local copies whose write was cut off before Google answered, but
+/// for new tasks, which are nowhere else.
 fn release_stale(tx: &rusqlite::Connection) -> rusqlite::Result<usize> {
 	tx.execute(
-		"DELETE FROM google_entities WHERE sending_since IS NOT NULL AND sending_since < ?1",
-		[stale_cutoff()],
+		"DELETE FROM google_entities WHERE sending_since IS NOT NULL AND sending_since < ?1
+		 AND (event IS NULL OR calendar_id||char(10)||event_id NOT IN
+		   (SELECT key FROM json_each(COALESCE((SELECT value FROM device_state WHERE key=?2),'{}'))))",
+		[stale_cutoff().as_str(), UNSENT],
 	)
 }
 
@@ -760,7 +960,10 @@ fn touches_blocks(job: &Job, app: Option<&str>) -> bool {
 		Job::Time { calendar, .. }
 		| Job::Delete { calendar, .. }
 		| Job::Create { calendar, .. } => on_app(calendar),
-		Job::TaskEdit { .. } | Job::CreateCalendarTask { .. } | Job::DeleteTask { .. } => true,
+		Job::TaskEdit { .. }
+		| Job::CreateCalendarTask { .. }
+		| Job::NewTask { .. }
+		| Job::DeleteTask { .. } => true,
 		Job::Location { .. }
 		| Job::Status { .. }
 		| Job::Sleep { .. }
@@ -968,7 +1171,9 @@ fn describe(job: &Job, event: Option<&Event>) -> String {
 		Job::Delete { .. } => "Delete event",
 		Job::DeleteTask { .. } => "Delete task",
 		Job::Create { .. } => "Create event",
-		Job::CreateTask { .. } | Job::CreateCalendarTask { .. } => "Create task",
+		Job::CreateTask { .. } | Job::CreateCalendarTask { .. } | Job::NewTask { .. } => {
+			"Create task"
+		}
 		Job::Sleep { .. } => "Save sleep",
 		Job::HabitCompleted { .. } => "Habit completion",
 		Job::Reply { .. } => "Reply to invitation",
@@ -1106,12 +1311,18 @@ fn record_tx(
 	if let Some(edit) = SeriesEdit::of(&job) {
 		write_series_edit(tx, &entity, edit)?;
 	}
+	if let Some(new) = Unsent::of(&job) {
+		let mut unsent = read_unsent(tx)?;
+		unsent.insert(entity.clone(), new);
+		write_records(tx, UNSENT, &unsent)?;
+	}
 	Ok(Write {
 		entity,
 		label,
 		job,
 		done: None,
 		submitted_at: None,
+		sequence: WRITE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1,
 	})
 }
 /// Desired operations and stable IDs, read by the repository in its source
@@ -1136,6 +1347,8 @@ struct OverlayEntity {
 	acknowledged_at: Option<DateTime<chrono::FixedOffset>>,
 	/// Its write is on its way to Google, so the item is shown locked.
 	sending: bool,
+	/// A new task Google does not have, with no write for it on its way.
+	unsynced: bool,
 	/// A fetch begun after Google confirmed the write has shown the item.
 	observed: bool,
 	/// For a delete, what else it deletes.
@@ -1177,6 +1390,7 @@ pub(super) fn read_overlay(tx: &rusqlite::Connection) -> Result<Overlay, String>
 	let mut entities = Vec::new();
 	let mut deletes = read_deletes(tx)?;
 	let mut series_edits: HashMap<String, SeriesEdit> = read_records(tx, SERIES_EDITS)?;
+	let unsent = read_unsent(tx)?;
 	let settled = crate::clock::now() - SERIES_SETTLING;
 	{
 		let mut q = tx
@@ -1200,12 +1414,15 @@ pub(super) fn read_overlay(tx: &rusqlite::Connection) -> Result<Overlay, String>
 		{
 			let (calendar, id, json, ack, sending_since, observed) =
 				row.map_err(|e| e.to_string())?;
+			let key = key(&calendar, &id);
+			let new = json.is_some() && unsent.contains_key(&key);
 			// A write cut off long ago no longer counts: the item is unlocked
-			// and shows what Google has.
-			if sending_since.as_ref().is_some_and(|since| *since < cutoff) {
+			// and shows what Google has, or, for a new task, what is here.
+			let cut_off = sending_since.as_ref().is_some_and(|since| *since < cutoff);
+			if cut_off && !new {
 				continue;
 			}
-			let key = key(&calendar, &id);
+			let sending = sending_since.is_some() && !cut_off;
 			let deleting = deletes.remove(&key).filter(|_| json.is_none());
 			let acknowledged_at = ack.and_then(|ack| DateTime::parse_from_rfc3339(&ack).ok());
 			// Settled once Google's copy of the series is back; one left by
@@ -1222,7 +1439,8 @@ pub(super) fn read_overlay(tx: &rusqlite::Connection) -> Result<Overlay, String>
 					.transpose()
 					.map_err(|e| e.to_string())?,
 				acknowledged_at,
-				sending: sending_since.is_some(),
+				sending,
+				unsynced: new && !sending,
 				observed,
 				deleting,
 				series,
@@ -1318,6 +1536,7 @@ impl Overlay {
 		let by_id = |entity: &OverlayEntity, e: &Event| {
 			e.id == entity.id
 				&& (e.calendar_id == entity.calendar
+					|| ids::is_stand_in(&entity.calendar)
 					|| entity
 						.event
 						.as_ref()
@@ -1374,6 +1593,7 @@ impl Overlay {
 			events.retain(|e| {
 				let same = entity.event.as_ref().is_some_and(|saved| {
 					crate::timeblocking::membership::same_item(saved, e, hour)
+						|| (ids::is_stand_in(&saved.calendar_id) && saved.id == e.id)
 						|| (saved.calendar_id == e.calendar_id
 							&& saved
 								.details
@@ -1387,6 +1607,7 @@ impl Overlay {
 			if let Some(event) = &entity.event {
 				let mut event = event.clone();
 				event.details.sending = entity.sending;
+				event.details.unsynced = entity.unsynced;
 				events.push(event);
 			}
 		}
@@ -1544,12 +1765,18 @@ fn send_in(
 	write: Write,
 	run: impl FnOnce(Job) -> Result<Option<Mapping>, google::GoogleError>,
 ) -> Result<(), String> {
+	let sending = if covered(path, &write) {
+		Ok(Sending::Nothing)
+	} else {
+		sending_for(path, &write)
+	};
 	let Write {
 		entity,
 		label,
 		job,
 		done,
 		submitted_at,
+		sequence: _,
 	} = write;
 	let deletes = matches!(job, Job::Delete { .. } | Job::DeleteTask { .. });
 	let destination = match &job {
@@ -1565,14 +1792,33 @@ fn send_in(
 		}
 		_ => None,
 	};
-	let outcome = remapped(path, job)
+	let mut included = None;
+	let outcome = sending
+		.map(|sending| match sending {
+			Sending::AsMade => Some(job),
+			Sending::NewTask(task, last) => {
+				included = Some(last);
+				Some(Job::NewTask { task })
+			}
+			Sending::Nothing => None,
+		})
+		.and_then(|job| job.map(|job| remapped(path, job)).transpose())
 		.map_err(google::GoogleError::from)
-		.and_then(run)
+		.and_then(|job| job.map_or(Ok(None), run))
 		.map_err(|mut error| {
 			error.submitted_at = submitted_at;
 			error
 		});
 	let last = end(path, &entity);
+	if let Ok(mut map) = COVERED.lock() {
+		let map = map.get_or_insert_with(HashMap::new);
+		let key = (path.to_owned(), entity.clone());
+		if last {
+			map.remove(&key);
+		} else if let Some(included) = included.filter(|_| outcome.is_ok()) {
+			map.insert(key, included);
+		}
+	}
 	let recorded = finish(
 		path,
 		&entity,
@@ -1580,6 +1826,8 @@ fn send_in(
 		last,
 		deletes,
 		destination.as_deref(),
+		// A caller waiting for the answer is told, and shows, that it failed.
+		done.is_none(),
 	);
 	match &outcome {
 		Ok(_) => log_write(format!("Saved to Google: {label}"), false),
@@ -1593,7 +1841,15 @@ fn send_in(
 					"status": error.status, "diagnostics": error.diagnostics()})
 				},
 			);
-			log_write(format!("Could not save to Google: {label}: {error}"), true);
+			let kept = if recorded == Ok(true) {
+				". It is kept on this device and sent again after a sync"
+			} else {
+				""
+			};
+			log_write(
+				format!("Could not save to Google: {label}: {error}{kept}"),
+				true,
+			);
 		}
 	}
 	if let Err(error) = &recorded {
@@ -1603,14 +1859,28 @@ fn send_in(
 		let answer = match (outcome, &recorded) {
 			(Err(error), _) => Err(error),
 			(Ok(_), Err(error)) => Err(error.clone().into()),
-			(Ok(mapping), Ok(())) => Ok(mapping),
+			(Ok(mapping), Ok(_)) => Ok(mapping),
 		};
 		// The caller may have stopped waiting; nothing is lost.
 		let _ = done.send(answer);
 	}
-	recorded
+	recorded.map(|_| ())
 }
 
+/// Whether the item of row `entity` has been deleted here.
+fn deleted_row(tx: &rusqlite::Connection, entity: &str) -> Result<bool, String> {
+	tx.query_row(
+		"SELECT event IS NULL FROM google_entities WHERE calendar_id=?1 AND event_id=?2",
+		[columns(entity).0, columns(entity).1],
+		|r| r.get(0),
+	)
+	.optional()
+	.map(|deleted| deleted.unwrap_or(true))
+	.map_err(|e| e.to_string())
+}
+
+/// Records Google's answer. With `keep_new`, a new task that failed stays, to
+/// be sent again; returns whether it did.
 fn finish(
 	path: &Path,
 	entity: &str,
@@ -1618,13 +1888,36 @@ fn finish(
 	last: bool,
 	deletes: bool,
 	destination: Option<&str>,
-) -> Result<(), String> {
+	keep_new: bool,
+) -> Result<bool, String> {
 	let mut db = task_db::Database::open(path)?;
 	let tx = db
 		.connection()
 		.transaction_with_behavior(TransactionBehavior::Immediate)
 		.map_err(|e| e.to_string())?;
+	let mut unsent = read_unsent(&tx)?;
+	let mut kept = false;
+	let mut never_sent = false;
+	if let Some(record) = unsent.get_mut(entity) {
+		if outcome.is_err() && keep_new {
+			record.failed = true;
+			kept = true;
+		} else if last || !deleted_row(&tx, entity)? {
+			unsent.remove(entity);
+			never_sent = deletes;
+		}
+		// Otherwise a delete still to come needs to know Google never had it.
+		write_records(&tx, UNSENT, &unsent)?;
+	}
 	match outcome {
+		// Nothing on Google is left to disappear from a later fetch.
+		Ok(_) if never_sent => {
+			tx.execute(
+				"DELETE FROM google_entities WHERE calendar_id=?1 AND event_id=?2",
+				[columns(entity).0, columns(entity).1],
+			)
+			.map_err(|e| e.to_string())?;
+		}
 		Ok(mapping) => {
 			let (calendar, id) = columns(entity);
 			if let Some(destination) = destination.filter(|destination| *destination != calendar) {
@@ -1656,6 +1949,13 @@ fn finish(
 				.map_err(|e| e.to_string())?;
 			}
 		}
+		Err(_) if last && kept => {
+			tx.execute(
+				"UPDATE google_entities SET sending_since=NULL WHERE calendar_id=?1 AND event_id=?2",
+				[columns(entity).0, columns(entity).1],
+			)
+			.map_err(|e| e.to_string())?;
+		}
 		Err(_) if last => {
 			tx.execute(
 				"DELETE FROM google_entities WHERE calendar_id=?1 AND event_id=?2",
@@ -1665,7 +1965,8 @@ fn finish(
 		}
 		Err(_) => {}
 	}
-	tx.commit().map_err(|e| e.to_string())
+	tx.commit().map_err(|e| e.to_string())?;
+	Ok(kept)
 }
 
 /// The job with any local IDs replaced by the IDs Google has given those
@@ -1847,6 +2148,16 @@ fn execute(
 			let token = client.access_token()?;
 			super::calendar_tasks::create(&token, &mut task, s)?;
 			return Ok(Some(Mapping::Identity(old, task.id, task.calendar_id)));
+		}
+		Job::NewTask { mut task } => {
+			let old = ids::bare_task(&task.id).to_owned();
+			let token = client.access_token()?;
+			super::calendar_tasks::create_current(&token, &mut task, s)?;
+			return Ok(Some(Mapping::Identity(
+				old,
+				ids::bare_task(&task.id).into(),
+				task.calendar_id,
+			)));
 		}
 		Job::CreateTask {
 			task,
@@ -2278,10 +2589,10 @@ fn observed<'a>(
 	day_start_hour: u32,
 ) -> Option<&'a Event> {
 	let calendar = old.map_or(calendar, |e| e.calendar_id.as_str());
-	if let Some(current) = events
-		.iter()
-		.find(|e| e.id == id && e.calendar_id == calendar)
-	{
+	if let Some(current) = events.iter().find(|e| {
+		(e.id == id && e.calendar_id == calendar)
+			|| (ids::is_stand_in(calendar) && old.map_or(id, |old| old.id.as_str()) == e.id)
+	}) {
 		return Some(current);
 	}
 	let old = old?;
@@ -2624,6 +2935,240 @@ mod tests {
 		overlay(&path, &mut fetched, None).unwrap();
 		assert!(fetched.is_empty());
 	}
+	/// A new Inbox task as [`create_task`] records it, in the database at `path`.
+	fn new_task(path: &Path, title: &str) -> (Event, Write) {
+		let start = at_clock(crate::timeblocking::UNDATED, 0, 0);
+		let mut task = Event {
+			all_day: true,
+			color: colors::TASK,
+			..Event::new(
+				format!("task:{}", new_id().unwrap()),
+				scheduled::LOCAL_INBOX,
+				title,
+				start,
+				start + chrono::Duration::days(1),
+			)
+		};
+		let data = task_db::Database::open(path)
+			.unwrap()
+			.import(&task)
+			.unwrap();
+		task.details.task_data = Some(data);
+		let job = Job::CreateTask {
+			task: Box::new(task.clone()),
+			notes: String::new(),
+			due: None,
+			metadata: None,
+		};
+		let mut writes = record_in(path, job, Some(&task), &task.calendar_id, &task.id).unwrap();
+		(task, writes.remove(0))
+	}
+	/// The items a view shows without fetching anything.
+	fn shown(path: &Path) -> Vec<Event> {
+		super::super::repository::all_events(path).unwrap()
+	}
+
+	#[test]
+	fn a_new_task_google_never_got_stays_in_the_list() {
+		let (_dir, path) = db();
+		let (task, write) = new_task(&path, "Buy milk");
+		send_in(&path, write, |_| Err("offline".into())).unwrap();
+		let events = shown(&path);
+		assert_eq!(events.len(), 1, "the only copy of the task is kept");
+		assert_eq!(events[0].id, task.id);
+		assert!(events[0].details.unsynced, "and shown as not synced");
+		assert!(!events[0].details.sending, "but it can still be changed");
+		// A sync that does not have it leaves it alone, however often.
+		for _ in 0..2 {
+			let mut fetched = Vec::new();
+			overlay(&path, &mut fetched, Some(crate::clock::now())).unwrap();
+			assert_eq!(fetched.len(), 1);
+		}
+	}
+
+	/// Renames `task` as an editor does, in the database at `path`.
+	fn rename(path: &Path, task: &Event, title: &str) -> (Event, Write) {
+		let mut renamed = task.clone();
+		renamed.title = title.into();
+		let job = Job::TaskEdit {
+			task: task.clone(),
+			change: task_edit::Change::Title(title.into()),
+			order: 0,
+			scheduled_as: None,
+		};
+		let mut writes = record_in(path, job, Some(&renamed), &task.calendar_id, &task.id).unwrap();
+		(renamed, writes.remove(0))
+	}
+	/// Google takes the new task `job`, which has to be titled `title`.
+	fn accept(job: Job, title: &str) -> Result<Option<Mapping>, google::GoogleError> {
+		let Job::NewTask { task } = job else {
+			panic!("the task is not on Google, so it has to be created");
+		};
+		assert_eq!(task.title, title);
+		Ok(Some(Mapping::Identity(
+			ids::bare_task(&task.id).into(),
+			"google".into(),
+			"tasks:list".into(),
+		)))
+	}
+
+	#[test]
+	fn a_later_sync_sends_a_kept_task_as_it_is_by_then() {
+		let (_dir, path) = db();
+		let (task, write) = new_task(&path, "Buy milk");
+		send_in(&path, write, |_| Err("offline".into())).unwrap();
+		let (_, edit) = rename(&path, &task, "Buy oat milk");
+		send_in(&path, edit, |job| {
+			accept(job, "Buy oat milk")?;
+			Err("still offline".into())
+		})
+		.unwrap();
+		assert_eq!(shown(&path)[0].title, "Buy oat milk");
+		assert!(shown(&path)[0].details.unsynced);
+
+		let now = crate::clock::utc_now();
+		let mut writes = claim_unsent(&path, now).unwrap();
+		assert_eq!(writes.len(), 1);
+		assert!(shown(&path)[0].details.sending, "locked while it is sent");
+		assert!(claim_unsent(&path, now).unwrap().is_empty(), "sent once");
+		send_in(&path, writes.remove(0), |job| accept(job, "Buy oat milk")).unwrap();
+		let events = shown(&path);
+		assert_eq!(events.len(), 1);
+		assert!(!events[0].details.unconfirmed());
+		assert!(claim_unsent(&path, now).unwrap().is_empty());
+	}
+
+	#[test]
+	fn a_task_google_keeps_refusing_is_tried_ever_less_often() {
+		let (_dir, path) = db();
+		let (_, write) = new_task(&path, "Buy milk");
+		send_in(&path, write, |_| Err("refused".into())).unwrap();
+		let now = crate::clock::utc_now();
+		let mut retry = |minutes| {
+			let writes = claim_unsent(&path, now + chrono::Duration::minutes(minutes)).unwrap();
+			let tried = !writes.is_empty();
+			for write in writes {
+				send_in(&path, write, |_| Err("refused".into())).unwrap();
+			}
+			tried
+		};
+		assert_eq!(
+			[0, 1, 2, 5, 6].map(&mut retry),
+			[true, false, true, false, true]
+		);
+		assert!(shown(&path)[0].details.unsynced);
+	}
+
+	#[test]
+	fn edits_made_while_a_task_is_created_go_with_it_when_that_failed() {
+		let (_dir, path) = db();
+		let (task, create) = new_task(&path, "one");
+		let (task, second) = rename(&path, &task, "two");
+		let (task, third) = rename(&path, &task, "three");
+		send_in(&path, create, |_| Err("timed out".into())).unwrap();
+		send_in(&path, second, |job| accept(job, "three")).unwrap();
+		send_in(&path, third, |_| panic!("already part of the new task")).unwrap();
+		assert!(!shown(&path)[0].details.unconfirmed());
+		// From here on it is a task like any other.
+		let (_, fourth) = rename(&path, &task, "four");
+		send_in(&path, fourth, |job| {
+			assert!(matches!(job, Job::TaskEdit { .. }));
+			Ok(None)
+		})
+		.unwrap();
+		assert_eq!(shown(&path)[0].title, "four");
+	}
+
+	#[test]
+	fn deleting_a_task_google_never_got_only_forgets_it() {
+		let (_dir, path) = db();
+		let (task, write) = new_task(&path, "Buy milk");
+		send_in(&path, write, |_| Err("offline".into())).unwrap();
+		// An edit still waiting its turn does not bring it back either.
+		let (task, edit) = rename(&path, &task, "Buy oat milk");
+		let job = Job::DeleteTask {
+			task: task.clone(),
+			calendar: None,
+		};
+		let mut delete = record_in(&path, job, None, &task.calendar_id, &task.id).unwrap();
+		send_in(&path, edit, |_| panic!("it has been deleted")).unwrap();
+		send_in(&path, delete.remove(0), |_| panic!("Google never had it")).unwrap();
+		assert!(shown(&path).is_empty());
+		assert_eq!(entities(&path), 0);
+		assert!(
+			claim_unsent(&path, crate::clock::utc_now())
+				.unwrap()
+				.is_empty()
+		);
+	}
+
+	#[test]
+	fn a_new_task_survives_the_app_quitting_before_google_answered() {
+		let (_dir, path) = db();
+		let (_, write) = new_task(&path, "Buy milk");
+		// As after a restart: this process has nothing on its way.
+		end(&path, &write.entity);
+		assert!(
+			claim_unsent(&path, crate::clock::utc_now())
+				.unwrap()
+				.is_empty()
+		);
+		task_db::Database::open(&path)
+			.unwrap()
+			.connection()
+			.execute(
+				"UPDATE google_entities SET sending_since='2000-01-01T00:00:00+00:00'",
+				[],
+			)
+			.unwrap();
+		let day = crate::clock::now().date_naive();
+		observe_range(&path, &[], day, day, crate::clock::now(), 0, true).unwrap();
+		assert!(shown(&path)[0].details.unsynced);
+		assert_eq!(
+			claim_unsent(&path, crate::clock::utc_now()).unwrap().len(),
+			1
+		);
+	}
+
+	#[test]
+	fn a_caller_waiting_for_the_answer_is_told_and_nothing_is_kept() {
+		let (_dir, path) = db();
+		let (_, mut write) = new_task(&path, "From the browser");
+		let (done, answer) = mpsc::channel();
+		write.done = Some(done);
+		send_in(&path, write, |_| Err("offline".into())).unwrap();
+		assert!(answer.recv().unwrap().is_err());
+		assert!(shown(&path).is_empty());
+		assert!(
+			claim_unsent(&path, crate::clock::utc_now())
+				.unwrap()
+				.is_empty()
+		);
+	}
+
+	#[test]
+	fn a_new_task_stays_in_the_list_when_google_puts_it_on_a_list_of_its_own() {
+		let (_dir, path) = db();
+		let (task, write) = new_task(&path, "Buy milk");
+		send_in(&path, write, |_| {
+			Ok(Some(Mapping::Identity(
+				ids::bare_task(&task.id).into(),
+				"google".into(),
+				"tasks:list".into(),
+			)))
+		})
+		.unwrap();
+		// The next sync finds it on the list Google calls Inbox.
+		let mut fetched = task.clone();
+		fetched.id = "task:google".into();
+		fetched.calendar_id = "tasks:list".into();
+		let mut events = vec![fetched];
+		overlay(&path, &mut events, Some(crate::clock::now())).unwrap();
+		assert_eq!(events.len(), 1, "shown once, not hidden or doubled");
+		assert_eq!(events[0].id, task.id);
+		assert_eq!(events[0].calendar_id, "tasks:list");
+	}
+
 	#[test]
 	fn a_refused_task_write_restores_the_cached_task() {
 		let (_dir, path) = db();
@@ -4282,6 +4827,7 @@ mod tests {
 			},
 			done: Some(mpsc::channel().0),
 			submitted_at: None,
+			sequence: 0,
 		};
 		let mut one = reply(None);
 		assert!(deferred_answer(&mut one).is_none());

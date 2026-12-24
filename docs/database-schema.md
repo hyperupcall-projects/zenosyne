@@ -449,6 +449,7 @@ empty value, so callers can refuse to save over data they could not read.
 | `settings_imported_at` | `device_state` | RFC 3339 string | Schema 5 setup | When this database imported `config.toml`, or found none to import. Present means it never imports one again |
 | `google_deletes` | `device_state` | map of `operations::Deleting` | Google write worker | What each delete on its way to Google takes with it, by `google_entities` row |
 | `google_series_edits` | `device_state` | map of `operations::SeriesEdit` | Google write worker | What each series edit on its way locks, by `google_entities` row |
+| `google_new_tasks` | `device_state` | map of `operations::Unsent` | Google write worker | New tasks Google does not have yet, by `google_entities` row |
 | `google_kind_labels` | `device_state` | `kind_labels::Agreed` | Calendar sync | The Zenosyne calendar's ID and the block colors last agreed with Google, to tell which side changed one, and whether the blocks made before there were labels have been given them |
 
 `shared_data` (`core/src/shared_data.rs`) writes the remaining `shared.*` documents and routes brain dumps and task work to normalized tables.
@@ -539,8 +540,9 @@ rows and rebuilds the cache from Google.
 
 ## Google writes
 
-Every change the user makes to Google data is sent to Google straight away;
-there is no queue and nothing is retried. The change is first recorded
+Every change the user makes to Google data is sent to Google straight away.
+Only a new task is kept and tried again if that fails (see **Offline** below).
+The change is first recorded
 locally, so it shows at once, **greyed out and locked** until Google answers.
 A worker thread in the same process (`calendar::operations::submit`) then
 sends it.
@@ -559,6 +561,8 @@ sequenceDiagram
     alt success
         W->>DB: record google_id_map,<br/>stamp acknowledged_at, clear sending_since
         W->>W: log "Saved to Google: …"
+    else a new task failed
+        W->>DB: keep the row, clear sending_since,<br/>mark it failed in google_new_tasks
     else failure
         W->>DB: delete the google_entities row;<br/>confirmed source data remains available
         W->>W: log "Could not save to Google: …: error"
@@ -597,7 +601,7 @@ and the interfaces draw them greyed out and ignore clicks and drags on them.
 If several writes for one item are in flight, it stays locked until the last
 is answered. A row still marked as sending after 10 minutes was cut off (the
 app quit or crashed mid-request): it no longer locks the item and the next
-fetch deletes it, so the item shows what Google has.
+fetch deletes it, so the item shows what Google has. A new task's row is kept.
 
 **The log.** Each write is logged when it is sent, saved, or refused
 (`operations::log_since`; also `log::info!`/`log::warn!`). The desktop shows
@@ -607,7 +611,22 @@ from its footer button. While writes are in flight, both activity labels read
 offline or waiting for another attempt, and an unread failure reads "Error".
 
 **Offline.** With no connection, or signed out, a write fails at once and the
-change is undone. Nothing is kept to send later.
+change is undone, except for new tasks, whose row is the only copy there is.
+A new task stays in the lists as `Details::unsynced`: in italics with a grey
+outline, like an item being sent, but not locked. The local-only
+`google_new_tasks` document names these rows (`operations::Unsent`) from when
+the task is made until Google has it. While it does:
+
+- An edit changes the row, and tries to create the task as the row now has it
+  (`Job::NewTask`), since there is nothing on Google to edit. Edits already
+  waiting behind that try are part of it and are not sent.
+- Deleting the task only removes the row.
+- After each successful sync, `operations::send_unsent` sends it again. A task
+  Google keeps refusing is retried after 2, 4, 8, and up to 64 minutes.
+
+A caller that waits for Google's answer (`create_task_blocking`, which the
+browser extension's native host uses) is told of the failure instead, and
+nothing is kept.
 
 Each `operations::Job` is one kind of write. Its label is what the log says:
 
@@ -621,6 +640,7 @@ Each `operations::Job` is one kind of write. Its label is what the log says:
 | `Delete` / `DeleteTask` | Delete event / Delete task | Delete an event (with scope) or a task |
 | `Create` | Create event | New event, optionally with recurrence, projects, options, meeting |
 | `CreateTask` / `CreateCalendarTask` | Create task | New undated or dated task |
+| `NewTask` | Create task | New task an earlier try did not get to Google, as it is by now |
 | `Sleep` | Save sleep | Upsert a sleep night |
 | `HabitCompleted` | Habit completion | Patch `ttCompleted` / `ttCompletedAt` on an occurrence |
 | `Reply` | Reply to invitation | Accept, decline or tentative |
@@ -649,7 +669,8 @@ The key is the identity the row was recorded under. When Google has since
 renamed the item, `event` holds its current `id` and `calendar_id`, so lookups
 by an item's current identity read those from the JSON. In memory a row's
 identity is the two joined by a newline (`operations::key`), which also keys
-the local-only `google_deletes` and `google_series_edits` documents.
+the local-only `google_deletes`, `google_series_edits` and `google_new_tasks`
+documents.
 
 The **overlay**: the latest state the user wants for each item they have
 edited. Each fetched calendar is rendered with these rows laid on top
@@ -663,7 +684,8 @@ Lifecycle of a row:
 2. **Success** of the item's last write in flight sets `acknowledged_at` and
    clears `sending_since`.
 3. **Failure** of the item's last write in flight deletes the row, so the view
-   falls back to Google's version.
+   falls back to Google's version. The row of a new task Google does not have
+   is kept, with `sending_since` cleared.
 4. A fetch that **started after** `acknowledged_at` replaces `event` with what
    Google returned and sets `observed_at`.
 5. One hour after `observed_at` the row is deleted (`prune_observed`), unless

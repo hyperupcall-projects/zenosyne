@@ -106,9 +106,10 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 				}
 				rows.push((
 					Some(Slot::of(event)),
-					crate::ui::controls::locked(
+					crate::ui::controls::unconfirmed(
 						timed_chip(state, event, &cell_metrics),
-						event.details.sending,
+						&event.details,
+						false,
 					),
 				));
 			}

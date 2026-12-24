@@ -776,7 +776,7 @@ pub(crate) fn weekly_task_chip<'a>(
 			.size(metrics.label())
 			.font(crate::ui::controls::pending_font(
 				iced::Font::DEFAULT,
-				task.details.sending,
+				task.details.unconfirmed(),
 			)),
 	)
 	.padding([3, 2])
@@ -795,7 +795,7 @@ pub(crate) fn weekly_task_chip<'a>(
 		&task.id,
 		state.timeblocking.dragging.as_deref(),
 	);
-	crate::ui::controls::locked(chip, task.details.sending)
+	crate::ui::controls::unconfirmed(chip, &task.details, false)
 }
 
 pub(super) fn all_day_chip<'a>(
@@ -825,7 +825,7 @@ pub(super) fn all_day_chip<'a>(
 	// theme's soft primary. A widget border cannot be dotted, so its edge is
 	// a solid line of the strong primary instead.
 	let invitation = !hidden && state.calendar.shows_invitation(event);
-	crate::ui::controls::locked(
+	crate::ui::controls::unconfirmed(
 		button(event_label(state, event, title, metrics.label()))
 			.padding([4.0, 8.0])
 			.width(Fill)
@@ -850,7 +850,8 @@ pub(super) fn all_day_chip<'a>(
 					event_chip_style(theme, fill, ink, status, selected)
 				}
 			}),
-		event.details.sending || state.calendar.reply_pending(event).is_some(),
+		&event.details,
+		state.calendar.reply_pending(event).is_some(),
 	)
 }
 

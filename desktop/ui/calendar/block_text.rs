@@ -544,7 +544,9 @@ pub(super) fn cache_key(
 			.wrapping_mul(31)
 			.wrapping_add(block.color.a.to_bits() as u64);
 		// An unconfirmed write changes the shade, so it has to retrace too.
-		hash = hash.wrapping_mul(31).wrapping_add(u64::from(block.pending));
+		hash = hash
+			.wrapping_mul(31)
+			.wrapping_add(u64::from(block.pending || block.unsynced));
 		hash = hash
 			.wrapping_mul(31)
 			.wrapping_add(u64::from(block.invitation));

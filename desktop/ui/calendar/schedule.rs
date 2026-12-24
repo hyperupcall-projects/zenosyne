@@ -36,7 +36,7 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 			}
 			list.push((
 				Some(Slot::of(event)),
-				crate::ui::controls::locked(
+				crate::ui::controls::unconfirmed(
 					button(row_content(state, event, day, compact, metrics))
 						.padding([9, 12])
 						.width(Fill)
@@ -45,7 +45,8 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 							day,
 							Box::new(Message::Event(EventMessage::EventOpened(event.id.clone()))),
 						))),
-					event.details.sending,
+					&event.details,
+					false,
 				),
 			));
 		}
@@ -197,7 +198,7 @@ fn row_content<'a>(
 		},
 		..Default::default()
 	});
-	let font = crate::ui::controls::pending_font(iced::Font::DEFAULT, event.details.sending);
+	let font = crate::ui::controls::pending_font(iced::Font::DEFAULT, event.details.unconfirmed());
 	let time = text(calendar::schedule::time_label(
 		event,
 		state.config.appearance.time_format,

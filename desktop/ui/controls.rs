@@ -930,6 +930,28 @@ pub fn locked<'a>(content: impl Into<Element<'a, Message>>, locked: bool) -> Ele
 	.into()
 }
 
+/// Outlines an item that is not on Google as shown, as [`locked`] does: one
+/// being sent, or whose change is `busy` some other way, is locked too, while
+/// a new task only on this device can still be used.
+pub fn unconfirmed<'a>(
+	content: impl Into<Element<'a, Message>>,
+	details: &zenosyne_core::calendar::Details,
+	busy: bool,
+) -> Element<'a, Message> {
+	let content = content.into();
+	if details.sending || busy || !details.unsynced {
+		return locked(content, details.sending || busy);
+	}
+	stack![
+		content,
+		container(Space::new())
+			.width(Fill)
+			.height(Fill)
+			.style(pending_outline)
+	]
+	.into()
+}
+
 fn pending_outline(_theme: &Theme) -> container::Style {
 	container::Style {
 		border: Border {

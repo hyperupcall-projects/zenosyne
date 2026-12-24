@@ -443,10 +443,12 @@ fn task_row<'a>(
 	let base = face(state, screen, task, metrics, picked, marked, Some(open));
 	let base = super::task_drag::task_drag(base, &task.id, state.timeblocking.dragging.as_deref());
 	if !selectable {
-		return container(controls::locked(base, task.details.sending))
+		return container(controls::unconfirmed(base, &task.details, false))
 			.id(row_id(&task.id))
 			.into();
 	}
+	// The outline goes under the buttons, which still work on such a task.
+	let base = controls::unconfirmed(base, &task.details, false);
 	// While some are picked, only those offer anything, and it is done to all.
 	let row = if picking > 0 && !picked {
 		base
@@ -502,7 +504,7 @@ fn face<'a>(
 				} else {
 					semibold()
 				},
-				task.details.sending,
+				task.details.unconfirmed(),
 			))
 			.style(if finished {
 				text::secondary
@@ -901,9 +903,10 @@ fn finished<'a>(
 	if open {
 		body = body.push(rows(tasks.into_iter().map(|task| {
 			let press = Message::Event(EventMessage::EventOpened(task.id.clone()));
-			controls::locked(
+			controls::unconfirmed(
 				face(state, screen, task, metrics, false, false, Some(press)),
-				task.details.sending,
+				&task.details,
+				false,
 			)
 		})));
 	}
@@ -1088,10 +1091,13 @@ fn card_heading<'a>(
 	let mut body = column![
 		text(task.title.clone())
 			.size(size + 6.0)
-			.font(iced::Font {
-				weight: iced::font::Weight::Bold,
-				..iced::Font::DEFAULT
-			})
+			.font(controls::pending_font(
+				iced::Font {
+					weight: iced::font::Weight::Bold,
+					..iced::Font::DEFAULT
+				},
+				task.details.unconfirmed(),
+			))
 			.wrapping(text::Wrapping::WordOrGlyph)
 			.width(Fill)
 	]
@@ -1283,11 +1289,11 @@ fn card<'a>(
 		.spacing(4)
 		.wrap(),
 	);
-	container(body)
+	let card = container(body)
 		.padding(metrics.padding + 4.0)
 		.width(Fill)
-		.style(controls::card_surface)
-		.into()
+		.style(controls::card_surface);
+	controls::unconfirmed(card, &task.details, false)
 }
 
 /// A wide button on a card, with the key that does the same.
@@ -1675,6 +1681,27 @@ mod tests {
 			assert!(ui.find("Sort by").is_ok(), "{screen:?}");
 			assert_eq!(ui.find("Show as cards").is_ok(), has_cards, "{screen:?}");
 		}
+	}
+
+	#[test]
+	fn a_task_only_on_this_device_is_listed_and_can_still_be_used() {
+		let mut state = inbox();
+		let id = crate::inbox::tasks(&state)[0].id.clone();
+		state.calendar.event_mut(&id).unwrap().details.unsynced = true;
+		let task = crate::inbox::tasks(&state)[0];
+		assert_eq!(task.id, id, "it stays in the list");
+		assert!(bulk::selectable(task));
+		// The outline drawn over it lets the pointer through, on it and its icons.
+		click_row(&mut state, &id, Modifiers::default());
+		assert_eq!(state.calendar.open_event.as_deref(), Some(id.as_str()));
+		click_row(&mut state, &id, Modifiers::CTRL);
+		assert!(state.task_bulk.picked(Screen::Inbox, &id));
+
+		state.calendar.event_mut(&id).unwrap().details.unsynced = false;
+		state.calendar.event_mut(&id).unwrap().details.sending = true;
+		state.calendar.open_event = None;
+		click_row(&mut state, &id, Modifiers::default());
+		assert_eq!(state.calendar.open_event, None, "one being sent is locked");
 	}
 
 	#[test]

@@ -1,5 +1,5 @@
 //! Scheduled tasks are Calendar events. Google Tasks holds only undated work.
-use super::{Event, api, ids, scheduled};
+use super::{Event, api, google::GoogleError, ids, scheduled};
 use crate::{
 	config::CalendarSettings,
 	task_edit::{Change, reset_repeat_source},
@@ -270,7 +270,7 @@ pub fn apply(
 		task.calendar_id = settings
 			.app_calendar
 			.clone()
-			.unwrap_or_else(|| "local-calendar".into());
+			.unwrap_or_else(|| ids::LOCAL_CALENDAR.into());
 		task.details.link.clear();
 	}
 	task.details.projects = data.metadata.projects.clone();
@@ -305,7 +305,7 @@ fn write_event(
 	settings: &CalendarSettings,
 	create: bool,
 ) -> Result<(), String> {
-	if saved.calendar_id == "local-calendar" {
+	if saved.calendar_id == ids::LOCAL_CALENDAR {
 		saved.calendar_id = settings
 			.app_calendar
 			.clone()
@@ -344,6 +344,103 @@ pub fn create(token: &str, task: &mut Event, settings: &CalendarSettings) -> Res
 	Ok(())
 }
 
+/// Creates a new task as it is by now, on the list or day it was moved to
+/// since it was made. Trying again finds what an earlier try left on Google,
+/// rather than making a second copy.
+pub fn create_current(
+	token: &str,
+	task: &mut Event,
+	settings: &CalendarSettings,
+) -> Result<(), GoogleError> {
+	let data = task
+		.details
+		.task_data
+		.clone()
+		.ok_or("Missing task metadata")?;
+	if task.task_ref().is_none() {
+		// It joined a time block's series, whose rule is only read on sending.
+		if let Some((calendar, series)) = data
+			.metadata
+			.block_series
+			.as_deref()
+			.and_then(|key| key.rsplit_once('/'))
+			.filter(|_| task.details.recurrence.is_empty())
+		{
+			let hour = settings.day_start_hour();
+			let from = super::at_clock(super::day_at(task.start, hour), hour, 0);
+			task.details.recurrence = api::series_recurrence_from(token, calendar, series, from)?;
+		}
+		return Ok(create(token, task, settings)?);
+	}
+	let list = list_of(token, task, settings)?;
+	let notes = super::task_metadata::write(&task.details.description, &data)?;
+	let (id, existed) = find_or_add(token, &list, task, data.id, &notes)?;
+	task.id = ids::event_id(&id);
+	task.calendar_id = ids::calendar_id(&list);
+	if existed {
+		update(token, task, &notes)?;
+	}
+	Ok(())
+}
+
+/// The Google Tasks list `task` belongs on, made if it is one of the app's own
+/// and not there yet.
+fn list_of(token: &str, task: &Event, settings: &CalendarSettings) -> Result<String, String> {
+	let own =
+		|name| scheduled::find_or_create(token, api::TASK_LISTS, api::TASK_LISTS, "title", name);
+	match task.calendar_id.as_str() {
+		"tasks:local-triaged" => own(CalendarSettings::DEFAULT_TRIAGED_LIST),
+		"tasks:local-backlog" => own(CalendarSettings::DEFAULT_BACKLOG_LIST),
+		scheduled::LOCAL_INBOX => {
+			scheduled::inbox_destination(token, settings.inbox_list.as_deref())
+		}
+		_ => Ok(ids::bare_list(&task.calendar_id).to_owned()),
+	}
+}
+
+/// The Google Task on `list` that is the task `data_id`, added if there is
+/// none, and whether there was one already.
+fn find_or_add(
+	token: &str,
+	list: &str,
+	task: &Event,
+	data_id: i64,
+	notes: &str,
+) -> Result<(String, bool), GoogleError> {
+	let existing = api::fetch_task_list(token, list)?.into_iter().find(|t| {
+		super::task_metadata::read(&t.notes)
+			.ok()
+			.flatten()
+			.is_some_and(|d| d.id == data_id)
+	});
+	if let Some(existing) = existing {
+		return Ok((existing.id, true));
+	}
+	let url = format!("{}/{}/tasks", api::TASKS, urlencoding::encode(list));
+	let body = json!({"title": task.title, "notes": notes, "status": status(task)});
+	let created = scheduled::request("POST", &url, token, Some(&body))?;
+	let id = created["id"].as_str().ok_or("Missing created task ID")?;
+	Ok((id.to_owned(), false))
+}
+
+fn update(token: &str, task: &Event, notes: &str) -> Result<(), GoogleError> {
+	let body = json!({"title": task.title, "notes": notes, "due": null, "status": status(task)});
+	api::patch(
+		&crate::task_edit::task_url(task)?,
+		token,
+		&body.to_string(),
+		"Save task",
+	)
+}
+
+fn status(task: &Event) -> &'static str {
+	if task.completed {
+		"completed"
+	} else {
+		"needsAction"
+	}
+}
+
 pub fn persist(
 	token: &str,
 	original: &Event,
@@ -369,26 +466,7 @@ pub fn persist(
 			);
 		}
 	} else {
-		let list = match saved.calendar_id.as_str() {
-			"tasks:local-triaged" => scheduled::find_or_create(
-				token,
-				api::TASK_LISTS,
-				api::TASK_LISTS,
-				"title",
-				CalendarSettings::DEFAULT_TRIAGED_LIST,
-			)?,
-			"tasks:local-backlog" => scheduled::find_or_create(
-				token,
-				api::TASK_LISTS,
-				api::TASK_LISTS,
-				"title",
-				CalendarSettings::DEFAULT_BACKLOG_LIST,
-			)?,
-			scheduled::LOCAL_INBOX => {
-				scheduled::inbox_destination(token, settings.inbox_list.as_deref())?
-			}
-			_ => ids::bare_list(&saved.calendar_id).to_owned(),
-		};
+		let list = list_of(token, saved, settings)?;
 		let data = saved
 			.details
 			.task_data
@@ -396,17 +474,8 @@ pub fn persist(
 			.ok_or("Missing task metadata")?;
 		let notes = super::task_metadata::write(&saved.details.description, data)?;
 		if original.task_ref().is_none() || original.calendar_id != ids::calendar_id(&list) {
-			let existing = api::fetch_task_list(token, &list)?.into_iter().find(|t| {
-				super::task_metadata::read(&t.notes)
-					.ok()
-					.flatten()
-					.is_some_and(|d| d.id == data.id)
-			});
-			let id = if let Some(t) = existing {
-				t.id
-			} else {
-				scheduled::request("POST",&format!("{}/{}/tasks",api::TASKS,urlencoding::encode(&list)),token,Some(&json!({"title":saved.title,"notes":notes,"status":if saved.completed {"completed"} else {"needsAction"}}))).map_err(|e|e.message)?["id"].as_str().ok_or("Missing created task ID")?.to_owned()
-			};
+			let (id, _) =
+				find_or_add(token, &list, saved, data.id, &notes).map_err(|e| e.to_string())?;
 			saved.id = ids::event_id(&id);
 			saved.calendar_id = ids::calendar_id(&list);
 			if original.task_ref().is_none() {
@@ -422,7 +491,7 @@ pub fn persist(
 				remove(token, &crate::task_edit::task_url(original)?)?;
 			}
 		} else {
-			api::patch(&crate::task_edit::task_url(saved)?,token,&json!({"title":saved.title,"notes":notes,"due":null,"status":if saved.completed {"completed"} else {"needsAction"}}).to_string(),"Save task").map_err(String::from)?;
+			update(token, saved, &notes).map_err(String::from)?;
 		}
 	}
 	Ok(())
@@ -474,6 +543,51 @@ pub fn read_data(properties: &Value) -> Result<crate::task_db::TaskData, String>
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn a_kept_task_is_created_as_it_is_now_and_found_again_after_a_lost_answer() {
+		use std::{cell::RefCell, rc::Rc};
+		let settings = CalendarSettings {
+			backlog_list: Some("tasks:backlog".into()),
+			..Default::default()
+		};
+		let mut kept = apply(task(), &settings, &Change::Backlog(None), 0).unwrap();
+		kept.completed = true;
+		let notes = super::super::task_metadata::write(
+			&kept.details.description,
+			kept.details.task_data.as_ref().unwrap(),
+		)
+		.unwrap();
+		for existing in [false, true] {
+			let calls = Rc::new(RefCell::new(Vec::new()));
+			let seen = calls.clone();
+			let notes = notes.clone();
+			let mut sent = kept.clone();
+			api::with_transport(
+				Box::new(move |method, url, body| {
+					assert!(url.contains("/backlog/tasks"), "{url}");
+					seen.borrow_mut().push(method.to_owned());
+					if method == "GET" {
+						let items = if existing {
+							json!([{"id": "google", "title": "Old", "notes": notes}])
+						} else {
+							json!([])
+						};
+						return Ok(json!({ "items": items }).to_string());
+					}
+					let body: Value = serde_json::from_str(body.unwrap()).unwrap();
+					assert_eq!(body["status"], "completed");
+					assert_eq!(body["notes"], notes);
+					Ok(json!({"id": "google"}).to_string())
+				}),
+				|| create_current("token", &mut sent, &settings).unwrap(),
+			);
+			assert_eq!(sent.id, "task:google");
+			assert_eq!(sent.calendar_id, "tasks:backlog");
+			let second = if existing { "PATCH" } else { "POST" };
+			assert_eq!(*calls.borrow(), ["GET", second]);
+		}
+	}
+
 	#[test]
 	fn scheduled_event_ids_keep_their_existing_hash() {
 		assert_eq!(

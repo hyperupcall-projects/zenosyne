@@ -31,6 +31,7 @@ pub mod keys {
 	/// Writes to Google in progress: see `calendar::operations`.
 	pub const GOOGLE_DELETES: &str = "google_deletes";
 	pub const GOOGLE_SERIES_EDITS: &str = "google_series_edits";
+	pub const GOOGLE_NEW_TASKS: &str = "google_new_tasks";
 	/// The stopwatch, timers and world clocks: see `timekeeping`.
 	pub const CLOCK: &str = "clock";
 	/// The block colors last agreed with Google: see `calendar::kind_labels`.
@@ -41,13 +42,14 @@ pub mod keys {
 	pub const CACHED: [&str; 2] = [CONTACTS, SYNC_STATE];
 	/// Kept in `device_state`: what this device keeps about itself and its
 	/// own writes in progress. Never replicated, and not rebuilt if lost.
-	pub const DEVICE: [&str; 8] = [
+	pub const DEVICE: [&str; 9] = [
 		THEME,
 		SETTINGS_IMPORTED_AT,
 		SLEEP_ALARMS_IMPORTED,
 		SHARED_MODIFIED,
 		GOOGLE_DELETES,
 		GOOGLE_SERIES_EDITS,
+		GOOGLE_NEW_TASKS,
 		CLOCK,
 		KIND_LABELS,
 	];

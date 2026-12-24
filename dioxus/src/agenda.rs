@@ -139,6 +139,7 @@ pub fn AgendaDays(
 											key: "{event.id}",
 											class: "editor-item editor-pick agenda-line",
 											"data-sending": event.details.sending,
+											"data-unsynced": event.details.unsynced,
 											button {
 												class: "agenda-open",
 												r#type: "button",
@@ -157,6 +158,7 @@ pub fn AgendaDays(
 											key: "{event.id}",
 											class: "editor-item editor-pick",
 											"data-sending": event.details.sending,
+											"data-unsynced": event.details.unsynced,
 											disabled: event.details.sending,
 											onclick: move |_| on_open.call(event.clone()),
 											span { class: "day-dot", style: "background: {dot};" }

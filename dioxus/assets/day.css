@@ -6582,6 +6582,17 @@ button.unresolved-bar:focus-visible {
   pointer-events: none;
 }
 
+/* A new task only on this device looks the same, but can still be used. */
+[data-unsynced="true"] {
+  outline: 2px solid var(--pending-border);
+  outline-offset: -2px;
+  font-style: italic;
+}
+
+[data-unsynced="true"] * {
+  font-style: italic;
+}
+
 /* ------------------------------------------------------------------ sleep */
 
 /* A night with a timer splits like a time block: the label opens it and the

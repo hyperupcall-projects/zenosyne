@@ -758,7 +758,7 @@ fn plan_card(card: PlanCard) -> Element {
 	let busy = task.details.sending;
 	let acted = task.clone();
 	rsx! {
-		div { key: "task-{task.id}", class: "focus-card {size} {state}", style: "{style}", "data-sending": busy,
+		div { key: "task-{task.id}", class: "focus-card {size} {state}", style: "{style}", "data-sending": busy, "data-unsynced": task.details.unsynced,
 			i { class: "focus-fill", style: "height:{fill:.1}%" }
 			div { class: "focus-card-line",
 				if size != "xs" {

@@ -447,6 +447,19 @@ pub mod ids {
 		format!("{TASK_LIST}{}", bare_list(list))
 	}
 
+	/// The calendar of a dated task made before the app's own is known.
+	pub const LOCAL_CALENDAR: &str = "local-calendar";
+
+	/// Whether `calendar` stands in for one Google has yet to name: an item
+	/// recorded on it shows up in a fetch under another calendar ID.
+	pub fn is_stand_in(calendar: &str) -> bool {
+		calendar == LOCAL_CALENDAR
+			|| matches!(
+				calendar.strip_prefix(TASK_LIST),
+				Some("local-inbox" | "local-triaged" | "local-backlog")
+			)
+	}
+
 	/// A task's Google ID from its event ID, or the ID itself if it has no
 	/// prefix.
 	pub fn bare_task(id: &str) -> &str {
@@ -1193,10 +1206,23 @@ pub struct Details {
 	/// Never stored on the event itself.
 	#[serde(skip)]
 	pub sending: bool,
+	/// A new task that is only on this device: a try to send it to Google
+	/// failed, and a later sync sends it again. It looks like one being sent,
+	/// but can be changed. Projected like `sending`, and never stored.
+	#[serde(skip)]
+	pub unsynced: bool,
 	/// The key an All-day combined pair's two events share, from their
 	/// [`all_day::PROPERTY`].
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub all_day_pair: Option<String>,
+}
+
+impl Details {
+	/// Whether the item as shown is not on Google yet, so it is drawn in
+	/// italics with a grey outline. Only one `sending` is locked, too.
+	pub fn unconfirmed(&self) -> bool {
+		self.sending || self.unsynced
+	}
 }
 
 #[derive(Debug, Clone, PartialEq)]

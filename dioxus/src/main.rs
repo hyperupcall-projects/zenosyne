@@ -907,6 +907,7 @@ fn all_day_chip(
 			div {
 				class: "all-day-chip has-check",
 				"data-sending": sending,
+				"data-unsynced": event.details.unsynced,
 				"data-event-selected": selected,
 				style: "{style}",
 				title: "{title}",
@@ -923,6 +924,7 @@ fn all_day_chip(
 			button {
 				class: chip_class,
 				"data-sending": sending,
+				"data-unsynced": event.details.unsynced,
 				"data-event-selected": selected,
 				disabled: sending,
 				style: "{style}",
@@ -1520,7 +1522,7 @@ pub(crate) fn TimedGridBlock(
 	rsx! {
 		div {
 			class, style: "{style};--timeline-primary-width:{primary_width}px;--timeline-controls-width:{controls_width}px;",
-			"data-sending": sending, "data-event-selected": selected,
+			"data-sending": sending, "data-unsynced": event.details.unsynced, "data-event-selected": selected,
 			"data-stacked": stacked.then_some("true"),
 			"data-calendar-event": event.id.clone(), "data-event-calendar": event.calendar_id.clone(),
 			"data-draggable": calendar_gestures::can_drag(&event).to_string(),

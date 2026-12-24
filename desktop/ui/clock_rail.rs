@@ -466,9 +466,10 @@ fn track<'a>(
 						..Default::default()
 					}
 				});
-			let card = super::controls::locked(
+			let card = super::controls::unconfirmed(
 				task_drag::task_drag(card, &task.id, dragging),
-				task.details.sending,
+				&task.details,
+				false,
 			);
 			cards.push(
 				column![

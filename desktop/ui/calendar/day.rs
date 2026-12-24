@@ -457,6 +457,7 @@ fn day_canvas_with_gutter<'a>(
 					event.display_color(&state.config.calendar, &state.calendar.calendars)
 				},
 				editable,
+				unsynced: event.details.unsynced,
 				pending: event.details.sending
 					|| state.calendar.pending_time(&event.id).is_some()
 					|| state.task_operations.busy.contains_task(&event.id)
@@ -595,6 +596,7 @@ fn day_canvas_with_gutter<'a>(
 			color: event.display_color(&state.config.calendar, &state.calendar.calendars),
 			editable: false,
 			pending: false,
+			unsynced: false,
 			invitation: false,
 			tasks: Vec::new(),
 			time_block: false,
