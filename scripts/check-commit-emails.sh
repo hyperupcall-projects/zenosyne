@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Checks commits for blocked co-author emails and Anthropic identities.
+# Checks commits for blocked co-author emails and Anthropic metadata.
 set -euo pipefail
 
 anthropic_email='[^<>[:space:]]+@anthropic\.com'
 anthropic_trailer="^(Co-Authored-By:[^<>]*<)${anthropic_email}(>)"
+claude_session_trailer='^Claude-Session:'
 replacement_email='99463792+otternaut-bot@users.noreply.github.com'
 replacement_email_pattern=${replacement_email//./[.]}
 replacement_email_pattern=${replacement_email_pattern//+/[+]}
@@ -12,15 +13,22 @@ other_blocked_trailers='^Co-Authored-By:.*<((copilot@github\.com)|(noreply@githu
 
 usage() {
 	cat <<'EOF'
-Usage: scripts/check-commit-emails.sh [--force] [--fix] [START_COMMIT]
+Usage: scripts/check-commit-emails.sh [--force] [--fix]
+         [--strip-claude-session|--keep-claude-session] [START_COMMIT]
 
   START_COMMIT  Check from this commit through HEAD, including START_COMMIT.
   --force       Include already-pushed commits outside the default branch.
                 On the default branch, pass START_COMMIT to do this.
   --fix         Replace Anthropic co-author emails with the otternaut-bot email.
                 Rename Anthropic and legacy otterbot identities to Otternaut.
+                Remove Claude-Session trailers unless --keep-claude-session.
                 Rewrites the current branch and saves a local backup ref.
                 Rewritten commits lose their signatures.
+  --strip-claude-session
+                Remove Claude-Session trailers during --fix and flag commits
+                that contain them. This is the default.
+  --keep-claude-session
+                Leave Claude-Session trailers alone.
 
 Without START_COMMIT or --force, checks commits absent from all remote-tracking refs.
 EOF
@@ -33,11 +41,14 @@ die() {
 
 force=false
 fix=false
+strip_claude_session=true
 start=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--force) force=true ;;
 	--fix) fix=true ;;
+	--strip-claude-session) strip_claude_session=true ;;
+	--keep-claude-session) strip_claude_session=false ;;
 	-h | --help) usage; exit 0 ;;
 	-*) die "Unknown option: $1 (see --help)" ;;
 	*)
@@ -85,8 +96,11 @@ log() {
 
 scan() {
 	{
-		log --grep="$anthropic_trailer" "$@" &&
-		log --author="$identity_pattern" &&
+		log --grep="$anthropic_trailer" "$@"
+		if $strip_claude_session; then
+			log --grep="$claude_session_trailer"
+		fi
+		log --author="$identity_pattern"
 		log --committer="$identity_pattern"
 	} | sort -k1,1nr -k2,2 -u | cut -d' ' -f3-
 }
@@ -97,8 +111,13 @@ if $fix; then
 		[ -n "$branch" ] || die "Check out a branch before using --fix"
 		tip=$(git rev-parse HEAD)
 		backup="refs/backup/check-commit-emails/$tip"
+		msg_filter='LC_ALL=C sed -E "s|$CHECK_COMMIT_EMAILS_TRAILER|\1$CHECK_COMMIT_EMAILS_REPLACEMENT\2|I"'
+		if $strip_claude_session; then
+			msg_filter+=' | LC_ALL=C sed -E "/$CHECK_COMMIT_EMAILS_CLAUDE_SESSION/Id" | LC_ALL=C sed -E -e ":a" -e "/^\n*\$/ { \$d; N; ba; }"'
+		fi
 		CHECK_COMMIT_EMAILS_IDENTITY="$identity_pattern" \
 		CHECK_COMMIT_EMAILS_TRAILER="$anthropic_trailer" \
+		CHECK_COMMIT_EMAILS_CLAUDE_SESSION="$claude_session_trailer" \
 		CHECK_COMMIT_EMAILS_REPLACEMENT="$replacement_email" FILTER_BRANCH_SQUELCH_WARNING=1 \
 			git filter-branch --original "$backup" \
 			--env-filter '
@@ -114,7 +133,7 @@ if $fix; then
 					GIT_COMMITTER_EMAIL=$CHECK_COMMIT_EMAILS_REPLACEMENT
 				fi
 			' \
-			--msg-filter 'LC_ALL=C sed -E "s|$CHECK_COMMIT_EMAILS_TRAILER|\1$CHECK_COMMIT_EMAILS_REPLACEMENT\2|I"' \
+			--msg-filter "$msg_filter" \
 			-- "$branch" --not "${exclude[@]}" --
 		echo "Original branch saved at $backup/$branch"
 	fi
