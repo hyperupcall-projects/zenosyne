@@ -944,6 +944,16 @@ impl ProjectsSettings {
 		self.areas.iter().chain(std::iter::once(&*GENERATED_AREA))
 	}
 
+	/// Whether any project or habit is listed in the generated area. The Life
+	/// tab leaves the area out when it would be empty.
+	pub fn has_unassigned(&self, habits: &[crate::habits::Habit]) -> bool {
+		self.items.iter().any(|project| {
+			self.project_goal(project).is_none() && self.resolve_area(project.area) == OTHER_AREA
+		}) || habits
+			.iter()
+			.any(|habit| self.habit_goal(habit).is_none() && self.habit_area(habit) == OTHER_AREA)
+	}
+
 	pub fn area_mut(&mut self, id: u64) -> Option<&mut LifeArea> {
 		self.areas.iter_mut().find(|area| area.id == id)
 	}
@@ -2242,6 +2252,27 @@ mod tests {
 		assert_eq!(projects.resolve_area(projects.items[0].area), OTHER_AREA);
 		assert_eq!(projects.items[0].area, u64::MAX);
 		assert_eq!(projects.resolve_area(projects.items[1].area), PERSONAL_AREA);
+	}
+
+	#[test]
+	fn other_has_something_in_it_only_with_unassigned_projects_or_habits() {
+		let mut projects = ProjectsSettings::default();
+		projects.items.clear();
+		assert!(!projects.has_unassigned(&[]));
+
+		let id = projects.add("Trail plan".into());
+		assert!(projects.has_unassigned(&[]));
+		projects.items[0].area = PERSONAL_AREA;
+		assert!(!projects.has_unassigned(&[]));
+		// An area that is gone counts as unassigned.
+		projects.items[0].area = u64::MAX;
+		assert!(projects.has_unassigned(&[]));
+		projects.remove(id);
+
+		let mut habit = crate::habits::Habit::new("h1", "Stretch");
+		assert!(projects.has_unassigned(std::slice::from_ref(&habit)));
+		habit.area = PERSONAL_AREA;
+		assert!(!projects.has_unassigned(std::slice::from_ref(&habit)));
 	}
 
 	#[test]

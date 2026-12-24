@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
 use dioxus::prelude::*;
-use zenosyne_core::config::{Config, LifeArea, Measure, Objective, Pace, Status};
+use zenosyne_core::config::{Config, LifeArea, Measure, OTHER_AREA, Objective, Pace, Status};
 use zenosyne_core::life::{Page, due_label};
 use zenosyne_core::theme::tab_icons::TabIcon;
 
@@ -55,9 +55,13 @@ pub(crate) fn LifePage(config: Signal<Config>, page: Signal<Page>) -> Element {
 /// The Life areas in desktop order.
 #[component]
 fn Areas(config: Signal<Config>) -> Element {
+	let habits::EventNames(habit_names) = use_context();
 	let mut expanded = use_signal(std::collections::BTreeSet::new);
+	let config_read = config.read();
+	let projects = &config_read.projects;
+	let show_other = projects.has_unassigned(&habit_names.read().habits);
 	rsx! {
-		for area in config.read().projects.life_areas() {
+		for area in projects.life_areas().filter(|area| show_other || area.id != OTHER_AREA) {
 			section { class: "life-area", key: "{area.id}",
 				h2 { "{area.name}" }
 				if !area.summary.is_empty() {

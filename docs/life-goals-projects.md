@@ -41,10 +41,10 @@ Each area is a card. Type a name and choose **Add area** to add one; blank
 and repeated names are refused. Drag cards to reorder them.
 
 **Other** is generated automatically from projects and habits without an
-assigned area. Its summary explains how it works and is read-only. It has
-no vision. New projects and habits appear there until assigned, and removing
-an area sends its projects and habits to Other and removes its goals and
-objectives.
+assigned area, and is only shown while there are any. Its summary explains
+how it works and is read-only. It has no vision. New projects and habits
+appear there until assigned, and removing an area sends its projects and
+habits to Other and removes its goals and objectives.
 
 **Personal** is a built-in area. You can rename and recolor it. Existing
 projects and habits assigned to Personal keep their assignments.

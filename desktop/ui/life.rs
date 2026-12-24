@@ -665,7 +665,7 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	list = list.push(slot(count));
 	let other = projects
 		.area(OTHER_AREA)
-		.expect("Other is always available");
+		.filter(|_| projects.has_unassigned(&state.habits.library.habits));
 
 	let mut page = column![].spacing(metrics.spacing).width(Fill);
 	if state.life.adding_area {
@@ -682,7 +682,7 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		}
 	}
 	page.push(mouse_area(list).on_exit(msg(Action::AreasExited)))
-		.push(area_card(state, other, metrics))
+		.push(other.map(|other| area_card(state, other, metrics)))
 		.into()
 }
 

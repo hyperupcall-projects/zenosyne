@@ -3434,6 +3434,47 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 }
 
 #[test]
+fn other_area_is_listed_only_while_something_is_unassigned() {
+	use crate::life::Action;
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	fn listed(state: &State) -> bool {
+		let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+		let mut list = Simulator::with_size(Settings::default(), size, ui::view(state));
+		assert!(list.find("Personal").is_ok());
+		list.find("Other").is_ok()
+	}
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	state.config.projects.items.clear();
+	state.habits.library.habits.clear();
+	assert!(!listed(&state));
+
+	let project = state.config.projects.add("Trail plan".into());
+	assert!(listed(&state));
+	let _ = update(
+		&mut state,
+		Message::Life(Action::MoveProject(project, config::PERSONAL_AREA)),
+	);
+	assert!(!listed(&state));
+
+	state
+		.habits
+		.library
+		.habits
+		.push(crate::habits::Habit::new("walk", "Walk"));
+	assert!(listed(&state));
+	let _ = update(
+		&mut state,
+		Message::Life(Action::MoveHabit("walk".into(), config::PERSONAL_AREA)),
+	);
+	assert!(!listed(&state));
+}
+
+#[test]
 fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
 	use crate::life::{Action, Selection};
 	use iced::Settings;
