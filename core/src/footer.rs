@@ -1,5 +1,5 @@
-//! The panel footer's words and pictures: Logs and the New button, and the
-//! From media button at the foot of the form New opens.
+//! The panel footer's words and pictures: Logs and the Add button, and the
+//! From media button at the top of the form Add opens.
 //!
 //! The desktop and the phone both draw their footers from here, in the same
 //! strokes as the More menu's pictures, so the two cannot drift apart.
@@ -7,10 +7,11 @@
 use crate::more_menu::Shape;
 use iced_core::Color;
 
-/// What the footer's New button says beside its hand.
-pub const NEW_LABEL: &str = "New";
-/// What the button at the foot of the manual entry form says. It lists the
-/// ways to add from voice, text or a picture.
+/// What the footer's Add button says beside its hand, and the heading of the
+/// form it opens.
+pub const ADD_LABEL: &str = "Add";
+/// What the button at the top of the add form says. It lists the ways to fill
+/// the form in from voice, text or a picture.
 pub const FROM_MEDIA_LABEL: &str = "From media";
 
 /// What the activity segment says when nothing is under way. It opens the log.
@@ -29,7 +30,6 @@ pub const ERROR_LABEL: &str = "Error";
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
-pub const MANUAL_TIP: &str = "Add manually";
 /// The phone's middle button, which fans out the [quick menu](crate::quick_menu).
 pub const QUICK_TIP: &str = "Quick add";
 

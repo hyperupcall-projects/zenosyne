@@ -175,12 +175,13 @@ pub enum Action {
 	Search(TaskList, String),
 	/// Open the add something popup for manual entry.
 	NewTask,
-	/// Open the add something popup to take the item in this way, as chosen
-	/// from the list the multimedia New button opens.
+	/// Start taking the item in this way, within the add something popup,
+	/// which opens if it is not up yet.
 	NewMultimedia(Capture),
+	/// Put the popup's recording, text or picture away, calling off whatever
+	/// is still being recorded or read.
+	CloseMedia,
 	KindSelected(calendar::DraftKind),
-	/// Take in the item this way instead.
-	Capture(Capture),
 	/// The "View in calendar" preview.
 	Preview(preview::PreviewAction),
 	Cancel,
@@ -366,24 +367,20 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::NewTask => {
 			state.close_popup(crate::app::Popup::NewMenu);
-			open_draft(state, Capture::Manual);
+			open_draft(state);
 			operation::focus(Id::new(TITLE_FIELD))
 		}
 		Action::NewMultimedia(capture) => {
 			state.close_popup(crate::app::Popup::NewMenu);
 			state.close_popup(crate::app::Popup::MediaMenu);
-			if state.inbox.draft.is_some() {
-				return creation::capture(state, capture);
-			}
-			open_draft(state, capture);
-			if capture == Capture::Text {
-				crate::image_input::focus_text()
-			} else {
-				Task::none()
-			}
+			open_draft(state);
+			creation::capture(state, capture)
 		}
 		Action::KindSelected(kind) => creation::select(state, kind),
-		Action::Capture(capture) => creation::capture(state, capture),
+		Action::CloseMedia => {
+			creation::close_media(state);
+			Task::none()
+		}
 		Action::Preview(action) => preview::update(state, action),
 		Action::Cancel => {
 			// A task being saved cannot be taken back, so keep its popup up
@@ -448,11 +445,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			fetched(state, lookup, result);
 			Task::none()
 		}
-		Action::Create
-			if state.inbox.image.busy || state.inbox.voice.active() || awaiting_proposal(state) =>
-		{
-			Task::none()
-		}
+		Action::Create if state.inbox.image.busy || state.inbox.voice.active() => Task::none(),
 		Action::Create => {
 			if state.inbox.draft.as_ref().and_then(|d| d.kind).is_some() {
 				creation::create(state)
@@ -549,24 +542,12 @@ fn blank_event() -> Event {
 	}
 }
 
-/// The form is set to read events from a text or picture and has none on
-/// show yet, so there is nothing to add.
-pub(crate) fn awaiting_proposal(state: &State) -> bool {
-	state
-		.inbox
-		.draft
-		.as_ref()
-		.is_some_and(|draft| draft.capture.reads_events())
-		&& state.inbox.image.selected.is_none()
-}
-
-fn open_draft(state: &mut State, capture: Capture) {
+fn open_draft(state: &mut State) {
 	state.inbox.error = None;
 	if state.inbox.draft.is_none() {
 		state.inbox.previous_calendar_draft = state.calendar.draft.take();
 		let editor = crate::task_editor::Editor::new(&mut state.task_operations);
 		state.inbox.draft = Some(Draft {
-			capture,
 			event: Some(blank_event()),
 			editor,
 			..Draft::default()
@@ -1029,7 +1010,6 @@ pub(crate) fn new_something_at(
 	let Some(draft) = state.inbox.draft.as_mut() else {
 		return focus;
 	};
-	draft.capture = Capture::Manual;
 	let day = start.date_naive().to_string();
 	draft.set_title(title);
 	draft.due = day.clone();

@@ -686,15 +686,14 @@ pub(super) fn PanelFooter() -> Element {
 			span { class: "panel-quick-space" }
 			button {
 				class: "panel-add",
-				title: footer::MANUAL_TIP,
-				aria_label: "New manual entry",
+				title: footer::ADD_LABEL,
 				disabled: !can_create,
 				onclick: move |_| {
 					create_capture.set(crate::ai_input::Capture::Manual);
 					show_create.set(true);
 				},
 				{footer_picture("manual", footer::MANUAL)}
-				span { {footer::NEW_LABEL} }
+				span { {footer::ADD_LABEL} }
 			}
 		}
 		quick_menu::QuickMenu { disabled: !can_create }

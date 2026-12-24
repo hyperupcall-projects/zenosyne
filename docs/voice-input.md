@@ -1,7 +1,8 @@
 # Voice task entry
 
-Click the microphone to the right of “Task, or paste a link”, speak, then click
-again to finish. Recording stops after two minutes. While models run, a **Transcribing...** or **Extracting...** button opens a live
+Choose **From media → Record voice** at the top of the Add form. Recording starts
+at once, under the button, and the rest of the form stays where it is. Speak, then
+click the waves to finish. Recording stops after two minutes. While models run, a **Transcribing...** or **Extracting...** button opens a live
 debug popup. It shows model requests and responses, the validated patch, and
 errors. The whisper.cpp workflow also shows the transcript and local command
 output when applicable. Direct audio requests log the model and recording size.
@@ -10,11 +11,10 @@ leaves processing running; Escape or clicking outside also closes it. **Copy deb
 log** copies the details. After completion or failure, **Model debug** reopens the
 log. Logs live in memory and reset on a new recording or closing the draft.
 
-Quiet input keeps the normal
-button background; louder input progressively lightens it, with a 50 ms ease-in-out
-transition in both directions. The microphone has no hover tooltip. Status text distinguishes
-listening, transcription and extraction. The task form shows the
-extracted title and metadata without a completion message or transcript caption. Click again to refine the same draft; save
+The waves grow with the loudness of your voice and move along as you speak;
+silence is a row of dots. × beside them discards the recording. Status text
+distinguishes transcription and extraction. The task form shows the
+extracted title and metadata without a completion message or transcript caption. **Start recording** refines the same draft; save
 with the existing task creation controls when ready.
 
 ## Setup
@@ -54,8 +54,8 @@ Microphone (16 kHz, mono, signed 16-bit PCM)
   → user can correct fields, record another patch, or save
 ```
 
-1. `arecord` captures raw PCM. RMS values below 0.01 do not brighten the button;
-   above it brightness increases with volume. A simple energy gate rejects silent
+1. `arecord` captures raw PCM. RMS values below 0.01 leave the waves
+   flat; above it they grow with volume. A simple energy gate rejects silent
    recordings before Whisper. This is not a semantic voice activity detector: loud
    noise can pass it. There is no silence-based automatic submission.
 2. Write a private temporary WAV and run
@@ -208,13 +208,14 @@ suite does not capture real microphone audio or measure speech recognition accur
 
 ## Pictures to calendar events
 
-The picture button to the right of the text button opens **Take picture**,
-**Paste image**, and **Choose image file**. Event creation also has a picture
-button. Choose the active provider and vision model in **Settings → AI → Image
+**From media**, at the top of the Add form, lists **Take picture** and **Upload
+file or screenshot**. The camera takes a picture, or the file picker opens, as
+soon as you choose one. The picture then appears under the button while it is
+read, with a button to retake it or choose another. × puts it away. Choose the active provider and vision model in **Settings → AI → Image
 input**. Ollama uses its image server/model settings; OpenRouter uses its image
 model and saved API token. The image provider selection persists across restarts.
 
-PNG, JPEG, and WebP files up to 20 MB are supported. Clipboard import reads PNG
+PNG, JPEG, and WebP files up to 20 MB are supported. Pasting a screenshot reads PNG
 images with `wl-paste` (`wl-clipboard`) on Wayland or `xclip` on X11. Camera capture
 requires `ffmpeg`, reads `/dev/video0`, and times out after 20 seconds. The picture
 is sent to the selected image provider for recognition.
@@ -231,9 +232,10 @@ times use a one-hour duration. Location text is retained in the editable notes.
 
 ## Text to calendar events
 
-The text button, right beside the microphone, opens a box for typing or pasting
-text such as an email, a chat message or a schedule. Event creation also has a
-text button. **Find events** sends the text to the provider chosen in **Settings →
+**From media → Read text, screenshot, or file** opens a box in the Add form for
+typing or pasting text such as an email, a chat message or a schedule. Pasted
+screenshots and chosen files are listed under it with a small preview. **Find
+events** sends the text to the provider chosen in **Settings →
 AI → Text extraction**. Ollama uses the text extraction server and model.
 OpenRouter uses its text model and saved API token. The selection persists
 across restarts.
@@ -241,7 +243,7 @@ across restarts.
 Up to 50,000 characters are read at once. The request uses the same prompt rules,
 JSON schema and validation as pictures, so a single text can yield many events
 (up to 100). They join the same review list as picture proposals, and the text box
-closes and clears once they arrive; if nothing is found, the text stays for
+clears once they arrive; if nothing is found, the text stays for
 editing. Ollama's context window is enlarged for long texts so they are not
 silently cut off.
 
@@ -253,9 +255,9 @@ Spoken tasks and task metadata edits still fill the task editor.
 
 ## Android input
 
-The mobile Add sheet has the same microphone, text and picture controls beside
-the title. Tap once to record, then again to
-finish; the input meter, two-minute limit, transcription/extraction states,
+The mobile Add sheet has the same **From media** button above its type tabs.
+Choosing **Record voice** starts recording. Waves follow your voice, and tapping
+them finishes the recording; the two-minute limit, transcription/extraction states,
 in-memory model debug log and explicit Add step follow the desktop flow. Task
 metadata remains editable under **Task details**, and later recordings refine
 the current draft. Closing the sheet cancels capture and discards pending results.
@@ -264,13 +266,12 @@ Recording can also start from the footer's
 [middle button](./tasks.md#capturing-tasks), which begins listening as soon as
 **Record voice** is picked.
 
-The picture menu offers **Take picture**, **Paste image**, and **Choose image
-file**. Use the file picker to select a saved screenshot or photo. Camera capture
-uses Android's camera app at full resolution; clipboard import reads a copied
-image URI. PNG, JPEG and WebP images up to 20 MB use the same recognition request,
+**Take picture** opens Android's camera app at full resolution, and **Upload file
+or screenshot** opens the file picker. The picture appears in the sheet while it
+is read. Pasting a screenshot into the text box reads a copied image URI. PNG, JPEG and WebP images up to 20 MB use the same recognition request,
 provider selection and validation as desktop. Proposals retain edits as you switch
 between them. Add saves the selected event and keeps the remaining proposals open.
-A missing date must be entered before saving. The text button opens a box for
+A missing date must be entered before saving. The text box takes
 pasted text; **Find events** proposes its events in the same review list.
 
 OpenRouter and Ollama model IDs sync across devices. Provider choices and server

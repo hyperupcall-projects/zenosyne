@@ -1447,16 +1447,16 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 	}
 }
 
-/// The footer's New button is twice as wide as the activity beside it.
+/// The footer's Add button is twice as wide as the activity beside it.
 const NEW_SHARE: Length = Length::FillPortion(2);
 
 /// The bottom action bar: background activity / Logs on the left, beside
-/// the New button and its hand, which opens the manual entry form. Its words
+/// the Add button and its hand, which opens the add form. Its words
 /// are the size of the navigation's, and its pictures nearly fill the bar's
 /// height.
 fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let compact = available_width < 320.0;
-	// The activity gets a third of the bar and New the rest. In the compact
+	// The activity gets a third of the bar and Add the rest. In the compact
 	// layout the activity needs about 97px for its picture and its widest
 	// label ("Retrying..."), so on a narrower bar the labels go and only the
 	// pictures are left.
@@ -1468,7 +1468,7 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 
 	let new = row![footer_icon(FooterIcon::Manual, icon_size)]
 		.push(labels.then(|| {
-			text(footer::NEW_LABEL)
+			text(footer::ADD_LABEL)
 				.size(font_size)
 				.wrapping(text::Wrapping::None)
 		}))
@@ -1489,7 +1489,7 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 			.padding(pad)
 			.style(crate::ui::controls::footer_neutral)
 			.on_press(Message::Inbox(crate::inbox::Action::NewTask)),
-			text(footer::MANUAL_TIP).size(12),
+			text(footer::ADD_LABEL).size(12),
 			tooltip::Position::Top,
 		)
 		.style(crate::ui::controls::surface),

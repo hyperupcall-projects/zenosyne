@@ -196,8 +196,8 @@ pub fn CreateSheet(
 	/// The time already chosen on the grid, which every kind starts from.
 	#[props(default)]
 	range: Option<TimeRange>,
-	/// Manual entry shows the type tabs, and From media at its foot. Anything
-	/// else shows the controls that read the item in.
+	/// What is at work under From media, above the type tabs. Manual entry
+	/// leaves the space empty.
 	#[props(default)]
 	capture: Capture,
 	/// The tab to open on, as Android's launcher shortcuts ask. Otherwise an
@@ -268,12 +268,15 @@ pub fn CreateSheet(
 	let mut busy = use_signal(|| false);
 	let mut adding_all = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
-	let ai_active = use_signal(|| false);
+	let mut ai_active = use_signal(|| false);
 	let mut task_details = use_signal(|| range.map(task_in_range).unwrap_or_default());
 	let mut proposals = use_signal(Vec::<NewEvent>::new);
-	let mut voice_task = use_signal(|| None::<NewEvent>);
+	// What was on the sheet before a proposal took its place.
+	let mut before = use_signal(|| None::<(Kind, NewEvent)>);
 	let mut selected = use_signal(|| None::<usize>);
 	let mut capture = use_signal(move || capture);
+	// Counts the ways chosen from From media, so that each starts afresh.
+	let mut media_run = use_signal(|| 0u32);
 	let form = EventForm {
 		title,
 		description,
@@ -289,6 +292,14 @@ pub fn CreateSheet(
 		proposals,
 		selected,
 		form,
+	};
+	let mut pick = move |index: usize| {
+		if selected().is_none() {
+			before.set(Some((kind(), form.get())));
+		}
+		review.select(index);
+		kind.set(Kind::Event);
+		error.set(None);
 	};
 	let (context_title, context_task) = task_details().merge(&title(), today, &projects);
 	let task_anchor = calendar::deadline::parse_date(&context_task.due).unwrap_or(today);
@@ -321,8 +332,6 @@ pub fn CreateSheet(
 			color: colors::resolve(&color_input()).unwrap_or(color),
 		}
 	};
-	// Read events wait for one to be chosen before anything can be added.
-	let awaiting = capture().reads_events() && selected().is_none();
 	let tokens: Vec<String> = if kind() == Kind::Task {
 		task_input::detect(&title(), today, &projects)
 			.iter()
@@ -357,6 +366,7 @@ pub fn CreateSheet(
 				disabled: busy() || ai_active(),
 				aria_pressed: (kind() == this).to_string(),
 				onclick: move |_| {
+					if kind() == this { return; }
 					if kind() == Kind::Event { review.stash(); selected.set(None); }
 					kind.set(this);
 					error.set(None);
@@ -368,7 +378,7 @@ pub fn CreateSheet(
 
 	let submit_projects = projects.clone();
 	let save = Callback::new(move |batch: bool| {
-		if busy() || ai_active() || (capture().reads_events() && selected().is_none()) {
+		if busy() || ai_active() {
 			return;
 		}
 		if batch {
@@ -442,93 +452,101 @@ pub fn CreateSheet(
 		div { class: "modal-backdrop editor-backdrop create-backdrop",
 			form { class: "modal editor create-sheet", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
-					// How the item is being taken in: by hand, or as chosen from From media.
 					span { class: "capture-heading",
-						{capture().colored_icon()}
-						span { class: "capture-label",
-							if shared_picture.is_some() { "Shared picture" } else { "{capture().label()}" }
-						}
+						{Capture::Manual.colored_icon()}
+						span { class: "capture-label", {Capture::Manual.label()} }
 					}
 				}
-				if capture() == Capture::Manual {
-					div { class: "sheet-tabs",
-						{tab("Task", Kind::Task)}
-						{tab("Event", Kind::Event)}
-						{tab("Time block", Kind::Block)}
-						{tab("Habit", Kind::Habit)}
+				div { class: "create-media",
+					FromMedia {
+						disabled: busy() || ai_active(),
+						on_choose: move |chosen| {
+							error.set(None);
+							capture.set(chosen);
+							media_run += 1;
+						},
 					}
-				}
-				div { class: "modal-body editor-body",
-					if let Some(message) = error() {
-						p { class: "editor-error", role: "alert", "{message}" }
-					}
-					if capture() != Capture::Manual {
+					// A keyed list of one, so that choosing again starts again.
+					for run in (capture() != Capture::Manual).then_some(media_run()).into_iter() {
 						ai_input::Controls {
-							settings: models, context: ai_context, capture: capture(), disabled: busy(), active: ai_active,
-							shared_picture, start: start_capture,
-							on_patch: move |patch: zenosyne_core::ai_input::voice::Patch| {
-								if selected().is_some() {
-									error.set(Some("Finish reviewing the calendar events before dictating a task.".into()));
-									return;
+							key: "{run}",
+							settings: models.clone(), context: ai_context.clone(), capture: capture(), disabled: busy(), active: ai_active,
+							shared_picture: shared_picture.clone().filter(|_| run == 0), start: start_capture || run > 0,
+							on_close: move |()| {
+								capture.set(Capture::Manual);
+								ai_active.set(false);
+							},
+							on_patch: {
+								let projects = patch_projects.clone();
+								move |patch: zenosyne_core::ai_input::voice::Patch| {
+									if selected().is_some() {
+										error.set(Some("Finish reviewing the calendar events before dictating a task.".into()));
+										return;
+									}
+									error.set(None);
+									// What was dictated is a task, whichever tab was open.
+									kind.set(Kind::Task);
+									let (plain_title, mut draft) = task_details().merge(&title(), today, &projects);
+									draft.apply(&patch);
+									title.set(patch.title.unwrap_or(plain_title));
+									if let Some(value) = patch.description { description.set(value); }
+									task_details.set(draft);
 								}
-								error.set(None);
-								let (plain_title, mut draft) = task_details().merge(&title(), today, &patch_projects);
-								draft.apply(&patch);
-								title.set(patch.title.unwrap_or(plain_title));
-								if let Some(value) = patch.description { description.set(value); }
-								task_details.set(draft);
 							},
 							on_events: move |(found, source): (Vec<zenosyne_core::ai_input::events::Found>, &'static str)| {
 								match found.into_iter().map(|found| found_draft(found, source)).collect::<Result<Vec<_>,_>>() {
 									Ok(events) => {
-										error.set(None);
-										if capture() == Capture::Voice && kind() == Kind::Task {
-											voice_task.set(Some(form.get()));
-										}
-										if kind() == Kind::Event { review.stash(); }
-										selected.set(None);
 										let first = proposals.read().len();
 										proposals.write().extend(events);
-										review.select(first); kind.set(Kind::Event);
+										pick(first);
 									},
 									Err(message) => error.set(Some(message)),
 								}
 							},
 						}
 					}
-					if let Some(current) = selected() {
+					if proposal_count > 0 {
 						EventReview {
-							proposals: proposals(), current, edited: form.get(), time_format, disabled: busy() || ai_active(),
-							on_select: move |index| { review.select(index); error.set(None); },
+							proposals: proposals(), current: selected(), edited: form.get(), time_format, disabled: busy() || ai_active(),
+							on_select: pick,
 							on_remove: move |index| {
+								let reviewing = selected().is_some();
 								if selected() == Some(index) { error.set(None); }
 								review.remove(index);
-								if selected().is_none() && let Some(task) = voice_task.take() {
-									form.set(task);
-									kind.set(Kind::Task);
+								if reviewing && selected().is_none() && let Some((was, item)) = before.take() {
+									form.set(item);
+									kind.set(was);
 								}
 							},
 						}
 					}
-					if !awaiting {
-						div { class: "create-title-row",
-							input {
-								class: "client-input create-title",
-								r#type: "text",
-								placeholder: "Add title",
-								aria_label: "Title",
-								disabled: busy(),
-								value: "{title}",
-								oninput: move |event| title.set(event.value()),
-							}
-							crate::editor::ColorChip { source: chip, value: color_input(), busy: busy(),
-								on_input: move |v| color_input.set(v),
-								on_pick: move |v| color_input.set(v),
-							}
+				}
+				div { class: "sheet-tabs",
+					{tab("Task", Kind::Task)}
+					{tab("Event", Kind::Event)}
+					{tab("Time block", Kind::Block)}
+					{tab("Habit", Kind::Habit)}
+				}
+				div { class: "modal-body editor-body",
+					if let Some(message) = error() {
+						p { class: "editor-error", role: "alert", "{message}" }
+					}
+					div { class: "create-title-row",
+						input {
+							class: "client-input create-title",
+							r#type: "text",
+							placeholder: "Add title",
+							aria_label: "Title",
+							disabled: busy(),
+							value: "{title}",
+							oninput: move |event| title.set(event.value()),
+						}
+						crate::editor::ColorChip { source: chip, value: color_input(), busy: busy(),
+							on_input: move |v| color_input.set(v),
+							on_pick: move |v| color_input.set(v),
 						}
 					}
-					if awaiting {}
-					else if kind() == Kind::Task {
+					if kind() == Kind::Task {
 						if !tokens.is_empty() {
 							div { class: "token-row",
 								for token in tokens {
@@ -715,15 +733,9 @@ pub fn CreateSheet(
 				}
 				CreateActions {
 					batch_count: batch.then_some(proposal_count),
-					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active() || awaiting,
+					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active(),
 					on_batch: move |_| save.call(true),
 					on_cancel: move |_| on_close.call(()),
-					on_media: (capture() == Capture::Manual).then(|| EventHandler::new(move |chosen| {
-						// A recording fills in a task.
-						if chosen == Capture::Voice { kind.set(Kind::Task); }
-						error.set(None);
-						capture.set(chosen);
-					})),
 				}
 			}
 		}
@@ -733,7 +745,7 @@ pub fn CreateSheet(
 #[component]
 fn EventReview(
 	proposals: Vec<NewEvent>,
-	current: usize,
+	current: Option<usize>,
 	edited: NewEvent,
 	time_format: TimeFormat,
 	disabled: bool,
@@ -744,12 +756,12 @@ fn EventReview(
 		div { class: "ai-review", role: "group", aria_label: "Detected events",
 			for (index, cached) in proposals.iter().enumerate() {
 				{
-					let proposal = if index == current { &edited } else { cached };
+					let proposal = if Some(index) == current { &edited } else { cached };
 					let date = ReviewDate::new(&proposal.date, &proposal.start, proposal.all_day, time_format);
 					let name = if proposal.title.trim().is_empty() { "Untitled event" } else { &proposal.title };
 					rsx! {
 						div { class: "ai-proposal",
-							button { class: "btn ai-proposal-pick", r#type: "button", disabled, aria_pressed: (index == current).to_string(),
+							button { class: "btn ai-proposal-pick", r#type: "button", disabled, aria_pressed: (Some(index) == current).to_string(),
 								onclick: move |_| on_select.call(index),
 								span { class: "ai-proposal-date", span { "{date.month}" } strong { "{date.day}" } }
 								span { class: "ai-proposal-summary", strong { "{name}" } small { "{date.schedule}" } }
@@ -774,11 +786,9 @@ fn CreateActions(
 	disabled: bool,
 	on_batch: EventHandler<()>,
 	on_cancel: EventHandler<()>,
-	/// Takes the item in another way, offered while it is entered by hand.
-	on_media: Option<EventHandler<Capture>>,
 ) -> Element {
 	rsx! {
-		div { class: if on_media.is_some() { "editor-footer create-actions with-media" } else { "editor-footer create-actions" },
+		div { class: "editor-footer create-actions",
 			button { class: "btn", r#type: "button", disabled: busy, onclick: move |_| on_cancel.call(()), "Cancel" }
 			if let Some(count) = batch_count {
 				button { class: "btn", r#type: "button", disabled, onclick: move |_| on_batch.call(()),
@@ -788,15 +798,12 @@ fn CreateActions(
 			button { class: "btn primary editor-wide", r#type: "submit", disabled,
 				if busy && !adding_all { "Adding…" } else { "Add" }
 			}
-			if let Some(on_choose) = on_media {
-				FromMedia { disabled, on_choose }
-			}
 		}
 	}
 }
 
-/// The button at the very foot of the manual entry sheet, and the list that
-/// rises from it: each way to take the item in from voice, text or a picture.
+/// The button at the top of the add sheet, and the list that drops from it:
+/// each way to fill the sheet in from voice, text or a picture.
 #[component]
 fn FromMedia(disabled: bool, on_choose: EventHandler<Capture>) -> Element {
 	use zenosyne_core::footer;
@@ -1511,7 +1518,12 @@ mod media_tests {
 		let mut dom = VirtualDom::new(app);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		let chooser = html.find(zenosyne_core::footer::MANUAL_TIP).unwrap();
+		let chooser = html
+			.find(&format!(
+				"capture-label\">{}<",
+				zenosyne_core::footer::ADD_LABEL
+			))
+			.unwrap();
 		let tabs = html.find("sheet-tabs").unwrap();
 		let title = html.find("aria-label=\"Title\"").unwrap();
 		let chip = html.find("aria-label=\"Change color for Task\"").unwrap();
@@ -1524,11 +1536,11 @@ mod media_tests {
 			"{html}"
 		);
 		let cancel = html.find(">Cancel<").unwrap();
-		let add = html.find(">Add<").unwrap();
-		assert!(chip < cancel && cancel < add);
-		// The ways to add from media wait behind a button at the very foot.
+		assert!(chip < cancel);
+		assert!(html[cancel..].contains(">Add<"));
+		// The ways to add from media wait behind a button above the tabs.
 		let media = html.find(zenosyne_core::footer::FROM_MEDIA_LABEL).unwrap();
-		assert!(add < media);
+		assert!(chooser < media && media < tabs);
 		for capture in Capture::MULTIMEDIA {
 			assert!(!html.contains(capture.label()), "{capture:?} shown");
 		}
@@ -1937,24 +1949,28 @@ mod media_tests {
 	}
 
 	#[test]
-	fn a_multimedia_sheet_names_its_way_in_without_offering_the_others() {
-		fn app() -> Element {
-			rsx! {CreateSheet {settings:CalendarSettings::default(),projects:ProjectsSettings::default(),calendars:vec![],default_calendar:None,day:NaiveDate::from_ymd_opt(2026,11,17).unwrap(),capture:Capture::Text,on_created:|_|{},on_close:|_|{}}}
+	fn media_opens_between_its_button_and_the_tabs_of_the_same_sheet() {
+		#[component]
+		fn App(capture: Capture) -> Element {
+			rsx! {CreateSheet {settings:CalendarSettings::default(),projects:ProjectsSettings::default(),calendars:vec![],default_calendar:None,day:NaiveDate::from_ymd_opt(2026,11,17).unwrap(),capture,on_created:|_|{},on_close:|_|{}}}
 		}
-		let mut dom = VirtualDom::new(app);
-		dom.rebuild_in_place();
-		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains(Capture::Text.label()));
-		for other in [
-			Capture::Voice,
-			Capture::Picture,
-			Capture::Upload,
-			Capture::Manual,
-		] {
-			assert!(!html.contains(other.label()), "{other:?} offered");
+		for capture in Capture::MULTIMEDIA {
+			let mut dom = VirtualDom::new_with_props(App, AppProps { capture });
+			dom.rebuild_in_place();
+			let html = dioxus_ssr::render(&dom);
+			let at = |what: &str| {
+				html.find(what)
+					.unwrap_or_else(|| panic!("{capture:?} lacks {what}: {html}"))
+			};
+			let order = [
+				at("capture-label\">Add<"),
+				at(zenosyne_core::footer::FROM_MEDIA_LABEL),
+				at("media-area"),
+				at("sheet-tabs"),
+				at("aria-label=\"Title\""),
+			];
+			assert!(order.is_sorted(), "{capture:?}: {order:?}");
 		}
-		assert!(!html.contains("aria-haspopup"));
-		assert!(!html.contains(zenosyne_core::footer::FROM_MEDIA_LABEL));
 	}
 	#[test]
 	fn a_shared_link_opens_a_task_draft_with_the_original_url() {
@@ -1987,7 +2003,7 @@ mod media_tests {
 					ai_input::Controls {
 						settings: Default::default(), context: json!({}), capture, disabled: false, active,
 						shared_picture,
-						on_patch: |_| {}, on_events: |_| {},
+						on_patch: |_| {}, on_events: |_| {}, on_close: |()| {},
 					}
 				}
 			}
@@ -2051,7 +2067,7 @@ mod media_tests {
 			rsx! {
 				ai_input::Controls {
 					settings, context: json!({}), capture, disabled: false, active, start,
-					on_patch: |_| {}, on_events: |_| {},
+					on_patch: |_| {}, on_events: |_| {}, on_close: |()| {},
 				}
 			}
 		}

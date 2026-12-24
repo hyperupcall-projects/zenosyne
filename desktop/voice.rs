@@ -7,7 +7,7 @@ use crate::{
 use iced::Task;
 use serde_json::{Value, json};
 use std::{
-	collections::BTreeMap,
+	collections::{BTreeMap, VecDeque},
 	io::{Read, Write},
 	process::{Command, Stdio},
 	sync::{
@@ -75,6 +75,9 @@ pub struct Session {
 	level_from: f32,
 	level_target: f32,
 	level_started: Option<Instant>,
+	/// How loud the recording has been lately, oldest first, up to the
+	/// `level` being heard now.
+	levels: VecDeque<f32>,
 	pub transcript: String,
 	pub error: Option<String>,
 }
@@ -127,6 +130,15 @@ impl Session {
 		self.level_from = 0.0;
 		self.level_target = 0.0;
 		self.level_started = None;
+		self.levels.clear();
+	}
+	/// Moves the waves along to make room for a newly heard level.
+	fn hear(&mut self, value: f32, now: Instant) {
+		self.levels.push_back(self.level_target);
+		if self.levels.len() > Waves::MAX_BARS {
+			self.levels.pop_front();
+		}
+		self.target_level(value, now);
 	}
 	fn animate_level(&mut self, now: Instant) {
 		if let Some(started) = self.level_started {
@@ -295,7 +307,12 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			let settings = state.config.voice.clone();
 			let draft = state.inbox.draft.as_ref().unwrap();
-			let context = json!({"title": draft.title, "description": state.task_description.text(), "due": state.task_editor().date, "due_time": draft.event.as_ref().filter(|e| !e.all_day).map(|e| e.start.format("%H:%M").to_string()), "today": crate::clock::now().date_naive().to_string(), "deadline": state.task_editor().deadline, "metadata": draft.event.as_ref().map(crate::timeblocking::metadata), "projects": state.config.projects.items});
+			// Another type's title and notes carry over to the task spoken.
+			let (title, description) = match inbox::creation::entry(state) {
+				Some(entry) => (entry.title.clone(), entry.description.clone()),
+				None => (draft.title.clone(), state.task_description.text()),
+			};
+			let context = json!({"title": title, "description": description, "due": state.task_editor().date, "due_time": draft.event.as_ref().filter(|e| !e.all_day).map(|e| e.start.format("%H:%M").to_string()), "today": crate::clock::now().date_naive().to_string(), "deadline": state.task_editor().deadline, "metadata": draft.event.as_ref().map(crate::timeblocking::metadata), "projects": state.config.projects.items});
 			let (tx, rx) = mpsc::channel();
 			let voice = &mut state.inbox.voice;
 			voice.stop = Arc::new(AtomicBool::new(false));
@@ -342,7 +359,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			for message in messages {
 				match message {
 					Progress::Debug(value) => state.inbox.voice.debug_log.push_str(&value),
-					Progress::Level(v) => state.inbox.voice.target_level(v, now),
+					Progress::Level(v) => state.inbox.voice.hear(v, now),
 					Progress::Phase(v) => {
 						state.inbox.voice.phase = v.into();
 						state.inbox.voice.reset_level();
@@ -354,6 +371,11 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 						state.inbox.voice.phase.clear();
 						state.inbox.voice.error = match result {
 							Ok(Extraction::Task(patch)) if state.inbox.image.selected.is_none() => {
+								// What was dictated is a task, whichever type was open.
+								let _ = inbox::creation::select(
+									state,
+									crate::calendar::DraftKind::Task,
+								);
 								inbox::apply_voice(state, patch);
 								None
 							}
@@ -435,7 +457,8 @@ fn pipeline(
 		}
 	});
 	let mut pcm = Vec::new();
-	let mut buffer = [0u8; 3200];
+	// A twentieth of a second, so the waves keep up with the voice.
+	let mut buffer = [0u8; 1600];
 	let mut heard = false;
 	let started = Instant::now();
 	let read_result = (|| -> std::io::Result<()> {
@@ -699,59 +722,53 @@ pub fn microphone_icon<'a>(size: f32) -> iced::Element<'a, Message> {
 		.into()
 }
 
-/// The "Record voice" panel of the creation form: one button that starts and
-/// finishes a recording, which a model then reads into the task below.
+/// The "Record voice" panel of the creation form. While it listens it is one
+/// wide button of waves that follow the voice, and pressing it finishes the
+/// recording, which a model then reads into the form below.
 pub fn panel(state: &State) -> iced::Element<'_, Message> {
-	use iced::widget::{button, column, row, text};
+	use iced::widget::{button, canvas, column, row, text};
 	let voice = &state.inbox.voice;
 	let recording = voice.recording();
-	let level = voice.level;
-	let label = if recording {
-		"Finish recording"
-	} else if voice.active() {
-		"Recording…"
-	} else {
-		"Start recording"
-	};
-	let mut mic = button(
-		row![microphone_icon(24.0), text(label).size(14)]
-			.spacing(8)
-			.align_y(iced::Center),
-	)
-	.padding([8, 14])
-	.style(move |theme: &iced::Theme, status| {
-		let mut style = if recording {
-			crate::ui::controls::primary(theme, status)
-		} else {
-			crate::ui::controls::secondary(theme, status)
-		};
-		if recording && level > 0.0 {
-			let base = match style.background {
-				Some(iced::Background::Color(color)) => color,
-				_ => theme.extended_palette().background.weakest.color,
-			};
-			style.background = Some(
-				iced::Color::from_rgb(
-					base.r + (1.0 - base.r) * level * 0.5,
-					base.g + (1.0 - base.g) * level * 0.5,
-					base.b + (1.0 - base.b) * level * 0.5,
-				)
-				.into(),
-			);
-		}
-		style
-	});
-	if (!voice.active() || recording)
-		&& !state.inbox.image.busy
+	let ready = !state.inbox.image.busy
 		&& state
 			.inbox
 			.draft
 			.as_ref()
-			.is_some_and(|d| !d.saving && !d.fetching)
-	{
-		mic = mic.on_press(msg(Action::Toggle));
+			.is_some_and(|d| !d.saving && !d.fetching);
+	let mic = if recording {
+		button(
+			row![
+				canvas(Waves {
+					levels: &voice.levels,
+					level: voice.level,
+				})
+				.width(iced::Fill)
+				.height(32),
+				text("Click to stop")
+					.size(13)
+					.wrapping(text::Wrapping::None),
+			]
+			.spacing(10)
+			.align_y(iced::Center),
+		)
+		.width(iced::Fill)
+		.padding([6, 12])
+		.style(crate::ui::controls::secondary)
+	} else {
+		button(
+			row![microphone_icon(24.0), text("Start recording").size(14)]
+				.spacing(8)
+				.align_y(iced::Center),
+		)
+		.padding([8, 14])
+		.style(crate::ui::controls::secondary)
 	}
-	let mut content = column![iced::widget::container(mic).id("voice-record")].spacing(4);
+	.on_press_maybe(ready.then_some(msg(Action::Toggle)));
+	// While the recording is read there is nothing to press but the log.
+	let mic = (recording || !voice.active()).then_some(mic);
+	let mut content = column![]
+		.push(mic.map(|mic| iced::widget::container(mic).id("voice-record")))
+		.spacing(4);
 	let processing = match voice.phase.as_str() {
 		"Transcribing" => Some("Transcribing..."),
 		"Extracting details" => Some("Extracting..."),
@@ -764,16 +781,18 @@ pub fn panel(state: &State) -> iced::Element<'_, Message> {
 				.style(crate::ui::controls::secondary),
 		);
 	} else {
-		if !voice.phase.is_empty() {
+		if recording {
+			// The waves say it is listening.
+		} else if !voice.phase.is_empty() {
 			content = content.push(text(&voice.phase).size(12));
-		} else if !recording {
+		} else {
 			content = content.push(
 				text("Dictate a task or ask to add calendar events.")
 					.size(12)
 					.style(text::secondary),
 			);
 		}
-		if !voice.debug_log.is_empty() {
+		if !recording && !voice.debug_log.is_empty() {
 			content = content.push(
 				button(text("Model debug").size(12))
 					.on_press(msg(Action::Debug(true)))
@@ -990,6 +1009,65 @@ pub fn settings<'a>(
 		)
 		.spacing(metrics.spacing * 2.0)
 		.into()
+}
+
+/// The voice being recorded, as bars that grow with its loudness and move
+/// along to the left as more is heard.
+struct Waves<'a> {
+	levels: &'a VecDeque<f32>,
+	level: f32,
+}
+impl Waves<'_> {
+	/// Enough to fill the widest form.
+	const MAX_BARS: usize = 120;
+	const BAR: f32 = 3.0;
+	const GAP: f32 = 2.0;
+
+	/// Each bar's distance from the right edge and its height, newest first.
+	/// Silence is a row of dots across the whole width.
+	fn bars(&self, size: iced::Size) -> impl Iterator<Item = (f32, f32)> {
+		let count = ((size.width + Self::GAP) / (Self::BAR + Self::GAP)) as usize;
+		std::iter::once(self.level)
+			.chain(self.levels.iter().rev().copied())
+			.chain(std::iter::repeat(0.0))
+			.take(count)
+			.enumerate()
+			.map(move |(i, level)| {
+				let right = i as f32 * (Self::BAR + Self::GAP);
+				// A square root lifts quiet speech well clear of silence.
+				let height = Self::BAR + (size.height - Self::BAR) * level.clamp(0.0, 1.0).sqrt();
+				(right, height)
+			})
+	}
+}
+impl iced::widget::canvas::Program<Message> for Waves<'_> {
+	type State = ();
+	fn draw(
+		&self,
+		_: &(),
+		renderer: &iced::Renderer,
+		theme: &iced::Theme,
+		bounds: iced::Rectangle,
+		_: iced::mouse::Cursor,
+	) -> Vec<iced::widget::canvas::Geometry> {
+		use iced::widget::canvas::{Frame, Path};
+		let mut frame = Frame::new(renderer, bounds.size());
+		let color = theme.palette().primary;
+		for (right, height) in self.bars(bounds.size()) {
+			frame.fill(
+				&Path::rounded_rectangle(
+					iced::Point::new(
+						bounds.width - right - Self::BAR,
+						(bounds.height - height) / 2.0,
+					),
+					iced::Size::new(Self::BAR, height),
+					iced::border::Radius::from(Self::BAR / 2.0),
+				),
+				color,
+			);
+		}
+		vec![frame.into_geometry()]
+	}
 }
 
 struct Microphone;
@@ -1327,6 +1405,69 @@ mod tests {
 					.any(|m| matches!(m, Message::Inbox(inbox::Action::Voice(Action::Toggle))))
 			);
 		}
+	}
+	#[test]
+	fn the_waves_follow_the_voice_and_pressing_them_stops_the_recording() {
+		use iced::{Size, widget::Id};
+		use iced_test::{Simulator, core::Settings as UiSettings};
+		let mut state = State::blank();
+		let _ = inbox::update(&mut state, inbox::Action::NewTask);
+		let (tx, rx) = mpsc::channel();
+		state.inbox.voice.rx = Some(rx);
+		state.inbox.voice.phase = "Listening".into();
+		for level in [0.2, 0.9, 0.0] {
+			tx.send(Progress::Level(level)).unwrap();
+			let _ = update(&mut state, Action::Poll);
+		}
+		let voice = &state.inbox.voice;
+		assert_eq!(voice.levels, [0.0, 0.2, 0.9]);
+		let waves = Waves {
+			levels: &voice.levels,
+			level: 0.0,
+		};
+		let size = Size::new(100.0, 32.0);
+		let bars: Vec<_> = waves.bars(size).collect();
+		assert_eq!(bars.len(), 20, "they span the whole width");
+		assert!(bars[1].1 > bars[2].1 && bars[2].1 > bars[3].1);
+		assert!(bars.iter().all(|&(right, height)| {
+			right + Waves::BAR <= size.width && (Waves::BAR..=size.height).contains(&height)
+		}));
+
+		for width in [180.0, 420.0] {
+			let mut ui = Simulator::with_size(
+				UiSettings::default(),
+				Size::new(width, 200.0),
+				panel(&state),
+			);
+			assert!(ui.find("Click to stop").is_ok());
+			assert!(ui.find("Start recording").is_err());
+			ui.click(Id::from("voice-record")).unwrap();
+			assert!(
+				ui.into_messages()
+					.any(|m| matches!(m, Message::Inbox(inbox::Action::Voice(Action::Toggle))))
+			);
+		}
+		let _ = update(&mut state, Action::Toggle);
+		assert!(state.inbox.voice.stop.load(Ordering::Relaxed));
+		assert!(!state.inbox.voice.recording() && state.inbox.voice.active());
+	}
+	#[test]
+	fn a_dictated_task_takes_over_from_another_type() {
+		let mut state = State::blank();
+		let _ = inbox::update(&mut state, inbox::Action::NewTask);
+		let _ = inbox::update(&mut state, inbox::Action::Title("Rent".into()));
+		let block = crate::calendar::DraftKind::TimeBlock;
+		let _ = inbox::update(&mut state, inbox::Action::KindSelected(block));
+		let (tx, rx) = mpsc::channel();
+		state.inbox.voice.rx = Some(rx);
+		let patch = validate_patch(r#"{"deadline":"2026-11-05"}"#, &context()).unwrap();
+		tx.send(Progress::Done(Ok(Extraction::Task(patch))))
+			.unwrap();
+		let _ = update(&mut state, Action::Poll);
+		let draft = state.inbox.draft.as_ref().unwrap();
+		assert_eq!(draft.kind, None);
+		assert_eq!(draft.title, "Rent");
+		assert_eq!(draft.deadline, "2026-11-05");
 	}
 	#[test]
 	fn repeated_patches_preserve_unmentioned_metadata_and_manual_title() {

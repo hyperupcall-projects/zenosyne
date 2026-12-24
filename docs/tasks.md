@@ -126,7 +126,7 @@ enough. Slide back to the button to cancel. You can also tap the button and then
 tap a circle. **Record voice**, **Take picture** and **Upload file or
 screenshot** start straight away, without another tap. Choose what each circle
 adds in **Settings → Mobile preferences**. The four choices are shared between
-your phones by database sync. **New**, beside it, still opens the form.
+your phones by database sync. **Add**, beside it, still opens the form.
 
 **View in calendar** previews the new items on the day or week before they
 are saved. A new task goes on the Inbox list unless it is given a date.

@@ -29,18 +29,12 @@ impl Capture {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Capture::Manual => crate::footer::MANUAL_TIP,
+			Capture::Manual => crate::footer::ADD_LABEL,
 			Capture::Voice => "Record voice",
 			Capture::Text => "Read text, screenshot, or file",
 			Capture::Picture => "Take picture",
 			Capture::Upload => "Upload file or screenshot",
 		}
-	}
-
-	/// Whether its items are events read from a text or picture, reviewed one
-	/// at a time from a list.
-	pub fn reads_events(self) -> bool {
-		matches!(self, Capture::Text | Capture::Picture | Capture::Upload)
 	}
 }
 

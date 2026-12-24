@@ -229,8 +229,8 @@ pub trait CaptureIcons {
 }
 
 impl CaptureIcons for Capture {
-	/// The colored picture it is shown with in the From media list and atop the
-	/// creation sheet: the footer's hand for typing it in by hand.
+	/// The colored picture it is shown with in the From media list, and the
+	/// footer's hand atop the creation sheet.
 	fn colored_icon(self) -> Element {
 		use zenosyne_core::footer;
 		let (name, layers): (&'static str, footer::Picture) = match self {
@@ -268,6 +268,20 @@ impl CaptureIcons for Capture {
 	}
 }
 
+/// How many bars the voice being recorded is drawn with.
+const WAVE_BARS: usize = 48;
+const FINISHING: &str = "Finishing recording…";
+
+/// How tall each bar of the waves is, in percent, the newest at the end.
+/// Silence is a row of dots.
+fn wave_heights(levels: &[f64]) -> impl Iterator<Item = f64> {
+	let recent = &levels[levels.len().saturating_sub(WAVE_BARS)..];
+	std::iter::repeat_n(0.0, WAVE_BARS - recent.len())
+		.chain(recent.iter().copied())
+		// A square root lifts quiet speech well clear of silence.
+		.map(|level| 10.0 + 90.0 * level.clamp(0.0, 1.0).sqrt())
+}
+
 /// What a capture's one button asks the phone for. Text has no such button: it
 /// waits for something to be typed, pasted or chosen.
 fn capture_source(capture: Capture) -> Option<&'static str> {
@@ -279,9 +293,8 @@ fn capture_source(capture: Capture) -> Option<&'static str> {
 	}
 }
 
-/// The controls for one way of capturing an item other than typing it in: a
-/// button that records, the box for text, or the buttons that take or fetch a
-/// picture.
+/// The controls for one way of capturing an item other than typing it in: the
+/// waves of a recording, the box for text, or the picture taken or chosen.
 #[component]
 pub fn Controls(
 	settings: Settings,
@@ -296,10 +309,24 @@ pub fn Controls(
 	on_patch: EventHandler<Patch>,
 	/// Events read from a picture, text or recording, with the source name.
 	on_events: EventHandler<(Vec<ai_input::events::Found>, &'static str)>,
+	/// Puts these controls away, as when the camera is left without a picture.
+	on_close: EventHandler<()>,
 ) -> Element {
 	let session = use_hook(|| Arc::new(Session::new()));
 	let mut phase = use_signal(String::new);
-	let mut level = use_signal(|| 0.0f64);
+	let mut levels = use_signal(Vec::<f64>::new);
+	let mut picture = use_signal(|| None::<String>);
+	let shared = shared_picture.clone();
+	use_future(move || {
+		let shared = shared.clone();
+		async move {
+			if let Some(path) = shared
+				&& let Ok(file) = worker(move || load_picture(&path)).await
+			{
+				picture.set(file.image_preview());
+			}
+		}
+	});
 	let mut text = use_signal(String::new);
 	let mut attachments = use_signal(Vec::<StagedAttachment>::new);
 	let mut error = use_signal(|| None::<String>);
@@ -358,7 +385,7 @@ pub fn Controls(
 			phase.set(String::new());
 		});
 	};
-	let mut run = move |source: &'static str, picture: Option<PathBuf>| {
+	let mut run = move |source: &'static str, shared: Option<PathBuf>| {
 		if active() || disabled {
 			return;
 		}
@@ -395,9 +422,10 @@ pub fn Controls(
 		active.set(true);
 		spawn(async move {
 			let result = async {
-				if let Some(path) = picture {
+				if let Some(path) = shared {
 					phase.set("Reading picture…".into());
-					let events = worker(move || read_picture(&path, &settings)).await?;
+					let events =
+						worker(move || find_events(&load_picture(&path)?, &settings)).await?;
 					on_events.call((events, "picture"));
 					return Ok(Some(()));
 				}
@@ -412,9 +440,17 @@ pub fn Controls(
 						break value;
 					}
 					if let Some(p) = value["phase"].as_str() {
-						phase.set(p.to_owned());
+						// It is still listening for a moment after being told to stop.
+						if *phase.peek() != FINISHING {
+							phase.set(p.to_owned());
+						}
 					}
-					level.set(value["level"].as_f64().unwrap_or_default());
+					if let Some(level) = value["level"].as_f64() {
+						let mut levels = levels.write();
+						levels.push(level);
+						let extra = levels.len().saturating_sub(WAVE_BARS);
+						levels.drain(..extra);
+					}
 				};
 				if staging {
 					phase.set("Loading attachments…".into());
@@ -426,7 +462,7 @@ pub fn Controls(
 					.as_str()
 					.ok_or("Missing media input")?
 					.to_owned();
-				level.set(0.0);
+				levels.write().clear();
 				if source == "voice" {
 					enum VoiceSample {
 						Transcript(String),
@@ -493,28 +529,34 @@ pub fn Controls(
 					}
 				} else {
 					phase.set("Reading picture…".into());
-					let events = worker(move || {
-						let events = read_picture(path.as_ref(), &settings);
+					let file = worker(move || {
+						let file = load_picture(path.as_ref());
 						let _ = std::fs::remove_file(&path);
-						events
+						file
 					})
 					.await?;
+					picture.set(file.image_preview());
+					let events = worker(move || find_events(&file, &settings)).await?;
 					on_events.call((events, "picture"));
 				}
 				Ok::<_, String>(Some(()))
 			}
 			.await;
 			media_input::cancel(&id);
+			// Leaving the camera or the file picker leaves nothing to show.
+			let left = matches!(result, Ok(None)) && !staging && picture.peek().is_none();
 			if let Err(message) = result {
 				log.write().push_str(&format!("\nERROR: {message}"));
 				error.set(Some(message));
 			}
 			active.set(false);
 			phase.set(String::new());
-			level.set(0.0);
+			levels.write().clear();
+			if left {
+				on_close.call(());
+			}
 		});
 	};
-	let brightness = level() * 45.0;
 	let mut voice_run = run.clone();
 	let mut camera_run = run.clone();
 	let mut paste_run = run.clone();
@@ -532,149 +574,163 @@ pub fn Controls(
 		}
 	});
 	rsx! {
-		div { class: "ai-input",
-			match capture {
-				Capture::Voice => rsx! {
-					div { class: "ai-toolbar",
-						button { class: "btn ai-microphone ai-source", r#type: "button", aria_pressed: listening.to_string(),
-							style: "background: color-mix(in srgb, var(--card), white {brightness}%);", disabled: disabled || (active() && !listening),
-							onclick: move |_| { if active() { let _ = media_input::request(json!({"op":"stop","id":id})); phase.set("Finishing recording…".into()); } else { voice_run("voice", None); } },
-							{Capture::Voice.icon()}
-							if listening { "Finish recording" } else { "Start recording" }
-						}
-					}
-					if !active() {
-						p { class: "hint", "Dictate a task or ask to add calendar events." }
-					}
-				},
-				Capture::Text => rsx! {
-					textarea {
-						id: "{field_id}", class:"client-input", aria_label:"Text to read events from",
-						placeholder:"Paste text or a screenshot…", rows:"6", value:"{text}",
-						disabled: disabled || active(), oninput:move |event| text.set(event.value()),
-						onmounted: move |_| {
-							let mut listener = document::eval(&paste_listener);
-							spawn(async move {
-								let mut loading = false;
-								while let Ok(files) = listener.recv::<Option<Vec<PastedFile>>>().await {
-									match files {
-										None => {
-											loading = true;
-											phase.set("Loading attachments…".into());
-											active.set(true);
-										}
-										Some(files) => {
-											loading = false;
-											stage(files.into_iter().map(PastedFile::into_attachment), attachments, error);
-											active.set(false);
-											phase.set(String::new());
-										}
+		div { class: "media-area",
+			div { class: "ai-input",
+				match capture {
+					Capture::Voice => rsx! {
+						if listening {
+							button { class: "btn ai-waves", r#type: "button", aria_label: "Stop recording",
+								onclick: move |_| { let _ = media_input::request(json!({"op":"stop","id":id})); phase.set(FINISHING.into()); },
+								span { class: "voice-waves", "aria-hidden": "true",
+									for (bar, height) in wave_heights(&levels.read()).enumerate() {
+										span { key: "{bar}", style: "height: {height:.0}%" }
 									}
 								}
-								if loading {
-									error.set(Some("Could not read the pasted attachments".into()));
-									active.set(false);
-									phase.set(String::new());
-								}
-							});
-						},
-					}
-					if !attachments.read().is_empty() {
-						ul { class: "ai-attachments", aria_label: "Attachments to read",
-							for item in attachments.read().iter() {
-								li { key: "{item.id}",
-									if let Some(preview) = &item.preview {
-										img { src: "{preview}", alt: "" }
-									} else {
-										{Capture::Upload.icon()}
-									}
-									span { "{item.file.name}" }
-									button { class: "btn", r#type: "button", aria_label: "Remove {item.file.name}",
-										disabled: disabled || active(), onclick: {
-											let id = item.id;
-											move |_| attachments.write().retain(|attachment| attachment.id != id)
-										}, "×"
-									}
+								"Tap to stop"
+							}
+						} else if !active() {
+							div { class: "ai-toolbar",
+								button { class: "btn ai-source", r#type: "button", disabled, onclick: move |_| voice_run("voice", None),
+									{Capture::Voice.icon()} "Start recording"
 								}
 							}
+							p { class: "hint", "Dictate a task or ask to add calendar events." }
 						}
-					}
-					div { class: "ai-toolbar",
-						if cfg!(target_os = "android") {
-							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard", None), "Paste screenshot" }
-							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| attach_run("files", None), "Choose files" }
-						} else {
-							label { class: "btn ai-source ai-file-picker", "Choose files",
-								input { r#type: "file", name: "attachments", multiple: true, accept,
-									disabled: disabled || active(),
-									onchange: move |event| {
-										let files = event.files();
-										if !active() && !disabled && !files.is_empty() {
-											phase.set("Loading attachments…".into());
-											active.set(true);
-											spawn(async move {
-												let mut results = Vec::new();
-												for file in files {
-													let name = file.name();
-													let result = if file.size() > clipboard::MAX_BYTES as u64 {
-														Err("File exceeds 20 MB".into())
-													} else {
-														match file.read_bytes().await {
-															Ok(bytes) => Attachment::new(name.clone(), bytes.to_vec()).map_err(|e| e.to_string()),
-															Err(error) => Err(error.to_string()),
-														}
-													};
-													results.push(result.map_err(|error| format!("{name}: {error}")));
-												}
-												stage(results, attachments, error);
+					},
+					Capture::Text => rsx! {
+						textarea {
+							id: "{field_id}", class:"client-input", aria_label:"Text to read events from",
+							placeholder:"Paste text or a screenshot…", rows:"6", value:"{text}",
+							disabled: disabled || active(), oninput:move |event| text.set(event.value()),
+							onmounted: move |_| {
+								let mut listener = document::eval(&paste_listener);
+								spawn(async move {
+									let mut loading = false;
+									while let Ok(files) = listener.recv::<Option<Vec<PastedFile>>>().await {
+										match files {
+											None => {
+												loading = true;
+												phase.set("Loading attachments…".into());
+												active.set(true);
+											}
+											Some(files) => {
+												loading = false;
+												stage(files.into_iter().map(PastedFile::into_attachment), attachments, error);
 												active.set(false);
 												phase.set(String::new());
-											});
+											}
 										}
-									},
+									}
+									if loading {
+										error.set(Some("Could not read the pasted attachments".into()));
+										active.set(false);
+										phase.set(String::new());
+									}
+								});
+							},
+						}
+						if !attachments.read().is_empty() {
+							ul { class: "ai-attachments", aria_label: "Attachments to read",
+								for item in attachments.read().iter() {
+									li { key: "{item.id}",
+										if let Some(preview) = &item.preview {
+											img { src: "{preview}", alt: "" }
+										} else {
+											{Capture::Upload.icon()}
+										}
+										span { "{item.file.name}" }
+										button { class: "btn", r#type: "button", aria_label: "Remove {item.file.name}",
+											disabled: disabled || active(), onclick: {
+												let id = item.id;
+												move |_| attachments.write().retain(|attachment| attachment.id != id)
+											}, "×"
+										}
+									}
 								}
 							}
 						}
-						button { class:"btn primary", r#type:"button", disabled: disabled || active() || (text().trim().is_empty() && attachments.read().is_empty()), onclick:move |_| read_text(), "Find events" }
-					}
-				},
-				Capture::Picture => rsx! {
-					div { class: "ai-toolbar",
-						button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| camera_run("camera", None),
-							{Capture::Picture.icon()} "Take picture"
-						}
-					}
-				},
-				Capture::Upload => rsx! {
-					if let Some(path) = shared_picture {
 						div { class: "ai-toolbar",
-							button { class:"btn primary", r#type:"button", disabled: disabled || active(), onclick:move |_| run("shared", Some(path.clone())),
-								"Find events in shared picture"
+							if cfg!(target_os = "android") {
+								button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| paste_run("clipboard", None), "Paste screenshot" }
+								button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| attach_run("files", None), "Choose files" }
+							} else {
+								label { class: "btn ai-source ai-file-picker", "Choose files",
+									input { r#type: "file", name: "attachments", multiple: true, accept,
+										disabled: disabled || active(),
+										onchange: move |event| {
+											let files = event.files();
+											if !active() && !disabled && !files.is_empty() {
+												phase.set("Loading attachments…".into());
+												active.set(true);
+												spawn(async move {
+													let mut results = Vec::new();
+													for file in files {
+														let name = file.name();
+														let result = if file.size() > clipboard::MAX_BYTES as u64 {
+															Err("File exceeds 20 MB".into())
+														} else {
+															match file.read_bytes().await {
+																Ok(bytes) => Attachment::new(name.clone(), bytes.to_vec()).map_err(|e| e.to_string()),
+																Err(error) => Err(error.to_string()),
+															}
+														};
+														results.push(result.map_err(|error| format!("{name}: {error}")));
+													}
+													stage(results, attachments, error);
+													active.set(false);
+													phase.set(String::new());
+												});
+											}
+										},
+									}
+								}
+							}
+							button { class:"btn primary", r#type:"button", disabled: disabled || active() || (text().trim().is_empty() && attachments.read().is_empty()), onclick:move |_| read_text(), "Find events" }
+						}
+					},
+					Capture::Picture | Capture::Upload => rsx! {
+						if let Some(preview) = picture() {
+							img { class: "ai-picture", src: "{preview}", alt: "The picture events are read from" }
+						}
+						// The camera or the picker is already open, so there is only
+						// something to press once it is done.
+						if !active() {
+							div { class: "ai-toolbar",
+								if let Some(path) = shared_picture {
+									button { class:"btn primary", r#type:"button", disabled, onclick:move |_| run("shared", Some(path.clone())),
+										"Find events in shared picture"
+									}
+								} else if capture == Capture::Picture {
+									button { class:"btn ai-source", r#type:"button", disabled, onclick:move |_| camera_run("camera", None),
+										{capture.icon()}
+										if picture.read().is_some() { "Retake picture" } else { "Take picture" }
+									}
+								} else {
+									button { class:"btn ai-source", r#type:"button", disabled, onclick:move |_| run("file", None),
+										{capture.icon()}
+										if picture.read().is_some() { "Choose another file" } else { "Choose file" }
+									}
+								}
 							}
 						}
-					} else {
-						div { class: "ai-toolbar",
-							button { class:"btn ai-source", r#type:"button", disabled: disabled || active(), onclick:move |_| run("file", None),
-								{Capture::Upload.icon()} "Choose file"
-							}
+					},
+					Capture::Manual => rsx! {},
+				}
+				if listening {}
+				else if active() { button { class:"btn",r#type:"button",onclick:move |_| debug.set(true), "{phase}" } }
+				else if !log().is_empty() { button { class:"btn",r#type:"button",onclick:move |_| debug.set(true),"Model debug" } }
+				if let Some(message) = error() { p {class:"editor-error",role:"alert","{message}"} }
+				if debug() {
+					div {class:"modal-backdrop ai-debug",onpointerdown:move |event| { event.stop_propagation(); debug.set(false); },onkeydown:move |event| {if event.key() == Key::Escape { debug.set(false); }},
+						div {class:"modal",role:"dialog",aria_label:"Model debug",onpointerdown:move |event|event.stop_propagation(),
+							div {class:"modal-head",h2 {class:"modal-title","Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
+							pre {class:"ai-debug-log","{log}"}
+							button {class:"btn",r#type:"button",onclick:move |_| if let Err(message) = media_input::copy("Model debug", &log()) {error.set(Some(message));},"Copy debug log"}
 						}
-						p {class:"hint","A screenshot or picture: PNG, JPEG or WebP, up to 20 MB."}
-					}
-				},
-				Capture::Manual => rsx! {},
-			}
-			if active() { button { class:"btn",r#type:"button",onclick:move |_| debug.set(true), "{phase}" } }
-			else if !log().is_empty() { button { class:"btn",r#type:"button",onclick:move |_| debug.set(true),"Model debug" } }
-			if let Some(message) = error() { p {class:"editor-error",role:"alert","{message}"} }
-			if debug() {
-				div {class:"modal-backdrop ai-debug",onpointerdown:move |event| { event.stop_propagation(); debug.set(false); },onkeydown:move |event| {if event.key() == Key::Escape { debug.set(false); }},
-					div {class:"modal",role:"dialog",aria_label:"Model debug",onpointerdown:move |event|event.stop_propagation(),
-						div {class:"modal-head",h2 {class:"modal-title","Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
-						pre {class:"ai-debug-log","{log}"}
-						button {class:"btn",r#type:"button",onclick:move |_| if let Err(message) = media_input::copy("Model debug", &log()) {error.set(Some(message));},"Copy debug log"}
 					}
 				}
 			}
+			button { class: "btn icon media-close", r#type: "button", aria_label: "Close", disabled, onclick: move |_| on_close.call(()), "×" }
 		}
 	}
 }
@@ -707,9 +763,22 @@ fn read_native_attachments(value: &Value) -> Vec<Result<Attachment, String>> {
 		.collect()
 }
 
-fn read_picture(path: &Path, settings: &Settings) -> Result<Vec<ai_input::events::Found>, String> {
+/// Reads a picture off the disk, refusing anything else.
+fn load_picture(path: &Path) -> Result<Attachment, String> {
 	let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-	let events = ai_input::image::extract(&bytes, settings).map_err(|error| error.to_string())?;
+	let file = Attachment::new("Picture".into(), bytes).map_err(|error| error.to_string())?;
+	if file.image().is_none() {
+		return Err("Choose a PNG, JPEG or WebP picture".into());
+	}
+	Ok(file)
+}
+
+fn find_events(
+	picture: &Attachment,
+	settings: &Settings,
+) -> Result<Vec<ai_input::events::Found>, String> {
+	let events = ai_input::image::extract(picture.image().unwrap_or_default(), settings)
+		.map_err(|error| error.to_string())?;
 	if events.is_empty() {
 		return Err("No calendar events found in this picture".into());
 	}
@@ -980,6 +1049,17 @@ pub fn ModelSettings(mut config: Signal<Config>) -> Element {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn the_waves_show_the_latest_levels_at_the_end() {
+		let quiet: Vec<_> = wave_heights(&[]).collect();
+		assert_eq!(quiet, [10.0; WAVE_BARS]);
+		let mut levels = vec![1.0; WAVE_BARS];
+		levels.extend([0.0, 0.25]);
+		let heights: Vec<_> = wave_heights(&levels).collect();
+		assert_eq!(heights.len(), WAVE_BARS);
+		assert_eq!(heights[WAVE_BARS - 3..], [100.0, 10.0, 55.0]);
+	}
 
 	#[test]
 	fn model_settings_follow_desktop_provider_order() {

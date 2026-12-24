@@ -38,6 +38,9 @@ pub(crate) fn select(state: &mut State, kind: DraftKind) -> Task<Message> {
 		return Task::none();
 	}
 	crate::image_input::stash(state);
+	// A proposal goes back to the list it came from, so the form keeps no
+	// second copy of it.
+	let proposal = state.inbox.image.selected.take().is_some();
 	let task = state.inbox.draft.as_ref().unwrap();
 	let (title, description) = if previous == DraftKind::Task {
 		(
@@ -53,7 +56,9 @@ pub(crate) fn select(state: &mut State, kind: DraftKind) -> Task<Message> {
 			.as_ref()
 			.map(|entry| (entry.title.clone(), entry.description.clone()))
 			.unwrap_or_default();
-		state.inbox.entry_drafts.extend(entry);
+		if !proposal {
+			state.inbox.entry_drafts.extend(entry);
+		}
 		state.calendar.edit_draft = state.inbox.outer_edit_draft.take();
 		common
 	};
@@ -77,40 +82,39 @@ pub(crate) fn select(state: &mut State, kind: DraftKind) -> Task<Message> {
 	operation::focus(TITLE_FIELD)
 }
 
-/// Switches the input controls while keeping any event proposals available for
-/// review across multimedia sources.
+/// Shows the controls for `capture` at the top of the form and starts it: the
+/// microphone listens, the camera takes a picture or the file picker opens.
+/// The rest of the form stays as it is.
 pub(crate) fn capture(state: &mut State, capture: Capture) -> Task<Message> {
+	use crate::image_input::{Action as Image, Source};
 	let busy = state.inbox.voice.active() || state.inbox.image.busy;
 	let Some(draft) = state.inbox.draft.as_mut() else {
 		return Task::none();
 	};
-	if draft.saving || draft.fetching || busy || draft.capture == capture {
+	if draft.saving || draft.fetching || busy {
 		return Task::none();
 	}
 	draft.capture = capture;
 	draft.error = None;
-	state.inbox.image.error = None;
-	if capture.reads_events() || capture == Capture::Voice && !state.inbox.image.events.is_empty() {
-		// What was read before stays up for review whichever way it came in.
-		if state.inbox.image.selected.is_none() && !state.inbox.image.events.is_empty() {
-			crate::image_input::select(state, 0);
-		}
-		if capture == Capture::Text {
-			return crate::image_input::focus_text();
-		}
-		return Task::none();
+	state.inbox.image.clear_picture();
+	match capture {
+		Capture::Manual => Task::none(),
+		Capture::Voice => crate::voice::update(state, crate::voice::Action::Toggle),
+		Capture::Text => crate::image_input::focus_text(),
+		Capture::Picture => crate::image_input::update(state, Image::Import(Source::Camera)),
+		Capture::Upload => crate::image_input::update(state, Image::Import(Source::File)),
 	}
-	// The proposal on show goes back to the list, out of the way of what is
-	// typed in by hand.
-	if state.inbox.image.selected.is_some() {
-		crate::image_input::stash(state);
-		state.inbox.image.selected = None;
-		reset_event_entry(state);
-	}
-	if capture == Capture::Voice {
-		return select(state, DraftKind::Task);
-	}
-	Task::none()
+}
+
+/// Puts the media controls away, along with what they are still working on.
+/// Events already found stay up for review.
+pub(crate) fn close_media(state: &mut State) {
+	let Some(draft) = state.inbox.draft.as_mut().filter(|draft| !draft.saving) else {
+		return;
+	};
+	draft.capture = Capture::Manual;
+	state.inbox.voice.cancel();
+	state.inbox.image.call_off();
 }
 
 /// Where a new item starts: when the task being written is planned, or else
@@ -200,22 +204,35 @@ pub(crate) fn picture_draft(
 	})
 }
 
-/// Starts the new event over, once the last picture's proposal is removed.
-pub(crate) fn reset_event_entry(state: &mut State) {
-	if entry(state).is_some_and(|draft| draft.id == ENTRY_EVENT_ID) {
-		let event = entry_event(state, DraftKind::Event);
-		state.calendar.edit_draft = Some(entry_draft(&event));
+/// Keeps the event typed into the form while a proposal takes its place.
+pub(crate) fn set_event_aside(state: &mut State) {
+	if let Some(event) = entry(state)
+		.filter(|draft| draft.id == ENTRY_EVENT_ID)
+		.cloned()
+	{
+		state
+			.inbox
+			.entry_drafts
+			.retain(|draft| draft.id != ENTRY_EVENT_ID);
+		state.inbox.entry_drafts.push(event);
 	}
 }
 
-/// Reveals the task draft that was open before voice supplied event proposals.
-pub(crate) fn resume_voice_task(state: &mut State) {
-	release_edit_draft(state);
-	state.picker = None;
-	state.calendar.error = None;
-	let form = state.inbox.draft.as_mut().unwrap();
-	form.entry = None;
-	form.kind = None;
+/// Brings back the event the proposals took the place of, once the last of
+/// them is removed.
+pub(crate) fn resume_event(state: &mut State) {
+	if entry(state).is_none_or(|draft| draft.id != ENTRY_EVENT_ID) {
+		return;
+	}
+	let kept = state
+		.inbox
+		.entry_drafts
+		.iter()
+		.position(|draft| draft.id == ENTRY_EVENT_ID);
+	state.calendar.edit_draft = Some(match kept {
+		Some(index) => state.inbox.entry_drafts.remove(index),
+		None => entry_draft(&entry_event(state, DraftKind::Event)),
+	});
 }
 
 fn is_entry(draft: &calendar::EditDraft) -> bool {

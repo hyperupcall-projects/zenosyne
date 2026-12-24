@@ -25,11 +25,33 @@ pub struct Session {
 	/// A picture or text is being read: `reading` says which.
 	pub busy: bool,
 	reading: Origin,
+	/// The camera or the file picker being waited on.
+	fetching: Option<Source>,
+	/// The picture taken or chosen, shown while it is read and afterwards.
+	picture: Option<iced::widget::image::Handle>,
+	/// What the form held before the first proposal took it over.
+	resume: Option<calendar::DraftKind>,
 	pub error: Option<String>,
 	pub events: Vec<calendar::EditDraft>,
 	pub selected: Option<usize>,
 	pub(super) adding_all: bool,
 	generation: u64,
+}
+impl Session {
+	/// Forgets the last picture, before another way of adding starts.
+	pub(crate) fn clear_picture(&mut self) {
+		self.picture = None;
+		self.error = None;
+	}
+
+	/// Stops waiting for whatever is being fetched or read. Its answer, when
+	/// it comes, is ignored.
+	pub(crate) fn call_off(&mut self) {
+		self.clear_picture();
+		self.busy = false;
+		self.loading_attachments = false;
+		self.fetching = None;
+	}
 }
 /// What the proposed events were read from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -50,7 +72,7 @@ impl Origin {
 		}
 	}
 }
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
 	Camera,
 	File,
@@ -58,6 +80,8 @@ pub enum Source {
 #[derive(Debug, Clone)]
 pub enum Action {
 	Import(Source),
+	/// The picture an import came back with, or `None` if none was chosen.
+	Fetched(u64, Result<Option<Attachment>, String>),
 	TextEdit(text_editor::Action),
 	Paste,
 	PasteScreenshot,
@@ -98,15 +122,26 @@ pub(crate) fn stash(state: &mut State) {
 	}
 }
 pub(crate) fn select(state: &mut State, i: usize) {
-	stash(state);
 	if i >= state.inbox.image.events.len() {
 		return;
 	}
+	let from = state.inbox.draft.as_ref().and_then(|d| d.kind);
 	let _ = inbox::creation::select(state, calendar::DraftKind::Event);
 	// The form may not have been able to take the event on just yet.
 	if state.inbox.draft.as_ref().and_then(|d| d.kind) != Some(calendar::DraftKind::Event) {
 		return;
 	}
+	if state.inbox.image.selected.is_none() {
+		inbox::creation::set_event_aside(state);
+		state.inbox.image.resume = (from != Some(calendar::DraftKind::Event))
+			.then(|| from.unwrap_or(calendar::DraftKind::Task));
+	}
+	show(state, i);
+}
+
+/// Puts a proposal in the event form, which is already open.
+fn show(state: &mut State, i: usize) {
+	stash(state);
 	if let Some(draft) = state.inbox.image.events.get(i).cloned() {
 		state.calendar.edit_draft = Some(draft);
 		state.inbox.image.selected = Some(i);
@@ -133,7 +168,7 @@ pub fn saved(state: &mut State) -> bool {
 		return false;
 	}
 	state.inbox.draft.as_mut().unwrap().saving = false;
-	select(state, i.min(state.inbox.image.events.len() - 1));
+	show(state, i.min(state.inbox.image.events.len() - 1));
 	true
 }
 
@@ -174,9 +209,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			for result in results {
 				match result {
 					Ok(file) => {
-						let preview = file
-							.image()
-							.map(|bytes| iced::widget::image::Handle::from_bytes(bytes.to_vec()));
+						let preview = preview(&file);
 						session.attachments.push(StagedAttachment { file, preview });
 					}
 					Err(error) => session.error = Some(error),
@@ -186,6 +219,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		Action::Loaded(id, result) => {
 			if !state.inbox.image.busy
 				|| state.inbox.image.loading_attachments
+				|| state.inbox.image.fetching.is_some()
 				|| state.inbox.image.generation != id
 			{
 				return Task::none();
@@ -200,12 +234,47 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				Err(e) => state.inbox.image.error = Some(e),
 			}
 		}
+		Action::Fetched(id, result) => {
+			let session = &mut state.inbox.image;
+			if session.fetching.is_none() || session.generation != id {
+				return Task::none();
+			}
+			session.fetching = None;
+			match result {
+				Ok(Some(file)) => {
+					session.picture = preview(&file);
+					let settings = state.config.voice.clone();
+					return blocking::run(move || {
+						zenosyne_core::ai_input::image::extract(
+							file.image().unwrap_or_default(),
+							&settings,
+						)
+						.map(Some)
+						.map_err(|e| e.to_string())
+					})
+					.map(move |r| msg(Action::Loaded(id, r)));
+				}
+				Ok(None) => {
+					session.busy = false;
+					// Closing the file picker leaves nothing to show.
+					if session.picture.is_none()
+						&& let Some(draft) = state.inbox.draft.as_mut()
+					{
+						draft.capture = inbox::Capture::Manual;
+					}
+				}
+				Err(error) => {
+					session.busy = false;
+					session.error = Some(error);
+				}
+			}
+		}
 		_ if locked(state) => {}
 		Action::Import(source) => {
 			let id = begin(state, Origin::Picture);
-			let settings = state.config.voice.clone();
-			return blocking::run(move || import(source, &settings).map_err(|e| e.to_string()))
-				.map(move |r| msg(Action::Loaded(id, r)));
+			state.inbox.image.fetching = Some(source);
+			return blocking::run(move || fetch(source).map_err(|e| e.to_string()))
+				.map(move |r| msg(Action::Fetched(id, r)));
 		}
 		Action::TextEdit(action) => state.inbox.image.text.perform(action),
 		Action::Paste | Action::PasteScreenshot | Action::AttachFiles => {
@@ -271,20 +340,20 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			stash(state);
 			let selected = state.inbox.image.selected;
 			state.inbox.image.events.remove(i);
+			// Something else is in the form, so only the list changes.
+			let Some(selected) = selected else {
+				return Task::none();
+			};
 			state.inbox.image.selected = None;
 			if state.inbox.image.events.is_empty() {
 				state.inbox.draft.as_mut().unwrap().error = None;
-				if state.inbox.draft.as_ref().unwrap().capture == inbox::Capture::Voice {
-					inbox::creation::resume_voice_task(state);
-				} else {
-					inbox::creation::reset_event_entry(state);
+				inbox::creation::resume_event(state);
+				if let Some(kind) = state.inbox.image.resume.take() {
+					let _ = inbox::creation::select(state, kind);
 				}
 			} else {
-				let next = selected
-					.map(|s| if s > i { s - 1 } else { s })
-					.unwrap_or(0)
-					.min(state.inbox.image.events.len() - 1);
-				select(state, next);
+				let next = if selected > i { selected - 1 } else { selected };
+				show(state, next.min(state.inbox.image.events.len() - 1));
 			}
 		}
 	}
@@ -319,6 +388,11 @@ pub(crate) fn propose(state: &mut State, found: Vec<Found>, origin: Origin) -> R
 	Ok(())
 }
 
+fn preview(file: &Attachment) -> Option<iced::widget::image::Handle> {
+	file.image()
+		.map(|bytes| iced::widget::image::Handle::from_bytes(bytes.to_vec()))
+}
+
 /// Marks a read as started, returning the id its answer must carry.
 fn begin(state: &mut State, origin: Origin) -> u64 {
 	// Globally unique across closing and reopening a creation session.
@@ -331,6 +405,8 @@ fn begin(state: &mut State, origin: Origin) -> u64 {
 	session.generation = id;
 	id
 }
+/// How tall the picture taken or chosen is shown.
+const PICTURE_HEIGHT: f32 = 160.0;
 const TEXT_FIELD: &str = "text-import-field";
 /// Puts the cursor in the box for text to read events from.
 pub(crate) fn focus_text() -> Task<Message> {
@@ -362,8 +438,8 @@ fn source_button<'a>(
 }
 
 /// The controls for reading events in the way `capture` names: the box for
-/// text, or the buttons that take or fetch a picture. What they find is
-/// listed by [`review`].
+/// text, or the picture taken or chosen, with a button for another. What they
+/// find is listed by [`review`].
 pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 	let ready = !locked(state);
 	let mut body = column![].spacing(6);
@@ -410,28 +486,36 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 				.wrap(),
 			);
 		}
-		inbox::Capture::Picture => {
-			body = body.push(
-				iced::widget::container(source_button(
-					picture_icon(24.0),
-					"Take picture",
-					ready.then_some(msg(Action::Import(Source::Camera))),
-				))
-				.id("image-import"),
-			);
-		}
-		inbox::Capture::Upload => {
-			body = body
-				.push(source_button(
-					picture_icon(24.0),
-					"Choose file…",
-					ready.then_some(msg(Action::Import(Source::File))),
-				))
-				.push(
-					text("A screenshot or picture: PNG, JPEG or WebP, up to 20 MB.")
-						.size(12)
-						.style(text::secondary),
+		inbox::Capture::Picture | inbox::Capture::Upload => {
+			let session = &state.inbox.image;
+			if let Some(handle) = &session.picture {
+				body = body.push(
+					iced::widget::container(
+						iced::widget::image(handle.clone())
+							.width(iced::Fill)
+							.height(PICTURE_HEIGHT),
+					)
+					.id("captured-picture"),
 				);
+			}
+			// The camera or the picker is already open, so there is only
+			// something to press once it is done.
+			if !session.busy {
+				let (label, source) = match (capture, session.picture.is_some()) {
+					(inbox::Capture::Picture, false) => ("Take picture", Source::Camera),
+					(inbox::Capture::Picture, true) => ("Retake picture", Source::Camera),
+					(_, false) => ("Choose file…", Source::File),
+					(_, true) => ("Choose another file…", Source::File),
+				};
+				body = body.push(
+					iced::widget::container(source_button(
+						picture_icon(20.0),
+						label,
+						ready.then_some(msg(Action::Import(source))),
+					))
+					.id("image-import"),
+				);
+			}
 		}
 		inbox::Capture::Manual | inbox::Capture::Voice => {}
 	}
@@ -441,6 +525,12 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 				"Loading attachments…"
 			} else {
 				match state.inbox.image.reading {
+					Origin::Picture if state.inbox.image.fetching == Some(Source::Camera) => {
+						"Taking picture…"
+					}
+					Origin::Picture if state.inbox.image.fetching == Some(Source::File) => {
+						"Choosing a file…"
+					}
 					Origin::Picture => "Reading picture…",
 					Origin::Text => "Reading text…",
 					Origin::Clipboard => "Reading clipboard inputs…",
@@ -449,7 +539,7 @@ pub fn panel(state: &State, capture: inbox::Capture) -> Element<'_, Message> {
 			})
 			.size(12),
 		);
-	} else if state.inbox.image.events.is_empty() {
+	} else if capture == inbox::Capture::Text && state.inbox.image.events.is_empty() {
 		body = body.push(
 			text("Review any events found before adding them.")
 				.size(12)
@@ -675,8 +765,10 @@ fn pick_attachments() -> Vec<Result<Attachment, String>> {
 		.collect()
 }
 
-fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<Option<Vec<Found>>> {
-	let bytes = match source {
+/// Takes a picture with the camera, or asks for one of the user's own.
+/// Answers `None` when the picker is closed without choosing.
+fn fetch(source: Source) -> anyhow::Result<Option<Attachment>> {
+	let (name, bytes) = match source {
 		Source::File => {
 			let Some(path) = rfd::FileDialog::new()
 				.add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
@@ -688,7 +780,12 @@ fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<O
 				std::fs::metadata(&path)?.len() <= 20 * 1024 * 1024,
 				"Picture exceeds 20 MB"
 			);
-			std::fs::read(path)?
+			let name = path
+				.file_name()
+				.unwrap_or_default()
+				.to_string_lossy()
+				.into_owned();
+			(name, std::fs::read(path)?)
 		}
 		Source::Camera => {
 			let output = Command::new("timeout")
@@ -719,10 +816,12 @@ fn import(source: Source, settings: &crate::voice::Settings) -> anyhow::Result<O
 				output.status.success(),
 				"Cannot take picture. Check that the default camera /dev/video0 is connected and available."
 			);
-			output.stdout
+			("Camera picture.png".to_owned(), output.stdout)
 		}
 	};
-	zenosyne_core::ai_input::image::extract(&bytes, settings).map(Some)
+	let file = Attachment::new(name, bytes)?;
+	anyhow::ensure!(file.image().is_some(), "Choose a PNG, JPEG or WebP picture");
+	Ok(Some(file))
 }
 
 fn draft(f: Found, calendar_id: String, origin: Origin) -> Result<calendar::EditDraft, String> {
@@ -854,7 +953,10 @@ mod tests {
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
 		let _ = update(&mut s, Action::Remove(0));
 		assert!(s.inbox.image.events.is_empty());
-		assert!(s.calendar.edit_draft.as_ref().unwrap().title.is_empty());
+		// The task the proposals took the place of is back.
+		let draft = s.inbox.draft.as_ref().unwrap();
+		assert!(draft.kind.is_none() && draft.title.is_empty());
+		assert!(inbox::creation::entry(&s).is_none());
 	}
 	#[test]
 	fn saving_one_keeps_other_proposals() {
@@ -879,7 +981,8 @@ mod tests {
 			(inbox::Capture::Voice, Origin::Voice),
 		] {
 			let mut state = State::blank();
-			let _ = inbox::update(&mut state, inbox::Action::NewMultimedia(capture));
+			let _ = inbox::update(&mut state, inbox::Action::NewTask);
+			state.inbox.draft.as_mut().unwrap().capture = capture;
 			propose(
 				&mut state,
 				vec![found("First event"), found("Second event")],
@@ -909,7 +1012,6 @@ mod tests {
 		use iced_test::{Simulator, core::Settings};
 
 		let mut s = state();
-		let _ = inbox::update(&mut s, inbox::Action::Capture(inbox::Capture::Upload));
 		let size = Size::new(440., 700.);
 		let metrics = crate::ui::layout::Metrics::of(size);
 		let mut ui = Simulator::with_size(
@@ -957,6 +1059,116 @@ mod tests {
 		assert!(s.inbox.draft.as_ref().unwrap().saving);
 		assert!(s.inbox.draft.as_ref().unwrap().error.is_none());
 		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().creation_id, id);
+	}
+	fn screenshot() -> Attachment {
+		Attachment::new(
+			"Screenshot.png".into(),
+			include_bytes!("../webextension/icons/icon-16.png").to_vec(),
+		)
+		.unwrap()
+	}
+	#[test]
+	fn a_picture_is_taken_at_once_and_shown_where_it_was_asked_for() {
+		use iced::{Size, widget::Id};
+		use iced_test::{Simulator, core::Settings};
+		let size = Size::new(440., 700.);
+		let metrics = crate::ui::layout::Metrics::of(size);
+		for (capture, waiting, again) in [
+			(inbox::Capture::Picture, "Taking picture…", "Retake picture"),
+			(
+				inbox::Capture::Upload,
+				"Choosing a file…",
+				"Choose another file…",
+			),
+		] {
+			let mut s = State::blank();
+			let _ = inbox::update(&mut s, inbox::Action::NewTask);
+			let _ = inbox::update(&mut s, inbox::Action::Title("Buy bread".into()));
+			let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(capture));
+			assert!(s.inbox.image.busy, "{capture:?} starts by itself");
+			let id = s.inbox.image.generation;
+			fn form<'a>(
+				s: &'a State,
+				size: Size,
+				metrics: &crate::ui::layout::Metrics,
+			) -> Simulator<'a, Message> {
+				Simulator::with_size(
+					Settings::default(),
+					size,
+					crate::ui::inbox::add_something_overlay(s, metrics),
+				)
+			}
+			assert!(form(&s, size, &metrics).find(waiting).is_ok());
+
+			let _ = update(&mut s, Action::Fetched(id, Ok(Some(screenshot()))));
+			assert!(s.inbox.image.busy, "it is read right away");
+			{
+				let mut ui = form(&s, size, &metrics);
+				let picture = ui.find(Id::new("captured-picture")).unwrap().bounds();
+				let area = ui.find(Id::new("media-area")).unwrap().bounds();
+				assert!(area.contains(picture.center()));
+				assert!(ui.find("Reading picture…").is_ok());
+			}
+			let _ = update(&mut s, Action::Loaded(id, Ok(Some(vec![found("One")]))));
+			let mut ui = form(&s, size, &metrics);
+			assert!(ui.find(Id::new("captured-picture")).is_ok());
+			assert!(ui.find(again).is_ok());
+			assert!(ui.find("Time Block").is_ok(), "the form is still there");
+			drop(ui);
+
+			// Removing what was found brings back what was being typed.
+			let _ = update(&mut s, Action::Remove(0));
+			let draft = s.inbox.draft.as_ref().unwrap();
+			assert_eq!((draft.kind, draft.title.as_str()), (None, "Buy bread"));
+		}
+	}
+	#[test]
+	fn closing_the_file_picker_or_the_media_leaves_the_plain_form() {
+		let mut s = State::blank();
+		let upload = || inbox::Action::NewMultimedia(inbox::Capture::Upload);
+		let _ = inbox::update(&mut s, upload());
+		let id = s.inbox.image.generation;
+		let _ = update(&mut s, Action::Fetched(id, Ok(None)));
+		assert!(!s.inbox.image.busy);
+		let capture = |s: &State| s.inbox.draft.as_ref().unwrap().capture;
+		assert_eq!(capture(&s), inbox::Capture::Manual);
+
+		// A picture arriving after it was put away is dropped.
+		let _ = inbox::update(&mut s, upload());
+		let id = s.inbox.image.generation;
+		let _ = inbox::update(&mut s, inbox::Action::CloseMedia);
+		assert_eq!(capture(&s), inbox::Capture::Manual);
+		let _ = update(&mut s, Action::Fetched(id, Ok(Some(screenshot()))));
+		assert!(!s.inbox.image.busy && s.inbox.image.picture.is_none());
+
+		// A camera that cannot be opened says so and can be tried again.
+		let _ = inbox::update(
+			&mut s,
+			inbox::Action::NewMultimedia(inbox::Capture::Picture),
+		);
+		let id = s.inbox.image.generation;
+		let _ = update(&mut s, Action::Fetched(id, Err("No camera".into())));
+		assert_eq!(s.inbox.image.error.as_deref(), Some("No camera"));
+		assert!(!s.inbox.image.busy);
+		assert_eq!(capture(&s), inbox::Capture::Picture);
+	}
+	#[test]
+	fn a_proposal_left_for_another_type_goes_back_to_the_list() {
+		let mut s = state();
+		let _ = inbox::update(
+			&mut s,
+			inbox::Action::KindSelected(calendar::DraftKind::Task),
+		);
+		assert!(s.inbox.image.selected.is_none());
+		assert_eq!(s.inbox.image.events.len(), 2);
+		assert_eq!(s.inbox.draft.as_ref().unwrap().title, "One");
+		assert!(batch_button(&s, 14.).is_none());
+		// Taking one off the list leaves the task alone.
+		let _ = update(&mut s, Action::Remove(0));
+		assert!(s.inbox.draft.as_ref().unwrap().kind.is_none());
+		let _ = update(&mut s, Action::Select(0));
+		assert_eq!(s.calendar.edit_draft.as_ref().unwrap().title, "Two");
+		assert_eq!(s.inbox.image.selected, Some(0));
 	}
 	#[test]
 	fn stale_results_do_not_repopulate_a_closed_form() {
@@ -1016,15 +1228,10 @@ mod tests {
 		let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(inbox::Capture::Text));
 		let id = begin(&mut s, Origin::Clipboard);
 		s.inbox.image.loading_attachments = true;
-		let screenshot = Attachment::new(
-			"Screenshot.png".into(),
-			include_bytes!("../webextension/icons/icon-16.png").to_vec(),
-		)
-		.unwrap();
 		let schedule = Attachment::new("Schedule.csv".into(), b"Dentist,9am".to_vec()).unwrap();
 		let _ = update(
 			&mut s,
-			Action::AttachmentsLoaded(id, vec![Ok(screenshot), Ok(schedule)]),
+			Action::AttachmentsLoaded(id, vec![Ok(screenshot()), Ok(schedule)]),
 		);
 		assert!(!s.inbox.image.busy);
 		assert!(s.inbox.image.events.is_empty());
@@ -1060,7 +1267,7 @@ mod tests {
 		use std::sync::Arc;
 		let mut s = State::blank();
 		let _ = inbox::update(&mut s, inbox::Action::NewTask);
-		let _ = inbox::update(&mut s, inbox::Action::Capture(inbox::Capture::Text));
+		let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(inbox::Capture::Text));
 		// Nothing to read yet.
 		let _ = update(&mut s, Action::ImportText);
 		assert!(!s.inbox.image.busy);
@@ -1075,7 +1282,7 @@ mod tests {
 		assert!(s.inbox.image.busy);
 		assert_eq!(s.inbox.image.reading, Origin::Text);
 		// The form is locked while the text is read.
-		let _ = inbox::update(&mut s, inbox::Action::Capture(inbox::Capture::Manual));
+		let _ = inbox::update(&mut s, inbox::Action::NewMultimedia(inbox::Capture::Voice));
 		assert_eq!(
 			s.inbox.draft.as_ref().unwrap().capture,
 			inbox::Capture::Text

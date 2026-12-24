@@ -7,7 +7,7 @@ use crate::ai_input::Capture;
 
 /// What one circle opens.
 ///
-/// There is no separate "New task": adding manually starts on a task.
+/// There is no separate "New task": the add form starts on a task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuickAction {
@@ -52,7 +52,7 @@ impl QuickAction {
 			Self::Picture => "Picture",
 			Self::Text => "Text",
 			Self::Upload => "Upload",
-			Self::Manual => "Manual",
+			Self::Manual => "Add",
 			Self::Event => "Event",
 			Self::TimeBlock => "Block",
 			Self::Habit => "Habit",

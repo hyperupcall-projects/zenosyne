@@ -8,7 +8,7 @@ use super::source_icon;
 use crate::app::SystemMessage;
 use crate::app::{Message, Screen, State};
 use crate::calendar::{self, Event};
-use crate::inbox::{self, Action, Capture, Draft};
+use crate::inbox::{Action, Capture, Draft};
 // Which Tasks list a card is drawn for, so the actions can differ.
 use crate::inbox::TaskList as List;
 use crate::integrations;
@@ -180,9 +180,9 @@ pub fn add_something_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element
 	stack![backdrop, foreground].into()
 }
 
-/// One form for every kind of new item: a heading, the type selector, the
-/// chosen type's fields, and the same actions at the foot. The fields scroll
-/// while the heading and the actions stay put.
+/// One form for every kind of new item: a heading, the ways to fill it in from
+/// media, the type selector, the chosen type's fields, and the same actions at
+/// the foot. The fields scroll while everything around them stays put.
 fn creation_form<'a>(
 	state: &'a State,
 	draft: &'a Draft,
@@ -195,15 +195,18 @@ fn creation_form<'a>(
 	let cancel = (!draft.saving).then_some(msg(Action::Cancel));
 
 	let capture = draft.capture;
-	// How the item is being taken in: by hand, or as chosen from From media.
 	let mut title = row![].spacing(8).align_y(Center);
 	let title_size = crate::ui::controls::popup_title_size(metrics);
-	title = title.push(capture_icon(capture, title_size + 4.0));
+	title = title.push(capture_icon(Capture::Manual, title_size + 4.0));
 	// Cancel at the foot closes the form, so the heading has no close of its own.
-	let heading = title.push(text(capture.label()).size(title_size).font(iced::Font {
-		weight: iced::font::Weight::Bold,
-		..iced::Font::DEFAULT
-	}));
+	let heading = title.push(
+		text(Capture::Manual.label())
+			.size(title_size)
+			.font(iced::Font {
+				weight: iced::font::Weight::Bold,
+				..iced::Font::DEFAULT
+			}),
+	);
 
 	let type_button = |name: &'static str, value: calendar::DraftKind| {
 		button(text(name).size(label).center())
@@ -212,46 +215,39 @@ fn creation_form<'a>(
 			.on_press_maybe((!busy).then_some(msg(Action::KindSelected(value))))
 	};
 	let mut form = column![].spacing(metrics.spacing).width(Fill).height(Fill);
-	match capture {
-		// Sleep is recorded from the calendar itself, so it is not offered here.
-		Capture::Manual => {
-			// Two by two, so no label has to wrap to fit.
-			form = form.push(
-				column![
-					row![
-						type_button("Task", calendar::DraftKind::Task),
-						type_button("Event", calendar::DraftKind::Event),
-					]
-					.spacing(4),
-					row![
-						type_button("Time Block", calendar::DraftKind::TimeBlock),
-						type_button("Habit", calendar::DraftKind::Habit),
-					]
-					.spacing(4),
-				]
-				.spacing(4),
-			);
-		}
-		Capture::Voice => form = form.push(crate::voice::panel(state)),
-		_ => form = form.push(crate::image_input::panel(state, capture)),
+	let media_open = state.popup == Some(crate::app::Popup::MediaMenu);
+	form = form.push(from_media_button(media_open, busy, metrics));
+	if capture != Capture::Manual {
+		form = form.push(media_area(state, capture, draft.saving));
 	}
-	let reviewing = !state.inbox.image.events.is_empty() && capture != inbox::Capture::Manual;
+	let reviewing = !state.inbox.image.events.is_empty();
 	if reviewing {
 		form = form.push(crate::image_input::review(state));
 	}
-	if state.inbox.image.selected.is_some() {
-		form = form.push(iced::widget::rule::horizontal(1).style(super::footer_divider));
-	}
+	// Two by two, so no label has to wrap to fit. Sleep is recorded from the
+	// calendar itself, so it is not offered here.
+	form = form.push(
+		column![
+			row![
+				type_button("Task", calendar::DraftKind::Task),
+				type_button("Event", calendar::DraftKind::Event),
+			]
+			.spacing(4),
+			row![
+				type_button("Time Block", calendar::DraftKind::TimeBlock),
+				type_button("Habit", calendar::DraftKind::Habit),
+			]
+			.spacing(4),
+		]
+		.spacing(4),
+	);
 	if kind == calendar::DraftKind::Task
 		&& let Some(source) = &draft.source
 	{
 		form = form.push(source_chip(source, draft, metrics));
 	}
 
-	// What is read from a text or picture is filled in once it is chosen
-	// from the list above.
 	let fields = match (&draft.event, kind) {
-		_ if crate::inbox::awaiting_proposal(state) => Space::new().into(),
 		(Some(task), calendar::DraftKind::Task) => {
 			super::timeblocking::fields(state, task, metrics)
 		}
@@ -280,9 +276,7 @@ fn creation_form<'a>(
 		.center(),
 	)
 	.style(crate::ui::controls::primary)
-	.on_press_maybe(
-		(!busy && !crate::inbox::awaiting_proposal(state)).then_some(msg(Action::Create)),
-	);
+	.on_press_maybe((!busy).then_some(msg(Action::Create)));
 	let footer = row![
 		view_in_calendar_button(state, metrics),
 		Space::new().width(Fill),
@@ -305,42 +299,66 @@ fn creation_form<'a>(
 		None => footer.push(add).into(),
 	};
 	form = form.push(footer);
-	let media_open = state.popup == Some(crate::app::Popup::MediaMenu);
-	if capture == Capture::Manual {
-		form = form.push(from_media_button(media_open, busy, metrics));
-	}
 	// The heading sits apart from the rest, over a rule that runs the card's
 	// full width, with room under it before the form begins. The sides and
 	// top keep the preview's insets, so moving between them shifts nothing.
-	let form = column![
+	let form = container(form)
+		.padding(iced::Padding {
+			top: FORM_TOP_PAD,
+			right: 12.0,
+			bottom: 8.0,
+			left: 12.0,
+		})
+		.width(Fill)
+		.height(Fill);
+	let menu = media_open.then(|| media_menu(metrics));
+	column![
 		container(heading).padding([8, 12]).width(Fill),
 		iced::widget::rule::horizontal(1).style(super::footer_divider),
-		container(form)
-			.padding(iced::Padding {
-				top: 12.0,
-				right: 12.0,
-				bottom: FORM_FOOT_PAD,
-				left: 12.0,
-			})
-			.width(Fill)
-			.height(Fill),
+		// Always a stack, so the form keeps its state when the list comes and
+		// goes.
+		stack![form].push(menu),
 	]
 	.width(Fill)
-	.height(Fill);
-	// Always a stack, so the form keeps its state when the list comes and goes.
-	let menu = (capture == Capture::Manual && media_open).then(|| media_menu(metrics));
-	stack![form].push(menu).into()
+	.height(Fill)
+	.into()
 }
 
-/// The space under the creation form's last row.
-const FORM_FOOT_PAD: f32 = 8.0;
+/// The space between the creation form's heading and its first row.
+const FORM_TOP_PAD: f32 = 12.0;
+
+/// What was chosen from From media, at work under that button: the recording,
+/// the text box or the picture, and a way to put it away.
+fn media_area(state: &State, capture: Capture, saving: bool) -> Element<'_, Message> {
+	let controls = match capture {
+		Capture::Voice => crate::voice::panel(state),
+		_ => crate::image_input::panel(state, capture),
+	};
+	let close = iced::widget::tooltip(
+		button(text("×").size(16).center())
+			.width(28)
+			.height(28)
+			.padding(0)
+			.style(crate::ui::controls::ghost)
+			.on_press_maybe((!saving).then_some(msg(Action::CloseMedia))),
+		text("Close").size(12),
+		iced::widget::tooltip::Position::Top,
+	)
+	.style(crate::ui::controls::surface);
+	container(row![container(controls).width(Fill), close].spacing(6))
+		.id("media-area")
+		.width(Fill)
+		.padding(8)
+		.style(crate::ui::controls::row_surface)
+		.into()
+}
 
 pub(crate) fn draft_error(error: &crate::inbox::DraftError, size: f32) -> Element<'_, Message> {
 	text(&error.message).size(size).style(text::danger).into()
 }
 
 /// The picture each way of capturing an item is shown with: the footer's
-/// hand for typing it in, or the colored picture of its multimedia source.
+/// hand for the form itself, or the colored picture of its multimedia source.
 pub(crate) fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Message> {
 	match capture {
 		Capture::Manual => super::footer_icon(super::FooterIcon::Manual, size),
@@ -354,13 +372,13 @@ pub(crate) fn capture_icon<'a>(capture: Capture, size: f32) -> Element<'a, Messa
 /// How wide the From media list opens.
 const MEDIA_MENU_WIDTH: f32 = 300.0;
 
-/// How tall the From media button is, so its list can rise from just above it.
+/// How tall the From media button is, so its list can open just under it.
 fn from_media_height(metrics: &Metrics) -> f32 {
 	metrics.label().max(super::FOOTER_ICON) + 12.0
 }
 
-/// The button at the very foot of the manual entry form that lists the ways
-/// to take the item in from voice, text or a picture instead.
+/// The button at the top of the creation form that lists the ways to fill it
+/// in from voice, text or a picture.
 fn from_media_button<'a>(open: bool, busy: bool, metrics: &Metrics) -> Element<'a, Message> {
 	use zenosyne_core::footer;
 	let content = row![
@@ -390,8 +408,8 @@ fn from_media_button<'a>(open: bool, busy: bool, metrics: &Metrics) -> Element<'
 }
 
 /// The list the From media button opens: the ways to take an item in from
-/// voice, text or a picture, in a card rising over the form from that button.
-/// Choosing one sets the form to it.
+/// voice, text or a picture, in a card hanging over the form from that button.
+/// Choosing one starts it there.
 fn media_menu<'a>(metrics: &Metrics) -> Element<'a, Message> {
 	let dismiss = mouse_area(container(Space::new()).width(Fill).height(Fill))
 		.on_press(Message::Navigation(
@@ -409,11 +427,11 @@ fn media_menu<'a>(metrics: &Metrics) -> Element<'a, Message> {
 		.width(Fill)
 		.height(Fill)
 		.align_x(iced::alignment::Horizontal::Center)
-		.align_y(iced::alignment::Vertical::Bottom)
+		.align_y(iced::alignment::Vertical::Top)
 		.padding(iced::Padding {
-			top: 0.0,
+			top: FORM_TOP_PAD + from_media_height(metrics) + 4.0,
 			right: 6.0,
-			bottom: FORM_FOOT_PAD + from_media_height(metrics) + 4.0,
+			bottom: 0.0,
 			left: 6.0,
 		});
 	stack![dismiss, aligned].into()
@@ -468,9 +486,9 @@ fn multimedia_items<'a>(
 /// How wide the menu the dock's plus opens is.
 const DOCK_MENU_WIDTH: f32 = 260.0;
 
-/// The menu the dock's plus opens beside it, before any form: manual entry,
-/// or one of the ways to add from multimedia. Choosing one opens the form
-/// already set to it, in the menu's place.
+/// The menu the dock's plus opens beside it, before any form: the plain form,
+/// or one of the ways to add from multimedia. Choosing one opens the form in
+/// the menu's place, with that way already started.
 ///
 /// It sits at the popover's edge nearest the plus, and reports where it is,
 /// so only it takes clicks.
@@ -482,7 +500,7 @@ pub(super) fn dock_add_menu<'a>(state: &State, metrics: &Metrics) -> Element<'a,
 	let icon_size = label + 6.0;
 	let manual = menu_item(
 		Some(super::footer_icon(super::FooterIcon::Manual, icon_size)),
-		footer::MANUAL_TIP,
+		footer::ADD_LABEL,
 		label,
 		10.0,
 		msg(Action::NewTask),
@@ -600,8 +618,7 @@ pub(crate) fn view_in_calendar_button<'a>(
 		.as_ref()
 		.is_none_or(|draft| draft.saving || draft.fetching)
 		|| state.inbox.voice.active()
-		|| state.inbox.image.busy
-		|| inbox::awaiting_proposal(state);
+		|| state.inbox.image.busy;
 	button(text("View in calendar").size(metrics.label()).center())
 		.style(crate::ui::controls::secondary)
 		.on_press_maybe((!busy).then_some(msg(Action::Preview(
@@ -614,6 +631,7 @@ pub(crate) fn view_in_calendar_button<'a>(
 mod tests {
 	use super::*;
 	use crate::app::EventMessage;
+	use crate::inbox;
 	use crate::timeblocking as tb;
 	use iced::Size;
 
@@ -1175,45 +1193,45 @@ mod tests {
 	}
 
 	#[test]
-	fn the_form_names_how_the_item_is_taken_in_without_offering_another_way() {
-		let mut state = sidebar_state();
-		{
-			let mut ui = simulator(&state, 400.0);
-			assert!(ui.find(Capture::Manual.label()).is_ok());
-			assert!(ui.find("Time Block").is_ok());
-			assert!(ui.find("Record voice").is_err());
-			assert!(ui.find("Start recording").is_err());
-		}
-		let _ = crate::app::update(&mut state, msg(Action::Cancel));
-		let _ = crate::app::update(&mut state, msg(Action::NewMultimedia(Capture::Voice)));
-		assert_eq!(state.inbox.draft.as_ref().unwrap().capture, Capture::Voice);
-		{
-			let mut ui = simulator(&state, 400.0);
-			assert!(ui.find("Record voice").is_ok());
-			assert!(ui.find("Start recording").is_ok());
-			assert!(ui.find("Add title").is_ok());
-			for other in [Capture::Text, Capture::Picture, Capture::Upload] {
-				assert!(ui.find(other.label()).is_err(), "{other:?} offered");
+	fn media_opens_inside_the_add_form_and_closes_again() {
+		use iced::widget::Id;
+		for capture in Capture::MULTIMEDIA {
+			let mut state = sidebar_state();
+			let _ = crate::app::update(&mut state, msg(Action::Title("Plan launch".into())));
+			{
+				let mut ui = simulator(&state, 400.0);
+				assert!(ui.find(Capture::Manual.label()).is_ok());
+				assert!(ui.find(Id::new("media-area")).is_err());
 			}
-			assert!(ui.find(Capture::Manual.label()).is_err());
+			let _ = crate::app::update(&mut state, msg(Action::NewMultimedia(capture)));
+			{
+				let mut ui = simulator(&state, 400.0);
+				let media = ui.find(Id::new("from-media")).unwrap().bounds();
+				let area = ui.find(Id::new("media-area")).unwrap().bounds();
+				let tabs = ui.find("Time Block").unwrap().bounds();
+				assert!(media.y + media.height <= area.y, "{capture:?}");
+				assert!(area.y + area.height <= tabs.y, "{capture:?}");
+				// The heading and what was typed stay where they were.
+				assert!(ui.find(Capture::Manual.label()).is_ok());
+				assert!(ui.find(capture.label()).is_err(), "{capture:?}");
+			}
+			assert_eq!(state.inbox.draft.as_ref().unwrap().title, "Plan launch");
+
+			click_through(&mut state, "×");
+			let draft = state.inbox.draft.as_ref().expect("the form stays");
+			assert_eq!(draft.capture, Capture::Manual);
+			assert_eq!(draft.title, "Plan launch");
+			assert!(!state.inbox.voice.active() && !state.inbox.image.busy);
+			assert!(
+				simulator(&state, 400.0)
+					.find(Id::new("media-area"))
+					.is_err()
+			);
 		}
-		let _ = crate::app::update(&mut state, msg(Action::Cancel));
-		let _ = crate::app::update(&mut state, msg(Action::NewMultimedia(Capture::Text)));
-		let mut ui = simulator(&state, 400.0);
-		assert!(ui.find(Capture::Text.label()).is_ok());
-		assert!(ui.find("Record voice").is_err());
-		// Only what is read is offered, and there is nothing to add yet.
-		assert!(ui.find("Find events").is_ok());
-		assert!(ui.find("Time Block").is_err());
-		ui.click("Add").unwrap();
-		assert!(
-			ui.into_messages()
-				.all(|m| !matches!(m, Message::Inbox(Action::Create)))
-		);
 	}
 
 	#[test]
-	fn the_footers_new_button_takes_everything_beside_the_logs() {
+	fn the_footers_add_button_takes_everything_beside_the_logs() {
 		use iced::widget::Id;
 		let mut state = sidebar_state();
 		let _ = crate::app::update(&mut state, msg(Action::Cancel));
@@ -1229,7 +1247,7 @@ mod tests {
 	}
 
 	#[test]
-	fn from_media_lists_the_ways_to_add_over_the_foot_of_the_form() {
+	fn from_media_lists_the_ways_to_add_above_the_type_tabs() {
 		use crate::app::Popup;
 		use iced::widget::Id;
 		use zenosyne_core::footer::FROM_MEDIA_LABEL;
@@ -1246,8 +1264,8 @@ mod tests {
 			{
 				let mut ui = simulator(&state, 400.0);
 				let media = ui.find(Id::new("from-media")).unwrap().bounds();
-				let cancel = ui.find("Cancel").unwrap().bounds();
-				assert!(media.y >= cancel.y + cancel.height, "at the very bottom");
+				let tabs = ui.find("Task").unwrap().bounds();
+				assert!(media.y + media.height <= tabs.y, "above the tabs");
 				for capture in Capture::MULTIMEDIA {
 					assert!(ui.find(capture.label()).is_err(), "{capture:?}");
 				}
@@ -1258,7 +1276,7 @@ mod tests {
 				let mut ui = simulator(&state, 400.0);
 				let media = ui.find(Id::new("from-media")).unwrap().bounds();
 				let menu = ui.find(Id::new("media-menu")).unwrap().bounds();
-				let gap = media.y - (menu.y + menu.height);
+				let gap = menu.y - (media.y + media.height);
 				assert!((gap - 4.0).abs() < 1.0, "{menu:?} {media:?}");
 				for capture in Capture::MULTIMEDIA {
 					assert!(ui.find(capture.label()).is_ok(), "{capture:?}");
@@ -1271,8 +1289,10 @@ mod tests {
 			assert_eq!(draft.capture, Capture::Voice);
 			assert_eq!(draft.title, "Plan launch", "what was typed is kept");
 			let mut ui = simulator(&state, 400.0);
-			assert!(ui.find("Start recording").is_ok());
-			assert!(ui.find(FROM_MEDIA_LABEL).is_err());
+			// It listens at once, in the same form.
+			assert!(state.inbox.voice.recording());
+			assert!(ui.find("Click to stop").is_ok());
+			assert!(ui.find(FROM_MEDIA_LABEL).is_ok());
 			assert!(ui.find(Id::new("media-menu")).is_err());
 		}
 	}
@@ -1282,14 +1302,13 @@ mod tests {
 		use zenosyne_core::footer::FROM_MEDIA_LABEL;
 		// Clicking the form beside the list, or the button again, only puts the
 		// list away.
-		for target in ["Event", FROM_MEDIA_LABEL] {
+		for target in ["Cancel", FROM_MEDIA_LABEL] {
 			let mut state = sidebar_state();
 			click_through(&mut state, FROM_MEDIA_LABEL);
 			click_through(&mut state, target);
 			assert_eq!(state.popup, None, "{target}");
 			let draft = state.inbox.draft.as_ref().expect("the form stays");
 			assert_eq!(draft.capture, Capture::Manual);
-			assert_eq!(draft.kind, None, "the form under it takes no click");
 		}
 		// The form closing takes the list with it.
 		let mut state = sidebar_state();
@@ -1301,13 +1320,24 @@ mod tests {
 	#[test]
 	fn a_new_items_kind_chip_opens_its_color() {
 		let mut state = sidebar_state();
-		// The type buttons are put away, so only the chip says "Task".
-		let _ = crate::app::update(&mut state, msg(Action::Capture(Capture::Voice)));
-		{
+		let messages: Vec<_> = {
+			use iced_test::selector::{Candidate, Target};
 			let mut ui = simulator(&state, 400.0);
 			assert!(ui.find("Reset to default").is_err());
+			// The type button above it says "Task" as well.
+			let mut seen = 0;
+			ui.click(move |candidate: Candidate<'_>| {
+				seen += usize::from(
+					matches!(&candidate, Candidate::Text { content, .. } if *content == "Task"),
+				);
+				(seen == 2).then(|| Target::from(candidate))
+			})
+			.unwrap();
+			ui.into_messages().collect()
+		};
+		for message in messages {
+			let _ = crate::app::update(&mut state, message);
 		}
-		click_through(&mut state, "Task");
 		assert_eq!(state.color_menu.as_deref(), Some(crate::inbox::DRAFT_ID));
 		let mut ui = simulator(&state, 400.0);
 		assert!(ui.find("Reset to default").is_ok());
@@ -1321,7 +1351,7 @@ mod tests {
 		state.popup = Some(crate::app::Popup::NewMenu);
 		{
 			let mut ui = simulator_of(&state, Size::new(440.0, 800.0));
-			assert!(ui.find(footer::MANUAL_TIP).is_ok());
+			assert!(ui.find(footer::ADD_LABEL).is_ok());
 			assert!(ui.find(footer::MULTIMEDIA_TIP).is_ok());
 			for capture in Capture::MULTIMEDIA {
 				assert!(ui.find(capture.label()).is_ok(), "{capture:?}");
@@ -1329,7 +1359,7 @@ mod tests {
 			assert!(ui.find("Time Block").is_err(), "no form yet");
 		}
 		for (label, expected) in [
-			(footer::MANUAL_TIP, Capture::Manual),
+			(footer::ADD_LABEL, Capture::Manual),
 			(Capture::Voice.label(), Capture::Voice),
 		] {
 			let _ = crate::app::update(&mut state, msg(Action::Cancel));
