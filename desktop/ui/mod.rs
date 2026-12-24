@@ -887,7 +887,9 @@ fn task_tabs(state: &State) -> Option<Vec<page_tabs::Tab>> {
 				icon,
 				active: state.screen == screen,
 				dot: false,
-				message: Message::Navigation(NavigationMessage::PlanTabSelected(target)),
+				message: Some(Message::Navigation(NavigationMessage::PlanTabSelected(
+					target,
+				))),
 			})
 			.collect(),
 	)

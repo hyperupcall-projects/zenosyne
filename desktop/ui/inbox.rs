@@ -1,9 +1,10 @@
 //! The Inbox tab: tasks waiting to be triaged, and the form that adds one.
 
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use iced::widget::{Space, button, column, container, mouse_area, responsive, row, stack, text};
 use iced::{Center, Element, Fill};
 
 use super::layout::Metrics;
+use super::page_tabs::{self, Icon};
 use super::source_icon;
 use crate::app::SystemMessage;
 use crate::app::{Message, Screen, State};
@@ -122,7 +123,10 @@ pub fn add_something_overlay<'a>(state: &'a State, metrics: &Metrics) -> Element
 	// The preview takes the form's place, with its own way back to it.
 	let content = match state.inbox.preview.as_ref() {
 		Some(preview) => super::calendar::preview_view(state, preview, metrics),
-		None => creation_form(state, draft, metrics),
+		None => {
+			let metrics = *metrics;
+			responsive(move |size| creation_form(state, draft, &metrics, size.width)).into()
+		}
 	};
 	if state.sidebar.is_some() && !state.task_creation_window {
 		return content;
@@ -187,9 +191,12 @@ fn creation_form<'a>(
 	state: &'a State,
 	draft: &'a Draft,
 	metrics: &Metrics,
+	width: f32,
 ) -> Element<'a, Message> {
+	use calendar::DraftKind;
+
 	let label = metrics.label();
-	let kind = draft.kind.unwrap_or(calendar::DraftKind::Task);
+	let kind = draft.kind.unwrap_or(DraftKind::Task);
 	let busy =
 		draft.saving || draft.fetching || state.inbox.voice.active() || state.inbox.image.busy;
 	let cancel = (!draft.saving).then_some(msg(Action::Cancel));
@@ -208,12 +215,6 @@ fn creation_form<'a>(
 			}),
 	);
 
-	let type_button = |name: &'static str, value: calendar::DraftKind| {
-		button(text(name).size(label).center())
-			.width(Fill)
-			.style(crate::ui::controls::nav(kind == value))
-			.on_press_maybe((!busy).then_some(msg(Action::KindSelected(value))))
-	};
 	let mut form = column![].spacing(metrics.spacing).width(Fill).height(Fill);
 	let media_open = state.popup == Some(crate::app::Popup::MediaMenu);
 	form = form.push(from_media_button(media_open, busy, metrics));
@@ -224,34 +225,29 @@ fn creation_form<'a>(
 	if reviewing {
 		form = form.push(crate::image_input::review(state));
 	}
-	// Two by two, so no label has to wrap to fit. Sleep is recorded from the
-	// calendar itself, so it is not offered here.
-	form = form.push(
-		column![
-			row![
-				type_button("Task", calendar::DraftKind::Task),
-				type_button("Event", calendar::DraftKind::Event),
-			]
-			.spacing(4),
-			row![
-				type_button("Time Block", calendar::DraftKind::TimeBlock),
-				type_button("Habit", calendar::DraftKind::Habit),
-			]
-			.spacing(4),
-		]
-		.spacing(4),
-	);
-	if kind == calendar::DraftKind::Task
+	let tabs = [
+		("Task", Icon::Task, DraftKind::Task),
+		("Event", Icon::Schedule, DraftKind::Event),
+		("Time Block", Icon::Timeline, DraftKind::TimeBlock),
+		("Habit", Icon::Habit, DraftKind::Habit),
+	]
+	.map(|(label, icon, value)| page_tabs::Tab {
+		label,
+		icon,
+		active: kind == value,
+		dot: false,
+		message: (!busy).then(|| msg(Action::KindSelected(value))),
+	});
+	form = form.push(page_tabs::strip(tabs.into(), width - 2.0 * FORM_SIDE_PAD));
+	if kind == DraftKind::Task
 		&& let Some(source) = &draft.source
 	{
 		form = form.push(source_chip(source, draft, metrics));
 	}
 
 	let fields = match (&draft.event, kind) {
-		(Some(task), calendar::DraftKind::Task) => {
-			super::timeblocking::fields(state, task, metrics)
-		}
-		(None, calendar::DraftKind::Task) => Space::new().into(),
+		(Some(task), DraftKind::Task) => super::timeblocking::fields(state, task, metrics),
+		(None, DraftKind::Task) => Space::new().into(),
 		_ => draft.entry.as_ref().map_or_else(
 			|| Space::new().into(),
 			|entry| super::calendar::event_editor(state, entry, metrics),
@@ -305,9 +301,9 @@ fn creation_form<'a>(
 	let form = container(form)
 		.padding(iced::Padding {
 			top: FORM_TOP_PAD,
-			right: 12.0,
+			right: FORM_SIDE_PAD,
 			bottom: 8.0,
-			left: 12.0,
+			left: FORM_SIDE_PAD,
 		})
 		.width(Fill)
 		.height(Fill);
@@ -326,6 +322,7 @@ fn creation_form<'a>(
 
 /// The space between the creation form's heading and its first row.
 const FORM_TOP_PAD: f32 = 12.0;
+const FORM_SIDE_PAD: f32 = 12.0;
 
 /// What was chosen from From media, at work under that button: the recording,
 /// the text box or the picture, and a way to put it away.
@@ -1397,6 +1394,9 @@ mod tests {
 		] {
 			let mut ui = simulator_of(&state, Size::new(440.0, 800.0));
 			assert!(ui.find("Sleep").is_err());
+			let task = ui.find("Task").unwrap().bounds();
+			let tab = ui.find(label).unwrap().bounds();
+			assert_eq!(task.y, tab.y, "{label} belongs on the same tab row");
 			ui.click(label).unwrap();
 			let message = ui
 				.into_messages()
@@ -1407,6 +1407,14 @@ mod tests {
 				})
 				.expect("the dock offers the type selector");
 			let _ = crate::app::update(&mut state, message);
+		}
+		let mut narrow = simulator_of(&state, Size::new(180.0, 800.0));
+		let task = narrow.find("Task").unwrap().bounds();
+		let habit = narrow.find("Habit").unwrap().bounds();
+		assert!(task.y < habit.y, "tabs wrap on a narrow surface");
+		for label in ["Task", "Event", "Time Block", "Habit"] {
+			let bounds = narrow.find(label).unwrap().bounds();
+			assert!(bounds.x + bounds.width <= 180.0 - FORM_SIDE_PAD, "{label}");
 		}
 	}
 
