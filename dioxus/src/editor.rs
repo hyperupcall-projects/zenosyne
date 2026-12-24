@@ -3826,7 +3826,7 @@ pub(crate) fn LabelsField(
 
 /// Where something happens: a saved place, or a Mapbox search for a new one.
 #[component]
-fn LocationField(
+pub(crate) fn LocationField(
 	current: Option<Place>,
 	/// Location text from Google that matches no saved place.
 	text: String,
@@ -3842,9 +3842,9 @@ fn LocationField(
 	let mut searched = use_signal(|| false);
 
 	let search_places_settings = places.clone();
-	let mut search = move |_| {
+	let search = use_callback(move |()| {
 		let term = query().trim().to_owned();
-		if term.is_empty() || searching() {
+		if term.is_empty() || busy || searching() {
 			return;
 		}
 		let Some(key) = search_places_settings.key() else {
@@ -3865,7 +3865,7 @@ fn LocationField(
 				}
 			}
 		});
-	};
+	});
 	let mut close_picker = move || {
 		open.set(false);
 		query.set(String::new());
@@ -3896,23 +3896,28 @@ fn LocationField(
 				p { class: "editor-value", "{text}" }
 			}
 			if open() {
-				form {
+				div {
 					class: "editor-row",
-					onsubmit: move |event| {
-						event.prevent_default();
-						search(());
-					},
 					input {
 						class: "client-input",
 						r#type: "search",
 						placeholder: "Search for a place",
+						enterkeyhint: "search",
+						disabled: busy,
 						value: "{query}",
 						oninput: move |event| query.set(event.value()),
+						onkeydown: move |event| {
+							if event.key() == Key::Enter {
+								event.prevent_default();
+								search.call(());
+							}
+						},
 					}
 					button {
 						class: "btn primary",
-						r#type: "submit",
-						disabled: searching() || query().trim().is_empty(),
+						r#type: "button",
+						disabled: busy || searching() || query().trim().is_empty(),
+						onclick: move |_| search.call(()),
 						if searching() { "Searching…" } else { "Search" }
 					}
 				}
@@ -3923,6 +3928,7 @@ fn LocationField(
 							button {
 								key: "{found.place_id}",
 								class: "editor-item editor-pick",
+								r#type: "button",
 								disabled: busy,
 								onclick: move |_| {
 									match day::save_found_place(&chosen) {
@@ -3954,6 +3960,7 @@ fn LocationField(
 							button {
 								key: "{place.id}",
 								class: "editor-item editor-pick",
+								r#type: "button",
 								disabled: busy,
 								onclick: move |_| {
 									close_picker();
@@ -3969,6 +3976,7 @@ fn LocationField(
 				}
 				button {
 					class: "btn editor-wide",
+					r#type: "button",
 					onclick: move |_| close_picker(),
 					"Cancel"
 				}
@@ -3976,6 +3984,7 @@ fn LocationField(
 				div { class: "editor-row",
 					button {
 						class: "btn editor-grow",
+						r#type: "button",
 						disabled: busy,
 						onclick: move |_| open.set(true),
 						if has_current || !text.is_empty() { "Change" } else { "Add location" }
@@ -3983,6 +3992,7 @@ fn LocationField(
 					if has_current || !text.is_empty() {
 						button {
 							class: "btn editor-grow",
+							r#type: "button",
 							disabled: busy,
 							onclick: move |_| on_pick.call(None),
 							"Clear"

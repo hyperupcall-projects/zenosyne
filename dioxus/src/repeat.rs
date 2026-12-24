@@ -50,6 +50,7 @@ pub fn RepeatEditor(
 		div { class: "repeat",
 			div { class: "repeat-head",
 				button {
+					r#type: "button",
 					class: if locked { "source-row repeat-switch locked" } else { "source-row repeat-switch" },
 					role: "switch",
 					aria_checked: repeating.to_string(),
@@ -63,6 +64,7 @@ pub fn RepeatEditor(
 				}
 				if repeating && !custom {
 					button {
+						r#type: "button",
 						class: "btn small repeat-preview-open",
 						onclick: move |_| preview.set(Some(calendar::first_of_month(anchor))),
 						CalendarIcon {}
@@ -75,6 +77,7 @@ pub fn RepeatEditor(
 					"This item has a custom schedule that these controls cannot show. You can keep it as it is, or replace it with a simple schedule."
 				}
 				button {
+					r#type: "button",
 					class: "btn editor-wide",
 					disabled: busy,
 					onclick: move |_| on_action.call(Action::SimpleRepeat),
@@ -154,6 +157,7 @@ fn RepeatLines(
 				div { class: "repeat-weekdays",
 					for (index, day) in weekday_choices(first_day) {
 						button {
+							r#type: "button",
 							key: "{day}",
 							class: if (weekdays && index < 5) || (!weekdays && rule.weekdays.get(index).copied().unwrap_or(false)) {
 								"btn small primary"
@@ -270,6 +274,7 @@ fn RepeatLines(
 				div { class: "repeat-segmented", role: "group", aria_label: "End date",
 					for (label, exclusive) in [("Inclusive", false), ("Exclusive", true)] {
 						button {
+							r#type: "button",
 							key: "{label}",
 							class: if rule.until_exclusive == exclusive { "repeat-segment chosen" } else { "repeat-segment" },
 							aria_pressed: (rule.until_exclusive == exclusive).to_string(),
@@ -342,6 +347,7 @@ fn Number(
 	rsx! {
 		div { class: "repeat-number",
 			button {
+				r#type: "button",
 				class: "span-step",
 				aria_label: "Fewer",
 				disabled: disabled || fewer.is_none(),
@@ -364,6 +370,7 @@ fn Number(
 				oninput: move |event| on_change.call(event.value()),
 			}
 			button {
+				r#type: "button",
 				class: "span-step",
 				aria_label: "More",
 				disabled,
@@ -407,6 +414,7 @@ fn RepeatPreview(
 						h2 { class: "modal-title repeat-preview-title", "Preview" }
 					}
 					button {
+						r#type: "button",
 						class: "modal-close",
 						title: "Close",
 						aria_label: "Close",
@@ -417,6 +425,7 @@ fn RepeatPreview(
 				div { class: "modal-body",
 					div { class: "repeat-preview-steps",
 						button {
+							r#type: "button",
 							class: "btn small",
 							disabled: earlier.is_none(),
 							onclick: move |_| {
@@ -427,6 +436,7 @@ fn RepeatPreview(
 							"‹ Previous"
 						}
 						button {
+							r#type: "button",
 							class: "btn small",
 							disabled: later.is_none(),
 							onclick: move |_| {
@@ -652,6 +662,7 @@ mod tests {
 		assert_eq!(november.matches("repeat-day on").count(), 4);
 		// Nothing comes before the first month, and later ones can be shown.
 		assert!(html.contains("disabled=true>‹ Previous"));
-		assert!(html.contains("<button class=\"btn small\">Next ›"));
+		// Enabled, unlike Previous.
+		assert!(html.contains("<button type=\"button\" class=\"btn small\">Next ›"));
 	}
 }

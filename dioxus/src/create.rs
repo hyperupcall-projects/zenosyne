@@ -5,9 +5,11 @@ use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
 use zenosyne_core::ai_input::events::ReviewDate;
 use zenosyne_core::calendar::all_day::Mode;
+use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::calendar::{self, Calendar, Details, Event};
-use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
+use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::places::{Place, PlaceSettings};
 use zenosyne_core::recurrence::{self, Rule};
 use zenosyne_core::task_input::{self, Value};
 use zenosyne_core::timeblocking as tb;
@@ -15,7 +17,9 @@ use zenosyne_core::timeblocking as tb;
 use crate::ai_input::{self, Capture, CaptureIcons, TaskDraft};
 use crate::calendar_gestures::TimeRange;
 use crate::day::{self, NewEvent};
-use crate::editor::{DescriptionField, Field, FormSection, LabelsField, ProjectsField, worker};
+use crate::editor::{
+	DescriptionField, Field, FormSection, LabelsField, LocationField, ProjectsField, worker,
+};
 use crate::repeat::RepeatEditor;
 use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
 use serde_json::json;
@@ -124,6 +128,7 @@ pub fn CreateSheet(
 	settings: CalendarSettings,
 	#[props(default)] models: zenosyne_core::ai_input::Settings,
 	projects: ProjectsSettings,
+	#[props(default)] places: PlaceSettings,
 	calendars: Vec<Calendar>,
 	default_calendar: Option<String>,
 	day: NaiveDate,
@@ -145,6 +150,7 @@ pub fn CreateSheet(
 	#[props(default)]
 	events: Vec<Event>,
 	#[props(default = TimeFormat::TwentyFourHour)] time_format: TimeFormat,
+	#[props(default)] on_config: Option<EventHandler<Config>>,
 	on_created: EventHandler<()>,
 	on_close: EventHandler<()>,
 ) -> Element {
@@ -219,6 +225,7 @@ pub fn CreateSheet(
 		form,
 	};
 	let (context_title, context_task) = task_details().merge(&title(), today, &projects);
+	let task_anchor = calendar::deadline::parse_date(&context_task.due).unwrap_or(today);
 	let ai_context = json!({"title":context_title,"description":description(),"due":context_task.due,"due_time":context_task.due_time,"deadline":context_task.deadline,"metadata":context_task.metadata,"projects":projects.items,"today":today.to_string()});
 	let patch_projects = projects.clone();
 
@@ -325,6 +332,7 @@ pub fn CreateSheet(
 					Kind::Task => {
 						task.metadata.color = calendar::colors::selection(&new.color_input)?;
 						task.save(&task_title, &new.description, &settings)
+							.map(|_| ())
 					}
 					Kind::Event if target.is_empty() => Err("Choose a calendar".to_owned()),
 					Kind::Event => day::create_event(&new, &target),
@@ -465,10 +473,15 @@ pub fn CreateSheet(
 							draft: task_details,
 							description,
 							projects: projects.clone(),
+							places: places.clone(),
 							events: events.clone(),
 							time_format,
 							today,
+							repeat_anchor: task_anchor,
+							week_start,
 							disabled: busy(),
+							on_config,
+							on_error: move |message| error.set(Some(message)),
 						}
 					} else {
 						FormSection { title: "Occurrence",
@@ -913,10 +926,15 @@ fn TaskDetails(
 	mut draft: Signal<TaskDraft>,
 	mut description: Signal<String>,
 	projects: ProjectsSettings,
+	places: PlaceSettings,
 	events: Vec<Event>,
 	time_format: TimeFormat,
 	today: NaiveDate,
+	repeat_anchor: NaiveDate,
+	week_start: FirstDayOfWeek,
 	disabled: bool,
+	on_config: Option<EventHandler<Config>>,
+	on_error: EventHandler<String>,
 ) -> Element {
 	let values = draft();
 	let metadata = values.metadata.clone();
@@ -938,6 +956,8 @@ fn TaskDetails(
 	});
 	let (deadline_day, deadline_time) = deadline_parts(&values.deadline);
 	let has_deadline = !deadline_day.is_empty();
+	let place = metadata.location.and_then(|id| places.place(id)).cloned();
+	let rule = values.repeat.unwrap_or_else(|| Rule::never(repeat_anchor));
 	// A length chosen on the span is the estimate.
 	let set_minutes = move |minutes: i64| {
 		let mut draft = draft;
@@ -977,13 +997,7 @@ fn TaskDetails(
 							value: values.due.clone(),
 							label: "Due date",
 							disabled,
-							on_change: move |value: String| {
-								let mut draft = draft.write();
-								if value.is_empty() {
-									draft.due_time.clear();
-								}
-								draft.due = value;
-							},
+							on_change: move |value| draft.write().set_due(value),
 						}
 						if timed {
 							TimeChip {
@@ -1001,11 +1015,7 @@ fn TaskDetails(
 								aria_label: "Clear due date",
 								title: "Clear due date",
 								disabled,
-								onclick: move |_| {
-									let mut draft = draft.write();
-									draft.due.clear();
-									draft.due_time.clear();
-								},
+								onclick: move |_| draft.write().set_due(String::new()),
 								"×"
 							}
 						}
@@ -1038,6 +1048,13 @@ fn TaskDetails(
 				if !dated {
 					p { class: "hint", "Without a day, it goes to the Inbox, unless the title names one." }
 				}
+			}
+			RepeatEditor {
+				rule,
+				anchor: repeat_anchor,
+				first_day: week_start,
+				busy: disabled,
+				on_action: move |action| draft.write().change_repeat(action, repeat_anchor),
 			}
 			Field { label: "Deadline",
 				div { class: "span-fields",
@@ -1082,6 +1099,22 @@ fn TaskDetails(
 				busy: disabled,
 				on_input: move |value| description.set(value),
 				on_commit: move |value| description.set(value),
+			}
+			LocationField {
+				current: place,
+				text: String::new(),
+				places: places.clone(),
+				busy: disabled,
+				on_error,
+				on_pick: move |place: Option<Place>| {
+					let id = place.map(|place| place.id);
+					if let Some(on_config) = on_config
+						&& id.is_some_and(|id| places.place(id).is_none())
+					{
+						on_config.call(day::load_config());
+					}
+					draft.write().metadata.location = id;
+				},
 			}
 		}
 		FormSection { title: "Organization",
@@ -1365,6 +1398,11 @@ mod media_tests {
 		let mut dom = VirtualDom::new(task_app);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
+		let occurrence = html.find("aria-label=\"Occurrence\"").unwrap();
+		let details = html.find("aria-label=\"Details\"").unwrap();
+		let organization = html.find("aria-label=\"Organization\"").unwrap();
+		assert!(html[occurrence..details].contains(">Repeat</span>"));
+		assert!(html[details..organization].contains(">Add location</button>"));
 		for shown in [
 			"aria-label=\"Occurrence\"",
 			"aria-label=\"Details\"",
@@ -1403,6 +1441,52 @@ mod media_tests {
 			"event duration slider"
 		);
 		assert!(html.contains("45 min"), "{html}");
+	}
+
+	#[test]
+	fn a_new_task_saves_its_location_and_repeat_together() {
+		use calendar::operations;
+		use recurrence::{Action, RepeatMode};
+
+		let day = NaiveDate::from_ymd_opt(2031, 6, 12).unwrap();
+		let settings = CalendarSettings::default();
+		for (time, title) in [
+			("", "Return library books"),
+			("14:30", "Meet at the library"),
+		] {
+			let mut draft = TaskDraft::default();
+			draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+			assert_eq!(draft.due, day.to_string());
+			draft.change_repeat(Action::Repeat(RepeatMode::Daily), day);
+			draft.change_repeat(Action::Count("3".into()), day);
+			draft.due_time = time.into();
+			draft.deadline = "2031-06-13".into();
+			draft.metadata.location = Some(42);
+			let (_, draft) = draft.merge(title, day, &ProjectsSettings::default());
+			let task = draft.save(title, "Bring the book bag", &settings).unwrap();
+			let saved = operations::cached_event(&task.calendar_id, &task.id)
+				.unwrap()
+				.unwrap();
+			assert_eq!(saved.start.date_naive(), day);
+			assert_eq!(saved.all_day, time.is_empty());
+			if !time.is_empty() {
+				assert_eq!(calendar::clock_label(saved.start), time);
+			}
+			assert_eq!(tb::metadata(&saved).location, Some(42));
+			assert!(tb::metadata(&saved).deadline.unwrap().each.is_some());
+			assert_eq!(
+				saved.details.recurrence,
+				["RRULE:FREQ=DAILY;INTERVAL=1;COUNT=3"]
+			);
+		}
+
+		let mut draft = TaskDraft::default();
+		draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+		draft.change_repeat(Action::Repeat(RepeatMode::Never), day);
+		assert!(draft.repeat.is_none());
+		draft.change_repeat(Action::Repeat(RepeatMode::Weekly), day);
+		draft.set_due(String::new());
+		assert!(draft.repeat.is_none());
 	}
 
 	#[test]

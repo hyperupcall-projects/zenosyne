@@ -5,7 +5,7 @@ use crate::{
 	task_edit::{Change, reset_repeat_source},
 	timeblocking as tb,
 };
-use chrono::{Duration, Local, TimeZone};
+use chrono::{Duration, Local, NaiveDate, NaiveTime, TimeZone};
 use serde_json::{Value, json};
 
 /// A calendar task that is a series' master, so a write to it changes every
@@ -68,6 +68,24 @@ pub fn body(task: &Event) -> Result<Value, String> {
 		body["recurrence"] = json!(task.details.recurrence);
 	}
 	Ok(body)
+}
+
+/// Writes the rule for the task's schedule and keeps its deadline relative
+/// to each occurrence.
+pub(super) fn repeat_lines(
+	rule: &crate::recurrence::Rule,
+	anchor: NaiveDate,
+	time: Option<NaiveTime>,
+	metadata: &mut tb::Metadata,
+) -> Result<Vec<String>, String> {
+	let lines = match time {
+		Some(time) => rule.lines_at(anchor, time)?,
+		None => rule.all_day_lines_at(anchor)?,
+	};
+	metadata.deadline = metadata
+		.deadline
+		.map(|deadline| super::deadline::for_repeat(deadline, rule.repeat, anchor));
+	Ok(lines)
 }
 
 pub fn apply(
@@ -192,17 +210,12 @@ pub fn apply(
 				task.all_day = true;
 				data.metadata.all_day_combined = false;
 			}
-			let anchor = task.start.date_naive();
-			task.details.recurrence = if task.all_day {
-				rule.all_day_lines_at(anchor)?
-			} else {
-				rule.lines_at(anchor, task.start.time())?
-			};
-			// A repeating task's deadline follows each occurrence.
-			if let Some(deadline) = data.metadata.deadline {
-				data.metadata.deadline =
-					Some(super::deadline::for_repeat(deadline, rule.repeat, anchor));
-			}
+			task.details.recurrence = repeat_lines(
+				rule,
+				task.start.date_naive(),
+				(!task.all_day).then(|| task.start.time()),
+				&mut data.metadata,
+			)?;
 		}
 		Change::Reorder(block, order, day) => {
 			data.metadata.block = block.clone();

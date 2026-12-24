@@ -2113,7 +2113,17 @@ pub fn create_task_blocking(
 	due: Option<NaiveDate>,
 	metadata: Option<crate::timeblocking::Metadata>,
 ) -> Result<Event, String> {
-	create_task_at_with(settings, title, notes, due, metadata, None, true)
+	create_task_at_with(
+		settings,
+		title,
+		notes,
+		metadata,
+		TaskSchedule {
+			due,
+			..Default::default()
+		},
+		true,
+	)
 }
 
 /// Creates the complete reviewed draft in one write, including an optional clock time.
@@ -2125,25 +2135,67 @@ pub fn create_task_at(
 	metadata: Option<crate::timeblocking::Metadata>,
 	schedule: Option<(DateTime<Local>, DateTime<Local>)>,
 ) -> Result<Event, String> {
-	create_task_at_with(settings, title, notes, due, metadata, schedule, false)
+	create_task_with_schedule(
+		settings,
+		title,
+		notes,
+		metadata,
+		TaskSchedule {
+			due,
+			time: schedule,
+			repeat: None,
+		},
+	)
+}
+
+#[derive(Default)]
+pub struct TaskSchedule {
+	pub due: Option<NaiveDate>,
+	pub time: Option<(DateTime<Local>, DateTime<Local>)>,
+	pub repeat: Option<crate::recurrence::Rule>,
+}
+
+/// Creates a task with its clock times and repeat rule in the initial write.
+pub fn create_task_with_schedule(
+	settings: &CalendarSettings,
+	title: &str,
+	notes: &str,
+	metadata: Option<crate::timeblocking::Metadata>,
+	schedule: TaskSchedule,
+) -> Result<Event, String> {
+	create_task_at_with(settings, title, notes, metadata, schedule, false)
 }
 
 fn create_task_at_with(
 	settings: &CalendarSettings,
 	title: &str,
 	notes: &str,
-	due: Option<NaiveDate>,
-	metadata: Option<crate::timeblocking::Metadata>,
-	schedule: Option<(DateTime<Local>, DateTime<Local>)>,
+	mut metadata: Option<crate::timeblocking::Metadata>,
+	TaskSchedule { due, time, repeat }: TaskSchedule,
 	wait: bool,
 ) -> Result<Event, String> {
-	let due = if let Some((start, end)) = schedule {
+	let due = if let Some((start, end)) = time {
 		if end <= start {
 			return Err("The task must end after it starts".into());
 		}
 		Some(start.date_naive())
 	} else {
 		due
+	};
+	let recurrence = if let Some(rule) =
+		repeat.filter(|rule| rule.repeat != crate::recurrence::RepeatMode::Never)
+	{
+		let anchor = due
+			.filter(|day| *day != crate::timeblocking::UNDATED)
+			.ok_or("Give a repeating task a due date to start on")?;
+		super::calendar_tasks::repeat_lines(
+			&rule,
+			anchor,
+			time.map(|(start, _)| start.time()),
+			metadata.get_or_insert_with(Default::default),
+		)?
+	} else {
+		Vec::new()
 	};
 
 	let list = settings
@@ -2156,6 +2208,7 @@ fn create_task_at_with(
 		color: colors::TASK,
 		details: Details {
 			description: notes.into(),
+			recurrence,
 			sending: !wait,
 			..Default::default()
 		},
@@ -2182,7 +2235,7 @@ fn create_task_at_with(
 		}
 	};
 	if let Some(day) = due {
-		let change = schedule.map_or(task_edit::Change::Day(day), |(start, end)| {
+		let change = time.map_or(task_edit::Change::Day(day), |(start, end)| {
 			task_edit::Change::Time(start, end)
 		});
 		task = super::calendar_tasks::apply(task, settings, &change, 0)?;
