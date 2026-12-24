@@ -4157,19 +4157,35 @@ fn the_event_pane_offers_a_calendar_dropdown_without_zenosyne() {
 #[test]
 fn a_habit_execute_button_leaves_the_rest_clickable() {
 	let day = NaiveDate::from_ymd_opt(2026, 3, 4).unwrap();
+	for completed in [false, true] {
+		let mut canvas = canvas_with_one_block();
+		let block = &mut canvas.blocks[0];
+		block.habit = Some(("h".into(), day));
+		block.completion = Some(Completion::Habit(completed));
+		let block = &canvas.blocks[0];
+		let bounds = canvas.block_rect(block, 600.0);
+		let kind = block.action_kind();
+		let (label, execute, more) = timeline_controls(kind, bounds);
+		assert_eq!(
+			kind.primary(),
+			Some(if completed { "Executed" } else { "Execute" })
+		);
+		assert_eq!(kind.shows_check(), completed);
+		assert!(execute.x > label.x);
+		assert_eq!(execute.y, more.y);
+		assert!(execute.height <= 22.0);
+		let viewport = Rectangle::with_size(Size::new(600.0, 1440.0));
+		let menu = block.menu_bounds(bounds, 1, viewport);
+		assert!((menu.x + menu.width - more.x - more.width).abs() <= 0.5);
+		assert!((menu.y + 1.0 - more.y - more.height).abs() <= 0.5);
+		let messages = clicked(canvas, execute.center());
+		assert!(
+			matches!(&messages[0], Message::Habits(crate::habits::Action::OpenDay(id, on)) if id == "h" && *on == day)
+		);
+	}
 	let mut canvas = canvas_with_one_block();
 	canvas.blocks[0].habit = Some(("h".into(), day));
 	let bounds = canvas.block_rect(&canvas.blocks[0], 600.0);
-	let (label, execute, more) = timeline_controls(calendar::timeline_actions::Kind::Habit, bounds);
-	assert!(execute.x > label.x);
-	assert_eq!(execute.y, more.y);
-	assert!(execute.height <= 22.0);
-	let messages = clicked(canvas, execute.center());
-	assert!(
-		matches!(&messages[0], Message::Habits(crate::habits::Action::OpenDay(id, on)) if id == "h" && *on == day)
-	);
-	let mut canvas = canvas_with_one_block();
-	canvas.blocks[0].habit = Some(("h".into(), day));
 	let messages = clicked(canvas, Point::new(bounds.x + 20.0, bounds.center_y()));
 	assert!(
 		matches!(&messages[0], Message::Event(EventMessage::EventOpened(id)) if id == "standup")

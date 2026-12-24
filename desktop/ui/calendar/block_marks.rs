@@ -89,7 +89,13 @@ fn icon_path(path: &str, rect: Rectangle) -> Path {
 }
 
 /// Strokes `path`, scaled to `rect`, `stroke` grid units wide.
-fn stroke_icon(frame: &mut Frame, path: &str, rect: Rectangle, color: Color, stroke: f32) {
+pub(super) fn stroke_icon(
+	frame: &mut Frame,
+	path: &str,
+	rect: Rectangle,
+	color: Color,
+	stroke: f32,
+) {
 	let s = rect.width.min(rect.height) / look::GRID;
 	frame.stroke(
 		&icon_path(path, rect),

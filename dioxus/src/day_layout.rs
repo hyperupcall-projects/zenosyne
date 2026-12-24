@@ -158,8 +158,10 @@ pub(crate) fn MeasureGrid() -> Element {
 pub(crate) enum EventKind {
 	/// A time block with Focus and a Plan menu item.
 	Block,
-	/// A habit with Execute.
-	Habit,
+	/// A habit with Execute or Executed.
+	Habit {
+		completed: bool,
+	},
 	/// A night with Record.
 	Night,
 	/// A task with Done.
@@ -174,8 +176,10 @@ impl EventKind {
 			Self::Plain
 		} else if timed.time_block {
 			Self::Block
-		} else if timed.event.is_habit() && !hidden {
-			Self::Habit
+		} else if timed.event.is_habit() {
+			Self::Habit {
+				completed: timed.event.completed,
+			}
 		} else if !hidden && timed.event.details.sleep.is_some() {
 			Self::Night
 		} else if crate::shows_completion(&timed.event, search) {
@@ -189,7 +193,7 @@ impl EventKind {
 		use calendar::timeline_actions::Kind;
 		match self {
 			Self::Block => Kind::TimeBlock,
-			Self::Habit => Kind::Habit,
+			Self::Habit { completed } => Kind::Habit { completed },
 			Self::Night => Kind::Sleep,
 			Self::Check => Kind::Task,
 			Self::Plain => Kind::Event,
@@ -581,6 +585,9 @@ mod tests {
 			.abs()
 				< 0.01
 		);
-		assert!(EventKind::Block.text_width(200.0) > EventKind::Habit.text_width(200.0));
+		assert!(
+			EventKind::Habit { completed: false }.text_width(200.0)
+				> EventKind::Habit { completed: true }.text_width(200.0)
+		);
 	}
 }

@@ -427,6 +427,12 @@ fn day_canvas_with_gutter<'a>(
 			let editable = !calendar::deadline::is_marker(event)
 				&& !hidden
 				&& (!event.is_task() || event.is_calendar_task());
+			let habit = (event.is_habit() && !hidden)
+				.then(|| state.habits.habit_of(event))
+				.flatten()
+				.map(|id| (id.to_owned(), event.start.date_naive()));
+			let completion = event_completion(state, event)
+				.or_else(|| habit.as_ref().map(|_| Completion::Habit(event.completed)));
 			Block {
 				id: event.id.clone(),
 				title: if hidden {
@@ -469,11 +475,8 @@ fn day_canvas_with_gutter<'a>(
 				block_minutes: (!hidden && editable)
 					.then(|| crate::timeblocking::minutes_in_block(state, event))
 					.flatten(),
-				habit: (event.is_habit() && !hidden)
-					.then(|| state.habits.habit_of(event))
-					.flatten()
-					.map(|id| (id.to_owned(), event.start.date_naive())),
-				completion: event_completion(state, event),
+				habit,
+				completion,
 				go_to_bed: !hidden && calendar::sleep::can_go_to_bed(event, now),
 				sleep: !hidden && event.details.sleep.is_some(),
 				note: (!hidden).then(|| newest_note(state, event)).flatten(),

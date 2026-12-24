@@ -61,7 +61,9 @@ impl Block {
 		} else if self.sleep {
 			ActionKind::Sleep
 		} else if self.habit.is_some() || matches!(self.completion, Some(Completion::Habit(_))) {
-			ActionKind::Habit
+			ActionKind::Habit {
+				completed: self.completion.is_some_and(Completion::completed),
+			}
 		} else if self.completion.is_some() {
 			ActionKind::Task
 		} else {
@@ -110,6 +112,36 @@ impl Block {
 			Message::Event(EventMessage::EventEditOpened(self.id.clone())),
 		));
 		actions
+	}
+
+	pub(super) fn menu_bounds(
+		&self,
+		block: Rectangle,
+		count: usize,
+		viewport: Rectangle,
+	) -> Rectangle {
+		let kind = self.action_kind();
+		if kind.is_habit() {
+			let trigger = snap(timeline_controls(kind, block).2);
+			let width = if count == 1 { 70.0 } else { 92.0 };
+			let height = count as f32 * MENU_ROW + 2.0 * MENU_PADDING;
+			let right = trigger.x + trigger.width;
+			let bottom = trigger.y + trigger.height;
+			let y = if bottom + height <= viewport.y + viewport.height {
+				bottom - 1.0
+			} else {
+				trigger.y - height + 1.0
+			};
+			let width = f32::min(width, viewport.width);
+			Rectangle {
+				x: (right - width).clamp(viewport.x, viewport.x + (viewport.width - width)),
+				y: y.clamp(viewport.y, viewport.y + (viewport.height - height).max(0.0)),
+				width,
+				height,
+			}
+		} else {
+			action_menu_bounds(block, count, viewport)
+		}
 	}
 
 	/// The Record action replaces the completion checkbox on linked habits.
@@ -1477,8 +1509,9 @@ impl canvas::Program<Message> for DayCanvas {
 		{
 			let mut menu = Frame::new(renderer, bounds.size());
 			let rect = self.block_rect(block, bounds.width);
+			let kind = block.action_kind();
 			let actions = block.menu_actions(rect.width);
-			let menu_bounds = action_menu_bounds(
+			let menu_bounds = block.menu_bounds(
 				rect,
 				actions.len(),
 				state
@@ -1493,6 +1526,8 @@ impl canvas::Program<Message> for DayCanvas {
 				menu_bounds,
 				&labels,
 				state.menu_selection.get(),
+				kind,
+				snap(timeline_controls(kind, rect).2),
 			);
 			layers.push(menu.into_geometry());
 		}
@@ -1520,7 +1555,7 @@ impl DayCanvas {
 		};
 		let rect = self.block_rect(block, bounds.width);
 		let actions = block.menu_actions(rect.width);
-		let menu = action_menu_bounds(
+		let menu = block.menu_bounds(
 			rect,
 			actions.len(),
 			state
@@ -2026,6 +2061,7 @@ impl DayCanvas {
 			let (_, primary, more) = timeline_controls(kind, block_bounds);
 			draw_controls(
 				frame,
+				theme,
 				kind,
 				primary,
 				more,
@@ -3413,49 +3449,102 @@ fn draw_action_menu(
 	bounds: Rectangle,
 	labels: &[&str],
 	selected: usize,
+	kind: ActionKind,
+	trigger: Rectangle,
 ) {
 	let palette = theme.extended_palette();
 	let bounds = snap(bounds);
-	let radius = iced::border::Radius::from(MENU_RADIUS);
+	let habit = kind.is_habit();
+	let card = if habit {
+		crate::ui::controls::card_color(theme)
+	} else {
+		palette.background.base
+	};
+	let edge = crate::ui::controls::edge_color(theme);
+	let right = bounds.x + bounds.width;
+	let bottom = bounds.y + bounds.height;
+	let aligned = habit && right == trigger.x + trigger.width && bounds.x <= trigger.x;
+	let joins_below = aligned && bounds.y == trigger.y + trigger.height - 1.0;
+	let joins_above = aligned && bottom == trigger.y + 1.0;
+	let radius = iced::border::Radius {
+		top_left: MENU_RADIUS,
+		top_right: if joins_below { 0.0 } else { MENU_RADIUS },
+		bottom_left: MENU_RADIUS,
+		bottom_right: if joins_above { 0.0 } else { MENU_RADIUS },
+	};
+	let depth = if palette.is_dark { 2.5 } else { 1.0 };
+	let shadow_scale = if habit { 0.55 } else { 1.0 };
+	let offset_scale = if habit { 1.0 } else { 2.0 };
 	for (drop, alpha) in EVENT_DROPS {
 		frame.fill(
 			&Path::rounded_rectangle(
-				Point::new(bounds.x, bounds.y + drop * 2.0),
+				Point::new(bounds.x, bounds.y + drop * offset_scale),
 				bounds.size(),
 				radius,
 			),
-			Color::BLACK.scale_alpha(if palette.is_dark { alpha * 2.5 } else { alpha }),
+			Color::BLACK.scale_alpha(alpha * depth * shadow_scale),
 		);
 	}
 	frame.fill(
 		&Path::rounded_rectangle(bounds.position(), bounds.size(), radius),
-		palette.background.base.color,
+		card.color,
 	);
 	frame.stroke(
 		&inner_outline(bounds, radius, 1.0),
 		Stroke {
-			style: Style::Solid(palette.background.strong.color),
+			style: Style::Solid(edge),
 			width: 1.0,
 			..Stroke::default()
 		},
 	);
+	if joins_below || joins_above {
+		// Cover the shared horizontal edge while leaving the tray's side
+		// border and the split button's divider visible.
+		frame.fill_rectangle(
+			Point::new(
+				trigger.x + 1.0,
+				if joins_below { bounds.y } else { bottom - 1.0 },
+			),
+			Size::new((trigger.width - 2.0).max(0.0), 1.0),
+			card.color,
+		);
+	}
 	for (index, label) in labels.iter().enumerate() {
 		let row = menu_row(bounds, index);
+		let selection = if habit {
+			palette.background.weaker
+		} else {
+			palette.primary.weak
+		};
 		let ink = if index == selected {
 			frame.fill(
 				&Path::rounded_rectangle(row.position(), row.size(), MENU_ROW_RADIUS.into()),
-				palette.primary.weak.color,
+				selection.color,
 			);
-			palette.primary.weak.text
+			selection.text
 		} else {
-			palette.background.base.text
+			card.text
 		};
-		let room = (row.width - 2.0 * MENU_LABEL_INSET).max(0.0);
+		let mut left = row.x + MENU_LABEL_INSET;
+		let glyph = if !habit {
+			None
+		} else if *label == "Edit" {
+			Some(timeline_actions::EDIT_PATH)
+		} else if kind.shows_check() {
+			Some(timeline_actions::CHECK_PATH)
+		} else {
+			None
+		};
+		if let Some(path) = glyph {
+			draw_action_glyph(frame, path, left, row.center_y(), ink);
+			left += timeline_actions::GLYPH_SIZE + timeline_actions::GLYPH_GAP;
+		}
+		let room = (row.x + row.width - MENU_LABEL_INSET - left).max(0.0);
 		fill_glyphs(
 			frame,
 			Text {
 				content: fit_line(label, MENU_TEXT, room),
-				position: Point::new(row.x + MENU_LABEL_INSET, row.center_y()),
+				position: Point::new(left, row.center_y()),
 				color: ink,
 				size: Pixels(MENU_TEXT),
 				align_x: iced::alignment::Horizontal::Left.into(),
@@ -3496,6 +3585,7 @@ fn inner_outline(bounds: Rectangle, radius: iced::border::Radius, width: f32) ->
 /// divider, all under one outline.
 fn draw_controls(
 	frame: &mut Frame,
+	theme: &Theme,
 	kind: ActionKind,
 	primary: Rectangle,
 	more: Rectangle,
@@ -3517,9 +3607,20 @@ fn draw_controls(
 		more
 	};
 	let radius = iced::border::Radius::from(BLOCK_ACTION_RADIUS);
+	let habit = kind.is_habit();
+	let (fill, ink, edge) = if habit {
+		let card = crate::ui::controls::card_color(theme);
+		(
+			card.color,
+			card.text,
+			crate::ui::controls::edge_color(theme),
+		)
+	} else {
+		(ink.scale_alpha(0.05), ink, edge)
+	};
 	frame.fill(
 		&Path::rounded_rectangle(whole.position(), whole.size(), radius),
-		ink.scale_alpha(0.05),
+		fill,
 	);
 	let line = Stroke {
 		style: Style::Solid(edge),
@@ -3527,7 +3628,7 @@ fn draw_controls(
 		..Stroke::default()
 	};
 	if joined {
-		if done {
+		if done && !habit {
 			frame.fill(
 				&Path::rounded_rectangle(
 					primary.position(),
@@ -3537,7 +3638,11 @@ fn draw_controls(
 				ink.scale_alpha(0.16),
 			);
 		}
-		draw_action_label(frame, primary, kind.primary().unwrap_or_default(), ink);
+		if habit {
+			draw_habit_action(frame, primary, kind, ink);
+		} else {
+			draw_action_label(frame, primary, kind.primary().unwrap_or_default(), ink);
+		}
 		frame.stroke(
 			&Path::line(
 				Point::new(more.x + 0.5, more.y),
@@ -3548,6 +3653,51 @@ fn draw_controls(
 	}
 	draw_caret(frame, more, ink);
 	frame.stroke(&inner_outline(whole, radius, 1.0), line);
+}
+
+fn draw_habit_action(frame: &mut Frame, rect: Rectangle, kind: ActionKind, ink: Color) {
+	use timeline_actions::{CHECK_PATH, GLYPH_GAP, GLYPH_SIZE, HABIT_TEXT_SIZE};
+
+	let size = HABIT_TEXT_SIZE.min(rect.height);
+	let lead = if kind.shows_check() && rect.height >= GLYPH_SIZE {
+		GLYPH_SIZE + GLYPH_GAP
+	} else {
+		0.0
+	};
+	let label = kind.primary().unwrap_or_default();
+	let font = iced::Font {
+		weight: iced::font::Weight::Medium,
+		..iced::Font::DEFAULT
+	};
+	let width = lead + text_width_in(label, size, font);
+	let x = rect.center_x() - width / 2.0;
+	let y = rect.center_y();
+	if lead > 0.0 {
+		draw_action_glyph(frame, CHECK_PATH, x, y, ink);
+	}
+	fill_glyphs(
+		frame,
+		Text {
+			content: label.to_owned(),
+			position: Point::new(x + lead, y),
+			color: ink,
+			size: Pixels(size),
+			font,
+			align_y: iced::alignment::Vertical::Center,
+			..Text::default()
+		},
+	);
+}
+
+fn draw_action_glyph(frame: &mut Frame, path: &str, x: f32, center_y: f32, ink: Color) {
+	let size = timeline_actions::GLYPH_SIZE;
+	stroke_icon(
+		frame,
+		path,
+		Rectangle::new(Point::new(x, center_y - size / 2.0), Size::new(size, size)),
+		ink,
+		3.0,
+	);
 }
 
 /// Rounds a control's edges to whole pixels so its hairlines stay crisp.

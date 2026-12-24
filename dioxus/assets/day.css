@@ -7841,6 +7841,61 @@ html.assist-peek .app {
     .timeline-menu-primary { display: none; }
 }
 
+.timeline-controls[data-habit] :is(.timeline-primary, .timeline-more),
+.timeline-action-menu[data-habit] {
+    background: var(--card);
+    color: var(--on-card);
+    border-color: var(--edge);
+}
+.timeline-controls[data-habit] .timeline-primary {
+    /* The measured width budgets 4px per side, including the border. */
+    padding-inline: 3px;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.timeline-action-glyph { width: 10px; height: 10px; flex: none; }
+.timeline-controls[data-habit] :is(.timeline-primary, .timeline-more):hover {
+    background: var(--hover);
+}
+.timeline-action-menu[data-habit] {
+    width: max-content;
+    min-width: min(70px, calc(100vw - 8px));
+    box-shadow: var(--shadow-nav);
+    overflow: visible;
+}
+.timeline-action-menu[data-habit] button {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+}
+.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached]:popover-open) .timeline-more {
+    background: var(--card);
+}
+.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached][data-placement="below"]:popover-open) .timeline-more {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached][data-placement="above"]:popover-open) .timeline-more {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+.timeline-action-menu[data-attached]::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 20px;
+    height: 1px;
+    background: var(--card);
+    pointer-events: none;
+}
+.timeline-action-menu[data-attached][data-placement="below"] { border-top-right-radius: 0; }
+.timeline-action-menu[data-attached][data-placement="below"]::before { top: -1px; }
+.timeline-action-menu[data-attached][data-placement="above"] { border-bottom-right-radius: 0; }
+.timeline-action-menu[data-attached][data-placement="above"]::before { bottom: -1px; }
+
 /* ------------------------------------------------------------ bulk actions */
 
 .bulk-form {

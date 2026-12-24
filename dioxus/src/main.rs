@@ -1555,7 +1555,7 @@ fn TimelineActions(
 	on_edit: EventHandler<()>,
 	on_plan: EventHandler<()>,
 ) -> Element {
-	use calendar::timeline_actions::Kind;
+	use calendar::timeline_actions::{CHECK_PATH, EDIT_PATH, Kind};
 	let menu_id = use_hook(|| {
 		static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 		format!(
@@ -1577,8 +1577,9 @@ fn TimelineActions(
 	let incoming = event.completed;
 	let checked = use_signal(move || incoming);
 	let saving = use_signal(|| false);
+	let habit = kind.is_habit().then_some("true");
 	rsx! {
-		div { class: "timeline-controls",
+		div { class: "timeline-controls", "data-habit": habit,
 			if let Some(label) = kind.primary() {
 				div { class: "timeline-action-primary",
 					if kind == Kind::Task {
@@ -1586,6 +1587,9 @@ fn TimelineActions(
 					} else {
 						button { class: "timeline-primary", r#type: "button", disabled: disabled || primary_busy,
 							onclick: move |click| { click.stop_propagation(); on_primary.call(()); },
+							if kind.shows_check() {
+								{timeline_action_glyph(CHECK_PATH)}
+							}
 							"{label}"
 						}
 					}
@@ -1604,8 +1608,17 @@ fn TimelineActions(
                         else {{
                             menu.showPopover();
                             const anchor = document.querySelector('[popovertarget=' + CSS.escape({id}) + ']').getBoundingClientRect();
-                            menu.style.left = Math.max(4, Math.min(anchor.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4)) + 'px';
-                            menu.style.top = (anchor.bottom + menu.offsetHeight + 4 <= innerHeight ? anchor.bottom + 3 : Math.max(4, anchor.top - menu.offsetHeight - 3)) + 'px';
+                            const gap = menu.dataset.habit ? -1 : 3;
+                            const left = Math.max(4, Math.min(anchor.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4));
+                            const below = anchor.bottom + gap + menu.offsetHeight <= innerHeight - 1;
+                            const y = below ? anchor.bottom + gap : anchor.top - menu.offsetHeight - gap;
+                            const top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4));
+                            menu.style.left = left + 'px';
+                            menu.style.top = top + 'px';
+                            menu.dataset.placement = below ? 'below' : 'above';
+                            menu.toggleAttribute('data-attached', !!menu.dataset.habit &&
+                                Math.abs(left + menu.offsetWidth - anchor.right) < 1 &&
+                                left <= anchor.left && Math.abs(y - top) < 1);
                             [...menu.querySelectorAll('button:not(:disabled)')].find(el => el.getClientRects().length)?.focus();
                         }}
                     "#));
@@ -1614,6 +1627,7 @@ fn TimelineActions(
 			}
 			div {
 				id: menu_id, class: "timeline-action-menu", popover: "auto", role: "menu",
+				"data-habit": habit,
 				aria_label: "Actions for {display_title}",
 				onkeydown: move |key| {
 					if matches!(key.key(), Key::ArrowDown | Key::ArrowUp) {
@@ -1632,7 +1646,11 @@ fn TimelineActions(
 							EventCheck { key: "{task.id}:{task.completed}", event: task, words: true, shared_state: (checked, saving), on_toggle: move |_| close_task() }
 						} else {
 							button { r#type: "button", role: "menuitem", disabled: disabled || primary_busy,
-								onclick: move |_| { close_primary(); on_primary.call(()); }, "{label}"
+								onclick: move |_| { close_primary(); on_primary.call(()); },
+								if kind.shows_check() {
+									{timeline_action_glyph(CHECK_PATH)}
+								}
+								"{label}"
 							}
 						}
 					}
@@ -1643,9 +1661,23 @@ fn TimelineActions(
 					}
 				}
 				button { r#type: "button", role: "menuitem", disabled,
-					onclick: move |_| { close_edit(); editor::open_next_in_editor(); on_edit.call(()); }, "Edit"
+					onclick: move |_| { close_edit(); editor::open_next_in_editor(); on_edit.call(()); },
+					if kind.is_habit() {
+						{timeline_action_glyph(EDIT_PATH)}
+					}
+					"Edit"
 				}
 			}
+		}
+	}
+}
+
+fn timeline_action_glyph(path: &str) -> Element {
+	rsx! {
+		svg {
+			class: "timeline-action-glyph", "aria-hidden": "true", view_box: "0 0 24 24",
+			fill: "none", stroke: "currentColor", stroke_width: "3", stroke_linecap: "round", stroke_linejoin: "round",
+			path { d: path }
 		}
 	}
 }
@@ -2687,6 +2719,7 @@ mod sheet_tests {
 			linked.id = "linked".into();
 			linked.details.habit = false;
 			linked.details.habit_id = Some("run".into());
+			linked.completed = true;
 			let mut block = event.clone();
 			block.id = "block".into();
 			block.details.habit = false;
@@ -2716,7 +2749,18 @@ mod sheet_tests {
 			}
 		}
 		let html = render(app);
-		assert_eq!(html.matches(">Execute<").count(), 4, "{html}");
+		assert_eq!(html.matches(">Execute<").count(), 2, "{html}");
+		assert_eq!(html.matches(">Executed<").count(), 2, "{html}");
+		assert_eq!(
+			html.matches(calendar::timeline_actions::CHECK_PATH).count(),
+			2,
+			"{html}"
+		);
+		assert_eq!(
+			html.matches(calendar::timeline_actions::EDIT_PATH).count(),
+			2,
+			"{html}"
+		);
 		assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
 		assert_eq!(html.matches(">Focus<").count(), 2, "{html}");
 		assert_eq!(html.matches(">Edit<").count(), 3, "{html}");
