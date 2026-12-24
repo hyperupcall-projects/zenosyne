@@ -1,5 +1,5 @@
-//! A page's title with its tabs beside it, on one line over a rule. Life,
-//! Travel and the task lists share it.
+//! The tabs shared by Life, Travel, Tasks and the Add form. They sit over a
+//! rule, beside a title when the page has room for one.
 //!
 //! In a narrow window the button shrinks to a symbol first, then the tabs
 //! lose their icons, and then they move beneath the title, wrapping onto as
@@ -40,7 +40,7 @@ pub(super) struct Tab {
 	pub active: bool,
 	/// Marks a page with something that needs attention.
 	pub dot: bool,
-	pub message: Message,
+	pub message: Option<Message>,
 }
 
 /// What sits at the end of the line.
@@ -112,6 +112,16 @@ fn fit(title: &str, tabs: &[Tab], trailing: &Trailing<'_>, metrics: &Metrics) ->
 		}
 	}
 
+	let (icons, rows) = wrap_rows(tabs, available);
+	Fit {
+		icons,
+		short: title + trailing_width(trailing, false) > available,
+		beside_title: false,
+		rows,
+	}
+}
+
+fn wrap_rows(tabs: &[Tab], available: f32) -> (bool, Vec<usize>) {
 	let icons = row_width(tabs, true) <= available;
 	let mut rows: Vec<usize> = Vec::new();
 	let mut used = f32::INFINITY;
@@ -128,12 +138,7 @@ fn fit(title: &str, tabs: &[Tab], trailing: &Trailing<'_>, metrics: &Metrics) ->
 			}
 		}
 	}
-	Fit {
-		icons,
-		short: title + trailing_width(trailing, false) > available,
-		beside_title: false,
-		rows,
-	}
+	(icons, rows)
 }
 
 fn fit_height(fit: &Fit) -> f32 {
@@ -159,14 +164,7 @@ pub(super) fn view<'a>(
 		.font(BOLD)
 		.wrapping(text::Wrapping::None);
 	let end = trailing_view(trailing, fit.short);
-	let mut tabs = tabs.into_iter();
-	let mut rows = fit.rows.iter().map(|&count| {
-		row(tabs
-			.by_ref()
-			.take(count)
-			.map(|tab| tab_view(tab, fit.icons)))
-		.spacing(TAB_GAP)
-	});
+	let mut rows = tab_rows(tabs, fit.icons, &fit.rows);
 
 	let content: Element<'a, Message> = if fit.beside_title {
 		row![
@@ -186,6 +184,28 @@ pub(super) fn view<'a>(
 			.into()
 	};
 
+	with_rule(content, fit_height(&fit))
+}
+
+/// Tabs without a title, fitted to the space inside their container.
+pub(super) fn strip<'a>(tabs: Vec<Tab>, width: f32) -> Element<'a, Message> {
+	let (icons, rows) = wrap_rows(&tabs, width);
+	let content = column(tab_rows(tabs, icons, &rows).map(Element::from));
+	with_rule(content.into(), TAB_HEIGHT * rows.len() as f32)
+}
+
+fn tab_rows<'a>(
+	tabs: Vec<Tab>,
+	icons: bool,
+	rows: &[usize],
+) -> impl Iterator<Item = iced::widget::Row<'a, Message>> {
+	let mut tabs = tabs.into_iter();
+	rows.iter().map(move |&count| {
+		row(tabs.by_ref().take(count).map(|tab| tab_view(tab, icons))).spacing(TAB_GAP)
+	})
+}
+
+fn with_rule(content: Element<'_, Message>, height: f32) -> Element<'_, Message> {
 	let rule = container(
 		container(Space::new())
 			.width(Fill)
@@ -200,7 +220,7 @@ pub(super) fn view<'a>(
 	.align_bottom(Fill);
 	container(stack![rule, content])
 		.width(Fill)
-		.height(fit_height(&fit))
+		.height(height)
 		.into()
 }
 
@@ -302,7 +322,7 @@ fn tab_view<'a>(tab: Tab, icons: bool) -> Element<'a, Message> {
 		.width(width)
 		.height(TAB_HEIGHT)
 		.padding(0)
-		.on_press(tab.message)
+		.on_press_maybe(tab.message)
 		.style(move |theme: &Theme, status| {
 			let pointed = matches!(status, button::Status::Hovered | button::Status::Pressed);
 			button::Style {
@@ -361,7 +381,9 @@ mod tests {
 			icon,
 			active: label == "Areas",
 			dot: false,
-			message: Message::Navigation(crate::app::NavigationMessage::PopupDismissed),
+			message: Some(Message::Navigation(
+				crate::app::NavigationMessage::PopupDismissed,
+			)),
 		})
 		.into()
 	}

@@ -30,7 +30,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			},
 			active: which == page,
 			dot: false,
-			message: msg(Action::ShowPage(which)),
+			message: Some(msg(Action::ShowPage(which))),
 		})
 		.into();
 	let body = match page {

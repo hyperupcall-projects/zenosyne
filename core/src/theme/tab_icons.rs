@@ -15,6 +15,8 @@ pub enum TabIcon {
 	Inbox,
 	Today,
 	Backlog,
+	Task,
+	Habit,
 }
 
 const fn circle(x: f32, y: f32, radius: f32) -> Shape {
@@ -32,7 +34,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 10] = [
+	pub const ALL: [Self; 12] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -43,6 +45,8 @@ impl TabIcon {
 		Self::Inbox,
 		Self::Today,
 		Self::Backlog,
+		Self::Task,
+		Self::Habit,
 	];
 
 	pub fn picture(self) -> &'static [Shape] {
@@ -156,6 +160,15 @@ impl TabIcon {
 					]
 				}
 			}
+			Self::Task => {
+				const {
+					&[
+						tile(4.0, 4.0, 16.0, 16.0, 2.5),
+						Shape::Lines(&[(8.0, 12.0), (10.8, 14.8), (16.0, 9.5)]),
+					]
+				}
+			}
+			Self::Habit => crate::more_menu::Item::Habits.picture(),
 		}
 	}
 }

@@ -854,7 +854,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			},
 			active: which == page,
 			dot: crate::life::needs_attention(state, which),
-			message: msg(Action::ShowPage(which)),
+			message: Some(msg(Action::ShowPage(which))),
 		})
 		.into();
 	let add = page_tabs::Trailing::Add {
