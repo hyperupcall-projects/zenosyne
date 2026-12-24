@@ -331,16 +331,17 @@ const fn wash_source_share(high: bool) -> f32 {
 #[serde(rename_all = "kebab-case")]
 pub enum TuneStrength {
 	Low,
+	// The top stop used to be High; saved configs load it as Medium.
 	#[default]
+	#[serde(alias = "high")]
 	Medium,
-	High,
 }
 
 impl TuneStrength {
-	pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
+	pub const ALL: [Self; 2] = [Self::Low, Self::Medium];
 
 	pub fn from_position(value: u8) -> Self {
-		Self::ALL[usize::from(value.min(2))]
+		Self::ALL[usize::from(value.min(Self::ALL.len() as u8 - 1))]
 	}
 
 	pub const fn position(self) -> u8 {
@@ -348,7 +349,7 @@ impl TuneStrength {
 	}
 
 	/// The last stop on the "Color tuning" slider, which runs Off, Low,
-	/// Medium, High.
+	/// Medium.
 	pub const TUNING_MAX: u8 = Self::ALL.len() as u8;
 
 	/// Where `tuning` sits on the "Color tuning" slider: 0 is Off.
@@ -367,7 +368,6 @@ impl TuneStrength {
 			None => "Off",
 			Some(Self::Low) => "Low",
 			Some(Self::Medium) => "Medium",
-			Some(Self::High) => "High",
 		}
 	}
 
@@ -375,7 +375,6 @@ impl TuneStrength {
 		match self {
 			Self::Low => 1.0,
 			Self::Medium => 0.5,
-			Self::High => 0.0,
 		}
 	}
 }
@@ -385,7 +384,6 @@ impl fmt::Display for TuneStrength {
 		f.write_str(match self {
 			Self::Low => "Low",
 			Self::Medium => "Medium",
-			Self::High => "High",
 		})
 	}
 }
@@ -447,7 +445,7 @@ impl Wash {
 		}
 	}
 
-	fn high_fill(&self, surface: Color, dark: bool, high: bool) -> Color {
+	fn base_fill(&self, surface: Color, dark: bool, high: bool) -> Color {
 		let anchor = if dark { self.dark } else { self.light };
 		let washed = mix(surface, anchor, wash_depth(dark, high) * self.strength);
 		let retention = if dark { 1.0 - self.dark_dimming() } else { 1.0 };
@@ -455,10 +453,7 @@ impl Wash {
 	}
 
 	fn fill(&self, surface: Color, dark: bool, high: bool, strength: TuneStrength) -> Color {
-		let fill = self.high_fill(surface, dark, high);
-		if strength == TuneStrength::High {
-			return fill;
-		}
+		let fill = self.base_fill(surface, dark, high);
 		mix(
 			fill,
 			self.source,
@@ -470,10 +465,10 @@ impl Wash {
 	/// readable theme ink, even in the hue with the least contrast.
 	fn source_room(&self, dark: bool, high: bool) -> f32 {
 		let (plane, ink) = CONTRAST_LIMITS[usize::from(dark) * 2 + usize::from(high)];
-		let fill = self.high_fill(plane, dark, high);
+		let fill = self.base_fill(plane, dark, high);
 		let toward_source: fn(f32, f32) -> f32 = if dark { f32::max } else { f32::min };
 		// Count only changes that reduce contrast, so the bound holds at
-		// every setting between High and the least-tuned fill.
+		// every tuning strength.
 		let limit = Color::from_rgb(
 			toward_source(fill.r, self.source.r),
 			toward_source(fill.g, self.source.g),
@@ -581,27 +576,32 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn the_color_tuning_slider_runs_off_low_medium_high() {
+	fn the_color_tuning_slider_runs_off_low_medium() {
 		let stops: Vec<_> = (0..=TuneStrength::TUNING_MAX)
 			.map(TuneStrength::tuning_at)
 			.collect();
 		assert_eq!(
 			stops,
-			[
-				None,
-				Some(TuneStrength::Low),
-				Some(TuneStrength::Medium),
-				Some(TuneStrength::High),
-			]
+			[None, Some(TuneStrength::Low), Some(TuneStrength::Medium)]
 		);
 		let labels: Vec<_> = stops
 			.iter()
 			.map(|&t| TuneStrength::tuning_label(t))
 			.collect();
-		assert_eq!(labels, ["Off", "Low", "Medium", "High"]);
+		assert_eq!(labels, ["Off", "Low", "Medium"]);
 		for (position, tuning) in (0..).zip(stops) {
 			assert_eq!(TuneStrength::tuning_position(tuning), position);
 		}
+	}
+
+	#[test]
+	fn a_saved_high_tuning_loads_as_medium() {
+		let loaded: TuneStrength = serde_json::from_str("\"high\"").unwrap();
+		assert_eq!(loaded, TuneStrength::Medium);
+		assert_eq!(
+			serde_json::to_string(&TuneStrength::Medium).unwrap(),
+			"\"medium\""
+		);
 	}
 
 	#[test]

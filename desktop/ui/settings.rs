@@ -1629,8 +1629,8 @@ pub(super) fn switch<'a>(
 		.into()
 }
 
-/// How far calendar colors move toward the theme: Off, then three steps
-/// from Low to High. The chosen stop is named above the slider.
+/// How far calendar colors move toward the theme: Off, Low, or Medium.
+/// The chosen stop is named above the slider.
 fn color_tuning<'a>(
 	tuning: Option<zenosyne_core::theme::calendar::TuneStrength>,
 	metrics: &Metrics,
@@ -2084,7 +2084,7 @@ mod tests {
 		drop(ui);
 
 		for (tuning, shown) in [
-			(Some(TuneStrength::High), "High"),
+			(Some(TuneStrength::Medium), "Medium"),
 			(None, "Off"),
 			(Some(TuneStrength::Low), "Low"),
 		] {
