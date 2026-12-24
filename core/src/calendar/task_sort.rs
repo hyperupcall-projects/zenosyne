@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Event;
+use super::deadline::{self, Deadline};
 use crate::timeblocking as tb;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,11 +14,17 @@ pub enum InboxSort {
 	CreatedDescending,
 	ModifiedAscending,
 	ModifiedDescending,
+	/// Soonest due first, by deadline or else by planned day.
+	Due,
+	/// Most urgent first.
+	Priority,
 }
 
 impl InboxSort {
-	pub const ALL: [Self; 5] = [
+	pub const ALL: [Self; 7] = [
 		Self::Manual,
+		Self::Due,
+		Self::Priority,
 		Self::CreatedAscending,
 		Self::CreatedDescending,
 		Self::ModifiedAscending,
@@ -32,6 +39,8 @@ impl InboxSort {
 			Self::CreatedDescending => "created_descending",
 			Self::ModifiedAscending => "modified_ascending",
 			Self::ModifiedDescending => "modified_descending",
+			Self::Due => "due",
+			Self::Priority => "priority",
 		}
 	}
 
@@ -48,8 +57,24 @@ impl std::fmt::Display for InboxSort {
 			Self::CreatedDescending => "Created: newest first",
 			Self::ModifiedAscending => "Modified: oldest first",
 			Self::ModifiedDescending => "Modified: newest first",
+			Self::Due => "Due: soonest first",
+			Self::Priority => "Priority: P1 first",
 		})
 	}
+}
+
+/// When a task is due: its deadline if it has one, otherwise the day it is
+/// planned for. `None` for a task with neither.
+pub fn due(event: &Event) -> Option<Deadline> {
+	if let Some(deadline) = deadline::get(event) {
+		return Some(deadline);
+	}
+	let date = event.start.date_naive();
+	(date != tb::UNDATED).then_some(Deadline {
+		date,
+		time: None,
+		each: None,
+	})
 }
 
 /// Sorts tasks with unknown timestamps last and deterministic title/id ties.
@@ -61,13 +86,29 @@ pub fn sort_tasks(tasks: &mut [&Event], sort: InboxSort) {
 			InboxSort::ModifiedAscending | InboxSort::ModifiedDescending => {
 				event.details.task_updated_at
 			}
-			InboxSort::Manual => None,
+			InboxSort::Manual | InboxSort::Due | InboxSort::Priority => None,
 		};
 		let descending = matches!(
 			sort,
 			InboxSort::CreatedDescending | InboxSort::ModifiedDescending
 		);
-		let manual = if sort == InboxSort::Manual {
+		let due = (sort == InboxSort::Due)
+			.then(|| due(event))
+			.flatten()
+			.map(|due| (due.date, due.time));
+		// Tasks without a priority come after the least urgent.
+		let priority = match metadata.priority {
+			_ if sort != InboxSort::Priority => 0,
+			Some(tb::Priority::P1) => 1,
+			Some(tb::Priority::P2) => 2,
+			Some(tb::Priority::P3) => 3,
+			None => 4,
+		};
+		// The order set by hand also settles ties in days and priorities.
+		let manual = if matches!(
+			sort,
+			InboxSort::Manual | InboxSort::Due | InboxSort::Priority
+		) {
 			metadata.order
 		} else {
 			0
@@ -77,6 +118,7 @@ pub fn sort_tasks(tasks: &mut [&Event], sort: InboxSort) {
 			timestamp.is_none(),
 			timestamp.filter(|_| !descending),
 			std::cmp::Reverse(timestamp.filter(|_| descending)),
+			(due.is_none(), due, priority),
 			manual,
 			event.title.to_lowercase(),
 			event.id.clone(),
@@ -158,6 +200,45 @@ mod tests {
 				);
 				tasks.reverse();
 			}
+		}
+	}
+
+	#[test]
+	fn due_and_priority_put_tasks_without_one_last() {
+		let day = |day| {
+			crate::calendar::at_clock(
+				chrono::NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
+				0,
+				0,
+			)
+		};
+		let mut planned = task("planned", "Planned", 0);
+		planned.start = day(20);
+		let mut deadline = task("deadline", "Deadline", 0);
+		deadline.start = day(28);
+		let mut neither = task("neither", "Neither", -1);
+		neither.start = crate::calendar::at_clock(tb::UNDATED, 0, 0);
+		for (event, priority) in [
+			(&mut planned, tb::Priority::P3),
+			(&mut deadline, tb::Priority::P1),
+		] {
+			event.details.task_data.as_mut().unwrap().metadata.priority = Some(priority);
+		}
+		deadline
+			.details
+			.task_data
+			.as_mut()
+			.unwrap()
+			.metadata
+			.deadline = Some(super::deadline::parse_input("2026-12-19").unwrap());
+		for (sort, expected) in [
+			(InboxSort::Due, ["deadline", "planned", "neither"]),
+			(InboxSort::Priority, ["deadline", "planned", "neither"]),
+			(InboxSort::Manual, ["neither", "deadline", "planned"]),
+		] {
+			let mut tasks = [&neither, &planned, &deadline];
+			sort_tasks(&mut tasks, sort);
+			assert_eq!(tasks.map(|event| event.id.as_str()), expected, "{sort:?}");
 		}
 	}
 }

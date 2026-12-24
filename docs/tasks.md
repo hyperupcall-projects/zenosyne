@@ -37,10 +37,69 @@ in the same list:
 The desktop also has a **Triaged** screen: tasks that have been triaged but
 not yet scheduled.
 
-Each list has its own search box, which matches the title and the
-description (not the metadata stored beneath it). The Inbox can be sorted by
-when tasks were created or last modified, in either direction; tasks with no
-known time go last.
+Under a task's title is what it carries: its day, time, deadline, estimate,
+projects and labels. The ring on its left finishes it, and is colored by its
+priority. Unfinished tasks are grouped by how late they are (Yesterday, This
+week, Last week, Older), and **Move all to today** takes a whole group. The
+tasks finished today are folded away at the end of each list.
+
+### Finding and adding
+
+The field at the top of a list does both. Typing narrows the list to the tasks
+whose title or description holds the text (not the metadata stored beneath
+it), and the line below says how many were found, or where a new task would
+go. [Quick-add keywords](#quick-add-keywords) work here too.
+
+- **Enter** adds the task when nothing was found. Otherwise it goes to the
+  first task found, or on the phone puts the keyboard away.
+- **Shift+Enter**, or **Add new**, adds it either way.
+
+### Cards and sorting
+
+The **⋯** on the right of the field holds the list's order: manual, by due
+date, by priority, or by when tasks were created or last modified. Tasks
+without the value sorted by go last. Each list keeps its own order.
+
+In Unfinished and the Inbox it also has **Show as cards**, which deals the
+tasks one at a time. The estimate, project and priority can be set on the card
+itself, and an Inbox card can be triaged once the
+[required details](#triage) are there. **Skip for now** puts a card at the
+back. Typing in the field shows what it finds as a list, and clearing it
+brings the cards back.
+
+### Acting on tasks
+
+Pointing at a task on the desktop shows its icons: today, another day, the
+backlog, and **⋯** for **Edit details**, **Ignore** and **Delete**. A list
+leaves out the place its tasks are already in.
+
+To act on several tasks, pick them. The icons on the task picked last then
+act on all of them, with their number in front, and **Edit details** sets one
+field on every one.
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Pick a task | **Ctrl**-click | Hold it |
+| Pick more | **Ctrl**-click, or **Shift**-click for every task between | Tap each |
+| Put them all back | **Escape** | **×** beside the icons |
+| Finish or skip a card | Its buttons or keys | Swipe it right or left, or its buttons |
+
+What was just done is said at the foot of the list, with **Undo**. Deleting
+can't be undone, so it asks first, as does any change to several tasks that
+Undo couldn't put back.
+
+Keys in the desktop lists, for the card on top, the task the arrow keys are on,
+or every picked task:
+
+| Key | Effect |
+| --- | --- |
+| **↑**, **↓** | Move along the list. With **Shift**, pick the tasks passed |
+| **Enter** | Open the task |
+| **Ctrl+A** | Pick every task shown |
+| **D** | Done |
+| **T**, **M** | Move to today or tomorrow |
+| **B** | Move to the backlog |
+| **R**, **S** | Triage or skip the card |
 
 Escape closes an open task first, and a second press leaves the list.
 
@@ -162,5 +221,5 @@ Under Settings → Tasks:
 
 The phone's **Tasks** tab has the same Unfinished, Inbox, Today and Backlog
 lists as tabs beside its title, following the same rules. The info icon after
-the tabs explains what belongs in the list on show. A task's sheet saves each
-field as it changes.
+the tabs explains what belongs in the list on show. Tapping a task opens its
+sheet, which saves each field as it changes.

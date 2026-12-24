@@ -127,7 +127,7 @@ impl FormEditors {
 	}
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Screen {
 	Calendar,
 	/// Incomplete tasks whose scheduled time or deadline has passed.
@@ -2570,6 +2570,11 @@ pub(crate) fn key_message(
 		return escape(Message::Navigation(NavigationMessage::ActivityLogToggled));
 	}
 
+	// A menu, form or pick in a task list goes before what is open beside it.
+	if escape_pressed && let Some(message) = crate::task_bulk::key(state, &key, modifiers) {
+		return Some(message);
+	}
+
 	if state.task_editor().estimate_task.is_some() {
 		return escape(Message::TaskEditor(
 			crate::task_editor::Action::CloseEstimate,
@@ -2649,6 +2654,10 @@ pub(crate) fn key_message(
 		return Some(Message::Calendar(CalendarMessage::CalendarTwoWeekMore(
 			None,
 		)));
+	}
+	// The lists have no use for the hour grid's arrow keys.
+	if let Some(message) = crate::task_bulk::key(state, &key, modifiers) {
+		return Some(message);
 	}
 	if modifiers.command() {
 		// A range view stands in for whichever screen is selected, so the grid

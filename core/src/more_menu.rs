@@ -472,7 +472,10 @@ mod tests {
 		let tabs = crate::theme::tab_icons::TabIcon::ALL
 			.iter()
 			.map(|icon| ("a tab", icon.picture()));
-		for (item, picture) in items.chain(tabs) {
+		let tasks = crate::theme::task_icons::TaskIcon::ALL
+			.iter()
+			.map(|icon| ("a task action", icon.picture()));
+		for (item, picture) in items.chain(tabs).chain(tasks) {
 			assert!(!picture.is_empty(), "{item}");
 			for shape in picture {
 				let inside = match *shape {

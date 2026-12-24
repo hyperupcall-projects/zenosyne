@@ -17,7 +17,6 @@ use zenosyne_core::calendar::{self, Event, Snapshot};
 use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
 use zenosyne_core::places::{self, Found, Place, PlaceSettings};
 use zenosyne_core::task_edit::{self, Change};
-use zenosyne_core::task_input;
 use zenosyne_core::timeblocking as tb;
 
 /// Reads the same configuration the iced app uses.
@@ -176,15 +175,6 @@ pub fn search_choices(events: &[Event], search: &Search) -> (Vec<String>, Vec<St
 	(labels, locations)
 }
 
-/// A task as the quick-add box reads it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct QuickTask {
-	pub title: String,
-	pub due: Option<NaiveDate>,
-	pub deadline: Option<NaiveDate>,
-	pub metadata: tb::Metadata,
-}
-
 /// Display helpers keep visibility filtering out of the events used by editors.
 pub fn display_title(event: &Event, search: &Search) -> String {
 	if search.hides_details(event) {
@@ -205,34 +195,6 @@ pub fn display_color(
 	} else {
 		event.display_color(settings, calendars)
 	}
-}
-
-/// Reads the keywords out of what was typed, like the desktop's add something box.
-pub fn quick_task(text: &str, today: NaiveDate, projects: &ProjectsSettings) -> QuickTask {
-	let tokens = task_input::detect(text, today, projects);
-	let mut task = QuickTask {
-		title: task_input::remove(text, tokens.iter().map(|token| token.range.clone())),
-		..QuickTask::default()
-	};
-	for token in tokens {
-		match token.value {
-			task_input::Value::Due(day) => task.due = Some(day),
-			task_input::Value::Deadline(day) => task.deadline = Some(day),
-			task_input::Value::Priority(priority) => task.metadata.priority = Some(priority),
-			task_input::Value::Minutes(minutes) => task.metadata.minutes = minutes,
-			task_input::Value::Label(label) => {
-				if !task.metadata.labels.contains(&label) {
-					task.metadata.labels.push(label);
-				}
-			}
-			task_input::Value::Project(id) => {
-				if !task.metadata.projects.contains(&id) {
-					task.metadata.projects.push(id);
-				}
-			}
-		}
-	}
-	task
 }
 
 /// What the new event and time block forms hold.
@@ -1556,6 +1518,7 @@ mod tests {
 	use chrono::TimeZone;
 	use zenosyne_core::calendar::Calendar;
 	use zenosyne_core::task_db::TaskData;
+	use zenosyne_core::task_input;
 	use zenosyne_core::timeblocking::Metadata;
 
 	fn day() -> NaiveDate {
@@ -1672,7 +1635,7 @@ mod tests {
 	#[test]
 	fn quick_add_takes_the_keywords_out_of_the_title() {
 		let today = day();
-		let task = quick_task(
+		let task = task_input::quick_task(
 			"Pay rent tomorrow p1 @bills ~30m",
 			today,
 			&ProjectsSettings::default(),

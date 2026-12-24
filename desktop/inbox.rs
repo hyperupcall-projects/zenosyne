@@ -22,6 +22,7 @@ use crate::{blocking, task_db};
 pub use crate::calendar::scheduled::DEFAULT_LIST;
 pub use crate::calendar::task_sort::InboxSort;
 use crate::calendar::task_sort::sort_tasks;
+pub use zenosyne_core::task_list::{TaskListKind, quick_days};
 /// Widget id of the add task text box, so it can be focused when it opens.
 pub const TITLE_FIELD: &str = "inbox-title";
 const MAX_TITLE_CHARS: usize = 1024;
@@ -33,6 +34,18 @@ pub enum TaskList {
 	Inbox,
 	Today,
 	Triaged,
+}
+
+impl TaskList {
+	pub fn screen(self) -> crate::app::Screen {
+		use crate::app::Screen;
+		match self {
+			Self::Overdue => Screen::Overdue,
+			Self::Inbox => Screen::Inbox,
+			Self::Today => Screen::Today,
+			Self::Triaged => Screen::Triaged,
+		}
+	}
 }
 
 #[derive(Default)]
@@ -157,8 +170,7 @@ impl Draft {
 pub enum Action {
 	Voice(crate::voice::Action),
 	Image(crate::image_input::Action),
-	Sort(InboxSort),
-	OverdueSort(InboxSort),
+	Sort(TaskListKind, InboxSort),
 	/// A list's search box changed.
 	Search(TaskList, String),
 	/// Open the add something popup for manual entry.
@@ -269,7 +281,7 @@ pub fn today_tasks(state: &State) -> Vec<&Event> {
 		.iter()
 		.filter(|event| tb::unslotted_on(event, now.date_naive(), now))
 		.collect();
-	sort_tasks(&mut tasks, state.config.calendar.inbox_sort);
+	sort_tasks(&mut tasks, state.config.calendar.today_sort);
 	tasks
 }
 
@@ -342,15 +354,13 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Voice(action) => crate::voice::update(state, action),
 		Action::Image(action) => crate::image_input::update(state, action),
-		Action::Sort(sort) => {
-			state.config.calendar.inbox_sort = sort;
-			crate::app::queue_save(state)
-		}
-		Action::OverdueSort(sort) => {
-			state.config.calendar.overdue_sort = sort;
+		Action::Sort(list, sort) => {
+			state.task_bulk.menu = None;
+			state.config.calendar.set_task_sort(list, sort);
 			crate::app::queue_save(state)
 		}
 		Action::Search(list, query) => {
+			crate::task_bulk::retype(state, list.screen(), &query);
 			state.inbox.queries.insert(list, query);
 			Task::none()
 		}
@@ -949,12 +959,18 @@ fn create_event_with_metadata(
 	zenosyne_core::task_edit::create_inbox_task(settings, title, notes, due, metadata)
 }
 
+/// Remembers the list a new task went to, for the time before a sync brings
+/// that list's name back.
+pub(crate) fn note_list(state: &mut State, event: &Event) {
+	if event.is_task() {
+		state.inbox.created_list = Some(event.calendar_id.clone());
+	}
+}
+
 fn created(state: &mut State, result: Result<Event, DraftError>) -> Task<Message> {
 	match result {
 		Ok(event) => {
-			if event.is_task() {
-				state.inbox.created_list = Some(event.calendar_id.clone());
-			}
+			note_list(state, &event);
 			let zoom = creation::entry_wants_zoom(state).then(|| event.details.link.clone());
 			let reviewing = crate::image_input::saved(state);
 			if !reviewing {
@@ -995,18 +1011,6 @@ fn schedule(state: &mut State, id: String, day: NaiveDate) -> Task<Message> {
 	state.inbox.scheduling = None;
 	state.inbox.picker = None;
 	tb::update(state, tb::Action::ScheduleDay(id, day))
-}
-
-/// The days the chooser offers without typing: today, tomorrow, and the
-/// coming Monday.
-pub fn quick_days(today: NaiveDate) -> [(&'static str, NaiveDate); 3] {
-	use chrono::Datelike;
-	let ahead = 7 - i64::from(today.weekday().num_days_from_monday());
-	[
-		("Today", today),
-		("Tomorrow", today + Duration::days(1)),
-		("Next Monday", today + Duration::days(ahead)),
-	]
 }
 
 pub fn today() -> NaiveDate {

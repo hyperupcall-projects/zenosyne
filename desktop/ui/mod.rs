@@ -31,6 +31,7 @@ pub mod notepad;
 pub mod notes;
 mod page_tabs;
 pub mod people;
+mod pick_area;
 pub mod recurrence;
 pub mod reminders;
 mod resize_handle;
@@ -42,10 +43,12 @@ pub mod sleep;
 pub mod sleep_alarms;
 pub mod source_icon;
 mod step_icon;
+mod swipe;
 mod task_bulk;
 mod task_drag;
 pub(crate) mod task_drop;
 mod task_input;
+mod task_list;
 pub mod time_span;
 pub mod timeblocking;
 mod timeblocking_focus;
@@ -55,6 +58,7 @@ mod weekly_task_list;
 
 use iced::widget::{Space, button, column, container, mouse_area, responsive, row, text, tooltip};
 use iced::{Alignment, Center, Element, Fill, Length, Padding, Size};
+pub(crate) use task_list::reveal_task;
 
 use crate::app::{
 	CalendarMessage, CalendarView, NavigationMessage, Pane, PlanTab, ResizeEdge, SystemMessage,

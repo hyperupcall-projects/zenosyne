@@ -1,4 +1,5 @@
 //! Quick-add syntax. Ranges are UTF-8 byte offsets into the untouched title.
+use crate::timeblocking as tb;
 use crate::{config::ProjectsSettings, timeblocking::Priority};
 use chrono::{Datelike, Duration, NaiveDate};
 use std::ops::Range;
@@ -192,6 +193,70 @@ pub fn remove(text: &str, ranges: impl IntoIterator<Item = Range<usize>>) -> Str
 		result.replace_range(range, "");
 	}
 	result.trim_end().to_owned()
+}
+
+/// A task as the quick-add box reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QuickTask {
+	pub title: String,
+	pub due: Option<NaiveDate>,
+	pub deadline: Option<NaiveDate>,
+	pub metadata: tb::Metadata,
+}
+
+/// Reads the keywords out of what was typed.
+pub fn quick_task(text: &str, today: NaiveDate, projects: &ProjectsSettings) -> QuickTask {
+	quick_task_of(text, detect(text, today, projects))
+}
+
+/// Reads what was typed, with only `tokens` taken as keywords.
+pub fn quick_task_of(text: &str, tokens: Vec<Token>) -> QuickTask {
+	let mut task = QuickTask {
+		title: remove(text, tokens.iter().map(|token| token.range.clone())),
+		..QuickTask::default()
+	};
+	for token in tokens {
+		match token.value {
+			Value::Due(day) => task.due = Some(day),
+			Value::Deadline(day) => task.deadline = Some(day),
+			Value::Priority(priority) => task.metadata.priority = Some(priority),
+			Value::Minutes(minutes) => task.metadata.minutes = minutes,
+			Value::Label(label) => {
+				if !task.metadata.labels.contains(&label) {
+					task.metadata.labels.push(label);
+				}
+			}
+			Value::Project(id) => {
+				if !task.metadata.projects.contains(&id) {
+					task.metadata.projects.push(id);
+				}
+			}
+		}
+	}
+	task
+}
+
+/// Records a task typed into a list's field. Blocking: it writes the task
+/// down here, and the Google worker sends it.
+pub fn add(
+	settings: &crate::config::CalendarSettings,
+	task: QuickTask,
+) -> Result<crate::calendar::Event, String> {
+	let title = task.title.trim();
+	if title.is_empty() {
+		return Err("Type a name for the task".to_owned());
+	}
+	let metadata = tb::Metadata {
+		deadline: task
+			.deadline
+			.map(|date| crate::calendar::deadline::Deadline {
+				date,
+				time: None,
+				each: None,
+			}),
+		..task.metadata
+	};
+	crate::task_edit::create_inbox_task(settings, title, "", task.due, Some(metadata))
 }
 
 #[cfg(test)]

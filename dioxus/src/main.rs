@@ -48,6 +48,7 @@ mod sleep_automations;
 mod style;
 mod summary;
 mod task_bulk;
+mod task_list;
 mod time_span;
 mod travel;
 mod warnings;
@@ -526,7 +527,6 @@ impl PlanNav {
 }
 
 /// One of the task lists, over everything loaded with its local edits.
-#[allow(clippy::too_many_arguments)]
 fn task_list(
 	tab: TaskTab,
 	snapshot: &calendar::Snapshot,
@@ -534,30 +534,10 @@ fn task_list(
 	signed_in: bool,
 	revision: Signal<u32>,
 	editing: Signal<Option<Event>>,
-	show_create: Signal<bool>,
-	create_capture: Signal<ai_input::Capture>,
 ) -> Element {
-	let mut revision = revision;
-	let mut show_create = show_create;
-	let mut create_capture = create_capture;
 	let context = EditContext::new(&config.read(), snapshot);
 	rsx! {
-		plan::TaskList {
-			key: "{tab:?}",
-			tab,
-			config,
-			events: snapshot.events.clone(),
-			calendars: snapshot.calendars.clone(),
-			context: Some(context),
-			signed_in,
-			revision,
-			editing,
-			on_new_task: move |()| {
-				create_capture.set(ai_input::Capture::Manual);
-				show_create.set(true);
-			},
-			on_saved: move |()| revision.set(revision() + 1),
-		}
+		task_list::TaskList { tab, config, context, signed_in, revision, editing }
 	}
 }
 
@@ -2551,11 +2531,7 @@ mod sheet_tests {
 		let config = use_signal(Config::default);
 		let revision = use_signal(|| 0u32);
 		let editing = use_signal(|| None::<Event>);
-		let create = use_signal(|| false);
-		let capture = use_signal(ai_input::Capture::default);
-		task_list(
-			tab, &snapshot, config, false, revision, editing, create, capture,
-		)
+		task_list(tab, &snapshot, config, false, revision, editing)
 	}
 
 	#[test]
@@ -3059,30 +3035,34 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn each_task_list_has_the_desktops_controls_and_empty_note() {
-		assert_offers(
-			&render_list(|| list_app(TaskTab::Overdue)),
-			&["Sort by", "Manual order", "Nothing unfinished"],
-		);
-		assert_offers(
-			&render_list(|| list_app(TaskTab::Inbox)),
-			&[">New task<", "Sort by", "Nothing to triage"],
-		);
-		assert_offers(
-			&render_list(|| list_app(TaskTab::Today)),
-			&["No tasks left to slot in today"],
-		);
-		let backlog = render_list(|| list_app(TaskTab::Backlog));
-		assert_offers(
-			&backlog,
-			&[
-				"Search tasks",
+	fn each_task_list_has_the_desktops_field_menu_and_empty_note() {
+		for (html, empty) in [
+			(
+				render_list(|| list_app(TaskTab::Overdue)),
+				"Nothing unfinished",
+			),
+			(
+				render_list(|| list_app(TaskTab::Inbox)),
+				"Nothing to triage",
+			),
+			(
+				render_list(|| list_app(TaskTab::Today)),
+				"No tasks left to slot in today",
+			),
+			(
+				render_list(|| list_app(TaskTab::Backlog)),
 				"No tasks on the Backlog list",
-				"Next week or two",
-				"Never",
-			],
-		);
-		assert!(!backlog.contains("Sort by"));
+			),
+		] {
+			assert_offers(&html, &["placeholder=\"Find or add a task\"", empty]);
+			// The menu comes after the field, on its right.
+			let field = html.find("Find or add a task").unwrap();
+			assert!(html.find("aria-haspopup=\"menu\"").unwrap() > field);
+			// Sorting and cards wait in the menu.
+			for gone in ["Sort by", "Select all", ">New task<"] {
+				assert!(!html.contains(gone), "{gone}: {html}");
+			}
+		}
 	}
 
 	#[test]
@@ -3096,18 +3076,6 @@ mod sheet_tests {
 			for gone in ["<h1", "<h2", "settings-info", "count-pill"] {
 				assert!(!html.contains(gone), "{gone}: {html}");
 			}
-		}
-	}
-
-	#[test]
-	fn every_task_list_can_be_searched_by_title_or_description() {
-		for html in [
-			render_list(|| list_app(TaskTab::Overdue)),
-			render_list(|| list_app(TaskTab::Inbox)),
-			render_list(|| list_app(TaskTab::Today)),
-			render_list(|| list_app(TaskTab::Backlog)),
-		] {
-			assert_offers(&html, &["Search title or description…", "Search tasks"]);
 		}
 	}
 }

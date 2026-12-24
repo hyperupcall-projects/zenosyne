@@ -5942,28 +5942,6 @@ button.unresolved-bar:focus-visible {
     padding: 10px 10px 84px;
 }
 
-.sidebar-scroll .plan-list {
-    padding-top: 10px;
-    padding-bottom: 72px;
-}
-
-.plan-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.plan-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.plan-head .client-input {
-    flex: 1;
-    min-width: 0;
-}
-
 .plan-sort {
     display: flex;
     align-items: center;
@@ -5974,15 +5952,6 @@ button.unresolved-bar:focus-visible {
 .plan-sort .client-input {
     flex: 1;
     min-width: 0;
-}
-
-.plan-section {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-card);
 }
 
 .plan-section-title {
@@ -6019,71 +5988,6 @@ button.unresolved-bar:focus-visible {
     font-size: 14px;
     font-weight: 600;
     overflow-wrap: anywhere;
-}
-
-.plan-field {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-}
-
-.plan-field-label {
-    color: var(--muted);
-}
-
-.plan-missing {
-    color: var(--danger);
-}
-
-.plan-projects,
-.plan-project {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-}
-
-.backlog-row {
-    cursor: default;
-}
-
-.backlog-line {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-}
-
-.backlog-check,
-.backlog-title {
-    appearance: none;
-    padding: 4px 2px;
-    border: none;
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.backlog-check {
-    flex: none;
-    font-size: 16px;
-}
-
-.backlog-title {
-    flex: 1;
-    min-width: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
-
-.backlog-section {
-    flex: none;
-    width: auto;
-    min-height: 34px;
-    padding: 4px 8px;
-    font-size: 14px;
 }
 
 .search-fields {
@@ -7689,70 +7593,6 @@ html.assist-peek .app {
 
 /* ------------------------------------------------------------ bulk actions */
 
-/* A task card's title, after the box that picks it for a bulk action. */
-.plan-card-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    min-width: 0;
-}
-
-.plan-card-head .plan-card-title {
-    flex: 1;
-    min-width: 0;
-}
-
-/* The box that picks a task. Its label is a comfortable target to tap, and
-   keeps the room of a box even for a task that can't be picked. */
-.bulk-tick {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    margin: -5px 0 -5px -6px;
-    cursor: pointer;
-}
-
-.bulk-tick input,
-.bulk-all input {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
-}
-
-.bulk-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px;
-    background: var(--bg);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-card);
-}
-
-.bulk-bar p {
-    margin: 0;
-}
-
-.bulk-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.bulk-all {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    cursor: pointer;
-}
-
 .bulk-form {
     display: flex;
     flex-direction: column;
@@ -7786,4 +7626,647 @@ html.assist-peek .app {
     color: var(--muted);
     font-size: 13px;
     overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------- task lists */
+
+.task-list {
+    position: relative;
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 10px;
+}
+
+.task-list svg {
+    flex: none;
+}
+
+/* A card on its way off doesn't make the page scroll sideways. */
+.sidebar-scroll:has(> .task-list) {
+    overflow-x: hidden;
+}
+
+/* The field, with the list's own menu on its right. */
+.task-field-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.task-field {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.task-field > svg {
+    position: absolute;
+    top: 50%;
+    left: 11px;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.task-field .client-input {
+    padding-left: 37px;
+}
+
+.task-icon {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.task-icon:active,
+.task-icon[aria-expanded="true"] {
+    background: var(--pressed);
+}
+
+.task-icon:disabled,
+.task-quiet:disabled {
+    opacity: 0.45;
+}
+
+.task-quiet {
+    appearance: none;
+    flex: none;
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.task-quiet:active {
+    background: var(--pressed);
+}
+
+.task-list :is(.task-icon, .task-quiet, .task-ring, .tasks-row, .task-fold, .task-menu-item):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.task-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: -4px;
+}
+
+.task-preview-says {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.task-chip {
+    padding: 0 8px;
+    font-size: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+}
+
+/* Menus open under what opened them, along its right edge. */
+.task-menu-anchor {
+    position: relative;
+    flex: none;
+}
+
+.task-menu {
+    top: calc(100% + 4px);
+    right: 0;
+    left: auto;
+    width: max-content;
+    min-width: 220px;
+    max-width: calc(100vw - 28px);
+}
+
+.task-more {
+    min-width: 170px;
+}
+
+.task-menu hr {
+    width: 100%;
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+}
+
+.task-menu-heading {
+    padding: 4px 10px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.task-menu-item {
+    appearance: none;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 14px;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.task-menu-item > span:first-of-type {
+    flex: 1;
+}
+
+.task-menu-item:active {
+    background: var(--pressed);
+}
+
+.task-menu-item.removes {
+    color: var(--danger);
+}
+
+/* The date picker opens from anywhere on its row. */
+.task-menu-item input[type="date"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.task-menu-item input[type="date"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.tasks-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tasks-group-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+}
+
+.tasks-group h3 {
+    margin: 0;
+    font-size: 14px;
+}
+
+.task-fold {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 0 6px 0 2px;
+    align-self: flex-start;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+/* Rows share one surface, with a thin line between them. */
+.tasks-rows {
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+}
+
+.tasks-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 4px;
+    padding: 4px 10px 4px 2px;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.tasks-row:first-child {
+    border-radius: calc(var(--radius-row) - 1px) calc(var(--radius-row) - 1px) 0 0;
+}
+
+.tasks-row:last-child {
+    border-radius: 0 0 calc(var(--radius-row) - 1px) calc(var(--radius-row) - 1px);
+}
+
+.tasks-row:only-child {
+    border-radius: calc(var(--radius-row) - 1px);
+}
+
+.tasks-row + .tasks-row {
+    border-top: 1px solid var(--hairline);
+}
+
+.tasks-row:active:not(:has(button:active)) {
+    background: var(--hover);
+}
+
+.tasks-row[data-picked="true"] {
+    background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+
+.tasks-row[data-sending="true"] {
+    opacity: 0.55;
+}
+
+.task-text {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 0;
+}
+
+.tasks-title {
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.tasks-row.finished .tasks-title {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.tasks-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1px 10px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.tasks-meta [data-late="true"] {
+    color: var(--danger);
+}
+
+.task-day,
+.task-project {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* The ring is small, but takes taps as big as a finger. */
+.task-ring {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-top: -4px;
+    padding: 0;
+    color: transparent;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
+.task-ring > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: var(--ring-fill, transparent);
+    border: 2px solid var(--ring-edge, var(--edge-strong));
+    border-radius: 50%;
+}
+
+.task-ring[data-priority="p1"] {
+    --ring-fill: var(--priority-p1-fill);
+    --ring-edge: var(--priority-p1-edge);
+}
+
+.task-ring[data-priority="p2"] {
+    --ring-fill: var(--priority-p2-fill);
+    --ring-edge: var(--priority-p2-edge);
+}
+
+.task-ring:active {
+    color: var(--on-card);
+}
+
+.task-ring[data-finished="true"] {
+    --ring-fill: var(--muted);
+    --ring-edge: var(--muted);
+    color: var(--card);
+}
+
+/* What can be done to a task: under it once it is picked by holding it down,
+   or over its end while a mouse points at it. */
+.task-actions {
+    display: none;
+    align-items: center;
+    cursor: default;
+}
+
+.task-actions[data-pinned="true"] {
+    display: flex;
+    flex: 1 0 100%;
+    padding-left: 34px;
+}
+
+.task-count {
+    min-width: 20px;
+    font-weight: 700;
+    text-align: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tasks-row:hover {
+        background: var(--hover);
+    }
+
+    .tasks-row[data-picked="true"]:hover {
+        background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    }
+
+    .task-icon:hover,
+    .task-quiet:hover,
+    .task-menu-item:hover {
+        background: var(--hover);
+    }
+
+    .task-ring:hover {
+        color: var(--on-card);
+    }
+
+    .tasks-row:hover .task-actions,
+    .task-actions[data-pinned="true"] {
+        display: flex;
+        position: absolute;
+        top: 5px;
+        right: 6px;
+        padding: 0 1px;
+        background: var(--card);
+        border: 1px solid var(--edge);
+        border-radius: var(--radius-control);
+        box-shadow: var(--shadow-row);
+    }
+
+    .task-actions .task-icon {
+        width: 32px;
+        height: 32px;
+    }
+}
+
+/* What was just done, or the form for every picked task, stays in view. */
+.task-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: auto;
+    padding: 5px 6px 5px 12px;
+    font-size: 14px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-floating);
+}
+
+.task-foot > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.task-foot-form {
+    display: block;
+    padding: 10px;
+}
+
+.task-empty {
+    padding: 4px 0;
+}
+
+/* The cards, with the edges of those underneath in place of a count. */
+.task-pile {
+    position: relative;
+}
+
+/* The next card, seen while the one on top is dragged aside. */
+.task-top {
+    position: relative;
+}
+
+.task-under {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+    overflow: hidden;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+}
+
+.task-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    /* Dragged sideways by its own script; up and down still scrolls. */
+    touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.task-card.returning {
+    transition: transform 0.2s ease-out;
+}
+
+.task-pile h2 {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.task-card p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.task-details {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.task-details .client-input {
+    min-width: 0;
+    padding-block: 6px;
+    font-size: 14px;
+}
+
+/* A project's path is the longest of the three. */
+.task-details .task-project-pick {
+    grid-column: 1 / -1;
+}
+
+.task-details [data-unset="true"] {
+    color: var(--muted);
+}
+
+.task-card .btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+}
+
+.task-triage {
+    justify-content: center;
+}
+
+.task-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 8px;
+}
+
+.task-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    margin: 0 -8px -6px;
+}
+
+.task-card-foot .task-quiet {
+    min-height: 40px;
+}
+
+.task-edges span {
+    --depth: 1;
+    display: block;
+    height: 7px;
+    margin: 0 calc(var(--depth) * 9px);
+    background: color-mix(in srgb, var(--card), var(--bg) calc(var(--depth) * 40%));
+    border: 1px solid var(--edge);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.task-left {
+    margin-top: 8px;
+    text-align: center;
+}
+
+/* Says what letting go will do, on the side the card is leaving bare. */
+.task-swipe-hint {
+    position: absolute;
+    top: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    font-weight: 700;
+    background: var(--card);
+    border: 2px solid currentColor;
+    border-radius: 999px;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.task-swipe-hint.done {
+    left: 14px;
+    color: var(--accent);
+}
+
+.task-swipe-hint.skip {
+    right: 14px;
+    color: var(--muted);
+}
+
+.task-card[data-way="right"] .task-swipe-hint.done,
+.task-card[data-way="left"]:not([data-task-card="last"]) .task-swipe-hint.skip {
+    opacity: 0.55;
+}
+
+.task-card[data-ready="true"][data-way="right"] .task-swipe-hint.done,
+.task-card[data-ready="true"][data-way="left"] .task-swipe-hint.skip {
+    opacity: 1;
+}
+
+.task-leaving {
+    /* Set on each card: how far a finger had taken it, and how tilted. */
+    --from: 0px;
+    --turn: 0deg;
+    --swipe: 260ms;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 4;
+    pointer-events: none;
+    animation: task-leave-right var(--swipe) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+
+.task-leaving[data-way="left"] {
+    animation-name: task-leave-left;
+}
+
+@keyframes task-leave-right {
+    from { transform: translateX(var(--from)) rotate(var(--turn)); }
+    to { transform: translateX(110vw) rotate(9deg); }
+}
+
+@keyframes task-leave-left {
+    from { transform: translateX(var(--from)) rotate(var(--turn)); }
+    to { transform: translateX(-110vw) rotate(-9deg); }
+}
+
+/* Gone at once, but still with the end that clears it away. */
+@media (prefers-reduced-motion: reduce) {
+    .task-leaving { animation-duration: 1ms; }
+    .task-card.returning { transition: none; }
 }

@@ -57,7 +57,7 @@ impl TaskDraft {
 		today: chrono::NaiveDate,
 		projects: &ProjectsSettings,
 	) -> (String, Self) {
-		let parsed = day::quick_task(text, today, projects);
+		let parsed = zenosyne_core::task_input::quick_task(text, today, projects);
 		let mut result = self.clone();
 		for token in zenosyne_core::task_input::detect(text, today, projects) {
 			use zenosyne_core::task_input::Value::*;

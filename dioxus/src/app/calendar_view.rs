@@ -192,11 +192,6 @@ pub(super) fn DayBody() -> Element {
 		pending_open,
 		..
 	} = use_context::<Navigation>();
-	let Panels {
-		show_create,
-		create_capture,
-		..
-	} = use_context::<Panels>();
 	let Selection {
 		selected_block,
 		editing,
@@ -294,16 +289,7 @@ pub(super) fn DayBody() -> Element {
 				.then_some(snapshot.as_ref())
 				.flatten()
 				.map(|snapshot| {
-					task_list(
-						task_tab(),
-						snapshot,
-						config,
-						signed_in(),
-						revision,
-						editing,
-						show_create,
-						create_capture,
-					)
+					task_list(task_tab(), snapshot, config, signed_in(), revision, editing)
 				});
 			let tasks_only = lists.is_some();
 			let view = if tasks_only { "tasks" } else { "calendar" };

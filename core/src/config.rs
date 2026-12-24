@@ -1327,6 +1327,11 @@ pub struct CalendarSettings {
 	pub inbox_sort: crate::calendar::task_sort::InboxSort,
 	#[serde(default)]
 	pub overdue_sort: crate::calendar::task_sort::InboxSort,
+	#[serde(default)]
+	pub today_sort: crate::calendar::task_sort::InboxSort,
+	/// The order within each of the backlog's horizons.
+	#[serde(default = "soonest_due")]
+	pub backlog_sort: crate::calendar::task_sort::InboxSort,
 	/// Which metadata a task needs before it can leave the Inbox.
 	#[serde(default)]
 	pub triage: TriageRequirements,
@@ -1406,6 +1411,10 @@ pub struct CalendarSettings {
 	pub invisible_imported: bool,
 }
 
+fn soonest_due() -> crate::calendar::task_sort::InboxSort {
+	crate::calendar::task_sort::InboxSort::Due
+}
+
 fn is_false(value: &bool) -> bool {
 	!value
 }
@@ -1427,6 +1436,8 @@ impl Default for CalendarSettings {
 			inbox_list: None,
 			inbox_sort: Default::default(),
 			overdue_sort: Default::default(),
+			today_sort: Default::default(),
+			backlog_sort: soonest_due(),
 			triage: TriageRequirements::default(),
 			default_task_minutes: Self::DEFAULT_TASK_MINUTES,
 			day_end_hour: 0,
@@ -1949,22 +1960,21 @@ fn save_calendar_visibility_at(database: &Path, settings: &CalendarSettings) -> 
 	})
 }
 
-/// Saves the orders of the Inbox and Overdue lists.
-pub fn save_task_sorts(
-	inbox: crate::calendar::task_sort::InboxSort,
-	overdue: crate::calendar::task_sort::InboxSort,
+/// Saves the order of one task list, leaving the others as they are.
+pub fn save_task_sort(
+	list: crate::task_list::TaskListKind,
+	sort: crate::calendar::task_sort::InboxSort,
 ) -> io::Result<()> {
-	save_task_sorts_at(&database()?, inbox, overdue)
+	save_task_sort_at(&database()?, list, sort)
 }
 
-fn save_task_sorts_at(
+fn save_task_sort_at(
 	database: &Path,
-	inbox: crate::calendar::task_sort::InboxSort,
-	overdue: crate::calendar::task_sort::InboxSort,
+	list: crate::task_list::TaskListKind,
+	sort: crate::calendar::task_sort::InboxSort,
 ) -> io::Result<()> {
 	update_at(database, |config| {
-		config.calendar.inbox_sort = inbox;
-		config.calendar.overdue_sort = overdue;
+		config.calendar.set_task_sort(list, sort);
 	})
 }
 
@@ -2645,9 +2655,9 @@ mod tests {
 	#[test]
 	fn saving_the_client_keeps_other_settings() {
 		let (_directory, path) = database();
-		save_task_sorts_at(
+		save_task_sort_at(
 			&path,
-			crate::calendar::task_sort::InboxSort::ALL[1],
+			crate::task_list::TaskListKind::Inbox,
 			crate::calendar::task_sort::InboxSort::ALL[1],
 		)
 		.unwrap();
@@ -2714,19 +2724,26 @@ mod tests {
 	}
 
 	#[test]
-	fn saving_the_task_sorts_reads_back() {
+	fn saving_a_task_sort_reads_back_and_leaves_the_other_lists_alone() {
 		use crate::calendar::task_sort::InboxSort;
+		use crate::task_list::TaskListKind;
 
 		let (_directory, path) = database();
-		for (inbox, overdue) in InboxSort::ALL
-			.into_iter()
-			.zip(InboxSort::ALL.into_iter().rev())
-		{
-			save_task_sorts_at(&path, inbox, overdue).unwrap();
-			let config = Config::load_from(&path);
-			assert_eq!(config.calendar.inbox_sort, inbox);
-			assert_eq!(config.calendar.overdue_sort, overdue);
-			assert_eq!(InboxSort::parse(inbox.name()), Some(inbox));
+		assert_eq!(
+			Config::load_from(&path).calendar.backlog_sort,
+			InboxSort::Due
+		);
+		let mut wanted = CalendarSettings::default();
+		for sort in InboxSort::ALL {
+			assert_eq!(InboxSort::parse(sort.name()), Some(sort));
+			for list in TaskListKind::ALL {
+				save_task_sort_at(&path, list, sort).unwrap();
+				wanted.set_task_sort(list, sort);
+				let saved = Config::load_from(&path).calendar;
+				for list in TaskListKind::ALL {
+					assert_eq!(saved.task_sort(list), wanted.task_sort(list));
+				}
+			}
 		}
 	}
 

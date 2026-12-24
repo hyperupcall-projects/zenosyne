@@ -468,6 +468,13 @@ pub fn holding_blocks(events: &[Event], day_start_hour: u32) -> std::collections
 		.collect()
 }
 
+/// The block a task's own metadata names, for writing it back unchanged when
+/// a move is undone. It does not say which block the task is in: that is
+/// [`in_block`]'s to decide.
+pub fn named_block(task: &Event) -> Option<String> {
+	metadata(task).block
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

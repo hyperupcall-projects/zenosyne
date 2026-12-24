@@ -2384,7 +2384,7 @@ fn backlog_shows_only_the_parked_list_and_filters_by_search() -> Result<(), Erro
 		ui.find("Buy stamps").is_err(),
 		"a task on another list must not appear in the backlog"
 	);
-	let search = ui.find("Search title or description…")?;
+	let search = ui.find("Find or add a task")?;
 	ui.point_at(search.bounds().center());
 	ui.simulate(iced_test::simulator::click());
 	ui.typewrite("outline");
@@ -2428,14 +2428,13 @@ fn backlog_shows_only_the_parked_list_and_filters_by_search() -> Result<(), Erro
 	);
 	let mut ui = render(&state, Size::new(420.0, 720.0));
 	assert!(ui.find("Buy stamps").is_ok());
-	assert!(ui.find("Errands").is_ok());
 	assert!(ui.find("Research outline").is_err());
 	assert!(ui.find("Send invoice").is_err());
 	drop(ui);
 
-	// The list name and search stay inside a 180px window.
+	// The task and the field stay inside a 180px window.
 	let mut ui = render(&state, Size::new(180.0, 720.0));
-	for label in ["Search title or description…", "Buy stamps"] {
+	for label in ["Find or add a task", "Buy stamps"] {
 		let bounds = ui.find(label)?.bounds();
 		assert!(
 			bounds.x >= -1.0 && bounds.x + bounds.width <= 181.0,
@@ -2471,7 +2470,6 @@ fn the_triaged_tab_lists_triaged_tasks_without_a_triage_button() {
 			ui.find("Research outline").is_ok(),
 			"missing task at {width}px"
 		);
-		assert!(ui.find("Move to backlog").is_ok());
 		assert!(
 			ui.find("Triage").is_err(),
 			"an already-triaged task offers no Triage button at {width}px"
@@ -2541,7 +2539,7 @@ fn task_drag_handles_start_a_drag_and_task_rows_accept_a_drop() -> Result<(), Er
 	let metrics = zenosyne::ui::layout::Metrics::of(Size::new(400.0, 70.0));
 	let mut ui = at(
 		Size::new(400.0, 70.0),
-		zenosyne::ui::timeblocking::task_row(&state, task, &metrics, false),
+		zenosyne::ui::timeblocking::task_row(&state, task, &metrics, iced::widget::button("Add")),
 	);
 	let origin = ui.find("⠿")?.bounds().center();
 	ui.point_at(origin);

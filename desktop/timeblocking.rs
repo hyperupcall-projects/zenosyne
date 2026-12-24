@@ -335,24 +335,10 @@ pub fn is_backlog_list(state: &State, calendar_id: &str) -> bool {
 		})
 }
 
-/// When a task is due: its metadata deadline if it has one, otherwise the
-/// Google Tasks due day. `None` for a task with neither.
-pub fn due(event: &Event) -> Option<calendar::deadline::Deadline> {
-	if let Some(deadline) = calendar::deadline::get(event) {
-		return Some(deadline);
-	}
-	let date = event.start.date_naive();
-	(date != UNDATED).then_some(calendar::deadline::Deadline {
-		date,
-		time: None,
-		each: None,
-	})
-}
-
 /// Backlog order: soonest due first, then later ones, then tasks with no due
 /// date. Ties keep the manual order.
 pub fn backlog_order(event: &Event) -> (bool, Option<NaiveDate>, Option<NaiveTime>, i64) {
-	let due = due(event);
+	let due = calendar::task_sort::due(event);
 	(
 		due.is_none(),
 		due.map(|due| due.date),
@@ -587,6 +573,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			return Task::none();
 		}
 		Action::BacklogQuery(query) => {
+			crate::task_bulk::retype(state, crate::app::Screen::Backlog, &query);
 			state.timeblocking.backlog_query = query;
 			return Task::none();
 		}

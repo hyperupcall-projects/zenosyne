@@ -1,21 +1,17 @@
 //! The Inbox tab: tasks waiting to be triaged, and the form that adds one.
 
-use crate::calendar::time_format::TimeFormat;
 use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
-use iced::{Center, Color, Element, Fill};
+use iced::{Center, Element, Fill};
 
 use super::layout::Metrics;
 use super::source_icon;
-use crate::app::{EventMessage, SystemMessage, TaskMessage};
+use crate::app::SystemMessage;
 use crate::app::{Message, Screen, State};
-use crate::calendar::search::TextQuery;
 use crate::calendar::{self, Event};
 use crate::inbox::{self, Action, Capture, Draft};
 // Which Tasks list a card is drawn for, so the actions can differ.
 use crate::inbox::TaskList as List;
 use crate::integrations;
-use crate::timeblocking as tb;
-use chrono::Local;
 
 fn msg(action: Action) -> Message {
 	Message::Inbox(action)
@@ -55,129 +51,25 @@ pub(super) fn explanation(screen: Screen) -> Option<&'static str> {
 }
 
 fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a, Message> {
-	let screen = match list {
-		List::Overdue => Screen::Overdue,
-		List::Inbox => Screen::Inbox,
-		List::Today => Screen::Today,
-		List::Triaged => Screen::Triaged,
-	};
-	// The same tasks a bulk action counts, so the two never disagree.
-	let tasks = crate::task_bulk::listed(state, screen);
-	let invitations: &[Event] = if list == List::Inbox {
-		&state.inbox.invitations
-	} else {
-		&[]
-	};
-	let listed = tasks.len() + invitations.len();
-	let query = TextQuery::new(state.inbox.query(list));
-	let tasks: Vec<_> = tasks
-		.into_iter()
-		.filter(|task| query.matches(task))
-		.collect();
-	let invitations: Vec<_> = invitations
-		.iter()
-		.filter(|invitation| query.matches(invitation))
-		.collect();
-	let count = tasks.len() + invitations.len();
-	let search = super::controls::task_search(
-		state.inbox.query(list),
-		move |query| msg(Action::Search(list, query)),
-		metrics,
-	);
-	let mut body = column![].spacing(metrics.spacing);
-	// The other lists are named by their tab.
-	if list == List::Triaged {
-		body = body.push(super::controls::task_list_heading(
-			"Triaged",
-			explanation(screen).unwrap_or_default(),
-			metrics,
-		));
-	}
-	let toolbar: Element<'a, Message> = if list == List::Inbox {
-		let add = button(text("New task").size(metrics.label()).center())
-			.on_press(msg(Action::NewTask))
-			.style(crate::ui::controls::primary);
-		// Below the search box when side by side would squeeze it.
-		if metrics.size.width < 300.0 {
-			column![search, add].spacing(metrics.spacing).into()
-		} else {
-			row![search, add]
-				.spacing(metrics.spacing)
-				.align_y(iced::Alignment::End)
-				.into()
+	super::task_list::view(state, list.screen(), metrics, |finder| {
+		if list != List::Inbox {
+			return None;
 		}
-	} else {
-		search.into()
-	};
-	body = body.push(toolbar);
-	if matches!(list, List::Inbox | List::Overdue) {
-		body = body.push(
-			row![
-				text("Sort by").size(metrics.label()),
-				crate::ui::controls::pick_list(
-					inbox::InboxSort::ALL,
-					Some(if list == List::Overdue {
-						state.config.calendar.overdue_sort
-					} else {
-						state.config.calendar.inbox_sort
-					}),
-					move |sort| msg(if list == List::Overdue {
-						Action::OverdueSort(sort)
-					} else {
-						Action::Sort(sort)
-					})
-				)
-				.text_size(metrics.label())
-			]
-			.spacing(metrics.spacing)
-			.align_y(Center),
-		);
-	}
-
-	if let Some(bar) = super::task_bulk::bar(state, screen, metrics) {
-		body = body.push(bar);
-	}
-
-	if !invitations.is_empty() {
-		body = body.push(
+		let mut body = column![
 			text("Invitations")
 				.size(metrics.label() + 1.0)
-				.style(text::secondary),
-		);
-		for invitation in invitations {
-			body = body.push(invitation_card(state, invitation, metrics));
+				.style(text::secondary)
+		]
+		.spacing(metrics.spacing);
+		let mut any = false;
+		for invitation in &state.inbox.invitations {
+			if finder.matches(invitation) {
+				any = true;
+				body = body.push(invitation_card(state, invitation, metrics));
+			}
 		}
-	}
-	if count == 0 {
-		body = body.push(
-			text(match list {
-				_ if listed > 0 => "No matching tasks",
-				List::Overdue => "Nothing unfinished",
-				List::Inbox => "Nothing to triage",
-				List::Today => "No tasks left to slot in today",
-				List::Triaged => "Nothing triaged yet",
-			})
-			.size(metrics.label())
-			.style(text::secondary),
-		);
-	}
-	for task in tasks {
-		body = body.push(super::task_bulk::with_tick(
-			state,
-			screen,
-			task,
-			task_card(state, task, metrics, list),
-			metrics,
-		));
-	}
-
-	container(crate::ui::controls::scroll_pane(
-		body.width(Fill),
-		metrics.padding,
-	))
-	.width(Fill)
-	.height(Fill)
-	.into()
+		any.then(|| body.into())
+	})
 }
 
 /// An invitation waiting for an answer, which can be given right here. Answering
@@ -216,406 +108,6 @@ fn invitation_card<'a>(
 		.width(Fill)
 		.style(crate::ui::controls::card_surface)
 		.into()
-}
-
-/// One task and its metadata. Inbox actions live in the task's details pane.
-fn task_card<'a>(
-	state: &'a State,
-	task: &'a Event,
-	metrics: &Metrics,
-	list: List,
-) -> Element<'a, Message> {
-	let busy = state.task_operations.busy.contains_task(&task.id);
-	let shown = state.calendar.open_event.as_deref() == Some(task.id.as_str());
-
-	let mut heading = row![].spacing(4).align_y(Center);
-	if let Some(source) =
-		integrations::source_in(&task.details.description).filter(|_| list != List::Overdue)
-	{
-		heading = heading.push(source_icon::link(&source, 16.0));
-	}
-	// The title opens the task's details beside the list, where its project,
-	// estimate, priority and the rest are edited.
-	heading = heading.push(
-		button(
-			text(&task.title)
-				.wrapping(text::Wrapping::WordOrGlyph)
-				.size(metrics.label() + 1.0)
-				.font(super::controls::pending_font(
-					iced::Font {
-						weight: iced::font::Weight::Semibold,
-						..iced::Font::DEFAULT
-					},
-					task.details.sending,
-				))
-				.width(Fill),
-		)
-		.width(Fill)
-		.padding(0)
-		.style(crate::ui::controls::ghost)
-		.on_press(Message::Event(EventMessage::EventOpened(task.id.clone()))),
-	);
-
-	let mut card = column![heading].spacing(4);
-	if list == List::Overdue {
-		let size = metrics.label() - 1.0;
-		let due = scheduled_label(task, state.config.appearance.time_format)
-			.unwrap_or_else(|| "None".into());
-		card = card.push(field_line("Due Date", text(due).size(size).into(), metrics));
-		if let Some(deadline) = crate::calendar::deadline::get(task) {
-			card = card.push(field_line(
-				"Deadline",
-				text(deadline.value()).size(size).into(),
-				metrics,
-			));
-		}
-		let minutes = tb::metadata(task).minutes;
-		let estimate = if minutes == 0 {
-			"No estimate".into()
-		} else {
-			format_duration(minutes)
-		};
-		card = card.push(field_line(
-			"Estimate",
-			text(estimate).size(size).into(),
-			metrics,
-		));
-	} else {
-		for row in metadata_rows(state, task, metrics, list == List::Inbox) {
-			card = card.push(row);
-		}
-	}
-	if list == List::Triaged {
-		card = card.push(actions(task, metrics, busy));
-	}
-
-	let card = container(card)
-		.padding([6, 8])
-		.width(Fill)
-		.style(move |theme: &iced::Theme| {
-			let palette = theme.extended_palette();
-			container::Style {
-				background: Some(palette.background.weakest.color.into()),
-				border: iced::Border {
-					color: if shown {
-						palette.primary.base.color
-					} else {
-						palette.background.strong.color
-					},
-					width: 1.0,
-					radius: crate::ui::controls::RADIUS_ROW.into(),
-				},
-				..super::controls::row_surface(theme)
-			}
-		});
-	super::controls::locked(
-		super::task_drag::task_drag(card, &task.id, state.timeblocking.dragging.as_deref()),
-		task.details.sending,
-	)
-}
-
-/// Every piece of metadata a task carries: the project, labels, priority,
-/// location, deadline, scheduled time and estimate duration. Required fields
-/// that are missing are called out while the task is still in the Inbox.
-fn metadata_rows<'a>(
-	state: &'a State,
-	task: &'a Event,
-	metrics: &Metrics,
-	strict: bool,
-) -> Vec<Element<'a, Message>> {
-	let m = tb::metadata(task);
-	let size = metrics.label() - 1.0;
-	let mut rows = Vec::new();
-
-	for (label, timestamp) in [
-		("Created", m.created_at),
-		("Modified", task.details.task_updated_at),
-	] {
-		let value = timestamp
-			.map(|time| {
-				let local = time.with_timezone(&Local);
-				if state.config.appearance.time_format.is_compact() {
-					return format!(
-						"{} {} {}",
-						local.format("%Y-%m-%d"),
-						crate::calendar::time_format::clock(
-							local,
-							state.config.appearance.time_format
-						),
-						local.format("%Z")
-					);
-				}
-				local
-					.format(if state.config.appearance.time_format.is_24_hour() {
-						"%Y-%m-%d %H:%M:%S %Z"
-					} else {
-						"%Y-%m-%d %-I:%M:%S%p %Z"
-					})
-					.to_string()
-			})
-			.unwrap_or_else(|| "Unknown".into());
-		rows.push(field_line(
-			label,
-			text(value).size(size).style(text::secondary).into(),
-			metrics,
-		));
-	}
-
-	// Projects.
-	let projects: Vec<_> = m
-		.projects
-		.iter()
-		.filter_map(|id| state.config.projects.get(*id))
-		.collect();
-	let mut project_value = row![].spacing(4).align_y(Center);
-	if projects.is_empty() {
-		project_value = project_value.push(missing("No project", strict, size));
-	} else {
-		for project in projects {
-			project_value = project_value.push(super::calendar::color_circle(
-				project
-					.color()
-					.unwrap_or(Color::from_rgb8(0x9a, 0x9a, 0x9e)),
-			));
-			project_value = project_value.push(text(&project.name).size(size));
-		}
-	}
-	rows.push(field_line("Project", project_value.into(), metrics));
-
-	// Priority.
-	let priority = match m.priority {
-		Some(priority) => crate::ui::controls::priority_badge(priority, size),
-		None => text(if strict { "No priority" } else { "None" })
-			.size(size)
-			.style(if strict { text::danger } else { text::default })
-			.into(),
-	};
-	rows.push(field_line("Priority", priority, metrics));
-
-	// Estimate duration.
-	let estimate = text(if m.minutes == 0 {
-		if strict { "No estimate" } else { "None" }
-	} else {
-		""
-	})
-	.size(size)
-	.style(if m.minutes == 0 && strict {
-		text::danger
-	} else {
-		text::default
-	});
-	let estimate: Element<'a, Message> = if m.minutes == 0 {
-		estimate.into()
-	} else {
-		text(format_duration(m.minutes)).size(size).into()
-	};
-	rows.push(field_line("Estimate", estimate, metrics));
-
-	// Labels.
-	if !m.labels.is_empty() {
-		rows.push(field_line(
-			"Labels",
-			text(
-				m.labels
-					.iter()
-					.map(|label| format!("#{label}"))
-					.collect::<Vec<_>>()
-					.join(" "),
-			)
-			.size(size)
-			.style(text::secondary)
-			.into(),
-			metrics,
-		));
-	}
-
-	// Location, with a pin when one is set.
-	if let Some(place) = m.location.and_then(|id| state.config.travel.place(id)) {
-		rows.push(field_line(
-			"Location",
-			row![location_pin(size + 2.0), text(&place.name).size(size)]
-				.spacing(4)
-				.align_y(Center)
-				.into(),
-			metrics,
-		));
-	}
-
-	// The structured deadline.
-	if let Some(deadline) = crate::calendar::deadline::get(task) {
-		rows.push(field_line(
-			"Deadline",
-			text(deadline.value())
-				.size(size)
-				.style(if tb::overdue(task) {
-					text::danger
-				} else {
-					text::default
-				})
-				.into(),
-			metrics,
-		));
-	}
-
-	// The scheduled day or time, once it has one.
-	if let Some(scheduled) = scheduled_label(task, state.config.appearance.time_format) {
-		rows.push(field_line(
-			"Scheduled",
-			text(scheduled).size(size).into(),
-			metrics,
-		));
-	}
-
-	rows
-}
-
-fn missing<'a>(label: &'a str, strict: bool, size: f32) -> Element<'a, Message> {
-	text(label)
-		.size(size)
-		.style(if strict {
-			text::danger
-		} else {
-			text::secondary
-		})
-		.into()
-}
-
-fn field_line<'a>(
-	label: &'static str,
-	value: Element<'a, Message>,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
-	row![
-		text(label)
-			.size(metrics.label() - 1.0)
-			.style(text::secondary),
-		value,
-	]
-	.spacing(5)
-	.align_y(Center)
-	.into()
-}
-
-/// "1h 30m", "45m" or "2h", so a long estimate stays readable.
-pub(super) fn format_duration(minutes: u32) -> String {
-	let hours = minutes / 60;
-	let minutes = minutes % 60;
-	match (hours, minutes) {
-		(0, minutes) => format!("{minutes}m"),
-		(hours, 0) => format!("{hours}h"),
-		(hours, minutes) => format!("{hours}h {minutes}m"),
-	}
-}
-
-/// The day or time a task has been scheduled for, if it has one.
-fn scheduled_label(task: &Event, time_format: TimeFormat) -> Option<String> {
-	let date = task.start.date_naive();
-	if date == tb::UNDATED {
-		return None;
-	}
-	Some(if task.all_day {
-		format!("{}", date.format("%a, %b %-d"))
-	} else {
-		format!(
-			"{} at {}",
-			date.format("%a, %b %-d"),
-			crate::calendar::time_format::clock(task.start, time_format)
-		)
-	})
-}
-
-/// A small map pin, drawn rather than shipped as an icon font.
-fn location_pin(size: f32) -> Element<'static, Message> {
-	use iced::widget::canvas;
-	use iced::{Length, Point, Rectangle, Renderer, Theme, mouse};
-
-	struct Pin;
-	impl canvas::Program<Message> for Pin {
-		type State = ();
-		fn draw(
-			&self,
-			_state: &Self::State,
-			renderer: &Renderer,
-			theme: &Theme,
-			bounds: Rectangle,
-			_cursor: mouse::Cursor,
-		) -> Vec<canvas::Geometry> {
-			let mut frame = canvas::Frame::new(renderer, bounds.size());
-			let color = theme.extended_palette().secondary.base.color;
-			let width = bounds.width;
-			let height = bounds.height;
-			let radius = (width / 2.0).min(height * 0.32);
-			let center = Point::new(width / 2.0, radius);
-			frame.fill(&canvas::Path::circle(center, radius), color);
-			let tip = canvas::Path::new(|builder| {
-				builder.move_to(Point::new(center.x - radius * 0.72, radius + radius * 0.35));
-				builder.line_to(Point::new(center.x, height));
-				builder.line_to(Point::new(center.x + radius * 0.72, radius + radius * 0.35));
-				builder.close();
-			});
-			frame.fill(&tip, color);
-			frame.fill(
-				&canvas::Path::circle(center, radius * 0.42),
-				theme.extended_palette().background.weakest.color,
-			);
-			vec![frame.into_geometry()]
-		}
-	}
-
-	canvas::Canvas::new(Pin)
-		.width(Length::Fixed(size * 0.75))
-		.height(Length::Fixed(size))
-		.into()
-}
-
-/// The actions still shown on Triaged cards.
-fn actions<'a>(task: &'a Event, metrics: &Metrics, busy: bool) -> Element<'a, Message> {
-	let status = tb::task_status(task);
-	let mut entries: Vec<(&'static str, Message, bool)> = Vec::new();
-	entries.push((
-		"Move to backlog",
-		Message::TimeBlocking(tb::Action::Backlog(task.id.clone())),
-		false,
-	));
-	entries.push((
-		if status == tb::TaskStatus::Completed {
-			"Uncomplete task"
-		} else {
-			"Complete task"
-		},
-		Message::Task(TaskMessage::TaskToggled(task.id.clone())),
-		false,
-	));
-	entries.push((
-		if status == tb::TaskStatus::Ignored {
-			"Unignore Task"
-		} else {
-			"Ignore Task"
-		},
-		Message::Task(TaskMessage::TaskIgnoreToggled(task.id.clone())),
-		false,
-	));
-	entries.push((
-		"Delete Task",
-		Message::Task(TaskMessage::TaskDeleteRequested(task.id.clone())),
-		false,
-	));
-
-	let mut actions = column![].spacing(4).width(Fill);
-	for (label, message, primary) in entries {
-		let mut action = button(text(label).size(metrics.label()).center().width(Fill))
-			.width(Fill)
-			.style(if primary {
-				crate::ui::controls::primary
-			} else {
-				crate::ui::controls::secondary
-			});
-		if !busy {
-			action = action.on_press(message);
-		}
-		actions = actions.push(action);
-	}
-	actions.into()
 }
 
 /// The add something popup, drawn over everything including the tabs.
@@ -1121,6 +613,8 @@ pub(crate) fn view_in_calendar_button<'a>(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::app::EventMessage;
+	use crate::timeblocking as tb;
 	use iced::Size;
 
 	fn state_with_task(notes: &str) -> State {
@@ -1384,78 +878,29 @@ mod tests {
 	}
 
 	#[test]
-	fn inbox_shows_creation_and_modification_times() {
-		let mut state = state_with_task("");
-		let timestamp = chrono::DateTime::parse_from_rfc3339("2026-10-29T19:30:12Z")
-			.unwrap()
-			.to_utc();
-		state.calendar.events[0].details.task_data = Some(crate::task_db::TaskData {
-			id: 100,
-			metadata: tb::Metadata {
-				created_at: Some(timestamp),
-				..Default::default()
-			},
-		});
-		let mut ui = simulator(&state, 500.0);
-		assert!(
-			ui.find(
-				timestamp
-					.with_timezone(&Local)
-					.format(if state.config.appearance.time_format.is_24_hour() {
-						"%Y-%m-%d %H:%M:%S %Z"
-					} else {
-						"%Y-%m-%d %-I:%M:%S%p %Z"
-					})
-					.to_string()
-			)
-			.is_ok()
-		);
-	}
-
-	#[test]
-	fn overdue_shows_due_date_and_estimate_with_clickable_titles() {
+	fn overdue_shows_the_day_and_estimate_with_clickable_titles() {
 		for width in [320.0, 900.0] {
 			let mut state = state_with_task("");
 			state.screen = crate::app::Screen::Overdue;
-			state.calendar.events[0].start =
-				calendar::at_clock(crate::clock::now().date_naive().pred_opt().unwrap(), 0, 0);
-			state.calendar.events[0].details.description = "".into();
-			state.calendar.events[0]
-				.details
-				.task_data
-				.get_or_insert_with(|| zenosyne_core::task_db::TaskData {
-					id: 100,
-					metadata: Default::default(),
-				})
-				.metadata
-				.deadline = Some(
-				zenosyne_core::calendar::deadline::parse_input(&format!(
-					"{}",
-					state.calendar.events[0].start.date_naive()
-				))
-				.unwrap(),
-			);
-			state.calendar.events[0].details.task_data = Some(crate::task_db::TaskData {
+			let yesterday = crate::inbox::today().pred_opt().unwrap();
+			let task = &mut state.calendar.events[0];
+			task.start = calendar::at_clock(yesterday, 0, 0);
+			task.end = task.start + chrono::Duration::days(1);
+			task.details.task_data = Some(crate::task_db::TaskData {
 				id: 100,
 				metadata: tb::Metadata {
-					deadline: Some(calendar::deadline::Deadline {
-						date: state.calendar.events[0].start.date_naive(),
-						time: None,
-						each: None,
-					}),
 					minutes: 90,
 					..Default::default()
 				},
 			});
-			let due =
-				scheduled_label(&state.calendar.events[0], TimeFormat::TwentyFourHour).unwrap();
 			let mut ui = simulator(&state, width);
-			for label in [&due, "1h 30m"] {
+			// The heading, and the task's own day under its title.
+			for label in ["Yesterday", "1h 30m"] {
 				assert!(ui.find(label).is_ok(), "{label}");
 			}
 			ui.click("Reply to Sam").unwrap();
 			assert!(ui.into_messages().any(|message| matches!(message,
-                Message::Event(EventMessage::EventOpened(id)) if id == "task:one")));
+				Message::Event(EventMessage::EventOpened(id)) if id == "task:one")));
 			let _ = crate::app::update(
 				&mut state,
 				Message::Event(EventMessage::EventOpened("task:one".into())),
@@ -1466,20 +911,13 @@ mod tests {
 	}
 
 	#[test]
-	fn overdue_without_a_due_date_or_estimate_shows_deadline_and_missing_values() {
-		let mut state = state_with_task("");
-		state.calendar.events[0].details.task_data = Some(crate::task_db::TaskData {
-			id: 100,
-			metadata: tb::Metadata {
-				deadline: Some(calendar::deadline::parse_input("2020-01-02").unwrap()),
-				..Default::default()
-			},
-		});
-		state.screen = crate::app::Screen::Overdue;
+	fn a_task_that_carries_nothing_says_so_in_one_line() {
+		let state = state_with_task("");
 		let mut ui = simulator(&state, 320.0);
-		for label in ["None", "2020-01-02", "No estimate"] {
-			assert!(ui.find(label).is_ok(), "{label}");
-		}
+		assert!(ui.find("No details yet").is_ok());
+		// What is missing is not listed one by one.
+		assert!(ui.find("No estimate").is_err());
+		assert!(ui.find("None").is_err());
 	}
 
 	#[test]
@@ -1541,7 +979,7 @@ mod tests {
 	}
 
 	#[test]
-	fn today_opens_from_plan_day_and_uses_the_shared_task_cards() {
+	fn today_opens_from_plan_day_and_uses_the_shared_rows() {
 		let mut state = state_with_task("");
 		let day = crate::clock::now().date_naive();
 		state.calendar.events[0].start = calendar::at_clock(day, 0, 0);
@@ -1575,7 +1013,7 @@ mod tests {
 	}
 
 	#[test]
-	fn each_list_searches_titles_and_descriptions_with_its_own_box() {
+	fn each_list_finds_titles_and_descriptions_with_its_own_field() {
 		let mut state = state_with_task("Ask about the invoice\n");
 		let mut plants = state.calendar.events[0].clone();
 		plants.id = "task:two".into();
@@ -1584,9 +1022,7 @@ mod tests {
 		state.calendar.events.push(plants);
 
 		let mut ui = simulator(&state, 500.0);
-		let search = ui
-			.find(crate::ui::controls::TASK_SEARCH_PLACEHOLDER)
-			.unwrap();
+		let search = ui.find("Find or add a task").unwrap();
 		ui.point_at(search.bounds().center());
 		ui.simulate(iced_test::simulator::click());
 		ui.typewrite("invoice");
@@ -1647,23 +1083,7 @@ mod tests {
 		state.screen = crate::app::Screen::Triaged;
 		let mut ui = simulator(&state, 500.0);
 		assert!(ui.find("Reply to Sam").is_ok());
-		assert!(ui.find("Move to backlog").is_ok());
 		assert!(ui.find("Triage").is_err());
-		assert!(ui.find("New task").is_err());
-	}
-
-	#[test]
-	fn the_new_task_button_starts_a_draft() {
-		let mut state = state_with_task("");
-		let mut ui = simulator(&state, 400.0);
-		ui.click("New task").unwrap();
-		assert!(
-			ui.into_messages()
-				.any(|m| matches!(m, Message::Inbox(Action::NewTask)))
-		);
-
-		let _ = inbox::update(&mut state, Action::NewTask);
-		assert!(state.inbox.draft.is_some());
 	}
 
 	#[test]

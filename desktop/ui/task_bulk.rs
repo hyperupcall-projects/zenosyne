@@ -1,14 +1,13 @@
-//! The boxes that pick tasks in a task list, the bar that acts on the picked
-//! ones, and the warning that says how many an action will change.
+//! The form that edits every picked task, and the warning that says how many
+//! an action that can't be undone will change.
 
 use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
-use iced::{Center, Element, Fill, Length};
+use iced::{Element, Fill, Length};
 use zenosyne_core::task_bulk::{self as bulk, Field};
 
 use super::layout::Metrics;
-use crate::app::{Message, Screen, State};
-use crate::calendar::Event;
-use crate::task_bulk::{Action, Kind, PriorityChoice, SectionChoice, idle, project_choices, shown};
+use crate::app::{Message, State};
+use crate::task_bulk::{Action, PriorityChoice, SectionChoice, idle, project_choices};
 
 fn msg(action: Action) -> Message {
 	Message::TaskBulk(action)
@@ -17,122 +16,8 @@ fn msg(action: Action) -> Message {
 /// How many titles the warning lists before summing up the rest.
 const TITLES_LISTED: usize = 5;
 
-/// A task with the box that picks it before it. A task that can't be picked
-/// keeps the box's room, so the cards still line up.
-pub fn with_tick<'a>(
-	state: &State,
-	screen: Screen,
-	task: &Event,
-	card: Element<'a, Message>,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
-	let size = metrics.label() + 2.0;
-	let tick: Element<'a, Message> = if bulk::selectable(task) {
-		let id = task.id.clone();
-		let mut tick =
-			crate::ui::controls::checkbox(state.task_bulk.picked(screen, &task.id)).size(size);
-		if state.task_bulk.running.is_empty() {
-			tick = tick.on_toggle(move |_| msg(Action::Toggle(id.clone())));
-		}
-		tick.into()
-	} else {
-		Space::new().width(Length::Fixed(size)).into()
-	};
-	row![container(tick).padding([6, 0]), card]
-		.spacing(6)
-		.align_y(iced::alignment::Vertical::Top)
-		.into()
-}
-
-/// Select all, the count picked, and what can be done to them. Nothing while
-/// the list has no task to pick and nothing to report.
-pub fn bar<'a>(
-	state: &'a State,
-	screen: Screen,
-	metrics: &Metrics,
-) -> Option<Element<'a, Message>> {
-	let workspace = &state.task_bulk;
-	let shown = shown(state, screen);
-	let selectable = shown.iter().any(|task| bulk::selectable(task));
-	let selection = workspace.selection(screen);
-	let count = selection.map_or(0, |selection| selection.count(&shown));
-	if !selectable && count == 0 && workspace.notice.is_none() {
-		return None;
-	}
-	let size = metrics.label();
-	let writing = !workspace.running.is_empty();
-	let ready = idle(state);
-
-	let mut body = column![].spacing(metrics.spacing).width(Fill);
-	if selectable {
-		let all = selection.is_some_and(|selection| selection.all_picked(&shown));
-		let mut pick_all = crate::ui::controls::checkbox(all)
-			.label("Select all")
-			.text_size(size);
-		if !writing {
-			pick_all =
-				pick_all.on_toggle(|all| msg(if all { Action::PickAll } else { Action::Clear }));
-		}
-		let mut line = row![pick_all].spacing(metrics.spacing).align_y(Center);
-		if count > 0 {
-			line = line.push(
-				text(format!("{count} selected"))
-					.size(size)
-					.style(text::secondary),
-			);
-		}
-		if writing {
-			line = line.push(text("Saving…").size(size).style(text::secondary));
-		}
-		body = body.push(line.wrap());
-	}
-	if count > 0 {
-		let editing = workspace.form.is_some();
-		let actions = [
-			(
-				if editing { "Close edit" } else { "Edit" },
-				Action::EditForm(!editing),
-				crate::ui::controls::secondary as fn(&iced::Theme, button::Status) -> button::Style,
-			),
-			(
-				"Ignore",
-				Action::Request(Kind::Ignore),
-				crate::ui::controls::secondary,
-			),
-			(
-				"Delete",
-				Action::Request(Kind::Delete),
-				crate::ui::controls::danger,
-			),
-			("Clear", Action::Clear, crate::ui::controls::ghost),
-		];
-		let mut line = row![].spacing(metrics.spacing).align_y(Center);
-		for (label, action, style) in actions {
-			line = line.push(
-				button(text(label).size(size).center())
-					.style(style)
-					.on_press_maybe(ready.then(|| msg(action))),
-			);
-		}
-		body = body.push(line.wrap());
-		if let Some(form) = &workspace.form {
-			body = body.push(edit_form(state, form, count, ready, metrics));
-		}
-	}
-	if let Some(notice) = &workspace.notice {
-		body = body.push(text(notice.clone()).size(size).style(text::secondary));
-	}
-	Some(
-		container(body)
-			.padding([6, 8])
-			.width(Fill)
-			.style(crate::ui::controls::summary_surface)
-			.into(),
-	)
-}
-
-/// What to change on every picked task, and the button that asks first.
-fn edit_form<'a>(
+/// What to change on every picked task.
+pub(super) fn edit_form<'a>(
 	state: &'a State,
 	form: &'a bulk::EditForm,
 	count: usize,
@@ -168,7 +53,7 @@ fn edit_form<'a>(
 		Field::Estimate => crate::ui::controls::text_input("Minutes", &form.estimate)
 			.id(iced::widget::Id::new("bulk-estimate"))
 			.on_input(|value| msg(Action::Estimate(value)))
-			.on_submit(msg(Action::Request(Kind::Edit)))
+			.on_submit(msg(Action::Apply))
 			.size(size)
 			.width(Fill)
 			.into(),
@@ -206,9 +91,9 @@ fn edit_form<'a>(
 	}
 	body.push(
 		row![
-			button(text(format!("Apply to {}…", bulk::tasks_label(count))).size(size))
+			button(text(format!("Apply to {}", bulk::tasks_label(count))).size(size))
 				.style(crate::ui::controls::primary)
-				.on_press_maybe(ready.then(|| msg(Action::Request(Kind::Edit)))),
+				.on_press_maybe(ready.then(|| msg(Action::Apply))),
 			button(text("Cancel").size(size))
 				.style(crate::ui::controls::secondary)
 				.on_press(msg(Action::EditForm(false))),
@@ -305,15 +190,17 @@ pub fn confirmation<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::ui) mod tests {
 	use super::*;
-	use crate::calendar;
+	use crate::app::Screen;
+	use crate::calendar::{self, Event};
+	use crate::task_bulk::Target;
 	use crate::timeblocking as tb;
 	use iced::Size;
 
-	/// Tasks on `list`, untriaged. Nothing here writes: the confirming click
-	/// is only looked at, never acted on.
-	fn listing(screen: Screen, list: &str, titles: &[&str]) -> State {
+	/// Tasks on `list`, untriaged. Nothing here writes: what a click starts on
+	/// a worker is never run.
+	pub fn listing(screen: Screen, list: &str, titles: &[&str]) -> State {
 		let mut state = State::blank();
 		let mut snapshot = calendar::sample_snapshot();
 		snapshot.events.clear();
@@ -345,7 +232,7 @@ mod tests {
 		state
 	}
 
-	fn simulator(state: &State) -> iced_test::Simulator<'_, Message> {
+	pub fn simulator(state: &State) -> iced_test::Simulator<'_, Message> {
 		iced_test::Simulator::with_size(
 			iced_test::core::Settings::default(),
 			Size::new(420.0, 900.0),
@@ -354,35 +241,29 @@ mod tests {
 	}
 
 	/// Clicks `label` and dispatches what it sent, as the app would.
-	fn click(state: &mut State, label: &str) -> Vec<Message> {
+	pub fn click(state: &mut State, label: &str) {
 		let mut ui = simulator(state);
 		ui.click(label)
 			.unwrap_or_else(|_| panic!("no {label:?} to click"));
 		let messages: Vec<Message> = ui.into_messages().collect();
-		messages
+		dispatch(state, messages);
 	}
 
-	fn dispatch(state: &mut State, messages: Vec<Message>) {
+	pub fn dispatch(state: &mut State, messages: Vec<Message>) {
 		for message in messages {
 			let _ = crate::app::update(state, message);
 		}
 	}
 
 	#[test]
-	fn picking_tasks_in_the_inbox_shows_a_warning_with_the_count() {
+	fn deleting_shows_a_warning_with_the_count() {
 		let mut state = listing(
 			Screen::Inbox,
 			"tasks:inbox",
 			&["File the receipt", "Call the plumber", "Renew the passport"],
 		);
-		assert!(simulator(&state).find("3 selected").is_err());
-
-		let messages = click(&mut state, "Select all");
-		dispatch(&mut state, messages);
-		assert!(simulator(&state).find("3 selected").is_ok());
-
-		let messages = click(&mut state, "Delete");
-		dispatch(&mut state, messages);
+		let delete = Action::Do(bulk::Action::Delete, Target::Picked);
+		dispatch(&mut state, vec![msg(Action::PickAll), msg(delete)]);
 		let mut ui = simulator(&state);
 		assert!(ui.find("Delete 3 tasks?").is_ok());
 		assert!(ui.find("• Call the plumber").is_ok());
@@ -394,93 +275,31 @@ mod tests {
 		// Nothing has been written while the warning waits.
 		assert!(state.task_operations.busy.is_empty());
 
-		let messages = click(&mut state, "Cancel");
-		dispatch(&mut state, messages);
+		click(&mut state, "Cancel");
 		assert!(state.task_bulk.pending.is_none());
 		assert!(simulator(&state).find("Delete 3 tasks?").is_err());
 	}
 
 	#[test]
-	fn ignoring_and_editing_warn_with_the_count_too() {
+	fn the_form_edits_every_picked_task() {
 		let mut state = listing(
 			Screen::Inbox,
 			"tasks:inbox",
 			&["File the receipt", "Call the plumber"],
 		);
-		let messages = click(&mut state, "Select all");
-		dispatch(&mut state, messages);
-
-		let messages = click(&mut state, "Ignore");
-		dispatch(&mut state, messages);
-		assert!(simulator(&state).find("Ignore 2 tasks?").is_ok());
-		let _ = crate::app::update(&mut state, Message::TaskBulk(Action::Cancel));
-
-		let messages = click(&mut state, "Edit");
-		dispatch(&mut state, messages);
-		for action in [
-			Action::Field(Field::Priority),
-			Action::Priority(PriorityChoice(zenosyne_core::timeblocking::Priority::P1)),
-		] {
-			let _ = crate::app::update(&mut state, Message::TaskBulk(action));
-		}
-		let messages = click(&mut state, "Apply to 2 tasks…");
-		dispatch(&mut state, messages);
-		let mut ui = simulator(&state);
-		assert!(ui.find("Change 2 tasks?").is_ok());
-		assert!(ui.find("Set the priority to P1 for all 2 tasks.").is_ok());
-		assert!(ui.find("Change 2 tasks").is_ok());
-	}
-
-	#[test]
-	fn the_backlog_offers_the_same_picks() {
-		let mut state = listing(
-			Screen::Backlog,
-			"tasks:backlog",
-			&["Learn the cello", "Paint the fence"],
+		dispatch(
+			&mut state,
+			vec![
+				msg(Action::PickAll),
+				msg(Action::EditForm(true)),
+				msg(Action::Field(Field::Priority)),
+				msg(Action::Priority(PriorityChoice(
+					zenosyne_core::timeblocking::Priority::P1,
+				))),
+			],
 		);
-		let messages = click(&mut state, "Select all");
-		dispatch(&mut state, messages);
-		assert!(simulator(&state).find("2 selected").is_ok());
-		let messages = click(&mut state, "Delete");
-		dispatch(&mut state, messages);
-		assert!(simulator(&state).find("Delete 2 tasks?").is_ok());
-	}
-
-	#[test]
-	fn every_task_list_has_the_select_all_box() {
-		for screen in [
-			Screen::Overdue,
-			Screen::Inbox,
-			Screen::Today,
-			Screen::Triaged,
-			Screen::Backlog,
-		] {
-			let mut state = listing(screen, "tasks:inbox", &["File the receipt"]);
-			// Each list holds the task by its own rule.
-			let task = &mut state.calendar.events[0];
-			match screen {
-				Screen::Overdue => {
-					let yesterday = crate::clock::now().date_naive().pred_opt().unwrap();
-					task.start = calendar::at_clock(yesterday, 0, 0);
-					task.end = task.start + chrono::Duration::days(1);
-				}
-				Screen::Today => {
-					task.start = calendar::at_clock(crate::clock::now().date_naive(), 0, 0);
-					task.end = task.start + chrono::Duration::days(1);
-				}
-				Screen::Triaged => task.calendar_id = "tasks:triaged".into(),
-				Screen::Backlog => task.calendar_id = "tasks:backlog".into(),
-				_ => {}
-			}
-			assert_eq!(
-				crate::task_bulk::shown(&state, screen).len(),
-				1,
-				"{screen:?}"
-			);
-			assert!(
-				simulator(&state).find("Select all").is_ok(),
-				"{screen:?} has no Select all"
-			);
-		}
+		assert!(simulator(&state).find("Edit 2 tasks").is_ok());
+		click(&mut state, "Apply to 2 tasks");
+		assert_eq!(state.task_bulk.running.len(), 2);
 	}
 }

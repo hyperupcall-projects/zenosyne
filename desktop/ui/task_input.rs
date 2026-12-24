@@ -18,6 +18,30 @@ pub fn quick_input<'a>(
 		tokens,
 		size,
 		font,
+		accept: Some(|range| Message::Inbox(crate::inbox::Action::AcceptToken(range))),
+		dismiss: |range| Message::Inbox(crate::inbox::Action::DismissToken(range)),
+		force: None,
+	})
+}
+
+/// [`quick_input`] for the field over a task list, which has no form for Tab
+/// to move a word to. Shift+Enter sends `force`.
+pub fn list_input<'a>(
+	content: impl Into<Element<'a, Message>>,
+	value: &'a str,
+	tokens: Vec<Token>,
+	size: f32,
+	force: Message,
+) -> Element<'a, Message> {
+	Element::new(QuickInput {
+		content: content.into(),
+		value,
+		tokens,
+		size,
+		font: iced::Font::DEFAULT,
+		accept: None,
+		dismiss: |range| Message::TaskBulk(crate::task_bulk::Action::DismissToken(range)),
+		force: Some(force),
 	})
 }
 struct QuickInput<'a> {
@@ -26,6 +50,12 @@ struct QuickInput<'a> {
 	tokens: Vec<Token>,
 	size: f32,
 	font: iced::Font,
+	/// Takes a word out of the title once Tab accepts it.
+	accept: Option<fn(std::ops::Range<usize>) -> Message>,
+	/// Keeps a word in the title once it is clicked.
+	dismiss: fn(std::ops::Range<usize>) -> Message,
+	/// What Shift+Enter sends, where Enter alone does something else.
+	force: Option<Message>,
 }
 impl QuickInput<'_> {
 	// Drawing and hit testing share the same shaping and horizontal scroll offset.
@@ -99,6 +129,20 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for QuickInput<'_>
 	) {
 		let state = tree.children[0].state.downcast_mut::<InputState>();
 		if state.is_focused()
+			&& let Some(force) = &self.force
+			&& let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+				key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
+				modifiers,
+				..
+			}) = event
+			&& modifiers.shift()
+		{
+			shell.publish(force.clone());
+			shell.capture_event();
+			return;
+		}
+		if state.is_focused()
+			&& let Some(accept) = self.accept
 			&& let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
 				key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
 				modifiers,
@@ -120,9 +164,7 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for QuickInput<'_>
 						iced::widget::text_input::Value::new(&self.value[..token.range.start])
 							.len();
 					state.move_cursor_to(new_index);
-					shell.publish(Message::Inbox(crate::inbox::Action::AcceptToken(
-						token.range.clone(),
-					)));
+					shell.publish(accept(token.range.clone()));
 					shell.capture_event();
 					return;
 				}
@@ -158,7 +200,7 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for QuickInput<'_>
 			viewport,
 		);
 		if let Some(range) = dismissed {
-			shell.publish(Message::Inbox(crate::inbox::Action::DismissToken(range)));
+			shell.publish((self.dismiss)(range));
 			shell.capture_event();
 		}
 	}

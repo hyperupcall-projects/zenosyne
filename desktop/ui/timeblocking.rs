@@ -1,7 +1,6 @@
 use super::layout::Metrics;
 use super::section_icon::Section;
 use crate::app::{EventMessage, TaskMessage};
-use crate::calendar::time_format::TimeFormat;
 use crate::{
 	app::{Message, State},
 	calendar::Event,
@@ -12,27 +11,13 @@ use iced::{Color, Element, Fill, Length};
 fn msg(a: impl Into<Message>) -> Message {
 	a.into()
 }
-enum TaskRow<'a> {
-	List { backlog: bool },
-	Available(button::Button<'a, Message>),
-}
-
+/// A task that could go in a block, with `add` to put it there.
 pub fn task_row<'a>(
 	state: &'a State,
 	task: &'a Event,
 	metrics: &Metrics,
-	backlog: bool,
+	add: button::Button<'a, Message>,
 ) -> Element<'a, Message> {
-	task_card(state, task, metrics, TaskRow::List { backlog })
-}
-
-fn task_card<'a>(
-	state: &'a State,
-	task: &'a Event,
-	metrics: &Metrics,
-	kind: TaskRow<'a>,
-) -> Element<'a, Message> {
-	let backlog = matches!(kind, TaskRow::List { backlog: true });
 	let m = tb::metadata(task);
 	let overdue = tb::overdue(task);
 	let over_capacity = tb::block_of(task, &state.calendar.events, tb::day_start_hour(state))
@@ -47,11 +32,9 @@ fn task_card<'a>(
 	let busy = state.task_operations.busy.contains_task(&task.id)
 		|| (task.id == crate::inbox::DRAFT_ID
 			&& state.inbox.draft.as_ref().is_some_and(|d| d.saving));
-	let mut check =
-		button(text(if task.completed { "●" } else { "○" })).style(crate::ui::controls::ghost);
-	if matches!(kind, TaskRow::Available(_)) {
-		check = check.padding([0, 4]);
-	}
+	let mut check = button(text(if task.completed { "●" } else { "○" }))
+		.padding([0, 4])
+		.style(crate::ui::controls::ghost);
 	if state.task_operations.busy.is_empty() {
 		check = check.on_press(Message::Task(TaskMessage::TaskToggled(task.id.clone())));
 	}
@@ -79,7 +62,8 @@ fn task_card<'a>(
 				.style(text::secondary),
 		);
 	}
-	let mut title = button(title_content)
+	let title = button(title_content)
+		.padding([2, 0])
 		.width(Fill)
 		.style(crate::ui::controls::ghost)
 		.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())));
@@ -90,26 +74,10 @@ fn task_card<'a>(
 		line = line.push(super::source_icon::link(&source, 14.0));
 	}
 	let estimate = estimate_button(state, task, metrics.label());
-	let mut content = match kind {
-		TaskRow::Available(add) => {
-			title = title.padding([2, 0]);
-			column![
-				row![title, add].spacing(6).align_y(iced::Center),
-				line.push(estimate.padding(0)).wrap(),
-			]
-		}
-		TaskRow::List { backlog } => {
-			let mut line = line.push(title).push(estimate);
-			if backlog {
-				line = line.push(
-					button(text("Reschedule").size(metrics.label()))
-						.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
-						.style(crate::ui::controls::ghost),
-				);
-			}
-			column![line]
-		}
-	}
+	let mut content = column![
+		row![title, add].spacing(6).align_y(iced::Center),
+		line.push(estimate.padding(0)).wrap(),
+	]
 	.spacing(3);
 	if !m.labels.is_empty() {
 		content = content.push(
@@ -124,23 +92,7 @@ fn task_card<'a>(
 			.style(text::secondary),
 		);
 	}
-	if backlog {
-		content = content.push(
-			text(tb::task_list_name(state, &task.calendar_id))
-				.size(metrics.label() - 1.0)
-				.style(text::secondary),
-		);
-	}
-	if backlog {
-		if let Some(due) = tb::due(task) {
-			let late = due.is_past(crate::clock::now().naive_local());
-			content = content.push(
-				text(due_label(&due, state.config.appearance.time_format))
-					.size(metrics.label() - 1.0)
-					.style(if late { text::danger } else { text::secondary }),
-			);
-		}
-	} else if let Some(deadline) = crate::calendar::deadline::get(task) {
+	if let Some(deadline) = crate::calendar::deadline::get(task) {
 		content = content.push(
 			text(deadline.to_string())
 				.size(metrics.label() - 1.0)
@@ -232,28 +184,6 @@ pub(super) fn drag_ghost<'a>(
 			}
 		})
 		.into()
-}
-
-/// "Due Today", "Due Tomorrow", or "Due Mon, Oct 26" (with the year when it
-/// isn't this one), followed by the time when the deadline has one.
-fn due_label(due: &crate::calendar::deadline::Deadline, time_format: TimeFormat) -> String {
-	let today = crate::clock::now().date_naive();
-	let day = if due.date == today {
-		"Today".to_owned()
-	} else if today.succ_opt() == Some(due.date) {
-		"Tomorrow".to_owned()
-	} else if chrono::Datelike::year(&due.date) == chrono::Datelike::year(&today) {
-		due.date.format("%a, %b %-d").to_string()
-	} else {
-		due.date.format("%a, %b %-d, %Y").to_string()
-	};
-	match due.time {
-		Some(time) => format!(
-			"Due {day} at {}",
-			crate::calendar::time_format::clock(time, time_format)
-		),
-		None => format!("Due {day}"),
-	}
 }
 
 pub(super) fn task_title<'a>(task: &'a Event, size: f32) -> Element<'a, Message> {
@@ -1456,7 +1386,7 @@ fn picker<'a>(state: &'a State, block: &'a Event, metrics: &Metrics) -> Element<
 				.align_y(iced::Center)
 				.into()
 		} else {
-			task_card(state, task, metrics, TaskRow::Available(add))
+			task_row(state, task, metrics, add)
 		};
 		results = results.push(card);
 	}
@@ -1689,87 +1619,7 @@ fn todo_field<'a>(state: &'a State, block_id: &str, metrics: &Metrics) -> Elemen
 /// task is here because it was deliberately parked, not merely because it is
 /// unscheduled.
 pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	let list_id = state
-		.config
-		.calendar
-		.backlog_list
-		.clone()
-		.unwrap_or_else(|| {
-			format!(
-				"tasks:{}",
-				crate::config::CalendarSettings::DEFAULT_BACKLOG_LIST
-			)
-		});
-	let list_name = tb::task_list_name(state, &list_id);
-
-	// The same tasks a bulk action counts, so the two never disagree.
-	let tasks = crate::task_bulk::listed(state, crate::app::Screen::Backlog);
-
-	let query = crate::calendar::search::TextQuery::new(&state.timeblocking.backlog_query);
-	let shown: Vec<_> = tasks
-		.iter()
-		.copied()
-		.filter(|task| query.matches(task))
-		.collect();
-
-	let mut body = column![super::controls::task_search(
-		&state.timeblocking.backlog_query,
-		|value| msg(Action::BacklogQuery(value)),
-		metrics,
-	),]
-	.spacing(8);
-	if let Some(bar) = super::task_bulk::bar(state, crate::app::Screen::Backlog, metrics) {
-		body = body.push(bar);
-	}
-	if tasks.is_empty() {
-		body = body.push(text(format!("No tasks on the {list_name} list")).style(text::secondary));
-	} else if shown.is_empty() {
-		body = body.push(text("No matching tasks").style(text::secondary));
-	}
-	for section in tb::BacklogSection::ALL {
-		let mut contents = column![text(section.label()).size(metrics.label())].spacing(6);
-		for task in shown
-			.iter()
-			.copied()
-			.filter(|task| tb::metadata(task).backlog_section == section)
-		{
-			contents = contents.push(super::task_bulk::with_tick(
-				state,
-				crate::app::Screen::Backlog,
-				task,
-				task_row(state, task, metrics, true),
-				metrics,
-			));
-		}
-		let dragging = state.timeblocking.dragging.is_some();
-		let section_card =
-			container(contents)
-				.padding(8)
-				.width(Fill)
-				.style(move |theme: &iced::Theme| {
-					let palette = theme.extended_palette();
-					container::Style {
-						border: iced::Border {
-							color: if dragging {
-								palette.primary.base.color
-							} else {
-								palette.background.strong.color
-							},
-							width: 1.0,
-							radius: crate::ui::controls::RADIUS_CARD.into(),
-						},
-						..crate::ui::controls::card_surface(theme)
-					}
-				});
-		body = body
-			.push(mouse_area(section_card).on_release(msg(Action::DropBacklogSection(section))));
-	}
-	let content: Element<'a, Message> =
-		container(crate::ui::controls::scroll_pane(body, metrics.padding))
-			.width(Fill)
-			.height(Fill)
-			.into();
-	content
+	super::task_list::view(state, crate::app::Screen::Backlog, metrics, |_| None)
 }
 
 pub use super::timeblocking_focus::distraction_overlay;

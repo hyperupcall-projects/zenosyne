@@ -55,6 +55,7 @@ pub mod task_bulk;
 pub mod task_db;
 pub mod task_edit;
 pub mod task_input;
+pub mod task_list;
 pub mod task_work;
 #[doc(hidden)]
 pub mod test_storage;
