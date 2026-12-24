@@ -360,8 +360,9 @@ pub(super) fn DistractionHabits() -> Element {
 		.filter(|habit| !habit.distraction && !habit.archived)
 		.collect();
 	rsx! {
-		section { class: "settings-section", aria_label: "Distraction habits",
-			sleep::InfoTitle { title: "Distraction habits", info: "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page." }
+		section { class: "settings-section", aria_label: "Habits",
+			h3 { class: "settings-heading", "Habits" }
+			sleep::InfoTitle { title: "Distracting habits", info: "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.", sub: true }
 			for habit in chosen.iter() {
 				div { class: "settings-field", key: "{habit.id}",
 					span { "{habit.name}" }

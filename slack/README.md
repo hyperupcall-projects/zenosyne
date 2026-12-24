@@ -27,7 +27,7 @@ status and pause your Slack notifications in every connected workspace.
 Choose when in Zenosyne's **Settings → Slack**: "Change Slack message when"
 and "Pause Slack notifications when" each take "In a time block", "In a
 routine", or both. The status is 🧘 "Focusing with Zenosyne" unless you
-customize its emoji and text.
+change its emoji and text. Reset restores both.
 
 The side panel tells the bridge what it wants over a private Unix socket,
 `$XDG_RUNTIME_DIR/zenosyne-slack.sock`, whenever that changes and every 20

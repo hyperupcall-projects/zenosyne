@@ -131,11 +131,14 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			desktop_preferences(state, metrics),
 			metrics
 		),
+		section("Calendar", calendar(state, metrics), metrics),
 		section(
 			"Reminders",
 			super::reminders::settings_section(state, metrics),
 			metrics
 		),
+		section_with_info("Tasks", TASKS_INFO, tasks(state, metrics), metrics),
+		section("Habits", habits(state, metrics), metrics),
 		section(
 			"Database sync",
 			column![
@@ -182,14 +185,6 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			]
 			.spacing(metrics.spacing)
 			.into(),
-			metrics
-		),
-		section("Calendar", calendar(state, metrics), metrics),
-		section_with_info("Tasks", TASKS_INFO, tasks(state, metrics), metrics),
-		section_with_info(
-			"Distraction habits",
-			DISTRACTION_INFO,
-			distraction_habits(state, metrics),
 			metrics
 		),
 		section_with_info("Sleep", SLEEP_INFO, sleep(state, metrics), metrics),
@@ -1414,6 +1409,17 @@ fn tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	)
 }
 
+/// Habit settings. Distracting habits are the ones a time block's
+/// "Distracted" button asks about.
+fn habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	subsection_with_info(
+		"Distracting habits",
+		DISTRACTION_INFO,
+		distraction_habits(state, metrics),
+		metrics,
+	)
+}
+
 /// The habits a time block's "Distracted" button asks about.
 fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	use crate::habits::Action;
@@ -1543,51 +1549,41 @@ fn slack<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	use zenosyne_core::slack::{DEFAULT_STATUS_TEXT, StatusEmoji};
 	let settings = &state.config.slack;
 
-	let mut status = column![
+	let (selected_emoji, shown_text) = if settings.custom_status {
+		(settings.status_emoji, settings.status_text.as_str())
+	} else {
+		(StatusEmoji::default(), DEFAULT_STATUS_TEXT)
+	};
+	let at_defaults = selected_emoji == StatusEmoji::default() && shown_text == DEFAULT_STATUS_TEXT;
+
+	let emojis = StatusEmoji::ALL.into_iter().map(|emoji| {
+		button(text(emoji.glyph()).size(metrics.label() + 4.0).center())
+			.style(if emoji == selected_emoji {
+				crate::ui::controls::primary
+			} else {
+				crate::ui::controls::secondary
+			})
+			.on_press(Message::Settings(
+				SettingsMessage::SlackStatusEmojiSelected(emoji),
+			))
+			.into()
+	});
+	let mut reset = crate::ui::controls::quiet_button(text("Reset").size(metrics.label()));
+	if !at_defaults {
+		reset = reset.on_press(Message::Settings(SettingsMessage::SlackStatusReset));
+	}
+	let input = crate::ui::controls::text_input(DEFAULT_STATUS_TEXT, shown_text)
+		.on_input(|value| Message::Settings(SettingsMessage::SlackStatusTextChanged(value)))
+		.size(metrics.label());
+
+	let status = column![
 		slack_moments(
 			"Change Slack message when",
 			settings.status_when,
 			SettingsMessage::SlackStatusWhenToggled,
 			metrics,
 		),
-		switch(
-			"Customize status text and emoji",
-			settings.custom_status,
-			|on| Message::Settings(SettingsMessage::SlackCustomStatusToggled(on)),
-			metrics,
-		),
-	]
-	.spacing(metrics.spacing);
-
-	if settings.custom_status {
-		let emojis = StatusEmoji::ALL.into_iter().map(|emoji| {
-			button(text(emoji.glyph()).size(metrics.label() + 4.0).center())
-				.style(if emoji == settings.status_emoji {
-					crate::ui::controls::primary
-				} else {
-					crate::ui::controls::secondary
-				})
-				.on_press(Message::Settings(
-					SettingsMessage::SlackStatusEmojiSelected(emoji),
-				))
-				.into()
-		});
-		let mut reset = crate::ui::controls::quiet_button(text("Reset").size(metrics.label()));
-		if settings.status_text != DEFAULT_STATUS_TEXT {
-			reset = reset.on_press(Message::Settings(SettingsMessage::SlackStatusTextReset));
-		}
-		let input = crate::ui::controls::text_input(DEFAULT_STATUS_TEXT, &settings.status_text)
-			.on_input(|value| Message::Settings(SettingsMessage::SlackStatusTextChanged(value)))
-			.size(metrics.label());
-		let text_field: Element<'a, Message> = if metrics.breakpoint.is_compact() {
-			column![input, reset].spacing(2.0).width(Fill).into()
-		} else {
-			row![input, reset]
-				.spacing(metrics.spacing)
-				.align_y(Center)
-				.into()
-		};
-		status = status.push(indent(
+		indent(
 			column![
 				text("Emoji").size(metrics.label()),
 				container(
@@ -1597,13 +1593,15 @@ fn slack<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 				)
 				.id("slack-status-emoji"),
 				text("Text").size(metrics.label()),
-				text_field,
+				input,
+				reset,
 			]
 			.spacing(metrics.spacing)
 			.into(),
 			metrics,
-		));
-	}
+		),
+	]
+	.spacing(metrics.spacing);
 
 	column![
 		subsection("Status message", status.into(), metrics),
@@ -1756,7 +1754,7 @@ mod tests {
 	}
 
 	#[test]
-	fn slack_moments_are_independent_and_custom_status_is_revealed_by_its_switch() {
+	fn slack_moments_are_independent_and_status_defaults_can_be_reset() {
 		use crate::app;
 		use iced_test::{Simulator, core::Settings};
 		use zenosyne_core::slack::{DEFAULT_STATUS_TEXT, StatusEmoji};
@@ -1770,9 +1768,17 @@ mod tests {
 			let pause = ui.find("Pause Slack notifications when").unwrap().bounds();
 			assert!(message.y < pause.y);
 			assert!(
-				ui.find("🚀").is_err(),
-				"the emoji stay hidden until customized"
+				ui.find("Customize status text and emoji").is_err(),
+				"emoji and text stay visible without a customize switch"
 			);
+			for emoji in StatusEmoji::ALL {
+				ui.find(emoji.glyph()).unwrap();
+			}
+			ui.find(DEFAULT_STATUS_TEXT).unwrap();
+			let emoji = ui.find("Emoji").unwrap().bounds();
+			let text = ui.find("Text").unwrap().bounds();
+			let reset = ui.find("Reset").unwrap().bounds();
+			assert!(emoji.y < text.y && text.y < reset.y);
 		}
 
 		let send = |state: &mut State, message: SettingsMessage| {
@@ -1796,12 +1802,12 @@ mod tests {
 			slack_settings.pause_notifications_when.time_block
 				&& slack_settings.pause_notifications_when.routine
 		);
+		assert_eq!(
+			state.config.slack.status(),
+			(StatusEmoji::PersonInLotusPosition, DEFAULT_STATUS_TEXT)
+		);
 
-		send(&mut state, SettingsMessage::SlackCustomStatusToggled(true));
 		let mut ui = Simulator::with_size(Settings::default(), size, slack(&state, &metrics));
-		for emoji in StatusEmoji::ALL {
-			ui.find(emoji.glyph()).unwrap();
-		}
 		ui.click("📚").unwrap();
 		let messages: Vec<_> = ui.into_messages().collect();
 		for message in messages {
@@ -1823,6 +1829,11 @@ mod tests {
 		for message in messages {
 			let _ = app::update(&mut state, message);
 		}
+		assert_eq!(
+			state.config.slack.status(),
+			(StatusEmoji::PersonInLotusPosition, DEFAULT_STATUS_TEXT)
+		);
+		assert_eq!(state.config.slack.status_emoji, StatusEmoji::default());
 		assert_eq!(state.config.slack.status_text, DEFAULT_STATUS_TEXT);
 	}
 
@@ -1866,6 +1877,30 @@ mod tests {
 				.collect();
 			assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
 		}
+	}
+
+	#[test]
+	fn settings_sections_keep_calendar_reminders_tasks_and_habits_together() {
+		use iced_test::{Simulator, core::Settings};
+
+		let state = State::blank();
+		let size = iced::Size::new(420.0, 6000.0);
+		let metrics = Metrics::of(size);
+		let mut ui = Simulator::with_size(Settings::default(), size, view(&state, &metrics));
+		let positions: Vec<_> = [
+			"Desktop preferences",
+			"Google Calendar",
+			"Reminders",
+			"Google Tasks",
+			"Distracting habits",
+			"Database sync",
+		]
+		.into_iter()
+		.map(|label| ui.find(label).unwrap().bounds().y)
+		.collect();
+		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+		assert!(ui.find("Habits").is_ok());
+		assert!(ui.find("Distraction habits").is_err());
 	}
 
 	#[test]
@@ -1973,6 +2008,8 @@ mod tests {
 		for width in [200.0, 420.0, 900.0] {
 			let size = iced::Size::new(width, 900.0);
 			let metrics = Metrics::of(size);
+			let mut ui = Simulator::with_size(Settings::default(), size, habits(&state, &metrics));
+			assert!(ui.find("Distracting habits").is_ok(), "{width}");
 			let mut ui = Simulator::with_size(
 				Settings::default(),
 				size,

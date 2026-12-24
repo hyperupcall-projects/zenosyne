@@ -752,10 +752,9 @@ pub enum SettingsMessage {
 
 	/// Whether the Slack status changes in a time block or a routine.
 	SlackStatusWhenToggled(SlackMoment, bool),
-	SlackCustomStatusToggled(bool),
 	SlackStatusEmojiSelected(zenosyne_core::slack::StatusEmoji),
 	SlackStatusTextChanged(String),
-	SlackStatusTextReset,
+	SlackStatusReset,
 	/// Whether Slack notifications pause in a time block or a routine.
 	SlackPauseNotificationsWhenToggled(SlackMoment, bool),
 }

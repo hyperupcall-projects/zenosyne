@@ -138,9 +138,67 @@ pub(super) fn SettingsPage() -> Element {
 			div { class: "settings-body",
 				Preferences { config }
 				MobilePreferences { config }
+				section {
+					class: "settings-section",
+					aria_label: "Calendar",
+					h3 { class: "settings-heading", "Calendar" }
+					h4 { class: "settings-subheading", "Google Calendar" }
+					form {
+						class: "client-form settings-form",
+						onsubmit: move |event| {
+							event.prevent_default();
+							// An empty secret field keeps the stored secret.
+							let secret = if settings_secret().trim().is_empty() {
+								config.peek().calendar.client_secret.clone()
+							} else {
+								settings_secret()
+							};
+							match day::save_google_client(&settings_id(), &secret) {
+								Ok(saved) => {
+									config.set(saved);
+									settings_error.set(None);
+									revision.set(revision() + 1);
+								}
+								Err(error) => settings_error.set(Some(error)),
+							}
+						},
+						{error}
+						label { r#for: "settings-client-id", "Client ID" }
+						input {
+							id: "settings-client-id",
+							class: "client-input",
+							r#type: "text",
+							autocomplete: "off",
+							autocapitalize: "off",
+							spellcheck: "false",
+							value: "{settings_id}",
+							oninput: move |event| settings_id.set(event.value()),
+						}
+						div { class: "settings-title",
+							label { r#for: "settings-client-secret", "Client secret" }
+							Info { title: "Client secret", text: "Leave blank to keep the current secret. After changing the client, use Connect Google to sign in again." }
+						}
+						input {
+							id: "settings-client-secret",
+							class: "client-input",
+							r#type: "password",
+							autocomplete: "off",
+							autocapitalize: "off",
+							spellcheck: "false",
+							value: "{settings_secret}",
+							oninput: move |event| settings_secret.set(event.value()),
+						}
+						div { class: "state-actions",
+							button { class: "btn primary", r#type: "submit", "Save" }
+						}
+					}
+					CalendarOrder { config, calendars: calendars.clone() }
+				}
 				section { class: "settings-section", aria_label: "Reminders",
 					reminders::ReminderSection { config }
 				}
+				Tasks { config, calendars }
+				DistractionHabits {}
 				if crate::assist::SUPPORTED {
 					section { class: "settings-section", aria_label: "Power button",
 						crate::assist::PowerButtonSettings { heading: true }
@@ -209,64 +267,6 @@ pub(super) fn SettingsPage() -> Element {
 				section { class: "settings-section", aria_label: "Notes",
 					notes::NotesSettings { config }
 				}
-				section {
-					class: "settings-section",
-					aria_label: "Calendar",
-					h3 { class: "settings-heading", "Calendar" }
-					h4 { class: "settings-subheading", "Google Calendar" }
-					form {
-						class: "client-form settings-form",
-						onsubmit: move |event| {
-							event.prevent_default();
-							// An empty secret field keeps the stored secret.
-							let secret = if settings_secret().trim().is_empty() {
-								config.peek().calendar.client_secret.clone()
-							} else {
-								settings_secret()
-							};
-							match day::save_google_client(&settings_id(), &secret) {
-								Ok(saved) => {
-									config.set(saved);
-									settings_error.set(None);
-									revision.set(revision() + 1);
-								}
-								Err(error) => settings_error.set(Some(error)),
-							}
-						},
-						{error}
-						label { r#for: "settings-client-id", "Client ID" }
-						input {
-							id: "settings-client-id",
-							class: "client-input",
-							r#type: "text",
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-							value: "{settings_id}",
-							oninput: move |event| settings_id.set(event.value()),
-						}
-						div { class: "settings-title",
-							label { r#for: "settings-client-secret", "Client secret" }
-							Info { title: "Client secret", text: "Leave blank to keep the current secret. After changing the client, use Connect Google to sign in again." }
-						}
-						input {
-							id: "settings-client-secret",
-							class: "client-input",
-							r#type: "password",
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-							value: "{settings_secret}",
-							oninput: move |event| settings_secret.set(event.value()),
-						}
-						div { class: "state-actions",
-							button { class: "btn primary", r#type: "submit", "Save" }
-						}
-					}
-					CalendarOrder { config, calendars: calendars.clone() }
-				}
-				Tasks { config, calendars }
-				DistractionHabits {}
 
 				section { class: "settings-section", aria_label: "Sleep",
 					sleep::SleepSettings { config }
@@ -760,12 +760,12 @@ mod tests {
 		for title in [
 			"Preferences",
 			"Mobile preferences",
+			"Calendar",
 			"Reminders",
+			"Tasks",
+			"Habits",
 			"Database sync",
 			"Notes",
-			"Calendar",
-			"Tasks",
-			"Distraction habits",
 			"Sleep",
 			"Travel",
 			"AI",
@@ -793,7 +793,12 @@ mod tests {
 			"{html}"
 		);
 		assert!(!html.contains("aria-label=\"Google Calendar\""), "{html}");
-		let calendar_section = &html[section_position("Calendar")..section_position("Tasks")];
+		let calendar_section = &html[section_position("Calendar")..section_position("Reminders")];
+		assert!(
+			html[section_position("Habits")..section_position("Database sync")]
+				.contains("<h4 class=\"settings-subheading\">Distracting habits</h4>"),
+			"{html}"
+		);
 		let calendar_positions: Vec<_> = [
 			"<h3 class=\"settings-heading\">Calendar</h3>",
 			"<h4 class=\"settings-subheading\">Google Calendar</h4>",
