@@ -1,5 +1,5 @@
-//! More → About: the app's name, what it is for, who wrote it, its version
-//! and where its source code lives.
+//! More → About: what the app is for, who wrote it, its version and where
+//! its source code lives.
 
 use dioxus::prelude::*;
 use zenosyne_core::about;
@@ -25,7 +25,6 @@ pub fn AboutSheet(on_close: EventHandler<()>) -> Element {
 					}
 				}
 				div { class: "modal-body about-body",
-					h3 { class: "about-name", "{about::NAME}" }
 					p { class: "about-description", "{about::DESCRIPTION}" }
 					dl { class: "about-details",
 						dt { "Author" }
@@ -54,4 +53,32 @@ fn open_repository() {
 		})
 		.await;
 	});
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn the_sheet_is_titled_about_and_shows_every_detail() {
+		fn app() -> Element {
+			rsx! {
+				AboutSheet { on_close: |_| {} }
+			}
+		}
+		let mut dom = VirtualDom::new(app);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("aria-label=\"About\""));
+		assert!(html.contains(">About</h2>"));
+		assert!(!html.contains(about::NAME));
+		for wanted in [
+			about::DESCRIPTION,
+			about::AUTHOR,
+			about::VERSION,
+			about::REPOSITORY,
+		] {
+			assert!(html.contains(wanted), "{wanted} is missing: {html}");
+		}
+	}
 }

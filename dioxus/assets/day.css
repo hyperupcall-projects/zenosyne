@@ -7116,11 +7116,6 @@ button.unresolved-bar:focus-visible {
     gap: 6px;
 }
 
-.about-name {
-    margin: 0;
-    font-size: 20px;
-}
-
 .about-description {
     margin: 0;
     color: var(--muted);

@@ -1,5 +1,5 @@
-//! More → About: the app's name, what it is for, who wrote it, its version
-//! and where its source code lives.
+//! More → About: what the app is for, who wrote it, its version and where
+//! its source code lives.
 
 use iced::widget::{column, container, row, text};
 use iced::{Alignment, Element, Fill, Length};
@@ -34,7 +34,7 @@ pub fn view<'a>(metrics: &Metrics) -> Element<'a, Message> {
 	.width(Fill);
 
 	column![
-		super::controls::page_heading(about::NAME, about::DESCRIPTION, None, metrics),
+		super::controls::page_heading("About", about::DESCRIPTION, None, metrics),
 		container(details)
 			.padding(8)
 			.width(Fill)
@@ -50,6 +50,18 @@ pub fn view<'a>(metrics: &Metrics) -> Element<'a, Message> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn the_page_is_titled_about() {
+		let metrics = Metrics::of(iced::Size::new(420.0, 600.0));
+		let mut ui = iced_test::Simulator::with_size(
+			iced_test::core::Settings::default(),
+			iced::Size::new(420.0, 600.0),
+			view(&metrics),
+		);
+		assert!(ui.find("About").is_ok());
+		assert!(ui.find(about::NAME).is_err());
+	}
 
 	#[test]
 	fn the_repository_link_opens_github() {
