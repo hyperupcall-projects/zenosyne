@@ -1398,6 +1398,7 @@ fn board_layout_renders_at_reference_size_and_in_dark_mode() -> Result<(), Error
 	.map(|(id, name, color)| zenosyne::config::Project {
 		id,
 		name: name.into(),
+		summary: String::new(),
 		color: Some(zenosyne::hex::parse(color).unwrap().into()),
 		directory: None,
 		area: zenosyne::config::PERSONAL_AREA,

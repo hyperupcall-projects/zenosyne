@@ -3986,6 +3986,38 @@ fn every_life_page_and_panel_renders_with_goals_objectives_and_reviews() {
 		};
 		assert!(panel.find(kind).is_ok(), "{kind} chip");
 	}
+	// The project page starts with its summary and ends with its tasks, and
+	// links an objective without leaving for the objective's page.
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut top = |caption: &str| panel.find(caption).unwrap().bounds().y;
+		let tops = [
+			top("Summary"),
+			top("Related objectives"),
+			top("Details"),
+			top("Open tasks"),
+		];
+		assert!(tops.is_sorted(), "{tops:?}");
+		// A dropdown draws its own text, so it is found by its place above
+		// Details, and its first choice by its place under it.
+		let details = panel.find("Details").unwrap().bounds();
+		for y in [details.y - 34.0, details.y - 6.0] {
+			let position = iced::Point::new(details.x + 20.0, y);
+			panel.point_at(position);
+			let _ = panel.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+				position,
+			})]);
+			let _ = panel.simulate(iced_test::simulator::click());
+		}
+		let linked: Vec<_> = panel
+			.into_messages()
+			.filter_map(|message| match message {
+				Message::Life(Action::LinkProject(objective, to)) => Some((objective, to)),
+				_ => None,
+			})
+			.collect();
+		assert_eq!(linked, [(ids[1], project)]);
+	}
 	life(&mut state, Action::Rename("Thesis".into()));
 	{
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));

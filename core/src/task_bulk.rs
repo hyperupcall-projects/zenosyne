@@ -534,6 +534,7 @@ mod tests {
 		projects.items.push(Project {
 			id: WORK,
 			name: "Work".into(),
+			summary: String::new(),
 			color: None,
 			directory: None,
 			area: crate::config::OTHER_AREA,

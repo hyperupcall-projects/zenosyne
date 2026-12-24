@@ -366,6 +366,9 @@ pub struct Project {
 	pub id: u64,
 	/// Slash-separated, so `School/Calculus` reads as a part of `School`.
 	pub name: String,
+	/// What the project is about, shown at the top of its page.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub summary: String,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub color: Option<HexColor>,
 	/// Where the project's files are kept on disk.
@@ -701,6 +704,7 @@ impl Default for ProjectsSettings {
 		.map(|(name, id)| Project {
 			id,
 			name: name.to_owned(),
+			summary: String::new(),
 			color: None,
 			directory: None,
 			area: OTHER_AREA,
@@ -791,6 +795,7 @@ impl ProjectsSettings {
 		self.items.push(Project {
 			id,
 			name,
+			summary: String::new(),
 			color: None,
 			directory: None,
 			area: OTHER_AREA,

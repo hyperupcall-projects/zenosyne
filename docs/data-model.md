@@ -677,7 +677,7 @@ erDiagram
 ```json
 {
   "items": [
-    {"id": 7, "name": "School/Calculus", "color": "#4A90E2",
+    {"id": 7, "name": "School/Calculus", "summary": "", "color": "#4A90E2",
      "directory": "/home/me/school/calc", "area": 3}
   ],
   "areas": [
@@ -700,6 +700,7 @@ erDiagram
 | --- | --- | --- |
 | `Project` | `id` | What tasks and events refer to |
 | | `name` | `/`-separated hierarchy: `School/Calculus` sits under `School` |
+| | `summary` | What the project is about, shown at the top of its page. Optional |
 | | `color` | `#RRGGBB`, optional |
 | | `directory` | Where the project's files are kept |
 | | `area` | Life area ID, or `0` when unassigned |

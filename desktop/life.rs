@@ -256,6 +256,8 @@ pub struct Open {
 	pub target: String,
 	pub check_in: String,
 	pub check_in_note: String,
+	/// A project's summary, as written.
+	pub project_summary: text_editor::Content,
 	/// A project's directory as typed; blank means none.
 	pub directory: String,
 	/// Whether the title is being typed into, rather than shown.
@@ -298,6 +300,7 @@ impl Open {
 			target: String::new(),
 			check_in: String::new(),
 			check_in_note: String::new(),
+			project_summary: text_editor::Content::new(),
 			directory: String::new(),
 			editing_title: false,
 			color_menu: false,
@@ -332,6 +335,7 @@ impl Open {
 				if let Some(project) = projects.get(id) {
 					open.name = project.name.clone();
 					open.color_input = color_input(project.color);
+					open.project_summary = text_editor::Content::with_text(&project.summary);
 					open.directory = project
 						.directory
 						.as_ref()
@@ -487,6 +491,8 @@ pub enum Action {
 	UnlinkProject(u64, u64),
 
 	// A project.
+	/// The summary box on the open project's page was typed into.
+	ProjectSummaryEdited(text_editor::Action),
 	ProjectDirectory(String),
 
 	// The weekly review.
@@ -1369,6 +1375,22 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 
 		Action::UnlinkProject(objective, project) => {
 			edit_objective(state, objective, |o| o.projects.retain(|p| *p != project))
+		}
+
+		Action::ProjectSummaryEdited(action) => {
+			let Some(open) = &mut state.life.open else {
+				return Task::none();
+			};
+			let Selection::Project(id) = open.selection else {
+				return Task::none();
+			};
+			let is_edit = action.is_edit();
+			open.project_summary.perform(action);
+			if !is_edit {
+				return Task::none();
+			}
+			let summary = open.project_summary.text();
+			edit_project(state, id, |project| project.summary = summary)
 		}
 
 		Action::ProjectDirectory(directory) => {
@@ -2291,6 +2313,21 @@ mod tests {
 		assert!(state.life.open.as_ref().unwrap().name_error.is_some());
 		let _ = update(&mut state, Action::Rename("Gym".into()));
 		let _ = update(&mut state, Action::Color(Some(red)));
+		for c in "Lift".chars() {
+			let _ = update(
+				&mut state,
+				Action::ProjectSummaryEdited(text_editor::Action::Edit(text_editor::Edit::Insert(
+					c,
+				))),
+			);
+		}
+		assert_eq!(state.config.projects.get(id).unwrap().summary, "Lift");
+		let _ = update(&mut state, Action::Close);
+		let _ = update(&mut state, Action::Open(Selection::Project(id)));
+		assert_eq!(
+			state.life.open.as_ref().unwrap().project_summary.text(),
+			"Lift"
+		);
 		let _ = update(&mut state, Action::ProjectDirectory(" /tmp/gym ".into()));
 		let project = state.config.projects.get(id).unwrap();
 		assert_eq!(project.name, "Gym");
@@ -2530,6 +2567,7 @@ mod tests {
 		config.projects.area_mut(id).unwrap().vision = "# Strong".into();
 		config.projects.review_mut(today()).reflection = "Fine".into();
 		config.projects.items[0].area = id;
+		config.projects.items[0].summary = "Lift three times a week".into();
 
 		let text = toml::to_string_pretty(&config).unwrap();
 		let read: Config = toml::from_str(&text).unwrap();

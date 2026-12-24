@@ -6,7 +6,9 @@
 
 use chrono::{Datelike, NaiveDate};
 use iced::font::Weight;
-use iced::widget::{Space, button, column, container, mouse_area, progress_bar, row, text};
+use iced::widget::{
+	PickList, Space, button, column, container, mouse_area, progress_bar, row, text,
+};
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::notes::Pastel;
 
@@ -548,6 +550,25 @@ impl<T> std::fmt::Display for Choice<T> {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str(&self.name)
 	}
+}
+
+/// A dropdown of a fixed set of choices, showing the chosen one.
+fn dropdown<'a, T: Copy + PartialEq + 'a>(
+	options: &[T],
+	current: T,
+	caption: impl Fn(T) -> &'static str,
+	on_select: impl Fn(T) -> Message + 'a,
+	size: f32,
+) -> PickList<'a, Choice<T>, Vec<Choice<T>>, Choice<T>, Message> {
+	let choice = |id| Choice {
+		id,
+		name: caption(id).to_owned(),
+	};
+	let options: Vec<_> = options.iter().copied().map(choice).collect();
+	controls::pick_list(options, Some(choice(current)), move |to: Choice<T>| {
+		on_select(to.id)
+	})
+	.text_size(size - 1.0)
 }
 
 fn area_choices(projects: &ProjectsSettings) -> Vec<Choice<u64>> {
@@ -1436,18 +1457,13 @@ fn area_panel<'a>(
 
 		// Goals, with the progress they are listed by.
 		let filter = state.life.goal_filter;
-		let statuses: Vec<_> = Status::ALL
-			.into_iter()
-			.map(|status| Choice {
-				id: status,
-				name: status.label().to_owned(),
-			})
-			.collect();
-		let current = statuses.iter().find(|c| c.id == filter).cloned();
-		let filter_picker = controls::pick_list(statuses, current, |to: Choice<Status>| {
-			msg(Action::GoalFilter(to.id))
-		})
-		.text_size(size - 1.0);
+		let filter_picker = dropdown(
+			&Status::ALL,
+			filter,
+			Status::label,
+			|status| msg(Action::GoalFilter(status)),
+			size,
+		);
 		page = page.push(gap());
 		let mut goals_header = panel_heading("Goals", None, metrics).push(filter_picker);
 		if !area.goals.is_empty() {
@@ -1755,6 +1771,12 @@ pub(crate) fn habit_area_picker<'a>(
 	.into()
 }
 
+/// The least height of a box for a few lines of text, which grows with what
+/// is written.
+fn three_lines(size: f32) -> f32 {
+	3.0 * size * 1.3 + 10.0
+}
+
 fn goal_panel<'a>(
 	state: &'a State,
 	area: &'a LifeArea,
@@ -1766,31 +1788,24 @@ fn goal_panel<'a>(
 	let id = goal.id;
 	let score = score_of(state);
 
-	// Each box is at least three lines tall, and grows with what is written.
-	let three_lines = 3.0 * size * 1.3 + 10.0;
 	let summary = controls::text_editor(&open.goal_summary)
 		.placeholder("What reaching it looks like")
 		.on_action(|action| msg(Action::GoalSummaryEdited(action)))
 		.size(size)
-		.min_height(three_lines);
+		.min_height(three_lines(size));
 	let why = controls::text_editor(&open.goal_why)
 		.placeholder("Why does this matter to you?")
 		.on_action(|action| msg(Action::GoalWhyEdited(action)))
 		.size(size)
-		.min_height(three_lines);
+		.min_height(three_lines(size));
 
-	let statuses: Vec<_> = Status::ALL
-		.into_iter()
-		.map(|status| Choice {
-			id: status,
-			name: status.label().to_owned(),
-		})
-		.collect();
-	let current = statuses.iter().find(|c| c.id == goal.status).cloned();
-	let status_picker = controls::pick_list(statuses, current, move |to: Choice<Status>| {
-		msg(Action::GoalStatus(id, to.id))
-	})
-	.text_size(size - 1.0);
+	let status_picker = dropdown(
+		&Status::ALL,
+		goal.status,
+		Status::label,
+		move |status| msg(Action::GoalStatus(id, status)),
+		size,
+	);
 
 	let mut page = column![
 		panel_title(
@@ -1913,7 +1928,16 @@ fn objective_panel<'a>(
 	let goal_picker = controls::pick_list(goal_options, selected_goal, move |to: Choice<u64>| {
 		msg(Action::ObjectiveGoal(id, to.id))
 	})
-	.text_size(size - 1.0);
+	.text_size(size - 1.0)
+	.width(Fill);
+	let status_picker = dropdown(
+		&Status::ALL,
+		objective.status,
+		Status::label,
+		move |status| msg(Action::ObjectiveStatus(id, status)),
+		size,
+	)
+	.width(Fill);
 
 	let focus = controls::toggler(objective.focus)
 		.label("Focus this week")
@@ -1924,21 +1948,6 @@ fn objective_panel<'a>(
 				.is_open()
 				.then_some(move |on| msg(Action::Focus(id, on))),
 		);
-
-	let mut summary = row![
-		container(progress_line(progress, area_color(area), metrics)).width(Fill),
-		pace_chip(pace, size),
-	]
-	.spacing(8)
-	.align_y(Alignment::Center);
-	if objective.measure == Measure::None && objective.status != Status::Done {
-		summary = row![
-			label("Not measured: it is done when you say so.", metrics).width(Fill),
-			pace_chip(pace, size),
-		]
-		.spacing(8)
-		.align_y(Alignment::Center);
-	}
 
 	let mut page = column![
 		panel_title(
@@ -1956,21 +1965,32 @@ fn objective_panel<'a>(
 			metrics,
 		),
 		description,
-		summary,
-		row![label("Goal", metrics), goal_picker]
-			.spacing(8)
-			.align_y(Alignment::Center),
-		segmented(
-			&Status::ALL,
-			objective.status,
-			Status::label,
-			move |status| msg(Action::ObjectiveStatus(id, status)),
-			size,
-		),
-		focus,
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
+	// Without a measure there is no progress to show.
+	if objective.measure != Measure::None {
+		page = page.push(
+			row![
+				container(progress_line(progress, area_color(area), metrics)).width(Fill),
+				pace_chip(pace, size),
+			]
+			.spacing(8)
+			.align_y(Alignment::Center),
+		);
+	}
+	page = page.push(
+		row![
+			column![label("Goal", metrics), goal_picker]
+				.spacing(4)
+				.width(Length::FillPortion(2)),
+			column![label("Status", metrics), status_picker]
+				.spacing(4)
+				.width(Length::FillPortion(1)),
+		]
+		.spacing(8),
+	);
+	page = page.push(focus);
 
 	// Time frame.
 	let date_value = |date: Option<NaiveDate>| date.map(|d| d.to_string()).unwrap_or_default();
@@ -2021,13 +2041,16 @@ fn objective_panel<'a>(
 	// How progress is measured.
 	page = page.push(gap());
 	page = page.push(panel_heading("Measure", None, metrics));
-	page = page.push(segmented(
-		&Measure::ALL,
-		objective.measure,
-		Measure::label,
-		move |measure| msg(Action::Measure(id, measure)),
-		size,
-	));
+	page = page.push(
+		dropdown(
+			&Measure::ALL,
+			objective.measure,
+			Measure::label,
+			move |measure| msg(Action::Measure(id, measure)),
+			size,
+		)
+		.width(Fill),
+	);
 	match objective.measure {
 		Measure::None => {}
 		Measure::Number => page = page.push(number_editor(objective, open, metrics)),
@@ -2274,7 +2297,7 @@ fn objective_habits<'a>(
 			controls::pick_list(options, None::<Choice<String>>, move |habit| {
 				msg(Action::AddHabit(id, habit.id))
 			})
-			.placeholder("Add a habit that carries it out…")
+			.placeholder("Add a habit…")
 			.text_size(size - 1.0),
 		);
 	}
@@ -2340,9 +2363,65 @@ fn objective_projects<'a>(
 			controls::pick_list(options, None::<Choice<u64>>, move |project| {
 				msg(Action::LinkProject(id, project.id))
 			})
-			.placeholder("Link a project that carries it out…")
+			.placeholder("Link a project…")
 			.text_size(size - 1.0),
 		);
+	}
+	list.into()
+}
+
+/// The objectives a project carries out, linked and unlinked in place.
+fn project_objectives<'a>(
+	state: &'a State,
+	project: u64,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let projects = &state.config.projects;
+	let mut list = column![panel_heading("Related objectives", None, metrics)]
+		.spacing(6)
+		.width(Fill);
+	let mut linked = false;
+	for (area, objective) in projects.objectives_of_project(project) {
+		linked = true;
+		let id = objective.id;
+		list = list.push(
+			row![
+				objective_row(state, area, objective, metrics),
+				button(text("×").size(size))
+					.padding([0, 6])
+					.on_press(msg(Action::UnlinkProject(id, project)))
+					.style(controls::ghost),
+			]
+			.spacing(4)
+			.align_y(Alignment::Center),
+		);
+	}
+
+	// Finished and dropped objectives have no more work to link.
+	let options: Vec<Choice<u64>> = projects
+		.all_objectives()
+		.filter(|(_, objective)| !matches!(objective.status, Status::Done | Status::Dropped))
+		.filter(|(_, objective)| !objective.projects.contains(&project))
+		.map(|(area, objective)| Choice {
+			id: objective.id,
+			name: format!("{} / {}", area.name, objective.name),
+		})
+		.collect();
+	if !options.is_empty() {
+		list = list.push(
+			controls::pick_list(options, None::<Choice<u64>>, move |objective| {
+				msg(Action::LinkProject(objective.id, project))
+			})
+			.placeholder("Link an objective…")
+			.text_size(size - 1.0)
+			.width(Fill),
+		);
+	} else if !linked {
+		list = list.push(label(
+			"No objectives to link. Add them from a goal.",
+			metrics,
+		));
 	}
 	list.into()
 }
@@ -2374,44 +2453,17 @@ fn project_panel<'a>(
 	.spacing(metrics.spacing)
 	.width(Fill);
 
-	// What it is for.
-	let serves: Vec<_> = projects.objectives_of_project(id).collect();
-	page = page.push(gap());
-	page = page.push(panel_heading("Objectives it serves", None, metrics));
-	if serves.is_empty() {
-		page = page.push(label(
-			"Link it from an objective's page to see how it moves your goals.",
-			metrics,
-		));
-	}
-	for (area, objective) in serves {
-		page = page.push(objective_row(state, area, objective, metrics));
-	}
+	page = page.push(label("Summary", metrics));
+	page = page.push(
+		controls::text_editor(&open.project_summary)
+			.placeholder("What is this project about?")
+			.on_action(|action| msg(Action::ProjectSummaryEdited(action)))
+			.size(size)
+			.min_height(three_lines(size)),
+	);
 
-	// Its open tasks.
-	let tasks = project_tasks(state, id);
 	page = page.push(gap());
-	page = page.push(panel_heading("Open tasks", None, metrics));
-	if tasks.is_empty() {
-		page = page.push(label("No open tasks filed under it.", metrics));
-	}
-	let mut list = column![].spacing(2);
-	for task in tasks.iter().take(15) {
-		list = list.push(
-			row![
-				text("○").size(size - 1.0).style(text::secondary),
-				text(task.title.as_str())
-					.size(size)
-					.wrapping(text::Wrapping::WordOrGlyph)
-					.width(Fill),
-			]
-			.spacing(8),
-		);
-	}
-	if tasks.len() > 15 {
-		list = list.push(label(format!("and {} more", tasks.len() - 15), metrics));
-	}
-	page = page.push(list);
+	page = page.push(project_objectives(state, id, metrics));
 
 	// Details.
 	let options = area_choices(projects);
@@ -2445,6 +2497,31 @@ fn project_panel<'a>(
 		]
 		.spacing(4),
 	);
+
+	// Its open tasks.
+	let tasks = project_tasks(state, id);
+	page = page.push(gap());
+	page = page.push(panel_heading("Open tasks", None, metrics));
+	if tasks.is_empty() {
+		page = page.push(label("No open tasks filed under it.", metrics));
+	}
+	let mut list = column![].spacing(2);
+	for task in tasks.iter().take(15) {
+		list = list.push(
+			row![
+				text("○").size(size - 1.0).style(text::secondary),
+				text(task.title.as_str())
+					.size(size)
+					.wrapping(text::Wrapping::WordOrGlyph)
+					.width(Fill),
+			]
+			.spacing(8),
+		);
+	}
+	if tasks.len() > 15 {
+		list = list.push(label(format!("and {} more", tasks.len() - 15), metrics));
+	}
+	page = page.push(list);
 	page = page.push(gap());
 	page = page.push(remove_control(
 		open,

@@ -104,7 +104,7 @@ objective can move to another goal in its area.
 
 | Measure | Progress |
 | --- | --- |
-| None | Done or not: "it is done when you say so" |
+| Done / not done | None: it is done when its status is **Done** |
 | Number | The latest check-in, between a start value and a target, in a unit. The target can be above or below the start. **Check in** records today's value, with an optional note; one check-in per day |
 | Milestones | The share of milestones ticked off |
 | Habits | The average strength of the linked habits |
@@ -117,11 +117,14 @@ frame gone by. More than 10 points behind is **Behind**; past its due date is
 
 ## Projects
 
-A project has a name, a color, a life area and a **Directory** where its
-files are kept. A `/` in the name nests it: `School/Calculus` sits under
+A project has a name, a **Summary**, a color, a life area and a **Directory**
+where its files are kept. A `/` in the name nests it: `School/Calculus` sits under
 `School`.
 
-A project's page lists the **Objectives it serves** and its **Open tasks**.
+A project's page starts with its summary, then its **Related objectives**.
+Choose **Link an objective…** to link one from any area that is not done or
+dropped, or **×** to unlink it. Its **Open tasks** are listed under
+**Details**.
 Removing a project takes it off the tasks filed under it.
 
 Tasks and events are given projects in their details, or with `#Project` when
