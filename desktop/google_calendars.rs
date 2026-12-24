@@ -2,19 +2,20 @@
 //! name and description, which go to Google, and its color, which is
 //! Zenosyne's own.
 
+use iced::widget::text_editor;
 use iced::{Color, Task};
 
 use crate::app::{Message, State, queue_save};
 
 /// The calendar being changed. Nothing is saved until Save.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Editor {
 	pub id: String,
 	/// The name and description as Google had them when the dialog opened.
 	pub saved_name: String,
 	pub saved_description: String,
 	pub name: String,
-	pub description: String,
+	pub description: text_editor::Content,
 	/// The color in Zenosyne, or `None` for Google's.
 	pub color: Option<Color>,
 	/// Google's color, shown while `color` is `None`.
@@ -29,7 +30,8 @@ pub struct Editor {
 impl Editor {
 	/// Whether there is a name or description to send to Google.
 	fn renamed(&self) -> bool {
-		self.name.trim() != self.saved_name || self.description.trim() != self.saved_description
+		self.name.trim() != self.saved_name
+			|| self.description.text().trim() != self.saved_description
 	}
 }
 
@@ -37,7 +39,7 @@ impl Editor {
 pub enum Action {
 	Open(String),
 	Name(String),
-	Description(String),
+	Description(text_editor::Action),
 	/// A color for Zenosyne, or `None` to go back to Google's.
 	Color(Option<Color>),
 	Save,
@@ -65,7 +67,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 					saved_name: calendar.name.clone(),
 					saved_description: calendar.description.clone(),
 					name: calendar.name.clone(),
-					description: calendar.description.clone(),
+					description: text_editor::Content::with_text(&calendar.description),
 					color: state
 						.config
 						.calendar
@@ -116,7 +118,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			if let Some(editor) = state.calendar_dialog.as_mut().filter(|e| !e.saving) {
 				match action {
 					Action::Name(name) => editor.name = name,
-					Action::Description(text) => editor.description = text,
+					Action::Description(action) => editor.description.perform(action),
 					Action::Color(color) => editor.color = color,
 					_ => {}
 				}
@@ -152,7 +154,7 @@ fn save(state: &mut State) -> Task<Message> {
 		let settings = state.config.calendar.clone();
 		let id = editor.id.clone();
 		let name = editor.name.trim().to_owned();
-		let description = editor.description.trim().to_owned();
+		let description = editor.description.text().trim().to_owned();
 		let sent = (id.clone(), name.clone(), description.clone());
 		crate::blocking::run(move || {
 			zenosyne_core::calendar::update_calendar(&settings, &id, &name, &description)
@@ -224,7 +226,21 @@ mod tests {
 		let mut state = state();
 		run(&mut state, Action::Open("work".into()));
 		run(&mut state, Action::Name("  Home ".into()));
-		run(&mut state, Action::Description("Evenings".into()));
+		run(
+			&mut state,
+			Action::Description(text_editor::Action::Move(text_editor::Motion::DocumentEnd)),
+		);
+		run(
+			&mut state,
+			Action::Description(text_editor::Action::Edit(text_editor::Edit::Enter)),
+		);
+		run(
+			&mut state,
+			Action::Description(text_editor::Action::Edit(text_editor::Edit::Insert('!'))),
+		);
+		let editor = state.calendar_dialog.as_ref().unwrap();
+		assert_eq!(editor.description.text().trim(), "Day job\n!");
+		assert!(editor.renamed());
 		// The write itself is the core's; here only its answer is played.
 		let editor = state.calendar_dialog.as_mut().unwrap();
 		editor.saving = true;

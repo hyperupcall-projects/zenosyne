@@ -49,6 +49,22 @@ use google::GoogleError;
 /// Google Calendar in the browser, opened on the day view.
 pub const WEB_URL: &str = "https://calendar.google.com/calendar/r/day";
 
+/// The settings page of the calendar `id` on Google Calendar in the browser,
+/// signed in as the account that holds `calendars`.
+pub fn settings_url(id: &str, calendars: &[Calendar]) -> String {
+	use base64::Engine;
+	let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(id);
+	let mut url = format!("https://calendar.google.com/calendar/r/settings/calendar/{id}");
+	if let Some(account) = calendars
+		.iter()
+		.find(|calendar| calendar.primary && !calendar.is_task_list())
+	{
+		url.push_str("?authuser=");
+		url.push_str(&urlencoding::encode(&account.id));
+	}
+	url
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Connection {
 	#[default]
@@ -3627,6 +3643,28 @@ pub fn sample_snapshot() -> Snapshot {
 #[cfg(test)]
 mod tests {
 	use super::first_day::FirstDayOfWeek;
+
+	#[test]
+	fn a_calendar_s_settings_page_opens_on_the_right_account() {
+		let account = Calendar {
+			id: "me@example.com".into(),
+			name: "Me".into(),
+			color: colors::DEFAULT_EVENT,
+			primary: true,
+			selected_by_google: true,
+			description: String::new(),
+			owned: true,
+		};
+		assert_eq!(
+			settings_url("me@example.com", &[account]),
+			"https://calendar.google.com/calendar/r/settings/calendar/bWVAZXhhbXBsZS5jb20?authuser=me%40example.com"
+		);
+		assert_eq!(
+			settings_url("me@example.com", &[]),
+			"https://calendar.google.com/calendar/r/settings/calendar/bWVAZXhhbXBsZS5jb20"
+		);
+	}
+
 	#[test]
 	fn only_plain_events_can_move_and_never_onto_the_app_calendar() {
 		let mut snapshot = sample_snapshot();

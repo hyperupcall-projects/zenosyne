@@ -84,6 +84,8 @@ and appear at the foot of that day.
   calendar shared with you or subscribed to, those are shown but can't be
   changed. **Save** keeps the color at once and waits for Google to take a new
   name or description; if Google refuses, the dialog stays open and says why.
+  **Open in Google Calendar Settings** opens the calendar's settings page in
+  the browser.
 - **Zenosyne**: the app's own kinds (Tasks, Time Blocks, Habits and
   Sleep), each of which can be shown or hidden and given its own color.
 - **Travel**: whether trips between events are drawn on the grid.

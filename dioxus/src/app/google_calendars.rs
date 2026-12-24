@@ -81,6 +81,7 @@ pub(super) fn Row(
 		.get(&source.id)
 		.map(|color| color.0);
 	let id = source.id.clone();
+	let settings_url = calendar::settings_url(&id, &calendars);
 
 	let pick = {
 		let id = id.clone();
@@ -290,7 +291,7 @@ pub(super) fn Row(
 										"Only its owner can rename this calendar or change its description."
 									}
 								}
-								span { class: "color-popover-label", "Color in Zenosyne" }
+								span { class: "color-popover-label", "Color" }
 								Palette {
 									current: current_color,
 									on_pick: move |color| {
@@ -312,6 +313,18 @@ pub(super) fn Row(
 								}
 								if let Some(message) = dialog_error() {
 									p { class: "error-text", role: "alert", "{message}" }
+								}
+								div { class: "editor-row",
+									div { class: "spacer" }
+									button {
+										class: "btn",
+										r#type: "button",
+										onclick: {
+											let url = settings_url.clone();
+											move |_| crate::notes::open_link(url.clone())
+										},
+										"Open in Google Calendar Settings"
+									}
 								}
 								div { class: "editor-row",
 									div { class: "spacer" }

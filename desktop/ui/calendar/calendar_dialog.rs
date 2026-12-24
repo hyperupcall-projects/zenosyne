@@ -1,5 +1,6 @@
 //! The dialog a Google calendar's name opens over View → Calendars: its name
-//! and description, as Google has them, and its color in Zenosyne.
+//! and description, as Google has them, its color in Zenosyne, and a way to
+//! its settings on Google Calendar.
 
 use super::*;
 use iced::widget::column;
@@ -16,14 +17,18 @@ fn msg(action: Action) -> Message {
 pub(super) fn dialog<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Message>> {
 	let editor = state.calendar_dialog.as_ref()?;
 	let body = controls::scroll_pane(
-		editor_view(editor, metrics),
+		editor_view(editor, &state.calendar.calendars, metrics),
 		iced::Padding::ZERO.right(controls::SCROLLBAR_GUTTER),
 	)
 	.height(Length::Shrink);
 	Some(controls::modal(body, msg(Action::Cancel)))
 }
 
-fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message> {
+fn editor_view<'a>(
+	editor: &'a Editor,
+	calendars: &[calendar::Calendar],
+	metrics: &Metrics,
+) -> Element<'a, Message> {
 	let size = metrics.label();
 	let editable = !editor.saving;
 	let mut body = column![text("Google calendar").size(size + 2.0)]
@@ -31,6 +36,14 @@ fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message
 		.width(Fill);
 
 	if editor.owned {
+		// Without an action the box is locked, while Google is being told.
+		let mut description = controls::text_editor(&editor.description)
+			.placeholder("Description (optional)")
+			.size(size)
+			.height(Length::Fixed(120.0));
+		if editable {
+			description = description.on_action(|action| msg(Action::Description(action)));
+		}
 		body = body
 			.push(controls::field_label("Name", size))
 			.push(
@@ -40,16 +53,11 @@ fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message
 					.on_submit_maybe(editable.then(|| msg(Action::Save))),
 			)
 			.push(controls::field_label("Description", size))
-			.push(
-				controls::text_input("Description (optional)", &editor.description)
-					.size(size)
-					.on_input_maybe(editable.then_some(|text| msg(Action::Description(text))))
-					.on_submit_maybe(editable.then(|| msg(Action::Save))),
-			);
+			.push(description);
 	} else {
 		body = body.push(text(&editor.name).size(size + 4.0));
-		if !editor.description.is_empty() {
-			body = body.push(text(&editor.description).size(size));
+		if !editor.saved_description.is_empty() {
+			body = body.push(text(&editor.saved_description).size(size));
 		}
 		body = body.push(
 			text("Only its owner can rename this calendar or change its description.")
@@ -74,7 +82,7 @@ fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message
 	.on_press_maybe((editor.color.is_some() && editable).then(|| msg(Action::Color(None))))
 	.style(controls::secondary);
 	body = body
-		.push(controls::field_label("Color in Zenosyne", size))
+		.push(controls::field_label("Color", size))
 		.push(palette)
 		.push(reset);
 
@@ -82,6 +90,14 @@ fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message
 		body = body.push(text(error).size(size).style(text::danger));
 	}
 
+	let settings = row![
+		Space::new().width(Fill),
+		button(text("Open in Google Calendar Settings").size(size))
+			.on_press(Message::OpenEventLink(calendar::settings_url(
+				&editor.id, calendars,
+			)))
+			.style(controls::secondary),
+	];
 	let footer = row![
 		Space::new().width(Fill),
 		button(text("Cancel").size(size))
@@ -93,7 +109,7 @@ fn editor_view<'a>(editor: &'a Editor, metrics: &Metrics) -> Element<'a, Message
 	]
 	.spacing(metrics.spacing)
 	.align_y(Alignment::Center);
-	body.push(footer).into()
+	body.push(settings).push(footer).into()
 }
 
 #[cfg(test)]
@@ -142,13 +158,18 @@ mod tests {
 		let _ = crate::google_calendars::update(&mut state, Action::Open("work".into()));
 		let mut ui = sheet(&state);
 		assert!(ui.find("Google calendar").is_ok());
-		assert!(ui.find("Color in Zenosyne").is_ok());
+		assert!(ui.find("Color").is_ok());
 		assert!(ui.find("Description").is_ok());
 		assert!(
 			ui.find("Only its owner can rename this calendar or change its description.")
 				.is_err()
 		);
-		drop(ui);
+		ui.click("Open in Google Calendar Settings").unwrap();
+		assert!(ui.into_messages().any(|message| matches!(
+			message,
+			Message::OpenEventLink(url)
+				if url == "https://calendar.google.com/calendar/r/settings/calendar/d29yaw"
+		)));
 
 		let _ = crate::google_calendars::update(&mut state, Action::Open("holidays".into()));
 		let mut ui = sheet(&state);
