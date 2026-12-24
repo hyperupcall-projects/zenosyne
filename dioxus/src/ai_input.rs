@@ -268,6 +268,17 @@ impl CaptureIcons for Capture {
 	}
 }
 
+/// What a capture's one button asks the phone for. Text has no such button: it
+/// waits for something to be typed, pasted or chosen.
+fn capture_source(capture: Capture) -> Option<&'static str> {
+	match capture {
+		Capture::Voice => Some("voice"),
+		Capture::Picture => Some("camera"),
+		Capture::Upload => Some("file"),
+		Capture::Text | Capture::Manual => None,
+	}
+}
+
 /// The controls for one way of capturing an item other than typing it in: a
 /// button that records, the box for text, or the buttons that take or fetch a
 /// picture.
@@ -279,6 +290,9 @@ pub fn Controls(
 	disabled: bool,
 	mut active: Signal<bool>,
 	#[props(default)] shared_picture: Option<PathBuf>,
+	/// Press the capture's button as soon as the controls appear.
+	#[props(default)]
+	start: bool,
 	on_patch: EventHandler<Patch>,
 	/// Events read from a picture, text or recording, with the source name.
 	on_events: EventHandler<(Vec<ai_input::events::Found>, &'static str)>,
@@ -506,6 +520,17 @@ pub fn Controls(
 	let mut paste_run = run.clone();
 	let mut attach_run = run.clone();
 	let listening = phase() == "Listening";
+	let start_run = run.clone();
+	// A future rather than an effect, which would start again whenever a
+	// signal it read changed.
+	use_future(move || {
+		let mut run = start_run.clone();
+		async move {
+			if let Some(source) = capture_source(capture).filter(|_| start) {
+				run(source, None);
+			}
+		}
+	});
 	rsx! {
 		div { class: "ai-input",
 			match capture {

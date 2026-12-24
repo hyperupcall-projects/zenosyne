@@ -39,6 +39,7 @@ pub mod outage;
 pub mod people;
 pub mod places;
 pub mod pomodoro;
+pub mod quick_menu;
 pub mod recurrence;
 pub mod relational;
 pub mod reminders;

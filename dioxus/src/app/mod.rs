@@ -6,6 +6,7 @@ mod google_calendars;
 pub(crate) use calendar_view::footer_picture;
 mod navigation;
 mod polling;
+mod quick_menu;
 pub(crate) mod settings;
 #[cfg(target_os = "android")]
 mod share;

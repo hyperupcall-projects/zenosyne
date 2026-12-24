@@ -172,7 +172,8 @@
     place-items: center;
     width: 58px;
     height: 58px;
-    margin-top: -30px;
+    /* Clear of the quick menu's button, which rises out of the footer below. */
+    margin-top: -46px;
     padding: 0;
     background: var(--accent);
     color: var(--on-accent);

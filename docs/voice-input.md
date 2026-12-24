@@ -260,6 +260,10 @@ in-memory model debug log and explicit Add step follow the desktop flow. Task
 metadata remains editable under **Task details**, and later recordings refine
 the current draft. Closing the sheet cancels capture and discards pending results.
 
+Recording can also start from the footer's
+[middle button](./tasks.md#capturing-tasks), which begins listening as soon as
+**Record voice** is picked.
+
 The picture menu offers **Take picture**, **Paste image**, and **Choose image
 file**. Use the file picker to select a saved screenshot or photo. Camera capture
 uses Android's camera app at full resolution; clipboard import reads a copied

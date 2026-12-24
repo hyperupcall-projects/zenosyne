@@ -6,6 +6,7 @@ use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::places::DistanceUnit;
+use zenosyne_core::quick_menu::QuickAction;
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 
 #[component]
@@ -136,6 +137,7 @@ pub(super) fn SettingsPage() -> Element {
 			h2 { class: "settings-page-title", "Settings" }
 			div { class: "settings-body",
 				Preferences { config }
+				MobilePreferences { config }
 				section { class: "settings-section", aria_label: "Reminders",
 					reminders::ReminderSection { config }
 				}
@@ -349,6 +351,8 @@ enum PreferenceChange {
 	DistanceUnit(DistanceUnit),
 	Hue(Hue),
 	ColorTuning(Option<TuneStrength>),
+	/// What a circle of the quick menu adds, counted from the left.
+	QuickAction(usize, QuickAction),
 }
 
 impl PreferenceChange {
@@ -368,6 +372,7 @@ impl PreferenceChange {
 				}
 				Self::Hue(value) => config.appearance.hue = value,
 				Self::ColorTuning(value) => config.appearance.set_calendar_tuning(value),
+				Self::QuickAction(circle, value) => config.mobile.set_quick_action(circle, value),
 			}
 			config.clone()
 		})
@@ -375,10 +380,11 @@ impl PreferenceChange {
 	}
 }
 
-#[component]
-fn Preferences(mut config: Signal<Config>) -> Element {
+/// Saves a preference into `config`, and what went wrong the last time.
+fn use_preferences(
+	mut config: Signal<Config>,
+) -> (Callback<PreferenceChange>, Signal<Option<String>>) {
 	let mut error = use_signal(|| None::<String>);
-	let ThemePreferenceState(mut theme) = use_context::<ThemePreferenceState>();
 	let save = use_callback(move |change: PreferenceChange| {
 		let result = zenosyne_core::task_db::path()
 			.ok_or_else(|| "Cannot locate the settings database".to_owned())
@@ -391,6 +397,49 @@ fn Preferences(mut config: Signal<Config>) -> Element {
 			Err(message) => error.set(Some(message)),
 		}
 	});
+	(save, error)
+}
+
+/// What the quick menu's circles add, from the left of the fan to the right.
+#[component]
+fn MobilePreferences(config: Signal<Config>) -> Element {
+	const CIRCLES: [(&str, &str); 4] = [
+		("settings-quick-far-left", "Far left"),
+		("settings-quick-left", "Left"),
+		("settings-quick-right", "Right"),
+		("settings-quick-far-right", "Far right"),
+	];
+	let (save, error) = use_preferences(config);
+	let chosen = config.read().mobile.quick_menu;
+	let circles = CIRCLES.into_iter().zip(chosen).enumerate();
+	rsx! {
+		section { class: "settings-section", aria_label: "Mobile preferences",
+			h3 { class: "settings-heading", "Mobile preferences" }
+			sleep::InfoTitle {
+				title: "Quick add circles",
+				info: "Press the middle button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Choosing what another circle has swaps the two.",
+				sub: true,
+			}
+			div { class: "settings-quick",
+				for (circle, ((id, label), action)) in circles {
+					{
+						preference_choice(id, label, QuickAction::ALL, action, move |value| {
+							save.call(PreferenceChange::QuickAction(circle, value));
+						})
+					}
+				}
+			}
+			if let Some(message) = error() {
+				p { class: "error-text", role: "alert", "{message}" }
+			}
+		}
+	}
+}
+
+#[component]
+fn Preferences(config: Signal<Config>) -> Element {
+	let ThemePreferenceState(mut theme) = use_context::<ThemePreferenceState>();
+	let (save, error) = use_preferences(config);
 	let settings = config.read();
 	let time_format = settings.appearance.time_format;
 	let day_end = settings.calendar.day_start_hour();
@@ -710,6 +759,7 @@ mod tests {
 		let mut previous = 0;
 		for title in [
 			"Preferences",
+			"Mobile preferences",
 			"Reminders",
 			"Database sync",
 			"Notes",
@@ -726,7 +776,8 @@ mod tests {
 			assert!(position > previous, "{title} out of order in {html}");
 			previous = position;
 		}
-		let preferences = &html[section_position("Preferences")..section_position("Reminders")];
+		let preferences =
+			&html[section_position("Preferences")..section_position("Mobile preferences")];
 		assert!(!preferences.contains(">Borders</h4>"), "{preferences}");
 		assert!(!preferences.contains("Border depth"), "{preferences}");
 		let password = html.find("id=\"settings-encryption-password\"").unwrap();
@@ -804,6 +855,10 @@ mod tests {
 			("settings-distance-unit", 2),
 			("settings-theme", 6),
 			("settings-theme-hue", 7),
+			("settings-quick-far-left", 8),
+			("settings-quick-left", 8),
+			("settings-quick-right", 8),
+			("settings-quick-far-right", 8),
 		] {
 			let menu = select(&html, id);
 			assert_eq!(menu.matches("<option").count(), count, "{id}: {menu}");
@@ -847,6 +902,11 @@ mod tests {
 		assert_eq!(defaults.appearance.hue, Hue::Cream);
 		assert!(defaults.appearance.tune_colors);
 		PreferenceChange::Hue(Hue::Blue).save(&path).unwrap();
+		let saved = PreferenceChange::QuickAction(0, QuickAction::Upload)
+			.save(&path)
+			.unwrap();
+		assert_eq!(saved.mobile.quick_menu[0], QuickAction::Upload);
+		assert_eq!(saved.mobile.quick_menu[3], QuickAction::Voice);
 		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
 		PreferenceChange::ColorTuning(Some(TuneStrength::Low))
 			.save(&path)

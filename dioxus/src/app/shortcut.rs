@@ -55,6 +55,7 @@ pub(super) fn LauncherShortcuts() -> Element {
 		mut show_create,
 		mut create_capture,
 		mut create_kind,
+		mut create_started,
 		mut create_range,
 		..
 	} = use_context::<Panels>();
@@ -79,6 +80,7 @@ await new Promise(() => {});
 			};
 			create_capture.set(Capture::Manual);
 			create_range.set(None);
+			create_started.set(false);
 			create_kind.set(Some(kind));
 			show_create.set(true);
 		}
