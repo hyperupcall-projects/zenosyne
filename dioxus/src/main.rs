@@ -854,6 +854,9 @@ fn EventCheck(
 				});
 			},
 			if words {
+				if checked {
+					{timeline_action_glyph(calendar::timeline_actions::CHECK_PATH)}
+				}
 				"Done"
 			} else {
 			span { class: "event-check-box", "aria-hidden": "true",
@@ -1577,12 +1580,11 @@ fn TimelineActions(
 	let incoming = event.completed;
 	let checked = use_signal(move || incoming);
 	let saving = use_signal(|| false);
-	let habit = kind.is_habit().then_some("true");
 	rsx! {
-		div { class: "timeline-controls", "data-habit": habit,
+		div { class: "timeline-controls",
 			if let Some(label) = kind.primary() {
 				div { class: "timeline-action-primary",
-					if kind == Kind::Task {
+					if kind.is_task() {
 						EventCheck { key: "{event.id}:{event.completed}", event: event.clone(), words: true, shared_state: (checked, saving) }
 					} else {
 						button { class: "timeline-primary", r#type: "button", disabled: disabled || primary_busy,
@@ -1608,15 +1610,14 @@ fn TimelineActions(
                         else {{
                             menu.showPopover();
                             const anchor = document.querySelector('[popovertarget=' + CSS.escape({id}) + ']').getBoundingClientRect();
-                            const gap = menu.dataset.habit ? -1 : 3;
                             const left = Math.max(4, Math.min(anchor.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4));
-                            const below = anchor.bottom + gap + menu.offsetHeight <= innerHeight - 1;
-                            const y = below ? anchor.bottom + gap : anchor.top - menu.offsetHeight - gap;
+                            const below = anchor.bottom - 1 + menu.offsetHeight <= innerHeight - 4;
+                            const y = below ? anchor.bottom - 1 : anchor.top - menu.offsetHeight + 1;
                             const top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4));
                             menu.style.left = left + 'px';
                             menu.style.top = top + 'px';
                             menu.dataset.placement = below ? 'below' : 'above';
-                            menu.toggleAttribute('data-attached', !!menu.dataset.habit &&
+                            menu.toggleAttribute('data-attached',
                                 Math.abs(left + menu.offsetWidth - anchor.right) < 1 &&
                                 left <= anchor.left && Math.abs(y - top) < 1);
                             [...menu.querySelectorAll('button:not(:disabled)')].find(el => el.getClientRects().length)?.focus();
@@ -1627,7 +1628,6 @@ fn TimelineActions(
 			}
 			div {
 				id: menu_id, class: "timeline-action-menu", popover: "auto", role: "menu",
-				"data-habit": habit,
 				aria_label: "Actions for {display_title}",
 				onkeydown: move |key| {
 					if matches!(key.key(), Key::ArrowDown | Key::ArrowUp) {
@@ -1642,7 +1642,7 @@ fn TimelineActions(
 				},
 				if let Some(label) = kind.primary() {
 					div { class: "timeline-menu-primary",
-						if kind == Kind::Task {
+						if kind.is_task() {
 							EventCheck { key: "{task.id}:{task.completed}", event: task, words: true, shared_state: (checked, saving), on_toggle: move |_| close_task() }
 						} else {
 							button { r#type: "button", role: "menuitem", disabled: disabled || primary_busy,
@@ -1662,9 +1662,7 @@ fn TimelineActions(
 				}
 				button { r#type: "button", role: "menuitem", disabled,
 					onclick: move |_| { close_edit(); editor::open_next_in_editor(); on_edit.call(()); },
-					if kind.is_habit() {
-						{timeline_action_glyph(EDIT_PATH)}
-					}
+					{timeline_action_glyph(EDIT_PATH)}
 					"Edit"
 				}
 			}
@@ -2699,7 +2697,7 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn the_calendar_offers_execute_focus_and_edit_actions() {
+	fn all_timeline_blocks_share_the_action_menu() {
 		fn app() -> Element {
 			let start = Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).unwrap();
 			let event = Event {
@@ -2723,10 +2721,21 @@ mod sheet_tests {
 			let mut block = event.clone();
 			block.id = "block".into();
 			block.details.habit = false;
+			let meeting = Event::new("meeting", "work", "Standup", start, event.end);
+			let mut sleep = Event::new(
+				"night",
+				calendar::sleep::SOURCE_ID,
+				"Sleep",
+				start,
+				event.end,
+			);
+			sleep.details.sleep = Some(calendar::sleep::Record::planned(start.date_naive()));
+			let mut task = Event::new("task:notes", "tasks:inbox", "File notes", start, event.end);
+			task.completed = true;
 			let snapshot = calendar::Snapshot {
 				revision: 0,
 				calendars: vec![],
-				events: vec![event, linked, block],
+				events: vec![event, linked, block, meeting, sleep, task],
 				day: today(),
 				fetched_at: start,
 				notice: None,
@@ -2753,17 +2762,24 @@ mod sheet_tests {
 		assert_eq!(html.matches(">Executed<").count(), 2, "{html}");
 		assert_eq!(
 			html.matches(calendar::timeline_actions::CHECK_PATH).count(),
-			2,
+			4,
 			"{html}"
 		);
 		assert_eq!(
 			html.matches(calendar::timeline_actions::EDIT_PATH).count(),
-			2,
+			6,
 			"{html}"
 		);
 		assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
 		assert_eq!(html.matches(">Focus<").count(), 2, "{html}");
-		assert_eq!(html.matches(">Edit<").count(), 3, "{html}");
+		assert_eq!(html.matches(">Record<").count(), 2, "{html}");
+		assert_eq!(html.matches(">Done<").count(), 2, "{html}");
+		assert_eq!(html.matches(">Edit<").count(), 6, "{html}");
+		assert_eq!(
+			html.matches("class=\"timeline-controls\"").count(),
+			6,
+			"{html}"
+		);
 		assert!(!html.contains("event-check"), "{html}");
 		let block = html
 			.split_once("class=\"grid-event timeline-block\"")

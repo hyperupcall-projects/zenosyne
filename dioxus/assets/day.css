@@ -7781,19 +7781,26 @@ html.assist-peek .app {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0 5px;
     height: 100%;
-    border: 1px solid var(--ev-edge);
-    background: color-mix(in srgb, currentColor 5%, var(--ev-fill));
-    color: inherit;
-    font: 400 10px "Zenosyne Sans", sans-serif;
+    border: 1px solid var(--edge);
+    background: var(--card);
+    color: var(--on-card);
+    font: 500 11px "Zenosyne Sans", sans-serif;
     cursor: pointer;
 }
-.timeline-primary { width: var(--timeline-primary-width); border-radius: 5px 0 0 5px; }
-.timeline-more { width: 22px; padding: 0; border-radius: 5px; }
-.timeline-primary:hover, .timeline-more:hover, .timeline-primary[aria-pressed="true"] {
-    background: color-mix(in srgb, currentColor 16%, var(--ev-fill));
+.timeline-primary {
+    width: var(--timeline-primary-width);
+    border-radius: 5px 0 0 5px;
+    /* The measured width budgets 4px per side, including the border. */
+    padding: 0 3px;
+    gap: 3px;
+    white-space: nowrap;
 }
+.timeline-more { width: 22px; padding: 0; border-radius: 5px; }
+.timeline-controls :is(.timeline-primary, .timeline-more):enabled:hover {
+    background: var(--hover);
+}
+.timeline-action-glyph { width: 10px; height: 10px; flex: none; }
 .timeline-primary:focus-visible, .timeline-more:focus-visible, .timeline-open:focus-visible {
     outline: 2px solid currentColor; outline-offset: -2px;
 }
@@ -7809,17 +7816,22 @@ html.assist-peek .app {
     inset: auto;
     margin: 0;
     padding: 3px;
-    min-width: 112px;
+    width: max-content;
+    min-width: min(70px, calc(100vw - 8px));
     max-width: calc(100vw - 8px);
-    color: var(--text);
+    color: var(--on-card);
     background: var(--card);
     border: 1px solid var(--edge);
     border-radius: var(--radius-small);
-    box-shadow: var(--shadow-menu);
+    box-shadow: var(--shadow-nav);
+    overflow: visible;
 }
 .timeline-action-menu button {
     appearance: none;
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 3px;
     width: 100%;
     min-height: 32px;
     padding: 5px 10px;
@@ -7830,6 +7842,7 @@ html.assist-peek .app {
     text-align: left;
     font: inherit;
     font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
 }
 .timeline-action-menu button:is(:hover, :focus-visible) { background: var(--hover); }
@@ -7841,44 +7854,14 @@ html.assist-peek .app {
     .timeline-menu-primary { display: none; }
 }
 
-.timeline-controls[data-habit] :is(.timeline-primary, .timeline-more),
-.timeline-action-menu[data-habit] {
-    background: var(--card);
-    color: var(--on-card);
-    border-color: var(--edge);
-}
-.timeline-controls[data-habit] .timeline-primary {
-    /* The measured width budgets 4px per side, including the border. */
-    padding-inline: 3px;
-    gap: 3px;
-    font-size: 11px;
-    font-weight: 500;
-    white-space: nowrap;
-}
-.timeline-action-glyph { width: 10px; height: 10px; flex: none; }
-.timeline-controls[data-habit] :is(.timeline-primary, .timeline-more):hover {
-    background: var(--hover);
-}
-.timeline-action-menu[data-habit] {
-    width: max-content;
-    min-width: min(70px, calc(100vw - 8px));
-    box-shadow: var(--shadow-nav);
-    overflow: visible;
-}
-.timeline-action-menu[data-habit] button {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    white-space: nowrap;
-}
-.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached]:popover-open) .timeline-more {
+.timeline-controls:has(+ .timeline-action-menu[data-attached]:popover-open) .timeline-more {
     background: var(--card);
 }
-.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached][data-placement="below"]:popover-open) .timeline-more {
+.timeline-controls:has(+ .timeline-action-menu[data-attached][data-placement="below"]:popover-open) .timeline-more {
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }
-.timeline-controls[data-habit]:has(+ .timeline-action-menu[data-attached][data-placement="above"]:popover-open) .timeline-more {
+.timeline-controls:has(+ .timeline-action-menu[data-attached][data-placement="above"]:popover-open) .timeline-more {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
 }

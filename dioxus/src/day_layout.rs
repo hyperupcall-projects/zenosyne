@@ -165,7 +165,9 @@ pub(crate) enum EventKind {
 	/// A night with Record.
 	Night,
 	/// A task with Done.
-	Check,
+	Check {
+		completed: bool,
+	},
 	Plain,
 }
 
@@ -183,7 +185,9 @@ impl EventKind {
 		} else if !hidden && timed.event.details.sleep.is_some() {
 			Self::Night
 		} else if crate::shows_completion(&timed.event, search) {
-			Self::Check
+			Self::Check {
+				completed: timed.event.completed,
+			}
 		} else {
 			Self::Plain
 		}
@@ -195,7 +199,7 @@ impl EventKind {
 			Self::Block => Kind::TimeBlock,
 			Self::Habit { completed } => Kind::Habit { completed },
 			Self::Night => Kind::Sleep,
-			Self::Check => Kind::Task,
+			Self::Check { completed } => Kind::Task { completed },
 			Self::Plain => Kind::Event,
 		}
 	}
@@ -579,11 +583,11 @@ mod tests {
 	fn compact_actions_leave_room_for_the_title() {
 		let plain = EventKind::Plain.text_width(200.0);
 		assert!((plain - (199.0 - 10.0 - 26.0)).abs() < 0.01);
-		assert!(
-			(EventKind::Check.text_width(200.0)
-				- (plain - calendar::timeline_actions::Kind::Task.primary_width()))
-			.abs()
-				< 0.01
+		let task = EventKind::Check { completed: false };
+		assert!((task.text_width(200.0) - (plain - task.actions().primary_width())).abs() < 0.01);
+		assert_eq!(
+			task.text_width(200.0),
+			EventKind::Check { completed: true }.text_width(200.0)
 		);
 		assert!(
 			EventKind::Habit { completed: false }.text_width(200.0)

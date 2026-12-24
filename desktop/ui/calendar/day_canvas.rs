@@ -64,8 +64,8 @@ impl Block {
 			ActionKind::Habit {
 				completed: self.completion.is_some_and(Completion::completed),
 			}
-		} else if self.completion.is_some() {
-			ActionKind::Task
+		} else if let Some(Completion::Task(completed)) = self.completion {
+			ActionKind::Task { completed }
 		} else {
 			ActionKind::Event
 		}
@@ -120,27 +120,21 @@ impl Block {
 		count: usize,
 		viewport: Rectangle,
 	) -> Rectangle {
-		let kind = self.action_kind();
-		if kind.is_habit() {
-			let trigger = snap(timeline_controls(kind, block).2);
-			let width = if count == 1 { 70.0 } else { 92.0 };
-			let height = count as f32 * MENU_ROW + 2.0 * MENU_PADDING;
-			let right = trigger.x + trigger.width;
-			let bottom = trigger.y + trigger.height;
-			let y = if bottom + height <= viewport.y + viewport.height {
-				bottom - 1.0
-			} else {
-				trigger.y - height + 1.0
-			};
-			let width = f32::min(width, viewport.width);
-			Rectangle {
-				x: (right - width).clamp(viewport.x, viewport.x + (viewport.width - width)),
-				y: y.clamp(viewport.y, viewport.y + (viewport.height - height).max(0.0)),
-				width,
-				height,
-			}
+		let trigger = snap(timeline_controls(self.action_kind(), block).2);
+		let width = f32::min(if count == 1 { 70.0 } else { 92.0 }, viewport.width);
+		let height = count as f32 * MENU_ROW + 2.0 * MENU_PADDING;
+		let right = trigger.x + trigger.width;
+		let below = trigger.y + trigger.height - 1.0;
+		let y = if below + height <= viewport.y + viewport.height {
+			below
 		} else {
-			action_menu_bounds(block, count, viewport)
+			trigger.y - height + 1.0
+		};
+		Rectangle {
+			x: (right - width).clamp(viewport.x, viewport.x + (viewport.width - width)),
+			y: y.clamp(viewport.y, viewport.y + (viewport.height - height).max(0.0)),
+			width,
+			height,
 		}
 	}
 
@@ -2059,16 +2053,7 @@ impl DayCanvas {
 			);
 			let kind = block.action_kind();
 			let (_, primary, more) = timeline_controls(kind, block_bounds);
-			draw_controls(
-				frame,
-				theme,
-				kind,
-				primary,
-				more,
-				block.completion.is_some_and(Completion::completed),
-				ink,
-				edge,
-			);
+			draw_controls(frame, theme, kind, primary, more);
 		}
 	}
 
@@ -2466,7 +2451,6 @@ impl DayCanvas {
 			return;
 		};
 		let block = &self.blocks[index];
-		let (_, ink) = block.paint(theme, self.tuning);
 		match part {
 			HoverPart::Body => {}
 			HoverPart::Action(part) => {
@@ -2475,7 +2459,9 @@ impl DayCanvas {
 				let radius = control_radius(snap(primary), snap(more), part);
 				frame.fill(
 					&Path::rounded_rectangle(part.position(), part.size(), radius),
-					ink.scale_alpha(0.09),
+					crate::ui::controls::card_color(theme)
+						.text
+						.scale_alpha(0.09),
 				);
 				frame.stroke(
 					&inner_outline(part, radius, 1.0),
@@ -3408,24 +3394,6 @@ pub(super) fn timeline_controls(
 	(label, primary, more)
 }
 
-pub(super) fn action_menu_bounds(block: Rectangle, count: usize, viewport: Rectangle) -> Rectangle {
-	let width = 112.0_f32.min(viewport.width);
-	let height = count as f32 * MENU_ROW + 2.0 * MENU_PADDING;
-	Rectangle {
-		x: (block.x + block.width - width).clamp(
-			viewport.x,
-			(viewport.x + viewport.width - width).max(viewport.x),
-		),
-		y: if block.y + 26.0 + height <= viewport.y + viewport.height {
-			block.y + 26.0
-		} else {
-			(block.y - height).max(viewport.y)
-		},
-		width,
-		height,
-	}
-}
-
 /// A block menu's rows sit inside a little padding, like the webview's.
 const MENU_PADDING: f32 = 3.0;
 const MENU_ROW: f32 = 28.0;
@@ -3454,16 +3422,11 @@ fn draw_action_menu(
 ) {
 	let palette = theme.extended_palette();
 	let bounds = snap(bounds);
-	let habit = kind.is_habit();
-	let card = if habit {
-		crate::ui::controls::card_color(theme)
-	} else {
-		palette.background.base
-	};
+	let card = crate::ui::controls::card_color(theme);
 	let edge = crate::ui::controls::edge_color(theme);
 	let right = bounds.x + bounds.width;
 	let bottom = bounds.y + bounds.height;
-	let aligned = habit && right == trigger.x + trigger.width && bounds.x <= trigger.x;
+	let aligned = right == trigger.x + trigger.width && bounds.x <= trigger.x;
 	let joins_below = aligned && bounds.y == trigger.y + trigger.height - 1.0;
 	let joins_above = aligned && bottom == trigger.y + 1.0;
 	let radius = iced::border::Radius {
@@ -3473,16 +3436,10 @@ fn draw_action_menu(
 		bottom_right: if joins_above { 0.0 } else { MENU_RADIUS },
 	};
 	let depth = if palette.is_dark { 2.5 } else { 1.0 };
-	let shadow_scale = if habit { 0.55 } else { 1.0 };
-	let offset_scale = if habit { 1.0 } else { 2.0 };
 	for (drop, alpha) in EVENT_DROPS {
 		frame.fill(
-			&Path::rounded_rectangle(
-				Point::new(bounds.x, bounds.y + drop * offset_scale),
-				bounds.size(),
-				radius,
-			),
-			Color::BLACK.scale_alpha(alpha * depth * shadow_scale),
+			&Path::rounded_rectangle(Point::new(bounds.x, bounds.y + drop), bounds.size(), radius),
+			Color::BLACK.scale_alpha(alpha * depth * 0.55),
 		);
 	}
 	frame.fill(
@@ -3509,13 +3466,9 @@ fn draw_action_menu(
 			card.color,
 		);
 	}
-	for (index, label) in labels.iter().enumerate() {
+	let selection = palette.background.weaker;
+	for (index, &label) in labels.iter().enumerate() {
 		let row = menu_row(bounds, index);
-		let selection = if habit {
-			palette.background.weaker
-		} else {
-			palette.primary.weak
-		};
 		let ink = if index == selected {
 			frame.fill(
 				&Path::rounded_rectangle(row.position(), row.size(), MENU_ROW_RADIUS.into()),
@@ -3526,14 +3479,12 @@ fn draw_action_menu(
 			card.text
 		};
 		let mut left = row.x + MENU_LABEL_INSET;
-		let glyph = if !habit {
-			None
-		} else if *label == "Edit" {
-			Some(timeline_actions::EDIT_PATH)
-		} else if kind.shows_check() {
-			Some(timeline_actions::CHECK_PATH)
-		} else {
-			None
+		let glyph = match label {
+			"Edit" => Some(timeline_actions::EDIT_PATH),
+			_ if kind.shows_check() && kind.primary() == Some(label) => {
+				Some(timeline_actions::CHECK_PATH)
+			}
+			_ => None,
 		};
 		if let Some(path) = glyph {
 			draw_action_glyph(frame, path, left, row.center_y(), ink);
@@ -3589,9 +3540,6 @@ fn draw_controls(
 	kind: ActionKind,
 	primary: Rectangle,
 	more: Rectangle,
-	done: bool,
-	ink: Color,
-	edge: Color,
 ) {
 	let (primary, more) = (snap(primary), snap(more));
 	if more.width <= 0.0 || more.height <= 0.0 {
@@ -3607,20 +3555,11 @@ fn draw_controls(
 		more
 	};
 	let radius = iced::border::Radius::from(BLOCK_ACTION_RADIUS);
-	let habit = kind.is_habit();
-	let (fill, ink, edge) = if habit {
-		let card = crate::ui::controls::card_color(theme);
-		(
-			card.color,
-			card.text,
-			crate::ui::controls::edge_color(theme),
-		)
-	} else {
-		(ink.scale_alpha(0.05), ink, edge)
-	};
+	let card = crate::ui::controls::card_color(theme);
+	let edge = crate::ui::controls::edge_color(theme);
 	frame.fill(
 		&Path::rounded_rectangle(whole.position(), whole.size(), radius),
-		fill,
+		card.color,
 	);
 	let line = Stroke {
 		style: Style::Solid(edge),
@@ -3628,21 +3567,7 @@ fn draw_controls(
 		..Stroke::default()
 	};
 	if joined {
-		if done && !habit {
-			frame.fill(
-				&Path::rounded_rectangle(
-					primary.position(),
-					primary.size(),
-					control_radius(primary, more, primary),
-				),
-				ink.scale_alpha(0.16),
-			);
-		}
-		if habit {
-			draw_habit_action(frame, primary, kind, ink);
-		} else {
-			draw_action_label(frame, primary, kind.primary().unwrap_or_default(), ink);
-		}
+		draw_primary_action(frame, primary, kind, card.text);
 		frame.stroke(
 			&Path::line(
 				Point::new(more.x + 0.5, more.y),
@@ -3651,14 +3576,14 @@ fn draw_controls(
 			line,
 		);
 	}
-	draw_caret(frame, more, ink);
+	draw_caret(frame, more, card.text);
 	frame.stroke(&inner_outline(whole, radius, 1.0), line);
 }
 
-fn draw_habit_action(frame: &mut Frame, rect: Rectangle, kind: ActionKind, ink: Color) {
-	use timeline_actions::{CHECK_PATH, GLYPH_GAP, GLYPH_SIZE, HABIT_TEXT_SIZE};
+fn draw_primary_action(frame: &mut Frame, rect: Rectangle, kind: ActionKind, ink: Color) {
+	use timeline_actions::{CHECK_PATH, GLYPH_GAP, GLYPH_SIZE, TEXT_SIZE};
 
-	let size = HABIT_TEXT_SIZE.min(rect.height);
+	let size = TEXT_SIZE.min(rect.height);
 	let lead = if kind.shows_check() && rect.height >= GLYPH_SIZE {
 		GLYPH_SIZE + GLYPH_GAP
 	} else {
@@ -3750,26 +3675,6 @@ fn draw_caret(frame: &mut Frame, rect: Rectangle, ink: Color) {
 			..Stroke::default()
 		},
 	);
-}
-
-fn draw_action_label(frame: &mut Frame, rect: Rectangle, name: &str, ink: Color) {
-	// Keep the label inside its box even in overlapping columns.
-	let size = (10.0 * ((rect.width - 2.0).max(0.0) / text_width_of(name, 10.0)).min(1.0))
-		.min(rect.height.max(0.0));
-	if size > 0.0 {
-		fill_glyphs(
-			frame,
-			Text {
-				content: name.into(),
-				position: Point::new(rect.center_x(), rect.center_y()),
-				color: ink,
-				size: Pixels(size),
-				align_x: iced::alignment::Horizontal::Center.into(),
-				align_y: iced::alignment::Vertical::Center,
-				..Text::default()
-			},
-		);
-	}
 }
 
 /// Blends a color toward white, for the lighter shade an unconfirmed time

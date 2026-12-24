@@ -1756,7 +1756,7 @@ fn time_block_regions_dispatch_different_actions() {
 			assert!(focus.x >= label.x + label.width);
 			assert_eq!(focus.y, more.y);
 			assert!(more.y + more.height < bounds.y + bounds.height);
-			let menu = action_menu_bounds(
+			let menu = canvas.blocks[0].menu_bounds(
 				bounds,
 				if visible { 2 } else { 3 },
 				Rectangle::with_size(Size::new(width, 1440.0)),
@@ -1803,11 +1803,34 @@ fn time_block_regions_dispatch_different_actions() {
 #[test]
 fn a_timeline_menu_stays_inside_the_scrolled_viewport() {
 	let viewport = Rectangle::new(Point::new(40.0, 900.0), Size::new(260.0, 180.0));
-	let block = Rectangle::new(Point::new(60.0, 1050.0), Size::new(200.0, 80.0));
-	let menu = action_menu_bounds(block, 3, viewport);
-	assert!(menu.y < block.y);
-	assert!(menu.x >= viewport.x && menu.x + menu.width <= viewport.x + viewport.width);
-	assert!(menu.y >= viewport.y && menu.y + menu.height <= viewport.y + viewport.height);
+	let mut canvas = canvas_with_one_block();
+	let block = &mut canvas.blocks[0];
+	for (time_block, sleep, completion, count) in [
+		(false, false, None, 1),
+		(false, false, Some(Completion::Task(true)), 2),
+		(false, false, Some(Completion::Habit(true)), 2),
+		(true, false, None, 3),
+		(false, true, None, 2),
+	] {
+		block.time_block = time_block;
+		block.sleep = sleep;
+		block.completion = completion;
+		for (y, above) in [(920.0, false), (1050.0, true)] {
+			let bounds = Rectangle::new(Point::new(100.0, y), Size::new(110.0, 80.0));
+			let (label, primary, more) = timeline_controls(block.action_kind(), bounds);
+			assert_eq!(primary.width, 0.0);
+			assert!(label.x + label.width <= more.x);
+			let menu = block.menu_bounds(bounds, count, viewport);
+			assert_eq!(menu.x + menu.width, more.x + more.width);
+			if above {
+				assert_eq!(menu.y + menu.height, more.y + 1.0);
+			} else {
+				assert_eq!(menu.y, more.y + more.height - 1.0);
+			}
+			assert!(menu.x >= viewport.x && menu.x + menu.width <= viewport.x + viewport.width);
+			assert!(menu.y >= viewport.y && menu.y + menu.height <= viewport.y + viewport.height);
+		}
+	}
 }
 
 #[test]
@@ -5482,7 +5505,7 @@ fn a_task_keeps_its_checkbox_in_view_under_a_later_event() {
 	assert!(canvas.arranged(600.0).stacked());
 	assert_eq!(over.x - under.x, 14.0);
 	// The checkbox sits in the top-right corner, clear of the habit.
-	let checkbox = timeline_controls(calendar::timeline_actions::Kind::Task, under).1;
+	let checkbox = timeline_controls(canvas.blocks[0].action_kind(), under).1;
 	assert!(checkbox.y + checkbox.height < over.y);
 	assert_eq!(
 		canvas.completion_at(checkbox.center(), 600.0),
