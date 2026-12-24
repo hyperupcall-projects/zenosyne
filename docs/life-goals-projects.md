@@ -1,9 +1,10 @@
 # Life areas, goals, objectives and projects
 
 The **Life** screen connects day-to-day work with what you want from life. It
-is reached from the Life icon in the desktop's top bar. Android has a
-read-only Life page listing each area, its summary and its goals, plus the
-unassigned projects and habits in Other. Editing takes place on the desktop.
+is reached from the Life icon in the top bar. Android shows the same three
+pages to read: each area with its summary and goals, plus the unassigned
+projects and habits in Other; the timeline; and the weekly review. Editing
+takes place on the desktop.
 How these are stored is described in
 [the data model](./data-model.md#life-areas-goals-objectives-and-projects).
 
@@ -26,10 +27,13 @@ flowchart TB
 
 ## Pages
 
-The Life screen has three pages: **Areas**, **Timeline** and **Review**.
-Opening an area, goal, objective or project shows it in the side panel. A
-goal or project picked from an area's page opens beside it; with no room for
-both, it takes the area's place until it is closed.
+The Life screen has three pages: **Areas**, **Timeline** and **Review**. A
+red dot marks Timeline while an objective is overdue, and Review on the last day
+of the week until that week's review is finished.
+
+On the desktop, opening an area, goal, objective or project shows it in the side
+panel. A goal or project picked from an area's page opens beside it; with no
+room for both, it takes the area's place until it is closed.
 
 ### Areas
 

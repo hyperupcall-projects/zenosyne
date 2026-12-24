@@ -161,5 +161,6 @@ Under Settings → Tasks:
 ## Android
 
 The phone's **Tasks** tab has the same Unfinished, Inbox, Today and Backlog
-lists, following the same rules. A task's sheet saves each field as it
-changes.
+lists as tabs beside its title, following the same rules. The info icon after
+the tabs explains what belongs in the list on show. A task's sheet saves each
+field as it changes.

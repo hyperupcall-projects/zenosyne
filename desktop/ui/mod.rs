@@ -29,6 +29,7 @@ mod more_menu;
 mod nav_icon;
 pub mod notepad;
 pub mod notes;
+mod page_tabs;
 pub mod people;
 pub mod recurrence;
 pub mod reminders;
@@ -722,7 +723,7 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 	}
 }
 
-/// Task lists available beneath each planning period.
+/// The tabs of the task lists.
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
@@ -741,8 +742,6 @@ pub const MORE_LABELS: [&str; 8] = [
 const TAB_TOP_MARGIN: f32 = 4.0;
 /// Inset from the left and right edges of the navigation card.
 const TAB_SIDE_MARGIN: f32 = 6.0;
-/// The gap between the top menu and the planning submenus.
-const TASKS_ROW_GAP: f32 = 2.0;
 
 /// The least space between the left and right groups of the bar.
 const TAB_GROUP_GAP: f32 = 8.0;
@@ -848,59 +847,62 @@ fn tab_width(label: &str, metrics: &Metrics) -> f32 {
 	calendar::text_width_of(label, NAV_LABEL) + 2.0 * tab_pad(metrics)
 }
 
-/// The planning submenus on show beneath the bar, if any.
-fn plan_subtabs(state: &State) -> Vec<(&'static str, PlanTab, Screen)> {
+/// The tabs of the task lists, shown beneath the bar. In a planning overview
+/// they lead with the schedule that the lists plan for.
+fn task_tabs(state: &State) -> Option<Vec<page_tabs::Tab>> {
+	use page_tabs::Icon;
+
 	let planning = state.range_view_active();
 	if !planning && !state.screen.is_task_list() {
-		return Vec::new();
+		return None;
 	}
-	[
-		("Schedule", PlanTab::Schedule, Screen::Calendar),
-		("Unfinished", PlanTab::Overdue, Screen::Overdue),
-		("Inbox", PlanTab::Inbox, Screen::Inbox),
-		("Today", PlanTab::Today, Screen::Today),
-		("Backlog", PlanTab::Backlog, Screen::Backlog),
-	]
-	.into_iter()
-	.filter(|(_, target, _)| planning || *target != PlanTab::Schedule)
-	.collect()
+	let schedule = planning.then_some((
+		"Schedule",
+		Icon::Schedule,
+		PlanTab::Schedule,
+		Screen::Calendar,
+	));
+	let [unfinished, inbox, today, backlog] = TASKS_LABELS;
+	let lists = [
+		(
+			unfinished,
+			Icon::Unfinished,
+			PlanTab::Overdue,
+			Screen::Overdue,
+		),
+		(inbox, Icon::Inbox, PlanTab::Inbox, Screen::Inbox),
+		(today, Icon::Today, PlanTab::Today, Screen::Today),
+		(backlog, Icon::Backlog, PlanTab::Backlog, Screen::Backlog),
+	];
+	Some(
+		schedule
+			.into_iter()
+			.chain(lists)
+			.map(|(label, icon, target, screen)| page_tabs::Tab {
+				label,
+				icon,
+				active: state.screen == screen,
+				dot: false,
+				message: Message::Navigation(NavigationMessage::PlanTabSelected(target)),
+			})
+			.collect(),
+	)
 }
 
-fn subtab_labels(state: &State) -> Vec<&'static str> {
-	plan_subtabs(state)
-		.into_iter()
-		.map(|(label, _, _)| label)
-		.collect()
+/// The info symbol after the task tabs, explaining the list on show.
+fn task_tabs_info(state: &State) -> page_tabs::Trailing<'static> {
+	inbox::explanation(state.screen)
+		.filter(|_| state.screen != Screen::Triaged)
+		.map_or(page_tabs::Trailing::Nothing, page_tabs::Trailing::Info)
 }
 
-/// How many submenus go on each row, so none runs past the window.
-fn subtab_rows(labels: &[&str], metrics: &Metrics) -> Vec<usize> {
-	let available = metrics.size.width - 2.0 * TAB_SIDE_MARGIN;
-	let gap = tab_gap(metrics);
-	let mut rows: Vec<usize> = Vec::new();
-	let mut used = f32::INFINITY;
-	for label in labels {
-		let width = tab_width(label, metrics);
-		match rows.last_mut() {
-			Some(count) if used + gap + width <= available => {
-				*count += 1;
-				used += gap + width;
-			}
-			_ => {
-				rows.push(1);
-				used = width;
-			}
-		}
-	}
-	rows
-}
+const TASKS_TITLE: &str = "Tasks";
 
 /// The Agenda/Tasks switch and Plan on the left, with the tools on the right.
 ///
-/// Planning destinations show their submenus beneath the main row.
+/// The task lists show their title and tabs beneath the main row.
 pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let fit = nav_fit(metrics);
-	let gap = tab_gap(metrics);
 	let more_active = state.popup == Some(Popup::MoreMenu)
 		|| (fit.clock_in_more && state.popup == Some(Popup::Clock))
 		|| (fit.life_in_more && state.screen == Screen::Life)
@@ -993,39 +995,26 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			.width(Fill)
 	]
 	.width(Fill);
-	let subtabs = plan_subtabs(state);
-	if subtabs.is_empty() {
+	let Some(tabs) = task_tabs(state) else {
 		return navigation.into();
-	}
-
-	let labels: Vec<&str> = subtabs.iter().map(|(label, _, _)| *label).collect();
-	let mut rows = column![].spacing(TASKS_ROW_GAP);
-	let mut items = subtabs.into_iter();
-	for count in subtab_rows(&labels, metrics) {
-		rows = rows.push(
-			row(items.by_ref().take(count).map(|(label, target, screen)| {
-				tab(
-					label,
-					state.screen == screen,
-					Message::Navigation(NavigationMessage::PlanTabSelected(target)),
-					metrics,
-				)
-			}))
-			.spacing(gap),
-		);
-	}
+	};
 
 	navigation
 		.push(
-			container(rows)
-				.id("plan-tabs")
-				.width(Fill)
-				.padding(Padding {
-					left: TAB_SIDE_MARGIN,
-					right: TAB_SIDE_MARGIN,
-					top: TAB_TOP_MARGIN,
-					bottom: TAB_TOP_MARGIN,
-				}),
+			container(page_tabs::view(
+				TASKS_TITLE,
+				tabs,
+				task_tabs_info(state),
+				metrics,
+			))
+			.id("plan-tabs")
+			.width(Fill)
+			.padding(Padding {
+				left: metrics.padding,
+				right: metrics.padding,
+				top: TAB_TOP_MARGIN,
+				bottom: 0.0,
+			}),
 		)
 		.into()
 }
@@ -1161,15 +1150,13 @@ fn nav_bar_height(metrics: &Metrics) -> f32 {
 	TAB_TOP_MARGIN + tab_height(metrics) + TAB_TOP_MARGIN + 1.0
 }
 
-/// The height `tabs` takes, including planning submenus when shown.
+/// The height `tabs` takes, including the task lists' title and tabs when
+/// they are shown.
 fn tabs_height(state: &State, metrics: &Metrics) -> f32 {
-	let rows = subtab_rows(&subtab_labels(state), metrics).len() as f32;
-	let submenus = if rows > 0.0 {
-		2.0 * TAB_TOP_MARGIN + rows * tab_height(metrics) + (rows - 1.0) * TASKS_ROW_GAP
-	} else {
-		0.0
-	};
-	nav_bar_height(metrics) + submenus
+	let tasks = task_tabs(state).map_or(0.0, |tabs| {
+		TAB_TOP_MARGIN + page_tabs::height(TASKS_TITLE, &tabs, &task_tabs_info(state), metrics)
+	});
+	nav_bar_height(metrics) + tasks
 }
 
 fn tab_height(_metrics: &Metrics) -> f32 {
@@ -1208,26 +1195,6 @@ fn nav_target<'a>(
 		button.into()
 	};
 	container(content).id(id).into()
-}
-
-/// One tab, lit when it is the page on show.
-fn tab<'a>(
-	label: &'a str,
-	active: bool,
-	message: Message,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
-	button(
-		text(label)
-			.size(NAV_LABEL)
-			.wrapping(text::Wrapping::None)
-			.center(),
-	)
-	.height(tab_height(metrics))
-	.padding(Padding::from([0.0, tab_pad(metrics)]))
-	.on_press(message)
-	.style(controls::top_nav(active))
-	.into()
 }
 
 /// The shared background, border and shadow behind both halves of the switcher.

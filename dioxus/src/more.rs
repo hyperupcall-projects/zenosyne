@@ -168,6 +168,16 @@ pub(crate) fn svg_path(shape: Shape) -> String {
 				x + r,
 			)
 		}
+		Shape::Curve { from, through } => {
+			let mut path = format!("M{} {}", from.0, from.1);
+			for [a, b, end] in through {
+				path.push_str(&format!(
+					" C{} {} {} {} {} {}",
+					a.0, a.1, b.0, b.1, end.0, end.1
+				));
+			}
+			path
+		}
 	}
 }
 

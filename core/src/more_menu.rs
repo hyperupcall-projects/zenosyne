@@ -87,6 +87,11 @@ pub enum Shape {
 		height: f32,
 		radius: f32,
 	},
+	/// Cubic curves, each by its two control points and where it ends.
+	Curve {
+		from: (f32, f32),
+		through: &'static [[(f32, f32); 3]],
+	},
 }
 
 impl Item {
@@ -460,12 +465,16 @@ mod tests {
 	#[test]
 	fn every_picture_stays_on_its_square() {
 		let on_square = |(x, y): (f32, f32)| (0.0..=24.0).contains(&x) && (0.0..=24.0).contains(&y);
-		for item in OVERFLOW
+		let items = OVERFLOW
 			.iter()
 			.chain(ROWS.iter().chain(&PHONE_ROWS).flat_map(|row| row.iter()))
-		{
-			assert!(!item.picture().is_empty(), "{item:?}");
-			for shape in item.picture() {
+			.map(|item| (item.label(), item.picture()));
+		let tabs = crate::theme::tab_icons::TabIcon::ALL
+			.iter()
+			.map(|icon| ("a tab", icon.picture()));
+		for (item, picture) in items.chain(tabs) {
+			assert!(!picture.is_empty(), "{item}");
+			for shape in picture {
 				let inside = match *shape {
 					Shape::Lines(points) | Shape::Polygon(points) => {
 						points.iter().all(|point| on_square(*point))
@@ -480,8 +489,11 @@ mod tests {
 						height,
 						..
 					} => on_square((x, y)) && on_square((x + width, y + height)),
+					Shape::Curve { from, through } => {
+						on_square(from) && through.iter().flatten().all(|point| on_square(*point))
+					}
 				};
-				assert!(inside, "{item:?} leaves its square: {shape:?}");
+				assert!(inside, "{item} leaves its square: {shape:?}");
 			}
 		}
 	}

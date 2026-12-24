@@ -635,7 +635,7 @@ fn plan_menu_selects_overviews_from_every_screen() -> Result<(), Error> {
 					panel.find(text_in("Schedule", subtabs)).is_ok(),
 					view != CalendarView::Day
 				);
-				assert!(panel.find("Tasks").is_err());
+				assert!(panel.find(text_in("Tasks", subtabs)).is_ok());
 				drop(panel);
 				open_plan(&mut state, size)?;
 				let mut ui = render_main(&state, size);
@@ -898,7 +898,7 @@ fn plan_day_subtabs_keep_the_day_and_have_no_schedule() -> Result<(), Error> {
 			assert!(panel.find(iced::widget::Id::new("nav-plan")).is_ok());
 			let subtabs = panel.find(iced::widget::Id::new("plan-tabs"))?.bounds();
 			assert!(panel.find(text_in("Schedule", subtabs)).is_err());
-			assert!(panel.find("Tasks").is_err());
+			assert!(panel.find(text_in("Tasks", subtabs)).is_ok());
 			click_in(&mut panel, "plan-tabs", label)?;
 			for message in panel.into_messages() {
 				let _ = app::update(&mut state, message);

@@ -79,9 +79,29 @@ pub struct Open {
 	pub between: Option<(String, String)>,
 }
 
+/// The pages of the Travel tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+	#[default]
+	Locations,
+	Connections,
+}
+
+impl Page {
+	pub const ALL: [Self; 2] = [Self::Locations, Self::Connections];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Locations => "Locations",
+			Self::Connections => "Connections",
+		}
+	}
+}
+
 /// What the Travel tab is in the middle of.
 #[derive(Debug, Default)]
 pub struct Workspace {
+	pub page: Page,
 	pub map: map::Workspace,
 	/// Whether travel is shown on the calendar. Kept in the config, so the
 	/// switch in the calendar menu stays where it was left.
@@ -142,6 +162,7 @@ impl Workspace {
 #[derive(Debug, Clone)]
 pub enum Action {
 	Map(map::Action),
+	ShowPage(Page),
 	/// Show or hide travel on the day view.
 	Toggle,
 	ApiKey(crate::sealed_token::Secret),
@@ -208,6 +229,10 @@ pub(crate) fn retry_failed_routes(state: &mut State) {
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	match action {
 		Action::Map(action) => map::update(state, action),
+		Action::ShowPage(page) => {
+			state.travel.page = page;
+			Task::none()
+		}
 		Action::Toggle => {
 			state.travel.show = !state.travel.show;
 			state.config.travel.show = state.travel.show;

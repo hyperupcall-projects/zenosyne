@@ -1712,18 +1712,11 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		.filter(|task| query.matches(task))
 		.collect();
 
-	let mut body = column![
-		super::controls::task_list_heading(
-			list_name.clone(),
-			"Google Tasks parked on this list",
-			metrics
-		),
-		super::controls::task_search(
-			&state.timeblocking.backlog_query,
-			|value| msg(Action::BacklogQuery(value)),
-			metrics,
-		),
-	]
+	let mut body = column![super::controls::task_search(
+		&state.timeblocking.backlog_query,
+		|value| msg(Action::BacklogQuery(value)),
+		metrics,
+	),]
 	.spacing(8);
 	if let Some(bar) = super::task_bulk::bar(state, crate::app::Screen::Backlog, metrics) {
 		body = body.push(bar);

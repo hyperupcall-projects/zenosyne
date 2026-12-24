@@ -27,9 +27,11 @@ mod focus;
 mod food;
 mod habits;
 mod habits_charts;
+mod life;
 mod media_input;
 mod more;
 mod notes;
+mod page_tabs;
 mod people;
 mod plan;
 mod reminders;
@@ -318,23 +320,6 @@ fn App() -> Element {
 		}
 	} else {
 		rsx! { setup::SetupFlow { on_finish: move |_| finished.set(true) } }
-	}
-}
-
-/// One entry of the navigation card, lit while its page is on show.
-fn nav_tab(
-	label: &'static str,
-	active: bool,
-	extra_class: &'static str,
-	mut on_press: impl FnMut(()) + 'static,
-) -> Element {
-	rsx! {
-		button {
-			class: "nav-tab {extra_class}",
-			aria_pressed: active.to_string(),
-			onclick: move |_| on_press(()),
-			"{label}"
-		}
 	}
 }
 
@@ -3074,35 +3059,23 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn each_task_list_has_the_desktops_heading_and_empty_note() {
+	fn each_task_list_has_the_desktops_controls_and_empty_note() {
 		assert_offers(
 			&render_list(|| list_app(TaskTab::Overdue)),
-			&[
-				"Unfinished",
-				"Sort by",
-				"Manual order",
-				"Nothing unfinished",
-			],
+			&["Sort by", "Manual order", "Nothing unfinished"],
 		);
 		assert_offers(
 			&render_list(|| list_app(TaskTab::Inbox)),
-			&[
-				"Inbox",
-				"Tasks waiting to be triaged",
-				">New task<",
-				"Sort by",
-				"Nothing to triage",
-			],
+			&[">New task<", "Sort by", "Nothing to triage"],
 		);
 		assert_offers(
 			&render_list(|| list_app(TaskTab::Today)),
-			&["Today", "No tasks left to slot in today"],
+			&["No tasks left to slot in today"],
 		);
 		let backlog = render_list(|| list_app(TaskTab::Backlog));
 		assert_offers(
 			&backlog,
 			&[
-				"Backlog",
 				"Search tasks",
 				"No tasks on the Backlog list",
 				"Next week or two",
@@ -3113,44 +3086,16 @@ mod sheet_tests {
 	}
 
 	#[test]
-	fn task_list_explanations_are_in_info_controls_without_counts() {
-		for (html, title, explanation) in [
-			(
-				render_list(|| list_app(TaskTab::Overdue)),
-				"Unfinished",
-				"Tasks on any list or the calendar",
-			),
-			(
-				render_list(|| list_app(TaskTab::Inbox)),
-				"Inbox",
-				"Tasks waiting to be triaged",
-			),
-			(
-				render_list(|| list_app(TaskTab::Today)),
-				"Today",
-				"Tasks for today that still need a time slot",
-			),
-			(
-				render_list(|| list_app(TaskTab::Backlog)),
-				"Backlog",
-				"Google Tasks parked on this list",
-			),
+	fn a_task_list_leaves_its_name_and_explanation_to_the_tabs() {
+		for html in [
+			render_list(|| list_app(TaskTab::Overdue)),
+			render_list(|| list_app(TaskTab::Inbox)),
+			render_list(|| list_app(TaskTab::Today)),
+			render_list(|| list_app(TaskTab::Backlog)),
 		] {
-			assert!(!html.contains("count-pill"), "{title}: {html}");
-			assert!(!html.contains("plan-subtitle"), "{title}: {html}");
-			let info = html
-				.split_once("<details class=\"settings-info\">")
-				.unwrap()
-				.1
-				.split_once("</details>")
-				.unwrap()
-				.0;
-			assert!(
-				info.contains(&format!("aria-label=\"About {title}\"")),
-				"{info}"
-			);
-			assert!(info.contains(explanation), "{info}");
-			assert!(!info.contains(" open"), "{info}");
+			for gone in ["<h1", "<h2", "settings-info", "count-pill"] {
+				assert!(!html.contains(gone), "{gone}: {html}");
+			}
 		}
 	}
 

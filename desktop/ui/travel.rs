@@ -1,8 +1,8 @@
 //! The Travel tab, the place search, and the details pane for one trip.
 //!
-//! The tab lists the saved places (whose titles can be changed) and then the
-//! trips between them: first those the day in view makes, then every trip
-//! there is. The search and the trip details are shared with the task editor,
+//! The Locations page lists the saved places (whose titles can be changed) and
+//! the Connections page the trips between them: first those the day in view
+//! makes, then every trip there is. The search and the trip details are shared with the task editor,
 //! the settings and the day view.
 
 use iced::widget::{button, column, container, row, text};
@@ -10,61 +10,77 @@ use iced::{Alignment, Element, Fill, Theme};
 
 use crate::app::{Message, State};
 use crate::config::{MapApp, Place, TravelMode};
-use crate::travel::{self, Action, Leg, PICKER_INPUT, PickTarget, Picker, Summary};
+use crate::travel::{self, Action, Leg, PICKER_INPUT, Page, PickTarget, Picker, Summary};
 
 use super::layout::Metrics;
+use super::page_tabs;
 
 fn msg(action: Action) -> Message {
 	Message::Travel(action)
 }
 
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	let mut body = column![
-		super::controls::page_heading(
-			"Travel",
-			"Places and routes between your events",
-			None,
-			metrics
-		),
-		super::controls::section_heading(
-			"Locations",
-			Some(state.config.travel.places.len()),
-			metrics.label() + 3.0
-		),
-		places(state, metrics),
+	let page = state.travel.page;
+	let tabs = Page::ALL
+		.map(|which| page_tabs::Tab {
+			label: which.label(),
+			icon: match which {
+				Page::Locations => page_tabs::Icon::Locations,
+				Page::Connections => page_tabs::Icon::Connections,
+			},
+			active: which == page,
+			dot: false,
+			message: msg(Action::ShowPage(which)),
+		})
+		.into();
+	let body = match page {
+		Page::Locations => places(state, metrics),
+		Page::Connections => connections_page(state, metrics),
+	};
+
+	let inset = metrics.padding;
+	container(
+		column![
+			super::controls::inset_right(
+				page_tabs::view("Travel", tabs, page_tabs::Trailing::Nothing, metrics),
+				inset
+			),
+			super::controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
+				.width(Fill)
+				.height(Fill),
+		]
+		.spacing(metrics.spacing)
+		.height(Fill),
+	)
+	.padding(super::controls::edge_padding(inset))
+	.width(Fill)
+	.height(Fill)
+	.into()
+}
+
+/// The trips of the selected day, and then every trip.
+fn connections_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	column![
 		super::controls::section_heading("Day connections", None, metrics.label() + 3.0),
 		text(state.calendar.day.format("%A, %B %-d").to_string())
 			.size(metrics.label() - 1.0)
 			.style(text::secondary),
+		connections(
+			state,
+			travel::day_connections(state),
+			"No trips this day. Back-to-back events with locations show up here.",
+			metrics,
+		),
+		super::controls::section_heading("All connections", None, metrics.label() + 3.0),
+		connections(
+			state,
+			travel::all_connections(state),
+			"No trips yet.",
+			metrics,
+		),
 	]
 	.spacing(metrics.spacing)
-	.width(Fill);
-
-	body = body.push(connections(
-		state,
-		travel::day_connections(state),
-		"No trips this day. Back-to-back events with locations show up here.",
-		metrics,
-	));
-	body = body.push(super::controls::section_heading(
-		"All connections",
-		None,
-		metrics.label() + 3.0,
-	));
-	body = body.push(connections(
-		state,
-		travel::all_connections(state),
-		"No trips yet.",
-		metrics,
-	));
-
-	container(
-		crate::ui::controls::scroll_pane(body, metrics.padding)
-			.width(Fill)
-			.height(Fill),
-	)
 	.width(Fill)
-	.height(Fill)
 	.into()
 }
 

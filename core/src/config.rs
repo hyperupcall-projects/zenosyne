@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::calendar::colors;
 use crate::hex::HexColor;
 pub use crate::life::{CheckIn, Measure, Milestone, Pace, Review, Status};
+use crate::life::{DueGroup, plural};
 use crate::secrets::keys::SYNC_SERVER_PASSWORD;
 use iced_core::Color;
 
@@ -637,6 +638,45 @@ impl Objective {
 		)
 	}
 
+	/// What its measure reads right now.
+	pub fn measure_detail(&self, habit_score: &dyn Fn(&str) -> Option<f64>) -> Option<String> {
+		let unit = |value: f64| {
+			let number = crate::habits::format_amount(value);
+			if self.unit.trim().is_empty() {
+				number
+			} else {
+				format!("{number} {}", self.unit.trim())
+			}
+		};
+		match self.measure {
+			Measure::None => None,
+			Measure::Number => Some(match (self.current(), self.target) {
+				(Some(current), Some(target)) => format!("{} of {}", unit(current), unit(target)),
+				(None, Some(target)) => format!("Target {}", unit(target)),
+				_ => "Set a start and a target".into(),
+			}),
+			Measure::Milestones => {
+				let done = self.milestones.iter().filter(|m| m.done).count();
+				Some(format!(
+					"{done} of {}",
+					plural(self.milestones.len(), "milestone", "milestones")
+				))
+			}
+			Measure::Habits => {
+				let score =
+					crate::life::mean(self.habits.iter().filter_map(|habit| habit_score(habit)));
+				Some(match score {
+					Some(score) => format!(
+						"{} · {:.0}% strength",
+						plural(self.habits.len(), "habit", "habits"),
+						score * 100.0
+					),
+					None => "No habits yet".into(),
+				})
+			}
+		}
+	}
+
 	/// Records `value` for `date`, replacing what was recorded that day.
 	pub fn check_in(&mut self, date: NaiveDate, value: f64, note: String) {
 		crate::life::upsert_by_date(
@@ -1080,6 +1120,62 @@ impl ProjectsSettings {
 		self.areas
 			.iter()
 			.flat_map(|area| area.objectives.iter().map(move |o| (area, o)))
+	}
+
+	/// The objectives still to be reached, soonest due first, in the groups
+	/// of the timeline that hold any.
+	pub fn timeline(
+		&self,
+		today: NaiveDate,
+		week: NaiveDate,
+	) -> Vec<(DueGroup, Vec<(&LifeArea, &Objective)>)> {
+		let mut objectives: Vec<_> = self
+			.all_objectives()
+			.filter(|(_, o)| o.status.is_open() || o.status == Status::Paused)
+			.collect();
+		objectives.sort_by_key(|(_, o)| (o.due.is_none(), o.due));
+		DueGroup::ALL
+			.into_iter()
+			.map(|group| {
+				let items: Vec<_> = objectives
+					.iter()
+					.copied()
+					.filter(|(_, o)| DueGroup::of(o.due, today, week) == group)
+					.collect();
+				(group, items)
+			})
+			.filter(|(_, items)| !items.is_empty())
+			.collect()
+	}
+
+	/// Whether a page of the Life screen has something waiting: an overdue
+	/// objective, or a review that is still to do on the last day of the week,
+	/// which starts on `week`.
+	pub fn needs_attention(
+		&self,
+		page: crate::life::Page,
+		today: NaiveDate,
+		week: NaiveDate,
+	) -> bool {
+		match page {
+			crate::life::Page::Areas => false,
+			crate::life::Page::Timeline => self.all_objectives().any(|(_, objective)| {
+				objective.status.is_open() && objective.due.is_some_and(|due| due < today)
+			}),
+			crate::life::Page::Review => {
+				today >= week + chrono::Days::new(6)
+					&& !self.review(week).is_some_and(|review| review.done)
+			}
+		}
+	}
+
+	/// The reviews written before the week starting `week`, newest first.
+	pub fn earlier_reviews(&self, week: NaiveDate) -> impl Iterator<Item = &Review> {
+		self.reviews
+			.iter()
+			.rev()
+			.filter(move |r| r.date < week && !r.reflection.trim().is_empty())
+			.take(6)
 	}
 
 	/// The objectives a project carries out.

@@ -443,6 +443,18 @@ pub(crate) fn text_width_of(content: &str, size: f32) -> f32 {
 	text_width_in(content, size, Font::DEFAULT)
 }
 
+/// [`text_width_of`] in bold.
+pub(crate) fn bold_text_width_of(content: &str, size: f32) -> f32 {
+	text_width_in(
+		content,
+		size,
+		Font {
+			weight: iced::font::Weight::Bold,
+			..Font::DEFAULT
+		},
+	)
+}
+
 /// [`text_width_of`] in `font`.
 pub(super) fn text_width_in(content: &str, size: f32, font: Font) -> f32 {
 	use iced::advanced::text::Paragraph as _;

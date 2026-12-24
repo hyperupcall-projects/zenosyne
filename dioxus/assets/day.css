@@ -79,20 +79,169 @@ textarea {
     min-width: 0;
 }
 
-/* The Tasks lists, on the page below the navigation bar and its rule. */
-.task-tabs {
+/* A page's title, its tabs and what follows them, on one line over a rule.
+   Short of room, the icons go first, then the tabs move beneath the title. */
+.page-tabs {
+    container: page-tabs / inline-size;
+    /* An info symbol's explanation hangs from here, over the page. */
+    position: relative;
+    z-index: 4;
     flex: none;
-    padding: 4px 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 14px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--edge);
 }
 
-.task-tabs .nav-tab {
-    min-height: 36px;
+.page-tabs :is(h1, h2) {
+    margin: 0;
+    font-size: 20px;
+    line-height: 44px;
 }
 
-.task-tabs::-webkit-scrollbar {
-    display: none;
+.page-tab-list {
+    flex: 1 0 auto;
+    align-self: stretch;
+    display: flex;
+    gap: 14px;
+}
+
+.page-tab {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    /* The bar beneath the tab on show covers the rule. */
+    margin-bottom: -1px;
+    padding: 2px 0 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.page-tab[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+    font-weight: 700;
+}
+
+.page-tab:active {
+    color: var(--text);
+}
+
+.page-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+.page-tab svg {
+    flex: none;
+}
+
+/* As wide as in bold, so choosing a tab does not move the others. */
+.page-tab-label {
+    display: inline-grid;
+    text-align: left;
+}
+
+.page-tab-label::after {
+    content: attr(data-label) / "";
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 700;
+}
+
+.page-tab-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--danger);
+}
+
+.page-tabs .settings-info {
+    position: static;
+    margin-right: -8px;
+}
+
+.page-tabs .settings-info p {
+    top: 100%;
+    right: 12px;
+}
+
+.modal-head.page-tabs {
+    gap: 0 10px;
+    padding-block: 0;
+}
+
+.modal-head.page-tabs .modal-close {
+    margin: 6px 0;
+}
+
+@container page-tabs (max-width: 400px) {
+    .page-tab-list {
+        gap: 10px;
+    }
+}
+
+@container page-tabs (max-width: 315px) {
+    .page-tab svg {
+        display: none;
+    }
+}
+
+/* Four tabs and the info symbol, which have to share a phone's width. */
+@media (max-width: 460px) {
+    .task-tabs {
+        column-gap: 7px;
+        padding-inline: 8px;
+    }
+
+    .task-tabs h1 {
+        font-size: 18px;
+    }
+
+    .task-tabs .page-tab-list {
+        gap: 7px;
+    }
+
+    .task-tabs .page-tab {
+        gap: 4px;
+    }
+
+    .task-tabs .page-tab svg {
+        width: 14px;
+        height: 14px;
+    }
+
+    .task-tabs .settings-info summary {
+        padding-inline: 4px;
+    }
+
+    .task-tabs .settings-info {
+        margin-right: -4px;
+    }
+}
+
+@media (max-width: 390px) {
+    .task-tabs .page-tab svg {
+        display: none;
+    }
+}
+
+@media (min-width: 341px) and (max-width: 390px) {
+    .task-tabs .page-tab-list {
+        gap: 13px;
+    }
 }
 
 /* The Plan button: the period it plans, and the menu that changes it.
@@ -2319,8 +2468,7 @@ button.unresolved-bar:focus-visible {
     flex-direction: column;
 }
 
-.settings-page-title,
-.life-page-title {
+.settings-page-title {
     flex: none;
     margin: 0;
     padding: 12px 12px 4px;
@@ -2388,6 +2536,92 @@ button.unresolved-bar:focus-visible {
 
 .life-area ul {
     padding-inline-start: 20px;
+}
+
+.life-group {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.life-group h2,
+.life-objective :is(h3, p) {
+    margin: 0;
+}
+
+.life-group h2 {
+    padding-top: 6px;
+    font-size: 15px;
+}
+
+.life-count {
+    margin-left: 6px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.life-focus {
+    margin: 0;
+    padding-inline-start: 20px;
+}
+
+.life-objective {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+}
+
+.life-objective-head,
+.life-objective-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.life-objective h3 {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+}
+
+.life-objective-foot span:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.life-pace {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--hairline);
+    font-size: 12px;
+}
+
+.life-pace[data-tone="good"] { background: color-mix(in srgb, var(--success) 25%, var(--card)); }
+.life-pace[data-tone="warn"] { background: color-mix(in srgb, var(--warning) 25%, var(--card)); }
+.life-pace[data-tone="bad"] { background: color-mix(in srgb, var(--danger) 25%, var(--card)); }
+.life-pace[data-tone="accent"] { background: color-mix(in srgb, var(--accent) 25%, var(--card)); }
+
+.life-progress {
+    height: 6px;
+    overflow: hidden;
+    background: var(--hairline);
+    border-radius: 999px;
+}
+
+.life-progress div {
+    height: 100%;
+    border-radius: inherit;
 }
 
 .settings-section .settings-heading {
@@ -4524,12 +4758,6 @@ button.unresolved-bar:focus-visible {
     font-size: 15px;
 }
 
-.travel-count {
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--muted);
-}
-
 .travel-day {
     margin: -4px 0 0;
 }
@@ -5727,41 +5955,13 @@ button.unresolved-bar:focus-visible {
 
 .plan-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
 }
 
-.plan-titles {
+.plan-head .client-input {
     flex: 1;
     min-width: 0;
-    position: relative;
-}
-
-.plan-title {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-}
-
-.plan-title h2 {
-    margin: 0;
-    min-width: 0;
-    font-size: 17px;
-    overflow-wrap: anywhere;
-}
-
-.plan-title .settings-info {
-    position: static;
-    flex: none;
-    font-weight: normal;
-    font-size: 14px;
-}
-
-.plan-title .settings-info p {
-    top: 100%;
-    left: 0;
-    right: auto;
-    width: min(250px, 100%);
 }
 
 .plan-sort {
@@ -5917,16 +6117,10 @@ button.unresolved-bar:focus-visible {
         gap: 2px;
     }
 
-    .nav-card .nav-tab,
-    .task-tabs .nav-tab {
+    .nav-card .nav-tab {
         font-size: 13px;
     }
 
-    .task-tabs {
-        padding-inline: 4px;
-    }
-
-    .task-tabs .nav-tab,
     .nav-card .nav-tab:not(.nav-icon),
     .plan-main {
         padding-inline: 4px;

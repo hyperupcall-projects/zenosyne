@@ -9,6 +9,7 @@ pub(super) struct Navigation {
 	pub plan_view: Signal<PlanView>,
 	pub plan_days: Signal<u8>,
 	pub task_tab: Signal<TaskTab>,
+	pub life_page: Signal<zenosyne_core::life::Page>,
 	pub plan_menu_open: Signal<bool>,
 	pub plan_anchor: Signal<NaiveDate>,
 	pub month_open: Signal<bool>,
@@ -71,6 +72,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 	let plan_view = use_signal(|| PlanView::MultiDay);
 	let plan_days = use_signal(|| 3);
 	let task_tab = use_signal(|| TaskTab::Overdue);
+	let life_page = use_signal(Default::default);
 	let plan_menu_open = use_signal(|| false);
 	let plan_anchor = use_signal(|| *current_day.peek());
 	let month_open = use_signal(|| false);
@@ -86,6 +88,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 		plan_view,
 		plan_days,
 		task_tab,
+		life_page,
 		plan_menu_open,
 		plan_anchor,
 		month_open,
@@ -251,12 +254,35 @@ pub(super) fn Topbar() -> Element {
 		|| show_log()
 		|| show_about()
 		|| show_scratch().is_some();
-	let task_tabs = TaskTab::ALL.into_iter().map(|tab| {
+	let task_tabs = (page() == Page::Tasks).then(|| {
+		let shown = task_tab();
+		let tabs = TaskTab::ALL.map(|tab| page_tabs::Tab {
+			page: tab,
+			label: tab.label(),
+			icon: tab.icon(),
+			dot: false,
+		});
 		let mut task_tab = task_tab;
-		nav_tab(tab.label(), task_tab() == tab, "", move |_| {
+		let pick = move |tab| {
 			plan_menu_open.set(false);
 			task_tab.set(tab);
-		})
+		};
+		// Keyed, so an explanation left open closes with its list.
+		let info = rsx! {
+			for tab in [shown] {
+				settings::Info {
+					key: "{tab.label()}",
+					title: tab.label(),
+					text: tab.explanation(),
+				}
+			}
+		};
+		let title = rsx! { h1 { "Tasks" } };
+		rsx! {
+			header { class: "page-tabs task-tabs",
+				{page_tabs::view(title, "Task lists", tabs, shown, pick, info)}
+			}
+		}
 	});
 	let plan_menu = plan_menu_open().then(|| {
 		rsx! {
@@ -386,9 +412,7 @@ pub(super) fn Topbar() -> Element {
 			}
 		}
 		// Beneath the bar and its rule, not part of it.
-		if page() == Page::Tasks {
-			nav { class: "nav-row task-tabs", aria_label: "Task lists", {task_tabs} }
-		}
+		{task_tabs}
 	}
 }
 

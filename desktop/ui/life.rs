@@ -4,12 +4,13 @@
 //! others. A goal or project picked from an area's page opens in a second
 //! panel to its right.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use iced::font::Weight;
 use iced::widget::{
 	PickList, Space, button, column, container, mouse_area, progress_bar, row, text,
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
+use zenosyne_core::life::due_label;
 use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
@@ -21,6 +22,7 @@ use crate::life::{
 use super::calendar::{color_chip, color_circle, item_color_picker, kind_chip};
 use super::controls;
 use super::layout::Metrics;
+use super::page_tabs;
 
 /// What an area or project without a color of its own is drawn with.
 const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
@@ -63,10 +65,6 @@ fn picked_card(picked: bool) -> impl Fn(&Theme, button::Status) -> button::Style
 
 fn area_color(area: &LifeArea) -> Color {
 	area.color().unwrap_or(NO_COLOR)
-}
-
-fn plural(count: usize, one: &str, many: &str) -> String {
-	format!("{count} {}", if count == 1 { one } else { many })
 }
 
 fn percent(value: f64) -> String {
@@ -235,58 +233,6 @@ fn pace_chip<'a>(pace: Pace, size: f32) -> Element<'a, Message> {
 	chip(pace.label(), pace_tone(pace), size)
 }
 
-/// When something is due, relative to today.
-fn due_label(due: NaiveDate, today: NaiveDate) -> String {
-	let days = (due - today).num_days();
-	match days {
-		d if d < 0 => format!("{} overdue", plural((-d) as usize, "day", "days")),
-		0 => "Due today".into(),
-		1 => "Due tomorrow".into(),
-		2..=6 => format!("Due in {days} days"),
-		_ if due.year() == today.year() => format!("Due {}", due.format("%b %-d")),
-		_ => format!("Due {}", due.format("%b %-d, %Y")),
-	}
-}
-
-/// What an objective's measure reads right now.
-fn measure_detail(state: &State, objective: &Objective) -> Option<String> {
-	let unit = |value: f64| {
-		let number = crate::life::format_number(value);
-		if objective.unit.trim().is_empty() {
-			number
-		} else {
-			format!("{number} {}", objective.unit.trim())
-		}
-	};
-	match objective.measure {
-		Measure::None => None,
-		Measure::Number => match (objective.current(), objective.target) {
-			(Some(current), Some(target)) => Some(format!("{} of {}", unit(current), unit(target))),
-			(None, Some(target)) => Some(format!("Target {}", unit(target))),
-			_ => Some("Set a start and a target".into()),
-		},
-		Measure::Milestones => {
-			let done = objective.milestones.iter().filter(|m| m.done).count();
-			Some(format!(
-				"{done} of {}",
-				plural(objective.milestones.len(), "milestone", "milestones")
-			))
-		}
-		Measure::Habits => {
-			let score =
-				crate::life::mean_habit_score(state, objective.habits.iter().map(String::as_str));
-			Some(match score {
-				Some(score) => format!(
-					"{} · {} strength",
-					plural(objective.habits.len(), "habit", "habits"),
-					percent(score)
-				),
-				None => "No habits yet".into(),
-			})
-		}
-	}
-}
-
 fn score_of(state: &State) -> impl Fn(&str) -> Option<f64> + '_ {
 	move |habit| habit_score(state, habit)
 }
@@ -315,7 +261,7 @@ fn objective_card<'a>(
 	let pace = objective.pace(today, &score);
 
 	let mut footer = row![].spacing(8).align_y(Alignment::Center);
-	if let Some(detail) = measure_detail(state, objective) {
+	if let Some(detail) = objective.measure_detail(&score_of(state)) {
 		footer = footer.push(label(detail, metrics).width(Fill));
 	} else {
 		footer = footer.push(Space::new().width(Fill));
@@ -398,7 +344,7 @@ fn objective_row<'a>(
 		words = words.push(progress_line(progress, area_color(area), metrics));
 	}
 	let mut details = Vec::new();
-	if let Some(detail) = measure_detail(state, objective) {
+	if let Some(detail) = objective.measure_detail(&score_of(state)) {
 		details.push(detail);
 	}
 	if let Some(due) = objective.due {
@@ -462,25 +408,6 @@ fn week_dots<'a>(state: &'a State, habit: &'a crate::habits::Habit) -> Element<'
 		dots = dots.push(dot(habit.color, done, 9.0));
 	}
 	dots.into()
-}
-
-/// A row of choices where the chosen one is highlighted.
-fn segmented<'a, T: Copy + PartialEq + 'a>(
-	options: &[T],
-	current: T,
-	caption: impl Fn(T) -> &'static str,
-	on_press: impl Fn(T) -> Message,
-	size: f32,
-) -> Element<'a, Message> {
-	let mut line = row![].spacing(4);
-	for &option in options {
-		line = line.push(
-			button(text(caption(option)).size(size - 1.0))
-				.on_press(on_press(option))
-				.style(controls::nav(option == current)),
-		);
-	}
-	line.wrap().into()
 }
 
 /// Remove, and then the yes or no that removing waits for.
@@ -635,26 +562,25 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	}
 
 	let page = state.life.page;
-	let mut tabs = row![
-		container(segmented(
-			&Page::ALL,
-			page,
-			Page::label,
-			|page| msg(Action::ShowPage(page)),
-			metrics.label() + 1.0,
-		))
-		.width(Fill)
-	]
-	.spacing(8)
-	.align_y(Alignment::Center);
-	if page == Page::Areas {
-		tabs = tabs.push(add_toggle(
-			"Add area",
-			Adding::Area,
-			state.life.adding_area,
-			metrics,
-		));
-	}
+	let tabs = Page::ALL
+		.map(|which| page_tabs::Tab {
+			label: which.label(),
+			icon: match which {
+				Page::Areas => page_tabs::Icon::Areas,
+				Page::Timeline => page_tabs::Icon::Timeline,
+				Page::Review => page_tabs::Icon::Review,
+			},
+			active: which == page,
+			dot: crate::life::needs_attention(state, which),
+			message: msg(Action::ShowPage(which)),
+		})
+		.into();
+	let add = page_tabs::Trailing::Add {
+		caption: "Add area",
+		adding: state.life.adding_area,
+		shown: page == Page::Areas,
+		message: msg(Action::ToggleAdd(Adding::Area)),
+	};
 
 	let body = match page {
 		Page::Areas => areas_page(state, metrics),
@@ -665,8 +591,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let inset = metrics.padding;
 	let view = container(
 		column![
-			controls::inset_right(controls::page_title("Life", None, metrics), inset),
-			controls::inset_right(tabs, inset),
+			controls::inset_right(page_tabs::view("Life", tabs, add, metrics), inset),
 			controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
 				.width(Fill)
 				.height(Fill),
@@ -840,44 +765,12 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 fn timeline_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let projects = &state.config.projects;
 	let today = crate::life::today();
-	let week_end = Horizon::Week.end(today, crate::life::week_start(state, today));
-	let month_end = Horizon::Month.end(today, today);
-	let quarter_out = today + chrono::Days::new(92);
-
-	let mut objectives: Vec<_> = projects
-		.all_objectives()
-		.filter(|(_, o)| o.status.is_open() || o.status == Status::Paused)
-		.collect();
-	objectives.sort_by_key(|(_, o)| (o.due.is_none(), o.due));
-
-	// Which group a due date falls in, by its index in `titles`.
-	let titles = [
-		"Overdue",
-		"This week",
-		"This month",
-		"Next three months",
-		"Later",
-		"No due date",
-	];
-	let bucket = |due: Option<NaiveDate>| match due {
-		None => 5,
-		Some(d) if d < today => 0,
-		Some(d) if d <= week_end => 1,
-		Some(d) if d <= month_end => 2,
-		Some(d) if d <= quarter_out => 3,
-		Some(_) => 4,
-	};
+	let groups = projects.timeline(today, crate::life::week_start(state, today));
+	let empty = groups.is_empty();
 
 	let mut page = column![].spacing(metrics.spacing).width(Fill);
-	for (index, title) in titles.into_iter().enumerate() {
-		let items: Vec<_> = objectives
-			.iter()
-			.filter(|(_, o)| bucket(o.due) == index)
-			.collect();
-		if items.is_empty() {
-			continue;
-		}
-		page = page.push(heading(title, Some(items.len()), metrics));
+	for (group, items) in groups {
+		page = page.push(heading(group.label(), Some(items.len()), metrics));
 		for (area, objective) in items {
 			let date: Element<'a, Message> = match objective.due {
 				Some(due) => column![
@@ -897,7 +790,7 @@ fn timeline_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message
 		}
 		page = page.push(gap());
 	}
-	if objectives.is_empty() {
+	if empty {
 		page = page.push(empty_state(
 			"Nothing scheduled",
 			"Give objectives a due date to see them laid out here.",
@@ -999,13 +892,7 @@ fn review_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 	);
 
 	// Earlier reviews.
-	let earlier: Vec<_> = projects
-		.reviews
-		.iter()
-		.rev()
-		.filter(|r| r.date < week && !r.reflection.trim().is_empty())
-		.take(6)
-		.collect();
+	let earlier: Vec<_> = projects.earlier_reviews(week).collect();
 	if !earlier.is_empty() {
 		page = page.push(gap());
 		page = page.push(heading("Earlier reviews", Some(earlier.len()), metrics));
@@ -1111,7 +998,9 @@ fn review_check_in<'a>(
 			list.into()
 		}
 		Measure::Habits => label(
-			measure_detail(state, objective).unwrap_or_default(),
+			objective
+				.measure_detail(&score_of(state))
+				.unwrap_or_default(),
 			metrics,
 		)
 		.into(),

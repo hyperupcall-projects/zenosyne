@@ -27,8 +27,8 @@ mod week;
 mod zoom_wheel;
 
 use block_marks::*;
-pub(crate) use block_text::text_width_of;
 use block_text::*;
+pub(crate) use block_text::{bold_text_width_of, text_width_of};
 pub use day::*;
 use day_canvas::*;
 pub use details::*;

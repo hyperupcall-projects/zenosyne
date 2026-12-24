@@ -38,6 +38,22 @@ pub fn triaged<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 	list_view(state, metrics, List::Triaged)
 }
 
+/// What belongs in the list on `screen`.
+pub(super) fn explanation(screen: Screen) -> Option<&'static str> {
+	Some(match screen {
+		Screen::Overdue => {
+			"Tasks on any list or the calendar that are past their deadline or planned for an earlier day, and not done. This should be empty! Move tasks that you plan to do in inbox, schedule them for later, or move them to the backlog."
+		}
+		Screen::Inbox => "Tasks waiting to be triaged",
+		Screen::Today => "Tasks for today that still need a time slot",
+		Screen::Triaged => {
+			"Tasks ready to be scheduled. Probably don't need this view, triaged tasks should show in projects and be schedule from there."
+		}
+		Screen::Backlog => "Google Tasks parked on this list",
+		_ => return None,
+	})
+}
+
 fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a, Message> {
 	let screen = match list {
 		List::Overdue => Screen::Overdue,
@@ -47,19 +63,6 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 	};
 	// The same tasks a bulk action counts, so the two never disagree.
 	let tasks = crate::task_bulk::listed(state, screen);
-	let (heading, subtitle) = match list {
-		List::Overdue => (
-			"Unfinished",
-			"Tasks on any list or the calendar that are past their deadline or planned for an earlier day, and not done. This should be empty! Move tasks that you plan to do in inbox, schedule them for later, or move them to the backlog.",
-		),
-		List::Inbox => ("Inbox", "Tasks waiting to be triaged"),
-		List::Today => ("Today", "Tasks for today that still need a time slot"),
-		List::Triaged => (
-			"Triaged",
-			"Tasks ready to be scheduled. Probably don't need this view, triaged tasks should show in projects and be schedule from there.",
-		),
-	};
-
 	let invitations: &[Event] = if list == List::Inbox {
 		&state.inbox.invitations
 	} else {
@@ -76,24 +79,37 @@ fn list_view<'a>(state: &'a State, metrics: &Metrics, list: List) -> Element<'a,
 		.filter(|invitation| query.matches(invitation))
 		.collect();
 	let count = tasks.len() + invitations.len();
-	let title = super::controls::task_list_heading(heading, subtitle, metrics);
-	let header: Element<'a, Message> = if list == List::Inbox {
+	let search = super::controls::task_search(
+		state.inbox.query(list),
+		move |query| msg(Action::Search(list, query)),
+		metrics,
+	);
+	let mut body = column![].spacing(metrics.spacing);
+	// The other lists are named by their tab.
+	if list == List::Triaged {
+		body = body.push(super::controls::task_list_heading(
+			"Triaged",
+			explanation(screen).unwrap_or_default(),
+			metrics,
+		));
+	}
+	let toolbar: Element<'a, Message> = if list == List::Inbox {
 		let add = button(text("New task").size(metrics.label()).center())
 			.on_press(msg(Action::NewTask))
 			.style(crate::ui::controls::primary);
-		super::controls::page_toolbar(title, add.into(), metrics)
+		// Below the search box when side by side would squeeze it.
+		if metrics.size.width < 300.0 {
+			column![search, add].spacing(metrics.spacing).into()
+		} else {
+			row![search, add]
+				.spacing(metrics.spacing)
+				.align_y(iced::Alignment::End)
+				.into()
+		}
 	} else {
-		title.into()
+		search.into()
 	};
-	let mut body = column![
-		header,
-		super::controls::task_search(
-			state.inbox.query(list),
-			move |query| msg(Action::Search(list, query)),
-			metrics,
-		),
-	]
-	.spacing(metrics.spacing);
+	body = body.push(toolbar);
 	if matches!(list, List::Inbox | List::Overdue) {
 		body = body.push(
 			row![
@@ -1187,6 +1203,22 @@ mod tests {
 				.unwrap()
 				.bounds();
 			assert!(ui.find(description).is_err(), "{screen:?}");
+			// The tab alone names the list: its label appears nowhere below.
+			assert!(ui.find("Tasks").is_ok(), "{screen:?}");
+			let tabs = ui
+				.find(iced::widget::Id::new("plan-tabs"))
+				.unwrap()
+				.bounds();
+			assert!(tabs.contains(icon.center()) || screen == crate::app::Screen::Triaged);
+			for label in crate::ui::TASKS_LABELS {
+				let below = move |candidate: iced_test::selector::Candidate<'_>| match candidate {
+					iced_test::selector::Candidate::Text {
+						content, bounds, ..
+					} if content == label && bounds.y > tabs.y + tabs.height => Some(bounds),
+					_ => None,
+				};
+				assert!(ui.find(below).is_err(), "{label} is repeated on {screen:?}");
+			}
 			if screen == crate::app::Screen::Inbox {
 				let directory = tempfile::tempdir().unwrap();
 				let image = directory.path().join("before");

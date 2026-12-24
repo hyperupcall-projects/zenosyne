@@ -12,12 +12,21 @@ use zenosyne_core::config::{self as saved_config, Config};
 use zenosyne_core::places::{
 	self, Found, Leg, MapApp, Place, PlaceSettings, Route, SavedRoute, TravelMode,
 };
+use zenosyne_core::theme::tab_icons::TabIcon;
 
-use crate::day;
 use crate::editor::worker;
+use crate::{day, page_tabs};
 
 /// What is shown when a trip needs Mapbox and there is no token to ask with.
 const NO_KEY: &str = "Add a Mapbox access token in Settings first.";
+
+/// The sheet's tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+	#[default]
+	Locations,
+	Connections,
+}
 
 /// The trips the sheet lists.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -244,8 +253,12 @@ pub fn TravelSheet(
 	config: Signal<Config>,
 	day: NaiveDate,
 	connections: Connections,
+	/// The tab it opens on.
+	#[props(default)]
+	first: Page,
 	on_close: EventHandler<()>,
 ) -> Element {
+	let mut page = use_signal(|| first);
 	// The complete trips list reads persisted events, rather than depending on
 	// which days the user happened to leave in a UI cache.
 	let saved_trips = use_resource(move || {
@@ -330,6 +343,26 @@ pub fn TravelSheet(
 		})
 		.unwrap_or_else(|| connections.all.clone());
 	let all_rows = trip_rows(&all_legs);
+	let tabs = [
+		(Page::Locations, "Locations", TabIcon::Locations),
+		(Page::Connections, "Connections", TabIcon::Connections),
+	]
+	.map(|(page, label, icon)| page_tabs::Tab {
+		page,
+		label,
+		icon,
+		dot: false,
+	});
+	let title = rsx! { h2 { "Travel" } };
+	let close = rsx! {
+		button {
+			class: "modal-close",
+			title: "Close",
+			aria_label: "Close",
+			onclick: move |_| on_close.call(()),
+			"×"
+		}
+	};
 
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
@@ -338,25 +371,15 @@ pub fn TravelSheet(
 				role: "dialog",
 				aria_label: "Travel",
 				onclick: move |event| event.stop_propagation(),
-				div { class: "modal-head",
-					h2 { class: "modal-title", "Travel" }
-					button {
-						class: "modal-close",
-						title: "Close",
-						aria_label: "Close",
-						onclick: move |_| on_close.call(()),
-						"×"
-					}
+				div { class: "modal-head page-tabs",
+					{page_tabs::view(title, "Travel pages", tabs, page(), move |tab| page.set(tab), close)}
 				}
 				div { class: "modal-body travel-body",
 					if let Some(message) = error.clone() {
 						p { class: "error-text", role: "alert", "{message}" }
 					}
+					if page() == Page::Locations {
 					section { class: "travel-section",
-						h3 { class: "travel-heading",
-							"Locations"
-							span { class: "travel-count", "{travel.places.len()}" }
-						}
 						for place in travel.sorted() {
 							{place_row(sheet, place, travel.home == Some(place.id), rename.as_ref())}
 						}
@@ -366,6 +389,7 @@ pub fn TravelSheet(
 							}
 						}
 					}
+					} else {
 					section { class: "travel-section",
 						h3 { class: "travel-heading", "Day connections" }
 						p { class: "hint travel-day", "{day.format(\"%A, %B %-d\")}" }
@@ -382,6 +406,7 @@ pub fn TravelSheet(
 						if all_legs.is_empty() {
 							p { class: "empty-note", "No trips yet." }
 						}
+					}
 					}
 				}
 			}
@@ -783,6 +808,8 @@ mod tests {
 	struct PreviewProps {
 		config: Config,
 		connections: Connections,
+		#[props(default)]
+		first: Page,
 		open: Option<Leg>,
 		rename: Option<(u64, String)>,
 	}
@@ -805,6 +832,7 @@ mod tests {
 				config,
 				day: view(),
 				connections: props.connections.clone(),
+				first: props.first,
 				on_close: |_| {},
 			}
 			for place in travel.sorted() {
@@ -830,8 +858,27 @@ mod tests {
 		}
 	}
 
+	/// The sheet itself, without the rows the preview adds after it.
+	fn sheet_on(first: Page, config: Config, connections: Connections) -> String {
+		let html = render(PreviewProps {
+			config,
+			connections,
+			first,
+			open: None,
+			rename: None,
+		});
+		match first {
+			Page::Locations => html,
+			Page::Connections => html
+				.split("<div class=\"travel-card travel-place\"")
+				.next()
+				.unwrap()
+				.to_owned(),
+		}
+	}
+
 	#[test]
-	fn the_sheet_lists_places_and_both_kinds_of_connection() {
+	fn the_sheet_has_a_tab_for_places_and_one_for_connections() {
 		let mut config = config();
 		config.travel.set_route(SavedRoute {
 			from: HOME,
@@ -840,19 +887,22 @@ mod tests {
 			seconds: 600,
 			meters: 2000,
 		});
-		let html = render(PreviewProps {
-			config,
-			connections: trips(),
-			open: None,
-			rename: None,
-		});
+		let locations = sheet_on(Page::Locations, config.clone(), trips());
+		let connections = sheet_on(Page::Connections, config, trips());
 
-		assert!(!html.contains("class=\"modal-sub\""), "{html}");
+		for html in [&locations, &connections] {
+			assert!(!html.contains("class=\"modal-sub\""), "{html}");
+			assert!(html.contains("<h2>Travel</h2>"), "{html}");
+			assert_eq!(html.matches("role=\"tab\"").count(), 2, "{html}");
+		}
+		for text in ["500 Market St", "Rename"] {
+			assert!(
+				locations.contains(text),
+				"{text} is missing from {locations}"
+			);
+			assert!(!connections.contains(text), "{text} is in {connections}");
+		}
 		for text in [
-			">Travel</h2>",
-			"Locations",
-			"500 Market St",
-			"Rename",
 			"Day connections",
 			"Tuesday, November 17",
 			"All connections",
@@ -863,7 +913,11 @@ mod tests {
 			"Bike",
 			"Car",
 		] {
-			assert!(html.contains(text), "{text} is missing from {html}");
+			assert!(
+				connections.contains(text),
+				"{text} is missing from {connections}"
+			);
+			assert!(!locations.contains(text), "{text} is in {locations}");
 		}
 	}
 
@@ -871,14 +925,10 @@ mod tests {
 	fn an_empty_sheet_says_how_trips_come_about() {
 		let mut config = config();
 		config.travel.places.clear();
-		let html = render(PreviewProps {
-			config,
-			connections: Connections::default(),
-			open: None,
-			rename: None,
-		});
-
-		for text in ["No locations yet.", "No trips this day.", "No trips yet."] {
+		let html = sheet_on(Page::Locations, config.clone(), Connections::default());
+		assert!(html.contains("No locations yet."), "{html}");
+		let html = sheet_on(Page::Connections, config, Connections::default());
+		for text in ["No trips this day.", "No trips yet."] {
 			assert!(html.contains(text), "{text} is missing from {html}");
 		}
 	}
@@ -888,6 +938,7 @@ mod tests {
 		let html = render(PreviewProps {
 			config: config(),
 			connections: Connections::default(),
+			first: Page::Locations,
 			open: None,
 			rename: Some((OFFICE, "   ".into())),
 		});
@@ -900,6 +951,7 @@ mod tests {
 		let html = render(PreviewProps {
 			config: config(),
 			connections: trips(),
+			first: Page::Connections,
 			open: Some(Leg {
 				from: HOME,
 				to: OFFICE,
@@ -927,6 +979,7 @@ mod tests {
 				day: vec![Leg { from: HOME, to: 99 }],
 				all: Vec::new(),
 			},
+			first: Page::Connections,
 			open: Some(Leg { from: HOME, to: 99 }),
 			rename: None,
 		});

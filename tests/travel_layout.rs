@@ -16,7 +16,7 @@ use zenosyne::app::{
 use zenosyne::calendar::sources::TRAVEL_SOURCE_ID;
 use zenosyne::calendar::{Store, sample_snapshot};
 use zenosyne::config::TravelMode;
-use zenosyne::travel::{Action, Found, Leg, PickTarget, Route, RouteKey};
+use zenosyne::travel::{Action, Found, Leg, Page, PickTarget, Route, RouteKey};
 
 const WIDTHS: [f32; 4] = [180.0, 200.0, 260.0, 420.0];
 
@@ -202,30 +202,34 @@ fn the_travel_item_is_in_the_more_menu() -> Result<(), Error> {
 }
 
 #[test]
-fn the_travel_tab_lists_places_then_day_connections_then_all_connections() {
+fn the_travel_page_has_tabs_for_locations_and_connections() -> Result<(), Error> {
 	for width in WIDTHS {
 		let (mut state, ..) = state();
 		state.screen = Screen::Travel;
 		let mut ui = render(&state, Size::new(width, 2000.0));
-
-		let top = |ui: &mut Simulator<'_>, label: &str| {
-			ui.find(label)
+		for label in ["Travel", "Locations", "Connections", "Home"] {
+			let bounds = ui
+				.find(label)
 				.unwrap_or_else(|_| panic!("{label:?} is missing at {width}px"))
-				.bounds()
-				.y
-		};
+				.bounds();
+			assert!(
+				bounds.x >= 0.0 && bounds.x + bounds.width <= width,
+				"{label:?} leaves the window at {width}px"
+			);
+		}
+		assert!(ui.find("Day connections").is_err());
+		ui.click("Connections")?;
+		for message in messages(ui) {
+			let _ = app::update(&mut state, message);
+		}
 
-		let locations = top(&mut ui, "Locations");
-		let home = top(&mut ui, "Home");
-		let day = top(&mut ui, "Day connections");
-		let all = top(&mut ui, "All connections");
-		assert!(
-			locations < home && home < day && day < all,
-			"sections are out of order at {width}px"
-		);
-
-		// Each place can be renamed.
+		let mut ui = render(&state, Size::new(width, 2000.0));
+		let day = ui.find("Day connections")?.bounds().y;
+		let all = ui.find("All connections")?.bounds().y;
+		assert!(day < all, "sections are out of order at {width}px");
+		assert!(ui.find("Rename").is_err(), "the places have their own tab");
 	}
+	Ok(())
 }
 
 /// A connection names where it starts and ends, and its method sits to the
@@ -234,6 +238,7 @@ fn the_travel_tab_lists_places_then_day_connections_then_all_connections() {
 fn a_connection_shows_its_places_and_its_method_beside_them() -> Result<(), Error> {
 	let (mut state, home, office, _) = state();
 	state.screen = Screen::Travel;
+	state.travel.page = Page::Connections;
 	let _ = app::update(
 		&mut state,
 		Message::Travel(Action::Routed(
@@ -271,6 +276,7 @@ fn a_connection_shows_its_places_and_its_method_beside_them() -> Result<(), Erro
 fn clicking_a_connection_opens_its_details() -> Result<(), Error> {
 	let (mut state, home, office, _) = state();
 	state.screen = Screen::Travel;
+	state.travel.page = Page::Connections;
 
 	let mut ui = render(&state, Size::new(300.0, 2000.0));
 	let _ = ui.click("→ Office")?;

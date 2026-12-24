@@ -35,103 +35,21 @@ pub(super) fn Workspace() -> Element {
 
 #[component]
 pub(super) fn PageContent() -> Element {
-	let Navigation { page, .. } = use_context::<Navigation>();
+	let Navigation {
+		page, life_page, ..
+	} = use_context::<Navigation>();
 	let Session { config, .. } = use_context::<Session>();
 	rsx! {
 		if page() == Page::Settings {
 			settings::SettingsPage {}
 		} else if page() == Page::Life {
-			LifePage {}
+			crate::life::LifePage { config, page: life_page }
 		} else if page() == Page::ScreenTime {
 			crate::screen_time::ScreenTimePage { config }
 		} else if page() == Page::Food {
 			crate::food::FoodPage { config }
 		} else {
 			DayScreen {}
-		}
-	}
-}
-
-/// A read-only view of the Life areas in desktop order.
-#[component]
-fn LifePage() -> Element {
-	let Session { config, .. } = use_context::<Session>();
-	let config = config.read();
-	let projects = &config.projects;
-	let mut expanded = use_signal(std::collections::BTreeSet::new);
-	rsx! {
-		main { class: "life-page",
-			h1 { class: "life-page-title", "Life" }
-			div { class: "life-areas",
-				for area in projects.life_areas() {
-					section { class: "life-area", key: "{area.id}",
-						h2 { "{area.name}" }
-						if !area.summary.is_empty() {
-							p { "{area.summary}" }
-						}
-						if !area.goals.is_empty() {
-							button {
-								class: "btn",
-								aria_expanded: expanded.read().contains(&area.id).to_string(),
-								onclick: {
-									let id = area.id;
-									move |_| {
-										let mut expanded = expanded.write();
-										if !expanded.remove(&id) {
-											expanded.insert(id);
-										}
-									}
-								},
-								if expanded.read().contains(&area.id) { "Show less" } else { "Show all" }
-							}
-							ul {
-								for goal in &area.goals {
-									li { key: "{goal.id}",
-										"{goal.name}"
-										if expanded.read().contains(&area.id) {
-											LifeItems { area: area.id, goal: Some(goal.id) }
-										}
-									}
-								}
-							}
-						} else {
-							LifeItems { area: area.id, goal: None }
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-#[component]
-fn LifeItems(area: u64, goal: Option<u64>) -> Element {
-	let Session { config, .. } = use_context::<Session>();
-	let habits::EventNames(habit_names) = use_context();
-	let config = config.read();
-	let projects = &config.projects;
-	let habits = habit_names.read();
-	rsx! {
-		h3 { "Projects" }
-		ul {
-			for project in projects.sorted().into_iter().filter(|project| match goal {
-				Some(goal) => projects.project_goal(project) == Some(goal),
-				None => projects.project_goal(project).is_none() && projects.resolve_area(project.area) == area,
-			}) {
-				li { key: "{project.id}", "{project.name}" }
-			}
-		}
-		h3 { "Habits" }
-		ul {
-			for habit in habits.habits.iter().filter(|habit| match goal {
-				Some(goal) => projects.habit_goal(habit) == Some(goal),
-				None => projects.habit_goal(habit).is_none() && projects.habit_area(habit) == area,
-			}) {
-				li { key: "{habit.id}",
-					"{habit.name}"
-					if habit.archived { " · Archived" }
-				}
-			}
 		}
 	}
 }

@@ -538,7 +538,7 @@ pub fn outline(shapes: &[Shape]) -> Vec<(f32, f32)> {
 					points.push((x + radius * cos, y + radius * sin));
 				}
 			}
-			Shape::Circle { .. } | Shape::RoundedRect { .. } => {}
+			Shape::Circle { .. } | Shape::RoundedRect { .. } | Shape::Curve { .. } => {}
 		}
 	}
 	points

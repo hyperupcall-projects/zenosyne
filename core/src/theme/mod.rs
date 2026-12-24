@@ -13,6 +13,7 @@ pub mod palettes;
 pub mod plan_layout;
 pub mod priority;
 pub mod settings_sliders;
+pub mod tab_icons;
 
 use iced_core::Color;
 use iced_core::theme::Palette;

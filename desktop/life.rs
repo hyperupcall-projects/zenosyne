@@ -26,27 +26,7 @@ use iced::{Color, Task};
 
 use crate::app::{Message, State, queue_save};
 use crate::config::{Measure, OTHER_AREA, PERSONAL_AREA, ProjectsSettings, Status};
-
-/// The pages of the Life tab.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Page {
-	#[default]
-	Areas,
-	Timeline,
-	Review,
-}
-
-impl Page {
-	pub const ALL: [Self; 3] = [Self::Areas, Self::Timeline, Self::Review];
-
-	pub fn label(self) -> &'static str {
-		match self {
-			Self::Areas => "Areas",
-			Self::Timeline => "Timeline",
-			Self::Review => "Review",
-		}
-	}
-}
+pub use zenosyne_core::life::Page;
 
 /// Something open in the side panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -514,6 +494,14 @@ pub fn week_start(state: &State, today: NaiveDate) -> NaiveDate {
 /// The week the Review page is about: this one.
 pub fn review_week(state: &State) -> NaiveDate {
 	week_start(state, today())
+}
+
+/// Whether a page of the tab has something waiting for it today.
+pub fn needs_attention(state: &State, page: Page) -> bool {
+	state
+		.config
+		.projects
+		.needs_attention(page, today(), review_week(state))
 }
 
 /// Opens the review of this week in the editor, unless it already is.
@@ -1668,11 +1656,6 @@ pub fn habit_score(state: &State, habit: &str) -> Option<f64> {
 		.map(|computed| computed.score(today))
 }
 
-/// The mean strength of some habits.
-pub fn mean_habit_score<'a>(state: &State, habits: impl Iterator<Item = &'a str>) -> Option<f64> {
-	zenosyne_core::life::mean(habits.filter_map(|habit| habit_score(state, habit)))
-}
-
 /// The open tasks filed under a project, each once.
 pub fn project_tasks(state: &State, project: u64) -> Vec<&crate::calendar::Event> {
 	use zenosyne_core::timeblocking::{TaskStatus, metadata, task_key, task_status};
@@ -2130,6 +2113,27 @@ mod tests {
 				.goal,
 			other
 		);
+	}
+
+	#[test]
+	fn an_overdue_objective_or_a_review_still_to_do_needs_attention() {
+		let mut state = state();
+		let health = add(&mut state, "Health");
+		let goal = add_goal(&mut state, health, "Get fit");
+		let run = add_objective(&mut state, goal, "Run");
+		assert!(!needs_attention(&state, Page::Timeline));
+		let _ = update(&mut state, Action::Due(run, today().to_string()));
+		assert!(!needs_attention(&state, Page::Timeline), "due today");
+		let _ = update(&mut state, Action::Due(run, "2020-01-01".into()));
+		assert!(needs_attention(&state, Page::Timeline));
+		assert!(!needs_attention(&state, Page::Areas));
+
+		// The review is due on the last day of its week.
+		let last = review_week(&state) + chrono::Days::new(6);
+		assert_eq!(needs_attention(&state, Page::Review), today() == last);
+		let _ = update(&mut state, Action::ShowPage(Page::Review));
+		let _ = update(&mut state, Action::FinishReview);
+		assert!(!needs_attention(&state, Page::Review));
 	}
 
 	#[test]

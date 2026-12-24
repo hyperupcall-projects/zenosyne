@@ -11,6 +11,7 @@ use zenosyne_core::calendar::{self, Calendar, Event, deadline, ids};
 use zenosyne_core::config::{CalendarSettings, Config};
 use zenosyne_core::task_edit::Change;
 use zenosyne_core::theme::plan_layout::PlanLayout;
+use zenosyne_core::theme::tab_icons::TabIcon;
 use zenosyne_core::timeblocking as tb;
 
 use crate::css_color;
@@ -55,6 +56,27 @@ impl TaskTab {
 			Self::Inbox => "Inbox",
 			Self::Today => "Today",
 			Self::Backlog => "Backlog",
+		}
+	}
+
+	pub fn icon(self) -> TabIcon {
+		match self {
+			Self::Overdue => TabIcon::Unfinished,
+			Self::Inbox => TabIcon::Inbox,
+			Self::Today => TabIcon::Today,
+			Self::Backlog => TabIcon::Backlog,
+		}
+	}
+
+	/// What belongs in the list.
+	pub fn explanation(self) -> &'static str {
+		match self {
+			Self::Overdue => {
+				"Tasks on any list or the calendar that are past their deadline or planned for an earlier day, and not done. This should be empty! Move tasks that you plan to do in inbox, schedule them for later, or move them to the backlog."
+			}
+			Self::Inbox => "Tasks waiting to be triaged",
+			Self::Today => "Tasks for today that still need a time slot",
+			Self::Backlog => "Google Tasks parked on the backlog list",
 		}
 	}
 }
@@ -262,22 +284,10 @@ pub fn TaskList(
 	let picks = crate::task_bulk::use_picks();
 	let settings = config.read().calendar.clone();
 	let now = zenosyne_core::clock::now();
-	let (heading, subtitle, tasks): (String, &str, Vec<&Event>) = match tab {
-		TaskTab::Overdue => (
-			"Unfinished".to_owned(),
-			"Tasks on any list or the calendar that are past their deadline or planned for an earlier day, and not done. This should be empty! Move tasks that you plan to do in inbox, schedule them for later, or move them to the backlog.",
-			unfinished_tasks(&events, &settings, now),
-		),
-		TaskTab::Inbox => (
-			"Inbox".to_owned(),
-			"Tasks waiting to be triaged",
-			inbox_tasks(&events, &settings, &calendars),
-		),
-		TaskTab::Today => (
-			"Today".to_owned(),
-			"Tasks for today that still need a time slot",
-			today_tasks(&events, &settings, now),
-		),
+	let tasks: Vec<&Event> = match tab {
+		TaskTab::Overdue => unfinished_tasks(&events, &settings, now),
+		TaskTab::Inbox => inbox_tasks(&events, &settings, &calendars),
+		TaskTab::Today => today_tasks(&events, &settings, now),
 		TaskTab::Backlog => {
 			return rsx! {
 				Backlog {
@@ -334,17 +344,11 @@ pub fn TaskList(
 	rsx! {
 		div { class: "plan-list", id: "plan-list",
 			div { class: "plan-head",
-				div { class: "plan-titles",
-					div { class: "plan-title",
-						h2 { "{heading}" }
-						crate::app::settings::Info { title: heading.clone(), text: subtitle.to_owned() }
-					}
-				}
+				{search_box(query)}
 				if tab == TaskTab::Inbox {
 					button { class: "btn primary", onclick: move |_| on_new_task.call(()), "New task" }
 				}
 			}
-			{search_box(query)}
 			if let Some(chosen) = sort {
 				label { class: "plan-sort",
 					span { "Sort by" }
@@ -682,17 +686,6 @@ fn Backlog(
 	});
 	rsx! {
 		div { class: "plan-list", id: "plan-list",
-			div { class: "plan-head",
-				div { class: "plan-titles",
-					div { class: "plan-title",
-						h2 { "{list_name}" }
-						crate::app::settings::Info {
-							title: list_name.clone(),
-							text: "Google Tasks parked on this list".to_owned(),
-						}
-					}
-				}
-			}
 			{search_box(query)}
 			crate::task_bulk::BulkBar {
 				shown: in_order,

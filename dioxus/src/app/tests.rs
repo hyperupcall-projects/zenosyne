@@ -190,6 +190,16 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			assert!(html.contains("Automatically generated for uncategorized things."));
 			assert!(html.contains(">Work</li>"));
 			assert!(html.contains(">Stretch daily</li>"));
+			assert!(html.contains("<h1>Life</h1>"));
+			dom.in_runtime(|| {
+				navigation
+					.life_page
+					.set(zenosyne_core::life::Page::Timeline)
+			});
+			dom.render_immediate_to_vec();
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains("Nothing scheduled."), "{html}");
+			assert!(!html.contains(">Personal</h2>"));
 			opened_life = true;
 		}
 		if opened_clock && opened_life && opened_settings {
@@ -216,7 +226,22 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		assert_eq!(*navigation.page.peek(), Page::Tasks);
 		assert_eq!(*navigation.task_tab.peek(), TaskTab::Inbox);
 		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains("task-tabs"));
+		let tabs = html
+			.split_once("page-tabs task-tabs")
+			.unwrap()
+			.1
+			.split_once("</header>")
+			.unwrap()
+			.0;
+		assert!(tabs.contains("<h1>Tasks</h1>"), "{tabs}");
+		assert_eq!(tabs.matches("role=\"tab\"").count(), 4, "{tabs}");
+		let chosen = tabs.split_once("aria-selected=\"true\"").unwrap().1;
+		assert!(
+			chosen.split_once("</button>").unwrap().0.contains("Inbox"),
+			"{tabs}"
+		);
+		assert!(tabs.contains("aria-label=\"About Inbox\""), "{tabs}");
+		assert!(tabs.contains(TaskTab::Inbox.explanation()), "{tabs}");
 		let settings = html
 			.split_once("title=\"Settings\"")
 			.unwrap()

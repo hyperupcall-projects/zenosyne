@@ -320,6 +320,12 @@ pub(super) fn path(shape: Shape, scale: f32) -> Path {
 			Size::new(width * scale, height * scale),
 			(radius * scale).into(),
 		),
+		Shape::Curve { from, through } => Path::new(|builder| {
+			builder.move_to(point(from.0, from.1));
+			for &[a, b, end] in through {
+				builder.bezier_curve_to(point(a.0, a.1), point(b.0, b.1), point(end.0, end.1));
+			}
+		}),
 	}
 }
 

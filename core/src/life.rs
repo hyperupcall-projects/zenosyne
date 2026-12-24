@@ -12,8 +12,101 @@
 //! Every list item has an `id` or a `date`, which is how the shared document
 //! merge tells items apart.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Days, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
+
+/// The pages of the Life screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+	#[default]
+	Areas,
+	Timeline,
+	Review,
+}
+
+impl Page {
+	pub const ALL: [Self; 3] = [Self::Areas, Self::Timeline, Self::Review];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Areas => "Areas",
+			Self::Timeline => "Timeline",
+			Self::Review => "Review",
+		}
+	}
+}
+
+/// Where on the timeline an objective belongs, by when it is due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DueGroup {
+	Overdue,
+	ThisWeek,
+	ThisMonth,
+	NextThreeMonths,
+	Later,
+	Undated,
+}
+
+impl DueGroup {
+	pub const ALL: [Self; 6] = [
+		Self::Overdue,
+		Self::ThisWeek,
+		Self::ThisMonth,
+		Self::NextThreeMonths,
+		Self::Later,
+		Self::Undated,
+	];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Overdue => "Overdue",
+			Self::ThisWeek => "This week",
+			Self::ThisMonth => "This month",
+			Self::NextThreeMonths => "Next three months",
+			Self::Later => "Later",
+			Self::Undated => "No due date",
+		}
+	}
+
+	/// The group of something due on `due`, in the week starting `week`.
+	pub fn of(due: Option<NaiveDate>, today: NaiveDate, week: NaiveDate) -> Self {
+		let Some(due) = due else {
+			return Self::Undated;
+		};
+		let next_month = today
+			.with_day(1)
+			.and_then(|first| first.checked_add_months(Months::new(1)));
+		if due < today {
+			Self::Overdue
+		} else if due <= week + Days::new(6) {
+			Self::ThisWeek
+		} else if next_month.is_some_and(|first| due < first) {
+			Self::ThisMonth
+		} else if due <= today + Days::new(92) {
+			Self::NextThreeMonths
+		} else {
+			Self::Later
+		}
+	}
+}
+
+/// "1 habit" or "2 habits".
+pub fn plural(count: usize, one: &str, many: &str) -> String {
+	format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// When something is due, relative to today.
+pub fn due_label(due: NaiveDate, today: NaiveDate) -> String {
+	let days = (due - today).num_days();
+	match days {
+		d if d < 0 => format!("{} overdue", plural((-d) as usize, "day", "days")),
+		0 => "Due today".into(),
+		1 => "Due tomorrow".into(),
+		2..=6 => format!("Due in {days} days"),
+		_ if due.year() == today.year() => format!("Due {}", due.format("%b %-d")),
+		_ => format!("Due {}", due.format("%b %-d, %Y")),
+	}
+}
 
 /// Where a goal or objective stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -222,6 +315,22 @@ mod tests {
 
 	fn day(text: &str) -> NaiveDate {
 		NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+	}
+
+	#[test]
+	fn the_timeline_groups_run_from_overdue_to_undated() {
+		// A Wednesday, in a week starting on Monday.
+		let (today, week) = (day("2026-12-16"), day("2026-12-14"));
+		let group = |due| DueGroup::of(Some(day(due)), today, week);
+		assert_eq!(group("2026-12-15"), DueGroup::Overdue);
+		assert_eq!(group("2026-12-16"), DueGroup::ThisWeek);
+		assert_eq!(group("2026-12-20"), DueGroup::ThisWeek);
+		assert_eq!(group("2026-12-21"), DueGroup::ThisMonth);
+		assert_eq!(group("2026-12-31"), DueGroup::ThisMonth);
+		assert_eq!(group("2027-01-01"), DueGroup::NextThreeMonths);
+		assert_eq!(group("2027-03-18"), DueGroup::NextThreeMonths);
+		assert_eq!(group("2027-03-19"), DueGroup::Later);
+		assert_eq!(DueGroup::of(None, today, week), DueGroup::Undated);
 	}
 
 	#[test]
