@@ -16,6 +16,7 @@ use zenosyne_core::calendar::event_options::{
 use zenosyne_core::calendar::meeting;
 use zenosyne_core::calendar::{self, EditDraft, Event, SaveScope};
 use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::habits::Habit;
 use zenosyne_core::places::{self, Found, Place, PlaceSettings};
 use zenosyne_core::recurrence;
 use zenosyne_core::task_edit::{self, Change};
@@ -1836,23 +1837,37 @@ fn EventEditor(
 					on_add: move |id| draft.write().projects.update(calendar::projects::Action::Add(id)),
 					on_remove: move |id| draft.write().projects.update(calendar::projects::Action::Remove(id)),
 				}
+				// A habit planned in a time block is a task, which keeps the
+				// habit it was planned for.
+				if habit && !source_event.is_task() {
+					HabitField {
+						current: if values.habit_changed {
+							values.habit_id.clone()
+						} else {
+							source_event.linked_habit_id().map(str::to_owned)
+						},
+						// A new event is always added to a habit.
+						none: (!new).then_some("None"),
+						busy: is_busy,
+						on_pick: move |habit: Option<Habit>| {
+							let id = habit.map(|habit| habit.id);
+							if new {
+								original.write().details.habit_id = id;
+							} else {
+								let changed = original.peek().linked_habit_id() != id.as_deref();
+								let mut draft = draft.write();
+								draft.habit_changed = changed;
+								draft.habit_id = id;
+							}
+						},
+					}
+				}
 				if !habit {
 					LabelsField {
 						labels: values.labels.clone(),
 						events: context.events.clone(),
 						busy: is_busy,
-						on_add: move |label: String| {
-							let label = label.trim().trim_start_matches('#').to_owned();
-							let mut draft = draft.write();
-							if !label.is_empty()
-								&& !draft
-									.labels
-									.iter()
-									.any(|existing| existing.eq_ignore_ascii_case(&label))
-							{
-								draft.labels.push(label);
-							}
-						},
+						on_add: move |label: String| add_label(&mut draft.write().labels, &label),
 						on_remove: move |label: String| draft.write().labels.retain(|existing| existing != &label),
 					}
 				}
@@ -3549,6 +3564,12 @@ pub(crate) fn ProjectsField(
 					placeholder: "Search projects…",
 					value: "{query}",
 					oninput: move |event| query.set(event.value()),
+					onkeydown: move |event| {
+						// It may sit inside a form, such as the add sheet's.
+						if event.key() == Key::Enter {
+							event.prevent_default();
+						}
+					},
 				}
 				if available.is_empty() {
 					p { class: "empty-note", "{none_message}" }
@@ -3707,6 +3728,67 @@ pub(crate) fn DescriptionField(
 								"Save description"
 							}
 						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// Adds a typed label, unless it is blank or already there.
+pub(crate) fn add_label(labels: &mut Vec<String>, label: &str) {
+	let label = label.trim().trim_start_matches('#');
+	if !label.is_empty()
+		&& !labels
+			.iter()
+			.any(|existing| existing.eq_ignore_ascii_case(label))
+	{
+		labels.push(label.to_owned());
+	}
+}
+
+/// The habit an event counts towards. `none` names the choice of no habit,
+/// where there is one.
+#[component]
+pub(crate) fn HabitField(
+	current: Option<String>,
+	none: Option<&'static str>,
+	busy: bool,
+	on_pick: EventHandler<Option<Habit>>,
+) -> Element {
+	let habits: Vec<Habit> = crate::notes::use_habits().map_or_else(Vec::new, |library| {
+		library
+			.read()
+			.habits
+			.iter()
+			// The one chosen stays listed even when it is not offered anymore.
+			.filter(|habit| {
+				current.as_ref() == Some(&habit.id)
+					|| (!habit.archived && habit.kind != zenosyne_core::habits::Kind::No)
+			})
+			.cloned()
+			.collect()
+	});
+	let choices = habits.clone();
+	rsx! {
+		Field { label: "Habit",
+			select {
+				class: "client-input",
+				aria_label: "Habit",
+				disabled: busy,
+				onchange: move |event: FormEvent| {
+					let id = event.value();
+					on_pick.call(choices.iter().find(|habit| habit.id == id).cloned());
+				},
+				if let Some(none) = none {
+					option { value: "", selected: current.is_none(), "{none}" }
+				}
+				for habit in habits {
+					option {
+						key: "{habit.id}",
+						value: "{habit.id}",
+						selected: current.as_ref() == Some(&habit.id),
+						"{habit.name}"
 					}
 				}
 			}
@@ -5186,6 +5268,46 @@ mod tests {
 		assert!(!html.contains("aria-label=\"Edit title:"));
 		let html = render(event("e1", "work", "Meeting"));
 		assert!(html.contains("aria-label=\"Edit title:"));
+	}
+
+	#[test]
+	fn a_habit_events_organization_picks_its_habit() {
+		fn app() -> Element {
+			let habits = use_signal(|| {
+				let mut library = zenosyne_core::habits::Library::default();
+				let mut retired = Habit::new("retired", "Old routine");
+				retired.archived = true;
+				library.habits = vec![
+					Habit::new("read", "Read"),
+					Habit::new("walk", "Walk"),
+					retired,
+				];
+				library
+			});
+			use_context_provider(|| crate::habits::EventNames(habits));
+			let mut habit = event("h1", "blocks", "Read");
+			habit.details.habit = true;
+			habit.details.habit_id = Some("read".into());
+			rsx! { Harness { event: habit } }
+		}
+		let mut dom = VirtualDom::new(app);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		let organization = html
+			.split("aria-label=\"Organization\"")
+			.nth(1)
+			.unwrap()
+			.split("</section>")
+			.next()
+			.unwrap();
+		assert_offers(
+			organization,
+			&["Add project", "aria-label=\"Habit\"", ">None<", ">Walk<"],
+		);
+		assert!(!organization.contains("Old routine"));
+		assert!(!organization.contains("Add label"));
+		let read = organization.split("value=\"read\"").nth(1).unwrap();
+		assert!(read.split('>').next().unwrap().contains("selected"));
 	}
 
 	#[test]

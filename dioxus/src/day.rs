@@ -313,22 +313,6 @@ pub fn create_event(new: &NewEvent, calendar_id: &str) -> Result<(), String> {
 	calendar::all_day::create(calendar_id, &draft, &new.description, None).map(|_| ())
 }
 
-/// Blocking: callers run this on a worker thread.
-pub fn create_time_block(new: &NewEvent, settings: &CalendarSettings) -> Result<(), String> {
-	let color = calendar::colors::selection(&new.color_input)?;
-	let (start, end) = new.range()?;
-	calendar::create_time_block(
-		settings.app_calendar.as_deref(),
-		new.title.trim(),
-		&calendar::event_description(&new.description),
-		color.as_deref(),
-		start,
-		end,
-		&[],
-	)
-	.map(|_| ())
-}
-
 /// One entry of the agenda.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgendaRow {

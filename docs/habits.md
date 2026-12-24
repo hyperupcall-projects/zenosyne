@@ -119,6 +119,10 @@ link it to an objective to move it into that objective's area.
 
 ## Android
 
+The **+** sheet's **Habit** tab adds a habit event. Under **Organization**, pick
+its projects and the habit it counts towards. **Match the title** uses the habit
+with that name, or creates it.
+
 The phone's Habits screen is laid out the same way, with the same marks and
 charts. Each chart is as wide as its history and scrolls sideways, starting at
 the newest.
