@@ -32,7 +32,7 @@ red dot marks Timeline while an objective is overdue, and Review on the last day
 of the week until that week's review is finished.
 
 On the desktop, opening an area, goal, objective or project shows it in the side
-panel. A goal or project picked from an area's page opens beside it; with no
+panel. A goal, objective or project picked from an area's page opens beside it; with no
 room for both, it takes the area's place until it is closed.
 
 ### Areas
@@ -52,9 +52,16 @@ projects and habits assigned to Personal keep their assignments.
 A regular area's page has:
 
 - **Vision**: a picture of this part of your life a few years from now, in
-  Markdown. Choose **Edit** to write it.
-- **Goals** and **Objectives**, with their progress.
-- **Projects** and **Habits** in the area.
+  Markdown. It is folded to one line until you choose **Read**. Choose
+  **Write** or **Edit** to write it.
+- **Goals**, each a card listing its **objectives** with their progress, pace
+  and due date. Choose **+** on a card to add an objective to it. An objective
+  that is not measured has a circle that marks it done.
+- **Projects** and **Habits** in the area, while it has no goals. With goals,
+  choose **⋯** and then **Show projects and habits** to list them under each
+  goal.
+
+**Remove life area** is in the **⋯** menu too.
 
 The name is edited in place, and the kind chip in the top-right corner opens
 the area's color.
@@ -91,7 +98,7 @@ can be removed.
 
 ## Objectives
 
-Objectives are added from a goal, and belong to a goal in the same area. An
+Objectives are added from a goal's page or its card, and belong to a goal in the same area. An
 objective can move to another goal in its area.
 
 | Field | Notes |
@@ -100,15 +107,17 @@ objective can move to another goal in its area.
 | Goal | The goal it serves |
 | Status | As for goals. Only active objectives can be in focus |
 | **Focus this week** | Pins it to the week's focus |
-| Time frame | A **Start** and **Due** date, or **Due by end of** the week, month, quarter or year |
+| Dates | When it starts and is due. The due date can be the end of this week, month, quarter or year, or any date |
 | Measure | See below |
-| Habits, Projects | Those that carry it out |
+| **Carried out by** | Its habits, each with its last seven days and strength, and its projects, each with its open tasks. Choose a day to record the habit |
+
+**Remove objective** is in the **⋯** menu at the top of its page.
 
 ### Measures
 
 | Measure | Progress |
 | --- | --- |
-| Done / not done | None: it is done when its status is **Done** |
+| Done / not done | None: choose **Mark as done** |
 | Number | The latest check-in, between a start value and a target, in a unit. The target can be above or below the start. **Check in** records today's value, with an optional note; one check-in per day |
 | Milestones | The share of milestones ticked off |
 | Habits | The average strength of the linked habits |
@@ -117,7 +126,8 @@ objective can move to another goal in its area.
 
 An objective with dates compares its progress with the share of its time
 frame gone by. More than 10 points behind is **Behind**; past its due date is
-**Overdue**.
+**Overdue**. The mark on an objective's progress bar is the share of time gone
+by, so a bar that stops short of it is behind.
 
 ## Projects
 

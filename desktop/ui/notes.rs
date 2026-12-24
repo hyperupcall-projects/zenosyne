@@ -41,7 +41,7 @@ pub(crate) fn note_surface(color: Pastel) -> impl Fn(&Theme) -> container::Style
 
 /// A button that sits on a note, so it keeps to the note's colors rather than
 /// the theme's.
-fn on_note(_: &Theme, status: button::Status) -> button::Style {
+pub(crate) fn on_note(_: &Theme, status: button::Status) -> button::Style {
 	button::Style {
 		background: matches!(status, button::Status::Hovered | button::Status::Pressed)
 			.then(|| Color { a: 0.08, ..INK }.into()),

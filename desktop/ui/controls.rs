@@ -228,7 +228,7 @@ fn parse_value(value: &str) -> (Option<NaiveDate>, Option<NaiveTime>) {
 }
 
 /// The message that opens the calendar picker on `value`.
-fn open_picker(
+pub(crate) fn open_picker(
 	value: &str,
 	optional: bool,
 	with_time: bool,
@@ -1416,6 +1416,21 @@ pub fn title_input_style(
 	style
 }
 
+/// A text box whose edge and fill only show while it is pointed at or typed
+/// into, as [`title_input_style`].
+pub fn quiet_editor_style(
+	theme: &Theme,
+	status: iced::widget::text_editor::Status,
+) -> iced::widget::text_editor::Style {
+	use iced::widget::text_editor::Status;
+	let mut style = editor_style(theme, status);
+	if matches!(status, Status::Active | Status::Disabled) {
+		style.background = Color::TRANSPARENT.into();
+		style.border.color = Color::TRANSPARENT;
+	}
+	style
+}
+
 pub fn editor_style(
 	theme: &Theme,
 	status: iced::widget::text_editor::Status,
@@ -1452,6 +1467,19 @@ pub fn pick_list_style(
 		background: card_color(theme).color.into(),
 		border: field_border(theme, status != iced::widget::pick_list::Status::Active),
 	}
+}
+
+/// A dropdown that reads as its value until it is pointed at or open.
+pub fn quiet_pick_list_style(
+	theme: &Theme,
+	status: iced::widget::pick_list::Status,
+) -> iced::widget::pick_list::Style {
+	let mut style = pick_list_style(theme, status);
+	if status == iced::widget::pick_list::Status::Active {
+		style.background = Color::TRANSPARENT.into();
+		style.border.color = Color::TRANSPARENT;
+	}
+	style
 }
 
 pub fn menu_style(theme: &Theme) -> iced::widget::overlay::menu::Style {

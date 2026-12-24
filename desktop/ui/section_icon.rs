@@ -38,12 +38,20 @@ pub(crate) enum ActionIcon {
 	ChevronDown,
 	ChevronRight,
 	OpenExternal,
+	/// Three dots, for a menu of less common actions.
+	More,
+	Check,
+	Star,
+	StarFilled,
+	/// Two arrows chasing each other: something done again and again.
+	Repeat,
+	Folder,
 }
 
 pub(crate) fn action<'a>(
 	icon: ActionIcon,
 	size: f32,
-	color: fn(&Theme) -> iced::Color,
+	color: impl Fn(&Theme) -> iced::Color + 'a,
 ) -> Element<'a, Message> {
 	iced::widget::canvas(ActionIconCanvas { icon, color })
 		.width(size)
@@ -51,12 +59,12 @@ pub(crate) fn action<'a>(
 		.into()
 }
 
-struct ActionIconCanvas {
+struct ActionIconCanvas<C> {
 	icon: ActionIcon,
-	color: fn(&Theme) -> iced::Color,
+	color: C,
 }
 
-impl canvas::Program<Message> for ActionIconCanvas {
+impl<C: Fn(&Theme) -> iced::Color> canvas::Program<Message> for ActionIconCanvas<C> {
 	type State = ();
 
 	fn draw(
@@ -139,6 +147,71 @@ impl canvas::Program<Message> for ActionIconCanvas {
 				});
 				frame.stroke(&arrow, stroke);
 				frame.stroke(&Path::line(p(10.5, 13.5), p(19.5, 4.5)), stroke);
+			}
+			ActionIcon::More => {
+				for x in [5.0, 12.0, 19.0] {
+					frame.fill(&Path::circle(p(x, 12.0), (2.0 * s).max(1.2)), color);
+				}
+			}
+			ActionIcon::Check => {
+				let check = Path::new(|b| {
+					b.move_to(p(5.0, 12.5));
+					b.line_to(p(10.0, 17.5));
+					b.line_to(p(19.0, 7.0));
+				});
+				let bold = Stroke {
+					width: (3.0 * s).max(1.6),
+					..stroke
+				};
+				frame.stroke(&check, bold);
+			}
+			ActionIcon::Star | ActionIcon::StarFilled => {
+				let star = Path::new(|b| {
+					for point in 0..10 {
+						let radius = if point % 2 == 0 { 9.5 } else { 4.2 };
+						let (sin, cos) =
+							(std::f32::consts::PI * (point as f32 / 5.0 - 0.5)).sin_cos();
+						let at = p(12.0 + radius * cos, 12.8 + radius * sin);
+						if point == 0 {
+							b.move_to(at);
+						} else {
+							b.line_to(at);
+						}
+					}
+					b.close();
+				});
+				if self.icon == ActionIcon::StarFilled {
+					frame.fill(&star, color);
+				}
+				frame.stroke(&star, stroke);
+			}
+			ActionIcon::Repeat => {
+				// Each half is the other turned about the middle.
+				for turn in [1.0, -1.0] {
+					let q = |x: f32, y: f32| p(12.0 + turn * x, 12.0 + turn * y);
+					let arrow = Path::new(|b| {
+						b.move_to(q(-8.0, 0.5));
+						b.line_to(q(-8.0, -1.5));
+						b.quadratic_curve_to(q(-8.0, -5.5), q(-4.0, -5.5));
+						b.line_to(q(8.0, -5.5));
+						b.move_to(q(4.8, -8.7));
+						b.line_to(q(8.0, -5.5));
+						b.line_to(q(4.8, -2.3));
+					});
+					frame.stroke(&arrow, stroke);
+				}
+			}
+			ActionIcon::Folder => {
+				let folder = Path::new(|b| {
+					b.move_to(p(3.5, 18.5));
+					b.line_to(p(3.5, 5.5));
+					b.line_to(p(9.5, 5.5));
+					b.line_to(p(12.0, 8.5));
+					b.line_to(p(20.5, 8.5));
+					b.line_to(p(20.5, 18.5));
+					b.close();
+				});
+				frame.stroke(&folder, stroke);
 			}
 		}
 		vec![frame.into_geometry()]

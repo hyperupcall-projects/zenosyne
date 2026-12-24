@@ -105,6 +105,8 @@ pub enum Adding {
 	Project,
 	/// An objective, on a goal's page.
 	Objective,
+	/// An objective under this goal's card, on an area's page.
+	ObjectiveOf(u64),
 }
 
 impl Adding {
@@ -115,6 +117,7 @@ impl Adding {
 			Self::Goal => "life-new-goal",
 			Self::Project => "life-new-project",
 			Self::Objective => "life-new-objective",
+			Self::ObjectiveOf(_) => "life-new-goal-objective",
 		}
 	}
 }
@@ -185,12 +188,13 @@ pub struct ReviewDraft {
 	pub check_ins: HashMap<u64, String>,
 }
 
-/// Whether the vision is being written or read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// How an area's vision is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisionMode {
-	Edit,
-	#[default]
+	/// Only how it starts, on one line.
+	Folded,
 	View,
+	Edit,
 }
 
 #[derive(Default)]
@@ -225,9 +229,14 @@ pub struct Open {
 	pub adding_goal: bool,
 	pub adding_project: bool,
 	pub adding_objective: bool,
+	/// The goal whose card on an area's page shows the box for a new
+	/// objective.
+	pub adding_objective_to: Option<u64>,
 	pub new_project_error: Option<String>,
 	/// Unsubmitted project names, one per goal on the page.
 	pub new_projects: HashMap<u64, ProjectDraft>,
+	/// Whether an area lists each goal's projects and habits, or an
+	/// objective its older check-ins.
 	pub show_all: bool,
 	/// The milestone typed into an objective's page.
 	pub new_milestone: String,
@@ -247,6 +256,8 @@ pub struct Open {
 	/// The area's or project's color as given to the color controls: a
 	/// palette ID, a `#RRGGBB` color, or blank for none.
 	pub color_input: String,
+	/// Whether the menu of less common actions is open.
+	pub more_menu: bool,
 	/// Whether removing what is open is waiting for a yes.
 	pub confirm_remove: bool,
 	/// The ID of its title box, which differs between the two panels.
@@ -263,7 +274,7 @@ impl Open {
 			name_error: None,
 			summary: text_editor::Content::new(),
 			vision: text_editor::Content::new(),
-			vision_mode: VisionMode::View,
+			vision_mode: VisionMode::Folded,
 			goal_summary: text_editor::Content::new(),
 			goal_why: text_editor::Content::new(),
 			new_goal: String::new(),
@@ -272,6 +283,7 @@ impl Open {
 			adding_goal: false,
 			adding_project: false,
 			adding_objective: false,
+			adding_objective_to: None,
 			new_project_error: None,
 			new_projects: HashMap::new(),
 			show_all: false,
@@ -285,6 +297,7 @@ impl Open {
 			editing_title: false,
 			color_menu: false,
 			color_input: String::new(),
+			more_menu: false,
 			confirm_remove: false,
 			title_id: if state.life.in_beside {
 				BESIDE_TITLE_ID
@@ -299,10 +312,6 @@ impl Open {
 					open.color_input = color_input(area.color);
 					open.summary = text_editor::Content::with_text(&area.summary);
 					open.vision = text_editor::Content::with_text(&area.vision);
-					// An empty vision opens ready to be written.
-					if id != OTHER_AREA && area.vision.trim().is_empty() {
-						open.vision_mode = VisionMode::Edit;
-					}
 				}
 			}
 			Selection::Objective(id) => {
@@ -367,8 +376,8 @@ pub enum Action {
 	Add,
 	/// Open something in the side panel, remembering what was open before.
 	Open(Selection),
-	/// Open a goal or project picked from the area's page in the panel to
-	/// its right, leaving the area's page as it is.
+	/// Open a goal, objective or project picked from the area's page in the
+	/// panel to its right, leaving the area's page as it is.
 	OpenBeside(Selection),
 	/// Do something in the panel to the right of the area's page.
 	Beside(Box<Action>),
@@ -404,6 +413,9 @@ pub enum Action {
 	EditTitle,
 	/// Stop typing into the title, unless what is typed cannot be kept.
 	FinishTitle,
+	/// Open the menu of less common actions, or close it.
+	MoreMenu,
+	CloseMoreMenu,
 	Remove,
 	ConfirmRemove,
 	CancelRemove,
@@ -416,7 +428,8 @@ pub enum Action {
 	AddGoal,
 	/// Only list the goals with this progress.
 	GoalFilter(Status),
-	/// List each goal's projects and habits under it, or stop.
+	/// List each goal's projects and habits under it, or an objective's
+	/// older check-ins, or stop.
 	ShowAll,
 	/// The project typed into the page of an area with no goals.
 	NewAreaProject(String),
@@ -436,7 +449,7 @@ pub enum Action {
 	/// The why-it-matters box on the open goal's page was typed into.
 	GoalWhyEdited(text_editor::Action),
 	GoalStatus(u64, Status),
-	/// The objective box on a goal's page changed.
+	/// The objective box on a goal's page, or its card, changed.
 	NewObjective(String),
 	AddObjective,
 
@@ -619,6 +632,14 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let Some(open) = &mut state.life.open else {
 				return Task::none();
 			};
+			if let Adding::ObjectiveOf(goal) = adding {
+				open.new_objective.clear();
+				if open.adding_objective_to.take() == Some(goal) {
+					return Task::none();
+				}
+				open.adding_objective_to = Some(goal);
+				return iced::widget::operation::focus(iced::widget::Id::new(adding.input_id()));
+			}
 			let (shown, typed) = match (adding, open.selection) {
 				// Other has no goals.
 				(Adding::Goal, Selection::Area(id)) if id != OTHER_AREA => {
@@ -845,6 +866,20 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 
+		Action::MoreMenu => {
+			if let Some(open) = &mut state.life.open {
+				open.more_menu = !open.more_menu;
+			}
+			Task::none()
+		}
+
+		Action::CloseMoreMenu => {
+			if let Some(open) = &mut state.life.open {
+				open.more_menu = false;
+			}
+			Task::none()
+		}
+
 		Action::EditTitle => {
 			let Some(open) = &mut state.life.open else {
 				return Task::none();
@@ -882,6 +917,9 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 		}
 
 		Action::Remove => {
+			if let Some(open) = &mut state.life.open {
+				open.more_menu = false;
+			}
 			if let Some(Selection::Goal(id)) = selected(state)
 				&& let Some((area, _)) = state.config.projects.find_goal(id)
 				&& area.objectives_of(id).next().is_some()
@@ -1041,6 +1079,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 		Action::ShowAll => {
 			if let Some(open) = &mut state.life.open {
 				open.show_all = !open.show_all;
+				open.more_menu = false;
 			}
 			Task::none()
 		}
@@ -1177,7 +1216,12 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			if name.is_empty() {
 				return Task::none();
 			}
-			let Selection::Goal(goal) = open.selection else {
+			let goal = match open.selection {
+				Selection::Goal(goal) => Some(goal),
+				Selection::Area(_) => open.adding_objective_to,
+				_ => None,
+			};
+			let Some(goal) = goal else {
 				return Task::none();
 			};
 			let Some((area, _)) = state.config.projects.find_goal(goal) else {
@@ -1186,12 +1230,18 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let area = area.id;
 			open.new_objective.clear();
 			open.adding_objective = false;
+			let from_card = open.adding_objective_to.take().is_some();
 			let today = today();
 			if let Some(id) = state.config.projects.add_objective(area, goal, name)
 				&& let Some(objective) = state.config.projects.objective_mut(id)
 			{
 				// Pace is measured from the day it was set.
 				objective.start = Some(today);
+				// Its card has room for only its name, so the rest is filled in
+				// on its page.
+				if from_card {
+					let _ = run(state, Action::OpenBeside(Selection::Objective(id)));
+				}
 			}
 			queue_save(state)
 		}
@@ -1881,8 +1931,9 @@ mod tests {
 		let _ = update(&mut state, Action::Open(Selection::Area(PERSONAL_AREA)));
 		assert_eq!(
 			state.life.open.as_ref().unwrap().vision_mode,
-			VisionMode::Edit
+			VisionMode::Folded
 		);
+		let _ = update(&mut state, Action::VisionMode(VisionMode::Edit));
 		for c in "# Calm".chars() {
 			let _ = update(
 				&mut state,

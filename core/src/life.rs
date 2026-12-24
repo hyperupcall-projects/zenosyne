@@ -265,6 +265,17 @@ pub fn number_progress(baseline: f64, target: f64, current: f64) -> Option<f64> 
 	Some(((current - baseline) / span).clamp(0.0, 1.0))
 }
 
+/// The share of a time frame gone by on `today`, from 0 to 1, or none when
+/// either end is missing.
+pub fn elapsed(start: Option<NaiveDate>, due: Option<NaiveDate>, today: NaiveDate) -> Option<f64> {
+	let (start, due) = (start?, due?);
+	let length = (due - start).num_days();
+	if length <= 0 {
+		return Some(if today < due { 0.0 } else { 1.0 });
+	}
+	Some(((today - start).num_days() as f64 / length as f64).clamp(0.0, 1.0))
+}
+
 /// The pace an objective with `status`, its time frame and `progress` is
 /// going at, on `today`.
 pub fn pace(
@@ -293,8 +304,7 @@ pub fn pace(
 	if length <= 0 || today <= start {
 		return Pace::OnTrack;
 	}
-	let elapsed = ((today - start).num_days() as f64 / length as f64).clamp(0.0, 1.0);
-	if progress + PACE_SLACK < elapsed {
+	if elapsed(Some(start), Some(due), today).is_some_and(|gone| progress + PACE_SLACK < gone) {
 		Pace::Behind
 	} else {
 		Pace::OnTrack
@@ -331,6 +341,23 @@ mod tests {
 		assert_eq!(group("2027-03-18"), DueGroup::NextThreeMonths);
 		assert_eq!(group("2027-03-19"), DueGroup::Later);
 		assert_eq!(DueGroup::of(None, today, week), DueGroup::Undated);
+	}
+
+	#[test]
+	fn elapsed_is_the_share_of_the_time_frame_gone_by() {
+		let gone = |start, due, today| elapsed(Some(day(start)), Some(day(due)), day(today));
+		assert_eq!(gone("2026-12-01", "2026-12-11", "2026-12-06"), Some(0.5));
+		assert_eq!(gone("2026-12-01", "2026-12-11", "2026-11-20"), Some(0.0));
+		assert_eq!(gone("2026-12-01", "2026-12-11", "2027-01-20"), Some(1.0));
+		assert_eq!(gone("2026-12-01", "2026-12-01", "2026-12-01"), Some(1.0));
+		assert_eq!(
+			elapsed(None, Some(day("2026-12-11")), day("2026-12-06")),
+			None
+		);
+		assert_eq!(
+			elapsed(Some(day("2026-12-01")), None, day("2026-12-06")),
+			None
+		);
 	}
 
 	#[test]

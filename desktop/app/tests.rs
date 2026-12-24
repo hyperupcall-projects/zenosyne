@@ -3293,15 +3293,14 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 			Message::Life(Action::ShowPage(crate::life::Page::Areas))
 		)));
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
-		let summary = panel.find("Summary").unwrap().bounds();
-		let vision = panel.find("Vision").unwrap().bounds();
-		assert!(summary.y < vision.y);
-		let editor = panel
+		let title = panel.find("Personal").unwrap().bounds();
+		let summary = panel
 			.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
 			.unwrap()
 			.bounds();
-		let font_size = ui::layout::Metrics::of(size).label() + 1.0;
-		assert!((editor.height - (2.0 * font_size * 1.3 + 10.0)).abs() < 0.1);
+		let vision = panel.find("Vision").unwrap().bounds();
+		let goals = panel.find("Goals").unwrap().bounds();
+		assert!(title.y < summary.y && summary.y < vision.y && vision.y < goals.y);
 		assert!(panel.find("Personal").is_ok());
 		assert!(panel.find("Objectives without a goal").is_err());
 		assert!(panel.find("Add objective").is_err());
@@ -3475,7 +3474,7 @@ fn other_area_is_listed_only_while_something_is_unassigned() {
 }
 
 #[test]
-fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
+fn the_area_menu_lists_items_under_their_goals_without_opening_a_goal() {
 	use crate::life::{Action, Selection};
 	use iced::Settings;
 	use iced_test::Simulator;
@@ -3511,9 +3510,22 @@ fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
 		assert!(panel.find("Trail plan").is_err());
 		assert!(panel.find("Walk every morning").is_err());
-		panel.click("Show all").unwrap();
+		assert!(panel.find("Show projects and habits").is_err());
+		drop(panel);
+		let _ = update(&mut state, Message::Life(Action::MoreMenu));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		// The menu is laid out over the page once an event reaches it.
+		let _ = panel.simulate([iced::Event::Window(window::Event::RedrawRequested(
+			std::time::Instant::now(),
+		))]);
+		panel.click("Show projects and habits").unwrap();
 		panel.into_messages().collect::<Vec<_>>()
 	};
+	assert!(
+		messages
+			.iter()
+			.any(|message| matches!(message, Message::Life(Action::ShowAll)))
+	);
 	for message in messages {
 		let _ = update(&mut state, message);
 	}
@@ -3531,6 +3543,244 @@ fn show_all_lists_items_under_their_goals_without_opening_a_goal() {
 			.habit_goal(state.habits.library.habit("walk").unwrap()),
 		Some(goal)
 	);
+}
+
+/// An area with a goal reached by two objectives, one of them carried out by a
+/// habit and a project, and a goal with none.
+fn life_area_with_objectives() -> (State, [u64; 2], [u64; 2]) {
+	use crate::life::{Action, Selection};
+
+	let mut state = State::blank();
+	state.screen = Screen::Life;
+	state.main_window = Some(window::Id::unique());
+	let area = config::PERSONAL_AREA;
+	let projects = &mut state.config.projects;
+	let goals = ["Get fit", "Relax more"].map(|name| projects.add_goal(area, name.into()).unwrap());
+	projects.goal_mut(goals[0]).unwrap().description = "Feel better".into();
+	let objectives = ["Weigh 80 kg", "Buy shoes"]
+		.map(|name| projects.add_objective(area, goals[0], name.into()).unwrap());
+	let project = projects.add("Trail plan".into());
+	let habit = |id: &str, name: &str| {
+		let mut habit = crate::habits::Habit::new(id, name);
+		habit.area = area;
+		habit
+	};
+	state
+		.habits
+		.library
+		.habits
+		.push(habit("walk", "Walk daily"));
+	state.habits.library.habits.push(habit("read", "Read"));
+	for action in [
+		Action::Open(Selection::Objective(objectives[0])),
+		Action::Measure(objectives[0], config::Measure::Number),
+		Action::Baseline("90".into()),
+		Action::Target("80".into()),
+		Action::CheckInValue("85".into()),
+		Action::CheckIn,
+		Action::Focus(objectives[0], true),
+		Action::AddHabit(objectives[0], "walk".into()),
+		Action::LinkProject(objectives[0], project),
+		Action::Close,
+		Action::Open(Selection::Area(area)),
+	] {
+		let _ = update(&mut state, Message::Life(action));
+	}
+	(state, goals, objectives)
+}
+
+#[test]
+fn a_goal_card_lists_its_objectives_and_opens_them_beside_the_area() {
+	use crate::life::{Action, Adding, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let (mut state, goals, objectives) = life_area_with_objectives();
+	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+	let messages = {
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let fit = panel.find("Get fit").unwrap().bounds();
+		let about = panel.find("Feel better").unwrap().bounds();
+		let weigh = panel.find("Weigh 80 kg").unwrap().bounds();
+		let shoes = panel.find("Buy shoes").unwrap().bounds();
+		let relax = panel.find("Relax more").unwrap().bounds();
+		assert!(fit.y < about.y && about.y < weigh.y && weigh.y < shoes.y && shoes.y < relax.y);
+		assert!(panel.find("50% · No due date").is_ok());
+		// Only the goal with no objective says what it is missing.
+		let missing = panel.find("+ Objective").unwrap().bounds();
+		assert!(missing.y > shoes.y);
+		panel.click("Weigh 80 kg").unwrap();
+		panel.into_messages().collect::<Vec<_>>()
+	};
+	assert!(messages.iter().any(|message| matches!(
+		message,
+		Message::Life(Action::OpenBeside(Selection::Objective(id))) if *id == objectives[0]
+	)));
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	assert_eq!(
+		state.life.beside.as_ref().unwrap().selection,
+		Selection::Objective(objectives[0])
+	);
+
+	// An objective is added under its goal's card, and opens to be filled in.
+	let life = |state: &mut State, action| {
+		let _ = update(state, Message::Life(action));
+	};
+	life(&mut state, Action::ToggleAdd(Adding::ObjectiveOf(goals[1])));
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(
+			panel
+				.find(iced::widget::Id::new(
+					Adding::ObjectiveOf(goals[1]).input_id()
+				))
+				.is_ok()
+		);
+	}
+	life(&mut state, Action::NewObjective("Nap on Sundays".into()));
+	life(&mut state, Action::AddObjective);
+	let area = state.config.projects.area(config::PERSONAL_AREA).unwrap();
+	let added = area.objectives_of(goals[1]).next().unwrap();
+	assert_eq!(added.name, "Nap on Sundays");
+	assert!(added.start.is_some());
+	assert_eq!(
+		state.life.beside.as_ref().unwrap().selection,
+		Selection::Objective(added.id)
+	);
+	assert!(
+		state
+			.life
+			.open
+			.as_ref()
+			.unwrap()
+			.adding_objective_to
+			.is_none()
+	);
+}
+
+#[test]
+fn an_objective_keeps_its_habits_and_projects_apart() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let (mut state, _, objectives) = life_area_with_objectives();
+	let life = |state: &mut State, action| {
+		let _ = update(state, Message::Life(action));
+	};
+	life(&mut state, Action::Close);
+	life(
+		&mut state,
+		Action::Open(Selection::Objective(objectives[0])),
+	);
+	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut y = |caption: &str| panel.find(caption).unwrap().bounds().y;
+		let order = [
+			"Check in",
+			"Status",
+			"Goal",
+			"Dates",
+			"Measure",
+			"Carried out by",
+			"Habits",
+			"Walk daily",
+			"Projects",
+			"Other/Trail plan",
+		]
+		.map(&mut y);
+		assert!(order.is_sorted(), "{order:?}");
+		// A project says how much is left to do, which a habit has none of.
+		assert!((y("0 open tasks") - y("Other/Trail plan")).abs() < 4.0);
+		assert!(panel.find("Focus this week").is_ok());
+		assert!(panel.find("Remove objective").is_err());
+	}
+
+	// Removing it is in the menu, and still waits for a yes.
+	life(&mut state, Action::MoreMenu);
+	assert!(state.life.open.as_ref().unwrap().more_menu);
+	life(&mut state, Action::Remove);
+	let open = state.life.open.as_ref().unwrap();
+	assert!(open.confirm_remove && !open.more_menu);
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Keep").is_ok());
+	}
+	life(&mut state, Action::CancelRemove);
+
+	// Without a measure, it is marked done on its page.
+	life(
+		&mut state,
+		Action::Open(Selection::Objective(objectives[1])),
+	);
+	let messages = {
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		panel.click("Mark as done").unwrap();
+		panel.into_messages().collect::<Vec<_>>()
+	};
+	for message in messages {
+		let _ = update(&mut state, message);
+	}
+	let (_, shoes) = state.config.projects.find_objective(objectives[1]).unwrap();
+	assert_eq!(shoes.status, config::Status::Done);
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	assert!(panel.find("Reopen").is_ok());
+}
+
+/// Writes the Life pages as images to `ZENOSYNE_LIFE_PREVIEW`, to look over.
+#[test]
+fn life_preview() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let Some(folder) = std::env::var_os("ZENOSYNE_LIFE_PREVIEW") else {
+		return;
+	};
+	let (mut state, goals, objectives) = life_area_with_objectives();
+	let life = |state: &mut State, action| {
+		let _ = update(state, Message::Life(action));
+	};
+	let today = crate::life::today();
+	let day = |days: i64| (today + chrono::Duration::days(days)).to_string();
+	state
+		.config
+		.projects
+		.area_mut(config::PERSONAL_AREA)
+		.unwrap()
+		.vision = "To **do well** means doing things that are not always glamorous.\n\nThat takes consistency.".into();
+	life(&mut state, Action::Start(objectives[0], day(-20)));
+	life(&mut state, Action::Due(objectives[0], day(10)));
+	life(
+		&mut state,
+		Action::OpenBeside(Selection::Objective(objectives[0])),
+	);
+	let size = Size::new(2.0 * ui::life::PANEL_WIDTH, 760.0);
+	for scheme in ["Light", "Dark"] {
+		state.config.appearance.theme = scheme.into();
+		let theme = crate::theme::Catalog::built_in()
+			.resolve(scheme)
+			.theme
+			.clone();
+		for (name, beside) in [
+			("number", Selection::Objective(objectives[0])),
+			("undated", Selection::Objective(objectives[1])),
+			("goal", Selection::Goal(goals[0])),
+		] {
+			life(&mut state, Action::OpenBeside(beside));
+			let mut panel =
+				Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+			let image = panel.snapshot(&theme).unwrap();
+			assert!(
+				image
+					.matches_image(std::path::Path::new(&folder).join(format!("{name}-{scheme}")))
+					.unwrap()
+			);
+		}
+	}
 }
 
 #[test]
@@ -3702,12 +3952,12 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		// With goals, projects and habits are listed under them.
 		assert!(panel.find("Add project").is_err());
 		assert!(panel.find("Garden").is_err());
-		// An active goal shows its summary, and nothing of why, its
-		// objectives or its status. The done one is not listed.
+		// An active goal shows its summary and objectives, and nothing of
+		// why or its status. The done one is not listed.
 		assert!(panel.find("Get fit").is_ok());
 		assert!(panel.find("Run three times a week").is_ok());
 		assert!(panel.find("To keep up with the kids").is_err());
-		assert!(panel.find("1 objective").is_err());
+		assert!(panel.find("Run 5 km").is_ok());
 		assert!(panel.find("Learn piano").is_err());
 	}
 	life(&mut state, Action::ShowAll);

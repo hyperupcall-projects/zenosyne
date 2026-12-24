@@ -1,13 +1,13 @@
 //! The Life tab. The main window shows one of three pages (Areas, Timeline,
 //! Review) and the side panel shows whatever was picked
 //! from them: a life area, goal, objective or project, each linking on to the
-//! others. A goal or project picked from an area's page opens in a second
+//! others. A goal, objective or project picked from an area's page opens in a second
 //! panel to its right.
 
 use chrono::NaiveDate;
 use iced::font::Weight;
 use iced::widget::{
-	PickList, Space, button, column, container, mouse_area, progress_bar, row, text,
+	PickList, Space, button, canvas, column, container, mouse_area, progress_bar, row, stack, text,
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::life::due_label;
@@ -23,6 +23,7 @@ use super::calendar::{color_chip, color_circle, item_color_picker, kind_chip};
 use super::controls;
 use super::layout::Metrics;
 use super::page_tabs;
+use super::section_icon::{ActionIcon, action as icon};
 
 /// What an area or project without a color of its own is drawn with.
 const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
@@ -156,12 +157,16 @@ fn gap<'a>() -> Element<'a, Message> {
 }
 
 /// A progress bar in `color`; empty when progress cannot be told.
-fn bar<'a>(value: Option<f64>, color: Color, girth: f32) -> Element<'a, Message> {
+fn bar<'a>(
+	value: Option<f64>,
+	color: impl Fn(&Theme) -> Color + 'a,
+	girth: f32,
+) -> Element<'a, Message> {
 	progress_bar(0.0..=1.0, value.unwrap_or(0.0).clamp(0.0, 1.0) as f32)
 		.girth(girth)
 		.style(move |theme: &Theme| progress_bar::Style {
 			background: controls::edge_color(theme).into(),
-			bar: color.into(),
+			bar: color(theme).into(),
 			border: Border {
 				radius: (girth / 2.0).into(),
 				..Border::default()
@@ -173,7 +178,7 @@ fn bar<'a>(value: Option<f64>, color: Color, girth: f32) -> Element<'a, Message>
 /// A bar with its percentage beside it.
 fn progress_line<'a>(value: Option<f64>, color: Color, metrics: &Metrics) -> Element<'a, Message> {
 	row![
-		container(bar(value, color, 6.0)).width(Fill),
+		container(bar(value, move |_| color, 6.0)).width(Fill),
 		text(value.map(percent).unwrap_or_else(|| "–".into()))
 			.size(metrics.label() - 1.0)
 			.width(Length::Fixed(38.0))
@@ -227,6 +232,188 @@ fn pace_tone(pace: Pace) -> Tone {
 		Pace::Open => Tone::Accent,
 		Pace::Paused | Pace::Dropped => Tone::Quiet,
 	}
+}
+
+/// What a tone is drawn in on the page itself, rather than as a tag.
+fn tone_color(theme: &Theme, tone: Tone) -> Color {
+	let p = theme.extended_palette();
+	match tone {
+		Tone::Good => p.success.strong.color,
+		Tone::Warn => p.warning.strong.color,
+		Tone::Bad => p.danger.strong.color,
+		Tone::Accent => p.primary.base.color,
+		Tone::Quiet => p.background.strongest.color,
+	}
+}
+
+fn secondary_color(theme: &Theme) -> Color {
+	theme.extended_palette().secondary.base.color
+}
+
+/// Progress in the color of its pace, with a mark at the share of the time
+/// frame `gone` by: a bar short of its mark is behind.
+fn pace_bar<'a>(value: Option<f64>, gone: Option<f64>, pace: Pace) -> Element<'a, Message> {
+	const HEIGHT: f32 = 14.0;
+	let tone = pace_tone(pace);
+	let bar = container(bar(value, move |theme| tone_color(theme, tone), 6.0))
+		.center_y(Length::Fixed(HEIGHT))
+		.width(Fill);
+	let Some(gone) = gone else {
+		return bar.into();
+	};
+	let before = (gone.clamp(0.0, 1.0) * 1000.0) as u16;
+	let side = |share: u16| Space::new().width(Length::FillPortion(share.max(1)));
+	let mark =
+		container(Space::new().width(2.0).height(HEIGHT)).style(|theme: &Theme| container::Style {
+			background: Some(theme.palette().text.into()),
+			..container::Style::default()
+		});
+	stack![bar, row![side(before), mark, side(1000 - before)]].into()
+}
+
+/// How far along an objective is, as a ring that fills clockwise.
+struct Ring {
+	value: f32,
+	tone: Tone,
+}
+
+impl canvas::Program<Message> for Ring {
+	type State = ();
+
+	fn draw(
+		&self,
+		_state: &(),
+		renderer: &iced::Renderer,
+		theme: &Theme,
+		bounds: iced::Rectangle,
+		_cursor: mouse::Cursor,
+	) -> Vec<canvas::Geometry> {
+		const WIDTH: f32 = 3.0;
+		let mut frame = canvas::Frame::new(renderer, bounds.size());
+		let radius = (bounds.width.min(bounds.height) - WIDTH) / 2.0;
+		let stroke = canvas::Stroke::default().with_width(WIDTH);
+		frame.stroke(
+			&canvas::Path::circle(frame.center(), radius),
+			stroke.with_color(controls::edge_color(theme)),
+		);
+		if self.value > 0.0 {
+			let start = -std::f32::consts::FRAC_PI_2;
+			let arc = canvas::path::Arc {
+				center: frame.center(),
+				radius,
+				start_angle: iced::Radians(start),
+				end_angle: iced::Radians(start + self.value.min(1.0) * std::f32::consts::TAU),
+			};
+			frame.stroke(
+				&canvas::Path::new(|path| path.arc(arc)),
+				stroke.with_color(tone_color(theme, self.tone)),
+			);
+		}
+		vec![frame.into_geometry()]
+	}
+}
+
+/// Leads an objective in a list: a ring for one that is measured, and
+/// otherwise a circle that marks it done, or not done again.
+fn objective_mark<'a>(
+	objective: &Objective,
+	progress: Option<f64>,
+	pace: Pace,
+) -> Element<'a, Message> {
+	const SIZE: f32 = 16.0;
+	let done = objective.status == Status::Done;
+	if objective.measure != Measure::None && !done {
+		return canvas(Ring {
+			value: progress.unwrap_or(0.0) as f32,
+			tone: pace_tone(pace),
+		})
+		.width(SIZE)
+		.height(SIZE)
+		.into();
+	}
+	let to = if done { Status::Active } else { Status::Done };
+	let inside: Element<'a, Message> = if done {
+		icon(ActionIcon::Check, SIZE - 4.0, |theme| {
+			theme.extended_palette().success.strong.text
+		})
+	} else {
+		Space::new().into()
+	};
+	button(container(inside).center(Fill))
+		.padding(0)
+		.width(SIZE)
+		.height(SIZE)
+		.on_press(msg(Action::ObjectiveStatus(objective.id, to)))
+		.style(move |theme: &Theme, status| {
+			let p = theme.extended_palette();
+			let pointed = matches!(status, button::Status::Hovered | button::Status::Pressed);
+			let (background, edge) = match (done, pointed) {
+				(true, _) => (p.success.strong.color, p.success.strong.color),
+				(false, true) => (p.primary.weak.color, p.primary.base.color),
+				(false, false) => (Color::TRANSPARENT, p.background.strongest.color),
+			};
+			button::Style {
+				background: Some(background.into()),
+				border: Border {
+					color: edge,
+					width: 1.5,
+					radius: (SIZE / 2.0).into(),
+				},
+				..button::Style::default()
+			}
+		})
+		.into()
+}
+
+/// A thin line between groups.
+fn hairline<'a>() -> Element<'a, Message> {
+	container(Space::new().width(Fill).height(1.0))
+		.style(|theme: &Theme| container::Style {
+			background: Some(theme.extended_palette().background.weak.color.into()),
+			..container::Style::default()
+		})
+		.into()
+}
+
+/// The tinted heading of a card, more so while it is open in the panel beside, rounded into its top corners, and its bottom
+/// ones when nothing is listed under it.
+fn card_head(top: bool, bottom: bool, picked: bool) -> impl Fn(&Theme) -> container::Style {
+	move |theme| container::Style {
+		background: Some(
+			if picked {
+				picked_fill(theme)
+			} else {
+				theme.extended_palette().background.weaker.color
+			}
+			.into(),
+		),
+		border: card_corners(top, bottom),
+		..container::Style::default()
+	}
+}
+
+/// The corners of a row filled to a card's edge, rounded where the card's are.
+fn card_corners(top: bool, bottom: bool) -> Border {
+	let radius = |rounded: bool| {
+		if rounded {
+			controls::RADIUS_ROW - 1.0
+		} else {
+			0.0
+		}
+	};
+	Border {
+		radius: iced::border::top(radius(top)).bottom(radius(bottom)),
+		..Border::default()
+	}
+}
+
+/// Rows in a card, which has room inside its edge for their fills.
+fn card<'a>(rows: iced::widget::Column<'a, Message>) -> Element<'a, Message> {
+	container(rows)
+		.padding(1)
+		.width(Fill)
+		.style(controls::row_surface)
+		.into()
 }
 
 fn pace_chip<'a>(pace: Pace, size: f32) -> Element<'a, Message> {
@@ -410,6 +597,27 @@ fn week_dots<'a>(state: &'a State, habit: &'a crate::habits::Habit) -> Element<'
 	dots.into()
 }
 
+/// [`week_dots`], each of which opens what its day can record.
+fn week_buttons<'a>(state: &'a State, habit: &'a crate::habits::Habit) -> Element<'a, Message> {
+	let today = state.habits.today();
+	let computed = state.habits.computed(&habit.id);
+	let mut dots = row![].align_y(Alignment::Center);
+	for back in (0..7).rev() {
+		let day = today - chrono::Days::new(back);
+		let done = computed.is_some_and(|c| c.status(day).completed());
+		dots = dots.push(
+			button(dot(habit.color, done, 9.0))
+				.padding([5, 2])
+				.on_press(Message::Habits(crate::habits::Action::OpenDay(
+					habit.id.clone(),
+					day,
+				)))
+				.style(controls::bare),
+		);
+	}
+	dots.into()
+}
+
 /// Remove, and then the yes or no that removing waits for.
 fn remove_control<'a>(
 	open: &'a Open,
@@ -417,8 +625,23 @@ fn remove_control<'a>(
 	consequence: &'static str,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
+	confirm_remove(open, what, consequence, metrics).unwrap_or_else(|| {
+		button(text(format!("Remove {what}")).size(metrics.label()))
+			.on_press(msg(Action::Remove))
+			.style(controls::danger)
+			.into()
+	})
+}
+
+/// The yes or no that removing waits for, once it is asked for.
+fn confirm_remove<'a>(
+	open: &'a Open,
+	what: &'static str,
+	consequence: &'static str,
+	metrics: &Metrics,
+) -> Option<Element<'a, Message>> {
 	let size = metrics.label();
-	if open.confirm_remove {
+	open.confirm_remove.then(|| {
 		column![
 			text(format!("Remove this {what}? {consequence}")).size(size),
 			row![
@@ -433,11 +656,70 @@ fn remove_control<'a>(
 		]
 		.spacing(4)
 		.into()
-	} else {
-		button(text(format!("Remove {what}")).size(size))
-			.on_press(msg(Action::Remove))
-			.style(controls::danger)
-			.into()
+	})
+}
+
+/// The less common things to do with an open area or objective, in a menu
+/// under three dots. Goals and projects have theirs on the page.
+fn more_menu<'a>(state: &State, open: &'a Open, metrics: &Metrics) -> Option<Element<'a, Message>> {
+	let size = metrics.label();
+	let item = |caption: &'static str, action: Action| {
+		button(text(caption).size(size))
+			.padding([5, 9])
+			.width(Fill)
+			.on_press(msg(action))
+	};
+	let mut items = column![].spacing(2);
+	match open.selection {
+		Selection::Area(id) => {
+			let has_goals = state
+				.config
+				.projects
+				.area(id)
+				.is_some_and(|area| !area.goals.is_empty());
+			let removable = id != OTHER_AREA && id != crate::config::PERSONAL_AREA;
+			if !has_goals && !removable {
+				return None;
+			}
+			if has_goals {
+				let caption = if open.show_all {
+					"Hide projects and habits"
+				} else {
+					"Show projects and habits"
+				};
+				items = items.push(item(caption, Action::ShowAll).style(controls::bare));
+			}
+			if removable {
+				items = items.push(item("Remove life area", Action::Remove).style(remove_item));
+			}
+		}
+		Selection::Objective(_) => {
+			items = items.push(item("Remove objective", Action::Remove).style(remove_item));
+		}
+		Selection::Goal(_) | Selection::Project(_) => return None,
+	}
+	let trigger = button(icon(ActionIcon::More, size + 3.0, secondary_color))
+		.padding([4, 6])
+		.on_press(msg(Action::MoreMenu))
+		.style(controls::ghost);
+	let menu = container(items)
+		.padding(4)
+		.width(Fill)
+		.style(controls::surface);
+	Some(super::anchored_menu::anchored_dropdown(
+		trigger,
+		iced::widget::opaque(menu),
+		open.more_menu,
+		msg(Action::CloseMoreMenu),
+		size * 15.0,
+	))
+}
+
+/// A menu entry that removes something.
+fn remove_item(theme: &Theme, status: button::Status) -> button::Style {
+	button::Style {
+		text_color: theme.extended_palette().danger.strong.color,
+		..controls::bare(theme, status)
 	}
 }
 
@@ -1072,8 +1354,28 @@ fn open_panel<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Elemen
 		Selection::Project(_) | Selection::Area(_) => {}
 	}
 
+	// A step back to somewhere the crumbs lead needs no button of its own.
+	let in_crumbs = |previous: &Selection| match (open.selection, *previous) {
+		(Selection::Goal(id), Selection::Area(area)) => projects
+			.find_goal(id)
+			.is_some_and(|(in_area, _)| in_area.id == area),
+		(Selection::Objective(id), previous) => {
+			projects
+				.find_objective(id)
+				.is_some_and(|(area, objective)| match previous {
+					Selection::Area(id) => area.id == id,
+					Selection::Goal(id) => objective.goal == id,
+					_ => false,
+				})
+		}
+		_ => false,
+	};
 	let mut top = row![].spacing(6).align_y(Alignment::Center);
-	if !open.back.is_empty() {
+	if open
+		.back
+		.last()
+		.is_some_and(|previous| !in_crumbs(previous))
+	{
 		top = top.push(
 			button(text("‹ Back").size(size))
 				.on_press(msg(Action::Back))
@@ -1081,6 +1383,7 @@ fn open_panel<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Elemen
 		);
 	}
 	top = top.push(container(crumbs.wrap()).width(Fill));
+	top = top.push(more_menu(state, open, metrics));
 	top = top.push(
 		button(text("Close").size(size))
 			.on_press(msg(Action::Close))
@@ -1259,9 +1562,8 @@ fn area_panel<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
-	let score = score_of(state);
 	let editable = area.id != OTHER_AREA;
-	// The goal or project open in the panel beside, marked in the lists.
+	// The goal, objective or project open in the panel beside, marked in the lists.
 	let picked = state
 		.life_beside_open()
 		.then(|| state.life.beside.as_ref().map(|beside| beside.selection))
@@ -1284,65 +1586,26 @@ fn area_panel<'a>(
 	.spacing(metrics.spacing)
 	.width(Fill);
 
-	if let Some(progress) = area.progress(&score) {
-		page = page.push(
-			column![
-				label("Objective progress", metrics),
-				progress_line(Some(progress), area_color(area), metrics)
-			]
-			.spacing(4),
-		);
-	}
+	page = page.push(confirm_remove(
+		open,
+		"life area",
+		"Its projects and habits move to Other, and its goals and objectives are removed.",
+		metrics,
+	));
 
 	if !editable {
 		page = page.push(label(area.summary.as_str(), metrics));
 	} else {
-		page = page.push(gap());
-		page = page.push(panel_heading("Summary", None, metrics));
 		page = page.push(
 			controls::text_editor(&open.summary)
 				.id(iced::widget::Id::new(AREA_SUMMARY_ID))
 				.placeholder("Briefly describe this part of your life")
 				.on_action(|action| msg(Action::SummaryEdited(action)))
-				.size(size + 1.0)
-				.height(Length::Fixed(2.0 * (size + 1.0) * 1.3 + 10.0)),
+				.size(size)
+				.padding(4)
+				.style(controls::quiet_editor_style),
 		);
-
-		// Vision.
-		let mode = |caption: &'static str, which: VisionMode| {
-			button(text(caption).size(size - 1.0))
-				.on_press(msg(Action::VisionMode(which)))
-				.style(controls::nav(open.vision_mode == which))
-		};
-		let vision: Element<'a, Message> = match open.vision_mode {
-		VisionMode::Edit => controls::text_editor(&open.vision)
-			.placeholder(
-				"Picture this part of your life a few years from now. Markdown works: # headings, - bullets, **bold**",
-			)
-			.on_action(|action| msg(Action::VisionEdited(action)))
-			.size(size + 1.0)
-			.height(Length::Fixed((metrics.size.height * 0.3).max(140.0)))
-			.into(),
-		VisionMode::View if area.vision.trim().is_empty() => {
-			label("No vision written yet. Choose Edit to write one.", metrics).into()
-		}
-		VisionMode::View => container(super::notes::rendered(&area.vision, size + 1.0))
-			.padding(10.0)
-			.width(Fill)
-			.style(super::notes::note_surface(Pastel::default()))
-			.into(),
-	};
-		page = page.push(gap());
-		page = page.push(
-			row![
-				container(panel_heading("Vision", None, metrics)).width(Fill),
-				mode("Edit", VisionMode::Edit),
-				mode("View", VisionMode::View),
-			]
-			.spacing(4)
-			.align_y(Alignment::Center),
-		);
-		page = page.push(vision);
+		page = page.push(vision(area, open, metrics));
 
 		// Goals, with the progress they are listed by.
 		let filter = state.life.goal_filter;
@@ -1354,23 +1617,9 @@ fn area_panel<'a>(
 			size,
 		);
 		page = page.push(gap());
-		let mut goals_header = panel_heading("Goals", None, metrics).push(filter_picker);
-		if !area.goals.is_empty() {
-			goals_header = goals_header.push(
-				button(
-					text(if open.show_all {
-						"Show less"
-					} else {
-						"Show all"
-					})
-					.size(size),
-				)
-				.on_press(msg(Action::ShowAll))
-				.style(controls::secondary),
-			);
-		}
 		page = page.push(
-			goals_header
+			panel_heading("Goals", None, metrics)
+				.push(filter_picker)
 				.push(add_toggle(
 					"Add goal",
 					Adding::Goal,
@@ -1395,29 +1644,7 @@ fn area_panel<'a>(
 			.filter(|goal| goal.status == filter)
 			.collect();
 		for goal in goals.iter().copied() {
-			let progress = area.goal_progress(goal, &score);
-			let mut words = column![
-				text(&goal.name)
-					.size(size + 3.0)
-					.font(BOLD)
-					.wrapping(text::Wrapping::WordOrGlyph)
-					.width(Fill),
-			]
-			.spacing(4)
-			.width(Fill);
-			if progress.is_some() {
-				words = words.push(progress_line(progress, area_color(area), metrics));
-			}
-			if !goal.description.trim().is_empty() {
-				words = words.push(label(goal.description.trim(), metrics));
-			}
-			page = page.push(
-				button(words)
-					.on_press(open_beside_msg(Selection::Goal(goal.id)))
-					.padding([8, 10])
-					.width(Fill)
-					.style(picked_card(picked == Some(Selection::Goal(goal.id)))),
-			);
+			page = page.push(goal_card(state, area, goal, open, picked, metrics));
 			if open.show_all {
 				page = page.push(
 					container(goal_items(state, area.id, goal.id, open, metrics))
@@ -1448,17 +1675,281 @@ fn area_panel<'a>(
 			.push(habit_list(state, area.id, None, metrics));
 	}
 
-	if editable && area.id != crate::config::PERSONAL_AREA {
-		page = page.push(gap());
-		page = page.push(remove_control(
-			open,
-			"life area",
-			"Its projects and habits move to Other, and its goals and objectives are removed.",
-			metrics,
-		));
-	}
-
 	page.into()
+}
+
+/// An area's vision: one line of how it starts until it is opened.
+fn vision<'a>(area: &'a LifeArea, open: &'a Open, metrics: &Metrics) -> Element<'a, Message> {
+	let size = metrics.label();
+	let to = |caption: &'static str, mode: VisionMode| {
+		button(text(caption).size(size - 1.0))
+			.padding([2, 6])
+			.on_press(msg(Action::VisionMode(mode)))
+	};
+	let title = || text("Vision").size(size).font(BOLD);
+	let written = !area.vision.trim().is_empty();
+	match open.vision_mode {
+		VisionMode::Edit => column![
+			row![
+				title().width(Fill),
+				to("Done", VisionMode::View).style(controls::secondary),
+			]
+			.align_y(Alignment::Center),
+			controls::text_editor(&open.vision)
+				.placeholder(
+					"Picture this part of your life a few years from now. Markdown works: # headings, - bullets, **bold**",
+				)
+				.on_action(|action| msg(Action::VisionEdited(action)))
+				.size(size + 1.0)
+				.height(Length::Fixed((metrics.size.height * 0.3).max(140.0))),
+		]
+		.spacing(4)
+		.into(),
+		_ if !written => row![
+			title(),
+			label("Picture this part of your life in a few years.", metrics).width(Fill),
+			to("Write", VisionMode::Edit).style(controls::secondary),
+		]
+		.spacing(8)
+		.align_y(Alignment::Center)
+		.into(),
+		VisionMode::View => container(
+			column![
+				row![
+					title().width(Fill),
+					to("Edit", VisionMode::Edit).style(super::notes::on_note),
+					to("Fold", VisionMode::Folded).style(super::notes::on_note),
+				]
+				.align_y(Alignment::Center),
+				super::notes::rendered(&area.vision, size + 1.0),
+			]
+			.spacing(4),
+		)
+		.padding([5, 10])
+		.width(Fill)
+		.style(super::notes::note_surface(Pastel::default()))
+		.into(),
+		VisionMode::Folded => container(
+			button(
+				row![
+					title(),
+					container(
+						text(first_words(&area.vision, 60))
+							.size(size)
+							.wrapping(text::Wrapping::None)
+					)
+					.width(Fill)
+					.clip(true),
+					text("Read").size(size - 1.0),
+				]
+				.spacing(8)
+				.align_y(Alignment::Center),
+			)
+			.padding([4, 10])
+			.width(Fill)
+			.on_press(msg(Action::VisionMode(VisionMode::View)))
+			.style(super::notes::on_note),
+		)
+		.width(Fill)
+		.style(super::notes::note_surface(Pastel::default()))
+		.into(),
+	}
+}
+
+/// How Markdown starts, without its marks: whole words of its first line of
+/// text, up to `limit` characters.
+fn first_words(markdown: &str, limit: usize) -> String {
+	let line = markdown
+		.lines()
+		.map(|line| {
+			line.trim_start_matches(|c: char| c.is_whitespace() || "#>-*+".contains(c))
+				.replace(['*', '`'], "")
+		})
+		.find(|line| !line.trim().is_empty())
+		.unwrap_or_default();
+	let line = line.trim();
+	if line.chars().count() <= limit {
+		return line.to_owned();
+	}
+	let cut: String = line.chars().take(limit).collect();
+	let words = cut
+		.rsplit_once(' ')
+		.map_or(cut.as_str(), |(words, _)| words);
+	format!("{}…", words.trim_end_matches([',', '.', ';', ':']))
+}
+
+/// A goal on an area's page: its name and description over the objectives
+/// that reach it. Each opens in the panel beside.
+fn goal_card<'a>(
+	state: &'a State,
+	area: &'a LifeArea,
+	goal: &'a crate::config::Goal,
+	open: &'a Open,
+	picked: Option<Selection>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let selection = Selection::Goal(goal.id);
+	let adding = open.adding_objective_to == Some(goal.id);
+	let objectives: Vec<_> = area.objectives_of(goal.id).collect();
+
+	let mut words = column![
+		text(&goal.name)
+			.size(size + 2.0)
+			.font(BOLD)
+			.wrapping(text::Wrapping::WordOrGlyph)
+	]
+	.spacing(1)
+	.width(Fill);
+	if !goal.description.trim().is_empty() {
+		words = words.push(label(goal.description.trim(), metrics));
+	}
+	let caption = if adding {
+		"Cancel"
+	} else if objectives.is_empty() {
+		"+ Objective"
+	} else {
+		"+"
+	};
+	let add = button(text(caption).size(if caption == "+" { size + 4.0 } else { size }))
+		.padding([3, 8])
+		.on_press(msg(Action::ToggleAdd(Adding::ObjectiveOf(goal.id))))
+		.style(controls::ghost);
+	let head = container(
+		row![
+			button(words)
+				.padding([6, 9])
+				.width(Fill)
+				.on_press(open_beside_msg(selection))
+				.style(controls::bare),
+			add,
+		]
+		.spacing(4)
+		.align_y(Alignment::Center),
+	)
+	.padding(iced::Padding::ZERO.right(6))
+	.style(card_head(
+		true,
+		objectives.is_empty() && !adding,
+		picked == Some(selection),
+	));
+
+	let mut rows = column![head].width(Fill);
+	let last = objectives.last().map(|objective| objective.id);
+	for objective in objectives {
+		let last = last == Some(objective.id) && !adding;
+		rows = rows.push(hairline());
+		rows = rows.push(objective_line(state, objective, picked, last, metrics));
+	}
+	if adding {
+		rows = rows.push(hairline());
+		rows = rows.push(
+			container(add_box(
+				Adding::ObjectiveOf(goal.id),
+				"New objective, e.g. Run 30 km a week by March",
+				&open.new_objective,
+				|name| msg(Action::NewObjective(name)),
+				msg(Action::AddObjective),
+				metrics,
+			))
+			.padding([6, 9]),
+		);
+	}
+	card(rows)
+}
+
+/// The fill of what is open in the panel beside, under a card's own text.
+fn picked_fill(theme: &Theme) -> Color {
+	let p = theme.extended_palette();
+	// The dark tint is strong enough to swallow the quieter text on it.
+	let share = if p.is_dark { 0.4 } else { 1.0 };
+	iced::theme::palette::mix(
+		controls::card_color(theme).color,
+		p.primary.weak.color,
+		share,
+	)
+}
+
+/// An objective in its goal's card, on one line.
+fn objective_line<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	picked: Option<Selection>,
+	last: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let today = crate::life::today();
+	let score = score_of(state);
+	let progress = objective.progress(&score);
+	let pace = objective.pace(today, &score);
+	let selection = Selection::Objective(objective.id);
+	let picked = picked == Some(selection);
+
+	let mut details = Vec::new();
+	if objective.status.is_open() {
+		details.extend(progress.map(percent));
+		if pace == Pace::Behind {
+			details.push(pace.label().to_owned());
+		}
+		details.push(match objective.due {
+			Some(due) => {
+				let due_in = due_label(due, today);
+				// "Due" is plain from a date alone.
+				match due_in.strip_prefix("Due ") {
+					Some(date) if (due - today).num_days() > 6 => date.to_owned(),
+					_ => due_in,
+				}
+			}
+			None => "No due date".into(),
+		});
+	} else {
+		details.push(pace.label().to_owned());
+	}
+	let tone = matches!(pace, Pace::Behind | Pace::Overdue).then(|| pace_tone(pace));
+
+	let mut line = row![
+		text(&objective.name)
+			.size(size)
+			.wrapping(text::Wrapping::WordOrGlyph)
+			.width(Fill)
+	]
+	.spacing(6)
+	.align_y(Alignment::Center);
+	if objective.focus {
+		line = line.push(icon(ActionIcon::StarFilled, size, |theme| {
+			theme.palette().primary
+		}));
+	}
+	line = line.push(
+		text(details.join(" · "))
+			.size(size - 1.0)
+			.style(move |theme: &Theme| text::Style {
+				color: Some(match tone {
+					Some(tone) => tone_color(theme, tone),
+					None => secondary_color(theme),
+				}),
+			}),
+	);
+
+	container(
+		row![
+			container(objective_mark(objective, progress, pace))
+				.padding(iced::Padding::ZERO.left(9)),
+			button(line)
+				.padding([6, 9])
+				.width(Fill)
+				.on_press(open_beside_msg(selection))
+				.style(controls::bare),
+		]
+		.align_y(Alignment::Center),
+	)
+	.style(move |theme: &Theme| container::Style {
+		background: picked.then(|| picked_fill(theme).into()),
+		border: card_corners(false, last),
+		..container::Style::default()
+	})
+	.into()
 }
 
 fn goal_items<'a>(
@@ -1780,6 +2271,99 @@ fn goal_panel<'a>(
 	page.into()
 }
 
+/// A setting on an objective's page: what it is, then its value.
+fn property<'a>(
+	caption: &'static str,
+	value: impl Into<Element<'a, Message>>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	row![
+		label(caption, metrics).width(Length::Fixed(metrics.label() * 5.0)),
+		container(value).width(Fill),
+	]
+	.spacing(6)
+	.align_y(Alignment::Center)
+	.into()
+}
+
+/// An offer in the menu under an objective's due date.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum DueChoice {
+	Never,
+	On(NaiveDate),
+	By(Horizon, NaiveDate),
+	Pick,
+}
+
+impl std::fmt::Display for DueChoice {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			Self::Never => f.write_str("No due date"),
+			Self::On(date) => f.write_str(&full_date(*date)),
+			Self::By(horizon, end) => write!(
+				f,
+				"End of {} · {}",
+				horizon.label().to_lowercase(),
+				end.format("%b %-d")
+			),
+			Self::Pick => f.write_str("Choose a date…"),
+		}
+	}
+}
+
+fn full_date(date: NaiveDate) -> String {
+	date.format("%b %-d, %Y").to_string()
+}
+
+/// When an objective runs from and to.
+fn objective_dates<'a>(
+	state: &State,
+	objective: &Objective,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let id = objective.id;
+	let today = crate::life::today();
+	let week = crate::life::week_start(state, today);
+	let value = |date: Option<NaiveDate>| date.map(|d| d.to_string()).unwrap_or_default();
+
+	let start = button(text(objective.start.map_or("No start".into(), full_date)).size(size))
+		.padding([4, 6])
+		.on_press(controls::open_picker(
+			&value(objective.start),
+			true,
+			false,
+			move |value| msg(Action::Start(id, value)),
+		))
+		.style(controls::ghost);
+
+	let mut choices = vec![DueChoice::Never];
+	choices.extend(Horizon::ALL.map(|horizon| DueChoice::By(horizon, horizon.end(today, week))));
+	choices.push(DueChoice::Pick);
+	let picker_value = value(objective.due);
+	let due = controls::pick_list(
+		choices,
+		Some(objective.due.map_or(DueChoice::Never, DueChoice::On)),
+		move |choice| match choice {
+			DueChoice::Never => msg(Action::Due(id, String::new())),
+			DueChoice::On(date) => msg(Action::Due(id, date.to_string())),
+			DueChoice::By(horizon, _) => msg(Action::DueBy(id, horizon)),
+			DueChoice::Pick => controls::open_picker(&picker_value, true, false, move |value| {
+				msg(Action::Due(id, value))
+			}),
+		},
+	)
+	.text_size(size)
+	.padding([4, 6])
+	.style(controls::quiet_pick_list_style);
+
+	row![start, label("to", metrics), due]
+		.spacing(4)
+		.align_y(Alignment::Center)
+		.wrap()
+		.into()
+}
+
 fn objective_panel<'a>(
 	state: &'a State,
 	area: &'a LifeArea,
@@ -1789,16 +2373,13 @@ fn objective_panel<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let id = objective.id;
-	let today = crate::life::today();
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
-	let time_format = state.config.appearance.time_format;
 
 	let description =
 		controls::text_input("Details: what, how much, by when", &objective.description)
 			.on_input(move |description| msg(Action::ObjectiveDescription(id, description)))
 			.size(size)
+			.padding(4)
+			.style(controls::title_input_style)
 			.width(Fill);
 
 	// The goal it serves.
@@ -1817,28 +2398,70 @@ fn objective_panel<'a>(
 	let goal_picker = controls::pick_list(goal_options, selected_goal, move |to: Choice<u64>| {
 		msg(Action::ObjectiveGoal(id, to.id))
 	})
-	.text_size(size - 1.0)
-	.width(Fill);
+	.text_size(size)
+	.padding([4, 6])
+	.style(controls::quiet_pick_list_style);
 	let status_picker = dropdown(
 		&Status::ALL,
 		objective.status,
 		Status::label,
 		move |status| msg(Action::ObjectiveStatus(id, status)),
-		size,
+		size + 1.0,
 	)
-	.width(Fill);
+	.padding([4, 6])
+	.style(controls::quiet_pick_list_style);
+	let measure_picker = dropdown(
+		&Measure::ALL,
+		objective.measure,
+		Measure::label,
+		move |measure| msg(Action::Measure(id, measure)),
+		size + 1.0,
+	)
+	.padding([4, 6])
+	.style(controls::quiet_pick_list_style);
 
-	let focus = controls::toggler(objective.focus)
-		.label("Focus this week")
-		.text_size(size)
-		.on_toggle_maybe(
-			objective
-				.status
-				.is_open()
-				.then_some(move |on| msg(Action::Focus(id, on))),
-		);
+	// Only an active objective can be in focus.
+	let focused = objective.focus;
+	let accent = move |theme: &Theme| {
+		if focused {
+			theme.palette().primary
+		} else {
+			secondary_color(theme)
+		}
+	};
+	let star = if focused {
+		ActionIcon::StarFilled
+	} else {
+		ActionIcon::Star
+	};
+	let focus = objective.status.is_open().then(|| {
+		button(
+			row![
+				icon(star, size, accent),
+				text("Focus this week")
+					.size(size)
+					.style(move |theme: &Theme| text::Style {
+						color: Some(accent(theme)),
+					}),
+			]
+			.spacing(5)
+			.align_y(Alignment::Center),
+		)
+		.padding([4, 6])
+		.on_press(msg(Action::Focus(id, !focused)))
+		.style(controls::ghost)
+	});
 
-	let mut page = column![
+	let mut measure = column![property("Measure", measure_picker, metrics)].spacing(4);
+	if objective.measure == Measure::Number {
+		measure = measure.push(property(
+			"",
+			number_range(objective, open, metrics),
+			metrics,
+		));
+	}
+
+	column![
 		panel_title(
 			open,
 			"Objective",
@@ -1854,158 +2477,152 @@ fn objective_panel<'a>(
 			metrics,
 		),
 		description,
+		confirm_remove(
+			open,
+			"objective",
+			"Its check-ins and milestones go with it.",
+			metrics,
+		),
+		hairline(),
+		objective_progress(state, objective, open, metrics),
+		hairline(),
+		column![
+			property(
+				"Status",
+				row![status_picker, focus]
+					.spacing(4)
+					.align_y(Alignment::Center),
+				metrics
+			),
+			property("Goal", goal_picker, metrics),
+		]
+		.spacing(2),
+		hairline(),
+		column![
+			property("Dates", objective_dates(state, objective, metrics), metrics),
+			measure,
+		]
+		.spacing(2),
+		hairline(),
+		carried_out_by(state, objective, metrics),
 	]
-	.spacing(metrics.spacing)
-	.width(Fill);
-	// Without a measure there is no progress to show.
-	if objective.measure != Measure::None {
-		page = page.push(
-			row![
-				container(progress_line(progress, area_color(area), metrics)).width(Fill),
-				pace_chip(pace, size),
-			]
-			.spacing(8)
-			.align_y(Alignment::Center),
-		);
-	}
-	page = page.push(
-		row![
-			column![label("Goal", metrics), goal_picker]
-				.spacing(4)
-				.width(Length::FillPortion(2)),
-			column![label("Status", metrics), status_picker]
-				.spacing(4)
-				.width(Length::FillPortion(1)),
-		]
-		.spacing(8),
-	);
-	page = page.push(focus);
-
-	// Time frame.
-	let date_value = |date: Option<NaiveDate>| date.map(|d| d.to_string()).unwrap_or_default();
-	let start = controls::date(
-		time_format,
-		&date_value(objective.start),
-		true,
-		false,
-		true,
-		size,
-		move |value| msg(Action::Start(id, value)),
-	);
-	let due = controls::date(
-		time_format,
-		&date_value(objective.due),
-		true,
-		false,
-		true,
-		size,
-		move |value| msg(Action::Due(id, value)),
-	);
-	let mut horizons = row![label("Due by end of", metrics)]
-		.spacing(4)
-		.align_y(Alignment::Center);
-	for horizon in Horizon::ALL {
-		horizons = horizons.push(
-			button(text(horizon.label().trim_start_matches("This ").to_owned()).size(size - 1.0))
-				.on_press(msg(Action::DueBy(id, horizon)))
-				.style(controls::secondary),
-		);
-	}
-	page = page.push(gap());
-	page = page.push(panel_heading("Time frame", None, metrics));
-	page = page.push(
-		row![
-			column![label("Start", metrics), start]
-				.spacing(4)
-				.width(Fill),
-			column![label("Due", metrics), due].spacing(4).width(Fill),
-		]
-		.spacing(8),
-	);
-	page = page.push(horizons.wrap().vertical_spacing(4.0));
-	if let Some(due) = objective.due {
-		page = page.push(label(due_label(due, today), metrics));
-	}
-
-	// How progress is measured.
-	page = page.push(gap());
-	page = page.push(panel_heading("Measure", None, metrics));
-	page = page.push(
-		dropdown(
-			&Measure::ALL,
-			objective.measure,
-			Measure::label,
-			move |measure| msg(Action::Measure(id, measure)),
-			size,
-		)
-		.width(Fill),
-	);
-	match objective.measure {
-		Measure::None => {}
-		Measure::Number => page = page.push(number_editor(objective, open, metrics)),
-		Measure::Milestones => page = page.push(milestone_editor(objective, open, metrics)),
-		Measure::Habits => {
-			page = page.push(label(
-				"Progress is the average strength of the habits below.",
-				metrics,
-			));
-		}
-	}
-
-	// Habits.
-	page = page.push(gap());
-	page = page.push(objective_habits(state, objective, metrics));
-
-	// Projects.
-	page = page.push(gap());
-	page = page.push(objective_projects(state, objective, metrics));
-
-	page = page.push(gap());
-	page = page.push(remove_control(
-		open,
-		"objective",
-		"Its check-ins and milestones go with it.",
-		metrics,
-	));
-	page.into()
+	.spacing(metrics.spacing.min(8.0))
+	.width(Fill)
+	.into()
 }
 
-fn number_editor<'a>(
+/// How an objective is going, and what moves it along: today's value, the
+/// milestones to tick, or that it is done.
+fn objective_progress<'a>(
+	state: &'a State,
 	objective: &'a Objective,
 	open: &'a Open,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let id = objective.id;
-	let field = |placeholder: &str, value: &str, on_input: fn(String) -> Action| {
-		controls::text_input(placeholder, value)
-			.on_input(move |text| msg(on_input(text)))
-			.size(size)
-			.width(Fill)
-	};
-	let unit = controls::text_input("kg, km/week, …", &objective.unit)
-		.on_input(move |unit| msg(Action::Unit(id, unit)))
-		.size(size)
-		.width(Fill);
+	let today = crate::life::today();
+	let score = score_of(state);
+	let progress = objective.progress(&score);
+	let pace = objective.pace(today, &score);
+	let done = objective.status == Status::Done;
 
+	let set = |caption: &'static str, status: Status| {
+		button(text(caption).size(size - 1.0))
+			.on_press(msg(Action::ObjectiveStatus(id, status)))
+			.style(controls::secondary)
+	};
+	if objective.measure == Measure::None {
+		let act = match objective.status {
+			Status::Done => set("Reopen", Status::Active),
+			_ => set("Mark as done", Status::Done),
+		};
+		return row![act, Space::new().width(Fill), pace_chip(pace, size)]
+			.align_y(Alignment::Center)
+			.into();
+	}
+
+	let gone = objective
+		.status
+		.is_open()
+		.then(|| zenosyne_core::life::elapsed(objective.start, objective.due, today))
+		.flatten();
 	let mut content = column![
 		row![
-			column![
-				label("Start", metrics),
-				field("e.g. 90", &open.baseline, Action::Baseline)
-			]
-			.spacing(4)
-			.width(Fill),
-			column![
-				label("Target", metrics),
-				field("e.g. 80", &open.target, Action::Target)
-			]
-			.spacing(4)
-			.width(Fill),
-			column![label("Unit", metrics), unit].spacing(4).width(Fill),
+			text(objective.measure_detail(&score).unwrap_or_default())
+				.size(size)
+				.width(Fill),
+			pace_chip(pace, size),
 		]
-		.spacing(8),
-		label("Check in", metrics),
+		.spacing(8)
+		.align_y(Alignment::Center),
+		row![
+			container(pace_bar(progress, gone, pace)).width(Fill),
+			text(progress.map(percent).unwrap_or_else(|| "–".into()))
+				.size(size)
+				.width(Length::Fixed(size * 2.8))
+				.align_x(iced::alignment::Horizontal::Right),
+		]
+		.spacing(8)
+		.align_y(Alignment::Center),
+	]
+	.spacing(4)
+	.width(Fill);
+	if done {
+		return content.push(set("Reopen", Status::Active)).into();
+	}
+	match objective.measure {
+		Measure::Number => content = content.push(check_ins(objective, open, metrics)),
+		Measure::Milestones => content = content.push(milestone_editor(objective, open, metrics)),
+		Measure::Habits => {
+			content = content.push(label(
+				"Progress is the average strength of the habits below.",
+				metrics,
+			));
+		}
+		Measure::None => {}
+	}
+	content.into()
+}
+
+/// What a number starts at and is to reach, and its unit.
+fn number_range<'a>(
+	objective: &'a Objective,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let id = objective.id;
+	let field = |placeholder: &str, value: &str| {
+		controls::text_input(placeholder, value)
+			.size(size)
+			.padding([3, 6])
+			.width(Fill)
+	};
+	row![
+		container(label("From", metrics)).padding(iced::Padding::ZERO.left(6)),
+		field("e.g. 90", &open.baseline).on_input(|text| msg(Action::Baseline(text))),
+		label("to", metrics),
+		field("e.g. 80", &open.target).on_input(|text| msg(Action::Target(text))),
+		field("kg, km/week, …", &objective.unit).on_input(move |unit| msg(Action::Unit(id, unit))),
+	]
+	.spacing(6)
+	.align_y(Alignment::Center)
+	.into()
+}
+
+/// Today's value for a number, over the latest ones.
+fn check_ins<'a>(
+	objective: &'a Objective,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	/// How many are listed before asking for more, and at most.
+	const RECENT: usize = 3;
+	const MOST: usize = 12;
+	let size = metrics.label();
+	let id = objective.id;
+	let mut content = column![
 		row![
 			controls::text_input("Value today", &open.check_in)
 				.on_input(|value| msg(Action::CheckInValue(value)))
@@ -2017,52 +2634,62 @@ fn number_editor<'a>(
 				.on_submit(msg(Action::CheckIn))
 				.size(size)
 				.width(Length::FillPortion(3)),
-			button(text("Log").size(size).center())
+			button(text("Check in").size(size).center())
 				.on_press(msg(Action::CheckIn))
-				.style(controls::primary),
+				.style(controls::secondary),
 		]
 		.spacing(6)
 		.align_y(Alignment::Center),
 	]
-	.spacing(6)
+	.spacing(2)
 	.width(Fill);
 
-	if !objective.check_ins.is_empty() {
-		content = content.push(label("History", metrics));
-		let mut history = column![].spacing(2);
-		for check_in in objective.check_ins.iter().rev().take(12) {
-			let date = check_in.date;
-			let mut line = row![
-				text(date.format("%b %-d, %Y").to_string())
-					.size(size - 1.0)
-					.width(Length::Fixed(100.0)),
+	let shown = if open.show_all { MOST } else { RECENT };
+	for check_in in objective.check_ins.iter().rev().take(shown) {
+		let date = check_in.date;
+		content = content.push(
+			row![
+				label(full_date(date), metrics).width(Length::Fixed(size * 7.0)),
 				text(format!(
 					"{} {}",
 					crate::life::format_number(check_in.value),
 					objective.unit
 				))
 				.size(size - 1.0)
-				.width(Length::Fixed(90.0)),
+				.width(Length::Fixed(size * 6.5)),
+				label(check_in.note.as_str(), metrics).width(Fill),
+				unlink_button(Action::RemoveCheckIn(id, date), metrics),
 			]
 			.spacing(6)
-			.align_y(Alignment::Center);
-			line = line.push(label(check_in.note.as_str(), metrics).width(Fill));
-			line = line.push(
-				button(text("×").size(size))
-					.padding([0, 6])
-					.on_press(msg(Action::RemoveCheckIn(id, date)))
-					.style(controls::ghost),
-			);
-			history = history.push(line);
-		}
+			.align_y(Alignment::Center),
+		);
+	}
+	if objective.check_ins.len() > RECENT {
 		content = content.push(
-			container(history)
-				.padding([6, 10])
-				.width(Fill)
-				.style(controls::row_surface),
+			button(
+				text(if open.show_all {
+					"Show fewer"
+				} else {
+					"Show earlier"
+				})
+				.size(size - 1.0)
+				.style(text::secondary),
+			)
+			.padding([2, 6])
+			.on_press(msg(Action::ShowAll))
+			.style(controls::ghost),
 		);
 	}
 	content.into()
+}
+
+/// The × that takes something off a list.
+fn unlink_button<'a>(action: Action, metrics: &Metrics) -> Element<'a, Message> {
+	button(text("×").size(metrics.label()))
+		.padding([0, 6])
+		.on_press(msg(action))
+		.style(controls::ghost)
+		.into()
 }
 
 fn milestone_editor<'a>(
@@ -2108,63 +2735,107 @@ fn milestone_editor<'a>(
 	.into()
 }
 
-fn objective_habits<'a>(
+/// The habits and projects that carry out an objective, in one card. Each kind
+/// has its own band, icon and rows: a habit shows its week, a project its open
+/// tasks.
+fn carried_out_by<'a>(
 	state: &'a State,
 	objective: &'a Objective,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
-	let id = objective.id;
-	let mut list = column![panel_heading(
+	let band = |kind: ActionIcon, caption: &'static str, count: usize, top: bool| {
+		container(
+			row![
+				icon(kind, size + 1.0, secondary_color),
+				text(caption).size(size).font(BOLD).width(Fill),
+				label(count.to_string(), metrics),
+			]
+			.spacing(7)
+			.align_y(Alignment::Center),
+		)
+		.padding([4, 10])
+		.width(Fill)
+		.style(card_head(top, false, false))
+	};
+	let mut rows = column![band(
+		ActionIcon::Repeat,
 		"Habits",
-		Some(objective.habits.len()),
-		metrics
+		objective.habits.len(),
+		true
 	)]
-	.spacing(6)
 	.width(Fill);
+	for line in habit_lines(state, objective, metrics) {
+		rows = rows.push(line).push(hairline());
+	}
+	rows = rows.push(add_habit(state, objective, metrics));
+	rows = rows.push(hairline()).push(band(
+		ActionIcon::Folder,
+		"Projects",
+		objective.projects.len(),
+		false,
+	));
+	for line in project_lines(state, objective, metrics) {
+		rows = rows.push(line).push(hairline());
+	}
+	rows = rows.push(add_project(state, objective, metrics));
+	column![heading("Carried out by", None, metrics), card(rows)]
+		.spacing(6)
+		.into()
+}
 
-	for habit_id in &objective.habits {
-		let Some(habit) = state.habits.library.habit(habit_id) else {
-			continue;
-		};
-		let mut caption = habit.name.clone();
-		if habit.archived {
-			caption.push_str(" · Archived");
-		}
-		let strength = habit_score(state, habit_id)
-			.map(percent)
-			.unwrap_or_default();
-		let habit_id = habit_id.clone();
-		list = list.push(
+fn habit_lines<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
+	let size = metrics.label();
+	let id = objective.id;
+	objective
+		.habits
+		.iter()
+		.filter_map(|habit| state.habits.library.habit(habit))
+		.map(|habit| {
+			let mut caption = habit.name.clone();
+			if habit.archived {
+				caption.push_str(" · Archived");
+			}
+			let strength = habit_score(state, &habit.id)
+				.map(percent)
+				.unwrap_or_default();
 			container(
 				row![
-					habit_dot(habit.color),
+					// As wide as a project's icon, so the names line up.
+					container(habit_dot(habit.color)).center_x(Length::Fixed(size + 1.0)),
 					text(caption)
 						.size(size)
 						.wrapping(text::Wrapping::WordOrGlyph)
 						.width(Fill),
-					week_dots(state, habit),
-					label(strength, metrics).width(Length::Fixed(40.0)),
-					button(text("×").size(size))
-						.padding([0, 6])
-						.on_press(msg(Action::RemoveHabit(id, habit_id)))
-						.style(controls::ghost),
+					week_buttons(state, habit),
+					label(strength, metrics)
+						.width(Length::Fixed(size * 2.6))
+						.align_x(iced::alignment::Horizontal::Right),
+					unlink_button(Action::RemoveHabit(id, habit.id.clone()), metrics),
 				]
-				.spacing(8)
+				.spacing(7)
 				.align_y(Alignment::Center),
 			)
-			.padding([6, 10])
-			.width(Fill)
-			.style(controls::row_surface),
-		);
-	}
+			.padding(iced::Padding::from([5, 10]).right(4))
+			.into()
+		})
+		.collect()
+}
 
-	// Any existing habit not already here can be added; it moves out of
-	// whatever objective it served before.
-	let options: Vec<Choice<String>> = state
-		.habits
-		.library
-		.habits
+/// Any other habit can be added; it moves out of whatever objective it served
+/// before.
+fn add_habit<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let id = objective.id;
+	let habits = &state.habits.library.habits;
+	let options: Vec<Choice<String>> = habits
 		.iter()
 		.filter(|habit| !habit.archived && !objective.habits.contains(&habit.id))
 		.map(|habit| Choice {
@@ -2172,73 +2843,70 @@ fn objective_habits<'a>(
 			name: habit.name.clone(),
 		})
 		.collect();
-	if options.is_empty() {
-		list = list.push(label(
-			if state.habits.library.habits.is_empty() {
-				"No habits yet. Create them in Habits."
-			} else {
-				"Every habit is already here."
-			},
-			metrics,
-		));
+	let none = if habits.is_empty() {
+		"No habits yet. Create them in Habits."
 	} else {
-		list = list.push(
-			controls::pick_list(options, None::<Choice<String>>, move |habit| {
-				msg(Action::AddHabit(id, habit.id))
-			})
-			.placeholder("Add a habit…")
-			.text_size(size - 1.0),
-		);
-	}
-	list.into()
+		"Every habit is already here."
+	};
+	add_picker(options, "Add a habit…", none, metrics, move |habit| {
+		Action::AddHabit(id, habit)
+	})
 }
 
-fn objective_projects<'a>(
+fn project_lines<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
+	let size = metrics.label();
+	let id = objective.id;
+	let projects = &state.config.projects;
+	objective
+		.projects
+		.iter()
+		.filter_map(|&project| projects.get(project))
+		.map(|project| {
+			let color = project.color().unwrap_or(NO_COLOR);
+			let open_tasks = zenosyne_core::life::plural(
+				project_tasks(state, project.id).len(),
+				"open task",
+				"open tasks",
+			);
+			row![
+				button(
+					row![
+						icon(ActionIcon::Folder, size + 1.0, move |_| color),
+						text(projects.project_path(project))
+							.size(size)
+							.wrapping(text::Wrapping::WordOrGlyph)
+							.width(Fill),
+						label(open_tasks, metrics),
+					]
+					.spacing(7)
+					.align_y(Alignment::Center),
+				)
+				.on_press(open_msg(Selection::Project(project.id)))
+				.padding(iced::Padding::from([5, 10]).right(7))
+				.width(Fill)
+				.style(controls::bare),
+				unlink_button(Action::UnlinkProject(id, project.id), metrics),
+			]
+			.align_y(Alignment::Center)
+			.padding(iced::Padding::ZERO.right(4))
+			.into()
+		})
+		.collect()
+}
+
+fn add_project<'a>(
 	state: &'a State,
 	objective: &'a Objective,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let size = metrics.label();
 	let id = objective.id;
-	let projects = &state.config.projects;
-	let mut list = column![panel_heading(
-		"Projects",
-		Some(objective.projects.len()),
-		metrics
-	)]
-	.spacing(6)
-	.width(Fill);
-	for &project_id in &objective.projects {
-		let Some(project) = projects.get(project_id) else {
-			continue;
-		};
-		list = list.push(
-			row![
-				button(
-					row![
-						color_circle(project.color().unwrap_or(NO_COLOR)),
-						text(projects.project_path(project))
-							.size(size + 3.0)
-							.wrapping(text::Wrapping::WordOrGlyph)
-							.width(Fill),
-					]
-					.spacing(8)
-					.align_y(Alignment::Center),
-				)
-				.on_press(open_msg(Selection::Project(project_id)))
-				.padding([6, 10])
-				.width(Fill)
-				.style(controls::secondary),
-				button(text("×").size(size))
-					.padding([0, 6])
-					.on_press(msg(Action::UnlinkProject(id, project_id)))
-					.style(controls::ghost),
-			]
-			.spacing(4)
-			.align_y(Alignment::Center),
-		);
-	}
-	let options: Vec<Choice<u64>> = projects
+	let options: Vec<Choice<u64>> = state
+		.config
+		.projects
 		.sorted_paths()
 		.into_iter()
 		.filter(|(project, _)| !objective.projects.contains(&project.id))
@@ -2247,16 +2915,37 @@ fn objective_projects<'a>(
 			name,
 		})
 		.collect();
-	if !options.is_empty() {
-		list = list.push(
-			controls::pick_list(options, None::<Choice<u64>>, move |project| {
-				msg(Action::LinkProject(id, project.id))
-			})
-			.placeholder("Link a project…")
-			.text_size(size - 1.0),
-		);
+	let none = if state.config.projects.items.is_empty() {
+		"No projects yet."
+	} else {
+		"Every project is already here."
+	};
+	add_picker(options, "Link a project…", none, metrics, move |project| {
+		Action::LinkProject(id, project)
+	})
+}
+
+/// The last row of a band, which adds to it, or says why there is nothing to
+/// add.
+fn add_picker<'a, T: Clone + PartialEq + 'a>(
+	options: Vec<Choice<T>>,
+	placeholder: &'static str,
+	none: &'static str,
+	metrics: &Metrics,
+	action: impl Fn(T) -> Action + 'a,
+) -> Element<'a, Message> {
+	if options.is_empty() {
+		return container(label(none, metrics)).padding([5, 10]).into();
 	}
-	list.into()
+	controls::pick_list(options, None::<Choice<T>>, move |choice: Choice<T>| {
+		msg(action(choice.id))
+	})
+	.placeholder(placeholder)
+	.text_size(metrics.label() - 1.0)
+	.padding([5, 10])
+	.width(Fill)
+	.style(controls::quiet_pick_list_style)
+	.into()
 }
 
 /// The objectives a project carries out, linked and unlinked in place.
