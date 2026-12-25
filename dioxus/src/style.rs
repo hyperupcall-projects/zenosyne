@@ -220,7 +220,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	}
 	if dark {
 		css.push_str(
-			"--clock-dark:100%;--clock-purple:var(--more-braindump);--clock-moon:#c9c4f2;",
+			"--clock-dark:100%;--clock-purple:var(--more-brain-dump);--clock-moon:#c9c4f2;",
 		);
 	} else {
 		css.push_str("--clock-dark:0%;--clock-purple:var(--alarm);--clock-moon:#4a487a;");
