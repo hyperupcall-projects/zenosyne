@@ -2539,7 +2539,7 @@ fn task_drag_handles_start_a_drag_and_task_rows_accept_a_drop() -> Result<(), Er
 	let metrics = zenosyne::ui::layout::Metrics::of(Size::new(400.0, 70.0));
 	let mut ui = at(
 		Size::new(400.0, 70.0),
-		zenosyne::ui::timeblocking::task_row(&state, task, &metrics, iced::widget::button("Add")),
+		zenosyne::ui::timeblocking::task_row(&state, task, &metrics, zenosyne::ui::button("Add")),
 	);
 	let origin = ui.find("⠿")?.bounds().center();
 	ui.point_at(origin);

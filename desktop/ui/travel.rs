@@ -5,7 +5,8 @@
 //! makes, then every trip there is. The search and the trip details are shared with the task editor,
 //! the settings and the day view.
 
-use iced::widget::{button, column, container, row, text};
+use crate::ui::button;
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Element, Fill, Theme};
 
 use crate::app::{Message, State};

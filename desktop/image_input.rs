@@ -3,10 +3,11 @@
 use crate::{
 	app::{Message, State},
 	blocking, calendar, inbox,
+	ui::button,
 };
 use iced::{
 	Element, Task,
-	widget::{Space, button, column, row, text, text_editor},
+	widget::{Space, column, row, text, text_editor},
 };
 use std::process::{Command, Stdio};
 use zenosyne_core::ai_input::clipboard::{self, Attachment};
@@ -426,7 +427,7 @@ fn source_button<'a>(
 	icon: Element<'a, Message>,
 	label: &'a str,
 	on_press: Option<Message>,
-) -> iced::widget::Button<'a, Message> {
+) -> crate::ui::button::Button<'a, Message> {
 	button(
 		row![icon, text(label).size(14)]
 			.spacing(8)

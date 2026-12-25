@@ -1,8 +1,9 @@
 //! A task list: the field that finds or adds a task, the tasks under their
 //! headings or a card at a time, and the bar that says what was just done.
 
+use crate::ui::button;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text, tooltip};
+use iced::widget::{Space, column, container, mouse_area, row, stack, text, tooltip};
 use iced::{Center, Color, Element, Fill, Length, Point, Rectangle, Renderer, Theme, mouse};
 use zenosyne_core::task_bulk::{self as bulk, Edit};
 use zenosyne_core::task_list::{self, Finder, Group, RowMeta, TaskListKind, duration};
@@ -442,8 +443,10 @@ fn task_row<'a>(
 	};
 	let base = face(state, screen, task, metrics, picked, marked, Some(open));
 	let base = super::task_drag::task_drag(base, &task.id, state.timeblocking.dragging.as_deref());
+	let mark = state.motion.mark(&task.id);
 	if !selectable {
-		return container(controls::unconfirmed(base, &task.details, false))
+		let base = controls::unconfirmed(base, &task.details, false);
+		return container(super::motion::squash(base, mark))
 			.id(row_id(&task.id))
 			.into();
 	}
@@ -470,7 +473,7 @@ fn task_row<'a>(
 		}
 	};
 	container(super::pick_area::pick_area(
-		row,
+		super::motion::squash(row, mark),
 		msg(Action::Toggle(task.id.clone())),
 		msg(Action::Range(task.id.clone())),
 	))

@@ -1,8 +1,9 @@
 //! The small logo that marks where a task came from, drawn rather than
 //! shipped as an image so it stays sharp at any size and any theme.
 
+use crate::ui::button;
 use iced::widget::canvas::{self, Frame, Geometry, Path};
-use iced::widget::{button, canvas as canvas_widget, tooltip};
+use iced::widget::{canvas as canvas_widget, tooltip};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Theme, mouse};
 
 use crate::app::Message;

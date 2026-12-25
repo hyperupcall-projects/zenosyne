@@ -130,7 +130,8 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for Swipe<'_> {
 mod tests {
 	use super::*;
 	use crate::task_bulk::Action;
-	use iced::widget::{button, text};
+	use crate::ui::button;
+	use iced::widget::text;
 	use std::time::Duration;
 
 	fn landed(since: Instant) -> bool {

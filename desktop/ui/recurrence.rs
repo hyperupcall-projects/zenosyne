@@ -7,8 +7,9 @@
 //! the message that applies a change differs, so a schedule learned in one
 //! place behaves exactly the same in the others.
 
+use crate::ui::button;
 use chrono::{Datelike, Months, NaiveDate, Weekday};
-use iced::widget::{Space, button, canvas, column, container, mouse_area, radio, row, stack, text};
+use iced::widget::{Space, canvas, column, container, mouse_area, radio, row, stack, text};
 use iced::{
 	Alignment, Border, Color, Element, Fill, Font, Point, Rectangle, Renderer, Theme,
 	alignment::Horizontal, font::Weight, mouse,

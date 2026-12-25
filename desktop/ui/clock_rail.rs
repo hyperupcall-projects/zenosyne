@@ -1,5 +1,6 @@
 //! The time-block planning rail, in the native desktop pane.
 use super::{layout::Metrics, task_drag};
+use crate::ui::button;
 use crate::{
 	app::{Message, State, TaskMessage},
 	calendar::Event,
@@ -8,7 +9,7 @@ use crate::{
 		clock_rail::{Action, Resize},
 	},
 };
-use iced::widget::{Row, Space, button, canvas, column, container, row, scrollable, stack, text};
+use iced::widget::{Row, Space, canvas, column, container, row, scrollable, stack, text};
 use iced::{Alignment, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::timeblocking::planner as plan;
 

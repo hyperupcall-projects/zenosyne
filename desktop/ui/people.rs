@@ -7,7 +7,8 @@ use crate::app::{Message, NavigationMessage, Screen, SettingsMessage, State};
 use crate::people::{
 	Action, Book, Contact, Draft, Field, Filter, LabelTool, List, Next, Store, Target,
 };
-use iced::widget::{button, column, container, row, text};
+use crate::ui::button;
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Color, Element, Fill, Length};
 
 fn people(action: Action) -> Message {

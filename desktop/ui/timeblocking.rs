@@ -1,12 +1,13 @@
 use super::layout::Metrics;
 use super::section_icon::Section;
 use crate::app::{EventMessage, TaskMessage};
+use crate::ui::button;
 use crate::{
 	app::{Message, State},
 	calendar::Event,
 	timeblocking::{self as tb, Action},
 };
-use iced::widget::{button, column, container, mouse_area, rich_text, row, span, text};
+use iced::widget::{column, container, mouse_area, rich_text, row, span, text};
 use iced::{Color, Element, Fill, Length};
 fn msg(a: impl Into<Message>) -> Message {
 	a.into()
@@ -129,6 +130,7 @@ pub fn task_row<'a>(
 				..crate::ui::controls::row_surface(theme)
 			}
 		});
+	let card = super::motion::squash(card, state.motion.mark(&task.id));
 	crate::ui::controls::unconfirmed(
 		super::task_drag::task_drag(card, &task.id, state.timeblocking.dragging.as_deref()),
 		&task.details,

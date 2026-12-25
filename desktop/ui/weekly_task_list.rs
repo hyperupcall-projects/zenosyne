@@ -1,8 +1,9 @@
 //! The week board: compact paper cards and precise insertion targets.
+use crate::ui::button;
 use chrono::NaiveDate;
 use iced::advanced::{Layout, Shell, Widget, widget};
 use iced::widget::{
-	Space, button, column, container, mouse_area, progress_bar, responsive, row, scrollable, text,
+	Space, column, container, mouse_area, progress_bar, responsive, row, scrollable, text,
 };
 use iced::{
 	Alignment, Color, Element, Event, Fill, Font, Rectangle, Renderer, Size, Theme, Vector, mouse,
@@ -579,7 +580,10 @@ fn card<'a>(state: &'a State, event: &CalendarEvent, preview: bool) -> Element<'
 	} else {
 		content.into()
 	};
-	super::controls::unconfirmed(content, &event.details, false)
+	super::motion::squash(
+		super::controls::unconfirmed(content, &event.details, false),
+		state.motion.mark(&event.id),
+	)
 }
 
 /// Which side of its target card a drop on a [`DropTarget`] goes.

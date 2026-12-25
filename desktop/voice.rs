@@ -636,8 +636,9 @@ pub fn debug_overlay<'a>(
 	state: &'a State,
 	metrics: &crate::ui::layout::Metrics,
 ) -> iced::Element<'a, Message> {
+	use crate::ui::button;
 	use iced::Fill;
-	use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+	use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 	let voice = &state.inbox.voice;
 	let log = if voice.debug_log.is_empty() {
 		"Waiting for model output..."
@@ -726,7 +727,8 @@ pub fn microphone_icon<'a>(size: f32) -> iced::Element<'a, Message> {
 /// wide button of waves that follow the voice, and pressing it finishes the
 /// recording, which a model then reads into the form below.
 pub fn panel(state: &State) -> iced::Element<'_, Message> {
-	use iced::widget::{button, canvas, column, row, text};
+	use crate::ui::button;
+	use iced::widget::{canvas, column, row, text};
 	let voice = &state.inbox.voice;
 	let recording = voice.recording();
 	let ready = !state.inbox.image.busy
@@ -810,7 +812,8 @@ fn provider_tabs<'a>(
 	selected: Provider,
 	size: f32,
 ) -> iced::Element<'a, Message> {
-	use iced::widget::{button, row, text};
+	use crate::ui::button;
+	use iced::widget::{row, text};
 	let providers = providers_for(section);
 	row(providers.iter().map(|&provider| {
 		button(text(provider.label()).size(size))

@@ -3,7 +3,8 @@
 //! A page is written in a full-window editor, the same way the notepad is,
 //! and is saved into the config as it is typed.
 
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Element, Fill, Length, Theme};
 
 use super::layout::Metrics;

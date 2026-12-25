@@ -2,8 +2,9 @@
 //! saying until when, and its details a click away: how long so far against
 //! the target, and the wake-up times.
 
+use crate::ui::button;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
-use iced::widget::{Space, button, column, container, mouse_area, progress_bar, row, stack, text};
+use iced::widget::{Space, column, container, mouse_area, progress_bar, row, stack, text};
 use iced::{Alignment, Element, Fill, Font, Point, Radians, Rectangle, Renderer, Theme, mouse};
 
 use crate::app::{Message, SettingsMessage, State};

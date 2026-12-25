@@ -1,8 +1,7 @@
 //! The Reminders section and its alarm editor.
 
-use iced::widget::{
-	Space, button, column, container, mouse_area, rich_text, row, span, stack, text,
-};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, stack, text};
 use iced::{Center, Element, Fill};
 
 use super::layout::Metrics;
