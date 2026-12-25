@@ -28,7 +28,7 @@ flowchart TB
     GC <-- "immediate writes + refresh" --> DB
     GT <-- "immediate writes + refresh" --> DB
     GP <-- "cache" --> DB
-    DB <-- "Habits, logs, food, four documents,<br/>settings and note metadata,<br/>field by field" --> TURSO
+    DB <-- "Habits, logs, food, workouts, four documents,<br/>settings and note metadata,<br/>field by field" --> TURSO
     NOTES <-. "you sync it" .-> SYNCTHING
 ```
 
@@ -37,8 +37,8 @@ flowchart TB
 | **Google Calendar** | Events, time blocks, scheduled (dated) tasks, habit occurrences, sleep nights, meeting guests and replies | Google |
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
-| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
-| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key | Not shared |
+| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, workouts and steps, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
+| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key, the sign-in to OpenStreetMap, the tokens of servers that workouts are copied to | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
 Google is authoritative for everything it stores. SQLite holds a cache of that
@@ -101,7 +101,9 @@ So are the [normalized tables](./database-schema.md#normalized-habits-brain-dump
 that hold habits, brain dumps, work sessions and distractions, every row of
 `settings` (see [Settings](#settings)), note metadata (`notes`), which events
 are hidden (`event_metadata`), the [food tables](./database-schema.md#food)
-other than the foods looked up on this device (`food_products`),
+other than the foods looked up on this device (`food_products`), the
+[fitness tables](./database-schema.md#fitness) other than the automatic copies
+(`fitness_exports`),
 [measurements](./database-schema.md#measurements),
 [screen time](./database-schema.md#screen-time) and
 [dashboards](./database-schema.md#dashboards). `shared_data` lays brain dump and work log models
@@ -1098,6 +1100,8 @@ setup and the timer running on it. Another device would be broken by them.
 | `alarm.*`: the default alarm profile | `settings` | ✅ |
 | `appearance.*`: theme, time format, distance unit, animations, interface sounds | `settings` | ✅ |
 | `food.*`: the [Food Tracker](./food-tracker.md)'s profile, goal, units and what it shows. A USDA key is in `secrets.json` | `settings` | ✅ |
+| `fitness.*`: the [Fitness Tracker](./fitness-tracker.md)'s units, recording, announcements, map, step goal and OpenStreetMap client ID | `settings` | ✅ |
+| `fitness_device.*`: whether steps are counted, the lock screen, the volume keys, the heart rate sensor and the folder of offline maps | `device_settings` | — |
 | Projects, notepad text, routines | their [documents](#what-is-shared-between-devices) | ✅ |
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |
 | `database_sync.url`. Empty disables sync | `device_settings` | — |

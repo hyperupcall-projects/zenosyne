@@ -1,7 +1,7 @@
 # Numbers, goals and rules
 
-Many parts of Zenosyne record numbers: the Food Tracker, screen time, sleep,
-work sessions, habits. Each of them is a **metric**, and every metric can be
+Many parts of Zenosyne record numbers: the Food and Fitness Trackers, screen time,
+sleep, work sessions, habits. Each of them is a **metric**, and every metric can be
 used in the same three places:
 
 - An [objective](#objectives), such as "be under 200 lb" or "no more than 30
@@ -19,6 +19,7 @@ it.
 | --- | --- |
 | Body | Weight, body fat, waist, resting heart rate, blood pressure, mood, exercise, energy burned |
 | Food | Energy, protein, carbs, fat and every other nutrient the diary knows; water; fasting |
+| Fitness | Distance, time active, workouts, workout energy and ascent, of all workouts or of one activity; steps; active minutes |
 | Sleep | Time asleep |
 | Work | Tracked work, distractions |
 | Screen time | Total, unlocks, app opens, short videos, focus sessions, blocked opens, and the time in and opens of each app, website and group |

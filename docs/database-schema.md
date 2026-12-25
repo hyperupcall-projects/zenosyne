@@ -38,7 +38,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `25` | Upgraded to 26 on open: see below. |
+| `2` through `26` | Upgraded to 27 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -59,8 +59,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `23` | Hidden events are shared in `event_metadata`. |
 | `24` | Everything shared syncs field by field ([Device sync](#device-sync-turso)). The tables of the two formats before it go. |
 | `25` | The [food tables](#food). |
-| `26` | Current (`task_db::SCHEMA_VERSION`). The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
-| anything else | Refused: `Unsupported database schema N; expected 26`. |
+| `26` | The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
+| `27` | Current (`task_db::SCHEMA_VERSION`). The [fitness tables](#fitness). |
+| anything else | Refused: `Unsupported database schema N; expected 27`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -73,6 +74,9 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**26 → 27** creates the [fitness tables](#fitness) with their triggers. Nothing
+else changes, and a device already in sync shares them from then on.
 
 **25 → 26** creates the tables of [measurements](#measurements),
 [screen time](#screen-time) and [dashboards](#dashboards). Then, after sync's
@@ -286,15 +290,17 @@ The tables fall into these groups:
 | [Google writes](#google-writes) | `google_entities`, `google_id_map` | `task_db::Database::set_up` |
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
 | [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
+| [Fitness](#fitness) | `fitness_workouts`, `fitness_tracks`, `fitness_activities`, `fitness_intervals`, `fitness_steps`, `fitness_exports` | `settings::schema::create_data` |
 | [Measurements](#measurements) | `metric_readings`, `metric_definitions`, `habit_rules` | `settings::schema::create_data` |
 | [Screen time](#screen-time) | `screen_time_usage`, `screen_time_apps` | `settings::schema::create_data` |
 | [Dashboards](#dashboards) | `dashboards`, `dashboard_widgets` | `settings::schema::create_data` |
 | [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
 | [Device sync](#device-sync-turso) | `zenosyne_sync_state`, `zenosyne_sync_cells`, `zenosyne_sync_dirty`, `zenosyne_sync_peers`, `zenosyne_sync_retired`, `zenosyne_sync_texts` + triggers | `database_sync::store::enroll` |
 
-None of the Google tables, nor `sleep_nights` and `food_products`, are
-replicated between devices. Four `documents` rows, the rows of `settings`,
-`notes`, `event_metadata`, the other food tables, the tables of measurements,
+None of the Google tables, nor `sleep_nights`, `food_products` and
+`fitness_exports`, are replicated between devices. Four `documents` rows, the
+rows of `settings`, `notes`, `event_metadata`, the other food and fitness
+tables, the tables of measurements,
 screen time and dashboards, and the normalized habit, brain dump and task work
 tables are. See
 [What is shared between devices](./data-model.md#what-is-shared-between-devices).
@@ -795,6 +801,7 @@ CREATE TABLE zenosyne_change_counters (
 | `google.overlay` | Any change to `google_entities` or `google_id_map` (so a write being answered unlocks its item everywhere) |
 | `settings` | Any change to `settings` or `device_settings`, by an app or by sync |
 | `food` | Any change to a [food table](#food) other than `food_products` |
+| `fitness` | Any change to a [fitness table](#fitness) other than `fitness_exports` |
 | `readings` | Any change to `metric_readings` or `metric_definitions` |
 | `habit_rules` | Any change to `habit_rules` |
 | `screen_time` | Any change to `screen_time_usage` |
@@ -806,7 +813,8 @@ changes. The desktop's watchers (panel and dock) read it about three times a
 second over one connection (`local_changes::Reader`), and the phone every two
 seconds, and only then read the settings again.
 
-`Counters::food` includes `readings`, as weights are. `Counters::metrics` adds
+`Counters::food` includes `readings`, as weights are, and `fitness`, as workouts
+burn energy. `Counters::metrics` adds
 up everything a [metric](./metrics.md) can be read from: food, readings, screen
 time, sleep, habits and `config` (for work and settings). While any habit has a
 [rule](#measurements), `Counters::habits` follows `metrics` too, since
@@ -1158,6 +1166,36 @@ three tables have an index on `date`. Weights are
 `food`, `body` and `goals` hold JSON but sync as one value each, because half of
 one device's record and half of another's would be neither. The profile the
 goals are worked out from is in `settings`, under `food.*`.
+
+## Fitness
+
+What the [Fitness Tracker](./fitness-tracker.md) records (`fitness::store`).
+
+```sql
+CREATE TABLE fitness_workouts (
+  id TEXT PRIMARY KEY, activity TEXT, started_at TEXT, ended_at TEXT, date TEXT,
+  active_ms TEXT, distance_m TEXT, energy_kcal TEXT, ascent_m TEXT, descent_m TEXT,
+  top_speed TEXT, heart_mean TEXT, heart_max TEXT, repetitions TEXT, comment TEXT, origin TEXT
+);
+CREATE TABLE fitness_tracks (workout TEXT PRIMARY KEY, samples TEXT, beats TEXT, counts TEXT, pauses TEXT, marks TEXT);
+CREATE TABLE fitness_activities (id TEXT PRIMARY KEY, body TEXT);
+CREATE TABLE fitness_intervals (id TEXT PRIMARY KEY, name TEXT, intervals TEXT);
+CREATE TABLE fitness_steps (device TEXT, date TEXT, steps TEXT, active_minutes TEXT, windows TEXT, PRIMARY KEY (device, date));
+CREATE TABLE fitness_exports (id TEXT PRIMARY KEY, target TEXT, state TEXT);
+```
+
+| Table | One row per |
+| --- | --- |
+| `fitness_workouts` | A workout, with the numbers lists and statistics need. `date` is the local day it began on, `active_ms` its time without pauses, `top_speed` in meters a second. `origin` is `recorded`, `automatic`, `entered` or `imported` |
+| `fitness_tracks` | The route of a workout: places, heights and speeds (`samples`), heart rates (`beats`), steps or strokes (`counts`), pauses, and the starts of intervals (`marks`). A workout that was typed in has none |
+| `fitness_activities` | A kind of workout the person added |
+| `fitness_intervals` | A set of intervals, in their order |
+| `fitness_steps` | The steps one device counted on one day, in all and by the quarter of an hour (`windows`). Only that device writes it. Where several counted on a day, the day has the highest |
+| `fitness_exports` | A place this device copies workouts to by itself, and what it still has to get. Not shared |
+
+A route is apart from its workout so that nothing but the workout's own page
+reads one. Each column of `fitness_tracks` syncs as one value, because half of
+one route and half of another would be neither.
 
 ## Measurements
 
