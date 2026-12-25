@@ -1547,6 +1547,10 @@ impl Default for TriageRequirements {
 }
 
 impl CalendarSettings {
+	/// What the settings say about [`Self::day_end_hour`], as it is easily
+	/// taken for the end of every day in the app.
+	pub const DAY_END_INFO: &str = "This is for the timeline and its blocks. Set to 3 AM, the hours after midnight stay with the evening before. Dashboards, and the numbers behind objectives and habits, end their day at midnight whatever is set here.";
+
 	/// Synthetic source shared by every Google Tasks list.
 	pub const GOOGLE_TASKS_ID: &str = "tasks:";
 

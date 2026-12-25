@@ -2653,9 +2653,27 @@ button.unresolved-bar:focus-visible {
     min-width: 0;
 }
 
-.settings-field > label {
+.settings-field > label,
+.settings-field > .settings-title > label {
     color: var(--on-card);
     overflow-wrap: anywhere;
+}
+
+/* A box about a field opens under all of it: from the end of its label there
+   is no room to either side. */
+.settings-field:has(> .settings-title) {
+    position: relative;
+}
+
+.settings-field .settings-info {
+    position: static;
+}
+
+.settings-field .settings-info p {
+    top: 100%;
+    left: 0;
+    right: 0;
+    width: auto;
 }
 
 /* The quick menu's circles: short names beside long choices. */
