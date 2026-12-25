@@ -13,19 +13,21 @@
 //! top of the other ([`Screen`]). A recording goes on when they are closed:
 //! it is the service's (see [`device`]), and the page only looks at it.
 
+mod activities;
 mod chart;
 pub(crate) mod device;
 mod edit;
+mod files;
 mod home;
 mod map;
 mod opened;
 mod parts;
 pub(crate) mod pictures;
 mod record;
+mod settings;
 mod share;
 mod statistics;
 mod steps;
-mod unwritten;
 mod upload;
 mod workout;
 
@@ -44,8 +46,6 @@ use zenosyne_core::fitness::{
 };
 use zenosyne_core::motion::Cue;
 use zenosyne_core::theme::tab_icons::TabIcon;
-
-use unwritten::{activities, files, settings};
 
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
