@@ -112,23 +112,27 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			.on_scroll(grid_scrolled)
 			.width(Fill)
 			.height(Fill);
-		crate::ui::controls::scrollable(
-			column![container(row(headings)).style(grid_surface), time_grid]
+		track_scroll(
+			crate::ui::controls::scrollable(
+				column![
+					container(row(headings)).style(grid_surface),
+					track_scroll(time_grid)
+				]
 				// The day columns keep their fixed widths; reserve additional
 				// room for the vertical scrollbar beside the final column.
 				.width(Length::Fixed(
 					width * days.len() as f32 + GRID_SCROLLBAR_SPACE,
 				))
 				.height(Fill),
+			)
+			.direction(scrollable::Direction::Horizontal(grid_scrollbar()))
+			.id(iced::widget::Id::new(WEEK_SCROLL))
+			.on_scroll(|viewport| {
+				Message::Calendar(CalendarMessage::WeekScrolled(viewport.absolute_offset().x))
+			})
+			.width(Fill)
+			.height(Fill),
 		)
-		.direction(scrollable::Direction::Horizontal(grid_scrollbar()))
-		.id(iced::widget::Id::new(WEEK_SCROLL))
-		.on_scroll(|viewport| {
-			Message::Calendar(CalendarMessage::WeekScrolled(viewport.absolute_offset().x))
-		})
-		.width(Fill)
-		.height(Fill)
-		.into()
 	};
 
 	let panel_open = state.calendar_details_open() || state.timeblocking.block.is_some();

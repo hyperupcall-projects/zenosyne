@@ -157,7 +157,10 @@ fn grid_card<'a>(
 	let seam = container(iced::widget::rule::horizontal(1).style(divider_style))
 		.padding(scrollbar_space)
 		.width(Fill);
-	let framed_hours = stack![iced::widget::column![Space::new().height(1), hours], seam];
+	let framed_hours = stack![
+		iced::widget::column![Space::new().height(1), track_scroll(hours)],
+		seam
+	];
 	let lane = container(under_day_band(lane))
 		.padding(scrollbar_space)
 		.width(Fill);
@@ -667,6 +670,11 @@ fn day_canvas_with_gutter<'a>(
 		selection,
 		planned_block: state.timeblocking.block.clone(),
 		opened: state.calendar.open_event.clone(),
+		asked: state
+			.calendar
+			.pending_move
+			.as_ref()
+			.map(|pending| pending.id.clone()),
 		external_drag: state.timeblocking.dragging.is_some(),
 		cancel_token: state.drag_cancel,
 		drop_preview,

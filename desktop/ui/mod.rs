@@ -256,7 +256,12 @@ pub fn editor_window(state: &State) -> Element<'_, Message> {
 			.style(controls::surface)
 			.into()
 	});
-	let framed = window_frame(state, content.into(), "editor-body", state.editor_window);
+	let framed = window_frame(
+		state,
+		calendar::track_window(content),
+		"editor-body",
+		state.editor_window,
+	);
 	let framed = motion::leaves(framed, state.motion.flights(), false, panel_side(state));
 	let Some(sidebar) = &state.sidebar else {
 		return task_drop::host(framed);
@@ -324,6 +329,27 @@ fn task_preview<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, M
 	))
 }
 
+/// Whether the question after a drag belongs in the main panel though a second
+/// window is open and has the other dialogs: the event is in the panel's day,
+/// and the second window has no time grid to show it on.
+fn move_asked_in_panel(state: &State) -> bool {
+	let Some(pending) = &state.calendar.pending_move else {
+		return false;
+	};
+	// A night's times can also be typed, in its own form in that window.
+	let typed = state
+		.calendar
+		.edit_draft
+		.as_ref()
+		.is_some_and(|draft| draft.sleep.is_some() && draft.id == pending.id);
+	state.editor_window.is_some()
+		&& state.inbox.draft.is_none()
+		&& state.screen == Screen::Calendar
+		&& !state.range_view_active()
+		&& !state.day_plan_active()
+		&& !typed
+}
+
 /// Keep the dialog list shared so each host renders the same supporting dialogs.
 fn push_dialogs<'a>(layers: &mut Vec<Element<'a, Message>>, state: &'a State, metrics: &Metrics) {
 	if state.screen == Screen::Settings && state.reminders.editor.is_some() {
@@ -359,7 +385,7 @@ fn push_dialogs<'a>(layers: &mut Vec<Element<'a, Message>>, state: &'a State, me
 	if state.calendar.pending_delete.is_some() {
 		layers.push(calendar::delete_confirmation(state, metrics));
 	}
-	if state.calendar.pending_move.is_some() {
+	if state.calendar.pending_move.is_some() && !move_asked_in_panel(state) {
 		layers.push(calendar::move_confirmation(state, metrics));
 	}
 	if state.task_bulk.pending.is_some() {
@@ -543,6 +569,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		if state.editor_window.is_none() || state.inbox.draft.is_some() {
 			push_dialogs(&mut layers, state, &metrics);
 		}
+		if move_asked_in_panel(state) {
+			layers.push(calendar::move_confirmation(state, &metrics));
+		}
 		if state.popup == Some(Popup::Clock) && state.alarms.editor.is_some() {
 			layers.push(alarms::editor_overlay(state, &nav_metrics));
 		}
@@ -581,7 +610,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 	if state.task_creation_window {
 		return content.into();
 	}
-	let content = content.into();
+	let content = calendar::track_window(content);
 	let body = window_frame(
 		state,
 		content,

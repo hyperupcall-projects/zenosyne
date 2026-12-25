@@ -2226,6 +2226,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		selection: None,
 		planned_block: None,
 		opened: None,
+		asked: None,
 		external_drag: false,
 		cancel_token: 0,
 		drop_preview: None,

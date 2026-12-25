@@ -116,6 +116,8 @@ pub const CARD: Elevation = elevation(0.16, 3.0, 12.0);
 pub const ROW: Elevation = elevation(0.14, 2.0, 8.0);
 /// Floating dialogs: the same card, lifted well off the page.
 pub const FLOATING: Elevation = elevation(0.26, 10.0, 30.0);
+/// A question lifted over a dimmed page.
+pub const QUESTION: Elevation = elevation(0.42, 14.0, 28.0);
 /// A dropdown's list.
 pub const MENU: Elevation = elevation(0.2, 6.0, 18.0);
 /// A button at rest, under the pointer, and held down.
@@ -151,6 +153,13 @@ pub fn tint(surface: Color, accent: Color, by: f32) -> Color {
 
 /// The dim sheet behind a dialog.
 pub const SCRIM: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.3);
+
+/// The deeper dim behind a question that has to be answered before anything
+/// else, as the share of the page's brightness it takes. A dark page needs
+/// more of it: black over nearly black hardly shows.
+pub fn question_scrim(is_dark: bool) -> Color {
+	Color::BLACK.scale_alpha(if is_dark { 0.55 } else { 0.3 })
+}
 
 /// The width of a day grid's hour labels, beside the grid.
 pub const GUTTER: f32 = 40.0;

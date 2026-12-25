@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::calendar::{self, Event};
 
-use crate::{day, editor::worker};
+use crate::{choice_sheet::ChoiceSheet, day, editor::worker};
 
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 3.0;
@@ -401,41 +401,20 @@ pub fn Gestures(
 	};
 	rsx! {
 		if let Some(pending) = pair_prompt() {
-			div { class: "modal-backdrop", onclick: move |_| answer(None),
-				div {
-					class: "modal pair-move",
-					role: "dialog",
-					aria_label: "Move both",
-					onclick: move |event| event.stop_propagation(),
-					h2 { class: "modal-title",
-						if pending.event.all_day { "Move its timed event too?" } else { "Move its all-day event too?" }
-					}
-					p { class: "hint", "{pending.event.title} uses Intraday & All-day. Its other half can move to the new day with it." }
-					button { class: "btn primary editor-wide", onclick: move |_| answer(Some(true)), "Move both" }
-					button { class: "btn editor-wide", onclick: move |_| answer(Some(false)), "Only this one" }
-					button { class: "btn editor-wide", onclick: move |_| answer(None), "Cancel" }
-				}
+			ChoiceSheet {
+				title: if pending.event.all_day { "Move its timed event too?" } else { "Move its all-day event too?" },
+				hint: "This event uses Intraday & All-day. Its other half can move to the new day with it.",
+				choices: vec!["Move both".to_owned(), "Only this one".to_owned()],
+				on_choose: move |choice| answer(Some(choice == 0)),
+				on_cancel: move |()| answer(None),
 			}
 		}
 		if let Some(pending) = scope_prompt() {
-			div { class: "modal-backdrop", onclick: move |_| answer_scope(None),
-				div {
-					class: "modal pair-move",
-					role: "dialog",
-					aria_label: "Apply this change to",
-					onclick: move |event| event.stop_propagation(),
-					h2 { class: "modal-title", "Apply this change to…" }
-					p { class: "hint", "{pending.event.title}" }
-					for (label, scope) in scope_choices(&pending.event) {
-						button {
-							key: "{label}",
-							class: "btn editor-wide",
-							onclick: move |_| answer_scope(Some(scope)),
-							"{label}"
-						}
-					}
-					button { class: "btn editor-wide", onclick: move |_| answer_scope(None), "Cancel" }
-				}
+			ChoiceSheet {
+				title: "Apply this change to…",
+				choices: scope_choices(&pending.event).map(|(label, _)| label.to_owned()).to_vec(),
+				on_choose: move |choice: usize| answer_scope(Some(scope_choices(&pending.event)[choice].1)),
+				on_cancel: move |()| answer_scope(None),
 			}
 		}
 		if let Some(message) = error() {
@@ -470,7 +449,7 @@ fn asks_scope(event: &Event) -> bool {
 }
 
 /// The choices the scope question offers, in the desktop's words.
-fn scope_choices(event: &Event) -> [(&'static str, calendar::SaveScope); 3] {
+pub fn scope_choices(event: &Event) -> [(&'static str, calendar::SaveScope); 3] {
 	if event.is_task() {
 		[
 			("This task", calendar::SaveScope::Current),
