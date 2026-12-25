@@ -1,12 +1,15 @@
 //! What the phone measured, as its Android service reports it.
 //!
-//! The service writes `files/screen-time/report.json` when the app asks for
-//! it (and now and then on its own). Usage before the service started comes
-//! from Android's usage statistics, so a fresh install already has a week or
-//! so of history; what Android does not record (websites, short videos,
-//! focus sessions, blocks) starts when the service does.
+//! When the app asks for it (and now and then on its own), the service puts
+//! its days into the database ([`super::store`]) and writes how the phone
+//! stands now into `files/screen-time/report.json`: what it is allowed to do,
+//! the apps on it, a running focus session, the notifications it holds. That
+//! file stays on the phone, as it is about nothing else.
 //!
-//! Everything here stays on the device that measured it.
+//! Usage before the service started comes from Android's usage statistics, so
+//! a fresh install already has a week or so of history; what Android does not
+//! record (websites, short videos, focus sessions, blocks) starts when the
+//! service does.
 
 use std::collections::BTreeMap;
 
@@ -21,10 +24,14 @@ use super::{Group, Settings, ShortVideoApp, sites};
 pub struct Report {
 	/// When it was written, in milliseconds since the epoch.
 	pub generated: i64,
+	/// Names the phone in the database, where its days are (see
+	/// [`super::store`]).
+	pub device_id: String,
 	pub device: Device,
 	/// The apps that can be opened from the launcher.
 	pub apps: Vec<AppInfo>,
-	/// Oldest first, up to today.
+	/// Oldest first, up to today. The service does not write them here: they
+	/// are read from the database.
 	pub days: Vec<Day>,
 	/// The focus session running now.
 	pub focus: Option<FocusSession>,
@@ -109,6 +116,10 @@ pub struct Day {
 	pub urges: u32,
 	/// Notifications held back.
 	pub held: u32,
+	/// Whether the service was running to count what Android does not:
+	/// websites, short videos, groups and blocks. Without it, a day without
+	/// any of them says nothing.
+	pub counted: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

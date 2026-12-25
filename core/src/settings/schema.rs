@@ -4,6 +4,8 @@
 
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 /// How a column is kept, and how it appears in a row as JSON.
@@ -144,15 +146,6 @@ pub(crate) const FOOD_DRINKS: Table = Table {
 	noun: "drink",
 };
 
-/// Body weight, one measurement a day.
-pub(crate) const FOOD_WEIGHTS: Table = Table {
-	name: "food_weights",
-	key: &["date"],
-	columns: &[column("date", Text), column("kg", Json)],
-	synced: true,
-	noun: "weight",
-};
-
 /// A timed fast. One without `ended_at` is running.
 pub(crate) const FOOD_FASTS: Table = Table {
 	name: "food_fasts",
@@ -204,24 +197,142 @@ pub(crate) const FOOD_PRODUCTS: Table = Table {
 	noun: "looked-up food",
 };
 
-/// What the Food Tracker keeps, `food_products` on this device only.
-pub(crate) const FOOD_TABLES: [&Table; 8] = [
+/// What the Food Tracker keeps, `food_products` on this device only. Weights
+/// are readings (see [`METRIC_READINGS`]).
+pub(crate) const FOOD_TABLES: [&Table; 7] = [
 	&FOOD_ENTRIES,
 	&FOOD_WORKOUTS,
 	&FOOD_DRINKS,
-	&FOOD_WEIGHTS,
 	&FOOD_FASTS,
 	&FOOD_LIBRARY,
 	&FOOD_DAYS,
 	&FOOD_PRODUCTS,
 ];
 
+/// A number read at a moment, for a metric that nothing else records: a
+/// weight, a waist, a mood (see `metrics::store`). `value` is in the metric's
+/// own unit.
+pub(crate) const METRIC_READINGS: Table = Table {
+	name: "metric_readings",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("metric", Text),
+		column("at", Text),
+		column("value", Json),
+		column("source", Text),
+		column("note", Text),
+	],
+	synced: true,
+	noun: "reading",
+};
+
+/// A metric the person made up.
+pub(crate) const METRIC_DEFINITIONS: Table = Table {
+	name: "metric_definitions",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("name", Text),
+		column("unit", Text),
+		column("kind", Text),
+		column("better", Text),
+	],
+	synced: true,
+	noun: "metric",
+};
+
+/// The rule that marks a habit's days (see `metrics::habits`). Kept beside
+/// the habits rather than in them, as most have none.
+pub(crate) const HABIT_RULES: Table = Table {
+	name: "habit_rules",
+	key: &["habit"],
+	columns: &[column("habit", Text), column("rule", Json)],
+	synced: true,
+	noun: "habit rule",
+};
+
+/// What a phone measured in a day, one row for the day, each app, website,
+/// group and so on (see `screen_time::store`). `detail` is JSON kept as text:
+/// only the phone that measured it writes it, always whole.
+pub(crate) const SCREEN_TIME_USAGE: Table = Table {
+	name: "screen_time_usage",
+	key: &["device", "date", "kind", "subject"],
+	columns: &[
+		column("device", Text),
+		column("date", Text),
+		column("kind", Text),
+		column("subject", Text),
+		column("ms", Json),
+		column("count", Json),
+		column("detail", Text),
+	],
+	synced: true,
+	noun: "screen time",
+};
+
+/// What the apps in [`SCREEN_TIME_USAGE`] are called, for devices that do not
+/// have them.
+pub(crate) const SCREEN_TIME_APPS: Table = Table {
+	name: "screen_time_apps",
+	key: &["package"],
+	columns: &[column("package", Text), column("label", Text)],
+	synced: true,
+	noun: "app name",
+};
+
+/// A dashboard (see `dashboards`). `position` orders them.
+pub(crate) const DASHBOARDS: Table = Table {
+	name: "dashboards",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("name", Text),
+		column("range", Text),
+		column("position", Json),
+	],
+	synced: true,
+	noun: "dashboard",
+};
+
+/// One widget of a dashboard. `body` holds what it shows and merges field by
+/// field.
+pub(crate) const DASHBOARD_WIDGETS: Table = Table {
+	name: "dashboard_widgets",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("dashboard", Text),
+		column("position", Json),
+		column("body", Json),
+	],
+	synced: true,
+	noun: "dashboard widget",
+};
+
 /// Tables of app data rather than preferences: database sync replicates the
 /// rows of the synced ones like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 10] = {
-	let [a, b, c, d, e, f, g, h] = FOOD_TABLES;
-	[&NOTES, &EVENT_METADATA, a, b, c, d, e, f, g, h]
+pub(crate) const DATA_TABLES: [&Table; 16] = {
+	let [a, b, c, d, e, f, g] = FOOD_TABLES;
+	[
+		&NOTES,
+		&EVENT_METADATA,
+		a,
+		b,
+		c,
+		d,
+		e,
+		f,
+		g,
+		&METRIC_READINGS,
+		&METRIC_DEFINITIONS,
+		&HABIT_RULES,
+		&SCREEN_TIME_USAGE,
+		&SCREEN_TIME_APPS,
+		&DASHBOARDS,
+		&DASHBOARD_WIDGETS,
+	]
 };
 
 /// Creates [`DATA_TABLES`], and `sleep_nights`, the nights of sleep as Google
@@ -239,11 +350,19 @@ pub(crate) const CREATE_DATA: &str = "
     CREATE INDEX IF NOT EXISTS food_workouts_by_date ON food_workouts (date);
     CREATE TABLE IF NOT EXISTS food_drinks (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', ml TEXT NOT NULL DEFAULT '0');
     CREATE INDEX IF NOT EXISTS food_drinks_by_date ON food_drinks (date);
-    CREATE TABLE IF NOT EXISTS food_weights (date TEXT PRIMARY KEY, kg TEXT NOT NULL DEFAULT '0');
     CREATE TABLE IF NOT EXISTS food_fasts (id TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT '', minutes TEXT NOT NULL DEFAULT '0', ended_at TEXT);
     CREATE TABLE IF NOT EXISTS food_library (id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'food', body TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS food_days (date TEXT PRIMARY KEY, goals TEXT NOT NULL DEFAULT '{}');
-    CREATE TABLE IF NOT EXISTS food_products (code TEXT PRIMARY KEY, food TEXT NOT NULL DEFAULT '{}', used_at TEXT NOT NULL DEFAULT '');";
+    CREATE TABLE IF NOT EXISTS food_products (code TEXT PRIMARY KEY, food TEXT NOT NULL DEFAULT '{}', used_at TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS metric_readings (id TEXT PRIMARY KEY, metric TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '0', source TEXT NOT NULL DEFAULT 'manual', note TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS metric_readings_by_metric ON metric_readings (metric, at);
+    CREATE TABLE IF NOT EXISTS metric_definitions (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'level', better TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS habit_rules (habit TEXT PRIMARY KEY, rule TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS screen_time_usage (device TEXT NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, ms TEXT NOT NULL DEFAULT '0', count TEXT NOT NULL DEFAULT '0', detail TEXT NOT NULL DEFAULT '', PRIMARY KEY (device, date, kind, subject));
+    CREATE INDEX IF NOT EXISTS screen_time_usage_by_subject ON screen_time_usage (kind, subject, date);
+    CREATE TABLE IF NOT EXISTS screen_time_apps (package TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS dashboards (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', range TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '0');
+    CREATE TABLE IF NOT EXISTS dashboard_widgets (id TEXT PRIMARY KEY, dashboard TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '0', body TEXT NOT NULL DEFAULT '{}');";
 
 /// Creates [`CREATE_DATA`]'s tables and the change counters' triggers on
 /// them. Idempotent and cheap once done.
@@ -436,6 +555,36 @@ impl Table {
 				Ok(object)
 			})?
 			.collect()
+	}
+
+	/// [`Self::select`], each row read as `T`. A damaged one is logged and
+	/// left where it is, so it does not hide the others.
+	pub(crate) fn parsed<T: DeserializeOwned>(
+		&self,
+		db: &Connection,
+		condition: &str,
+		params: impl rusqlite::Params,
+	) -> Result<Vec<T>, String> {
+		Ok(self
+			.select(db, condition, params)
+			.map_err(|error| error.to_string())?
+			.into_iter()
+			.filter_map(|row| {
+				serde_json::from_value(Value::Object(row))
+					.inspect_err(|error| {
+						log::warn!("ignoring a damaged {} row: {error}", self.noun);
+					})
+					.ok()
+			})
+			.collect())
+	}
+
+	/// [`Self::upsert`] of anything that serializes as a row.
+	pub(crate) fn put(&self, db: &Connection, row: impl Serialize) -> Result<(), String> {
+		match serde_json::to_value(row).map_err(|error| error.to_string())? {
+			Value::Object(row) => self.upsert(db, &row).map_err(|error| error.to_string()),
+			_ => Err(format!("a {} row must be an object", self.noun)),
+		}
 	}
 
 	/// One row as a JSON object, or `None` when it is absent. Damaged JSON in

@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, SecondsFormat, Timelike, Utc};
 use rusqlite::{Connection, TransactionBehavior, params};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -21,8 +20,8 @@ use super::profile::{Goals, Settings};
 use super::recipe::Recipe;
 use super::trends::Summary;
 use crate::settings::schema::{
-	FOOD_DAYS, FOOD_DRINKS, FOOD_ENTRIES, FOOD_FASTS, FOOD_LIBRARY, FOOD_PRODUCTS, FOOD_WEIGHTS,
-	FOOD_WORKOUTS, Table,
+	FOOD_DAYS, FOOD_DRINKS, FOOD_ENTRIES, FOOD_FASTS, FOOD_LIBRARY, FOOD_PRODUCTS, FOOD_WORKOUTS,
+	Table,
 };
 use crate::task_db::{self, Database};
 
@@ -83,28 +82,6 @@ fn object(value: impl Serialize) -> Result<Map<String, Value>> {
 		Value::Object(map) => Ok(map),
 		_ => Err("a food record must be an object".into()),
 	}
-}
-
-/// The rows that parse. A damaged one is logged and left where it is, so it
-/// does not hide the others.
-fn parsed<T: DeserializeOwned>(
-	table: &Table,
-	db: &Connection,
-	condition: &str,
-	params: impl rusqlite::Params,
-) -> Result<Vec<T>> {
-	Ok(table
-		.select(db, condition, params)
-		.map_err(text)?
-		.into_iter()
-		.filter_map(|row| {
-			serde_json::from_value(Value::Object(row))
-				.inspect_err(|error| {
-					log::warn!("ignoring a damaged {} row: {error}", table.noun);
-				})
-				.ok()
-		})
-		.collect())
 }
 
 fn entry(row: EntryRow) -> Option<Entry> {
@@ -168,8 +145,7 @@ impl Store {
 	}
 
 	fn put(&self, table: &Table, row: impl Serialize) -> Result<()> {
-		let row = object(row)?;
-		self.write(|db| table.upsert(db, &row).map_err(text))
+		self.write(|db| table.put(db, row))
 	}
 
 	fn remove(&self, table: &Table, key: &str) -> Result<()> {
@@ -197,7 +173,8 @@ impl Store {
 				})
 				.collect();
 			let range = params![from.to_string(), to.to_string()];
-			for found in parsed::<EntryRow>(&FOOD_ENTRIES, db, IN_RANGE, range)?
+			for found in FOOD_ENTRIES
+				.parsed::<EntryRow>(db, IN_RANGE, range)?
 				.into_iter()
 				.filter_map(entry)
 			{
@@ -205,12 +182,12 @@ impl Store {
 					day.entries.push(found);
 				}
 			}
-			for found in parsed::<Workout>(&FOOD_WORKOUTS, db, IN_RANGE, range)? {
+			for found in FOOD_WORKOUTS.parsed::<Workout>(db, IN_RANGE, range)? {
 				if let Some(day) = days.get_mut(&found.date) {
 					day.workouts.push(found);
 				}
 			}
-			for found in parsed::<Drink>(&FOOD_DRINKS, db, IN_RANGE, range)? {
+			for found in FOOD_DRINKS.parsed::<Drink>(db, IN_RANGE, range)? {
 				if let Some(day) = days.get_mut(&found.date) {
 					day.drinks.push(found);
 				}
@@ -264,7 +241,7 @@ impl Store {
 		self.read(|db| {
 			let first: Option<String> = db
 				.query_row(
-					"SELECT min(date) FROM (SELECT date FROM food_entries UNION SELECT date FROM food_drinks UNION SELECT date FROM food_weights) WHERE date != ''",
+					"SELECT min(date) FROM (SELECT date FROM food_entries UNION SELECT date FROM food_drinks UNION SELECT substr(at,1,10) FROM metric_readings WHERE metric='body.weight') WHERE date != ''",
 					[],
 					|row| row.get(0),
 				)
@@ -328,18 +305,29 @@ impl Store {
 		})
 	}
 
-	/// Every measurement, oldest first.
+	/// The weight of each day it was measured on, oldest first. Weights are
+	/// readings, which goals and dashboards read as well (see
+	/// [`crate::metrics`]).
 	pub fn weights(&self) -> Result<Vec<Weight>> {
-		self.read(|db| parsed(&FOOD_WEIGHTS, db, "WHERE date != ''", []))
+		Ok(self
+			.metrics()
+			.weights()?
+			.into_iter()
+			.map(|(date, kg)| Weight { date, kg })
+			.collect())
 	}
 
 	/// Records a weight, replacing any other of the same day.
 	pub fn put_weight(&self, weight: Weight) -> Result<()> {
-		self.put(&FOOD_WEIGHTS, weight)
+		self.metrics().put_weight(weight.date, weight.kg)
 	}
 
 	pub fn delete_weight(&self, date: NaiveDate) -> Result<()> {
-		self.remove(&FOOD_WEIGHTS, &date.to_string())
+		self.metrics().delete_weight(date)
+	}
+
+	fn metrics(&self) -> crate::metrics::Store {
+		crate::metrics::Store::at(&self.path)
 	}
 
 	/// Makes `goals` those of `date`, whatever it had. For today, after the
@@ -351,21 +339,20 @@ impl Store {
 	/// The fast that is running, the latest if two devices started one.
 	pub fn running_fast(&self) -> Result<Option<Fast>> {
 		self.read(|db| {
-			Ok(parsed::<Fast>(
-				&FOOD_FASTS,
-				db,
-				"WHERE ended_at IS NULL AND started_at != '' ORDER BY started_at DESC LIMIT 1",
-				[],
-			)?
-			.pop())
+			Ok(FOOD_FASTS
+				.parsed::<Fast>(
+					db,
+					"WHERE ended_at IS NULL AND started_at != '' ORDER BY started_at DESC LIMIT 1",
+					[],
+				)?
+				.pop())
 		})
 	}
 
 	/// The last fasts that ended, newest first.
 	pub fn past_fasts(&self, count: u32) -> Result<Vec<Fast>> {
 		self.read(|db| {
-			parsed(
-				&FOOD_FASTS,
+			FOOD_FASTS.parsed(
 				db,
 				"WHERE ended_at IS NOT NULL ORDER BY started_at DESC LIMIT ?1",
 				[count],
@@ -404,7 +391,8 @@ impl Store {
 			body: String,
 		}
 		self.read(|db| {
-			let mut saved: Vec<Saved> = parsed::<Row>(&FOOD_LIBRARY, db, "", [])?
+			let mut saved: Vec<Saved> = FOOD_LIBRARY
+				.parsed::<Row>(db, "", [])?
 				.into_iter()
 				.filter_map(|row| {
 					let read = match row.kind.as_str() {
@@ -446,8 +434,7 @@ impl Store {
 		self.read(|db| {
 			// Enough rows to find that many different foods among the
 			// repeats, without reading years of them.
-			let rows = parsed::<EntryRow>(
-				&FOOD_ENTRIES,
+			let rows = FOOD_ENTRIES.parsed::<EntryRow>(
 				db,
 				"ORDER BY date DESC, time DESC, id LIMIT ?1",
 				[(MAX_RECENT * 10) as i64],
@@ -504,13 +491,12 @@ impl Store {
 			struct Row {
 				food: String,
 			}
-			Ok(
-				parsed::<Row>(&FOOD_PRODUCTS, db, "ORDER BY used_at DESC", [])?
-					.into_iter()
-					.filter_map(|row| serde_json::from_str::<Food>(&row.food).ok())
-					.filter(|food| has_words(food, query))
-					.collect(),
-			)
+			Ok(FOOD_PRODUCTS
+				.parsed::<Row>(db, "ORDER BY used_at DESC", [])?
+				.into_iter()
+				.filter_map(|row| serde_json::from_str::<Food>(&row.food).ok())
+				.filter(|food| has_words(food, query))
+				.collect())
 		})
 	}
 }
@@ -568,15 +554,15 @@ fn goals_between(
 		date: NaiveDate,
 		goals: String,
 	}
-	Ok(parsed::<Row>(
-		&FOOD_DAYS,
-		db,
-		"WHERE date >= ?1 AND date <= ?2",
-		params![from.to_string(), to.to_string()],
-	)?
-	.into_iter()
-	.filter_map(|row| Some((row.date, serde_json::from_str(&row.goals).ok()?)))
-	.collect())
+	Ok(FOOD_DAYS
+		.parsed::<Row>(
+			db,
+			"WHERE date >= ?1 AND date <= ?2",
+			params![from.to_string(), to.to_string()],
+		)?
+		.into_iter()
+		.filter_map(|row| Some((row.date, serde_json::from_str(&row.goals).ok()?)))
+		.collect())
 }
 
 fn put_goals(db: &Connection, date: NaiveDate, goals: Goals) -> Result<()> {
@@ -858,7 +844,7 @@ mod tests {
 				db.execute_batch(
 					"INSERT INTO notes (id,color) VALUES ('n','mint');
 					 DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
-					 DROP TABLE food_weights; DROP TABLE food_fasts; DROP TABLE food_library;
+					 DROP TABLE metric_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 					 DROP TABLE food_days; DROP TABLE food_products;
 					 PRAGMA user_version=24;",
 				)

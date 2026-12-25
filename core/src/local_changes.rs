@@ -50,8 +50,13 @@ pub struct Counters {
 	/// Moves whenever note metadata changes, including changes from sync.
 	pub notes: i64,
 	/// Moves whenever something eaten, or anything else the Food Tracker
-	/// shares, changes.
+	/// shares, changes, weights included.
 	pub food: i64,
+	/// Moves whenever a number any metric reads may have changed, whichever
+	/// table it is in (see [`crate::metrics`]).
+	pub metrics: i64,
+	/// Moves whenever a dashboard or one of its widgets changes.
+	pub dashboards: i64,
 }
 
 const CREATE: &str = "CREATE TABLE IF NOT EXISTS zenosyne_change_counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL);";
@@ -93,6 +98,17 @@ pub(crate) fn install_data(db: &Connection) -> rusqlite::Result<()> {
 		.filter(|table| table.synced)
 	{
 		watch(db, table.name, "food")?;
+	}
+	use crate::settings::schema as tables;
+	for (table, counter) in [
+		(&tables::METRIC_READINGS, "readings"),
+		(&tables::METRIC_DEFINITIONS, "readings"),
+		(&tables::HABIT_RULES, "habit_rules"),
+		(&tables::SCREEN_TIME_USAGE, "screen_time"),
+		(&tables::DASHBOARDS, "dashboards"),
+		(&tables::DASHBOARD_WIDGETS, "dashboards"),
+	] {
+		watch(db, table.name, counter)?;
 	}
 	Ok(())
 }
@@ -158,6 +174,16 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 	for section in crate::shared_data::SECTIONS {
 		config += value(&document(&format!("shared.{section}")))?;
 	}
+	let habits = value(&document(crate::task_db::keys::HABITS))? + value("habit_rules")?;
+	let readings = value("readings")?;
+	let food = value("food")? + readings;
+	let sleep = value(SLEEP)?;
+	let metrics = food + value("screen_time")? + sleep + habits + config;
+	// A rule can mark a habit's days from any metric, so while there is one,
+	// anything measured is news to the habits.
+	let ruled: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM habit_rules)", [], |row| {
+		row.get(0)
+	})?;
 	Ok(Counters {
 		calendar: value("calendar")?
 			+ value(OVERLAY)?
@@ -167,14 +193,16 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 			+ value(&document(crate::task_db::keys::GOOGLE_DELETES))?,
 		alarms: value(&document(crate::task_db::keys::ALARMS))?,
 		clock: value(&document(crate::task_db::keys::CLOCK))?,
-		habits: value(&document(crate::task_db::keys::HABITS))?,
+		habits: if ruled { metrics } else { habits },
 		// Settling a series edit unlocks the occurrences it locked, which
 		// only its record in the documents tells.
 		overlay: value(OVERLAY)? + value(&document(crate::calendar::operations::SERIES_EDITS))?,
 		config,
-		sleep: value(SLEEP)?,
+		sleep,
 		notes: value("notes")?,
-		food: value("food")?,
+		food,
+		metrics,
+		dashboards: value("dashboards")?,
 	})
 }
 
