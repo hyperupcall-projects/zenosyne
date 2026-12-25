@@ -13,6 +13,20 @@ fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
 	}
 }
 
+/// The view source, without a trailing test module.
+fn production_code(code: &str) -> &str {
+	for marker in [
+		"#[cfg(test)]\nmod tests",
+		"#[cfg(test)]\npub(crate) mod tests",
+		"#[cfg(test)]\npub mod tests",
+	] {
+		if let Some((production, _)) = code.split_once(marker) {
+			return production;
+		}
+	}
+	code
+}
+
 /// Whether `code` brings iced's own `button` into a view.
 fn takes_iceds_button(code: &str) -> bool {
 	if code.contains("iced::widget::button") || code.contains("iced::widget::Button") {
@@ -40,7 +54,7 @@ fn no_view_uses_iceds_stiff_button() {
 		.filter(|path| {
 			let code = std::fs::read_to_string(path).unwrap();
 			// Tests may put any button inside the widget they are about.
-			takes_iceds_button(code.split("#[cfg(test)]\nmod tests").next().unwrap())
+			takes_iceds_button(production_code(&code))
 		})
 		.collect();
 	assert!(
@@ -57,4 +71,7 @@ fn a_nested_import_is_noticed() {
 	assert!(!takes_iceds_button(
 		"use iced::widget::{Space, row};\nuse crate::ui::button;"
 	));
+	assert!(!takes_iceds_button(production_code(
+		"use crate::ui::button;\n#[cfg(test)]\npub(crate) mod tests {\n\tuse iced::widget::button;\n}\n"
+	)));
 }
