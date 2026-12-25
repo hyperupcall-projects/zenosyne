@@ -88,7 +88,7 @@ fn swell(duration: f32, frequency: f32) -> Vec<f32> {
 }
 
 /// A linear ramp from 0 to 1 over `length` seconds, clamped.
-fn attack(t: f32, length: f32) -> f32 {
+pub(super) fn attack(t: f32, length: f32) -> f32 {
 	(t / length).clamp(0.0, 1.0)
 }
 
@@ -110,20 +110,25 @@ fn finish(mut buffer: Vec<f32>, duration: f32) -> Vec<f32> {
 		}
 	}
 
-	let fade_frames = (TAIL_FADE * SAMPLE_RATE as f32) as usize;
 	let total = buffer.len();
-
-	for (offset, sample) in buffer.iter_mut().rev().take(fade_frames).enumerate() {
-		*sample *= offset as f32 / fade_frames as f32;
-	}
+	fade_tail(&mut buffer, TAIL_FADE);
 
 	debug_assert!(total <= (duration * SAMPLE_RATE as f32).ceil() as usize + 1);
 
 	buffer
 }
 
+/// Fades the last `length` seconds of a mono buffer to silence.
+pub(super) fn fade_tail(buffer: &mut [f32], length: f32) {
+	let fade_frames = (length * SAMPLE_RATE as f32) as usize;
+
+	for (offset, sample) in buffer.iter_mut().rev().take(fade_frames).enumerate() {
+		*sample *= offset as f32 / fade_frames as f32;
+	}
+}
+
 /// Duplicates a mono buffer into the interleaved stereo the stream expects.
-fn to_stereo(mono: Vec<f32>) -> Pcm {
+pub(super) fn to_stereo(mono: Vec<f32>) -> Pcm {
 	let mut interleaved = Vec::with_capacity(mono.len() * CHANNELS);
 
 	for sample in mono {
