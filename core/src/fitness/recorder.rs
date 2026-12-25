@@ -976,8 +976,20 @@ impl Recorder {
 		} else {
 			0.0
 		};
+		// Until the end, it is what it looks like so far.
+		let guess = (self.setup.activity.id == activity::AUTO).then(|| {
+			let far = Workout {
+				active_ms,
+				distance_m: self.distance,
+				repetitions: counted,
+				ascent_m: self.climb.ascent,
+				descent_m: self.climb.descent,
+				..Workout::default()
+			};
+			Activities::default().get(classify(&far)).clone()
+		});
 		let burned = calories::burned(
-			&self.setup.activity,
+			guess.as_ref().unwrap_or(&self.setup.activity),
 			self.setup.options.weight_kg,
 			active_ms,
 			self.climb.ascent,
