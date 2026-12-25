@@ -311,12 +311,25 @@ impl Track {
 		}
 	}
 
-	/// Takes every long gap for a pause.
+	/// Takes every long gap for a pause. A device that notes a point only
+	/// once in a while has long gaps throughout, so a pause also has to be
+	/// several times as long as most of them.
 	pub fn pause_at_gaps(&mut self) {
+		let mut gaps: Vec<i64> = self
+			.samples
+			.windows(2)
+			.map(|pair| pair[1].t - pair[0].t)
+			.collect();
+		gaps.sort_unstable();
+		let usual = gaps
+			.get(gaps.len().saturating_sub(1) / 2)
+			.copied()
+			.unwrap_or(0);
+		let long = GAP_MS.max(usual * 4);
 		self.pauses = self
 			.samples
 			.windows(2)
-			.filter(|pair| pair[1].t - pair[0].t > GAP_MS)
+			.filter(|pair| pair[1].t - pair[0].t > long)
 			.map(|pair| Pause {
 				from: pair[0].t,
 				to: pair[1].t,
@@ -694,5 +707,26 @@ pub(crate) mod tests {
 		track.pause_at_gaps();
 		assert_eq!(track.pauses.len(), 1);
 		assert_eq!(track.pauses[0].from, 39_000);
+	}
+
+	#[test]
+	fn a_device_that_notes_few_points_was_not_paused_all_along() {
+		let sample = |t: i64| Sample {
+			t: t * 1000,
+			lat: 50.0 + t as f64 * 0.000_03,
+			lon: 13.0,
+			height: None,
+			speed: 0.0,
+		};
+		let mut track = Track {
+			samples: [0, 30, 60, 95, 120, 600, 630].map(sample).to_vec(),
+			..Track::default()
+		};
+		track.pause_at_gaps();
+		assert_eq!(track.pauses.len(), 1);
+		assert_eq!(
+			(track.pauses[0].from, track.pauses[0].to),
+			(120_000, 600_000)
+		);
 	}
 }
