@@ -648,11 +648,17 @@ pub(crate) mod tests {
 			..Activity::blank()
 		};
 		store.put_activity(&kayak).unwrap();
-		assert_eq!(store.activities().unwrap().own(), [kayak.clone()]);
+		assert_eq!(
+			store.activities().unwrap().own(),
+			std::slice::from_ref(&kayak)
+		);
 		let (mut workout, _) = run(60, 3.0);
 		workout.activity = kayak.id.clone();
 		store.put(&workout, None).unwrap();
-		assert_eq!(store.recent_activities().unwrap(), [kayak.id.clone()]);
+		assert_eq!(
+			store.recent_activities().unwrap(),
+			std::slice::from_ref(&kayak.id)
+		);
 		store.delete_activity(&kayak.id).unwrap();
 		assert_eq!(store.activities().unwrap().get(&kayak.id).id, "other");
 	}
@@ -662,7 +668,7 @@ pub(crate) mod tests {
 		let (_directory, store) = store();
 		let set = fast_and_slow();
 		store.put_interval_set(&set).unwrap();
-		assert_eq!(store.interval_sets().unwrap(), [set.clone()]);
+		assert_eq!(store.interval_sets().unwrap(), std::slice::from_ref(&set));
 		store.delete_interval_set(&set.id).unwrap();
 		assert!(store.interval_sets().unwrap().is_empty());
 	}

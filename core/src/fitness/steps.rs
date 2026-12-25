@@ -133,14 +133,17 @@ impl Counter {
 		total: u64,
 		threshold: Option<Threshold>,
 	) -> Counted {
-		let mut counted = Counted::default();
-		counted.new = match self.last.replace(total) {
+		let new = match self.last.replace(total) {
 			None => 0,
 			// The phone was turned off and on, and counts from zero again.
 			Some(last) if total < last => total,
 			Some(last) => total - last,
 		}
 		.min(100_000) as u32;
+		let mut counted = Counted {
+			new,
+			..Counted::default()
+		};
 		if self.today.date != local.date() {
 			let day = std::mem::replace(&mut self.today, StepDay::new(local.date()));
 			if day.steps > 0 {

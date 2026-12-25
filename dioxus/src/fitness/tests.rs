@@ -195,7 +195,7 @@ fn render(
 			change(&mut config);
 			config
 		});
-		let prepare = use_callback(move |tracker| prepare(tracker));
+		let prepare = use_callback(prepare);
 		rsx! { Harness { store, change, prepare } }
 	}
 	let html = runtime.block_on(async {
@@ -453,7 +453,8 @@ fn every_page_of_the_settings_can_be_opened() {
 		"Your data",
 	);
 	assert_all(&html, &["1 activity of your own", "1 set of your own"]);
-	let pages: [(&str, fn(Tracker), &str); 9] = [
+	type Opened = (&'static str, fn(Tracker), &'static str);
+	let pages: [Opened; 9] = [
 		(
 			"you",
 			|t| t.open(Screen::Settings(settings::Page::You)),
