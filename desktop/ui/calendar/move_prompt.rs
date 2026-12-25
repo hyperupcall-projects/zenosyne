@@ -510,11 +510,18 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for MovePrompt<'_> {
 		if window.width < 1.0 || window.height < 1.0 {
 			return;
 		}
-		let event = MOVED
-			.take()
-			.and_then(|event| event.intersection(&window))
-			.filter(|event| event.width >= 1.0 && event.height >= 1.0);
-		tree.state.downcast_ref::<PromptState>().event.set(event);
+		let shown = &tree.state.downcast_ref::<PromptState>().event;
+		// The passes for the window's rounded corners leave out the grid, and
+		// would lose the event and the clicks on the card with it.
+		if !crate::ui::rounded_clip::is_repeated_pass() {
+			shown.set(
+				MOVED
+					.take()
+					.and_then(|event| event.intersection(&window))
+					.filter(|event| event.width >= 1.0 && event.height >= 1.0),
+			);
+		}
+		let event = shown.get();
 		let origin = window.position() - Point::ORIGIN;
 		let card = layout.child(0);
 		let placement = place(event, window, card.bounds().size());

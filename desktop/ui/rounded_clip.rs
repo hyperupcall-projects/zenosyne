@@ -6,6 +6,18 @@ use iced::advanced::{
 };
 use iced::{Element, Rectangle, Renderer, Size, Theme, Vector, mouse};
 
+thread_local! {
+	/// Whether what is being drawn was already drawn in this frame.
+	static REPEATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this is another pass over content already drawn in this frame, for
+/// a row of the rounded corners. Little of the content is in such a pass, so
+/// what a widget measures as it is drawn has to come from the first.
+pub fn is_repeated_pass() -> bool {
+	REPEATED.get()
+}
+
 pub fn rounded_clip<'a, Message: 'a>(
 	content: impl Into<Element<'a, Message>>,
 	radius: f32,
@@ -44,6 +56,7 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 			.min(bounds.width / 2.0)
 			.min(bounds.height / 2.0)
 			.max(0.0);
+		let outer = REPEATED.get();
 		let mut draw = |clip: Rectangle| {
 			if let Some(clip) = clip.intersection(viewport) {
 				renderer.with_layer(clip, |renderer| {
@@ -57,6 +70,7 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 						&clip,
 					);
 				});
+				REPEATED.set(true);
 			}
 		};
 		draw(Rectangle {
@@ -82,6 +96,7 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 			}
 			offset += height;
 		}
+		REPEATED.set(outer);
 	}
 
 	fn overlay<'b>(
@@ -189,7 +204,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Inside<'_, Message>
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	use super::*;
 	use iced::{
 		Color, Fill,
@@ -200,7 +215,9 @@ mod tests {
 	const RED: [u8; 4] = [255, 0, 0, 255];
 
 	/// The rendered pixels, at the simulator's scale of two per unit.
-	fn pixels<Message>(ui: &mut Simulator<'_, Message>) -> iced::advanced::graphics::image::Buffer {
+	pub(crate) fn pixels<Message>(
+		ui: &mut Simulator<'_, Message>,
+	) -> iced::advanced::graphics::image::Buffer {
 		let directory = tempfile::tempdir().unwrap();
 		ui.snapshot(&Theme::Light)
 			.unwrap()

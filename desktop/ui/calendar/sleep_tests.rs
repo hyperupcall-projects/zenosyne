@@ -167,3 +167,87 @@ fn sleep_scope_prompt_offers_one_night_matching_weekdays_and_all_days() {
             Message::Event(EventMessage::EventMoveScoped(chosen)) if chosen == scope)));
 	}
 }
+
+/// The window is drawn in several passes, one for each row of its rounded
+/// corners, and most of them leave out the day grid.
+#[test]
+fn the_scope_prompt_answers_where_it_is_drawn() {
+	let size = Size::new(420.0, 1000.0);
+	for (label, scope) in [
+		("This monday", calendar::SaveScope::Current),
+		(
+			"This and future mondays",
+			calendar::SaveScope::CurrentAndFuture,
+		),
+		("All days of the week", calendar::SaveScope::All),
+	] {
+		let mut state = State::blank();
+		let mut snapshot = calendar::sample_snapshot();
+		let mut event = snapshot.events[1].clone();
+		event.id = "sleep".into();
+		event.start = calendar::at_clock(snapshot.day, 1, 0);
+		event.end = calendar::at_clock(snapshot.day, 2, 0);
+		event.details.sleep = Some(calendar::sleep::Record::planned(
+			chrono::NaiveDate::from_ymd_opt(2030, 11, 4).unwrap(),
+		));
+		snapshot.events = vec![event.clone()];
+		state.calendar = calendar::Store::with_snapshot(snapshot);
+		state.calendar.pending_move = Some(calendar::PendingMove {
+			original: event.clone(),
+			scope: None,
+			id: event.id,
+			start: event.start,
+			end: event.end,
+			partner: None,
+			with_partner: None,
+		});
+		assert!(state.config.views.border_radius() > 0.0);
+		let mut ui = iced_test::Simulator::with_size(
+			iced_test::core::Settings::default(),
+			size,
+			crate::ui::view(&state),
+		);
+
+		// All but the card is dimmed, so the longest run of its color down the
+		// image is the card's own padding. The ring around the event has the
+		// same color, but is thin.
+		let image = crate::ui::rounded_clip::tests::pixels(&mut ui);
+		let card = crate::ui::controls::card_color(&Theme::Light)
+			.color
+			.into_rgba8();
+		let (mut first, mut last) = (0, 0);
+		for x in 0..image.width() {
+			let mut from = 0;
+			for y in 0..image.height() {
+				if image.get_pixel(x, y).0 != card {
+					from = y + 1;
+				} else if y - from > last - first {
+					(first, last) = (from, y);
+				}
+			}
+		}
+		assert!(last - first > 200, "the card is drawn: {first} to {last}");
+		// It is laid out in the middle, then drawn beside the event. The image
+		// has two pixels to the unit.
+		let shift = (first + last + 1) as f32 / 4.0 - size.height / 2.0;
+		assert!(shift.abs() > 40.0, "the card is by the event: {shift}");
+
+		let row = ui.find(label).unwrap().bounds().center();
+		ui.point_at(row + iced::Vector::new(0.0, shift));
+		ui.simulate([
+			iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+			iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+		]);
+		let messages: Vec<_> = ui.into_messages().collect();
+		assert!(
+			messages.iter().any(|message| matches!(message,
+				Message::Event(EventMessage::EventMoveScoped(chosen)) if *chosen == scope)),
+			"{label}: {messages:?}"
+		);
+		assert!(
+			!messages
+				.iter()
+				.any(|message| matches!(message, Message::Event(EventMessage::EventMoveCancelled)))
+		);
+	}
+}
