@@ -3,7 +3,7 @@ name = "zenosyne-core"
 version = "0.137.0"
 edition = "2024"
 description = "Master the day with Zenosyne"
-license = "MPL-2.0"
+license = "GPL-3.0"
 
 [dependencies]
 anyhow = "1.0.105"
