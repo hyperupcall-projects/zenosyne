@@ -3536,10 +3536,86 @@ button.unresolved-bar:focus-visible {
     min-width: 0;
 }
 
-/* Asked when half of an All-day combined pair is dragged to another day. */
-.pair-move {
+/* A question about what was just done: the answers in one card and Cancel in
+   its own, at the bottom of the screen where a thumb is. */
+.modal-backdrop.choice-backdrop {
+    align-items: flex-end;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    background: var(--scrim-question);
+}
+
+.choice-sheet {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
-    padding: 16px;
+    width: min(420px, 100%);
+}
+
+.choice-card {
+    width: 100%;
+    gap: 10px;
+    padding: 14px;
+    overflow-y: auto;
+}
+
+.choice-card .modal-title {
+    flex: none;
+    font-size: 20px;
+    line-height: 1.2;
+}
+
+.choice-list {
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+}
+
+.choice-row {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 0;
+    background: var(--card);
+    color: var(--on-card);
+    text-align: left;
+    cursor: pointer;
+}
+
+.choice-row + .choice-row {
+    border-top: 1px solid var(--edge);
+}
+
+.choice-row:hover {
+    background: var(--hover);
+}
+
+.choice-row:active {
+    background: var(--pressed);
+}
+
+.choice-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.choice-go {
+    font-size: 18px;
+    line-height: 1;
+    color: var(--muted);
+}
+
+.btn.choice-cancel {
+    flex: none;
+    min-height: 48px;
+    border-radius: var(--radius-card);
+    font-weight: 600;
+    box-shadow: var(--shadow-floating);
 }
 
 /* The All-day control: Intraday, Intraday & All-day and All-day as icons

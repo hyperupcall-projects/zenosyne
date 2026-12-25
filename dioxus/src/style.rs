@@ -145,6 +145,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 		("card", palette.background.weakest.color),
 		("on-card", palette.background.weakest.text),
 		("hover", palette.background.weaker.color),
+		("scrim-question", look::question_scrim(dark)),
 		("pressed", palette.background.weak.color),
 		("hairline", palette.background.neutral.color),
 		("edge", palette.background.strong.color),

@@ -489,6 +489,8 @@ pub(super) struct DayCanvas {
 	/// Keep the block being planned outlined when the pointer moves to its panel.
 	pub(super) planned_block: Option<String>,
 	pub(super) opened: Option<String>,
+	/// The dragged event a question is open about, which the prompt points at.
+	pub(super) asked: Option<String>,
 	pub(super) external_drag: bool,
 	/// The app's token for a cancelled drag. A later token means Escape put
 	/// the dragged block back, so its preview is dropped.
@@ -667,6 +669,8 @@ pub(super) struct DrawState {
 	pub(super) action_menu: std::cell::RefCell<Option<String>>,
 	menu_selection: std::cell::Cell<usize>,
 	viewport: std::cell::Cell<Option<Rectangle>>,
+	/// How far the grid is scrolled from where it is laid out.
+	scrolled: std::cell::Cell<iced::Vector>,
 }
 
 impl DrawState {
@@ -738,6 +742,7 @@ impl Default for DrawState {
 			action_menu: std::cell::RefCell::new(None),
 			menu_selection: std::cell::Cell::new(0),
 			viewport: std::cell::Cell::new(None),
+			scrolled: std::cell::Cell::new(iced::Vector::ZERO),
 		}
 	}
 }
@@ -1368,6 +1373,16 @@ impl canvas::Program<Message> for DayCanvas {
 		.wrapping_add(self.clock.zone.as_ref().map_or(0, ZoneHours::key))
 		.wrapping_mul(31)
 		.wrapping_add(self.timetables.key());
+		if let Some(id) = &self.asked
+			&& let Some(block) = self.blocks.iter().find(|block| &block.id == id)
+			&& let Some(shown) = self.block_rect(block, bounds.width).intersection(
+				&state
+					.viewport
+					.get()
+					.unwrap_or(Rectangle::with_size(bounds.size())),
+			) {
+			mark_moved(shown + iced::Vector::new(bounds.x, bounds.y) - state.scrolled.get());
+		}
 		let arranged = self.arranged(bounds.width);
 		let mut layers = {
 			let mut grids = state.grids.borrow_mut();
@@ -3876,6 +3891,7 @@ impl<P: canvas::Program<Message, State = DrawState>>
 			width: clip.width,
 			height: clip.height,
 		}));
+		state.scrolled.set(scroll_offset(viewport));
 		let layers = self.program.draw(state, renderer, theme, bounds, cursor);
 		let translation = iced::Vector::new(bounds.x, bounds.y);
 		let mut layers = layers.into_iter();

@@ -22,6 +22,8 @@ use zenosyne_core::recurrence;
 use zenosyne_core::task_edit::{self, Change};
 use zenosyne_core::timeblocking as tb;
 
+use crate::calendar_gestures::scope_choices;
+use crate::choice_sheet::ChoiceSheet;
 use crate::css_color;
 use crate::day::{self, AssignedTask, EditContext, TaskFields, TimeBlock};
 use crate::repeat::RepeatEditor;
@@ -1464,20 +1466,14 @@ fn EventEditor(
 
 	let footer = rsx! {
 		if pending_time_scope() {
-			div { class: "editor-choices", role: "dialog", aria_label: "Apply this change to",
-				p { "Apply this change to…" }
-				for (label, scope) in [
-					("This event", SaveScope::Current),
-					("This and following events", SaveScope::CurrentAndFuture),
-					("All events", SaveScope::All),
-				] {
-					button { class: "btn editor-wide", disabled: is_busy,
-						onclick: move |_| save.call(scope), "{label}"
-					}
-				}
-				button { class: "btn editor-wide", onclick: move |_| pending_time_scope.set(false), "Cancel" }
+			ChoiceSheet {
+				title: "Apply this change to…",
+				choices: scope_choices(&original()).map(|(label, _)| label.to_owned()).to_vec(),
+				on_choose: move |choice: usize| save.call(scope_choices(&original())[choice].1),
+				on_cancel: move |()| pending_time_scope.set(false),
 			}
-		} else if let Some((scope, with_tasks)) = pending_delete() {
+		}
+		if let Some((scope, with_tasks)) = pending_delete() {
 			div { class: "editor-confirm", role: "alert",
 				p {
 					match (scope, with_tasks) {

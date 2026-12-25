@@ -19,6 +19,7 @@ mod assist;
 mod block_planner;
 mod calendar_data;
 mod calendar_gestures;
+mod choice_sheet;
 mod create;
 mod day;
 mod day_layout;
