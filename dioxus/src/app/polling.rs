@@ -44,6 +44,8 @@ pub(super) fn use_sync_state() -> SyncState {
 	use_context_provider(|| calendar_data::Changes(local_edits));
 	use_context_provider(|| crate::food::Changes(Signal::new(0)));
 	use_context_provider(|| crate::food::Opening(Signal::new(None)));
+	use_context_provider(|| crate::fitness::Changes(Signal::new(0)));
+	use_context_provider(|| crate::fitness::Opening(Signal::new(None)));
 	use_context_provider(|| calendar_data::GoogleOutage(google_outage));
 	let replies = use_signal(Vec::new);
 	use_context_provider(|| calendar_data::Replies(replies));
@@ -150,6 +152,7 @@ pub(super) fn PollLocalChanges() -> Element {
 	let saved_alarms = use_context::<alarms::Shared>();
 	let notes_store = use_context::<notes::NotesStore>();
 	let crate::food::Changes(mut food_changes) = use_context();
+	let crate::fitness::Changes(mut fitness_changes) = use_context();
 	let crate::metrics::Numbers(mut numbers) = use_context();
 	let board = use_context::<crate::dashboards::Board>();
 	// Follow the settings, which another process or another device (through
@@ -287,6 +290,9 @@ pub(super) fn PollLocalChanges() -> Element {
 			}
 			if moved(|c| c.food) {
 				food_changes += 1;
+			}
+			if moved(|c| c.fitness) {
+				fitness_changes += 1;
 			}
 			board.changed(moved(|c| c.dashboards), new_day || moved(|c| c.metrics));
 			if moved(|c| c.alarms) {

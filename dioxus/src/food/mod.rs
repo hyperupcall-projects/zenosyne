@@ -25,7 +25,7 @@ mod reviewing;
 mod tests;
 mod today;
 mod trends;
-mod widgets;
+pub(crate) mod widgets;
 mod you;
 
 use chrono::{Datelike, Duration, NaiveDate};

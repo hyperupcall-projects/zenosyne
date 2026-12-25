@@ -207,6 +207,10 @@ impl Icon {
 			Self::Tab(TabIcon::Backlog) => "tab-backlog",
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
+			Self::Tab(TabIcon::Workouts) => "tab-workouts",
+			Self::Tab(TabIcon::Steps) => "tab-steps",
+			Self::Tab(TabIcon::Statistics) => "tab-statistics",
+			Self::Tab(TabIcon::Sliders) => "tab-sliders",
 		}
 	}
 
@@ -428,11 +432,73 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			// Its check bounces: done once, and then again.
 			_ => Part::moved(0.0, hop(t, 2.0)),
 		},
+		// Runs a few steps on the spot: the arms and legs swing against each
+		// other about the shoulder and the hip.
+		TabIcon::Workouts => {
+			let bob = hop(t, 1.2);
+			let (joint, swing) = match index {
+				1 => ((12.8, 8.8), -0.3),
+				3 => ((10.2, 14.2), 0.42),
+				4 => ((10.2, 14.2), -0.42),
+				_ => (MIDDLE, 0.0),
+			};
+			Part {
+				dy: bob,
+				..Part::turned(joint, sway(t, swing))
+			}
+		}
+		// One foot, then the other.
+		TabIcon::Steps => {
+			let foot = index / 2;
+			Part::moved(0.0, hop(staggered(t, foot, 2, 0.6), 2.2))
+		}
+		TabIcon::Statistics => {
+			let scale = pop(in_turn(0.6), 0.3);
+			Part::scaled((12.0, 20.0), (1.0, scale))
+		}
+		TabIcon::Sliders => {
+			let slid = keyframes(
+				&[
+					(0.0, 0.0),
+					(0.4, 1.1),
+					(0.52, 1.0),
+					(0.88, -0.12),
+					(1.0, 0.0),
+				],
+				t,
+			);
+			match index {
+				4 => Part::moved(-6.0 * slid, 0.0),
+				5 => Part::moved(6.0 * slid, 0.0),
+				_ => Part::REST,
+			}
+		}
 	}
 }
 
 /// How many steps the stylesheet writes each part's movement in.
 const STEPS: usize = 12;
+
+/// A number for the stylesheet, without zeros nobody needs.
+fn short(value: f32, digits: usize) -> String {
+	let text = format!("{value:.digits$}");
+	let text = text.trim_end_matches('0').trim_end_matches('.');
+	match text {
+		"" | "0" | "-0" => "0".into(),
+		_ => match text.strip_prefix('-') {
+			Some(text) => format!("-{}", text.trim_start_matches('0')),
+			None => text.trim_start_matches('0').into(),
+		},
+	}
+}
+
+/// The same as a length.
+fn pixels(value: f32) -> String {
+	match short(value, 2).as_str() {
+		"0" => "0".into(),
+		length => format!("{length}px"),
+	}
+}
 
 /// The phone's rules: a part moves while something around it has
 /// `data-playing`.
@@ -454,7 +520,7 @@ pub fn css() -> String {
 			let _ = write!(css, "@keyframes {name}{{");
 			for step in 0..=STEPS {
 				let part = at(step);
-				let _ = write!(css, "{:.2}%{{", step as f32 * 100.0 / STEPS as f32);
+				let _ = write!(css, "{}%{{", short(step as f32 * 100.0 / STEPS as f32, 2));
 				if draws {
 					// Paths drawn in have `pathLength` 1. A round cap shows
 					// even where nothing is drawn, so go a little past it.
@@ -463,17 +529,28 @@ pub fn css() -> String {
 					} else {
 						1.0 - part.drawn
 					};
-					let _ = write!(css, "stroke-dasharray:1 1;stroke-dashoffset:{hidden:.3}");
+					let _ = write!(
+						css,
+						"stroke-dasharray:1 1;stroke-dashoffset:{}",
+						short(hidden, 3)
+					);
+				} else if part.is_at_rest() {
+					css.push_str("transform:none");
 				} else {
 					css.push_str("transform:");
 					if moves {
-						let _ = write!(css, "translate({:.2}px,{:.2}px)", part.dx, part.dy);
+						let _ = write!(css, "translate({},{})", pixels(part.dx), pixels(part.dy));
 					}
 					if turns {
-						let _ = write!(css, "rotate({:.3}rad)", part.angle);
+						let _ = write!(css, "rotate({}rad)", short(part.angle, 3));
 					}
 					if scales {
-						let _ = write!(css, "scale({:.3},{:.3})", part.scale.0, part.scale.1);
+						let _ = write!(
+							css,
+							"scale({},{})",
+							short(part.scale.0, 3),
+							short(part.scale.1, 3)
+						);
 					}
 				}
 				css.push('}');
@@ -543,6 +620,17 @@ mod tests {
 			}
 			assert!(furthest > 5.0);
 		}
+	}
+
+	#[test]
+	fn numbers_in_the_stylesheet_are_short() {
+		assert_eq!(short(0.0, 2), "0");
+		assert_eq!(short(-0.001, 2), "0");
+		assert_eq!(short(100.0, 2), "100");
+		assert_eq!(short(8.333_33, 2), "8.33");
+		assert_eq!(short(-0.5, 3), "-.5");
+		assert_eq!(pixels(1.2), "1.2px");
+		assert_eq!(pixels(0.0), "0");
 	}
 
 	#[test]
