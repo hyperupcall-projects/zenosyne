@@ -40,8 +40,8 @@ class SharedFiles : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
 
     companion object {
-        /** Rust writes what is to be shared here. */
-        fun directory(context: Context) = File(context.cacheDir, "fitness-share")
+        /** Rust writes what is to be shared here: `share_file` in `device.rs`. */
+        fun directory(context: Context) = File(context.cacheDir, "zenosyne/fitness-share")
 
         fun address(context: Context, file: File): Uri {
             require(file.parentFile?.canonicalFile == directory(context).canonicalFile) { "That file is not to be shared." }

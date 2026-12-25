@@ -70,6 +70,9 @@ pub fn Line(
 	let Some((low, high)) = series::range(&points) else {
 		return rsx! {};
 	};
+	// GPS measures speed apart from where it is, so the mean over the distance
+	// can be beyond every one of the speeds.
+	let (low, high) = (low.min(mean.unwrap_or(low)), high.max(mean.unwrap_or(high)));
 	let (bottom, top, step) = axis(if from_zero { low.min(0.0) } else { low }, high);
 	let length = length.max(points.last().map_or(1, |point| point.t)).max(1);
 	let base = HEIGHT - BOTTOM;
