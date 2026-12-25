@@ -91,9 +91,11 @@
 
     // ------------------------------------------------------------- moments
 
-    function squash([x, y], length) {
-        if (!last || performance.now() - last.at > 1500 || !last.target.isConnected) return;
-        const row = last.target.closest(ROW);
+    function squash([x, y], length, on, tries = 10) {
+        const recent = last && performance.now() - last.at <= 1500 && last.target.isConnected;
+        const row = on ? document.querySelector(on) : recent && last.target.closest(ROW);
+        // What was just added is on the page a moment later.
+        if (!row && on && tries) requestAnimationFrame(() => squash([x, y], length, on, tries - 1));
         if (!row) return;
         // As with a press, a wide row does not grow out over its neighbours.
         const share = (frames, size) => {
@@ -186,7 +188,7 @@
         },
         play(moment) {
             if (still()) return;
-            squash(moment.squash, moment.length);
+            squash(moment.squash, moment.length, moment.on);
             leaves(moment.leaves, moment.landings);
         },
         slide,

@@ -28,7 +28,7 @@ use serde_json::{Map, Value};
 use crate::metrics::{Agg, Bucket, MetricKey, Period, Target, Unit};
 
 pub use form::{WidgetEdit, WidgetForm};
-pub use page::{Act, Effect, LogForm, Moved, Notice, Now, Over, Page, Question};
+pub use page::{Act, Effect, LogForm, Moved, Notice, Now, Over, Page, Question, load};
 pub use store::Store;
 pub use templates::Template;
 pub use view::{Content, View};
@@ -208,6 +208,15 @@ impl WidgetKind {
 		matches!(self, Self::Line | Self::Bars)
 	}
 
+	/// What the place its metrics are chosen in is called.
+	pub fn numbers_label(self) -> &'static str {
+		if self.takes_more() {
+			"Numbers"
+		} else {
+			"Number"
+		}
+	}
+
 	/// Whether its values can be held against a rule. A goal always is.
 	pub fn takes_rule(self) -> bool {
 		matches!(self, Self::Number | Self::Line | Self::Bars)
@@ -242,9 +251,19 @@ impl Height {
 	/// In pixels, its title and padding included.
 	pub fn pixels(self) -> f32 {
 		match self {
-			Self::Short => 132.0,
+			Self::Short => 144.0,
 			Self::Normal => 216.0,
 			Self::Tall => 340.0,
+		}
+	}
+
+	/// One step taller, or shorter. Nothing at either end.
+	pub fn step(self, taller: bool) -> Option<Self> {
+		match (self, taller) {
+			(Self::Short, true) | (Self::Tall, false) => Some(Self::Normal),
+			(Self::Normal, true) => Some(Self::Tall),
+			(Self::Normal, false) => Some(Self::Short),
+			(Self::Short, false) | (Self::Tall, true) => None,
 		}
 	}
 }
@@ -385,6 +404,17 @@ pub fn rows(widths: &[u8], columns: u8) -> Vec<Vec<(usize, u8)>> {
 		}
 	}
 	rows
+}
+
+/// The width one step wider or narrower than a widget of `width` is seen to be
+/// on a page of `columns`. Nothing when it is as wide or as narrow as can be.
+pub fn step_width(width: u8, columns: u8, wider: bool) -> Option<u8> {
+	let shown = width.clamp(1, columns.max(1));
+	if wider {
+		(shown < columns).then_some(shown + 1)
+	} else {
+		(shown > 1).then(|| shown - 1)
+	}
 }
 
 /// How many columns fit in `width` pixels.

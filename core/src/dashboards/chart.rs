@@ -10,6 +10,7 @@
 use chrono::{Datelike, NaiveDate};
 use iced_core::Color;
 
+use super::WidgetKind;
 use super::view::{Chart, Content, Goal, Heatmap, Number, SHADES};
 use crate::metrics::{Bucket, Period, Point, State, Unit};
 
@@ -164,8 +165,8 @@ pub struct Spot {
 	pub height: f32,
 	/// Where the marks it tells about are.
 	pub marks: Vec<(f32, f32, Ink)>,
-	/// Whether a line is drawn through them, from the top to the bottom.
-	pub crosshair: bool,
+	/// How far down a line through them goes from the top, if there is one.
+	pub crosshair: Option<f32>,
 	pub title: String,
 	/// A value and what it is of. The ink marks which one it is.
 	pub rows: Vec<(Option<Ink>, String, String)>,
@@ -238,6 +239,94 @@ pub fn draw(content: &Content, width: f32, height: f32) -> Drawing {
 			height,
 			..Drawing::default()
 		},
+	}
+}
+
+impl WidgetKind {
+	/// What it looks like, in small.
+	pub fn picture(self) -> Drawing {
+		let mut drawing = Drawing {
+			width: 40.0,
+			height: 26.0,
+			..Drawing::default()
+		};
+		let rect = |x, y, width, height, round, ink| Shape::Rect {
+			x,
+			y,
+			width,
+			height,
+			round,
+			ink,
+		};
+		match self {
+			Self::Number => drawing.shapes.push(Shape::Text {
+				x: 20.0,
+				y: 13.0,
+				text: "42".into(),
+				size: 22.0,
+				align: Align::Middle,
+				ink: Ink::Series(0),
+				backed: false,
+			}),
+			Self::Line => {
+				let points = vec![(2.0, 21.0), (11.0, 12.0), (20.0, 16.0), (38.0, 4.0)];
+				drawing.shapes.push(Shape::Area {
+					points: points.clone(),
+					base: 25.0,
+					ink: Ink::Wash(0),
+				});
+				drawing.shapes.push(Shape::Path {
+					points,
+					width: LINE,
+					dashed: false,
+					ink: Ink::Series(0),
+				});
+			}
+			Self::Bars => {
+				for (place, height) in [10.0, 18.0, 13.0, 23.0].into_iter().enumerate() {
+					let x = 3.0 + place as f32 * 9.0;
+					let round = (2.0, 0.0);
+					let bar = rect(x, 25.0 - height, 7.0, height, round, Ink::Series(0));
+					drawing.shapes.push(bar);
+				}
+			}
+			Self::Heatmap => {
+				for (place, shade) in [1, 3, 0, 2, 5, 4, 1, 2, 4, 3, 2, 5, 0, 3, 4]
+					.into_iter()
+					.enumerate()
+				{
+					let (x, y) = ((place % 5) as f32 * 8.0, (place / 5) as f32 * 8.0);
+					let shade = Ink::Shade(shade);
+					let square = rect(x + 0.5, y + 1.5, 7.0, 7.0, (2.0, 2.0), shade);
+					drawing.shapes.push(square);
+				}
+			}
+			Self::Goal => {
+				for (place, met) in [true, true, false, true].into_iter().enumerate() {
+					let x = 1.0 + place as f32 * 10.0;
+					let (y, size, round) = (8.0, 8.0, 2.5);
+					drawing.shapes.push(if met {
+						rect(x, y, size, size, (round, round), Ink::Met)
+					} else {
+						Shape::Frame {
+							x: x + 0.5,
+							y: y + 0.5,
+							width: size - 1.0,
+							height: size - 1.0,
+							round,
+							ink: Ink::Quiet,
+						}
+					});
+				}
+			}
+			Self::Note => {
+				for (y, width) in [(5.0, 24.0), (12.0, 34.0), (19.0, 29.0)] {
+					let line = rect(3.0, y, width, 3.0, (1.5, 1.5), Ink::Quiet);
+					drawing.shapes.push(line);
+				}
+			}
+		}
+		drawing
 	}
 }
 
@@ -386,6 +475,8 @@ fn plot(chart: &Chart, width: f32, height: f32) -> Drawing {
 		}
 	}
 	const BOTTOM: f32 = 18.0;
+	/// Leaves the newest day's name about where its day is.
+	const RIGHT: f32 = 8.0;
 	const TOP: f32 = 7.0;
 	let lines = ((height / 45.0) as usize).clamp(2, 6);
 	let ticks = ticks(low, high, lines, &chart.unit);
@@ -409,22 +500,26 @@ fn plot(chart: &Chart, width: f32, height: f32) -> Drawing {
 		drawing.text(left - 6.0, y(*tick), label, Align::End, Ink::Quiet);
 	}
 
-	let slot = (width - left) / count as f32;
+	let slot = (width - RIGHT - left) / count as f32;
 	let center = move |index: usize| left + (index as f32 + 0.5) * slot;
 	let names: Vec<String> = chart.series[0]
 		.points
 		.iter()
 		.map(|point| period_label(point.period, chart.bucket, count))
 		.collect();
+	// From the newest on, which is always named. One pushed in from the edge
+	// can leave too little room for its neighbor.
+	let mut room = width;
 	for index in label_slots(&names, slot) {
 		let half = text_width(&names[index], TEXT) / 2.0;
-		drawing.text(
-			center(index).clamp(left + half - 4.0, (width - half).max(left + half - 4.0)),
-			height - 7.0,
-			names[index].clone(),
-			Align::Middle,
-			Ink::Quiet,
-		);
+		let least = left + half - 4.0;
+		let x = center(index).clamp(least, (width - half).max(least));
+		if x + half > room {
+			continue;
+		}
+		room = x - half - 4.0;
+		let name = names[index].clone();
+		drawing.text(x, height - 7.0, name, Align::Middle, Ink::Quiet);
 	}
 
 	if let Some(rule) = &chart.rule
@@ -510,7 +605,7 @@ fn plot(chart: &Chart, width: f32, height: f32) -> Drawing {
 			width: slot,
 			height,
 			marks,
-			crosshair: true,
+			crosshair: Some(floor),
 			title,
 			rows,
 		});
@@ -621,6 +716,7 @@ fn curves(
 			continue;
 		}
 		let known = points().flatten().count();
+		let newest = points().flatten().last();
 		for run in runs(points(), series.connects) {
 			if alone && chart.from_zero && run.len() > 1 {
 				drawing.shapes.push(Shape::Area {
@@ -629,13 +725,16 @@ fn curves(
 					ink: Ink::Wash(place),
 				});
 			}
-			// A point with nothing on either side would not be seen.
-			let dots = if known <= 31 && alone {
+			// The newest is marked, and a point with nothing on either side
+			// would not be seen without a mark.
+			let dots = if known <= 31 && alone || run.len() == 1 {
 				run.clone()
-			} else if run.len() == 1 {
-				vec![run[0]]
 			} else {
-				vec![run[run.len() - 1]]
+				run.last()
+					.copied()
+					.filter(|point| newest == Some(*point))
+					.into_iter()
+					.collect()
 			};
 			if run.len() > 1 {
 				drawing.shapes.push(Shape::Path {
@@ -778,7 +877,7 @@ fn squares(heatmap: &Heatmap, width: f32, height: f32) -> Drawing {
 			width: size.0,
 			height: size.1,
 			marks: Vec::new(),
-			crosshair: false,
+			crosshair: None,
 			title: day.period.start.format("%A, %B %-d").to_string(),
 			rows: vec![(
 				None,
@@ -835,7 +934,9 @@ fn squares(heatmap: &Heatmap, width: f32, height: f32) -> Drawing {
 			);
 		}
 	}
-	let mut free = SIDE;
+	// Where each month begins. One with only a few days in sight, the first,
+	// makes way for the name of the next.
+	let mut months: Vec<(f32, String)> = Vec::new();
 	let mut month = None;
 	for day in &heatmap.days {
 		let date = day.period.start;
@@ -846,12 +947,7 @@ fn squares(heatmap: &Heatmap, width: f32, height: f32) -> Drawing {
 		let x = SIDE + (week - skip) as f32 * size;
 		// A month is named over the first week that begins in it.
 		if month != Some(date.month()) && (weekday == 0 || month.is_none()) {
-			let name = date.format("%b").to_string();
-			let wide = text_width(&name, TEXT);
-			if x >= free && x + wide <= width {
-				drawing.text(x, 6.0, name, Align::Start, Ink::Quiet);
-				free = x + wide + 8.0;
-			}
+			months.push((x, date.format("%b").to_string()));
 			month = Some(date.month());
 		}
 		cell(
@@ -861,6 +957,18 @@ fn squares(heatmap: &Heatmap, width: f32, height: f32) -> Drawing {
 			HEAD + weekday as f32 * size,
 			(size, size),
 		);
+	}
+	let past = |(x, name): &(f32, String)| x + text_width(name, TEXT) + 8.0;
+	if months.len() > 1 && past(&months[0]) > months[1].0 {
+		months.remove(0);
+	}
+	let mut free = SIDE;
+	for month in months {
+		let after = past(&month);
+		if month.0 >= free && after - 8.0 <= width {
+			drawing.text(month.0, 6.0, month.1, Align::Start, Ink::Quiet);
+			free = after;
+		}
 	}
 	drawing
 }
@@ -936,7 +1044,7 @@ fn strip(goal: &Goal, width: f32, height: f32) -> Drawing {
 			width: size,
 			height: size,
 			marks: Vec::new(),
-			crosshair: false,
+			crosshair: None,
 			title: one.period.label(goal.today),
 			rows: vec![(
 				None,

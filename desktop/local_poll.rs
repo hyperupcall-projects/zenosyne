@@ -253,7 +253,10 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 		Some(Err(error)) => log::warn!("could not reload notes: {error}"),
 		None => {}
 	}
-	let measured = crate::metrics::refresh(state, counters.metrics);
+	let measured = Task::batch([
+		crate::metrics::refresh(state, counters.metrics),
+		crate::dashboards::refresh(state, counters),
+	]);
 	// A write asked for its edits while this read was already under way.
 	if state.poll.force_calendar {
 		return Task::batch([refused, measured, start(state)]);

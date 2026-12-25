@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use zenosyne_core::Color;
 use zenosyne_core::calendar::colors;
 use zenosyne_core::config::AppearanceSettings;
+use zenosyne_core::dashboards::chart::Surface;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
@@ -23,6 +24,7 @@ const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
 const FOOD: &str = include_str!("../assets/food.css");
 const METRICS: &str = include_str!("../assets/metrics.css");
+const DASHBOARDS: &str = include_str!("../assets/dashboards.css");
 
 /// How the page moves, from the same curves and pictures as the desktop.
 fn motion_rules() -> String {
@@ -43,7 +45,7 @@ fn motion_rules() -> String {
 
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{METRICS}\n{}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{METRICS}\n{DASHBOARDS}\n{}",
 		fixed_variables(),
 		scheme_rules(),
 		motion_rules(),
@@ -286,6 +288,12 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	css.push_str(&more_variables(dark));
 	css.push_str(&screen_time_variables(dark));
 	css.push_str(&food_variables(dark));
+	css.push_str(&crate::dashboards::chart_variables(&Surface {
+		card: palette.background.weakest.color,
+		text: palette.background.weakest.text,
+		quiet: palette.secondary.base.color,
+		dark,
+	}));
 	let _ = write!(
 		css,
 		"--footer-manual:{};--footer-manual-fill:{};",

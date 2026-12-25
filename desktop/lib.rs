@@ -31,6 +31,7 @@ pub mod blocking;
 pub mod brain_dump;
 pub mod cli;
 pub mod config;
+pub mod dashboards;
 pub mod dock;
 pub mod editor;
 pub mod fonts;
