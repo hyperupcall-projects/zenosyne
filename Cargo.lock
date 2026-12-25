@@ -9897,7 +9897,7 @@ checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zenosyne"
-version = "0.137.0"
+version = "0.138.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -9939,7 +9939,7 @@ dependencies = [
 
 [[package]]
 name = "zenosyne-core"
-version = "0.137.0"
+version = "0.138.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -9977,7 +9977,7 @@ dependencies = [
 
 [[package]]
 name = "zenosyne-dioxus"
-version = "0.137.0"
+version = "0.138.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -9997,7 +9997,7 @@ dependencies = [
 
 [[package]]
 name = "zenosyne-sync-server"
-version = "0.137.0"
+version = "0.138.0"
 dependencies = [
  "getrandom 0.4.3",
  "rusqlite",
