@@ -62,14 +62,19 @@ mod tests {
 
 	#[test]
 	fn a_question_shows_only_its_title_and_choices_with_cancel_apart() {
-		let html = dioxus_ssr::render_element(rsx! {
-			ChoiceSheet {
-				title: "Apply this change to…",
-				choices: vec!["This event".to_owned(), "All events".to_owned()],
-				on_choose: |_| {},
-				on_cancel: |_| {},
+		fn app() -> Element {
+			rsx! {
+				ChoiceSheet {
+					title: "Apply this change to…",
+					choices: vec!["This event".to_owned(), "All events".to_owned()],
+					on_choose: |_| {},
+					on_cancel: |_| {},
+				}
 			}
-		});
+		}
+		let mut dom = VirtualDom::new(app);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
 		assert!(!html.contains("class=\"hint\""));
 		let (card, cancel) = html.split_once("choice-cancel").unwrap();
 		assert_eq!(card.matches("choice-row").count(), 2);
