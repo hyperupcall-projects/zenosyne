@@ -36,13 +36,15 @@ pub mod keys {
 	pub const CLOCK: &str = "clock";
 	/// The block colors last agreed with Google: see `calendar::kind_labels`.
 	pub const KIND_LABELS: &str = "google_kind_labels";
+	/// The dashboard that was open last: see `dashboards::store`.
+	pub const DASHBOARD: &str = "dashboard_open";
 
 	/// Kept in `caches`: copies of what Google, Mapbox and the People API
 	/// hold, fetched again when missing.
 	pub const CACHED: [&str; 2] = [CONTACTS, SYNC_STATE];
 	/// Kept in `device_state`: what this device keeps about itself and its
 	/// own writes in progress. Never replicated, and not rebuilt if lost.
-	pub const DEVICE: [&str; 9] = [
+	pub const DEVICE: [&str; 10] = [
 		THEME,
 		SETTINGS_IMPORTED_AT,
 		SLEEP_ALARMS_IMPORTED,
@@ -52,6 +54,7 @@ pub mod keys {
 		GOOGLE_NEW_TASKS,
 		CLOCK,
 		KIND_LABELS,
+		DASHBOARD,
 	];
 }
 

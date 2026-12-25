@@ -18,6 +18,7 @@ pub mod brain_dump;
 pub mod calendar;
 pub mod clock;
 pub mod config;
+pub mod dashboards;
 pub mod database_migration;
 pub mod database_sync;
 pub mod focus;
