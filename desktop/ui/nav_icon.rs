@@ -269,8 +269,6 @@ impl canvas::Program<Message> for NavIcon {
 					for (index, (x, y, radius, shade)) in life_tree::LEAVES.into_iter().enumerate()
 					{
 						let open = openness(tree, index, now);
-						let radius =
-							radius * (growth::BUD_SCALE + (1.0 - growth::BUD_SCALE) * open);
 						let bud = growth::linear_bud_alpha(palette.is_dark);
 						let alpha = bud + (1.0 - bud) * open.clamp(0.0, 1.0);
 						frame.fill(

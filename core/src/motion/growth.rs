@@ -1,5 +1,5 @@
-//! The Life tree in the navigation starts each day bare and gains leaves as
-//! the day's tasks and habits get done.
+//! The Life tree in the navigation starts each day pale and its leaves
+//! brighten as the day's tasks and habits get done.
 
 use chrono::NaiveDate;
 
@@ -11,18 +11,16 @@ use crate::timeblocking::{TaskStatus, task_status};
 /// of the branches take turns, so the tree looks whole at every size.
 pub const ORDER: [usize; LEAVES.len()] = [0, 4, 7, 5, 2, 6, 1, 3];
 
-/// How strongly a cluster that has not opened yet shows, so that a bare tree
-/// still reads as a tree.
-pub const BUD_ALPHA: f32 = 0.22;
+/// How strongly a cluster that has not opened yet shows. It is full size and
+/// strong enough that the tree is easy to see before anything is done.
+pub const BUD_ALPHA: f32 = 0.6;
 
 /// [`BUD_ALPHA`] for a renderer that blends in linear light, as the desktop's
 /// does, where the same share looks too strong on a dark surface and too weak
 /// on a light one.
 pub fn linear_bud_alpha(dark: bool) -> f32 {
-	if dark { 0.055 } else { 0.38 }
+	if dark { 0.38 } else { 0.75 }
 }
-/// The size of a cluster that has not opened yet.
-pub const BUD_SCALE: f32 = 0.8;
 
 /// How much of a day's tasks and habits is done.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
