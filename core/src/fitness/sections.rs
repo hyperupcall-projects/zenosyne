@@ -79,7 +79,7 @@ pub fn split(track: &Track, by: By, length: f64) -> Vec<Section> {
 	let Some(first) = samples.first() else {
 		return Vec::new();
 	};
-	if !(length > 0.0) {
+	if length.is_nan() || length <= 0.0 {
 		return Vec::new();
 	}
 	let distances = track.distances();

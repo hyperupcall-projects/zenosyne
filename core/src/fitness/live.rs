@@ -84,10 +84,11 @@ impl Session {
 		}
 		self.recorder.feed(at, event);
 		self.seen = Instant::now();
-		if !was.is_underway() && self.recorder.phase().is_underway() {
-			if let Err(error) = self.begin_journal() {
-				log::warn!("a recording has no journal: {error}");
-			}
+		if !was.is_underway()
+			&& self.recorder.phase().is_underway()
+			&& let Err(error) = self.begin_journal()
+		{
+			log::warn!("a recording has no journal: {error}");
 		}
 	}
 

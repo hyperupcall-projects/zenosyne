@@ -180,14 +180,12 @@ pub fn anything_due(store: &Store, now: DateTime<Utc>) -> Result<bool, String> {
 		.any(|(target, state)| is_due(target, state, now)))
 }
 
-/// Sends what is due. `folder` writes a file (its name and type, then what is
-/// in it) to a folder on the phone. Blocks, and does nothing while another
-/// thread is at it.
-pub fn run(
-	store: &Store,
-	now: DateTime<Utc>,
-	folder: &dyn Fn(&str, &str, &str, &[u8]) -> Result<(), String>,
-) -> Result<(), String> {
+/// Writes to a folder on the phone, by its address: a file's name and type,
+/// then what is in it.
+type Folder<'a> = dyn Fn(&str, &str, &str, &[u8]) -> Result<(), String> + 'a;
+
+/// Sends what is due. Blocks, and does nothing while another thread is at it.
+pub fn run(store: &Store, now: DateTime<Utc>, folder: &Folder<'_>) -> Result<(), String> {
 	static RUNNING: Mutex<()> = Mutex::new(());
 	let Ok(_running) = RUNNING.try_lock() else {
 		return Ok(());
@@ -195,11 +193,7 @@ pub fn run(
 	send_due(store, now, folder)
 }
 
-fn send_due(
-	store: &Store,
-	now: DateTime<Utc>,
-	folder: &dyn Fn(&str, &str, &str, &[u8]) -> Result<(), String>,
-) -> Result<(), String> {
+fn send_due(store: &Store, now: DateTime<Utc>, folder: &Folder<'_>) -> Result<(), String> {
 	for (target, state) in store.exports()? {
 		if !is_due(&target, &state, now) {
 			continue;

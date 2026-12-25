@@ -75,7 +75,7 @@ fn bars(buckets: &[Bucket], property: Property, span: Span, units: Units) -> Vec
 			let value = bucket.value(property);
 			let shown = property.shown(value, units);
 			Bar {
-				label: if (buckets.len() - 1 - index) % every == 0 {
+				label: if (buckets.len() - 1 - index).is_multiple_of(every) {
 					span.short_title(bucket.start)
 				} else {
 					String::new()
