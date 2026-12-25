@@ -32,17 +32,26 @@ impl Storage {
 
 	/// Reads the current library. A missing path leaves the editor untouched;
 	/// an initialized database with no habits returns an empty library.
+	///
+	/// The habits with a rule come marked by it, as of now.
 	pub fn read(&self) -> Result<Option<Library>, String> {
 		let Some(path) = self.path() else {
 			return Ok(None);
 		};
-		let result: Option<Library> =
+		let mut result: Option<Library> =
 			task_db::read_document(path, keys::HABITS).map_err(|error| {
 				log::warn!("the saved habits could not be read: {error}");
 				"The saved habits could not be read, so changes to habits will not be saved."
 					.to_owned()
 			})?;
 		*self.baseline.lock().map_err(|e| e.to_string())? = result.clone().unwrap_or_default();
+		if let Some(library) = &mut result {
+			let today = crate::clock::now().date_naive();
+			// What was marked by hand is still right without the rules.
+			if let Err(error) = crate::metrics::habits::apply(path, library, today) {
+				log::warn!("the habits' rules could not be worked out: {error}");
+			}
+		}
 		Ok(result)
 	}
 

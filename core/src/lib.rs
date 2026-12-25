@@ -33,6 +33,7 @@ pub mod life;
 pub mod local_changes;
 pub mod logging;
 pub mod marks;
+pub mod metrics;
 pub mod more_menu;
 pub mod motion;
 pub mod notes;
