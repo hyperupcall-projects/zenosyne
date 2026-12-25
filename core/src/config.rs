@@ -20,6 +20,7 @@ use crate::calendar::colors;
 use crate::hex::HexColor;
 pub use crate::life::{CheckIn, Measure, Milestone, Pace, Review, Status};
 use crate::life::{DueGroup, plural};
+use crate::metrics::{Evidence, ObjectiveRule};
 use crate::secrets::keys::SYNC_SERVER_PASSWORD;
 use iced_core::Color;
 
@@ -470,28 +471,24 @@ impl LifeArea {
 
 	/// How far a goal has come: the mean progress of its objectives that are
 	/// measured and not dropped. A goal marked done is all the way there.
-	pub fn goal_progress(
-		&self,
-		goal: &Goal,
-		habit_score: &dyn Fn(&str) -> Option<f64>,
-	) -> Option<f64> {
+	pub fn goal_progress(&self, goal: &Goal, evidence: &dyn Evidence) -> Option<f64> {
 		if goal.status == Status::Done {
 			return Some(1.0);
 		}
 		crate::life::mean(
 			self.objectives_of(goal.id)
 				.filter(|objective| objective.status != Status::Dropped)
-				.filter_map(|objective| objective.progress(habit_score)),
+				.filter_map(|objective| objective.progress(evidence)),
 		)
 	}
 
 	/// The mean progress of every measured objective that is not dropped.
-	pub fn progress(&self, habit_score: &dyn Fn(&str) -> Option<f64>) -> Option<f64> {
+	pub fn progress(&self, evidence: &dyn Evidence) -> Option<f64> {
 		crate::life::mean(
 			self.objectives
 				.iter()
 				.filter(|objective| objective.status != Status::Dropped)
-				.filter_map(|objective| objective.progress(habit_score)),
+				.filter_map(|objective| objective.progress(evidence)),
 		)
 	}
 }
@@ -576,6 +573,9 @@ pub struct Objective {
 	/// For [`Measure::Milestones`], in order.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub milestones: Vec<Milestone>,
+	/// For [`Measure::Metric`]: which one, and the rule it is held against.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub metric: Option<ObjectiveRule>,
 }
 
 fn deserialize_objective_goal<'de, D: serde::Deserializer<'de>>(
@@ -603,6 +603,7 @@ impl Objective {
 			unit: String::new(),
 			check_ins: Vec::new(),
 			milestones: Vec::new(),
+			metric: None,
 		}
 	}
 
@@ -617,7 +618,7 @@ impl Objective {
 
 	/// How far along it is, from 0 to 1, when that can be told. A done
 	/// objective is all the way there whatever its measure says.
-	pub fn progress(&self, habit_score: &dyn Fn(&str) -> Option<f64>) -> Option<f64> {
+	pub fn progress(&self, evidence: &dyn Evidence) -> Option<f64> {
 		if self.status == Status::Done {
 			return Some(1.0);
 		}
@@ -631,23 +632,32 @@ impl Objective {
 				(!self.milestones.is_empty()).then(|| done as f64 / self.milestones.len() as f64)
 			}
 			Measure::Habits => {
-				crate::life::mean(self.habits.iter().filter_map(|habit| habit_score(habit)))
+				crate::life::mean(self.habits.iter().filter_map(|habit| evidence.habit(habit)))
 			}
+			Measure::Metric => evidence.measured(self.id)?.results.progress,
 		}
 	}
 
-	pub fn pace(&self, today: NaiveDate, habit_score: &dyn Fn(&str) -> Option<f64>) -> Pace {
+	pub fn pace(&self, today: NaiveDate, evidence: &dyn Evidence) -> Pace {
+		if self.status.is_open()
+			&& self.measure == Measure::Metric
+			&& evidence
+				.measured(self.id)
+				.is_some_and(|measured| measured.results.reached)
+		{
+			return Pace::Reached;
+		}
 		crate::life::pace(
 			self.status,
 			self.start,
 			self.due,
-			self.progress(habit_score),
+			self.progress(evidence),
 			today,
 		)
 	}
 
 	/// What its measure reads right now.
-	pub fn measure_detail(&self, habit_score: &dyn Fn(&str) -> Option<f64>) -> Option<String> {
+	pub fn measure_detail(&self, evidence: &dyn Evidence) -> Option<String> {
 		let unit = |value: f64| {
 			let number = crate::habits::format_amount(value);
 			if self.unit.trim().is_empty() {
@@ -672,7 +682,7 @@ impl Objective {
 			}
 			Measure::Habits => {
 				let score =
-					crate::life::mean(self.habits.iter().filter_map(|habit| habit_score(habit)));
+					crate::life::mean(self.habits.iter().filter_map(|habit| evidence.habit(habit)));
 				Some(match score {
 					Some(score) => format!(
 						"{} · {:.0}% strength",
@@ -682,6 +692,15 @@ impl Objective {
 					None => "No habits yet".into(),
 				})
 			}
+			Measure::Metric => Some(match (&self.metric, evidence.measured(self.id)) {
+				(Some(rule), Some(measured)) => format!(
+					"{} · {}",
+					measured.results.summary(&rule.target),
+					rule.target.label(measured.metric.kind)
+				),
+				(Some(_), None) => "Nothing recorded yet".into(),
+				(None, _) => "Choose a number to track".into(),
+			}),
 		}
 	}
 
@@ -1528,6 +1547,10 @@ impl Default for TriageRequirements {
 }
 
 impl CalendarSettings {
+	/// What the settings say about [`Self::day_end_hour`], as it is easily
+	/// taken for the end of every day in the app.
+	pub const DAY_END_INFO: &str = "This is for the timeline and its blocks. Set to 3 AM, the hours after midnight stay with the evening before. Dashboards, and the numbers behind objectives and habits, end their day at midnight whatever is set here.";
+
 	/// Synthetic source shared by every Google Tasks list.
 	pub const GOOGLE_TASKS_ID: &str = "tasks:";
 

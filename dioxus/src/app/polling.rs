@@ -48,6 +48,7 @@ pub(super) fn use_sync_state() -> SyncState {
 	let replies = use_signal(Vec::new);
 	use_context_provider(|| calendar_data::Replies(replies));
 	use_context_provider(|| habits::EventNames(habit_names));
+	use_context_provider(|| crate::metrics::Numbers(Signal::default()));
 	SyncState {
 		google_log,
 		google_sending,
@@ -149,6 +150,8 @@ pub(super) fn PollLocalChanges() -> Element {
 	let saved_alarms = use_context::<alarms::Shared>();
 	let notes_store = use_context::<notes::NotesStore>();
 	let crate::food::Changes(mut food_changes) = use_context();
+	let crate::metrics::Numbers(mut numbers) = use_context();
+	let board = use_context::<crate::dashboards::Board>();
 	// Follow the settings, which another process or another device (through
 	// sync) can change. The view is only re-rendered when what it was given
 	// differs, so the desktop saving its window size, say, costs one read.
@@ -162,6 +165,9 @@ pub(super) fn PollLocalChanges() -> Element {
 			return;
 		};
 		let mut watch = zenosyne_core::local_changes::Watch::new(&database);
+		// Which day the numbers were last read on: a new one moves what is
+		// late and what has lapsed.
+		let mut read_on = None::<chrono::NaiveDate>;
 		loop {
 			let status = zenosyne_core::database_sync::status();
 			if status != *database_sync_status.peek() {
@@ -188,6 +194,8 @@ pub(super) fn PollLocalChanges() -> Element {
 			];
 			let hour = config.peek().calendar.day_start_hour();
 			let config_before_read = config.peek().clone();
+			let date = zenosyne_core::clock::now().date_naive();
+			let new_day = read_on != Some(date);
 			let result = editor::worker(move || {
 				let path = zenosyne_core::task_db::path();
 				if reader.is_none() {
@@ -211,13 +219,19 @@ pub(super) fn PollLocalChanges() -> Element {
 					None
 				};
 
-				let names = moved(|c| c.habits).then(|| habits::read(path).library);
+				let names = moved(|c| c.habits).then(|| habits::read(path.clone()).library);
 				let reloaded = (changes.is_some() && moved(|c| c.config)).then(day::load_config);
 				let unsent = zenosyne_core::database_sync::unsent_edits();
-				Ok((reader, counters, nearby, names, reloaded, unsent))
+				let measured = (new_day || moved(|c| c.metrics))
+					.then(|| {
+						path.as_ref()
+							.map(|path| zenosyne_core::metrics::current(path, date))
+					})
+					.flatten();
+				Ok((reader, counters, nearby, names, reloaded, unsent, measured))
 			})
 			.await;
-			let (next_reader, counters, nearby, names, reloaded, unsent) = match result {
+			let (next_reader, counters, nearby, names, reloaded, unsent, measured) = match result {
 				Ok(result) => result,
 				Err(error) => {
 					log::warn!("Could not poll local changes: {error}");
@@ -265,9 +279,16 @@ pub(super) fn PollLocalChanges() -> Element {
 			{
 				habit_names.set(names);
 			}
+			read_on = Some(date);
+			match measured {
+				Some(Ok(current)) if current != *numbers.peek() => numbers.set(current),
+				Some(Err(error)) => log::warn!("Could not read the metrics: {error}"),
+				_ => {}
+			}
 			if moved(|c| c.food) {
 				food_changes += 1;
 			}
+			board.changed(moved(|c| c.dashboards), new_day || moved(|c| c.metrics));
 			if moved(|c| c.alarms) {
 				saved_alarms.reload();
 				reminders::republish(&config.peek());
@@ -331,6 +352,7 @@ pub(super) fn SessionProvider(children: Element) -> Element {
 	use_context_provider(calendar_data::Loader::default);
 	let sync = use_sync_state();
 	use_context_provider(|| sync);
+	crate::dashboards::provide(session.config, zenosyne_core::task_db::path());
 	alarms::use_shared();
 	timekeeping::provide();
 	timetables::provide();

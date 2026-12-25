@@ -143,7 +143,7 @@ pub fn render(cue: Cue) -> Option<Pcm> {
 			s.breeze(0.0, 0.05, 0.2);
 			s.note(293.7, 0.0, 0.045);
 		}
-		Cue::Drop => {
+		Cue::Drop | Cue::Arrange => {
 			s.partial(130.8, 0.16, 16.0, 0.0);
 			s.note(261.6, 0.015, 0.1);
 			s.breeze(0.02, 0.06, 0.25);

@@ -13,6 +13,7 @@ pub enum Item {
 	Notepad,
 	Habits,
 	Notes,
+	Dashboards,
 	People,
 	Travel,
 	BrainDump,
@@ -30,9 +31,10 @@ pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
 /// Its logs are at the bottom left of the panel instead, and its alarms are
 /// in the clock beside this menu.
-pub const ROWS: [&[Item]; 5] = [
+pub const ROWS: [&[Item]; 6] = [
 	&[Item::Notepad],
 	&[Item::Habits, Item::Notes],
+	&[Item::Dashboards],
 	&[Item::People],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Routines, Item::About],
@@ -41,12 +43,13 @@ pub const ROWS: [&[Item]; 5] = [
 /// The phone's tiles, with alarms reachable through the Clock shortcut.
 /// Screen time is the phone's alone: it measures and limits Android apps. So
 /// is the Food Tracker, which has no page on the desktop yet.
-pub const PHONE_ROWS: [&[Item]; 6] = [
+pub const PHONE_ROWS: [&[Item]; 7] = [
 	ROWS[0],
 	ROWS[1],
-	&[Item::Food, Item::ScreenTime],
 	ROWS[2],
+	&[Item::Food, Item::ScreenTime],
 	ROWS[3],
+	ROWS[4],
 	&[Item::About],
 ];
 
@@ -102,6 +105,7 @@ impl Item {
 			Self::Notepad => "Notepad",
 			Self::Habits => "Habits",
 			Self::Notes => "Notes",
+			Self::Dashboards => "Dashboards",
 			Self::People => "People",
 			Self::Travel => "Travel",
 			Self::BrainDump => "Brain dump",
@@ -122,6 +126,7 @@ impl Item {
 			Self::Notepad => "notepad",
 			Self::Habits => "habits",
 			Self::Notes => "notes",
+			Self::Dashboards => "dashboards",
 			Self::People => "people",
 			Self::Travel => "travel",
 			Self::BrainDump => "brain-dump",
@@ -142,6 +147,7 @@ impl Item {
 			Self::Notepad => (0xB4_6A_0B, 0xF2_C1_4E),
 			Self::Habits => (0x2F_85_5A, 0x68_D3_91),
 			Self::Notes => (0x2B_6C_B0, 0x63_B3_ED),
+			Self::Dashboards => (0xA6_3D_4F, 0xF2_9B_A8),
 			Self::People => (0xB8_32_80, 0xF6_87_B3),
 			Self::Travel => (0x0F_76_6E, 0x4F_D1_C5),
 			Self::BrainDump => (0x6B_46_C1, 0xB7_94_F4),
@@ -164,6 +170,7 @@ impl Item {
 			Self::Notepad => NOTEPAD,
 			Self::Habits => HABITS,
 			Self::Notes => NOTES,
+			Self::Dashboards => DASHBOARDS,
 			Self::People => PEOPLE,
 			Self::Travel => TRAVEL,
 			Self::BrainDump => BRAIN_DUMP,
@@ -238,6 +245,20 @@ const NOTES: &[Shape] = &[
 	Shape::Lines(&[(14.0, 3.0), (14.0, 8.0), (19.0, 8.0)]),
 	Shape::Lines(&[(9.5, 13.0), (15.5, 13.0)]),
 	Shape::Lines(&[(9.5, 17.0), (13.5, 17.0)]),
+];
+
+/// A panel with the three bars of a chart.
+const DASHBOARDS: &[Shape] = &[
+	Shape::RoundedRect {
+		x: 3.0,
+		y: 3.0,
+		width: 18.0,
+		height: 18.0,
+		radius: 2.5,
+	},
+	Shape::Lines(&[(8.0, 16.5), (8.0, 12.5)]),
+	Shape::Lines(&[(12.0, 16.5), (12.0, 7.5)]),
+	Shape::Lines(&[(16.0, 16.5), (16.0, 10.5)]),
 ];
 
 /// One person in front of another.
@@ -426,6 +447,7 @@ mod tests {
 				Item::Notepad,
 				Item::Habits,
 				Item::Notes,
+				Item::Dashboards,
 				Item::Food,
 				Item::ScreenTime,
 				Item::People,
@@ -452,6 +474,7 @@ mod tests {
 				Item::Notepad,
 				Item::Habits,
 				Item::Notes,
+				Item::Dashboards,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,

@@ -15,15 +15,22 @@
 //! A habit's [`Kind`] alone decides what counts as success. Any habit can also
 //! record a number each day, with a target ([`Measure`]). That is kept for the
 //! Value chart and never changes the score.
+//!
+//! A habit can also have a rule that marks its days from a number recorded
+//! elsewhere, such as protein from the food diary (see
+//! [`crate::metrics::habits`]). What is marked by hand wins over it.
 
 pub mod day_mark;
 mod events;
 pub mod store;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Duration, Months, NaiveDate, NaiveTime, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
+
+use crate::metrics::habits::{HabitRule, Measured};
 
 /// The Google extended property naming the habit an event belongs to.
 pub const LINK_PROPERTY: &str = "ttHabit";
@@ -543,6 +550,15 @@ pub struct Habit {
 	/// Offered as the cause when a time block's focus is broken.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub distraction: bool,
+	/// What marks its days by itself, if anything does (see
+	/// [`crate::metrics::habits`]). [`store::Storage`] keeps it, in a table of
+	/// its own.
+	#[serde(skip)]
+	pub rule: Option<HabitRule>,
+	/// The days the rule marks, worked out when the habits are read and never
+	/// saved. `marks` holds what was marked by hand, which wins.
+	#[serde(skip)]
+	pub measured: Option<Measured>,
 }
 
 impl Habit {
@@ -568,13 +584,63 @@ impl Habit {
 			values: BTreeMap::new(),
 			area: crate::config::OTHER_AREA,
 			distraction: false,
+			rule: None,
+			measured: None,
 		}
+	}
+
+	/// Every mark, those of its rule included, as of `today`.
+	fn all_marks(&self, today: NaiveDate) -> Cow<'_, BTreeMap<NaiveDate, Mark>> {
+		match &self.measured {
+			None => Cow::Borrowed(&self.marks),
+			Some(measured) => {
+				let mut marks: BTreeMap<NaiveDate, Mark> = measured.on(today).collect();
+				marks.extend(&self.marks);
+				Cow::Owned(marks)
+			}
+		}
+	}
+
+	/// The mark that stands for a day: the one made by hand, or its rule's.
+	pub fn mark_on(&self, day: NaiveDate) -> Option<Mark> {
+		self.marks.get(&day).copied().or_else(|| {
+			let today = crate::clock::now().date_naive();
+			self.measured.as_ref()?.mark(day, today)
+		})
+	}
+
+	/// What marks its days by itself: "Protein at least 150 g a day".
+	pub fn rule_label(&self) -> Option<String> {
+		let rule = self.rule.as_ref()?;
+		let metric = self.measured.as_ref()?.metric.as_ref()?;
+		Some(rule.label(metric))
+	}
+
+	/// What to say about its rule where `day` is answered. An answer given by
+	/// hand goes before the rule's.
+	pub fn rule_note(&self, day: NaiveDate) -> Option<String> {
+		let rule = self.rule_label()?;
+		let by_rule = !self.marks.contains_key(&day) && self.mark_on(day).is_some();
+		Some(if by_rule {
+			format!("Marked by itself: {rule}. A different answer here goes before it.")
+		} else {
+			format!("Marks itself: {rule}")
+		})
+	}
+
+	/// Whether a day that was not answered is a question rather than a "no". A
+	/// rule without a number for a day cannot tell either.
+	pub fn asks(&self) -> bool {
+		self.question_marks || self.measured.is_some()
 	}
 
 	/// Every day's status, its score and its streaks, as of `today`.
 	pub fn compute(&self, today: NaiveDate) -> Computed {
 		let (statuses, frequency) = match self.kind {
-			Kind::Yes => (statuses(self.frequency, &self.marks), self.frequency),
+			Kind::Yes => (
+				statuses(self.frequency, &self.all_marks(today)),
+				self.frequency,
+			),
 			Kind::No => (abstain_statuses(self, today), Frequency::DAILY),
 		};
 		let from = first_day(&statuses, today).min(self.first_value().unwrap_or(today));
@@ -592,9 +658,8 @@ impl Habit {
 
 	/// How many times it was recorded as done on a day.
 	pub fn times_on(&self, day: NaiveDate) -> u32 {
-		self.marks
-			.get(&day)
-			.map_or(0, |mark| reps(*mark, self.frequency.per_day()))
+		self.mark_on(day)
+			.map_or(0, |mark| reps(mark, self.frequency.per_day()))
 	}
 
 	/// How many times it was thought about but not done on a day.
@@ -666,10 +731,10 @@ impl Habit {
 		let times = self.times_on(day);
 		let resisted = self.resisted_on(day);
 		DayEntry {
-			outcome: match self.marks.get(&day) {
+			outcome: match self.mark_on(day) {
 				Some(Mark::Skip) => Outcome::Skipped,
 				_ if times > 0 => Outcome::Done,
-				None if self.question_marks && resisted == 0 => Outcome::Unanswered,
+				None if self.asks() && resisted == 0 => Outcome::Unanswered,
 				_ => Outcome::NotDone,
 			},
 			times,
@@ -680,7 +745,12 @@ impl Habit {
 
 	/// Replaces everything recorded for a day.
 	pub fn set_entry(&mut self, day: NaiveDate, entry: DayEntry) {
+		let as_ruled = self.measured.is_some()
+			&& !self.marks.contains_key(&day)
+			&& (entry.outcome, entry.times) == (self.entry(day).outcome, self.times_on(day));
 		match entry.outcome {
+			// Saving a day as the rule already has it leaves it to the rule.
+			_ if as_ruled => {}
 			Outcome::Done => {
 				self.marks.insert(day, Mark::Reps(entry.times.max(1)));
 			}
@@ -688,7 +758,7 @@ impl Habit {
 				self.marks.insert(day, Mark::Skip);
 			}
 			// Only a habit with question marks tells this apart from no answer.
-			Outcome::NotDone if self.question_marks => {
+			Outcome::NotDone if self.asks() => {
 				self.marks.insert(day, Mark::No);
 			}
 			Outcome::NotDone | Outcome::Unanswered => {
@@ -717,7 +787,7 @@ impl Habit {
 	pub fn toggled(&self, status: Status) -> Option<Mark> {
 		if self.kind == Kind::No {
 			return match status {
-				Status::Unknown if self.question_marks => Some(Mark::No),
+				Status::Unknown if self.asks() => Some(Mark::No),
 				Status::Slipped(_) if self.skip_days => Some(Mark::Skip),
 				Status::Slipped(_) | Status::Skip => None,
 				_ => Some(Mark::Reps(1)),
@@ -726,7 +796,7 @@ impl Habit {
 		let goal = self.frequency.per_day();
 		if goal > 1 {
 			return match status {
-				Status::No if self.question_marks => None,
+				Status::No if self.asks() => None,
 				Status::Partial(reps) if reps + 1 >= goal => Some(Mark::Reps(goal)),
 				Status::Partial(reps) => Some(Mark::Reps(reps + 1)),
 				Status::Yes if self.skip_days => Some(Mark::Skip),
@@ -737,14 +807,24 @@ impl Habit {
 		match status {
 			Status::Yes if self.skip_days => Some(Mark::Skip),
 			Status::Yes | Status::Skip => Some(Mark::No),
-			Status::No if self.question_marks => None,
+			Status::No if self.asks() => None,
 			_ => Some(Mark::Yes),
 		}
 	}
 
 	/// Advances a day one step through the click cycle.
 	pub fn toggle(&mut self, day: NaiveDate, status: Status) {
-		match self.toggled(status) {
+		let next = match (self.kind, status) {
+			// The rule's "no" is not an answer to take back, so a click says
+			// otherwise.
+			(Kind::Yes, Status::No)
+				if self.measured.is_some() && !self.marks.contains_key(&day) =>
+			{
+				Some(Mark::Yes)
+			}
+			_ => self.toggled(status),
+		};
+		match next {
 			Some(mark) => {
 				self.marks.insert(day, mark);
 			}
@@ -1181,8 +1261,9 @@ fn statuses(
 /// question marks on, only a day said to be clean counts, which having resisted
 /// it does say.
 fn abstain_statuses(habit: &Habit, today: NaiveDate) -> BTreeMap<NaiveDate, Status> {
+	let marks = habit.all_marks(today);
 	let oldest = [
-		habit.marks.keys().next(),
+		marks.keys().next(),
 		habit.resisted.keys().next(),
 		habit.values.keys().next(),
 	]
@@ -1198,12 +1279,12 @@ fn abstain_statuses(habit: &Habit, today: NaiveDate) -> BTreeMap<NaiveDate, Stat
 	let mut result = BTreeMap::new();
 	let mut day = from;
 	while day <= today {
-		let status = match habit.marks.get(&day) {
+		let status = match marks.get(&day) {
 			Some(Mark::Skip) => Status::Skip,
 			Some(Mark::Yes) => Status::Slipped(1),
 			Some(Mark::Reps(times @ 1..)) => Status::Slipped(*times),
 			Some(_) => Status::Clean,
-			None if habit.question_marks && habit.resisted_on(day) == 0 => Status::Unknown,
+			None if habit.asks() && habit.resisted_on(day) == 0 => Status::Unknown,
 			None => Status::Clean,
 		};
 		if status != Status::Unknown {

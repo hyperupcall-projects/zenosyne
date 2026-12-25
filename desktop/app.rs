@@ -146,6 +146,8 @@ pub enum Screen {
 	Travel,
 	/// Recurring events on the Zenosyne calendar: habits and their rules.
 	Habits,
+	/// Pages of charts put together from any numbers the app records.
+	Dashboards,
 	/// The notepad: a page of free text kept between sessions.
 	Notepad,
 	/// One brain dump page per day, with search across all of them.
@@ -569,6 +571,9 @@ pub struct State {
 	pub inbox: crate::inbox::Inbox,
 	/// Google accounts connected for the Gmail integration.
 	pub accounts: crate::integrations::accounts::Accounts,
+	/// Numbers from everywhere in the app, for what is measured by one.
+	pub metrics: crate::metrics::Store,
+	pub dashboards: crate::dashboards::Store,
 	/// The look for changes other processes made to the database.
 	pub poll: crate::local_poll::Poll,
 }
@@ -600,6 +605,8 @@ pub enum Message {
 	Timetables(crate::timetables::Action),
 	CalendarDialog(crate::google_calendars::Action),
 	Habits(crate::habits::Action),
+	Metrics(crate::metrics::Action),
+	Dashboards(crate::dashboards::Action),
 	/// An event we deliberately do not act on, such as a key release or a
 	/// press that only needs to be swallowed.
 	Ignored,
@@ -1263,6 +1270,8 @@ impl State {
 			habits: crate::habits::Store::default(),
 			inbox: crate::inbox::Inbox::default(),
 			accounts: crate::integrations::accounts::Accounts::load(),
+			metrics: Default::default(),
+			dashboards: Default::default(),
 			poll: Default::default(),
 		}
 	}
@@ -1797,6 +1806,8 @@ fn boot_state() -> State {
 
 	state.alarms.keep_in(database.clone());
 	state.timekeeping.keep_in(database.clone());
+	state.metrics.keep_in(database.clone());
+	state.dashboards.keep_in(database.clone());
 	state.habits.keep_in(database);
 	errors::capture(&mut state);
 
@@ -2040,6 +2051,8 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::Timetables(action) => crate::timetables::update(state, action),
 		Message::CalendarDialog(action) => crate::google_calendars::update(state, action),
 		Message::Habits(action) => crate::habits::update(state, action),
+		Message::Metrics(action) => crate::metrics::update(state, action),
+		Message::Dashboards(action) => crate::dashboards::update(state, action),
 		Message::Picker(action) => crate::ui::controls::update(state, action),
 		Message::Ignored => Task::none(),
 		Message::OpenEventLink(url) => {
@@ -2692,6 +2705,11 @@ pub(crate) fn key_message(
 	}
 	if state.calendar.edit_draft.is_some() {
 		return escape(Message::Event(EventMessage::EventClosed));
+	}
+	if state.screen == Screen::Dashboards
+		&& let Some(message) = crate::dashboards::key(state, &key, modifiers)
+	{
+		return Some(message);
 	}
 	if state.two_week_more.is_some() && state.calendar.open_event.is_none() && escape_pressed {
 		return Some(Message::Calendar(CalendarMessage::CalendarTwoWeekMore(

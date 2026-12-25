@@ -173,6 +173,9 @@ pub enum Cue {
 	Lift,
 	/// It was put down.
 	Drop,
+	/// Something was put in its place on a page the person arranges, such as a
+	/// dashboard. Springy only.
+	Arrange,
 	/// A habit was kept.
 	Habit,
 	/// A habit was kept for a week running.
@@ -207,7 +210,7 @@ pub struct Leaves {
 }
 
 impl Cue {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 17] = [
 		Self::Open,
 		Self::Step,
 		Self::Add,
@@ -215,6 +218,7 @@ impl Cue {
 		Self::Undo,
 		Self::Lift,
 		Self::Drop,
+		Self::Arrange,
 		Self::Habit,
 		Self::Streak,
 		Self::Start,
@@ -235,6 +239,7 @@ impl Cue {
 			Self::Undo => "undo",
 			Self::Lift => "lift",
 			Self::Drop => "drop",
+			Self::Arrange => "arrange",
 			Self::Habit => "habit",
 			Self::Streak => "streak",
 			Self::Start => "start",
@@ -267,7 +272,12 @@ impl Cue {
 			Self::Start | Self::Drop => Leaves { scatter: 4, ..none },
 			Self::Add => Leaves { scatter: 3, ..none },
 			Self::Undo => Leaves { brown: 1, ..none },
-			Self::Open | Self::Step | Self::Lift | Self::TimerStart | Self::TimerEnd => none,
+			Self::Open
+			| Self::Step
+			| Self::Lift
+			| Self::Arrange
+			| Self::TimerStart
+			| Self::TimerEnd => none,
 		}
 	}
 
@@ -277,7 +287,7 @@ impl Cue {
 		match self {
 			Self::Tick => (0.14, SQUASH),
 			Self::Undo => (0.07, SQUASH),
-			Self::Drop => (0.2, ms(480)),
+			Self::Drop | Self::Arrange => (0.2, ms(480)),
 			Self::Habit | Self::Streak => (0.3, ms(460)),
 			Self::Start => (0.25, SQUASH),
 			Self::Break => (0.2, ms(480)),

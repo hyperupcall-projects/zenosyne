@@ -19,7 +19,9 @@ use zenosyne_core::habits::{self as model, PALETTE_SIZE, palette_color};
 
 use super::habits_charts::{self as charts, CalendarChart, DayMark, FrequencyChart};
 use super::layout::Metrics;
+use super::target_editor;
 use zenosyne_core::habits::day_mark;
+use zenosyne_core::metrics::Edit;
 
 /// Room for Loop's habit screen, which is laid out for a phone.
 pub const PANEL_WIDTH: f32 = 420.0;
@@ -623,6 +625,13 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 	if let Some(measure) = &habit.measure {
 		subtitle = subtitle.push(
 			text(measure.label(habit.kind))
+				.size(metrics.label())
+				.style(medium),
+		);
+	}
+	if let Some(rule) = habit.rule_label() {
+		subtitle = subtitle.push(
+			text(format!("Marks itself: {rule}"))
 				.size(metrics.label())
 				.style(medium),
 		);
@@ -1292,6 +1301,62 @@ fn section_field<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Ele
 	.into()
 }
 
+/// Which list of metrics is the habit form's.
+const RULE_KEY: &str = "habit-form";
+
+/// A number that marks the habit's days by itself, if one does.
+fn rule_section<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element<'a, Message> {
+	let mut section = column![
+		crate::ui::controls::toggler(form.ruled)
+			.label("Mark it by a number")
+			.text_size(metrics.label())
+			.on_toggle(|value| form_msg(FormAction::Ruled(value))),
+		text(form.rule_hint())
+			.size(metrics.label() - 2.0)
+			.style(medium),
+	]
+	.spacing(4);
+	if !form.ruled {
+		return section.into();
+	}
+	let target = form.rule.target();
+	let name = (!target.metric.is_empty()).then(|| {
+		form.rule
+			.metric()
+			.or_else(|| state.metrics.metric(&target.metric))
+			.map_or_else(
+				|| "No longer available".to_owned(),
+				|metric| metric.name.clone(),
+			)
+	});
+	let choose = crate::metrics::Choose::new(|metric| {
+		form_msg(FormAction::Rule(Edit::Metric(Box::new(metric))))
+	});
+	section = section
+		.push(target_editor::metric_field(RULE_KEY, name, choose, metrics))
+		.push(target_editor::metric_list(state, RULE_KEY, metrics));
+	if target.metric.is_empty() {
+		return section.into();
+	}
+	let on = |edit| form_msg(FormAction::Rule(edit));
+	section
+		.push(target_editor::rule_row(&form.rule, on, metrics))
+		.push(target_editor::window_row(
+			&form.rule,
+			&zenosyne_core::metrics::habits::WINDOWS,
+			on,
+			metrics,
+		))
+		.push(
+			crate::ui::controls::checkbox(form.rule_past)
+				.label("Also mark the days before today")
+				.text_size(metrics.label())
+				.on_toggle(|value| form_msg(FormAction::RulePast(value))),
+		)
+		.push(target_editor::missing(&form.rule, metrics))
+		.into()
+}
+
 fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element<'a, Message> {
 	let toggle =
 		|value: bool, label: &'static str, hint: &'static str, on: fn(bool) -> FormAction| {
@@ -1340,6 +1405,7 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
         icons_section(form, metrics),
         goal_section(form, metrics),
         measure_section(form, metrics),
+        rule_section(state, form, metrics),
         toggle(
             form.skip_days,
             "Enable skip days",
@@ -1444,7 +1510,9 @@ pub fn day_dialog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messag
 		choices.push(("Skipped".to_owned(), Outcome::Skipped));
 	}
 	// A habit to avoid is answered by its logs, so it has no "Not sure".
-	if habit.question_marks && habit.kind == Kind::Yes {
+	if habit.rule.is_some() {
+		choices.push(("By its number".to_owned(), Outcome::Unanswered));
+	} else if habit.question_marks && habit.kind == Kind::Yes {
 		choices.push(("Not sure".to_owned(), Outcome::Unanswered));
 	}
 	let mut outcomes = row![].spacing(4);
@@ -1483,6 +1551,9 @@ pub fn day_dialog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messag
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
+	if let Some(note) = habit.rule_note(dialog.day) {
+		body = body.push(text(note).size(metrics.label() - 2.0).style(medium));
+	}
 	if let Some(measure) = habit
 		.measure
 		.as_ref()

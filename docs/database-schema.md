@@ -38,7 +38,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `24` | Upgraded to 25 on open: see below. |
+| `2` through `25` | Upgraded to 26 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -58,8 +58,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `22` | AI model IDs are shared settings instead of this device's own. |
 | `23` | Hidden events are shared in `event_metadata`. |
 | `24` | Everything shared syncs field by field ([Device sync](#device-sync-turso)). The tables of the two formats before it go. |
-| `25` | Current (`task_db::SCHEMA_VERSION`). The [food tables](#food). |
-| anything else | Refused: `Unsupported database schema N; expected 25`. |
+| `25` | The [food tables](#food). |
+| `26` | Current (`task_db::SCHEMA_VERSION`). The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
+| anything else | Refused: `Unsupported database schema N; expected 26`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -72,6 +73,16 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**25 → 26** creates the tables of [measurements](#measurements),
+[screen time](#screen-time) and [dashboards](#dashboards). Then, after sync's
+own setup so that the result is shared, `metrics::store::adopt_weights` moves
+each row of `food_weights` to `metric_readings` under the ID
+`body.weight/<date>` and drops the table. Every device does this with its own
+copy when it is upgraded. The move counts as older than any edit, and a day
+some device has already moved is left alone, so a weight changed or deleted
+since stays that way. Until a device is upgraded, the weights it records do
+not reach the others.
 
 **24 → 25** creates the [food tables](#food) with their triggers. Nothing else
 changes, and a device already in sync shares them from then on.
@@ -274,13 +285,18 @@ The tables fall into these groups:
 | [Google cache](#google-cache) | `google_sync_events`, `google_task_records`, `google_sync_windows` | `task_db::Database::set_up` |
 | [Google writes](#google-writes) | `google_entities`, `google_id_map` | `task_db::Database::set_up` |
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
-| [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_weights`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
+| [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
+| [Measurements](#measurements) | `metric_readings`, `metric_definitions`, `habit_rules` | `settings::schema::create_data` |
+| [Screen time](#screen-time) | `screen_time_usage`, `screen_time_apps` | `settings::schema::create_data` |
+| [Dashboards](#dashboards) | `dashboards`, `dashboard_widgets` | `settings::schema::create_data` |
 | [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
 | [Device sync](#device-sync-turso) | `zenosyne_sync_state`, `zenosyne_sync_cells`, `zenosyne_sync_dirty`, `zenosyne_sync_peers`, `zenosyne_sync_retired`, `zenosyne_sync_texts` + triggers | `database_sync::store::enroll` |
 
 None of the Google tables, nor `sleep_nights` and `food_products`, are
 replicated between devices. Four `documents` rows, the rows of `settings`,
-`notes`, `event_metadata` and the other food tables, and the normalized habit, brain dump and task work tables are. See
+`notes`, `event_metadata`, the other food tables, the tables of measurements,
+screen time and dashboards, and the normalized habit, brain dump and task work
+tables are. See
 [What is shared between devices](./data-model.md#what-is-shared-between-devices).
 
 ---
@@ -779,12 +795,22 @@ CREATE TABLE zenosyne_change_counters (
 | `google.overlay` | Any change to `google_entities` or `google_id_map` (so a write being answered unlocks its item everywhere) |
 | `settings` | Any change to `settings` or `device_settings`, by an app or by sync |
 | `food` | Any change to a [food table](#food) other than `food_products` |
+| `readings` | Any change to `metric_readings` or `metric_definitions` |
+| `habit_rules` | Any change to `habit_rules` |
+| `screen_time` | Any change to `screen_time_usage` |
+| `dashboards` | Any change to `dashboards` or `dashboard_widgets` |
 
 `Counters::config` is `settings` plus the `doc:` counters of the four
 `shared.*` documents: it moves whenever anything the apps' `Config` holds
 changes. The desktop's watchers (panel and dock) read it about three times a
 second over one connection (`local_changes::Reader`), and the phone every two
 seconds, and only then read the settings again.
+
+`Counters::food` includes `readings`, as weights are. `Counters::metrics` adds
+up everything a [metric](./metrics.md) can be read from: food, readings, screen
+time, sleep, habits and `config` (for work and settings). While any habit has a
+[rule](#measurements), `Counters::habits` follows `metrics` too, since
+anything measured can then mark a habit's day.
 
 A counter that has never been incremented reads as `0`.
 
@@ -1109,7 +1135,6 @@ the same on every device.
 CREATE TABLE food_entries (id TEXT PRIMARY KEY, date TEXT, time TEXT, meal TEXT, food TEXT, amount TEXT, unit TEXT);
 CREATE TABLE food_workouts (id TEXT PRIMARY KEY, date TEXT, time TEXT, code TEXT, name TEXT, minutes TEXT, kcal TEXT);
 CREATE TABLE food_drinks (id TEXT PRIMARY KEY, date TEXT, time TEXT, ml TEXT);
-CREATE TABLE food_weights (date TEXT PRIMARY KEY, kg TEXT);
 CREATE TABLE food_fasts (id TEXT PRIMARY KEY, started_at TEXT, minutes TEXT, ended_at TEXT);
 CREATE TABLE food_library (id TEXT PRIMARY KEY, kind TEXT, body TEXT);
 CREATE TABLE food_days (date TEXT PRIMARY KEY, goals TEXT);
@@ -1117,14 +1142,14 @@ CREATE TABLE food_products (code TEXT PRIMARY KEY, food TEXT, used_at TEXT);
 ```
 
 Every column but `food_fasts.ended_at` is `NOT NULL` with a default. The first
-three tables have an index on `date`.
+three tables have an index on `date`. Weights are
+[readings](#measurements).
 
 | Table | One row per |
 | --- | --- |
 | `food_entries` | Something eaten. `meal` is `breakfast`, `lunch`, `dinner` or `snack`. `food` is the whole food as it was then, as JSON, so a later edit to it or to a recipe leaves the diary alone. `unit` is `g`, `ml`, `oz`, `fl.oz`, `serving` or `portion#` and the place of one of the food's portions |
 | `food_workouts` | An activity and the energy it burned. `code` is its number in the Compendium of Physical Activities |
 | `food_drinks` | A drink of water |
-| `food_weights` | A day's body weight |
 | `food_fasts` | A timed fast. One without `ended_at` is running |
 | `food_library` | A saved food or a recipe (`kind`), as JSON in `body` |
 | `food_days` | A recorded day's goals, so a change to the profile leaves the past as it was |
@@ -1133,3 +1158,73 @@ three tables have an index on `date`.
 `food`, `body` and `goals` hold JSON but sync as one value each, because half of
 one device's record and half of another's would be neither. The profile the
 goals are worked out from is in `settings`, under `food.*`.
+
+## Measurements
+
+Numbers nothing else records, and what marks habits by them
+([Metrics](./metrics.md), `metrics::store`).
+
+```sql
+CREATE TABLE metric_readings (id TEXT PRIMARY KEY, metric TEXT, at TEXT, value TEXT, source TEXT, note TEXT);
+CREATE TABLE metric_definitions (id TEXT PRIMARY KEY, name TEXT, unit TEXT, kind TEXT, better TEXT);
+CREATE TABLE habit_rules (habit TEXT PRIMARY KEY, rule TEXT);
+```
+
+| Table | One row per |
+| --- | --- |
+| `metric_readings` | A number read at a moment. `metric` is a metric's key, such as `body.weight` or `custom:<id>`. `at` is the local date and time (`2030-05-01T07:30:00`), so travelling does not move it to another day. `value` is in the metric's own unit: a weight is always in kilograms. A weight's ID is `body.weight/<date>`, so a day has one, and two devices that weigh in on the same day settle on the later |
+| `metric_definitions` | A metric the person made up. `kind` is `level` (read at a moment) or `flow` (adds up over a day). `better` is `higher`, `lower` or empty |
+| `habit_rules` | A habit whose days are marked by a number. `rule` is a target (see [Rules](./metrics.md#rules)) with an optional `since` date, and merges field by field. The marks themselves are worked out, never stored |
+
+`metric_readings` has an index on `(metric, at)`.
+
+## Screen time
+
+What phones measured (`screen_time::store`). Only the phone a row belongs to
+writes it, so nothing in it ever has to be merged.
+
+```sql
+CREATE TABLE screen_time_usage (
+  device TEXT, date TEXT, kind TEXT, subject TEXT,
+  ms TEXT, count TEXT, detail TEXT,
+  PRIMARY KEY (device, date, kind, subject)
+);
+CREATE TABLE screen_time_apps (package TEXT PRIMARY KEY, label TEXT);
+```
+
+| `kind` | `subject` | `ms` | `count` | `detail` |
+| --- | --- | --- | --- | --- |
+| `day` | empty | Screen time | Unlocks | `hours`, `nudges`, `breaks`, `urges`, `held`; `counted`: whether the accessibility service ran, without which websites, videos and blocks are unknown; `whole`: whether it was measured to its end |
+| `app` | Package | Time | Opens | `hours`, for days recent enough |
+| `site` | Host | Time | | |
+| `video` | Package | Time in its short-video viewer | Videos | |
+| `group` | Group ID | Time | Opens | `extensions` |
+| `blocked` | Package or host | | Blocked opens | |
+| `focus` | empty | Time in focus sessions | Sessions finished | `sessions`, `blocked` |
+
+`device` is Android's ID for the app on that phone. `detail` is JSON that syncs
+as one value. A day still going on is replaced each time; once it is `whole` it
+can only grow, because Android forgets a day piece by piece after a week or so
+and would otherwise take it away again. `screen_time_usage` has an index on
+`(kind, subject, date)`. `screen_time_apps` names apps for devices that do not
+have them; the first phone to name one decides.
+
+The Android service does not open the database. It hands its days to the app's
+own library (`Report.nativeRecord` in Kotlin, `screen_time::store::hand_over` in
+Rust), because two copies of SQLite in one process do not see each other's
+locks, which can damage the file.
+
+## Dashboards
+
+[Dashboards](./dashboards.md) (`dashboards::store`).
+
+```sql
+CREATE TABLE dashboards (id TEXT PRIMARY KEY, name TEXT, range TEXT, position TEXT);
+CREATE TABLE dashboard_widgets (id TEXT PRIMARY KEY, dashboard TEXT, position TEXT, body TEXT);
+```
+
+`range` is the time a dashboard shows. `position` is a fraction that orders
+dashboards, and the widgets of one, so a widget moved between two others takes
+a number between theirs and no other row changes. `body` is what a widget
+shows, as JSON that merges field by field. A widget whose dashboard another
+device deleted is left out.

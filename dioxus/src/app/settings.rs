@@ -480,7 +480,10 @@ fn Preferences(config: Signal<Config>) -> Element {
 				)
 			}
 			div { class: "settings-field",
-				label { r#for: "settings-day-end", "End of day" }
+				div { class: "settings-title",
+					label { r#for: "settings-day-end", "End of day" }
+					Info { title: "End of day", text: CalendarSettings::DAY_END_INFO }
+				}
 				select {
 					id: "settings-day-end",
 					class: "client-input",
@@ -779,6 +782,9 @@ mod tests {
 			))
 			.unwrap()
 		};
+		// What ends with the day, and what does not.
+		assert!(html.contains("aria-label=\"About End of day\""));
+		assert!(html.contains(CalendarSettings::DAY_END_INFO));
 		let mut previous = 0;
 		for title in [
 			"Preferences",

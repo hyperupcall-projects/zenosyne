@@ -23,6 +23,9 @@ The page has four tabs, and a **+** between them that adds to the day in view.
 Until the profile is filled in, **Set your daily goal** asks for it. The diary
 works without it, only without goals.
 
+What the diary records can also mark a habit, measure an objective or go on a
+dashboard; see [Numbers, goals and rules](./metrics.md).
+
 ## Adding food
 
 - **Search** asks [Open Food Facts](https://world.openfoodfacts.org) for

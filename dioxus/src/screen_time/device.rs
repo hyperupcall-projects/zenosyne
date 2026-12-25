@@ -1,10 +1,12 @@
 //! Screen time's link to the phone: the plan handed to the Android service,
-//! the report it writes back, and the system pages it needs opened.
+//! what it measured and reports back, and the system pages it needs opened.
 //!
-//! Like reminders, both go through files in the app's private storage
-//! (`files/screen-time/`) and a broadcast to `ScreenTimeReceiver`. On a
-//! computer there is no service, so nothing is measured or enforced there,
-//! but the rules, which are shared settings, can still be edited.
+//! Like reminders, the plan and the report go through files in the app's
+//! private storage (`files/screen-time/`) and a broadcast to
+//! `ScreenTimeReceiver`. The days it measured go into the database, by way of
+//! [`store::hand_over`]. On a computer there is no service, so nothing is measured
+//! or enforced there, but the rules, which are shared settings, can still be
+//! edited.
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
@@ -12,6 +14,7 @@ use std::path::PathBuf;
 
 use zenosyne_core::config::Config;
 use zenosyne_core::screen_time::report::Report;
+use zenosyne_core::screen_time::store;
 
 /// The receiver's actions; see `screentime/ScreenTimeReceiver.kt`.
 const SYNC: &str = "dev.kofler.zenosyne.screentime.SYNC";
@@ -95,14 +98,41 @@ pub fn request_report() {
 	crate::reminders::send(Some(REPORT), &[], None);
 }
 
-/// The last report and when it was written, if there is one.
-pub fn read_report() -> Option<(std::time::SystemTime, Report)> {
+/// How many days the page looks back on.
+const DAYS: chrono::Days = chrono::Days::new(29);
+
+/// Called by the service (`screentime/Report.kt`) with the days it measured,
+/// whether or not the app is open. Returns whether they were kept.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_kofler_zenosyne_screentime_Report_nativeRecord<'local>(
+	mut env: jni::EnvUnowned<'local>,
+	_report: jni::objects::JObject<'local>,
+	files_dir: jni::objects::JString<'local>,
+	delivery: jni::objects::JString<'local>,
+) -> jni::sys::jboolean {
+	env.with_env(|env| -> jni::errors::Result<jni::sys::jboolean> {
+		let files_dir = PathBuf::from(files_dir.try_to_string(env)?);
+		let delivery = delivery.try_to_string(env)?;
+		zenosyne_core::logging::init_android(&files_dir, "android");
+		Ok(store::hand_over(&files_dir, &delivery)
+			.inspect_err(|error| log::warn!("could not keep the screen time measured: {error}"))
+			.unwrap_or_default())
+	})
+	.resolve::<jni::errors::LogErrorAndDefault>()
+}
+
+/// The last report, if there is one, with this phone's days from the
+/// database, where the service put them.
+pub fn read_report() -> Option<Report> {
 	let path = directory()?.join("report.json");
-	let modified = std::fs::metadata(&path)
-		.and_then(|meta| meta.modified())
-		.ok()?;
-	let report = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-	Some((modified, report))
+	let mut report: Report = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+	let today = zenosyne_core::clock::now().date_naive();
+	let database = zenosyne_core::task_db::path()?;
+	report.days = store::days(&database, &report.device_id, today - DAYS, today)
+		.inspect_err(|error| log::warn!("could not read the screen time measured: {error}"))
+		.unwrap_or_default();
+	Some(report)
 }
 
 /// When the report was last written, to notice a new one cheaply.

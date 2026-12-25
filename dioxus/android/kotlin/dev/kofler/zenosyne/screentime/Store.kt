@@ -100,8 +100,13 @@ internal class State {
     var grayscaleSaved: IntArray? = null
     val held = ArrayList<HeldEntry>()
     var dndOn = false
-    /** Finished days from Android's usage statistics, kept past its retention. */
+    /**
+     * Finished days from Android's usage statistics: the last week or so, for
+     * the widget, and older ones until they are in the app's database.
+     */
     val history = LinkedHashMap<String, JSONObject>()
+    /** The day the app's database was last given what was measured, see [Report]. */
+    var handedOver: String? = null
 
     fun focusActive(now: Long) = focusUntil > now
     fun breakActive(now: Long) = breakUntil > now
@@ -126,6 +131,7 @@ internal class State {
         })
         put("dnd_on", dndOn)
         put("history", JSONObject().also { o -> history.forEach { (k, v) -> o.put(k, v) } })
+        handedOver?.let { put("handed_over", it) }
     }
 
     companion object {
@@ -147,6 +153,7 @@ internal class State {
             }
             dndOn = json.optBoolean("dnd_on")
             json.optJSONObject("history")?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { history[k] = it } } }
+            handedOver = json.optString("handed_over").ifEmpty { null }
         }
     }
 }

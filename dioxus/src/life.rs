@@ -1,18 +1,34 @@
 //! The Life page: the desktop's Areas, Timeline and Review, to read. Editing
 //! takes place on the desktop.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Days, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::config::{Config, LifeArea, Measure, OTHER_AREA, Objective, Pace, Status};
 use zenosyne_core::life::{Page, due_label};
+use zenosyne_core::metrics::{Evidence, Measured};
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::{css_color, habits, page_tabs};
 
-/// How strong each habit is that an objective is measured by.
-type Scores = HashMap<String, f64>;
+/// What the objectives are measured by.
+#[derive(Debug, Default, PartialEq)]
+struct Known {
+	/// How strong each habit is that measures one.
+	habits: HashMap<String, f64>,
+	numbers: BTreeMap<u64, Measured>,
+}
+
+impl Evidence for Known {
+	fn habit(&self, habit: &str) -> Option<f64> {
+		self.habits.get(habit).copied()
+	}
+
+	fn measured(&self, objective: u64) -> Option<&Measured> {
+		self.numbers.get(&objective)
+	}
+}
 
 #[component]
 pub(crate) fn LifePage(config: Signal<Config>, page: Signal<Page>) -> Element {
@@ -134,9 +150,9 @@ fn AreaItems(config: Signal<Config>, area: u64, goal: Option<u64>) -> Element {
 /// Objectives by when they are due.
 #[component]
 fn Timeline(config: Signal<Config>, today: NaiveDate) -> Element {
-	let scores = use_scores(config, today);
+	let known = use_known(config, today);
 	let config = config.read();
-	let scores = scores.read();
+	let known = known.read();
 	let week = config.calendar.first_day_of_week.week_start(today);
 	let groups = config.projects.timeline(today, week);
 	rsx! {
@@ -149,7 +165,7 @@ fn Timeline(config: Signal<Config>, today: NaiveDate) -> Element {
 			section { key: "{group.label()}", class: "life-group",
 				h2 { "{group.label()}" span { class: "life-count", "{items.len()}" } }
 				for (area, objective) in items {
-					{objective_card(area, objective, today, &scores)}
+					{objective_card(area, objective, today, &known)}
 				}
 			}
 		}
@@ -159,9 +175,9 @@ fn Timeline(config: Signal<Config>, today: NaiveDate) -> Element {
 /// This week's review and the ones before it.
 #[component]
 fn Review(config: Signal<Config>, today: NaiveDate) -> Element {
-	let scores = use_scores(config, today);
+	let known = use_known(config, today);
 	let config = config.read();
-	let scores = scores.read();
+	let known = known.read();
 	let projects = &config.projects;
 	let week = config.calendar.first_day_of_week.week_start(today);
 	let review = projects.review(week);
@@ -200,7 +216,7 @@ fn Review(config: Signal<Config>, today: NaiveDate) -> Element {
 				p { class: "empty-note", "No active objectives." }
 			}
 			for (area, objective) in open.iter().copied() {
-				{objective_card(area, objective, today, &scores)}
+				{objective_card(area, objective, today, &known)}
 			}
 		}
 		section { class: "life-group",
@@ -227,12 +243,13 @@ fn Review(config: Signal<Config>, today: NaiveDate) -> Element {
 
 /// Works out only the habits that measure an objective, since each takes going
 /// through its whole history.
-fn use_scores(config: Signal<Config>, today: NaiveDate) -> Memo<Scores> {
+fn use_known(config: Signal<Config>, today: NaiveDate) -> Memo<Known> {
 	let habits::EventNames(library) = use_context();
+	let crate::metrics::Numbers(numbers) = use_context();
 	use_memo(use_reactive((&today,), move |(today,)| {
 		let config = config.read();
 		let library = library.read();
-		config
+		let habits = config
 			.projects
 			.all_objectives()
 			.filter(|(_, objective)| objective.measure == Measure::Habits)
@@ -241,13 +258,17 @@ fn use_scores(config: Signal<Config>, today: NaiveDate) -> Memo<Scores> {
 				let habit = library.habit(id)?;
 				Some((id.clone(), habit.compute(today).score(today)))
 			})
-			.collect()
+			.collect();
+		Known {
+			habits,
+			numbers: numbers.read().objectives.clone(),
+		}
 	}))
 }
 
 fn pace_tone(pace: Pace) -> &'static str {
 	match pace {
-		Pace::Done | Pace::OnTrack => "good",
+		Pace::Done | Pace::Reached | Pace::OnTrack => "good",
 		Pace::Behind => "warn",
 		Pace::Overdue => "bad",
 		Pace::Open => "accent",
@@ -260,10 +281,9 @@ fn objective_card(
 	area: &LifeArea,
 	objective: &Objective,
 	today: NaiveDate,
-	scores: &Scores,
+	known: &Known,
 ) -> Element {
-	let score = |habit: &str| scores.get(habit).copied();
-	let pace = objective.pace(today, &score);
+	let pace = objective.pace(today, known);
 	let color = area
 		.color()
 		.map(css_color)
@@ -273,8 +293,14 @@ fn objective_card(
 		None => area.name.clone(),
 	};
 	let bar = (objective.measure != Measure::None || objective.status == Status::Done)
-		.then(|| objective.progress(&score).unwrap_or_default() * 100.0);
-	let detail = objective.measure_detail(&score);
+		.then(|| objective.progress(known).unwrap_or_default() * 100.0);
+	let detail = objective.measure_detail(known);
+	let facts = match (&objective.metric, known.measured(objective.id)) {
+		(Some(rule), Some(measured)) if objective.measure == Measure::Metric => {
+			measured.results.facts(&rule.target, today)
+		}
+		_ => Vec::new(),
+	};
 	rsx! {
 		article { key: "{objective.id}", class: "life-objective",
 			div { class: "life-objective-head",
@@ -296,6 +322,14 @@ fn objective_card(
 					}
 				}
 			}
+			if !facts.is_empty() {
+				dl { class: "life-facts hint",
+					for (name, value) in facts {
+						dt { key: "{name}", "{name}" }
+						dd { "{value}" }
+					}
+				}
+			}
 		}
 	}
 }
@@ -305,6 +339,9 @@ mod tests {
 	use super::*;
 	use zenosyne_core::config::PERSONAL_AREA;
 	use zenosyne_core::habits::{Habit, Library};
+	use zenosyne_core::metrics::{
+		self, Comparison, Current, MetricKey, ObjectiveRule, Rule, Store, Target, Unit, objectives,
+	};
 
 	fn config(today: NaiveDate) -> Config {
 		let mut config = Config::default();
@@ -339,6 +376,7 @@ mod tests {
 	struct PreviewProps {
 		config: Config,
 		page: Page,
+		numbers: Current,
 	}
 
 	#[allow(non_snake_case)]
@@ -353,11 +391,22 @@ mod tests {
 			library
 		});
 		use_context_provider(|| habits::EventNames(names));
+		let numbers = use_signal(|| props.numbers.clone());
+		use_context_provider(|| crate::metrics::Numbers(numbers));
 		rsx! { LifePage { config, page } }
 	}
 
 	fn render(config: Config, page: Page) -> String {
-		let mut dom = VirtualDom::new_with_props(Preview, PreviewProps { config, page });
+		render_with(config, page, Current::default())
+	}
+
+	fn render_with(config: Config, page: Page, numbers: Current) -> String {
+		let props = PreviewProps {
+			config,
+			page,
+			numbers,
+		};
+		let mut dom = VirtualDom::new_with_props(Preview, props);
 		dom.rebuild_in_place();
 		dioxus_ssr::render(&dom)
 	}
@@ -384,6 +433,54 @@ mod tests {
 		at("1 habit · 0% strength");
 		at("Get fit · Personal");
 		assert!(!html.contains("This month"));
+	}
+
+	#[test]
+	fn an_objective_measured_by_a_number_says_how_it_has_gone() {
+		let folder = tempfile::tempdir().unwrap();
+		let path = folder.path().join("zenosyne.sqlite3");
+		let store = Store::at(&path);
+		for (ago, kilograms) in [(30, 100.0), (2, 90.0)] {
+			store
+				.put_weight(today() - Days::new(ago), kilograms)
+				.unwrap();
+		}
+		let mut config = config(today());
+		let id = config.projects.all_objectives().next().unwrap().1.id;
+		let weight = metrics::Reader::recent(&path, today())
+			.unwrap()
+			.metric(&MetricKey::weight())
+			.unwrap()
+			.unwrap();
+		let mut target = Target::for_metric(&weight);
+		target.unit = Unit::Pound;
+		target.rule = Rule {
+			is: Comparison::Below,
+			value: 200.0,
+			..Rule::default()
+		};
+		let objective = config.projects.objective_mut(id).unwrap();
+		objective.start = Some(today() - Days::new(30));
+		objective.measure_by(
+			ObjectiveRule {
+				target,
+				baseline: Some(220.0),
+			},
+			today(),
+		);
+		let current = Current {
+			objectives: objectives::measure(&path, &config.projects, today()).unwrap(),
+			..Current::default()
+		};
+		let html = render_with(config, Page::Review, current);
+		for text in [
+			"198.4 lb · under 200 lb",
+			">Reached<",
+			"First met",
+			&zenosyne_core::metrics::Period::day(today() - Days::new(2)).label(today()),
+		] {
+			assert!(html.contains(text), "{text} is missing from {html}");
+		}
 	}
 
 	#[test]

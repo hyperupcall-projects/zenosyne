@@ -123,11 +123,23 @@ fn moment(cue: Cue) -> serde_json::Value {
 /// Answers something the user did: the row it was done on squashes, leaves fly
 /// if it is part of living well, and it makes its sound.
 pub(crate) fn cue(cue: Cue) {
+	answer(cue, None);
+}
+
+/// The same, where what squashes is not under the finger: it is whatever
+/// `selector` finds.
+pub(crate) fn cue_on(cue: Cue, selector: &str) {
+	answer(cue, Some(selector));
+}
+
+fn answer(cue: Cue, on: Option<&str>) {
 	if matches!(cue, Cue::Tick | Cue::Habit) {
 		*TICKED.lock().unwrap() = Some(Instant::now());
 	}
 	if cue != Cue::Open && cue != Cue::Step {
-		let _ = document::eval(&format!("window.__motion?.play({});", moment(cue)));
+		let mut moment = moment(cue);
+		moment["on"] = on.into();
+		let _ = document::eval(&format!("window.__motion?.play({moment});"));
 	}
 	sound(cue);
 }

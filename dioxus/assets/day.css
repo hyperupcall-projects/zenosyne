@@ -2594,6 +2594,18 @@ button.unresolved-bar:focus-visible {
     font-size: 14px;
 }
 
+.life-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    margin: 0;
+}
+
+.life-facts dd {
+    margin: 0;
+    color: var(--on-card);
+}
+
 .life-objective-foot span:first-child {
     flex: 1;
     min-width: 0;
@@ -2641,9 +2653,27 @@ button.unresolved-bar:focus-visible {
     min-width: 0;
 }
 
-.settings-field > label {
+.settings-field > label,
+.settings-field > .settings-title > label {
     color: var(--on-card);
     overflow-wrap: anywhere;
+}
+
+/* A box about a field opens under all of it: from the end of its label there
+   is no room to either side. */
+.settings-field:has(> .settings-title) {
+    position: relative;
+}
+
+.settings-field .settings-info {
+    position: static;
+}
+
+.settings-field .settings-info p {
+    top: 100%;
+    left: 0;
+    right: 0;
+    width: auto;
 }
 
 /* The quick menu's circles: short names beside long choices. */

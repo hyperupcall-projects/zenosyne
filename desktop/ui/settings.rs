@@ -410,8 +410,9 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 				metrics,
 			),
 			days_shown(state, metrics),
-			field(
+			field_with_info(
 				"End of day",
+				config::CalendarSettings::DAY_END_INFO,
 				number_dropdown(
 					0..=config::CalendarSettings::MAX_DAY_END_HOUR,
 					settings.day_start_hour(),
@@ -2106,6 +2107,39 @@ mod tests {
 			assert!(state.config.views.dock_reserve_space);
 			assert!(state.config.views.panel_reserve_space);
 		}
+	}
+
+	#[test]
+	fn the_end_of_day_says_what_it_is_for() {
+		use iced_test::{Simulator, core::Settings};
+
+		let state = State::blank();
+		let size = iced::Size::new(620.0, 800.0);
+		let metrics = Metrics::of(size);
+		let theme = crate::theme::Catalog::built_in()
+			.resolve("Light")
+			.theme
+			.clone();
+		let folder = tempfile::tempdir().unwrap();
+		let picture = std::env::var_os("ZENOSYNE_METRICS_PREVIEW").map_or_else(
+			|| folder.path().join("settings"),
+			|folder| std::path::PathBuf::from(folder).join("settings-day-end"),
+		);
+		let mut ui = Simulator::with_size(Settings::default(), size, preferences(&state, &metrics));
+		let closed = folder.path().join("closed");
+		assert!(ui.snapshot(&theme).unwrap().matches_hash(&closed).unwrap());
+		let label = ui.find("End of day").unwrap().bounds();
+		// The symbol is at the end of the label's side of the row.
+		ui.point_at(iced::Point::new(
+			label.x + label.width + 4.0 + metrics.label() / 2.0,
+			label.center_y(),
+		));
+		let _ = ui.simulate([iced::Event::Window(iced::window::Event::RedrawRequested(
+			std::time::Instant::now(),
+		))]);
+		let opened = ui.snapshot(&theme).unwrap();
+		assert!(opened.matches_image(&picture).unwrap());
+		assert!(!opened.matches_hash(&closed).unwrap(), "nothing opened");
 	}
 
 	#[test]

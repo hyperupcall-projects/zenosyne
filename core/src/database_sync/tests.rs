@@ -506,7 +506,7 @@ fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
 		.unwrap()
 		.execute_batch(
 			"DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
-			 DROP TABLE food_weights; DROP TABLE food_fasts; DROP TABLE food_library;
+			 DROP TABLE metric_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 			 DROP TABLE food_days; DROP TABLE food_products;
 			 PRAGMA user_version=24;",
 		)
@@ -520,6 +520,129 @@ fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
 	assert_eq!(Store::at(&desktop).weights().unwrap(), [weight]);
 	assert_eq!(notepad(&phone), "Kept");
 	assert_eq!(notepad(&desktop), "Kept");
+}
+
+/// Weights had a table of their own until schema 26. Each device moves its
+/// copy when it is upgraded, whenever that is, and an edit made since wins.
+#[test]
+fn weights_moved_on_each_device_become_the_same_readings() {
+	use crate::food::{Store, Weight};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	server.settle(&[&desktop, &phone]);
+	let day = |day| chrono::NaiveDate::from_ymd_opt(2030, 5, day).unwrap();
+	let old = "CREATE TABLE food_weights (date TEXT PRIMARY KEY, kg TEXT NOT NULL DEFAULT '0');
+		INSERT INTO food_weights VALUES ('2030-05-01','80'),('2030-05-02','79.5'),('2030-05-03','79');
+		PRAGMA user_version=25;";
+	open(&desktop).unwrap().execute_batch(old).unwrap();
+	let weights = |path: &Path| -> Vec<(u32, f64)> {
+		use chrono::Datelike;
+		Store::at(path)
+			.weights()
+			.unwrap()
+			.into_iter()
+			.map(|weight| (weight.date.day(), weight.kg))
+			.collect()
+	};
+	assert_eq!(weights(&desktop), [(1, 80.0), (2, 79.5), (3, 79.0)]);
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(weights(&phone), weights(&desktop));
+	// Changed and deleted on the desktop before the phone is upgraded.
+	Store::at(&desktop)
+		.put_weight(Weight {
+			date: day(1),
+			kg: 81.0,
+		})
+		.unwrap();
+	Store::at(&desktop).delete_weight(day(2)).unwrap();
+	server.settle(&[&desktop, &phone]);
+	open(&phone).unwrap().execute_batch(old).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for path in [&desktop, &phone] {
+		assert_eq!(weights(path), [(1, 81.0), (3, 79.0)]);
+	}
+}
+
+/// What a phone measured arrives on the desktop whole, apps' names included.
+#[test]
+fn screen_time_reaches_the_desktop() {
+	use crate::screen_time::report::{AppDay, Day};
+	use crate::screen_time::store::{Delivery, days, record};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let date = chrono::NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+	let mut day = Day {
+		date,
+		unlocks: 12,
+		..Day::default()
+	};
+	let app = AppDay {
+		ms: 90_000,
+		opens: 2,
+		hours: vec![0, 90_000],
+	};
+	day.apps.insert("com.feed".into(), app);
+	let delivery = Delivery {
+		device: "pixel".into(),
+		today: date,
+		days: vec![day.clone()],
+		labels: [("com.feed".to_owned(), "Feed".to_owned())].into(),
+	};
+	record(&phone, &delivery).unwrap();
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(days(&desktop, "pixel", date, date).unwrap(), [day]);
+	let reader = crate::metrics::Reader::recent(&desktop, date).unwrap();
+	let metric = reader
+		.metric(&"screen.app:com.feed".into())
+		.unwrap()
+		.unwrap();
+	assert_eq!(metric.name, "Feed");
+}
+
+/// Two devices changing one dashboard, and even one widget of it, keep both
+/// changes.
+#[test]
+fn a_dashboard_changed_on_two_devices_has_both_changes() {
+	use crate::dashboards::{Body, Height, Store, Template};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let (here, there) = (Store::at(&desktop), Store::at(&phone));
+	let (id, change) = here.load().unwrap().create(Template::Body, &[]);
+	here.save(&change).unwrap();
+	server.settle(&[&desktop, &phone]);
+	let shared = here.load().unwrap();
+	assert_eq!(there.load().unwrap(), shared);
+
+	let first = &shared.widgets[0];
+	let titled = Body {
+		title: "Mine".into(),
+		..first.body.clone()
+	};
+	here.save(&shared.set_body(&first.id, titled)).unwrap();
+	here.save(&shared.remove_widget(&shared.widgets[1].id))
+		.unwrap();
+	let tall = Body {
+		height: Height::Tall,
+		..first.body.clone()
+	};
+	there.save(&shared.set_body(&first.id, tall)).unwrap();
+	let last = &shared.widgets[shared.widgets.len() - 1];
+	there
+		.save(&shared.drop_widget(&last.id, &first.id))
+		.unwrap();
+	there.save(&shared.rename(&id, "Health")).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for store in [&here, &there] {
+		let library = store.load().unwrap();
+		assert_eq!(library.dashboards[0].name, "Health");
+		assert_eq!(library.widgets.len(), shared.widgets.len() - 1);
+		assert_eq!(library.widgets[0].id, last.id, "it was moved to the front");
+		let body = &library.widget(&first.id).unwrap().body;
+		assert_eq!((&*body.title, body.height), ("Mine", Height::Tall));
+	}
 }
 
 /// Food reaches the other device whole, two devices' meals both stay, and

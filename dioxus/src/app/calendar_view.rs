@@ -48,6 +48,8 @@ pub(super) fn PageContent() -> Element {
 			crate::screen_time::ScreenTimePage { config }
 		} else if page() == Page::Food {
 			crate::food::FoodPage { config }
+		} else if page() == Page::Dashboards {
+			crate::dashboards::DashboardsPage {}
 		} else {
 			DayScreen {}
 		}

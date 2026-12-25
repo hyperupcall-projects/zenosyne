@@ -37,7 +37,7 @@ flowchart TB
 | **Google Calendar** | Events, time blocks, scheduled (dated) tasks, habit occurrences, sleep nights, meeting guests and replies | Google |
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
-| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
+| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
 | **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
@@ -100,8 +100,11 @@ These four rows of `documents` are shared (`database_sync::tables::DOCUMENTS`):
 So are the [normalized tables](./database-schema.md#normalized-habits-brain-dumps-and-task-work)
 that hold habits, brain dumps, work sessions and distractions, every row of
 `settings` (see [Settings](#settings)), note metadata (`notes`), which events
-are hidden (`event_metadata`) and the [food tables](./database-schema.md#food)
-other than the foods looked up on this device (`food_products`). `shared_data` lays brain dump and work log models
+are hidden (`event_metadata`), the [food tables](./database-schema.md#food)
+other than the foods looked up on this device (`food_products`),
+[measurements](./database-schema.md#measurements),
+[screen time](./database-schema.md#screen-time) and
+[dashboards](./database-schema.md#dashboards). `shared_data` lays brain dump and work log models
 into `Config` while routing persistence to their tables. The `shared.` prefix is
 retained at the API boundary for compatibility; it does not imply document
 storage.
@@ -718,9 +721,10 @@ erDiagram
 | | `status` | As for goals. Only `active` objectives can be in focus |
 | | `focus` | Pinned to this week's focus |
 | | `start`, `due` | `YYYY-MM-DD`. Pace compares progress with the share of this span gone by; more than 10 points behind is *Behind*, past `due` is *Overdue* |
-| | `measure` | `none` (default; done or not), `number` (latest check-in between `baseline` and `target`, either direction), `milestones` (share done), `habits` (mean habit strength) |
+| | `measure` | `none` (default; done or not), `number` (latest check-in between `baseline` and `target`, either direction), `milestones` (share done), `habits` (mean habit strength), `metric` (a rule over a recorded number) |
 | | `baseline`, `target`, `unit`, `check_ins` | For `number`. One check-in per day |
 | | `milestones` | For `milestones`, in order |
+| | `metric` | For `metric`: a [rule](./metrics.md#rules), `{metric, window, agg, rule: {is, value, other?}, unit, success: {kind, met, of}, baseline?}`. Its numbers are as they were typed, in `unit`. What it comes to is worked out, never stored. Kept while another measure is chosen |
 | `Review` | `date`, `reflection`, `done` | A weekly review, by the week's first day |
 
 Goal and objective IDs are unique across **all** areas, so either can be found
@@ -970,19 +974,22 @@ The rules are shared settings in the `screen_time` section, type
 - `paused_until` and `notifications.deliveries` are milliseconds since the
   epoch and minutes after midnight in the phone's time.
 
-What the phone measured stays on it, in the app's private
+What the phone measured goes into the database, a few rows a day, and is
+shared like everything else there (`screen_time_usage`, see
+[Screen time](./database-schema.md#screen-time)). The service hands over the
+day before once it has ended, and the days since whenever the app asks.
+
+How the phone stands right now stays on it, in the app's private
 `files/screen-time/`:
 
 - `plan.json`: the rules and the timetables they use, written by the app for
   the Android service (`screen_time::plan::Plan`).
 - `report.json`: written by the service when the app asks
-  (`screen_time::report::Report`): what the phone allows, its apps, up to 30
-  days of use from Android's usage access merged with the service's own counts
-  (websites, short videos, groups, blocks, focus, nudges), the focus session,
-  held notifications, and apps caught by groups, which the app then adds to
-  them.
-- `state.json`: the service's own counts and state, and finished days kept
-  past Android's retention.
+  (`screen_time::report::Report`): what the phone allows, its apps, the focus
+  session, held notifications, and apps caught by groups, which the app then
+  adds to them.
+- `state.json`: the service's own counts and state, the last week of use for
+  the widget, and older days until they are in the database.
 - `icons/<package>.png`: app icons for the app's lists.
 
 ---

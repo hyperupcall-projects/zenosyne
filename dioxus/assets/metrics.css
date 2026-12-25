@@ -1,0 +1,68 @@
+/* Numbers from everywhere in the app: choosing one and holding it against a
+   rule (dioxus/src/metrics.rs). */
+
+.metric-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+}
+
+.metric-sheet {
+    height: 88vh;
+}
+
+.metric-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.metric-group h3 {
+    margin: 0;
+    padding: 4px 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 10px;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--edge);
+}
+
+.metric-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.metric-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.metric-line .metric-choice {
+    width: auto;
+    max-width: 100%;
+}
+
+.metric-line .metric-number {
+    width: 6em;
+    flex: none;
+}
