@@ -363,9 +363,10 @@ fn hairline<'a>() -> Element<'a, Message> {
 		.into()
 }
 
-/// The tinted heading of a card, more so while it is open in the panel beside, rounded into its top corners, and its bottom
-/// ones when nothing is listed under it.
-fn card_head(top: bool, bottom: bool, picked: bool) -> impl Fn(&Theme) -> container::Style {
+/// The tinted heading of rows in a card, more so while it is open in the panel
+/// beside. One at the `top` is rounded into the card's corners.
+fn card_head(top: bool, picked: bool) -> impl Fn(&Theme) -> container::Style {
+	let radius = if top { controls::RADIUS_ROW - 1.0 } else { 0.0 };
 	move |theme| container::Style {
 		background: Some(
 			if picked {
@@ -375,23 +376,11 @@ fn card_head(top: bool, bottom: bool, picked: bool) -> impl Fn(&Theme) -> contai
 			}
 			.into(),
 		),
-		border: card_corners(top, bottom),
+		border: Border {
+			radius: iced::border::top(radius),
+			..Border::default()
+		},
 		..container::Style::default()
-	}
-}
-
-/// The corners of a row filled to a card's edge, rounded where the card's are.
-fn card_corners(top: bool, bottom: bool) -> Border {
-	let radius = |rounded: bool| {
-		if rounded {
-			controls::RADIUS_ROW - 1.0
-		} else {
-			0.0
-		}
-	};
-	Border {
-		radius: iced::border::top(radius(top)).bottom(radius(bottom)),
-		..Border::default()
 	}
 }
 
@@ -656,14 +645,6 @@ fn more_menu<'a>(state: &State, open: &'a Open, metrics: &Metrics) -> Option<Ele
 		Selection::Area(id) => {
 			let area = projects.area(id)?;
 			let removable = id != OTHER_AREA && id != crate::config::PERSONAL_AREA;
-			if !area.goals.is_empty() {
-				let caption = if open.show_all {
-					"Hide projects and habits"
-				} else {
-					"Show projects and habits"
-				};
-				items = items.push(item(caption, Action::ShowAll).style(controls::bare));
-			}
 			if removable {
 				items = items.push(item("Remove life area", Action::Remove).style(remove_item));
 			}
@@ -1802,9 +1783,9 @@ fn first_words(markdown: &str, limit: usize) -> String {
 }
 
 /// A goal on an area's page: its name and description over the objectives
-/// that reach it. With `show_all`, the habits and projects that carry out an
-/// objective hang under it, and those with no objective follow, in line with
-/// the objectives. Each opens in the panel beside.
+/// that reach it. The habits and projects that carry out an objective hang
+/// under it, and those with no objective follow, in line with the objectives.
+/// Each opens in the panel beside.
 fn goal_card<'a>(
 	state: &'a State,
 	area: &'a LifeArea,
@@ -1853,21 +1834,14 @@ fn goal_card<'a>(
 		.align_y(Alignment::Center),
 	)
 	.padding(iced::Padding::ZERO.right(6))
-	.style(card_head(
-		true,
-		objectives.is_empty() && !adding && !open.show_all,
-		picked == Some(selection),
-	));
+	.style(card_head(true, picked == Some(selection)));
 
 	let mut rows = column![head].width(Fill);
-	let last = objectives.last().map(|objective| objective.id);
 	for objective in objectives {
-		let last = last == Some(objective.id) && !adding && !open.show_all;
-		rows = rows.push(hairline());
-		rows = rows.push(objective_line(state, objective, picked, last, metrics));
-		if open.show_all {
-			rows = rows.push(carriers(state, objective, picked, metrics));
-		}
+		rows = rows
+			.push(hairline())
+			.push(objective_line(state, objective, picked, metrics))
+			.push(carriers(state, objective, picked, metrics));
 	}
 	if adding {
 		rows = rows.push(hairline());
@@ -1883,15 +1857,13 @@ fn goal_card<'a>(
 			.padding([6, 9]),
 		);
 	}
-	if open.show_all {
-		for line in loose_lines(state, area, goal.id, picked, metrics) {
-			rows = rows.push(hairline()).push(line);
-		}
-		rows = rows
-			.push(hairline())
-			.push(new_project_line(goal.id, open, metrics));
+	for line in loose_lines(state, area, goal.id, picked, metrics) {
+		rows = rows.push(hairline()).push(line);
 	}
-	card(rows)
+	card(
+		rows.push(hairline())
+			.push(new_project_line(goal.id, open, metrics)),
+	)
 }
 
 /// The width of what leads a row in a card: an objective's mark, a habit's
@@ -2117,7 +2089,6 @@ fn objective_line<'a>(
 	state: &'a State,
 	objective: &'a Objective,
 	picked: Option<Selection>,
-	last: bool,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let size = metrics.label();
@@ -2187,7 +2158,6 @@ fn objective_line<'a>(
 	)
 	.style(move |theme: &Theme| container::Style {
 		background: picked.then(|| picked_fill(theme).into()),
-		border: card_corners(false, last),
 		..container::Style::default()
 	})
 	.into()
@@ -2421,20 +2391,6 @@ fn goal_panel<'a>(
 		summary,
 		label("Why it matters", metrics),
 		why,
-		gap(),
-		panel_heading("Progress", None, metrics),
-		row![
-			status_picker,
-			container(progress_line(
-				area.goal_progress(goal, state),
-				area_color(area),
-				metrics
-			))
-			.width(Fill),
-		]
-		.spacing(10)
-		.align_y(Alignment::Center),
-		label("Worked out from its objectives.", metrics),
 	]
 	.spacing(metrics.spacing)
 	.width(Fill);
@@ -2474,16 +2430,22 @@ fn goal_panel<'a>(
 		.push(gap())
 		.push(goal_items(state, area.id, id, open, metrics));
 
-	page = page.push(gap());
-	if has_objectives {
-		page = page.push(label(
+	let remove = if has_objectives {
+		label(
 			"Move or remove this goal's objectives before removing the goal.",
 			metrics,
-		));
+		)
+		.into()
 	} else {
-		page = page.push(remove_control(open, "goal", "", metrics));
-	}
-	page.into()
+		remove_control(open, "goal", "", metrics)
+	};
+	page.push(gap())
+		.push(
+			row![status_picker, container(remove).width(Fill)]
+				.spacing(10)
+				.align_y(Alignment::Center),
+		)
+		.into()
 }
 
 /// A setting on an objective's page: what it is, then its value.
@@ -3160,7 +3122,7 @@ fn carried_out_by<'a>(
 		)
 		.padding([4, 10])
 		.width(Fill)
-		.style(card_head(top, false, false))
+		.style(card_head(top, false))
 	};
 	let mut rows = column![band(
 		ActionIcon::Repeat,

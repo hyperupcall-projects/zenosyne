@@ -476,19 +476,6 @@ impl LifeArea {
 			.filter(move |objective| objective.goal == goal)
 	}
 
-	/// How far a goal has come: the mean progress of its objectives that are
-	/// measured and not dropped. A goal marked done is all the way there.
-	pub fn goal_progress(&self, goal: &Goal, evidence: &dyn Evidence) -> Option<f64> {
-		if goal.status == Status::Done {
-			return Some(1.0);
-		}
-		crate::life::mean(
-			self.objectives_of(goal.id)
-				.filter(|objective| objective.status != Status::Dropped)
-				.filter_map(|objective| objective.progress(evidence)),
-		)
-	}
-
 	/// The mean progress of every measured objective that is not dropped.
 	pub fn progress(&self, evidence: &dyn Evidence) -> Option<f64> {
 		crate::life::mean(

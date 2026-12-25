@@ -245,8 +245,7 @@ pub struct Open {
 	pub new_project_error: Option<String>,
 	/// Unsubmitted project names, one per goal on the page.
 	pub new_projects: HashMap<u64, ProjectDraft>,
-	/// Whether an area lists projects and habits under what they carry out,
-	/// or an objective its older check-ins.
+	/// Whether an objective lists its older check-ins.
 	pub show_all: bool,
 	/// The milestone typed into an objective's page.
 	pub new_milestone: String,
@@ -458,8 +457,7 @@ pub enum Action {
 	AddGoal,
 	/// Only list the goals with this progress.
 	GoalFilter(Status),
-	/// List projects and habits under what they carry out, or an objective's
-	/// older check-ins, or stop.
+	/// List an objective's older check-ins, or stop.
 	ShowAll,
 	/// The project typed into the page of an area with no goals.
 	NewAreaProject(String),
@@ -1137,7 +1135,6 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 		Action::ShowAll => {
 			if let Some(open) = &mut state.life.open {
 				open.show_all = !open.show_all;
-				open.more_menu = false;
 			}
 			Task::none()
 		}
@@ -2377,9 +2374,8 @@ mod tests {
 			.id;
 		let _ = update(&mut state, Action::ToggleMilestone(id, first));
 		let projects = &state.config.projects;
-		let (area, objective) = projects.find_objective(id).unwrap();
+		let (_, objective) = projects.find_objective(id).unwrap();
 		assert_eq!(objective.progress(&()), Some(0.5));
-		assert_eq!(area.goal_progress(area.goal(goal).unwrap(), &()), Some(0.5));
 
 		let _ = update(&mut state, Action::Focus(id, true));
 		let _ = update(&mut state, Action::ObjectiveStatus(id, Status::Done));

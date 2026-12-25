@@ -711,7 +711,7 @@ erDiagram
 | `LifeArea` | `id` | Area `1` is **Personal** and can be renamed. Area `0` is **Other**, generated when reading the list of life areas. |
 | | `vision` | Markdown |
 | | `goals`, `objectives` | Owned by the area |
-| `Goal` | `id`, `name`, `description` | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: its progress is that of its objectives |
+| `Goal` | `id`, `name`, `description` | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: those are its objectives' |
 | | `why` | Why it matters |
 | | `status` | `active` (default), `paused`, `done`, `dropped` |
 | `Objective` | | How a goal will be reached: specific, measurable and time-bound, like a SMART goal or key result |

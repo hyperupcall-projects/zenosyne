@@ -21,7 +21,7 @@ flowchart TB
 | Item | What it is |
 | --- | --- |
 | **Life area** | A part of your life, such as Health or Work, with a written vision |
-| **Goal** | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: its progress is that of its objectives |
+| **Goal** | Something you aspire to, which can be reached in more than one way. It has no measure or deadline of its own: those are its objectives' |
 | **Objective** | How a goal will be reached: specific, measurable and time-bound, like a SMART goal or a key result |
 | **Project** | A body of work that tasks and events are filed under |
 
@@ -59,12 +59,12 @@ A regular area's page has:
   and due date. Choose **+** on a card to add an objective to it. An objective
   that is not measured has a circle that marks it done.
 - **Projects** and **Habits** in the area, while it has no goals. With goals,
-  choose **⋯** and then **Show projects and habits** to list them on the cards,
-  each under the objectives it carries out. Those that carry out no objective
-  in the area come last on their goal's card, in line with its objectives.
-  Choose **+ Project** there to add a project to the goal.
+  they are listed on the goals' cards, each under the objectives it carries out.
+  Those that carry out no objective in the area come last on their goal's card,
+  in line with its objectives. Choose **+ Project** there to add a project to
+  the goal.
 
-**Remove life area** is in the **⋯** menu too.
+**Remove life area** is in the **⋯** menu.
 
 The name is edited in place, and the kind chip in the top-right corner opens
 the area's color.
@@ -96,6 +96,7 @@ matters**, and a status:
 | Done | Achieved |
 | Dropped | No longer wanted |
 
+The status is chosen at the bottom of the goal's page, beside **Remove goal**.
 A goal's objectives must be moved to another goal or removed before the goal
 can be removed.
 
