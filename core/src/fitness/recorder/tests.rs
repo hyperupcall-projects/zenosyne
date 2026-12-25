@@ -596,7 +596,11 @@ fn alone() -> Options {
 #[test]
 fn a_recording_nobody_started_is_kept_when_it_went_somewhere() {
 	let mut run = Run::new(AUTO, alone());
-	run.now(Event::Begin).go(600, 1.4).go(600, 0.0);
+	run.now(Event::Begin).go(600, 1.4);
+	// Nobody knows yet what it is, but not that it took no effort.
+	let so_far = run.recorder.numbers(START + 600_000).energy_kcal;
+	assert!((20.0..80.0).contains(&so_far), "{so_far}");
+	run.go(600, 0.0);
 	assert_eq!(run.recorder.phase(), Phase::Stopped);
 	let (workout, _) = run.finish().unwrap();
 	assert_eq!(workout.activity, "walking");

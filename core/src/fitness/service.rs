@@ -15,7 +15,7 @@ use super::activity::AUTO;
 use super::live;
 use super::recorder::{Event, Options, Phase, Setup};
 use super::steps::{Counter, StepDay};
-use super::{Activities, DeviceSettings, Settings, Store, Workout, units};
+use super::{Activities, DeviceSettings, Origin, Settings, Store, Workout, units};
 use crate::fsutil::{Kind, write_atomic};
 
 const PLAN: &str = "plan.json";
@@ -104,6 +104,8 @@ pub fn answer(files: &Path, request: &str) -> Result<Value, String> {
 					"saved": saved.workout.id,
 					"title": format!("{} recorded", saved.activity),
 					"text": saved.text,
+					// Nobody pressed anything, so it is news even in the app.
+					"alone": saved.workout.origin == Origin::Automatic,
 				}),
 				None => json!({}),
 			})
@@ -314,6 +316,7 @@ mod tests {
 		assert_eq!(ask(files, stop)["phase"], "stopped");
 		let saved = ask(files, json!({"do": "save"}));
 		assert_eq!(saved["title"], "Walking recorded");
+		assert_eq!(saved["alone"], true);
 		assert!(
 			saved["text"].as_str().unwrap().ends_with(" in 5 min"),
 			"{saved}"

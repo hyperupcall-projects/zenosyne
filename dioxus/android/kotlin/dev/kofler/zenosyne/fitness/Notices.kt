@@ -1,5 +1,6 @@
 package dev.kofler.zenosyne.fitness
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +29,11 @@ internal object Notices {
                 .apply { description = "Workouts that were recorded or ended by themselves"; setSound(null, null) },
         ))
     }
+
+    /** Whether the app is on the screen, where a finished workout opens by itself. */
+    fun watched(): Boolean = ActivityManager.RunningAppProcessInfo()
+        .also(ActivityManager::getMyMemoryState)
+        .importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 
     private fun builder(context: Context, channel: String): Notification.Builder {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel)

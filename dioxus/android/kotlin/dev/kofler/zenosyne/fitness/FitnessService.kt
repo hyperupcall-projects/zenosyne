@@ -262,7 +262,8 @@ class FitnessService : Service() {
             try {
                 val kept = Engine.ask(this@FitnessService, JSONObject().put("do", "save"))
                 if (kept.has("saved")) {
-                    Notices.done(this@FitnessService, kept.getString("title"), kept.getString("text"))
+                    if (kept.optBoolean("alone") || !Notices.watched())
+                        Notices.done(this@FitnessService, kept.getString("title"), kept.getString("text"))
                     Exports.soon(this@FitnessService)
                 }
             } catch (error: Exception) {
