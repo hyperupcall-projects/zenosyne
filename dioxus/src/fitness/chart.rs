@@ -265,12 +265,23 @@ pub fn Bars(
 	} else {
 		0.0
 	};
-	let every = scale.step((high - low).max(high * 0.05));
+	let nothing = known().next().is_none();
+	let every = if nothing {
+		1.0
+	} else {
+		scale.step((high - low).max(high * 0.05))
+	};
 	let bottom = (low / every).floor() * every;
 	let top = ((high / every).ceil() * every).max(bottom + every);
 	let share = |value: f64| ((value - bottom) / (top - bottom) * 100.0).clamp(0.0, 100.0);
 	let ticks: Vec<f64> = (0..=((top - bottom) / every).round() as usize)
 		.map(|index| bottom + index as f64 * every)
+		// Without anything to measure there is only the ground.
+		.take(if nothing && goal.is_none() {
+			1
+		} else {
+			usize::MAX
+		})
 		.collect();
 	let count = bars.len();
 	rsx! {

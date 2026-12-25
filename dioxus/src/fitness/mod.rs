@@ -617,6 +617,27 @@ fn Shell() -> Element {
 				// Its own key, so that a screen starts at its top.
 				div { class: "food-screen", key: "{depth}",
 					{message}
+					if tracker.data.read().is_some() {
+						{over(screen)}
+					} else if tracker.error.read().is_none() {
+						p { class: "hint food-body", role: "status", "Loading…" }
+					}
+				}
+			} else {
+				Tabs { message }
+				Navigation {}
+			}
+			NoticeBar {}
+			if (tracker.adding)() {
+				home::Add {}
+			}
+		}
+	}
+}
+
+/// What a screen shows. Each may count on the data being there.
+fn over(screen: Screen) -> Element {
+	rsx! {
 					match screen {
 						Screen::Record => rsx! { record::Record {} },
 						Screen::Workout(id) => rsx! { workout::Details { key: "{id}", id: id.clone() } },
@@ -630,16 +651,6 @@ fn Shell() -> Element {
 						Screen::IntervalSet(set) => rsx! { activities::SetEdit { set: *set } },
 						Screen::Settings(page) => rsx! { settings::Screen { page } },
 					}
-				}
-			} else {
-				Tabs { message }
-				Navigation {}
-			}
-			NoticeBar {}
-			if (tracker.adding)() {
-				home::Add {}
-			}
-		}
 	}
 }
 
@@ -775,3 +786,6 @@ fn ScreenHead(
 		}
 	}
 }
+
+#[cfg(test)]
+mod tests;

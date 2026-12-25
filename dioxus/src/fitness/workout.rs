@@ -281,6 +281,7 @@ fn histogram(track: &Track, units: Units) -> Element {
 	let Some(histogram) = sections::speeds(track) else {
 		return rsx! {};
 	};
+	let count = histogram.ms.len();
 	let bars: Vec<Bar> = histogram
 		.ms
 		.iter()
@@ -289,7 +290,8 @@ fn histogram(track: &Track, units: Units) -> Element {
 			let from = units.speed_value(histogram.from + histogram.width * index as f64);
 			let to = units.speed_value(histogram.from + histogram.width * (index + 1) as f64);
 			Bar {
-				label: if index % 2 == 0 {
+				// The last would reach past the edge.
+				label: if index % 2 == 0 && index + 1 < count {
 					trimmed(from, 1)
 				} else {
 					String::new()

@@ -23,6 +23,7 @@ const CLOCK: &str = include_str!("../assets/clock.css");
 const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
 const FOOD: &str = include_str!("../assets/food.css");
+const FITNESS: &str = include_str!("../assets/fitness.css");
 const METRICS: &str = include_str!("../assets/metrics.css");
 const DASHBOARDS: &str = include_str!("../assets/dashboards.css");
 
@@ -45,7 +46,7 @@ fn motion_rules() -> String {
 
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{METRICS}\n{DASHBOARDS}\n{}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{FITNESS}\n{METRICS}\n{DASHBOARDS}\n{}",
 		fixed_variables(),
 		scheme_rules(),
 		motion_rules(),

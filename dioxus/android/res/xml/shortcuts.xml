@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Offered when Zenosyne's launcher icon is held. The first three open the
-     creation sheet on their tab, the last the Fitness Tracker, through ShortcutActivity (android/kotlin/dev/kofler/
-     zenosyne/shortcuts). The package is the application ID in Dioxus.toml. -->
+     creation sheet on their tab, the last the Fitness Tracker, through
+     ShortcutActivity (android/kotlin/dev/kofler/zenosyne/shortcuts). The package is the application ID in Dioxus.toml. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new_event"

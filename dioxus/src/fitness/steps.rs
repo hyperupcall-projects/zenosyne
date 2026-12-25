@@ -143,7 +143,8 @@ pub fn Steps() -> Element {
 	let (days, failed): (&[StepDay], _) = match loaded.as_ref() {
 		Some(Ok(days)) => (days, None),
 		Some(Err(error)) => (&[], Some(error.clone())),
-		None => (&[], None),
+		// Nothing is not the same as no steps.
+		None => return rsx! { p { class: "hint", role: "status", "Loading…" } },
 	};
 	let settings = tracker.settings();
 	let units = tracker.units();
