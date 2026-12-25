@@ -332,6 +332,10 @@ pub struct AppearanceSettings {
 	pub hue: crate::theme::calendar::Hue,
 	pub tune_colors: bool,
 	pub tune_strength: crate::theme::calendar::TuneStrength,
+	/// Whether buttons spring, pages slide and the Life tree grows on screen.
+	pub animations: bool,
+	/// Whether the interface makes quiet sounds. Alarms are apart from this.
+	pub interface_sounds: bool,
 }
 
 impl Default for AppearanceSettings {
@@ -342,6 +346,8 @@ impl Default for AppearanceSettings {
 			hue: crate::theme::calendar::Hue::default(),
 			tune_colors: true,
 			tune_strength: crate::theme::calendar::TuneStrength::default(),
+			animations: true,
+			interface_sounds: true,
 		}
 	}
 }

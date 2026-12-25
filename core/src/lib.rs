@@ -34,6 +34,7 @@ pub mod local_changes;
 pub mod logging;
 pub mod marks;
 pub mod more_menu;
+pub mod motion;
 pub mod notes;
 pub mod outage;
 pub mod people;
