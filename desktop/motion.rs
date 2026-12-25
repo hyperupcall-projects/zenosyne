@@ -88,6 +88,8 @@ pub struct Motion {
 	pressed: Option<(Nav, Instant)>,
 	pub tree: Tree,
 	growth: Growth,
+	/// The days of the workouts around today, which the phone records.
+	workouts: Vec<chrono::NaiveDate>,
 	/// The day `growth` is about, so that a new day starts bare without a
 	/// leaf falling.
 	day: Option<chrono::NaiveDate>,
@@ -119,6 +121,10 @@ impl Motion {
 
 	pub fn growth(&self) -> Growth {
 		self.growth
+	}
+
+	pub fn set_workouts(&mut self, days: Vec<chrono::NaiveDate>) {
+		self.workouts = days;
 	}
 
 	fn forget_finished(&mut self, now: Instant) {
@@ -618,8 +624,8 @@ fn changed(state: &State, before: Before) -> Option<Moment> {
 }
 
 /// Today, and how much of it is done: its tasks and habits on the calendar,
-/// and the habits kept that are not on it. While other days are on show it is
-/// what it last was, as today's events are not at hand.
+/// and the habits kept and workouts done that are not on it. While other days
+/// are on show it is what it last was, as today's events are not at hand.
 fn today(state: &State) -> (chrono::NaiveDate, Growth) {
 	let day = zenosyne_core::calendar::day_at(
 		crate::clock::now(),
@@ -649,7 +655,13 @@ fn today(state: &State) -> (chrono::NaiveDate, Growth) {
 					.any(|event| state.habits.habit_of(event) == Some(habit.id.as_str()))
 		})
 		.count();
-	(day, growth.with_kept(off_calendar))
+	let workouts = state
+		.motion
+		.workouts
+		.iter()
+		.filter(|date| **date == day)
+		.count();
+	(day, growth.with_kept(off_calendar + workouts))
 }
 
 /// Whether the main page is one place to the right of where it was, by the
@@ -762,6 +774,22 @@ mod tests {
 			Message::Settings(crate::app::SettingsMessage::InterfaceSoundsToggled(true)),
 		);
 		assert!(state.motion.flights().last().unwrap().leaves.shower > 0);
+	}
+
+	#[test]
+	fn a_workout_from_the_phone_grows_the_tree_on_its_day() {
+		let mut state = state();
+		let day = today(&state).0;
+		state
+			.motion
+			.set_workouts(vec![day.pred_opt().unwrap(), day]);
+		assert_eq!(
+			today(&state).1,
+			Growth {
+				done: 1,
+				planned: 3
+			}
+		);
 	}
 
 	#[test]
