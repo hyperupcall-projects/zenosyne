@@ -21,6 +21,7 @@ mod calendar_data;
 mod calendar_gestures;
 mod choice_sheet;
 mod create;
+mod dashboards;
 mod day;
 mod day_layout;
 mod editor;
@@ -518,6 +519,8 @@ enum Page {
 	ScreenTime,
 	/// More → Food Tracker.
 	Food,
+	/// More → Dashboards.
+	Dashboards,
 	Settings,
 }
 
@@ -529,7 +532,7 @@ impl Page {
 			Self::Do => 0,
 			Self::Tasks => 1,
 			Self::Plan => 2,
-			Self::Habits | Self::ScreenTime | Self::Food => 3,
+			Self::Habits | Self::ScreenTime | Self::Food | Self::Dashboards => 3,
 			Self::Life => 4,
 			Self::Settings => 5,
 		}

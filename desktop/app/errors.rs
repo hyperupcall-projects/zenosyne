@@ -10,7 +10,7 @@ pub(crate) struct Entry {
 
 #[derive(Debug, Default)]
 pub(crate) struct Errors {
-	seen: [Option<String>; 8],
+	seen: [Option<String>; 9],
 	pub entries: Vec<Entry>,
 	pending_sign_in: Option<String>,
 }
@@ -51,6 +51,7 @@ pub(crate) fn capture(state: &mut State) {
 		&state.notes.error,
 		&state.accounts.error,
 		&state.metrics.error,
+		&state.dashboards.page.error,
 	];
 	let pending_sign_in = state.errors.pending_sign_in.take();
 	let mut announced = Vec::new();

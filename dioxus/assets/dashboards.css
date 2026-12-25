@@ -1,0 +1,648 @@
+/* ------------------------------------------------------------- dashboards */
+
+/* The widgets of a page the person puts together (dioxus/src/dashboards).
+   The charts' colors come from core/src/dashboards/chart.rs. */
+.dash-page {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+}
+
+.dash-page p,
+.dash-page h2,
+.dash-page h3,
+.dash-sheet p {
+    margin: 0;
+}
+
+.dash-page button,
+.dash-sheet button {
+    font: inherit;
+    touch-action: manipulation;
+}
+
+.dash-icon {
+    flex: none;
+    display: block;
+}
+
+.dash-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 6px 8px 2px 12px;
+}
+
+.dash-head h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: 22px;
+}
+
+/* The name of the dashboard is what switches to another. */
+.dash-switch {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 40px;
+    margin-inline-start: -6px;
+    padding: 0 6px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: inherit;
+    cursor: pointer;
+}
+
+.dash-switch span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-round {
+    appearance: none;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    cursor: pointer;
+}
+
+.dash-round:active,
+.dash-switch:active,
+.dash-item:active {
+    background: var(--pressed);
+}
+
+.dash-round:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+:is(.dash-page, .dash-sheet) button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+@media (hover: hover) {
+    .dash-round:hover:not(:disabled),
+    .dash-switch:hover,
+    .dash-item:hover,
+    .dash-template:hover,
+    .dash-kind:hover {
+        background: var(--hover);
+    }
+}
+
+.dash-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    /* The column is centered by its padding, so that the whole width scrolls. */
+    padding: 6px max(10px, calc(50% - 520px)) 72px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+.dash-body > * {
+    flex: none;
+}
+
+/* ------------------------------------------------------------ time shown */
+
+.dash-time {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.dash-time .metric-choice {
+    width: auto;
+    min-height: 38px;
+    font-size: 14px;
+}
+
+.dash-pages {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- widgets */
+
+.dash-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: 10px;
+}
+
+.dash-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    /* Clear of the button over the bottom bar when it is brought in sight. */
+    scroll-margin: 10px 0 36px;
+    padding: 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+}
+
+.dash-grid[data-editing="true"] .dash-card {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.dash-card[data-drag="dragged"] {
+    background: var(--pressed);
+    border-style: dashed;
+}
+
+.dash-card[data-drag="target"] {
+    outline: 2px solid var(--accent);
+}
+
+.dash-shown {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-card-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+}
+
+/* The buttons are taller than the title, and may stand out past it. */
+.dash-card-head .dash-round,
+.dash-value .dash-round {
+    width: 34px;
+    height: 34px;
+    margin: -7px 0;
+}
+
+.dash-card-head .dash-round:last-child {
+    margin-inline-end: -8px;
+}
+
+.dash-names {
+    flex: 1;
+    min-width: 0;
+}
+
+.dash-names > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-names h3 {
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 18px;
+}
+
+.dash-names p {
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--muted);
+}
+
+.dash-value {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dash-value strong {
+    font-size: 26px;
+    font-weight: 650;
+    line-height: 32px;
+    white-space: nowrap;
+}
+
+.dash-value .dash-round {
+    margin-inline-end: -8px;
+}
+
+.dash-change {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
+}
+
+.dash-good {
+    color: var(--success);
+}
+
+.dash-goal strong {
+    font-size: 20px;
+    line-height: 26px;
+}
+
+/* The chart takes what is left, and is drawn to fit that. */
+.dash-chart {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 12px;
+}
+
+.dash-chart > svg,
+.dash-touch {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.dash-chart text,
+.dash-kind-picture text {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-touch {
+    cursor: pointer;
+}
+
+.dash-told {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: max-content;
+    max-width: 240px;
+    padding: 6px 10px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-floating);
+    font-size: 13px;
+    pointer-events: none;
+}
+
+.dash-told-title {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.dash-told-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dash-swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.dash-legend {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
+}
+
+.dash-legend span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dash-note {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.dash-card-head > .dash-note {
+    flex: 1;
+}
+
+.dash-note .note-view {
+    min-height: 0;
+}
+
+.dash-nothing {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.dash-nothing .btn {
+    color: var(--on-card);
+}
+
+/* As many on a line as there is room for, evenly. */
+.dash-tools {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(33px, 1fr));
+    justify-items: center;
+    margin: 6px -4px -4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--hairline);
+}
+
+.dash-add {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 46px;
+}
+
+/* -------------------------------------------------------------- choosing */
+
+.dash-empty {
+    font-size: 17px;
+}
+
+.dash-kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.dash-kind,
+.dash-template {
+    appearance: none;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
+    cursor: pointer;
+}
+
+.dash-kind {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 4px 8px;
+}
+
+.dash-kind[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.dash-templates {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-template {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    text-align: start;
+}
+
+/* ---------------------------------------------------------------- sheets */
+
+.dash-items {
+    display: flex;
+    flex-direction: column;
+}
+
+.dash-line {
+    display: flex;
+    align-items: center;
+}
+
+.dash-item {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 6px 8px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.dash-item + .dash-item,
+.dash-line + .dash-line {
+    border-top: 1px solid var(--hairline);
+}
+
+.dash-tick {
+    flex: none;
+    width: 18px;
+    color: var(--accent);
+}
+
+.dash-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dash-answers {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.dash-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-table :is(th, td) {
+    padding: 7px 4px;
+    text-align: end;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.dash-table :is(th, td):first-child {
+    text-align: start;
+}
+
+.dash-table th {
+    position: sticky;
+    top: -12px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--card);
+}
+
+.dash-notice {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 26px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: fit-content;
+    max-width: calc(100% - 28px);
+    margin: 0 auto;
+    padding: 6px 16px;
+    min-height: 44px;
+    background: var(--on-card);
+    color: var(--card);
+    border-radius: 999px;
+    box-shadow: var(--shadow-floating);
+}
+
+.dash-notice span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-notice button {
+    appearance: none;
+    flex: none;
+    min-height: 32px;
+    padding: 0 6px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* ---------------------------------------------------- the widget's editor */
+
+.dash-sample {
+    flex: none;
+    width: 100%;
+    max-width: 580px;
+    margin: 0 auto;
+    padding: 6px 10px 10px;
+}
+
+.dash-settings {
+    gap: 18px;
+    padding-inline: max(12px, calc(50% - 280px));
+    border-top: 1px solid var(--hairline);
+}
+
+.dash-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-section h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.dash-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 42px;
+}
+
+.dash-setting .metric-choice {
+    width: auto;
+    max-width: 60%;
+}
+
+.dash-number {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dash-segments {
+    display: flex;
+    overflow: hidden;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+}
+
+.dash-segments button {
+    appearance: none;
+    min-width: 42px;
+    min-height: 38px;
+    padding: 0 12px;
+    background: transparent;
+    border: 0;
+    border-inline-start: 1px solid var(--hairline);
+    color: inherit;
+    cursor: pointer;
+}
+
+.dash-segments button:first-child {
+    border: 0;
+}
+
+.dash-segments button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    font-weight: 600;
+}
+
+.dash-segments button:focus-visible {
+    outline-offset: -3px;
+}

@@ -151,6 +151,7 @@ pub(super) fn PollLocalChanges() -> Element {
 	let notes_store = use_context::<notes::NotesStore>();
 	let crate::food::Changes(mut food_changes) = use_context();
 	let crate::metrics::Numbers(mut numbers) = use_context();
+	let board = use_context::<crate::dashboards::Board>();
 	// Follow the settings, which another process or another device (through
 	// sync) can change. The view is only re-rendered when what it was given
 	// differs, so the desktop saving its window size, say, costs one read.
@@ -287,6 +288,7 @@ pub(super) fn PollLocalChanges() -> Element {
 			if moved(|c| c.food) {
 				food_changes += 1;
 			}
+			board.changed(moved(|c| c.dashboards), new_day || moved(|c| c.metrics));
 			if moved(|c| c.alarms) {
 				saved_alarms.reload();
 				reminders::republish(&config.peek());
@@ -350,6 +352,7 @@ pub(super) fn SessionProvider(children: Element) -> Element {
 	use_context_provider(calendar_data::Loader::default);
 	let sync = use_sync_state();
 	use_context_provider(|| sync);
+	crate::dashboards::provide(session.config, zenosyne_core::task_db::path());
 	alarms::use_shared();
 	timekeeping::provide();
 	timetables::provide();

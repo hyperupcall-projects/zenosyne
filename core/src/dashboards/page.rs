@@ -6,10 +6,11 @@
 //! of it can be tried without a window.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
-use super::store::{Change, Library};
+use super::store::{Change, Library, Store};
 use super::view::Moment;
 use super::{
 	Body, Dashboard, Height, Range, Template, View, Widget, WidgetEdit, WidgetForm, WidgetKind,
@@ -86,8 +87,9 @@ pub struct Moved {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
-	/// The database answered.
-	Loaded(Result<Library, String>, Option<String>),
+	/// The database answered: what is in it, and which dashboard was open
+	/// last. The number is [`Page::edits`] from when it was asked.
+	Loaded(u64, Result<Library, String>, Option<String>),
 	Viewed(u64, Result<Vec<View>, String>),
 	Previewed(u64, Box<Result<Vec<View>, String>>),
 	Saved(Result<(), String>),
@@ -154,7 +156,55 @@ pub enum Effect {
 	Log(Reading),
 	/// Open this dashboard the next time.
 	Remember(String),
+	/// Scroll until this widget is in sight.
+	Reveal(String),
 	Cue(Cue),
+}
+
+impl Effect {
+	/// What to tell the page when it could not be carried out at all, so that
+	/// it does not wait for an answer.
+	pub fn failed(&self, error: &str) -> Option<Act> {
+		let error = error.to_owned();
+		match self {
+			Self::View(asked, ..) => Some(Act::Viewed(*asked, Err(error))),
+			Self::Save(_) => Some(Act::Saved(Err(error))),
+			Self::Log(_) => Some(Act::Logged(Err(error))),
+			Self::Preview(..) | Self::Remember(_) | Self::Reveal(_) | Self::Cue(_) => None,
+		}
+	}
+
+	/// Carries it out in the database at `path`, away from the screen, and
+	/// says what came of it. What only the app itself can do does nothing.
+	pub fn run(self, path: &Path) -> Option<Act> {
+		match self {
+			Self::View(asked, widgets, moment) => Some(Act::Viewed(
+				asked,
+				super::view::read(path, &widgets, moment),
+			)),
+			Self::Preview(asked, widget, moment) => Some(Act::Previewed(
+				asked,
+				Box::new(super::view::read(path, &[widget], moment)),
+			)),
+			Self::Save(change) => Some(Act::Saved(Store::at(path).save(&change))),
+			Self::Log(reading) => Some(Act::Logged(
+				crate::metrics::Store::at(path).put_reading(&reading),
+			)),
+			Self::Remember(id) => {
+				if let Err(error) = Store::at(path).remember(&id) {
+					log::warn!("could not keep which dashboard is open: {error}");
+				}
+				None
+			}
+			Self::Reveal(_) | Self::Cue(_) => None,
+		}
+	}
+}
+
+/// Reads the dashboards at `path`, `edits` being [`Page::edits`].
+pub fn load(path: &Path, edits: u64) -> Act {
+	let store = Store::at(path);
+	Act::Loaded(edits, store.load(), store.last_open())
 }
 
 /// How much can be taken back.
@@ -187,6 +237,8 @@ pub struct Page {
 	/// Changes that wait for the one being saved, so that they are written in
 	/// the order they were made.
 	waiting: VecDeque<Change>,
+	/// How many changes were made here.
+	edits: u64,
 	/// Number what was asked for, so that a late answer to an older question
 	/// is not taken for the newest.
 	asked: u64,
@@ -216,6 +268,12 @@ impl Page {
 			Some(span) => span.label(today),
 			None => "Since the first entry".into(),
 		}
+	}
+
+	/// Counts the changes made here. A read that began before the last one does
+	/// not have it, so it is not taken over.
+	pub fn edits(&self) -> u64 {
+		self.edits
 	}
 
 	/// What there is to take back.
@@ -288,6 +346,7 @@ impl Page {
 
 	fn save(&mut self, change: Change) -> Vec<Effect> {
 		self.error = None;
+		self.edits += 1;
 		if self.saving {
 			self.waiting.push_back(change);
 			return Vec::new();
@@ -344,16 +403,17 @@ impl Page {
 			widget: widget.to_owned(),
 			cue,
 		});
-		vec![Effect::Cue(cue)]
+		vec![Effect::Cue(cue), Effect::Reveal(widget.to_owned())]
 	}
 
 	/// Does `act`, and says what the app has to do for it. `catalog` is every
 	/// metric there is.
 	pub fn act(&mut self, act: Act, catalog: &[Metric], now: Now) -> Vec<Effect> {
 		match act {
-			Act::Loaded(Ok(library), last) => {
-				// What is still being saved is not in what was read.
-				if self.saving {
+			Act::Loaded(edits, Ok(library), last) => {
+				// What is still being saved is not in what was read. Saving it
+				// brings on another read.
+				if self.saving || edits != self.edits {
 					return Vec::new();
 				}
 				let first = !self.loaded;
@@ -373,7 +433,7 @@ impl Page {
 				self.open(self.current.clone().or(last));
 				self.view(now)
 			}
-			Act::Loaded(Err(error), _) => {
+			Act::Loaded(_, Err(error), _) => {
 				self.error = Some(error);
 				Vec::new()
 			}
@@ -437,9 +497,12 @@ impl Page {
 			Act::ShowWidgetMenu(id) => self.show(Over::WidgetMenu(id)),
 			Act::ShowTable(id) => self.show(Over::Table(id)),
 			Act::Close => {
+				// Making a widget takes the whole page, which then has to come
+				// back to where it was.
+				let changed = self.form().and_then(|form| form.id.clone());
 				self.over = None;
 				self.preview = None;
-				Vec::new()
+				changed.map(Effect::Reveal).into_iter().collect()
 			}
 
 			Act::Choose(id) => self.go_to(id, now),
@@ -450,7 +513,7 @@ impl Page {
 				// There is nothing on it to look at yet.
 				let empty = self.widgets().next().is_none();
 				self.editing = empty;
-				effects.push(Effect::Cue(Cue::Add));
+				effects.push(Effect::Cue(Cue::Arrange));
 				effects
 			}
 			Act::StartNaming => {
@@ -560,7 +623,7 @@ impl Page {
 				};
 				let mut effects = self.change("Duplicate", change);
 				effects.extend(self.view(now));
-				effects.extend(self.moved(&copy, Cue::Add));
+				effects.extend(self.moved(&copy, Cue::Arrange));
 				effects
 			}
 			Act::RemoveWidget(id) => {
@@ -671,7 +734,7 @@ impl Page {
 			return Vec::new();
 		}
 		let mut effects = self.change("Move", change);
-		effects.extend(self.moved(id, Cue::Drop));
+		effects.extend(self.moved(id, Cue::Arrange));
 		effects
 	}
 
@@ -702,7 +765,9 @@ impl Page {
 		let mut effects = self.change(if added { "Add" } else { "Change" }, change);
 		effects.extend(self.view(now));
 		if added {
-			effects.extend(self.moved(&id, Cue::Add));
+			effects.extend(self.moved(&id, Cue::Arrange));
+		} else {
+			effects.push(Effect::Reveal(id));
 		}
 		effects
 	}

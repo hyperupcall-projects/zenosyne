@@ -322,7 +322,12 @@ fn notes_untitled() -> &'static str {
 
 // ----------------------------------------------------------------- markdown
 
-fn styled<'a>(runs: Vec<Inline>, size: f32, bold: bool) -> Element<'a, Message> {
+fn styled<'a>(
+	runs: Vec<Inline>,
+	size: f32,
+	bold: bool,
+	ink: Option<Color>,
+) -> Element<'a, Message> {
 	let spans: Vec<_> = runs
 		.into_iter()
 		.map(|run| {
@@ -345,7 +350,7 @@ fn styled<'a>(runs: Vec<Inline>, size: f32, bold: bool) -> Element<'a, Message> 
 			};
 			span(run.text)
 				.font(font)
-				.color(INK)
+				.color_maybe(ink)
 				.underline(run.link.is_some())
 				.strikethrough(run.strike)
 				.link_maybe(run.link)
@@ -360,6 +365,21 @@ fn styled<'a>(runs: Vec<Inline>, size: f32, bold: bool) -> Element<'a, Message> 
 
 /// A note's text as it reads, on a note's background.
 pub(crate) fn rendered<'a>(body: &str, size: f32) -> Element<'a, Message> {
+	render(body, size, Some(INK))
+}
+
+/// The same in the color of the text around it.
+pub(crate) fn rendered_plainly<'a>(body: &str, size: f32) -> Element<'a, Message> {
+	render(body, size, None)
+}
+
+fn render<'a>(body: &str, size: f32, ink: Option<Color>) -> Element<'a, Message> {
+	// What is behind code and beside a quote. Where the text's color is not
+	// known, a middle gray shows on light and dark alike.
+	let faint = move |alpha| Color {
+		a: alpha,
+		..ink.unwrap_or(Color::from_rgb8(0x80, 0x80, 0x80))
+	};
 	let blocks = markdown::parse(body);
 	if blocks.is_empty() {
 		return text("Nothing written yet. Switch to Edit to start.")
@@ -377,9 +397,9 @@ pub(crate) fn rendered<'a>(body: &str, size: f32) -> Element<'a, Message> {
 					3 => 1.15,
 					_ => 1.0,
 				};
-				styled(text, size * scale, true)
+				styled(text, size * scale, true, ink)
 			}
-			Block::Paragraph(text) => styled(text, size, false),
+			Block::Paragraph(text) => styled(text, size, false, ink),
 			Block::Item {
 				depth,
 				marker,
@@ -394,8 +414,8 @@ pub(crate) fn rendered<'a>(body: &str, size: f32) -> Element<'a, Message> {
 				};
 				row![
 					Space::new().width(depth as f32 * size * 1.2),
-					container(text(glyph).size(size).color(INK)).width(size * 1.5),
-					styled(runs, size, false),
+					container(text(glyph).size(size).color_maybe(ink)).width(size * 1.5),
+					styled(runs, size, false, ink),
 				]
 				.into()
 			}
@@ -403,31 +423,33 @@ pub(crate) fn rendered<'a>(body: &str, size: f32) -> Element<'a, Message> {
 				container(Space::new())
 					.width(3.0)
 					.height(size * 1.3)
-					.style(|_| container::Style {
-						background: Some(FADED_INK.into()),
+					.style(move |_| container::Style {
+						background: Some(faint(0.65).into()),
 						..Default::default()
 					}),
-				styled(runs, size, false),
+				styled(runs, size, false, ink),
 			]
 			.spacing(8.0)
 			.into(),
-			Block::Code(code) => container(text(code).size(size).font(Font::MONOSPACE).color(INK))
-				.padding(6.0)
-				.width(Fill)
-				.style(|_| container::Style {
-					background: Some(Color { a: 0.07, ..INK }.into()),
-					border: Border {
-						radius: crate::ui::controls::RADIUS_SMALL.into(),
+			Block::Code(code) => {
+				container(text(code).size(size).font(Font::MONOSPACE).color_maybe(ink))
+					.padding(6.0)
+					.width(Fill)
+					.style(move |_| container::Style {
+						background: Some(faint(if ink.is_some() { 0.07 } else { 0.2 }).into()),
+						border: Border {
+							radius: crate::ui::controls::RADIUS_SMALL.into(),
+							..Default::default()
+						},
 						..Default::default()
-					},
-					..Default::default()
-				})
-				.into(),
+					})
+					.into()
+			}
 			Block::Rule => container(Space::new())
 				.width(Fill)
 				.height(1.0)
-				.style(|_| container::Style {
-					background: Some(Color { a: 0.3, ..INK }.into()),
+				.style(move |_| container::Style {
+					background: Some(faint(if ink.is_some() { 0.3 } else { 0.5 }).into()),
 					..Default::default()
 				})
 				.into(),

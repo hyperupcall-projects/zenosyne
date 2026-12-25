@@ -57,6 +57,14 @@ impl Template {
 		}
 	}
 
+	/// What it is called where one is chosen.
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Blank => "Blank",
+			named => named.name(),
+		}
+	}
+
 	pub fn hint(self) -> &'static str {
 		match self {
 			Self::Blank => "Start with nothing on it.",

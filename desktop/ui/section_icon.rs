@@ -36,7 +36,16 @@ pub(crate) enum ActionIcon {
 	Trash,
 	ChevronUp,
 	ChevronDown,
+	ChevronLeft,
 	ChevronRight,
+	Plus,
+	Cross,
+	Pencil,
+	/// Two arrows apart, or towards each other.
+	Wider,
+	Narrower,
+	Taller,
+	Shorter,
 	OpenExternal,
 	/// Three dots, for a menu of less common actions.
 	More,
@@ -111,7 +120,10 @@ impl<C: Fn(&Theme) -> iced::Color> canvas::Program<Message> for ActionIconCanvas
 				frame.stroke(&Path::line(p(10.0, 10.5), p(10.0, 16.5)), stroke);
 				frame.stroke(&Path::line(p(14.0, 10.5), p(14.0, 16.5)), stroke);
 			}
-			ActionIcon::ChevronUp | ActionIcon::ChevronDown | ActionIcon::ChevronRight => {
+			ActionIcon::ChevronUp
+			| ActionIcon::ChevronDown
+			| ActionIcon::ChevronLeft
+			| ActionIcon::ChevronRight => {
 				let bold = Stroke {
 					width: (2.6 * s).max(1.8),
 					..stroke
@@ -119,6 +131,7 @@ impl<C: Fn(&Theme) -> iced::Color> canvas::Program<Message> for ActionIconCanvas
 				let [a, b, c] = match self.icon {
 					ActionIcon::ChevronUp => [(4.5, 15.5), (12.0, 8.0), (19.5, 15.5)],
 					ActionIcon::ChevronDown => [(4.5, 8.5), (12.0, 16.0), (19.5, 8.5)],
+					ActionIcon::ChevronLeft => [(15.5, 4.5), (8.0, 12.0), (15.5, 19.5)],
 					_ => [(8.5, 4.5), (16.0, 12.0), (8.5, 19.5)],
 				};
 				let chevron = Path::new(|path| {
@@ -127,6 +140,51 @@ impl<C: Fn(&Theme) -> iced::Color> canvas::Program<Message> for ActionIconCanvas
 					path.line_to(p(c.0, c.1));
 				});
 				frame.stroke(&chevron, bold);
+			}
+			ActionIcon::Plus => {
+				frame.stroke(&Path::line(p(12.0, 5.0), p(12.0, 19.0)), stroke);
+				frame.stroke(&Path::line(p(5.0, 12.0), p(19.0, 12.0)), stroke);
+			}
+			ActionIcon::Cross => {
+				frame.stroke(&Path::line(p(6.0, 6.0), p(18.0, 18.0)), stroke);
+				frame.stroke(&Path::line(p(18.0, 6.0), p(6.0, 18.0)), stroke);
+			}
+			ActionIcon::Pencil => {
+				let pencil = Path::new(|b| {
+					b.move_to(p(4.0, 20.0));
+					b.line_to(p(5.0, 15.5));
+					b.line_to(p(15.8, 4.7));
+					b.line_to(p(19.3, 8.2));
+					b.line_to(p(8.5, 19.0));
+					b.close();
+				});
+				frame.stroke(&pencil, stroke);
+			}
+			ActionIcon::Wider | ActionIcon::Narrower | ActionIcon::Taller | ActionIcon::Shorter => {
+				let across = matches!(self.icon, ActionIcon::Wider | ActionIcon::Narrower);
+				// Each arrow from its tail to its tip, along one axis.
+				let (tail, tip, back) = match self.icon {
+					ActionIcon::Wider | ActionIcon::Taller => (14.0, 21.0, 17.0),
+					_ => (21.0, 14.0, 18.0),
+				};
+				for side in [1.0, -1.0] {
+					let q = |along: f32, off: f32| {
+						let along = 12.0 + side * (along - 12.0);
+						if across {
+							p(along, 12.0 + off)
+						} else {
+							p(12.0 + off, along)
+						}
+					};
+					let arrow = Path::new(|b| {
+						b.move_to(q(tail, 0.0));
+						b.line_to(q(tip, 0.0));
+						b.move_to(q(back, -4.0));
+						b.line_to(q(tip, 0.0));
+						b.line_to(q(back, 4.0));
+					});
+					frame.stroke(&arrow, stroke);
+				}
 			}
 			ActionIcon::OpenExternal => {
 				let box_path = Path::new(|b| {

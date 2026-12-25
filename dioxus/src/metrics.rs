@@ -16,7 +16,7 @@ use crate::editor::worker;
 pub struct Numbers(pub Signal<Current>);
 
 /// A drop-down whose options are told apart by their place.
-fn choose<T: Clone + PartialEq + 'static>(
+pub(crate) fn choose<T: Clone + PartialEq + 'static>(
 	label: &'static str,
 	options: Vec<T>,
 	chosen: &T,
@@ -47,9 +47,13 @@ fn choose<T: Clone + PartialEq + 'static>(
 }
 
 /// The button that shows which metric is chosen, and the sheet to choose
-/// another from.
+/// another from. `among` says which ones are offered, if not all of them.
 #[component]
-pub fn MetricField(name: Option<String>, on_pick: EventHandler<Metric>) -> Element {
+pub fn MetricField(
+	name: Option<String>,
+	#[props(default)] among: Option<Callback<Metric, bool>>,
+	on_pick: EventHandler<Metric>,
+) -> Element {
 	let mut open = use_signal(|| false);
 	rsx! {
 		button {
@@ -62,6 +66,7 @@ pub fn MetricField(name: Option<String>, on_pick: EventHandler<Metric>) -> Eleme
 		}
 		if open() {
 			MetricSheet {
+				among,
 				on_close: move |()| open.set(false),
 				on_pick: move |metric| {
 					open.set(false);
@@ -73,9 +78,14 @@ pub fn MetricField(name: Option<String>, on_pick: EventHandler<Metric>) -> Eleme
 }
 
 /// Every metric there is, by where it comes from, with a search over them and
-/// a way to make up another.
+/// a way to make up another. Where only some are offered none can be made up,
+/// as it might not be one of them.
 #[component]
-pub fn MetricSheet(on_pick: EventHandler<Metric>, on_close: EventHandler<()>) -> Element {
+pub fn MetricSheet(
+	#[props(default)] among: Option<Callback<Metric, bool>>,
+	on_pick: EventHandler<Metric>,
+	on_close: EventHandler<()>,
+) -> Element {
 	let Numbers(current) = use_context();
 	let mut query = use_signal(String::new);
 	let mut making = use_signal(|| false);
@@ -88,6 +98,7 @@ pub fn MetricSheet(on_pick: EventHandler<Metric>, on_close: EventHandler<()>) ->
 				.catalog
 				.iter()
 				.filter(|metric| metric.group == group && metric.matches(&typed))
+				.filter(|metric| among.is_none_or(|among| among.call((*metric).clone())))
 				.cloned()
 				.collect::<Vec<_>>();
 			(group, metrics)
@@ -132,7 +143,7 @@ pub fn MetricSheet(on_pick: EventHandler<Metric>, on_close: EventHandler<()>) ->
 							r#type: "search",
 							placeholder: "Search: weight, protein, an app…",
 							aria_label: "Search",
-							value: "{query}",
+							initial_value: "{query}",
 							oninput: move |event| query.set(event.value()),
 						}
 						if groups.is_empty() {
@@ -156,11 +167,13 @@ pub fn MetricSheet(on_pick: EventHandler<Metric>, on_close: EventHandler<()>) ->
 								}
 							}
 						}
-						button {
-							class: "btn",
-							r#type: "button",
-							onclick: move |_| making.set(true),
-							"{make}"
+						if among.is_none() {
+							button {
+								class: "btn",
+								r#type: "button",
+								onclick: move |_| making.set(true),
+								"{make}"
+							}
 						}
 					}
 				}
@@ -223,7 +236,7 @@ fn NewMetric(name: String, on_made: EventHandler<Metric>, on_back: EventHandler<
 					class: "client-input",
 					r#type: "text",
 					placeholder: "Pages read",
-					value: "{name}",
+					initial_value: "{name}",
 					oninput: move |event| {
 						error.set(None);
 						name.set(event.value());
@@ -236,7 +249,7 @@ fn NewMetric(name: String, on_made: EventHandler<Metric>, on_back: EventHandler<
 					class: "client-input",
 					r#type: "text",
 					placeholder: "pages (optional)",
-					value: "{unit}",
+					initial_value: "{unit}",
 					oninput: move |event| unit.set(event.value()),
 				}
 			}

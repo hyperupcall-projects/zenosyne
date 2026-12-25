@@ -781,7 +781,7 @@ fn number<'a>(
 }
 
 /// A row of choices inside one outline, the chosen one filled in.
-fn segmented<'a, const N: usize>(
+pub(super) fn segmented<'a, const N: usize>(
 	options: [(&'static str, bool, Option<Message>); N],
 	size: f32,
 ) -> Element<'a, Message> {

@@ -1521,69 +1521,7 @@ fn menu<'a>(
 
 /// Scrolls the list just enough to show the whole row of the task `id`.
 pub fn reveal_task(id: &str) -> iced::Task<Message> {
-	use iced::advanced::widget::operation::{Operation, Outcome, scrollable};
-	use iced::{Vector, widget::Id};
-
-	struct Reveal {
-		row: Id,
-		scroller: Id,
-		pane: Option<(Rectangle, Vector)>,
-		bounds: Option<Rectangle>,
-	}
-
-	impl Operation<Message> for Reveal {
-		fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
-			operate(self);
-		}
-
-		fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
-			if id == Some(&self.row) {
-				self.bounds = Some(bounds);
-			}
-		}
-
-		fn scrollable(
-			&mut self,
-			id: Option<&Id>,
-			bounds: Rectangle,
-			_content: Rectangle,
-			translation: Vector,
-			_state: &mut dyn scrollable::Scrollable,
-		) {
-			if id == Some(&self.scroller) {
-				self.pane = Some((bounds, translation));
-			}
-		}
-
-		fn finish(&self) -> Outcome<Message> {
-			let (Some((pane, translation)), Some(row)) = (self.pane, self.bounds) else {
-				return Outcome::None;
-			};
-			let top = row.y - translation.y;
-			let (above, below) = (pane.y - top, top + row.height - pane.y - pane.height);
-			let y = if above > 0.0 {
-				translation.y - above - 8.0
-			} else if below > 0.0 {
-				translation.y + below + 8.0
-			} else {
-				return Outcome::None;
-			};
-			Outcome::Chain(Box::new(scrollable::scroll_to(
-				self.scroller.clone(),
-				scrollable::AbsoluteOffset {
-					x: None,
-					y: Some(y.max(0.0)),
-				},
-			)))
-		}
-	}
-
-	iced::advanced::widget::operate(Reveal {
-		row: row_id(id),
-		scroller: Id::new(SCROLLER),
-		pane: None,
-		bounds: None,
-	})
+	controls::reveal(row_id(id), iced::widget::Id::new(SCROLLER))
 }
 
 #[cfg(test)]

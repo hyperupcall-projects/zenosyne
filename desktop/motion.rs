@@ -243,6 +243,8 @@ pub struct Before {
 	/// How many timers had finished.
 	finished: usize,
 	stopwatch: bool,
+	/// How many times something moved on a dashboard.
+	dashboards: u64,
 	saving: bool,
 	/// The routine step on show.
 	step: Option<(usize, usize)>,
@@ -301,6 +303,7 @@ pub fn before(state: &State, message: &Message) -> Before {
 		on_break: on_break(state),
 		finished: finished_timers(state),
 		stopwatch: state.timekeeping.library.stopwatch.running(),
+		dashboards: state.dashboards.cues(),
 		saving: state.inbox.draft.as_ref().is_some_and(|draft| draft.saving),
 		step: step(state),
 		finishing: finishing(state, message),
@@ -593,6 +596,11 @@ fn changed(state: &State, before: Before) -> Option<Moment> {
 	}
 	if state.timekeeping.library.stopwatch.running() && !before.stopwatch {
 		return Some(Moment::new(Cue::TimerStart));
+	}
+	if state.dashboards.cues() != before.dashboards
+		&& let Some((cue, widget)) = state.dashboards.cue()
+	{
+		return Some(widget.map_or_else(|| Moment::new(cue), |widget| Moment::of(cue, widget)));
 	}
 	if on_break(state) && !before.on_break {
 		return Some(Moment::new(Cue::Break));

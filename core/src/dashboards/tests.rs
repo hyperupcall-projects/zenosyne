@@ -451,6 +451,18 @@ fn a_heatmap_tells_none_from_unknown() {
 			drawing.spots.len()
 		);
 	}
+	// The last day of February makes way for the name of March.
+	let view = fixture.view(body.clone(), moment(Range::Days(90), 0, day(28)));
+	let drawing = chart::draw(&view.content, 330.0, 150.0);
+	let months: Vec<_> = drawing
+		.shapes
+		.iter()
+		.filter_map(|shape| match shape {
+			Shape::Text { y, text, .. } if *y < 10.0 => Some(text.as_str()),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(months, ["Mar", "Apr", "May"]);
 	// A month is laid out like a calendar's page.
 	let month = fixture.view(body, moment(Range::Days(30), 0, day(30)));
 	let drawing = chart::draw(&month.content, 330.0, 200.0);
@@ -660,26 +672,11 @@ fn carry_out(page: &mut Page, fixture: &Fixture, effects: Vec<Effect>, now: Now)
 	let mut cues = Vec::new();
 	let mut effects = std::collections::VecDeque::from(effects);
 	while let Some(effect) = effects.pop_front() {
-		let act = match effect {
-			Effect::View(asked, widgets, moment) => {
-				Act::Viewed(asked, view::read(&fixture.path, &widgets, moment))
-			}
-			Effect::Preview(asked, widget, moment) => Act::Previewed(
-				asked,
-				Box::new(view::read(&fixture.path, &[widget], moment)),
-			),
-			Effect::Save(change) => Act::Saved(fixture.store().save(&change)),
-			Effect::Log(reading) => Act::Logged(Numbers::at(&fixture.path).put_reading(&reading)),
-			Effect::Remember(id) => {
-				fixture.store().remember(&id).unwrap();
-				continue;
-			}
-			Effect::Cue(cue) => {
-				cues.push(cue);
-				continue;
-			}
-		};
-		effects.extend(page.act(act, &[], now));
+		if let Effect::Cue(cue) = effect {
+			cues.push(cue);
+		} else if let Some(act) = effect.run(&fixture.path) {
+			effects.extend(page.act(act, &[], now));
+		}
 	}
 	cues
 }
@@ -710,7 +707,7 @@ fn the_page_does_what_its_buttons_say() {
 			cues
 		}};
 	}
-	act!(Act::Loaded(fixture.store().load(), None));
+	act!(load(&fixture.path, page.edits()));
 	assert!(page.loaded && page.dashboard().is_none());
 	act!(Act::Create(Template::Blank));
 	assert!(page.editing, "there is nothing to look at yet");
@@ -727,7 +724,7 @@ fn the_page_does_what_its_buttons_say() {
 		page.preview.as_ref().unwrap().content,
 		Content::Chart(_)
 	));
-	assert_eq!(act!(Act::SaveWidget), [Cue::Add]);
+	assert_eq!(act!(Act::SaveWidget), [Cue::Arrange]);
 	assert_eq!(page.over, None);
 	let id = page.widgets().next().unwrap().id.clone();
 	assert_eq!(page.views[&id].title, "Weight");
@@ -736,8 +733,22 @@ fn the_page_does_what_its_buttons_say() {
 	assert_eq!(page.library.widget(&id).unwrap().body.width, COLUMNS);
 	act!(Act::DuplicateWidget(id.clone()));
 	let copy = page.widgets().nth(1).unwrap().id.clone();
-	assert_eq!(act!(Act::DropWidget(copy.clone(), id.clone())), [Cue::Drop]);
+	assert_eq!(
+		act!(Act::DropWidget(copy.clone(), id.clone())),
+		[Cue::Arrange]
+	);
 	assert_eq!(page.widgets().next().unwrap().id, copy);
+	// Making a widget takes the whole page, which comes back to it.
+	act!(Act::EditWidget(copy.clone()));
+	assert_eq!(
+		page.act(Act::Close, &catalog, now),
+		[Effect::Reveal(copy.clone())]
+	);
+	act!(Act::EditWidget(copy.clone()));
+	assert!(
+		page.act(Act::SaveWidget, &catalog, now)
+			.contains(&Effect::Reveal(copy.clone()))
+	);
 	act!(Act::RemoveWidget(copy));
 	assert_eq!(page.notice.as_ref().unwrap().text, "Removed Weight");
 	act!(Act::Undo);
@@ -789,7 +800,7 @@ fn the_page_does_what_its_buttons_say() {
 fn changes_are_written_one_after_another() {
 	let now = now(day(20));
 	let mut page = Page::default();
-	page.act(Act::Loaded(Ok(Library::default()), None), &[], now);
+	page.act(Act::Loaded(0, Ok(Library::default()), None), &[], now);
 	let saves = |effects: Vec<Effect>| -> Vec<Change> {
 		effects
 			.into_iter()
@@ -810,9 +821,26 @@ fn changes_are_written_one_after_another() {
 		"it waits for the first"
 	);
 	// What was read meanwhile is older than what is on the screen.
-	page.act(Act::Loaded(Ok(Library::default()), None), &[], now);
+	let older = Act::Loaded(page.edits(), Ok(Library::default()), None);
+	page.act(older, &[], now);
 	assert_eq!(page.dashboard().unwrap().name, "Mine");
 	let next = saves(page.act(Act::Saved(Ok(())), &[], now));
 	assert_eq!(next[0].dashboards[0].name, "Mine");
 	assert!(saves(page.act(Act::Saved(Ok(())), &[], now)).is_empty());
+	// So is what a read brings that began before they were saved.
+	page.act(Act::Loaded(1, Ok(Library::default()), None), &[], now);
+	assert_eq!(page.dashboard().unwrap().name, "Mine");
+	let newer = Act::Loaded(page.edits(), Ok(Library::default()), None);
+	page.act(newer, &[], now);
+	assert_eq!(page.dashboard(), None);
+}
+
+#[test]
+fn a_size_changes_by_what_can_be_seen_of_it() {
+	assert_eq!(step_width(4, 2, false), Some(1));
+	assert_eq!(step_width(4, 2, true), None);
+	assert_eq!(step_width(1, 2, true), Some(2));
+	assert_eq!(step_width(1, 4, false), None);
+	assert_eq!(Height::Short.step(true), Some(Height::Normal));
+	assert_eq!(Height::Tall.step(true), None);
 }
