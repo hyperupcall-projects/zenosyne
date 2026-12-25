@@ -282,14 +282,37 @@ fn number(
 	on: EventHandler<Edit>,
 ) -> Element {
 	rsx! {
-		input {
-			class: "client-input metric-number",
-			r#type: "text",
-			inputmode: "decimal",
-			placeholder: "Number",
-			aria_label: "{label}",
-			value: "{value}",
-			oninput: move |event| on.call(edit(event.value())),
+		NumberField { label, value: value.to_owned(), on_input: move |typed| on.call(edit(typed)) }
+	}
+}
+
+/// A number being typed. The page is drawn again for every digit, and a field
+/// that is given its text each time loses those typed in the meantime. So it
+/// is only given one that did not come from it, such as when another metric
+/// clears the number, and then starts over.
+#[component]
+fn NumberField(label: &'static str, value: String, on_input: EventHandler<String>) -> Element {
+	let mut typed = use_hook(|| CopyValue::new(value.clone()));
+	let mut given = use_hook(|| CopyValue::new(0_u32));
+	if *typed.peek() != value {
+		typed.set(value.clone());
+		given += 1;
+	}
+	rsx! {
+		for given in [given()] {
+			input {
+				key: "{given}",
+				class: "client-input metric-number",
+				r#type: "text",
+				inputmode: "decimal",
+				placeholder: "Number",
+				aria_label: "{label}",
+				initial_value: "{value}",
+				oninput: move |event| {
+					typed.set(event.value());
+					on_input.call(event.value());
+				},
+			}
 		}
 	}
 }
