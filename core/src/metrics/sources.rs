@@ -310,18 +310,33 @@ impl Reader {
 		agg: Agg,
 		unit: &Unit,
 	) -> Result<Vec<Point>> {
-		let samples = self.samples(&metric.key)?;
-		Ok(bucket
+		bucket
 			.split(span)
 			.into_iter()
-			.map(|period| shown(metric, total(&samples, period, agg), unit))
-			.collect())
+			.map(|period| self.total(metric, period, agg, unit))
+			.collect()
 	}
 
 	/// What `metric` comes to over all of `span`, in `unit`.
+	///
+	/// Today is left out of an average day and a lowest day when others are
+	/// known. At breakfast there is little in it yet, which would pull both
+	/// down for no reason.
 	pub fn total(&self, metric: &Metric, span: Period, agg: Agg, unit: &Unit) -> Result<Point> {
 		let samples = self.samples(&metric.key)?;
-		Ok(shown(metric, total(&samples, span, agg), unit))
+		let mut point = total(&samples, span, agg);
+		if metric.kind == Kind::Flow
+			&& matches!(agg, Agg::Mean | Agg::Min)
+			&& span.contains(self.today)
+			&& span.start < self.today
+		{
+			let over = Period::new(span.start, self.today - Days::new(1));
+			let before = total(&samples, over, agg);
+			if before.value.is_some() {
+				point.value = before.value;
+			}
+		}
+		Ok(shown(metric, point, unit))
 	}
 
 	/// How `target` has gone since `start` (or the first value), going from

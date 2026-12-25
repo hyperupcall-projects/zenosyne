@@ -601,6 +601,50 @@ fn screen_time_reaches_the_desktop() {
 	assert_eq!(metric.name, "Feed");
 }
 
+/// Two devices changing one dashboard, and even one widget of it, keep both
+/// changes.
+#[test]
+fn a_dashboard_changed_on_two_devices_has_both_changes() {
+	use crate::dashboards::{Body, Height, Store, Template};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let (here, there) = (Store::at(&desktop), Store::at(&phone));
+	let (id, change) = here.load().unwrap().create(Template::Body, &[]);
+	here.save(&change).unwrap();
+	server.settle(&[&desktop, &phone]);
+	let shared = here.load().unwrap();
+	assert_eq!(there.load().unwrap(), shared);
+
+	let first = &shared.widgets[0];
+	let titled = Body {
+		title: "Mine".into(),
+		..first.body.clone()
+	};
+	here.save(&shared.set_body(&first.id, titled)).unwrap();
+	here.save(&shared.remove_widget(&shared.widgets[1].id))
+		.unwrap();
+	let tall = Body {
+		height: Height::Tall,
+		..first.body.clone()
+	};
+	there.save(&shared.set_body(&first.id, tall)).unwrap();
+	let last = &shared.widgets[shared.widgets.len() - 1];
+	there
+		.save(&shared.drop_widget(&last.id, &first.id))
+		.unwrap();
+	there.save(&shared.rename(&id, "Health")).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for store in [&here, &there] {
+		let library = store.load().unwrap();
+		assert_eq!(library.dashboards[0].name, "Health");
+		assert_eq!(library.widgets.len(), shared.widgets.len() - 1);
+		assert_eq!(library.widgets[0].id, last.id, "it was moved to the front");
+		let body = &library.widget(&first.id).unwrap().body;
+		assert_eq!((&*body.title, body.height), ("Mine", Height::Tall));
+	}
+}
+
 /// Food reaches the other device whole, two devices' meals both stay, and
 /// what a device only looked up is not shared.
 #[test]
