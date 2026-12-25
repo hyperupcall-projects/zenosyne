@@ -677,6 +677,12 @@
     margin: 0;
 }
 
+/* The app's own + reaches over the bottom of the page. */
+.fit-panel,
+.fit-page .food-foot {
+    padding-bottom: 26px;
+}
+
 .fit-route-charts {
     max-height: 56%;
 }
