@@ -721,9 +721,10 @@ erDiagram
 | | `status` | As for goals. Only `active` objectives can be in focus |
 | | `focus` | Pinned to this week's focus |
 | | `start`, `due` | `YYYY-MM-DD`. Pace compares progress with the share of this span gone by; more than 10 points behind is *Behind*, past `due` is *Overdue* |
-| | `measure` | `none` (default; done or not), `number` (latest check-in between `baseline` and `target`, either direction), `milestones` (share done), `habits` (mean habit strength) |
+| | `measure` | `none` (default; done or not), `number` (latest check-in between `baseline` and `target`, either direction), `milestones` (share done), `habits` (mean habit strength), `metric` (a rule over a recorded number) |
 | | `baseline`, `target`, `unit`, `check_ins` | For `number`. One check-in per day |
 | | `milestones` | For `milestones`, in order |
+| | `metric` | For `metric`: a [rule](./metrics.md#rules), `{metric, window, agg, rule: {is, value, other?}, unit, success: {kind, met, of}, baseline?}`. Its numbers are as they were typed, in `unit`. What it comes to is worked out, never stored. Kept while another measure is chosen |
 | `Review` | `date`, `reflection`, `done` | A weekly review, by the week's first day |
 
 Goal and objective IDs are unique across **all** areas, so either can be found

@@ -73,6 +73,7 @@ The page opens in the floating window on the desktop. It shows:
 | **Enable skip days** | Offers **Skipped** for a day |
 | **Show question mark for missing data** | Days with nothing recorded show `?` rather than ✗ |
 | **Track a value** | Record a number each day with a **Unit** and an optional **Target** **Per day**, **Per week** or **Per month**. For a habit to do, the target is what you aim to reach; for a habit to avoid, it is the most you aim to stay under. The number never changes the score |
+| **Mark it by a number** | Marks each day by a [number Zenosyne records](./metrics.md#habits), such as at least 150 g of protein. A day you mark yourself stays as you marked it |
 | Section | |
 | Notes | |
 

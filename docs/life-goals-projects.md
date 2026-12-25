@@ -121,6 +121,7 @@ objective can move to another goal in its area.
 | Number | The latest check-in, between a start value and a target, in a unit. The target can be above or below the start. **Check in** records today's value, with an optional note; one check-in per day |
 | Milestones | The share of milestones ticked off |
 | Habits | The average strength of the linked habits |
+| Tracked number | Worked out from a [number Zenosyne records](./metrics.md), such as weight, protein or the time in an app, held against a rule. **Check in** is only there for one you write down yourself, such as weight |
 
 ### Pace
 
