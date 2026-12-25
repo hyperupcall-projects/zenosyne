@@ -34,6 +34,7 @@ mod nav_icon;
 pub mod notepad;
 pub mod notes;
 mod page_tabs;
+pub(crate) mod pane_actions;
 pub mod people;
 mod pick_area;
 pub mod recurrence;

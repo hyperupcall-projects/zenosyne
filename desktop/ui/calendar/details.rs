@@ -20,14 +20,17 @@ pub fn details_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	else {
 		return iced::widget::Space::new().width(0.0).height(0.0).into();
 	};
+	let actions = details_actions(state, event, metrics);
 
 	if event.details.sleep.is_some() {
-		return sleep_editor(state, event, metrics);
+		return column![actions, sleep_editor(state, event, metrics)]
+			.height(Fill)
+			.into();
 	}
 	if shows_summary(state, event)
 		&& let Some(pane) = summary_pane(state, event, metrics)
 	{
-		return pane;
+		return column![actions, pane].height(Fill).into();
 	}
 	let mut body = column![].spacing(metrics.spacing).width(Fill);
 	if let Some(banner) = invitation_banner(state, event, metrics) {
@@ -123,7 +126,38 @@ pub fn details_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	.height(Fill)
 	.style(crate::ui::controls::surface);
 
-	pane.into()
+	column![actions, pane].height(Fill).into()
+}
+
+fn details_actions<'a>(state: &State, event: &Event, metrics: &Metrics) -> Element<'a, Message> {
+	use crate::ui::pane_actions;
+
+	let title = state
+		.calendar
+		.edit_draft
+		.as_ref()
+		.filter(|draft| draft.id == event.id && !draft.loading)
+		.map_or(event.title.as_str(), |draft| draft.title.as_str());
+	let mut items = vec![pane_actions::copy("Copy title", title)];
+	if let Some(source) = crate::integrations::source_in(&event.details.description) {
+		items.push(("Open source link", Some(Message::OpenEventLink(source.url))));
+	}
+	if !event.details.link.is_empty() {
+		items.push((
+			"Open in Google Calendar",
+			Some(Message::OpenEventLink(event.details.link.clone())),
+		));
+	}
+	container(pane_actions::menu(
+		state,
+		crate::app::PaneMenu::Event,
+		metrics,
+		items,
+	))
+	.align_x(Alignment::End)
+	.width(Fill)
+	.padding(iced::Padding::ZERO.top(4).right(metrics.padding))
+	.into()
 }
 
 /// The "are you sure" prompt that covers the details card while a delete is

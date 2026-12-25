@@ -270,8 +270,7 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	range_layers(state, metrics, content.into())
 }
 
-/// The month picker, back/today/forward and View above a
-/// month-shaped grid, all at the left.
+/// Date navigation and pane controls above a month-shaped grid or schedule.
 pub(super) fn range_heading<'a>(
 	state: &'a State,
 	label: String,
@@ -283,20 +282,21 @@ pub(super) fn range_heading<'a>(
 		)))
 		.style(crate::ui::controls::secondary);
 	let steps = step_buttons(metrics);
-	let view = view_button(state, metrics);
+	let view = view_button(state, metrics, true);
+	let close = close_view(metrics);
 	if header_lines(metrics, false) == 2 {
 		column![
 			row![title, steps, Space::new().width(Fill)]
 				.spacing(metrics.spacing)
 				.align_y(Alignment::Center),
-			row![view, Space::new().width(Fill)]
+			row![view, Space::new().width(Fill), close]
 				.spacing(metrics.spacing)
 				.align_y(Alignment::Center),
 		]
 		.spacing(metrics.spacing)
 		.into()
 	} else {
-		row![title, steps, view, Space::new().width(Fill)]
+		row![title, steps, view, Space::new().width(Fill), close]
 			.spacing(metrics.spacing)
 			.align_y(Alignment::Center)
 			.into()

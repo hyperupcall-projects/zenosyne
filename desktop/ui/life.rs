@@ -656,8 +656,7 @@ fn confirm_remove<'a>(
 	})
 }
 
-/// The less common things to do with an open area or objective, in a menu
-/// under three dots. Goals and projects have theirs on the page.
+/// The less common things to do with an open Life item.
 fn more_menu<'a>(state: &State, open: &'a Open, metrics: &Metrics) -> Option<Element<'a, Message>> {
 	let size = metrics.label();
 	let item = |caption: &'static str, action: Action| {
@@ -667,18 +666,12 @@ fn more_menu<'a>(state: &State, open: &'a Open, metrics: &Metrics) -> Option<Ele
 			.on_press(msg(action))
 	};
 	let mut items = column![].spacing(2);
-	match open.selection {
+	let projects = &state.config.projects;
+	let name = match open.selection {
 		Selection::Area(id) => {
-			let has_goals = state
-				.config
-				.projects
-				.area(id)
-				.is_some_and(|area| !area.goals.is_empty());
+			let area = projects.area(id)?;
 			let removable = id != OTHER_AREA && id != crate::config::PERSONAL_AREA;
-			if !has_goals && !removable {
-				return None;
-			}
-			if has_goals {
+			if !area.goals.is_empty() {
 				let caption = if open.show_all {
 					"Hide projects and habits"
 				} else {
@@ -689,16 +682,28 @@ fn more_menu<'a>(state: &State, open: &'a Open, metrics: &Metrics) -> Option<Ele
 			if removable {
 				items = items.push(item("Remove life area", Action::Remove).style(remove_item));
 			}
+			&area.name
 		}
-		Selection::Objective(_) => {
+		Selection::Objective(id) => {
 			items = items.push(item("Remove objective", Action::Remove).style(remove_item));
+			&projects.find_objective(id)?.1.name
 		}
-		Selection::Goal(_) | Selection::Project(_) => return None,
-	}
-	let trigger = button(icon(ActionIcon::More, size + 3.0, secondary_color))
-		.padding([4, 6])
-		.on_press(msg(Action::MoreMenu))
-		.style(controls::ghost);
+		Selection::Goal(id) => &projects.find_goal(id)?.1.name,
+		Selection::Project(id) => &projects.get(id)?.name,
+	};
+	items = items.push(
+		button(text("Copy name").size(size))
+			.padding([5, 9])
+			.width(Fill)
+			.style(controls::bare)
+			.on_press(msg(Action::CopyName(name.clone()))),
+	);
+	let trigger = super::pane_actions::menu_button(
+		"More actions",
+		metrics.icon_button(),
+		open.more_menu,
+		msg(Action::MoreMenu),
+	);
 	let menu = container(items)
 		.padding(4)
 		.width(Fill)
@@ -2134,7 +2139,7 @@ fn habit_list<'a>(
 }
 
 /// The page of the habit picked from an area's page, as on the Habits tab.
-/// Its Back button closes it here.
+/// Its Close button dismisses the habit and keeps the area open.
 pub fn habit_panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	super::habits::panel(state, metrics).map(|message| match message {
 		Message::Habits(crate::habits::Action::Close) => msg(Action::CloseHabit),

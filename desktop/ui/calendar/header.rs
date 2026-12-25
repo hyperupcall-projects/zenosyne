@@ -5,14 +5,8 @@ use crate::ui::section_icon::ActionIcon;
 use iced::widget::column;
 use zenosyne_core::unresolved::{Kind as UnresolvedKind, Unresolved};
 
-/// The top of the calendar: the month picker, back/today/forward, View (the
-/// Calendars, Filter and Other tabs) and Actions (Sync now and Set alarm).
-///
-/// In the day view the picker is labelled with the day in view; in the week
-/// view it is labelled with the range on screen, and the picker is the way to
-/// move through weeks. Every button sits at the left. The settings are reached
-/// through View and Actions rather than from here, because a narrow window has
-/// room for few buttons.
+/// The date picker, navigation and View menu. Floating calendar views show
+/// View as a three-dot button and put Close at the trailing edge.
 pub(super) fn header<'a>(
 	state: &'a State,
 	metrics: &Metrics,
@@ -63,7 +57,9 @@ pub(super) fn header<'a>(
 			crate::ui::controls::secondary
 		});
 
-	let view = view_button(state, metrics);
+	let pane = weekly || state.day_plan_active();
+	let view = view_button(state, metrics, pane);
+	let close = pane.then(|| close_view(metrics));
 
 	let steps = step_buttons(metrics);
 	// The day view chooses how many days it shows; the week view's range is
@@ -85,6 +81,7 @@ pub(super) fn header<'a>(
 		row![month, steps, view]
 			.push(days)
 			.push(Space::new().width(Fill))
+			.push(close)
 			.spacing(gap)
 			.align_y(Alignment::Center)
 			.into()
@@ -96,6 +93,7 @@ pub(super) fn header<'a>(
 			row![view]
 				.push(days)
 				.push(Space::new().width(Fill))
+				.push(close)
 				.spacing(gap)
 				.align_y(Alignment::Center),
 		]
@@ -247,11 +245,25 @@ fn day_header_width(state: &State, metrics: &Metrics) -> f32 {
 		+ size
 		+ 8.0 * 3.0;
 	// Four gaps: between the five children, the filler at the end included.
-	month + steps + view + days + band_gap(metrics) * 4.0
+	let pane_controls = if state.day_plan_active() {
+		measure("Close view") + 20.0 + band_gap(metrics)
+	} else {
+		0.0
+	};
+	month + steps + view + days + band_gap(metrics) * 4.0 + pane_controls
 }
 
-fn header_button_height(metrics: &Metrics) -> f32 {
+pub(crate) fn header_button_height(metrics: &Metrics) -> f32 {
 	metrics.icon_button() - 6.0
+}
+
+pub(crate) fn close_view<'a>(metrics: &Metrics) -> Element<'a, Message> {
+	header_button("Close view", metrics)
+		.on_press(Message::Navigation(
+			crate::app::NavigationMessage::PlanClosed,
+		))
+		.style(crate::ui::controls::secondary)
+		.into()
 }
 
 pub(super) fn header_button<'a>(

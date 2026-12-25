@@ -205,9 +205,35 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 }
 
 pub fn view(state: &State) -> Element<'_, Message> {
+	iced::widget::responsive(move |size| {
+		view_with_metrics(state, &crate::ui::layout::Metrics::of(size))
+	})
+	.into()
+}
+
+fn view_with_metrics<'a>(
+	state: &'a State,
+	metrics: &crate::ui::layout::Metrics,
+) -> Element<'a, Message> {
 	let map = &state.travel.map;
 	let mut content = column![
-		text("Choose a location").size(22),
+		row![
+			text("Choose a location").size(22).width(Fill),
+			crate::ui::pane_actions::menu(
+				state,
+				crate::app::PaneMenu::Map,
+				metrics,
+				[crate::ui::pane_actions::copy(
+					"Copy address",
+					map.selected
+						.as_ref()
+						.map_or("", |place| place.address.as_str()),
+				)],
+			),
+			crate::ui::controls::quiet_button("Close").on_press(msg(Action::Close)),
+		]
+		.spacing(metrics.spacing)
+		.align_y(iced::Alignment::Center),
 		text("Search for an address or place, or click the map. Drag to move and scroll to zoom.")
 			.size(14),
 	]
@@ -250,16 +276,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 	} else {
 		confirm
 	};
-	content = content.push(
-		row![
-			button(text("Back to search").center().width(Fill))
-				.width(Fill)
-				.on_press(msg(Action::Close))
-				.style(crate::ui::controls::secondary),
-			confirm,
-		]
-		.spacing(10),
-	);
+	content = content.push(confirm);
 	container(content)
 		.padding(16)
 		.width(Fill)

@@ -589,8 +589,6 @@ pub(super) fn settings_section<'a>(state: &'a State, metrics: &Metrics) -> Eleme
 /// The card for one trip: where it goes, how long it takes, and how it is
 /// made, in the same full-height details pane as calendar events.
 pub fn leg_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	let mut body = column![text("Travel").size(18)].spacing(10);
-
 	let open = state.travel.open.as_ref();
 	let places = open.and_then(|open| {
 		Some((
@@ -600,12 +598,30 @@ pub fn leg_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 		))
 	});
 
-	match places {
-		Some((open, from, to)) => body = body.push(leg_details(state, open, from, to, metrics)),
-		None => {
-			body = body.push(text("This trip is no longer available"));
-		}
-	}
+	let body = match places {
+		Some((open, from, to)) => leg_details(state, open, from, to, metrics),
+		None => text("This trip is no longer available").into(),
+	};
+	let header = row![
+		text("Travel").size(18).width(Fill),
+		super::pane_actions::menu(
+			state,
+			crate::app::PaneMenu::Trip,
+			metrics,
+			[
+				(
+					"Recalculate",
+					places.map(|(open, _, _)| msg(Action::Recalculate(open.leg)))
+				),
+				(
+					"Open in Maps",
+					places.map(|(open, _, _)| msg(Action::OpenMaps(open.leg)))
+				),
+			],
+		),
+	]
+	.spacing(metrics.spacing)
+	.align_y(iced::Alignment::Center);
 
 	let close = button(text("Close").size(metrics.label()).center().width(Fill))
 		.width(Fill)
@@ -615,6 +631,7 @@ pub fn leg_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	let inset = metrics.padding;
 	container(
 		column![
+			crate::ui::controls::inset_right(header, inset),
 			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
 			crate::ui::controls::inset_right(close, inset),
 		]
@@ -705,29 +722,5 @@ fn leg_details<'a>(
 		Summary::Failed(error) => text(error).size(metrics.label()).style(text::danger),
 	});
 
-	let recalculate = button(
-		text("Recalculate")
-			.size(metrics.label())
-			.center()
-			.width(Fill),
-	)
-	.width(Fill)
-	.on_press(msg(Action::Recalculate(leg)))
-	.style(crate::ui::controls::secondary);
-	let maps = button(
-		text("Open in Maps")
-			.size(metrics.label())
-			.center()
-			.width(Fill),
-	)
-	.width(Fill)
-	.on_press(msg(Action::OpenMaps(leg)))
-	.style(crate::ui::controls::secondary);
-
-	// Two buttons side by side need more than a 200px window has to give.
-	if metrics.breakpoint.is_compact() {
-		content.push(column![recalculate, maps].spacing(6)).into()
-	} else {
-		content.push(row![recalculate, maps].spacing(6)).into()
-	}
+	content.into()
 }

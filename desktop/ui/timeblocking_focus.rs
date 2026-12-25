@@ -86,6 +86,15 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 					.size(18)
 					.font(SEMIBOLD)
 					.width(Fill),
+				super::pane_actions::menu(
+					state,
+					crate::app::PaneMenu::Focus,
+					metrics,
+					[
+						("Plan time block", Some(msg(Action::Plan(block.id.clone())))),
+						super::pane_actions::copy("Copy title", &block.title),
+					],
+				),
 				button(text("Close").size(13))
 					.on_press(msg(Action::CloseView))
 					.style(crate::ui::controls::ghost)

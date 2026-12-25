@@ -1267,6 +1267,15 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	};
 
 	let block_id = block.id.clone();
+	let actions = super::pane_actions::menu(
+		state,
+		crate::app::PaneMenu::TimeBlock,
+		metrics,
+		[
+			super::pane_actions::copy("Copy title", &block.title),
+			("Open Focus", Some(msg(Action::View(block_id.clone())))),
+		],
+	);
 	let delete = button(text("Delete").size(metrics.label()).center().width(Fill))
 		.width(Fill)
 		.on_press(Message::Event(EventMessage::EventDeleteRequested(
@@ -1295,7 +1304,7 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		state,
 		block,
 		|metrics| picker(state, block, metrics),
-		row![delete, close].spacing(metrics.spacing),
+		row![delete, actions, close].spacing(metrics.spacing),
 		metrics,
 	));
 	mouse_area(

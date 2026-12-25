@@ -460,7 +460,11 @@ pub(super) const VIEW_SHEET_WIDTH: f32 = 380.0;
 
 /// The View button: the way into the Calendars, Filter and Other tabs. It stays lit
 /// while a filter is on, because the filter stays on after the sheet closes.
-pub(super) fn view_button<'a>(state: &State, metrics: &Metrics) -> Element<'a, Message> {
+pub(crate) fn view_button<'a>(
+	state: &State,
+	metrics: &Metrics,
+	pane: bool,
+) -> Element<'a, Message> {
 	let search = &state.calendar.search;
 	let open = matches!(
 		state.popup,
@@ -473,9 +477,20 @@ pub(super) fn view_button<'a>(state: &State, metrics: &Metrics) -> Element<'a, M
 		Some(Popup::CalendarOther) => CalendarMessage::CalendarOtherToggled,
 		_ => CalendarMessage::CalendarMenuToggled,
 	});
+	let active = open || search.is_modified();
+	if pane {
+		return container(crate::ui::pane_actions::menu_button(
+			"View",
+			header_button_height(metrics),
+			active,
+			message,
+		))
+		.id("calendar-pane-actions")
+		.into();
+	}
 	header_button("View", metrics)
 		.on_press(message)
-		.style(if open || search.is_modified() {
+		.style(if active {
 			crate::ui::controls::primary
 		} else {
 			crate::ui::controls::secondary

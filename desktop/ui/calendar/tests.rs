@@ -12,17 +12,22 @@ fn calendar_toolbar_buttons_share_a_height() {
 	for (width, height) in [(240.0, 20.0), (900.0, 24.0)] {
 		let size = Size::new(width, 120.0);
 		let metrics = Metrics::of(size);
-		for (toolbar, date_label) in [
-			(header(&state, &metrics, false), day_label.as_str()),
+		for (toolbar, date_label, menu) in [
+			(header(&state, &metrics, false), day_label.as_str(), None),
 			(
 				range_heading(&state, range_label.into(), &metrics),
 				range_label,
+				Some(iced::widget::Id::new("calendar-pane-actions")),
 			),
 		] {
 			let mut ui = iced_test::Simulator::with_size(Default::default(), size, toolbar);
 			let date = ui.find(date_label).unwrap().bounds();
 			assert_eq!(date.height, height);
-			assert_eq!(ui.find("View").unwrap().bounds().height, height);
+			let view = match menu {
+				Some(id) => ui.find(id).unwrap().bounds(),
+				None => ui.find("View").unwrap().bounds(),
+			};
+			assert_eq!(view.height, height);
 			for step in [
 				crate::ui::step_icon::Step::Backwards,
 				crate::ui::step_icon::Step::Today,

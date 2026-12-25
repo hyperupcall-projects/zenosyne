@@ -327,6 +327,7 @@ impl Flash {
 /// A popup that closes when another one opens. At most one is ever showing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popup {
+	PaneActions(PaneMenu),
 	/// The Plan menu under the left-hand navigation group.
 	ViewMenu,
 	/// The More menu under the right-hand navigation group.
@@ -345,6 +346,17 @@ pub enum Popup {
 	/// The clock, beside the More menu: stopwatch, timers, alarms and world
 	/// clocks.
 	Clock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneMenu {
+	Contact,
+	Event,
+	Focus,
+	HabitForm,
+	Map,
+	TimeBlock,
+	Trip,
 }
 
 impl Popup {
@@ -633,6 +645,10 @@ pub enum NavigationMessage {
 	TaskListOpened(zenosyne_core::unresolved::Kind),
 	PlanTabSelected(PlanTab),
 	PlanDaySelected,
+	PlanClosed,
+	PaneMenuToggled(PaneMenu),
+	PaneAction(Box<Message>),
+	TextCopied(String),
 	ViewMenuToggled,
 	MoreMenuToggled,
 	/// The clock icon, between More and Life.
@@ -1558,7 +1574,13 @@ impl State {
 	pub fn day_plan_active(&self) -> bool {
 		!self.task_creation_window
 			&& self.view == CalendarView::Day
-			&& ((self.screen.is_task_list() && !self.standalone_tasks) || self.routine_timeboxing())
+			&& ((self.screen.is_task_list() && !self.standalone_tasks)
+				|| (self.routine_timeboxing()
+					&& self
+						.routines
+						.flow
+						.as_ref()
+						.is_some_and(|flow| !flow.calendar_hidden)))
 	}
 
 	/// The daily plan's timebox step, which shows the day beside the panel

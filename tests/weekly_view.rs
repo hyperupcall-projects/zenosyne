@@ -494,7 +494,7 @@ fn plan_day_shows_calendar_beside_each_task_list() -> Result<(), Error> {
 			Size::new(420.0, 900.0),
 			zenosyne::ui::editor_window(&state),
 		);
-		ui.find("View")?;
+		ui.find(iced::widget::Id::new("calendar-pane-actions"))?;
 		ui.find(format!(
 			"{} ▾",
 			calendar::weekday_month_day_label(state.calendar.day)

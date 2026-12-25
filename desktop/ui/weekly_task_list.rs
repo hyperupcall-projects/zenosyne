@@ -126,7 +126,20 @@ pub(super) fn toolbar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 			"▦ Board".into(),
 			Message::Calendar(CalendarMessage::CalendarTaskListToggled(false)),
 		));
-	container(bar)
+	let actions = row![
+		crate::ui::calendar::view_button(state, metrics, true),
+		crate::ui::calendar::close_view(metrics),
+	]
+	.spacing(6)
+	.align_y(Alignment::Center);
+	let toolbar: Element<'a, Message> = if metrics.size.width < 420.0 {
+		column![bar, row![Space::new().width(Fill), actions]]
+			.spacing(6)
+			.into()
+	} else {
+		bar.push(actions).into()
+	};
+	container(toolbar)
 		.padding([9, 8])
 		.width(Fill)
 		.style(|theme: &Theme| container::Style {
