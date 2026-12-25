@@ -2594,6 +2594,18 @@ button.unresolved-bar:focus-visible {
     font-size: 14px;
 }
 
+.life-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    margin: 0;
+}
+
+.life-facts dd {
+    margin: 0;
+    color: var(--on-card);
+}
+
 .life-objective-foot span:first-child {
     flex: 1;
     min-width: 0;

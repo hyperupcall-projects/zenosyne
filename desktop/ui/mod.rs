@@ -46,6 +46,7 @@ pub mod sleep_alarms;
 pub mod source_icon;
 mod step_icon;
 mod swipe;
+mod target_editor;
 mod task_bulk;
 mod task_drag;
 pub(crate) mod task_drop;

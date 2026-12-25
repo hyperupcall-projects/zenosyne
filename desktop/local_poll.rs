@@ -144,13 +144,7 @@ pub fn start(state: &mut State) -> Task<Message> {
 			calendar_dates,
 			habits: habits_path
 				.filter(|_| moved(habits, counters.habits))
-				.map(|path| {
-					zenosyne_core::task_db::read_document(
-						&path,
-						zenosyne_core::task_db::keys::HABITS,
-					)
-					.map_err(|error| error.to_string())
-				}),
+				.map(|path| zenosyne_core::habits::store::read(&path)),
 			habits_revision,
 			notes_revision,
 			notes: notes_path
@@ -259,11 +253,12 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 		Some(Err(error)) => log::warn!("could not reload notes: {error}"),
 		None => {}
 	}
+	let measured = crate::metrics::refresh(state, counters.metrics);
 	// A write asked for its edits while this read was already under way.
 	if state.poll.force_calendar {
-		return Task::batch([refused, start(state)]);
+		return Task::batch([refused, measured, start(state)]);
 	}
-	refused
+	Task::batch([refused, measured])
 }
 
 /// Shows this process's own local edits straight away, rather than at the

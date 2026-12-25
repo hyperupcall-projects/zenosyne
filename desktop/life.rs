@@ -25,6 +25,8 @@ use iced::widget::text_editor;
 use iced::{Color, Task};
 
 use crate::app::{Message, State, queue_save};
+use zenosyne_core::metrics::{self, Metric, ObjectiveRule, TargetForm};
+
 use crate::config::{Measure, OTHER_AREA, PERSONAL_AREA, ProjectsSettings, Status};
 pub use zenosyne_core::life::Page;
 
@@ -245,6 +247,10 @@ pub struct Open {
 	pub target: String,
 	pub check_in: String,
 	pub check_in_note: String,
+	/// The rule over a metric an objective is measured by, as typed, and
+	/// where it started. Saved whenever there is enough to go on.
+	pub rule: Option<TargetForm>,
+	pub rule_baseline: String,
 	/// A project's summary, as written.
 	pub project_summary: text_editor::Content,
 	/// A project's directory as typed; blank means none.
@@ -292,6 +298,8 @@ impl Open {
 			target: String::new(),
 			check_in: String::new(),
 			check_in_note: String::new(),
+			rule: None,
+			rule_baseline: String::new(),
 			project_summary: text_editor::Content::new(),
 			directory: String::new(),
 			editing_title: false,
@@ -318,6 +326,11 @@ impl Open {
 				if let Some((_, objective)) = projects.find_objective(id) {
 					open.baseline = objective.baseline.map(format_number).unwrap_or_default();
 					open.target = objective.target.map(format_number).unwrap_or_default();
+					if let Some(rule) = &objective.metric {
+						let metric = state.metrics.metric(&rule.target.metric);
+						open.rule = Some(TargetForm::edit(&rule.target, metric));
+						open.rule_baseline = rule.baseline.map(format_number).unwrap_or_default();
+					}
 				}
 			}
 			Selection::Project(id) => {
@@ -356,6 +369,11 @@ pub const BESIDE_TITLE_ID: &str = "life-beside-title";
 /// A number as typed back into a box: no needless `.0`.
 pub fn format_number(value: f64) -> String {
 	zenosyne_core::habits::format_amount(value)
+}
+
+/// A measured number to start from, without the digits nobody would type.
+fn format_rounded(value: f64) -> String {
+	format_number((value * 10.0).round() / 10.0)
 }
 
 fn parse_number(text: &str) -> Option<f64> {
@@ -473,6 +491,12 @@ pub enum Action {
 	/// Record what is typed as today's check-in on the open objective.
 	CheckIn,
 	RemoveCheckIn(u64, NaiveDate),
+	/// Have the open objective measured by a metric.
+	Metric(u64, Box<Metric>),
+	/// The last value of the metric just chosen, which it starts from.
+	MetricKnown(u64, Box<Metric>, Option<f64>),
+	Rule(u64, metrics::Edit),
+	RuleBaseline(u64, String),
 	NewMilestone(String),
 	AddMilestone,
 	ToggleMilestone(u64, u64),
@@ -1336,6 +1360,40 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			edit_objective(state, id, |o| o.check_in(today, value, note))
 		}
 
+		Action::Metric(id, metric) => {
+			let chosen = metric.clone();
+			crate::metrics::latest(state, &metric, move |latest| {
+				Message::Life(Action::MetricKnown(id, chosen.clone(), latest))
+			})
+		}
+
+		Action::MetricKnown(id, metric, latest) => {
+			let Some((_, objective)) = state.config.projects.find_objective(id) else {
+				return Task::none();
+			};
+			let (form, baseline) = objective.propose(&metric, latest);
+			let Some(open) = open_objective(state, id) else {
+				return Task::none();
+			};
+			open.rule = Some(form);
+			open.rule_baseline = baseline.map(format_rounded).unwrap_or_default();
+			save_rule(state, id)
+		}
+
+		Action::Rule(id, edit) => {
+			if let Some(form) = open_objective(state, id).and_then(|open| open.rule.as_mut()) {
+				form.apply(edit);
+			}
+			save_rule(state, id)
+		}
+
+		Action::RuleBaseline(id, text) => {
+			if let Some(open) = open_objective(state, id) {
+				open.rule_baseline = text;
+			}
+			save_rule(state, id)
+		}
+
 		Action::RemoveCheckIn(id, date) => edit_objective(state, id, |o| {
 			o.check_ins.retain(|check_in| check_in.date != date)
 		}),
@@ -1695,6 +1753,37 @@ fn edit_project(
 	}
 	state.config.projects.sort();
 	queue_save(state)
+}
+
+/// The panel showing objective `id`, whichever side it is on: a metric is
+/// chosen from a list that answers later, when the panels may have changed
+/// places.
+fn open_objective(state: &mut State, id: u64) -> Option<&mut Open> {
+	let life = &mut state.life;
+	[life.open.as_mut(), life.beside.as_mut()]
+		.into_iter()
+		.flatten()
+		.find(|open| open.selection == Selection::Objective(id))
+}
+
+/// Saves the rule typed for objective `id` once there is enough of it. Until
+/// then the last whole one stands.
+fn save_rule(state: &mut State, id: u64) -> Task<Message> {
+	let Some(open) = open_objective(state, id) else {
+		return Task::none();
+	};
+	let Some(Ok(target)) = open.rule.as_ref().map(TargetForm::finish) else {
+		return Task::none();
+	};
+	let typed = open.rule_baseline.trim();
+	let baseline = zenosyne_core::metrics::parse_number(typed);
+	if baseline.is_none() && !typed.is_empty() {
+		return Task::none();
+	}
+	let today = today();
+	edit_objective(state, id, |objective| {
+		objective.measure_by(ObjectiveRule { target, baseline }, today);
+	})
 }
 
 /// A habit's strength, from 0 to 1, as of today.
@@ -2205,7 +2294,7 @@ mod tests {
 			(objective.baseline, objective.target),
 			(Some(90.0), Some(80.0))
 		);
-		assert_eq!(objective.progress(&|_| None), Some(0.5));
+		assert_eq!(objective.progress(&()), Some(0.5));
 		assert!(state.life.open.as_ref().unwrap().check_in.is_empty());
 
 		// A second check-in the same day replaces the first.
@@ -2243,16 +2332,13 @@ mod tests {
 		let _ = update(&mut state, Action::ToggleMilestone(id, first));
 		let projects = &state.config.projects;
 		let (area, objective) = projects.find_objective(id).unwrap();
-		assert_eq!(objective.progress(&|_| None), Some(0.5));
-		assert_eq!(
-			area.goal_progress(area.goal(goal).unwrap(), &|_| None),
-			Some(0.5)
-		);
+		assert_eq!(objective.progress(&()), Some(0.5));
+		assert_eq!(area.goal_progress(area.goal(goal).unwrap(), &()), Some(0.5));
 
 		let _ = update(&mut state, Action::Focus(id, true));
 		let _ = update(&mut state, Action::ObjectiveStatus(id, Status::Done));
 		let (_, objective) = state.config.projects.find_objective(id).unwrap();
-		assert_eq!(objective.progress(&|_| None), Some(1.0));
+		assert_eq!(objective.progress(&()), Some(1.0));
 		assert!(!objective.focus, "done is no longer in focus");
 	}
 

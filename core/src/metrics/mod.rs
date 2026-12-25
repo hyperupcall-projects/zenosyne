@@ -23,7 +23,9 @@
 //! A day nothing was recorded on is unknown, which is neither met nor missed.
 
 mod catalog;
+mod form;
 pub mod habits;
+pub mod objectives;
 mod results;
 mod series;
 mod sources;
@@ -33,11 +35,16 @@ mod target;
 mod tests;
 mod units;
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 pub use catalog::{Better, Group, Kind, Metric};
+pub use form::{Edit, TargetForm};
+pub use objectives::{Evidence, Measured, ObjectiveRule};
 pub use results::{Crossing, PeriodResult, Results, State};
 pub use series::{Agg, Bucket, Period, Point, Window};
 pub use sources::{HISTORY, Reader};
@@ -46,6 +53,32 @@ pub use target::{Comparison, Rule, Success, SuccessKind, Target};
 pub use units::{Dimension, Unit, parse_number};
 
 type Result<T> = std::result::Result<T, String>;
+
+/// What the screens that use metrics keep at hand: how the objectives
+/// measured by one stand, and everything there is to choose from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Current {
+	pub objectives: BTreeMap<u64, Measured>,
+	pub catalog: Vec<Metric>,
+}
+
+impl Current {
+	pub fn metric(&self, key: &MetricKey) -> Option<&Metric> {
+		self.catalog.iter().find(|metric| metric.key == *key)
+	}
+}
+
+/// Reads [`Current`] from the database at `path`. It goes through a lot, so it
+/// belongs on a worker.
+pub fn current(path: &Path, today: NaiveDate) -> Result<Current> {
+	let config: crate::config::Config = crate::settings::load(path, |_| {})
+		.map_err(|error| error.to_string())?
+		.value;
+	Ok(Current {
+		objectives: objectives::measure(path, &config.projects, today)?,
+		catalog: Reader::recent(path, today)?.catalog()?,
+	})
+}
 
 /// Names a metric for good: `body.weight`, `food.protein`,
 /// `screen.app:com.instagram.android`, `custom:3f…`. What it is called and

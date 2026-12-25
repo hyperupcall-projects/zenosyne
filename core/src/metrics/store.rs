@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::habits::HabitRule;
-use super::{Better, Kind, MetricKey, Result, Unit};
+use super::{Better, Group, Kind, Metric, MetricKey, Result, Unit};
 use crate::settings::schema::{HABIT_RULES, METRIC_DEFINITIONS, METRIC_READINGS, Table};
 use crate::task_db::{self, Database};
 
@@ -100,6 +100,18 @@ impl Definition {
 
 	pub fn key(&self) -> MetricKey {
 		MetricKey::new(format!("custom:{}", self.id))
+	}
+
+	pub fn metric(&self) -> Metric {
+		Metric::new(
+			self.key(),
+			self.name.clone(),
+			Group::Custom,
+			self.unit.clone(),
+			self.kind,
+		)
+		.better(self.better)
+		.manual()
 	}
 }
 
@@ -279,10 +291,14 @@ impl Store {
 
 	/// Has `rule` mark `habit`'s days from now on, or nothing.
 	pub fn set_habit_rule(&self, habit: &str, rule: Option<&HabitRule>) -> Result<()> {
-		self.write(|db| match rule {
-			Some(rule) => HABIT_RULES.put(db, json!({"habit": habit, "rule": rule})),
-			None => delete(db, &HABIT_RULES, habit),
-		})
+		self.write(|db| set_habit_rule(db, habit, rule))
+	}
+}
+
+pub(crate) fn set_habit_rule(db: &Connection, habit: &str, rule: Option<&HabitRule>) -> Result<()> {
+	match rule {
+		Some(rule) => HABIT_RULES.put(db, json!({"habit": habit, "rule": rule})),
+		None => delete(db, &HABIT_RULES, habit),
 	}
 }
 

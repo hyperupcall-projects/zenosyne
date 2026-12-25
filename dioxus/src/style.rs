@@ -22,6 +22,7 @@ const CLOCK: &str = include_str!("../assets/clock.css");
 const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
 const FOOD: &str = include_str!("../assets/food.css");
+const METRICS: &str = include_str!("../assets/metrics.css");
 
 /// How the page moves, from the same curves and pictures as the desktop.
 fn motion_rules() -> String {
@@ -42,7 +43,7 @@ fn motion_rules() -> String {
 
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{METRICS}\n{}",
 		fixed_variables(),
 		scheme_rules(),
 		motion_rules(),

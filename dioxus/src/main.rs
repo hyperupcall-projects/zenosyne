@@ -30,6 +30,7 @@ mod habits;
 mod habits_charts;
 mod life;
 mod media_input;
+mod metrics;
 mod more;
 mod motion;
 mod notes;
