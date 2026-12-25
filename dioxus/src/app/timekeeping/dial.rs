@@ -37,7 +37,7 @@ pub(super) fn navbar_icon(sweep: Option<f32>, size: u32) -> Element {
 			circle { cx: x, cy: y, r: clock_icon::FACE_RADIUS,
 				fill: "var(--more-notes)", fill_opacity: "0.24", stroke_width: "1.8" }
 			if let Some(wedge) = wedge {
-				path { d: wedge, fill: "var(--more-braindump)", stroke: "none" }
+				path { d: wedge, fill: "var(--more-brain-dump)", stroke: "none" }
 			}
 			for [[x1, y1], [x2, y2]] in clock_icon::TICKS {
 				line { x1, y1, x2, y2, stroke_width: "1.4", stroke_opacity: "0.6" }
