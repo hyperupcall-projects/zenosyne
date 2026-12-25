@@ -110,6 +110,10 @@ pub struct Appearance {
 	pub tune_strength: zenosyne_core::theme::calendar::TuneStrength,
 	/// Display format for clock times throughout the application.
 	pub time_format: TimeFormat,
+	/// Whether buttons spring, pages slide and the Life tree grows on screen.
+	pub animations: bool,
+	/// Whether the interface makes quiet sounds. Alarms are apart from this.
+	pub interface_sounds: bool,
 }
 
 impl Default for Appearance {
@@ -121,6 +125,8 @@ impl Default for Appearance {
 			tune_strength: zenosyne_core::theme::calendar::TuneStrength::default(),
 			distance_unit: DistanceUnit::default(),
 			time_format: TimeFormat::TwentyFourHour,
+			animations: true,
+			interface_sounds: true,
 		}
 	}
 }

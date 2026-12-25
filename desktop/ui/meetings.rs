@@ -1,7 +1,8 @@
 //! Meeting actions for structured conference links and links in invitation text.
 
+use crate::ui::button;
 use iced::widget::canvas::{self, Frame, Geometry, Path};
-use iced::widget::{button, canvas as canvas_widget, row, text};
+use iced::widget::{canvas as canvas_widget, row, text};
 use iced::{Center, Color, Element, Fill, Point, Rectangle, Renderer, Size, Theme, mouse};
 use linkify::{LinkFinder, LinkKind};
 use url::Url;

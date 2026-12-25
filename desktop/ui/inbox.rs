@@ -1,6 +1,7 @@
 //! The Inbox tab: tasks waiting to be triaged, and the form that adds one.
 
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Center, Element, Fill};
 
 use super::layout::Metrics;

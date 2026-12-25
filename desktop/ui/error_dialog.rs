@@ -1,7 +1,8 @@
 //! A final window layer. The background keeps its layout and drawing, but
 //! cannot receive input, focus operations, or expose menus above the error.
+use crate::ui::button;
 use iced::advanced::{Layout, Widget, renderer, widget::Tree};
-use iced::widget::{button, column, container, responsive, stack, text};
+use iced::widget::{column, container, responsive, stack, text};
 use iced::{Color, Element, Fill, Rectangle, Renderer, Theme, mouse};
 
 use crate::app::{Message, SettingsMessage, State};

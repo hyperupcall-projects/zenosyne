@@ -2230,6 +2230,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		cancel_token: 0,
 		drop_preview: None,
 		drop_block: None,
+		touched: None,
 		selected: Vec::new(),
 		group_shift: None,
 	}

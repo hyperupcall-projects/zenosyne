@@ -11,9 +11,10 @@
 use super::controls::{Action, card_color, edge_color};
 use crate::app::Message;
 use crate::calendar::time_format::TimeFormat;
+use crate::ui::button;
 use chrono::{NaiveTime, Timelike};
 use iced::widget::canvas::{self, Frame, LineCap, Path, Stroke};
-use iced::widget::{Space, button, column, container, row, text, tooltip};
+use iced::widget::{Space, column, container, row, text, tooltip};
 use iced::{
 	Alignment, Border, Color, Element, Fill, Font, Point, Rectangle, Renderer, Shadow, Size, Theme,
 	Vector, font::Weight, mouse, touch,

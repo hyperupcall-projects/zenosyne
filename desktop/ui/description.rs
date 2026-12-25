@@ -4,7 +4,8 @@ use super::layout::Metrics;
 use crate::app::EventMessage;
 use crate::app::{Message, State};
 use crate::editor;
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Border, Color, Element, Fill, Theme};
 
 const MIN_LINES: usize = 2;
