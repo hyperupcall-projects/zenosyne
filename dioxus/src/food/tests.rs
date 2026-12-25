@@ -292,6 +292,27 @@ fn home_shows_what_is_left_the_macros_and_the_meals() {
 }
 
 #[test]
+fn what_the_fitness_tracker_recorded_is_burned_but_not_changed_here() {
+	let html = render(
+		"home-recorded",
+		true,
+		unchanged,
+		|tracker| {
+			let start = zenosyne_core::clock::utc_now();
+			let mut ride =
+				zenosyne_core::fitness::Workout::new("cycling", start, Duration::minutes(50));
+			ride.energy_kcal = 412.0;
+			zenosyne_core::fitness::Store::at(tracker.store.peek().path())
+				.put(&ride, None)
+				.unwrap();
+		},
+		"50 min · Fitness Tracker",
+	);
+	// With the 310 kcal of the run that was added here.
+	assert_all(&html, &["Cycling", "412 kcal", "722"]);
+}
+
+#[test]
 fn home_asks_for_the_profile_before_there_is_a_goal() {
 	let html = render(
 		"home-new",

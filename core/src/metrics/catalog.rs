@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Agg, MetricKey, Unit};
+use crate::fitness::Units;
 use crate::food::Nutrient;
 
 /// Whether a metric's values add up.
@@ -101,13 +102,15 @@ pub enum Group {
 	Habits,
 	Work,
 	Sleep,
+	Fitness,
 	Custom,
 }
 
 impl Group {
-	pub const ALL: [Self; 7] = [
+	pub const ALL: [Self; 8] = [
 		Self::Custom,
 		Self::Body,
+		Self::Fitness,
 		Self::Food,
 		Self::ScreenTime,
 		Self::Habits,
@@ -123,6 +126,7 @@ impl Group {
 			Self::Habits => "Habits",
 			Self::Work => "Work",
 			Self::Sleep => "Sleep",
+			Self::Fitness => "Fitness",
 			Self::Custom => "Your own",
 		}
 	}
@@ -213,6 +217,13 @@ pub(super) const FOOD_WATER: &str = "food.water";
 pub(super) const FOOD_EXERCISE: &str = "food.exercise";
 pub(super) const FOOD_BURNED: &str = "food.burned";
 pub(super) const FOOD_FASTING: &str = "food.fasting";
+pub(super) const FITNESS_DISTANCE: &str = "fitness.distance";
+pub(super) const FITNESS_DURATION: &str = "fitness.duration";
+pub(super) const FITNESS_WORKOUTS: &str = "fitness.workouts";
+pub(super) const FITNESS_ENERGY: &str = "fitness.energy";
+pub(super) const FITNESS_ASCENT: &str = "fitness.ascent";
+pub(super) const FITNESS_STEPS: &str = "fitness.steps";
+pub(super) const FITNESS_ACTIVE: &str = "fitness.active_minutes";
 pub(super) const WORK_TRACKED: &str = "work.tracked";
 pub(super) const WORK_DISTRACTED: &str = "work.distracted";
 pub(super) const SLEEP_DURATION: &str = "sleep.duration";
@@ -249,6 +260,40 @@ fn readings(imperial: bool) -> Vec<Metric> {
 			.averaged()
 			.better(Better::Higher),
 	]
+}
+
+/// What the Fitness Tracker measures, and with an `activity` (its ID and
+/// name) what it measures of that one alone.
+pub(super) fn fitness(units: Units, activity: Option<(&str, &str)>) -> Vec<Metric> {
+	let flow = |key: &str, name: &str, unit| {
+		let (key, name) = match activity {
+			Some((id, activity)) => (
+				format!("{key}:{id}"),
+				format!("{activity} ({})", name.to_lowercase()),
+			),
+			None => (key.to_owned(), name.to_owned()),
+		};
+		Metric::new(key, name, Group::Fitness, unit, Kind::Flow).better(Better::Higher)
+	};
+	let far = if units.long_unit() == "km" {
+		Unit::Kilometer
+	} else {
+		Unit::Mile
+	};
+	let mut metrics = vec![
+		flow(FITNESS_DISTANCE, "Distance", Unit::Kilometer).shown_in(far),
+		flow(FITNESS_DURATION, "Time active", Unit::Minute),
+		flow(FITNESS_WORKOUTS, "Workouts", Unit::default()),
+		flow(FITNESS_ENERGY, "Workout energy", Unit::Kilocalorie),
+		flow(FITNESS_ASCENT, "Ascent", Unit::Meter),
+	];
+	if activity.is_none() {
+		metrics.extend([
+			flow(FITNESS_STEPS, "Steps", Unit::default()).averaged(),
+			flow(FITNESS_ACTIVE, "Active minutes", Unit::Minute).averaged(),
+		]);
+	}
+	metrics
 }
 
 /// The metrics that are always there, whatever has been recorded.

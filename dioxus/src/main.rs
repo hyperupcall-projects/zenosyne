@@ -25,6 +25,7 @@ mod dashboards;
 mod day;
 mod day_layout;
 mod editor;
+mod fitness;
 mod focus;
 mod food;
 mod habits;
@@ -503,6 +504,8 @@ enum Page {
 	ScreenTime,
 	/// More → Food Tracker.
 	Food,
+	/// More → Fitness Tracker.
+	Fitness,
 	/// More → Dashboards.
 	Dashboards,
 	Settings,
@@ -516,7 +519,7 @@ impl Page {
 			Self::Do => 0,
 			Self::Tasks => 1,
 			Self::Plan => 2,
-			Self::Habits | Self::ScreenTime | Self::Food | Self::Dashboards => 3,
+			Self::Habits | Self::ScreenTime | Self::Food | Self::Fitness | Self::Dashboards => 3,
 			Self::Life => 4,
 			Self::Settings => 5,
 		}

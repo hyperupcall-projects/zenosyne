@@ -22,6 +22,7 @@ pub struct Poll {
 	habits: Option<i64>,
 	alarms: Option<i64>,
 	clock: Option<i64>,
+	fitness: Option<i64>,
 	/// The notes directory's [`zenosyne_core::notes::fingerprint`].
 	notes: Option<u64>,
 	/// Read the local edits again even though their counter has not moved,
@@ -46,6 +47,8 @@ pub struct Polled {
 	notes_revision: u64,
 	notes: Option<Result<zenosyne_core::notes::Library, String>>,
 	notes_fingerprint: u64,
+	/// What the days around today have of workouts and step goals.
+	workouts: Option<Result<Vec<chrono::NaiveDate>, String>>,
 	/// Local edits database sync has not sent yet.
 	database_unsent: usize,
 }
@@ -106,6 +109,7 @@ pub fn start(state: &mut State) -> Task<Message> {
 	let previous = (state.poll.calendar, state.poll.habits, state.poll.notes);
 	let previous_alarms = state.poll.alarms;
 	let previous_clock = state.poll.clock;
+	let previous_fitness = state.poll.fitness;
 	let clock_path = state.timekeeping.path().map(PathBuf::from);
 	let clock_before = state.timekeeping.library.clone();
 	let calendar_dates = state.calendar.loaded_days();
@@ -153,10 +157,27 @@ pub fn start(state: &mut State) -> Task<Message> {
 					zenosyne_core::notes::Library::read(&path).map_err(|error| error.to_string())
 				}),
 			notes_fingerprint,
+			workouts: moved(previous_fitness, counters.fitness).then(|| workout_days(&database)),
 			database_unsent: zenosyne_core::database_sync::unsent_edits(),
 		})
 	})
 	.map(|polled| Message::System(SystemMessage::DatabasePolled(polled.map(Box::new))))
+}
+
+/// The days around today, once for each workout and step goal reached. The Life
+/// tree grows with them. No later day needs a read of its own: they are only
+/// ever there after a write, which moves the counter.
+fn workout_days(database: &std::path::Path) -> Result<Vec<chrono::NaiveDate>, String> {
+	let today = crate::clock::now().date_naive();
+	// The desktop has no page for workouts, and so not their settings either.
+	let shared: zenosyne_core::config::Config = zenosyne_core::settings::load(database, |_| {})
+		.map_err(|error| error.to_string())?
+		.value;
+	zenosyne_core::fitness::Store::at(database).good_days(
+		today - chrono::Duration::days(1),
+		today + chrono::Duration::days(1),
+		shared.fitness.step_goal,
+	)
 }
 
 /// Applies a finished poll on the UI thread. Touches no files.
@@ -178,6 +199,7 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 		notes_revision,
 		notes,
 		notes_fingerprint,
+		workouts,
 		database_unsent,
 	} = *polled;
 	state.database_unsent = database_unsent;
@@ -253,6 +275,14 @@ pub fn apply(state: &mut State, polled: Option<Box<Polled>>) -> Task<Message> {
 		Some(Err(error)) => log::warn!("could not reload notes: {error}"),
 		None => {}
 	}
+	match workouts {
+		Some(Ok(days)) => {
+			state.motion.set_workouts(days);
+			state.poll.fitness = Some(counters.fitness);
+		}
+		Some(Err(error)) => log::warn!("could not read workouts: {error}"),
+		None => {}
+	}
 	let measured = Task::batch([
 		crate::metrics::refresh(state, counters.metrics),
 		crate::dashboards::refresh(state, counters),
@@ -292,6 +322,7 @@ mod tests {
 			notes_revision: state.notes.revision(),
 			notes: None,
 			notes_fingerprint: 0,
+			workouts: None,
 			database_unsent: 0,
 		})
 	}
@@ -333,6 +364,31 @@ mod tests {
 		let _ = apply(&mut state, Some(read));
 		assert_eq!(state.habits.library, remote);
 		assert_eq!(state.poll.habits, Some(7));
+	}
+
+	#[test]
+	fn the_days_of_the_workouts_around_today_are_read() {
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("zenosyne.sqlite3");
+		let store = zenosyne_core::fitness::Store::at(&path);
+		for days in [0, 9] {
+			let start = zenosyne_core::clock::utc_now() - chrono::Duration::days(days);
+			let ride = zenosyne_core::fitness::Workout::new(
+				"cycling",
+				start,
+				chrono::Duration::minutes(30),
+			);
+			store.put(&ride, None).unwrap();
+		}
+		let today = crate::clock::now().date_naive();
+		assert_eq!(workout_days(&path), Ok(vec![today]));
+		// A phone's steps, with the goal as it is to begin with.
+		let walked = zenosyne_core::fitness::steps::StepDay {
+			steps: 10_000,
+			..zenosyne_core::fitness::steps::StepDay::new(today)
+		};
+		store.put_steps("a phone", &[walked]).unwrap();
+		assert_eq!(workout_days(&path), Ok(vec![today, today]));
 	}
 
 	#[test]

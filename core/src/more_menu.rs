@@ -19,6 +19,7 @@ pub enum Item {
 	BrainDump,
 	ScreenTime,
 	Food,
+	Fitness,
 	Routines,
 	Alarms,
 	Logs,
@@ -42,12 +43,14 @@ pub const ROWS: [&[Item]; 6] = [
 
 /// The phone's tiles, with alarms reachable through the Clock shortcut.
 /// Screen time is the phone's alone: it measures and limits Android apps. So
-/// is the Food Tracker, which has no page on the desktop yet.
-pub const PHONE_ROWS: [&[Item]; 7] = [
+/// are the Food Tracker, which has no page on the desktop yet, and the Fitness
+/// Tracker, which records with the phone's GPS.
+pub const PHONE_ROWS: [&[Item]; 8] = [
 	ROWS[0],
 	ROWS[1],
 	ROWS[2],
 	&[Item::Food, Item::ScreenTime],
+	&[Item::Fitness],
 	ROWS[3],
 	ROWS[4],
 	&[Item::About],
@@ -111,6 +114,7 @@ impl Item {
 			Self::BrainDump => "Brain dump",
 			Self::ScreenTime => "Screen time",
 			Self::Food => "Food Tracker",
+			Self::Fitness => "Fitness Tracker",
 			Self::Routines => "Routines",
 			Self::Alarms => "Alarms",
 			Self::Logs => "Logs",
@@ -132,6 +136,7 @@ impl Item {
 			Self::BrainDump => "brain-dump",
 			Self::ScreenTime => "screen-time",
 			Self::Food => "food",
+			Self::Fitness => "fitness",
 			Self::Routines => "routines",
 			Self::Alarms => "alarms",
 			Self::Logs => "logs",
@@ -153,6 +158,7 @@ impl Item {
 			Self::BrainDump => (0x6B_46_C1, 0xB7_94_F4),
 			Self::ScreenTime => (0x0E_6E_8C, 0x5C_C8_E6),
 			Self::Food => (0x5B_77_12, 0xB5_D3_5B),
+			Self::Fitness => (0xC4_3D_1B, 0xFF_A0_82),
 			Self::Routines => (0x43_38_CA, 0x81_8C_F8),
 			Self::Alarms => (0xC5_30_30, 0xFC_81_81),
 			Self::Logs => (0x4A_55_68, 0xA0_AE_C0),
@@ -176,6 +182,7 @@ impl Item {
 			Self::BrainDump => BRAIN_DUMP,
 			Self::ScreenTime => SCREEN_TIME,
 			Self::Food => FOOD,
+			Self::Fitness => crate::theme::tab_icons::RUNNER,
 			Self::Routines => ROUTINES,
 			Self::Alarms => ALARMS,
 			Self::Logs => LOGS,
@@ -450,6 +457,7 @@ mod tests {
 				Item::Dashboards,
 				Item::Food,
 				Item::ScreenTime,
+				Item::Fitness,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
@@ -457,11 +465,9 @@ mod tests {
 			]
 		);
 		assert!(!ROWS.iter().any(|row| row.contains(&Item::Logs)));
-		assert!(
-			!ROWS
-				.iter()
-				.any(|row| row.contains(&Item::ScreenTime) || row.contains(&Item::Food))
-		);
+		for item in [Item::ScreenTime, Item::Food, Item::Fitness] {
+			assert!(!ROWS.iter().any(|row| row.contains(&item)), "{item:?}");
+		}
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
 	}
 

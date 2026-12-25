@@ -202,6 +202,9 @@ pub enum Rating {
 pub struct Day {
 	pub entries: Vec<Entry>,
 	pub workouts: Vec<Workout>,
+	/// The workouts the Fitness Tracker has. They count like the others, and
+	/// are changed there.
+	pub recorded: Vec<Workout>,
 	pub drinks: Vec<Drink>,
 	/// The goals of that day, or today's for a day without its own. `None`
 	/// before there is a profile.
@@ -210,7 +213,7 @@ pub struct Day {
 
 impl Day {
 	pub fn is_empty(&self) -> bool {
-		self.entries.is_empty() && self.workouts.is_empty() && self.drinks.is_empty()
+		self.entries.is_empty() && self.exercise().next().is_none() && self.drinks.is_empty()
 	}
 
 	pub fn nutrients(&self) -> Vec<Nutrients> {
@@ -225,8 +228,13 @@ impl Day {
 		self.entries.iter().map(Entry::kcal).sum()
 	}
 
+	/// Every workout, wherever it was recorded.
+	pub fn exercise(&self) -> impl Iterator<Item = &Workout> {
+		self.workouts.iter().chain(&self.recorded)
+	}
+
 	pub fn burned_kcal(&self) -> f64 {
-		self.workouts.iter().map(|workout| workout.kcal).sum()
+		self.exercise().map(|workout| workout.kcal).sum()
 	}
 
 	/// The day's goal, with what activity earned.

@@ -3,4 +3,5 @@
     <string name="shortcut_new_event">New event</string>
     <string name="shortcut_new_task">New task</string>
     <string name="shortcut_new_time_block">New time block</string>
+    <string name="shortcut_record_workout">Record workout</string>
 </resources>

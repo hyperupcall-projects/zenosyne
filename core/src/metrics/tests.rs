@@ -458,3 +458,59 @@ fn a_reader_only_goes_back_as_far_as_it_is_asked() {
 		"the last reading counts however old it is"
 	);
 }
+
+#[test]
+fn workouts_and_steps_can_be_goals() {
+	use crate::fitness::steps::StepDay;
+	let fixture = Fixture::new();
+	let store = crate::fitness::Store::at(&fixture.path);
+	let workout = |number: u32, activity: &str, km: f64| crate::fitness::Workout {
+		activity: activity.into(),
+		date: day(number),
+		distance_m: km * 1000.0,
+		energy_kcal: 300.0,
+		..crate::fitness::Workout::new(
+			activity,
+			day(number).and_hms_opt(9, 0, 0).unwrap().and_utc(),
+			chrono::Duration::minutes(30),
+		)
+	};
+	for workout in [
+		workout(1, "running", 5.0),
+		workout(1, "cycling", 12.0),
+		workout(3, "running", 6.0),
+	] {
+		store.put(&workout, None).unwrap();
+	}
+	assert_eq!(
+		fixture.values("fitness.distance", 4),
+		[(1, 17.0), (2, 0.0), (3, 6.0), (4, 0.0)]
+	);
+	assert_eq!(
+		fixture.values("fitness.distance:running", 3),
+		[(1, 5.0), (2, 0.0), (3, 6.0)]
+	);
+	assert_eq!(fixture.values("fitness.workouts", 1), [(1, 2.0)]);
+	assert_eq!(fixture.values("fitness.duration:cycling", 1), [(1, 30.0)]);
+	// They are exercise in the food diary too.
+	assert_eq!(fixture.values("food.exercise", 1), [(1, 60.0)]);
+	assert_eq!(fixture.values("food.burned", 1), [(1, 600.0)]);
+	let diary = fixture.food().day(day(1), None).unwrap();
+	assert!(diary.workouts.is_empty() && !diary.is_empty());
+	assert!(
+		diary
+			.recorded
+			.iter()
+			.any(|workout| workout.name == "Running")
+	);
+
+	let mut steps = StepDay::new(day(2));
+	steps.steps = 8000;
+	store.put_steps("pixel", &[steps]).unwrap();
+	assert_eq!(fixture.values("fitness.steps", 4), [(2, 8000.0)]);
+
+	let reader = Reader::recent(&fixture.path, day(4)).unwrap();
+	let catalog = reader.catalog().unwrap();
+	let named = |name: &str| catalog.iter().any(|metric| metric.name == name);
+	assert!(named("Running (distance)") && named("Steps") && !named("Hiking (distance)"));
+}
