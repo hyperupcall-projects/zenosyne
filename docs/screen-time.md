@@ -5,7 +5,9 @@ keeps the limits you set: per-app and per-group daily limits, app and website
 blocking, schedules from [timetables](./calendar.md), focus sessions, and
 gentle nudges. Everything is measured and enforced on the phone, also while
 Zenosyne is closed. The rules are shared settings, so another phone (or the
-Dioxus desktop build) shows and edits the same rules.
+Dioxus desktop build) shows and edits the same rules. What each day came to is
+shared too, and kept for good: any app, website or group can be used in a
+[goal, habit or dashboard](./metrics.md).
 
 The page has four tabs.
 
@@ -147,9 +149,14 @@ Your own color correction setting is put back when you leave a grayed app.
 ## Privacy
 
 The accessibility service reads only which app is in front, the address a
-browser shows, and the short-video viewer's scrolling. What is kept, on the
-phone only, is times, counts, website hosts and the titles of held
-notifications. Nothing leaves the phone; only the rules sync.
+browser shows, and the short-video viewer's scrolling. What is kept is times,
+counts, app names, website hosts and the titles of held notifications.
+
+Each day's times and counts, by app and website, are in Zenosyne's database.
+With [device sync](./setup.md) on they reach your other devices through
+your sync server, like the rest of it, which is what lets goals and dashboards
+on the desktop use them. Without device sync they stay on the phone. The
+titles of held notifications never leave it.
 
 ## Limits of what can be seen
 

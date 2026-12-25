@@ -191,6 +191,12 @@ internal object Usage {
         }
     }
 
+    /** What an app is called, unless it is gone. */
+    fun label(context: Context, pkg: String): String? = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+    }.getOrNull()
+
     private fun isSystem(app: ApplicationInfo) =
         app.flags and ApplicationInfo.FLAG_SYSTEM != 0 && app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
 
