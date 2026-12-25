@@ -31,9 +31,10 @@ The Life screen has three pages: **Areas**, **Timeline** and **Review**. A
 red dot marks Timeline while an objective is overdue, and Review on the last day
 of the week until that week's review is finished.
 
-On the desktop, opening an area, goal, objective or project shows it in the side
-panel. A goal, objective or project picked from an area's page opens beside it; with no
-room for both, it takes the area's place until it is closed.
+On the desktop, opening an area shows its page in place of the list of areas,
+under the same tabs. Choose **‹ Back**, or **Areas** again, to return to the
+list. A goal, objective, project or habit opens in the side panel; with no room
+for one, it takes the page's place until it is closed.
 
 ### Areas
 
@@ -58,8 +59,10 @@ A regular area's page has:
   and due date. Choose **+** on a card to add an objective to it. An objective
   that is not measured has a circle that marks it done.
 - **Projects** and **Habits** in the area, while it has no goals. With goals,
-  choose **⋯** and then **Show projects and habits** to list them under each
-  goal.
+  choose **⋯** and then **Show projects and habits** to list them on the cards,
+  each under the objectives it carries out. Those that carry out no objective
+  in the area come last on their goal's card, in line with its objectives.
+  Choose **+ Project** there to add a project to the goal.
 
 **Remove life area** is in the **⋯** menu too.
 

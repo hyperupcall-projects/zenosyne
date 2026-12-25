@@ -1405,19 +1405,31 @@ impl State {
 			&& (self.habits.selected.is_some() || self.habits.form.is_some())
 	}
 
-	/// A life area, goal, objective or project is open beside the Life tab.
-	pub fn life_panel_open(&self) -> bool {
-		self.screen == Screen::Life
-			&& self
-				.life
-				.open
-				.as_ref()
-				.is_some_and(|open| open.selection.exists(&self.config.projects))
+	/// What is open on the Life tab, while it is still there to be shown.
+	fn life_selection(&self) -> Option<crate::life::Selection> {
+		(self.screen == Screen::Life)
+			.then_some(self.life.open.as_ref()?.selection)
+			.filter(|selection| selection.exists(&self.config.projects))
 	}
 
-	/// A goal or project is open to the right of the area's page.
+	/// A life area's page has taken the place of the list of areas.
+	pub fn life_area_open(&self) -> bool {
+		matches!(self.life_selection(), Some(crate::life::Selection::Area(_)))
+	}
+
+	/// A goal, objective, project or habit is open beside the Life tab.
+	pub fn life_panel_open(&self) -> bool {
+		if self.life_area_open() {
+			self.life_beside_open() || self.life_habit_open()
+		} else {
+			self.life_selection().is_some()
+		}
+	}
+
+	/// A goal, objective or project picked from an area's page is open beside
+	/// it.
 	pub fn life_beside_open(&self) -> bool {
-		self.life_panel_open()
+		self.life_area_open()
 			&& self
 				.life
 				.beside
@@ -1425,14 +1437,10 @@ impl State {
 				.is_some_and(|beside| beside.selection.exists(&self.config.projects))
 	}
 
-	/// A habit picked from an area's page is open to its right, as its page
-	/// on the Habits tab.
+	/// A habit picked from an area's page is open beside it, as its page on
+	/// the Habits tab.
 	pub fn life_habit_open(&self) -> bool {
-		self.life_panel_open()
-			&& matches!(
-				self.life.open.as_ref().map(|open| open.selection),
-				Some(crate::life::Selection::Area(_))
-			)
+		self.life_area_open()
 			&& self.life.beside_habit.as_deref().is_some_and(|id| {
 				self.habits.selected.as_deref() == Some(id)
 					&& self.habits.library.habit(id).is_some()
@@ -2846,7 +2854,7 @@ pub(crate) fn key_message(
 				Some(Message::Life(crate::life::Action::Beside(Box::new(
 					crate::life::Action::Close,
 				))))
-			} else if state.life_panel_open() {
+			} else if state.life_panel_open() || state.life_area_open() {
 				Some(Message::Life(crate::life::Action::Close))
 			} else if state.calendar.open_event.is_some() {
 				Some(Message::Event(EventMessage::EventClosed))

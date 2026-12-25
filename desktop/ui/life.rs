@@ -1,8 +1,7 @@
 //! The Life tab. The main window shows one of three pages (Areas, Timeline,
-//! Review) and the side panel shows whatever was picked
-//! from them: a life area, goal, objective or project, each linking on to the
-//! others. A goal, objective or project picked from an area's page opens in a second
-//! panel to its right.
+//! Review). A life area picked from Areas takes the place of the list there,
+//! and a goal, objective, project or habit opens in the side panel, each
+//! linking on to the others.
 
 use crate::ui::button;
 use chrono::NaiveDate;
@@ -31,7 +30,7 @@ use super::target_editor;
 /// What an area or project without a color of its own is drawn with.
 const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
 
-/// Room for an area's, goal's or objective's page in the side window.
+/// Room for a goal's, objective's or project's page in the side window.
 pub const PANEL_WIDTH: f32 = 560.0;
 
 pub(crate) const AREA_SUMMARY_ID: &str = "life-area-summary";
@@ -51,20 +50,6 @@ fn open_msg(selection: Selection) -> Message {
 
 fn open_beside_msg(selection: Selection) -> Message {
 	msg(Action::OpenBeside(selection))
-}
-
-/// A goal or project card on an area's page, outlined in the accent while
-/// it is open in the panel beside.
-fn picked_card(picked: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-	move |theme, status| {
-		if !picked {
-			return controls::secondary(theme, status);
-		}
-		let mut style = controls::subtle_primary(theme, status);
-		style.border.color = theme.extended_palette().primary.base.color;
-		style.border.width = 2.0;
-		style
-	}
 }
 
 fn area_color(area: &LifeArea) -> Color {
@@ -323,7 +308,7 @@ fn objective_mark<'a>(
 	progress: Option<f64>,
 	pace: Pace,
 ) -> Element<'a, Message> {
-	const SIZE: f32 = 16.0;
+	const SIZE: f32 = MARK;
 	let done = objective.status == Status::Done;
 	if objective.measure != Measure::None && !done {
 		return canvas(Ring {
@@ -834,17 +819,10 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	// Keep the pages visible when the panel has its own side window. Embedded
 	// hosts without a main window still need somewhere to show the details.
 	if state.editor_window.is_none() && state.life_panel_open() {
-		// With no room for both, what was picked from the area takes its
-		// place until it is closed.
-		if state.life_habit_open() {
-			return habit_panel(state, metrics);
-		}
-		if state.life_beside_open() {
-			return beside_panel(state, metrics);
-		}
 		return panel(state, metrics);
 	}
 
+	let area_open = state.life.open.as_ref().filter(|_| state.life_area_open());
 	let page = state.life.page;
 	let tabs = Page::ALL
 		.map(|which| page_tabs::Tab {
@@ -856,29 +834,50 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			},
 			active: which == page,
 			dot: crate::life::needs_attention(state, which),
-			message: Some(msg(Action::ShowPage(which))),
+			// The tab an area is open under leads back to the list.
+			message: Some(msg(if which == page && area_open.is_some() {
+				Action::Close
+			} else {
+				Action::ShowPage(which)
+			})),
 		})
 		.into();
 	let add = page_tabs::Trailing::Add {
 		caption: "Add area",
 		adding: state.life.adding_area,
-		shown: page == Page::Areas,
+		shown: page == Page::Areas && area_open.is_none(),
 		message: msg(Action::ToggleAdd(Adding::Area)),
 	};
 
-	let body = match page {
-		Page::Areas => areas_page(state, metrics),
-		Page::Timeline => timeline_page(state, metrics),
-		Page::Review => review_page(state, metrics),
+	let inset = metrics.padding;
+	let scrolled = |body| {
+		controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
+			.width(Fill)
+			.height(Fill)
+	};
+	let body: Element<'a, Message> = match (page, area_open) {
+		(_, Some(open)) => column![
+			controls::inset_right(area_bar(state, open, metrics), inset),
+			scrolled(area_page(state, open, metrics)),
+		]
+		.spacing(metrics.spacing)
+		.height(Fill)
+		.into(),
+		(Page::Areas, None) => scrolled(areas_page(state, metrics)).into(),
+		(Page::Timeline, None) => scrolled(timeline_page(state, metrics)).into(),
+		(Page::Review, None) => scrolled(review_page(state, metrics)).into(),
+	};
+	// An area slides in from the right of its list, which slides back in from
+	// the left.
+	let (key, order) = match area_open.map(|open| open.selection) {
+		Some(Selection::Area(id)) => (id + 1, 1),
+		_ => (0, 0),
 	};
 
-	let inset = metrics.padding;
 	let view = container(
 		column![
 			controls::inset_right(page_tabs::view("Life", tabs, add, metrics), inset),
-			controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
-				.width(Fill)
-				.height(Fill),
+			super::motion::page(body, key, order),
 		]
 		.spacing(metrics.spacing)
 		.height(Fill),
@@ -894,6 +893,20 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	} else {
 		view.into()
 	}
+}
+
+/// The way back to the list of areas, over an area's page.
+fn area_bar<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Element<'a, Message> {
+	row![
+		button(text("‹ Back").size(metrics.label()))
+			.padding([5, 6])
+			.on_press(msg(Action::Close))
+			.style(controls::ghost),
+		Space::new().width(Fill),
+		more_menu(state, open, metrics),
+	]
+	.align_y(Alignment::Center)
+	.into()
 }
 
 fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
@@ -972,11 +985,6 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 
 fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Element<'a, Message> {
 	let size = metrics.label();
-	let selected = state
-		.life
-		.open
-		.as_ref()
-		.is_some_and(|open| open.selection == Selection::Area(area.id));
 	let drag = state.life.dragging;
 	let lifted = drag.is_some_and(|drag| drag.id == area.id);
 	// Pressed and not yet moved, it is still a click.
@@ -1015,11 +1023,7 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 			} else {
 				button::Status::Active
 			};
-			let mut style = if selected {
-				controls::subtle_primary(theme, status)
-			} else {
-				controls::secondary(theme, status)
-			};
+			let mut style = controls::secondary(theme, status);
 			if lifted && !pressing {
 				style.border.color = theme.extended_palette().primary.base.color;
 				style.border.width = 1.5;
@@ -1320,16 +1324,24 @@ fn review_check_in<'a>(
 // ---------------------------------------------------------------------------
 // The side panel.
 
+/// What is open beside the main window: what was picked from the area's page
+/// there, or else whatever is open.
 pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	if state.life_habit_open() {
+		return habit_panel(state, metrics);
+	}
+	if state.life_area_open() {
+		return beside_panel(state, metrics);
+	}
 	match &state.life.open {
 		Some(open) => open_panel(state, open, metrics),
 		None => Space::new().into(),
 	}
 }
 
-/// The goal or project opened to the right of an area's page. What it sends
+/// The goal, objective or project opened beside an area's page. What it sends
 /// is done to it rather than to the area's page.
-pub fn beside_panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+fn beside_panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let Some(open) = &state.life.beside else {
 		return Space::new().into();
 	};
@@ -1408,9 +1420,8 @@ fn open_panel<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Elemen
 	);
 
 	let body = match open.selection {
-		Selection::Area(id) => projects
-			.area(id)
-			.map(|area| area_panel(state, area, open, metrics)),
+		// An area's page is in the main window.
+		Selection::Area(_) => None,
 		Selection::Goal(id) => projects
 			.find_goal(id)
 			.map(|(area, goal)| goal_panel(state, area, goal, open, metrics)),
@@ -1572,12 +1583,14 @@ fn color_menu<'a>(open: &'a Open, metrics: &Metrics) -> Element<'a, Message> {
 	)
 }
 
-fn area_panel<'a>(
-	state: &'a State,
-	area: &'a LifeArea,
-	open: &'a Open,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
+/// The page of the area in `open`, under [`area_bar`].
+fn area_page<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Element<'a, Message> {
+	let Selection::Area(id) = open.selection else {
+		return Space::new().into();
+	};
+	let Some(area) = state.config.projects.area(id) else {
+		return Space::new().into();
+	};
 	let size = metrics.label();
 	let editable = area.id != OTHER_AREA;
 	// The goal, objective or project open in the panel beside, marked in the lists.
@@ -1662,13 +1675,6 @@ fn area_panel<'a>(
 			.collect();
 		for goal in goals.iter().copied() {
 			page = page.push(goal_card(state, area, goal, open, picked, metrics));
-			if open.show_all {
-				page = page.push(
-					container(goal_items(state, area.id, goal.id, open, metrics))
-						.padding([0, 10])
-						.width(Fill),
-				);
-			}
 		}
 		if area.goals.is_empty() {
 			page = page.push(label(
@@ -1796,7 +1802,9 @@ fn first_words(markdown: &str, limit: usize) -> String {
 }
 
 /// A goal on an area's page: its name and description over the objectives
-/// that reach it. Each opens in the panel beside.
+/// that reach it. With `show_all`, the habits and projects that carry out an
+/// objective hang under it, and those with no objective follow, in line with
+/// the objectives. Each opens in the panel beside.
 fn goal_card<'a>(
 	state: &'a State,
 	area: &'a LifeArea,
@@ -1847,16 +1855,19 @@ fn goal_card<'a>(
 	.padding(iced::Padding::ZERO.right(6))
 	.style(card_head(
 		true,
-		objectives.is_empty() && !adding,
+		objectives.is_empty() && !adding && !open.show_all,
 		picked == Some(selection),
 	));
 
 	let mut rows = column![head].width(Fill);
 	let last = objectives.last().map(|objective| objective.id);
 	for objective in objectives {
-		let last = last == Some(objective.id) && !adding;
+		let last = last == Some(objective.id) && !adding && !open.show_all;
 		rows = rows.push(hairline());
 		rows = rows.push(objective_line(state, objective, picked, last, metrics));
+		if open.show_all {
+			rows = rows.push(carriers(state, objective, picked, metrics));
+		}
 	}
 	if adding {
 		rows = rows.push(hairline());
@@ -1872,7 +1883,221 @@ fn goal_card<'a>(
 			.padding([6, 9]),
 		);
 	}
+	if open.show_all {
+		for line in loose_lines(state, area, goal.id, picked, metrics) {
+			rows = rows.push(hairline()).push(line);
+		}
+		rows = rows
+			.push(hairline())
+			.push(new_project_line(goal.id, open, metrics));
+	}
 	card(rows)
+}
+
+/// The width of what leads a row in a card: an objective's mark, a habit's
+/// dot or a project's folder.
+const MARK: f32 = 16.0;
+/// The space on either side of it.
+const MARK_GAP: f32 = 9.0;
+/// How far a nested row stops short of the card's edge.
+const NESTED_INSET: f32 = 4.0;
+/// The narrowest page with room for a habit's week beside its name.
+const WEEK_MIN_WIDTH: f32 = 340.0;
+
+/// A habit or project as a row in a card, led by `mark`. One that is `nested`
+/// is set in as far as the name of the objective over it, and is shorter.
+fn item_line<'a>(
+	mark: Element<'a, Message>,
+	name: String,
+	trailing: Option<Element<'a, Message>>,
+	on_press: Message,
+	picked: bool,
+	nested: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let line = button(
+		row![
+			container(mark).center_x(Length::Fixed(MARK)),
+			text(name)
+				.size(metrics.label())
+				.wrapping(text::Wrapping::WordOrGlyph)
+				.width(Fill),
+		]
+		.push(trailing)
+		.spacing(MARK_GAP)
+		.align_y(Alignment::Center),
+	)
+	.padding(if nested {
+		iced::Padding::from([4.0, MARK_GAP]).right(MARK_GAP - NESTED_INSET)
+	} else {
+		iced::Padding::from([6.0, MARK_GAP])
+	})
+	.width(Fill)
+	.on_press(on_press)
+	.style(controls::bare);
+	let line = container(line)
+		.width(Fill)
+		.style(move |theme: &Theme| container::Style {
+			background: picked.then(|| picked_fill(theme).into()),
+			border: Border {
+				radius: if nested { controls::RADIUS_ROW } else { 0.0 }.into(),
+				..Border::default()
+			},
+			..container::Style::default()
+		});
+	container(line)
+		.padding(iced::Padding::ZERO.left(if nested { MARK + MARK_GAP } else { 0.0 }))
+		.into()
+}
+
+fn habit_line<'a>(
+	state: &'a State,
+	habit: &'a crate::habits::Habit,
+	nested: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let picked =
+		state.life_habit_open() && state.life.beside_habit.as_deref() == Some(habit.id.as_str());
+	let name = if habit.archived {
+		format!("{} · Archived", habit.name)
+	} else {
+		habit.name.clone()
+	};
+	item_line(
+		habit_dot(habit.color),
+		name,
+		(metrics.size.width >= WEEK_MIN_WIDTH).then(|| week_dots(state, habit)),
+		msg(Action::OpenHabit(habit.id.clone())),
+		picked,
+		nested,
+		metrics,
+	)
+}
+
+fn project_line<'a>(
+	project: &'a crate::config::Project,
+	open: fn(Selection) -> Message,
+	picked: Option<Selection>,
+	nested: bool,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let color = project.color().unwrap_or(NO_COLOR);
+	let selection = Selection::Project(project.id);
+	item_line(
+		icon(ActionIcon::Folder, metrics.label() + 1.0, move |_| color),
+		project.name.clone(),
+		None,
+		open(selection),
+		picked == Some(selection),
+		nested,
+		metrics,
+	)
+}
+
+/// The habits and projects that carry out an objective, hung from its mark by
+/// a thin line. Nothing when there are none.
+fn carriers<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	picked: Option<Selection>,
+	metrics: &Metrics,
+) -> Option<Element<'a, Message>> {
+	let habits = objective
+		.habits
+		.iter()
+		.filter_map(|habit| state.habits.library.habit(habit))
+		.map(|habit| habit_line(state, habit, true, metrics));
+	let projects = objective
+		.projects
+		.iter()
+		.filter_map(|&project| state.config.projects.get(project))
+		.map(|project| project_line(project, open_beside_msg, picked, true, metrics));
+	let lines: Vec<_> = habits.chain(projects).collect();
+	if lines.is_empty() {
+		return None;
+	}
+	let guide =
+		container(Space::new().width(1.0).height(Fill)).style(|theme: &Theme| container::Style {
+			background: Some(controls::edge_color(theme).into()),
+			..container::Style::default()
+		});
+	Some(
+		stack![
+			container(column(lines)).padding(iced::Padding::ZERO.right(NESTED_INSET).bottom(5)),
+			container(guide).padding(
+				iced::Padding::ZERO
+					.left(MARK_GAP + (MARK - 1.0) / 2.0)
+					.bottom(8)
+			),
+		]
+		.into(),
+	)
+}
+
+/// The habits and projects of a goal that no objective of its area is carried
+/// out by.
+fn loose_lines<'a>(
+	state: &'a State,
+	area: &'a LifeArea,
+	goal: u64,
+	picked: Option<Selection>,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
+	let habits = habits_in(state, area.id, Some(goal))
+		.into_iter()
+		.filter(|habit| !area.has_habit(&habit.id))
+		.map(|habit| habit_line(state, habit, false, metrics));
+	let projects = projects_in(state, area.id, Some(goal))
+		.into_iter()
+		.filter(|project| !area.has_project(project.id))
+		.map(|project| project_line(project, open_beside_msg, picked, false, metrics));
+	habits.chain(projects).collect()
+}
+
+/// The last row of a goal's card, which adds a project to the goal.
+fn new_project_line<'a>(goal: u64, open: &'a Open, metrics: &Metrics) -> Element<'a, Message> {
+	let size = metrics.label();
+	if open.adding_project_to != Some(goal) {
+		return button(
+			row![
+				container(text("+").size(size + 2.0).style(text::secondary))
+					.center_x(Length::Fixed(MARK)),
+				text("Project").size(size).style(text::secondary),
+			]
+			.spacing(MARK_GAP)
+			.align_y(Alignment::Center),
+		)
+		.padding([4.0, MARK_GAP])
+		.width(Fill)
+		.on_press(msg(Action::ToggleAdd(Adding::ProjectOf(goal))))
+		.style(controls::bare)
+		.into();
+	}
+	let draft = open.new_projects.get(&goal);
+	let cancel = button(text("Cancel").size(size))
+		.on_press(msg(Action::ToggleAdd(Adding::ProjectOf(goal))))
+		.style(controls::ghost);
+	let mut field = column![
+		row![
+			container(add_box(
+				Adding::ProjectOf(goal),
+				"New project, e.g. School/Physics",
+				draft.map_or("", |draft| draft.name.as_str()),
+				move |name| msg(Action::NewProject(goal, name)),
+				msg(Action::AddProject(goal)),
+				metrics,
+			))
+			.width(Fill),
+			cancel,
+		]
+		.spacing(4)
+		.align_y(Alignment::Center)
+	]
+	.spacing(4);
+	if let Some(error) = draft.and_then(|draft| draft.error.as_deref()) {
+		field = field.push(text(error).size(size).style(text::danger));
+	}
+	container(field).padding([6.0, MARK_GAP]).into()
 }
 
 /// The fill of what is open in the panel beside, under a card's own text.
@@ -1951,7 +2176,7 @@ fn objective_line<'a>(
 	container(
 		row![
 			container(objective_mark(objective, progress, pace))
-				.padding(iced::Padding::ZERO.left(9)),
+				.padding(iced::Padding::ZERO.left(MARK_GAP)),
 			button(line)
 				.padding([6, 9])
 				.width(Fill)
@@ -1968,6 +2193,7 @@ fn objective_line<'a>(
 	.into()
 }
 
+/// The projects and habits of a goal, on its page.
 fn goal_items<'a>(
 	state: &'a State,
 	area: u64,
@@ -1998,20 +2224,10 @@ fn goal_items<'a>(
 		.into()
 }
 
-fn project_list<'a>(
-	state: &'a State,
-	area: u64,
-	goal: Option<u64>,
-	open: &'a Open,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
+/// The projects under a goal, or in an area and under none.
+fn projects_in(state: &State, area: u64, goal: Option<u64>) -> Vec<&crate::config::Project> {
 	let projects = &state.config.projects;
-	let size = metrics.label();
-	let picked = match open.selection {
-		Selection::Area(_) => state.life.beside.as_ref().map(|beside| beside.selection),
-		_ => None,
-	};
-	let in_area: Vec<_> = projects
+	projects
 		.sorted()
 		.into_iter()
 		.filter(|project| match goal {
@@ -2021,7 +2237,46 @@ fn project_list<'a>(
 					&& projects.resolve_area(project.area) == area
 			}
 		})
-		.collect();
+		.collect()
+}
+
+/// The habits under a goal, or in an area and under none.
+fn habits_in(state: &State, area: u64, goal: Option<u64>) -> Vec<&crate::habits::Habit> {
+	let projects = &state.config.projects;
+	(state.habits.library.habits.iter())
+		.filter(|habit| match goal {
+			Some(goal) => projects.habit_goal(habit) == Some(goal),
+			None => projects.habit_goal(habit).is_none() && projects.habit_area(habit) == area,
+		})
+		.collect()
+}
+
+/// Lines in a card, with a thin line between them.
+fn lines_card<'a>(lines: impl Iterator<Item = Element<'a, Message>>) -> Element<'a, Message> {
+	let rows = lines
+		.enumerate()
+		.fold(column![].width(Fill), |rows, (index, line)| {
+			rows.push((index > 0).then(hairline)).push(line)
+		});
+	card(rows)
+}
+
+fn project_list<'a>(
+	state: &'a State,
+	area: u64,
+	goal: Option<u64>,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let (picked, open_with) = match open.selection {
+		Selection::Area(_) => (
+			state.life.beside.as_ref().map(|beside| beside.selection),
+			open_beside_msg as fn(Selection) -> Message,
+		),
+		_ => (None, open_msg as fn(Selection) -> Message),
+	};
+	let in_area = projects_in(state, area, goal);
 	let mut list = column![].spacing(6);
 	match goal {
 		Some(_) => list = list.push(panel_heading("Projects", None, metrics)),
@@ -2053,89 +2308,34 @@ fn project_list<'a>(
 	}
 	if in_area.is_empty() {
 		list = list.push(label("No projects.", metrics));
-	}
-	for project in in_area {
-		list = list.push(
-			button(
-				row![
-					color_circle(project.color().unwrap_or(NO_COLOR)),
-					text(&project.name)
-						.size(size + 3.0)
-						.wrapping(text::Wrapping::WordOrGlyph)
-						.width(Fill),
-					text("›").size(size + 2.0),
-				]
-				.spacing(8)
-				.align_y(Alignment::Center),
-			)
-			.on_press(match open.selection {
-				Selection::Area(_) => open_beside_msg(Selection::Project(project.id)),
-				_ => open_msg(Selection::Project(project.id)),
-			})
-			.padding([6, 10])
-			.width(Fill)
-			.style(picked_card(picked == Some(Selection::Project(project.id)))),
-		);
+	} else {
+		list =
+			list.push(lines_card(in_area.into_iter().map(|project| {
+				project_line(project, open_with, picked, false, metrics)
+			})));
 	}
 	list.into()
 }
 
 /// The habits in an area with no goals, or under a goal. On an area's page
-/// each opens its page from the Habits tab to the right, where its area and
-/// goal can be changed.
+/// each opens its page from the Habits tab beside it, where its area and goal
+/// can be changed.
 fn habit_list<'a>(
 	state: &'a State,
 	area: u64,
 	goal: Option<u64>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let projects = &state.config.projects;
-	let size = metrics.label();
-	let picked = state
-		.life_habit_open()
-		.then_some(state.life.beside_habit.as_deref())
-		.flatten();
-	let mut list = column![panel_heading("Habits", None, metrics)].spacing(6);
-	let mut habits = state
-		.habits
-		.library
-		.habits
-		.iter()
-		.filter(|habit| match goal {
-			Some(goal) => projects.habit_goal(habit) == Some(goal),
-			None => projects.habit_goal(habit).is_none() && projects.habit_area(habit) == area,
-		})
-		.peekable();
-	if habits.peek().is_none() {
-		list = list.push(label("No habits.", metrics));
+	let habits = habits_in(state, area, goal);
+	let list = column![panel_heading("Habits", None, metrics)].spacing(6);
+	if habits.is_empty() {
+		list.push(label("No habits.", metrics))
+	} else {
+		list.push(lines_card(
+			(habits.into_iter()).map(|habit| habit_line(state, habit, false, metrics)),
+		))
 	}
-	for habit in habits {
-		let caption = if habit.archived {
-			format!("{} · Archived", habit.name)
-		} else {
-			habit.name.clone()
-		};
-		list = list.push(
-			button(
-				row![
-					habit_dot(habit.color),
-					text(caption)
-						.size(size)
-						.wrapping(text::Wrapping::WordOrGlyph)
-						.width(Fill),
-					week_dots(state, habit),
-					text("›").size(size + 2.0),
-				]
-				.spacing(8)
-				.align_y(Alignment::Center),
-			)
-			.on_press(msg(Action::OpenHabit(habit.id.clone())))
-			.padding([6, 10])
-			.width(Fill)
-			.style(picked_card(picked == Some(habit.id.as_str()))),
-		);
-	}
-	list.into()
+	.into()
 }
 
 /// The page of the habit picked from an area's page, as on the Habits tab.

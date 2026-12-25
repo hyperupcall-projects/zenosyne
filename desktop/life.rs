@@ -8,10 +8,10 @@
 //! - **Review**: the weekly review: check in on objectives, choose next
 //!   week's focus, and reflect.
 //!
-//! Anything picked from them opens in the side panel, which steps between an
-//! area, a goal, an objective and a project like pages in a browser. A goal or
-//! project picked from an area's page opens in a second panel to its right
-//! instead, so the area stays in view with what was picked marked in it.
+//! An area picked from the list takes the list's place, under the same tabs,
+//! until it is gone back from. Anything else opens in the side panel, which
+//! steps between a goal, an objective and a project like pages in a browser.
+//! While an area is open, what was picked from its page is marked in it.
 //!
 //! What is shown lives in the config beside the projects
 //! (`config::ProjectsSettings`), so it is saved and synced with them. This
@@ -30,7 +30,8 @@ use zenosyne_core::metrics::{self, Metric, ObjectiveRule, TargetForm};
 use crate::config::{Measure, OTHER_AREA, PERSONAL_AREA, ProjectsSettings, Status};
 pub use zenosyne_core::life::Page;
 
-/// Something open in the side panel.
+/// Something open on the Life tab: an area in the main window, or anything
+/// else in the side panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
 	Area(u64),
@@ -109,6 +110,8 @@ pub enum Adding {
 	Objective,
 	/// An objective under this goal's card, on an area's page.
 	ObjectiveOf(u64),
+	/// A project under this goal's card, on an area's page.
+	ProjectOf(u64),
 }
 
 impl Adding {
@@ -120,6 +123,7 @@ impl Adding {
 			Self::Project => "life-new-project",
 			Self::Objective => "life-new-objective",
 			Self::ObjectiveOf(_) => "life-new-goal-objective",
+			Self::ProjectOf(_) => "life-new-goal-project",
 		}
 	}
 }
@@ -134,13 +138,15 @@ pub struct Workspace {
 	pub add_error: Option<String>,
 	/// The progress of the goals listed on an area's page.
 	pub goal_filter: Status,
-	/// What is open in the side panel.
+	/// What is open: an area, whose page takes the place of the list of areas,
+	/// or anything else in the side panel.
 	pub open: Option<Open>,
-	/// What is open in the panel to the right of an area's page: a goal or
-	/// project picked from it, and anything stepped into from there.
+	/// What is open in the side panel while an area's page is on show: a goal,
+	/// objective or project picked from it, and anything stepped into from
+	/// there.
 	pub beside: Option<Open>,
 	/// The habit picked from an area's page, whose page from the Habits tab
-	/// shows to its right instead. It is the habit selected there, and is
+	/// shows in the side panel instead. It is the habit selected there, and is
 	/// only shown while it still is.
 	pub beside_habit: Option<String>,
 	/// Whether an action is being run against `beside` rather than `open`.
@@ -205,7 +211,7 @@ pub struct ProjectDraft {
 	pub error: Option<String>,
 }
 
-/// What the side panel shows and what is being typed into it.
+/// The page of what is open and what is being typed into it.
 pub struct Open {
 	pub selection: Selection,
 	/// Pages to go back to, most recent last.
@@ -234,11 +240,13 @@ pub struct Open {
 	/// The goal whose card on an area's page shows the box for a new
 	/// objective.
 	pub adding_objective_to: Option<u64>,
+	/// The same, for a new project.
+	pub adding_project_to: Option<u64>,
 	pub new_project_error: Option<String>,
 	/// Unsubmitted project names, one per goal on the page.
 	pub new_projects: HashMap<u64, ProjectDraft>,
-	/// Whether an area lists each goal's projects and habits, or an
-	/// objective its older check-ins.
+	/// Whether an area lists projects and habits under what they carry out,
+	/// or an objective its older check-ins.
 	pub show_all: bool,
 	/// The milestone typed into an objective's page.
 	pub new_milestone: String,
@@ -266,7 +274,8 @@ pub struct Open {
 	pub more_menu: bool,
 	/// Whether removing what is open is waiting for a yes.
 	pub confirm_remove: bool,
-	/// The ID of its title box, which differs between the two panels.
+	/// The ID of its title box, which differs between an area's page and the
+	/// panel beside it.
 	pub title_id: &'static str,
 }
 
@@ -290,6 +299,7 @@ impl Open {
 			adding_project: false,
 			adding_objective: false,
 			adding_objective_to: None,
+			adding_project_to: None,
 			new_project_error: None,
 			new_projects: HashMap::new(),
 			show_all: false,
@@ -363,7 +373,7 @@ fn color_input(color: Option<crate::hex::HexColor>) -> String {
 
 /// The ID of the title box of what is open, focused when it is clicked.
 pub const TITLE_ID: &str = "life-title";
-/// The same, in the panel to the right of an area's page.
+/// The same, in the side panel beside an area's page.
 pub const BESIDE_TITLE_ID: &str = "life-beside-title";
 
 /// A number as typed back into a box: no needless `.0`.
@@ -393,17 +403,18 @@ pub enum Action {
 	NewName(String),
 	CopyName(String),
 	Add,
-	/// Open something in the side panel, remembering what was open before.
+	/// Open an area in place of the list of areas, or anything else in the
+	/// side panel, remembering what was open before.
 	Open(Selection),
 	/// Open a goal, objective or project picked from the area's page in the
-	/// panel to its right, leaving the area's page as it is.
+	/// side panel, leaving the area's page as it is.
 	OpenBeside(Selection),
-	/// Do something in the panel to the right of the area's page.
+	/// Do something in the side panel beside the area's page.
 	Beside(Box<Action>),
-	/// Open a habit picked from the area's page to its right, as its page
-	/// on the Habits tab.
+	/// Open a habit picked from the area's page beside it, as its page on the
+	/// Habits tab.
 	OpenHabit(String),
-	/// Close the habit open to the right of the area's page.
+	/// Close the habit open beside the area's page.
 	CloseHabit,
 	/// Go back to what was open before.
 	Back,
@@ -447,7 +458,7 @@ pub enum Action {
 	AddGoal,
 	/// Only list the goals with this progress.
 	GoalFilter(Status),
-	/// List each goal's projects and habits under it, or an objective's
+	/// List projects and habits under what they carry out, or an objective's
 	/// older check-ins, or stop.
 	ShowAll,
 	/// The project typed into the page of an area with no goals.
@@ -586,7 +597,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	let before = selected(state);
 	let task = match action {
 		Action::Beside(action) => match *action {
-			// An area always opens in the main panel.
+			// An area always opens in the main window.
 			Action::Open(Selection::Area(id)) => run(state, Action::Open(Selection::Area(id))),
 			// A habit takes the place of what is beside the area.
 			Action::OpenHabit(id) => run(state, Action::OpenHabit(id)),
@@ -604,6 +615,10 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		},
 		action => run(state, action),
 	};
+	// An area's page takes the place of the list on the Areas page.
+	if matches!(selected(state), Some(Selection::Area(_))) {
+		state.life.page = Page::Areas;
+	}
 	// The panel beside belongs to the area's page it was opened from.
 	if selected(state) != before || !matches!(before, Some(Selection::Area(_))) {
 		state.life.beside = None;
@@ -620,8 +635,8 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	task
 }
 
-/// Closes the habit open to the right of the area's page, and with it its
-/// page on the Habits tab, which it was.
+/// Closes the habit open beside the area's page, and with it its page on the
+/// Habits tab, which it was.
 pub(crate) fn close_habit(state: &mut State) {
 	let Some(id) = state.life.beside_habit.take() else {
 		return;
@@ -631,11 +646,14 @@ pub(crate) fn close_habit(state: &mut State) {
 	}
 }
 
-/// Carries out `action` against the panel in `state.life.open`.
+/// Carries out `action` against what is in `state.life.open`.
 fn run(state: &mut State, action: Action) -> Task<Message> {
 	match action {
 		Action::Beside(action) => run(state, *action),
 		Action::ShowPage(page) => {
+			if page != state.life.page && matches!(selected(state), Some(Selection::Area(_))) {
+				state.life.open = None;
+			}
 			state.life.page = page;
 			if page == Page::Review {
 				prepare_review(state);
@@ -664,6 +682,14 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					return Task::none();
 				}
 				open.adding_objective_to = Some(goal);
+				return iced::widget::operation::focus(iced::widget::Id::new(adding.input_id()));
+			}
+			if let Adding::ProjectOf(goal) = adding {
+				open.new_projects.remove(&goal);
+				if open.adding_project_to.take() == Some(goal) {
+					return Task::none();
+				}
+				open.adding_project_to = Some(goal);
 				return iced::widget::operation::focus(iced::widget::Id::new(adding.input_id()));
 			}
 			let (shown, typed) = match (adding, open.selection) {
@@ -1182,6 +1208,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					}
 					projects.set_project_goal(id, Some(goal));
 					open.new_projects.remove(&goal);
+					open.adding_project_to = None;
 					queue_save(state)
 				}
 				Err(error) => {
@@ -1602,7 +1629,8 @@ fn assign_habit(state: &mut State, id: &str, area: u64, goal: Option<u64>) -> bo
 	moved
 }
 
-/// Opens `selection` in the side panel, optionally preserving its back history.
+/// Opens `selection`, optionally preserving its back history. An area has
+/// none: it is gone back from to the list of areas.
 fn open(state: &mut State, selection: Selection, remember: bool) {
 	if !selection.exists(&state.config.projects) {
 		return;
@@ -1616,7 +1644,7 @@ fn open(state: &mut State, selection: Selection, remember: bool) {
 		return;
 	}
 	let back = match previous {
-		Some(previous) if remember => {
+		Some(previous) if remember && !matches!(selection, Selection::Area(_)) => {
 			let mut back = previous.back;
 			back.push(previous.selection);
 			back

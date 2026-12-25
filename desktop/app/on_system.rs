@@ -407,7 +407,10 @@ pub(super) fn update(state: &mut State, message: SystemMessage) -> Task<Message>
 			if state.editor_window == Some(id) {
 				state.editor_window = None;
 				if state.life_panel_open() {
-					state.life.open = None;
+					// An area's page is in the main window, so it stays.
+					if !state.life_area_open() {
+						state.life.open = None;
+					}
 					state.life.beside = None;
 					crate::life::close_habit(state);
 					return Task::none();

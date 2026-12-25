@@ -99,36 +99,19 @@ pub fn editor_window(state: &State) -> Element<'_, Message> {
 				.into();
 		}
 		if state.life_panel_open() {
-			// A goal, project or habit picked from an area's page goes beside it.
-			let habit = state.life_habit_open();
-			let page = if habit || state.life_beside_open() {
+			// An event opened from a habit's page goes beside it, as on the
+			// Habits tab.
+			let page = if state.life_habit_open() && state.calendar_details_open() {
 				let width = state.pane_width(Pane::Life).min(size.width);
-				let area = Metrics::of(Size::new(width, size.height));
-				let mut rest = (size.width - width).max(1.0);
-				// An event opened from the habit's page goes beside it, as on
-				// the Habits tab.
-				let detail = (habit && state.calendar_details_open()).then(|| {
-					let detail = state.config.views.detail_width().min(rest);
-					rest = (rest - detail).max(1.0);
-					detail
-				});
-				let rest = Metrics::of(Size::new(rest, size.height));
-				let beside = if habit {
-					life::habit_panel(state, &rest)
-				} else {
-					life::beside_panel(state, &rest)
-				};
-				let mut panes = row![
-					container(life::panel(state, &area)).width(width),
-					iced::widget::rule::vertical(1),
-					container(beside).width(Fill),
-				];
-				if let Some(detail) = detail {
-					let metrics = Metrics::of(Size::new(detail, size.height));
-					panes = panes
-						.push(container(calendar::details_pane(state, &metrics)).width(detail));
-				}
-				panes.height(Fill).into()
+				let habit = Metrics::of(Size::new(width, size.height));
+				let rest = (size.width - width).max(1.0);
+				let detail = Metrics::of(Size::new(rest, size.height));
+				row![
+					container(life::panel(state, &habit)).width(width),
+					container(calendar::details_pane(state, &detail)).width(Fill),
+				]
+				.height(Fill)
+				.into()
 			} else {
 				life::panel(state, &Metrics::of(size))
 			};

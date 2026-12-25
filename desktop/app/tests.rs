@@ -3273,7 +3273,7 @@ fn entering_life_migrates_legacy_objectives_once() {
 }
 
 #[test]
-fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
+fn a_life_area_takes_the_place_of_the_list_until_it_is_gone_back_from() {
 	use crate::life::Action;
 	use iced::Settings;
 	use iced_test::Simulator;
@@ -3281,31 +3281,37 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 	let mut state = State::blank();
 	state.screen = Screen::Life;
 	state.main_window = Some(window::Id::unique());
-	let main_size = state.main_size;
-	let actions = geometry_actions(update(
+	let _ = update(
 		&mut state,
 		Message::Life(Action::Open(crate::life::Selection::Area(
 			config::PERSONAL_AREA,
 		))),
-	));
-	assert!(
-		matches!(actions.as_slice(), [GeometryAction::Open(settings)]
-        if settings.size.width == ui::life::PANEL_WIDTH)
 	);
-	assert!(state.editor_window.is_some());
-	assert_eq!(state.main_size, main_size);
+	assert!(state.life_area_open() && !state.life_panel_open());
+	assert!(state.editor_window.is_none());
 
 	let size = Size::new(560.0, 900.0);
 	{
-		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		assert!(list.find("Add area").is_ok());
-		assert!(list.find("Vision").is_err());
-		list.click("Areas").unwrap();
-		assert!(list.into_messages().any(|message| matches!(
-			message,
-			Message::Life(Action::ShowPage(crate::life::Page::Areas))
-		)));
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		// The tabs stay, and the one it is under leads back to the list.
+		let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		for tab in ["Timeline", "Review"] {
+			assert!(page.find(tab).is_ok());
+		}
+		assert!(page.find("Add area").is_err());
+		for back in ["Areas", "‹ Back"] {
+			let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+			page.click(back).unwrap();
+			assert!(
+				page.into_messages()
+					.any(|message| matches!(message, Message::Life(Action::Close))),
+				"{back}"
+			);
+		}
+	}
+	{
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		let tab = panel.find("Areas").unwrap().bounds();
+		let back = panel.find("‹ Back").unwrap().bounds();
 		let title = panel.find("Personal").unwrap().bounds();
 		let summary = panel
 			.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
@@ -3313,6 +3319,7 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 			.bounds();
 		let vision = panel.find("Vision").unwrap().bounds();
 		let goals = panel.find("Goals").unwrap().bounds();
+		assert!(tab.y < back.y && back.y < title.y);
 		assert!(title.y < summary.y && summary.y < vision.y && vision.y < goals.y);
 		assert!(panel.find("Personal").is_ok());
 		assert!(panel.find("Objectives without a goal").is_err());
@@ -3332,7 +3339,7 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 	);
 	assert!(!state.save_queued);
 	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		panel
 			.click(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
 			.unwrap();
@@ -3354,15 +3361,6 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 	area.vision = "# A calm future".into();
 	let _ = update(
 		&mut state,
-		Message::Life(Action::ShowPage(crate::life::Page::Areas)),
-	);
-	{
-		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		assert!(list.find("A balanced life").is_ok());
-		assert!(list.find("A calm future").is_err());
-	}
-	let _ = update(
-		&mut state,
 		Message::Life(Action::SummaryEdited(text_editor::Action::SelectAll)),
 	);
 	let _ = update(
@@ -3371,11 +3369,16 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 			text_editor::Edit::Backspace,
 		))),
 	);
-	{
-		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		assert!(list.find("A balanced life").is_err());
-		assert!(list.find("A calm future").is_err());
-	}
+	assert!(
+		state
+			.config
+			.projects
+			.area(config::PERSONAL_AREA)
+			.unwrap()
+			.summary
+			.trim()
+			.is_empty()
+	);
 	let escape = key_message(
 		&state,
 		Key::Named(keyboard::key::Named::Escape),
@@ -3384,8 +3387,44 @@ fn life_area_opens_in_a_separate_panel_and_escape_closes_it() {
 	.unwrap();
 	let _ = update(&mut state, escape);
 	assert!(state.life.open.is_none());
-	assert!(state.editor_window.is_none());
 	assert_eq!(state.screen, Screen::Life);
+
+	// Back on the list, its card says only what it is about.
+	state
+		.config
+		.projects
+		.area_mut(config::PERSONAL_AREA)
+		.unwrap()
+		.summary = "A balanced life".into();
+	{
+		let mut list = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		assert!(list.find("A balanced life").is_ok());
+		assert!(list.find("A calm future").is_err());
+		assert!(list.find("‹ Back").is_err());
+	}
+
+	// Another page leaves the area, while returning to this one does not.
+	for (page, open) in [
+		(crate::life::Page::Areas, true),
+		(crate::life::Page::Timeline, false),
+	] {
+		let _ = update(
+			&mut state,
+			Message::Life(Action::Open(crate::life::Selection::Area(
+				config::PERSONAL_AREA,
+			))),
+		);
+		let _ = update(&mut state, Message::Life(Action::ShowPage(page)));
+		assert_eq!(state.life_area_open(), open);
+	}
+	// It opens under Areas from wherever it is opened.
+	let _ = update(
+		&mut state,
+		Message::Life(Action::Open(crate::life::Selection::Area(
+			config::PERSONAL_AREA,
+		))),
+	);
+	assert_eq!(state.life.page, crate::life::Page::Areas);
 }
 
 #[test]
@@ -3425,7 +3464,7 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 		Selection::Area(config::OTHER_AREA)
 	);
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(
 			panel
 				.find(iced::widget::Id::new(ui::life::AREA_SUMMARY_ID))
@@ -3440,7 +3479,7 @@ fn other_area_shows_only_unassigned_items_and_has_no_editors() {
 		&mut state,
 		Message::Life(Action::MoveHabit("loose".into(), config::PERSONAL_AREA)),
 	);
-	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 	assert!(panel.find("Unassigned project").is_err());
 	assert!(panel.find("Unassigned habit").is_err());
 }
@@ -3520,13 +3559,13 @@ fn the_area_menu_lists_items_under_their_goals_without_opening_a_goal() {
 	);
 	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
 	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(panel.find("Trail plan").is_err());
 		assert!(panel.find("Walk every morning").is_err());
 		assert!(panel.find("Show projects and habits").is_err());
 		drop(panel);
 		let _ = update(&mut state, Message::Life(Action::MoreMenu));
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		// The menu is laid out over the page once an event reaches it.
 		let _ = panel.simulate([iced::Event::Window(window::Event::RedrawRequested(
 			std::time::Instant::now(),
@@ -3542,7 +3581,7 @@ fn the_area_menu_lists_items_under_their_goals_without_opening_a_goal() {
 	for message in messages {
 		let _ = update(&mut state, message);
 	}
-	let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+	let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 	let fit = panel.find("Get fit").unwrap().bounds();
 	let walk = panel.find("Walk every morning").unwrap().bounds();
 	let explore = panel.find("Explore").unwrap().bounds();
@@ -3611,7 +3650,7 @@ fn a_goal_card_lists_its_objectives_and_opens_them_beside_the_area() {
 	let (mut state, goals, objectives) = life_area_with_objectives();
 	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
 	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		let fit = panel.find("Get fit").unwrap().bounds();
 		let about = panel.find("Feel better").unwrap().bounds();
 		let weigh = panel.find("Weigh 80 kg").unwrap().bounds();
@@ -3643,7 +3682,7 @@ fn a_goal_card_lists_its_objectives_and_opens_them_beside_the_area() {
 	};
 	life(&mut state, Action::ToggleAdd(Adding::ObjectiveOf(goals[1])));
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(
 			panel
 				.find(iced::widget::Id::new(
@@ -3743,6 +3782,79 @@ fn an_objective_keeps_its_habits_and_projects_apart() {
 	assert!(panel.find("Reopen").is_ok());
 }
 
+/// Habits and projects hang under the objectives they carry out, set in from
+/// them, and those with no objective follow in line with the objectives.
+#[test]
+fn shown_items_sit_under_the_objectives_they_carry_out() {
+	use crate::life::{Action, Adding, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let (mut state, goals, objectives) = life_area_with_objectives();
+	let life = |state: &mut State, action| {
+		let _ = update(state, Message::Life(action));
+	};
+	let projects = &mut state.config.projects;
+	let trail = projects.items.iter().find(|p| p.name == "Trail plan");
+	let trail = trail.unwrap().id;
+	projects
+		.items
+		.iter_mut()
+		.for_each(|p| p.area = config::PERSONAL_AREA);
+	projects.set_project_goal(trail, Some(goals[1]));
+	life(&mut state, Action::ShowAll);
+
+	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
+	{
+		let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		let mut at = |caption: &str| page.find(caption).unwrap().bounds();
+		let (weigh, walk, plan) = (at("Weigh 80 kg"), at("Walk daily"), at("Trail plan"));
+		let (shoes, read, relax) = (at("Buy shoes"), at("Read"), at("Relax more"));
+		// Its objective decides where a project goes, whatever goal it has.
+		assert!(weigh.y < walk.y && walk.y < plan.y && plan.y < shoes.y);
+		assert!(shoes.y < read.y && read.y < relax.y);
+		assert!(walk.x > weigh.x && (walk.x - plan.x).abs() < 1.0);
+		assert!((read.x - shoes.x).abs() < 1.0);
+		assert!(page.find("Habits").is_err());
+		page.click("Trail plan").unwrap();
+		assert!(page.into_messages().any(|message| matches!(
+			message,
+			Message::Life(Action::OpenBeside(Selection::Project(id))) if id == trail
+		)));
+	}
+
+	// Done, its objective still has them.
+	life(
+		&mut state,
+		Action::ObjectiveStatus(objectives[0], config::Status::Done),
+	);
+	// A project is added to the goal from the end of its card.
+	life(&mut state, Action::ToggleAdd(Adding::ProjectOf(goals[1])));
+	{
+		let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		assert!(page.find("Walk daily").is_ok());
+		let input = iced::widget::Id::new(Adding::ProjectOf(goals[1]).input_id());
+		assert!(page.find(input).is_ok());
+	}
+	life(&mut state, Action::AddProject(goals[1]));
+	let open = state.life.open.as_ref().unwrap();
+	assert!(open.new_projects[&goals[1]].error.is_some());
+	life(&mut state, Action::NewProject(goals[1], "Hammock".into()));
+	life(&mut state, Action::AddProject(goals[1]));
+	assert!(
+		state
+			.life
+			.open
+			.as_ref()
+			.unwrap()
+			.adding_project_to
+			.is_none()
+	);
+	let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+	let relax = page.find("Relax more").unwrap().bounds();
+	assert!(page.find("Hammock").unwrap().bounds().y > relax.y);
+}
+
 /// Writes the Life pages as images to `ZENOSYNE_LIFE_PREVIEW`, to look over.
 #[test]
 fn life_preview() {
@@ -3771,28 +3883,60 @@ fn life_preview() {
 		&mut state,
 		Action::OpenBeside(Selection::Objective(objectives[0])),
 	);
-	let size = Size::new(2.0 * ui::life::PANEL_WIDTH, 760.0);
-	for scheme in ["Light", "Dark"] {
-		state.config.appearance.theme = scheme.into();
+	let area = config::PERSONAL_AREA;
+	let loose = state.config.projects.add("Buy a bike".into());
+	life(&mut state, Action::MoveProject(loose, area));
+	state
+		.config
+		.projects
+		.set_project_goal(loose, Some(goals[0]));
+	life(&mut state, Action::AddHabit(objectives[1], "read".into()));
+	let save = |state: &State, name: String, width: f32, window: bool| {
 		let theme = crate::theme::Catalog::built_in()
-			.resolve(scheme)
+			.resolve(&state.config.appearance.theme)
 			.theme
 			.clone();
+		let page = if window {
+			ui::editor_window(state)
+		} else {
+			ui::view(state)
+		};
+		let mut page = Simulator::with_size(Settings::default(), Size::new(width, 760.0), page);
+		let image = page.snapshot(&theme).unwrap();
+		let path = std::path::Path::new(&folder).join(name);
+		assert!(image.matches_image(path).unwrap());
+	};
+	for scheme in ["Light", "Dark"] {
+		state.config.appearance.theme = scheme.into();
+		life(&mut state, Action::Close);
+		life(&mut state, Action::Open(Selection::Area(area)));
+		save(&state, format!("area-{scheme}"), 480.0, false);
+		life(&mut state, Action::ShowAll);
 		for (name, beside) in [
 			("number", Selection::Objective(objectives[0])),
 			("undated", Selection::Objective(objectives[1])),
 			("goal", Selection::Goal(goals[0])),
 		] {
 			life(&mut state, Action::OpenBeside(beside));
-			let mut panel =
-				Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
-			let image = panel.snapshot(&theme).unwrap();
-			assert!(
-				image
-					.matches_image(std::path::Path::new(&folder).join(format!("{name}-{scheme}")))
-					.unwrap()
+			save(
+				&state,
+				format!("{name}-{scheme}"),
+				ui::life::PANEL_WIDTH,
+				true,
 			);
 		}
+		save(&state, format!("items-{scheme}"), 480.0, false);
+		life(&mut state, Action::OpenHabit("walk".into()));
+		save(&state, format!("items-habit-{scheme}"), 480.0, false);
+		life(&mut state, Action::CloseHabit);
+		let adding = crate::life::Adding::ProjectOf(goals[0]);
+		life(&mut state, Action::ToggleAdd(adding));
+		save(&state, format!("items-narrow-{scheme}"), 300.0, false);
+		life(
+			&mut state,
+			Action::Open(Selection::Area(config::OTHER_AREA)),
+		);
+		save(&state, format!("other-{scheme}"), 480.0, false);
 	}
 }
 
@@ -3821,7 +3965,7 @@ fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 	// Clicking the goal's card opens it beside the area.
 	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
 	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		panel.click("Get fit").unwrap();
 		panel.into_messages().collect::<Vec<_>>()
 	};
@@ -3832,13 +3976,17 @@ fn a_goal_picked_from_an_area_opens_in_a_panel_beside_it() {
 	for message in messages {
 		let _ = update(&mut state, message);
 	}
-	assert_eq!(state.editor_window_size.width, 2.0 * ui::life::PANEL_WIDTH);
+	assert_eq!(state.editor_window_size.width, ui::life::PANEL_WIDTH);
 
-	// Both pages show, and what is done on the goal's is sent to it.
-	let size = Size::new(2.0 * ui::life::PANEL_WIDTH, 900.0);
+	// The area's page stays, and what is done on the goal's is sent to it.
+	{
+		let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		assert!(page.find("Vision").is_ok());
+		assert!(page.find("Get fit").is_ok());
+	}
 	{
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
-		assert!(panel.find("Vision").is_ok());
+		assert!(panel.find("Vision").is_err());
 		assert!(panel.find("Add objective").is_ok());
 		panel.click("Add objective").unwrap();
 		assert!(panel.into_messages().any(|message| matches!(
@@ -3951,7 +4099,7 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 
 	life(&mut state, Action::Open(Selection::Area(area)));
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		let metrics = ui::layout::Metrics::of(size);
 		// Bigger title and headings than before.
 		let title = panel.find("Personal").unwrap().bounds();
@@ -3975,7 +4123,7 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 	}
 	life(&mut state, Action::ShowAll);
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		// A project is only its name.
 		assert!(panel.find("Garden").is_ok());
 		assert!(panel.find("0 open tasks").is_err());
@@ -3986,20 +4134,20 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 	// Choosing another progress lists the goals with it.
 	life(&mut state, Action::GoalFilter(config::Status::Done));
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(panel.find("Learn piano").is_ok());
 		assert!(panel.find("Get fit").is_err());
 	}
 	life(&mut state, Action::GoalFilter(config::Status::Paused));
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(panel.find("No paused goals.").is_ok());
 	}
 
 	// Add shows the box under the heading, which goes once the goal is added.
 	life(&mut state, Action::ToggleAdd(Adding::Goal));
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		let heading = panel.find("Goals").unwrap().bounds();
 		let input = panel
 			.find(Id::new(Adding::Goal.input_id()))
@@ -4011,7 +4159,7 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 	life(&mut state, Action::NewGoal("Sleep well".into()));
 	life(&mut state, Action::AddGoal);
 	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(panel.find("Sleep well").is_ok());
 		assert!(panel.find(Id::new(Adding::Goal.input_id())).is_err());
 	}
@@ -4037,7 +4185,7 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 	// The habit's row opens it, and has no area picker of its own.
 	let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
 	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 		assert!(panel.find("Life area").is_err());
 		panel.click("Walk").unwrap();
 		panel.into_messages().collect::<Vec<_>>()
@@ -4051,14 +4199,15 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 	}
 	assert!(state.life_habit_open());
 	assert_eq!(state.habits.selected.as_deref(), Some("walk"));
-	assert_eq!(state.overlay_panes(), [Pane::Life, Pane::LifeBeside]);
-	assert_eq!(state.editor_window_size.width, 2.0 * ui::life::PANEL_WIDTH);
+	assert_eq!(state.overlay_panes(), [Pane::Life]);
+	assert_eq!(state.editor_window_size.width, ui::life::PANEL_WIDTH);
 
 	// Both pages show, the habit's with the area it is in.
-	let size = Size::new(2.0 * ui::life::PANEL_WIDTH, 900.0);
 	{
+		let mut page = Simulator::with_size(Settings::default(), size, ui::view(&state));
+		assert!(page.find("Goals").is_ok());
 		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
-		assert!(panel.find("Goals").is_ok());
+		assert!(panel.find("Goals").is_err());
 		assert!(panel.find("Overview").is_ok());
 		assert!(panel.find("Life area").is_ok());
 	}
@@ -4099,10 +4248,7 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 
 	// An event opened from it goes beside it, and Escape closes that first.
 	state.calendar.open_event = Some("event".into());
-	assert_eq!(
-		state.overlay_panes(),
-		[Pane::Life, Pane::LifeBeside, Pane::Detail]
-	);
+	assert_eq!(state.overlay_panes(), [Pane::Life, Pane::Detail]);
 	let escape = |state: &State| {
 		key_message(
 			state,
@@ -4123,8 +4269,8 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 	let _ = update(&mut state, message);
 	assert!(!state.life_habit_open());
 	assert!(state.habits.selected.is_none());
-	assert!(state.life_panel_open());
-	assert_eq!(state.overlay_panes(), [Pane::Life]);
+	assert!(state.life_area_open() && !state.life_panel_open());
+	assert!(state.overlay_panes().is_empty());
 
 	// Opening a goal beside the area takes the habit's place.
 	let _ = update(&mut state, Message::Life(Action::OpenHabit("walk".into())));
@@ -4148,7 +4294,7 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 }
 
 #[test]
-fn closing_the_life_side_window_dismisses_the_area() {
+fn closing_the_life_side_window_leaves_the_area_open() {
 	let mut state = State::blank();
 	state.screen = Screen::Life;
 	state.main_window = Some(window::Id::unique());
@@ -4158,12 +4304,24 @@ fn closing_the_life_side_window_dismisses_the_area() {
 			config::PERSONAL_AREA,
 		))),
 	);
+	let goal = state
+		.config
+		.projects
+		.add_goal(config::PERSONAL_AREA, "Rest".into())
+		.unwrap();
+	let _ = update(
+		&mut state,
+		Message::Life(crate::life::Action::OpenBeside(
+			crate::life::Selection::Goal(goal),
+		)),
+	);
 	let editor = state.editor_window.unwrap();
 	let _ = update(
 		&mut state,
 		Message::System(SystemMessage::WindowClosed(editor)),
 	);
-	assert!(state.life.open.is_none());
+	assert!(state.life.beside.is_none());
+	assert!(state.life_area_open());
 	assert!(state.editor_window.is_none());
 }
 
@@ -4279,7 +4437,11 @@ fn every_life_page_and_panel_renders_with_goals_objectives_and_reviews() {
 		Selection::Project(project),
 	] {
 		life(&mut state, Action::Open(selection));
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		let page = match selection {
+			Selection::Area(_) => ui::view(&state),
+			_ => ui::editor_window(&state),
+		};
+		let mut panel = Simulator::with_size(Settings::default(), size, page);
 		let kind = match selection {
 			Selection::Area(_) => "Area",
 			Selection::Goal(_) => "Goal",

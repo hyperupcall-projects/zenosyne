@@ -24,9 +24,8 @@ pub enum Pane {
 	/// The month or two-week range view.
 	Month,
 	Habit,
+	/// The goal, objective, project or habit opened beside the Life tab.
 	Life,
-	/// The goal, project or habit opened to the right of a life area's page.
-	LifeBeside,
 }
 
 /// Which edge a drag handle sits on.
@@ -124,9 +123,6 @@ impl State {
 			panes.push(Pane::Detail);
 		} else if visible && self.life_panel_open() {
 			panes.push(Pane::Life);
-			if self.life_beside_open() || self.life_habit_open() {
-				panes.push(Pane::LifeBeside);
-			}
 			// An event opened from the habit's page goes beside it, as on
 			// the Habits tab.
 			if self.life_habit_open() && self.calendar_details_open() {
@@ -174,7 +170,6 @@ impl State {
 			Pane::Week | Pane::Month => self.weekly_window_width(),
 			Pane::Habit => views.habit_width(ui::habits::PANEL_WIDTH),
 			Pane::Life => views.life_width(ui::life::PANEL_WIDTH),
-			Pane::LifeBeside => views.life_beside_width(ui::life::PANEL_WIDTH),
 		}
 	}
 
@@ -218,7 +213,6 @@ impl State {
 			}
 			Pane::Habit => views.habit_width = Some(width),
 			Pane::Life => views.life_width = Some(width),
-			Pane::LifeBeside => views.life_beside_width = Some(width),
 		}
 	}
 
