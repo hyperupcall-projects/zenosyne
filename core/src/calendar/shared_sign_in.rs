@@ -425,13 +425,13 @@ mod tests {
 		let desktop = Phone::new(Some("pw"));
 		let offered = desktop
 			.device()
-			.offered(&signed_in_as("me@gmail.com", "r1"))
+			.offered(&signed_in_as("me@gmail.com", "refresh-token"))
 			.unwrap();
-		assert_eq!(offered, share("me@gmail.com", Some("r1")));
+		assert_eq!(offered, share("me@gmail.com", Some("refresh-token")));
 		desktop.device().share(&offered).unwrap();
 		let stored = desktop.device().row(ROW);
 		assert!(sealed::is_sealed(&stored));
-		assert!(!stored.contains("r1"));
+		assert!(!stored.contains("refresh-token"));
 		assert_eq!(
 			desktop.device().main_account().as_deref(),
 			Some("me@gmail.com")
@@ -440,7 +440,7 @@ mod tests {
 		let phone = Phone::new(Some("pw"));
 		phone.sync_from(&desktop);
 		let adopted = phone.device().adoptable().unwrap();
-		assert_eq!(adopted.refresh_token, "r1");
+		assert_eq!(adopted.refresh_token, "refresh-token");
 		assert_eq!(adopted.account.as_deref(), Some("me@gmail.com"));
 		assert!(!adopted.access_valid());
 
