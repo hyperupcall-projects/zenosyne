@@ -488,7 +488,8 @@ pub enum Action {
 	Unit(u64, String),
 	CheckInValue(String),
 	CheckInNote(String),
-	/// Record what is typed as today's check-in on the open objective.
+	/// Record what is typed as today's check-in on the open objective, or as
+	/// a reading of what it is measured by.
 	CheckIn,
 	RemoveCheckIn(u64, NaiveDate),
 	/// Have the open objective measured by a metric.
@@ -1356,8 +1357,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let note = open.check_in_note.trim().to_owned();
 			open.check_in.clear();
 			open.check_in_note.clear();
-			let today = today();
-			edit_objective(state, id, |o| o.check_in(today, value, note))
+			check_in(state, id, value, note)
 		}
 
 		Action::Metric(id, metric) => {
@@ -1531,8 +1531,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			};
 			state.life.review.check_ins.remove(&id);
-			let today = today();
-			edit_objective(state, id, |o| o.check_in(today, value, String::new()))
+			check_in(state, id, value, String::new())
 		}
 
 		Action::FinishReview => {
@@ -1719,6 +1718,18 @@ fn edit_goal_text(
 	}
 	let text = content.text();
 	edit_goal(state, id, |goal| save(goal, text))
+}
+
+/// Records `value` for today in the open objective, or where the number it is
+/// measured by is kept.
+fn check_in(state: &mut State, id: u64, value: f64, note: String) -> Task<Message> {
+	let by_metric = (state.config.projects.find_objective(id))
+		.is_some_and(|(_, objective)| objective.measure == Measure::Metric);
+	if by_metric {
+		return crate::metrics::write_down(state, id, value, note);
+	}
+	let today = today();
+	edit_objective(state, id, |o| o.check_in(today, value, note))
 }
 
 fn edit_objective(
