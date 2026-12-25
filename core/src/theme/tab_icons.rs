@@ -17,7 +17,28 @@ pub enum TabIcon {
 	Backlog,
 	Task,
 	Habit,
+	/// The Fitness Tracker's.
+	Workouts,
+	Steps,
+	Statistics,
+	Sliders,
 }
+
+/// Somebody running: the head, the arms, the body, then the two legs. Also
+/// the Fitness Tracker's picture in the More menu.
+pub const RUNNER: &[Shape] = &[
+	circle(15.0, 4.6, 1.9),
+	Shape::Lines(&[
+		(5.0, 11.6),
+		(8.8, 8.8),
+		(12.8, 8.8),
+		(15.4, 11.9),
+		(19.0, 11.9),
+	]),
+	Shape::Lines(&[(12.8, 8.8), (10.2, 14.2)]),
+	Shape::Lines(&[(10.2, 14.2), (14.0, 16.6), (13.0, 21.2)]),
+	Shape::Lines(&[(10.2, 14.2), (8.4, 17.8), (4.4, 17.8)]),
+];
 
 const fn circle(x: f32, y: f32, radius: f32) -> Shape {
 	Shape::Circle { x, y, radius }
@@ -34,7 +55,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 12] = [
+	pub const ALL: [Self; 16] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -47,6 +68,10 @@ impl TabIcon {
 		Self::Backlog,
 		Self::Task,
 		Self::Habit,
+		Self::Workouts,
+		Self::Steps,
+		Self::Statistics,
+		Self::Sliders,
 	];
 
 	pub fn picture(self) -> &'static [Shape] {
@@ -169,6 +194,36 @@ impl TabIcon {
 				}
 			}
 			Self::Habit => crate::more_menu::Item::Habits.picture(),
+			Self::Workouts => RUNNER,
+			// Each foot's ball, then its heel.
+			Self::Steps => {
+				const {
+					&[
+						tile(4.0, 3.0, 5.6, 8.0, 2.6),
+						tile(4.7, 13.6, 4.2, 3.4, 1.6),
+						tile(14.4, 7.0, 5.6, 8.0, 2.6),
+						tile(15.1, 17.6, 4.2, 3.4, 1.6),
+					]
+				}
+			}
+			Self::Statistics => &[
+				Shape::Lines(&[(6.0, 20.0), (6.0, 13.0)]),
+				Shape::Lines(&[(12.0, 20.0), (12.0, 4.0)]),
+				Shape::Lines(&[(18.0, 20.0), (18.0, 9.0)]),
+			],
+			// The two knobs come last.
+			Self::Sliders => {
+				const {
+					&[
+						Shape::Lines(&[(4.0, 7.5), (12.4, 7.5)]),
+						Shape::Lines(&[(17.6, 7.5), (20.0, 7.5)]),
+						Shape::Lines(&[(4.0, 16.5), (6.4, 16.5)]),
+						Shape::Lines(&[(11.6, 16.5), (20.0, 16.5)]),
+						circle(15.0, 7.5, 2.6),
+						circle(9.0, 16.5, 2.6),
+					]
+				}
+			}
 		}
 	}
 }

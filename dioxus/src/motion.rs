@@ -258,7 +258,11 @@ fn growth(events: &[Event], library: &Library, day: NaiveDate) -> Growth {
 }
 
 /// Reads how grown the tree is from the database.
-pub(crate) fn read_growth(day: NaiveDate, day_end_hour: u32) -> Result<Growth, String> {
+pub(crate) fn read_growth(
+	day: NaiveDate,
+	day_end_hour: u32,
+	step_goal: u32,
+) -> Result<Growth, String> {
 	let path = zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
 	let read = zenosyne_core::calendar::repository::read(&path, &[day], day_end_hour)?;
 	let events: Vec<Event> = read
@@ -267,8 +271,9 @@ pub(crate) fn read_growth(day: NaiveDate, day_end_hour: u32) -> Result<Growth, S
 		.into_iter()
 		.filter(|event| zenosyne_core::calendar::happens_on(event, day, day_end_hour))
 		.collect();
-	let library = crate::habits::read(Some(path)).library;
-	Ok(growth(&events, &library, day))
+	let library = crate::habits::read(Some(path.clone())).library;
+	let good = zenosyne_core::fitness::Store::at(path).good_days(day, day, step_goal)?;
+	Ok(growth(&events, &library, day).with_kept(good.len()))
 }
 
 /// How many of the Life tree's clusters are open.

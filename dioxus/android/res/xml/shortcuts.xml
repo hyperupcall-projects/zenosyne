@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Offered when Zenosyne's launcher icon is held. Each opens the creation
-     sheet on its tab, through ShortcutActivity (android/kotlin/dev/kofler/
-     zenosyne/shortcuts). The package is the application ID in Dioxus.toml. -->
+<!-- Offered when Zenosyne's launcher icon is held. The first three open the
+     creation sheet on their tab, the last the Fitness Tracker, through
+     ShortcutActivity (android/kotlin/dev/kofler/zenosyne/shortcuts). The package is the application ID in Dioxus.toml. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new_event"
@@ -40,6 +40,19 @@
             android:targetPackage="dev.kofler.zenosyne"
             android:targetClass="dev.kofler.zenosyne.shortcuts.ShortcutActivity">
             <extra android:name="kind" android:value="block" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="record_workout"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_record_workout"
+        android:shortcutShortLabel="@string/shortcut_record_workout"
+        android:shortcutLongLabel="@string/shortcut_record_workout">
+        <intent
+            android:action="dev.kofler.zenosyne.shortcuts.NEW"
+            android:targetPackage="dev.kofler.zenosyne"
+            android:targetClass="dev.kofler.zenosyne.shortcuts.ShortcutActivity">
+            <extra android:name="kind" android:value="workout" />
         </intent>
     </shortcut>
 </shortcuts>

@@ -88,6 +88,9 @@ To use all features, a bit of setup is required. See [Setup](./setup.md) for ste
 - [USDA FoodData Central key](https://fdc.nal.usda.gov/api-key-signup)
 	- Optional for more food searches an hour in the Food Tracker. Open Food Facts, for packaged food, needs no key.
 	- Is free.
+- [OpenStreetMap application](https://www.openstreetmap.org/oauth2/applications/new)
+	- Optional for uploading routes from the Fitness Tracker. See [how to register one](./fitness-tracker.md#openstreetmap).
+	- Is free.
 - Slack account & Slack app
 	- Recommended for adding Slack messages into the inbox.
 - Browser extension
@@ -104,6 +107,7 @@ AI-generated product documentation:
 - [Calendar](./calendar.md)
 - [Time](./clock.md)
 - [Dashboards](./dashboards.md)
+- [Fitness Tracker](./fitness-tracker.md)
 - [Food Tracker](./food-tracker.md)
 - [Habits](./habits.md)
 - [Life areas, goals, objectives and projects](./life-goals-projects.md)

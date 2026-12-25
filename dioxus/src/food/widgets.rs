@@ -46,6 +46,21 @@ pub enum Icon {
 	Star,
 	Check,
 	Close,
+	Minus,
+	Play,
+	Pause,
+	Stop,
+	Share,
+	Heart,
+	Map,
+	Steps,
+	Upload,
+	Cut,
+	Fit,
+	Up,
+	Repeat,
+	Speaker,
+	Info,
 }
 
 impl Icon {
@@ -123,6 +138,31 @@ impl Icon {
 			}
 			Self::Check => "M5 12.5l4.5 4.5L19 7.5",
 			Self::Close => "M6 6l12 12M18 6 6 18",
+			Self::Minus => "M5 12h14",
+			Self::Play => "M7 4.5v15l12-7.5z",
+			Self::Pause => "M8 5v14M16 5v14",
+			Self::Stop => "M6 6h12v12H6z",
+			Self::Share => "M12 15V4M8 7.5 12 3.5l4 4M6 11H5v9h14v-9h-1",
+			Self::Heart => {
+				"M12 20C5 15 3.5 11.5 3.5 8.5a4.25 4.25 0 0 1 8.5-1 4.25 4.25 0 0 1 8.5 1c0 3-1.5 6.5-8.5 11.5z"
+			}
+			Self::Map => "M9 4 3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5zM9 4v13.5M15 6.5V20",
+			Self::Steps => {
+				"M4 7a3 3 0 0 1 6 0c0 2-.5 3-.5 5h-4C5.5 10 4 9 4 7M5.7 15h3.7M14 11a3 3 0 0 1 6 0c0 2-1.5 3-1.5 5h-4c0-2-.5-3-.5-5M14.6 19h3.7"
+			}
+			Self::Upload => "M12 16V5M7.5 9 12 4.5 16.5 9M5 19.5h14",
+			Self::Cut => {
+				"M6 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M8 8l12 9M8 16 20 7"
+			}
+			Self::Fit => "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+			Self::Up => "M6 14.5l6-6 6 6",
+			Self::Repeat => {
+				"M4 11.5V10a3 3 0 0 1 3-3h12M16 4l3 3-3 3M20 12.5V14a3 3 0 0 1-3 3H5M8 20l-3-3 3-3"
+			}
+			Self::Speaker => {
+				"M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"
+			}
+			Self::Info => "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5.5M12 7.8v.01",
 		}
 	}
 }

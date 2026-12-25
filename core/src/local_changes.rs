@@ -50,8 +50,11 @@ pub struct Counters {
 	/// Moves whenever note metadata changes, including changes from sync.
 	pub notes: i64,
 	/// Moves whenever something eaten, or anything else the Food Tracker
-	/// shares, changes, weights included.
+	/// shares, changes, weights and recorded workouts included.
 	pub food: i64,
+	/// Moves whenever a workout, a day's steps or anything else the Fitness
+	/// Tracker shares changes.
+	pub fitness: i64,
 	/// Moves whenever a number any metric reads may have changed, whichever
 	/// table it is in (see [`crate::metrics`]).
 	pub metrics: i64,
@@ -98,6 +101,12 @@ pub(crate) fn install_data(db: &Connection) -> rusqlite::Result<()> {
 		.filter(|table| table.synced)
 	{
 		watch(db, table.name, "food")?;
+	}
+	for table in crate::settings::schema::FITNESS_TABLES
+		.iter()
+		.filter(|table| table.synced)
+	{
+		watch(db, table.name, "fitness")?;
 	}
 	use crate::settings::schema as tables;
 	for (table, counter) in [
@@ -176,7 +185,8 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 	}
 	let habits = value(&document(crate::task_db::keys::HABITS))? + value("habit_rules")?;
 	let readings = value("readings")?;
-	let food = value("food")? + readings;
+	let fitness = value("fitness")?;
+	let food = value("food")? + readings + fitness;
 	let sleep = value(SLEEP)?;
 	let metrics = food + value("screen_time")? + sleep + habits + config;
 	// A rule can mark a habit's days from any metric, so while there is one,
@@ -201,6 +211,7 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 		sleep,
 		notes: value("notes")?,
 		food,
+		fitness,
 		metrics,
 		dashboards: value("dashboards")?,
 	})

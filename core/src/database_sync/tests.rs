@@ -522,6 +522,86 @@ fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
 	assert_eq!(notepad(&desktop), "Kept");
 }
 
+/// The same for the Fitness Tracker, which came a version later. A route
+/// arrives whole, and what a device sends by itself stays its own.
+#[test]
+fn a_workout_reaches_the_other_device_after_the_upgrade() {
+	use crate::fitness::export::{Place, Target, What};
+	use crate::fitness::steps::StepDay;
+	use crate::fitness::workout::{Beat, Sample};
+	use crate::fitness::{Activity, Store, Track, Workout};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	write_notepad(&phone, "Kept");
+	server.settle(&[&desktop, &phone]);
+	open(&phone)
+		.unwrap()
+		.execute_batch(
+			"DROP TABLE fitness_workouts; DROP TABLE fitness_tracks;
+			 DROP TABLE fitness_activities; DROP TABLE fitness_intervals;
+			 DROP TABLE fitness_steps; DROP TABLE fitness_exports;
+			 PRAGMA user_version=26;",
+		)
+		.unwrap();
+	let (here, there) = (Store::at(&phone), Store::at(&desktop));
+	let start = "2030-05-04T08:00:00Z".parse().unwrap();
+	let mut workout = Workout::new("running", start, chrono::Duration::minutes(5));
+	let track = Track {
+		samples: (0..300)
+			.map(|second| Sample {
+				t: second * 1000,
+				lat: 52.5 + second as f64 / 40_000.0,
+				lon: 13.4,
+				height: Some(40.0),
+				speed: 2.8,
+			})
+			.collect(),
+		beats: vec![Beat { t: 900, bpm: 120 }],
+		..Track::default()
+	};
+	here.put(&workout, Some(&track)).unwrap();
+	let kayak = Activity {
+		name: "Kayak".into(),
+		..Activity::blank()
+	};
+	here.put_activity(&kayak).unwrap();
+	let mut day = StepDay::new(workout.date);
+	day.steps = 4000;
+	here.put_steps("pixel", &[day.clone()]).unwrap();
+	let place = Place::Server {
+		url: "http://127.0.0.1:1/".into(),
+	};
+	here.put_export_target(&Target::new(What::Backups, place), None)
+		.unwrap();
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(there.workouts().unwrap(), [workout.clone()]);
+	assert_eq!(
+		there.track(&workout.id).unwrap(),
+		here.track(&workout.id).unwrap()
+	);
+	assert_eq!(there.activities().unwrap().get(&kayak.id), &kayak);
+	assert_eq!(there.steps(day.date, day.date).unwrap(), [day]);
+	assert!(there.export_targets().unwrap().is_empty());
+	assert_eq!(notepad(&phone), "Kept");
+
+	// A comment on one device and another activity on the other both stay.
+	workout.comment = "Windy".into();
+	there.put(&workout, None).unwrap();
+	let mut other = here.workout(&workout.id).unwrap().unwrap();
+	other.activity = "hiking".into();
+	here.put(&other, None).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for store in [&here, &there] {
+		let merged = store.workout(&workout.id).unwrap().unwrap();
+		assert_eq!((&*merged.comment, &*merged.activity), ("Windy", "hiking"));
+	}
+	there.delete(&workout.id).unwrap();
+	server.settle(&[&desktop, &phone]);
+	assert!(here.workouts().unwrap().is_empty());
+	assert!(here.track(&workout.id).unwrap().is_empty());
+}
+
 /// Weights had a table of their own until schema 26. Each device moves its
 /// copy when it is upgraded, whenever that is, and an edit made since wins.
 #[test]

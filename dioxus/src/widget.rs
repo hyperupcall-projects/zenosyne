@@ -261,6 +261,13 @@ fn refresh() -> bool {
 	publish_theme();
 	// Standalone alarms do not depend on Google sign-in or calendar reminders.
 	crate::reminders::publish(&config);
+	// Nor does counting steps, nor copies of workouts, which this process makes
+	// as the app may not run for days.
+	crate::fitness::device::publish(&config, false);
+	match zenosyne_core::fitness::Store::open() {
+		Ok(store) => crate::fitness::device::export_due(&store),
+		Err(error) => log::warn!("Could not open the workouts: {error}"),
+	}
 	if !day::signed_in() {
 		// Nothing to sync with until the user signs in, so retrying cannot help.
 		return recorded;

@@ -217,6 +217,9 @@ pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Setting
 				for workout in &day.workouts {
 					{workout_card(tracker, workout, settings)}
 				}
+				for workout in &day.recorded {
+					{recorded_card(workout, settings)}
+				}
 				button {
 					class: "food-add-row",
 					r#type: "button",
@@ -256,6 +259,26 @@ fn workout_card(tracker: Tracker, workout: &Workout, settings: &Settings) -> Ele
 				if workout.minutes > 0.0 {
 					span { class: "hint", "{trimmed(workout.minutes, 0)} min" }
 				}
+			}
+			span { class: "food-entry-value",
+				"{settings.energy(workout.kcal)} {settings.energy_unit()}"
+			}
+		}
+	}
+}
+
+/// A workout the Fitness Tracker has. It is changed there.
+fn recorded_card(workout: &Workout, settings: &Settings) -> Element {
+	rsx! {
+		div {
+			key: "{workout.id}",
+			class: "food-card food-entry",
+			span { class: "food-thumb", "aria-hidden": "true",
+				span { class: "food-emoji", "{workout.kind().emoji()}" }
+			}
+			span { class: "food-entry-text",
+				strong { "{workout.name}" }
+				span { class: "hint", "{trimmed(workout.minutes, 0)} min · Fitness Tracker" }
 			}
 			span { class: "food-entry-value",
 				"{settings.energy(workout.kcal)} {settings.energy_unit()}"

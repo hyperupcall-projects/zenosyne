@@ -95,6 +95,8 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::ScreenTime => None,
 		// The Food Tracker's page is in the phone's app so far.
 		Item::Food => None,
+		// The Fitness Tracker records with the phone's GPS.
+		Item::Fitness => None,
 		// The desktop's alarms are in the clock.
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),

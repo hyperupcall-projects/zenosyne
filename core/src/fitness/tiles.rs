@@ -1,0 +1,328 @@
+//! The squares the map is made of, from OpenStreetMap's servers and from the
+//! copies kept of them.
+//!
+//! The servers are run by volunteers, who ask apps to say who they are, to
+//! keep what they got for at least a week, and to fetch only what somebody is
+//! looking at (<https://operations.osmfoundation.org/policies/tiles/>).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use super::http;
+use super::profile::MapStyle;
+use crate::fsutil::{Kind, write_atomic};
+
+/// How long a copy is as good as new.
+const FRESH: Duration = Duration::from_secs(14 * 24 * 3600);
+/// What the copies may take up. The oldest go first.
+const ROOM: u64 = 150 * 1024 * 1024;
+/// How many new copies are made before looking whether there is room.
+const LOOK_EVERY: u32 = 200;
+/// How many squares are fetched at once.
+const AT_ONCE: u32 = 4;
+/// How long no server is asked after none could be reached.
+const RETRY: Duration = Duration::from_secs(15);
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+impl MapStyle {
+	/// The closest it can be looked at.
+	pub fn max_zoom(self) -> u32 {
+		match self {
+			Self::Standard => 19,
+			Self::Humanitarian => 18,
+			Self::Offline | Self::Blank => 20,
+		}
+	}
+
+	/// Who made it, which has to be said beside it.
+	pub fn credit(self) -> &'static str {
+		match self {
+			Self::Standard | Self::Offline => "© OpenStreetMap contributors",
+			Self::Humanitarian => {
+				"© OpenStreetMap contributors, tiles by HOT, hosted by OSM France"
+			}
+			Self::Blank => "",
+		}
+	}
+
+	fn server(self) -> Option<&'static str> {
+		match self {
+			Self::Standard => Some("https://tile.openstreetmap.org"),
+			Self::Humanitarian => Some("https://a.tile.openstreetmap.fr/hot"),
+			Self::Offline | Self::Blank => None,
+		}
+	}
+
+	fn folder(self) -> &'static str {
+		match self {
+			Self::Humanitarian => "humanitarian",
+			_ => "standard",
+		}
+	}
+}
+
+/// Which square: how close, and which column and row of the world at that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Tile {
+	pub z: u32,
+	pub x: u32,
+	pub y: u32,
+}
+
+impl Tile {
+	pub fn is_on_the_map(self, style: MapStyle) -> bool {
+		self.z <= style.max_zoom() && self.x < 1 << self.z && self.y < 1 << self.z
+	}
+
+	/// The square (as fractions) that a place is in, for drawing it.
+	pub fn position(lat: f64, lon: f64, z: u32) -> (f64, f64) {
+		let size = f64::from(1_u32 << z.min(30));
+		let lat = lat.clamp(-85.051_128, 85.051_128).to_radians();
+		(
+			(lon + 180.0) / 360.0 * size,
+			(1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * size,
+		)
+	}
+}
+
+/// Where the copies are.
+pub fn directory() -> Option<PathBuf> {
+	Some(crate::config::project_dirs()?.cache_dir().join("map-tiles"))
+}
+
+/// How many are being fetched, and until when nobody is to try.
+static FETCHING: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
+static FETCHED: Condvar = Condvar::new();
+
+struct Turn;
+
+impl Turn {
+	fn take() -> Result<Self, String> {
+		let mut state = FETCHING.lock().unwrap_or_else(PoisonError::into_inner);
+		loop {
+			if state.1.is_some_and(|until| Instant::now() < until) {
+				return Err("The map server cannot be reached.".into());
+			}
+			if state.0 < AT_ONCE {
+				state.0 += 1;
+				return Ok(Self);
+			}
+			state = FETCHED.wait(state).unwrap_or_else(PoisonError::into_inner);
+		}
+	}
+}
+
+impl Drop for Turn {
+	fn drop(&mut self) {
+		FETCHING.lock().unwrap_or_else(PoisonError::into_inner).0 -= 1;
+		FETCHED.notify_all();
+	}
+}
+
+/// The square as a PNG or JPEG picture.
+pub fn get(directory: &Path, style: MapStyle, tile: Tile) -> Result<Vec<u8>, String> {
+	let server = style.server().ok_or("This map is not on a server.")?;
+	get_from(server, directory, style, tile)
+}
+
+fn get_from(
+	server: &str,
+	directory: &Path,
+	style: MapStyle,
+	tile: Tile,
+) -> Result<Vec<u8>, String> {
+	if !tile.is_on_the_map(style) {
+		return Err("There is no such place.".into());
+	}
+	let Tile { z, x, y } = tile;
+	let path = directory
+		.join(style.folder())
+		.join(format!("{z}/{x}/{y}.png"));
+	let copy = fs::metadata(&path)
+		.and_then(|metadata| metadata.modified())
+		.ok()
+		.and_then(|modified| Some((modified, fs::read(&path).ok()?)));
+	if let Some((modified, bytes)) = &copy
+		&& SystemTime::now()
+			.duration_since(*modified)
+			.is_ok_and(|age| age < FRESH)
+	{
+		return Ok(bytes.clone());
+	}
+	match fetch(&format!("{server}/{z}/{x}/{y}.png")) {
+		Ok(bytes) => {
+			if let Some(folder) = path.parent()
+				&& let Err(error) = fs::create_dir_all(folder)
+					.and_then(|()| write_atomic(&path, &bytes, Kind::Cache))
+			{
+				log::warn!("could not keep a square of the map: {error}");
+			}
+			static NEW: AtomicU32 = AtomicU32::new(0);
+			if NEW.fetch_add(1, Ordering::Relaxed) % LOOK_EVERY == LOOK_EVERY - 1 {
+				make_room(directory, ROOM);
+			}
+			Ok(bytes)
+		}
+		// An old map is better than none.
+		Err(error) => copy.map(|(_, bytes)| bytes).ok_or(error),
+	}
+}
+
+fn fetch(url: &str) -> Result<Vec<u8>, String> {
+	let _turn = Turn::take()?;
+	let response = http::agent(20).get(url).call().map_err(|error| {
+		log::warn!(
+			"{}: {}",
+			http::host(url),
+			crate::places::transport_kind(&error)
+		);
+		FETCHING.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(Instant::now() + RETRY);
+		"The map server cannot be reached.".to_owned()
+	})?;
+	let status = response.status();
+	if !status.is_success() {
+		return Err(format!("The map server answered HTTP {}.", status.as_u16()));
+	}
+	let bytes = http::body(response, MAX_BYTES)?;
+	if !bytes.starts_with(b"\x89PNG") && !bytes.starts_with(b"\xff\xd8") {
+		return Err("The map server answered with something other than a map.".into());
+	}
+	Ok(bytes)
+}
+
+fn files(directory: &Path, found: &mut Vec<(SystemTime, u64, PathBuf)>) {
+	for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+		let Ok(metadata) = entry.metadata() else {
+			continue;
+		};
+		if metadata.is_dir() {
+			files(&entry.path(), found);
+		} else if let Ok(modified) = metadata.modified() {
+			found.push((modified, metadata.len(), entry.path()));
+		}
+	}
+}
+
+/// Removes the oldest copies until the rest take up three quarters of `room`,
+/// if they take up more than all of it.
+fn make_room(directory: &Path, room: u64) {
+	let mut found = Vec::new();
+	files(directory, &mut found);
+	let mut size: u64 = found.iter().map(|(_, size, _)| size).sum();
+	if size <= room {
+		return;
+	}
+	found.sort();
+	for (_, length, path) in found {
+		if size <= room / 4 * 3 {
+			break;
+		}
+		if fs::remove_file(&path).is_ok() {
+			size -= length;
+		}
+	}
+}
+
+/// What the copies take up, in bytes.
+pub fn size(directory: &Path) -> u64 {
+	let mut found = Vec::new();
+	files(directory, &mut found);
+	found.iter().map(|(_, size, _)| size).sum()
+}
+
+/// Forgets all copies, and with them where somebody looked.
+pub fn clear(directory: &Path) -> std::io::Result<()> {
+	match fs::remove_dir_all(directory) {
+		Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+		_ => Ok(()),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The turns are the process's, so tests that fetch take theirs in one.
+	#[test]
+	fn squares_are_fetched_once_and_kept() {
+		let picture = b"\x89PNG and so on".to_vec();
+		let (server, requests) = http::serve(vec![
+			(200, picture.clone()),
+			(200, b"<html>".to_vec()),
+			(429, Vec::new()),
+		]);
+		let directory = tempfile::tempdir().unwrap();
+		let get = |x| {
+			let tile = Tile { z: 3, x, y: 2 };
+			get_from(&server, directory.path(), MapStyle::Standard, tile)
+		};
+		assert_eq!(get(1).unwrap(), picture);
+		assert_eq!(get(1).unwrap(), picture);
+		assert!(get(2).is_err());
+		assert!(get(2).unwrap_err().contains("429"));
+		let requests = requests.join().unwrap();
+		assert_eq!(requests.len(), 3);
+		assert!(requests[0].0.starts_with("GET /3/1/2.png "));
+		let agent = format!("user-agent: {}\r\n", http::USER_AGENT).to_lowercase();
+		assert!(requests[0].0.to_lowercase().contains(&agent));
+		assert_eq!(size(directory.path()), picture.len() as u64);
+
+		// The server is gone now. An old copy is still shown, and nobody
+		// waits for the rest.
+		let path = directory.path().join("standard/3/1/2.png");
+		let old = SystemTime::now() - FRESH * 2;
+		fs::File::options()
+			.write(true)
+			.open(&path)
+			.unwrap()
+			.set_modified(old)
+			.unwrap();
+		assert_eq!(get(1).unwrap(), picture);
+		assert!(get(4).unwrap_err().contains("cannot be reached"));
+		FETCHING.lock().unwrap().1 = None;
+
+		clear(directory.path()).unwrap();
+		assert_eq!(size(directory.path()), 0);
+	}
+
+	#[test]
+	fn nothing_is_asked_for_that_is_not_on_the_map() {
+		let directory = tempfile::tempdir().unwrap();
+		let get = |z, x, y, style| get(directory.path(), style, Tile { z, x, y });
+		assert!(get(2, 4, 0, MapStyle::Standard).is_err());
+		assert!(get(25, 0, 0, MapStyle::Standard).is_err());
+		assert!(get(1, 0, 0, MapStyle::Blank).is_err());
+	}
+
+	#[test]
+	fn the_oldest_copies_make_room() {
+		let directory = tempfile::tempdir().unwrap();
+		for index in 0..10_u64 {
+			let path = directory.path().join(format!("{index}.png"));
+			fs::write(&path, [0; 100]).unwrap();
+			let at = SystemTime::UNIX_EPOCH + Duration::from_secs(index);
+			fs::File::options()
+				.write(true)
+				.open(&path)
+				.unwrap()
+				.set_modified(at)
+				.unwrap();
+		}
+		make_room(directory.path(), 1000);
+		assert_eq!(size(directory.path()), 1000);
+		make_room(directory.path(), 400);
+		assert_eq!(size(directory.path()), 300);
+		assert!(directory.path().join("9.png").exists());
+	}
+
+	#[test]
+	fn places_are_found_on_the_map() {
+		let (x, y) = Tile::position(0.0, 0.0, 1);
+		assert!((x - 1.0).abs() < 1e-9 && (y - 1.0).abs() < 1e-9);
+		let (x, y) = Tile::position(52.52, 13.405, 10);
+		assert_eq!((x as u32, y as u32), (550, 335));
+	}
+}
