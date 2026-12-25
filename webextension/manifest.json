@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Zenosyne — Add to inbox",
+  "name": "Zenosyne",
   "version": "0.1.0",
   "description": "Send the page you are looking at to your Zenosyne inbox.",
   "permissions": ["activeTab", "tabs", "nativeMessaging"],
