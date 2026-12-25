@@ -264,6 +264,8 @@ pub(super) fn Picture(
 		div {
 			class: "dash-chart",
 			onresize: move |event| {
+				// The grid around it would take this for its own width.
+				event.stop_propagation();
 				if let Ok(size) = event.get_content_box_size() {
 					let size = (size.width as f32, size.height as f32);
 					if size.0 > 1.0 && size.1 > 1.0 && *measured.peek() != Some(size) {
