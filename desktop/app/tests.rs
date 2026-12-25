@@ -3526,7 +3526,7 @@ fn other_area_is_listed_only_while_something_is_unassigned() {
 }
 
 #[test]
-fn the_area_menu_lists_items_under_their_goals_without_opening_a_goal() {
+fn an_area_lists_items_under_their_goals_without_opening_a_goal() {
 	use crate::life::{Action, Selection};
 	use iced::Settings;
 	use iced_test::Simulator;
@@ -3558,29 +3558,6 @@ fn the_area_menu_lists_items_under_their_goals_without_opening_a_goal() {
 		Message::Life(Action::Open(Selection::Area(config::PERSONAL_AREA))),
 	);
 	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
-	let messages = {
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		assert!(panel.find("Trail plan").is_err());
-		assert!(panel.find("Walk every morning").is_err());
-		assert!(panel.find("Show projects and habits").is_err());
-		drop(panel);
-		let _ = update(&mut state, Message::Life(Action::MoreMenu));
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		// The menu is laid out over the page once an event reaches it.
-		let _ = panel.simulate([iced::Event::Window(window::Event::RedrawRequested(
-			std::time::Instant::now(),
-		))]);
-		panel.click("Show projects and habits").unwrap();
-		panel.into_messages().collect::<Vec<_>>()
-	};
-	assert!(
-		messages
-			.iter()
-			.any(|message| matches!(message, Message::Life(Action::ShowAll)))
-	);
-	for message in messages {
-		let _ = update(&mut state, message);
-	}
 	let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
 	let fit = panel.find("Get fit").unwrap().bounds();
 	let walk = panel.find("Walk every morning").unwrap().bounds();
@@ -3782,6 +3759,49 @@ fn an_objective_keeps_its_habits_and_projects_apart() {
 	assert!(panel.find("Reopen").is_ok());
 }
 
+#[test]
+fn a_goals_status_is_beside_removing_it() {
+	use crate::life::{Action, Selection};
+	use iced::Settings;
+	use iced_test::Simulator;
+
+	let (mut state, goals, _) = life_area_with_objectives();
+	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
+	// A goal with objectives says why it can not be removed instead.
+	for (goal, beside) in [
+		(
+			goals[0],
+			"Move or remove this goal's objectives before removing the goal.",
+		),
+		(goals[1], "Remove goal"),
+	] {
+		let _ = update(
+			&mut state,
+			Message::Life(Action::OpenBeside(Selection::Goal(goal))),
+		);
+		let mut panel = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(panel.find("Progress").is_err());
+		assert!(panel.find("Worked out from its objectives.").is_err());
+		let remove = panel.find(beside).unwrap().bounds();
+		// A dropdown has no text to be found by. Ctrl and the wheel over it
+		// choose the status after Active.
+		panel.point_at(iced::Point::new(remove.x - 32.0, remove.center_y()));
+		let _ = panel.simulate([
+			iced::Event::Keyboard(keyboard::Event::ModifiersChanged(
+				keyboard::Modifiers::COMMAND,
+			)),
+			iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
+				delta: iced::mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+			}),
+		]);
+		for message in panel.into_messages().collect::<Vec<_>>() {
+			let _ = update(&mut state, message);
+		}
+		let (_, goal) = state.config.projects.find_goal(goal).unwrap();
+		assert_eq!(goal.status, config::Status::Paused);
+	}
+}
+
 /// Habits and projects hang under the objectives they carry out, set in from
 /// them, and those with no objective follow in line with the objectives.
 #[test]
@@ -3802,7 +3822,6 @@ fn shown_items_sit_under_the_objectives_they_carry_out() {
 		.iter_mut()
 		.for_each(|p| p.area = config::PERSONAL_AREA);
 	projects.set_project_goal(trail, Some(goals[1]));
-	life(&mut state, Action::ShowAll);
 
 	let size = Size::new(ui::life::PANEL_WIDTH, 1200.0);
 	{
@@ -3911,11 +3930,11 @@ fn life_preview() {
 		life(&mut state, Action::Close);
 		life(&mut state, Action::Open(Selection::Area(area)));
 		save(&state, format!("area-{scheme}"), 480.0, false);
-		life(&mut state, Action::ShowAll);
 		for (name, beside) in [
 			("number", Selection::Objective(objectives[0])),
 			("undated", Selection::Objective(objectives[1])),
 			("goal", Selection::Goal(goals[0])),
+			("goal-empty", Selection::Goal(goals[1])),
 		] {
 			life(&mut state, Action::OpenBeside(beside));
 			save(
@@ -4110,9 +4129,12 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		assert!(add.x > heading.x);
 		assert!((add.center_y() - heading.center_y()).abs() < add.height);
 		assert!(panel.find(Id::new(Adding::Goal.input_id())).is_err());
-		// With goals, projects and habits are listed under them.
+		// With goals, projects and habits are listed under them, a project as
+		// only its name.
 		assert!(panel.find("Add project").is_err());
-		assert!(panel.find("Garden").is_err());
+		assert!(panel.find("Garden").is_ok());
+		assert!(panel.find("0 open tasks").is_err());
+		assert!(panel.find("Walk").is_ok());
 		// An active goal shows its summary and objectives, and nothing of
 		// why or its status. The done one is not listed.
 		assert!(panel.find("Get fit").is_ok());
@@ -4121,15 +4143,6 @@ fn life_lists_show_names_and_summaries_with_add_beside_their_headings() {
 		assert!(panel.find("Run 5 km").is_ok());
 		assert!(panel.find("Learn piano").is_err());
 	}
-	life(&mut state, Action::ShowAll);
-	{
-		let mut panel = Simulator::with_size(Settings::default(), size, ui::view(&state));
-		// A project is only its name.
-		assert!(panel.find("Garden").is_ok());
-		assert!(panel.find("0 open tasks").is_err());
-		assert!(panel.find("Walk").is_ok());
-	}
-	life(&mut state, Action::ShowAll);
 
 	// Choosing another progress lists the goals with it.
 	life(&mut state, Action::GoalFilter(config::Status::Done));
