@@ -487,6 +487,9 @@ fn record_habits(report: &Report) {
 /// Writes `action` to every task on a worker. The work goes on whatever page
 /// is opened meanwhile.
 fn write(world: World, action: Action, tasks: Vec<Event>) {
+	if action == Action::Complete {
+		crate::motion::ticked(true, false);
+	}
 	LISTS.write().start(world.tab, Some(&action), &tasks);
 	let mut revision = world.revision;
 	spawn_forever(async move {
@@ -525,6 +528,7 @@ pub fn tick(here: Here, task: Event) {
 	if !LISTS.peek().idle() || task.details.sending {
 		return;
 	}
+	crate::motion::ticked(!task.completed, task.details.habit);
 	let world = here.peek().clone();
 	let mut revision = world.revision;
 	LISTS
@@ -557,6 +561,7 @@ pub fn undo(here: Here) {
 	let Some(undo) = LISTS.write().notice.take().and_then(|notice| notice.undo) else {
 		return;
 	};
+	crate::motion::cue(zenosyne_core::motion::Cue::Undo);
 	let world = here.peek().clone();
 	let mut revision = world.revision;
 	let tasks: Vec<Event> = undo
@@ -610,6 +615,7 @@ pub fn add(here: Here) {
 		LISTS.write().adding = false;
 		match result {
 			Ok(event) => {
+				crate::motion::cue(zenosyne_core::motion::Cue::Add);
 				LISTS.write().queries.remove(&world.tab);
 				let due = task_list::planned_day(&event, 0);
 				let today = day::today(&world.context.settings);

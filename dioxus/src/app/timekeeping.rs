@@ -143,6 +143,7 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 		let timer = Timer::new(ms, clock.timer_label.peek().trim(), Utc::now());
 		let id = timer.id;
 		if clock.change(|library| library.timers.push(timer)) {
+			crate::motion::cue(zenosyne_core::motion::Cue::TimerStart);
 			clock.focus.set(Some(id));
 			clock.tab.set(Tab::Timer);
 			clock.timer_label.set(String::new());
@@ -220,6 +221,9 @@ fn stopwatch(watch: &model::Stopwatch, clock: Clock) -> Element {
 				});
 			}, "{lap_label}" }
 			button { class: toggle_class, onclick: move |_| {
+				if !running {
+					crate::motion::cue(zenosyne_core::motion::Cue::TimerStart);
+				}
 				clock.change(|library| library.stopwatch.toggle(Utc::now()));
 			}, "{toggle_label}" }
 		}
@@ -353,7 +357,12 @@ fn timer_row(
 			if !done {
 				button { class: "btn", title: if running { "Pause timer" } else { "Resume timer" },
 					aria_label: if running { "Pause timer" } else { "Resume timer" },
-					onclick: move |_| update(Timer::toggle), {if running { "Ⅱ" } else { "▶" }}
+					onclick: move |_| {
+						if !running {
+							crate::motion::cue(zenosyne_core::motion::Cue::TimerStart);
+						}
+						update(Timer::toggle);
+					}, {if running { "Ⅱ" } else { "▶" }}
 				}
 				button { class: "btn", aria_label: "Remove timer", onclick: remove, "×" }
 			}

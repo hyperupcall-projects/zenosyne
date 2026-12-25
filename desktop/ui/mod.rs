@@ -8,6 +8,7 @@ mod about;
 pub mod alarms;
 mod anchored_menu;
 pub mod brain_dump;
+pub mod button;
 pub mod calendar;
 pub(crate) mod clock_dial;
 mod clock_rail;
@@ -26,6 +27,7 @@ pub mod life;
 pub mod links;
 pub(crate) mod meetings;
 mod more_menu;
+pub(crate) mod motion;
 mod nav_icon;
 pub mod notepad;
 pub mod notes;
@@ -56,7 +58,8 @@ pub mod timekeeping;
 pub mod travel;
 mod weekly_task_list;
 
-use iced::widget::{Space, button, column, container, mouse_area, responsive, row, text, tooltip};
+pub use button::button;
+use iced::widget::{Space, column, container, mouse_area, responsive, row, text, tooltip};
 use iced::{Alignment, Center, Element, Fill, Length, Padding, Size};
 pub(crate) use task_list::reveal_task;
 
@@ -64,6 +67,7 @@ use crate::app::{
 	CalendarMessage, CalendarView, NavigationMessage, Pane, PlanTab, ResizeEdge, SystemMessage,
 };
 use crate::app::{Message, Popup, Screen, State};
+use crate::motion::Nav;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
 use zenosyne_core::theme::plan_layout::{PlanLayout, SWITCH_INTERVAL_LABEL};
@@ -253,6 +257,7 @@ pub fn editor_window(state: &State) -> Element<'_, Message> {
 			.into()
 	});
 	let framed = window_frame(state, content.into(), "editor-body", state.editor_window);
+	let framed = motion::leaves(framed, state.motion.flights(), false, panel_side(state));
 	let Some(sidebar) = &state.sidebar else {
 		return task_drop::host(framed);
 	};
@@ -487,7 +492,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		let mut base = column![
 			container(tabs(state, &nav_metrics)).width(Length::Fixed(nav_width)),
 			sleep::strip(state).unwrap_or_else(|| Space::new().into()),
-			content
+			motion::page(
+				content,
+				page_key(state.screen),
+				crate::motion::page_order(state.screen)
+			),
 		]
 		.width(Fill)
 		.height(Fill);
@@ -583,7 +592,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		},
 		state.main_window,
 	);
-	if let Some(sidebar) = &state.sidebar {
+	let framed: Element<'_, Message> = if let Some(sidebar) = &state.sidebar {
 		let margin = state.screen_margin();
 		let framed = container(body).padding(margin).width(Fill).height(Fill);
 		// The handle straddles the panel's inner edge, without spilling past
@@ -601,7 +610,30 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		.into()
 	} else {
 		body
+	};
+	motion::leaves(framed, state.motion.flights(), true, panel_side(state))
+}
+
+/// The side of the screen the panel is on, which is where leaves let go of in
+/// another window head for.
+fn panel_side(state: &State) -> crate::panel::Side {
+	state
+		.sidebar
+		.as_ref()
+		.map_or(crate::panel::Side::Right, |sidebar| sidebar.side)
+}
+
+/// Tells one page from another, for sliding a new one in. The task lists are
+/// one page: their tabs switch between them in place.
+fn page_key(screen: Screen) -> u64 {
+	use std::hash::{DefaultHasher, Hash, Hasher};
+	let mut hasher = DefaultHasher::new();
+	if screen.is_task_list() {
+		Screen::Inbox.hash(&mut hasher);
+	} else {
+		screen.hash(&mut hasher);
 	}
+	hasher.finish()
 }
 
 /// The shared border keeps the panel and every floating editor in sync.
@@ -934,6 +966,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		nav_icon::Icon::Masonry,
 		"More",
 		"nav-more",
+		state.motion.pressed(Nav::More),
 		more_active,
 		Message::Navigation(NavigationMessage::MoreMenuToggled),
 		tab_height(metrics),
@@ -944,6 +977,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			nav_icon::Icon::Clock(timekeeping::sweep(state)),
 			Item::Clock.label(),
 			"nav-clock",
+			state.motion.pressed(Nav::Clock),
 			state.popup == Some(Popup::Clock),
 			Message::Navigation(NavigationMessage::ClockToggled),
 			tab_height(metrics),
@@ -951,9 +985,10 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	}
 	if !fit.life_in_more {
 		tools = tools.push(icon_tab(
-			nav_icon::Icon::Tree,
+			nav_icon::Icon::Tree(state.motion.tree),
 			"Life",
 			"nav-life",
+			state.motion.pressed(Nav::Life),
 			state.screen == Screen::Life,
 			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Life)),
 			tab_height(metrics),
@@ -963,6 +998,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		nav_icon::Icon::Settings,
 		"Settings",
 		"nav-settings",
+		state.motion.pressed(Nav::Settings),
 		state.screen == Screen::Settings,
 		Message::Navigation(NavigationMessage::ScreenSelected(Screen::Settings)),
 		tab_height(metrics),
@@ -1034,6 +1070,7 @@ fn plan_active(state: &State) -> bool {
 
 fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let active = state.current_agenda_or_tasks().is_some();
+	let pressed = state.motion.pressed(Nav::AgendaTasks);
 	let tasks = state.remembered_agenda_or_tasks().is_task_list();
 	let (main, alternate) = if tasks {
 		(nav_icon::Icon::Tasks, nav_icon::Icon::Calendar)
@@ -1046,7 +1083,7 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		(false, true) => "Return to Tasks",
 		(false, false) => "Return to Agenda",
 	};
-	let main = container(nav_icon::view(main, NAV_ICON, false))
+	let main = container(nav_icon::pressed_view(main, NAV_ICON, false, pressed))
 		.width(Fill)
 		.height(Fill)
 		.padding(Padding {
@@ -1054,7 +1091,7 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 			left: 4.0,
 			..Padding::ZERO
 		});
-	let badge = container(nav_icon::view(alternate, 12.0, false))
+	let badge = container(nav_icon::pressed_view(alternate, 12.0, false, pressed))
 		.padding(1)
 		.style(|theme| container::Style {
 			background: Some(controls::card_color(theme).color.into()),
@@ -1091,6 +1128,7 @@ fn plan_button<'a>(state: &'a State, metrics: &Metrics, fit: NavFit) -> Element<
 			icon,
 			SWITCH_INTERVAL_LABEL,
 			"plan-menu-toggle",
+			state.motion.pressed(Nav::Plan),
 			active,
 			Message::Navigation(NavigationMessage::ViewMenuToggled),
 			tab_height(metrics),
@@ -1099,15 +1137,21 @@ fn plan_button<'a>(state: &'a State, metrics: &Metrics, fit: NavFit) -> Element<
 		.into();
 	}
 	let label = plan_view_label(state);
-	let period = button(nav_caption(icon, label, show_plan, active))
-		.width(size.button_width(label, show_plan, metrics))
-		.height(tab_height(metrics))
-		.padding(Padding::from([
-			0.0,
-			if show_plan { tab_pad(metrics) } else { 0.0 },
-		]))
-		.on_press(plan_view_message(state.plan_view))
-		.style(view_half_style(active));
+	let period = button(nav_caption(
+		icon,
+		state.motion.pressed(Nav::Plan),
+		label,
+		show_plan,
+		active,
+	))
+	.width(size.button_width(label, show_plan, metrics))
+	.height(tab_height(metrics))
+	.padding(Padding::from([
+		0.0,
+		if show_plan { tab_pad(metrics) } else { 0.0 },
+	]))
+	.on_press(plan_view_message(state.plan_view))
+	.style(view_half_style(active));
 	container(
 		row![
 			nav_target(period, label, "nav-plan", !show_plan),
@@ -1137,11 +1181,12 @@ fn plan_button<'a>(state: &'a State, metrics: &Metrics, fit: NavFit) -> Element<
 
 fn nav_caption<'a>(
 	icon: nav_icon::Icon,
+	pressed: Option<std::time::Instant>,
 	label: &'static str,
 	show_label: bool,
 	active: bool,
 ) -> Element<'a, Message> {
-	let mut content = row![nav_icon::view(icon, NAV_ICON, active)].align_y(Center);
+	let mut content = row![nav_icon::pressed_view(icon, NAV_ICON, active, pressed)].align_y(Center);
 	if show_label {
 		content = content
 			.spacing(NAV_CAPTION_GAP)
@@ -1174,11 +1219,12 @@ fn icon_tab<'a>(
 	icon: nav_icon::Icon,
 	label: &'static str,
 	id: &'static str,
+	pressed: Option<std::time::Instant>,
 	active: bool,
 	message: Message,
 	width: f32,
 ) -> Element<'a, Message> {
-	let button = button(nav_caption(icon, label, false, active))
+	let button = button(nav_caption(icon, pressed, label, false, active))
 		.width(width)
 		.height(NAV_TAB_HEIGHT)
 		.padding(0)
@@ -1538,8 +1584,8 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 
 /// A footer button whose popup is open stays drawn pressed, so it is plain
 /// which button the card above belongs to.
-fn footer_status(status: iced::widget::button::Status, open: bool) -> iced::widget::button::Status {
-	use iced::widget::button::Status;
+fn footer_status(status: crate::ui::button::Status, open: bool) -> crate::ui::button::Status {
+	use crate::ui::button::Status;
 	if open && status != Status::Disabled {
 		Status::Pressed
 	} else {

@@ -1,8 +1,7 @@
 //! Shared phone alarm and automation settings in the desktop settings page.
 
-use iced::widget::{
-	Space, button, column, container, mouse_area, rich_text, row, span, stack, text,
-};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, stack, text};
 use iced::{Center, Element, Fill};
 use zenosyne_core::reminders::Sound;
 use zenosyne_core::sleep_alarms::{

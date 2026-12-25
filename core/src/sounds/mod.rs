@@ -6,6 +6,7 @@
 //! `render_sounds` example), because a notification channel can only play a
 //! sound the system can open by URI.
 
+pub mod interface;
 pub mod synth;
 
 use std::fmt;

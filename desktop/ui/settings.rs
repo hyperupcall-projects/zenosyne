@@ -2,7 +2,8 @@
 
 use crate::calendar::first_day::FirstDayOfWeek;
 use crate::calendar::time_format::TimeFormat;
-use iced::widget::{button, column, container, mouse_area, row, text};
+use crate::ui::button;
+use iced::widget::{column, container, mouse_area, row, text};
 use iced::{Center, Element, Fill, Length, Theme};
 
 use crate::app::{CalendarMessage, SettingsMessage};
@@ -460,6 +461,20 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 				.into(),
 				metrics,
 			),
+			container(switch(
+				"Animations",
+				state.config.appearance.animations,
+				|on| Message::Settings(SettingsMessage::AnimationsToggled(on)),
+				metrics,
+			))
+			.width(Fill),
+			container(switch(
+				"Interface sounds",
+				state.config.appearance.interface_sounds,
+				|on| Message::Settings(SettingsMessage::InterfaceSoundsToggled(on)),
+				metrics,
+			))
+			.width(Fill),
 			container(switch(
 				"Dock hour lines",
 				state.config.views.dock_hour_lines,

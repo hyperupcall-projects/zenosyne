@@ -1089,7 +1089,7 @@ setup and the timer running on it. Another device would be broken by them.
 | `openrouter.api_key`: the OpenRouter API key ([sealed](#sealed-tokens)) | `settings` | ✅ |
 | `reminders.*`: the switches, and each kind of reminder | `settings` | ✅ |
 | `alarm.*`: the default alarm profile | `settings` | ✅ |
-| `appearance.*`: theme, time format, distance unit | `settings` | ✅ |
+| `appearance.*`: theme, time format, distance unit, animations, interface sounds | `settings` | ✅ |
 | `food.*`: the [Food Tracker](./food-tracker.md)'s profile, goal, units and what it shows. A USDA key is in `secrets.json` | `settings` | ✅ |
 | Projects, notepad text, routines | their [documents](#what-is-shared-between-devices) | ✅ |
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |

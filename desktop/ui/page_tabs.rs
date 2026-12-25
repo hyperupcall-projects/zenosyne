@@ -5,16 +5,22 @@
 //! lose their icons, and then they move beneath the title, wrapping onto as
 //! many rows as they need.
 
+use std::time::Instant;
+
 use iced::font::Weight;
-use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Stroke};
-use iced::widget::{Space, button, column, container, row, stack, text, tooltip};
-use iced::{Border, Center, Color, Element, Fill, Font, Rectangle, Renderer, Theme, mouse};
+use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
+use iced::widget::{Space, column, container, row, stack, text, tooltip};
+use iced::{Border, Center, Color, Element, Fill, Font, Point, Rectangle, Renderer, Theme, mouse};
+use zenosyne_core::more_menu::Shape;
+use zenosyne_core::motion::icon::{self as moves, Part};
 pub(super) use zenosyne_core::theme::tab_icons::TabIcon as Icon;
 
 use super::calendar::bold_text_width_of;
 use super::controls;
 use super::layout::Metrics;
+use super::motion::{partly_drawn, playing, posed};
 use crate::app::Message;
+use crate::ui::button;
 
 const LABEL: f32 = 13.0;
 const ICON: f32 = 16.0;
@@ -340,12 +346,40 @@ struct Picture {
 	active: bool,
 }
 
+/// Whether the tab was the one on show, and when it was last picked.
+#[derive(Default)]
+struct PictureState {
+	active: Option<bool>,
+	picked: Option<Instant>,
+}
+
 impl canvas::Program<Message> for Picture {
-	type State = ();
+	type State = PictureState;
+
+	fn update(
+		&self,
+		state: &mut PictureState,
+		event: &iced::Event,
+		_bounds: Rectangle,
+		_cursor: mouse::Cursor,
+	) -> Option<canvas::Action<Message>> {
+		let now = Instant::now();
+		if state.active.replace(self.active) == Some(false)
+			&& self.active
+			&& crate::motion::enabled()
+		{
+			state.picked = Some(now);
+		}
+		let redrawn = matches!(
+			event,
+			iced::Event::Window(iced::window::Event::RedrawRequested(_))
+		);
+		(redrawn && playing(state.picked, now).is_some()).then(canvas::Action::request_redraw)
+	}
 
 	fn draw(
 		&self,
-		_state: &(),
+		state: &PictureState,
 		renderer: &Renderer,
 		theme: &Theme,
 		bounds: Rectangle,
@@ -358,8 +392,26 @@ impl canvas::Program<Message> for Picture {
 			.with_width((2.0 * scale).max(1.3))
 			.with_line_cap(LineCap::Round)
 			.with_line_join(LineJoin::Round);
-		for shape in self.icon.picture() {
-			frame.stroke(&super::more_menu::path(*shape, scale), stroke);
+		let played = playing(state.picked, Instant::now());
+		for (index, shape) in self.icon.picture().iter().enumerate() {
+			let part = played.map_or(Part::REST, |t| moves::Icon::Tab(self.icon).part(index, t));
+			let path = match shape {
+				Shape::Lines(points) if part.drawn < 1.0 => {
+					let points = partly_drawn(points, part.drawn);
+					Path::new(|path| {
+						for (index, &(x, y)) in points.iter().enumerate() {
+							let at = Point::new(x * scale, y * scale);
+							if index == 0 {
+								path.move_to(at);
+							} else {
+								path.line_to(at);
+							}
+						}
+					})
+				}
+				shape => super::more_menu::path(*shape, scale),
+			};
+			posed(&mut frame, scale, part, |frame| frame.stroke(&path, stroke));
 		}
 		vec![frame.into_geometry()]
 	}

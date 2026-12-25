@@ -259,6 +259,22 @@ pub(super) fn Topbar() -> Element {
 		|| show_log()
 		|| show_about()
 		|| show_scratch().is_some();
+	let place = use_memo(move || {
+		let page = page();
+		let within = match page {
+			Page::Plan => PlanView::ALL
+				.iter()
+				.position(|view| *view == plan_view())
+				.unwrap_or_default(),
+			Page::Tasks => TaskTab::ALL
+				.iter()
+				.position(|tab| *tab == task_tab())
+				.unwrap_or_default(),
+			_ => 0,
+		};
+		(page.place(), within)
+	});
+	crate::motion::use_page_slide(place);
 	let task_tabs = (page() == Page::Tasks).then(|| {
 		let shown = task_tab();
 		let tabs = TaskTab::ALL.map(|tab| page_tabs::Tab {
@@ -401,7 +417,7 @@ pub(super) fn Topbar() -> Element {
 						plan_menu_open.set(false);
 						navigation.select_page(Page::Life);
 					},
-					{nav_icon(NavIcon::Life)}
+					LifeIcon {}
 				}
 				button {
 					class: "nav-tab nav-icon",
@@ -419,6 +435,13 @@ pub(super) fn Topbar() -> Element {
 		// Beneath the bar and its rule, not part of it.
 		{task_tabs}
 	}
+}
+
+/// The Life tree, which grows as today's tasks and habits get done.
+#[component]
+fn LifeIcon() -> Element {
+	let open = try_use_context::<crate::motion::Tree>().map_or(0, |tree| (tree.0)());
+	nav_icon(NavIcon::Life(open))
 }
 
 pub(super) fn use_begin_alarm() -> Callback<()> {

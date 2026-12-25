@@ -1,7 +1,8 @@
 //! The popup that edits an alarm on the calendar. The clock lists them.
 
+use crate::ui::button;
 use iced::font::Weight;
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Alignment, Element, Fill, Font, Length, Theme};
 
 use crate::alarms::{self, Action, Edit};

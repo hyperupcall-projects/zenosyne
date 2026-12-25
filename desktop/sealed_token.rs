@@ -2,7 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{button, column, row, text};
+use crate::ui::button;
+use iced::widget::{column, row, text};
 use iced::{Element, Fill, Task};
 use zenosyne_core::sealed::{self, Reveal, Token};
 

@@ -53,12 +53,13 @@ pub fn hour_label_size(compact: bool) -> f32 {
 use zoom_wheel::*;
 
 use crate::calendar::time_format::TimeFormat;
+use crate::ui::button;
 use chrono::{DateTime, Datelike, Local, NaiveDate};
 use iced::font::Weight;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Style, Text};
 use iced::widget::{
-	Space, button, canvas as canvas_widget, column, container, mouse_area, responsive, row,
-	scrollable, stack, text,
+	Space, canvas as canvas_widget, column, container, mouse_area, responsive, row, scrollable,
+	stack, text,
 };
 use iced::{
 	Alignment, Color, Element, Fill, Font, Length, Pixels, Point, Rectangle, Renderer, Size, Theme,

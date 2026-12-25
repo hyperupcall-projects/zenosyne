@@ -5,7 +5,8 @@
 //! typed. The size of it is the size of the text on this page and nothing
 //! else: the rest of the interface is left as it is drawn.
 
-use iced::widget::{Space, button, column, container, row, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, row, text};
 use iced::{Border, Element, Fill, Length};
 
 use crate::app::NotepadMessage;
