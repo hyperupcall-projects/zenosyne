@@ -563,7 +563,7 @@ fn Underway(live: Live) -> Element {
 					span { "{clock(*left + 999)} left" }
 				}
 			}
-			dl { class: "fit-slots",
+			div { class: "fit-slots",
 				for (index, info) in settings.slots.into_iter().enumerate() {
 					button {
 						key: "{index}",
@@ -571,8 +571,8 @@ fn Underway(live: Live) -> Element {
 						r#type: "button",
 						title: "Show another number here",
 						onclick: move |_| slot.set(Some(index)),
-						dt { "{info.label()}" }
-						dd { "{info.shown(&state.numbers, units, clock_now)}" }
+						span { "{info.label()}" }
+						strong { "{info.shown(&state.numbers, units, clock_now)}" }
 					}
 				}
 			}

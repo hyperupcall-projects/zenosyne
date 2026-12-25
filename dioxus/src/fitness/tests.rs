@@ -1,0 +1,559 @@
+//! The Fitness Tracker's screens, drawn from made-up workouts in a directory
+//! of their own. Nothing here opens the app's database, asks a map server or
+//! uses a phone.
+
+use std::time::{Duration as Wait, Instant};
+
+use chrono::{DateTime, Duration, Utc};
+use zenosyne_core::fitness::activity::{CYCLING, Counts, Picture, RUNNING, WALKING};
+use zenosyne_core::fitness::steps::WINDOWS;
+use zenosyne_core::fitness::workout::{Beat, Count, Mark, Pause, Sample};
+use zenosyne_core::fitness::{Fact, Interval, Origin};
+
+use super::*;
+
+fn now() -> DateTime<Utc> {
+	zenosyne_core::clock::utc_now()
+}
+
+/// A ride or run around a hill: faster downhill, with a pause, a heart rate,
+/// steps and two intervals.
+fn route(meters: f64, seconds: i64, seed: f64) -> Track {
+	let mut track = Track::default();
+	let turn = std::f64::consts::TAU;
+	let radius = meters / turn / 111_320.0;
+	let mut along: f64 = 0.0;
+	let pause = Pause {
+		from: seconds * 400,
+		to: seconds * 400 + 90_000,
+		by_hand: true,
+	};
+	let mut t = 0;
+	while t <= seconds * 1000 {
+		if t < pause.from || t > pause.to {
+			let share = along;
+			let angle = turn * share + seed;
+			let wobble = 1.0 + 0.18 * (3.0 * angle).sin();
+			let speed = meters / seconds as f64 * (1.0 + 0.25 * (2.0 * angle).cos());
+			track.samples.push(Sample {
+				t,
+				lat: 48.137 + radius * wobble * angle.sin(),
+				lon: 11.575 + radius * wobble * angle.cos() / 48.137_f64.to_radians().cos(),
+				height: Some(520.0 + 34.0 * (turn * share).sin()),
+				speed,
+			});
+			track.beats.push(Beat {
+				t,
+				bpm: (128.0 + 26.0 * share + 8.0 * (5.0 * angle).sin()) as u16,
+			});
+			track.counts.push(Count {
+				t,
+				count: 13,
+				per_minute: 156.0 + 6.0 * (4.0 * angle).cos(),
+			});
+			along += speed * 5.0 / meters;
+		}
+		t += 5000;
+	}
+	track.pauses.push(pause);
+	track.marks = vec![
+		Mark {
+			t: 60_000,
+			name: "Run".into(),
+		},
+		Mark {
+			t: seconds * 600,
+			name: "Walk".into(),
+		},
+	];
+	track
+}
+
+/// Fourteen weeks of workouts and steps, the newest of them this morning.
+fn fill(store: &Store) {
+	let skiing = Activity {
+		id: "own".into(),
+		name: "Ski touring".into(),
+		picture: Picture::Skiing,
+		color: "#0288d1".into(),
+		met: 9.0,
+		counts: Counts::Nothing,
+		min_distance: 7.0,
+	};
+	store.put_activity(&skiing).unwrap();
+	store
+		.put_interval_set(&IntervalSet {
+			id: "intervals".into(),
+			name: "Two on, one off".into(),
+			intervals: vec![
+				Interval {
+					name: "Run".into(),
+					seconds: 120,
+				},
+				Interval {
+					name: "Walk".into(),
+					seconds: 60,
+				},
+			],
+		})
+		.unwrap();
+	let activities = store.activities().unwrap();
+	for index in 0..36i64 {
+		let (activity, meters, seconds) = match index % 5 {
+			0 => (RUNNING, 5200.0 + 90.0 * index as f64, 1830),
+			1 => (CYCLING, 21_400.0, 3900),
+			2 => (WALKING, 3400.0, 2520),
+			3 => (RUNNING, 8100.0, 2790),
+			_ => ("own", 6300.0, 5400),
+		};
+		let start = now() - Duration::hours(2) - Duration::hours(65 * index);
+		let mut workout = Workout::new(activity, start, Duration::seconds(seconds));
+		workout.id = format!("workout-{index}");
+		workout.origin = Origin::Recorded;
+		if index == 0 {
+			workout.comment = "Along the river\nWindy on the way back".into();
+		}
+		let track = route(meters, seconds, index as f64);
+		workout.measure(&track, activities.get(activity), 72.0);
+		store.put(&workout, Some(&track)).unwrap();
+	}
+	let today = zenosyne_core::clock::now().date_naive();
+	let days: Vec<StepDay> = (0..40)
+		.map(|back| {
+			let mut windows = vec![0; WINDOWS];
+			for (quarter, steps) in windows.iter_mut().enumerate().take(80).skip(28) {
+				*steps = ((quarter * 37 + back * 53) % 340) as u32;
+			}
+			StepDay {
+				date: today - Duration::days(back as i64),
+				steps: windows.iter().sum(),
+				active_minutes: 18 + (back % 5) as u32 * 6,
+				windows,
+			}
+		})
+		.collect();
+	store.put_steps("a phone", &days).unwrap();
+}
+
+/// A copy of [`fill`]'s database, which is only written once.
+fn filled(path: &std::path::Path) {
+	static WORKOUTS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+	let workouts = WORKOUTS.get_or_init(|| {
+		let directory = tempfile::tempdir().unwrap();
+		let store = Store::at(directory.path().join("fitness.sqlite3"));
+		fill(&store);
+		// In one file, without what is still in the log beside it.
+		let copy = directory.path().join("copy.sqlite3");
+		rusqlite::Connection::open(store.path())
+			.unwrap()
+			.execute("VACUUM INTO ?1", [copy.to_str().unwrap()])
+			.unwrap();
+		std::fs::read(copy).unwrap()
+	});
+	std::fs::write(path, workouts).unwrap();
+}
+
+#[component]
+fn Harness(
+	store: CopyValue<Store>,
+	change: Callback<(), Config>,
+	prepare: Callback<Tracker>,
+) -> Element {
+	let config = use_signal(|| change.call(()));
+	let tracker = use_tracker(config, store.peek().clone());
+	use_loading(tracker);
+	use_hook(|| prepare.call(tracker));
+	rsx! { Shell {} }
+}
+
+/// Draws a screen once everything it reads has been read.
+fn render(
+	name: &str,
+	has_workouts: bool,
+	change: fn(&mut Config),
+	prepare: fn(Tracker),
+	ready: &str,
+) -> String {
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("zenosyne.sqlite3");
+	if has_workouts {
+		filled(&path);
+	}
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	#[derive(Clone)]
+	struct Setup(Store, fn(&mut Config), fn(Tracker));
+	#[component]
+	fn Root() -> Element {
+		let Setup(store, change, prepare) = use_context::<Setup>();
+		let store = use_hook(|| CopyValue::new(store));
+		let change = use_callback(move |()| {
+			let mut config = Config::default();
+			config.fitness.welcomed = true;
+			change(&mut config);
+			config
+		});
+		let prepare = use_callback(move |tracker| prepare(tracker));
+		rsx! { Harness { store, change, prepare } }
+	}
+	let html = runtime.block_on(async {
+		let mut dom =
+			VirtualDom::new(Root).with_root_context(Setup(Store::at(&path), change, prepare));
+		dom.rebuild_in_place();
+		let until = Instant::now() + Wait::from_secs(20);
+		loop {
+			let html = dioxus_ssr::render(&dom);
+			let done = html.contains(ready) && !html.contains("Loading…");
+			if done || Instant::now() > until {
+				break html;
+			}
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	preview(name, &html);
+	assert!(html.contains(ready), "{name} never showed {ready}: {html}");
+	assert!(!html.contains(r#"role="alert""#), "{name}: {html}");
+	assert!(
+		!html.contains("NaN") && !html.contains(">inf"),
+		"{name}: {html}"
+	);
+	html
+}
+
+/// `ZENOSYNE_FITNESS_PREVIEW=<dir>` saves each screen as a page to look at.
+fn preview(name: &str, html: &str) {
+	let Ok(directory) = std::env::var("ZENOSYNE_FITNESS_PREVIEW") else {
+		return;
+	};
+	for theme in ["light", "dark"] {
+		std::fs::write(
+			std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+			format!(
+				"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\">{html}</div></body></html>",
+				crate::style::preview_css()
+			),
+		)
+		.unwrap();
+	}
+}
+
+fn unchanged(_: &mut Config) {}
+
+fn show(tracker: Tracker, tab: Tab) {
+	let mut shown = tracker.tab;
+	shown.set(tab);
+}
+
+fn assert_all(html: &str, labels: &[&str]) {
+	for label in labels {
+		assert!(html.contains(label), "{label}: {html}");
+	}
+}
+
+#[test]
+fn the_first_time_asks_for_units_and_weight() {
+	let html = render(
+		"welcome",
+		false,
+		|config| config.fitness.welcomed = false,
+		|_| {},
+		"Before you start",
+	);
+	assert_all(&html, &["Kilometers", "Miles", "Your weight", "kg"]);
+}
+
+#[test]
+fn home_lists_the_week_the_steps_and_the_workouts() {
+	let html = render("home", true, unchanged, |_| {}, "Along the river");
+	assert_all(
+		&html,
+		&[
+			"Steps today",
+			"Last 7 days",
+			"Ski touring",
+			"Cycling",
+			"Today",
+		],
+	);
+	assert!(!html.contains("Before you start"), "{html}");
+}
+
+#[test]
+fn miles_reach_every_number() {
+	let html = render(
+		"home-miles",
+		true,
+		|config| config.fitness.units = zenosyne_core::fitness::units::System::Imperial,
+		|_| {},
+		"Along the river",
+	);
+	assert!(html.contains(" mi<") && !html.contains(" km<"), "{html}");
+}
+
+#[test]
+fn a_workout_shows_its_numbers_charts_and_laps() {
+	let html = render(
+		"workout",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Workout("workout-0".into())),
+		"Laps",
+	);
+	assert_all(
+		&html,
+		&[
+			"Running",
+			"Windy on the way back",
+			"Distance",
+			"5.07 km",
+			"Pause",
+			"01:30",
+			"Ascent",
+			Fact::HeartMean.label(),
+			"Time at each speed",
+			"fastest",
+			"slowest",
+			"Pace",
+		],
+	);
+	for chart in zenosyne_core::fitness::series::Chart::ALL {
+		assert!(html.contains(chart.label()), "{}: {html}", chart.label());
+	}
+}
+
+#[test]
+fn a_route_can_be_looked_at_beside_its_charts() {
+	let html = render(
+		"route",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Route("workout-3".into())),
+		"Intervals",
+	);
+	assert_all(&html, &["Zoom in", "OpenStreetMap", "Speed", "Height"]);
+}
+
+#[test]
+fn a_workout_that_is_gone_says_so() {
+	let html = render(
+		"gone",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Workout("nothing".into())),
+		"was deleted",
+	);
+	assert!(!html.contains("Laps"), "{html}");
+}
+
+#[test]
+fn a_workout_can_be_entered_and_edited() {
+	let html = render(
+		"enter",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Edit(Box::new(edit::blank()))),
+		"Enter a workout",
+	);
+	assert_all(
+		&html,
+		&["Running", "Minutes", r#"value="10""#, r#"value="0.5""#],
+	);
+	let html = render(
+		"edit",
+		true,
+		unchanged,
+		|tracker| {
+			let store = tracker.store.peek().clone();
+			let workout = store.workout("workout-0").unwrap().unwrap();
+			tracker.open(Screen::Edit(Box::new(workout)));
+		},
+		"change its start and end",
+	);
+	assert_all(&html, &["Edit the workout", "Along the river"]);
+}
+
+#[test]
+fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
+	let html = render(
+		"cut",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Cut("workout-1".into())),
+		"are kept",
+	);
+	assert_all(&html, &["Start a point later", "End a point earlier"]);
+	let html = render(
+		"share",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Share("workout-1".into())),
+		"Numbers on it",
+	);
+	assert_all(&html, &["Cycling", "Distance", "Duration"]);
+}
+
+#[test]
+fn the_steps_of_a_day_have_hours() {
+	let html = render(
+		"steps",
+		true,
+		unchanged,
+		|tracker| show(tracker, Tab::Steps),
+		"Steps in each hour",
+	);
+	assert_all(&html, &["Active minutes", "of 10,000", "7:00 to 8:00"]);
+}
+
+#[test]
+fn statistics_add_up_and_can_be_about_one_activity() {
+	let html = render(
+		"statistics",
+		true,
+		unchanged,
+		|tracker| show(tracker, Tab::Statistics),
+		"By activity",
+	);
+	assert_all(&html, &["Distance", "Ski touring", "In km", "Month"]);
+	let html = render(
+		"statistics-one",
+		true,
+		unchanged,
+		|tracker| {
+			let mut about = tracker.about;
+			about.set(Some("own".into()));
+			show(tracker, Tab::Statistics);
+		},
+		"In km",
+	);
+	assert!(!html.contains("By activity"), "{html}");
+}
+
+#[test]
+fn nothing_recorded_is_no_dead_end() {
+	let html = render(
+		"statistics-empty",
+		false,
+		unchanged,
+		|tracker| show(tracker, Tab::Statistics),
+		"Nothing to count yet",
+	);
+	assert!(html.contains("Record or add a workout"), "{html}");
+}
+
+#[test]
+fn every_page_of_the_settings_can_be_opened() {
+	let html = render(
+		"settings",
+		true,
+		unchanged,
+		|tracker| show(tracker, Tab::Settings),
+		"Your data",
+	);
+	assert_all(&html, &["1 activity of your own", "1 set of your own"]);
+	let pages: [(&str, fn(Tracker), &str); 9] = [
+		(
+			"you",
+			|t| t.open(Screen::Settings(settings::Page::You)),
+			"Kilojoules",
+		),
+		(
+			"recording",
+			|t| t.open(Screen::Settings(settings::Page::Recording)),
+			"Pause by itself",
+		),
+		(
+			"voice",
+			|t| t.open(Screen::Settings(settings::Page::Voice)),
+			"What is said",
+		),
+		(
+			"heart",
+			|t| t.open(Screen::Settings(settings::Page::Heart)),
+			"chest strap",
+		),
+		(
+			"steps-settings",
+			|t| t.open(Screen::Settings(settings::Page::Steps)),
+			"Length of a step",
+		),
+		(
+			"map",
+			|t| t.open(Screen::Settings(settings::Page::Map)),
+			"Purple rain",
+		),
+		(
+			"files",
+			|t| t.open(Screen::Settings(settings::Page::Files)),
+			"Restore a backup",
+		),
+		(
+			"osm",
+			|t| t.open(Screen::Settings(settings::Page::Osm)),
+			"Client ID",
+		),
+		(
+			"about",
+			|t| t.open(Screen::Settings(settings::Page::About)),
+			"FitoTrack on Codeberg",
+		),
+	];
+	for (name, open, ready) in pages {
+		render(name, true, unchanged, open, ready);
+	}
+}
+
+#[test]
+fn activities_and_intervals_can_be_changed() {
+	let html = render(
+		"activities",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Activities),
+		"Ski touring",
+	);
+	assert_all(
+		&html,
+		&["Always there", "Add an activity", "Inline skating"],
+	);
+	assert!(!html.contains("Detect"), "{html}");
+	let html = render(
+		"activity",
+		true,
+		unchanged,
+		|tracker| {
+			let store = tracker.store.peek().clone();
+			let own = store.activities().unwrap().own()[0].clone();
+			tracker.open(Screen::Activity(Box::new(own)));
+		},
+		"Effort (MET)",
+	);
+	assert_all(&html, &[r#"value="Ski touring""#, r#"value="9""#, "Delete"]);
+	let html = render(
+		"intervals",
+		true,
+		unchanged,
+		|tracker| {
+			let store = tracker.store.peek().clone();
+			let set = store.interval_sets().unwrap().remove(0);
+			tracker.open(Screen::IntervalSet(Box::new(set)));
+		},
+		"One round takes 03:00",
+	);
+	assert_all(&html, &[r#"value="Walk""#, "Move Walk up"]);
+}
+
+/// A recording's page needs a phone; what it is without one is no dead end.
+#[test]
+fn a_computer_says_why_it_cannot_record() {
+	let html = render(
+		"record",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Record),
+		"On a computer you can",
+	);
+	assert!(!html.contains("Allow location"), "{html}");
+}

@@ -1,0 +1,1056 @@
+/* --------------------------------------------------------- fitness tracker */
+
+/* On top of the Food Tracker's cards, rows, chips and dialogs (food.css). */
+
+.fit-badge {
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 30%;
+    background: var(--activity);
+    color: #fff;
+}
+
+.fit-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.fit-heading > div,
+.fit-heading > .food-field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.fit-heading strong {
+    font-size: 17px;
+}
+
+/* ---------------------------------------------------------------- numbers */
+
+.fit-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 10px 14px;
+    width: 100%;
+    margin: 0;
+}
+
+.fit-stat {
+    min-width: 0;
+}
+
+.fit-stat dt {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.fit-stat dd {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.fit-stats-large {
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 14px;
+}
+
+.fit-stats-large .fit-stat dd {
+    font-size: 21px;
+    font-weight: 700;
+}
+
+.fit-card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+}
+
+.fit-card-title > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fit-card-title .food-icon {
+    color: var(--muted);
+}
+
+:is(.food-page, .food-dialog) .fit-card-button {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+}
+
+.fit-card-button .fit-stats {
+    grid-template-columns: 1fr 1fr;
+}
+
+.fit-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fit-buttons .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+}
+
+:is(.food-page, .food-dialog) .fit-link,
+:is(.food-page, .food-dialog) .fit-link-title {
+    appearance: none;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+:is(.food-page, .food-dialog) .fit-link {
+    display: inline;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.fit-link-title {
+    justify-content: flex-start;
+    min-height: 32px;
+}
+
+.fit-link-title strong {
+    font-size: 17px;
+}
+
+.fit-entry-value {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: nowrap;
+}
+
+.fit-entry-value .hint {
+    font-weight: 400;
+}
+
+.fit-list .food-row,
+.fit-picker .food-row {
+    border-radius: inherit;
+}
+
+.fit-picker {
+    display: flex;
+    flex-direction: column;
+    margin: 0 -8px;
+}
+
+.fit-picker .food-row {
+    border-radius: 12px;
+    padding-inline: 8px;
+}
+
+.fit-picker .food-row[aria-checked="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+:is(.food-page, .food-dialog) .fit-comment {
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--food-radius);
+}
+
+.fit-comment > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.fit-comment-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+:is(.food-page, .food-dialog) .fit-comment-field {
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    resize: vertical;
+}
+
+/* ------------------------------------------------------------------ steps */
+
+.food-page .fit-steps {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+}
+
+.fit-steps-count {
+    font-size: 21px;
+    font-weight: 750;
+    line-height: 1.1;
+}
+
+.fit-steps-day .fit-steps-count {
+    font-size: 30px;
+}
+
+.fit-steps .food-ring-middle .hint {
+    font-size: 11px;
+}
+
+.fit-steps-side {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.fit-steps-day {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 6px 0;
+}
+
+.fit-steps-day .fit-stats {
+    flex: 1 1 130px;
+    width: auto;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+}
+
+/* The last seven days, each with its letter. */
+.fit-week {
+    display: flex;
+    gap: 6px;
+    height: 58px;
+}
+
+.fit-week > span {
+    flex: 1;
+    max-width: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    gap: 2px;
+    text-align: center;
+}
+
+.fit-week i {
+    min-height: 3px;
+    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--accent) 38%, var(--card));
+}
+
+.fit-week i[data-reached="true"] {
+    background: var(--accent);
+}
+
+.fit-week small {
+    font-size: 11px;
+    line-height: 13px;
+    color: var(--muted);
+}
+
+/* A stretch of time between its two arrows. */
+.fit-span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 44px;
+    text-align: center;
+}
+
+.fit-span > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.fit-span strong {
+    font-size: 17px;
+}
+
+.food-page .food-round:disabled,
+.food-dialog .food-round:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* ----------------------------------------------------------------- charts */
+
+.fit-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.fit-chart-read {
+    font-weight: 400;
+}
+
+.fit-chart-read strong {
+    font-size: 17px;
+}
+
+.fit-chart-plot {
+    position: relative;
+}
+
+.fit-chart-mark {
+    stroke: var(--edge-strong);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+}
+
+/* Lies over the plot and is only seen when a key moves it: the line and the
+   dot of the chart itself show what is picked. */
+.food-page .fit-chart-slider {
+    appearance: none;
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--left) - 12px);
+    width: calc(100% - var(--left) - var(--right) + 24px);
+    height: 100%;
+    margin: 0;
+    background: transparent;
+    border-radius: 8px;
+    cursor: crosshair;
+    touch-action: pan-y;
+}
+
+.fit-chart-slider::-webkit-slider-runnable-track {
+    height: 100%;
+    background: transparent;
+}
+
+.fit-chart-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 100%;
+    background: transparent;
+    border: 0;
+}
+
+.fit-chart-slider:focus {
+    outline: none;
+}
+
+.food-page .fit-chart-slider:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+}
+
+.fit-bars {
+    --labels: 20px;
+    position: relative;
+    display: flex;
+    gap: 6px;
+    height: 190px;
+    margin: 0;
+    padding-top: 10px;
+    overflow: hidden;
+}
+
+.fit-bars-axis {
+    flex: none;
+    position: relative;
+    width: 34px;
+    margin-bottom: var(--labels);
+}
+
+.fit-bars-axis span {
+    position: absolute;
+    right: 0;
+    transform: translateY(50%);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted);
+}
+
+/* The lines across, from each number to the far side. */
+.fit-bars-axis span::after {
+    content: "";
+    position: absolute;
+    left: calc(100% + 6px);
+    top: 50%;
+    width: 2000px;
+    border-top: 1px solid var(--hairline);
+}
+
+.fit-bars-scroll {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* The highest number and the goal's name reach over the plot. */
+    margin-top: -10px;
+    padding-top: 10px;
+}
+
+.fit-bars-row {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    min-width: calc(var(--count) * 11px);
+}
+
+:is(.food-page, .food-dialog) .fit-bar {
+    appearance: none;
+    flex: 1 1 0;
+    min-width: 9px;
+    max-width: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    font: inherit;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.fit-bar:disabled {
+    cursor: default;
+}
+
+.fit-bar-plot {
+    flex: 1;
+    position: relative;
+    display: block;
+}
+
+.fit-bar-part,
+.fit-bar-range,
+.fit-bar-mean {
+    position: absolute;
+    left: 50%;
+    width: min(100%, 26px);
+    transform: translateX(-50%);
+}
+
+.fit-bar-part {
+    bottom: 0;
+    background: var(--accent);
+    border-radius: 4px 4px 0 0;
+}
+
+.fit-bar-range {
+    background: color-mix(in srgb, var(--accent) 40%, var(--card));
+    border-radius: 4px;
+}
+
+.fit-bar-mean {
+    height: 3px;
+    margin-bottom: -1.5px;
+    background: var(--accent);
+    border-radius: 2px;
+}
+
+/* With one of them picked, the others step back. */
+.fit-bars-row:has([aria-pressed="true"]) .fit-bar[aria-pressed="false"] .fit-bar-part {
+    background: color-mix(in srgb, var(--accent) 45%, var(--card));
+}
+
+.fit-bar[aria-pressed="true"] .fit-bar-label {
+    color: var(--on-card);
+    font-weight: 700;
+}
+
+.fit-bar-label {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    height: var(--labels);
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.fit-bars-goal {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    border-top: 1.5px dashed var(--muted);
+    pointer-events: none;
+}
+
+.fit-bars-goal span {
+    position: absolute;
+    left: 0;
+    bottom: 2px;
+    padding: 0 3px;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--card) 80%, transparent);
+    border-radius: 4px;
+}
+
+.fit-share-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.fit-share-row > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.fit-table-scroll {
+    margin: 0 -14px;
+    padding: 0 14px;
+    overflow-x: auto;
+}
+
+.fit-laps :is(th, td) {
+    white-space: nowrap;
+}
+
+.fit-laps small {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.fit-laps tr[data-mark="fastest"] {
+    background: var(--accent-faint);
+}
+
+/* -------------------------------------------------------------------- map */
+
+.fit-map {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    isolation: isolate;
+}
+
+.fit-map canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+.fit-map[data-still="true"] canvas {
+    touch-action: auto;
+}
+
+.fit-map-lines:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+/* A dark map is the light one turned around; the route is not. */
+.fit-map[data-dark="true"] .fit-map-ground {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+.fit-map-credit {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 1px 6px;
+    font-size: 10px;
+    line-height: 1.5;
+    color: #222;
+    background: rgb(255 255 255 / 0.75);
+    border-start-end-radius: 6px;
+    pointer-events: none;
+}
+
+.fit-map-buttons {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.food-page .fit-map-button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+}
+
+.fit-map-button:active {
+    background: var(--pressed);
+}
+
+.fit-map[data-following="true"] .fit-map-button:last-child {
+    color: var(--accent);
+}
+
+.food-page .fit-map-open {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: inherit;
+    cursor: pointer;
+}
+
+.fit-map-card {
+    height: 240px;
+    overflow: hidden;
+    border: 1px solid var(--hairline);
+    border-radius: var(--food-radius);
+    box-shadow: var(--shadow-card);
+}
+
+.fit-record-map,
+.fit-route {
+    flex: 1 1 0;
+    min-height: 150px;
+    margin-top: 8px;
+    border-top: 1px solid var(--hairline);
+}
+
+/* What is under a map: it takes what it needs, and scrolls where that is more
+   than the screen has. */
+.fit-panel {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 68%;
+    margin: 0;
+    padding: 12px max(14px, calc(50% - 346px)) 16px;
+    overflow-y: auto;
+    background: var(--card);
+    color: var(--on-card);
+    border-top: 1px solid var(--edge);
+}
+
+.fit-panel p {
+    margin: 0;
+}
+
+.fit-route-charts {
+    max-height: 56%;
+}
+
+/* -------------------------------------------------------------- recording */
+
+.fit-status {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    padding: 6px max(14px, calc(50% - 346px));
+    font-size: 13px;
+    background: var(--card);
+    color: var(--on-card);
+    border-top: 1px solid var(--edge);
+}
+
+.fit-status + .fit-panel {
+    border-top: 0;
+    padding-top: 4px;
+}
+
+.fit-status-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fit-status-phase {
+    margin-inline-start: auto;
+    font-weight: 650;
+}
+
+.fit-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--warning);
+}
+
+[data-kind="good"] .fit-dot,
+.fit-banner .fit-dot {
+    background: var(--success);
+}
+
+[data-kind="bad"] .fit-dot {
+    background: var(--danger);
+}
+
+.fit-banner[data-paused="true"] .fit-dot {
+    background: var(--warning);
+}
+
+.fit-banner-time {
+    margin-inline-start: auto;
+}
+
+.food-page .fit-activity {
+    margin: 0 -8px;
+    padding-inline: 8px;
+    width: calc(100% + 16px);
+    border-radius: 14px;
+}
+
+.fit-activity strong {
+    font-size: 18px;
+}
+
+.fit-start,
+.fit-control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 60px;
+    font-size: 18px;
+    font-weight: 700;
+    border-radius: 20px;
+}
+
+.fit-waiting {
+    align-items: center;
+    text-align: center;
+}
+
+.fit-waiting .fit-buttons {
+    width: 100%;
+}
+
+.fit-countdown {
+    font-size: 88px;
+    line-height: 1;
+    font-weight: 750;
+}
+
+.fit-time {
+    font-size: 56px;
+    line-height: 1.05;
+    font-weight: 750;
+    text-align: center;
+}
+
+.fit-interval {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
+.fit-slots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.food-page .fit-slot {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 8px 12px;
+    background: var(--accent-faint);
+    color: var(--on-card);
+    border: 0;
+    border-radius: 14px;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.fit-slot span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.fit-slot strong {
+    font-size: 22px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fit-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+/* Fills while it is held down. */
+.fit-finish {
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.fit-finish::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--danger) 35%, transparent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 160ms ease-out;
+}
+
+.fit-finish[data-holding="true"]::before {
+    transform: scaleX(1);
+    transition: transform var(--hold) linear;
+}
+
+.fit-finish > * {
+    position: relative;
+}
+
+/* ---------------------------------------------------------------- cutting */
+
+.fit-cut {
+    display: flex;
+    flex-direction: column;
+}
+
+.fit-cut-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fit-cut-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.fit-cut-row input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+/* ---------------------------------------------------------------- sharing */
+
+/* As `share.js` draws it. */
+.fit-share {
+    position: relative;
+    width: min(100%, 420px);
+    aspect-ratio: 4 / 5;
+    margin: 0 auto;
+    overflow: hidden;
+    color: #fff;
+    border-radius: var(--food-radius);
+    box-shadow: var(--shadow-card);
+}
+
+.fit-share .fit-map-buttons {
+    top: 60px;
+}
+
+.fit-share .fit-map-credit {
+    left: auto;
+    right: 0;
+    color: rgb(255 255 255 / 0.72);
+    background: transparent;
+    z-index: 1;
+}
+
+.fit-share-top,
+.fit-share-facts {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    pointer-events: none;
+}
+
+.fit-share-top {
+    top: 0;
+    align-items: center;
+    padding: 14px 18px 30px;
+    background: linear-gradient(rgb(3 3 27 / 0.69), transparent);
+}
+
+.fit-share-top span {
+    margin-inline-start: auto;
+    font-size: 13px;
+}
+
+.fit-share-facts {
+    bottom: 0;
+    padding: 90px 18px 26px;
+    background: linear-gradient(transparent, rgb(3 3 27 / 0.88));
+}
+
+.fit-share-facts .fit-stat {
+    flex: 1 1 0;
+}
+
+.fit-share-facts .fit-stat dt {
+    color: rgb(255 255 255 / 0.8);
+}
+
+.fit-share-facts .fit-stat dd {
+    font-size: clamp(14px, 4.3vw, 19px);
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- settings */
+
+.fit-select select {
+    flex: none;
+    width: auto;
+    max-width: 52%;
+}
+
+.fit-number .food-field-box {
+    flex: none;
+    width: 118px;
+}
+
+.fit-number .food-field-box input {
+    width: 100%;
+    height: auto;
+    accent-color: auto;
+}
+
+.fit-ramp {
+    display: block;
+    height: 10px;
+    margin-top: 4px;
+    border-radius: 999px;
+}
+
+.fit-maps,
+.fit-list-numbers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding-inline-start: 20px;
+    overflow-wrap: anywhere;
+}
+
+.fit-built-in {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.fit-built-in span:not(.fit-badge) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.fit-pictures,
+.fit-colors {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+    gap: 8px;
+}
+
+.fit-pictures button,
+.fit-colors button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    height: 46px;
+    padding: 0;
+    color: var(--on-card);
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.fit-pictures button[aria-checked="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    border-color: var(--accent);
+}
+
+.fit-colors button {
+    color: #fff;
+    background: var(--activity);
+}
+
+.fit-intervals {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fit-interval-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.fit-interval-row .food-field {
+    flex: 1 1 0;
+}
+
+.fit-interval-row .client-input {
+    width: 100%;
+}

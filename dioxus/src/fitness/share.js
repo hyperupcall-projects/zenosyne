@@ -68,14 +68,19 @@ async function picture(map) {
     context.textBaseline = 'alphabetic';
     context.textAlign = 'left';
     const share = 90 / Math.max(SHARED.facts.length, 1);
+    // As large as the longest number has room for.
+    const room = (share - 3) * unit;
+    context.font = font(750, 6.6);
+    const longest = Math.max(1, ...SHARED.facts.map(([, value]) => context.measureText(value).width));
+    const size = 6.6 * Math.min(1, room / longest);
     SHARED.facts.forEach(([label, value], index) => {
         const x = (5 + share * index) * unit;
         context.fillStyle = 'rgba(255, 255, 255, 0.8)';
         context.font = font(500, 3);
         context.fillText(label, x, height - 17 * unit, (share - 2) * unit);
         context.fillStyle = '#fff';
-        context.font = font(750, 6.6);
-        context.fillText(value, x, height - 9.5 * unit, (share - 2) * unit);
+        context.font = font(750, size);
+        context.fillText(value, x, height - 9.5 * unit);
     });
     context.fillStyle = 'rgba(255, 255, 255, 0.72)';
     context.font = font(400, 2.3);
