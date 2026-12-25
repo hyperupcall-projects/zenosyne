@@ -10,10 +10,12 @@ mod anchored_menu;
 pub mod brain_dump;
 pub mod button;
 pub mod calendar;
+mod chart;
 pub(crate) mod clock_dial;
 mod clock_rail;
 mod color_picker;
 pub mod controls;
+pub mod dashboards;
 pub(crate) mod delegate;
 mod description;
 mod drop_preview;
@@ -46,6 +48,7 @@ pub mod sleep_alarms;
 pub mod source_icon;
 mod step_icon;
 mod swipe;
+mod target_editor;
 mod task_bulk;
 mod task_drag;
 pub(crate) mod task_drop;
@@ -400,6 +403,9 @@ fn push_dialogs<'a>(layers: &mut Vec<Element<'a, Message>>, state: &'a State, me
 	if state.habits.day_dialog.is_some() {
 		layers.push(habits::day_dialog(state, metrics));
 	}
+	if state.screen == Screen::Dashboards {
+		layers.extend(dashboards::dialog(state, metrics));
+	}
 	layers.extend(repeat_preview(state, metrics));
 	layers.extend(task_preview(state, metrics));
 	if let Some(picker) = &state.picker {
@@ -507,6 +513,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			(Screen::Life, _) => life::view(state, &metrics),
 			(Screen::Travel, _) => travel::view(state, &main_metrics),
 			(Screen::Habits, _) => habits::view(state, &main_metrics),
+			(Screen::Dashboards, _) => dashboards::view(state, &main_metrics),
 			(Screen::Calendar, _) => {
 				row![container(calendar::view(state, &main_metrics)).width(Fill)].into()
 			}
@@ -792,10 +799,11 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 8] = [
+pub const MORE_LABELS: [&str; 9] = [
 	"Notepad",
 	"Habits",
 	"Notes",
+	"Dashboards",
 	"People",
 	"Travel",
 	"Brain dump",
@@ -978,6 +986,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			Screen::Notepad
 				| Screen::Travel
 				| Screen::Habits
+				| Screen::Dashboards
 				| Screen::Notes
 				| Screen::People
 				| Screen::BrainDump

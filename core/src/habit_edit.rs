@@ -8,6 +8,8 @@ use crate::calendar::time_format::TimeFormat;
 use crate::habits::{
 	DayEntry, Frequency, Habit, Icons, Kind, Library, LogEntry, Measure, Outcome, Section,
 };
+use crate::metrics::habits::{HabitRule, WINDOWS};
+use crate::metrics::{Edit, Success, TargetForm};
 
 /// The radio buttons of the frequency section, which are Loop's plus a
 /// times-per-day goal and a goal on chosen weekdays.
@@ -56,6 +58,15 @@ pub struct Form {
 	pub skip_days: bool,
 	pub question_marks: bool,
 	pub icons: Icons,
+	/// Whether a number marks its days by itself.
+	pub ruled: bool,
+	/// The number and what it has to be. Kept while `ruled` is off, for if it
+	/// is turned on again.
+	pub rule: TargetForm,
+	/// Whether the rule also marks the days before it was made.
+	pub rule_past: bool,
+	/// When the rule already there began.
+	rule_since: Option<NaiveDate>,
 	pub error: Option<String>,
 }
 
@@ -85,6 +96,10 @@ impl Form {
 			skip_days: false,
 			question_marks: false,
 			icons: Icons::Symbols,
+			ruled: false,
+			rule: TargetForm::default(),
+			rule_past: false,
+			rule_since: None,
 			error: None,
 		}
 	}
@@ -109,6 +124,16 @@ impl Form {
 		form.skip_days = habit.skip_days;
 		form.question_marks = habit.question_marks;
 		form.icons = habit.icons;
+		if let Some(rule) = &habit.rule {
+			let metric = habit
+				.measured
+				.as_ref()
+				.and_then(|measured| measured.metric.as_ref());
+			form.ruled = true;
+			form.rule = TargetForm::edit(&rule.target, metric);
+			form.rule_past = rule.since.is_none();
+			form.rule_since = rule.since;
+		}
 		match habit.frequency {
 			Frequency::Interval { times, days } if times >= days => {}
 			Frequency::Interval { times: 1, days } => {
@@ -161,6 +186,36 @@ impl Form {
 			unit: self.unit.trim().to_owned(),
 			target,
 			days: self.target_days,
+		}))
+	}
+
+	/// What marking the habit by a number does, for under its switch.
+	pub fn rule_hint(&self) -> &'static str {
+		match self.habit_kind {
+			Kind::Yes => {
+				"Zenosyne marks a day done when a number it records, such as protein or sleep, is where you want it, and not done when it is not. A day without that number stays open, and a day you mark yourself stays as you marked it."
+			}
+			Kind::No => {
+				"Zenosyne marks a day avoided when a number it records, such as the time in an app, is where you want it, and slipped when it is not. A day without that number stays open, and a day you mark yourself stays as you marked it."
+			}
+		}
+	}
+
+	/// What the form has mark the habit's days, if anything.
+	pub fn rule(&self, today: NaiveDate) -> Result<Option<HabitRule>, String> {
+		if !self.ruled {
+			return Ok(None);
+		}
+		let mut target = self.rule.finish()?;
+		if !WINDOWS.contains(&target.window) {
+			target.window = WINDOWS[0];
+		}
+		// Each day speaks for itself; how often it has to be done is the
+		// habit's frequency.
+		target.success = Success::default();
+		Ok(Some(HabitRule {
+			target,
+			since: (!self.rule_past).then(|| self.rule_since.unwrap_or(today)),
 		}))
 	}
 
@@ -230,6 +285,9 @@ pub enum FormAction {
 	Icons(Icons),
 	/// The notes, for a form whose notes field is plain text.
 	Notes(String),
+	Ruled(bool),
+	Rule(Edit),
+	RulePast(bool),
 }
 
 /// One of a day's two logs.
@@ -590,6 +648,9 @@ impl Form {
 			FormAction::QuestionMarks(value) => self.question_marks = value,
 			FormAction::Icons(value) => self.icons = value,
 			FormAction::Notes(value) => self.notes = value,
+			FormAction::Ruled(value) => self.ruled = value,
+			FormAction::Rule(edit) => self.rule.apply(edit),
+			FormAction::RulePast(value) => self.rule_past = value,
 		}
 	}
 
@@ -602,6 +663,7 @@ impl Form {
 		}
 		let measure = self.measure()?;
 		let frequency = self.frequency()?;
+		let rule = self.rule(today)?;
 		let id = self.id.clone().unwrap_or_else(new_id);
 		if library.habit(&id).is_none() {
 			let mut habit = Habit::new(id.clone(), name.clone());
@@ -620,6 +682,11 @@ impl Form {
 			habit.skip_days = self.skip_days;
 			habit.question_marks = self.question_marks;
 			habit.icons = self.icons;
+			if habit.rule != rule {
+				// The days it marks follow when the habits are next read.
+				habit.measured = None;
+				habit.rule = rule;
+			}
 		}
 		Ok(id)
 	}
@@ -707,4 +774,51 @@ pub fn new_id() -> String {
 		bytes = now.to_le_bytes();
 	}
 	bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::metrics::{Comparison, Store, Window};
+
+	#[test]
+	fn a_form_describes_what_marks_a_habit() {
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("zenosyne.sqlite3");
+		let day = |day| NaiveDate::from_ymd_opt(2030, 5, day).unwrap();
+		Store::at(&path).put_weight(day(1), 80.0).unwrap();
+		let weight = crate::metrics::Reader::recent(&path, day(2))
+			.unwrap()
+			.metric(&crate::metrics::MetricKey::weight())
+			.unwrap()
+			.unwrap();
+		let mut library = Library::default();
+		let mut form = Form::new();
+		form.apply(FormAction::Name("Stay light".into()));
+		form.apply(FormAction::Ruled(true));
+		assert_eq!(
+			form.save(&mut library, day(2)).unwrap_err(),
+			"Choose a number to track"
+		);
+		assert!(library.habits.is_empty());
+		form.apply(FormAction::Rule(Edit::Metric(Box::new(weight))));
+		form.apply(FormAction::Rule(Edit::Value("79,5".into())));
+		form.apply(FormAction::Rule(Edit::Window(Window::Week)));
+		let id = form.save(&mut library, day(2)).unwrap();
+		let habit = library.habit(&id).unwrap();
+		let rule = habit.rule.clone().unwrap();
+		assert_eq!(rule.target.rule.is, Comparison::Below);
+		assert_eq!(rule.target.rule.value, 79.5);
+		assert_eq!(rule.target.window, Window::Day, "habits go day by day");
+		assert_eq!(rule.since, Some(day(2)));
+
+		// Opened again later, it still begins when it did.
+		let mut form = Form::from_habit(habit);
+		assert_eq!(form.rule(day(9)), Ok(Some(rule.clone())));
+		form.apply(FormAction::RulePast(true));
+		assert_eq!(form.rule(day(9)).unwrap().unwrap().since, None);
+		form.apply(FormAction::Ruled(false));
+		form.save(&mut library, day(9)).unwrap();
+		assert_eq!(library.habit(&id).unwrap().rule, None);
+	}
 }

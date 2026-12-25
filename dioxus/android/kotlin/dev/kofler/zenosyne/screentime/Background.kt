@@ -33,6 +33,11 @@ internal object Background {
             AppLog.w(context, TAG, "Could not update paused apps", error)
         }
         Store.edit { state -> state.held.removeAll { it.release < now - 60_000 } }
+        try {
+            Report.handOverIfNewDay(context)
+        } catch (error: Exception) {
+            AppLog.w(context, TAG, "Could not hand over yesterday's screen time", error)
+        }
         schedule(context, rules, now)
         Store.save(context)
         Widgets.update(context)

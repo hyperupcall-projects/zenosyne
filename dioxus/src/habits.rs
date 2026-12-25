@@ -25,6 +25,7 @@ use zenosyne_core::habits::{
 	self as model, Bucket, Computed, Habit, Icons, Kind, Library, Outcome, PALETTE_SIZE, Section,
 	SortKey, Status,
 };
+use zenosyne_core::metrics::{Edit, MetricKey};
 
 use crate::editor::worker;
 use crate::habits_charts::{self as charts, FIRST_WEEKDAY, Mark, WEEKDAYS, habit_color};
@@ -1258,6 +1259,9 @@ fn habit_page(
 					if let Some(measure) = measure {
 						p { class: "habit-summary-line", "{measure}" }
 					}
+					if let Some(rule) = habit.rule_label() {
+						p { class: "habit-summary-line", "Marks itself: {rule}" }
+					}
 					if !habit.notes.is_empty() {
 						p { class: "habit-summary-line habit-notes", "{habit.notes}" }
 					}
@@ -1620,6 +1624,45 @@ fn frequency_section(ui: Signal<Ui>, form: &Form) -> Element {
 }
 
 /// A number to record each day, on either type of habit.
+/// A number that marks the habit's days by itself, if one does.
+fn rule_section(ui: Signal<Ui>, form: &Form) -> Element {
+	let on = EventHandler::new(move |change| edit(ui, FormAction::Rule(change)));
+	let target = form.rule.target();
+	let chosen = !target.metric.is_empty();
+	rsx! {
+		div { class: "habit-field",
+			{toggle("Mark it by a number", form.ruled, move |value| edit(ui, FormAction::Ruled(value)))}
+			{hint(form.rule_hint())}
+			if form.ruled {
+				div { class: "habit-measure",
+					RuleMetric { chosen: target.metric.clone(), name: form.rule.metric().map(|metric| metric.name.clone()), on }
+					if chosen {
+						{crate::metrics::rule_fields(&form.rule, on)}
+						{crate::metrics::window_fields(&form.rule, &zenosyne_core::metrics::habits::WINDOWS, on)}
+						{toggle("Also mark the days before today", form.rule_past, move |value| edit(ui, FormAction::RulePast(value)))}
+						if let Err(missing) = form.rule.finish() {
+							{hint(missing)}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// Which metric a habit's rule reads.
+#[component]
+fn RuleMetric(chosen: MetricKey, name: Option<String>, on: EventHandler<Edit>) -> Element {
+	let crate::metrics::Numbers(current) = use_context();
+	let name = (!chosen.is_empty()).then(|| {
+		name.or_else(|| Some(current.read().metric(&chosen)?.name.clone()))
+			.unwrap_or_else(|| "No longer available".to_owned())
+	});
+	rsx! {
+		crate::metrics::MetricField { name, on_pick: move |metric| on.call(Edit::Metric(Box::new(metric))) }
+	}
+}
+
 fn measure_section(ui: Signal<Ui>, form: &Form) -> Element {
 	let explanation = match form.habit_kind {
 		Kind::Yes => {
@@ -1802,6 +1845,7 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 					{field("Frequency", frequency_section(ui, form))}
 				}
 				{measure_section(ui, form)}
+				{rule_section(ui, form)}
 				div { class: "habit-field",
 					{toggle("Enable skip days", form.skip_days, move |value| edit(ui, FormAction::SkipDays(value)))}
 					{hint("Adds \"Skipped\" to each day's choices. Skipped days pause the score and keep the streak going, for when the habit could not be done.")}
@@ -1923,7 +1967,9 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 		choices.push(("Skipped".to_owned(), Outcome::Skipped));
 	}
 	// A habit to avoid is answered by its logs, so it has no "Not sure".
-	if habit.question_marks && habit.kind == Kind::Yes {
+	if habit.rule.is_some() {
+		choices.push(("By its number".to_owned(), Outcome::Unanswered));
+	} else if habit.question_marks && habit.kind == Kind::Yes {
 		choices.push(("Not sure".to_owned(), Outcome::Unanswered));
 	}
 	let outcomes = choices.into_iter().map(|(label, outcome)| {
@@ -2068,6 +2114,9 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 				p { class: "habit-hint", "{question}" }
 				if let Some(target) = target {
 					p { class: "habit-hint", "Target: {target}" }
+				}
+				if let Some(note) = habit.rule_note(dialog.day) {
+					p { class: "habit-hint", "{note}" }
 				}
 				div { class: "habit-outcomes", {outcomes} }
 				{log}
@@ -2342,6 +2391,8 @@ mod tests {
 
 	#[allow(non_snake_case)]
 	fn Harness(props: HarnessProps) -> Element {
+		let numbers = use_signal(Default::default);
+		use_context_provider(|| crate::metrics::Numbers(numbers));
 		let saved = use_signal(|| for_tests(props.habits.clone()));
 		let ui = use_signal(|| props.ui.clone());
 		let ctx = Ctx {
@@ -2515,6 +2566,39 @@ mod tests {
 			],
 		);
 		assert!(!html.contains("Section"), "no sections to choose from yet");
+	}
+
+	#[test]
+	fn a_number_can_mark_a_habit_by_a_rule_set_in_its_form() {
+		use zenosyne_core::metrics::{Definition, Unit};
+
+		let mut form = Form::from_habit(&run());
+		form.apply(FormAction::Ruled(true));
+		let page = |form: &Form| Ui {
+			page: Page::Form(Box::new(form.clone())),
+			..Ui::default()
+		};
+		let html = render(page(&form), vec![run()]);
+		assert_offers(&html, &["Mark it by a number", "Choose a number…"]);
+		assert!(!html.contains("At least"), "{html}");
+
+		let pages = Definition::new(
+			"Pages read",
+			Unit::parse("pages"),
+			Default::default(),
+			Default::default(),
+		)
+		.metric();
+		form.apply(FormAction::Rule(Edit::Metric(Box::new(pages))));
+		let html = render(page(&form), vec![run()]);
+		assert_offers(
+			&html,
+			&[
+				"Pages read",
+				"Enter a number",
+				"Also mark the days before today",
+			],
+		);
 	}
 
 	#[test]

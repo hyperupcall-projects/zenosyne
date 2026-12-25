@@ -93,6 +93,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			library
 		});
 		use_context_provider(|| habits::EventNames(habit_names));
+		use_context_provider(|| crate::metrics::Numbers(Signal::default()));
 		let navigation = navigation::use_navigation(config);
 		let page = navigation.page;
 		use_hook(move || navigation.select_page(Page::Tasks));

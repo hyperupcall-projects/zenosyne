@@ -206,6 +206,7 @@ mod tests {
 			"Notepad",
 			"Habits",
 			"Notes",
+			"Dashboards",
 			"Food Tracker",
 			"Screen time",
 			"People",
@@ -219,8 +220,8 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 11, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 5, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 12, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 6, "{html}");
 	}
 
 	#[test]

@@ -3,10 +3,11 @@
 //!
 //! The rules are shared settings (the `screen_time` section), so a second
 //! phone gets the same groups and nudges. Each group is a row of its own
-//! (`screen_time.groups/<id>`). What happened on a device (its usage, its
-//! short-video counts, its focus sessions, the notifications it is holding)
-//! stays on that device: Android's own service measures it and writes a
-//! [`report::Report`] that the app reads.
+//! (`screen_time.groups/<id>`). What a phone measured each day (its usage, its
+//! short-video counts, its focus sessions) is in the database too, and shared
+//! as well ([`store`]). How it stands right now, such as what Android allows
+//! the service and the notifications it is holding, stays on it, in a
+//! [`report::Report`].
 //!
 //! A group holds apps (by Android package) and websites (by domain, see
 //! [`sites`]) together, under one shared daily limit. Groups can be blocked
@@ -18,6 +19,7 @@
 pub mod plan;
 pub mod report;
 pub mod sites;
+pub mod store;
 
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};

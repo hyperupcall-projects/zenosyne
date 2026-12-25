@@ -110,12 +110,23 @@ pub(crate) fn Publisher(config: Signal<Config>) -> Element {
 		let _ = plan();
 		device::republish(&config.peek());
 	});
+	// Goals and dashboards read what the phone measured too, on this device
+	// and the others, so today's numbers are kept fresh while the app is open.
+	use_future(|| async {
+		if !device::SUPPORTED {
+			return;
+		}
+		loop {
+			device::request_report();
+			tokio::time::sleep(std::time::Duration::from_secs(15 * 60)).await;
+		}
+	});
 	rsx! {}
 }
 
 #[component]
 pub(crate) fn ScreenTimePage(config: Signal<Config>) -> Element {
-	let report = use_signal(|| device::read_report().map(|(_, report)| report));
+	let report = use_signal(device::read_report);
 	let tab = use_signal(|| Tab::Today);
 	let app = use_signal(|| None);
 	let day = use_signal(|| None);
@@ -192,7 +203,7 @@ fn use_report(state: ScreenTime) {
 			let modified = device::report_modified();
 			if modified != seen {
 				seen = modified;
-				if let Some((_, fresh)) = device::read_report() {
+				if let Some(fresh) = device::read_report() {
 					absorb(state, &fresh);
 					report.set(Some(fresh));
 				}

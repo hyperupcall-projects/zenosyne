@@ -22,7 +22,7 @@ use super::nutrients::{
 	CARBS_KCAL_PER_G, FAT_KCAL_PER_G, KJ_PER_KCAL, Nutrient, PROTEIN_KCAL_PER_G, trimmed,
 };
 
-pub const LB_PER_KG: f64 = 2.20462;
+pub const LB_PER_KG: f64 = 1.0 / 0.453_592_37;
 pub const CM_PER_INCH: f64 = 2.54;
 /// Kilocalories a day that change weight by a kilogram a week.
 const KCAL_PER_KG_PER_WEEK: f64 = 1100.0;
