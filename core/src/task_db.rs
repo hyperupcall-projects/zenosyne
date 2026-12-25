@@ -151,7 +151,32 @@ impl Database {
 		if memory || version != SCHEMA_VERSION {
 			Self::set_up(&db, path, memory)?;
 		}
+		if !memory {
+			Self::ensure_wal(&db);
+		}
 		Ok(Self(db))
+	}
+
+	/// Readers no longer wait on a writer, so a poll on the UI thread cannot
+	/// stall behind the sync worker's transaction. The mode is kept by the
+	/// file. It cannot change while another connection is mid-transaction;
+	/// that is retried on the next open.
+	fn ensure_wal(db: &Connection) {
+		let mode: String = match db.query_row("PRAGMA journal_mode", [], |r| r.get(0)) {
+			Ok(mode) => mode,
+			Err(error) => {
+				log::warn!("could not read the database journal mode: {error}");
+				return;
+			}
+		};
+		if mode.eq_ignore_ascii_case("wal") {
+			return;
+		}
+		match db.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0)) {
+			Ok(mode) if mode.eq_ignore_ascii_case("wal") => {}
+			Ok(mode) => log::warn!("database stayed in {mode} mode; will retry"),
+			Err(error) => log::warn!("could not switch the database to WAL: {error}"),
+		}
 	}
 
 	/// Brings the file to [`SCHEMA_VERSION`]. Every step is idempotent, so two
@@ -161,6 +186,12 @@ impl Database {
 		// already done, instead of racing it.
 		let tx = rusqlite::Transaction::new_unchecked(db, TransactionBehavior::Immediate)
 			.map_err(|e| e.to_string())?;
+		// Openers that saw an older version before this lock was taken must
+		// not run setup again: repeating it holds the write lock long enough
+		// for later opens to hit the busy timeout.
+		if !memory && schema_version(db)? == SCHEMA_VERSION {
+			return Ok(());
+		}
 		// Schemas 6 and 21: the app's own tables lose the old project names,
 		// TimeSlay and then TimeParagon.
 		crate::legacy_name::rename_schema(&tx).map_err(|e| e.to_string())?;
@@ -215,6 +246,10 @@ impl Database {
 		crate::database_sync::store::enroll(&tx).map_err(|e| e.to_string())?;
 		// Schema 26: after enrolling, so the weights moved are shared.
 		crate::metrics::store::adopt_weights(&tx).map_err(|e| e.to_string())?;
+		// Stamp before releasing the write lock, so a waiter can see that
+		// setup is done instead of running it again.
+		tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))
+			.map_err(|e| e.to_string())?;
 		tx.commit().map_err(|e| e.to_string())?;
 
 		if !memory {
@@ -234,24 +269,7 @@ impl Database {
 			crate::settings::share_model_ids(db).map_err(|e| e.to_string())?;
 			// Schema 23: carry over hides that were still active at upgrade.
 			crate::calendar::hidden::migrate(db).map_err(|e| e.to_string())?;
-			// Readers no longer wait on a writer, so a poll on the UI thread
-			// cannot stall behind the sync worker's transaction. The mode is
-			// kept by the file. It cannot change while another connection is
-			// mid-transaction; that is retried on the next open.
-			match db.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0)) {
-				Ok(mode) if mode.eq_ignore_ascii_case("wal") => {}
-				Ok(mode) => {
-					log::warn!("database stayed in {mode} mode; will retry");
-					return Ok(());
-				}
-				Err(error) => {
-					log::warn!("could not switch the database to WAL: {error}");
-					return Ok(());
-				}
-			}
 		}
-		db.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))
-			.map_err(|e| e.to_string())?;
 		Ok(())
 	}
 
@@ -1396,5 +1414,26 @@ mod calendar_migration_tests {
 			.unwrap(),
 			"array"
 		);
+	}
+
+	#[test]
+	fn concurrent_opens_share_one_schema_setup() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("zenosyne.sqlite3");
+		let threads: Vec<_> = (0..16)
+			.map(|_| {
+				let path = path.clone();
+				std::thread::spawn(move || Database::open(&path).map(|_| ()))
+			})
+			.collect();
+		for thread in threads {
+			thread.join().unwrap().unwrap();
+		}
+		let db = Connection::open(&path).unwrap();
+		assert_eq!(schema_version(&db).unwrap(), SCHEMA_VERSION);
+		let mode: String = db
+			.query_row("PRAGMA journal_mode", [], |r| r.get(0))
+			.unwrap();
+		assert_eq!(mode, "wal");
 	}
 }
