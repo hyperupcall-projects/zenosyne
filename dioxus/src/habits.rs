@@ -2019,6 +2019,17 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 			return;
 		};
 		let mut saved = ctx.saved;
+		let day = dialog.day;
+		let kept = |library: &Library| {
+			let computed = library.habit(&dialog.habit_id)?.compute(ctx.today.max(day));
+			Some((
+				computed.status(day).completed(),
+				zenosyne_core::motion::growth::is_streak(day, |day| {
+					computed.status(day).completed()
+				}),
+			))
+		};
+		let before = kept(&saved.peek().library);
 		let recorded = {
 			let mut saved = saved.write();
 			let recorded = dialog.record(&mut saved.library);
@@ -2029,6 +2040,16 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 		};
 		match recorded {
 			Ok(()) => {
+				let after = kept(&saved.peek().library);
+				if let (Some((was, _)), Some((is, streak))) = (before, after)
+					&& was != is
+				{
+					if is && streak {
+						crate::motion::cue(zenosyne_core::motion::Cue::Streak);
+					} else {
+						crate::motion::ticked(is, true);
+					}
+				}
 				ui.write().day = None;
 				sync_occurrences(ctx, &dialog.habit_id, dialog.day, events);
 			}

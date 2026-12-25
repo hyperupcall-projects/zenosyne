@@ -3,10 +3,11 @@ use super::layout::Metrics;
 use crate::app::{Message, State};
 use crate::calendar::first_day::FirstDayOfWeek;
 use crate::calendar::time_format::TimeFormat;
+use crate::ui::button;
 use chrono::{Datelike, Months, NaiveDate, NaiveTime, Timelike};
 use iced::advanced::widget::{Operation, Tree};
 use iced::advanced::{Layout, Widget, layout, renderer};
-use iced::widget::{Space, button, column, container, mouse_area, row, rule, stack, text};
+use iced::widget::{Space, column, container, mouse_area, row, rule, stack, text};
 use iced::{Border, Color, Element, Fill, Renderer, Shadow, Theme, Vector, mouse};
 use std::sync::Arc;
 use zenosyne_core::theme as look;
@@ -256,7 +257,7 @@ pub fn date<'a>(
 	enabled: bool,
 	size: f32,
 	change: impl Fn(String) -> Message + Send + Sync + 'static,
-) -> iced::widget::Button<'a, Message> {
+) -> crate::ui::button::Button<'a, Message> {
 	let (day, time) = parse_value(value);
 	let caption = day
 		.map(|d| {
@@ -358,7 +359,7 @@ pub fn date_chip<'a>(
 	enabled: bool,
 	size: f32,
 	change: impl Fn(String) -> Message + Send + Sync + 'static,
-) -> iced::widget::Button<'a, Message> {
+) -> crate::ui::button::Button<'a, Message> {
 	let caption = parse_value(value)
 		.0
 		.map(day_caption)
@@ -1672,16 +1673,12 @@ pub fn slider_style(
 // used, and a call site can still override it with its own `.style`.
 
 /// The main action of a form or page.
-pub fn action_button<'a, M: 'a>(
-	content: impl Into<Element<'a, M>>,
-) -> button::Button<'a, M, Theme, iced::Renderer> {
+pub fn action_button<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> button::Button<'a, M> {
 	button(content).style(primary)
 }
 
 /// A supporting action.
-pub fn quiet_button<'a, M: 'a>(
-	content: impl Into<Element<'a, M>>,
-) -> button::Button<'a, M, Theme, iced::Renderer> {
+pub fn quiet_button<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> button::Button<'a, M> {
 	button(content).style(secondary)
 }
 

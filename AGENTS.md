@@ -37,3 +37,36 @@ alone unless the user explicitly authorizes cleanup.
   unchanged, and tests use local responses or mocks for external writes. Run the
   focused regressions and the workspace tests with a disposable profile. Verify
   that a normal app launch still resolves its normal paths using a fake profile.
+
+# Movement and sound
+
+Every new feature should feel springy, and anything that is about living well
+should grow the Life tree. Build both in from the start, in the desktop app and
+the phone app. The shared numbers, curves and tones are in
+`core/src/motion/` and `core/src/sounds/interface.rs`; take them from there
+rather than writing new ones in a view.
+
+- **Springy.** Controls give when pressed and spring back a little past their
+  size. On the desktop, import `crate::ui::button`, never
+  `iced::widget::button`. On the phone, `dioxus/src/motion.js` does it for any
+  `button` or `role="button"`. Something ticked, dropped or started squashes:
+  give it a `Cue`, and on the desktop wrap its row in `ui::motion::squash`.
+- **The tree.** Doing something good for the user's life sends a leaf from where
+  it happened to the Life tree in the top right, which bumps and grows as the
+  leaf lands. New things move toward that tree too, rather than off in some
+  other direction. Undoing something only lets one brown leaf float away.
+  Nothing on the tree withers and nobody is scolded.
+- **Where the tree belongs.** Tasks, the calendar timeline, routines, habits,
+  life goals, and whatever else directly improves someone's life or habits. The
+  Clock (timers, stopwatch, alarms) and ordinary controls are springy only: no
+  leaves and no tree.
+- **Navigation.** Each picture in the navigation moves when pressed, doing what
+  the thing it shows would do: sliders slide, a stopwatch's hand goes round.
+  A new one gets its own movement in `core/src/motion/icon.rs`, which both apps
+  draw from. Main pages slide in by a few pixels, quickly.
+- **Sounds** are soft: a breeze and low round notes, with nothing scratchy or
+  shrill. They never cut off a ringing alarm.
+- **Quiet when asked.** Everything follows the Animations and Interface sounds
+  settings, and on the phone also the system's reduced motion and silent mode.
+  Ask for new frames only while something is moving. No information may be
+  carried by movement or sound alone.

@@ -9,7 +9,8 @@ use super::layout::Metrics;
 use crate::app::Message;
 use crate::calendar::all_day::Mode;
 use crate::calendar::span;
-use iced::widget::{Space, button, column, container, row, svg, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, row, svg, text};
 use iced::{Alignment, Element, Fill, Font, Length, Theme, font::Weight};
 
 pub(in crate::ui) mod resize;

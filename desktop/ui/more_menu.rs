@@ -1,7 +1,8 @@
 //! The More menu: a card of picture tiles below the menu bar.
 
+use crate::ui::button;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{
 	Alignment, Border, Color, Degrees, Element, Fill, Font, Length, Padding, Point, Radians,
 	Rectangle, Renderer, Size, Theme, mouse,
@@ -117,7 +118,7 @@ fn tile<'a>(
 	};
 	let overflow_icon = match item {
 		Item::Clock => Some(nav_icon::Icon::Clock(timekeeping::sweep(state))),
-		Item::Tree => Some(nav_icon::Icon::Tree),
+		Item::Tree => Some(nav_icon::Icon::Tree(state.motion.tree)),
 		_ => None,
 	};
 	let icon = match overflow_icon {

@@ -1,7 +1,8 @@
 //! The form that edits every picked task, and the warning that says how many
 //! an action that can't be undone will change.
 
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use crate::ui::button;
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Element, Fill, Length};
 use zenosyne_core::task_bulk::{self as bulk, Field};
 

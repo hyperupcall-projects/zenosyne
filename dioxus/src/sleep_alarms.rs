@@ -166,7 +166,7 @@ fn ringing_at(directory: &Path, now: i64) -> bool {
 }
 
 /// Whether a sleep alarm, real or a test, is ringing on the phone right now.
-fn is_ringing() -> bool {
+pub(crate) fn is_ringing() -> bool {
 	#[cfg(target_os = "android")]
 	{
 		std::env::var_os("HOME")
@@ -668,9 +668,9 @@ fn AlarmEditor(
 	}
 }
 
-/// An on/off row in the alarm editor.
+/// An on/off row, in the alarm editor and in Settings.
 #[component]
-fn Switch(label: &'static str, on: bool, on_toggle: EventHandler<()>) -> Element {
+pub(crate) fn Switch(label: &'static str, on: bool, on_toggle: EventHandler<()>) -> Element {
 	rsx! {
 		button { class: "source-row", r#type: "button", role: "switch", aria_checked: "{on}", aria_label: "{label}",
 			onclick: move |_| on_toggle.call(()),

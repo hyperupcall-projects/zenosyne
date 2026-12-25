@@ -1274,6 +1274,11 @@ fn event_on_day_within(
 	event_overlaps_day(event, day, bounds)
 }
 
+/// Whether an event takes up part of `day`, or a task is planned for it.
+pub fn happens_on(event: &Event, day: NaiveDate, day_end_hour: u32) -> bool {
+	event_overlaps_day(event, day, || day_bounds(day, day_end_hour))
+}
+
 fn event_overlaps_day(
 	event: &Event,
 	day: NaiveDate,
@@ -1925,6 +1930,22 @@ impl Store {
 			.iter()
 			.filter(|event| event_on_day_within(event, day, || bounds))
 			.collect()
+	}
+
+	/// What happens on `day`, leaving out the tasks of other days that
+	/// [`Self::events_on`] lists too. `None` while the range on show does not
+	/// include it, so its events are not here to be counted.
+	pub fn happening_on(&self, day: NaiveDate) -> Option<Vec<&Event>> {
+		if !self.visible_days.is_empty() && !self.visible_days.contains(&day) {
+			return None;
+		}
+		let bounds = day_bounds(day, self.day_end_hour);
+		Some(
+			self.events
+				.iter()
+				.filter(|event| event_overlaps_day(event, day, || bounds))
+				.collect(),
+		)
 	}
 
 	pub fn events_for_day(&self, day: NaiveDate) -> Option<Vec<Event>> {

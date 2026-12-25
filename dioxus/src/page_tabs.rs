@@ -40,8 +40,13 @@ pub(crate) fn view<T: Copy + PartialEq + 'static>(
 						fill: "none", stroke: "currentColor", stroke_width: "2",
 						stroke_linecap: "round", stroke_linejoin: "round",
 						"aria-hidden": "true", "focusable": "false",
-						for shape in tab.icon.picture() {
-							path { d: crate::more::svg_path(*shape) }
+						for (index, shape) in tab.icon.picture().iter().enumerate() {
+							path {
+								class: zenosyne_core::motion::icon::Icon::Tab(tab.icon).class(index),
+								// The Review check is drawn in, which goes by this.
+								"pathLength": "1",
+								d: crate::more::svg_path(*shape),
+							}
 						}
 					}
 					// The hidden bold copy keeps the tab's width when it is chosen.

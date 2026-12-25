@@ -497,6 +497,8 @@ pub struct State {
 	/// True while a sound or flash is still asking to be dismissed.
 	pub alarm_active: bool,
 
+	/// What is moving on screen, and the Life tree in the navigation.
+	pub motion: crate::motion::Motion,
 	pub audio: Audio,
 	/// The last thing that went wrong with a sound, shown in settings.
 	pub audio_error: Option<String>,
@@ -666,6 +668,9 @@ pub enum SettingsMessage {
 	DatabaseSyncUrlChanged(String),
 	ThemeSelected(String),
 	HueSelected(zenosyne_core::theme::calendar::Hue),
+	/// Whether anything moves, and whether what is done makes a sound.
+	AnimationsToggled(bool),
+	InterfaceSoundsToggled(bool),
 	/// A stop on the "Color tuning" slider; `None` is Off.
 	ColorTuningSelected(Option<zenosyne_core::theme::calendar::TuneStrength>),
 	TimeFormatSelected(TimeFormat),
@@ -1219,6 +1224,7 @@ impl State {
 			monitors: Vec::new(),
 			flash: None,
 			alarm_active: false,
+			motion: crate::motion::Motion::default(),
 			audio: Audio::new(),
 			audio_error: None,
 			shortcut_editors: Default::default(),
@@ -1830,14 +1836,23 @@ fn window_icon() -> Option<window::Icon> {
 
 pub fn update(state: &mut State, message: Message) -> Task<Message> {
 	// The flash animation redraws many times a second and changes nothing
-	// travel reads.
+	// travel or the Life tree reads.
 	let ticking = matches!(
 		message,
 		Message::System(SystemMessage::FlashFrame(_)) | Message::Task(TaskMessage::WeekDragScroll)
 	);
 	state.habits.roll_over();
 	let had_day_grid = state.panel_day_grid_showing();
+	let moment = (!ticking).then(|| {
+		(
+			crate::motion::before(state, &message),
+			crate::motion::pressed(&message),
+		)
+	});
 	let task = dispatch(state, message);
+	if let Some((before, pressed)) = moment {
+		crate::motion::after(state, before, pressed);
+	}
 	if let Some(screen) = state.current_agenda_or_tasks() {
 		state.last_agenda_or_tasks = screen;
 		if screen.is_task_list() {

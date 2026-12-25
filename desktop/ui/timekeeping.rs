@@ -10,9 +10,10 @@
 //! The dock shows it in its popover, beside the strip, with a way to shrink
 //! it to the condensed view, which lists what is running.
 
+use crate::ui::button;
 use chrono::{DateTime, Local, Utc};
 use iced::widget::canvas::{self, Frame, LineCap, LineJoin, Path, Stroke, path::Arc};
-use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
+use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{
 	Alignment, Border, Color, Element, Fill, Font, Length, Padding, Pixels, Point, Rectangle,
 	Renderer, Size, Theme, font::Weight, mouse,
@@ -190,6 +191,7 @@ fn content<'a>(state: &'a State, place: Place, width: f32) -> Element<'a, Messag
 	let dial = iced::widget::canvas(StatusDial::new(state, tab))
 		.width(side)
 		.height(side);
+	let dial = super::motion::squash(dial, state.motion.dial());
 	let dial_area = column![dial].align_x(Alignment::Center).width(Fill);
 	let top = row![rail, dial_area].spacing(8).align_y(Alignment::Start);
 	let picker = PICKER_DIAL.min(width - 16.0).max(80.0);

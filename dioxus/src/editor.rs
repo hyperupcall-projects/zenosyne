@@ -1374,6 +1374,7 @@ fn EventEditor(
 			return;
 		}
 		let current = original();
+		crate::motion::ticked(!current.completed, current.details.habit);
 		completing.set(true);
 		error.set(None);
 		spawn(async move {

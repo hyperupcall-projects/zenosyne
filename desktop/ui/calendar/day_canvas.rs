@@ -497,6 +497,8 @@ pub(super) struct DayCanvas {
 	pub(super) drop_preview: Option<Block>,
 	/// The time block the task in the air would join if let go now.
 	pub(super) drop_block: Option<String>,
+	/// An event that was just ticked or put down, which squashes.
+	pub(super) touched: Option<(String, crate::motion::Mark)>,
 	/// The events picked out with Ctrl or Shift and a click, which a drag
 	/// on any of them moves together.
 	pub(super) selected: Vec<String>,
@@ -754,6 +756,17 @@ impl canvas::Program<Message> for DayCanvas {
 		// letting go after cancelling cannot still move the block.
 		if state.cancel_drag(self.cancel_token) {
 			return Some(canvas::Action::request_redraw().and_capture());
+		}
+		// Only its own frames keep a squash going: any other event is left for
+		// what it was meant for.
+		if matches!(
+			event,
+			iced::Event::Window(iced::window::Event::RedrawRequested(_))
+		) && self
+			.squash(bounds.width, std::time::Instant::now())
+			.is_some()
+		{
+			return Some(canvas::Action::request_redraw());
 		}
 		if state.action_menu.borrow().is_some() {
 			if let Some(action) = self.update_action_menu(state, event, bounds, cursor) {
@@ -1300,6 +1313,11 @@ impl canvas::Program<Message> for DayCanvas {
 		let corners = solo.map(|drag| self.preview_corners(drag, bounds.width));
 		let dragging =
 			solo.and_then(|drag| self.blocks.iter().position(|block| block.id == drag.id));
+		// So is a block that is squashing, a frame at a time.
+		let squash = self
+			.squash(bounds.width, std::time::Instant::now())
+			.filter(|_| drag.is_none());
+		let lifted = dragging.or(squash.map(|(index, _)| index));
 		let palette = theme.extended_palette();
 		let surface = palette.background.base;
 		let divider_key = self
@@ -1328,7 +1346,7 @@ impl canvas::Program<Message> for DayCanvas {
 			self.gutter,
 			self.compact,
 			self.day_start_hour,
-			dragging,
+			lifted,
 		)
 		.wrapping_mul(31)
 		.wrapping_add(travel_key(&self.travel))
@@ -1368,11 +1386,22 @@ impl canvas::Program<Message> for DayCanvas {
 						if layer == 0 {
 							self.draw_grid(frame, theme);
 						}
-						self.draw_pieces(frame, theme, pieces, dragging, corners.as_deref());
+						self.draw_pieces(frame, theme, pieces, lifted, corners.as_deref());
 					})
 				})
 				.collect::<Vec<_>>()
 		};
+
+		if let Some((index, scale)) = squash {
+			let block = &self.blocks[index];
+			let center = self.block_rect(block, bounds.width).center();
+			let mut frame = Frame::new(renderer, bounds.size());
+			frame.translate(iced::Vector::new(center.x, center.y));
+			frame.scale(scale);
+			frame.translate(iced::Vector::new(-center.x, -center.y));
+			self.draw_block(&mut frame, theme, block);
+			layers.push(frame.into_geometry());
+		}
 
 		let mut overlay = Frame::new(renderer, bounds.size());
 		let mut top: Option<Frame> = None;
@@ -1933,6 +1962,14 @@ impl DayCanvas {
 				GridPiece::Block(_) => {}
 			}
 		}
+	}
+
+	/// The block that was just touched, and the size its squash has it at.
+	fn squash(&self, width: f32, now: std::time::Instant) -> Option<(usize, f32)> {
+		let (id, mark) = self.touched.as_ref()?;
+		let index = self.blocks.iter().position(|block| &block.id == id)?;
+		let width = self.block_rect(&self.blocks[index], width).width;
+		Some((index, crate::ui::motion::squashed(*mark, width, now)?))
 	}
 
 	/// Outlines the time block a task in the air would join.

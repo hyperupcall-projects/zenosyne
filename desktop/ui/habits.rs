@@ -5,8 +5,9 @@
 //! opens beside it (or over it, with no room for a second window) as Loop's habit
 //! screen: Overview, Score, History, Calendar, Best streaks and Frequency.
 
+use crate::ui::button;
 use chrono::{Datelike, Duration, NaiveDate};
-use iced::widget::{Space, button, canvas, column, container, mouse_area, radio, row, stack, text};
+use iced::widget::{Space, canvas, column, container, mouse_area, radio, row, stack, text};
 use iced::{Alignment, Color, Element, Fill, Font, Theme, font, mouse};
 
 use crate::app::{EventMessage, FormField, Message, State};
@@ -319,7 +320,7 @@ fn habit_row<'a>(
 		cells = cells.push(day_button(habit, day, status, width));
 	}
 
-	crate::ui::controls::locked(
+	let row = crate::ui::controls::locked(
 		container(cells)
 			.padding([0, 8])
 			.width(Fill)
@@ -332,7 +333,8 @@ fn habit_row<'a>(
 				style
 			}),
 		writing,
-	)
+	);
+	super::motion::squash(row, state.motion.mark(&habit.id))
 }
 
 fn day_button<'a>(

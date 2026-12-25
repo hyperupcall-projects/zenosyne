@@ -277,6 +277,7 @@ pub fn Gestures(
 					let Some(context) = latest.peek().clone() else {
 						continue;
 					};
+					crate::motion::cue(zenosyne_core::motion::Cue::Drop);
 					error.set(None);
 					let result = worker(move || save_group(moves, &context)).await;
 					match result {
@@ -295,6 +296,7 @@ pub fn Gestures(
 			let Some(context) = latest.peek().clone() else {
 				continue;
 			};
+			crate::motion::cue(zenosyne_core::motion::Cue::Drop);
 			let event = context
 				.events
 				.iter()

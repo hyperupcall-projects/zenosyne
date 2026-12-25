@@ -4,10 +4,11 @@
 //! others. A goal, objective or project picked from an area's page opens in a second
 //! panel to its right.
 
+use crate::ui::button;
 use chrono::NaiveDate;
 use iced::font::Weight;
 use iced::widget::{
-	PickList, Space, button, canvas, column, container, mouse_area, progress_bar, row, stack, text,
+	PickList, Space, canvas, column, container, mouse_area, progress_bar, row, stack, text,
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::life::due_label;
@@ -1267,12 +1268,13 @@ fn review_check_in<'a>(
 			let mut list = column![].spacing(3);
 			for milestone in &objective.milestones {
 				let m = milestone.id;
-				list = list.push(
+				list = list.push(super::motion::squash(
 					controls::checkbox(milestone.done)
 						.label(milestone.name.as_str())
 						.text_size(size)
 						.on_toggle(move |_| msg(Action::ToggleMilestone(id, m))),
-				);
+					state.motion.mark(&crate::motion::milestone_id(id, m)),
+				));
 			}
 			if objective.milestones.is_empty() {
 				list = list.push(label("No milestones yet. Open it to add some.", metrics));
@@ -2573,7 +2575,9 @@ fn objective_progress<'a>(
 	}
 	match objective.measure {
 		Measure::Number => content = content.push(check_ins(objective, open, metrics)),
-		Measure::Milestones => content = content.push(milestone_editor(objective, open, metrics)),
+		Measure::Milestones => {
+			content = content.push(milestone_editor(state, objective, open, metrics))
+		}
 		Measure::Habits => {
 			content = content.push(label(
 				"Progress is the average strength of the habits below.",
@@ -2693,6 +2697,7 @@ fn unlink_button<'a>(action: Action, metrics: &Metrics) -> Element<'a, Message> 
 }
 
 fn milestone_editor<'a>(
+	state: &'a State,
 	objective: &'a Objective,
 	open: &'a Open,
 	metrics: &Metrics,
@@ -2704,12 +2709,13 @@ fn milestone_editor<'a>(
 		let m = milestone.id;
 		list = list.push(
 			row![
-				container(
+				container(super::motion::squash(
 					controls::checkbox(milestone.done)
 						.label(milestone.name.as_str())
 						.text_size(size)
-						.on_toggle(move |_| msg(Action::ToggleMilestone(id, m)))
-				)
+						.on_toggle(move |_| msg(Action::ToggleMilestone(id, m))),
+					state.motion.mark(&crate::motion::milestone_id(id, m)),
+				))
 				.width(Fill),
 				button(text("×").size(size))
 					.padding([0, 6])

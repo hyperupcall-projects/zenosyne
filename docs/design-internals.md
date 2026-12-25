@@ -162,6 +162,26 @@ Google caches and device preferences are never replicated. See
 Notes are Markdown files, synced by whatever syncs the folder (Syncthing, for
 example); only their metadata goes through the sync server. See [Notes](./notes.md).
 
+## Movement and sound
+
+What moves, how far and for how long is worked out in `core/src/motion/`, as
+plain functions of time that both apps draw from. A `Cue` names a moment, such
+as `Tick`, `Habit` or `Drop`, and says how hard its row squashes, which leaves
+it lets go of and, through `core/src/sounds/interface.rs`, what it sounds like.
+
+- **Desktop.** `desktop/motion.rs` looks at each message before and after the
+  update loop acts on it and works out the cue, so features don't report one.
+  The widgets in `desktop/ui/motion.rs` ask for frames themselves while they
+  have something to draw, and for none otherwise. Interface sounds have their
+  own output stream and are left out while an alarm rings.
+- **Phone.** A view calls `motion::cue`, and `dioxus/src/motion.js` animates it.
+  The stylesheet for the navigation's pictures is generated from the same poses
+  the desktop draws. Sounds are rendered in core, sent to the page the first
+  time each is needed, and skipped in silent and vibrate mode.
+- **The tree** shows how much of today's tasks and habits is done
+  (`motion/growth.rs`). It starts each day bare, opens at least one cluster for
+  the first thing done, and opens all of them only when the day is finished.
+
 ## Safety rules
 
 - **Never overwrite data that couldn't be parsed.** A document, task footer,

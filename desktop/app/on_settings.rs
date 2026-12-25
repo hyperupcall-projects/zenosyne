@@ -438,6 +438,14 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.appearance.hue = hue;
 			queue_save(state)
 		}
+		SettingsMessage::AnimationsToggled(on) => {
+			state.config.appearance.animations = on;
+			queue_save(state)
+		}
+		SettingsMessage::InterfaceSoundsToggled(on) => {
+			state.config.appearance.interface_sounds = on;
+			queue_save(state)
+		}
 		SettingsMessage::ColorTuningSelected(tuning) => {
 			if state.config.appearance.calendar_tuning() == tuning {
 				return Task::none();

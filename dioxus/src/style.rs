@@ -23,11 +23,31 @@ const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
 const FOOD: &str = include_str!("../assets/food.css");
 
+/// How the page moves, from the same curves and pictures as the desktop.
+fn motion_rules() -> String {
+	use zenosyne_core::motion::{self, growth};
+	format!(
+		"\
+.life-leaf{{transform-box:fill-box;transform-origin:center;transition:opacity 360ms,transform 360ms {spring}}}
+.life-leaf[data-open=\"false\"]{{opacity:{alpha};transform:scale({scale})}}
+{icons}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"]{{animation:none}}.life-leaf{{transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"]{{animation:none}}
+[data-motion=\"off\"] .life-leaf{{transition:none}}
+",
+		spring = motion::css(motion::SPRING),
+		alpha = growth::BUD_ALPHA,
+		scale = growth::BUD_SCALE,
+		icons = motion::icon::css(),
+	)
+}
+
 pub static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 	format!(
-		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}",
+		"{}{}\n{LAYOUT}\n{CLOCK}\n{FOCUS}\n{SCREEN_TIME}\n{FOOD}\n{}",
 		fixed_variables(),
 		scheme_rules(),
+		motion_rules(),
 	)
 });
 
@@ -220,7 +240,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	}
 	if dark {
 		css.push_str(
-			"--clock-dark:100%;--clock-purple:var(--more-braindump);--clock-moon:#c9c4f2;",
+			"--clock-dark:100%;--clock-purple:var(--more-brain-dump);--clock-moon:#c9c4f2;",
 		);
 	} else {
 		css.push_str("--clock-dark:0%;--clock-purple:var(--alarm);--clock-moon:#4a487a;");

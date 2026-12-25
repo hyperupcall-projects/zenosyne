@@ -1,7 +1,8 @@
 //! The inline duration track shared by the desktop event and sleep editors,
 //! and the blocks of a timetable.
 
-use iced::widget::{button, canvas, container, float, row, stack, text, tooltip};
+use crate::ui::button;
+use iced::widget::{canvas, container, float, row, stack, text, tooltip};
 use iced::{
 	Color, Element, Event, Fill, Font, Padding, Point, Rectangle, Size, Theme, Vector, mouse, touch,
 };

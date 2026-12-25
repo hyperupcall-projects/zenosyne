@@ -6,6 +6,7 @@
 use super::layout::Metrics;
 use crate::app::{EventMessage, TaskMessage};
 use crate::calendar::time_format::{self, TimeFormat};
+use crate::ui::button;
 use crate::{
 	app::{Message, State},
 	calendar::Event,
@@ -15,8 +16,8 @@ use crate::{
 use chrono::{DateTime, Local, Utc};
 use iced::widget::canvas::{Frame, Geometry, Path, Stroke, Text};
 use iced::widget::{
-	Space, button, canvas, column, container, mouse_area, progress_bar, responsive, rich_text, row,
-	span, stack, text,
+	Space, canvas, column, container, mouse_area, progress_bar, responsive, rich_text, row, span,
+	stack, text,
 };
 use iced::{Color, Element, Fill, Length, Point, Rectangle, Size, Theme, mouse};
 use zenosyne_core::focus::{self as model, Control, Progress, Span};
@@ -845,7 +846,7 @@ fn plan_card<'a>(
 			}
 		});
 	// The stack takes the card's size rather than its first layer's.
-	container(stack![fill, content].width(Fill).height(Fill))
+	let card = container(stack![fill, content].width(Fill).height(Fill))
 		.width(Fill)
 		.height(Length::Fixed(height))
 		.padding(1)
@@ -874,8 +875,8 @@ fn plan_card<'a>(
 				},
 				..Default::default()
 			}
-		})
-		.into()
+		});
+	super::motion::squash(card, state.motion.mark(&task.id))
 }
 
 /// The circle that ticks a task off.

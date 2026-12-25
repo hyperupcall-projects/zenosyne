@@ -1,0 +1,556 @@
+//! How each picture in the navigation moves when it is pressed. Every picture
+//! does what the thing it shows would do: sliders slide, a stopwatch's hand
+//! goes round, a tree sways.
+//!
+//! A picture is a list of parts, in the order both apps draw them, and
+//! [`Icon::part`] says where each one is at a time from 0 to 1. The desktop
+//! asks on every frame, and the phone's stylesheet is written from the same
+//! answers by [`css`].
+
+use std::f32::consts::{PI, TAU};
+use std::fmt::Write;
+
+use super::{ICON, keyframes, spring};
+use crate::more_menu::MASONRY_TILES;
+use crate::theme::plan_layout::PlanLayout;
+use crate::theme::settings_sliders::{SLIDERS, Slider, TRACK_END, TRACK_START};
+use crate::theme::tab_icons::TabIcon;
+use crate::theme::{calendar_page, clock_icon};
+
+/// A picture in the navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Icon {
+	/// The calendar page: its header, its two rings, then its days.
+	Agenda,
+	/// The green tile, then its check.
+	Tasks,
+	/// The parts of the planning view's miniature.
+	Plan(PlanLayout),
+	/// The four tiles.
+	More,
+	/// The crown, the face, then the hand's sweep.
+	Clock,
+	/// The trunk and branches, then the leaves.
+	Life,
+	/// For each slider: its active track, the rest of it, and its knob.
+	Settings,
+	/// The shapes of a page tab's line icon.
+	Tab(TabIcon),
+}
+
+/// How one part differs from how it is drawn at rest.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Part {
+	/// Moved by this much, on the picture's 24-unit square.
+	pub dx: f32,
+	pub dy: f32,
+	/// Scaled and turned about this point.
+	pub origin: (f32, f32),
+	pub scale: (f32, f32),
+	/// In radians, clockwise.
+	pub angle: f32,
+	/// How much of its line is drawn, from its start.
+	pub drawn: f32,
+}
+
+impl Default for Part {
+	fn default() -> Self {
+		Self::REST
+	}
+}
+
+const MIDDLE: (f32, f32) = (12.0, 12.0);
+
+impl Part {
+	pub const REST: Self = Self {
+		dx: 0.0,
+		dy: 0.0,
+		origin: MIDDLE,
+		scale: (1.0, 1.0),
+		angle: 0.0,
+		drawn: 1.0,
+	};
+
+	fn moved(dx: f32, dy: f32) -> Self {
+		Self {
+			dx,
+			dy,
+			..Self::REST
+		}
+	}
+
+	fn scaled(origin: (f32, f32), scale: (f32, f32)) -> Self {
+		Self {
+			origin,
+			scale,
+			..Self::REST
+		}
+	}
+
+	fn turned(origin: (f32, f32), angle: f32) -> Self {
+		Self {
+			origin,
+			angle,
+			..Self::REST
+		}
+	}
+
+	fn drawn(drawn: f32) -> Self {
+		Self {
+			drawn,
+			..Self::REST
+		}
+	}
+
+	pub fn is_at_rest(self) -> bool {
+		Self {
+			origin: MIDDLE,
+			..self
+		} == Self::REST
+	}
+}
+
+/// `t` for the `index`th of `count` parts that go one after another, with each
+/// taking `length` of the whole.
+fn staggered(t: f32, index: usize, count: usize, length: f32) -> f32 {
+	let gap = (1.0 - length) / count.saturating_sub(1).max(1) as f32;
+	((t - gap * index as f32) / length).clamp(0.0, 1.0)
+}
+
+/// Shrinks a little, then springs back to full size.
+fn pop(t: f32, smallest: f32) -> f32 {
+	if t <= 0.0 || t >= 1.0 {
+		return 1.0;
+	}
+	const TURN: f32 = 0.22;
+	if t < TURN {
+		1.0 + (smallest - 1.0) * (t / TURN)
+	} else {
+		smallest + (1.0 - smallest) * spring((t - TURN) / (1.0 - TURN))
+	}
+}
+
+/// Up and down once, with a small second bounce.
+fn hop(t: f32, height: f32) -> f32 {
+	keyframes(
+		&[
+			(0.0, 0.0),
+			(0.3, -height),
+			(0.6, 0.0),
+			(0.78, -height * 0.3),
+			(1.0, 0.0),
+		],
+		t,
+	)
+}
+
+/// From side to side, dying away.
+fn sway(t: f32, reach: f32) -> f32 {
+	reach * (t * 2.0 * TAU).sin() * (1.0 - t) * (t * PI).sin().min(0.6) / 0.6
+}
+
+/// A line that is wiped away and drawn again from its start.
+fn redrawn(t: f32) -> f32 {
+	if t <= 0.0 || t >= 1.0 {
+		1.0
+	} else {
+		keyframes(&[(0.0, 0.0), (0.12, 0.0), (0.7, 1.0), (1.0, 1.0)], t)
+	}
+}
+
+/// Where a slider's knob is at `t`: over to the far side of its track, past
+/// it a little, and back.
+pub fn knob_x(slider: Slider, t: f32) -> f32 {
+	let across = TRACK_START + TRACK_END - slider.knob_x;
+	slider.knob_x
+		+ (across - slider.knob_x)
+			* keyframes(
+				&[
+					(0.0, 0.0),
+					(0.4, 1.12),
+					(0.52, 1.0),
+					(0.88, -0.14),
+					(1.0, 0.0),
+				],
+				t,
+			)
+}
+
+fn center([x, y, width, height]: [f32; 4]) -> (f32, f32) {
+	(x + width / 2.0, y + height / 2.0)
+}
+
+impl Icon {
+	/// The name of its CSS classes.
+	pub fn slug(self) -> &'static str {
+		match self {
+			Self::Agenda => "agenda",
+			Self::Tasks => "tasks",
+			Self::Plan(PlanLayout::MultiDay) => "plan-multi-day",
+			Self::Plan(PlanLayout::Week) => "plan-week",
+			Self::Plan(PlanLayout::TwoWeeks) => "plan-two-weeks",
+			Self::Plan(PlanLayout::Month) => "plan-month",
+			Self::Plan(PlanLayout::AgendaList) => "plan-agenda",
+			Self::More => "more",
+			Self::Clock => "clock",
+			Self::Life => "life",
+			Self::Settings => "settings",
+			Self::Tab(TabIcon::Areas) => "tab-areas",
+			Self::Tab(TabIcon::Timeline) => "tab-timeline",
+			Self::Tab(TabIcon::Review) => "tab-review",
+			Self::Tab(TabIcon::Locations) => "tab-locations",
+			Self::Tab(TabIcon::Connections) => "tab-connections",
+			Self::Tab(TabIcon::Schedule) => "tab-schedule",
+			Self::Tab(TabIcon::Unfinished) => "tab-unfinished",
+			Self::Tab(TabIcon::Inbox) => "tab-inbox",
+			Self::Tab(TabIcon::Today) => "tab-today",
+			Self::Tab(TabIcon::Backlog) => "tab-backlog",
+			Self::Tab(TabIcon::Task) => "tab-task",
+			Self::Tab(TabIcon::Habit) => "tab-habit",
+		}
+	}
+
+	/// The class of its part at `index`.
+	pub fn class(self, index: usize) -> String {
+		format!("mv-{}-{index}", self.slug())
+	}
+
+	pub fn all() -> impl Iterator<Item = Self> {
+		[
+			Self::Agenda,
+			Self::Tasks,
+			Self::More,
+			Self::Clock,
+			Self::Life,
+			Self::Settings,
+		]
+		.into_iter()
+		.chain(PlanLayout::ALL.into_iter().map(Self::Plan))
+		.chain(TabIcon::ALL.into_iter().map(Self::Tab))
+	}
+
+	pub fn parts(self) -> usize {
+		match self {
+			Self::Agenda => 1 + calendar_page::RINGS.len() + calendar_page::DAYS.len(),
+			Self::Tasks | Self::Life => 2,
+			Self::Plan(layout) => layout.parts().len(),
+			Self::More => MASONRY_TILES.len(),
+			Self::Clock => 3,
+			Self::Settings => 3 * SLIDERS.len(),
+			Self::Tab(tab) => tab.picture().len(),
+		}
+	}
+
+	/// Where the part at `index` is at `t`. At rest at 0 and at 1.
+	pub fn part(self, index: usize, t: f32) -> Part {
+		if t <= 0.0 || t >= 1.0 {
+			return Part::REST;
+		}
+		match self {
+			Self::Agenda => agenda(index, t),
+			Self::Tasks => match index {
+				0 => {
+					let scale = pop(t, 0.88);
+					Part::scaled(MIDDLE, (scale, scale))
+				}
+				_ => Part::drawn(redrawn(t)),
+			},
+			Self::Plan(layout) => plan(layout, index, t),
+			Self::More => {
+				let (_, tile) = MASONRY_TILES[index];
+				let origin = center(tile);
+				// Top left, top right, bottom right, bottom left.
+				let turn = [0, 3, 1, 2][index];
+				let scale = pop(staggered(t, turn, 4, 0.62), 0.45);
+				Part::scaled(origin, (scale, scale))
+			}
+			Self::Clock => match index {
+				// Pressed in, as a stopwatch is started.
+				0 => Part::moved(
+					0.0,
+					keyframes(&[(0.0, 0.0), (0.16, 1.7), (0.36, -0.4), (0.5, 0.0)], t),
+				),
+				1 => Part::REST,
+				_ => {
+					let [x, y] = clock_icon::CENTER;
+					let around = keyframes(&[(0.1, 0.0), (0.82, 1.05), (1.0, 1.0)], t);
+					Part::turned((x, y), TAU * around)
+				}
+			},
+			Self::Life => match index {
+				0 => Part::REST,
+				// The crown moves; the foot of the trunk does not.
+				_ => Part {
+					scale: (pop(t, 0.93), pop(t, 0.93)),
+					..Part::turned((12.0, 18.0), sway(t, 11_f32.to_radians()))
+				},
+			},
+			Self::Settings => settings(index, t),
+			Self::Tab(tab) => tab_part(tab, index, t),
+		}
+	}
+}
+
+/// The page is turned: its rings hop and its days are dealt out again.
+fn agenda(index: usize, t: f32) -> Part {
+	let rings = calendar_page::RINGS.len();
+	match index {
+		0 => Part::moved(0.0, hop(t, 0.9)),
+		index if index <= rings => Part::moved(0.0, hop(staggered(t, index - 1, rings, 0.85), 1.6)),
+		index => {
+			let day = index - 1 - rings;
+			let scale = pop(staggered(t, day, calendar_page::DAYS.len(), 0.55), 0.3);
+			Part::scaled(center(calendar_page::DAYS[day].0), (scale, scale))
+		}
+	}
+}
+
+/// Its days grow in one after another, and the events drop into them.
+fn plan(layout: PlanLayout, index: usize, t: f32) -> Part {
+	let parts = layout.parts();
+	let (shape, _) = parts[index];
+	let t = staggered(t, index, parts.len(), 0.6);
+	let (x, y) = middle(shape);
+	let scale = pop(t, 0.4);
+	match layout {
+		// Columns rise from their foot.
+		PlanLayout::MultiDay | PlanLayout::Week => Part::scaled((x, 22.0), (1.0, scale)),
+		// Rows and lines run out from the left.
+		PlanLayout::TwoWeeks => Part::scaled((2.0, y), (scale, 1.0)),
+		PlanLayout::AgendaList => Part::moved(-7.0 * (1.0 - scale), 0.0),
+		PlanLayout::Month => Part::scaled((x, y), (scale, scale)),
+	}
+}
+
+fn middle(shape: crate::more_menu::Shape) -> (f32, f32) {
+	use crate::more_menu::Shape;
+	match shape {
+		Shape::RoundedRect {
+			x,
+			y,
+			width,
+			height,
+			..
+		} => center([x, y, width, height]),
+		Shape::Circle { x, y, .. } | Shape::Arc { x, y, .. } => (x, y),
+		_ => MIDDLE,
+	}
+}
+
+fn settings(index: usize, t: f32) -> Part {
+	let which = index / 3;
+	let rest = SLIDERS[which];
+	// The lower knob sets off a moment after the upper one.
+	let now = Slider {
+		knob_x: knob_x(rest, staggered(t, which, SLIDERS.len(), 0.88)),
+		..rest
+	};
+	let length = |(from, to): (f32, f32)| (to - from).max(0.01);
+	match index % 3 {
+		0 => Part::scaled(
+			(TRACK_START, rest.y),
+			(
+				length(now.active_track()) / length(rest.active_track()),
+				1.0,
+			),
+		),
+		1 => Part::scaled(
+			(TRACK_END, rest.y),
+			(length(now.rest_track()) / length(rest.rest_track()), 1.0),
+		),
+		_ => Part::moved(now.knob_x - rest.knob_x, 0.0),
+	}
+}
+
+fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
+	let shapes = tab.picture();
+	let in_turn = |length| staggered(t, index, shapes.len(), length);
+	match tab {
+		TabIcon::Areas => {
+			let scale = pop(in_turn(0.6), 0.4);
+			Part::scaled(middle(shapes[index]), (scale, scale))
+		}
+		TabIcon::Timeline => {
+			let side = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+			Part::moved(side * -hop(in_turn(0.75), 3.0), 0.0)
+		}
+		TabIcon::Review => match index {
+			0 => Part::REST,
+			_ => Part::drawn(redrawn(t)),
+		},
+		TabIcon::Locations => Part::moved(0.0, hop(t, 3.0)),
+		TabIcon::Connections => match index {
+			0 | 1 => {
+				let scale = pop(in_turn(0.6), 0.4);
+				Part::scaled(middle(shapes[index]), (scale, scale))
+			}
+			_ => Part::REST,
+		},
+		TabIcon::Schedule => match index {
+			0 | 1 => Part::REST,
+			_ => Part::moved(0.0, hop(t, 2.0)),
+		},
+		TabIcon::Unfinished => match index {
+			0 => Part::REST,
+			_ => Part::turned(MIDDLE, sway(t, 26_f32.to_radians())),
+		},
+		TabIcon::Inbox => match index {
+			0 => Part::REST,
+			// Something lands in the tray.
+			_ => Part::moved(0.0, -hop(t, 1.8)),
+		},
+		TabIcon::Today => match index {
+			0 => {
+				let scale = pop(t, 0.7);
+				Part::scaled(MIDDLE, (scale, scale))
+			}
+			// The rays turn to where the next one was.
+			_ => Part::turned(MIDDLE, TAU / 8.0 * spring(t)),
+		},
+		TabIcon::Backlog => match index {
+			// The lid lifts.
+			0 => Part {
+				dy: hop(t, 2.2),
+				..Part::turned(
+					(3.5, 9.0),
+					-keyframes(&[(0.0, 0.0), (0.3, 0.12), (0.6, 0.0)], t),
+				)
+			},
+			_ => Part::REST,
+		},
+		// Ticked, as the Tasks picture is.
+		TabIcon::Task => Icon::Tasks.part(index, t),
+		TabIcon::Habit => match index {
+			0 => {
+				let scale = pop(t, 0.8);
+				Part::scaled(MIDDLE, (scale, scale))
+			}
+			// Its check bounces: done once, and then again.
+			_ => Part::moved(0.0, hop(t, 2.0)),
+		},
+	}
+}
+
+/// How many steps the stylesheet writes each part's movement in.
+const STEPS: usize = 12;
+
+/// The phone's rules: a part moves while something around it has
+/// `data-playing`.
+pub fn css() -> String {
+	let mut css = String::new();
+	for icon in Icon::all() {
+		for index in 0..icon.parts() {
+			let at = |step: usize| icon.part(index, step as f32 / STEPS as f32);
+			if (0..=STEPS).all(|step| at(step).is_at_rest()) {
+				continue;
+			}
+			let name = icon.class(index);
+			let (x, y) = at(STEPS / 2).origin;
+			let draws = (0..=STEPS).any(|step| at(step).drawn < 1.0);
+			let any = |test: fn(Part) -> bool| (0..=STEPS).any(|step| test(at(step)));
+			let moves = any(|part| part.dx != 0.0 || part.dy != 0.0);
+			let turns = any(|part| part.angle != 0.0);
+			let scales = any(|part| part.scale != (1.0, 1.0));
+			let _ = write!(css, "@keyframes {name}{{");
+			for step in 0..=STEPS {
+				let part = at(step);
+				let _ = write!(css, "{:.2}%{{", step as f32 * 100.0 / STEPS as f32);
+				if draws {
+					// Paths drawn in have `pathLength` 1. A round cap shows
+					// even where nothing is drawn, so go a little past it.
+					let hidden = if part.drawn <= 0.0 {
+						1.01
+					} else {
+						1.0 - part.drawn
+					};
+					let _ = write!(css, "stroke-dasharray:1 1;stroke-dashoffset:{hidden:.3}");
+				} else {
+					css.push_str("transform:");
+					if moves {
+						let _ = write!(css, "translate({:.2}px,{:.2}px)", part.dx, part.dy);
+					}
+					if turns {
+						let _ = write!(css, "rotate({:.3}rad)", part.angle);
+					}
+					if scales {
+						let _ = write!(css, "scale({:.3},{:.3})", part.scale.0, part.scale.1);
+					}
+				}
+				css.push('}');
+			}
+			let _ = writeln!(
+				css,
+				"}}\n[data-playing] .{name}{{transform-box:view-box;transform-origin:{x:.2}px {y:.2}px;animation:{name} {}ms linear}}",
+				ICON.as_millis()
+			);
+		}
+	}
+	css
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn every_picture_moves_and_ends_where_it_began() {
+		for icon in Icon::all() {
+			let parts = 0..icon.parts();
+			assert!(
+				parts.clone().any(|part| !icon.part(part, 0.4).is_at_rest()),
+				"{icon:?} never moves"
+			);
+			for part in parts {
+				assert_eq!(icon.part(part, 0.0), Part::REST);
+				assert_eq!(icon.part(part, 1.0), Part::REST);
+			}
+		}
+	}
+
+	#[test]
+	fn no_part_jumps_as_it_comes_to_rest() {
+		for icon in Icon::all() {
+			for index in 0..icon.parts() {
+				let end = icon.part(index, 0.999);
+				let near = |a: f32, b: f32| (a - b).abs() < 0.08;
+				assert!(near(end.dx, 0.0) && near(end.dy, 0.0), "{icon:?} {index}");
+				assert!(near(end.scale.0, 1.0) && near(end.scale.1, 1.0));
+				// A whole turn, or a ray's share of one, looks the same.
+				let turns = end.angle / (TAU / 8.0);
+				assert!((turns - turns.round()).abs() < 0.08, "{icon:?} {index}");
+				assert!(near(end.drawn, 1.0));
+			}
+		}
+	}
+
+	#[test]
+	fn slugs_are_unique() {
+		let slugs: Vec<_> = Icon::all().map(Icon::slug).collect();
+		let unique: std::collections::HashSet<_> = slugs.iter().collect();
+		assert_eq!(unique.len(), slugs.len());
+	}
+
+	#[test]
+	fn the_knobs_cross_their_tracks_without_leaving_them() {
+		use crate::theme::settings_sliders::{KNOB_RADIUS, STROKE_WIDTH};
+		let half = KNOB_RADIUS + STROKE_WIDTH / 2.0;
+		for slider in SLIDERS {
+			let mut furthest = 0.0_f32;
+			for step in 0..=100 {
+				let x = knob_x(slider, step as f32 / 100.0);
+				furthest = furthest.max((x - slider.knob_x).abs());
+				assert!(x - half >= 0.0 && x + half <= 24.0, "{x}");
+			}
+			assert!(furthest > 5.0);
+		}
+	}
+
+	#[test]
+	fn the_stylesheet_moves_every_icon() {
+		let css = css();
+		for icon in Icon::all() {
+			assert!(css.contains(&format!("@keyframes mv-{}-", icon.slug())));
+		}
+		assert!(css.len() < 60_000, "{}", css.len());
+	}
+}

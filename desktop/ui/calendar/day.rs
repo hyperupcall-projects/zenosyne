@@ -632,6 +632,13 @@ fn day_canvas_with_gutter<'a>(
 				.then(|| pending.block.clone())
 		});
 
+	let touched = blocks.iter().find_map(|block| {
+		// A task inside a block is ticked there, and the block gives with it.
+		let mark = std::iter::once(&block.id)
+			.chain(block.tasks.iter().map(|row| &row.0))
+			.find_map(|id| state.motion.mark(id))?;
+		Some((block.id.clone(), mark))
+	});
 	layered_canvas(DayCanvas {
 		tuning: state.config.appearance.calendar_tuning(),
 		time_format: state.config.appearance.time_format,
@@ -664,6 +671,7 @@ fn day_canvas_with_gutter<'a>(
 		cancel_token: state.drag_cancel,
 		drop_preview,
 		drop_block,
+		touched,
 		selected: state.calendar_selection.ids.clone(),
 		group_shift: state.calendar_selection.shift,
 		arranged: Default::default(),

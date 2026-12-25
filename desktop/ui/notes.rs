@@ -1,8 +1,7 @@
 //! The Notes screen and the section that shows a thing's notes in its details.
+use crate::ui::button;
 use iced::font::{Style as FontStyle, Weight};
-use iced::widget::{
-	Space, button, column, container, responsive, rich_text, row, span, text, text_editor,
-};
+use iced::widget::{Space, column, container, responsive, rich_text, row, span, text, text_editor};
 use iced::{Border, Center, Color, Element, Fill, Font, Length, Theme};
 use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
 use zenosyne_core::notes::{Link, Note, Pastel};

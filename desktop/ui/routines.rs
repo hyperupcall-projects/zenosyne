@@ -5,8 +5,9 @@
 //! follow the app's chart conventions: stat tiles for headline numbers, one
 //! hue for magnitude, text in text colors, and a tooltip on every bar.
 
+use crate::ui::button;
 use chrono::{Duration, NaiveDate};
-use iced::widget::{Space, button, column, container, row, text, tooltip};
+use iced::widget::{Space, column, container, row, text, tooltip};
 use iced::{Alignment, Color, Element, Fill, FillPortion, Length, Theme};
 
 use crate::app::{EventMessage, Message, State};
@@ -433,10 +434,11 @@ fn task_row<'a>(
 				..controls::row_surface(theme)
 			}
 		});
+	let row = super::motion::squash(row, state.motion.mark(&task.id));
 	if state.day_plan_active() && !pending {
 		super::task_drag::task_drag(row, &task.id, state.timeblocking.dragging.as_deref())
 	} else {
-		row.into()
+		row
 	}
 }
 
@@ -834,7 +836,12 @@ fn flow_view<'a>(state: &'a State, flow: &'a Flow, metrics: &Metrics) -> Element
 	};
 	let inset = metrics.padding;
 	let scroll = controls::scroll_pane(
-		container(content).width(Fill),
+		container(super::motion::page(
+			content,
+			(flow.step * 1000 + flow.refresh.index) as u64,
+			(flow.step * 16 + flow.refresh.index.min(15)).min(255) as u8,
+		))
+		.width(Fill),
 		iced::Padding::ZERO.right(inset),
 	)
 	.height(Fill);

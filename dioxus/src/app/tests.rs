@@ -144,9 +144,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			assert!(html.contains("title=\"Switch time interval\""));
 			assert!(html.contains("aria-label=\"Switch time interval\""));
 			let icons = switch_icons(&html);
-			let tasks = icons
-				.find(include_str!("../../../assets/tasks.svg"))
-				.unwrap();
+			let tasks = icons.find(crate::TASKS_SVG.as_str()).unwrap();
 			assert!(tasks < icons.find("nav-agenda-tasks-corner").unwrap());
 			let more = html.find("title=\"More\"").unwrap();
 			let clock = html.find("title=\"Clock\"").unwrap();
