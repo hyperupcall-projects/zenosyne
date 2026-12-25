@@ -75,7 +75,8 @@ how the height changes.
 
 With **Settings → Steps** on, the phone's own step sensor counts all day, with a
 notification that says how many. Each day shows its steps by the hour, against a
-goal, and its active minutes: those with at least 100 steps. When you walk or
+goal, and its active minutes: those with at least 100 steps. Reaching the goal
+grows the Life tree like a workout does. When you walk or
 run for a while without recording, a workout can be recorded by itself.
 
 ## Statistics

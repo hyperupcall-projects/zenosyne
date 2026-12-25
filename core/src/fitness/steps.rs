@@ -73,6 +73,11 @@ impl StepDay {
 		}
 	}
 
+	/// Whether these are as many steps as somebody set out to take.
+	pub fn reaches(&self, goal: u32) -> bool {
+		goal > 0 && self.steps >= goal
+	}
+
 	/// The steps of each hour.
 	pub fn hours(&self) -> Vec<u32> {
 		(0..24)

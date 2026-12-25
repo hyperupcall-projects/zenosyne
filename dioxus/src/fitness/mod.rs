@@ -473,6 +473,28 @@ fn use_loading(tracker: Tracker) {
 	});
 }
 
+/// Sends a leaf to the Life tree when today's steps reach the goal while the
+/// page is open.
+fn use_step_goal(tracker: Tracker) {
+	let mut before = use_signal(|| None::<(NaiveDate, u32, bool)>);
+	use_effect(move || {
+		let goal = tracker.settings().step_goal;
+		let Some((day, reached)) = tracker
+			.data
+			.read()
+			.as_ref()
+			.map(|data| (data.today, data.now().reaches(goal)))
+		else {
+			return;
+		};
+		// Neither a new day nor a lower goal is a step taken.
+		let was = before.replace(Some((day, goal, reached)));
+		if reached && was == Some((day, goal, false)) {
+			crate::motion::cue_on(Cue::Habit, ".fit-steps, .fit-steps-day");
+		}
+	});
+}
+
 /// Reports when the page comes into view and leaves it.
 const WATCH: &str = r#"
 window.__fitnessWatch?.abort();
@@ -580,6 +602,7 @@ fn Pages(config: Signal<Config>, store: CopyValue<Store>) -> Element {
 	let tracker = use_tracker(config, store.peek().clone());
 	use_loading(tracker);
 	use_recording(tracker);
+	use_step_goal(tracker);
 	map::use_tiles(config);
 	let opening = try_use_context::<Opening>();
 	use_effect(move || {

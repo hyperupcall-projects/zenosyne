@@ -240,6 +240,24 @@ impl Store {
 		self.read(|db| between(db, from, to))
 	}
 
+	/// What the Life tree grows by from `from` to `to`: the day of each workout,
+	/// and each day whose steps reached the goal.
+	pub fn good_days(
+		&self,
+		from: NaiveDate,
+		to: NaiveDate,
+		step_goal: u32,
+	) -> Result<Vec<NaiveDate>> {
+		let workouts = self.between(from, to)?;
+		let steps = self.steps(from, to)?;
+		let walked = steps.iter().filter(|day| day.reaches(step_goal));
+		Ok(workouts
+			.iter()
+			.map(|workout| workout.date)
+			.chain(walked.map(|day| day.date))
+			.collect())
+	}
+
 	pub fn workout(&self, id: &str) -> Result<Option<Workout>> {
 		self.read(|db| Ok(FITNESS_WORKOUTS.parsed(db, "WHERE id=?1", [id])?.pop()))
 	}
@@ -661,6 +679,26 @@ pub(crate) mod tests {
 		);
 		store.delete_activity(&kayak.id).unwrap();
 		assert_eq!(store.activities().unwrap().get(&kayak.id).id, "other");
+	}
+
+	#[test]
+	fn a_workout_and_a_step_goal_are_each_good_for_their_day() {
+		let (_directory, store) = store();
+		let (workout, _) = run(60, 3.0);
+		store.put(&workout, None).unwrap();
+		let day = workout.date;
+		let steps = |date, steps| StepDay {
+			steps,
+			..StepDay::new(date)
+		};
+		let next = day.succ_opt().unwrap();
+		let days = [steps(day, 9_999), steps(next, 10_000)];
+		store.put_steps("a phone", &days).unwrap();
+		let good = |goal| store.good_days(day, next, goal).unwrap();
+		assert_eq!(good(10_000), [day, next]);
+		assert_eq!(good(9_000), [day, day, next]);
+		// Without a goal there is none to reach.
+		assert_eq!(good(0), [day]);
 	}
 
 	#[test]
