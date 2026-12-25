@@ -62,6 +62,7 @@ pub fn SummarySheet(
 		}
 		busy.set(true);
 		error.set(None);
+		crate::motion::ticked(!item.completed, item.details.habit);
 		spawn(async move {
 			let id = item.id.clone();
 			let result = worker(move || toggle_completion(&item)).await;

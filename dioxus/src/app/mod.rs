@@ -64,16 +64,54 @@ fn Shell() -> Element {
 	use_effect(|| {
 		let _ = document::eval(include_str!("../month_picker.js"));
 	});
+	let config = use_context::<Session>().config;
+	crate::motion::use_motion(use_memo(move || {
+		config.with(|config| crate::motion::preferences(&config.appearance))
+	}));
+	let tree = use_signal(|| 0);
+	use_context_provider(|| crate::motion::Tree(tree));
 	rsx! {
 		document::Title { "Zenosyne · Day" }
 		document::Style { {style::FONT_FACE.as_str()} }
 		document::Style { {style::STYLESHEET.as_str()} }
 		polling::PollLocalChanges {}
+		GrowTree {}
 		ScreenTimePublisher {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
 		AppFrame { calendar_view::Workspace {} }
 	}
+}
+
+/// Keeps the Life tree at what today's tasks and habits have made of it.
+#[component]
+fn GrowTree() -> Element {
+	let Session { config, revision } = use_context::<Session>();
+	let calendar_data::Changes(changes) = use_context();
+	let crate::motion::Tree(open) = use_context();
+	let hour = use_memo(move || config.with(|config| config.calendar.day_start_hour()));
+	let mut today = use_signal(|| day::today(&config.peek().calendar));
+	// A new day starts with a bare tree, even in an app left open.
+	use_future(move || async move {
+		loop {
+			tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+			let now = day::today(&config.peek().calendar);
+			if *today.peek() != now {
+				today.set(now);
+			}
+		}
+	});
+	let read = use_resource(move || {
+		let _ = (revision(), changes());
+		let (day, hour) = (today(), hour());
+		async move {
+			editor::worker(move || crate::motion::read_growth(day, hour))
+				.await
+				.map(|growth| (day, growth))
+		}
+	});
+	crate::motion::use_tree(read, open);
+	rsx! {}
 }
 
 /// Hands screen time's rules to the phone whenever they change.

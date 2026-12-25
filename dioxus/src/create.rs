@@ -421,6 +421,7 @@ pub fn CreateSheet(
 					error.set(Some(message));
 					break;
 				}
+				crate::motion::cue(zenosyne_core::motion::Cue::Add);
 				on_created.call(());
 				if let Some(index) = saving_proposal {
 					proposals.write().remove(index);
