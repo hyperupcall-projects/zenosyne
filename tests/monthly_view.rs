@@ -180,7 +180,7 @@ fn date_click_updates_day_panel_and_keeps_month_overlay_anchored() {
 		);
 		let mut month = render(&state, Size::new(1100.0, 1100.0));
 		assert!(month.find("August 2026 ▾").is_ok());
-		assert!(month.find("Close view").is_err());
+		assert!(month.find("Close view").is_ok());
 		let mut panel = Simulator::with_size(
 			Settings::default(),
 			Size::new(400.0, 900.0),
@@ -216,7 +216,7 @@ fn month_navigation_remains_reachable_at_small_widths() {
 	let state = state();
 	for width in [180.0, 260.0, 420.0, 1100.0] {
 		let mut ui = render(&state, Size::new(width, 900.0));
-		for label in ["Month", "View", "August 2026 ▾"] {
+		for label in ["Month", "Close view", "August 2026 ▾"] {
 			let bounds = ui.find(label).unwrap().bounds();
 			assert!(
 				bounds.x >= 0.0 && bounds.x + bounds.width <= width + 0.5,
@@ -224,6 +224,7 @@ fn month_navigation_remains_reachable_at_small_widths() {
 			);
 		}
 		for id in [
+			"calendar-pane-actions",
 			"calendar-step-back",
 			"calendar-step-today",
 			"calendar-step-forward",

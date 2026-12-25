@@ -622,7 +622,25 @@ pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if !draft.read_only {
 		header = header.push(star(state, &draft.account, contact, metrics));
 	}
-	let header = header.push(close);
+	let mut actions = vec![super::pane_actions::copy("Copy name", &draft.contact.name)];
+	if let Some(email) = draft.entries(List::Emails).first() {
+		actions.push(super::pane_actions::copy("Copy email", &email.value));
+	}
+	if !draft.read_only {
+		actions.push((
+			"Undo changes",
+			(draft.dirty() && !draft.saving && draft.pending.is_none())
+				.then(|| people(Action::Revert)),
+		));
+	}
+	let header = header
+		.push(super::pane_actions::menu(
+			state,
+			crate::app::PaneMenu::Contact,
+			metrics,
+			actions,
+		))
+		.push(close);
 
 	let body: Element<'a, Message> = if draft.read_only {
 		read_only(state, draft, metrics)
@@ -701,15 +719,7 @@ fn footer<'a>(draft: &'a Draft, metrics: &Metrics) -> Element<'a, Message> {
 	)
 	.width(Fill)
 	.on_press_maybe((dirty && !draft.saving).then(|| people(Action::Save)));
-	let revert = crate::ui::controls::quiet_button(
-		text("Undo changes")
-			.size(metrics.label())
-			.center()
-			.width(Fill),
-	)
-	.width(Fill)
-	.on_press_maybe((dirty && !draft.saving).then(|| people(Action::Revert)));
-	row![save, revert].spacing(metrics.spacing).into()
+	save.into()
 }
 
 fn caption<'a>(label: &'a str, metrics: &Metrics) -> Element<'a, Message> {

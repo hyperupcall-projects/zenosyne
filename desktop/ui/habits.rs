@@ -785,7 +785,6 @@ fn page_header<'a>(
 	actions: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
 	let mut bar = row![
-		header_button(Glyph::Back, "Back", msg(Action::Close), color),
 		container(
 			text(title)
 				.size(18)
@@ -804,6 +803,12 @@ fn page_header<'a>(
 	for action in actions {
 		bar = bar.push(action);
 	}
+	bar = bar.push(
+		button(text("Close").color(Color::WHITE))
+			.padding([4, 6])
+			.style(crate::ui::controls::ghost)
+			.on_press(msg(Action::Close)),
+	);
 	container(bar)
 		.padding([6, 8])
 		.width(Fill)
@@ -1452,6 +1457,12 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
 			title,
 			color,
 			vec![
+				super::pane_actions::menu(
+					state,
+					crate::app::PaneMenu::HabitForm,
+					metrics,
+					[super::pane_actions::copy("Copy name", &form.name)],
+				),
 				button(text("Save").size(metrics.label()).color(Color::WHITE))
 					.style(crate::ui::controls::ghost)
 					.on_press(msg(Action::SaveForm))
@@ -1818,7 +1829,6 @@ fn overlay<'a>(card: Element<'a, Message>, dismiss: Message) -> Element<'a, Mess
 /// Line icons, drawn so they do not depend on the fonts installed.
 #[derive(Debug, Clone, Copy)]
 enum Glyph {
-	Back,
 	Pencil,
 	Dots,
 	Filter,
@@ -1863,10 +1873,6 @@ fn draw_glyph(
 		frame.stroke(&shape, stroke);
 	};
 	match glyph {
-		Glyph::Back => {
-			lines(&mut frame, &[(13.5, 8.0), (2.5, 8.0)]);
-			lines(&mut frame, &[(7.0, 3.5), (2.5, 8.0), (7.0, 12.5)]);
-		}
 		Glyph::Pencil => {
 			lines(
 				&mut frame,

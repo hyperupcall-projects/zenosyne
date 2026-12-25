@@ -97,6 +97,53 @@ fn opening_and_closing_details_never_resizes_the_main_window() {
 }
 
 #[test]
+fn the_event_pane_menu_dispatches_an_action_and_leaves_close_reachable() {
+	fn render(state: &State) -> iced_test::Simulator<'_, Message> {
+		iced_test::Simulator::with_size(
+			Default::default(),
+			Size::new(240.0, 700.0),
+			zenosyne::ui::editor_window(state),
+		)
+	}
+
+	let mut state = state();
+	let _ = app::update(
+		&mut state,
+		Message::Event(EventMessage::EventOpened("all-day".into())),
+	);
+	let mut pane = render(&state);
+	pane.click(iced::widget::Id::new("event-pane-actions"))
+		.unwrap();
+	let toggle = pane
+		.into_messages()
+		.find(|message| {
+			matches!(
+				message,
+				Message::Navigation(NavigationMessage::PaneMenuToggled(_))
+			)
+		})
+		.unwrap();
+	let _ = app::update(&mut state, toggle);
+	let mut pane = render(&state);
+	pane.click("Copy title").unwrap();
+	let action = pane.into_messages().find(|message| matches!(
+		message,
+		Message::Navigation(NavigationMessage::PaneAction(action))
+			if matches!(action.as_ref(), Message::Navigation(NavigationMessage::TextCopied(title)) if !title.is_empty())
+	)).unwrap();
+	let _ = app::update(&mut state, action);
+	assert!(state.popup.is_none());
+	let mut pane = render(&state);
+	pane.click("Close").unwrap();
+	let close = pane
+		.into_messages()
+		.find(|message| matches!(message, Message::Event(EventMessage::EventClosed)))
+		.unwrap();
+	let _ = app::update(&mut state, close);
+	assert!(state.editor_window.is_none());
+}
+
+#[test]
 fn the_details_width_setting_resizes_only_the_editor_live() {
 	let mut state = state();
 	let _ = actions(app::update(

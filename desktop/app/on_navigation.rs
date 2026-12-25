@@ -60,6 +60,45 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				),
 			])
 		}
+		NavigationMessage::PlanClosed => {
+			let range = state.range_view_active();
+			if !range && !state.day_plan_active() {
+				return Task::none();
+			}
+			state.clear_calendar_overlays();
+			state.alarms.mode = false;
+			if state.routine_timeboxing()
+				&& let Some(flow) = &mut state.routines.flow
+			{
+				flow.calendar_hidden = true;
+			}
+			if state.screen.is_task_list() {
+				state.standalone_tasks = true;
+			}
+			state.view = CalendarView::Day;
+			state.habits.calendar_habit = None;
+			state.two_week_more = None;
+			state.week_hover = None;
+			let close = if range {
+				state.calendar.draft = None;
+				let event = super::on_event::update(state, EventMessage::EventClosed);
+				Task::batch([event, crate::timeblocking::close(state)])
+			} else {
+				Task::none()
+			};
+			range_view_transition(state, range, close)
+		}
+		NavigationMessage::PaneMenuToggled(menu) => {
+			state.toggle_popup(Popup::PaneActions(menu));
+			Task::none()
+		}
+		NavigationMessage::PaneAction(action) => {
+			if matches!(state.popup, Some(Popup::PaneActions(_))) {
+				state.popup = None;
+			}
+			dispatch(state, *action)
+		}
+		NavigationMessage::TextCopied(text) => iced::clipboard::write(text),
 		NavigationMessage::ViewMenuToggled => {
 			state.toggle_popup(Popup::ViewMenu);
 			Task::none()

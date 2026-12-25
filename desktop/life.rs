@@ -391,6 +391,7 @@ pub enum Action {
 	ToggleAdd(Adding),
 	/// The life-area box on the Areas page changed.
 	NewName(String),
+	CopyName(String),
 	Add,
 	/// Open something in the side panel, remembering what was open before.
 	Open(Selection),
@@ -903,6 +904,12 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				open.more_menu = false;
 			}
 			Task::none()
+		}
+		Action::CopyName(name) => {
+			if let Some(open) = &mut state.life.open {
+				open.more_menu = false;
+			}
+			iced::clipboard::write(name)
 		}
 
 		Action::EditTitle => {

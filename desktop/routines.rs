@@ -395,6 +395,7 @@ pub struct Flow {
 	pub period: Period,
 	pub step: usize,
 	pub refresh: Refresh,
+	pub calendar_hidden: bool,
 	/// Where to go back to when this one is done: a refresh started from
 	/// the daily plan returns to it.
 	pub then: Option<(Routine, Period, usize)>,
@@ -407,6 +408,7 @@ impl Flow {
 			period,
 			step: 0,
 			refresh: Refresh::default(),
+			calendar_hidden: false,
 			then: None,
 		}
 	}
@@ -528,6 +530,7 @@ impl Workspace {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum Action {
+	ShowTimeboxCalendar,
 	/// Move the overview by this many days; zero goes back to today.
 	Shift(i64),
 	Start(Routine),
@@ -975,6 +978,7 @@ fn go(state: &mut State, step: Step) -> Task<Message> {
 	};
 	if let Some(index) = flow.routine.steps().iter().position(|s| *s == step) {
 		flow.step = index;
+		flow.calendar_hidden = false;
 	}
 	enter(state)
 }
@@ -1364,6 +1368,12 @@ pub fn suggested(state: &State) -> Option<Routine> {
 
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	match action {
+		Action::ShowTimeboxCalendar => {
+			if let Some(flow) = state.routines.flow.as_mut() {
+				flow.calendar_hidden = false;
+			}
+			Task::none()
+		}
 		Action::Shift(days) => {
 			let today = today(state);
 			let day = if days == 0 {
@@ -1438,6 +1448,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 			// Moving past the cards skips the rest of them.
 			flow.step += 1;
+			flow.calendar_hidden = false;
 			enter(state)
 		}
 		Action::Back => {
@@ -1450,6 +1461,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			}
 			flow.step = flow.step.saturating_sub(1);
+			flow.calendar_hidden = false;
 			enter(state)
 		}
 		Action::Step(index) => {
@@ -1457,6 +1469,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			};
 			flow.step = index.min(flow.routine.steps().len() - 1);
+			flow.calendar_hidden = false;
 			enter(state)
 		}
 		Action::Detour => {

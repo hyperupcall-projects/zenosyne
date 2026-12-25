@@ -37,6 +37,7 @@ pub(crate) use draft::*;
 pub use editor::*;
 pub(crate) use header::*;
 pub(crate) use meeting::*;
+pub(crate) use menu::view_button;
 use menu::*;
 pub use month::*;
 pub(crate) use move_prompt::*;

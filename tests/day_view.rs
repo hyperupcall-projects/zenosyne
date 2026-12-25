@@ -3,7 +3,10 @@ zenosyne_core::init_test_storage!();
 use chrono::{Duration, Local, TimeZone};
 use iced::Size;
 use iced_test::{Simulator, core::Settings};
-use zenosyne::{app::State, calendar, ui};
+use zenosyne::{
+	app::{self, CalendarMessage, CalendarView, Message, NavigationMessage, Screen, State},
+	calendar, ui,
+};
 
 #[test]
 fn day_view_summarizes_untimed_tasks_and_keeps_all_day_events() {
@@ -140,7 +143,59 @@ fn range_views_keep_the_day_panel_visible_and_render_in_the_floating_host() {
 				.find(if monthly { "Month" } else { "Week" })
 				.is_ok()
 		);
-		assert!(floating.find("Close view").is_err());
+		assert!(floating.find("Close view").is_ok());
 		assert!(floating.find("No unresolved tasks").is_err());
+	}
+}
+
+#[test]
+fn the_calendar_panes_offer_actions_and_close_without_leaving_tasks() {
+	for (view, board) in [
+		(CalendarView::Day, false),
+		(CalendarView::Week, false),
+		(CalendarView::Week, true),
+		(CalendarView::TwoWeek, false),
+		(CalendarView::Month, false),
+		(CalendarView::Schedule, false),
+	] {
+		let mut state = State::blank();
+		state.main_window = Some(iced::window::Id::unique());
+		state.editor_window = Some(iced::window::Id::unique());
+		state.screen = Screen::Inbox;
+		state.view = view;
+		state.plan_view = view;
+		state.config.calendar.weekly_task_list = board;
+		let size = Size::new(240.0, 700.0);
+		let actions = iced::widget::Id::new("calendar-pane-actions");
+
+		let mut pane = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		pane.click(actions).unwrap();
+		let open = pane
+			.into_messages()
+			.find(|message| {
+				matches!(
+					message,
+					Message::Calendar(CalendarMessage::CalendarMenuToggled)
+				)
+			})
+			.unwrap();
+		let _ = app::update(&mut state, open);
+		let mut pane = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		assert!(pane.find("Other").is_ok(), "{view:?}, board={board}");
+		drop(pane);
+		state.clear_calendar_overlays();
+
+		let mut pane = Simulator::with_size(Settings::default(), size, ui::editor_window(&state));
+		pane.click("Close view").unwrap();
+		let close = pane
+			.into_messages()
+			.find(|message| matches!(message, Message::Navigation(NavigationMessage::PlanClosed)))
+			.unwrap();
+		let _ = app::update(&mut state, close);
+		assert_eq!(state.screen, Screen::Inbox);
+		assert_eq!(state.plan_view, view);
+		assert_eq!(state.view, CalendarView::Day);
+		assert!(state.editor_window.is_none(), "{view:?}, board={board}");
+		assert!(!state.day_plan_active());
 	}
 }

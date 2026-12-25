@@ -4073,8 +4073,7 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 		);
 		assert!(page.find("Life area").is_ok());
 	}
-	// The Back button at the top-left of its page closes it here rather
-	// than on the Habits tab.
+	// Close dismisses the habit while its Life area stays open.
 	{
 		let size = Size::new(ui::life::PANEL_WIDTH, 900.0);
 		let metrics = ui::layout::Metrics::of(size);
@@ -4083,8 +4082,7 @@ fn a_habit_picked_from_an_area_opens_its_page_beside_it() {
 			size,
 			ui::life::habit_panel(&state, &metrics),
 		);
-		page.point_at(iced::Point::new(20.0, 20.0));
-		let _ = page.simulate(iced_test::simulator::click());
+		page.click("Close").unwrap();
 		let messages: Vec<_> = page.into_messages().collect();
 		assert!(
 			messages

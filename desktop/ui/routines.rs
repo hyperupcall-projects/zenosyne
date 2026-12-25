@@ -1262,10 +1262,17 @@ fn timebox<'a>(state: &'a State, flow: &'a Flow, metrics: &Metrics) -> Element<'
 	let format = state.config.appearance.time_format;
 	let clock = |time| crate::calendar::time_format::clock(time, format);
 	let mut page = column![].spacing(metrics.spacing + 2.0).width(Fill);
-	page = page.push(muted(
-		"Drag a task onto the day beside this panel to give it a time, or put it in a time block here.",
-		metrics,
-	));
+	page = if flow.calendar_hidden {
+		page.push(
+			crate::ui::controls::quiet_button("Show calendar")
+				.on_press(msg(Action::ShowTimeboxCalendar)),
+		)
+	} else {
+		page.push(muted(
+			"Drag a task onto the day beside this panel to give it a time, or put it in a time block here.",
+			metrics,
+		))
+	};
 
 	let mut list = column![heading("Time blocks", Some(blocks.len()), metrics)].spacing(6);
 	if blocks.is_empty() {
