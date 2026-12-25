@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use zenosyne_core::config::Config;
 use zenosyne_core::fitness::profile::{MapStyle, MapTheme};
 use zenosyne_core::fitness::tiles::{self, Tile};
-use zenosyne_core::fitness::{Activity, Settings, Track};
+use zenosyne_core::fitness::{Settings, Track};
 
 use super::{Tracker, device};
 use crate::food::widgets::{Icon, icon};
@@ -186,11 +186,6 @@ pub fn set(id: &str, what: &Value) {
 		"window.__fitnessMaps ? window.__fitnessMaps.set({id}, {what}) : (window.__fitnessEarly ??= []).push([{id}, {what}]);",
 		id = json!(id),
 	));
-}
-
-/// A route's own color, or how a number along it colors it.
-pub fn route_color(activity: &Activity) -> Value {
-	json!({"color": activity.color, "colors": Value::Null})
 }
 
 /// The map. What it shows is in `first` when it is made; [`set`] changes it.

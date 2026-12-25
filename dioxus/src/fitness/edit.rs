@@ -362,7 +362,7 @@ fn CutRoute(opened: Arc<Opened>) -> Element {
 	);
 	let distances = use_hook(|| opened.track.distances());
 	let distance = distances[to()] - distances[from()];
-	let mut slider =
+	let slider =
 		move |label: &'static str, mut at: Signal<usize>, low: usize, high: usize, t: i64| {
 			let mut step = move |by: isize| {
 				let next = at.peek().saturating_add_signed(by).clamp(low, high);
