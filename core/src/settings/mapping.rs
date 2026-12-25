@@ -31,9 +31,10 @@ pub(crate) const DOCUMENT_SECTIONS: [&str; 4] = ["brain_dump", "projects", "task
 /// files and folders and its backups, the sync server it talks to, its screen and windows,
 /// its speech-to-text setup and the timer running on it. Another device
 /// would be broken by them, so they stay in [`DEVICE_SETTINGS`].
-pub(crate) const DEVICE_SECTIONS: [&str; 8] = [
+pub(crate) const DEVICE_SECTIONS: [&str; 9] = [
 	"backups",
 	"database_sync",
+	"fitness_device",
 	"notes",
 	"panel",
 	"pomodoro",

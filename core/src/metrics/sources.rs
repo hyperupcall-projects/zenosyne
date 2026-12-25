@@ -13,13 +13,16 @@ use std::rc::Rc;
 use chrono::{DateTime, Days, Local, NaiveDate, Utc};
 
 use super::catalog::{
-	self, Better, FOOD_BURNED, FOOD_EXERCISE, FOOD_FASTING, FOOD_WATER, Group, Kind, Metric,
-	SLEEP_DURATION, WORK_DISTRACTED, WORK_TRACKED,
+	self, Better, FITNESS_ACTIVE, FITNESS_ASCENT, FITNESS_DISTANCE, FITNESS_DURATION,
+	FITNESS_ENERGY, FITNESS_STEPS, FITNESS_WORKOUTS, FOOD_BURNED, FOOD_EXERCISE, FOOD_FASTING,
+	FOOD_WATER, Group, Kind, Metric, SLEEP_DURATION, WORK_DISTRACTED, WORK_TRACKED,
 };
 use super::series::{Sample, by_day, total};
 use super::{
 	Agg, Bucket, Definition, MetricKey, Period, Point, Result, Results, Target, Unit, store,
 };
+use crate::fitness::steps::StepDay;
+use crate::fitness::{Activities, Workout};
 use crate::food::diary::{Day as FoodDay, Fast};
 use crate::food::{Nutrient, Store as FoodStore};
 use crate::habits::Library;
@@ -53,6 +56,7 @@ pub struct Reader {
 	definitions: Vec<Definition>,
 	habits: OnceCell<Library>,
 	food: OnceCell<Vec<(NaiveDate, FoodDay)>>,
+	exercise: OnceCell<Vec<Workout>>,
 	screen: OnceCell<Vec<Measured>>,
 	samples: RefCell<HashMap<MetricKey, Rc<[Sample]>>>,
 }
@@ -107,6 +111,7 @@ impl Reader {
 			definitions,
 			habits: OnceCell::new(),
 			food: OnceCell::new(),
+			exercise: OnceCell::new(),
 			screen: OnceCell::new(),
 			samples: RefCell::default(),
 		})
@@ -144,7 +149,7 @@ impl Reader {
 			.borrow_mut()
 			.connection()
 			.query_row(
-				"SELECT min(date) FROM (SELECT date FROM food_entries UNION ALL SELECT date FROM food_drinks UNION ALL SELECT date FROM food_workouts) WHERE date != ''",
+				"SELECT min(date) FROM (SELECT date FROM food_entries UNION ALL SELECT date FROM food_drinks UNION ALL SELECT date FROM food_workouts UNION ALL SELECT date FROM fitness_workouts) WHERE date != ''",
 				[],
 				|row| row.get(0),
 			)
@@ -154,6 +159,25 @@ impl Reader {
 			None => Vec::new(),
 		};
 		Ok(self.food.get_or_init(|| days))
+	}
+
+	/// The Fitness Tracker's workouts since the reader's first day, the
+	/// oldest first.
+	fn exercise(&self) -> Result<&[Workout]> {
+		if let Some(workouts) = self.exercise.get() {
+			return Ok(workouts);
+		}
+		let workouts = crate::fitness::store::between(
+			self.database.borrow_mut().connection(),
+			self.since,
+			self.today,
+		)?;
+		Ok(self.exercise.get_or_init(|| workouts))
+	}
+
+	fn activities(&self) -> Result<Activities> {
+		let own = crate::fitness::store::own_activities(self.database.borrow_mut().connection())?;
+		Ok(Activities::with(own))
 	}
 
 	fn screen_days(&self) -> Result<&[Measured]> {
@@ -167,7 +191,7 @@ impl Reader {
 	/// Every metric there is: the ones that come with the app, the person's
 	/// own, and one for each habit, screen-time group, app and website.
 	pub fn catalog(&self) -> Result<Vec<Metric>> {
-		let mut metrics = catalog::built_in(self.settings.food.imperial);
+		let mut metrics = self.built_in();
 		metrics.extend(self.definitions.iter().map(Definition::metric));
 		for habit in &self.library()?.habits {
 			let named = |prefix: &str| self.metric(&format!("{prefix}:{}", habit.id).into());
@@ -183,6 +207,16 @@ impl Reader {
 		for group in self.settings.screen_time.ordered() {
 			metrics.extend(self.metric(&format!("{GROUP}:{}", group.id).into())?);
 			metrics.extend(self.metric(&format!("{GROUP_OPENS}:{}", group.id).into())?);
+		}
+		let activities = self.activities()?;
+		let done: std::collections::BTreeSet<&str> = self
+			.exercise()?
+			.iter()
+			.map(|workout| workout.activity.as_str())
+			.collect();
+		for activity in done.into_iter().map(|id| activities.get(id)) {
+			let named = Some((activity.id.as_str(), activity.name.as_str()));
+			metrics.extend(catalog::fitness(self.settings.fitness.shown_in(), named));
 		}
 		let used = screen_store::used(self.database.borrow_mut().connection())?;
 		for (kind, subject, label) in used {
@@ -203,12 +237,19 @@ impl Reader {
 		Ok(metrics)
 	}
 
+	fn built_in(&self) -> Vec<Metric> {
+		let mut metrics = catalog::built_in(self.settings.food.imperial);
+		metrics.extend(catalog::fitness(self.settings.fitness.shown_in(), None));
+		metrics
+	}
+
 	/// The metric called `key`, unless what it measures is gone or only a
 	/// newer build knows it.
 	pub fn metric(&self, key: &MetricKey) -> Result<Option<Metric>> {
 		let (name, subject) = key.parts();
 		let Some(subject) = subject else {
-			return Ok(catalog::built_in(self.settings.food.imperial)
+			return Ok(self
+				.built_in()
 				.into_iter()
 				.find(|metric| metric.key == *key));
 		};
@@ -268,6 +309,13 @@ impl Reader {
 				Some(app(subject, &label, name == APP_OPENS))
 			}
 			SITE => Some(site(subject)),
+			_ if name.starts_with("fitness.") => {
+				let activities = self.activities()?;
+				let named = Some((subject, activities.get(subject).name.as_str()));
+				catalog::fitness(self.settings.fitness.shown_in(), named)
+					.into_iter()
+					.find(|metric| metric.key == *key)
+			}
 			_ => None,
 		})
 	}
@@ -369,6 +417,9 @@ impl Reader {
 			}
 			(HABIT | HABIT_TIMES | HABIT_STRENGTH, Some(id)) => self.habit(name, id),
 			(_, Some(subject)) if name.starts_with("screen.") => self.screen(name, subject),
+			(FITNESS_STEPS, None) => self.steps(|day| f64::from(day.steps)),
+			(FITNESS_ACTIVE, None) => self.steps(|day| f64::from(day.active_minutes)),
+			(_, activity) if name.starts_with("fitness.") => self.fitness(name, activity),
 			(FOOD_WATER, None) => Ok(self
 				.food_days()?
 				.iter()
@@ -377,9 +428,7 @@ impl Reader {
 				.filter(|(_, day)| !day.drinks.is_empty() || !day.entries.is_empty())
 				.map(|(date, day)| Sample::day(*date, day.water_ml()))
 				.collect()),
-			(FOOD_EXERCISE, None) => {
-				self.workouts(|day| day.workouts.iter().map(|w| w.minutes).sum())
-			}
+			(FOOD_EXERCISE, None) => self.workouts(|day| day.exercise().map(|w| w.minutes).sum()),
 			(FOOD_BURNED, None) => self.workouts(FoodDay::burned_kcal),
 			(FOOD_FASTING, None) => self.fasting(),
 			(WORK_TRACKED, None) => self.work(),
@@ -424,10 +473,39 @@ impl Reader {
 		let days = self
 			.food_days()?
 			.iter()
-			.filter(|(_, day)| !day.workouts.is_empty())
+			.filter(|(_, day)| day.exercise().next().is_some())
 			.map(|(date, day)| (*date, of(day)))
 			.collect();
 		Ok(from_the_first_on(days, self.today))
+	}
+
+	/// Like [`Self::workouts`], a day without a workout had none.
+	fn fitness(&self, name: &str, activity: Option<&str>) -> Result<Vec<Sample>> {
+		let of = |workout: &Workout| match name {
+			FITNESS_DISTANCE => workout.distance_m / 1000.0,
+			FITNESS_DURATION => workout.active_ms as f64 / 60_000.0,
+			FITNESS_WORKOUTS => 1.0,
+			FITNESS_ENERGY => workout.energy_kcal,
+			FITNESS_ASCENT => workout.ascent_m,
+			_ => f64::NAN,
+		};
+		let mut days: BTreeMap<NaiveDate, f64> = BTreeMap::new();
+		for workout in self.exercise()? {
+			if activity.is_none_or(|activity| activity == workout.activity) {
+				*days.entry(workout.date).or_default() += of(workout);
+			}
+		}
+		Ok(from_the_first_on(days, self.today))
+	}
+
+	/// A day nothing was counted on says nothing: the phone lay at home, or
+	/// was off.
+	fn steps(&self, of: impl Fn(&StepDay) -> f64) -> Result<Vec<Sample>> {
+		let days = crate::fitness::Store::at(&self.path).steps(self.since, self.today)?;
+		Ok(days
+			.iter()
+			.map(|day| Sample::day(day.date, of(day)))
+			.collect())
 	}
 
 	/// A fast counts on the day it ended.
