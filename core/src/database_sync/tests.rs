@@ -1,5 +1,4 @@
 use super::cells::{BASELINE, Cell, Key, SEED, Seen, UNSENT};
-use super::legacy::journal::Edit;
 use super::store::*;
 use super::*;
 use crate::config::Config;
@@ -8,21 +7,41 @@ use crate::task_db::{Database, read_document, write_document, write_document_jso
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-/// The server, in memory: what [`remote`] keeps in its two tables.
+/// The server, in memory.
 #[derive(Clone, Default)]
 pub(crate) struct Server {
 	devices: Devices,
 	changes: BTreeMap<(String, Key), (Cell, i64)>,
-	/// What a server in the old formats holds, as [`legacy::cells`] reads it.
-	pub legacy: Vec<(Key, Cell)>,
 }
 
 const URL: &str = "https://server.example";
 
 impl Server {
-	/// One [`cycle`] of the device whose database is at `path`.
+	/// A server that holds what `write` puts in the database it is given, all
+	/// of it older than any edit: what the first device to leave the old
+	/// formats published.
+	pub(crate) fn with(write: impl FnOnce(&Path)) -> Self {
+		let (_directory, path) = database();
+		write(&path);
+		let mut server = Self::default();
+		server.exchange(&path);
+		for (cell, _) in server.changes.values_mut() {
+			cell.hlc = SEED;
+			cell.seen = Seen::new();
+		}
+		server
+	}
+
+	/// Takes the field `field` out of every row that has it.
+	pub(crate) fn forget_field(&mut self, field: &str) {
+		let before = self.changes.len();
+		self.changes.retain(|(_, key), _| key.2 != field);
+		assert!(self.changes.len() < before, "no row has {field}");
+	}
+
+	/// One exchange of the device whose database is at `path`.
 	pub(crate) fn exchange(&mut self, path: &Path) -> Received {
 		self.exchange_at(path, URL, true)
 	}
@@ -61,11 +80,6 @@ impl Server {
 		Incoming {
 			server: self.devices.clone(),
 			published,
-			legacy: if plan.join && self.devices.is_empty() {
-				self.legacy.clone()
-			} else {
-				Vec::new()
-			},
 		}
 	}
 
@@ -215,27 +229,13 @@ fn waiting_for_sync_ends_only_with_a_new_cycle_on_the_same_server() {
 }
 
 #[test]
-fn testing_a_connection_fails_cleanly_and_leaves_no_scratch_replica() {
-	assert!(test_connection("  ").is_err());
-	assert!(test_connection("ftp://example.com").is_err());
+fn a_server_that_does_not_answer_is_not_saved() {
+	assert!(use_server("  ", "word").is_err());
+	assert!(use_server("ftp://example.com", "word").is_err());
 	// Nothing listens on port 1, so this is refused at once.
-	let error = test_connection("http://127.0.0.1:1").unwrap_err();
+	let error = use_server("http://127.0.0.1:1", "word").unwrap_err();
 	assert!(error.starts_with("Could not connect"), "{error}");
-	let parent = crate::task_db::path().unwrap();
-	let leftovers = fs::read_dir(parent.parent().unwrap())
-		.map(|entries| {
-			entries
-				.flatten()
-				.filter(|entry| {
-					entry
-						.file_name()
-						.to_string_lossy()
-						.starts_with("turso-test-")
-				})
-				.count()
-		})
-		.unwrap_or(0);
-	assert_eq!(leftovers, 0);
+	assert!(chosen().is_none());
 }
 
 #[test]
@@ -937,69 +937,6 @@ fn a_server_that_lost_its_data_is_filled_again() {
 }
 
 #[test]
-fn a_server_is_recognized_as_replaced_only_when_it_has_less_than_before() {
-	let (_a, desktop) = database();
-	let (_b, phone) = database();
-	let mut server = Server::default();
-	let replaced = |path: &Path, server: Option<&Server>| {
-		replaced(path, URL, server.map(|server| &server.devices)).unwrap()
-	};
-	// Never met: whatever it has is fine.
-	assert!(!replaced(&phone, Some(&server)));
-	server.settle(&[&phone, &desktop]);
-	let old = server.clone();
-	assert!(!replaced(&phone, Some(&server)));
-	write_notepad(&desktop, "one");
-	server.settle(&[&desktop]);
-	assert!(!replaced(&phone, Some(&server)), "it has more");
-	server.settle(&[&phone, &desktop]);
-	// The phone never sent anything, and still notices both.
-	assert!(replaced(&phone, Some(&Server::default())));
-	assert!(replaced(&phone, Some(&old)));
-	assert!(!replaced(&phone, None), "it did not say");
-	let empty = Devices::new();
-	assert!(!super::store::replaced(&phone, "https://other.example", Some(&empty)).unwrap());
-	// An edit waiting to be sent is no reason to think so.
-	write_notepad(&phone, "two");
-	capture_local(&phone).unwrap();
-	assert!(!replaced(&phone, Some(&server)));
-}
-
-#[test]
-fn each_server_has_a_replica_of_its_own() {
-	let directory = tempfile::tempdir().unwrap();
-	let replicas = directory.path().join(REPLICAS);
-	fs::create_dir(&replicas).unwrap();
-	let (here, there) = (replica_name(URL), replica_name("https://other.example"));
-	assert_ne!(here, there);
-	for name in [
-		"replica.db",
-		"replica.db-wal",
-		"notes.txt",
-		&there,
-		&here,
-		&format!("{here}-info"),
-	] {
-		fs::write(replicas.join(name), "").unwrap();
-	}
-	let left = || -> Vec<String> {
-		let mut names: Vec<String> = fs::read_dir(&replicas)
-			.unwrap()
-			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
-			.collect();
-		names.sort();
-		names
-	};
-	remove_replicas(directory.path(), Some(&here));
-	assert_eq!(
-		left(),
-		["notes.txt".to_owned(), here.clone(), format!("{here}-info")]
-	);
-	remove_replicas(directory.path(), None);
-	assert_eq!(left(), ["notes.txt"]);
-}
-
-#[test]
 fn a_database_put_back_from_a_backup_catches_up_and_can_still_send() {
 	let (_a, desktop) = database();
 	let (_b, phone) = database();
@@ -1327,13 +1264,17 @@ fn edits_are_captured_when_the_server_cannot_be_reached_from_the_start() {
 		.unwrap()
 		.execute("INSERT INTO notes VALUES('n','rose','[]')", [])
 		.unwrap();
-	let runtime = tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build()
-		.unwrap();
-	// Nothing listens on this port.
-	let offline = runtime.block_on(super::transport(&path, "http://127.0.0.1:1"));
-	assert!(offline.is_err());
+	// Nothing listens on this port. Given up after one attempt.
+	let (asked, failed) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+	live::run(
+		&path,
+		"http://127.0.0.1:1",
+		"word",
+		|| !asked.replace(true),
+		|result| failed.set(result.is_err()),
+	)
+	.unwrap();
+	assert!(failed.get());
 	let waiting: i64 = open(&path)
 		.unwrap()
 		.query_row("SELECT count(*) FROM zenosyne_sync_dirty", [], |row| {
@@ -1365,32 +1306,22 @@ fn an_older_builds_worker_cannot_put_its_tables_back() {
 	);
 }
 
-fn edit(
+/// Puts a save of a whole document in the history of the old format.
+fn journal(
+	db: &Connection,
 	id: &str,
 	document: &str,
 	before: Option<&Value>,
 	after: Option<&Value>,
-	clock: i64,
-) -> Edit {
-	Edit {
-		id: id.into(),
-		document: document.into(),
-		before: before.map(Value::to_string),
-		after: after.map(Value::to_string),
-		clock,
-		..Default::default()
-	}
-}
-
-fn journal(db: &Connection, edit: &Edit, uploaded: bool) {
+	uploaded: bool,
+) {
 	db.execute(
-		"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,?3,?4,?5,?6)",
+		"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,?3,?4,2,?5)",
 		params![
-			edit.id,
-			edit.document,
-			edit.before,
-			edit.after,
-			edit.clock,
+			id,
+			document,
+			before.map(Value::to_string),
+			after.map(Value::to_string),
 			uploaded
 		],
 	)
@@ -1415,25 +1346,13 @@ fn old_device(documents: &[(&str, Value)]) -> (tempfile::TempDir, PathBuf) {
 #[test]
 fn unsent_edits_from_the_old_format_survive_on_both_devices() {
 	let base = json!({"items": [{"id": 1, "name": "A", "color": "red"}, {"id": 2, "name": "B"}, {"id": 3, "name": "C"}], "areas": []});
-	let first = edit("seed", "shared.projects", None, Some(&base), 1);
 	// The server also has an edit neither device has received yet.
 	let mut newer = base.clone();
 	newer["items"][2]["name"] = json!("C from the server");
-	let history = vec![
-		first.clone(),
-		edit("newer", "shared.projects", Some(&base), Some(&newer), 2),
-		edit(
-			"pad",
-			"shared.notepad",
-			None,
-			Some(&json!({"text": "milk"})),
-			1,
-		),
-	];
-	let mut server = Server {
-		legacy: legacy::cells(history, Some(Vec::new())).unwrap(),
-		..Default::default()
-	};
+	let mut server = Server::with(|path| {
+		write_document(path, "shared.projects", &newer).unwrap();
+		write_notepad(path, "milk");
+	});
 	let mut devices = Vec::new();
 	let mut renamed = base.clone();
 	renamed["items"][0]["name"] = json!("Renamed");
@@ -1447,23 +1366,10 @@ fn unsent_edits_from_the_old_format_survive_on_both_devices() {
 			("shared.notepad", pad.clone()),
 		]);
 		let db = open(&path).unwrap();
-		journal(&db, &first, true);
-		journal(
-			&db,
-			&edit("unsent", "shared.projects", Some(&base), Some(after), 2),
-			false,
-		);
-		journal(
-			&db,
-			&edit(
-				"unsent-pad",
-				"shared.notepad",
-				Some(&json!({"text": "milk"})),
-				Some(&pad),
-				3,
-			),
-			false,
-		);
+		journal(&db, "seed", "shared.projects", None, Some(&base), true);
+		journal(&db, "a", "shared.projects", Some(&base), Some(after), false);
+		let milk = json!({"text": "milk"});
+		journal(&db, "b", "shared.notepad", Some(&milk), Some(&pad), false);
 		drop(db);
 		drop(Database::open(&path).unwrap());
 		devices.push((directory, path));
@@ -1487,29 +1393,25 @@ fn unsent_edits_from_the_old_format_survive_on_both_devices() {
 fn what_was_deleted_before_the_upgrade_does_not_come_back_from_a_late_device() {
 	let both = json!({"items": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}], "areas": []});
 	let one = json!({"items": [{"id": 1, "name": "A"}], "areas": []});
-	let place = json!({"key": "travel.places/7", "value": {"id": 7, "name": "Home", "lat": 1.0, "lng": 2.0}});
-	let row = r#"settings:["travel.places/7"]"#;
-	let history = vec![
-		edit("a", "shared.projects", None, Some(&both), 1),
-		edit("b", "shared.projects", Some(&both), Some(&one), 2),
-		edit("c", row, None, Some(&place), 1),
-		edit("d", row, Some(&place), None, 2),
-	];
-	let day = |text: &str| vec![json!("2026-11-18"), json!(text), json!(0)];
-	let native = vec![
-		(6, day("kept"), false),
-		(6, vec![json!("2026-11-19"), Value::Null, Value::Null], true),
-	];
-	let mut server = Server {
-		legacy: legacy::cells(history, Some(native)).unwrap(),
-		..Default::default()
-	};
+	let place = json!({"id": 7, "name": "Home", "lat": 1.0, "lng": 2.0});
+	let mut server = Server::with(|path| {
+		write_document(path, "shared.projects", &one).unwrap();
+		for sql in [
+			"INSERT INTO settings VALUES('travel.places/7','{}')",
+			"INSERT INTO brain_dump_entries VALUES('2026-11-18','kept',0),('2026-11-19','deleted',1)",
+			"DELETE FROM settings WHERE key='travel.places/7'",
+			"DELETE FROM brain_dump_entries WHERE date='2026-11-19'",
+		] {
+			open(path).unwrap().execute(sql, []).unwrap();
+			capture_local(path).unwrap();
+		}
+	});
 	// This device has not synced since before any of that was deleted.
 	let (_a, late) = old_device(&[("shared.projects", both)]);
 	let db = open(&late).unwrap();
 	db.execute(
 		"INSERT INTO settings VALUES('travel.places/7',?1)",
-		[place["value"].to_string()],
+		[place.to_string()],
 	)
 	.unwrap();
 	db.execute_batch(
@@ -1520,7 +1422,6 @@ fn what_was_deleted_before_the_upgrade_does_not_come_back_from_a_late_device() {
 	drop(Database::open(&late).unwrap());
 	let (_b, first) = database();
 	server.exchange(&first);
-	server.legacy.clear();
 	server.settle(&[&late, &first]);
 	for path in [&late, &first] {
 		let projects: Value = read_document(path, "shared.projects").unwrap().unwrap();
@@ -1546,15 +1447,10 @@ fn unsent_typed_rows_deletions_and_habit_days_survive_the_upgrade() {
 	habit.marks.insert(day(2), Mark::Yes);
 	library.habits.push(habit);
 	library.habits.push(Habit::new("b", "Run"));
-	let rows: Vec<legacy::NativeRow> = crate::relational::encode("habits", &json!(library))
-		.unwrap()
-		.into_iter()
-		.map(|((table, _), row)| (table, row, false))
-		.collect();
-	let mut server = Server {
-		legacy: legacy::cells(Vec::new(), Some(rows)).unwrap(),
-		..Default::default()
-	};
+	let mut server = Server::with(|path| {
+		let (storage, _) = Storage::load(Some(path.to_path_buf())).unwrap();
+		storage.save(&library).unwrap();
+	});
 	let (_a, phone) = database();
 	let (storage, _) = Storage::load(Some(phone.clone())).unwrap();
 	// What the phone did since it last sent anything.
@@ -1590,17 +1486,8 @@ fn unsent_typed_rows_deletions_and_habit_days_survive_the_upgrade() {
 fn a_copy_of_the_database_is_kept_and_the_old_bookkeeping_goes() {
 	let (_a, path) = old_device(&[("shared.notepad", json!({"text": "milk"}))]);
 	let db = open(&path).unwrap();
-	journal(
-		&db,
-		&edit(
-			"e",
-			"shared.notepad",
-			None,
-			Some(&json!({"text": "milk"})),
-			1,
-		),
-		true,
-	);
+	let milk = json!({"text": "milk"});
+	journal(&db, "e", "shared.notepad", None, Some(&milk), true);
 	drop(Database::open(&path).unwrap());
 	let tables = |db: &Connection| -> i64 {
 		db.query_row(
@@ -1625,196 +1512,6 @@ fn a_copy_of_the_database_is_kept_and_the_old_bookkeeping_goes() {
 }
 
 #[test]
-fn devices_that_import_the_same_server_at_once_agree() {
-	let history = vec![
-		edit(
-			"a",
-			"shared.notepad",
-			None,
-			Some(&json!({"text": "milk"})),
-			1,
-		),
-		edit(
-			"b",
-			r#"places:[17]"#,
-			None,
-			Some(
-				&json!({"id": 17, "name": "Home", "address": "", "provider_id": "m", "lat": 1.5, "lng": 2.5, "favorite": 1}),
-			),
-			1,
-		),
-		edit(
-			"n",
-			r#"sleep_nights:["app","n"]"#,
-			None,
-			Some(&json!({})),
-			1,
-		),
-		Edit {
-			after: Some("not json".into()),
-			..edit("broken", "alarms", None, None, 1)
-		},
-	];
-	let cells = legacy::cells(history, None).unwrap();
-	assert!(cells.iter().all(|(_, cell)| cell.hlc == SEED));
-	let empty = Server {
-		legacy: cells,
-		..Default::default()
-	};
-	let (_a, desktop) = database();
-	let (_b, phone) = database();
-	let (mut first, mut second) = (empty.clone(), empty);
-	first.exchange(&desktop);
-	second.exchange(&phone);
-	// Both pushes arrive.
-	first.changes.append(&mut second.changes);
-	first.devices.append(&mut second.devices);
-	first.settle(&[&desktop, &phone]);
-	for path in [&desktop, &phone] {
-		assert_eq!(notepad(path), "milk");
-		let places = config(path).travel.places;
-		assert_eq!((places.len(), places[0].favorite), (1, true));
-	}
-}
-
-#[test]
 fn the_import_constants_are_older_than_any_edit() {
 	assert!(BASELINE < SEED && SEED < UNSENT && UNSENT < super::cells::stamp(1, None));
-}
-
-// -------------------------------------------------------------- the server
-
-fn runtime() -> tokio::runtime::Runtime {
-	tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build()
-		.unwrap()
-}
-
-/// A Turso database that records changes, as the sync engine's replica does.
-async fn replica(path: &Path) -> (turso::Database, turso::Connection) {
-	let db = turso::Builder::new_local(path.to_str().unwrap())
-		.build()
-		.await
-		.unwrap();
-	let conn = db.connect().unwrap();
-	conn.execute("PRAGMA capture_data_changes_conn('full,turso_cdc')", ())
-		.await
-		.unwrap();
-	(db, conn)
-}
-
-async fn exchange(conn: &turso::Connection, path: &Path) -> Received {
-	remote::install(conn).await.unwrap();
-	let server = remote::devices(conn).await.unwrap();
-	let plan = plan(path, URL, &server).unwrap();
-	let incoming = remote::fetch(conn, server, &plan).await.unwrap();
-	let received = receive(path, URL, &plan, incoming).unwrap();
-	let outgoing = outgoing(path).unwrap();
-	if plan.join || !outgoing.is_empty() {
-		// A retry after a lost answer sends the same again.
-		remote::publish(conn, &outgoing).await.unwrap();
-		remote::publish(conn, &outgoing).await.unwrap();
-		sent(path, &outgoing).unwrap();
-	}
-	received
-}
-
-#[test]
-fn turso_keeps_what_the_devices_exchange() {
-	runtime().block_on(async {
-		let (directory, desktop) = database();
-		let (_b, phone) = database();
-		let (_db, conn) = replica(&directory.path().join("replica.db")).await;
-		write_notepad(&desktop, "short");
-		exchange(&conn, &desktop).await;
-		exchange(&conn, &phone).await;
-		assert_eq!(notepad(&phone), "short");
-		// Rows that grow and shrink beside others, and one that is retired.
-		for text in ["a much longer text than before ".repeat(40), "s".into()] {
-			write_notepad(&phone, &text);
-			update(&desktop, |config: &mut Config| {
-				config.calendar.weekly_day_width += 10
-			})
-			.unwrap();
-			exchange(&conn, &phone).await;
-			exchange(&conn, &desktop).await;
-			exchange(&conn, &phone).await;
-			assert_eq!(notepad(&desktop), text);
-		}
-		assert_eq!(config(&phone).calendar.weekly_day_width, 170);
-		assert_eq!(exchange(&conn, &desktop).await, Received::default());
-		let mut rows = conn
-			.query(
-				"SELECT count(*) FROM zenosyne_changes_v2 WHERE field='[\"value\",\"text\"]'",
-				(),
-			)
-			.await
-			.unwrap();
-		assert_eq!(
-			rows.next().await.unwrap().unwrap().get::<i64>(0).unwrap(),
-			1,
-			"the desktop's version is gone"
-		);
-	});
-}
-
-#[test]
-fn a_server_in_the_old_formats_is_imported_and_then_closed_to_older_builds() {
-	runtime().block_on(async {
-		let (directory, path) = database();
-		let (_db, conn) = replica(&directory.path().join("replica.db")).await;
-		for sql in [
-			"CREATE TABLE zenosyne_revisions_v1(id TEXT PRIMARY KEY,payload TEXT NOT NULL)",
-			"CREATE TABLE zenosyne_relational_cutover(id INTEGER PRIMARY KEY)",
-			"INSERT INTO zenosyne_relational_cutover VALUES(1)",
-			"CREATE TABLE brain_dump_entries(date TEXT NOT NULL,text TEXT,position INTEGER,sync_revision TEXT NOT NULL,sync_deleted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(date))",
-			"INSERT INTO brain_dump_entries VALUES('2026-11-18','from a row',0,'r',0),('2026-11-19',NULL,NULL,'s',1)",
-		] {
-			conn.execute(sql, ()).await.unwrap();
-		}
-		for edit in [
-			edit("a", "shared.notepad", None, Some(&json!({"text": "milk"})), 1),
-			// Superseded by the row above when habits and logs got tables.
-			edit("b", "shared.brain_dump", None, Some(&json!({"entries": [{"date": "2026-11-01", "text": "old"}]})), 1),
-		] {
-			conn.execute(
-				"INSERT INTO zenosyne_revisions_v1 VALUES(?1,?2)",
-				(edit.id.clone(), serde_json::to_string(&edit).unwrap()),
-			)
-			.await
-			.unwrap();
-		}
-		assert!(exchange(&conn, &path).await.changed);
-		assert_eq!(notepad(&path), "milk");
-		let dumps: crate::brain_dump::Dumps =
-			read_document(&path, "shared.brain_dump").unwrap().unwrap();
-		assert_eq!(dumps.entries.len(), 1);
-		assert_eq!(dumps.entries[0].text, "from a row");
-
-		// An older build reads the whole history when the cutover marker is
-		// missing, and fails on a payload that is not an edit.
-		let mut rows = conn
-			.query("SELECT count(*) FROM zenosyne_relational_cutover", ())
-			.await
-			.unwrap();
-		assert_eq!(rows.next().await.unwrap().unwrap().get::<i64>(0).unwrap(), 0);
-		let mut rows = conn
-			.query("SELECT payload FROM zenosyne_revisions_v1", ())
-			.await
-			.unwrap();
-		let mut unreadable = 0;
-		while let Some(row) = rows.next().await.unwrap() {
-			let payload: String = row.get(0).unwrap();
-			unreadable += usize::from(serde_json::from_str::<Edit>(&payload).is_err());
-		}
-		assert_eq!(unreadable, 1);
-
-		// The next device finds the new format, and the old is not read again.
-		write_notepad(&path, "bread");
-		exchange(&conn, &path).await;
-		let (_b, other) = database();
-		exchange(&conn, &other).await;
-		assert_eq!(notepad(&other), "bread");
-	});
 }

@@ -397,12 +397,12 @@ fn schema_19_habits_without_an_area_are_put_in_other() {
 }
 #[test]
 fn a_habit_received_without_an_area_is_put_in_other() {
-	let mut rows = codec::encode("habits", &json!(library())).unwrap();
-	let mut row = rows.remove(&(1, r#"["b"]"#.to_owned())).unwrap();
-	row[19] = Value::Null;
-	let mut server = Server::default();
-	server.legacy =
-		crate::database_sync::legacy::cells(Vec::new(), Some(vec![(1, row, false)])).unwrap();
+	let mut library = library();
+	library.habits.retain(|habit| habit.id == "b");
+	let mut server = Server::with(|path| {
+		task_db::write_document(path, "habits", &library).unwrap();
+	});
+	server.forget_field(r#"["area_id"]"#);
 	let (_dir, path) = database();
 	server.settle(&[&path]);
 	assert_eq!(areas(&db(&path)), [Some("0".to_owned())]);
@@ -995,15 +995,9 @@ fn retiring_documents_with_old_triggers_is_not_taken_for_a_deletion() {
 	.unwrap();
 	drop(raw);
 	task_db::Database::open(&path).unwrap();
-	let mut server = Server::default();
-	let history = vec![crate::database_sync::legacy::journal::Edit {
-		id: "original".into(),
-		document: "habits".into(),
-		after: Some(json!(sent).to_string()),
-		clock: 1,
-		..Default::default()
-	}];
-	server.legacy = crate::database_sync::legacy::cells(history, None).unwrap();
+	let mut server = Server::with(|path| {
+		task_db::write_document(path, "habits", &sent).unwrap();
+	});
 	let (_dir, other) = database();
 	server.settle(&[&path, &other]);
 	for path in [&path, &other] {
@@ -1302,13 +1296,9 @@ fn devices_that_move_the_same_work_agree_and_others_receive_the_move() {
 		sessions: vec![worked(GOOGLE, 0, 30)],
 		..Default::default()
 	};
-	let rows = codec::encode("shared.task_work", &json!(log)).unwrap();
-	let rows = rows
-		.into_iter()
-		.map(|((i, _), row)| (i, row, false))
-		.collect();
-	let mut server = Server::default();
-	server.legacy = crate::database_sync::legacy::cells(Vec::new(), Some(rows)).unwrap();
+	let mut server = Server::with(|path| {
+		task_db::write_document(path, "shared.task_work", &log).unwrap();
+	});
 	// `a` and `b` have it from the server and upgrade; `c` is new, and does
 	// not know the task.
 	for path in [&a, &b] {

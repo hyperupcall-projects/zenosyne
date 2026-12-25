@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use zenosyne_core::config::Config;
+use zenosyne_core::database_sync;
 use zenosyne_core::sealed::{self, Token};
 
 use crate::day::{self, Theme};
@@ -116,7 +117,7 @@ impl Step {
 			Step::Welcome => "Welcome to Zenosyne",
 			Step::GoogleClient => "Google Cloud OAuth client",
 			Step::GoogleSignIn => "Sign in to Google",
-			Step::Sync => "Turso databasee sync",
+			Step::Sync => "Database sync",
 			Step::Notes => "Notes folder",
 			Step::Encryption => "Encryption password",
 			Step::Mapbox => "Mapbox",
@@ -145,7 +146,7 @@ impl Step {
 			Step::Welcome | Step::Done => return None,
 			Step::GoogleClient => ("a Google Cloud OAuth client", "google-cloud-oauth-client"),
 			Step::GoogleSignIn => ("Google sign-in", "google-sign-in"),
-			Step::Sync => ("Turso database sync", "database-sync"),
+			Step::Sync => ("the sync server", "database-sync"),
 			Step::Notes => ("a notes folder", "notes-folder"),
 			Step::Encryption => ("the encryption password", "encryption-password-optional"),
 			Step::Mapbox => ("Mapbox", "mapbox-optional"),
@@ -164,11 +165,8 @@ mod keys {
 	pub const SYNC_URL: &str = "sync_url";
 	/// The sync URL that last connected, so a test survives a restart.
 	pub const SYNC_TESTED: &str = "sync_tested";
-	/// [`YES`] when the URL is of a Zenosyne sync server, not of Turso.
-	pub const SYNC_ZENOSYNE: &str = "sync_zenosyne";
-	/// The password of that server. Forgotten once it is saved.
+	/// The password of the server. Forgotten once it is saved.
 	pub const SYNC_PASSWORD: &str = "sync_password";
-	pub const YES: &str = "yes";
 	pub const MAPBOX: &str = "mapbox";
 	pub const OPENROUTER: &str = "openrouter";
 	/// The password the tokens are encrypted with. One opens both. Forgotten
@@ -271,14 +269,10 @@ impl Progress {
 				(keys::CLIENT_ID, config.calendar.client_id.clone()),
 				(keys::CLIENT_SECRET, config.calendar.client_secret.clone()),
 			],
-			Step::Sync if config.database_sync.zenosyne_server => vec![
-				(keys::SYNC_ZENOSYNE, keys::YES.into()),
-				(
-					keys::SYNC_URL,
-					config.database_sync.zenosyne_server_url.clone(),
-				),
-			],
-			Step::Sync => vec![(keys::SYNC_URL, config.database_sync.url.clone())],
+			Step::Sync => vec![(
+				keys::SYNC_URL,
+				config.database_sync.zenosyne_server_url.clone(),
+			)],
 			Step::Mapbox => vec![(keys::MAPBOX, saved_token(Token::Mapbox))],
 			Step::OpenRouter => vec![(keys::OPENROUTER, saved_token(Token::OpenRouter))],
 			_ => Vec::new(),
@@ -363,28 +357,6 @@ const SYNCING: &str = "Syncing the database…";
 
 /// How long the first sync may take before setup gives up on it.
 const FIRST_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
-
-/// Saves `url` as the Turso server and waits for the first sync with it to
-/// finish, so the pages after this one find what the server shares.
-/// Blocking.
-fn sync_from_server(url: &str) -> Result<(), String> {
-	use zenosyne_core::database_sync;
-	let after = database_sync::synced_cycles();
-	zenosyne_core::config::save_database_sync_url(url)
-		.map_err(|error| format!("Connected, but could not save the URL: {error}"))?;
-	if zenosyne_core::config::DatabaseSyncSettings::load().zenosyne_server {
-		database_sync::use_turso()?;
-	}
-	database_sync::wait_for_sync(url, after, FIRST_SYNC_TIMEOUT)
-}
-
-/// The same for a Zenosyne sync server, which is tested too.
-fn sync_from_zenosyne_server(url: &str, password: &str) -> Result<(), String> {
-	use zenosyne_core::database_sync;
-	let after = database_sync::synced_cycles();
-	let saved = database_sync::use_zenosyne_server(url, password)?;
-	database_sync::wait_for_sync(&saved.zenosyne_server_url, after, FIRST_SYNC_TIMEOUT)
-}
 
 fn open_link(url: String) {
 	spawn(async move {
@@ -544,7 +516,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::Welcome => rsx! {
 			p { "Zenosyne requires a bit of setup before it can be used. It needs:" }
 			ol { class: "setup-list",
-				li { "The address of the Turso sync server" }
+				li { "The address and password of your Zenosyne sync server" }
 				li { "Optionally, the encryption password your other devices use, which brings their Google sign-in and Mapbox and OpenRouter tokens" }
 				li { "A Google Cloud OAuth client and secret" }
 				li { "A folder for Markdown notes" }
@@ -623,9 +595,8 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::Sync => {
 			let url = draft(keys::SYNC_URL);
 			let connected = !url.trim().is_empty() && url.trim() == draft(keys::SYNC_TESTED).trim();
-			let zenosyne = draft(keys::SYNC_ZENOSYNE) == keys::YES;
 			rsx! {
-				p { "Every device keeps a local SQLite database that is synced using a sync server: Turso, or Zenosyne's own." }
+				p { "Every device keeps a local SQLite database that is synced with your other devices through a Zenosyne sync server that you run." }
 				label { r#for: "setup-sync-url", "Sync server URL" }
 				input {
 					id: "setup-sync-url",
@@ -635,35 +606,20 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 					autocomplete: "off",
 					autocapitalize: "off",
 					spellcheck: "false",
-					placeholder: "https://desktop.tail1234.ts.net:8443",
+					placeholder: "https://desktop.tail1234.ts.net:8444",
 					value: "{url}",
 					oninput: move |event| set_draft(keys::SYNC_URL, event.value()),
 				}
-				label { class: "checkbox-line",
-					input {
-						r#type: "checkbox",
-						checked: zenosyne,
-						disabled: busy(),
-						onchange: move |event| {
-							let chosen = if event.checked() { keys::YES } else { "" };
-							set_draft(keys::SYNC_ZENOSYNE, chosen.into());
-							set_draft(keys::SYNC_TESTED, String::new());
-						},
-					}
-					"This is a Zenosyne sync server"
-				}
-				if zenosyne {
-					label { r#for: "setup-sync-password", "Server password" }
-					input {
-						id: "setup-sync-password",
-						class: "client-input",
-						r#type: "password",
-						autocomplete: "off",
-						autocapitalize: "off",
-						spellcheck: "false",
-						value: "{draft(keys::SYNC_PASSWORD)}",
-						oninput: move |event| set_draft(keys::SYNC_PASSWORD, event.value()),
-					}
+				label { r#for: "setup-sync-password", "Server password" }
+				input {
+					id: "setup-sync-password",
+					class: "client-input",
+					r#type: "password",
+					autocomplete: "off",
+					autocapitalize: "off",
+					spellcheck: "false",
+					value: "{draft(keys::SYNC_PASSWORD)}",
+					oninput: move |event| set_draft(keys::SYNC_PASSWORD, event.value()),
 				}
 				if let Some(phase) = sync_phase() {
 					div { class: "setup-syncing", role: "status",
@@ -689,31 +645,25 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 							sync_phase.set(Some(TESTING));
 							let password = draft(keys::SYNC_PASSWORD);
 							spawn(async move {
-								let tested = url.clone();
+								let typed = url.clone();
 								let result = tokio::task::spawn_blocking(move || {
-									// The other kind is tested as it is saved.
-									if zenosyne {
-										return Ok(());
-									}
-									zenosyne_core::database_sync::test_connection(&tested)
+									let after = database_sync::synced_cycles();
+									let saved = database_sync::use_server(&typed, &password)?;
+									Ok((saved.zenosyne_server_url, after))
 								})
 								.await
 								.map_err(|error| format!("The connection test stopped: {error}"))
 								.and_then(|result| result);
 								let result = match result {
-									Ok(()) => {
+									// The pages after this one show what the server shares.
+									Ok((saved, after)) => {
 										sync_phase.set(Some(SYNCING));
-										let saved = url.clone();
 										tokio::task::spawn_blocking(move || {
-											if zenosyne {
-												sync_from_zenosyne_server(&saved, &password)
-											} else {
-												sync_from_server(&saved)
-											}
+											database_sync::wait_for_sync(&saved, after, FIRST_SYNC_TIMEOUT)
 										})
-											.await
-											.map_err(|error| format!("Syncing stopped: {error}"))
-											.and_then(|result| result)
+										.await
+										.map_err(|error| format!("Syncing stopped: {error}"))
+										.and_then(|result| result)
 									}
 									Err(message) => Err(message),
 								};

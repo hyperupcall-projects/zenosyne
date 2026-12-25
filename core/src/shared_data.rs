@@ -1,6 +1,6 @@
 //! The notepad's text, brain dumps, projects, work sessions and routines: data the
 //! user writes, kept in the local database and shared between
-//! devices through Turso by [`crate::database_sync`].
+//! devices by [`crate::database_sync`].
 //!
 //! [`crate::settings`] lays these models into the settings tree when it is
 //! read, and stores a changed section back here when it is saved.

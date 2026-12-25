@@ -57,12 +57,11 @@ To use all features, a bit of setup is required. See [Setup](./setup.md) for ste
 - [Google Cloud Account](https://cloud.google.com)
 	- Required for syncing calendar, tasks, and contact data.
 	- Has usable free tier.
-- [Turso](https://turso.tech)
-	- Required to sync habit, goal, and all other data including cached calendar, tasks, and contact data.
-	- Run `turso --sync-server localhost:<INTERNAL_PORT>`; be careful, only bind to localhost since there's no authentication.
-	- Has free tier, but project uses free "development mode" sync server.
+- [Zenosyne sync server](./setup.md#database-sync)
+	- Required to sync habit, goal, and all other data that isn't in Google.
+	- Runs on your own computer; install it with `scripts/install-sync-server.sh`.
 - [Tailscale](https://tailscale.com)
-	- Highly recommended for creating VPN to connect devices with Turso for syncing.
+	- Highly recommended for creating VPN to connect devices with the sync server.
 	- Run it like `sudo tailscale serve --bg --https <TAILNET_PORT> <INTERNAL_PORT>`
 	- Has very usable free tier.
 - [Syncthing](https://syncthing.net)

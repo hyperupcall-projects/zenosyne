@@ -152,7 +152,7 @@ pub enum Screen {
 	Notepad,
 	/// One brain dump page per day, with search across all of them.
 	BrainDump,
-	/// Markdown documents stored locally and synced through Turso.
+	/// Markdown documents stored locally, whose metadata is synced.
 	Notes,
 	/// Contacts from every signed-in Google account, and their directories.
 	People,
@@ -688,7 +688,6 @@ pub enum SettingsMessage {
 	NotesDirectoryApply,
 	NotesDirectoryBrowse,
 	NotesDirectoryPicked(Option<String>),
-	DatabaseSyncUrlChanged(String),
 	ThemeSelected(String),
 	HueSelected(zenosyne_core::theme::calendar::Hue),
 	/// Whether anything moves, and whether what is done makes a sound.

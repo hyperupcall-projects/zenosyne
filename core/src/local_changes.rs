@@ -1,7 +1,7 @@
 //! Cheap change detection for the local database.
 //!
 //! The apps poll the database every couple of seconds for edits made by other
-//! Zenosyne processes, the Turso worker and writes to Google. Reading and
+//! Zenosyne processes, the sync worker and writes to Google. Reading and
 //! parsing every document on every poll is what made that poll expensive, so
 //! triggers bump a counter whenever a watched table changes, and a poll reads
 //! the counters first. Only the parts whose counter moved are read again.

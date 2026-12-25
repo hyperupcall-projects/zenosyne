@@ -101,10 +101,6 @@ pub(super) fn SettingsPage() -> Element {
 		..
 	} = use_context::<Session>();
 	crate::sealed_token::provide_password_changes();
-	let SyncState {
-		database_sync_status,
-		..
-	} = use_context::<SyncState>();
 	let setup::Finished(mut setup_finished) = use_context::<setup::Finished>();
 	let Auth {
 		connect_google,
@@ -115,9 +111,6 @@ pub(super) fn SettingsPage() -> Element {
 	let mut settings_id = use_signal(|| config.peek().calendar.client_id.clone());
 	let mut settings_secret = use_signal(String::new);
 	let mut settings_error = use_signal(|| None::<String>);
-	let mut sync_url_input = use_signal(|| config.peek().database_sync.url.clone());
-	let mut sync_url_error = use_signal(|| None::<String>);
-	let mut sync_url_saved = use_signal(|| false);
 	let FullSync {
 		running: full_sync_running,
 		error: mut full_sync_error,
@@ -208,61 +201,7 @@ pub(super) fn SettingsPage() -> Element {
 					class: "settings-section",
 					aria_label: "Database sync",
 					h3 { class: "settings-heading", "Database sync" }
-					div { class: "settings-title",
-						label { r#for: "settings-sync-url", "Sync server URL" }
-						Info { title: "Sync server URL", text: "The Turso server. Leave blank to disable sync." }
-					}
-					form {
-						class: "client-form settings-form",
-						onsubmit: move |event| {
-							event.prevent_default();
-							sync_url_saved.set(false);
-							match zenosyne_core::config::save_database_sync_url(&sync_url_input()) {
-								Ok(()) => {
-									let saved = day::load_config();
-									sync_url_input.set(saved.database_sync.url.clone());
-									config.set(saved);
-									sync_url_error.set(None);
-									sync_url_saved.set(true);
-								}
-								Err(error) => sync_url_error.set(Some(error.to_string())),
-							}
-						},
-						input {
-							id: "settings-sync-url",
-							class: "client-input",
-							r#type: "url",
-							inputmode: "url",
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-							placeholder: "https://sync.example.com",
-							value: "{sync_url_input}",
-							oninput: move |event| {
-								sync_url_input.set(event.value());
-								sync_url_error.set(None);
-								sync_url_saved.set(false);
-							},
-						}
-						if let Some(message) = sync_url_error() {
-							p { class: "error-text", "{message}" }
-						} else if sync_url_saved() {
-							p { class: "hint", "Saved." }
-						}
-						div { class: "state-actions",
-							button {
-								class: "btn primary",
-								r#type: "submit",
-								disabled: sync_url_input().trim() == config().database_sync.url.trim(),
-								"Save sync URL"
-							}
-						}
-					}
-					if config.read().database_sync.zenosyne_server {
-						p { class: "hint", {zenosyne_core::database_sync::TURSO_NOT_USED} }
-					} else {
-						p { class: "hint", "{database_sync_status}" }
-					}
+					sync_server::SyncServer { config }
 				}
 				section { class: "settings-section", aria_label: "Notes",
 					notes::NotesSettings { config }
@@ -333,7 +272,6 @@ pub(super) fn SettingsPage() -> Element {
 						p { class: "error-text", role: "alert", "{message}" }
 					}
 					crate::sealed_token::EncryptionPasswordField { config }
-					sync_server::SyncServer { config }
 				}
 			}
 		}
@@ -705,20 +643,23 @@ mod tests {
 	}
 
 	#[test]
-	fn the_sync_server_switch_is_the_last_setting_and_starts_off() {
-		let html = render(Config::default());
-		let (_, last) = html.rsplit_once("<form").unwrap();
-		assert!(last.contains("Use the Zenosyne sync server"));
-		assert!(!last.contains("settings-sync-server-url"));
+	fn the_sync_server_is_entered_under_database_sync() {
+		let section = |config| {
+			let html = render(config);
+			let (_, rest) = html.split_once("aria-label=\"Database sync\"").unwrap();
+			rest.split_once("</section>").unwrap().0.to_owned()
+		};
+		let html = section(Config::default());
+		assert!(html.contains("settings-sync-server-url"));
+		assert!(html.contains("settings-sync-server-password"));
+		// There is nothing to turn on or off.
+		assert!(!html.contains("checkbox"), "{html}");
 
 		let mut config = Config::default();
-		config.database_sync.zenosyne_server = true;
 		config.database_sync.zenosyne_server_url = "https://sync.example.com".into();
-		let html = render(config);
-		let (rest, last) = html.rsplit_once("<form").unwrap();
-		assert!(last.contains("value=\"https://sync.example.com\""));
-		// The other server's section says why its address does nothing.
-		assert!(rest.contains(zenosyne_core::database_sync::TURSO_NOT_USED));
+		let html = section(config);
+		assert!(html.contains("value=\"https://sync.example.com\""));
+		assert!(html.contains("Leave blank to keep it"));
 	}
 
 	fn account_section(html: &str) -> &str {

@@ -47,11 +47,7 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			if let crate::sync_server::Change::Done(Ok(saved)) = &change {
 				// Saved already, so the next save must not undo it.
 				for config in [&mut state.config, &mut state.disk_config] {
-					let settings = &mut config.database_sync;
-					settings.zenosyne_server = saved.zenosyne_server;
-					settings
-						.zenosyne_server_url
-						.clone_from(&saved.zenosyne_server_url);
+					config.database_sync.clone_from(saved);
 				}
 			}
 			state
@@ -91,10 +87,6 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 					Task::none()
 				}
 			}
-		}
-		SettingsMessage::DatabaseSyncUrlChanged(url) => {
-			state.config.database_sync.url = url;
-			queue_save(state)
 		}
 		SettingsMessage::ShortcutInputChanged(action, value) => {
 			let editor = &mut state.shortcut_editors[action.index()];
