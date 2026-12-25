@@ -8,9 +8,10 @@ import java.io.File
 
 /**
  * What the launcher's shortcuts start: holding Zenosyne's icon offers New
- * event, New task and New time block (res/xml/shortcuts.xml). This records
- * which one was picked, then brings the app forward, and
- * `dioxus/src/app/shortcut.rs` opens the creation sheet on that tab.
+ * event, New task, New time block and Record workout (res/xml/shortcuts.xml).
+ * This records which one was picked, then brings the app forward, and
+ * `dioxus/src/app/shortcut.rs` opens the creation sheet on that tab, or the
+ * Fitness Tracker. The Fitness Tracker's notifications open it this way too.
  */
 class ShortcutActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,6 +41,6 @@ class ShortcutActivity : Activity() {
         const val EXTRA_KIND = "kind"
         /** Read and deleted by Rust. */
         const val REQUEST_FILE = "create-shortcut"
-        private val KINDS = setOf("event", "task", "block")
+        private val KINDS = setOf("event", "task", "block", "workout", "fitness")
     }
 }

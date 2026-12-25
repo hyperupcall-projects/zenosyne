@@ -28,6 +28,23 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Fitness Tracker (sources in android/kotlin/dev/kofler/zenosyne/fitness).
+         The position is used while a workout is recorded, and from the
+         background only to record one by itself, if that is turned on. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <!-- Counting steps. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Heart rate sensors. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- Screen time (sources in android/kotlin/dev/kofler/zenosyne/screentime).
          Usage access is granted in Settings; it gives the usage history and
          exact totals. WRITE_SECURE_SETTINGS can only be granted with adb or
@@ -58,7 +75,15 @@
             <action android:name="android.view.InputMethod" />
         </intent>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- The voice that announces how a workout goes. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -79,7 +104,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- New event, New task and New time block, when the icon is held. -->
+            <!-- New event, New task, New time block and Record workout, when the
+                 icon is held. -->
             <meta-data android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
@@ -201,6 +227,23 @@
         <activity android:name="dev.kofler.zenosyne.sleepalarms.AlarmSoundActivity"
             android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Fitness Tracker. Sources in android/kotlin/dev/kofler/zenosyne/fitness. -->
+        <service android:name="dev.kofler.zenosyne.fitness.FitnessService"
+            android:exported="false" android:foregroundServiceType="location|health" />
+        <receiver android:name="dev.kofler.zenosyne.fitness.FitnessReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="dev.kofler.zenosyne.fitness.FitnessActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <provider android:name="dev.kofler.zenosyne.fitness.SharedFiles"
+            android:authorities="dev.kofler.zenosyne.fitness"
+            android:exported="false" android:grantUriPermissions="true" />
 
         <!-- Screen time. Sources in android/kotlin/dev/kofler/zenosyne/screentime. -->
         <service android:name="dev.kofler.zenosyne.screentime.ScreenTimeService"
