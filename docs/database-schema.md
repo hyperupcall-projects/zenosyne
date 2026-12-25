@@ -26,8 +26,8 @@ How the file is opened:
   Writes use `BEGIN IMMEDIATE`, so they queue up instead of failing.
 - **WAL journal mode.** The UI thread reads without waiting for the sync
   worker's transactions. The file stores the mode once it is set.
-  If another connection is mid-transaction, switching fails, the
-  version is not stamped, and the next open tries again.
+  If another connection is mid-transaction, switching fails and the
+  next open tries again.
 
 ### Versioning
 
