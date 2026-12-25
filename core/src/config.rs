@@ -454,6 +454,13 @@ impl LifeArea {
 			.any(|objective| objective.habits.iter().any(|h| h == habit))
 	}
 
+	/// Whether any objective of this area is carried out by `project`.
+	pub fn has_project(&self, project: u64) -> bool {
+		self.objectives
+			.iter()
+			.any(|objective| objective.projects.contains(&project))
+	}
+
 	pub fn goal(&self, id: u64) -> Option<&Goal> {
 		self.goals.iter().find(|goal| goal.id == id)
 	}
