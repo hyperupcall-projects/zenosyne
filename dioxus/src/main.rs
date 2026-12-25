@@ -30,6 +30,7 @@ mod habits_charts;
 mod life;
 mod media_input;
 mod more;
+mod motion;
 mod notes;
 mod page_tabs;
 mod people;
@@ -329,24 +330,37 @@ enum NavIcon {
 	Calendar,
 	Tasks,
 	Plan(look::plan_layout::PlanLayout),
-	Life,
+	/// How many of the tree's clusters are open.
+	Life(usize),
 	Settings,
 }
 
-/// Navbar icons use the desktop's 24-unit drawings.
+/// The green check, with its two lines marked so they can be drawn in.
+static TASKS_SVG: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+	let check = zenosyne_core::motion::icon::Icon::Tasks.class(1);
+	include_str!("../../assets/tasks.svg").replace(
+		"<path d=\"m21 3",
+		&format!("<path class=\"{check}\" pathLength=\"1\" d=\"m21 3"),
+	)
+});
+
+/// Navbar icons use the desktop's 24-unit drawings. The `mv-` classes are the
+/// parts that move when the button is pressed; `style.rs` has their rules.
 fn nav_icon(icon: NavIcon) -> Element {
 	use look::{calendar_page, life_tree, settings_sliders};
 	use zenosyne_core::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES};
+	use zenosyne_core::motion::{growth, icon::Icon as Moves};
 
 	let drawing = match icon {
 		NavIcon::Tasks => {
 			return rsx! {
-				span { aria_hidden: "true", dangerous_inner_html: include_str!("../../assets/tasks.svg") }
+				span { aria_hidden: "true", class: Moves::Tasks.class(0), dangerous_inner_html: TASKS_SVG.as_str() }
 			};
 		}
 		NavIcon::Masonry => rsx! {
-			for (item, [x, y, width, height]) in MASONRY_TILES {
+			for (index, (item, [x, y, width, height])) in MASONRY_TILES.into_iter().enumerate() {
 				rect {
+					class: Moves::More.class(index),
 					x, y, width, height, rx: MASONRY_TILE_RADIUS,
 					fill: "var(--more-{item.slug()})", stroke: "none",
 				}
@@ -355,12 +369,13 @@ fn nav_icon(icon: NavIcon) -> Element {
 		NavIcon::Calendar => {
 			let [x, y, width, height] = calendar_page::HEADER;
 			rsx! {
-				rect { x, y, width, height, rx: calendar_page::HEADER_RADIUS, fill: "var(--calendar-header)", stroke: "none" }
-				for [x, y, width, height] in calendar_page::RINGS {
-					rect { x, y, width, height, rx: calendar_page::RING_RADIUS, fill: "currentColor", stroke: "none" }
+				rect { class: Moves::Agenda.class(0), x, y, width, height, rx: calendar_page::HEADER_RADIUS, fill: "var(--calendar-header)", stroke: "none" }
+				for (index, [x, y, width, height]) in calendar_page::RINGS.into_iter().enumerate() {
+					rect { class: Moves::Agenda.class(1 + index), x, y, width, height, rx: calendar_page::RING_RADIUS, fill: "currentColor", stroke: "none" }
 				}
-				for ([x, y, width, height], accent) in calendar_page::DAYS {
+				for (index, ([x, y, width, height], accent)) in calendar_page::DAYS.into_iter().enumerate() {
 					rect {
+						class: Moves::Agenda.class(1 + calendar_page::RINGS.len() + index),
 						x, y, width, height, rx: calendar_page::DAY_RADIUS, stroke: "none",
 						fill: match accent {
 							Some(calendar_page::Accent::Today) => "var(--calendar-today)",
@@ -375,8 +390,9 @@ fn nav_icon(icon: NavIcon) -> Element {
 		NavIcon::Plan(layout) => {
 			use look::plan_layout::{PLAIN_ALPHA, Paint};
 			rsx! {
-				for &(shape, paint) in layout.parts() {
+				for (index, &(shape, paint)) in layout.parts().iter().enumerate() {
 					path {
+						class: Moves::Plan(layout).class(index),
 						d: more::svg_path(shape),
 						stroke: "none",
 						fill: match paint {
@@ -389,16 +405,23 @@ fn nav_icon(icon: NavIcon) -> Element {
 				}
 			}
 		}
-		NavIcon::Life => rsx! {
+		NavIcon::Life(open) => rsx! {
 			path { d: "M11 23H12.9L12.4 9H11.6Z", fill: "currentColor", stroke: "none" }
 			path { d: "M11.9 18.2Q9 17.6 7.6 13.6M12.3 17.2Q15 16.8 16.6 13.4", stroke_width: "1.1" }
-			for (x, y, radius, shade) in life_tree::LEAVES {
-				circle { cx: x, cy: y, r: radius, fill: "var(--life-leaf-{shade})", stroke: "none" }
+			g { class: Moves::Life.class(1),
+				for (index, (x, y, radius, shade)) in life_tree::LEAVES.into_iter().enumerate() {
+					circle {
+						class: "life-leaf",
+						"data-open": growth::is_open(index, open).to_string(),
+						cx: x, cy: y, r: radius, fill: "var(--life-leaf-{shade})", stroke: "none",
+					}
+				}
 			}
 		},
 		NavIcon::Settings => rsx! {
 			for (index, slider) in settings_sliders::SLIDERS.into_iter().enumerate() {
 				line {
+					class: Moves::Settings.class(3 * index),
 					x1: slider.active_track().0,
 					y1: slider.y,
 					x2: slider.active_track().1,
@@ -407,6 +430,7 @@ fn nav_icon(icon: NavIcon) -> Element {
 					stroke_width: settings_sliders::STROKE_WIDTH,
 				}
 				line {
+					class: Moves::Settings.class(3 * index + 1),
 					x1: slider.rest_track().0,
 					y1: slider.y,
 					x2: slider.rest_track().1,
@@ -414,6 +438,7 @@ fn nav_icon(icon: NavIcon) -> Element {
 					stroke_width: settings_sliders::STROKE_WIDTH,
 				}
 				circle {
+					class: Moves::Settings.class(3 * index + 2),
 					cx: slider.knob_x,
 					cy: slider.y,
 					r: settings_sliders::KNOB_RADIUS,
@@ -492,6 +517,21 @@ enum Page {
 	/// More → Food Tracker.
 	Food,
 	Settings,
+}
+
+impl Page {
+	/// Where the page is among the others, from left to right as the
+	/// navigation has them, so it slides in from that side.
+	fn place(self) -> usize {
+		match self {
+			Self::Do => 0,
+			Self::Tasks => 1,
+			Self::Plan => 2,
+			Self::Habits | Self::ScreenTime | Self::Food => 3,
+			Self::Life => 4,
+			Self::Settings => 5,
+		}
+	}
 }
 
 /// The tabs of the View sheet.
@@ -817,6 +857,7 @@ fn EventCheck(
 					return;
 				}
 				let next = !checked;
+				crate::motion::ticked(next, saved.details.habit);
 				shown.set(next);
 				if let Some(on_toggle) = on_toggle { on_toggle.call(()); }
 				busy.set(true);

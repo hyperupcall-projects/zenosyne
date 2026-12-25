@@ -13,6 +13,7 @@ pub(super) fn class(tab: Tab) -> &'static str {
 }
 
 pub(super) fn navbar_icon(sweep: Option<f32>, size: u32) -> Element {
+	use zenosyne_core::motion::icon::Icon as Moves;
 	let [x, y] = clock_icon::CENTER;
 	let [crown_x, crown_y, crown_w, crown_h] = clock_icon::CROWN;
 	let [neck_x, neck_y, neck_w, neck_h] = clock_icon::NECK;
@@ -29,7 +30,7 @@ pub(super) fn navbar_icon(sweep: Option<f32>, size: u32) -> Element {
 			class: "clock-nav-drawing", width: "{size}", height: "{size}", view_box: "0 0 24 24",
 			fill: "none", stroke: "currentColor", stroke_linecap: "round", stroke_linejoin: "round",
 			"aria-hidden": "true", "focusable": "false",
-			rect { x: crown_x, y: crown_y, width: crown_w, height: crown_h, rx: clock_icon::CROWN_RADIUS,
+			rect { class: Moves::Clock.class(0), x: crown_x, y: crown_y, width: crown_w, height: crown_h, rx: clock_icon::CROWN_RADIUS,
 				fill: "var(--more-notepad)", stroke: "none" }
 			rect { x: neck_x, y: neck_y, width: neck_w, height: neck_h, fill: "var(--more-notepad)", stroke: "none" }
 			line { x1: shoulder_x, y1: shoulder_y, x2: end_x, y2: end_y,
@@ -37,7 +38,7 @@ pub(super) fn navbar_icon(sweep: Option<f32>, size: u32) -> Element {
 			circle { cx: x, cy: y, r: clock_icon::FACE_RADIUS,
 				fill: "var(--more-notes)", fill_opacity: "0.24", stroke_width: "1.8" }
 			if let Some(wedge) = wedge {
-				path { d: wedge, fill: "var(--more-brain-dump)", stroke: "none" }
+				path { class: Moves::Clock.class(2), d: wedge, fill: "var(--more-brain-dump)", stroke: "none" }
 			}
 			for [[x1, y1], [x2, y2]] in clock_icon::TICKS {
 				line { x1, y1, x2, y2, stroke_width: "1.4", stroke_opacity: "0.6" }

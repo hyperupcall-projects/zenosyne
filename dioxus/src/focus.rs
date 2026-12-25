@@ -784,7 +784,10 @@ fn plan_card(card: PlanCard) -> Element {
 						onclick: move |_| {
 							let result = match control {
 								Control::Stop => stop(config, &acted).map(|()| false),
-								Control::Start | Control::Next => start(config, &acted, &block),
+								Control::Start | Control::Next => {
+									crate::motion::cue(zenosyne_core::motion::Cue::Start);
+									start(config, &acted, &block)
+								}
 							};
 							match result {
 								Ok(true) => on_saved.call(()),

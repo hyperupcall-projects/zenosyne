@@ -351,6 +351,8 @@ enum PreferenceChange {
 	DistanceUnit(DistanceUnit),
 	Hue(Hue),
 	ColorTuning(Option<TuneStrength>),
+	Animations(bool),
+	InterfaceSounds(bool),
 	/// What a circle of the quick menu adds, counted from the left.
 	QuickAction(usize, QuickAction),
 }
@@ -360,6 +362,8 @@ impl PreferenceChange {
 		zenosyne_core::settings::update(path, |config: &mut Config| {
 			match self {
 				Self::TimeFormat(value) => config.appearance.time_format = value,
+				Self::Animations(on) => config.appearance.animations = on,
+				Self::InterfaceSounds(on) => config.appearance.interface_sounds = on,
 				Self::FirstDay(value) => {
 					config.calendar.first_day_of_week = value;
 				}
@@ -560,6 +564,25 @@ fn Preferences(config: Signal<Config>) -> Element {
 							},
 						}
 					}
+				}
+			}
+			for (label, on, change) in [
+				(
+					"Animations",
+					settings.appearance.animations,
+					PreferenceChange::Animations as fn(bool) -> PreferenceChange,
+				),
+				(
+					"Interface sounds",
+					settings.appearance.interface_sounds,
+					PreferenceChange::InterfaceSounds,
+				),
+			] {
+				crate::sleep_alarms::Switch {
+					key: "{label}",
+					label,
+					on,
+					on_toggle: move |()| save.call(change(!on)),
 				}
 			}
 			if let Some(message) = error() {
@@ -901,6 +924,12 @@ mod tests {
 			.value;
 		assert_eq!(defaults.appearance.hue, Hue::Cream);
 		assert!(defaults.appearance.tune_colors);
+		assert!(defaults.appearance.animations && defaults.appearance.interface_sounds);
+		PreferenceChange::Animations(false).save(&path).unwrap();
+		let quiet = PreferenceChange::InterfaceSounds(false)
+			.save(&path)
+			.unwrap();
+		assert!(!quiet.appearance.animations && !quiet.appearance.interface_sounds);
 		PreferenceChange::Hue(Hue::Blue).save(&path).unwrap();
 		let saved = PreferenceChange::QuickAction(0, QuickAction::Upload)
 			.save(&path)
