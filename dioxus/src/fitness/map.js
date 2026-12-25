@@ -409,8 +409,10 @@
                 }
                 context.stroke();
             };
-            context.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-            context.lineWidth = 8 * thick;
+            // Some colors a number has are as light as the map under them.
+            const light = this.colors && this.element.dataset.dark !== 'true';
+            context.strokeStyle = light ? 'rgba(45, 40, 50, 0.85)' : 'rgba(255, 255, 255, 0.9)';
+            context.lineWidth = (light ? 7 : 8) * thick;
             line(0, places.length);
             context.lineWidth = 5 * thick;
             if (this.colors) {

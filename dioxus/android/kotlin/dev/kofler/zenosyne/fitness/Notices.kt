@@ -54,7 +54,7 @@ internal object Notices {
             .setCategory(Notification.CATEGORY_SERVICE).setOngoing(true).setShowWhen(false)
         val action = when (phase) {
             "running" -> FitnessService.PAUSE to "Pause"
-            "paused", "auto_paused" -> FitnessService.RESUME to "Resume"
+            "paused", "auto_paused" -> FitnessService.RESUME to "Go on"
             else -> null
         }
         if (action != null) builder.addAction(Notification.Action.Builder(null, action.second,
