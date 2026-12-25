@@ -254,6 +254,7 @@ pub(super) fn Topbar() -> Element {
 		|| page() == Page::Habits
 		|| page() == Page::ScreenTime
 		|| page() == Page::Food
+		|| page() == Page::Fitness
 		|| page() == Page::Dashboards
 		|| show_notes()
 		|| show_travel()

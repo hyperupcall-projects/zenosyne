@@ -48,7 +48,8 @@ impl Growth {
 		growth
 	}
 
-	/// Adds habits that were kept without being on the calendar. Only what was
+	/// Adds habits that were kept, and workouts that were done, without being
+	/// on the calendar. Only what was
 	/// done counts for these: one that was not kept takes nothing away.
 	pub fn with_kept(self, habits: usize) -> Self {
 		Self {

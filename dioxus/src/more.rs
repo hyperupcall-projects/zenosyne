@@ -209,6 +209,7 @@ mod tests {
 			"Dashboards",
 			"Food Tracker",
 			"Screen time",
+			"Fitness Tracker",
 			"People",
 			"Travel",
 			"Brain dump",
@@ -220,8 +221,8 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 12, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 6, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 13, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 7, "{html}");
 	}
 
 	#[test]

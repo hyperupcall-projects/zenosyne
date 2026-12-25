@@ -77,17 +77,20 @@ fn Shell() -> Element {
 		polling::PollLocalChanges {}
 		GrowTree {}
 		ScreenTimePublisher {}
+		FitnessPublisher {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
 		AppFrame { calendar_view::Workspace {} }
 	}
 }
 
-/// Keeps the Life tree at what today's tasks and habits have made of it.
+/// Keeps the Life tree at what today's tasks, habits and workouts have made
+/// of it.
 #[component]
 fn GrowTree() -> Element {
 	let Session { config, revision } = use_context::<Session>();
 	let calendar_data::Changes(changes) = use_context();
+	let crate::fitness::Changes(workouts) = use_context();
 	let crate::motion::Tree(open) = use_context();
 	let hour = use_memo(move || config.with(|config| config.calendar.day_start_hour()));
 	let mut today = use_signal(|| day::today(&config.peek().calendar));
@@ -102,7 +105,7 @@ fn GrowTree() -> Element {
 		}
 	});
 	let read = use_resource(move || {
-		let _ = (revision(), changes());
+		let _ = (revision(), changes(), workouts());
 		let (day, hour) = (today(), hour());
 		async move {
 			editor::worker(move || crate::motion::read_growth(day, hour))
@@ -119,6 +122,14 @@ fn GrowTree() -> Element {
 fn ScreenTimePublisher() -> Element {
 	let config = use_context::<Session>().config;
 	rsx! { crate::screen_time::Publisher { config } }
+}
+
+/// Hands the Fitness Tracker's settings to the phone whenever they change,
+/// and takes up a recording that was cut short.
+#[component]
+fn FitnessPublisher() -> Element {
+	let config = use_context::<Session>().config;
+	rsx! { crate::fitness::Publisher { config } }
 }
 
 #[component]

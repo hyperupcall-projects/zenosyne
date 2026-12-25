@@ -267,8 +267,9 @@ pub(crate) fn read_growth(day: NaiveDate, day_end_hour: u32) -> Result<Growth, S
 		.into_iter()
 		.filter(|event| zenosyne_core::calendar::happens_on(event, day, day_end_hour))
 		.collect();
-	let library = crate::habits::read(Some(path)).library;
-	Ok(growth(&events, &library, day))
+	let library = crate::habits::read(Some(path.clone())).library;
+	let workouts = zenosyne_core::fitness::Store::at(path).between(day, day)?;
+	Ok(growth(&events, &library, day).with_kept(workouts.len()))
 }
 
 /// How many of the Life tree's clusters are open.
