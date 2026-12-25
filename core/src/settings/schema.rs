@@ -209,6 +209,110 @@ pub(crate) const FOOD_TABLES: [&Table; 7] = [
 	&FOOD_PRODUCTS,
 ];
 
+/// A workout (see `fitness::store`). Its route is in [`FITNESS_TRACKS`].
+pub(crate) const FITNESS_WORKOUTS: Table = Table {
+	name: "fitness_workouts",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("activity", Text),
+		column("started_at", Text),
+		column("ended_at", Text),
+		column("date", Text),
+		column("active_ms", Json),
+		column("distance_m", Json),
+		column("energy_kcal", Json),
+		column("ascent_m", Json),
+		column("descent_m", Json),
+		column("top_speed", Json),
+		column("heart_mean", Json),
+		column("heart_max", Json),
+		column("repetitions", Json),
+		column("comment", Text),
+		column("origin", Text),
+	],
+	synced: true,
+	noun: "workout",
+};
+
+/// Everything measured along a workout's way, as lists in JSON kept as text:
+/// each is one value to sync.
+pub(crate) const FITNESS_TRACKS: Table = Table {
+	name: "fitness_tracks",
+	key: &["workout"],
+	columns: &[
+		column("workout", Text),
+		column("samples", Text),
+		column("beats", Text),
+		column("counts", Text),
+		column("pauses", Text),
+		column("marks", Text),
+	],
+	synced: true,
+	noun: "route",
+};
+
+/// The person's own kinds of workout.
+pub(crate) const FITNESS_ACTIVITIES: Table = Table {
+	name: "fitness_activities",
+	key: &["id"],
+	columns: &[column("id", Text), column("body", Json)],
+	synced: true,
+	noun: "kind of workout",
+};
+
+/// Interval sets. `intervals` is JSON kept as text, as their order matters.
+pub(crate) const FITNESS_INTERVALS: Table = Table {
+	name: "fitness_intervals",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("name", Text),
+		column("intervals", Text),
+	],
+	synced: true,
+	noun: "interval set",
+};
+
+/// The steps a phone counted in a day, which only it writes.
+pub(crate) const FITNESS_STEPS: Table = Table {
+	name: "fitness_steps",
+	key: &["device", "date"],
+	columns: &[
+		column("device", Text),
+		column("date", Text),
+		column("steps", Json),
+		column("active_minutes", Json),
+		column("windows", Text),
+	],
+	synced: true,
+	noun: "step count",
+};
+
+/// Where this device sends copies of workouts by itself, and what is still to
+/// be sent (see `fitness::export`).
+pub(crate) const FITNESS_EXPORTS: Table = Table {
+	name: "fitness_exports",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("target", Json),
+		column("state", Json),
+	],
+	synced: false,
+	noun: "automatic export",
+};
+
+/// What the Fitness Tracker keeps, `fitness_exports` on this device only.
+pub(crate) const FITNESS_TABLES: [&Table; 6] = [
+	&FITNESS_WORKOUTS,
+	&FITNESS_TRACKS,
+	&FITNESS_ACTIVITIES,
+	&FITNESS_INTERVALS,
+	&FITNESS_STEPS,
+	&FITNESS_EXPORTS,
+];
+
 /// A number read at a moment, for a metric that nothing else records: a
 /// weight, a waist, a mood (see `metrics::store`). `value` is in the metric's
 /// own unit.
@@ -313,8 +417,9 @@ pub(crate) const DASHBOARD_WIDGETS: Table = Table {
 /// Tables of app data rather than preferences: database sync replicates the
 /// rows of the synced ones like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 16] = {
+pub(crate) const DATA_TABLES: [&Table; 22] = {
 	let [a, b, c, d, e, f, g] = FOOD_TABLES;
+	let [h, i, j, k, l, m] = FITNESS_TABLES;
 	[
 		&NOTES,
 		&EVENT_METADATA,
@@ -332,6 +437,12 @@ pub(crate) const DATA_TABLES: [&Table; 16] = {
 		&SCREEN_TIME_APPS,
 		&DASHBOARDS,
 		&DASHBOARD_WIDGETS,
+		h,
+		i,
+		j,
+		k,
+		l,
+		m,
 	]
 };
 
@@ -362,7 +473,15 @@ pub(crate) const CREATE_DATA: &str = "
     CREATE INDEX IF NOT EXISTS screen_time_usage_by_subject ON screen_time_usage (kind, subject, date);
     CREATE TABLE IF NOT EXISTS screen_time_apps (package TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS dashboards (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', range TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '0');
-    CREATE TABLE IF NOT EXISTS dashboard_widgets (id TEXT PRIMARY KEY, dashboard TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '0', body TEXT NOT NULL DEFAULT '{}');";
+    CREATE TABLE IF NOT EXISTS dashboard_widgets (id TEXT PRIMARY KEY, dashboard TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '0', body TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS fitness_workouts (id TEXT PRIMARY KEY, activity TEXT NOT NULL DEFAULT 'other', started_at TEXT NOT NULL DEFAULT '', ended_at TEXT NOT NULL DEFAULT '', date TEXT NOT NULL DEFAULT '', active_ms TEXT NOT NULL DEFAULT '0', distance_m TEXT NOT NULL DEFAULT '0', energy_kcal TEXT NOT NULL DEFAULT '0', ascent_m TEXT NOT NULL DEFAULT '0', descent_m TEXT NOT NULL DEFAULT '0', top_speed TEXT NOT NULL DEFAULT '0', heart_mean TEXT NOT NULL DEFAULT '0', heart_max TEXT NOT NULL DEFAULT '0', repetitions TEXT NOT NULL DEFAULT '0', comment TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'recorded');
+    CREATE INDEX IF NOT EXISTS fitness_workouts_by_date ON fitness_workouts (date);
+    CREATE TABLE IF NOT EXISTS fitness_tracks (workout TEXT PRIMARY KEY, samples TEXT NOT NULL DEFAULT '', beats TEXT NOT NULL DEFAULT '', counts TEXT NOT NULL DEFAULT '', pauses TEXT NOT NULL DEFAULT '', marks TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS fitness_activities (id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS fitness_intervals (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', intervals TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS fitness_steps (device TEXT NOT NULL, date TEXT NOT NULL, steps TEXT NOT NULL DEFAULT '0', active_minutes TEXT NOT NULL DEFAULT '0', windows TEXT NOT NULL DEFAULT '', PRIMARY KEY (device, date));
+    CREATE INDEX IF NOT EXISTS fitness_steps_by_date ON fitness_steps (date);
+    CREATE TABLE IF NOT EXISTS fitness_exports (id TEXT PRIMARY KEY, target TEXT NOT NULL DEFAULT '{}', state TEXT NOT NULL DEFAULT '{}');";
 
 /// Creates [`CREATE_DATA`]'s tables and the change counters' triggers on
 /// them. Idempotent and cheap once done.

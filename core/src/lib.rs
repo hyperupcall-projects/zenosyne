@@ -21,6 +21,7 @@ pub mod config;
 pub mod dashboards;
 pub mod database_migration;
 pub mod database_sync;
+pub mod fitness;
 pub mod focus;
 pub mod fonts;
 pub mod food;

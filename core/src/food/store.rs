@@ -99,6 +99,28 @@ fn entry(row: EntryRow) -> Option<Entry> {
 	})
 }
 
+/// The Fitness Tracker's workouts of these days, as the diary has its own.
+fn recorded(db: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<Workout>> {
+	use crate::fitness::store;
+	let workouts = store::between(db, from, to)?;
+	if workouts.is_empty() {
+		return Ok(Vec::new());
+	}
+	let activities = crate::fitness::Activities::with(store::own_activities(db)?);
+	Ok(workouts
+		.into_iter()
+		.map(|workout| Workout {
+			date: workout.date,
+			time: workout.started_at.with_timezone(&Local).time(),
+			code: String::new(),
+			name: activities.get(&workout.activity).name.clone(),
+			minutes: workout.active_ms as f64 / 60_000.0,
+			kcal: workout.energy_kcal,
+			id: workout.id,
+		})
+		.collect())
+}
+
 const IN_RANGE: &str = "WHERE date >= ?1 AND date <= ?2 ORDER BY date, time, id";
 
 fn stamp(at: DateTime<Utc>) -> String {
@@ -185,6 +207,11 @@ impl Store {
 			for found in FOOD_WORKOUTS.parsed::<Workout>(db, IN_RANGE, range)? {
 				if let Some(day) = days.get_mut(&found.date) {
 					day.workouts.push(found);
+				}
+			}
+			for found in recorded(db, from, to)? {
+				if let Some(day) = days.get_mut(&found.date) {
+					day.recorded.push(found);
 				}
 			}
 			for found in FOOD_DRINKS.parsed::<Drink>(db, IN_RANGE, range)? {

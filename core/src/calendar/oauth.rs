@@ -227,23 +227,35 @@ pub fn authorize_for(
 
 	open_in_browser(&url)?;
 
+	let code = wait_for_code(&listener, &state, "Google")?;
+
+	exchange_code(client_id, client_secret, &redirect, &code, &verifier)
+}
+
+/// Waits for the browser to come back to `listener` with the code of the
+/// sign-in that `state` belongs to.
+pub(crate) fn wait_for_code(
+	listener: &TcpListener,
+	state: &str,
+	service: &str,
+) -> Result<String, String> {
 	// Any app on the device can reach a loopback port, so keep listening until
 	// a request carrying our `state` arrives instead of trusting the first one.
 	listener
 		.set_nonblocking(true)
 		.map_err(|error| error.to_string())?;
 	let deadline = Instant::now() + AUTH_TIMEOUT;
-	let code = loop {
+	loop {
 		let mut stream = match listener.accept() {
 			Ok((stream, _)) => stream,
 			Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
 				if Instant::now() >= deadline {
-					return Err("timed out waiting for Google sign-in".into());
+					return Err(format!("timed out waiting for {service} sign-in"));
 				}
 				std::thread::sleep(Duration::from_millis(100));
 				continue;
 			}
-			Err(error) => return Err(format!("waiting for Google sign-in: {error}").into()),
+			Err(error) => return Err(format!("waiting for {service} sign-in: {error}")),
 		};
 		if stream.set_nonblocking(false).is_err()
 			|| stream
@@ -258,7 +270,7 @@ pub fn authorize_for(
 			continue;
 		};
 		let request = String::from_utf8_lossy(&buffer[..read]);
-		match parse_redirect(&request, &state) {
+		match parse_redirect(&request, state) {
 			Redirect::Unrelated => {
 				let _ = stream.write_all(
 					b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
@@ -266,12 +278,10 @@ pub fn authorize_for(
 			}
 			Redirect::Done(result) => {
 				let _ = stream.write_all(DONE_RESPONSE.as_bytes());
-				break result?;
+				return result;
 			}
 		}
-	};
-
-	exchange_code(client_id, client_secret, &redirect, &code, &verifier)
+	}
 }
 
 pub fn refresh(
@@ -430,7 +440,7 @@ fn post_token(
 	}
 }
 
-fn form(pairs: &[(&str, &str)]) -> String {
+pub(crate) fn form(pairs: &[(&str, &str)]) -> String {
 	let mut body = String::new();
 	for (key, value) in pairs {
 		if value.is_empty() {
@@ -492,7 +502,7 @@ fn parse_redirect(request: &str, expected_state: &str) -> Redirect {
 
 /// Random URL-safe text. Fails rather than falling back to anything
 /// predictable, since PKCE and `state` are only worth having if unguessable.
-fn random_token(bytes: usize) -> Result<String, String> {
+pub(crate) fn random_token(bytes: usize) -> Result<String, String> {
 	random_token_with(bytes, getrandom::fill)
 }
 
@@ -506,7 +516,7 @@ fn random_token_with(
 	Ok(URL_SAFE_NO_PAD.encode(buffer))
 }
 
-fn code_challenge(verifier: &str) -> String {
+pub(crate) fn code_challenge(verifier: &str) -> String {
 	let digest = Sha256::digest(verifier.as_bytes());
 	URL_SAFE_NO_PAD.encode(digest)
 }

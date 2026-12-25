@@ -51,6 +51,10 @@ pub struct Config {
 	pub screen_time: crate::screen_time::Settings,
 	/// Who the Food Tracker's goals are for, shared with every device.
 	pub food: crate::food::Settings,
+	/// How workouts are recorded and shown, shared with every device.
+	pub fitness: crate::fitness::Settings,
+	/// What the Fitness Tracker does on this phone alone.
+	pub fitness_device: crate::fitness::DeviceSettings,
 	/// Preferences only the phone has a use for.
 	pub mobile: crate::quick_menu::MobileSettings,
 }

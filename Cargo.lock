@@ -11203,6 +11203,7 @@ dependencies = [
  "ndk-context",
  "pulldown-cmark",
  "ring",
+ "roxmltree",
  "rusqlite",
  "rustix 1.1.6",
  "rustls",
