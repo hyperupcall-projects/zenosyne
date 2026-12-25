@@ -47,7 +47,7 @@ pub struct Polled {
 	notes_revision: u64,
 	notes: Option<Result<zenosyne_core::notes::Library, String>>,
 	notes_fingerprint: u64,
-	/// The days with a workout, of those around today.
+	/// What the days around today have of workouts and step goals.
 	workouts: Option<Result<Vec<chrono::NaiveDate>, String>>,
 	/// Local edits database sync has not sent yet.
 	database_unsent: usize,
@@ -164,16 +164,20 @@ pub fn start(state: &mut State) -> Task<Message> {
 	.map(|polled| Message::System(SystemMessage::DatabasePolled(polled.map(Box::new))))
 }
 
-/// The days of the workouts around today, once for each. The Life tree grows
-/// with them. No later day needs a read of its own: a workout is only ever
-/// there after a write, which moves the counter.
+/// The days around today, once for each workout and step goal reached. The Life
+/// tree grows with them. No later day needs a read of its own: they are only
+/// ever there after a write, which moves the counter.
 fn workout_days(database: &std::path::Path) -> Result<Vec<chrono::NaiveDate>, String> {
 	let today = crate::clock::now().date_naive();
-	let workouts = zenosyne_core::fitness::Store::at(database).between(
+	// The desktop has no page for workouts, and so not their settings either.
+	let shared: zenosyne_core::config::Config = zenosyne_core::settings::load(database, |_| {})
+		.map_err(|error| error.to_string())?
+		.value;
+	zenosyne_core::fitness::Store::at(database).good_days(
 		today - chrono::Duration::days(1),
 		today + chrono::Duration::days(1),
-	)?;
-	Ok(workouts.into_iter().map(|workout| workout.date).collect())
+		shared.fitness.step_goal,
+	)
 }
 
 /// Applies a finished poll on the UI thread. Touches no files.
@@ -376,10 +380,15 @@ mod tests {
 			);
 			store.put(&ride, None).unwrap();
 		}
-		assert_eq!(
-			workout_days(&path),
-			Ok(vec![crate::clock::now().date_naive()])
-		);
+		let today = crate::clock::now().date_naive();
+		assert_eq!(workout_days(&path), Ok(vec![today]));
+		// A phone's steps, with the goal as it is to begin with.
+		let walked = zenosyne_core::fitness::steps::StepDay {
+			steps: 10_000,
+			..zenosyne_core::fitness::steps::StepDay::new(today)
+		};
+		store.put_steps("a phone", &[walked]).unwrap();
+		assert_eq!(workout_days(&path), Ok(vec![today, today]));
 	}
 
 	#[test]

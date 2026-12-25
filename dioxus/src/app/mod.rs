@@ -93,6 +93,7 @@ fn GrowTree() -> Element {
 	let crate::fitness::Changes(workouts) = use_context();
 	let crate::motion::Tree(open) = use_context();
 	let hour = use_memo(move || config.with(|config| config.calendar.day_start_hour()));
+	let step_goal = use_memo(move || config.with(|config| config.fitness.step_goal));
 	let mut today = use_signal(|| day::today(&config.peek().calendar));
 	// A new day starts with a bare tree, even in an app left open.
 	use_future(move || async move {
@@ -106,9 +107,9 @@ fn GrowTree() -> Element {
 	});
 	let read = use_resource(move || {
 		let _ = (revision(), changes(), workouts());
-		let (day, hour) = (today(), hour());
+		let (day, hour, steps) = (today(), hour(), step_goal());
 		async move {
-			editor::worker(move || crate::motion::read_growth(day, hour))
+			editor::worker(move || crate::motion::read_growth(day, hour, steps))
 				.await
 				.map(|growth| (day, growth))
 		}

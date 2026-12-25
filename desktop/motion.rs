@@ -88,7 +88,8 @@ pub struct Motion {
 	pressed: Option<(Nav, Instant)>,
 	pub tree: Tree,
 	growth: Growth,
-	/// The days of the workouts around today, which the phone records.
+	/// The days around today, once for each workout and step goal reached, which
+	/// the phone records.
 	workouts: Vec<chrono::NaiveDate>,
 	/// The day `growth` is about, so that a new day starts bare without a
 	/// leaf falling.
