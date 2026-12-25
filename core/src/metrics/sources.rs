@@ -576,9 +576,10 @@ impl Reader {
 				APP_OPENS => f64::from(day.apps.get(subject).map_or(0, |app| app.opens)),
 				GROUP => minutes(day.group_used(group?).ms),
 				GROUP_OPENS => f64::from(day.group_used(group?).opens),
+				"screen.focus" if day.focus.sessions > 0 => minutes(day.focus.ms),
 				_ if !day.counted => return None,
 				"screen.videos" => f64::from(day.videos_total().count),
-				"screen.focus" => minutes(day.focus.ms),
+				"screen.focus" => 0.0,
 				"screen.blocked" => f64::from(day.blocked_total()),
 				SITE => minutes(
 					day.sites

@@ -662,6 +662,17 @@ pub fn path() -> Option<PathBuf> {
 	)
 }
 
+/// Whether the file at `path` is a database this build has set up. Looks
+/// without changing or making anything.
+pub(crate) fn is_current(path: &Path) -> bool {
+	use rusqlite::OpenFlags;
+	path.is_file()
+		&& Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+			.map_err(|error| error.to_string())
+			.and_then(|db| schema_version(&db))
+			.is_ok_and(|version| version == SCHEMA_VERSION)
+}
+
 pub fn open() -> Result<Database, String> {
 	Database::open(&path().ok_or("Cannot locate local data directory")?)
 }

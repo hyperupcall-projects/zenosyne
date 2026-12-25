@@ -235,6 +235,20 @@ fn add(measured: &mut Measured, row: Row) {
 	}
 }
 
+/// Keeps a [`Delivery`], as JSON, from Android's service, which can run while
+/// the app does not. `files` is the app's private files directory. `false` if
+/// the app has yet to set its database up, or to upgrade it: it does so with
+/// more at hand than a service has, so the service is to try again later.
+pub fn hand_over(files: &Path, delivery: &str) -> Result<bool> {
+	// As `config::project_dirs` has it on Android.
+	let path = files.join("data/zenosyne/zenosyne.sqlite3");
+	if !crate::task_db::is_current(&path) {
+		return Ok(false);
+	}
+	record(&path, &serde_json::from_str(delivery).map_err(text)?)?;
+	Ok(true)
+}
+
 /// Keeps what a phone handed over.
 pub fn record(path: &Path, delivery: &Delivery) -> Result<()> {
 	if delivery.device.is_empty() {
@@ -521,6 +535,24 @@ mod tests {
 		assert_eq!(label(db, "com.mail").unwrap(), None);
 		let used: Vec<_> = used(db).unwrap().into_iter().map(|app| app.1).collect();
 		assert_eq!(used, ["com.mail", "com.video"]);
+	}
+
+	#[test]
+	fn the_service_waits_until_the_app_has_set_its_database_up() {
+		let files = tempfile::tempdir().unwrap();
+		let path = files.path().join("data/zenosyne/zenosyne.sqlite3");
+		let delivery = r#"{"device":"a1","today":"2030-05-01","days":[{"date":"2030-05-01"}]}"#;
+		assert_eq!(hand_over(files.path(), delivery), Ok(false));
+		assert!(!path.exists(), "it does not make one either");
+		drop(Database::open(&path).unwrap());
+		assert_eq!(hand_over(files.path(), delivery), Ok(true));
+		assert_eq!(days(&path, "a1", date(1), date(1)).unwrap().len(), 1);
+		rusqlite::Connection::open(&path)
+			.unwrap()
+			.execute_batch("PRAGMA user_version=25;")
+			.unwrap();
+		assert_eq!(hand_over(files.path(), delivery), Ok(false));
+		assert!(hand_over(files.path(), "{").is_ok_and(|stored| !stored));
 	}
 
 	#[test]

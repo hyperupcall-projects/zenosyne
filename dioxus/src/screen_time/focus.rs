@@ -20,7 +20,7 @@ pub(super) fn refresh(state: ScreenTime) {
 		for _ in 0..20 {
 			tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 			if device::report_modified() != seen {
-				if let Some((_, fresh)) = device::read_report() {
+				if let Some(fresh) = device::read_report() {
 					report.set(Some(fresh));
 				}
 				return;
