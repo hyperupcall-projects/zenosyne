@@ -8,7 +8,8 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use iced::Task;
 use zenosyne_core::metrics::{
-	self, Better, Current, Definition, Evidence, Kind, Measured, Metric, MetricKey, Reader, Unit,
+	self, Better, Current, Definition, Evidence, Kind, Measured, Metric, MetricKey, Reader,
+	Reading, Unit,
 };
 
 use crate::app::{Message, State};
@@ -16,11 +17,27 @@ use crate::blocking;
 
 /// What choosing a metric does, wherever it is being chosen.
 #[derive(Clone)]
-pub struct Choose(Arc<dyn Fn(Metric) -> Message + Send + Sync>);
+pub struct Choose {
+	then: Arc<dyn Fn(Metric) -> Message + Send + Sync>,
+	fits: Arc<dyn Fn(&Metric) -> bool + Send + Sync>,
+	/// Whether only some metrics are offered.
+	narrowed: bool,
+}
 
 impl Choose {
 	pub fn new(choose: impl Fn(Metric) -> Message + Send + Sync + 'static) -> Self {
-		Self(Arc::new(choose))
+		Self {
+			then: Arc::new(choose),
+			fits: Arc::new(|_| true),
+			narrowed: false,
+		}
+	}
+
+	/// Offers only the metrics that `fits` says yes to.
+	pub fn among(mut self, fits: impl Fn(&Metric) -> bool + Send + Sync + 'static) -> Self {
+		self.fits = Arc::new(fits);
+		self.narrowed = true;
+		self
 	}
 }
 
@@ -38,6 +55,24 @@ pub struct Picking {
 	choose: Choose,
 	/// The person's own metric being made up, if one is.
 	pub new: Option<NewMetric>,
+}
+
+impl Picking {
+	/// Whether `metric` is on the list as it is searched.
+	pub fn lists(&self, metric: &Metric) -> bool {
+		(self.choose.fits)(metric) && metric.matches(&self.query)
+	}
+
+	/// Whether one can be made up here. Not where only some are offered: it
+	/// might not be one of them.
+	pub fn makes_new(&self) -> bool {
+		!self.choose.narrowed
+	}
+
+	/// The message that closes the list, as pressing its field again does.
+	pub fn close(&self) -> Action {
+		Action::Pick(self.key.clone(), self.choose.clone())
+	}
 }
 
 /// A metric being made up.
@@ -167,7 +202,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Chosen(metric) => {
 			if let Some(picking) = store.picking.take() {
-				return Task::done((picking.choose.0)(*metric));
+				return Task::done((picking.choose.then)(*metric));
 			}
 		}
 		Action::New(open) => {
@@ -227,6 +262,30 @@ fn create(state: &mut State) -> Task<Message> {
 	Task::batch([save, update(state, Action::Chosen(Box::new(metric)))])
 }
 
+/// Writes `value` down for now as what `objective` is measured by, in the unit
+/// of its rule. What has come of it shows with the next look for changes.
+pub fn write_down(state: &State, objective: u64, value: f64, note: String) -> Task<Message> {
+	let store = &state.metrics;
+	let Some((_, objective)) = state.config.projects.find_objective(objective) else {
+		return Task::none();
+	};
+	let Some(target) = objective.metric.as_ref().map(|rule| &rule.target) else {
+		return Task::none();
+	};
+	let (Some(metric), Some(path)) = (store.metric(&target.metric), store.path.clone()) else {
+		return Task::none();
+	};
+	if !metric.manual {
+		return Task::none();
+	}
+	let value = target.unit.convert(value, &metric.unit).unwrap_or(value);
+	let now = crate::clock::now().naive_local();
+	let mut reading = Reading::new(metric.key.clone(), now, value);
+	reading.note = note;
+	blocking::run(move || metrics::Store::at(path).put_reading(&reading))
+		.map(|result| Message::Metrics(Action::Saved(result)))
+}
+
 /// The last value of `metric`, in its own unit, for a screen to start from.
 pub fn latest(
 	state: &State,
@@ -250,7 +309,7 @@ pub fn latest(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	use iced_test::Simulator;
 	use zenosyne_core::config::{Measure, PERSONAL_AREA, Pace};
 	use zenosyne_core::metrics::{Edit, Store as Kept};
@@ -285,6 +344,19 @@ mod tests {
 			metrics::objectives::measure(&path, &state.config.projects, today).unwrap();
 		let seen = (1, today);
 		let _ = update(state, Action::Read(seen, Ok(Box::new(read))));
+	}
+
+	/// Waits for what `task` does in the background.
+	fn finish(state: &mut State, task: Task<Message>) {
+		use iced::futures::{StreamExt, executor::block_on};
+		use iced_test::runtime::{Action as Runtime, task};
+
+		let mut stream = task::into_stream(task).unwrap();
+		while let Some(action) = block_on(stream.next()) {
+			if let Runtime::Output(message) = action {
+				let _ = crate::app::update(state, message);
+			}
+		}
 	}
 
 	fn objective(state: &mut State, name: &str) -> u64 {
@@ -390,9 +462,15 @@ mod tests {
 		let _ = life::update(&mut state, life::Action::Rule(id, Edit::Value("-".into())));
 		assert_eq!(saved(&state).unwrap(), rule);
 
-		let path = state.metrics.path.clone().unwrap();
+		// Today's weight is written down right there, in the rule's unit.
 		let today = crate::clock::now().date_naive();
-		Kept::at(&path).put_weight(today, 90.0).unwrap();
+		assert!(panel(&state).find("Value today, in lb").is_ok());
+		let _ = life::update(&mut state, life::Action::CheckInValue("198.4".into()));
+		let written = life::update(&mut state, life::Action::CheckIn);
+		finish(&mut state, written);
+		assert_eq!(state.metrics.error, None);
+		let (_, objective) = state.config.projects.find_objective(id).unwrap();
+		assert!(objective.check_ins.is_empty(), "it is in one place only");
 		reread(&mut state);
 		let (_, objective) = state.config.projects.find_objective(id).unwrap();
 		assert_eq!(objective.pace(today, &state), Pace::Reached);

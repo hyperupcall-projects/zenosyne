@@ -119,7 +119,7 @@ fn open_list<'a>(
 			.current
 			.catalog
 			.iter()
-			.filter(|metric| metric.group == group && metric.matches(&picking.query))
+			.filter(|metric| metric.group == group && picking.lists(metric))
 		{
 			any = true;
 			if let Some(heading) = heading.take() {
@@ -155,28 +155,31 @@ fn open_list<'a>(
 			.padding(8),
 		);
 	}
-	let make = if picking.query.trim().is_empty() {
-		"Make up your own…".to_owned()
-	} else {
-		format!("Make up “{}”…", picking.query.trim())
-	};
-	card(
-		column![
-			controls::text_input("Search: weight, protein, an app…", &picking.query)
-				.id(crate::metrics::SEARCH_ID)
-				.on_input(|query| msg(Action::Query(query)))
-				.size(size)
-				.padding([5, 8])
-				.width(Fill),
-			container(controls::scrollable(list)).max_height(LIST_HEIGHT),
+	let mut content = column![
+		controls::text_input("Search: weight, protein, an app…", &picking.query)
+			.id(crate::metrics::SEARCH_ID)
+			.on_input(|query| msg(Action::Query(query)))
+			.size(size)
+			.padding([5, 8])
+			.width(Fill),
+		container(controls::scrollable(list)).max_height(LIST_HEIGHT),
+	]
+	.spacing(4);
+	if picking.makes_new() {
+		let make = if picking.query.trim().is_empty() {
+			"Make up your own…".to_owned()
+		} else {
+			format!("Make up “{}”…", picking.query.trim())
+		};
+		content = content.push(
 			button(text(make).size(size))
 				.padding([5, 8])
 				.width(Fill)
 				.style(controls::ghost)
 				.on_press(msg(Action::New(true))),
-		]
-		.spacing(4),
-	)
+		);
+	}
+	card(content)
 }
 
 fn card<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {

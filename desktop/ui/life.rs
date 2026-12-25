@@ -12,7 +12,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::life::due_label;
-use zenosyne_core::metrics::{Evidence, Kind, SuccessKind, Window};
+use zenosyne_core::metrics::{Evidence, Kind, SuccessKind, Unit, Window};
 use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
@@ -1275,6 +1275,25 @@ fn review_check_in<'a>(
 				list = list.push(label("No milestones yet. Open it to add some.", metrics));
 			}
 			list.into()
+		}
+		Measure::Metric if let Some(unit) = written_down_in(state, objective) => {
+			let typed = (state.life.review.check_ins.get(&id))
+				.map(String::as_str)
+				.unwrap_or_default();
+			column![
+				label(objective.measure_detail(state).unwrap_or_default(), metrics),
+				add_row(
+					&value_today(unit),
+					typed,
+					"Check in",
+					move |value| msg(Action::ReviewCheckInValue(id, value)),
+					msg(Action::ReviewCheckIn(id)),
+					controls::secondary,
+					metrics,
+				),
+			]
+			.spacing(6)
+			.into()
 		}
 		Measure::Habits | Measure::Metric => {
 			label(objective.measure_detail(state).unwrap_or_default(), metrics).into()
@@ -2686,6 +2705,20 @@ fn metric_record<'a>(
 		.spacing(6)
 		.align_y(Alignment::Center)
 	};
+	if let Some(unit) = written_down_in(state, objective) {
+		content = content.push(
+			container(add_row(
+				&value_today(unit),
+				&open.check_in,
+				"Check in",
+				|value| msg(Action::CheckInValue(value)),
+				msg(Action::CheckIn),
+				controls::secondary,
+				metrics,
+			))
+			.padding(iced::Padding::ZERO.bottom(4)),
+		);
+	}
 	let mut hidden = 0;
 	if let (Some(rule), Some(measured)) = (&objective.metric, state.measured(objective.id)) {
 		let results = &measured.results;
@@ -2733,6 +2766,20 @@ fn metric_record<'a>(
 		);
 	}
 	content.into()
+}
+
+/// The unit an objective's number is written down in, if it is one that the
+/// person writes down.
+fn written_down_in<'a>(state: &State, objective: &'a Objective) -> Option<&'a Unit> {
+	let target = &objective.metric.as_ref()?.target;
+	(state.metrics.metric(&target.metric)?.manual).then_some(&target.unit)
+}
+
+fn value_today(unit: &Unit) -> String {
+	match unit.symbol() {
+		"" => "Value today".into(),
+		symbol => format!("Value today, in {symbol}"),
+	}
 }
 
 /// What a number starts at and is to reach, and its unit.
