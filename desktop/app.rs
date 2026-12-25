@@ -569,6 +569,8 @@ pub struct State {
 	pub inbox: crate::inbox::Inbox,
 	/// Google accounts connected for the Gmail integration.
 	pub accounts: crate::integrations::accounts::Accounts,
+	/// Numbers from everywhere in the app, for what is measured by one.
+	pub metrics: crate::metrics::Store,
 	/// The look for changes other processes made to the database.
 	pub poll: crate::local_poll::Poll,
 }
@@ -600,6 +602,7 @@ pub enum Message {
 	Timetables(crate::timetables::Action),
 	CalendarDialog(crate::google_calendars::Action),
 	Habits(crate::habits::Action),
+	Metrics(crate::metrics::Action),
 	/// An event we deliberately do not act on, such as a key release or a
 	/// press that only needs to be swallowed.
 	Ignored,
@@ -1263,6 +1266,7 @@ impl State {
 			habits: crate::habits::Store::default(),
 			inbox: crate::inbox::Inbox::default(),
 			accounts: crate::integrations::accounts::Accounts::load(),
+			metrics: Default::default(),
 			poll: Default::default(),
 		}
 	}
@@ -1797,6 +1801,7 @@ fn boot_state() -> State {
 
 	state.alarms.keep_in(database.clone());
 	state.timekeeping.keep_in(database.clone());
+	state.metrics.keep_in(database.clone());
 	state.habits.keep_in(database);
 	errors::capture(&mut state);
 
@@ -2040,6 +2045,7 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::Timetables(action) => crate::timetables::update(state, action),
 		Message::CalendarDialog(action) => crate::google_calendars::update(state, action),
 		Message::Habits(action) => crate::habits::update(state, action),
+		Message::Metrics(action) => crate::metrics::update(state, action),
 		Message::Picker(action) => crate::ui::controls::update(state, action),
 		Message::Ignored => Task::none(),
 		Message::OpenEventLink(url) => {

@@ -51,6 +51,17 @@ pub struct Crossing {
 	pub value: f64,
 }
 
+impl Crossing {
+	/// "Met at 199 lb", "No longer met at 201 lb".
+	pub fn label(&self, target: &Target) -> String {
+		format!(
+			"{} at {}",
+			if self.met { "Met" } else { "No longer met" },
+			target.unit.show(self.value)
+		)
+	}
+}
+
 /// A target's whole record.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Results {
@@ -70,6 +81,9 @@ pub struct Results {
 	pub recent_unknown: u32,
 	/// Whether the target as a whole is reached.
 	pub reached: bool,
+	/// The last reading from before it began, in the target's unit. It shows
+	/// where things stand until there is a newer one, and counts for nothing.
+	pub before: Option<f64>,
 	/// How far along it is, from 0 to 1, when that can be told.
 	pub progress: Option<f64>,
 }
@@ -78,6 +92,11 @@ impl Results {
 	/// The last period with a value, and that value.
 	pub fn latest(&self) -> Option<&PeriodResult> {
 		self.periods.iter().rev().find(|one| one.value.is_some())
+	}
+
+	/// Where it stands: its last value, even one from before it began.
+	pub fn now(&self) -> Option<f64> {
+		self.latest().and_then(|one| one.value).or(self.before)
 	}
 
 	pub fn current(&self) -> Option<&PeriodResult> {
@@ -107,6 +126,42 @@ impl Results {
 		self.periods.iter().filter(|one| one.state == state).count() as u32
 	}
 
+	/// The record in lines of a name and what it is, for a list.
+	pub fn facts(&self, target: &Target, today: NaiveDate) -> Vec<(&'static str, String)> {
+		let nouns = |count: u32| {
+			crate::life::plural(
+				count as usize,
+				target.window.noun(),
+				&format!("{}s", target.window.noun()),
+			)
+		};
+		let mut facts = Vec::new();
+		if let Some(first) = self.first_met {
+			facts.push(("First met", first.label(today)));
+		}
+		if let (Some(since), Some(holds)) = (self.since(), self.holds())
+			&& Some(since) != self.first_met
+		{
+			let name = if holds { "Met since" } else { "Missed since" };
+			facts.push((name, since.label(today)));
+		}
+		let (met, missed) = (self.count(State::Met), self.count(State::Missed));
+		if met + missed > 0 {
+			facts.push(("Met", format!("{met} of {}", nouns(met + missed))));
+			let best = if self.best_streak > self.streak {
+				format!(" (best {})", self.best_streak)
+			} else {
+				String::new()
+			};
+			facts.push(("Streak", format!("{}{best}", nouns(self.streak))));
+		}
+		let unknown = self.count(State::Unknown);
+		if unknown > 0 {
+			facts.push(("Without data", nouns(unknown)));
+		}
+		facts
+	}
+
 	/// How it stands, in a few words: "198.6 lb", "5 of the last 7 days",
 	/// "2 of 4 weeks in a row".
 	pub fn summary(&self, target: &Target) -> String {
@@ -120,7 +175,7 @@ impl Results {
 			}
 		};
 		match target.success.kind {
-			SuccessKind::Now => match self.latest().and_then(|one| one.value) {
+			SuccessKind::Now => match self.now() {
 				Some(value) => target.unit.show(value),
 				None => "Nothing recorded yet".into(),
 			},
@@ -176,8 +231,15 @@ impl Target {
 				}
 			})
 			.collect();
+		let before = samples
+			.iter()
+			.rev()
+			.find(|sample| sample.date < from)
+			.filter(|_| metric.kind == Kind::Level)
+			.map(|sample| metric.value_in(sample.value, &self.unit));
 		let mut results = Results {
 			periods,
+			before,
 			..Results::default()
 		};
 		self.tally(&mut results);
@@ -260,13 +322,13 @@ impl Target {
 			SuccessKind::Often => share(results.recent_met, met),
 			SuccessKind::InARow => share(results.streak, met),
 			SuccessKind::Now => {
-				let now = results.latest()?.value?;
+				let now = results.now()?;
 				let first = || {
 					results
 						.periods
 						.iter()
 						.find_map(|one| one.value)
-						.unwrap_or_default()
+						.unwrap_or(now)
 				};
 				let from = match kind {
 					Kind::Level => baseline.unwrap_or_else(first),
@@ -356,6 +418,22 @@ mod tests {
 		assert!(results.reached);
 		assert_eq!(results.progress, Some(1.0));
 		assert_eq!(results.summary(&goal), "198 lb");
+		let facts: Vec<_> = results
+			.facts(&goal, day(9))
+			.into_iter()
+			.map(|(name, value)| format!("{name}: {value}"))
+			.collect();
+		assert_eq!(
+			facts,
+			[
+				"First met: May 5",
+				"Met since: May 9",
+				"Met: 2 of 5 days",
+				"Streak: 1 day",
+				"Without data: 4 days",
+			]
+		);
+		assert_eq!(results.crossings[1].label(&goal), "No longer met at 201 lb");
 		// Days without weighing do not undo it.
 		assert!(at(12).reached);
 
@@ -488,6 +566,21 @@ mod tests {
 		let weighed = samples(&[(1, 82.0), (2, 79.0), (3, 78.5), (4, 80.5)]);
 		let results = goal.evaluate(&weight, &weighed, None, None, day(4));
 		assert_eq!(states(&results), [Missed, Missed, Met, Met]);
+	}
+
+	#[test]
+	fn a_reading_from_before_it_began_says_where_it_starts_and_settles_nothing() {
+		let weight = metric(Unit::Kilogram, Kind::Level);
+		let mut goal = Target::for_metric(&weight);
+		goal.rule = Rule::new(Comparison::Below, 80.0);
+		let weighed = samples(&[(1, 90.0), (3, 85.0)]);
+		let at = |baseline| goal.evaluate(&weight, &weighed, Some(day(4)), baseline, day(5));
+		let results = at(Some(90.0));
+		assert_eq!(states(&results), [Unknown, InProgress]);
+		assert_eq!(results.summary(&goal), "85 kg");
+		assert_eq!(results.progress, Some(0.5));
+		assert_eq!(at(None).progress, Some(0.0));
+		assert!(!results.reached);
 	}
 
 	#[test]

@@ -10,7 +10,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use super::{Reader, Result, State, Store, Target, Window};
+use super::{Metric, Reader, Result, State, Store, Target, Window};
 use crate::habits::{Habit, Kind, Library, Mark};
 
 /// What marks a habit's days.
@@ -26,12 +26,21 @@ pub struct HabitRule {
 	pub since: Option<NaiveDate>,
 }
 
+impl HabitRule {
+	/// "Protein at least 150 g a day".
+	pub fn label(&self, metric: &Metric) -> String {
+		format!("{} {}", metric.name, self.target.label(metric.kind))
+	}
+}
+
 /// The windows a rule can have, as a habit is marked day by day.
 pub const WINDOWS: [Window; 2] = [Window::Day, Window::Rolling(7)];
 
 /// A habit's days as its rule marks them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Measured {
+	/// What it is measured by, unless that is gone.
+	pub metric: Option<Metric>,
 	pub marks: BTreeMap<NaiveDate, Mark>,
 	/// How the day still going on will be marked if nothing more happens.
 	pub if_over: Option<(NaiveDate, Mark)>,
@@ -71,10 +80,13 @@ pub fn marks(reader: &Reader, habit: &Habit, rule: &HabitRule) -> Result<Measure
 	if !matches!(target.window, Window::Day | Window::Rolling(_)) {
 		target.window = Window::Day;
 	}
-	let Some(results) = reader.results(&target, rule.since, None)? else {
-		return Ok(Measured::default());
+	let mut measured = Measured {
+		metric: reader.metric(&target.metric)?,
+		..Measured::default()
 	};
-	let mut measured = Measured::default();
+	let Some(results) = reader.results(&target, rule.since, None)? else {
+		return Ok(measured);
+	};
 	for one in &results.periods {
 		match one.state {
 			State::Met => {
@@ -98,13 +110,14 @@ pub fn marks(reader: &Reader, habit: &Habit, rule: &HabitRule) -> Result<Measure
 	Ok(measured)
 }
 
-/// Fills in the marks of every habit with a rule. Costs one small read when
-/// none has one.
+/// Gives every habit that has one its rule, and the marks that go with it.
+/// Costs one small read when none has one.
 pub fn apply(path: &Path, library: &mut Library, today: NaiveDate) -> Result<()> {
+	let mut rules = Store::at(path).habit_rules()?;
 	for habit in &mut library.habits {
 		habit.measured = None;
+		habit.rule = rules.get(&habit.id).cloned();
 	}
-	let rules = Store::at(path).habit_rules()?;
 	if !library
 		.habits
 		.iter()
@@ -113,6 +126,7 @@ pub fn apply(path: &Path, library: &mut Library, today: NaiveDate) -> Result<()>
 		return Ok(());
 	}
 	let earliest = today - super::HISTORY;
+	rules.retain(|id, _| library.habit(id).is_some());
 	let since = rules
 		.values()
 		.map(|rule| rule.since.unwrap_or(earliest))

@@ -6,8 +6,8 @@
 //! than one way, so it has no measure or deadline of its own. Its progress is
 //! that of its objectives. An **objective** is concrete (SMART, or a key
 //! result): it says how a goal will be reached, has a time frame, and is
-//! measured by a number, a checklist of milestones, or the habits that carry
-//! it out.
+//! measured by a number, a checklist of milestones, the habits that carry it
+//! out, or something the app records anyway.
 //!
 //! Every list item has an `id` or a `date`, which is how the shared document
 //! merge tells items apart.
@@ -158,10 +158,19 @@ pub enum Measure {
 	Milestones,
 	/// The average strength of the habits that carry it out.
 	Habits,
+	/// By a rule over something the app records anyway, such as weight, a
+	/// nutrient or the time spent in an app (see [`crate::metrics`]).
+	Metric,
 }
 
 impl Measure {
-	pub const ALL: [Self; 4] = [Self::None, Self::Number, Self::Milestones, Self::Habits];
+	pub const ALL: [Self; 5] = [
+		Self::None,
+		Self::Metric,
+		Self::Number,
+		Self::Milestones,
+		Self::Habits,
+	];
 
 	pub fn label(self) -> &'static str {
 		match self {
@@ -169,6 +178,20 @@ impl Measure {
 			Self::Number => "Number",
 			Self::Milestones => "Milestones",
 			Self::Habits => "Habits",
+			Self::Metric => "Tracked number",
+		}
+	}
+
+	/// What choosing it means.
+	pub fn hint(self) -> &'static str {
+		match self {
+			Self::None => "You mark it done yourself.",
+			Self::Number => "A number you check in by hand.",
+			Self::Milestones => "Steps you tick off.",
+			Self::Habits => "The average strength of the habits that carry it out.",
+			Self::Metric => {
+				"A number Zenosyne already records, such as weight, protein or the time in an app, held against a rule."
+			}
 		}
 	}
 
@@ -219,6 +242,9 @@ pub enum Pace {
 	/// Less done than the time gone by would call for.
 	Behind,
 	OnTrack,
+	/// What it is measured by says it is there. It is still up to the person
+	/// to call it done.
+	Reached,
 	/// Nothing to compare against: no time frame, or no measured progress.
 	Open,
 }
@@ -232,6 +258,7 @@ impl Pace {
 			Self::Overdue => "Overdue",
 			Self::Behind => "Behind",
 			Self::OnTrack => "On track",
+			Self::Reached => "Reached",
 			Self::Open => "In progress",
 		}
 	}

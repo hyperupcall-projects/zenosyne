@@ -12,6 +12,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::life::due_label;
+use zenosyne_core::metrics::{Evidence, Kind, SuccessKind, Window};
 use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
@@ -25,6 +26,7 @@ use super::controls;
 use super::layout::Metrics;
 use super::page_tabs;
 use super::section_icon::{ActionIcon, action as icon};
+use super::target_editor;
 
 /// What an area or project without a color of its own is drawn with.
 const NO_COLOR: Color = Color::from_rgb(0.62, 0.62, 0.64);
@@ -227,7 +229,7 @@ enum Tone {
 
 fn pace_tone(pace: Pace) -> Tone {
 	match pace {
-		Pace::Done | Pace::OnTrack => Tone::Good,
+		Pace::Done | Pace::Reached | Pace::OnTrack => Tone::Good,
 		Pace::Behind => Tone::Warn,
 		Pace::Overdue => Tone::Bad,
 		Pace::Open => Tone::Accent,
@@ -421,10 +423,6 @@ fn pace_chip<'a>(pace: Pace, size: f32) -> Element<'a, Message> {
 	chip(pace.label(), pace_tone(pace), size)
 }
 
-fn score_of(state: &State) -> impl Fn(&str) -> Option<f64> + '_ {
-	move |habit| habit_score(state, habit)
-}
-
 /// Where an objective sits: its goal and area.
 fn objective_context(area: &LifeArea, objective: &Objective) -> String {
 	match area.goal(objective.goal) {
@@ -444,12 +442,11 @@ fn objective_card<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let today = crate::life::today();
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
+	let progress = objective.progress(state);
+	let pace = objective.pace(today, state);
 
 	let mut footer = row![].spacing(8).align_y(Alignment::Center);
-	if let Some(detail) = objective.measure_detail(&score_of(state)) {
+	if let Some(detail) = objective.measure_detail(state) {
 		footer = footer.push(label(detail, metrics).width(Fill));
 	} else {
 		footer = footer.push(Space::new().width(Fill));
@@ -505,9 +502,8 @@ fn objective_row<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let today = crate::life::today();
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
+	let progress = objective.progress(state);
+	let pace = objective.pace(today, state);
 	let mut right = row![].spacing(6).align_y(Alignment::Center);
 	if objective.focus {
 		right = right.push(chip("Focus", Tone::Accent, size));
@@ -532,7 +528,7 @@ fn objective_row<'a>(
 		words = words.push(progress_line(progress, area_color(area), metrics));
 	}
 	let mut details = Vec::new();
-	if let Some(detail) = objective.measure_detail(&score_of(state)) {
+	if let Some(detail) = objective.measure_detail(state) {
 		details.push(detail);
 	}
 	if let Some(due) = objective.due {
@@ -1209,9 +1205,8 @@ fn review_check_in<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let id = objective.id;
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
+	let progress = objective.progress(state);
+	let pace = objective.pace(today, state);
 
 	let mut content = column![
 		row![
@@ -1281,13 +1276,9 @@ fn review_check_in<'a>(
 			}
 			list.into()
 		}
-		Measure::Habits => label(
-			objective
-				.measure_detail(&score_of(state))
-				.unwrap_or_default(),
-			metrics,
-		)
-		.into(),
+		Measure::Habits | Measure::Metric => {
+			label(objective.measure_detail(state).unwrap_or_default(), metrics).into()
+		}
 		Measure::None => button(text("Mark done").size(size - 1.0))
 			.on_press(msg(Action::ObjectiveStatus(id, Status::Done)))
 			.style(controls::secondary)
@@ -1882,9 +1873,8 @@ fn objective_line<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let today = crate::life::today();
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
+	let progress = objective.progress(state);
+	let pace = objective.pace(today, state);
 	let selection = Selection::Objective(objective.id);
 	let picked = picked == Some(selection);
 
@@ -2168,7 +2158,6 @@ fn goal_panel<'a>(
 ) -> Element<'a, Message> {
 	let size = metrics.label();
 	let id = goal.id;
-	let score = score_of(state);
 
 	let summary = controls::text_editor(&open.goal_summary)
 		.placeholder("What reaching it looks like")
@@ -2213,7 +2202,7 @@ fn goal_panel<'a>(
 		row![
 			status_picker,
 			container(progress_line(
-				area.goal_progress(goal, &score),
+				area.goal_progress(goal, state),
 				area_color(area),
 				metrics
 			))
@@ -2455,12 +2444,20 @@ fn objective_panel<'a>(
 	});
 
 	let mut measure = column![property("Measure", measure_picker, metrics)].spacing(4);
-	if objective.measure == Measure::Number {
-		measure = measure.push(property(
-			"",
-			number_range(objective, open, metrics),
-			metrics,
-		));
+	match objective.measure {
+		Measure::Number => {
+			measure = measure.push(property(
+				"",
+				number_range(objective, open, metrics),
+				metrics,
+			));
+		}
+		Measure::Metric => {
+			for line in metric_rule(state, objective, open, metrics) {
+				measure = measure.push(line);
+			}
+		}
+		_ => {}
 	}
 
 	column![
@@ -2524,9 +2521,8 @@ fn objective_progress<'a>(
 	let size = metrics.label();
 	let id = objective.id;
 	let today = crate::life::today();
-	let score = score_of(state);
-	let progress = objective.progress(&score);
-	let pace = objective.pace(today, &score);
+	let progress = objective.progress(state);
+	let pace = objective.pace(today, state);
 	let done = objective.status == Status::Done;
 
 	let set = |caption: &'static str, status: Status| {
@@ -2551,7 +2547,7 @@ fn objective_progress<'a>(
 		.flatten();
 	let mut content = column![
 		row![
-			text(objective.measure_detail(&score).unwrap_or_default())
+			text(objective.measure_detail(state).unwrap_or_default())
 				.size(size)
 				.width(Fill),
 			pace_chip(pace, size),
@@ -2584,7 +2580,157 @@ fn objective_progress<'a>(
 				metrics,
 			));
 		}
+		Measure::Metric => {
+			content = content.push(metric_record(state, objective, open, metrics));
+			if pace == Pace::Reached {
+				content = content.push(set("Mark as done", Status::Done));
+			}
+		}
 		Measure::None => {}
+	}
+	content.into()
+}
+
+/// The metric an objective is measured by, and the rule it is held against.
+fn metric_rule<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
+	let id = objective.id;
+	let key = format!("objective-{id}");
+	let form = open.rule.as_ref();
+	let name = form.map(|form| {
+		let key = &form.target().metric;
+		form.metric()
+			.or_else(|| state.metrics.metric(key))
+			.map_or_else(
+				|| "No longer available".to_owned(),
+				|metric| metric.name.clone(),
+			)
+	});
+	let choose =
+		crate::metrics::Choose::new(move |metric| msg(Action::Metric(id, Box::new(metric))));
+	let mut lines = vec![property(
+		"Number",
+		target_editor::metric_field(&key, name, choose, metrics),
+		metrics,
+	)];
+	if let Some(list) = target_editor::metric_list(state, &key, metrics) {
+		lines.push(property("", list, metrics));
+	}
+	let Some(form) = form else {
+		lines.push(property(
+			"",
+			label(Measure::Metric.hint(), metrics),
+			metrics,
+		));
+		return lines;
+	};
+	let on = move |edit| msg(Action::Rule(id, edit));
+	lines.push(property(
+		"Is",
+		target_editor::rule_row(form, on, metrics),
+		metrics,
+	));
+	lines.push(property(
+		"Over",
+		target_editor::window_row(form, &Window::CHOICES, on, metrics),
+		metrics,
+	));
+	lines.push(property(
+		"Reached",
+		target_editor::success_row(form, on, metrics),
+		metrics,
+	));
+	let target = form.target();
+	if form.kind() == Kind::Level && target.success.kind == SuccessKind::Now {
+		lines.push(property(
+			"Started at",
+			row![
+				controls::text_input("First reading", &open.rule_baseline)
+					.on_input(move |text| msg(Action::RuleBaseline(id, text)))
+					.size(metrics.label())
+					.padding([3, 6])
+					.width(Length::Fixed(metrics.label() * 7.0)),
+				label(target.unit.symbol().to_owned(), metrics),
+			]
+			.spacing(6)
+			.align_y(Alignment::Center),
+			metrics,
+		));
+	}
+	lines.push(property("", target_editor::missing(form, metrics), metrics));
+	lines
+}
+
+/// How an objective measured by a metric has gone: since when its rule holds,
+/// how often it did, and each time that changed.
+fn metric_record<'a>(
+	state: &'a State,
+	objective: &'a Objective,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	/// How far back its history goes on the page.
+	const MOST: usize = 30;
+	let size = metrics.label();
+	let today = crate::life::today();
+	let mut content = column![].spacing(2).width(Fill);
+	let line = |name: String, value: String| {
+		row![
+			label(name, metrics).width(Length::Fixed(size * 7.0)),
+			text(value).size(size - 1.0).width(Fill),
+		]
+		.spacing(6)
+		.align_y(Alignment::Center)
+	};
+	let mut hidden = 0;
+	if let (Some(rule), Some(measured)) = (&objective.metric, state.measured(objective.id)) {
+		let results = &measured.results;
+		for (name, value) in results.facts(&rule.target, today) {
+			content = content.push(line(name.to_owned(), value));
+		}
+		if open.show_all {
+			for crossing in results.crossings.iter().take(MOST) {
+				content = content.push(line(
+					crossing.period.label(today),
+					crossing.label(&rule.target),
+				));
+			}
+		}
+		hidden += results.crossings.len();
+	}
+	// What was written down by hand before it was linked is still its past.
+	if open.show_all {
+		for check_in in objective.check_ins.iter().rev().take(MOST) {
+			content = content.push(line(
+				full_date(check_in.date),
+				format!(
+					"Checked in {} {}",
+					crate::life::format_number(check_in.value),
+					objective.unit
+				),
+			));
+		}
+	}
+	hidden += objective.check_ins.len();
+	if hidden > 0 {
+		content = content.push(
+			button(
+				text(if open.show_all {
+					"Hide its history"
+				} else {
+					"Show its history"
+				})
+				.size(size - 1.0)
+				.style(text::secondary),
+			)
+			.padding([2, 6])
+			.on_press(msg(Action::ShowAll))
+			.style(controls::ghost),
+		);
 	}
 	content.into()
 }

@@ -168,7 +168,7 @@ impl Reader {
 	/// own, and one for each habit, screen-time group, app and website.
 	pub fn catalog(&self) -> Result<Vec<Metric>> {
 		let mut metrics = catalog::built_in(self.settings.food.imperial);
-		metrics.extend(self.definitions.iter().map(custom));
+		metrics.extend(self.definitions.iter().map(Definition::metric));
 		for habit in &self.library()?.habits {
 			let named = |prefix: &str| self.metric(&format!("{prefix}:{}", habit.id).into());
 			if habit.archived {
@@ -217,7 +217,7 @@ impl Reader {
 				.definitions
 				.iter()
 				.find(|definition| definition.id == subject)
-				.map(custom),
+				.map(Definition::metric),
 			HABIT | HABIT_TIMES | HABIT_STRENGTH => {
 				let library = self.library()?;
 				let Some(habit) = library.habits.iter().find(|habit| habit.id == subject) else {
@@ -623,18 +623,6 @@ fn nutrient(key: &str) -> Option<Nutrient> {
 		.iter()
 		.copied()
 		.find(|nutrient| nutrient.key() == key)
-}
-
-fn custom(definition: &Definition) -> Metric {
-	Metric::new(
-		definition.key(),
-		definition.name.clone(),
-		Group::Custom,
-		definition.unit.clone(),
-		definition.kind,
-	)
-	.better(definition.better)
-	.manual()
 }
 
 fn app(package: &str, label: &str, opens: bool) -> Metric {

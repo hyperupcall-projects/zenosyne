@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, Duration, Months, NaiveDate, NaiveTime, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 
-use crate::metrics::habits::Measured;
+use crate::metrics::habits::{HabitRule, Measured};
 
 /// The Google extended property naming the habit an event belongs to.
 pub const LINK_PROPERTY: &str = "ttHabit";
@@ -550,9 +550,13 @@ pub struct Habit {
 	/// Offered as the cause when a time block's focus is broken.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub distraction: bool,
-	/// The days its rule marks, for a habit that has one. Worked out when the
-	/// habits are read (see [`crate::metrics::habits`]) and never saved.
-	/// `marks` holds what was marked by hand, which wins.
+	/// What marks its days by itself, if anything does (see
+	/// [`crate::metrics::habits`]). [`store::Storage`] keeps it, in a table of
+	/// its own.
+	#[serde(skip)]
+	pub rule: Option<HabitRule>,
+	/// The days the rule marks, worked out when the habits are read and never
+	/// saved. `marks` holds what was marked by hand, which wins.
 	#[serde(skip)]
 	pub measured: Option<Measured>,
 }
@@ -580,6 +584,7 @@ impl Habit {
 			values: BTreeMap::new(),
 			area: crate::config::OTHER_AREA,
 			distraction: false,
+			rule: None,
 			measured: None,
 		}
 	}
@@ -601,6 +606,25 @@ impl Habit {
 		self.marks.get(&day).copied().or_else(|| {
 			let today = crate::clock::now().date_naive();
 			self.measured.as_ref()?.mark(day, today)
+		})
+	}
+
+	/// What marks its days by itself: "Protein at least 150 g a day".
+	pub fn rule_label(&self) -> Option<String> {
+		let rule = self.rule.as_ref()?;
+		let metric = self.measured.as_ref()?.metric.as_ref()?;
+		Some(rule.label(metric))
+	}
+
+	/// What to say about its rule where `day` is answered. An answer given by
+	/// hand goes before the rule's.
+	pub fn rule_note(&self, day: NaiveDate) -> Option<String> {
+		let rule = self.rule_label()?;
+		let by_rule = !self.marks.contains_key(&day) && self.mark_on(day).is_some();
+		Some(if by_rule {
+			format!("Marked by itself: {rule}. A different answer here goes before it.")
+		} else {
+			format!("Marks itself: {rule}")
 		})
 	}
 

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::Library;
+use crate::metrics::store::set_habit_rule;
 use crate::task_db::{self, keys};
 
 /// A writable relational habit library with a baseline per editor. Only a
@@ -38,20 +39,8 @@ impl Storage {
 		let Some(path) = self.path() else {
 			return Ok(None);
 		};
-		let mut result: Option<Library> =
-			task_db::read_document(path, keys::HABITS).map_err(|error| {
-				log::warn!("the saved habits could not be read: {error}");
-				"The saved habits could not be read, so changes to habits will not be saved."
-					.to_owned()
-			})?;
+		let result = read(path)?;
 		*self.baseline.lock().map_err(|e| e.to_string())? = result.clone().unwrap_or_default();
-		if let Some(library) = &mut result {
-			let today = crate::clock::now().date_naive();
-			// What was marked by hand is still right without the rules.
-			if let Err(error) = crate::metrics::habits::apply(path, library, today) {
-				log::warn!("the habits' rules could not be worked out: {error}");
-			}
-		}
 		Ok(result)
 	}
 
@@ -77,12 +66,49 @@ impl Storage {
 				&serde_json::to_value(library).map_err(|e| e.to_string())?,
 			)
 			.map_err(|e| e.to_string())?;
+			save_rules(&tx, &baseline, library)?;
 			tx.commit().map_err(|e| e.to_string())?;
 			*baseline = library.clone();
 			Ok(())
 		};
 		save().map_err(|error| format!("Could not save habits: {error}"))
 	}
+}
+
+/// The habits kept at `path`, marked by their rules as of now.
+pub fn read(path: &Path) -> Result<Option<Library>, String> {
+	let mut result: Option<Library> =
+		task_db::read_document(path, keys::HABITS).map_err(|error| {
+			log::warn!("the saved habits could not be read: {error}");
+			"The saved habits could not be read, so changes to habits will not be saved.".to_owned()
+		})?;
+	if let Some(library) = &mut result {
+		let today = crate::clock::now().date_naive();
+		// What was marked by hand is still right without the rules.
+		if let Err(error) = crate::metrics::habits::apply(path, library, today) {
+			log::warn!("the habits' rules could not be worked out: {error}");
+		}
+	}
+	Ok(result)
+}
+
+/// Saves the rules that differ from `before`. They are not part of the
+/// habits' own tables, which older versions share.
+fn save_rules(db: &rusqlite::Connection, before: &Library, after: &Library) -> Result<(), String> {
+	for habit in &after.habits {
+		let was = before
+			.habit(&habit.id)
+			.and_then(|habit| habit.rule.as_ref());
+		if habit.rule.as_ref() != was {
+			set_habit_rule(db, &habit.id, habit.rule.as_ref())?;
+		}
+	}
+	for habit in before.habits.iter().filter(|habit| habit.rule.is_some()) {
+		if after.habit(&habit.id).is_none() {
+			set_habit_rule(db, &habit.id, None)?;
+		}
+	}
+	Ok(())
 }
 
 #[cfg(test)]
@@ -100,6 +126,50 @@ mod tests {
 		library.habits.push(Habit::new("run", "Run"));
 		storage.save(&library).unwrap();
 		assert_eq!(Storage::load(Some(path)).unwrap().1, library);
+	}
+
+	#[test]
+	fn a_rule_is_kept_with_its_habit_and_goes_with_it() {
+		use crate::metrics::{Comparison, Rule, Store, Target, habits::HabitRule};
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("habits.sqlite3");
+		let rules = || Store::at(&path).habit_rules().unwrap();
+		let (storage, mut library) = Storage::load(Some(path.clone())).unwrap();
+		let mut habit = Habit::new("water", "Drink water");
+		let rule = HabitRule {
+			target: Target {
+				metric: "food.water".into(),
+				rule: Rule::new(Comparison::AtLeast, 2000.0),
+				..Target::default()
+			},
+			since: None,
+		};
+		habit.rule = Some(rule.clone());
+		library.habits.push(habit);
+		storage.save(&library).unwrap();
+		assert_eq!(rules()["water"], rule);
+
+		let (storage, mut library) = Storage::load(Some(path.clone())).unwrap();
+		assert_eq!(library.habits[0].rule, Some(rule.clone()));
+		assert!(library.habits[0].measured.is_some());
+		// Another device changes it, and an edit elsewhere leaves that alone.
+		let mut other = rule.clone();
+		other.target.rule.value = 1500.0;
+		Store::at(&path)
+			.set_habit_rule("water", Some(&other))
+			.unwrap();
+		library.habits[0].name = "Water".into();
+		storage.save(&library).unwrap();
+		assert_eq!(rules()["water"], other);
+
+		library.habits[0].rule = None;
+		storage.save(&library).unwrap();
+		assert!(rules().is_empty());
+		library.habits[0].rule = Some(rule);
+		storage.save(&library).unwrap();
+		library.habits.clear();
+		storage.save(&library).unwrap();
+		assert!(rules().is_empty(), "nothing is left to mark");
 	}
 
 	#[test]
