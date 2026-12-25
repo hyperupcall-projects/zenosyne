@@ -327,18 +327,12 @@ For a custom build/runtime location, set `CEF_PATH` at build time and
 
 Normal installs also build `core/examples/sync_database`, install it as
 `zenosyne-database-sync`, and enable `zenosyne-database-sync.service`. It syncs
-SQLite user documents and settings with the Turso server configured in
-**Settings → Database sync** while windows are closed. The URL is this device's
-`database_sync.url` setting; an empty URL disables sync. No server is configured by default. Its replica owner lock is shared with the panel and dock workers, so
-only one process opens the native replica at a time. `--no-enable` installs the
+SQLite user documents and settings with the Zenosyne sync server entered in
+**Settings → Database sync** while windows are closed. No server is configured
+by default. Its owner lock is shared with the panel and dock workers, so only
+one process syncs at a time. `--no-enable` installs the
 unit without starting it; uninstall removes the worker and unit but keeps data.
-The same service syncs with the Zenosyne sync server where that is turned on, at
-the bottom of Settings.
 
 `install-sync-server.sh` installs that server on the computer that is to run it.
 It is separate from the app: `install.sh` and `uninstall.sh` leave it alone. See
-[Zenosyne sync server](../docs/setup.md#zenosyne-sync-server-opt-in).
-
-A replica that is damaged, or belongs to another server, is replaced on its own.
-It can also be deleted by hand (`turso/` next to the database) while Zenosyne is
-not running: it is rebuilt from the server. Never copy it to another device. Retain server backups separately.
+[Zenosyne sync server](../docs/setup.md#database-sync).

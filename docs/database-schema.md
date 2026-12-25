@@ -14,9 +14,7 @@ There is one database per device:
 | Android | `<app files dir>/data/zenosyne/zenosyne.sqlite3` |
 | Tests | A scratch directory per run (see `config::isolated`) |
 
-The path comes from `task_db::path()` (`core/src/task_db.rs`). Next to it,
-`turso/` holds the Turso replica that the sync worker uses. Only the worker
-opens that file (see [On the server](#on-the-server)).
+The path comes from `task_db::path()` (`core/src/task_db.rs`).
 
 How the file is opened:
 
@@ -57,7 +55,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `21` | The app's tables, indexes and triggers are prefixed `zenosyne_` instead of `timeparagon_` (or `timeslay_`), and the built-in calendar sources' IDs are prefixed `zenosyne:` instead of `timeparagon:` (or `timeslay:`). |
 | `22` | AI model IDs are shared settings instead of this device's own. |
 | `23` | Hidden events are shared in `event_metadata`. |
-| `24` | Everything shared syncs field by field ([Device sync](#device-sync-turso)). The tables of the two formats before it go. |
+| `24` | Everything shared syncs field by field ([Device sync](#device-sync)). The tables of the two formats before it go. |
 | `25` | The [food tables](#food). |
 | `26` | Current (`task_db::SCHEMA_VERSION`). The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
 | anything else | Refused: `Unsupported database schema N; expected 26`. |
@@ -290,7 +288,7 @@ The tables fall into these groups:
 | [Screen time](#screen-time) | `screen_time_usage`, `screen_time_apps` | `settings::schema::create_data` |
 | [Dashboards](#dashboards) | `dashboards`, `dashboard_widgets` | `settings::schema::create_data` |
 | [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
-| [Device sync](#device-sync-turso) | `zenosyne_sync_state`, `zenosyne_sync_cells`, `zenosyne_sync_dirty`, `zenosyne_sync_peers`, `zenosyne_sync_retired`, `zenosyne_sync_texts` + triggers | `database_sync::store::enroll` |
+| [Device sync](#device-sync) | `zenosyne_sync_state`, `zenosyne_sync_cells`, `zenosyne_sync_dirty`, `zenosyne_sync_peers`, `zenosyne_sync_retired`, `zenosyne_sync_texts` + triggers | `database_sync::store::enroll` |
 
 None of the Google tables, nor `sleep_nights` and `food_products`, are
 replicated between devices. Four `documents` rows, the rows of `settings`,
@@ -832,15 +830,14 @@ knows nothing about them still increments the counters.
 
 ---
 
-## Device sync (Turso)
+## Device sync
 
 What is shared (four [documents](#documents), the rows of `settings`, `notes`,
 `event_metadata` and the [food tables](#food), and the
 [normalized tables](#normalized-habits-brain-dumps-and-task-work)) syncs one
-field at a time, through the Turso server in `database_sync.url`. All of it
-follows the same rules (`core/src/database_sync`). On devices that opted in,
-[another server](#the-zenosyne-sync-server) takes the place of Turso; only
-[On the server](#on-the-server) is different then.
+field at a time, through the [Zenosyne sync server](#on-the-server) at
+`database_sync.zenosyne_server_url`. All of it follows the same rules
+(`core/src/database_sync`).
 
 Sync keeps the latest version of every field, a **cell**, with the time it was
 set. It keeps no history of edits, so there is nothing to replay or compact.
@@ -851,26 +848,25 @@ arrived in.
 flowchart LR
     A[App writes a table] -- trigger --> D[zenosyne_sync_dirty]
     D -- capture --> C[(zenosyne_sync_cells)]
-    C -- "send: seq > pushed" --> R[(Turso<br/>zenosyne_changes_v2)]
+    C -- "send: seq > pushed" --> R[(Sync server)]
     R -- "read: seq > last seen<br/>of each other device" --> C
     C -- project --> A
 ```
 
 The apps only read and write their ordinary tables, and never wait for sync.
-One worker does the rest every five seconds, in whichever process holds an OS
-lock (`zenosyne-sync.owner`). Only it opens the Turso replica. Each exchange
-(`database_sync::cycle`):
+One worker does the rest as things happen, in whichever process holds an OS
+lock (`zenosyne-sync.owner`). Each exchange (`live::exchange`):
 
 1. **Capture** (`store::capture`). For each row an app changed, compare it with
    its cells and stamp the fields that differ. This also runs while offline, so
    an edit keeps the time it was made.
-2. **Read** (`remote::fetch`). Pull, look up how far each device has published,
-   and read only what is new. When nothing is, this is one small query.
+2. **Read** (`live::Client::fetch`). Look up how far each device has published,
+   and read only what is new. When nothing is, this is one small request.
 3. **Merge and project** (`store::receive`). Keep the winning version of each
    cell and write the rows that changed to the tables the apps read. This is
    one `IMMEDIATE` transaction that captures again first, so a save made during
    the network request is merged rather than overwritten.
-4. **Send** (`remote::publish`) this device's new cells, push, and record that
+4. **Send** (`live::Client::publish`) this device's new cells, and record that
    they arrived.
 
 Every step can be repeated, so after an interruption the next exchange carries
@@ -946,51 +942,10 @@ creates them and replaces any that differ from what the build would create
 
 ### On the server
 
-```sql
--- in turso/replica-<server>.db, replicated to the server
-CREATE TABLE zenosyne_changes_v2 (
-  device TEXT, table_name TEXT, row_key TEXT, field TEXT,
-  life INTEGER, hlc INTEGER, value TEXT, seen TEXT, seq INTEGER,
-  PRIMARY KEY (device, table_name, row_key, field)
-);
-CREATE TABLE zenosyne_devices_v2 (device TEXT PRIMARY KEY, seq INTEGER);
-```
-
-**A device only writes rows under its own name.** Turso settles two pushes of
-one row by keeping the last one pushed, which may hold the older edit. As no row
-is ever written by two devices, that never comes up; which version of a field
-wins is decided by the devices, from all of them.
-
-`zenosyne_devices_v2` is written last, so a device that sees a `seq` there sees
-every cell up to it.
-
-A device reads everything and compares it with everything it has
-(`store::join`) when it first meets a server, when the server has less from it
-than it sent (a server that was reset or put back from a backup is filled
-again), and when the server has more from it than it ever sent. In that last case
-its database is an older copy that was put back. It then takes a new device name
-and catches up.
-
-The replica only repeats what the server has, so it can always be deleted and
-fetched again. Each server URL has a file of its own, named after a hash of the
-URL, and the others are deleted on connecting: a replica that meets a different
-server mixes the pages of both and can no longer be read. The same goes for a
-server that was emptied behind the same URL, which a replica does not notice by
-itself. The worker therefore asks the server directly how far each device has
-published (`remote::ask`) before it opens the replica, after any failed
-exchange, and every 60 exchanges, and starts a new replica if the server has
-less from this device than it sent. An answer it cannot understand is not taken
-as a server without data.
-
-### The Zenosyne sync server
-
-A device uses this server (`sync-server`, set up as in
-[Setup](./setup.md#zenosyne-sync-server-opt-in)) when its
-`database_sync.zenosyne_server` setting is on, at
-`database_sync.zenosyne_server_url`. The password is `sync_server_password` in
-`secrets.json`. It keeps the same two tables, `changes` and `devices`, in a
-SQLite file of its own, and there is no replica: `database_sync::live` asks for
-what it needs. Every request is a `POST` with JSON.
+The server (`sync-server`, set up as in [Setup](./setup.md#database-sync)) keeps
+two tables in a SQLite file of its own: `changes`, every device's cells, and
+`devices`, the last `seq` each has published. The password is
+`sync_server_password` in `secrets.json`. Every request is a `POST` with JSON.
 
 | Request | Answer |
 | --- | --- |
@@ -999,8 +954,14 @@ what it needs. Every request is a `POST` with JSON.
 | `/v1/push` `{device, seq, changes, retired}` | Nothing, once all of it is stored |
 | `/v1/wait` `{device, known}` | As `/v1/devices`, once a device other than the asking one has published something not in `known`, or after 25 seconds |
 
-Nothing is asked at intervals. An exchange, the same one as with Turso, follows
-when
+**A device only writes rows under its own name.** As no row is ever written by
+two devices, the server never has to choose between two versions; which version
+of a field wins is decided by the devices, from all of them.
+
+A push is stored whole or not at all, so a device that sees a `seq` can read
+every cell up to it.
+
+Nothing is asked at intervals. An exchange follows when
 
 - `/v1/wait` is answered with something new, or fails;
 - some process wrote to the database (`local_changes::Watch`) and the triggers
@@ -1011,9 +972,12 @@ when
 These only say *when* to exchange. What to send and read is worked out from the
 `seq`s each time, so a notice that was lost delays an edit and never drops it.
 
-Changing servers is meeting a new one, so the device reads everything there and
-compares it with everything it has. Both servers can hold an old state of a
-device; the newest version of each field wins as always.
+A device reads everything and compares it with everything it has
+(`store::join`) when it first meets a server, when the server has less from it
+than it sent (a server that was reset or put back from a backup is filled
+again), and when the server has more from it than it ever sent. In that last case
+its database is an older copy that was put back. It then takes a new device name
+and catches up.
 
 ### Moving from the old formats
 
@@ -1029,27 +993,14 @@ history of whole documents, folded into snapshots.
    turns itself off, as it cannot read settings from a newer schema. A view in
    the place of `zenosyne_sync_edits` stops an exchange that had already begun
    from putting the old tables back.
-2. **The first upgraded device to reach a server** reads all it holds in the old
-   formats (`legacy::cells`) and publishes that in the new one. Edits not sent
-   before the upgrade win over what the server had, and any edit made since wins
-   over both. What a device had but the server had since deleted stays deleted.
-3. **Older builds are then stopped** (`remote::retire`): a record they cannot
-   read is added to the old history and the cutover marker is removed. They
-   report a sync error and keep their edits, which are sent once that device is
-   upgraded. The old tables stay on the server as they were.
+2. **On meeting the server**, edits not sent before the upgrade win over what the
+   server has from before it, and any edit made since wins over both. What a
+   device had but the server knows to be deleted stays deleted.
 
-Once every database is on schema 24 and no server in the old format is left,
-`database_sync/legacy` can be deleted, and so can the old tables on the server.
+Once every database is on schema 24, `database_sync/legacy` can be deleted.
 
-To go back to an older build instead, quit Zenosyne, put the copy back as in
-[Restoring](./backups.md#restoring), and on the server run:
-
-```sql
-DELETE FROM zenosyne_revisions_v1 WHERE id = 'zenosyne-upgrade-required';
-INSERT OR IGNORE INTO zenosyne_relational_cutover VALUES (1);
-```
-
-Edits made since the upgrade are not in the old tables.
+To go back to an older build instead, quit Zenosyne and put the copy back as in
+[Restoring](./backups.md#restoring).
 
 ---
 
@@ -1100,7 +1051,6 @@ There are also small programs in `core/examples/`:
 | --- | --- |
 | `database_backup.rs` | Verified backup of the live database |
 | `import_settings.rs` | Import a `config.toml` into a database (try it on copies) |
-| `sync_preflight.rs` | Check a sync server without changing it |
 | `sync_database.rs` | Sync without opening a window (`--watch` to keep running) |
 
 ## Notes metadata

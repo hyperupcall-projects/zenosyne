@@ -17,7 +17,6 @@ use super::layout::{Breakpoint, Metrics};
 pub(super) use zenosyne_core::alarms::repeat_label;
 
 const SHORTCUTS_INFO: &str = "Global shortcuts. Each action can have several, and any of them triggers it. Combine Ctrl, Alt, Shift or Super with a letter, number or named key (e.g. Space or F2).";
-const SYNC_URL_INFO: &str = "The Turso server. Leave blank to disable sync.";
 const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors and connections use database sync.";
 const DOCK_RESERVATION_INFO: &str =
 	"Enabling prevents maximized windows from overlapping the dock.";
@@ -142,27 +141,11 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		section("Habits", habits(state, metrics), metrics),
 		section(
 			"Database sync",
-			column![
-				with_info(
-					text("Sync server URL").size(metrics.label()).width(Fill),
-					SYNC_URL_INFO,
-					metrics.label(),
-				),
-				crate::ui::controls::text_input(
-					"https://sync.example.com",
-					&state.config.database_sync.url
-				)
-				.on_input(|url| Message::Settings(SettingsMessage::DatabaseSyncUrlChanged(url)))
-				.size(metrics.label()),
-				text(if state.config.database_sync.zenosyne_server {
-					zenosyne_core::database_sync::TURSO_NOT_USED.to_owned()
-				} else {
-					crate::database_sync::status()
-				})
-				.size(metrics.label()),
-			]
-			.spacing(metrics.spacing)
-			.into(),
+			state.sync_server.view(
+				&state.config.database_sync,
+				metrics.label(),
+				metrics.spacing,
+			),
 			metrics
 		),
 		section_with_info(
@@ -786,11 +769,6 @@ fn application<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 		state
 			.encryption_password
 			.view(metrics.label(), metrics.spacing),
-		state.sync_server.view(
-			&state.config.database_sync,
-			metrics.label(),
-			metrics.spacing,
-		),
 	]
 	.spacing(metrics.spacing)
 	.into()

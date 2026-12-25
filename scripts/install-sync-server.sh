@@ -5,8 +5,8 @@
 # service that starts with the computer. Run it again to update the server; the
 # data and the password stay. Needs Rust, and nothing needs root.
 #
-# The server listens on this computer only. docs/setup.md, "Zenosyne sync
-# server", says how other devices reach it, and how to switch them to it.
+# The server listens on this computer only. docs/setup.md, "Database
+# sync", says how other devices reach it, and how to connect them to it.
 #
 # Usage:
 #   scripts/install-sync-server.sh [--port PORT] [--prefix DIR] [--no-build]
@@ -125,4 +125,4 @@ say ""
 say "Password, to enter on each device:"
 say "  $password"
 say ""
-say "Then, on every device: Settings, Application, Use the Zenosyne sync server."
+say "Then, on every device: Settings, Database sync."

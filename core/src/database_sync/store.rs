@@ -22,7 +22,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use super::cells::{self, BASELINE, Cell, EXISTS, Key, Seen, UNSENT, alive, stamp};
+use super::cells::{self, BASELINE, Cell, EXISTS, Key, Seen, alive, stamp};
 use super::tables::{self, Fields, Synced};
 use super::tree::{self, Node, Nodes};
 
@@ -831,7 +831,7 @@ pub(crate) struct Plan {
 ///
 /// Usually that is what each device published since last time. Everything is
 /// read on the first contact with a server, when it no longer has what it had
-/// ([`replaced`]), and when it has more from this device than this device ever
+/// ([`lost`]), and when it has more from this device than this device ever
 /// sent: then this database is an older copy that was put back.
 pub(crate) fn plan(path: &Path, url: &str, server: &Devices) -> io::Result<Plan> {
 	let db = open(path)?;
@@ -880,28 +880,11 @@ fn lost(state: &State, known: &Devices, server: &Devices) -> bool {
 			.any(|(device, seq)| server.get(device).is_none_or(|published| published < seq))
 }
 
-/// Whether the server at `url` is not the one this device last synced with
-/// there, but one that was emptied or put back from a backup. `server` is
-/// what it says it has, if it says.
-///
-/// The replica cannot tell: it only asks for what is newer than the point it
-/// has reached, so it would see nothing new, or pages that do not fit its own.
-pub(crate) fn replaced(path: &Path, url: &str, server: Option<&Devices>) -> io::Result<bool> {
-	let db = open(path)?;
-	let state = state(&db)?;
-	let Some(server) = server.filter(|_| state.server.as_deref() == Some(url)) else {
-		return Ok(false);
-	};
-	Ok(lost(&state, &peers(&db)?, server))
-}
-
 /// What was read from the server.
 #[derive(Debug, Default)]
 pub(crate) struct Incoming {
 	pub server: Devices,
 	pub published: Vec<Published>,
-	/// The contents of a server still in the old format.
-	pub legacy: Vec<(Key, Cell)>,
 }
 
 /// What taking in [`Incoming`] did here.
@@ -957,13 +940,9 @@ pub(crate) fn receive(
 	let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate).map_err(other)?;
 	capture(&tx)?;
 	let mut state = state(&tx)?;
-	let Incoming {
-		server,
-		published,
-		legacy,
-	} = incoming;
+	let Incoming { server, published } = incoming;
 	let merged = if plan.join {
-		join(&tx, &mut state, url, &server, published, legacy)?
+		join(&tx, &mut state, url, &server, published)?
 	} else {
 		let cells = published
 			.into_iter()
@@ -1004,7 +983,6 @@ fn join(
 	url: &str,
 	server: &Devices,
 	published: Vec<Published>,
-	legacy: Vec<(Key, Cell)>,
 ) -> io::Result<Merged> {
 	if server
 		.get(&state.device)
@@ -1036,33 +1014,15 @@ fn join(
 		}
 	}
 
-	// An edit not sent before the upgrade wins over a deletion from before it.
-	for ((table, key, field), cell) in &legacy {
-		if field == EXISTS && !alive(cell.life) {
-			tx.execute(
-				"UPDATE zenosyne_sync_cells SET life=?3+1,hlc=max(hlc,?4) WHERE table_name=?1 AND row_key=?2 AND life<?3
-				 AND (SELECT hlc FROM zenosyne_sync_cells WHERE table_name=?1 AND row_key=?2 AND field='')=?4
-				 AND (SELECT life FROM zenosyne_sync_cells WHERE table_name=?1 AND row_key=?2 AND field='')%2=1",
-				params![table, key, cell.life, UNSENT],
-			)
-			.map_err(other)?;
-		}
-	}
-
-	let known: HashSet<Key> = best
+	let known_rows: HashSet<(&str, &str)> = best
 		.keys()
-		.cloned()
-		.chain(legacy.iter().map(|(key, _)| key.clone()))
-		.collect();
-	let known_rows: HashSet<(&str, &str)> = known
-		.iter()
 		.map(|(table, key, _)| (table.as_str(), key.as_str()))
 		.collect();
 	let mut dropped = BTreeSet::<Row>::new();
 	for (key, cell, _) in all_cells(tx)? {
 		if cell.hlc == BASELINE
 			&& known_rows.contains(&(key.0.as_str(), key.1.as_str()))
-			&& !known.contains(&key)
+			&& !best.contains_key(&key)
 		{
 			tx.execute(
 				"DELETE FROM zenosyne_sync_cells WHERE table_name=?1 AND row_key=?2 AND field=?3",
@@ -1073,9 +1033,9 @@ fn join(
 		}
 	}
 
-	let incoming = legacy
-		.into_iter()
-		.chain(best.iter().map(|(key, cell)| (key.clone(), cell.clone())))
+	let incoming = best
+		.iter()
+		.map(|(key, cell)| (key.clone(), cell.clone()))
 		.collect();
 	let mut merged = merge(tx, &state.device, incoming)?;
 	merged.rows.append(&mut dropped);

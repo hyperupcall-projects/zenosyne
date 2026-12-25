@@ -242,22 +242,6 @@ fn prepare_android_storage() -> Option<std::path::PathBuf> {
 		std::env::set_var("XDG_DATA_HOME", &data);
 		std::env::set_var("XDG_STATE_HOME", &state);
 		std::env::set_var("XDG_CACHE_HOME", &cache);
-		// The Rust sync client uses rustls-native-certs. Its Unix defaults
-		// probe Termux, so point it at Android's public system trust store.
-		if std::env::var_os("SSL_CERT_DIR").is_none() {
-			let certificates: Vec<_> = [
-				"/apex/com.android.conscrypt/cacerts",
-				"/system/etc/security/cacerts",
-			]
-			.into_iter()
-			.filter(|path| std::fs::read_dir(path).is_ok())
-			.collect();
-			if !certificates.is_empty() {
-				if let Ok(paths) = std::env::join_paths(certificates) {
-					std::env::set_var("SSL_CERT_DIR", paths);
-				}
-			}
-		}
 	}
 	Some(files)
 }

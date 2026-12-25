@@ -2,15 +2,14 @@
 //!
 //! Each of their rows is now a `settings` row, named the way
 //! `settings::mapping` names that item (`places:[17]` became
-//! `travel.places/17`). Old history, here or on a server, can still use the
-//! old names.
+//! `travel.places/17`). Edits not sent yet can still use the old names.
 
 use std::io;
 
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
-use super::journal::Edit;
+use super::Edit;
 use crate::database_sync::store::other;
 use crate::settings::mapping::item_name;
 
@@ -161,7 +160,6 @@ pub(super) fn translate(edit: &Edit) -> Option<Edit> {
 		document: format!("settings:{}", json!([name])),
 		before: row(&edit.before),
 		after: row(&edit.after),
-		..edit.clone()
 	})
 }
 
@@ -304,13 +302,11 @@ mod tests {
 			),
 		]
 	}
-	fn old_edit(id: &str, table: &str, key: &Value, row: &Value, clock: i64) -> Edit {
+	fn old_edit(table: &str, key: &Value, row: &Value) -> Edit {
 		Edit {
-			id: id.into(),
 			document: format!("{table}:{key}"),
+			before: None,
 			after: Some(row.to_string()),
-			clock,
-			..Default::default()
 		}
 	}
 	#[test]
@@ -318,7 +314,7 @@ mod tests {
 		let translated: std::collections::BTreeMap<String, Value> = old_rows()
 			.iter()
 			.map(|(table, key, row)| {
-				let edit = translate(&old_edit("e", table, key, row, 1)).unwrap();
+				let edit = translate(&old_edit(table, key, row)).unwrap();
 				let row: Value = serde_json::from_str(edit.after.as_ref().unwrap()).unwrap();
 				let name = row["key"].as_str().unwrap().to_owned();
 				assert_eq!(edit.document, format!("settings:{}", json!([name])));
@@ -377,16 +373,10 @@ mod tests {
 				rusqlite::params_from_iter(values),
 			)
 			.unwrap();
-			let edit = old_edit(
-				&format!("old-{index}"),
-				table,
-				&key,
-				&Value::Object(row.clone()),
-				2,
-			);
+			let edit = old_edit(table, &key, &Value::Object(row.clone()));
 			db.execute(
-				"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,NULL,?3,?4,1)",
-				params![edit.id, edit.document, edit.after, edit.clock],
+				"INSERT INTO zenosyne_sync_edits VALUES(?1,?2,NULL,?3,2,1)",
+				params![format!("old-{index}"), edit.document, edit.after],
 			)
 			.unwrap();
 		}
@@ -443,13 +433,26 @@ mod tests {
 		assert!(!super::super::exists(&connection, "reminders").unwrap());
 	}
 	#[test]
-	fn the_retired_tables_move_into_settings_and_merge_with_theirs_on_a_server() {
+	fn the_retired_tables_move_into_settings_with_what_was_not_sent() {
 		use crate::config::Config;
 		let (_d, path) = database();
 		old_file(&path);
+		let db = open(&path).unwrap();
+		// The place was renamed, under the old name of its row, and not sent.
+		let (table, key, row) = &old_rows()[7];
+		let mut before = row.clone();
+		before["name"] = "House".into();
+		db.execute(
+			"INSERT INTO zenosyne_sync_edits VALUES('unsent',?1,?2,?3,3,0)",
+			params![
+				format!("{table}:{key}"),
+				before.to_string(),
+				row.to_string()
+			],
+		)
+		.unwrap();
 		drop(crate::task_db::Database::open(&path).unwrap());
 
-		let db = open(&path).unwrap();
 		for retired in &RETIRED {
 			assert!(
 				!super::super::exists(&db, retired.table).unwrap(),
@@ -483,25 +486,22 @@ mod tests {
 		assert_eq!(config.reminders.events.alarms[0].minutes_before, 15);
 		assert!(!config.reminders.events.enabled);
 
-		// A server that still uses the old names has a newer edit.
-		let (_, key, row) = &old_rows()[7];
-		let mut renamed = row.clone();
-		renamed["name"] = "Campus".into();
-		let history = old_rows()
-			.iter()
-			.enumerate()
-			.map(|(i, (table, key, row))| old_edit(&format!("old-{i}"), table, key, row, 2))
-			.chain([Edit {
-				before: Some(row.to_string()),
-				..old_edit("newer", "places", key, &renamed, 3)
-			}])
-			.collect();
-		let mut server = Server::default();
-		server.legacy = super::super::cells(history, Some(Vec::new())).unwrap();
+		// The server has another name for it, and an address that is newer
+		// than what this device had.
+		let mut theirs = place.clone();
+		theirs.name = "Campus".into();
+		theirs.address = "2 Side St".into();
+		let mut server = Server::with(|path| {
+			crate::settings::update(path, |config: &mut Config| {
+				config.travel.places = vec![theirs];
+			})
+			.unwrap();
+		});
 		server.settle(&[&path]);
 		let config: Config = crate::settings::load(&path, |_| {}).unwrap().value;
 		assert_eq!(config.travel.places.len(), 1);
-		assert_eq!(config.travel.places[0].name, "Campus");
+		assert_eq!(config.travel.places[0].name, "Home");
+		assert_eq!(config.travel.places[0].address, "2 Side St");
 		assert!(config.travel.places[0].favorite);
 	}
 }

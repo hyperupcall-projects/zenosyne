@@ -36,7 +36,7 @@ with editors and other tools opening in sheets:
   Settings fills the page below the navigation, just like Do and Tasks.
   Preference changes save immediately; theme is chosen separately on each device.
 - Joining meetings and answering invitations.
-- The notepad and daily brain dumps, shared through Turso. **More → Brain dump**
+- The notepad and daily brain dumps, shared between devices. **More → Brain dump**
   lists every page newest first, with dated previews and search across text and
   dates. **Add today** opens today's page; tap a date or **Edit** to change an
   older page. The editor saves as you type and offers **Delete**.
@@ -53,7 +53,7 @@ with editors and other tools opening in sheets:
   selection. One finger still scrolls away from the needle, and two fingers
   pinch to zoom while choosing. Saved alarms appear as purple needles on the
   calendar. Tap one to change its time, label, notification, sound and flash
-  settings, or to delete it. Alarms sync through Turso and appear on the
+  settings, or to delete it. Alarms sync between devices and appear on the
   desktop calendar. Android
   delivers them as notifications, including while the app is closed; notification
   permission is required. Built-in sounds work on both devices; desktop audio
@@ -100,21 +100,20 @@ with editors and other tools opening in sheets:
 
 Alarms, habits, the notepad, brain dumps, projects, work sessions and most
 settings (calendars, places, reminders, the sleep schedule, …) sync through the
-Turso server configured in **Settings → Database sync** on each device. The URL
-is the `database_sync.url` device setting, which stays on the device; a blank
-URL disables sync. The [Zenosyne sync server](../docs/setup.md#zenosyne-sync-server-opt-in)
-can take its place, chosen at the bottom of Settings. Each device needs network access to its server. Changes save locally
+[Zenosyne sync server](../docs/setup.md#database-sync) entered in
+**Settings → Database sync** on each device. Its address is the
+`database_sync.zenosyne_server_url` device setting, which stays on the device.
+Each device needs network access to the server. Changes save locally
 when offline and retry automatically. Local data stays in the data directory,
 because Android may empty an app's cache.
 
 The first start of a version with a new sync format upgrades the database in
 place, and keeps a copy of it as it was (see
 [Backups](../docs/backups.md#before-the-move-to-field-by-field-sync)).
-`zenosyne.sqlite3` remains the app/widget database, and a private `turso/`
-folder stores the native sync replica and its sidecars. Never copy a replica to
-another device; let that device sync into its own database instead.
+`zenosyne.sqlite3` is the app/widget database. Never copy it to another device;
+let that device sync into its own database instead.
 
-Only one process per device opens the Turso replica. The desktop dock, panel
+Only one process per device talks to the sync server. The desktop dock, panel
 and Android widget service continue using SQLite; triggers notice changes
 from every process. Credentials, theme, calendar/contacts/route
 caches and fetch timestamps stay local. Google Calendar and Tasks remain their
@@ -253,7 +252,7 @@ the same relative layout as it does on desktop.
 
 ### Settings and data sync
 
-A sync server (Turso, or the Zenosyne sync server) is required for shared data
+The Zenosyne sync server is required for shared data
 sync, including habits, projects and settings. Notes are files and are not synced through it. Both apps notice
 settings changed by another process or by sync and reload them; they do not
 upload or download settings through Google Drive, and Google sign-in does not

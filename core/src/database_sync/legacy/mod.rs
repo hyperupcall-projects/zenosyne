@@ -1,33 +1,35 @@
-//! Moving to field-by-field sync (schema 24) from the two formats before it.
+//! Moving a database to field-by-field sync (schema 24) from the two formats
+//! before it.
 //!
 //! Habits, brain dumps and work logs used to be copied row by row, with a
-//! token per row; everything else was a history of whole documents. Each
-//! device took a few steps to leave them:
-//!
-//! 1. When the database is upgraded, [`adopt_unsent`] marks what this device
-//!    had changed but not sent, and drops the old bookkeeping.
-//! 2. The first upgraded device to reach a server reads all it holds in the
-//!    old formats ([`cells`]), publishes that in the new one, and then stops
-//!    older builds from using the server ([`super::remote::retire`]).
-//! 3. Later devices find the new format there.
+//! token per row; everything else was a history of whole documents. When such
+//! a database is upgraded, [`adopt_unsent`] marks what this device had changed
+//! but not sent, and drops the old bookkeeping.
 //!
 //! Nothing else depends on this module: once no database older than schema 24
-//! and no server in the old format is left, it can be deleted.
-pub(crate) mod journal;
+//! is left, it can be deleted.
 mod settings;
 
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::{fs, io};
 
-use super::cells::{Cell, EXISTS, Key, SEED, Seen, UNSENT};
+use super::cells::{Cell, EXISTS, SEED, Seen, UNSENT};
 use super::store::{self, other};
 use super::tables::{self, DOCUMENTS, Fields, Synced};
 use super::tree::{self, Node, Nodes};
 use crate::relational::{self, TABLES};
-use journal::Edit;
+
+/// One save of a shared document in the old history, with the whole document
+/// before and after.
+#[derive(Clone, Debug)]
+struct Edit {
+	document: String,
+	before: Option<String>,
+	after: Option<String>,
+}
 
 /// Bookkeeping of the old formats in this device's database.
 const TABLES_GONE: [&str; 8] = [
@@ -238,18 +240,15 @@ fn adopt_row(tx: &Connection, device: &str, table: Synced, key: &str) -> io::Res
 fn adopt_edits(tx: &Connection, device: &str) -> io::Result<()> {
 	let edits: Vec<Edit> = tx
 		.prepare(
-			"SELECT id,document,before_json,after_json,clock FROM zenosyne_sync_edits WHERE uploaded=0 ORDER BY clock,id",
+			"SELECT document,before_json,after_json FROM zenosyne_sync_edits WHERE uploaded=0 ORDER BY clock,id",
 		)
 		.and_then(|mut query| {
 			query
 				.query_map([], |row| {
 					Ok(Edit {
-						id: row.get(0)?,
-						document: row.get(1)?,
-						before: row.get(2)?,
-						after: row.get(3)?,
-						clock: row.get(4)?,
-						..Default::default()
+						document: row.get(0)?,
+						before: row.get(1)?,
+						after: row.get(2)?,
 					})
 				})?
 				.collect()
@@ -362,105 +361,4 @@ fn pieces(table: Synced, text: Option<&str>) -> io::Result<Nodes> {
 		|| Ok(Nodes::new()),
 		|text| Ok(table.pieces(&fields(table, text)?)),
 	)
-}
-
-/// A typed row on a server in the row-by-row format: its table in [`TABLES`],
-/// all of its columns (only the key once deleted) and whether it is deleted.
-pub(crate) type NativeRow = (usize, Vec<Value>, bool);
-
-/// All that a server in the old formats holds, in the new one.
-///
-/// `native` is `None` for a server from before the row-by-row format, whose
-/// habits and logs are part of the history. Every device works out the same
-/// cells from the same server.
-pub(crate) fn cells(
-	history: Vec<Edit>,
-	native: Option<Vec<NativeRow>>,
-) -> io::Result<Vec<(Key, Cell)>> {
-	let history: Vec<Edit> = history
-		.into_iter()
-		.map(|edit| settings::translate(&edit).unwrap_or(edit))
-		.filter(|edit| target(&edit.document).is_some() || relational::handles(&edit.document))
-		.filter(|edit| {
-			let readable = [&edit.before, &edit.after]
-				.into_iter()
-				.flatten()
-				.all(|text| serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok());
-			if !readable {
-				log::warn!("a damaged edit of {} was left out", edit.document);
-			}
-			readable
-		})
-		.collect();
-	let mut result = Vec::new();
-	let mut typed = native.clone().unwrap_or_default();
-	for (document, text) in journal::project(&history).map_err(other)? {
-		if relational::handles(&document) {
-			if native.is_none()
-				&& let Some(text) = text
-			{
-				let value = serde_json::from_str(&text).map_err(other)?;
-				let rows = relational::encode(&document, &value)?;
-				typed.extend(
-					rows.into_iter()
-						.map(|((index, _), row)| (index, row, false)),
-				);
-			}
-			continue;
-		}
-		let Some((table, key)) = target(&document) else {
-			continue;
-		};
-		add(
-			&mut result,
-			table,
-			&key,
-			text.map(|text| fields(table, &text)).transpose()?.as_ref(),
-		);
-	}
-	let mut weekdays = BTreeMap::<String, Vec<Value>>::new();
-	for (index, row, deleted) in &typed {
-		if TABLES[*index].name == "habit_weekdays" && !deleted {
-			weekdays
-				.entry(row[0].to_string())
-				.or_default()
-				.push(row[1].clone());
-		}
-	}
-	for days in weekdays.values_mut() {
-		days.sort_by_key(Value::as_i64);
-	}
-	for (index, row, deleted) in typed {
-		let Some(table) = Synced::find(TABLES[index].name) else {
-			continue;
-		};
-		let key = relational::key_for(index, &row);
-		let days = weekdays
-			.get(&row[0].to_string())
-			.cloned()
-			.unwrap_or_default();
-		let fields = (!deleted).then(|| tables::row_fields(index, &row, days));
-		add(&mut result, table, &key, fields.as_ref());
-	}
-	Ok(result)
-}
-
-fn add(result: &mut Vec<(Key, Cell)>, table: Synced, key: &str, fields: Option<&Fields>) {
-	let id = |field: String| (table.name().to_owned(), key.to_owned(), field);
-	match fields {
-		Some(fields) => result.extend(
-			store::starting(table, fields, SEED)
-				.into_iter()
-				.map(|(field, cell)| (id(field), cell)),
-		),
-		None => result.push((
-			id(EXISTS.to_owned()),
-			Cell {
-				life: 2,
-				hlc: SEED,
-				value: None,
-				seen: Seen::new(),
-			},
-		)),
-	}
 }

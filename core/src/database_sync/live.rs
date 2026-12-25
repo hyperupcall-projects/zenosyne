@@ -8,8 +8,8 @@
 //! - one is told by the file system when any process writes to the database
 //!   ([`crate::local_changes::Watch`]).
 //!
-//! Either only rings a [`Bell`]. What follows is the whole exchange, the same
-//! as with any server, which works out for itself what each side is missing.
+//! Either only rings a [`Bell`]. What follows is the whole exchange, which
+//! works out for itself what each side is missing.
 //! So a ring too many costs little, and one that was lost, with a connection
 //! that died, costs only time: until the open request is asked again.
 use std::{
@@ -148,12 +148,7 @@ impl Client {
 				}
 			}
 		}
-		Ok(Incoming {
-			server,
-			published,
-			// This server never had any other format.
-			legacy: Vec::new(),
-		})
+		Ok(Incoming { server, published })
 	}
 
 	/// Sends `outgoing`, of which the server stores all or nothing.

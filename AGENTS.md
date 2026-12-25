@@ -2,7 +2,7 @@
 
 Every automated test and manual smoke test must use disposable storage. Keep the
 user's database, SQLite sidecars, legacy app directories, settings, and credentials
-outside the test process's data paths. Keep Google and Turso sync off and use a
+outside the test process's data paths. Keep Google and database sync off and use a
 private runtime directory or socket for IPC so a test cannot send writes to the
 running app. If isolation cannot be established, stop before opening or migrating
 any app storage. Reproduce storage bugs with a fake profile populated with

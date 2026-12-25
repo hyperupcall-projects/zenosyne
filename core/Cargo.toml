@@ -29,9 +29,6 @@ ring = "0.17.14"
 # Measures text in the bundled font (see `fonts`), so layouts are known before drawing.
 rustybuzz = "0.20.1"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-turso = { version = "=0.8.4", default-features = false, features = ["sync"] }
-tokio = { version = "1.54.1", features = ["rt", "time", "net"] }
 # Reads the barcodes in them. Only the striped kinds, and no other parts.
 rxing = { version = "0.9.4", default-features = false, features = ["decoders", "oned", "encoding_rs"] }
 serde = { version = "1.0.229", features = ["derive"] }

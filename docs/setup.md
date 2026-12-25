@@ -25,81 +25,19 @@ The Android setup flow keeps its place: the page you are on and everything you h
 
 ## Database sync
 
-Each device keeps its own local SQLite database. Habits, goals, settings, routines, alarms and the rest are swapped between devices through a [Turso](https://turso.tech) sync server that **you** run, usually on your desktop or a home server.
+Each device keeps its own local SQLite database. Habits, goals, settings, routines, alarms and the rest are swapped between devices through the Zenosyne sync server, a small program that **you** run, usually on your desktop or a home server. An edit shows on your other devices in well under a second, on a good connection.
 
-There is also a [sync server of Zenosyne's own](#zenosyne-sync-server-opt-in), which shows an edit on your other devices at once. It is opt-in; everything up to there is about Turso.
+While the phone app is closed, Android allows a sync about every 30 minutes, if you use the widget, and otherwise the next time you open the app.
 
 Sleep nights come from Google Calendar on each device; they appear after that
-device refreshes Google. The weekly sleep schedule still syncs through Turso.
+device refreshes Google. The weekly sleep schedule still syncs through the server.
 Upgrade every syncing device together, and restart all Zenosyne processes on
 each. A device left on an older version may stop syncing until it is upgraded; it
 keeps its edits meanwhile.
 
-Every device needs the server's URL. On Android, setup does not continue until **Connect and sync** has succeeded, which does two things:
+### Installing the server
 
-1. **Testing the connection.** It connects the same way sync does, with a scratch copy that is thrown away afterwards, and gives up after 30 seconds.
-2. **Syncing the database.** It saves the URL and waits, with a progress bar, until the first sync with the server has finished, so everything the server holds is on the device before you go on. This gives up after three minutes; the first sync of a large history can take a minute.
-
-Database sync comes first because, once it works, a new device receives your shared settings, including the Google client from the next section.
-
-### Running the sync server
-
-On the computer that will host it:
-
-```sh
-turso --sync-server localhost:<INTERNAL_PORT>
-```
-
-Pick any free port for `<INTERNAL_PORT>`, such as `8080`.
-
-> [!WARNING]
-> The sync server has **no authentication**. Bind it to `localhost` only, as above, and never expose that port to your network or the internet directly. Tailscale (below) is how other devices reach it.
-
-### Reaching it with Tailscale (recommended)
-
-[Tailscale](https://tailscale.com) gives your devices a private network that works from anywhere, so a phone can sync on mobile data without opening any port to the internet. Its free tier is plenty.
-
-1. Install Tailscale on the server and sign in.
-2. Install Tailscale on every other device and sign in with the **same** account. Leave it connected.
-3. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), under **DNS**, enable **MagicDNS** and **HTTPS certificates**.
-4. On the server, put the sync server on your tailnet with HTTPS:
-
-   ```sh
-   sudo tailscale serve --bg --https <TAILNET_PORT> <INTERNAL_PORT>
-   ```
-
-   such as `sudo tailscale serve --bg --https 8443 8080`. `tailscale serve status` shows what is being served.
-5. The URL is `https://<machine-name>.<tailnet-name>.ts.net:<TAILNET_PORT>`, such as `https://desktop.tail1234.ts.net:8443`. Find the full name in the Tailscale app, or with `tailscale status --json | jq -r .Self.DNSName` on the server.
-
-Enter that same URL on every device.
-
-### Accepted URLs
-
-`https://`, `http://`, `libsql://` and `turso://` URLs are accepted. Plain `http://` works but sends your data unencrypted; with Tailscale use the `https://` address, since Tailscale already provides the certificate.
-
-### If it does not connect
-
-- *Timed out*: the device can't reach the server. Check that Tailscale is connected on it, that the server is awake, and that `tailscale serve status` lists the port.
-- *Connection refused*: the server is reachable but nothing is listening. Check that `turso --sync-server` is running and that the ports in the `tailscale serve` command match.
-- *Certificate errors*: use the full `*.ts.net` name, not the machine's short name or its `100.x.y.z` address, and check that HTTPS certificates are enabled for the tailnet.
-
-## Zenosyne sync server (opt-in)
-
-This server takes the place of Turso. What is synced and how edits merge is the same. The differences are:
-
-| | Turso | Zenosyne sync server |
-| --- | --- | --- |
-| An edit shows on another device | within about 10 seconds | in well under a second, on a good connection |
-| An idle device | asks the server every 5 seconds | leaves one request open |
-| Password | none | one, made up when you install it |
-
-While the phone app is closed, neither is quicker: Android allows a sync about every 30 minutes, if you use the widget, and otherwise the next time you open the app.
-
-Devices sync only with others that use the same server, so switch **all** of them.
-
-### Installing it
-
-You need a Linux computer that is on whenever your devices should sync. It can be the one that runs Turso, as the two use different ports. It needs [Rust](https://rustup.rs) and a C compiler. In a copy of this repository on that computer:
+You need a Linux computer that is on whenever your devices should sync. It needs [Rust](https://rustup.rs) and a C compiler. In a copy of this repository on that computer:
 
 ```sh
 scripts/install-sync-server.sh
@@ -111,13 +49,7 @@ This builds the server, installs it as `~/.local/bin/zenosyne-sync-server`, and 
 ~/.local/bin/zenosyne-sync-server password
 ```
 
-The server listens on `127.0.0.1:8090`, which only that computer can reach. Use `--port` for another port. Then let your other devices reach it. With [Tailscale set up as above](#reaching-it-with-tailscale-recommended), that is:
-
-```sh
-sudo tailscale serve --bg --https 8444 8090
-```
-
-The address is then `https://<machine-name>.<tailnet-name>.ts.net:8444`. Any HTTPS proxy will do, if it lets a request stay open for 30 seconds. Do not put the port on a network without one, as the password would be sent unencrypted.
+The server listens on `127.0.0.1:8090`, which only that computer can reach. Use `--port` for another port.
 
 <details>
 <summary>Without systemd, or without building on that computer</summary>
@@ -134,33 +66,34 @@ zenosyne-sync-server --listen 127.0.0.1:8090 --data /var/lib/zenosyne-sync-serve
 
 </details>
 
-### Switching your devices to it
+### Reaching it with Tailscale (recommended)
 
-First let every device sync with Turso once more, so that each has everything. Edits that have not been sent are not lost by switching, but this way there are none to wonder about. Then, on each device:
+[Tailscale](https://tailscale.com) gives your devices a private network that works from anywhere, so a phone can sync on mobile data without opening any port to the internet. Its free tier is plenty.
 
-1. Open **Settings** and go to the very bottom, under **Application**.
-2. Turn on **Use the Zenosyne sync server**.
-3. Enter the server's address and its password, and press **Connect**.
+1. Install Tailscale on the server and sign in.
+2. Install Tailscale on every other device and sign in with the **same** account. Leave it connected.
+3. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), under **DNS**, enable **MagicDNS** and **HTTPS certificates**.
+4. On the server, put the sync server on your tailnet with HTTPS:
 
-The device stays on Turso until the server has answered and accepted the password. The first device fills the server with all it has, and the others merge with that.
+   ```sh
+   sudo tailscale serve --bg --https 8444 8090
+   ```
 
-To check that it works, change something on one device and watch it appear on another.
+   `8444` is the port your devices use, and `8090` the one the server listens on. `tailscale serve status` shows what is being served.
+5. The address is `https://<machine-name>.<tailnet-name>.ts.net:8444`, such as `https://desktop.tail1234.ts.net:8444`. Find the full name in the Tailscale app, or with `tailscale status --json | jq -r .Self.DNSName` on the server.
 
-To set up a new phone, turn on **This is a Zenosyne sync server** on the sync page of its setup.
+Any other HTTPS proxy will do, if it lets a request stay open for 30 seconds. Do not put the port on a network without one, as the password would be sent unencrypted.
 
-### Going back to Turso
+### Connecting your devices
 
-Turn the switch off. The device then syncs with the server under **Database sync** again, and takes the edits made in the meantime along. Do this on every device. It works for as long as you keep the Turso server.
+Enter the same address and password on **every** device: devices sync only with others that use the same server.
 
-### Removing Turso
+- **Desktop**: under **Settings → Database sync**, then press **Connect**. The address is saved once the server has answered and accepted the password.
+- **Android**: on the sync page of setup, or later under **Settings → Database sync**. Setup does not continue until **Connect and sync** has succeeded. It tests the connection, saves the address, and waits, with a progress bar, until everything the server holds is on the device. That gives up after three minutes; the first sync of a large history can take a minute.
 
-Once all of your devices have used the new server for a while:
+The first device fills the server with all it has, and the others merge with that. To check that it works, change something on one device and watch it appear on another.
 
-1. Look at the bottom of Settings on **every** device: the switch is on, and it says *Database synced* below it.
-2. Clear the address under **Settings → Database sync** on each. It is not used any more.
-3. Stop the Turso server on the computer that runs it, however you start it there, and keep it from starting again.
-4. Take it off Tailscale: `sudo tailscale serve --https=8443 off`, with the port you gave it.
-5. Delete its database file when you are sure that you will not go back. Your devices do not need it: each has a complete copy of its own.
+Database sync comes first in setup because, once it works, a new device receives your shared settings, including the Google client from the next section.
 
 ### Updating or removing it
 
@@ -173,8 +106,10 @@ The server's data needs no backup. If it is lost, the devices fill the server ag
 ### If it does not connect
 
 - *The server did not accept the password*: print it again, on the server.
-- *This is not a Zenosyne sync server*: the address leads to something else, such as the Turso server's port.
-- *Connection refused*, or a timeout: see `systemctl --user status zenosyne-sync-server` on the server, and check that the port in `tailscale serve status` is the one it listens on.
+- *This is not a Zenosyne sync server*: the address leads to something else. Check the port.
+- *Timed out*: the device can't reach the server. Check that Tailscale is connected on it, that the server is awake, and that `tailscale serve status` lists the port.
+- *Connection refused*: nothing is listening. See `systemctl --user status zenosyne-sync-server` on the server, and check that the port in `tailscale serve status` is the one it listens on.
+- *Certificate errors*: use the full `*.ts.net` name, not the machine's short name or its `100.x.y.z` address, and check that HTTPS certificates are enabled for the tailnet.
 - *It takes up to about 40 seconds after a phone changes networks*: the old connection can die without the phone being told. Edits made on the phone go out right away all the same.
 
 `journalctl --user -u zenosyne-sync-server` shows the server's messages.

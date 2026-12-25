@@ -106,60 +106,36 @@ fn device_text(key: &str) -> String {
 	}
 }
 
-/// Like [`device_text`], for a switch that is off until turned on.
-fn device_flag(key: &str) -> bool {
-	database()
-		.and_then(|path| crate::settings::device_value(&path, key))
-		.map_err(|error| log::warn!("could not read the setting {key}: {error}"))
-		.is_ok_and(|value| value == Some(serde_json::Value::Bool(true)))
-}
-
-/// Device-local server settings. This device syncs with one server at a time.
+/// Which sync server (`sync-server`) this device syncs with. Its password is a
+/// secret, kept apart (see [`crate::secrets`]).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DatabaseSyncSettings {
-	/// The Turso server. Empty, the default, disables sync with one.
-	pub url: String,
-	/// Whether to use the Zenosyne sync server (`sync-server`) rather than the
-	/// Turso server. Its password is a secret, kept apart (see
-	/// [`crate::secrets`]).
-	pub zenosyne_server: bool,
+	/// Empty until one is entered.
 	pub zenosyne_server_url: String,
 }
 
 /// The server a device syncs with.
 #[derive(Clone, PartialEq, Eq)]
-pub enum SyncServer {
-	Turso { url: String },
-	Zenosyne { url: String, password: String },
+pub struct SyncServer {
+	pub url: String,
+	pub password: String,
 }
 
 impl DatabaseSyncSettings {
 	/// Reads only these, without the rest of the settings.
 	pub fn load() -> Self {
 		Self {
-			url: device_text("database_sync.url"),
-			zenosyne_server: device_flag("database_sync.zenosyne_server"),
 			zenosyne_server_url: device_text("database_sync.zenosyne_server_url"),
 		}
 	}
 
-	/// The server chosen, or `None` when sync is off.
+	/// The server, or `None` until one is entered.
 	pub fn server(&self) -> Option<SyncServer> {
-		let url = if self.zenosyne_server {
-			&self.zenosyne_server_url
-		} else {
-			&self.url
-		};
-		let url = url.trim().to_owned();
-		if url.is_empty() {
-			return None;
-		}
-		Some(if self.zenosyne_server {
-			let password = sync_server_password().unwrap_or_default();
-			SyncServer::Zenosyne { url, password }
-		} else {
-			SyncServer::Turso { url }
+		let url = self.zenosyne_server_url.trim();
+		(!url.is_empty()).then(|| SyncServer {
+			url: url.to_owned(),
+			password: sync_server_password().unwrap_or_default(),
 		})
 	}
 }
@@ -189,19 +165,10 @@ fn save_zenosyne_sync_server_at(
 ) -> io::Result<()> {
 	let url = zenosyne_server_url(url)
 		.map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-	// First, so that the server is not chosen before there is a password.
+	// First, so that the server is not used before there is a password.
 	crate::secrets::write(secrets, SYNC_SERVER_PASSWORD, password.trim())?;
 	update_at(database, |config| {
-		config.database_sync.zenosyne_server = true;
 		config.database_sync.zenosyne_server_url = url;
-	})
-}
-
-/// Goes back to the Turso server. The other one's address and password stay
-/// saved, to go forward again.
-pub fn stop_zenosyne_sync_server() -> io::Result<()> {
-	update_at(&database()?, |config| {
-		config.database_sync.zenosyne_server = false;
 	})
 }
 
@@ -277,42 +244,6 @@ pub fn save_notes_directory(directory: &str) -> io::Result<()> {
 fn save_notes_directory_at(database: &Path, directory: &str) -> io::Result<()> {
 	update_at(database, |config| {
 		config.notes.directory = directory.trim().to_owned();
-	})
-}
-
-pub fn save_database_sync_url(url: &str) -> io::Result<()> {
-	save_database_sync_url_at(&database()?, url)
-}
-
-/// Checks a sync server URL the way the sync client will read it. A blank URL
-/// is valid: it disables sync.
-pub fn validate_database_sync_url(url: &str) -> Result<(), String> {
-	let url = url.trim();
-	if url.is_empty() {
-		return Ok(());
-	}
-	let Some((scheme, rest)) = url.split_once("://") else {
-		return Err("The sync URL must start with https://, http://, libsql:// or turso://".into());
-	};
-	if !["https", "http", "libsql", "turso"].contains(&scheme.to_ascii_lowercase().as_str()) {
-		return Err(format!(
-			"Unsupported sync URL scheme \"{scheme}://\"; use https://, http://, libsql:// or turso://"
-		));
-	}
-	let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-	if host.is_empty() {
-		return Err("The sync URL is missing a server name".into());
-	}
-	if url.chars().any(char::is_whitespace) {
-		return Err("The sync URL cannot contain spaces".into());
-	}
-	Ok(())
-}
-
-fn save_database_sync_url_at(database: &Path, url: &str) -> io::Result<()> {
-	validate_database_sync_url(url).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-	update_at(database, |config| {
-		config.database_sync.url = url.trim().to_owned();
 	})
 }
 
@@ -2541,63 +2472,17 @@ mod tests {
 	}
 
 	#[test]
-	fn sync_url_defaults_to_disabled_and_preserves_other_settings() {
-		assert!(Config::default().database_sync.url.is_empty());
-		let (_directory, path) = database();
-		desktop_setting(&path);
-		save_database_sync_url_at(&path, "  https://sync.example.com  ").unwrap();
-		assert_eq!(
-			Config::load_from(&path).database_sync.url,
-			"https://sync.example.com"
-		);
-		assert_eq!(desktop_setting(&path).as_deref(), Some("321"));
-		save_database_sync_url_at(&path, "  ").unwrap();
-		assert!(Config::load_from(&path).database_sync.url.is_empty());
-	}
-
-	#[test]
-	fn invalid_sync_urls_are_rejected_and_not_saved() {
-		for url in [
-			"",
-			"https://sync.example.com",
-			"libsql://db.turso.io",
-			"http://10.0.0.2:8080/",
-		] {
-			assert_eq!(validate_database_sync_url(url), Ok(()), "{url}");
-		}
-		for url in [
-			"sync.example.com",
-			"ftp://example.com",
-			"https://",
-			"https://a b.com",
-		] {
-			assert!(validate_database_sync_url(url).is_err(), "{url}");
-		}
-		let (_directory, path) = database();
-		save_database_sync_url_at(&path, "https://sync.example.com").unwrap();
-		let error = save_database_sync_url_at(&path, "sync.example.com").unwrap_err();
-		assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-		assert_eq!(
-			Config::load_from(&path).database_sync.url,
-			"https://sync.example.com"
-		);
-	}
-
-	#[test]
-	fn the_zenosyne_sync_server_is_used_only_once_chosen() {
+	fn the_sync_server_is_used_once_it_is_entered() {
 		let (directory, path) = database();
 		let secrets = directory.path().join("secrets.json");
-		save_database_sync_url_at(&path, "https://turso.example.com").unwrap();
+		desktop_setting(&path);
 		let load = || Config::load_from(&path).database_sync;
-		let turso = |settings: DatabaseSyncSettings| matches!(settings.server(), Some(SyncServer::Turso { url }) if url == "https://turso.example.com");
-		assert!(turso(load()));
+		assert!(load().server().is_none());
 
-		save_zenosyne_sync_server_at(&path, &secrets, " https://sync.example.com/ ", " word ")
-			.unwrap();
-		assert!(matches!(
-			load().server(),
-			Some(SyncServer::Zenosyne { url, .. }) if url == "https://sync.example.com"
-		));
+		let save = |url: &str| save_zenosyne_sync_server_at(&path, &secrets, url, " word ");
+		save(" https://sync.example.com/ ").unwrap();
+		let url = || load().server().map(|server| server.url);
+		assert_eq!(url().as_deref(), Some("https://sync.example.com"));
 		// The password is with the secrets, not in the database.
 		assert_eq!(
 			crate::secrets::read::<String>(&secrets, SYNC_SERVER_PASSWORD).unwrap(),
@@ -2606,10 +2491,28 @@ mod tests {
 		let stored = std::fs::read(&path).unwrap();
 		assert!(!stored.windows(6).any(|bytes| bytes == b"\"word\""));
 
-		// Going back finds the Turso server as it was, and keeps this one.
-		update_at(&path, |config| config.database_sync.zenosyne_server = false).unwrap();
-		assert!(turso(load()));
-		assert_eq!(load().zenosyne_server_url, "https://sync.example.com");
+		let error = save("sync.example.com").unwrap_err();
+		assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+		assert_eq!(url().as_deref(), Some("https://sync.example.com"));
+		assert_eq!(desktop_setting(&path).as_deref(), Some("321"));
+	}
+
+	#[test]
+	fn a_server_saved_by_an_older_version_is_still_used() {
+		let (_directory, path) = database();
+		crate::settings::update(&path, |config: &mut serde_json::Value| {
+			*config = serde_json::json!({"database_sync": {
+				"url": "https://old.example.com",
+				"zenosyne_server": true,
+				"zenosyne_server_url": "https://sync.example.com",
+			}});
+		})
+		.unwrap();
+		let server = Config::load_from(&path).database_sync.server();
+		assert_eq!(
+			server.map(|server| server.url).as_deref(),
+			Some("https://sync.example.com")
+		);
 	}
 
 	#[test]
@@ -2623,7 +2526,7 @@ mod tests {
 		for typed in [
 			"",
 			"sync.example.com",
-			"libsql://sync.example.com",
+			"ftp://sync.example.com",
 			"https://",
 			"https://:word@sync.example.com",
 			"https://a b.com",

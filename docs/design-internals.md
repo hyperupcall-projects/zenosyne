@@ -7,7 +7,7 @@ tables are in the [database schema](./database-schema.md).
 ## Architecture
 
 - Desktop app uses [Iced](https://iced.rs) for GUI and mobile app mostly uses [Dioxus](https://dioxuslabs.com).
-- Local-first approach; each device has own SQLite database, synced with [Turso](https://turso.tech), or opt-in with Zenosyne's own sync server (`sync-server`), which is ran on a separate server.
+- Local-first approach; each device has own SQLite database, synced through Zenosyne's own sync server (`sync-server`), which you run yourself.
 	- SQLite database contains cache of calendar, task, and other cloud data, and also app-specific data like habit information.
 - Uses Google to back calendar, tasks, and contact data.
 
@@ -18,7 +18,7 @@ tables are in the [database schema](./database-schema.md).
 | `core/` (`zenosyne-core`) | Everything that doesn't draw: Google APIs and OAuth, the calendar repository and write worker, task metadata, time-block membership and reconciliation, habits, life areas, routines, settings, database sync. It has no UI dependencies, so it cross-compiles for Android |
 | `desktop/` (`zenosyne`) | The Iced desktop app. The side panel, the dock and the shortcut daemon are this one binary started with different flags |
 | `dioxus/` (`zenosyne-dioxus`) | The Android app (and a Dioxus desktop build). Its screens arrange data from `core`; it has no business logic of its own. The home-screen widget is drawn natively in Kotlin from a JSON file the app writes |
-| `sync-server/` (`zenosyne-sync-server`) | The opt-in [sync server](./setup.md#zenosyne-sync-server-opt-in). It stores what devices send and tells the others; it knows nothing of what is synced |
+| `sync-server/` (`zenosyne-sync-server`) | The [sync server](./setup.md#database-sync). It stores what devices send and tells the others; it knows nothing of what is synced |
 | `webextension/` | The browser extension. It sends the current page to the inbox through a native messaging host, `zenosyne webextension` |
 | `slack/` | A Slack app that adds a message to the inbox through the same native host |
 
@@ -141,10 +141,9 @@ changing anything.
 ## Sharing between devices
 
 Each device talks to Google itself. Everything else that is shared goes
-through a sync server (`core/src/database_sync`): habits, brain dumps, work
+through the Zenosyne sync server (`sync-server`, and `core/src/database_sync` on
+the devices), with which an edit reaches the other devices at once: habits, brain dumps, work
 sessions, alarms, the notepad, projects, routines, settings and note metadata.
-That is Turso, or on devices where it is chosen, the Zenosyne sync server
-(`sync-server`), with which an edit reaches the other devices at once.
 
 All of it merges **field by field**, by the same rules. Each device keeps the
 latest version of every field with the time it was set, so two devices editing
@@ -153,10 +152,10 @@ one field the later wins, whenever each device happens to connect. There is no
 history to replay. On the server a device only writes rows under its own name,
 so the server never has to choose between two devices' versions.
 
-Only the process holding an OS lock opens the Turso replica; the SQLite file
+Only the process holding an OS lock talks to the server; the SQLite file
 stays readable by everything else, including the Android widget. Credentials,
 Google caches and device preferences are never replicated. See
-[Device sync](./database-schema.md#device-sync-turso) and
+[Device sync](./database-schema.md#device-sync) and
 [Merge rules](./database-schema.md#merge-rules).
 
 Notes are Markdown files, synced by whatever syncs the folder (Syncthing, for
