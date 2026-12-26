@@ -118,6 +118,21 @@ impl Group {
 		Self::Sleep,
 	];
 
+	/// The one a key belongs to, when nothing but the key is left.
+	pub(super) fn of(key: &MetricKey) -> Self {
+		let name = key.parts().0;
+		match name.split(['.', '_']).next().unwrap_or(name) {
+			"body" => Self::Body,
+			"food" => Self::Food,
+			"screen" => Self::ScreenTime,
+			"habit" => Self::Habits,
+			"work" => Self::Work,
+			"sleep" => Self::Sleep,
+			"fitness" => Self::Fitness,
+			_ => Self::Custom,
+		}
+	}
+
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::Body => "Body",

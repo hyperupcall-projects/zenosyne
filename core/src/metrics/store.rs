@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::habits::HabitRule;
-use super::{Better, Group, Kind, Metric, MetricKey, Result, Unit};
-use crate::settings::schema::{HABIT_RULES, METRIC_DEFINITIONS, METRIC_READINGS, Table};
+use super::{Better, Group, Kind, Metric, MetricKey, Result, Unit, followed};
+use crate::settings::schema::{HABIT_RULES, MEASUREMENT_READINGS, MEASUREMENTS, Table};
 use crate::task_db::{self, Database};
 
 const AT: &str = "%Y-%m-%dT%H:%M:%S";
@@ -26,6 +26,8 @@ pub const MANUAL: &str = "manual";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
 	pub id: String,
+	/// Which measurement it is of.
+	#[serde(rename = "measurement")]
 	pub metric: MetricKey,
 	#[serde(with = "moment")]
 	pub at: NaiveDateTime,
@@ -115,15 +117,6 @@ impl Definition {
 	}
 }
 
-#[derive(Serialize, Deserialize)]
-struct DefinitionRow {
-	id: String,
-	name: String,
-	unit: Unit,
-	kind: String,
-	better: String,
-}
-
 /// The database readings are kept in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
@@ -134,27 +127,29 @@ fn text(error: impl std::fmt::Display) -> String {
 	error.to_string()
 }
 
-pub(super) fn definitions(db: &Connection) -> Result<Vec<Definition>> {
-	let mut found: Vec<Definition> = METRIC_DEFINITIONS
-		.parsed::<DefinitionRow>(db, "", [])?
-		.into_iter()
-		.map(|row| Definition {
-			kind: Kind::from_key(&row.kind),
-			better: Better::from_key(&row.better),
-			id: row.id,
-			name: row.name,
-			unit: row.unit,
+/// The ones among the followed measurements that the person made up, by name.
+pub(super) fn definitions(known: &BTreeMap<MetricKey, followed::Row>) -> Vec<Definition> {
+	let mut found: Vec<Definition> = known
+		.values()
+		.filter_map(|row| {
+			Some(Definition {
+				id: row.id.as_str().strip_prefix("custom:")?.to_owned(),
+				name: row.name.clone(),
+				unit: row.unit.clone(),
+				kind: Kind::from_key(&row.kind),
+				better: Better::from_key(&row.better),
+			})
 		})
 		.collect();
 	found.sort_by_cached_key(|definition| definition.name.to_lowercase());
-	Ok(found)
+	found
 }
 
 /// Every reading of `metric`, oldest first.
 pub(super) fn readings(db: &Connection, metric: &MetricKey) -> Result<Vec<Reading>> {
-	METRIC_READINGS.parsed(
+	MEASUREMENT_READINGS.parsed(
 		db,
-		"WHERE metric=?1 AND at != '' ORDER BY at, id",
+		"WHERE measurement=?1 AND at != '' ORDER BY at, id",
 		[metric.as_str()],
 	)
 }
@@ -189,12 +184,12 @@ impl Store {
 		&self.path
 	}
 
-	fn read<T>(&self, read: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+	pub(super) fn read<T>(&self, read: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
 		let mut database = Database::open(&self.path)?;
 		read(database.connection())
 	}
 
-	fn write(&self, write: impl FnOnce(&Connection) -> Result<()>) -> Result<()> {
+	pub(super) fn write(&self, write: impl FnOnce(&Connection) -> Result<()>) -> Result<()> {
 		let mut database = Database::open(&self.path)?;
 		let tx = database
 			.connection()
@@ -219,14 +214,14 @@ impl Store {
 		reading.rename();
 		self.write(|db| {
 			if before != reading.id {
-				delete(db, &METRIC_READINGS, &before)?;
+				delete(db, &MEASUREMENT_READINGS, &before)?;
 			}
-			METRIC_READINGS.put(db, &reading)
+			MEASUREMENT_READINGS.put(db, &reading)
 		})
 	}
 
 	pub fn delete_reading(&self, id: &str) -> Result<()> {
-		self.write(|db| delete(db, &METRIC_READINGS, id))
+		self.write(|db| delete(db, &MEASUREMENT_READINGS, id))
 	}
 
 	/// The weight of each day it was measured on, in kilograms, oldest first.
@@ -254,30 +249,27 @@ impl Store {
 
 	/// The metrics the person made up, by name.
 	pub fn definitions(&self) -> Result<Vec<Definition>> {
-		self.read(definitions)
+		self.read(|db| Ok(definitions(&followed::rows(db)?)))
 	}
 
 	pub fn put_definition(&self, definition: &Definition) -> Result<()> {
-		if definition.name.trim().is_empty() {
-			return Err("Give it a name".into());
-		}
-		let row = DefinitionRow {
-			id: definition.id.clone(),
-			name: definition.name.trim().to_owned(),
-			unit: definition.unit.clone(),
-			kind: definition.kind.key().into(),
-			better: definition.better.key().into(),
-		};
-		self.write(|db| METRIC_DEFINITIONS.put(db, &row))
+		self.write(|db| define(db, definition))
 	}
 
 	/// Deletes a metric of the person's own and all of its readings.
 	pub fn delete_definition(&self, id: &str) -> Result<()> {
+		self.delete_measurement(&MetricKey::new(format!("custom:{id}")))
+	}
+
+	/// Stops following a measurement and forgets the numbers kept for it. What
+	/// a part of the app recorded stays with that part, so following it again
+	/// has them back. What was written down by hand is gone.
+	pub fn delete_measurement(&self, key: &MetricKey) -> Result<()> {
 		self.write(|db| {
-			delete(db, &METRIC_DEFINITIONS, id)?;
+			followed::forget(db, key)?;
 			db.execute(
-				"DELETE FROM metric_readings WHERE metric=?1",
-				[format!("custom:{id}")],
+				"DELETE FROM measurement_readings WHERE measurement=?1",
+				[key.as_str()],
 			)
 			.map(|_| ())
 			.map_err(text)
@@ -295,6 +287,15 @@ impl Store {
 	}
 }
 
+pub(super) fn define(db: &Connection, definition: &Definition) -> Result<()> {
+	if definition.name.trim().is_empty() {
+		return Err("Give it a name".into());
+	}
+	let mut row = followed::Row::of(&definition.metric());
+	row.name = row.name.trim().to_owned();
+	MEASUREMENTS.put(db, &row)
+}
+
 pub(crate) fn set_habit_rule(db: &Connection, habit: &str, rule: Option<&HabitRule>) -> Result<()> {
 	match rule {
 		Some(rule) => HABIT_RULES.put(db, json!({"habit": habit, "rule": rule})),
@@ -302,7 +303,7 @@ pub(crate) fn set_habit_rule(db: &Connection, habit: &str, rule: Option<&HabitRu
 	}
 }
 
-fn delete(db: &Connection, table: &Table, key: &str) -> Result<()> {
+pub(super) fn delete(db: &Connection, table: &Table, key: &str) -> Result<()> {
 	table.delete(db, &[Value::from(key)]).map_err(text)
 }
 
@@ -336,16 +337,80 @@ pub(crate) fn adopt_weights(tx: &Connection) -> io::Result<()> {
 			};
 			let reading = Reading::new(MetricKey::weight(), date.and_time(NaiveTime::MIN), kg);
 			let key = json!([reading.id]).to_string();
-			if crate::database_sync::store::known(tx, METRIC_READINGS.name, &key)? {
+			if crate::database_sync::store::known(tx, MEASUREMENT_READINGS.name, &key)? {
 				continue;
 			}
-			METRIC_READINGS
+			MEASUREMENT_READINGS
 				.put(tx, &reading)
 				.map_err(io::Error::other)?;
 		}
 		tx.execute_batch("DROP TABLE food_weights;")
 			.map_err(io::Error::other)
 	})
+}
+
+/// Moves the rows of `old` to `new` and drops `old`, if it is there. They
+/// count as older than any edit, and a row some device has already moved is
+/// left as it has since become.
+fn adopt(tx: &Connection, old: &str, columns: &str, new: &Table) -> io::Result<()> {
+	let there: bool = tx
+		.query_row(
+			"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+			[old],
+			|row| row.get(0),
+		)
+		.map_err(io::Error::other)?;
+	if !there {
+		return Ok(());
+	}
+	let into: Vec<&str> = new.columns.iter().map(|column| column.name).collect();
+	let ids: Vec<(String, String)> = tx
+		.prepare(&format!(
+			"SELECT id, {} FROM {old}",
+			columns.split(',').next().unwrap_or("id")
+		))
+		.and_then(|mut query| {
+			query
+				.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+				.collect()
+		})
+		.map_err(io::Error::other)?;
+	crate::database_sync::store::seeding(tx, || {
+		for (id, new_id) in ids {
+			let key = json!([new_id]).to_string();
+			if crate::database_sync::store::known(tx, new.name, &key)? {
+				continue;
+			}
+			tx.execute(
+				&format!(
+					"INSERT OR IGNORE INTO {} ({}) SELECT {columns} FROM {old} WHERE id=?1",
+					new.name,
+					into.join(",")
+				),
+				[id],
+			)
+			.map_err(io::Error::other)?;
+		}
+		tx.execute_batch(&format!("DROP TABLE {old};"))
+			.map_err(io::Error::other)
+	})
+}
+
+/// Schema 29: readings, and the measurements a person made up, move to the
+/// tables every measurement shares.
+pub(crate) fn adopt_readings(tx: &Connection) -> io::Result<()> {
+	adopt(
+		tx,
+		"metric_readings",
+		"id,metric,at,value,source,note",
+		&MEASUREMENT_READINGS,
+	)?;
+	adopt(
+		tx,
+		"metric_definitions",
+		"'custom:'||id,name,unit,kind,better",
+		&MEASUREMENTS,
+	)
 }
 
 #[cfg(test)]

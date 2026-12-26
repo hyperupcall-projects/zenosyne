@@ -198,7 +198,7 @@ pub(crate) const FOOD_PRODUCTS: Table = Table {
 };
 
 /// What the Food Tracker keeps, `food_products` on this device only. Weights
-/// are readings (see [`METRIC_READINGS`]).
+/// are readings (see [`MEASUREMENT_READINGS`]).
 pub(crate) const FOOD_TABLES: [&Table; 7] = [
 	&FOOD_ENTRIES,
 	&FOOD_WORKOUTS,
@@ -313,27 +313,13 @@ pub(crate) const FITNESS_TABLES: [&Table; 6] = [
 	&FITNESS_EXPORTS,
 ];
 
-/// A number read at a moment, for a metric that nothing else records: a
-/// weight, a waist, a mood (see `metrics::store`). `value` is in the metric's
-/// own unit.
-pub(crate) const METRIC_READINGS: Table = Table {
-	name: "metric_readings",
-	key: &["id"],
-	columns: &[
-		column("id", Text),
-		column("metric", Text),
-		column("at", Text),
-		column("value", Json),
-		column("source", Text),
-		column("note", Text),
-	],
-	synced: true,
-	noun: "reading",
-};
-
-/// A metric the person made up.
-pub(crate) const METRIC_DEFINITIONS: Table = Table {
-	name: "metric_definitions",
+/// A measurement being followed: one series of numbers, whichever part of the
+/// app they come from (see `metrics::followed`). `id` is the series' key, such
+/// as `body.weight`, `fitness.distance` or `custom:<id>`. What it is called is
+/// kept here too, so that a series outlives the habit or screen-time group it
+/// was read from.
+pub(crate) const MEASUREMENTS: Table = Table {
+	name: "measurements",
 	key: &["id"],
 	columns: &[
 		column("id", Text),
@@ -343,7 +329,63 @@ pub(crate) const METRIC_DEFINITIONS: Table = Table {
 		column("better", Text),
 	],
 	synced: true,
-	noun: "metric",
+	noun: "measurement",
+};
+
+/// A number written down at a moment, for a measurement that nothing else
+/// records: a weight, a waist, a mood (see `metrics::store`). `value` is in
+/// the measurement's own unit.
+pub(crate) const MEASUREMENT_READINGS: Table = Table {
+	name: "measurement_readings",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("measurement", Text),
+		column("at", Text),
+		column("value", Json),
+		column("source", Text),
+		column("note", Text),
+	],
+	synced: true,
+	noun: "reading",
+};
+
+/// A rule a measurement is held against, whatever it is for (see
+/// `metrics::rules`). An objective only names the rule it uses. The numbers to
+/// reach are its [`MEASUREMENT_MILESTONES`].
+pub(crate) const MEASUREMENT_RULES: Table = Table {
+	name: "measurement_rules",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("measurement", Text),
+		column("comparison", Text),
+		column("unit", Text),
+		column("period", Json),
+		column("aggregate", Text),
+		column("success", Json),
+		column("started_at", Json),
+	],
+	synced: true,
+	noun: "rule",
+};
+
+/// One number of a rule to reach, such as 200, then 190, then 180. Rows of
+/// their own, so that two devices can each add one. Whether one is reached is
+/// worked out from the measurement and never stored.
+pub(crate) const MEASUREMENT_MILESTONES: Table = Table {
+	name: "measurement_milestones",
+	key: &["id"],
+	columns: &[
+		column("id", Text),
+		column("rule", Text),
+		column("value", Json),
+		column("other", Json),
+		column("position", Json),
+		column("added", Text),
+	],
+	synced: true,
+	noun: "milestone",
 };
 
 /// The rule that marks a habit's days (see `metrics::habits`). Kept beside
@@ -417,7 +459,7 @@ pub(crate) const DASHBOARD_WIDGETS: Table = Table {
 /// Tables of app data rather than preferences: database sync replicates the
 /// rows of the synced ones like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 22] = {
+pub(crate) const DATA_TABLES: [&Table; 24] = {
 	let [a, b, c, d, e, f, g] = FOOD_TABLES;
 	let [h, i, j, k, l, m] = FITNESS_TABLES;
 	[
@@ -430,8 +472,10 @@ pub(crate) const DATA_TABLES: [&Table; 22] = {
 		e,
 		f,
 		g,
-		&METRIC_READINGS,
-		&METRIC_DEFINITIONS,
+		&MEASUREMENTS,
+		&MEASUREMENT_READINGS,
+		&MEASUREMENT_RULES,
+		&MEASUREMENT_MILESTONES,
 		&HABIT_RULES,
 		&SCREEN_TIME_USAGE,
 		&SCREEN_TIME_APPS,
@@ -448,7 +492,11 @@ pub(crate) const DATA_TABLES: [&Table; 22] = {
 
 /// Creates [`DATA_TABLES`], and `sleep_nights`, the nights of sleep as Google
 /// Calendar last had them (see `calendar::sleep::store`). Those stay on the
-/// device: each one gets them from Google. Installed during versioned database
+/// device: each one gets them from Google. So do `measurement_days`, the value
+/// each day has of every measurement another part of the app records, and
+/// `measurement_updates`, what those were last worked out from: each device
+/// works them out from the records it shares (see `metrics::followed`).
+/// Installed during versioned database
 /// setup and sync enrollment. Idempotent to preserve rows from earlier lazy
 /// setup.
 pub(crate) const CREATE_DATA: &str = "
@@ -465,9 +513,14 @@ pub(crate) const CREATE_DATA: &str = "
     CREATE TABLE IF NOT EXISTS food_library (id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'food', body TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS food_days (date TEXT PRIMARY KEY, goals TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS food_products (code TEXT PRIMARY KEY, food TEXT NOT NULL DEFAULT '{}', used_at TEXT NOT NULL DEFAULT '');
-    CREATE TABLE IF NOT EXISTS metric_readings (id TEXT PRIMARY KEY, metric TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '0', source TEXT NOT NULL DEFAULT 'manual', note TEXT NOT NULL DEFAULT '');
-    CREATE INDEX IF NOT EXISTS metric_readings_by_metric ON metric_readings (metric, at);
-    CREATE TABLE IF NOT EXISTS metric_definitions (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'level', better TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS measurements (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'level', better TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS measurement_readings (id TEXT PRIMARY KEY, measurement TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '0', source TEXT NOT NULL DEFAULT 'manual', note TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS measurement_readings_by_measurement ON measurement_readings (measurement, at);
+    CREATE TABLE IF NOT EXISTS measurement_days (measurement TEXT NOT NULL, date TEXT NOT NULL, value REAL NOT NULL, partial INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (measurement, date)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS measurement_updates (measurement TEXT PRIMARY KEY, stamp TEXT NOT NULL) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS measurement_rules (id TEXT PRIMARY KEY, measurement TEXT NOT NULL DEFAULT '', comparison TEXT NOT NULL DEFAULT 'at_least', unit TEXT NOT NULL DEFAULT '', period TEXT NOT NULL DEFAULT '\"day\"', aggregate TEXT NOT NULL DEFAULT 'latest', success TEXT NOT NULL DEFAULT '{}', started_at TEXT);
+    CREATE TABLE IF NOT EXISTS measurement_milestones (id TEXT PRIMARY KEY, rule TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '0', other TEXT NOT NULL DEFAULT '0', position TEXT NOT NULL DEFAULT '0', added TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS measurement_milestones_by_rule ON measurement_milestones (rule);
     CREATE TABLE IF NOT EXISTS habit_rules (habit TEXT PRIMARY KEY, rule TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS screen_time_usage (device TEXT NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, ms TEXT NOT NULL DEFAULT '0', count TEXT NOT NULL DEFAULT '0', detail TEXT NOT NULL DEFAULT '', PRIMARY KEY (device, date, kind, subject));
     CREATE INDEX IF NOT EXISTS screen_time_usage_by_subject ON screen_time_usage (kind, subject, date);

@@ -6,12 +6,16 @@
 //! "under 200 lb", "0 minutes a week" or "150 g a day, give or take 15".
 //! Goals, habits and dashboards all read numbers through here.
 //!
-//! What another feature records stays where it is: protein is worked out from
-//! the food diary, minutes from the work log, and so on ([`sources`]). Only
-//! numbers with no other home are kept here, as readings ([`store`]). So no
-//! number is ever in two places that can disagree.
+//! The numbers are kept apart from the features they come from, and from what
+//! they are held against. Tables of their own hold each part:
 //!
-//! Results are worked out when they are looked at and never stored.
+//! - which measurements are followed, and what each came to every day, worked
+//!   out from what a feature records ([`followed`], [`sources`]);
+//! - readings, for numbers with no other home ([`store`]);
+//! - rules, and the milestones on the way to them ([`rules`]). An objective
+//!   only names the rule it uses.
+//!
+//! How a rule has gone is worked out when it is looked at and never stored.
 //!
 //! Two things hold for everything here:
 //!
@@ -23,10 +27,12 @@
 //! A day nothing was recorded on is unknown, which is neither met nor missed.
 
 mod catalog;
+pub mod followed;
 mod form;
 pub mod habits;
 pub mod objectives;
 mod results;
+pub mod rules;
 mod series;
 mod sources;
 pub mod store;
@@ -43,9 +49,11 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 pub use catalog::{Better, Group, Kind, Metric};
-pub use form::{Edit, TargetForm};
-pub use objectives::{Evidence, Measured, ObjectiveRule};
+pub use followed::{Measurement, Use};
+pub use form::{Edit, MilestoneForm, RuleForm, TargetForm};
+pub use objectives::Evidence;
 pub use results::{Crossing, PeriodResult, Results, State};
+pub use rules::{Measured, MeasurementRule, Milestone, Step};
 pub use series::{Agg, Bucket, Period, Point, Window};
 pub use sources::{HISTORY, Reader};
 pub use store::{Definition, Reading, Store};
@@ -54,11 +62,15 @@ pub use units::{Dimension, Unit, parse_number};
 
 type Result<T> = std::result::Result<T, String>;
 
-/// What the screens that use metrics keep at hand: how the objectives
-/// measured by one stand, and everything there is to choose from.
+/// What the screens that use metrics keep at hand: the rules, how the
+/// objectives measured by one stand, the measurements followed, and everything
+/// there is to choose from.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Current {
+	/// By ID.
+	pub rules: BTreeMap<String, MeasurementRule>,
 	pub objectives: BTreeMap<u64, Measured>,
+	pub measurements: Vec<Measurement>,
 	pub catalog: Vec<Metric>,
 }
 
@@ -74,9 +86,21 @@ pub fn current(path: &Path, today: NaiveDate) -> Result<Current> {
 	let config: crate::config::Config = crate::settings::load(path, |_| {})
 		.map_err(|error| error.to_string())?
 		.value;
+	current_for(path, &config.projects, today)
+}
+
+/// The same, for these objectives rather than the ones in the database.
+pub fn current_for(
+	path: &Path,
+	projects: &crate::config::ProjectsSettings,
+	today: NaiveDate,
+) -> Result<Current> {
+	let reader = Reader::recent(path, today)?;
 	Ok(Current {
-		objectives: objectives::measure(path, &config.projects, today)?,
-		catalog: Reader::recent(path, today)?.catalog()?,
+		rules: Store::at(path).rules()?,
+		objectives: objectives::measure(path, projects, today)?,
+		measurements: followed::list(&reader, projects)?,
+		catalog: reader.catalog()?,
 	})
 }
 

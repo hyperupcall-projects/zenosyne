@@ -514,3 +514,160 @@ fn workouts_and_steps_can_be_goals() {
 	let named = |name: &str| catalog.iter().any(|metric| metric.name == name);
 	assert!(named("Running (distance)") && named("Steps") && !named("Hiking (distance)"));
 }
+
+/// The days kept for a measurement, straight from its table.
+fn kept(fixture: &Fixture, key: &str) -> Vec<(u32, f64)> {
+	use chrono::Datelike;
+	Store::at(&fixture.path)
+		.read(|db| followed::days(db, &key.into(), day(1), day(31)))
+		.unwrap()
+		.into_iter()
+		.map(|sample| (sample.date.day(), sample.value))
+		.collect()
+}
+
+fn follow(fixture: &Fixture, habit: &str, key: &str, unit: Unit) {
+	Store::at(&fixture.path)
+		.set_habit_rule(habit, Some(&rule(key, Rule::default(), unit)))
+		.unwrap();
+}
+
+#[test]
+fn a_distance_followed_is_kept_apart_from_the_workouts() {
+	let fixture = Fixture::new();
+	let store = crate::fitness::Store::at(&fixture.path);
+	let workout = |number: u32, km: f64| crate::fitness::Workout {
+		date: day(number),
+		distance_m: km * 1000.0,
+		..crate::fitness::Workout::new(
+			"walking",
+			day(number).and_hms_opt(9, 0, 0).unwrap().and_utc(),
+			chrono::Duration::minutes(30),
+		)
+	};
+	let (first, mut second) = (workout(1, 3.0), workout(3, 5.0));
+	for one in [&first, &second] {
+		store.put(one, None).unwrap();
+	}
+	assert_eq!(fixture.values("fitness.distance", 3).len(), 3);
+	assert!(
+		kept(&fixture, "fitness.distance").is_empty(),
+		"nothing follows it"
+	);
+
+	follow(&fixture, "walk", "fitness.distance", Unit::Kilometer);
+	let walked = [(1, 3.0), (2, 0.0), (3, 5.0)];
+	assert_eq!(fixture.values("fitness.distance", 3), walked);
+	assert_eq!(kept(&fixture, "fitness.distance"), walked);
+	// A workout put right changes the day it is of.
+	second.distance_m = 4000.0;
+	store.put(&second, None).unwrap();
+	assert_eq!(
+		fixture.values("fitness.distance", 3),
+		[(1, 3.0), (2, 0.0), (3, 4.0)]
+	);
+	// What is read is what is kept, not the workouts.
+	fixture.sql("UPDATE measurement_days SET value=9 WHERE date='2030-05-01'");
+	assert_eq!(fixture.values("fitness.distance", 3)[0], (1, 9.0));
+}
+
+#[test]
+fn a_measurement_outlives_the_group_it_was_of() {
+	let fixture = Fixture::new();
+	fixture.phone("pixel", 3, &[(1, 10), (2, 20), (3, 5)]);
+	let mut config: crate::config::Config =
+		crate::settings::load(&fixture.path, |_| {}).unwrap().value;
+	let before = config.clone();
+	let group = config.screen_time.add_group("Social", 1);
+	let social = config.screen_time.group_mut(group).unwrap();
+	social.apps.push("com.feed".into());
+	crate::settings::save(&fixture.path, &before, &config).unwrap();
+	let key = format!("screen.group:{group}");
+	follow(&fixture, "less", &key, Unit::Minute);
+	assert_eq!(fixture.values(&key, 3), [(1, 10.0), (2, 20.0), (3, 5.0)]);
+
+	crate::settings::save(&fixture.path, &config, &before).unwrap();
+	fixture.phone("pixel", 4, &[(1, 10), (2, 20), (3, 5), (4, 50)]);
+	let reader = fixture.reader(4);
+	let metric = reader.metric(&key.as_str().into()).unwrap().unwrap();
+	assert_eq!(
+		(metric.name.as_str(), metric.group),
+		("Social", Group::ScreenTime)
+	);
+	assert_eq!(fixture.values(&key, 4), [(1, 10.0), (2, 20.0), (3, 5.0)]);
+	let listed = followed::list(&reader, &before.projects).unwrap();
+	assert!(listed[0].ended);
+	assert_eq!(listed[0].source(), "Screen time, no longer recorded");
+}
+
+#[test]
+fn the_list_says_what_each_measurement_is_used_for() {
+	let fixture = Fixture::new();
+	fixture.eat(1, 120.0);
+	fixture.habits(vec![Habit::new("protein", "Eat enough")]);
+	let store = Store::at(&fixture.path);
+	follow(&fixture, "protein", "food.protein", Unit::Gram);
+	store.put_weight(day(1), 90.0).unwrap();
+	let mut projects = crate::config::ProjectsSettings::default();
+	let goal = projects
+		.add_goal(crate::config::PERSONAL_AREA, "Health".into())
+		.unwrap();
+	let id = projects
+		.add_objective(crate::config::PERSONAL_AREA, goal, "Lighter".into())
+		.unwrap();
+	let under = MeasurementRule::new(
+		target(
+			"body.weight",
+			Window::Day,
+			Rule::new(Comparison::Below, 80.0),
+			Unit::Kilogram,
+			Success::default(),
+		),
+		None,
+		day(1),
+	);
+	store.put_rule(&under).unwrap();
+	projects
+		.objective_mut(id)
+		.unwrap()
+		.measure_by(&under, day(1));
+	let steps = Definition::new("Stairs", Unit::default(), Kind::Flow, Better::Higher);
+	store.put_definition(&steps).unwrap();
+
+	let list = || followed::list(&fixture.reader(1), &projects).unwrap();
+	let listed: Vec<_> = list()
+		.into_iter()
+		.map(|one| {
+			let used: Vec<_> = one.used_by.iter().map(Use::label).collect();
+			(one.metric.name.clone(), used.join(", "), one.value())
+		})
+		.collect();
+	assert_eq!(
+		listed,
+		[
+			(
+				"Protein".to_owned(),
+				"Habit: Eat enough".to_owned(),
+				Some("120 g".to_owned())
+			),
+			(
+				"Weight".into(),
+				"Objective: Lighter".into(),
+				Some("90 kg".into())
+			),
+			("Stairs".into(), String::new(), None),
+		]
+	);
+	let weight = &list()[1];
+	assert!(weight.chart(day(1)).is_none(), "one value is no line");
+	assert_eq!(weight.last(5, day(1)).len(), 1);
+	assert!(weight.reading("heavy", day(1).into()).is_err());
+	// Following nothing is no reason to forget it, until it is taken off.
+	store.set_habit_rule("protein", None).unwrap();
+	let unused: Vec<_> = list().into_iter().filter(|one| !one.in_use()).collect();
+	assert_eq!(unused.len(), 2);
+	assert!(unused.iter().all(Measurement::can_be_removed));
+	store.delete_measurement(&"food.protein".into()).unwrap();
+	assert_eq!(list().len(), 2);
+	assert_eq!(fixture.values("food.protein", 1), [(1, 120.0)]);
+}

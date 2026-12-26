@@ -506,7 +506,7 @@ fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
 		.unwrap()
 		.execute_batch(
 			"DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
-			 DROP TABLE metric_readings; DROP TABLE food_fasts; DROP TABLE food_library;
+			 DROP TABLE measurement_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 			 DROP TABLE food_days; DROP TABLE food_products;
 			 PRAGMA user_version=24;",
 		)
@@ -641,6 +641,63 @@ fn weights_moved_on_each_device_become_the_same_readings() {
 	server.settle(&[&desktop, &phone]);
 	for path in [&desktop, &phone] {
 		assert_eq!(weights(path), [(1, 81.0), (3, 79.0)]);
+	}
+}
+
+/// Rules left the objectives in schema 29. Devices upgraded apart make the
+/// same ones, and a milestone each adds later is kept.
+#[test]
+fn rules_moved_on_each_device_become_the_same_and_gain_every_milestone() {
+	use crate::metrics::{Milestone, Store};
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let old = serde_json::json!({"items": [], "areas": [{"id": 1, "name": "Personal",
+		"goals": [{"id": 5, "name": "Health"}],
+		"objectives": [{"id": 7, "name": "Be under 200 lb", "goal": 5, "measure": "metric",
+			"metric": {"metric": "body.weight", "rule": {"is": "below", "value": 200.0},
+				"unit": "lb", "baseline": 220.0}}]}]});
+	open(&desktop)
+		.unwrap()
+		.execute(
+			"INSERT INTO documents VALUES ('shared.projects',?1)",
+			[old.to_string()],
+		)
+		.unwrap();
+	server.settle(&[&desktop, &phone]);
+	let upgrade = |path: &Path| {
+		open(path)
+			.unwrap()
+			.execute_batch("PRAGMA user_version=28;")
+			.unwrap();
+	};
+	let rule_of = |path: &Path| -> Option<String> {
+		let config: crate::config::Config = crate::settings::load(path, |_| {}).unwrap().value;
+		config.projects.find_objective(7).unwrap().1.rule.clone()
+	};
+	upgrade(&desktop);
+	assert_eq!(rule_of(&desktop).as_deref(), Some("objective-7"));
+	// Changed on the desktop before the phone is upgraded.
+	let change = |path: &Path, change: &dyn Fn(&mut crate::metrics::MeasurementRule)| {
+		let mut rule = Store::at(path).rules().unwrap()["objective-7"].clone();
+		change(&mut rule);
+		Store::at(path).put_rule(&rule).unwrap();
+	};
+	change(&desktop, &|rule| rule.started_at = Some(215.0));
+	upgrade(&phone);
+	server.settle(&[&desktop, &phone]);
+	let day = chrono::NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+	change(&desktop, &|rule| rule.add(Milestone::new(190.0, 0.0, day)));
+	change(&phone, &|rule| rule.add(Milestone::new(180.0, 0.0, day)));
+	server.settle(&[&desktop, &phone]);
+	for path in [&desktop, &phone] {
+		assert_eq!(rule_of(path).as_deref(), Some("objective-7"));
+		let rules = Store::at(path).rules().unwrap();
+		assert_eq!(rules.len(), 1);
+		let rule = &rules["objective-7"];
+		assert_eq!(rule.started_at, Some(215.0));
+		let values: Vec<f64> = rule.milestones().iter().map(|each| each.value).collect();
+		assert_eq!(values, [200.0, 190.0, 180.0]);
 	}
 }
 

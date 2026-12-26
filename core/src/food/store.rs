@@ -268,7 +268,7 @@ impl Store {
 		self.read(|db| {
 			let first: Option<String> = db
 				.query_row(
-					"SELECT min(date) FROM (SELECT date FROM food_entries UNION SELECT date FROM food_drinks UNION SELECT substr(at,1,10) FROM metric_readings WHERE metric='body.weight') WHERE date != ''",
+					"SELECT min(date) FROM (SELECT date FROM food_entries UNION SELECT date FROM food_drinks UNION SELECT substr(at,1,10) FROM measurement_readings WHERE measurement='body.weight') WHERE date != ''",
 					[],
 					|row| row.get(0),
 				)
@@ -880,7 +880,7 @@ mod tests {
 				db.execute_batch(
 					"INSERT INTO notes (id,color) VALUES ('n','mint');
 					 DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
-					 DROP TABLE metric_readings; DROP TABLE food_fasts; DROP TABLE food_library;
+					 DROP TABLE measurement_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 					 DROP TABLE food_days; DROP TABLE food_products;
 					 PRAGMA user_version=24;",
 				)
