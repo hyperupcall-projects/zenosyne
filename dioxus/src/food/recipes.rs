@@ -11,7 +11,7 @@ use zenosyne_core::units::Units;
 
 use super::detail::energy_line;
 use super::widgets::{Icon, NumberField, TextField, empty, icon, parse, thumb};
-use super::{Screen, ScreenHead, Target, Tracker};
+use super::{Screen, ScreenHead, Tracker};
 
 fn write(mut tracker: Tracker, recipe: Recipe) {
 	tracker.recipe.set(recipe);
@@ -114,13 +114,10 @@ fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
 				class: "food-entry",
 				r#type: "button",
 				onclick: move |_| {
-					// Opened from the Settings tab, no meal was chosen yet.
+					// Opened from the Settings tab, no day was chosen yet.
 					let mut target = tracker.target;
 					if !tracker.screens.peek().contains(&Screen::Add) {
-						target.set(Target {
-							date: tracker.today(),
-							meal: tracker.meal_now(),
-						});
+						target.set(tracker.today());
 					}
 					tracker.open(Screen::Detail(Box::new(opened.clone())));
 				},

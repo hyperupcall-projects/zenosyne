@@ -56,7 +56,6 @@ pub fn Add() -> Element {
 		mut error,
 		..
 	} = tracker;
-	let target = (tracker.target)();
 	let mut list = use_signal(|| {
 		if query.peek().trim().is_empty() {
 			List::Recent
@@ -125,7 +124,7 @@ pub fn Add() -> Element {
 	let title = if tracker.writes_recipe() {
 		"Add ingredient"
 	} else {
-		target.meal.label()
+		"Add food"
 	};
 	let tile = move |which: Panel, picture: Icon, name: &'static str| {
 		rsx! {

@@ -400,18 +400,6 @@
     border-color: var(--accent);
 }
 
-.food-chip-accent {
-    color: var(--accent);
-}
-
-.food-chip-water {
-    color: var(--food-protein);
-}
-
-.food-chip-muted {
-    color: var(--muted);
-}
-
 .food-page .food-fast-banner {
     display: flex;
     align-items: center;
@@ -587,16 +575,6 @@
     flex: 1;
     margin: 0;
     font-size: 18px;
-}
-
-.food-section-total {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    white-space: pre;
 }
 
 .food-section-more {

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use chrono::{Days, NaiveDate, NaiveTime};
 use zenosyne_core::food::{
-	Drink, Entry, Food, Meal, Nutrients, Store as FoodStore, Unit as Portion, Workout,
+	Drink, Entry, Food, Nutrients, Store as FoodStore, Unit as Portion, Workout,
 };
 use zenosyne_core::habits::{Habit, Mark, store::Storage};
 use zenosyne_core::metrics::{Better, Definition, Kind, Reading, Store, Unit};
@@ -64,13 +64,7 @@ pub fn fill(path: &Path, today: NaiveDate) {
 				..Default::default()
 			};
 			let noon = NaiveTime::from_hms_opt(12, 0, 0).unwrap();
-			entries.push(Entry::new(
-				(day, noon),
-				Meal::Lunch,
-				eaten,
-				100.0,
-				Portion::Gram,
-			));
+			entries.push(Entry::new((day, noon), eaten, 100.0, Portion::Gram));
 			food.put_drink(&Drink {
 				id: format!("drink-{back}"),
 				date: day,

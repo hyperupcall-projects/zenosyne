@@ -17,7 +17,6 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use super::meals::Shares;
 use super::nutrients::{CARBS_KCAL_PER_G, FAT_KCAL_PER_G, Nutrient, PROTEIN_KCAL_PER_G};
 
 /// Kilocalories a day that change weight by a kilogram a week.
@@ -197,7 +196,6 @@ pub struct Settings {
 	/// Kilocalories a day added to (or taken off) the calculated goal.
 	pub kcal_adjustment: f64,
 	pub macros: Macros,
-	pub meal_shares: Shares,
 	pub water_goal_ml: Option<f64>,
 	pub hide_activity: bool,
 	pub hide_water: bool,

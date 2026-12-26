@@ -658,13 +658,7 @@ mod tests {
 		}
 	}
 	fn entry(day: u32, hour: u32, name: &str, kcal: f64) -> Entry {
-		Entry::new(
-			(date(day), time(hour)),
-			Meal::Lunch,
-			food(name, kcal),
-			150.0,
-			Unit::Gram,
-		)
+		Entry::new((date(day), time(hour)), food(name, kcal), 150.0, Unit::Gram)
 	}
 	fn goals(kcal: f64) -> Goals {
 		Goals {

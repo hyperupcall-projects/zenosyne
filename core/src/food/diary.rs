@@ -28,6 +28,7 @@ pub struct Entry {
 	pub date: NaiveDate,
 	/// By the clock on the wall, so travelling does not move a meal.
 	pub time: NaiveTime,
+	/// Follows from the time, see [`Meal`].
 	pub meal: Meal,
 	/// The food as it was then.
 	pub food: Food,
@@ -36,22 +37,30 @@ pub struct Entry {
 }
 
 impl Entry {
-	pub fn new(
-		at: (NaiveDate, NaiveTime),
-		meal: Meal,
-		food: Food,
-		amount: f64,
-		unit: Unit,
-	) -> Self {
+	pub fn new(at: (NaiveDate, NaiveTime), food: Food, amount: f64, unit: Unit) -> Self {
 		Self {
 			id: super::new_id(),
 			date: at.0,
 			time: at.1,
-			meal,
+			meal: Meal::at(at.1),
 			food,
 			amount,
 			unit,
 		}
+	}
+
+	/// The same, eaten at another time of its day.
+	pub fn eaten_at(self, time: NaiveTime) -> Self {
+		Self {
+			time,
+			meal: Meal::at(time),
+			..self
+		}
+	}
+
+	/// The same food again, as an entry of its own.
+	pub fn again(&self, at: (NaiveDate, NaiveTime)) -> Self {
+		Self::new(at, self.food.clone(), self.amount, self.unit)
 	}
 
 	pub fn nutrients(&self) -> Nutrients {
@@ -144,7 +153,7 @@ impl Fast {
 	}
 }
 
-/// How the entries of a meal are ordered.
+/// How the entries of a day are ordered.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Order {
 	#[default]
@@ -166,7 +175,7 @@ impl Order {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Time => "Time added",
+			Self::Time => "Time",
 			Self::Energy => "Energy",
 			Self::Protein => "Protein",
 			Self::Carbs => "Carbs",
@@ -255,12 +264,8 @@ impl Day {
 		self.drinks.iter().map(|drink| drink.ml).sum()
 	}
 
-	pub fn meal(&self, meal: Meal, order: Order) -> Vec<&Entry> {
-		let mut entries: Vec<&Entry> = self
-			.entries
-			.iter()
-			.filter(|entry| entry.meal == meal)
-			.collect();
+	pub fn ordered(&self, order: Order) -> Vec<&Entry> {
+		let mut entries: Vec<&Entry> = self.entries.iter().collect();
 		order.sort(&mut entries);
 		entries
 	}
@@ -331,7 +336,7 @@ mod tests {
 	use super::*;
 	use crate::food::profile::{Macros, Settings};
 
-	fn entry(meal: Meal, kcal: f64, protein: Option<f64>, minute: u32) -> Entry {
+	fn entry(kcal: f64, protein: Option<f64>, minute: u32) -> Entry {
 		let food = Food {
 			name: "Food".into(),
 			per_100: Nutrients {
@@ -346,7 +351,6 @@ mod tests {
 				NaiveDate::from_ymd_opt(2030, 5, 1).unwrap(),
 				NaiveTime::from_hms_opt(12, minute, 0).unwrap(),
 			),
-			meal,
 			food,
 			100.0,
 			Unit::Gram,
@@ -355,7 +359,7 @@ mod tests {
 
 	fn day(kcal: f64) -> Day {
 		Day {
-			entries: vec![entry(Meal::Lunch, kcal, None, 0)],
+			entries: vec![entry(kcal, None, 0)],
 			goals: Some(Goals {
 				kcal: 2000.0,
 				macros: Macros::default(),
@@ -396,15 +400,15 @@ mod tests {
 
 	#[test]
 	fn entries_sort_by_what_they_hold() {
-		let first = entry(Meal::Lunch, 100.0, Some(1.0), 1);
-		let second = entry(Meal::Lunch, 300.0, None, 2);
-		let third = entry(Meal::Lunch, 200.0, Some(9.0), 3);
+		let first = entry(100.0, Some(1.0), 1);
+		let second = entry(300.0, None, 2);
+		let third = entry(200.0, Some(9.0), 3);
 		let day = Day {
 			entries: vec![third.clone(), first.clone(), second.clone()],
 			..Default::default()
 		};
 		let ids = |order| -> Vec<&str> {
-			day.meal(Meal::Lunch, order)
+			day.ordered(order)
 				.into_iter()
 				.map(|entry| entry.id.as_str())
 				.collect()
@@ -412,7 +416,6 @@ mod tests {
 		assert_eq!(ids(Order::Time), [&first.id, &second.id, &third.id]);
 		assert_eq!(ids(Order::Energy), [&second.id, &third.id, &first.id]);
 		assert_eq!(ids(Order::Protein), [&third.id, &first.id, &second.id]);
-		assert!(day.meal(Meal::Dinner, Order::Time).is_empty());
 	}
 
 	#[test]

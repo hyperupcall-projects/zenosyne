@@ -4,18 +4,16 @@
 //! After OpenNutriTracker's `add_item_bottom_sheet`, `edit_dialog`,
 //! `copy_or_delete_dialog` and the water and weight dialogs.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use dioxus::prelude::*;
 use zenosyne_core::food::activities::{Activity, burned_kcal};
 use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::profile::WEIGHT_KG;
-use zenosyne_core::food::{Drink, Entry, Meal, Weight, Workout, activities, new_id};
+use zenosyne_core::food::{Drink, Entry, Weight, Workout, activities, new_id};
 
 use super::detail::{AmountFields, energy_line};
-use super::widgets::{
-	Dialog as Sheet, Icon, NumberField, TextField, choices, icon, parse, segments,
-};
+use super::widgets::{Dialog as Sheet, Icon, NumberField, TextField, choices, icon, parse};
 use super::{Notice, Screen, Tracker, you};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -24,10 +22,10 @@ pub enum Dialog {
 	Add(NaiveDate),
 	Water(NaiveDate),
 	Weight(NaiveDate),
-	/// An entry's amount and meal.
+	/// An entry's amount and time.
 	Entry(Box<Entry>),
-	/// What can be done with a whole meal.
-	Meal(NaiveDate, Meal),
+	/// What can be done with everything eaten on a day.
+	Foods(NaiveDate),
 	/// Energy without a food from a database.
 	Quick,
 	/// How long an activity was done.
@@ -49,7 +47,7 @@ pub fn Dialogs() -> Element {
 		Some(Dialog::Water(date)) => rsx! { Water { date } },
 		Some(Dialog::Weight(date)) => rsx! { WeightLog { date } },
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
-		Some(Dialog::Meal(date, meal)) => rsx! { MealMenu { date, meal } },
+		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
 		Some(Dialog::Quick) => rsx! { Quick {} },
 		Some(Dialog::Activity(activity)) => rsx! { ActivityLog { code: activity.code } },
 		Some(Dialog::CustomActivity) => rsx! { CustomActivity {} },
@@ -58,53 +56,49 @@ pub fn Dialogs() -> Element {
 	}
 }
 
-/// The meals to add to, the one it is time for picked out, and the rest a
-/// day records.
+/// What a day records here: food, or a drink of water with how much there was
+/// so far.
 #[component]
 fn AddMenu(date: NaiveDate) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
 	let settings = tracker.settings();
-	let suggested = tracker.meal_now();
+	let units = tracker.units();
+	let drunk: f64 = drinks(tracker, date).iter().map(|drink| drink.ml).sum();
 	rsx! {
 		Sheet { title: "Add", on_close: move |()| dialog.set(None),
 			div { class: "food-add-grid",
-				for meal in Meal::ALL {
-					button {
-						key: "{meal.slug()}",
-						class: "food-tile",
-						r#type: "button",
-						"data-suggested": (meal == suggested).to_string(),
-						onclick: move |_| tracker.add_to(date, meal),
-						span { class: "food-chip-icon", {icon(Icon::of(meal), 24)} }
-						"{meal.label()}"
-					}
+				button {
+					class: "food-tile",
+					r#type: "button",
+					onclick: move |_| tracker.add_to(date),
+					span { class: "food-chip-icon", {icon(Icon::Dinner, 24)} }
+					"Food"
 				}
-				if !settings.hide_activity {
-					button {
-						class: "food-tile",
-						r#type: "button",
-						onclick: move |_| {
-							let mut target = tracker.target;
-							target.write().date = date;
-							tracker.open(Screen::Activities);
-						},
-						span { class: "food-chip-icon", {icon(Icon::Run, 24)} }
-						"Activity"
-					}
-				}
-				if !settings.hide_water {
-					button {
-						class: "food-tile",
-						r#type: "button",
-						onclick: move |_| dialog.set(Some(Dialog::Water(date))),
-						span { class: "food-chip-icon", {icon(Icon::Drop, 24)} }
-						"Water"
+				button {
+					class: "food-tile",
+					r#type: "button",
+					onclick: move |_| dialog.set(Some(Dialog::Water(date))),
+					span { class: "food-chip-icon", {icon(Icon::Drop, 24)} }
+					"Water"
+					span { class: "hint",
+						"{units.water(drunk)} / {units.water(settings.water_goal())} {units.water_unit()}"
 					}
 				}
 			}
 		}
 	}
+}
+
+/// What was drunk on a day in view.
+fn drinks(tracker: Tracker, date: NaiveDate) -> Vec<Drink> {
+	tracker.data.read().as_ref().map_or(Vec::new(), |data| {
+		if data.date == date {
+			data.day.drinks.clone()
+		} else {
+			data.now.drinks.clone()
+		}
+	})
 }
 
 /// A drink of water, up to a litre at a time.
@@ -120,13 +114,7 @@ fn Water(date: NaiveDate) -> Element {
 		(50.0, 1000.0, 250.0)
 	};
 	let mut amount = use_signal(|| usual);
-	let drinks = tracker.data.read().as_ref().map_or(Vec::new(), |data| {
-		if data.date == date {
-			data.day.drinks.clone()
-		} else {
-			data.now.drinks.clone()
-		}
-	});
+	let drinks = drinks(tracker, date);
 	let drunk: f64 = drinks.iter().map(|drink| drink.ml).sum();
 	let goal = settings.water_goal();
 	let unit = units.water_unit();
@@ -271,8 +259,8 @@ fn EntryEdit(entry: Entry) -> Element {
 	let units = tracker.units();
 	let amount = use_signal(|| trimmed(entry.amount, 2));
 	let unit = use_signal(|| entry.unit);
-	let mut meal = use_signal(|| entry.meal);
-	let today = tracker.today();
+	let mut time = use_signal(|| entry.time.format("%H:%M").to_string());
+	let before = entry.time;
 	let changed = parse(&amount.read()).filter(|amount| *amount > 0.0);
 	let (saved, copied, deleted, opened) = (
 		entry.clone(),
@@ -299,7 +287,7 @@ fn EntryEdit(entry: Entry) -> Element {
 					r#type: "button",
 					title: "Eat this again today",
 					onclick: move |_| {
-						tracker.copy_entries(std::slice::from_ref(&copied), today, meal());
+						tracker.repeat(&copied);
 						dialog.set(None);
 					},
 					"Copy to today"
@@ -313,9 +301,9 @@ fn EntryEdit(entry: Entry) -> Element {
 							let entry = Entry {
 								amount,
 								unit: unit(),
-								meal: meal(),
 								..saved.clone()
-							};
+							}
+							.eaten_at(typed_time(&time.peek(), before));
 							tracker.write(None, move |store| store.put_entries(&[entry], None));
 							dialog.set(None);
 						}
@@ -325,18 +313,21 @@ fn EntryEdit(entry: Entry) -> Element {
 			},
 			AmountFields { food: entry.food.clone(), amount, unit }
 			{energy_line(&entry.food, changed.unwrap_or(0.0), unit(), units)}
-			{segments(
-				"Meal",
-				Meal::ALL.map(|meal| (meal, meal.label())),
-				Some(meal()),
-				move |choice| meal.set(choice),
-			)}
+			label { class: "food-field",
+				span { class: "food-field-label", "Time" }
+				input {
+					class: "client-input",
+					r#type: "time",
+					value: "{time}",
+					oninput: move |event| time.set(event.value()),
+				}
+			}
 			button {
 				class: "link-button",
 				r#type: "button",
 				onclick: move |_| {
 					let mut target = tracker.target;
-					target.set(super::Target { date: entry.date, meal: meal() });
+					target.set(entry.date);
 					tracker.open(Screen::Detail(Box::new(opened.clone())));
 				},
 				"All its nutrients"
@@ -345,25 +336,33 @@ fn EntryEdit(entry: Entry) -> Element {
 	}
 }
 
+/// The time in a field, or `before` when it is empty or still says that: the
+/// field has no seconds, which keep the order of what was added together.
+fn typed_time(text: &str, before: NaiveTime) -> NaiveTime {
+	NaiveTime::parse_from_str(text, "%H:%M")
+		.ok()
+		.filter(|_| text != before.format("%H:%M").to_string())
+		.unwrap_or(before)
+}
+
 #[component]
-fn MealMenu(date: NaiveDate, meal: Meal) -> Element {
+fn FoodsMenu(date: NaiveDate) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
 	let mut order = tracker.order;
-	let today = tracker.today();
 	let entries: Vec<Entry> = tracker.data.read().as_ref().map_or(Vec::new(), |data| {
 		let day = if data.date == date {
 			&data.day
 		} else {
 			&data.now
 		};
-		day.meal(meal, Order::Time).into_iter().cloned().collect()
+		day.ordered(Order::Time).into_iter().cloned().collect()
 	});
 	let copied = entries.clone();
 	let count = entries.len();
 	rsx! {
 		Sheet {
-			title: "{meal.label()}",
+			title: "The day's food",
 			on_close: move |()| dialog.set(None),
 			footer: rsx! {
 				button {
@@ -374,6 +373,17 @@ fn MealMenu(date: NaiveDate, meal: Meal) -> Element {
 						dialog.set(None);
 					},
 					if count == 1 { "Delete 1 item" } else { "Delete all {count} items" }
+				}
+				if date != tracker.today() {
+					button {
+						class: "btn primary",
+						r#type: "button",
+						onclick: move |_| {
+							tracker.repeat_day(&copied);
+							dialog.set(None);
+						},
+						"Copy to today"
+					}
 				}
 			},
 			h3 { class: "settings-heading", "Sort by" }
@@ -386,25 +396,6 @@ fn MealMenu(date: NaiveDate, meal: Meal) -> Element {
 						aria_pressed: (order() == choice).to_string(),
 						onclick: move |_| order.set(choice),
 						"{choice.label()}"
-					}
-				}
-			}
-			h3 { class: "settings-heading", if date == today { "Copy to" } else { "Copy to today" } }
-			div { class: "food-add-grid",
-				for to in Meal::ALL {
-					button {
-						key: "{to.slug()}",
-						class: "food-tile",
-						r#type: "button",
-						onclick: {
-							let entries = copied.clone();
-							move |_| {
-								tracker.copy_entries(&entries, today, to);
-								dialog.set(None);
-							}
-						},
-						span { class: "food-chip-icon", {icon(Icon::of(to), 24)} }
-						"{to.label()}"
 					}
 				}
 			}
@@ -505,7 +496,7 @@ fn ActivityLog(code: &'static str) -> Element {
 					disabled: time.is_none(),
 					onclick: move |_| {
 						if let Some(minutes) = time {
-							let (date, time) = tracker.at(tracker.target.peek().date);
+							let (date, time) = tracker.at(*tracker.target.peek());
 							log_workout(tracker, Workout {
 								id: new_id(),
 								date,
@@ -570,7 +561,7 @@ fn CustomActivity() -> Element {
 					disabled: kcal.is_none(),
 					onclick: move |_| {
 						if let Some(kcal) = kcal {
-							let (date, time) = tracker.at(tracker.target.peek().date);
+							let (date, time) = tracker.at(*tracker.target.peek());
 							let name = name.peek().trim().to_owned();
 							log_workout(tracker, Workout {
 								id: new_id(),

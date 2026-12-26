@@ -133,7 +133,6 @@ pub fn Detail(food: Food) -> Element {
 		}
 	});
 	let units = tracker.units();
-	let target = (tracker.target)();
 	let current = food();
 	let saved = tracker
 		.data
@@ -142,9 +141,9 @@ pub fn Detail(food: Food) -> Element {
 		.is_some_and(|data| data.is_saved(&current));
 	let count = parse(&amount.read()).filter(|amount| *amount > 0.0);
 	let where_to = if tracker.writes_recipe() {
-		"Add to the recipe".to_owned()
+		"Add to the recipe"
 	} else {
-		format!("Add to {}", target.meal.label())
+		"Add"
 	};
 	let own = current.source == Source::Custom;
 	let (starred, edited, taken) = (current.clone(), current.clone(), current.clone());

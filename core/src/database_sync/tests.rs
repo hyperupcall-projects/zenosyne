@@ -804,7 +804,7 @@ fn food_recorded_on_two_devices_ends_up_on_both() {
 			},
 			..Default::default()
 		};
-		Entry::new(at(hour), Meal::Snack, food, 150.0, Unit::Gram)
+		Entry::new(at(hour), food, 150.0, Unit::Gram)
 	};
 	let (apple, pear) = (entry(9, "Apple"), entry(10, "Pear"));
 	let (here, there) = (Store::at(&desktop), Store::at(&phone));

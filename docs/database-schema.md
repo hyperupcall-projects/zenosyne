@@ -1134,7 +1134,7 @@ three tables have an index on `date`. Weights are
 
 | Table | One row per |
 | --- | --- |
-| `food_entries` | Something eaten. `meal` is `breakfast`, `lunch`, `dinner` or `snack`. `food` is the whole food as it was then, as JSON, so a later edit to it or to a recipe leaves the diary alone. `unit` is `g`, `ml`, `oz`, `fl.oz`, `serving` or `portion#` and the place of one of the food's portions |
+| `food_entries` | Something eaten. `meal` is `breakfast`, `lunch`, `dinner` or `snack`, by the time, and only read by versions that split the day into meals. `food` is the whole food as it was then, as JSON, so a later edit to it or to a recipe leaves the diary alone. `unit` is `g`, `ml`, `oz`, `fl.oz`, `serving` or `portion#` and the place of one of the food's portions |
 | `food_workouts` | An activity and the energy it burned. `code` is its number in the Compendium of Physical Activities |
 | `food_drinks` | A drink of water |
 | `food_fasts` | A timed fast. One without `ended_at` is running |

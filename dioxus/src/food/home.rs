@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Home: what is left of a day's goal, the macros, activity, the meals and
+//! Home: what is left of a day's goal, the macros, activity, what was eaten and
 //! every other nutrient.
 //! After OpenNutriTracker's `features/home`.
 
 use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::clock;
 use zenosyne_core::food::diary::{Fast, Rating};
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::trends::Summary;
-use zenosyne_core::food::{Day, Entry, Meal, Nutrient, Settings, Workout};
+use zenosyne_core::food::{Day, Entry, Nutrient, Settings, Workout};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
@@ -79,7 +80,6 @@ fn mark(day: &Summary) -> Option<Mark> {
 #[component]
 pub fn Home() -> Element {
 	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
@@ -88,45 +88,10 @@ pub fn Home() -> Element {
 	let units = tracker.units();
 	// The data's own day: another one that was just picked is still being read.
 	let (date, day) = (data.date, &data.day);
-	let weight = data.weight_on(date).map_or("Weight".to_owned(), |kg| {
-		format!("{} {}", units.weight(kg), units.weight_unit())
-	});
-	let water = format!(
-		"{} / {} {}",
-		units.water(day.water_ml()),
-		units.water(settings.water_goal()),
-		units.water_unit(),
-	);
 	let is_today = date == data.today;
 	let minimum = settings.recommended_minimum_kcal();
 	let low = is_today && data.goals.is_some_and(|goals| goals.kcal < minimum);
 	rsx! {
-		if !settings.hide_weight || !settings.hide_water {
-			div { class: "food-chips",
-				if !settings.hide_weight {
-					button {
-						class: "food-chip",
-						r#type: "button",
-						title: "Log weight",
-						onclick: move |_| dialog.set(Some(Dialog::Weight(date))),
-						span { class: "food-chip-accent", {icon(Icon::Scale, 18)} }
-						"{weight}"
-						span { class: "food-chip-muted", {icon(Icon::Pencil, 15)} }
-					}
-				}
-				if !settings.hide_water {
-					button {
-						class: "food-chip",
-						r#type: "button",
-						title: "Log water",
-						onclick: move |_| dialog.set(Some(Dialog::Water(date))),
-						span { class: "food-chip-water", {icon(Icon::Drop, 18)} }
-						"{water}"
-						span { class: "food-chip-accent", {icon(Icon::Plus, 16)} }
-					}
-				}
-			}
-		}
 		if is_today && let Some(fast) = data.fast.clone() {
 			FastBanner { fast }
 		}
@@ -274,10 +239,9 @@ fn macros(day: &Day) -> Element {
 	}
 }
 
-/// A day's activity and meals.
+/// A day's activity and food.
 fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
 	let units = tracker.units();
-	let shares = settings.meal_shares;
 	rsx! {
 		if !settings.hide_activity {
 			section { class: "food-section", aria_label: "Activity",
@@ -298,18 +262,14 @@ fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -
 					aria_label: "Add activity",
 					onclick: move |_| {
 						let mut target = tracker.target;
-						target.write().date = date;
+						target.set(date);
 						tracker.open(Screen::Activities);
 					},
 					{icon(Icon::Plus, 20)}
 				}
 			}
 		}
-		for meal in Meal::ALL {
-			if shares.of(meal) > 0 || day.entries.iter().any(|entry| entry.meal == meal) {
-				{meal_section(tracker, date, day, meal, settings)}
-			}
-		}
+		{food_section(tracker, date, day)}
 	}
 }
 
@@ -358,78 +318,44 @@ fn recorded_card(workout: &Workout, units: Units) -> Element {
 	}
 }
 
-fn meal_section(
-	tracker: Tracker,
-	date: NaiveDate,
-	day: &Day,
-	meal: Meal,
-	settings: &Settings,
-) -> Element {
+/// Everything eaten on a day, in the order it was.
+fn food_section(tracker: Tracker, date: NaiveDate, day: &Day) -> Element {
 	let mut dialog = tracker.dialog;
-	let entries = day.meal(meal, (tracker.order)());
-	let nutrients: Vec<_> = entries.iter().map(|entry| entry.nutrients()).collect();
-	let total = |nutrient| {
-		zenosyne_core::food::nutrients::total(&nutrients, nutrient)
-			.value
-			.unwrap_or(0.0)
-	};
 	let units = tracker.units();
-	let eaten = units.energy_value(entries.iter().map(|entry| entry.kcal()).sum());
-	let unit = units.energy_unit();
-	let energy = match day.goal_kcal() {
-		Some(goal) => format!(
-			"{eaten} / {} {unit}",
-			units.energy_value(settings.meal_shares.target(meal, goal))
-		),
-		None => format!("{eaten} {unit}"),
-	};
-	let split = Nutrient::MACROS
-		.iter()
-		.map(|nutrient| {
-			let initial = nutrient.label().chars().next().unwrap_or_default();
-			format!("{:.0} {}", total(*nutrient), initial.to_lowercase())
-		})
-		.collect::<Vec<_>>()
-		.join("  ");
-	let label = meal.label();
+	let format = tracker.config.read().appearance.time_format;
+	let entries = day.ordered((tracker.order)());
 	rsx! {
-		section { key: "{meal.slug()}", class: "food-section", aria_label: label,
+		section { class: "food-section", aria_label: "Food",
 			div { class: "food-section-head",
-				span { class: "food-chip-icon", {icon(Icon::of(meal), 22)} }
-				h3 { "{label}" }
-				span { class: "food-section-total",
-					span { "{energy}" }
-					if !entries.is_empty() {
-						span { "{split}" }
-					}
-				}
+				span { class: "food-chip-icon", {icon(Icon::Dinner, 22)} }
+				h3 { "Food" }
 				if !entries.is_empty() {
 					button {
 						class: "food-round food-section-more",
 						r#type: "button",
-						title: "Sort, copy or delete {label}",
-						aria_label: "Sort, copy or delete {label}",
-						onclick: move |_| dialog.set(Some(Dialog::Meal(date, meal))),
+						title: "Sort, copy or delete the day's food",
+						aria_label: "Sort, copy or delete the day's food",
+						onclick: move |_| dialog.set(Some(Dialog::Foods(date))),
 						{icon(Icon::More, 20)}
 					}
 				}
 			}
 			for entry in entries {
-				{entry_card(tracker, entry, units)}
+				{entry_card(tracker, entry, units, format)}
 			}
 			button {
 				class: "food-add-row",
 				r#type: "button",
-				title: "Add to {label}",
-				aria_label: "Add to {label}",
-				onclick: move |_| tracker.add_to(date, meal),
+				title: "Add food",
+				aria_label: "Add food",
+				onclick: move |_| tracker.add_to(date),
 				{icon(Icon::Plus, 20)}
 			}
 		}
 	}
 }
 
-fn entry_card(tracker: Tracker, entry: &Entry, units: Units) -> Element {
+fn entry_card(tracker: Tracker, entry: &Entry, units: Units, format: TimeFormat) -> Element {
 	let mut dialog = tracker.dialog;
 	let opened = entry.clone();
 	let energy = match entry.nutrients().kcal {
@@ -446,7 +372,7 @@ fn entry_card(tracker: Tracker, entry: &Entry, units: Units) -> Element {
 			span { class: "food-entry-text",
 				strong { "{entry.food.name}" }
 				span { class: "hint",
-					"{entry.amount_label()}"
+					"{time_format::clock(entry.time, format)} · {entry.amount_label()}"
 					if !entry.food.brand.is_empty() { " · {entry.food.brand}" }
 				}
 			}

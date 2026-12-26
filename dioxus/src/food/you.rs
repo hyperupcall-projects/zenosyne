@@ -6,12 +6,11 @@
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
-use zenosyne_core::food::meals::Shares;
 use zenosyne_core::food::profile::{
 	ADULT_AGE, Activity, Gender, Goal, Macros, Reference, WATER_ML, WEIGHT_KG, bmi, bmi_band,
 	healthy_weights,
 };
-use zenosyne_core::food::{Meal, Settings, Weight, open_food_facts, usda};
+use zenosyne_core::food::{Settings, Weight, open_food_facts, usda};
 use zenosyne_core::units::Units;
 
 use super::detail::open_page;
@@ -33,7 +32,6 @@ pub enum Field {
 	Reference,
 	Adjustment,
 	Macros,
-	Shares,
 	/// How the goal comes about.
 	Explained,
 	UsdaKey,
@@ -73,10 +71,6 @@ pub fn You() -> Element {
 		format!("{} a day", units.energy(goals.kcal))
 	});
 	let macros = settings.macros;
-	let shares = Shares::PATTERNS
-		.iter()
-		.find(|(_, shares)| *shares == settings.meal_shares)
-		.map_or("Custom", |(name, _)| name);
 	rsx! {
 		{body(settings.height_cm, weight, units)}
 		if !settings.is_set_up() || weight.is_none() {
@@ -181,7 +175,6 @@ pub fn You() -> Element {
 					&format!("{}% carbs, {}% fat, {}% protein", macros.carbs, macros.fat, macros.protein),
 					move || edit(Field::Macros),
 				)}
-				{row(Icon::Lunch, "Energy by meal", shares, move || edit(Field::Shares))}
 				{row(
 					Icon::Flame,
 					"Daily adjustment",
@@ -386,7 +379,6 @@ pub fn ProfileField(field: Field) -> Element {
 		Field::Water => rsx! { WaterGoal {} },
 		Field::Adjustment => rsx! { Adjustment {} },
 		Field::Macros => rsx! { MacroSplit {} },
-		Field::Shares => rsx! { MealShares {} },
 		Field::Explained => rsx! { Explained {} },
 		Field::UsdaKey => rsx! { UsdaKey {} },
 	}
@@ -666,59 +658,6 @@ fn MacroSplit() -> Element {
 			{slider("Protein", split().protein, |split, value| split.protein = value)}
 			p { class: if sum == 100 { "hint" } else { "warning-text" },
 				"Together {sum}% of the day's energy. Carbohydrates and protein provide 4 kcal per gram, fat 9 kcal per gram."
-			}
-		}
-	}
-}
-
-#[component]
-fn MealShares() -> Element {
-	let tracker = use_context::<Tracker>();
-	let now = tracker.settings().meal_shares;
-	let mut shares = use_signal(|| now);
-	let on_save = use_callback(move |()| {
-		let chosen = shares();
-		if chosen.sum() != 100 {
-			return Err(format!("Together they are {}%, not 100%", chosen.sum()));
-		}
-		tracker.save(|settings| settings.meal_shares = chosen);
-		Ok(())
-	});
-	let sum = shares().sum();
-	rsx! {
-		Form { title: "Energy by meal", on_save,
-			div { class: "food-presets", role: "group", aria_label: "Quick presets",
-				for (name, pattern) in Shares::PATTERNS {
-					button {
-						key: "{name}",
-						class: "food-chip",
-						r#type: "button",
-						aria_pressed: (shares() == pattern).to_string(),
-						onclick: move |_| shares.set(pattern),
-						"{name}"
-					}
-				}
-			}
-			for meal in Meal::ALL {
-				label { key: "{meal.slug()}", class: "food-field",
-					span { class: "food-field-label", "{meal.label()}: {shares().of(meal)}%" }
-					input {
-						class: "food-slider",
-						r#type: "range",
-						min: "0",
-						max: "100",
-						step: "5",
-						value: "{shares().of(meal)}",
-						oninput: move |event| {
-							if let Ok(value) = event.value().parse() {
-								shares.with_mut(|shares| shares.set(meal, value));
-							}
-						},
-					}
-				}
-			}
-			p { class: if sum == 100 { "hint" } else { "warning-text" },
-				"Together {sum}%. A meal at 0% is left out of the day until something is added to it."
 			}
 		}
 	}

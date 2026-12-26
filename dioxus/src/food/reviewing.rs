@@ -232,7 +232,6 @@ struct Line {
 pub fn Review() -> Element {
 	let tracker = use_context::<Tracker>();
 	let matches = tracker.matches;
-	let target = (tracker.target)();
 	let lines = use_hook(|| {
 		matches
 			.peek()
@@ -305,14 +304,14 @@ pub fn Review() -> Element {
 						}
 						return;
 					}
-					let at = tracker.at(target.date);
+					let at = tracker.at((tracker.target)());
 					let entries: Vec<Entry> = chosen
 						.into_iter()
-						.map(|(food, amount, unit)| Entry::new(at, target.meal, food, amount, unit))
+						.map(|(food, amount, unit)| Entry::new(at, food, amount, unit))
 						.collect();
 					let text = match entries.len() {
-						1 => format!("Added 1 item to {}", target.meal.label()),
-						count => format!("Added {count} items to {}", target.meal.label()),
+						1 => "Added 1 item".to_owned(),
+						count => format!("Added {count} items"),
 					};
 					tracker.add_entries(entries, text);
 					tracker.done();

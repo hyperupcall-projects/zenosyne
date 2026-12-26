@@ -6,7 +6,7 @@ use chrono::{Days, NaiveDate, NaiveTime, TimeZone, Utc};
 
 use super::habits::{self, HabitRule};
 use super::*;
-use crate::food::{Drink, Entry, Food, Meal, Nutrients, Unit as Portion, Workout};
+use crate::food::{Drink, Entry, Food, Nutrients, Unit as Portion, Workout};
 use crate::habits::{Habit, Kind as HabitKind, Library, Mark, Status, store::Storage};
 use crate::screen_time::report::{AppDay, Day as ScreenDay};
 use crate::screen_time::store::{Delivery, record};
@@ -53,13 +53,7 @@ impl Fixture {
 			},
 			..Default::default()
 		};
-		let entry = Entry::new(
-			(day(date), NaiveTime::MIN),
-			Meal::Lunch,
-			food,
-			100.0,
-			Portion::Gram,
-		);
+		let entry = Entry::new((day(date), NaiveTime::MIN), food, 100.0, Portion::Gram);
 		self.food().put_entries(&[entry], None).unwrap();
 	}
 
