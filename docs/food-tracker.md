@@ -9,7 +9,7 @@ in Zenosyne. The Iced desktop app has no page for it yet.
 
 The page has four tabs, and a **+** between them that adds to the day in view.
 
-## Home
+## Today
 
 - **Weight** and **water** at the top. Tap one to log it.
 - **Energy left** today in a ring, with what was eaten and what was burned
@@ -58,7 +58,7 @@ one off it. Below are that day's energy, macros and meals, and under **The day's
 nutrients** every vitamin and mineral with its recommended intake, for the day
 or as the average of the week up to it.
 
-## Trends
+## Statistics
 
 Days on track in a row, then energy, macros, water and weight over 7, 30 or 90
 days or all of them, each against its goal. Weight also shows its 7-day average

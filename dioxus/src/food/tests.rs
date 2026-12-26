@@ -368,7 +368,7 @@ fn trends_chart_energy_water_and_weight() {
 		"trends",
 		true,
 		unchanged,
-		|tracker| show(tracker, Tab::Trends),
+		|tracker| show(tracker, Tab::Statistics),
 		"Calories",
 	);
 	assert_all(
@@ -394,7 +394,7 @@ fn trends_without_any_data_say_so() {
 		"trends-empty",
 		false,
 		unchanged,
-		|tracker| show(tracker, Tab::Trends),
+		|tracker| show(tracker, Tab::Statistics),
 		"No meals in this time",
 	);
 	assert!(!html.contains("NaN"), "{html}");
@@ -430,9 +430,16 @@ fn settings_show_the_body_the_goal_and_the_profile() {
 		],
 	);
 	assert!(!html.contains(">You<"), "{html}");
-	// Its sliders slide when it is pressed.
-	let knob = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sliders).class(4);
-	assert!(html.contains(&knob), "{html}");
+	// The tabs other pages have too look the same here, and move.
+	for (label, picture) in [
+		("Today", TabIcon::Today),
+		("Statistics", TabIcon::Statistics),
+		("Settings", TabIcon::Sliders),
+	] {
+		assert!(html.contains(&format!("<span>{label}</span>")), "{html}");
+		let part = zenosyne_core::motion::icon::Icon::Tab(picture).class(0);
+		assert!(html.contains(&part), "{label}: {html}");
+	}
 }
 
 #[test]
