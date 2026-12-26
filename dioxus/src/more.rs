@@ -3,15 +3,29 @@
 use dioxus::prelude::*;
 use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS, Shape};
 
+/// `left_out` are the pages that no circle of the quick menus opens, which have
+/// tiles here until one does.
 #[component]
-pub fn MoreSheet(on_close: EventHandler<()>, on_open: EventHandler<Item>) -> Element {
+pub fn MoreSheet(
+	left_out: Vec<Item>,
+	on_close: EventHandler<()>,
+	on_open: EventHandler<Item>,
+) -> Element {
+	let alone = left_out.len() % 2 == 1;
+	let last = left_out.len().saturating_sub(1);
 	let tiles = OVERFLOW
 		.into_iter()
 		.map(|item| (item, true))
 		.chain(PHONE_ROWS.iter().flat_map(|row| {
 			let wide = row.len() == 1;
 			row.iter().map(move |&item| (item, wide))
-		}));
+		}))
+		.chain(
+			left_out
+				.into_iter()
+				.enumerate()
+				.map(move |(index, item)| (item, alone && index == last)),
+		);
 	rsx! {
 		div {
 			class: "modal-backdrop",
@@ -199,20 +213,20 @@ pub(crate) fn svg_path(shape: Shape) -> String {
 mod tests {
 	use super::*;
 
-	fn render() -> String {
-		fn app() -> Element {
+	fn render(left_out: Vec<Item>) -> String {
+		fn app(left_out: Vec<Item>) -> Element {
 			rsx! {
-				MoreSheet { on_close: |_| {}, on_open: |_| {} }
+				MoreSheet { left_out, on_close: |_| {}, on_open: |_| {} }
 			}
 		}
-		let mut dom = VirtualDom::new(app);
+		let mut dom = VirtualDom::new_with_props(app, left_out);
 		dom.rebuild_in_place();
 		dioxus_ssr::render(&dom)
 	}
 
 	#[test]
 	fn the_tiles_come_in_the_menus_order_each_with_a_picture() {
-		let html = render();
+		let html = render(Vec::new());
 		let mut from = 0;
 		for label in [
 			"Clock",
@@ -235,10 +249,30 @@ mod tests {
 		}
 		assert_eq!(html.matches("more-badge").count(), 11, "{html}");
 		assert_eq!(html.matches("more-tile-wide").count(), 3, "{html}");
-		// These are in the quick menu.
-		for page in zenosyne_core::quick_menu::Page::ALL {
+		// These are in the quick menus.
+		for page in zenosyne_core::quick_menu::Page::ONLY_HERE {
 			assert!(!html.contains(page.label()), "{page:?}: {html}");
 		}
+	}
+
+	#[test]
+	fn a_page_no_circle_opens_has_a_tile() {
+		use zenosyne_core::quick_menu::{Edit, MobileSettings, Side};
+		let mut settings = MobileSettings::default();
+		// Take away everything but the last page of the left button.
+		while settings.left.choices().count() > 1 {
+			let place = zenosyne_core::quick_menu::Place {
+				side: Side::Left,
+				rung: 0,
+				circle: 0,
+			};
+			settings.edit(Edit::Remove(place));
+		}
+		let html = render(settings.left_out().collect());
+		for label in ["Habits", "Food Tracker", "Screen time"] {
+			assert!(html.contains(&format!(">{label}<")), "{label}: {html}");
+		}
+		assert!(!html.contains(">Fitness Tracker<"));
 	}
 
 	#[test]

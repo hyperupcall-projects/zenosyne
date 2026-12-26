@@ -1,7 +1,7 @@
 //! A button that fans circles out over itself: press it, slide toward one and let
-//! go, or tap it and then tap one. The quick menu in the footer is one, and so
+//! go, or tap it and then tap one. The quick menus in the footer are two, and so
 //! are the + buttons of the Food and the Fitness Tracker. `quick_menu.js`, which
-//! the quick menu loads for all of them, follows the finger.
+//! the footer loads for all of them, follows the finger.
 use dioxus::prelude::*;
 use std::rc::Rc;
 use zenosyne_core::quick_menu::{REACH, Spot};

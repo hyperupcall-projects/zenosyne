@@ -1,11 +1,12 @@
 //! Settings drafts and theme preference; field edits subscribe only this form.
 use super::*;
+mod quick_menus;
 mod sections;
 mod sync_server;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
-use zenosyne_core::quick_menu::QuickAction;
+use zenosyne_core::quick_menu::Edit;
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
@@ -298,8 +299,8 @@ enum PreferenceChange {
 	ColorTuning(Option<TuneStrength>),
 	Animations(bool),
 	InterfaceSounds(bool),
-	/// What a circle of the quick menu adds, counted from the left.
-	QuickAction(usize, QuickAction),
+	/// A change to the footer's quick menus.
+	QuickMenu(Edit),
 }
 
 impl PreferenceChange {
@@ -323,7 +324,9 @@ impl PreferenceChange {
 				Self::SpeedUnit(value) => config.appearance.speed_unit = value,
 				Self::Hue(value) => config.appearance.hue = value,
 				Self::ColorTuning(value) => config.appearance.set_calendar_tuning(value),
-				Self::QuickAction(circle, value) => config.mobile.set_quick_action(circle, value),
+				Self::QuickMenu(edit) => {
+					config.mobile.edit(edit);
+				}
 			}
 			config.clone()
 		})
@@ -351,38 +354,17 @@ fn use_preferences(
 	(save, error)
 }
 
-/// What the quick menu's circles add, from the left of the fan to the right.
 #[component]
 fn MobilePreferences(config: Signal<Config>) -> Element {
-	const CIRCLES: [(&str, &str); 4] = [
-		("settings-quick-far-left", "Far left"),
-		("settings-quick-left", "Left"),
-		("settings-quick-right", "Right"),
-		("settings-quick-far-right", "Far right"),
-	];
-	let (save, error) = use_preferences(config);
-	let chosen = config.read().mobile.quick_menu;
-	let circles = CIRCLES.into_iter().zip(chosen).enumerate();
 	rsx! {
 		section { class: "settings-section", aria_label: "Mobile preferences",
 			h3 { class: "settings-heading", "Mobile preferences" }
 			sleep::InfoTitle {
-				title: "Quick add circles",
-				info: "Press the middle button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Choosing what another circle has swaps the two.",
+				title: "Quick menus",
+				info: "Press either round button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Slide back, or on past the last circle, to pick nothing. Each button has up to three rungs of up to four circles. Habits, Food, Screen time and Fitness are in More while no circle opens them.",
 				sub: true,
 			}
-			div { class: "settings-quick",
-				for (circle, ((id, label), action)) in circles {
-					{
-						preference_choice(id, label, QuickAction::ALL, action, move |value| {
-							save.call(PreferenceChange::QuickAction(circle, value));
-						})
-					}
-				}
-			}
-			if let Some(message) = error() {
-				p { class: "error-text", role: "alert", "{message}" }
-			}
+			quick_menus::QuickMenus { config }
 		}
 	}
 }
@@ -628,6 +610,7 @@ pub(super) fn SettingsProvider(children: Element) -> Element {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use zenosyne_core::quick_menu::{MobileSettings, Side};
 
 	#[derive(Clone)]
 	struct Preview {
@@ -876,10 +859,6 @@ mod tests {
 			("settings-distance-unit", 2),
 			("settings-theme", 6),
 			("settings-theme-hue", 7),
-			("settings-quick-far-left", 8),
-			("settings-quick-left", 8),
-			("settings-quick-right", 8),
-			("settings-quick-far-right", 8),
 		] {
 			let menu = select(&html, id);
 			assert_eq!(menu.matches("<option").count(), count, "{id}: {menu}");
@@ -937,11 +916,12 @@ mod tests {
 			.unwrap();
 		assert!(!quiet.appearance.animations && !quiet.appearance.interface_sounds);
 		PreferenceChange::Hue(Hue::Blue).save(&path).unwrap();
-		let saved = PreferenceChange::QuickAction(0, QuickAction::Upload)
-			.save(&path)
-			.unwrap();
-		assert_eq!(saved.mobile.quick_menu[0], QuickAction::Upload);
-		assert_eq!(saved.mobile.quick_menu[3], QuickAction::Voice);
+		let mut menus = MobileSettings::default();
+		for edit in [Edit::Add(Side::Left, 2), Edit::Add(Side::Right, 2)] {
+			menus.edit(edit);
+			let saved = PreferenceChange::QuickMenu(edit).save(&path).unwrap();
+			assert_eq!(saved.mobile, menus);
+		}
 		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
 		PreferenceChange::ColorTuning(Some(TuneStrength::Low))
 			.save(&path)

@@ -2682,14 +2682,205 @@ button.unresolved-bar:focus-visible {
     width: auto;
 }
 
-/* The quick menu's circles: short names beside long choices. */
-.settings-quick {
+/* The quick menus, drawn as they fan out of the foot of a phone. Everything in
+   the drawing is placed in that phone's pixels, of which `--px` is one. */
+.fan-sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.fan-side[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--on-accent-soft);
+}
+
+.fan-frame {
+    container-type: inline-size;
+    width: 100%;
+    max-width: 360px;
+    margin: 0 auto;
+}
+
+.fan-stage {
+    /* The markup says how much of the phone is drawn. */
+    --wide: 320;
+    --tall: 346;
+    --px: calc(100cqw / var(--wide));
+    position: relative;
+    height: calc(var(--tall) * var(--px));
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--bg);
+    box-sizing: border-box;
+}
+
+.fan-arc,
+.fan-button,
+.fan-circle,
+.fan-adder {
+    --at-x: 0;
+    --at-y: 0;
+    --size: 0;
+    position: absolute;
+    left: calc((var(--at-x) - var(--size) / 2) * var(--px));
+    bottom: calc((var(--at-y) - var(--size) / 2) * var(--px));
+    width: calc(var(--size) * var(--px));
+    height: calc(var(--size) * var(--px));
+    box-sizing: border-box;
+    border-radius: 50%;
+}
+
+.fan-arc {
+    border: 1px dashed var(--edge);
+}
+
+.fan-foot {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    justify-content: space-between;
+    height: calc(30 * var(--px));
+    align-items: center;
+    background: var(--card);
+    border-top: 1px solid var(--edge);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.fan-foot span {
+    width: calc(80 * var(--px));
+    text-align: center;
+}
+
+.fan-button,
+.fan-circle,
+.fan-adder,
+.fan-choice {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fan-button {
+    border: 0;
+    color: var(--muted);
+    box-shadow: 0 0 0 3px var(--card), inset 0 0 0 2px var(--edge);
+}
+
+.fan-button.shown {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 3px var(--card);
+}
+
+.fan-button svg {
+    width: 62%;
+    height: 62%;
+}
+
+.fan-circle {
+    z-index: 1;
+    box-shadow: var(--shadow-menu);
+}
+
+.fan-circle[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border: 3px solid var(--accent);
+    color: var(--on-accent-soft);
+}
+
+.fan-circle svg,
+.fan-choice svg {
+    width: 24px;
+    height: 24px;
+}
+
+.fan-circle .quick-name {
+    font-size: 11px;
+}
+
+.fan-adder {
+    z-index: 1;
+    border: 2px dashed var(--accent);
+    background: transparent;
+    color: var(--accent);
+}
+
+/* Easier to hit than it looks. */
+.fan-adder::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+}
+
+.fan-adder svg {
+    width: 18px;
+    height: 18px;
+}
+
+.fan-picker {
     display: grid;
     gap: 8px;
 }
 
-.settings-quick .settings-field {
-    grid-template-columns: 4.5em minmax(0, 1fr);
+.fan-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fan-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 6px;
+}
+
+.fan-choice {
+    position: relative;
+    min-width: 0;
+    min-height: 56px;
+    border-radius: var(--radius-control);
+}
+
+.fan-choice[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border: 2px solid var(--accent);
+    color: var(--on-accent-soft);
+}
+
+.fan-choice[data-used="true"]::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.fan-reset {
+    justify-self: start;
+}
+
+:is(.fan-circle, .fan-adder, .fan-choice):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .settings-theme {
@@ -4526,12 +4717,15 @@ button.unresolved-bar:focus-visible {
 
 /* ------------------------------------------------------------- added sheets */
 
-/* The desktop's panel footer: what is happening in the background (or
-   Logs), beside the New button, with the quick menu's button between. */
+/* The desktop's panel footer, in thirds: what is happening in the background (or
+   Logs), the switch between Tasks and the timeline, and the New button. A quick
+   menu's button stands between each. */
 .panel-footer {
     flex: none;
     position: relative;
     display: flex;
+    /* A quick menu's button and what it is cut out of. */
+    --quick-space: 58px;
     height: var(--footer-height);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     box-sizing: content-box;
@@ -4540,11 +4734,22 @@ button.unresolved-bar:focus-visible {
     container-type: inline-size;
 }
 
-/* The activity and New share the bar evenly, so the quick menu's button stands
-   in its middle. The activity needs about 104px for its picture and its widest
-   label ("Retrying..."), so on a bar too narrow for that the labels go and only
-   the pictures are left. The buttons keep their names in aria-label. */
+/* The buttons' middles are at a third and two thirds of the bar, so the parts
+   at its ends are wider than the one between. "Retrying..." and its picture need
+   about 104px, so on a phone the picture makes way while something is happening,
+   and on a bar too narrow for any label only the pictures are left. The buttons
+   keep their names in aria-label. */
+@container (max-width: 420px) {
+    .panel-activity.busy > svg {
+        display: none;
+    }
+}
+
 @container (max-width: 280px) {
+    .panel-activity.busy > svg {
+        display: block;
+    }
+
     .panel-activity > span,
     .panel-add > span {
         display: none;
@@ -4552,13 +4757,14 @@ button.unresolved-bar:focus-visible {
 }
 
 .panel-activity,
+.panel-switch,
 .panel-add {
     appearance: none;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    flex: 1;
+    flex: 0 0 calc(100% / 3 - var(--quick-space) / 2);
     min-width: 0;
     height: 100%;
     margin: 0;
@@ -4578,9 +4784,54 @@ button.unresolved-bar:focus-visible {
     transition: background-color 220ms ease-out;
 }
 
+.panel-switch {
+    flex: 1;
+    padding: 0;
+}
+
 .panel-quick-space {
     flex: none;
-    width: 64px;
+    width: var(--quick-space);
+}
+
+/* The switch at the top left, in a bar a little less tall. */
+.nav-agenda-tasks-icons {
+    display: contents;
+}
+
+.panel-switch .nav-agenda-tasks-icons {
+    display: block;
+    position: relative;
+    width: 38px;
+    height: 28px;
+}
+
+.panel-switch .nav-agenda-tasks-main {
+    top: 2px;
+    left: 3px;
+}
+
+.panel-switch .nav-agenda-tasks-main svg {
+    width: 23px;
+    height: 23px;
+}
+
+.panel-switch .nav-agenda-tasks-corner {
+    bottom: 0;
+}
+
+.panel-switch .nav-agenda-tasks-corner svg {
+    width: 12px;
+    height: 12px;
+}
+
+.panel-switch[data-active="true"] {
+    background: var(--accent-soft);
+}
+
+.panel-switch:active {
+    background: var(--footer-pressed);
+    transition: none;
 }
 
 .panel-activity.attention {
@@ -4636,10 +4887,12 @@ button.unresolved-bar:focus-visible {
     opacity: 0.6;
 }
 
-/* The quick menu stands on the foot of the screen without taking any height.
-   Its button rises out of the footer, both to be big enough for a thumb and to
+/* The quick menus stand on the foot of the screen without taking any height.
+   Their buttons rise out of the footer, both to be big enough for a thumb and to
    start a slide clear of Android's own gesture at the very bottom. */
 .quick-menu {
+    /* Where the button's middle is, across the menu. */
+    --quick-at: 50%;
     --quick-button: 48px;
     --quick-foot: env(safe-area-inset-bottom, 0px);
     /* The markup says how far away the last circles are. */
@@ -4652,6 +4905,14 @@ button.unresolved-bar:focus-visible {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+}
+
+.quick-left {
+    --quick-at: calc(100% / 3);
+}
+
+.quick-right {
+    --quick-at: calc(200% / 3);
 }
 
 /* Over the page and its menus, but under the sheets. */
@@ -4681,7 +4942,7 @@ button.unresolved-bar:focus-visible {
 .quick-toggle {
     appearance: none;
     position: absolute;
-    left: calc(50% - var(--quick-button) / 2);
+    left: calc(var(--quick-at) - var(--quick-button) / 2);
     bottom: var(--quick-foot);
     display: grid;
     place-items: center;
@@ -4722,7 +4983,7 @@ button.unresolved-bar:focus-visible {
     --y: 0;
     appearance: none;
     position: absolute;
-    left: calc(50% + var(--x) * var(--reach) - var(--quick-circle) / 2);
+    left: calc(var(--quick-at) + var(--x) * var(--reach) - var(--quick-circle) / 2);
     bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--y) * var(--reach) - var(--quick-circle) / 2);
     display: flex;
     flex-direction: column;
@@ -4749,7 +5010,7 @@ button.unresolved-bar:focus-visible {
     transition: transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 90ms ease-out, visibility 0s 90ms;
 }
 
-/* The outer ring sets off a moment after the inner one, but is there to be
+/* The outer rungs set off a moment after the first, but are there to be
    picked at once. */
 .quick-menu[data-open] .quick-page { transition-delay: 35ms, 35ms, 0s; }
 
@@ -4793,14 +5054,14 @@ button.unresolved-bar:focus-visible {
 }
 
 .quick-name {
-    max-width: calc(100% - 8px);
+    max-width: calc(100% - 2px);
     /* Room for what hangs under a line, which would be cut off with the rest. */
     padding-block: 2px;
     margin-block: -2px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     line-height: 1.1;
 }
@@ -4809,7 +5070,7 @@ button.unresolved-bar:focus-visible {
    not cover it. */
 .quick-caption {
     position: absolute;
-    left: 50%;
+    left: var(--quick-at);
     bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--quick-outer) + var(--quick-circle) / 2 + 14px);
     transform: translateX(-50%);
     padding: 8px 14px;

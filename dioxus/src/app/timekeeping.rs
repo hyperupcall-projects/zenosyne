@@ -112,6 +112,11 @@ pub(crate) fn NavbarIcon(#[props(default = 22)] size: u32) -> Element {
 	dial::navbar_icon(sweep, size)
 }
 
+/// Which of its tools the clock is on, for what opens it on one of them.
+pub(super) fn use_tab() -> Option<Signal<Tab>> {
+	try_use_context::<Clock>().map(|clock| clock.tab)
+}
+
 #[component]
 pub(super) fn Popup(on_close: Callback<()>) -> Element {
 	let Session { config, .. } = use_context::<Session>();
