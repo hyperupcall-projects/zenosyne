@@ -4,10 +4,9 @@
 //! against the day's goals. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Home**: what is left of today, the macros, activity and the meals.
-//! - **Diary**: any other day, by the month, with its nutrients.
-//! - **Trends**: energy, macros, water and weight over time.
-//! - **You**: the profile the goals come from, recipes and settings.
+//! - **Home**: what is left of today or another day, the macros, activity and the meals.
+//! - **Statistics**: energy, macros, water and weight over time.
+//! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
 //! Over them open the screens that add something, one on top of the other
 //! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
@@ -16,9 +15,9 @@ mod activity;
 mod add;
 mod detail;
 mod dialogs;
-mod diary;
 mod fasting;
 mod home;
+mod nutrients;
 mod recipes;
 mod reviewing;
 #[cfg(test)]
@@ -28,18 +27,20 @@ mod trends;
 pub(crate) mod widgets;
 mod you;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
-use zenosyne_core::food::diary::{Order, Rating};
+use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
 	self, Day, Entry, Fast, Food, Goals, Meal, Recipe, Saved, Settings, Store, Unit, Weight,
 };
+use zenosyne_core::theme::tab_icons::TabIcon;
 
 use zenosyne_core::units::Units;
 
 use crate::editor::worker;
+use crate::fitness::moving;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
 use widgets::{Icon, icon};
@@ -49,36 +50,33 @@ use widgets::{Icon, icon};
 #[derive(Clone, Copy)]
 pub(crate) struct Changes(pub Signal<u64>);
 
-/// The day to open the diary on, set by whoever opens the page.
+/// The day to open Home on, set by whoever opens the page.
 #[derive(Clone, Copy)]
 pub(crate) struct Opening(pub Signal<Option<NaiveDate>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
 	Home,
-	Diary,
-	Trends,
-	You,
+	Statistics,
+	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Home, Self::Diary, Self::Trends, Self::You];
+	const ALL: [Self; 3] = [Self::Home, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Home => "Home",
-			Self::Diary => "Diary",
-			Self::Trends => "Trends",
-			Self::You => "You",
+			Self::Statistics => "Statistics",
+			Self::Settings => "Settings",
 		}
 	}
 
-	fn icon(self) -> Icon {
+	fn picture(self) -> Element {
 		match self {
-			Self::Home => Icon::Home,
-			Self::Diary => Icon::Diary,
-			Self::Trends => Icon::Trends,
-			Self::You => Icon::Person,
+			Self::Home => moving(TabIcon::Home, 24),
+			Self::Statistics => moving(TabIcon::Statistics, 24),
+			Self::Settings => moving(TabIcon::Sliders, 24),
 		}
 	}
 }
@@ -125,13 +123,11 @@ struct Data {
 	today: NaiveDate,
 	goals: Option<Goals>,
 	now: Day,
-	/// The day open in the diary.
+	/// The day that Home shows.
 	date: NaiveDate,
 	day: Day,
 	/// The seven days up to `date`.
 	week: Vec<Day>,
-	/// How the days of its month went.
-	ratings: Vec<(NaiveDate, Rating)>,
 	weights: Vec<Weight>,
 	fast: Option<Fast>,
 	fasts: Vec<Fast>,
@@ -159,16 +155,6 @@ impl Data {
 		} else {
 			store.day(today, goals)?
 		};
-		let first = date.with_day(1).unwrap_or(date);
-		let ratings = store
-			.summaries(
-				first,
-				first + chrono::Months::new(1) - Duration::days(1),
-				goals,
-			)?
-			.into_iter()
-			.filter_map(|day| day.rating().map(|rating| (day.date, rating)))
-			.collect();
 		Ok(Self {
 			today,
 			goals,
@@ -176,7 +162,6 @@ impl Data {
 			date,
 			day,
 			week,
-			ratings,
 			weights,
 			fast: store.running_fast()?,
 			fasts: store.past_fasts(10)?,
@@ -187,6 +172,12 @@ impl Data {
 
 	fn weight_kg(&self) -> Option<f64> {
 		food::store::latest_weight(&self.weights)
+	}
+
+	/// The last weight measured by the end of `date`.
+	fn weight_on(&self, date: NaiveDate) -> Option<f64> {
+		let until = self.weights.partition_point(|weight| weight.date <= date);
+		food::store::latest_weight(&self.weights[..until])
 	}
 
 	/// Whether this food is among the saved ones.
@@ -213,7 +204,7 @@ struct Tracker {
 	screens: Signal<Vec<Screen>>,
 	dialog: Signal<Option<Dialog>>,
 	target: Signal<Target>,
-	/// The diary's day.
+	/// The day that Home shows.
 	day: Signal<NaiveDate>,
 	/// The recipe being written.
 	recipe: Signal<Recipe>,
@@ -299,6 +290,15 @@ impl Tracker {
 		self.screens.write().clear();
 	}
 
+	/// Turns to a tab. Home is about today until another day is picked there.
+	fn go(mut self, tab: Tab) {
+		self.error.set(None);
+		if tab == Tab::Home {
+			self.day.set(self.today());
+		}
+		self.tab.set(tab);
+	}
+
 	/// Opens the ways to add food to a meal.
 	fn add_to(mut self, date: NaiveDate, meal: Meal) {
 		self.target.set(Target { date, meal });
@@ -313,10 +313,9 @@ impl Tracker {
 
 	/// The day the tab in view shows.
 	fn shown_day(self) -> NaiveDate {
-		if *self.tab.peek() == Tab::Diary {
-			*self.day.peek()
-		} else {
-			self.today()
+		match *self.tab.peek() {
+			Tab::Home => *self.day.peek(),
+			Tab::Statistics | Tab::Settings => self.today(),
 		}
 	}
 
@@ -332,7 +331,7 @@ impl Tracker {
 	}
 
 	/// Whether a chosen food goes into the recipe being written, which is
-	/// under the screen in view, instead of the diary.
+	/// under the screen in view, instead of Home.
 	fn writes_recipe(self) -> bool {
 		self.screens.read().contains(&Screen::RecipeEdit)
 	}
@@ -449,7 +448,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	})
 }
 
-/// Reads the database when the page opens, when the diary turns to another
+/// Reads the database when the page opens, when Home turns to another
 /// day, and after every change to food, whoever made it.
 fn use_loading(tracker: Tracker) {
 	let mut data = tracker.data;
@@ -519,11 +518,7 @@ fn Pages(config: Signal<Config>, store: CopyValue<Store>) -> Element {
 			opening.set(None);
 			day.set(date);
 			tracker.done();
-			tab.set(if date == tracker.today() {
-				Tab::Home
-			} else {
-				Tab::Diary
-			});
+			tab.set(Tab::Home);
 		}
 	});
 	rsx! { Shell {} }
@@ -577,16 +572,18 @@ fn Tabs(message: Option<Element>) -> Element {
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
-				{icon(if tab == Tab::Home { Icon::Dinner } else { tab.icon() }, 24)}
+				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
 				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
+			}
+			if tab == Tab::Home {
+				home::Days {}
 			}
 			{message}
 			if tracker.data.read().is_some() {
 				match tab {
 					Tab::Home => rsx! { home::Home {} },
-					Tab::Diary => rsx! { diary::Diary {} },
-					Tab::Trends => rsx! { trends::Trends {} },
-					Tab::You => rsx! { you::You {} },
+					Tab::Statistics => rsx! { trends::Trends {} },
+					Tab::Settings => rsx! { you::You {} },
 				}
 			} else if tracker.error.read().is_none() {
 				p { class: "hint", role: "status", "Loading…" }
@@ -600,10 +597,7 @@ fn Tabs(message: Option<Element>) -> Element {
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
 	let Tracker {
-		mut tab,
-		mut dialog,
-		mut error,
-		..
+		tab, mut dialog, ..
 	} = tracker;
 	let button = |item: Tab| {
 		rsx! {
@@ -612,18 +606,15 @@ fn Navigation() -> Element {
 				class: "food-nav-item",
 				r#type: "button",
 				aria_current: (tab() == item).then_some("page"),
-				onclick: move |_| {
-					error.set(None);
-					tab.set(item);
-				},
-				{icon(item.icon(), 24)}
+				onclick: move |_| tracker.go(item),
+				{item.picture()}
 				span { "{item.label()}" }
 			}
 		}
 	};
 	rsx! {
 		nav { class: "food-nav", aria_label: "Food Tracker",
-			{Tab::ALL[..2].iter().map(|item| button(*item))}
+			{Tab::ALL[..1].iter().map(|item| button(*item))}
 			button {
 				class: "food-nav-add",
 				r#type: "button",
@@ -632,7 +623,7 @@ fn Navigation() -> Element {
 				onclick: move |_| dialog.set(Some(Dialog::Add(tracker.shown_day()))),
 				{icon(Icon::Plus, 26)}
 			}
-			{Tab::ALL[2..].iter().map(|item| button(*item))}
+			{Tab::ALL[1..].iter().map(|item| button(*item))}
 		}
 	}
 }

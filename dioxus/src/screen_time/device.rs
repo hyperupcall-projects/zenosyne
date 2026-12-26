@@ -12,8 +12,9 @@
 
 use std::path::PathBuf;
 
+use chrono::NaiveDate;
 use zenosyne_core::config::Config;
-use zenosyne_core::screen_time::report::Report;
+use zenosyne_core::screen_time::report::{Day, Report};
 use zenosyne_core::screen_time::store;
 
 /// The receiver's actions; see `screentime/ScreenTimeReceiver.kt`.
@@ -98,8 +99,9 @@ pub fn request_report() {
 	crate::reminders::send(Some(REPORT), &[], None);
 }
 
-/// How many days the page looks back on.
-const DAYS: chrono::Days = chrono::Days::new(29);
+/// How many days before today a report has. Older ones are read when they are
+/// asked for, see [`days`].
+pub const DAYS: chrono::Days = chrono::Days::new(29);
 
 /// Called by the service (`screentime/Report.kt`) with the days it measured,
 /// whether or not the app is open. Returns whether they were kept.
@@ -133,6 +135,12 @@ pub fn read_report() -> Option<Report> {
 		.inspect_err(|error| log::warn!("could not read the screen time measured: {error}"))
 		.unwrap_or_default();
 	Some(report)
+}
+
+/// What this phone measured on some days, from the database.
+pub fn days(report_device: &str, from: NaiveDate, to: NaiveDate) -> Result<Vec<Day>, String> {
+	let database = zenosyne_core::task_db::path().ok_or("There is no database")?;
+	store::days(&database, report_device, from, to).map_err(|error| error.to_string())
 }
 
 /// When the report was last written, to notice a new one cheaply.

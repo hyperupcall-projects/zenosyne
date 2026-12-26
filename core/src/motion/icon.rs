@@ -210,14 +210,15 @@ impl Icon {
 			Self::Tab(TabIcon::Backlog) => "tab-backlog",
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
-			Self::Tab(TabIcon::Workouts) => "tab-workouts",
-			Self::Tab(TabIcon::Steps) => "tab-steps",
+			Self::Tab(TabIcon::Home) => "tab-home",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
 			Self::Page(Page::Habits) => "page-habits",
 			Self::Page(Page::Food) => "page-food",
 			Self::Page(Page::ScreenTime) => "page-screen-time",
 			Self::Page(Page::Fitness) => "page-fitness",
+			Self::Tab(TabIcon::Limits) => "tab-limits",
+			Self::Tab(TabIcon::Focus) => "tab-focus",
 		}
 	}
 
@@ -455,26 +456,18 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			// Its check bounces: done once, and then again.
 			_ => Part::moved(0.0, hop(t, 2.0)),
 		},
-		// Runs a few steps on the spot: the arms and legs swing against each
-		// other about the shoulder and the hip.
-		TabIcon::Workouts => {
-			let bob = hop(t, 1.2);
-			let (joint, swing) = match index {
-				1 => ((12.8, 8.8), -0.3),
-				3 => ((10.2, 14.2), 0.42),
-				4 => ((10.2, 14.2), -0.42),
-				_ => (MIDDLE, 0.0),
-			};
-			Part {
-				dy: bob,
-				..Part::turned(joint, sway(t, swing))
-			}
-		}
-		// One foot, then the other.
-		TabIcon::Steps => {
-			let foot = index / 2;
-			Part::moved(0.0, hop(staggered(t, foot, 2, 0.6), 2.2))
-		}
+		// The door swings open on its hinge as the roof lifts a little.
+		TabIcon::Home => match index {
+			0 => Part::moved(0.0, hop(t, 1.6)),
+			2 => Part::scaled(
+				(9.6, 20.0),
+				(
+					keyframes(&[(0.0, 1.0), (0.35, 0.15), (0.75, 1.12), (1.0, 1.0)], t),
+					1.0,
+				),
+			),
+			_ => Part::REST,
+		},
 		TabIcon::Statistics => {
 			let scale = pop(in_turn(0.6), 0.3);
 			Part::scaled((12.0, 20.0), (1.0, scale))
@@ -494,6 +487,22 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 				4 => Part::moved(-6.0 * slid, 0.0),
 				5 => Part::moved(6.0 * slid, 0.0),
 				_ => Part::REST,
+			}
+		}
+		// Turned over, to start again.
+		TabIcon::Limits => Part::turned(MIDDLE, PI * spring(t)),
+		// The corners close in on what is between them.
+		TabIcon::Focus => {
+			let closer = -hop(t, 2.4);
+			match index {
+				0 => Part::moved(closer, closer),
+				1 => Part::moved(-closer, closer),
+				2 => Part::moved(-closer, -closer),
+				3 => Part::moved(closer, -closer),
+				_ => {
+					let scale = pop(t, 0.6);
+					Part::scaled(MIDDLE, (scale, scale))
+				}
 			}
 		}
 	}
@@ -558,13 +567,31 @@ fn pixels(value: f32) -> String {
 	}
 }
 
+/// Where a part is at a step of its keyframes. One that has turned to where it
+/// looks the same as at rest is still turned at the last step, or the browser
+/// would turn it all the way back on the way there.
+fn pose(icon: Icon, index: usize, step: usize) -> Part {
+	let part = icon.part(index, step as f32 / STEPS as f32);
+	let end = icon.part(index, 0.9999);
+	if step == STEPS && end.angle.abs() > 0.1 {
+		return Part {
+			origin: end.origin,
+			angle: end.angle,
+			..part
+		};
+	}
+	part
+}
+
 /// The phone's rules: a part moves while something around it has
 /// `data-playing`.
 pub fn css() -> String {
 	let mut css = String::new();
 	for icon in Icon::all() {
+		// Parts that move as one, such as the sun's rays, share their steps.
+		let mut written: Vec<(String, String)> = Vec::new();
 		for index in 0..icon.parts() {
-			let at = |step: usize| icon.part(index, step as f32 / STEPS as f32);
+			let at = |step: usize| pose(icon, index, step);
 			if icon.leader(index) != index || (0..=STEPS).all(|step| at(step).is_at_rest()) {
 				continue;
 			}
@@ -575,10 +602,14 @@ pub fn css() -> String {
 			let moves = any(|part| part.dx != 0.0 || part.dy != 0.0);
 			let turns = any(|part| part.angle != 0.0);
 			let scales = any(|part| part.scale != (1.0, 1.0));
-			let _ = write!(css, "@keyframes {name}{{");
+			let mut frames = String::new();
 			for step in 0..=STEPS {
 				let part = at(step);
-				let _ = write!(css, "{}%{{", short(step as f32 * 100.0 / STEPS as f32, 2));
+				let _ = write!(
+					frames,
+					"{}%{{",
+					short(step as f32 * 100.0 / STEPS as f32, 2)
+				);
 				if draws {
 					// Paths drawn in have `pathLength` 1. A round cap shows
 					// even where nothing is drawn, so go a little past it.
@@ -588,34 +619,43 @@ pub fn css() -> String {
 						1.0 - part.drawn
 					};
 					let _ = write!(
-						css,
+						frames,
 						"stroke-dasharray:1 1;stroke-dashoffset:{}",
 						short(hidden, 3)
 					);
 				} else if part.is_at_rest() {
-					css.push_str("transform:none");
+					frames.push_str("transform:none");
 				} else {
-					css.push_str("transform:");
+					frames.push_str("transform:");
 					if moves {
-						let _ = write!(css, "translate({},{})", pixels(part.dx), pixels(part.dy));
+						let _ =
+							write!(frames, "translate({},{})", pixels(part.dx), pixels(part.dy));
 					}
 					if turns {
-						let _ = write!(css, "rotate({}rad)", short(part.angle, 3));
+						let _ = write!(frames, "rotate({}rad)", short(part.angle, 3));
 					}
 					if scales {
 						let _ = write!(
-							css,
+							frames,
 							"scale({},{})",
 							short(part.scale.0, 3),
 							short(part.scale.1, 3)
 						);
 					}
 				}
-				css.push('}');
+				frames.push('}');
 			}
+			let steps = match written.iter().find(|(same, _)| *same == frames) {
+				Some((_, earlier)) => earlier.clone(),
+				None => {
+					let _ = writeln!(css, "@keyframes {name}{{{frames}}}");
+					written.push((frames, name.clone()));
+					name.clone()
+				}
+			};
 			let _ = writeln!(
 				css,
-				"}}\n[data-playing] .{name}{{transform-box:view-box;transform-origin:{x:.2}px {y:.2}px;animation:{name} {}ms linear}}",
+				"[data-playing] .{name}{{transform-box:view-box;transform-origin:{x:.2}px {y:.2}px;animation:{steps} {}ms linear}}",
 				ICON.as_millis()
 			);
 		}
@@ -708,10 +748,35 @@ mod tests {
 	}
 
 	#[test]
+	fn nothing_turns_back_at_the_last_step() {
+		for icon in Icon::all() {
+			for part in 0..icon.parts() {
+				let last = pose(icon, part, STEPS).angle;
+				let before = icon.part(part, 0.999).angle;
+				assert!(
+					(last - before).abs() < 0.1,
+					"{icon:?} {part}: {before} {last}"
+				);
+			}
+		}
+	}
+
+	#[test]
 	fn the_stylesheet_moves_every_icon() {
 		let css = css();
 		for icon in Icon::all() {
 			assert!(css.contains(&format!("@keyframes mv-{}-", icon.slug())));
+			for part in 0..icon.parts() {
+				let moves = (0..=STEPS)
+					.any(|step| !icon.part(part, step as f32 / STEPS as f32).is_at_rest());
+				let rule = format!("[data-playing] .{}{{", icon.class(part));
+				assert_eq!(css.contains(&rule), moves, "{rule}");
+			}
+		}
+		// Every rule goes by steps that are there.
+		for rule in css.split("animation:").skip(1) {
+			let steps = rule.split_once(' ').unwrap().0;
+			assert!(css.contains(&format!("@keyframes {steps}{{")), "{steps}");
 		}
 		assert!(css.len() < 64_000, "{}", css.len());
 	}

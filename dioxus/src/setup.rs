@@ -37,12 +37,13 @@ pub enum Step {
 	Mapbox,
 	OpenRouter,
 	Notifications,
+	FitnessTracker,
 	PowerButton,
 	Done,
 }
 
 impl Step {
-	pub const ALL: [Step; 11] = [
+	pub const ALL: [Step; 12] = [
 		Step::Welcome,
 		Step::Sync,
 		Step::Encryption,
@@ -52,6 +53,7 @@ impl Step {
 		Step::Mapbox,
 		Step::OpenRouter,
 		Step::Notifications,
+		Step::FitnessTracker,
 		Step::PowerButton,
 		Step::Done,
 	];
@@ -68,6 +70,7 @@ impl Step {
 			Step::Mapbox => "mapbox",
 			Step::OpenRouter => "openrouter",
 			Step::Notifications => "notifications",
+			Step::FitnessTracker => "fitness-tracker",
 			Step::PowerButton => "power-button",
 			Step::Done => "done",
 		}
@@ -85,9 +88,14 @@ impl Step {
 		Self::ALL.iter().position(|step| *step == self).unwrap_or(0)
 	}
 
-	/// The power button page is only for phones.
+	/// The power button page is only for phones, and the Fitness Tracker's
+	/// for those that can count steps.
 	fn available(self) -> bool {
-		self != Step::PowerButton || crate::assist::SUPPORTED
+		match self {
+			Step::FitnessTracker => crate::fitness::device::has_step_sensor(),
+			Step::PowerButton => crate::assist::SUPPORTED,
+			_ => true,
+		}
 	}
 
 	/// The pages this device walks through, in order.
@@ -123,6 +131,7 @@ impl Step {
 			Step::Mapbox => "Mapbox",
 			Step::OpenRouter => "OpenRouter",
 			Step::Notifications => "Notifications",
+			Step::FitnessTracker => "Fitness Tracker",
 			Step::PowerButton => "Power button",
 			Step::Done => "Done!",
 		}
@@ -136,6 +145,7 @@ impl Step {
 				| Step::Mapbox
 				| Step::OpenRouter
 				| Step::Notifications
+				| Step::FitnessTracker
 				| Step::PowerButton
 		)
 	}
@@ -152,6 +162,7 @@ impl Step {
 			Step::Mapbox => ("Mapbox", "mapbox-optional"),
 			Step::OpenRouter => ("OpenRouter", "openrouter-optional"),
 			Step::Notifications => ("notifications", "notifications-optional"),
+			Step::FitnessTracker => ("the Fitness Tracker", "fitness-tracker-optional"),
 			Step::PowerButton => ("the power button", "power-button-optional"),
 		};
 		Some((label, format!("{DOCS}#{anchor}")))
@@ -370,7 +381,11 @@ fn open_link(url: String) {
 /// Saves what `step` asks for, or says why it cannot be left yet.
 fn complete(step: Step, progress: &Progress) -> Result<(), String> {
 	match step {
-		Step::Welcome | Step::Notifications | Step::PowerButton | Step::Done => Ok(()),
+		Step::Welcome
+		| Step::Notifications
+		| Step::FitnessTracker
+		| Step::PowerButton
+		| Step::Done => Ok(()),
 		Step::GoogleClient => {
 			let secret = progress.draft(keys::CLIENT_SECRET);
 			if secret.trim().is_empty() {
@@ -520,7 +535,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 				li { "Optionally, the encryption password your other devices use, which brings their Google sign-in and Mapbox and OpenRouter tokens" }
 				li { "A Google Cloud OAuth client and secret" }
 				li { "A folder for Markdown notes" }
-				li { "Optionally, notification access and the power button shortcut" }
+				li { "Optionally, notification access, counting your steps and the power button shortcut" }
 			}
 		},
 		Step::GoogleClient => rsx! {
@@ -784,6 +799,12 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			h3 { "Sleep alarm access" }
 			crate::sleep_alarms::Permissions {}
 		},
+		Step::FitnessTracker => rsx! {
+			crate::fitness::StepCounting { config, heading: false }
+			p { class: "hint",
+				"You can turn this on or off later in Settings → Fitness Tracker."
+			}
+		},
 		Step::PowerButton => rsx! {
 			p { "Zenosyne can open when you press and hold the power button, in place of Google's assistant. Turn it on below, then choose Zenosyne as the digital assistant on the page that opens." }
 			p { class: "hint",
@@ -907,6 +928,16 @@ mod tests {
 	}
 
 	#[test]
+	fn the_fitness_tracker_page_needs_a_step_sensor() {
+		assert_eq!(
+			Step::shown().any(|step| step == Step::FitnessTracker),
+			crate::fitness::device::has_step_sensor()
+		);
+		// It can be left as it is, with Next or Skip.
+		assert!(complete(Step::FitnessTracker, &Progress::default()).is_ok());
+	}
+
+	#[test]
 	fn only_the_optional_services_and_device_shortcuts_can_be_skipped() {
 		let optional: Vec<Step> = Step::ALL.into_iter().filter(|s| s.optional()).collect();
 		assert_eq!(
@@ -916,6 +947,7 @@ mod tests {
 				Step::Mapbox,
 				Step::OpenRouter,
 				Step::Notifications,
+				Step::FitnessTracker,
 				Step::PowerButton
 			]
 		);

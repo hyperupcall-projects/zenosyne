@@ -9,15 +9,16 @@
 use std::time::Duration;
 
 use dioxus::prelude::*;
+use zenosyne_core::config::Config;
 use zenosyne_core::fitness::info::Info;
 use zenosyne_core::fitness::profile::{
 	Aloud, MapStyle, MapTheme, RouteStyle, RouteStyleUse, StartMode, TraceVisibility, Voice,
 };
 use zenosyne_core::fitness::steps::Threshold;
 use zenosyne_core::fitness::units::trimmed;
-use zenosyne_core::fitness::{Settings as Shared, osm, tiles};
+use zenosyne_core::fitness::{DeviceSettings, Settings as Shared, osm, tiles};
 
-use super::{Screen as Over, ScreenHead, Tracker, device, files};
+use super::{Screen as Over, ScreenHead, Tracker, configure, device, files};
 use crate::editor::worker;
 use crate::food::widgets::{Icon, Toggle, choices, icon, parse, row, segments};
 
@@ -610,21 +611,63 @@ fn Heart() -> Element {
 	}
 }
 
+/// What the switch that counts steps is called, wherever it is.
+const COUNT_STEPS: &str = "Count steps automatically";
+const HOW_STEPS_COUNT: &str = "The phone counts your steps all day with its step sensor, which needs hardly any power. Android shows a notification while it does.";
+
 /// Counts steps from now on, once Android allows it, or no longer.
-pub fn count_steps(tracker: Tracker, on: bool) {
+pub fn count_steps(config: Signal<Config>, mut error: Signal<Option<String>>, on: bool) {
 	spawn(async move {
 		if on {
 			match device::allow("steps").await {
 				Ok(answer) if answer.granted => {}
-				Ok(answer) => return tracker.fail(refused(&answer, "count your steps")),
-				Err(error) => return tracker.fail(error),
+				Ok(answer) => return error.set(Some(refused(&answer, "count your steps"))),
+				Err(message) => return error.set(Some(message)),
 			}
 		}
-		tracker.save_device(|phone| {
-			phone.count_steps = on;
-			phone.record_alone &= on;
+		let saved = configure(config, |config| {
+			set_counting(&mut config.fitness_device, on)
 		});
+		error.set(saved.err());
 	});
+}
+
+/// Workouts are only recorded by themselves while steps are counted.
+pub fn set_counting(phone: &mut DeviceSettings, on: bool) {
+	phone.count_steps = on;
+	phone.record_alone &= on;
+}
+
+/// The switch that counts steps, in the app's Settings and in setup.
+#[component]
+pub(crate) fn StepCounting(
+	config: Signal<Config>,
+	/// Settings has a heading with the explanation behind it. Setup has its
+	/// own title, and says it in full.
+	heading: bool,
+	#[props(default = device::has_step_sensor())] has_sensor: bool,
+) -> Element {
+	let error = use_signal(|| None::<String>);
+	let on = config.read().fitness_device.count_steps;
+	rsx! {
+		if heading {
+			crate::sleep::InfoTitle { title: "Fitness Tracker", info: HOW_STEPS_COUNT }
+		} else {
+			p { "{HOW_STEPS_COUNT}" }
+		}
+		if has_sensor {
+			crate::sleep_alarms::Switch {
+				label: COUNT_STEPS,
+				on,
+				on_toggle: move |()| count_steps(config, error, !on),
+			}
+		} else {
+			p { class: "hint", "This device has no step sensor. Steps your phone counts are shown in the Fitness Tracker here too." }
+		}
+		if let Some(message) = error() {
+			p { class: "error-text", role: "alert", "{message}" }
+		}
+	}
 }
 
 /// Records walks and runs by itself, which needs the position even while the
@@ -670,10 +713,10 @@ fn Steps() -> Element {
 		section { class: "food-card",
 			if status.has_steps {
 				Toggle {
-					label: "Count steps all day",
-					note: "With the phone's step sensor, which needs hardly any power. Android shows a notification while it does.",
+					label: COUNT_STEPS,
+					note: HOW_STEPS_COUNT,
 					on: phone.count_steps,
-					on_change: move |on| count_steps(tracker, on),
+					on_change: move |on| count_steps(tracker.config, tracker.error, on),
 				}
 			} else {
 				p { class: "hint", "This device has no step sensor. Steps your phone counts are shown here too." }

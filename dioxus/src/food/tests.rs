@@ -15,6 +15,7 @@ use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
 
 use super::*;
+use crate::day_picker::tests::{send, unlabelled};
 
 fn config(change: fn(&mut Config)) -> Config {
 	let mut config = Config::default();
@@ -292,6 +293,64 @@ fn home_shows_what_is_left_the_macros_and_the_meals() {
 	assert!(!html.contains("Set your daily goal"), "{html}");
 }
 
+/// Turns Home to yesterday, as a press in its week does.
+fn yesterday(tracker: Tracker) {
+	let mut day = tracker.day;
+	day.set(tracker.today() - Duration::days(1));
+}
+
+#[test]
+fn home_shows_any_day_that_is_picked() {
+	// Nobody has had dinner today.
+	let html = render("home-yesterday", true, unchanged, yesterday, "Pasta");
+	let picked = html.split_once("day-picker-day").unwrap().1;
+	let (_, picked) = picked.split_once(r#"aria-pressed="true""#).unwrap();
+	let day = zenosyne_core::clock::now().date_naive() - Duration::days(1);
+	let name = day.format("%A, %B %-d").to_string();
+	assert!(
+		picked.starts_with(&format!(r#" aria-label="{name}""#)),
+		"{picked}"
+	);
+	assert_all(&html, &["kcal left", "80.3 kg", "1350 / 1900 ml"]);
+	// What is added next goes to the same day.
+	assert!(!html.contains("310 kcal"), "today's run: {html}");
+}
+
+#[test]
+fn home_opens_on_today_whatever_was_picked() {
+	let html = render(
+		"home-again",
+		true,
+		unchanged,
+		|tracker| {
+			yesterday(tracker);
+			assert_eq!(tracker.shown_day(), tracker.today() - Duration::days(1));
+			tracker.go(Tab::Statistics);
+			assert_eq!(
+				tracker.shown_day(),
+				tracker.today(),
+				"+ adds to today there"
+			);
+			tracker.go(Tab::Home);
+			assert_eq!(tracker.shown_day(), tracker.today());
+		},
+		"310 kcal",
+	);
+	assert!(!html.contains("Pasta"), "{html}");
+	// The picker is on Home, where the title is, and nowhere else.
+	let title = html.find("food-title").unwrap();
+	let picker = html.find("day-picker-head").unwrap();
+	assert!(title < picker && picker < html.find("food-chips").unwrap());
+	let html = render(
+		"trends-again",
+		true,
+		unchanged,
+		|tracker| tracker.go(Tab::Statistics),
+		"Calories",
+	);
+	assert!(!html.contains("day-picker"), "{html}");
+}
+
 #[test]
 fn what_the_fitness_tracker_recorded_is_burned_but_not_changed_here() {
 	let html = render(
@@ -344,23 +403,84 @@ fn hidden_parts_stay_hidden() {
 }
 
 #[test]
-fn the_diary_shows_a_month_a_day_and_its_nutrients() {
+fn home_is_the_only_tab_beside_the_statistics_and_settings() {
+	let html = render("tabs", true, unchanged, |_| {}, "kcal left");
+	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
+	let places = [
+		at("<span>Home</span>"),
+		at("food-nav-add"),
+		at("<span>Statistics</span>"),
+		at("<span>Settings</span>"),
+	];
+	assert!(places.is_sorted(), "{nav}");
+	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	assert!(!html.contains("Diary"), "{html}");
+}
+
+#[test]
+fn home_has_every_nutrient_of_the_day_in_view() {
+	let html = render("nutrients", true, unchanged, yesterday, "Pasta");
+	let nutrients = html
+		.find("The day's nutrients")
+		.or(html.find("The day&#39;s nutrients"));
+	assert!(nutrients > html.find("Snack"), "{html}");
+	// Nothing was eaten, so there is nothing to list.
 	let html = render(
-		"diary",
-		true,
+		"home-blank",
+		false,
 		unchanged,
-		|tracker| {
-			show(tracker, Tab::Diary);
-			let mut day = tracker.day;
-			let yesterday = *day.peek() - Duration::days(1);
-			day.set(yesterday);
-		},
-		"Pasta with tomato",
+		|_| {},
+		"Set your daily goal",
 	);
-	assert_all(
-		&html,
-		&[r#"data-mark="o"#, "nutrients", r#"aria-pressed="true""#],
-	);
+	assert!(!html.contains("nutrients"), "{html}");
+}
+
+/// The calendar on Home is where the days on and off track are told apart.
+#[test]
+fn the_calendar_marks_how_the_days_went() {
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		use_loading(tracker);
+		rsx! {
+			main { class: "food-page",
+				div { class: "food-body", home::Days {} }
+			}
+		}
+	}
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("food.sqlite3");
+	filled(&path);
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let html = runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(Store::at(&path));
+		let edits = dom.rebuild_to_vec().edits;
+		let [calendar] = unlabelled(&edits)[..] else {
+			panic!("{edits:?}");
+		};
+		let click = dioxus::html::PlatformEventData::new(
+			Box::<dioxus::html::SerializedMouseData>::default(),
+		);
+		send(&mut dom, "click", calendar, click);
+		let until = Instant::now() + Wait::from_secs(20);
+		loop {
+			let html = dioxus_ssr::render(&dom);
+			if html.contains(r#"data-mark="o"#) || Instant::now() > until {
+				break html;
+			}
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	preview("calendar", &html);
+	assert!(html.contains("food-month-grid"), "{html}");
+	assert!(html.contains(" track\""), "said, not only drawn: {html}");
 }
 
 #[test]
@@ -369,7 +489,7 @@ fn trends_chart_energy_water_and_weight() {
 		"trends",
 		true,
 		unchanged,
-		|tracker| show(tracker, Tab::Trends),
+		|tracker| show(tracker, Tab::Statistics),
 		"Calories",
 	);
 	assert_all(
@@ -395,19 +515,19 @@ fn trends_without_any_data_say_so() {
 		"trends-empty",
 		false,
 		unchanged,
-		|tracker| show(tracker, Tab::Trends),
+		|tracker| show(tracker, Tab::Statistics),
 		"No meals in this time",
 	);
 	assert!(!html.contains("NaN"), "{html}");
 }
 
 #[test]
-fn you_shows_the_body_the_goal_and_the_profile() {
+fn settings_show_the_body_the_goal_and_the_profile() {
 	let html = render(
 		"you",
 		true,
 		unchanged,
-		|tracker| show(tracker, Tab::You),
+		|tracker| show(tracker, Tab::Settings),
 		"BMI",
 	);
 	assert_all(
@@ -425,8 +545,22 @@ fn you_shows_the_body_the_goal_and_the_profile() {
 			"not a medical application",
 			"Open Food Facts",
 			"OpenNutriTracker",
+			// The tab, and what is folded away at its end.
+			"<span>Settings</span>",
+			"<strong>More settings</strong>",
 		],
 	);
+	assert!(!html.contains(">You<"), "{html}");
+	// The tabs other pages have too look the same here, and move.
+	for (label, picture) in [
+		("Home", TabIcon::Home),
+		("Statistics", TabIcon::Statistics),
+		("Settings", TabIcon::Sliders),
+	] {
+		assert!(html.contains(&format!("<span>{label}</span>")), "{html}");
+		let part = zenosyne_core::motion::icon::Icon::Tab(picture).class(0);
+		assert!(html.contains(&part), "{label}: {html}");
+	}
 }
 
 #[test]
@@ -439,7 +573,7 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 			config.appearance.weight_unit = WeightUnit::Pounds;
 			config.appearance.energy_unit = EnergyUnit::Kilojoules;
 		},
-		|tracker| show(tracker, Tab::You),
+		|tracker| show(tracker, Tab::Settings),
 		"BMI",
 	);
 	assert_all(&html, &[" lb", " kJ", "fl oz", "5 ft 11 in"]);
@@ -663,7 +797,7 @@ fn every_sheet_can_be_drawn() {
 				true,
 				|config| config.food.gender = Some(Gender::NonBinary),
 				|tracker| {
-					show(tracker, Tab::You);
+					show(tracker, Tab::Settings);
 					let make: fn(Tracker) -> Dialog = $dialog;
 					let mut dialog = tracker.dialog;
 					let made = make(tracker);

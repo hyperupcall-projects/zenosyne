@@ -17,15 +17,17 @@ pub enum TabIcon {
 	Backlog,
 	Task,
 	Habit,
-	/// The Fitness Tracker's.
-	Workouts,
-	Steps,
+	/// The first tab of the Food and Fitness Trackers and of Screen time.
+	Home,
 	Statistics,
 	Sliders,
+	/// Screen time's.
+	Limits,
+	Focus,
 }
 
-/// Somebody running: the head, the arms, the body, then the two legs. Also
-/// the Fitness Tracker's picture in the More menu.
+/// Somebody running: the head, the arms, the body, then the two legs. The
+/// Fitness Tracker's picture.
 pub const RUNNER: &[Shape] = &[
 	circle(15.0, 4.6, 1.9),
 	Shape::Lines(&[
@@ -55,7 +57,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 17] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -68,10 +70,11 @@ impl TabIcon {
 		Self::Backlog,
 		Self::Task,
 		Self::Habit,
-		Self::Workouts,
-		Self::Steps,
+		Self::Home,
 		Self::Statistics,
 		Self::Sliders,
+		Self::Limits,
+		Self::Focus,
 	];
 
 	pub fn picture(self) -> &'static [Shape] {
@@ -194,18 +197,12 @@ impl TabIcon {
 				}
 			}
 			Self::Habit => crate::more_menu::Item::Habits.picture(),
-			Self::Workouts => RUNNER,
-			// Each foot's ball, then its heel.
-			Self::Steps => {
-				const {
-					&[
-						tile(4.0, 3.0, 5.6, 8.0, 2.6),
-						tile(4.7, 13.6, 4.2, 3.4, 1.6),
-						tile(14.4, 7.0, 5.6, 8.0, 2.6),
-						tile(15.1, 17.6, 4.2, 3.4, 1.6),
-					]
-				}
-			}
+			// A house: its roof, its walls, then its door.
+			Self::Home => &[
+				Shape::Lines(&[(3.0, 11.5), (12.0, 4.0), (21.0, 11.5)]),
+				Shape::Lines(&[(5.5, 9.5), (5.5, 20.0), (18.5, 20.0), (18.5, 9.5)]),
+				Shape::Lines(&[(9.6, 20.0), (9.6, 13.8), (14.4, 13.8), (14.4, 20.0)]),
+			],
 			Self::Statistics => &[
 				Shape::Lines(&[(6.0, 20.0), (6.0, 13.0)]),
 				Shape::Lines(&[(12.0, 20.0), (12.0, 4.0)]),
@@ -221,6 +218,37 @@ impl TabIcon {
 						Shape::Lines(&[(11.6, 16.5), (20.0, 16.5)]),
 						circle(15.0, 7.5, 2.6),
 						circle(9.0, 16.5, 2.6),
+					]
+				}
+			}
+			// An hourglass, the same either way up.
+			Self::Limits => &[
+				Shape::Lines(&[(5.5, 3.0), (18.5, 3.0)]),
+				Shape::Lines(&[
+					(7.5, 3.0),
+					(7.5, 7.0),
+					(12.0, 12.0),
+					(16.5, 7.0),
+					(16.5, 3.0),
+				]),
+				Shape::Lines(&[
+					(7.5, 21.0),
+					(7.5, 17.0),
+					(12.0, 12.0),
+					(16.5, 17.0),
+					(16.5, 21.0),
+				]),
+				Shape::Lines(&[(5.5, 21.0), (18.5, 21.0)]),
+			],
+			// A viewfinder: its corners, then what it is on.
+			Self::Focus => {
+				const {
+					&[
+						Shape::Lines(&[(3.5, 8.5), (3.5, 3.5), (8.5, 3.5)]),
+						Shape::Lines(&[(15.5, 3.5), (20.5, 3.5), (20.5, 8.5)]),
+						Shape::Lines(&[(20.5, 15.5), (20.5, 20.5), (15.5, 20.5)]),
+						Shape::Lines(&[(8.5, 20.5), (3.5, 20.5), (3.5, 15.5)]),
+						circle(12.0, 12.0, 3.4),
 					]
 				}
 			}

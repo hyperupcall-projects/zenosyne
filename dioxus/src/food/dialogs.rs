@@ -35,7 +35,7 @@ pub enum Dialog {
 	/// Energy burned, as another device measured it.
 	CustomActivity,
 	Workout(Workout),
-	/// Something about the person, on the You tab.
+	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
 
@@ -205,7 +205,7 @@ fn WeightLog(date: NaiveDate) -> Element {
 		.data
 		.read()
 		.as_ref()
-		.and_then(super::Data::weight_kg)
+		.and_then(|data| data.weight_on(date).or(data.weight_kg()))
 		.map_or(String::new(), |kg| units.weight(kg));
 	let value = use_signal(|| latest);
 	let mut problem = use_signal(|| None::<&'static str>);

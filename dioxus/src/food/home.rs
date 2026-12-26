@@ -1,19 +1,80 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Today: what is left of the goal, the macros, activity and the meals.
+//! Home: what is left of a day's goal, the macros, activity, the meals and
+//! every other nutrient.
 //! After OpenNutriTracker's `features/home`.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::clock;
-use zenosyne_core::food::diary::Fast;
+use zenosyne_core::food::diary::{Fast, Rating};
 use zenosyne_core::food::nutrients::trimmed;
+use zenosyne_core::food::trends::Summary;
 use zenosyne_core::food::{Day, Entry, Meal, Nutrient, Settings, Workout};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
+use super::nutrients::Nutrients;
 use super::widgets::{Icon, Ring, bar, icon, macro_color, thumb};
 use super::{Screen, Tracker};
+use crate::day_picker::{DayPicker, Mark};
+use crate::editor::worker;
+
+/// The day that Home shows, and the calendar to pick another from, where each
+/// day is marked by how it went.
+#[component]
+pub fn Days() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut day = tracker.day;
+	// A day of the month in the calendar, once that has been opened.
+	let mut month = use_signal(|| None::<NaiveDate>);
+	let marks = use_resource(move || {
+		// Again after every change to the database.
+		let _ = (tracker.reload)();
+		let goals = tracker.data.read().as_ref().map(|data| data.goals);
+		let wanted = month().zip(goals);
+		let store = tracker.store.read().clone();
+		async move {
+			let Some((month, goals)) = wanted else {
+				return Ok(Vec::new());
+			};
+			let first = month.with_day(1).unwrap_or(month);
+			let last = first + Months::new(1) - Duration::days(1);
+			worker(move || store.summaries(first, last, goals)).await
+		}
+	});
+	let (marks, failed) = match marks.read().as_ref() {
+		Some(Ok(days)) => (days.iter().filter_map(mark).collect(), None),
+		Some(Err(error)) => (Vec::new(), Some(error.clone())),
+		None => (Vec::new(), None),
+	};
+	rsx! {
+		DayPicker {
+			day: day(),
+			today: tracker.today(),
+			first_weekday: tracker.config.read().calendar.first_day_of_week,
+			marks,
+			on_month: move |shown| month.set(Some(shown)),
+			on_pick: move |date| day.set(date),
+		}
+		if let Some(error) = failed {
+			p { class: "error-text", role: "alert", "{error}" }
+		}
+	}
+}
+
+/// How a day went, once it has a goal to go by.
+fn mark(day: &Summary) -> Option<Mark> {
+	let (name, said) = match day.rating()? {
+		Rating::OnTrack => ("on", "on track"),
+		Rating::OffTrack => ("off", "off track"),
+	};
+	Some(Mark {
+		date: day.date,
+		name,
+		said,
+	})
+}
 
 #[component]
 pub fn Home() -> Element {
@@ -25,18 +86,20 @@ pub fn Home() -> Element {
 	};
 	let settings = tracker.settings();
 	let units = tracker.units();
-	let weight = data.weight_kg().map_or("Weight".to_owned(), |kg| {
+	// The data's own day: another one that was just picked is still being read.
+	let (date, day) = (data.date, &data.day);
+	let weight = data.weight_on(date).map_or("Weight".to_owned(), |kg| {
 		format!("{} {}", units.weight(kg), units.weight_unit())
 	});
 	let water = format!(
 		"{} / {} {}",
-		units.water(data.now.water_ml()),
+		units.water(day.water_ml()),
 		units.water(settings.water_goal()),
 		units.water_unit(),
 	);
-	let today = data.today;
+	let is_today = date == data.today;
 	let minimum = settings.recommended_minimum_kcal();
-	let low = data.goals.is_some_and(|goals| goals.kcal < minimum);
+	let low = is_today && data.goals.is_some_and(|goals| goals.kcal < minimum);
 	rsx! {
 		if !settings.hide_weight || !settings.hide_water {
 			div { class: "food-chips",
@@ -45,7 +108,7 @@ pub fn Home() -> Element {
 						class: "food-chip",
 						r#type: "button",
 						title: "Log weight",
-						onclick: move |_| dialog.set(Some(Dialog::Weight(today))),
+						onclick: move |_| dialog.set(Some(Dialog::Weight(date))),
 						span { class: "food-chip-accent", {icon(Icon::Scale, 18)} }
 						"{weight}"
 						span { class: "food-chip-muted", {icon(Icon::Pencil, 15)} }
@@ -56,7 +119,7 @@ pub fn Home() -> Element {
 						class: "food-chip",
 						r#type: "button",
 						title: "Log water",
-						onclick: move |_| dialog.set(Some(Dialog::Water(today))),
+						onclick: move |_| dialog.set(Some(Dialog::Water(date))),
 						span { class: "food-chip-water", {icon(Icon::Drop, 18)} }
 						"{water}"
 						span { class: "food-chip-accent", {icon(Icon::Plus, 16)} }
@@ -64,11 +127,11 @@ pub fn Home() -> Element {
 				}
 			}
 		}
-		if let Some(fast) = data.fast.clone() {
+		if is_today && let Some(fast) = data.fast.clone() {
 			FastBanner { fast }
 		}
-		{dashboard(tracker, &data.now, &settings)}
-		{macros(&data.now)}
+		{dashboard(tracker, day, is_today, &settings)}
+		{macros(day)}
 		if low {
 			div { class: "food-card food-warning", role: "note",
 				strong { "This daily target is on the low side" }
@@ -77,7 +140,10 @@ pub fn Home() -> Element {
 				}
 			}
 		}
-		{sections(tracker, today, &data.now, &settings)}
+		{sections(tracker, date, day, &settings)}
+		if !day.entries.is_empty() {
+			Nutrients {}
+		}
 	}
 }
 
@@ -121,16 +187,17 @@ fn FastBanner(fast: Fast) -> Element {
 }
 
 /// The day's energy: eaten, burned, and what is left of the goal.
-fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
+fn dashboard(tracker: Tracker, day: &Day, is_today: bool, settings: &Settings) -> Element {
 	let units = tracker.units();
 	let unit = units.energy_unit();
 	let eaten = day.eaten_kcal();
 	let Some(goal) = day.goal_kcal() else {
+		let when = if is_today { "today" } else { "on this day" };
 		return rsx! {
 			div { class: "food-card food-setup",
 				strong { "Set your daily goal" }
 				p { class: "hint",
-					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {units.energy_value(eaten)} {unit} today."
+					"A few questions about you give the energy and macros a day should bring. Until then, what you eat is only counted: {units.energy_value(eaten)} {unit} {when}."
 				}
 				button {
 					class: "btn primary",
@@ -207,8 +274,8 @@ fn macros(day: &Day) -> Element {
 	}
 }
 
-/// A day's activity and meals, on Home and in the diary.
-pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
+/// A day's activity and meals.
+fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
 	let units = tracker.units();
 	let shares = settings.meal_shares;
 	rsx! {

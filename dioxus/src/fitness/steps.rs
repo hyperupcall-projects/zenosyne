@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Steps tab: the steps of a day by the hour, and of longer times by the
-//! day or month, against the goal. After FitoTrack's `ui/steps`.
+//! Steps against the goal: a day's by the hour, on Home, and those of longer
+//! times by the day or month, in Statistics. After FitoTrack's `ui/steps`.
 
 use chrono::{Datelike, NaiveDate};
 use dioxus::prelude::*;
@@ -9,7 +9,7 @@ use zenosyne_core::fitness::stats::Span;
 use zenosyne_core::fitness::steps::{ACTIVE_GOAL, StepDay, Total};
 
 use super::chart::{Bar, Bars};
-use super::{Screen, Tracker, device, parts, settings};
+use super::{Screen, Subject, Tracker, device, parts, settings};
 use crate::editor::worker;
 use crate::food::widgets::{Icon, Ring, empty, icon, segments};
 
@@ -88,18 +88,47 @@ fn bars(days: &[StepDay], span: Span, start: NaiveDate) -> Vec<Bar> {
 	}
 }
 
+/// The steps of the day that Home shows, by the hour, once any are counted.
 #[component]
-pub fn Steps() -> Element {
+pub fn Day() -> Element {
 	let tracker = use_context::<Tracker>();
-	let has_sensor = use_hook(|| device::status().has_steps);
-	let mut span = use_signal(|| Span::Day);
-	let mut date = use_signal(|| tracker.today());
-	let mut picked = use_signal(|| None::<usize>);
+	let data = tracker.data.read();
+	let Some(data) = data.as_ref() else {
+		return rsx! {};
+	};
+	if !tracker.device().count_steps && !data.has_steps {
+		return rsx! {};
+	}
+	let is_today = data.date == data.today;
+	rsx! {
+		section {
+			class: "food-card fit-steps",
+			aria_label: "Steps",
+			"data-today": is_today.to_string(),
+			button {
+				class: "fit-card-title fit-link-title",
+				r#type: "button",
+				onclick: move |_| tracker.compare(Subject::Steps),
+				strong { if is_today { "Steps today" } else { "Steps" } }
+				{icon(Icon::Next, 18)}
+			}
+			Figures { days: vec![data.steps.clone()], span: Span::Day, start: data.date }
+		}
+	}
+}
+
+/// The steps of a week, month or year, in Statistics.
+#[component]
+pub fn Statistics() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut span = use_signal(|| Span::Week);
+	// The day that Home showed, until another stretch is turned to here.
+	let mut date = use_signal(|| tracker.shown_day());
 	let first = tracker.config.read().calendar.first_day_of_week;
 	let start = use_memo(move || span().start(date(), first));
 	let days = use_resource(move || {
 		// Again after every change to the database.
-		let today = tracker.data.read().as_ref().map(|data| data.now());
+		let today = tracker.data.read().as_ref().map(|data| data.now.clone());
 		let store = tracker.store.read().clone();
 		let (from, to) = (start(), span().end(start()).pred_opt().unwrap_or(start()));
 		async move {
@@ -114,73 +143,41 @@ pub fn Steps() -> Element {
 			Ok::<_, String>(days)
 		}
 	});
-	let phone = tracker.device();
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
-	if !data.has_steps && !phone.count_steps {
-		return rsx! {
-			{empty(
-				"No steps yet",
-				if has_sensor {
-					"The phone can count them all day, with its own step sensor."
-				} else {
-					"Steps are counted on a phone with a step sensor, and are shown here once they are synced."
-				},
-			)}
-			if has_sensor {
-				button {
-					class: "btn primary food-wide",
-					r#type: "button",
-					onclick: move |_| settings::count_steps(tracker, true),
-					"Count steps"
-				}
-			}
-		};
+	if !data.has_steps && !tracker.device().count_steps {
+		return empty(
+			"No steps yet",
+			if device::has_step_sensor() {
+				"The phone can count them all day. Turn that on in Zenosyne's Settings, under Fitness Tracker."
+			} else {
+				"Steps are counted on a phone with a step sensor, and are shown here once they are synced."
+			},
+		);
 	}
 	let loaded = days.read();
-	let (days, failed): (&[StepDay], _) = match loaded.as_ref() {
-		Some(Ok(days)) => (days, None),
-		Some(Err(error)) => (&[], Some(error.clone())),
+	let (days, failed) = match loaded.as_ref() {
+		Some(Ok(days)) => (days.clone(), None),
+		Some(Err(error)) => (Vec::new(), Some(error.clone())),
 		// Nothing is not the same as no steps.
 		None => return rsx! { p { class: "hint", role: "status", "Loading…" } },
 	};
-	let settings = tracker.settings();
-	let units = tracker.units();
-	let goal = settings.step_goal.max(1);
-	let total = Total::of(days);
-	let is_day = span() == Span::Day;
-	let counted = if is_day { total.steps } else { total.mean() };
-	let bars = bars(days, span(), start());
-	let reading = picked()
-		.and_then(|index| bars.get(index))
-		.map(|bar| format!("{}: {}", bar.name, bar.text));
 	let mut go = move |by: i32| {
 		let next = span().shift(start(), by);
 		date.set(next);
-		picked.set(None);
 	};
-	let is_last = span().end(start()) > data.today;
-	let title = if is_day {
-		parts::day_title(start(), data.today)
-	} else {
-		span().title(start())
-	};
+	let (from, after) = (start(), span().end(start()));
+	let is_now = (from..after).contains(&data.today);
 	rsx! {
 		{segments(
 			"Time span",
-			[Span::Day, Span::Week, Span::Month, Span::Year].map(|span| (span, span.label())),
+			[Span::Week, Span::Month, Span::Year].map(|span| (span, span.label())),
 			Some(span()),
-			move |chosen| {
-				span.set(chosen);
-				picked.set(None);
-				if date() > tracker.today() {
-					date.set(tracker.today());
-				}
-			},
+			move |chosen| span.set(chosen),
 		)}
-		section { class: "food-card",
+		section { class: "food-card fit-steps", aria_label: "Steps", "data-today": is_now.to_string(),
 			div { class: "fit-span",
 				button {
 					class: "food-round",
@@ -190,65 +187,18 @@ pub fn Steps() -> Element {
 					onclick: move |_| go(-1),
 					{icon(Icon::Previous, 22)}
 				}
-				div { role: "status", strong { "{title}" } }
+				div { role: "status", strong { "{span().title(from)}" } }
 				button {
 					class: "food-round",
 					r#type: "button",
 					title: "Later",
 					aria_label: "Later",
-					disabled: is_last,
+					disabled: after > data.today,
 					onclick: move |_| go(1),
 					{icon(Icon::Next, 22)}
 				}
 			}
-			div { class: "fit-steps-day",
-				Ring {
-					part: f64::from(counted) / f64::from(goal),
-					size: 148,
-					stroke: 13,
-					label: format!("{counted} of {goal} steps"),
-					strong { class: "fit-steps-count", "{grouped(counted)}" }
-					span { class: "hint",
-						if is_day { "of {grouped(goal)}" } else { "a day, of {grouped(goal)}" }
-					}
-				}
-				dl { class: "fit-stats",
-					{parts::stat(
-						"Distance",
-						&units.distance(f64::from(total.steps) * settings.step_length_m),
-					)}
-					{parts::stat(
-						"Active minutes",
-						&if is_day {
-							format!("{} of {ACTIVE_GOAL}", total.active_minutes)
-						} else {
-							grouped(total.active_minutes)
-						},
-					)}
-					if !is_day {
-						{parts::stat("All steps", &grouped(total.steps))}
-						{parts::stat(
-							"Goal reached",
-							&format!("{} of {} days", days.iter().filter(|day| day.steps >= goal).count(), total.days),
-						)}
-					}
-				}
-			}
-			Bars {
-				key: "{span().label()}",
-				title: "Steps",
-				bars,
-				goal: (!is_day).then(|| ("Goal".to_owned(), f64::from(goal))),
-				picked: picked(),
-				on_pick: move |index| picked.set(Some(index)),
-			}
-			p { class: "hint", role: "status",
-				{reading.unwrap_or_else(|| match span() {
-					Span::Day => "Steps in each hour".into(),
-					Span::Year => "Steps a day, by month".into(),
-					_ => "Steps on each day".into(),
-				})}
-			}
+			Figures { days, span: span(), start: from }
 		}
 		if let Some(error) = failed {
 			p { class: "error-text", role: "alert", "{error}" }
@@ -259,6 +209,80 @@ pub fn Steps() -> Element {
 			r#type: "button",
 			onclick: move |_| tracker.open(Screen::Settings(settings::Page::Steps)),
 			"Step settings"
+		}
+	}
+}
+
+/// How many steps some days had against the goal, and when.
+#[component]
+fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
+	let tracker = use_context::<Tracker>();
+	// A bar of one stretch means nothing on another.
+	let mut pressed = use_signal(|| None::<(Span, NaiveDate, usize)>);
+	let picked = pressed()
+		.filter(|(of, from, _)| (*of, *from) == (span, start))
+		.map(|(.., index)| index);
+	let settings = tracker.settings();
+	let units = tracker.units();
+	let goal = settings.step_goal.max(1);
+	let total = Total::of(&days);
+	let is_day = span == Span::Day;
+	let counted = if is_day { total.steps } else { total.mean() };
+	let bars = bars(&days, span, start);
+	let reading = picked
+		.and_then(|index| bars.get(index))
+		.map(|bar| format!("{}: {}", bar.name, bar.text));
+	rsx! {
+		div { class: "fit-steps-day",
+			Ring {
+				part: f64::from(counted) / f64::from(goal),
+				size: 148,
+				stroke: 13,
+				label: format!("{counted} of {goal} steps"),
+				strong { class: "fit-steps-count", "{grouped(counted)}" }
+				span { class: "hint",
+					if is_day { "of {grouped(goal)}" } else { "a day, of {grouped(goal)}" }
+				}
+			}
+			dl { class: "fit-stats",
+				{parts::stat(
+					"Distance",
+					&units.distance(f64::from(total.steps) * settings.step_length_m),
+				)}
+				{parts::stat(
+					"Active minutes",
+					&if is_day {
+						format!("{} of {ACTIVE_GOAL}", total.active_minutes)
+					} else {
+						grouped(total.active_minutes)
+					},
+				)}
+				if !is_day {
+					{parts::stat("All steps", &grouped(total.steps))}
+					{parts::stat(
+						"Goal reached",
+						&format!("{} of {} days", days.iter().filter(|day| day.steps >= goal).count(), total.days),
+					)}
+				}
+			}
+		}
+		// In a list for its key: a longer time starts at its own end.
+		for bars in [bars] {
+			Bars {
+				key: "{span.label()}",
+				title: "Steps",
+				bars,
+				goal: (!is_day).then(|| ("Goal".to_owned(), f64::from(goal))),
+				picked,
+				on_pick: move |index| pressed.set(Some((span, start, index))),
+			}
+		}
+		p { class: "hint", role: "status",
+			{reading.unwrap_or_else(|| match span {
+				Span::Day => "Steps in each hour".into(),
+				Span::Year => "Steps a day, by month".into(),
+				_ => "Steps on each day".into(),
+			})}
 		}
 	}
 }

@@ -12,6 +12,7 @@ Zenosyne talks to a few services you set up yourself. This guide explains each o
 | [Mapbox](#mapbox-optional) | Place search and travel time | No |
 | [OpenRouter](#openrouter-optional) | AI for voice, images and extraction | No |
 | [Notifications](#notifications-optional) | Reminders and alarms on Android | No |
+| [Fitness Tracker](#fitness-tracker-optional) | Counting your steps on Android | No |
 | [Power button](#power-button-optional) | Opening Zenosyne by holding the power button on Android | No |
 
 Set up your first device (usually the desktop) completely before adding others. Settings that are shared between devices, such as the Google client and the Mapbox token, then reach every later device through database sync, so only device-specific things need entering again.
@@ -227,6 +228,14 @@ prompts. Adding or re-enabling an alarm under **Settings → Sleep → Sleep ala
 automatically requests any missing access. See [Sleep alarms](sleep-alarms.md)
 for sounds, per-alarm volumes, background delivery and the custom alarm-screen
 investigation.
+
+## Fitness Tracker (optional)
+
+The [Fitness Tracker](fitness-tracker.md#steps) can count your steps all day with the phone's own step sensor. Turn on **Count steps automatically** and accept Android's prompt for physical activity. Android shows a notification with the number of steps while it counts.
+
+If you said no before, Android may not ask again: allow **Physical activity** in Android's **Settings → Apps → Zenosyne → Permissions**.
+
+Setup leaves this page out on a device without a step sensor. Whether steps are counted is set on each phone, and can be changed later under **Settings → Fitness Tracker**.
 
 ## Power button (optional)
 
