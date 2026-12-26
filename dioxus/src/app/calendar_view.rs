@@ -31,6 +31,7 @@ pub(super) fn Workspace() -> Element {
 		sheets::AuxiliarySheets {}
 		sheets::LogSheet { Warnings {} }
 		sheets::ViewSheet {}
+		tilt_menu::Choices {}
 		{shared}
 	}
 }

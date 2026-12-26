@@ -23,6 +23,9 @@ object Assist {
     /** Written when the activity hands over to the app, read and deleted by Rust. */
     const val PEEK_FILE = "assist-peek"
 
+    /** The same for what was chosen from the power button's menu. */
+    const val CHOICE_FILE = "assist-choice"
+
     private const val ROLE_ASSISTANT = "android.app.role.ASSISTANT"
 
     @JvmStatic
@@ -47,6 +50,7 @@ object Assist {
             }
             result.put("enabled", isEnabled(context))
             result.put("held", isAssistant(context))
+            result.put("tilts", TiltMenu.sensor(context) != null)
         } catch (error: Exception) {
             result.put("error", error.message ?: error.toString())
         }
@@ -100,8 +104,12 @@ object Assist {
         }
     }
 
-    /** Asks the app to open as a quick look, then starts it. */
-    fun openApp(context: Context, peek: Boolean) {
+    /**
+     * Starts the app, as a quick look if [peek], or at what was chosen from the
+     * power button's menu.
+     */
+    fun openApp(context: Context, peek: Boolean, choice: String? = null) {
+        if (choice != null) runCatching { tellChoice(context, choice) }
         val file = File(context.filesDir, PEEK_FILE)
         if (peek) {
             runCatching { file.writeText(System.currentTimeMillis().toString()) }
@@ -114,4 +122,20 @@ object Assist {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
     }
+
+    private fun tellChoice(context: Context, choice: String) {
+        val request = JSONObject().put("choice", choice).put("at", System.currentTimeMillis())
+        val pending = File(context.filesDir, "$CHOICE_FILE.pending")
+        pending.writeText(request.toString())
+        // Publish only after writing the whole file for the Rust reader.
+        check(pending.renameTo(File(context.filesDir, CHOICE_FILE)))
+        try {
+            nativeChosen()
+        } catch (_: UnsatisfiedLinkError) {
+            // The app has not started yet, and looks for the file when it does.
+        }
+    }
+
+    /** Tells the app that is already running to look at once. */
+    private external fun nativeChosen()
 }

@@ -2,6 +2,7 @@ package dev.kofler.zenosyne.assist
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -28,24 +29,58 @@ import java.util.Date
  * What Android starts when the power button is held, once the user has made
  * Zenosyne the digital assistant (see [Assist]).
  *
- * Unlocked, it hands straight over to the app, which opens as a quick look
- * that is easy to dismiss. Locked, it shows today's schedule read-only, drawn
- * from the same snapshot and with the same renderer as the home-screen widget,
- * so nothing more than the widget already shows is visible without unlocking.
+ * First comes the menu that is chosen from by tilting the phone ([TiltMenu]),
+ * unless it is off. Android never says whether the power button is still held,
+ * so keeping the phone still is what goes on past the menu.
+ *
+ * Unlocked, that is to the app, which opens as a quick look that is easy to
+ * dismiss. Locked, it is to today's schedule read-only, drawn from the same
+ * snapshot and with the same renderer as the home-screen widget, so nothing
+ * more than the widget already shows is visible without unlocking.
  */
 class AssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        show()
+    }
+
+    /** The power button was held again with this still open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        show()
+    }
+
+    private fun show() {
         val keyguard = getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked != true) {
-            Assist.openApp(this, peek = true)
-            finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-            return
+        val locked = keyguard?.isKeyguardLocked == true
+        if (locked) showOverLockScreen()
+        val still = {
+            if (locked) setContentView(lockedView()) else open(peek = true)
         }
-        showOverLockScreen()
-        setContentView(lockedView())
+        val menu = TiltMenu.load(this) ?: return still()
+        setContentView(
+            TiltMenuView(
+                this,
+                menu,
+                WidgetColors.of(this, WidgetSnapshot.load(this).theme),
+                onChoose = { choice ->
+                    if (locked) unlockAndOpen(choice) else open(peek = false, choice)
+                },
+                onOpen = still,
+                onDismiss = ::leave,
+            ),
+        )
+    }
+
+    private fun open(peek: Boolean, choice: String? = null) {
+        Assist.openApp(this, peek, choice)
+        leave()
+    }
+
+    private fun leave() {
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun showOverLockScreen() {
@@ -204,21 +239,26 @@ class AssistActivity : Activity() {
         return scroller
     }
 
-    private fun unlockAndOpen() {
+    private fun unlockAndOpen(choice: String? = null) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard != null) {
             keyguard.requestDismissKeyguard(
                 this,
                 object : KeyguardManager.KeyguardDismissCallback() {
                     override fun onDismissSucceeded() {
-                        Assist.openApp(this@AssistActivity, peek = false)
+                        Assist.openApp(this@AssistActivity, peek = false, choice)
                         finish()
+                    }
+
+                    // Nothing is left of the menu to go back to.
+                    override fun onDismissCancelled() {
+                        if (choice != null) finish()
                     }
                 },
             )
         } else {
             // Starting the app asks the system to unlock first.
-            Assist.openApp(this, peek = false)
+            Assist.openApp(this, peek = false, choice)
             finish()
         }
     }

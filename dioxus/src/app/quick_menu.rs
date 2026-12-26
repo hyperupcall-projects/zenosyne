@@ -45,6 +45,47 @@ fn opened(page: menu::Page) -> Opens {
 	}
 }
 
+/// Does what a circle says, from anywhere in the app.
+pub(super) fn use_choose() -> Callback<Choice> {
+	let Panels {
+		mut show_create,
+		mut create_capture,
+		mut create_kind,
+		mut create_started,
+		mut show_clock,
+		mut show_notes,
+		mut show_people,
+		..
+	} = use_context::<Panels>();
+	let clock = timekeeping::use_tab();
+	let navigation = use_context::<Navigation>();
+	let mut plan_menu_open = navigation.plan_menu_open;
+	use_callback(move |choice| match choice {
+		Choice::Add(action) => {
+			create_capture.set(action.capture());
+			create_kind.set(kind(action));
+			create_started.set(true);
+			show_create.set(true);
+		}
+		Choice::Open(page) => {
+			show_clock.set(false);
+			plan_menu_open.set(false);
+			match opened(page) {
+				Opens::Page(page) => navigation.select_page(page),
+				Opens::Plan(view) => navigation.select_plan(view),
+				Opens::Clock => {
+					if let Some(mut tab) = clock {
+						tab.set(ClockTab::Timer);
+					}
+					show_clock.set(true);
+				}
+				Opens::Notes => show_notes.set(true),
+				Opens::People => show_people.set(true),
+			}
+		}
+	})
+}
+
 /// Both buttons with their circles, over the footer. `can_create` is whether
 /// anything can be added yet. Everything else opens before that.
 #[component]
@@ -65,71 +106,25 @@ pub(super) fn QuickMenus(can_create: bool) -> Element {
 #[component]
 fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
-	let Panels {
-		show_create,
-		create_capture,
-		create_kind,
-		create_started,
-		show_clock,
-		show_notes,
-		show_people,
-		..
-	} = use_context::<Panels>();
-	let clock = timekeeping::use_tab();
-	let navigation = use_context::<Navigation>();
 	let Navigation {
-		page,
-		plan_view,
-		plan_menu_open,
-		..
-	} = navigation;
+		page, plan_view, ..
+	} = use_context::<Navigation>();
+	let choose = use_choose();
 	let chosen = use_memo(move || config.read().mobile.fan(side).clone());
-	// What is set is `Copy`, and set through a copy of it.
-	fn set<T: 'static>(mut signal: Signal<T>, value: T) {
-		signal.set(value);
-	}
-	let adds = |action: QuickAction, picture| Circle {
-		disabled: !can_create,
-		..Circle::new(action.name(), action.label(), picture, move || {
-			set(create_capture, action.capture());
-			set(create_kind, kind(action));
-			set(create_started, true);
-			set(show_create, true);
-		})
-	};
-	let opens = |target: menu::Page, picture| {
-		let opens = opened(target);
-		let current = match opens {
-			Opens::Page(target) => page() == target,
-			Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-			Opens::Clock | Opens::Notes | Opens::People => false,
-		};
-		Circle {
-			current,
-			..Circle::new(target.name(), target.label(), picture, move || {
-				set(show_clock, false);
-				set(plan_menu_open, false);
-				match opens {
-					Opens::Page(page) => navigation.select_page(page),
-					Opens::Plan(view) => navigation.select_plan(view),
-					Opens::Clock => {
-						if let Some(tab) = clock {
-							set(tab, ClockTab::Timer);
-						}
-						set(show_clock, true);
-					}
-					Opens::Notes => set(show_notes, true),
-					Opens::People => set(show_people, true),
-				}
-			})
-		}
+	let is_current = |target| match opened(target) {
+		Opens::Page(target) => page() == target,
+		Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
+		Opens::Clock | Opens::Notes | Opens::People => false,
 	};
 	let chosen = chosen.read();
 	let circles = chosen.choices().map(|choice| {
 		let picture = picture(choice, &config.read().calendar);
-		match choice {
-			Choice::Add(action) => adds(action, picture),
-			Choice::Open(page) => opens(page, picture),
+		Circle {
+			disabled: matches!(choice, Choice::Add(_)) && !can_create,
+			current: matches!(choice, Choice::Open(page) if is_current(page)),
+			..Circle::new(choice.name(), choice.label(), picture, move || {
+				choose.call(choice);
+			})
 		}
 	});
 	let (id, class) = match side {

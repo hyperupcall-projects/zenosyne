@@ -3,11 +3,13 @@ use super::*;
 mod quick_menus;
 mod sections;
 mod sync_server;
+mod tilt_menu;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
-use zenosyne_core::quick_menu::Edit;
+use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
+use zenosyne_core::tilt_menu::Edit as TiltEdit;
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 #[component]
@@ -156,7 +158,9 @@ pub(super) fn SettingsPage() -> Element {
 				}
 				if crate::assist::SUPPORTED {
 					section { class: "settings-section", aria_label: "Power button",
-						crate::assist::PowerButtonSettings { heading: true }
+						crate::assist::PowerButtonSettings { heading: true,
+							tilt_menu::TiltMenu { config }
+						}
 					}
 				}
 				section {
@@ -245,6 +249,8 @@ enum PreferenceChange {
 	InterfaceSounds(bool),
 	/// A change to the footer's quick menus.
 	QuickMenu(Edit),
+	/// A change to the menu that holding the power button shows.
+	PowerMenu(TiltEdit),
 }
 
 impl PreferenceChange {
@@ -271,6 +277,7 @@ impl PreferenceChange {
 				Self::QuickMenu(edit) => {
 					config.mobile.edit(edit);
 				}
+				Self::PowerMenu(edit) => config.mobile.power_menu.edit(edit),
 			}
 			config.clone()
 		})
@@ -864,6 +871,11 @@ mod tests {
 			let saved = PreferenceChange::QuickMenu(edit).save(&path).unwrap();
 			assert_eq!(saved.mobile, menus);
 		}
+		menus.power_menu.edit(TiltEdit::On(false));
+		let saved = PreferenceChange::PowerMenu(TiltEdit::On(false))
+			.save(&path)
+			.unwrap();
+		assert_eq!(saved.mobile, menus);
 		assert_eq!(defaults.appearance.tune_strength, TuneStrength::Medium);
 		PreferenceChange::ColorTuning(Some(TuneStrength::Low))
 			.save(&path)

@@ -217,6 +217,75 @@ fn back_asks_before_it_throws_away_what_was_typed() {
 
 /// Every sheet and menu has something behind it that closes it on a tap. Back
 /// has to close it as well, so each of those needs a [`Back`] next to it.
+/// Clears the page while drawing it, and says whether everything went.
+fn clear(phone: &mut Phone, meanwhile: impl FnMut(&mut Phone)) -> bool {
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(clearing(phone, meanwhile))
+}
+
+async fn clearing(phone: &mut Phone, mut meanwhile: impl FnMut(&mut Phone)) -> bool {
+	let steps = phone.probe.steps.borrow().clone().unwrap();
+	let mut clearing = std::pin::pin!(steps.clear());
+	loop {
+		// The page it runs in lends it what it needs.
+		let step = std::future::poll_fn(|context| {
+			std::task::Poll::Ready(
+				phone
+					.dom
+					.in_scope(ScopeId::APP, || clearing.as_mut().poll(context)),
+			)
+		});
+		if let std::task::Poll::Ready(cleared) = step.await {
+			return cleared;
+		}
+		phone.draw();
+		meanwhile(phone);
+		tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+	}
+}
+
+#[test]
+fn all_that_is_open_over_the_page_can_be_cleared_at_once() {
+	let mut phone = Phone::new();
+	assert!(clear(&mut phone, |_| {}), "there is nothing to clear");
+	phone.change(|mut open| {
+		open.sheet.set(true);
+		open.menu.set(true);
+	});
+	assert!(clear(&mut phone, |_| {}));
+	assert_eq!(phone.undone(), ["menu", "sheet "], "the page stays");
+	assert_eq!(phone.left(), 1);
+}
+
+#[test]
+fn clearing_asks_before_it_throws_away_what_was_typed() {
+	for discard in [true, false] {
+		let mut phone = Phone::new();
+		phone.change(|mut open| {
+			open.sheet.set(true);
+			open.typed.set("Buy milk".to_owned());
+		});
+		let mut answered = false;
+		let cleared = clear(&mut phone, |phone| {
+			if answered || !phone.html().contains("Close without saving?") {
+				return;
+			}
+			answered = true;
+			if discard {
+				phone.change(|mut open| open.sheet.set(false));
+			} else {
+				phone.press();
+			}
+		});
+		assert!(answered);
+		assert_eq!(cleared, discard);
+		assert_eq!(phone.html().contains("The sheet"), !discard);
+	}
+}
+
 #[test]
 fn everything_that_closes_on_a_tap_outside_it_also_closes_on_back() {
 	fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {

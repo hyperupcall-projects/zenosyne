@@ -66,6 +66,7 @@ pub mod task_work;
 #[doc(hidden)]
 pub mod test_storage;
 pub mod theme;
+pub mod tilt_menu;
 pub mod timeblocking;
 pub mod timekeeping;
 pub mod timetables;

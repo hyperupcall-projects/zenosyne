@@ -606,7 +606,8 @@ pub enum Edit {
 	Reset(Side),
 }
 
-/// What the footer's quick menus do, on every device.
+/// What the footer's quick menus and the power button's menu do, on every
+/// device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileSettings {
@@ -614,6 +615,8 @@ pub struct MobileSettings {
 	pub left: Fan,
 	#[serde(rename = "quick_menu_right")]
 	pub right: Fan,
+	/// What holding the power button shows.
+	pub power_menu: crate::tilt_menu::TiltMenu,
 }
 
 impl Default for MobileSettings {
@@ -621,6 +624,7 @@ impl Default for MobileSettings {
 		Self {
 			left: Fan::usual(Side::Left),
 			right: Fan::usual(Side::Right),
+			power_menu: Default::default(),
 		}
 	}
 }

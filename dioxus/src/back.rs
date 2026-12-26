@@ -8,7 +8,7 @@
 
 use dioxus::core::{Runtime, current_scope_id, queue_effect};
 use dioxus::prelude::*;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, cmp::Ordering, rc::Rc, time::Duration};
 
 use crate::choice_sheet::ChoiceSheet;
 
@@ -18,6 +18,8 @@ struct Step {
 	height: u32,
 	/// The drawing of the page it appeared in.
 	drawn: u64,
+	/// Whether it is the page's own, which goes after everything else.
+	under: bool,
 	undo: Callback<()>,
 }
 
@@ -52,6 +54,7 @@ impl Steps {
 				id,
 				height,
 				drawn,
+				under,
 				undo,
 			},
 		);
@@ -78,6 +81,42 @@ impl Steps {
 	#[cfg(test)]
 	pub(crate) fn is_empty(&self) -> bool {
 		self.0.borrow().steps.is_empty()
+	}
+
+	/// How much is open over the page.
+	fn over(&self) -> usize {
+		let steps = &self.0.borrow().steps;
+		steps.iter().filter(|step| !step.under).count()
+	}
+
+	/// Undoes all that is open over the page, newest first, as something else
+	/// is wanted there. It asks first wherever Back would. Says whether
+	/// everything went: something may be kept, or be busy saving.
+	pub(crate) async fn clear(&self) -> bool {
+		const LOOK: Duration = Duration::from_millis(16);
+		/// How often to look for something to go before it is left there.
+		const LOOKS: usize = 20;
+		if self.over() > 0 {
+			let _ = document::eval(LEAVE_FIELD).await;
+		}
+		loop {
+			let before = self.over();
+			if before == 0 {
+				return true;
+			}
+			self.press();
+			let (mut asked, mut looks) = (false, 0);
+			loop {
+				tokio::time::sleep(LOOK).await;
+				match self.over().cmp(&before) {
+					Ordering::Less => break,
+					// The question is open now, for as long as it takes.
+					Ordering::Greater => asked = true,
+					Ordering::Equal if asked || looks == LOOKS => return false,
+					Ordering::Equal => looks += 1,
+				}
+			}
+		}
 	}
 
 	/// Undoes the newest step but for `skipped` of them.

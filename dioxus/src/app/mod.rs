@@ -16,6 +16,7 @@ mod shortcut;
 mod sleep_controls;
 #[cfg(test)]
 mod tests;
+mod tilt_menu;
 pub(crate) mod timekeeping;
 pub(crate) mod timetables;
 
@@ -77,6 +78,7 @@ fn Shell() -> Element {
 		polling::PollLocalChanges {}
 		GrowTree {}
 		ScreenTimePublisher {}
+		tilt_menu::Publisher {}
 		FitnessPublisher {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}

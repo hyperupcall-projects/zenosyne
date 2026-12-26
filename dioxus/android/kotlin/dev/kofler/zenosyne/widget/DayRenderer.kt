@@ -143,6 +143,7 @@ internal fun joinedCorners(boxes: List<FloatArray>, tolerance: Float): List<Corn
 }
 
 class WidgetColors(
+    val dark: Boolean,
     val surface: Int,
     val text: Int,
     val muted: Int,
@@ -164,6 +165,7 @@ class WidgetColors(
             }
             return if (dark) {
                 WidgetColors(
+                    dark = true,
                     surface = 0xFF15171E.toInt(),
                     text = 0xFFE8EAF0.toInt(),
                     muted = 0xFF8D93A3.toInt(),
@@ -175,6 +177,7 @@ class WidgetColors(
                 )
             } else {
                 WidgetColors(
+                    dark = false,
                     surface = 0xFFFCFCFD.toInt(),
                     text = 0xFF22252D.toInt(),
                     muted = 0xFF6F7583.toInt(),

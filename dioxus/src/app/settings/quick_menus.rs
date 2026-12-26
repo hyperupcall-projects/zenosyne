@@ -4,7 +4,7 @@
 use super::*;
 use crate::app::quick_menu::{button_picture, picture};
 use zenosyne_core::motion::Cue;
-use zenosyne_core::quick_menu::{self as menu, Choice, Edit, MobileSettings, Place, Side, Spot};
+use zenosyne_core::quick_menu::{self as menu, MobileSettings, Place, Side, Spot};
 
 /// How wide the phone is that the drawing shows the foot of, and how tall the
 /// part of it that is shown, in the pixels the menus are laid out in.
@@ -38,6 +38,37 @@ fn described(settings: &MobileSettings, place: Place) -> String {
 		place.rung + 1,
 		place.circle + 1
 	)
+}
+
+/// Everything a circle or button, as `what` calls it, could do. `used` says
+/// what another one does.
+pub(super) fn choices(
+	what: &'static str,
+	chosen: Choice,
+	used: impl Fn(Choice) -> bool,
+	calendar: &CalendarSettings,
+	on_choose: impl Fn(Choice) + Copy + 'static,
+) -> Element {
+	rsx! {
+		div { class: "fan-choices", role: "group", aria_label: "What the {what} does",
+			for (choice, used) in Choice::all().map(|choice| (choice, used(choice))) {
+				button {
+					key: "{choice}", r#type: "button", class: "fan-choice",
+					aria_label: if used {
+						format!("{choice}. Trades with the {what} that has it")
+					} else {
+						choice.to_string()
+					},
+					aria_pressed: (choice == chosen).to_string(),
+					"data-used": used.to_string(),
+					onclick: move |_| on_choose(choice),
+					{picture(choice, calendar)}
+					span { class: "quick-name", "{choice.name()}" }
+				}
+			}
+		}
+		p { class: "hint", "A dot marks what another {what} has. Choosing it trades the two." }
+	}
 }
 
 #[component]
@@ -173,23 +204,13 @@ pub(super) fn QuickMenus(config: Signal<Config>) -> Element {
 						"Remove"
 					}
 				}
-				div { class: "fan-choices", role: "group", aria_label: "What the circle does",
-					for choice in Choice::all() {
-						button {
-							key: "{choice}", r#type: "button", class: "fan-choice",
-							aria_label: match settings.place(choice) {
-								Some(other) if other != place => format!("{choice}. Trades with the circle that has it"),
-								_ => choice.to_string(),
-							},
-							aria_pressed: (choice == chosen).to_string(),
-							"data-used": settings.place(choice).is_some_and(|other| other != place).to_string(),
-							onclick: move |_| edit.call(Edit::Choose(place, choice)),
-							{picture(choice, &calendar)}
-							span { class: "quick-name", "{choice.name()}" }
-						}
-					}
-				}
-				p { class: "hint", "A dot marks what another circle has. Choosing it trades the two." }
+				{choices(
+					"circle",
+					chosen,
+					|choice| settings.place(choice).is_some_and(|other| other != place),
+					&calendar,
+					move |choice| edit.call(Edit::Choose(place, choice)),
+				)}
 			}
 		} else {
 			p { class: "hint", "Tap a circle to choose what it does, or a + to add one." }
@@ -208,7 +229,7 @@ pub(super) fn QuickMenus(config: Signal<Config>) -> Element {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
 	use super::*;
 	use dioxus::core::{AttributeValue, Mutation, Mutations};
 	use dioxus::html::{
@@ -227,7 +248,7 @@ mod tests {
 	}
 
 	/// The buttons rendered with a label that starts with `label`.
-	fn button(edits: &Mutations, label: &str) -> dioxus::core::ElementId {
+	pub(crate) fn button(edits: &Mutations, label: &str) -> dioxus::core::ElementId {
 		let found = edits.edits.iter().find_map(|edit| match edit {
 			Mutation::SetAttribute {
 				name: "aria-label",
@@ -240,7 +261,7 @@ mod tests {
 		found.unwrap_or_else(|| panic!("{label}"))
 	}
 
-	fn click(dom: &mut VirtualDom, button: dioxus::core::ElementId) {
+	pub(crate) fn click(dom: &mut VirtualDom, button: dioxus::core::ElementId) {
 		let event = dioxus::core::Event::new(
 			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
 			true,
@@ -249,7 +270,7 @@ mod tests {
 		dom.render_immediate_to_vec();
 	}
 
-	fn write(name: &str, html: &str) {
+	pub(crate) fn write(name: &str, html: &str) {
 		let Ok(directory) = std::env::var("ZENOSYNE_SETTINGS_PREVIEW_DIR") else {
 			return;
 		};

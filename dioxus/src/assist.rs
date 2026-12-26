@@ -6,6 +6,9 @@
 //! schedule read-only. When it is unlocked, it opens the app as a quick look:
 //! the whole app, under a bar that dismisses it, until anything else is
 //! touched, which keeps the app open as usual.
+//!
+//! Before either, that Kotlin shows a menu that is chosen from by tilting the
+//! phone, unless it is off: see `app/tilt_menu.rs`.
 
 // Dioxus's prelude re-exports an older JNI; use our direct dependency.
 use crate::back::Back;
@@ -24,6 +27,8 @@ pub struct Status {
 	pub enabled: bool,
 	/// The user has picked it as the digital assistant.
 	pub held: bool,
+	/// The phone can tell how it is tilted, as the menu needs.
+	pub tilts: bool,
 }
 
 /// Whether this build can offer the shortcut at all.
@@ -175,9 +180,10 @@ pub fn Peek() -> Element {
 	}
 }
 
-/// The switch in Settings and in setup.
+/// The switch in Settings and in setup. What is inside is shown while the
+/// power button opens the app, on a phone that can tell how it is tilted.
 #[component]
-pub fn PowerButtonSettings(heading: bool) -> Element {
+pub fn PowerButtonSettings(heading: bool, children: Element) -> Element {
 	let mut status = use_signal(status);
 	let mut error = use_signal(|| None::<String>);
 	// The user picks the assistant in Android's settings, so read it again
@@ -247,6 +253,9 @@ await new Promise(() => {});
 		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
+		}
+		if current.enabled && current.tilts {
+			{children}
 		}
 	}
 }

@@ -244,11 +244,17 @@ On Android, pressing and holding the power button can open Zenosyne instead of G
 - **Unlocked**, the whole app opens as a quick look over what you were doing. Tap the bar at the top to dismiss it, or tap anything in the app to keep it open as usual.
 - **Locked**, today's schedule is shown read-only over the lock screen, as the home-screen widget draws it. Nothing else is visible until you unlock; **Open Zenosyne** asks for your PIN or fingerprint and then opens the app.
 
+Before either, the **tilt menu** appears: eight buttons, two across and four down. Tilt the phone so that the side and end nearest to a button go down, and it opens at once. Turning the phone clockwise or anticlockwise reaches the right and left too. You can also tap a button. To go on to the app or the schedule, keep the phone as it is for a moment, or tap the line below the buttons. Tapping around the menu, or Back, puts it away. On a locked phone, choosing a button asks you to unlock first.
+
+Android does not tell apps when the power button is let go of, so the menu cannot tell a short hold from a long one. Keeping the phone still is what counts instead. How long that takes, how far to tilt, what each button does and whether there is a menu at all are under **Settings → Power button**, once the power button opens Zenosyne. The menu is left out on a phone that cannot sense how it is turned, and with TalkBack on it waits for a tap.
+
 Android only lets the digital assistant use that gesture, so Zenosyne becomes your digital assistant while this is on:
 
 1. Turn on **Open Zenosyne with the power button**. Android's digital assistant page opens.
 2. Choose **Zenosyne** as the **Digital assistant app**.
 3. If holding the power button still opens the power menu, set **Settings → System → Gestures → Press and hold power button** to **Digital assistant**. On Samsung phones, the side key is set under **Settings → Advanced features → Side button**.
+
+How a tilt chooses a button is in `TiltGrid.kt`. `scripts/test-tilt-grid.sh` checks it, and needs only `kotlinc`.
 
 To go back to another assistant, turn the switch off under **Settings → Power button** and choose it on the page that opens.
 
