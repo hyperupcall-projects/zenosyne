@@ -14,6 +14,7 @@ pub enum Item {
 	Habits,
 	Notes,
 	Dashboards,
+	Measurements,
 	Me,
 	People,
 	Travel,
@@ -36,7 +37,7 @@ pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 pub const ROWS: [&[Item]; 6] = [
 	&[Item::Notepad],
 	&[Item::Habits, Item::Notes],
-	&[Item::Dashboards],
+	&[Item::Dashboards, Item::Measurements],
 	&[Item::Me, Item::People],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Routines, Item::About],
@@ -50,7 +51,7 @@ pub const PHONE_ROWS: [&[Item]; 5] = [
 	&[Item::Notes, Item::Dashboards],
 	ROWS[3],
 	ROWS[4],
-	&[Item::About],
+	&[Item::Measurements, Item::About],
 ];
 
 /// The navbar's masonry tiles, in (x, y, width, height) on a 24-unit square.
@@ -106,6 +107,7 @@ impl Item {
 			Self::Habits => "Habits",
 			Self::Notes => "Notes",
 			Self::Dashboards => "Dashboards",
+			Self::Measurements => "Measurements",
 			Self::Me => "Me",
 			Self::People => "People",
 			Self::Travel => "Travel",
@@ -129,6 +131,7 @@ impl Item {
 			Self::Habits => "habits",
 			Self::Notes => "notes",
 			Self::Dashboards => "dashboards",
+			Self::Measurements => "measurements",
 			Self::Me => "me",
 			Self::People => "people",
 			Self::Travel => "travel",
@@ -152,6 +155,7 @@ impl Item {
 			Self::Habits => (0x2F_85_5A, 0x68_D3_91),
 			Self::Notes => (0x2B_6C_B0, 0x63_B3_ED),
 			Self::Dashboards => (0xA6_3D_4F, 0xF2_9B_A8),
+			Self::Measurements => (0x6E_6A_12, 0xD9_D3_62),
 			Self::Me => (0x8A_4B_2A, 0xE6_B0_8E),
 			Self::People => (0xB8_32_80, 0xF6_87_B3),
 			Self::Travel => (0x0F_76_6E, 0x4F_D1_C5),
@@ -177,6 +181,7 @@ impl Item {
 			Self::Habits => HABITS,
 			Self::Notes => NOTES,
 			Self::Dashboards => DASHBOARDS,
+			Self::Measurements => MEASUREMENTS,
 			Self::Me => ME,
 			Self::People => PEOPLE,
 			Self::Travel => TRAVEL,
@@ -267,6 +272,21 @@ const DASHBOARDS: &[Shape] = &[
 	Shape::Lines(&[(8.0, 16.5), (8.0, 12.5)]),
 	Shape::Lines(&[(12.0, 16.5), (12.0, 7.5)]),
 	Shape::Lines(&[(16.0, 16.5), (16.0, 10.5)]),
+];
+
+/// A ruler with its marks.
+const MEASUREMENTS: &[Shape] = &[
+	Shape::RoundedRect {
+		x: 2.0,
+		y: 7.5,
+		width: 20.0,
+		height: 9.0,
+		radius: 1.8,
+	},
+	Shape::Lines(&[(6.0, 7.5), (6.0, 10.5)]),
+	Shape::Lines(&[(10.0, 7.5), (10.0, 12.5)]),
+	Shape::Lines(&[(14.0, 7.5), (14.0, 10.5)]),
+	Shape::Lines(&[(18.0, 7.5), (18.0, 12.5)]),
 ];
 
 /// One person, in a round frame.
@@ -480,6 +500,7 @@ mod tests {
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
+				Item::Measurements,
 				Item::About,
 			]
 		);
@@ -504,6 +525,7 @@ mod tests {
 				Item::Habits,
 				Item::Notes,
 				Item::Dashboards,
+				Item::Measurements,
 				Item::Me,
 				Item::People,
 				Item::Travel,
