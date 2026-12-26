@@ -4,16 +4,16 @@
 //! every workout before it.
 //! After FitoTrack's `ui/home`.
 
-use chrono::{Datelike, Duration};
+use chrono::Duration;
 use dioxus::prelude::*;
+use zenosyne_core::fitness::Workout;
 use zenosyne_core::fitness::activity::{AUTO, OTHER};
 use zenosyne_core::fitness::stats::Sum;
 use zenosyne_core::fitness::units::{System, duration};
-use zenosyne_core::fitness::{Workout, steps};
 use zenosyne_core::motion::Cue;
 
-use super::{Data, Screen, Tab, Tracker, device, files, parts, record, settings};
-use crate::food::widgets::{Dialog, Icon, NumberField, Ring, empty, icon, parse, segments};
+use super::{Data, Screen, Subject, Tab, Tracker, device, files, parts, record, settings, steps};
+use crate::food::widgets::{Dialog, Icon, NumberField, empty, icon, parse, segments};
 
 /// How many workouts are listed until more are asked for.
 const PAGE: usize = 30;
@@ -42,7 +42,7 @@ pub fn Home() -> Element {
 		if !settings.welcomed {
 			Welcome {}
 		}
-		Steps {}
+		steps::Day {}
 		if all > 0 {
 			section { class: "food-section", aria_label: "Workouts",
 				div { class: "food-section-head",
@@ -159,12 +159,11 @@ fn week(data: &Data, tracker: Tracker) -> Element {
 			.filter(|workout| workout.date >= first && workout.date <= data.date),
 	);
 	let units = tracker.units();
-	let mut tab = tracker.tab;
 	rsx! {
 		button {
 			class: "food-card food-entry fit-card-button",
 			r#type: "button",
-			onclick: move |_| tab.set(Tab::Statistics),
+			onclick: move |_| tracker.compare(Subject::Workouts),
 			span { class: "fit-card-title",
 				strong { "{title}" }
 				{icon(Icon::Next, 18)}
@@ -177,73 +176,6 @@ fn week(data: &Data, tracker: Tracker) -> Element {
 					{parts::stat("Distance", &units.distance(sum.distance_m))}
 					{parts::stat("Duration", &duration(sum.active_ms))}
 					{parts::stat("Energy", &units.energy(sum.energy_kcal))}
-				}
-			}
-		}
-	}
-}
-
-/// The day's steps, once any are counted.
-#[component]
-fn Steps() -> Element {
-	let tracker = use_context::<Tracker>();
-	let data = tracker.data.read();
-	let Some(data) = data.as_ref() else {
-		return rsx! {};
-	};
-	if !tracker.device().count_steps && !data.has_steps {
-		return rsx! {};
-	}
-	let day = data.steps_on(data.date);
-	let is_today = data.date == data.today;
-	let settings = tracker.settings();
-	let goal = settings.step_goal.max(1);
-	let units = tracker.units();
-	let most = data
-		.week
-		.iter()
-		.map(|day| day.steps)
-		.chain([goal])
-		.max()
-		.unwrap_or(1);
-	let mut tab = tracker.tab;
-	rsx! {
-		button {
-			class: "food-card food-entry fit-card-button fit-steps",
-			r#type: "button",
-			"data-today": is_today.to_string(),
-			onclick: move |_| tab.set(Tab::Steps),
-			Ring {
-				part: f64::from(day.steps) / f64::from(goal),
-				size: 104,
-				stroke: 10,
-				label: format!("{} of {goal} steps", day.steps),
-				strong { class: "fit-steps-count", "{super::steps::grouped(day.steps)}" }
-				span { class: "hint", "of {super::steps::grouped(goal)}" }
-			}
-			span { class: "fit-steps-side",
-				span { class: "fit-card-title",
-					strong { if is_today { "Steps today" } else { "Steps" } }
-					{icon(Icon::Next, 18)}
-				}
-				span { class: "hint",
-					"{units.distance(f64::from(day.steps) * settings.step_length_m)} · {day.active_minutes} of {steps::ACTIVE_GOAL} active minutes"
-				}
-				span { class: "fit-week", "aria-hidden": "true",
-					for back in (0..7).rev() {
-						{
-							let date = data.date - Duration::days(back);
-							let steps = data.steps_on(date).steps;
-							let share = f64::from(steps) / f64::from(most) * 100.0;
-							let reached = steps >= goal;
-							rsx! {
-								span { key: "{date}",
-									i { "data-reached": "{reached}", style: "height:{share.max(3.0):.0}%" }
-									small { {date.weekday().to_string().get(..1).unwrap_or_default().to_owned()} }
-								}
-							}
-						}
-					}
 				}
 			}
 		}

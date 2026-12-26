@@ -272,12 +272,18 @@ fn home_lists_the_week_the_steps_and_the_workouts() {
 		&html,
 		&[
 			"Steps today",
+			"Active minutes",
+			"of 10,000",
+			"Steps in each hour",
+			"7:00 to 8:00",
 			"Last 7 days",
 			"Ski touring",
 			"Cycling",
 			"Today",
 		],
 	);
+	// Longer times are in Statistics.
+	assert!(!html.contains(">Month<"), "{html}");
 	assert!(!html.contains("Before you start"), "{html}");
 }
 
@@ -313,7 +319,7 @@ fn home_shows_the_day_that_is_picked_and_what_was_before() {
 }
 
 #[test]
-fn home_opens_on_today_and_the_steps_on_the_day_in_view() {
+fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 	let html = render(
 		"home-again",
 		true,
@@ -331,15 +337,12 @@ fn home_opens_on_today_and_the_steps_on_the_day_in_view() {
 		unchanged,
 		|tracker| {
 			tracker.pick(tracker.today() - Duration::days(4));
-			tracker.go(Tab::Steps);
+			tracker.compare(Subject::Steps);
 		},
-		"Steps in each hour",
+		"Steps on each day",
 	);
 	let day = zenosyne_core::clock::now().date_naive() - Duration::days(4);
-	assert_all(
-		&html,
-		&[&format!("<strong>{}</strong>", day.format("%a %-d %b"))],
-	);
+	assert_all(&html, &[&format!("{}: ", day.format("%a %-d %b"))]);
 	assert!(!html.contains("day-picker"), "{html}");
 }
 
@@ -458,15 +461,45 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 }
 
 #[test]
-fn the_steps_of_a_day_have_hours() {
+fn home_is_the_only_tab_beside_the_statistics_and_settings() {
+	let html = render("tabs", true, unchanged, |_| {}, "Along the river");
+	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
+	let places = [
+		at("<span>Home</span>"),
+		at("food-nav-add"),
+		at("<span>Statistics</span>"),
+		at("<span>Settings</span>"),
+	];
+	assert!(places.is_sorted(), "{nav}");
+	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+}
+
+#[test]
+fn the_steps_of_longer_times_are_in_the_statistics() {
 	let html = render(
-		"steps",
+		"statistics-steps",
 		true,
 		unchanged,
-		|tracker| show(tracker, Tab::Steps),
-		"Steps in each hour",
+		|tracker| tracker.compare(Subject::Steps),
+		"Steps on each day",
 	);
-	assert_all(&html, &["Active minutes", "of 10,000", "7:00 to 8:00"]);
+	assert_all(
+		&html,
+		&[
+			r#"aria-pressed="false">Workouts<"#,
+			r#"aria-pressed="true">Steps<"#,
+			r#"aria-pressed="true">Week<"#,
+			">Month<",
+			">Year<",
+			"a day, of 10,000",
+			"All steps",
+			"Goal reached",
+			"Step settings",
+		],
+	);
+	// A day's are on Home.
+	assert!(!html.contains(">Day<"), "{html}");
 }
 
 #[test]
@@ -629,7 +662,7 @@ fn no_tab_offers_to_count_steps() {
 		"steps-empty",
 		false,
 		unchanged,
-		|tracker| show(tracker, Tab::Steps),
+		|tracker| tracker.compare(Subject::Steps),
 		"No steps yet",
 	);
 	for html in [home, steps] {

@@ -208,7 +208,6 @@ impl Icon {
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
 			Self::Tab(TabIcon::Home) => "tab-home",
-			Self::Tab(TabIcon::Steps) => "tab-steps",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
 			Self::Tab(TabIcon::Limits) => "tab-limits",
@@ -446,11 +445,6 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			),
 			_ => Part::REST,
 		},
-		// One foot, then the other.
-		TabIcon::Steps => {
-			let foot = index / 2;
-			Part::moved(0.0, hop(staggered(t, foot, 2, 0.6), 2.2))
-		}
 		TabIcon::Statistics => {
 			let scale = pop(in_turn(0.6), 0.3);
 			Part::scaled((12.0, 20.0), (1.0, scale))
