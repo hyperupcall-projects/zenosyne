@@ -418,7 +418,7 @@ pub fn Edit(food: Food) -> Element {
 				button {
 					class: "food-round",
 					r#type: "button",
-					title: "Delete this food. What was eaten of it stays in the diary.",
+					title: "Delete this food. What you ate of it stays logged.",
 					aria_label: "Delete",
 					onclick: move |_| {
 						let code = deleted.clone();
