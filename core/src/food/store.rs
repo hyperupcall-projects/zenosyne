@@ -19,6 +19,7 @@ use super::nutrients::Nutrient;
 use super::profile::{Goals, Settings};
 use super::recipe::Recipe;
 use super::trends::Summary;
+use crate::fitness::Activities;
 use crate::settings::schema::{
 	FOOD_DAYS, FOOD_DRINKS, FOOD_ENTRIES, FOOD_FASTS, FOOD_LIBRARY, FOOD_PRODUCTS, Table,
 };
@@ -100,10 +101,16 @@ fn entry(row: EntryRow) -> Option<Entry> {
 
 /// The Fitness Tracker's workouts of these days.
 fn workouts(db: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<Workout>> {
-	Ok(crate::fitness::store::between(db, from, to)?
+	let found = crate::fitness::store::between(db, from, to)?;
+	if found.is_empty() {
+		return Ok(Vec::new());
+	}
+	let activities = Activities::with(crate::fitness::store::own_activities(db)?);
+	Ok(found
 		.into_iter()
 		.map(|workout| Workout {
 			date: workout.date,
+			name: activities.get(&workout.activity).name.clone(),
 			minutes: workout.active_ms as f64 / 60_000.0,
 			kcal: workout.energy_kcal,
 		})
@@ -669,6 +676,7 @@ mod tests {
 			.unwrap();
 		let workout = Workout {
 			date: date(2),
+			name: "Cycling".into(),
 			minutes: 30.0,
 			kcal: 300.0,
 		};

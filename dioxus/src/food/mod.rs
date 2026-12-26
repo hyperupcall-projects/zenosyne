@@ -14,6 +14,7 @@
 mod add;
 mod detail;
 mod dialogs;
+mod energy;
 mod fasting;
 mod home;
 mod nutrients;

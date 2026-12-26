@@ -8,10 +8,10 @@
 
 //! Who the goals are for, and the goals worked out from that.
 //!
-//! The energy a day takes is the Institute of Medicine's 2005 estimate for
-//! adults (Dietary Reference Intakes, <https://doi.org/10.17226/10490>,
-//! p. 204), and the vitamin and mineral references are the National
-//! Academies'. They describe populations, not a person: every goal is a
+//! The energy a day takes is the Estimated Energy Requirement of the National
+//! Academies' Dietary Reference Intakes for Energy of 2023
+//! (<https://doi.org/10.17226/26818>), and the vitamin and mineral references
+//! are the National Academies' too. They describe populations, not a person: every goal is a
 //! starting point that can be adjusted.
 
 use chrono::NaiveDate;
@@ -28,7 +28,8 @@ const TAPER_FROM_KG: f64 = 5.0;
 const TAPER_TO_KG: f64 = 1.0;
 
 pub const MIN_AGE: i64 = 13;
-/// Below this the adult equations are an extrapolation, which the form says.
+/// Below this other equations apply, which leave energy for growing. The form
+/// says to have the result checked.
 pub const ADULT_AGE: i64 = 19;
 pub const HEIGHT_CM: std::ops::RangeInclusive<f64> = 30.0..=300.0;
 pub const WEIGHT_KG: std::ops::RangeInclusive<f64> = 2.0..=640.0;
@@ -101,7 +102,7 @@ impl Activity {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Sedentary => "Sedentary",
+			Self::Sedentary => "Inactive",
 			Self::LowActive => "Low active",
 			Self::Active => "Active",
 			Self::VeryActive => "Very active",
@@ -117,14 +118,80 @@ impl Activity {
 		}
 	}
 
-	/// The physical activity coefficients of the equations, male and female.
-	fn coefficients(self) -> (f64, f64) {
-		match self {
-			Self::Sedentary => (1.0, 1.0),
-			Self::LowActive => (1.12, 1.14),
-			Self::Active => (1.27, 1.27),
-			Self::VeryActive => (1.54, 1.45),
+	/// The 2023 equations of this level at an age, male and female.
+	fn equations(self, age: i64) -> (Equation, Equation) {
+		let line = |start, age, height, weight| Equation {
+			start,
+			age,
+			height,
+			weight,
+			growth: 0.0,
+		};
+		if age >= ADULT_AGE {
+			let man = |start, height, weight| line(start, -10.83, height, weight);
+			let woman = |start, height, weight| line(start, -7.01, height, weight);
+			return match self {
+				Self::Sedentary => (man(753.07, 6.50, 14.10), woman(584.90, 5.72, 11.71)),
+				Self::LowActive => (man(581.47, 8.30, 14.94), woman(575.77, 6.60, 12.14)),
+				Self::Active => (man(1004.82, 6.52, 15.91), woman(710.25, 6.54, 12.34)),
+				Self::VeryActive => (man(-517.88, 15.61, 19.11), woman(511.83, 9.07, 12.56)),
+			};
 		}
+		// Those for 3 to 18 years. The ages below 9 cannot be entered.
+		let growth = if age < 14 { (25.0, 30.0) } else { (20.0, 20.0) };
+		let boy = |start, height, weight| Equation {
+			growth: growth.0,
+			..line(start, 3.68, height, weight)
+		};
+		let girl = |start, height, weight| Equation {
+			growth: growth.1,
+			..line(start, -22.25, height, weight)
+		};
+		match self {
+			Self::Sedentary => (boy(-447.51, 13.01, 13.15), girl(55.59, 8.43, 17.07)),
+			Self::LowActive => (boy(19.12, 8.62, 20.28), girl(-297.54, 12.77, 14.73)),
+			Self::Active => (boy(-388.19, 12.66, 20.46), girl(-189.55, 11.74, 18.34)),
+			Self::VeryActive => (boy(-671.75, 15.38, 23.25), girl(-709.59, 18.22, 14.25)),
+		}
+	}
+}
+
+/// An equation for the energy a day takes: where it starts, and what each
+/// year, centimeter and kilogram adds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Equation {
+	pub start: f64,
+	pub age: f64,
+	pub height: f64,
+	pub weight: f64,
+	/// What growing takes, before 19.
+	pub growth: f64,
+}
+
+/// The Estimated Energy Requirement (EER) of a person, with everything it is
+/// worked out from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Estimate {
+	pub age: i64,
+	pub height_cm: f64,
+	pub weight_kg: f64,
+	/// With whom each was measured. Of two, the mean counts.
+	pub equations: Vec<(&'static str, Equation)>,
+}
+
+impl Estimate {
+	/// What one of its equations gives.
+	pub fn by(&self, equation: &Equation) -> f64 {
+		equation.start
+			+ equation.age * self.age as f64
+			+ equation.height * self.height_cm
+			+ equation.weight * self.weight_kg
+			+ equation.growth
+	}
+
+	pub fn kcal(&self) -> f64 {
+		let sum: f64 = self.equations.iter().map(|(_, one)| self.by(one)).sum();
+		sum / self.equations.len().max(1) as f64
 	}
 }
 
@@ -339,16 +406,22 @@ impl Settings {
 		}
 	}
 
-	/// The energy a day takes, by the 2005 equations.
-	pub fn expenditure(&self, weight_kg: f64, today: NaiveDate) -> Option<f64> {
+	/// The energy a day takes, by the 2023 equations.
+	pub fn estimate(&self, weight_kg: f64, today: NaiveDate) -> Option<Estimate> {
 		self.gender?;
-		let age = self.age(today)? as f64;
-		let height = self.height_cm? / 100.0;
-		let (male, female) = self.activity.coefficients();
-		Some(self.route().pick(
-			864.0 - 9.72 * age + male * (14.2 * weight_kg + 503.0 * height),
-			387.0 - 7.31 * age + female * (10.9 * weight_kg + 660.7 * height),
-		))
+		let age = self.age(today)?;
+		let (male, female) = self.activity.equations(age);
+		let (male, female) = (("Male", male), ("Female", female));
+		Some(Estimate {
+			age,
+			height_cm: self.height_cm?,
+			weight_kg,
+			equations: match self.route() {
+				Route::Male => vec![male],
+				Route::Female => vec![female],
+				Route::Averaged => vec![male, female],
+			},
+		})
 	}
 
 	/// What losing or gaining weight changes a day, signed.
@@ -372,7 +445,7 @@ impl Settings {
 
 	pub fn breakdown(&self, weight_kg: f64, today: NaiveDate) -> Option<Breakdown> {
 		Some(Breakdown {
-			expenditure: self.expenditure(weight_kg, today)?,
+			expenditure: self.estimate(weight_kg, today)?.kcal(),
 			weight: self.weight_adjustment(weight_kg),
 			adjustment: self.kcal_adjustment,
 		})
@@ -473,19 +546,52 @@ mod tests {
 	}
 
 	#[test]
-	fn expenditure_follows_the_2005_equations() {
+	fn the_energy_a_day_takes_follows_the_2023_equations() {
 		let today = day(TODAY.0, TODAY.1, TODAY.2);
-		let male = person(Gender::Male).expenditure(80.0, today).unwrap();
-		near(male, 864.0 - 291.6 + 1.27 * (1136.0 + 905.4));
-		let female = person(Gender::Female).expenditure(80.0, today).unwrap();
-		near(female, 387.0 - 219.3 + 1.27 * (872.0 + 1189.26));
+		let kcal = |person: &Settings| person.estimate(80.0, today).unwrap().kcal();
+		let male = kcal(&person(Gender::Male));
+		near(male, 1004.82 - 324.9 + 1173.6 + 1272.8);
+		let female = kcal(&person(Gender::Female));
+		near(female, 710.25 - 210.3 + 1177.2 + 987.2);
 		let mut other = person(Gender::NonBinary);
-		near(
-			other.expenditure(80.0, today).unwrap(),
-			(male + female) / 2.0,
-		);
+		near(kcal(&other), (male + female) / 2.0);
 		other.reference = Reference::TestosteroneTypical;
-		near(other.expenditure(80.0, today).unwrap(), male);
+		near(kcal(&other), male);
+	}
+
+	#[test]
+	fn more_activity_takes_more_energy_at_every_age() {
+		let today = day(TODAY.0, TODAY.1, TODAY.2);
+		for gender in [Gender::Male, Gender::Female] {
+			for (born, height, weight) in [
+				(2012, 160.0, 50.0),
+				(2009, 170.0, 60.0),
+				(1980, 175.0, 75.0),
+			] {
+				let mut person = person(gender);
+				person.birthday = Some(day(born, 1, 1));
+				person.height_cm = Some(height);
+				let levels = Activity::ALL.map(|level| {
+					person.activity = level;
+					person.estimate(weight, today).unwrap().kcal()
+				});
+				assert!(levels.is_sorted(), "{gender:?} {born}: {levels:?}");
+				assert!(levels[0] > 1500.0 && levels[3] < 4000.0, "{levels:?}");
+			}
+		}
+	}
+
+	#[test]
+	fn growing_takes_energy_before_19() {
+		let mut person = person(Gender::Female);
+		person.activity = Activity::Sedentary;
+		person.height_cm = Some(160.0);
+		person.birthday = Some(day(2012, 6, 1));
+		let at = |date| person.estimate(50.0, date).unwrap();
+		let thirteen = at(day(2026, 1, 1));
+		near(thirteen.kcal(), 55.59 - 289.25 + 1348.8 + 853.5 + 30.0);
+		assert_eq!(at(day(2026, 6, 1)).equations[0].1.growth, 20.0);
+		assert_eq!(at(day(2031, 6, 1)).equations[0].1.growth, 0.0);
 	}
 
 	#[test]

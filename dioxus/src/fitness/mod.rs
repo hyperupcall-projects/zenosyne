@@ -22,7 +22,7 @@ mod files;
 mod home;
 mod map;
 mod opened;
-mod parts;
+pub mod parts;
 pub(crate) mod pictures;
 mod record;
 mod settings;

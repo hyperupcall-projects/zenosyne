@@ -15,6 +15,7 @@ use zenosyne_core::units::Units;
 
 use super::detail::open_page;
 use super::dialogs::{Dialog, pick};
+use super::energy::DayEnergy;
 use super::widgets::{
 	Dialog as Sheet, Icon, NumberField, TextField, Toggle, icon, parse, row, segments,
 };
@@ -306,7 +307,7 @@ pub fn Setup() -> Element {
 			}
 			if settings.age(today).is_some_and(|age| age < ADULT_AGE) {
 				p { class: "warning-text",
-					"Calorie goals are calculated with adult reference equations. Under 19, check the result with a doctor or dietitian."
+					"Under 19, the equations also count the energy that growing takes. Check the result with a doctor or dietitian."
 				}
 			}
 			h3 { class: "food-group", "How active are you? (without workouts)" }
@@ -340,7 +341,7 @@ pub fn Setup() -> Element {
 				"Calculate my goal"
 			}
 			p { class: "hint",
-				"The goal is estimated with the equations of the Institute of Medicine (2005). It is a starting point, not medical advice, and can be changed on the Settings tab."
+				"The goal is estimated with the equations of the 2023 Dietary Reference Intakes for Energy. It is a starting point, not medical advice, and can be changed on the Settings tab."
 			}
 		}
 	}
@@ -379,7 +380,7 @@ pub fn ProfileField(field: Field) -> Element {
 		Field::Water => rsx! { WaterGoal {} },
 		Field::Adjustment => rsx! { Adjustment {} },
 		Field::Macros => rsx! { MacroSplit {} },
-		Field::Explained => rsx! { Explained {} },
+		Field::Explained => rsx! { DayEnergy { date: tracker.today() } },
 		Field::UsdaKey => rsx! { UsdaKey {} },
 	}
 }
@@ -658,75 +659,6 @@ fn MacroSplit() -> Element {
 			{slider("Protein", split().protein, |split, value| split.protein = value)}
 			p { class: if sum == 100 { "hint" } else { "warning-text" },
 				"Together {sum}% of the day's energy. Carbohydrates and protein provide 4 kcal per gram, fat 9 kcal per gram."
-			}
-		}
-	}
-}
-
-/// Every number that goes into the goal.
-#[component]
-fn Explained() -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
-	let units = tracker.units();
-	let data = tracker.data.read();
-	let parts = data.as_ref().and_then(|data| {
-		Some((
-			settings.breakdown(data.weight_kg()?, data.today)?,
-			data.now.burned_kcal(),
-		))
-	});
-	let unit = units.energy_unit();
-	let signed = |kcal: f64| {
-		let value = units.energy_value(kcal);
-		match value {
-			0 => format!("0 {unit}"),
-			1.. => format!("+{value} {unit}"),
-			_ => format!("−{} {unit}", -value),
-		}
-	};
-	rsx! {
-		Sheet { title: "Daily goal", on_close: move |()| dialog.set(None),
-			if let Some((parts, burned)) = parts {
-				table { class: "food-table",
-					tbody {
-						tr {
-							th { scope: "row", "Energy a day takes" }
-							td { "{units.energy(parts.expenditure)}" }
-						}
-						tr {
-							th { scope: "row", "{settings.goal.label()}" }
-							td { "{signed(parts.weight)}" }
-						}
-						tr {
-							th { scope: "row", "Daily adjustment" }
-							td { "{signed(parts.adjustment)}" }
-						}
-						tr {
-							th { scope: "row", "Today's workouts" }
-							td { "{signed(burned)}" }
-						}
-						tr { class: "food-table-sum",
-							th { scope: "row", "Today's goal" }
-							td { "{units.energy(parts.total() + burned)}" }
-						}
-					}
-				}
-				p { class: "hint",
-					"The energy you use on a typical day is estimated with the IOM 2005 equation from your age, weight, height and activity level. Energy burned by the workouts in the Fitness Tracker is added on top, so a planned deficit or surplus stays the same on training days."
-				}
-				p { class: "hint",
-					"All formulas are population-level estimates — individual needs vary. Your goal is a starting point, not medical advice."
-				}
-			} else {
-				p { "There is no goal yet." }
-				button {
-					class: "btn primary food-wide",
-					r#type: "button",
-					onclick: move |_| tracker.open(Screen::Setup),
-					"Set up"
-				}
 			}
 		}
 	}

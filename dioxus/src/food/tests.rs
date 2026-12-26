@@ -262,12 +262,17 @@ fn assert_all(html: &str, labels: &[&str]) {
 
 #[test]
 fn home_shows_what_is_left_the_macros_and_the_food() {
-	let html = render("home", true, unchanged, |_| {}, "kcal left");
+	let html = render("home", true, unchanged, |_| {}, "Calories left");
 	assert_all(
 		&html,
 		&[
-			"supplied",
-			"burned",
+			" eaten",
+			" burned",
+			"Daily goal marker",
+			"Adjusted budget",
+			"Estimated Energy Requirement (EER)",
+			"Total daily energy expenditure (TDEE)",
+			"See this day’s breakdown",
 			"Carbs",
 			"Fat",
 			"Protein",
@@ -283,7 +288,7 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	// The day is not split into meals, and nothing over it can be changed.
 	let (page, add) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	assert!(!page.contains("Add food"), "one button adds: {page}");
-	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " kg", " ml"] {
+	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " ml"] {
 		assert!(!page.contains(gone), "{gone}: {page}");
 	}
 	// What there was to drink is said where more is added.
@@ -308,7 +313,7 @@ fn home_shows_any_day_that_is_picked() {
 		picked.starts_with(&format!(r#" aria-label="{name}""#)),
 		"{picked}"
 	);
-	assert_all(&html, &["kcal left", "Chickpea curry"]);
+	assert_all(&html, &["Calories left", "Chickpea curry"]);
 	// What is added next goes to the same day.
 	assert!(
 		!html.contains("<strong>310</strong>"),
@@ -375,7 +380,7 @@ fn home_asks_for_the_profile_before_there_is_a_goal() {
 		|_| {},
 		"Set your daily goal",
 	);
-	assert!(!html.contains("kcal left"), "{html}");
+	assert!(!html.contains("Calories left"), "{html}");
 	assert!(!html.contains("NaN"), "{html}");
 }
 
@@ -390,7 +395,7 @@ fn hidden_parts_stay_hidden() {
 			config.food.hide_weight = true;
 		},
 		|_| {},
-		"kcal left",
+		"Calories left",
 	);
 	assert!(!html.contains("burned"), "{html}");
 	assert!(!html.contains(" ml"), "{html}");
@@ -401,7 +406,7 @@ fn hidden_parts_stay_hidden() {
 
 #[test]
 fn home_is_the_only_tab_beside_the_statistics_and_settings() {
-	let html = render("tabs", true, unchanged, |_| {}, "kcal left");
+	let html = render("tabs", true, unchanged, |_| {}, "Calories left");
 	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let places = [
@@ -864,10 +869,84 @@ fn every_sheet_can_be_drawn() {
 	sheet!("macros", "Together 100%", |_| Dialog::Profile(
 		Field::Macros
 	));
-	let explained = sheet!("explained", "Energy a day takes", |_| Dialog::Profile(
+	let explained = sheet!("explained", "step by step", |_| Dialog::Profile(
 		Field::Explained
 	));
-	assert_all(&explained, &["−", "starting point"]);
+	assert_all(
+		&explained,
+		&[
+			"−",
+			"starting point",
+			"Male equation",
+			"Female equation",
+			"2023",
+		],
+	);
+	let day = sheet!("energy", "step by step", |tracker| Dialog::Energy(
+		tracker.today()
+	));
+	assert_all(
+		&day,
+		&[
+			"Energy, Today",
+			"Maintenance (EER)",
+			"Adjusted budget",
+			"Chickpea curry",
+			"Running, 30 min",
+			"310 kcal",
+			"TDEE",
+		],
+	);
+}
+
+#[test]
+fn a_days_breakdown_leads_to_its_goal() {
+	let open = |tracker: Tracker| {
+		let mut dialog = tracker.dialog;
+		dialog.set(Some(Dialog::Energy(tracker.today())));
+	};
+	let html = render("energy-goal", true, unchanged, open, "step by step");
+	assert_all(&html, &["Lose weight", "−500 kcal", "Daily adjustment"]);
+	assert!(!html.contains("keeps the goal"), "{html}");
+
+	// The day has a goal of its own, from before the profile changed.
+	let html = render(
+		"energy-kept",
+		true,
+		unchanged,
+		|tracker| {
+			let goals = zenosyne_core::food::Goals {
+				kcal: 1800.0,
+				macros: Default::default(),
+			};
+			tracker
+				.store
+				.peek()
+				.set_goals(tracker.today(), goals)
+				.unwrap();
+			let mut dialog = tracker.dialog;
+			dialog.set(Some(Dialog::Energy(tracker.today())));
+		},
+		"keeps the goal",
+	);
+	assert!(html.contains("1,800 kcal"), "{html}");
+	assert!(!html.contains("Daily adjustment"), "{html}");
+}
+
+#[test]
+fn eating_more_than_the_budget_is_said_and_shown() {
+	let html = render(
+		"home-over",
+		true,
+		unchanged,
+		|tracker| {
+			let feast = food("Feast", Source::Custom, [400.0, 40.0, 20.0, 10.0]);
+			let entry = Entry::new(now(), feast, 600.0, Unit::Gram);
+			tracker.store.peek().put_entries(&[entry], None).unwrap();
+		},
+		"Calories over",
+	);
+	assert!(html.contains(r#"data-over="true""#), "{html}");
 }
 
 #[test]

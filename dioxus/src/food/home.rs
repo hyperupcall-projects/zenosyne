@@ -10,13 +10,13 @@ use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::clock;
 use zenosyne_core::food::diary::{Fast, Rating};
 use zenosyne_core::food::trends::Summary;
-use zenosyne_core::food::{Day, Entry, Nutrient, Settings};
+use zenosyne_core::food::{Day, Entry, Nutrient};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::nutrients::Nutrients;
-use super::widgets::{Icon, Ring, bar, icon, macro_color, thumb};
-use super::{Screen, Tracker};
+use super::widgets::{Icon, bar, icon, macro_color, thumb};
+use super::{Screen, Tracker, energy};
 use crate::day_picker::{DayPicker, Mark};
 use crate::editor::worker;
 
@@ -94,7 +94,11 @@ pub fn Home() -> Element {
 		if is_today && let Some(fast) = data.fast.clone() {
 			FastBanner { fast }
 		}
-		{dashboard(tracker, day, is_today, &settings)}
+		if day.goals.is_some() {
+			{energy::card(tracker, data, &settings)}
+		} else {
+			{setup(tracker, day, is_today)}
+		}
 		{macros(day)}
 		if low {
 			div { class: "food-card food-warning", role: "note",
@@ -150,59 +154,21 @@ fn FastBanner(fast: Fast) -> Element {
 	}
 }
 
-/// The day's energy: eaten, burned, and what is left of the goal.
-fn dashboard(tracker: Tracker, day: &Day, is_today: bool, settings: &Settings) -> Element {
+/// The way to a goal, for a day that has none yet.
+fn setup(tracker: Tracker, day: &Day, is_today: bool) -> Element {
 	let units = tracker.units();
-	let unit = units.energy_unit();
-	let eaten = day.eaten_kcal();
-	let Some(goal) = day.goal_kcal() else {
-		let when = if is_today { "today" } else { "on this day" };
-		return rsx! {
-			div { class: "food-card food-setup",
-				strong { "Set your daily goal" }
-				p { class: "hint",
-					"A few questions about you give the energy and macros a day should bring. Until then, what you eat is only counted: {units.energy_value(eaten)} {unit} {when}."
-				}
-				button {
-					class: "btn primary",
-					r#type: "button",
-					onclick: move |_| tracker.open(Screen::Setup),
-					"Set up"
-				}
-			}
-		};
-	};
-	let left = goal - eaten;
-	let over = left < 0.0;
-	let shown = units.energy_value(left.abs());
-	let caption = if over {
-		format!("{unit} too much")
-	} else {
-		format!("{unit} left")
-	};
-	let part = if goal > 0.0 { eaten / goal } else { 1.0 };
+	let when = if is_today { "today" } else { "on this day" };
 	rsx! {
-		div { class: "food-card food-dashboard",
-			div { class: "food-flow",
-				span { class: "food-flow-icon", style: "--flow:var(--food-protein);", {icon(Icon::Down, 20)} }
-				strong { "{units.energy_value(eaten)}" }
-				span { class: "hint", "supplied" }
+		div { class: "food-card food-setup",
+			strong { "Set your daily goal" }
+			p { class: "hint",
+				"A few questions about you give the energy and macros a day should bring. Until then, what you eat is only counted: {units.energy(day.eaten_kcal())} {when}."
 			}
-			Ring {
-				part,
-				size: 180,
-				stroke: 16,
-				color: if over { "var(--danger)" } else { "var(--accent)" },
-				label: "{shown} {caption}",
-				strong { class: "food-left", "{shown}" }
-				span { class: "hint", "{caption}" }
-			}
-			if !settings.hide_activity {
-				div { class: "food-flow food-flow-end",
-					span { class: "food-flow-icon", style: "--flow:var(--food-carbs);", {icon(Icon::Flame, 20)} }
-					strong { "{units.energy_value(day.burned_kcal())}" }
-					span { class: "hint", "burned" }
-				}
+			button {
+				class: "btn primary",
+				r#type: "button",
+				onclick: move |_| tracker.open(Screen::Setup),
+				"Set up"
 			}
 		}
 	}

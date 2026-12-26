@@ -12,6 +12,7 @@ use zenosyne_core::food::profile::WEIGHT_KG;
 use zenosyne_core::food::{Drink, Entry, Weight, new_id};
 
 use super::detail::{AmountFields, energy_line};
+use super::energy::DayEnergy;
 use super::widgets::{Dialog as Sheet, NumberField, TextField, choices, parse};
 use super::{Screen, Tracker, you};
 
@@ -26,6 +27,8 @@ pub enum Dialog {
 	Foods(NaiveDate),
 	/// Energy without a food from a database.
 	Quick,
+	/// Everything that went into a day's energy.
+	Energy(NaiveDate),
 	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
@@ -41,6 +44,7 @@ pub fn Dialogs() -> Element {
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
 		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
 		Some(Dialog::Quick) => rsx! { Quick {} },
+		Some(Dialog::Energy(date)) => rsx! { DayEnergy { date } },
 		Some(Dialog::Profile(field)) => rsx! { you::ProfileField { field } },
 	}
 }

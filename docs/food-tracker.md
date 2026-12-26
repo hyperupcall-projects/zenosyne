@@ -21,9 +21,27 @@ one off it. **+** and everything on the page are then about the day you picked.
 slide to **Food** or **Water** and let go. Water also says how much there was to
 drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
 
-- **Energy left** in a ring, with what was eaten and what was burned
-  beside it. What was burned comes from the workouts in the
-  [Fitness Tracker](./fitness-tracker.md) and adds to the day's goal.
+- **Calories left**, over a bar as wide as the day's adjusted budget: the daily
+  goal and what was burned. The filled part is what was eaten, and the line
+  across the bar is the goal before workouts. What was burned comes from the
+  workouts in the [Fitness Tracker](./fitness-tracker.md).
+- **Maintenance calories and total daily energy** under the bar, each with its
+  calculation. Maintenance is your Estimated Energy Requirement (EER): what keeps
+  your weight steady without workouts. Total daily energy expenditure (TDEE) is
+  that and the day's workouts.
+- **See this day's breakdown** opens everything that went into the day in view:
+  how its goal comes about, each food and workout, and each part of the EER
+  equation. A past day keeps the goal it had, and the breakdown says so when your
+  profile has changed since.
+
+The EER comes from the equations of the National Academies' 2023
+[Dietary Reference Intakes for Energy](https://doi.org/10.17226/26818), by sex,
+age, height, weight and activity level. The ages 13 to 18 have equations of their
+own, with energy for growing. A non-binary person's is the mean of the male and
+female equations, unless another reference is chosen.
+
+Below that are:
+
 - **Carbs, fat and protein** against their goals.
 - **Food**, in the order it was eaten. **+** under it adds more, tapping an item
   changes its amount or time, copies it to today or deletes it, and **⋮** sorts
@@ -77,9 +95,9 @@ its numbers **As a table**.
 ## Settings
 
 - **Body mass index**, with what the WHO's bands say about it.
-- **Daily goal** shows how the number comes about: the energy a day takes by the
-  Institute of Medicine's 2005 equations, changed for losing or gaining weight,
-  an adjustment of your own, and today's workouts.
+- **Daily goal** shows how the number comes about: the energy a day takes,
+  changed for losing or gaining weight, an adjustment of your own, and today's
+  workouts.
 - **Goal**, activity level, weekly rate and target weight. With **Ease off near
   the target**, the goal returns to keeping your weight over the last 5 kg.
 - **Fasting timer**: counts from a start to a length you choose. It keeps no

@@ -450,37 +450,113 @@
 
 /* The ring in the middle, with what came in and what went out beside it. */
 .food-dashboard {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: start;
-    gap: 4px;
-    padding: 18px 16px;
+    gap: 14px;
+    padding: 18px 16px 16px;
 }
 
-.food-flow {
+.food-left {
+    display: block;
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+/* As wide as what may be eaten, with a line where the goal was before the
+   day's workouts. */
+.food-budget {
+    position: relative;
+    padding: 4px 0;
+}
+
+.food-budget-track {
+    height: 24px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--success) 20%, var(--card));
+    border-radius: 8px;
+}
+
+.food-budget[data-over="true"] .food-budget-track {
+    background: var(--danger);
+}
+
+.food-budget-part {
+    display: block;
+    height: 100%;
+    background: var(--success);
+    transition: width 300ms ease;
+}
+
+.food-budget-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--on-card);
+    border-radius: 2px;
+}
+
+.food-budget-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 15px;
+}
+
+.food-budget-key span,
+.food-budget-goal {
+    color: var(--muted);
+}
+
+.food-budget-key i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-inline-end: 6px;
+    background: var(--success);
+    border-radius: 50%;
+}
+
+.food-budget-key [data-burned] i {
+    background: color-mix(in srgb, var(--success) 50%, var(--card));
+}
+
+.food-budget-key strong,
+.food-budget-goal strong {
+    color: var(--on-card);
+}
+
+/* What a day takes, and how that is worked out. */
+.food-info {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    gap: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
 }
 
-.food-flow-end {
-    align-items: flex-end;
+.food-info-part {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
-.food-flow strong {
-    margin-top: 4px;
-    font-size: 17px;
+.food-info-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
 }
 
-.food-flow-icon {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--flow) 18%, var(--card));
-    color: var(--flow);
+.food-info-head strong:last-child {
+    flex: none;
+}
+
+.food-sum {
+    padding: 6px 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    background: var(--food-track);
+    border-radius: 8px;
 }
 
 .food-ring {
@@ -514,24 +590,6 @@
     justify-content: center;
     gap: 2px;
     text-align: center;
-}
-
-.food-left {
-    font-size: 36px;
-    font-weight: 750;
-    line-height: 1.05;
-}
-
-@media (max-width: 340px) {
-    .food-dashboard {
-        grid-template-columns: 1fr 1fr;
-    }
-
-    .food-dashboard .food-ring {
-        grid-row: 2;
-        grid-column: 1 / -1;
-        justify-self: center;
-    }
 }
 
 .food-macros {

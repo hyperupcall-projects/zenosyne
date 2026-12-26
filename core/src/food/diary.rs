@@ -80,6 +80,8 @@ impl Entry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Workout {
 	pub date: NaiveDate,
+	/// Its activity.
+	pub name: String,
 	pub minutes: f64,
 	pub kcal: f64,
 }
@@ -366,6 +368,7 @@ mod tests {
 		assert_eq!(day.rating(), Some(Rating::OffTrack));
 		day.workouts.push(Workout {
 			date: day.entries[0].date,
+			name: "Running".into(),
 			minutes: 40.0,
 			kcal: 400.0,
 		});
