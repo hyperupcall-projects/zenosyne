@@ -131,7 +131,7 @@ enum Part {
 	App,
 	Limits,
 	Focus,
-	Nudges,
+	Settings,
 }
 
 #[component]
@@ -139,7 +139,12 @@ fn Harness(part: Part) -> Element {
 	let config = use_signal(config);
 	let report = use_signal(|| Some(report()));
 	let app = use_signal(|| (part == Part::App).then(|| "com.instagram.android".to_owned()));
-	let tab = use_signal(|| Tab::Today);
+	let tab = use_signal(|| match part {
+		Part::Today | Part::App => Tab::Today,
+		Part::Limits => Tab::Limits,
+		Part::Focus => Tab::Focus,
+		Part::Settings => Tab::Settings,
+	});
 	let day = use_signal(|| None);
 	let error = use_signal(|| None);
 	use_context_provider(|| ScreenTime {
@@ -150,13 +155,7 @@ fn Harness(part: Part) -> Element {
 		day,
 		error,
 	});
-	match part {
-		Part::Today => rsx! { today::Today {} },
-		Part::App => rsx! { today::AppPage {} },
-		Part::Limits => rsx! { limits::Limits {} },
-		Part::Focus => rsx! { focus::Focus {} },
-		Part::Nudges => rsx! { nudges::Nudges {} },
-	}
+	rsx! { Shell {} }
 }
 
 fn render(part: Part) -> String {
@@ -175,13 +174,13 @@ fn render(part: Part) -> String {
 			Part::App => "app",
 			Part::Limits => "limits",
 			Part::Focus => "focus",
-			Part::Nudges => "nudges",
+			Part::Settings => "settings",
 		};
 		for theme in ["light", "dark"] {
 			std::fs::write(
 				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
 				format!(
-					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\"><main class=\"screen-time-page\"><div class=\"settings-body screen-time-body\">{html}</div></main></div></body></html>",
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\">{html}</div></body></html>",
 					crate::style::preview_css()
 				),
 			)
@@ -283,7 +282,7 @@ fn focus_shows_its_stats_and_session_lengths() {
 
 #[test]
 fn every_nudge_has_its_switch() {
-	let html = render(Part::Nudges);
+	let html = render(Part::Settings);
 	for label in [
 		"Mindful messages",
 		"Short video counter",
@@ -297,6 +296,43 @@ fn every_nudge_has_its_switch() {
 	] {
 		assert!(html.contains(label), "{label}: {html}");
 	}
+}
+
+#[test]
+fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
+	use zenosyne_core::motion::icon::Icon;
+	for (part, title) in [
+		(Part::Today, "Screen Time"),
+		(Part::Limits, "Limits"),
+		(Part::Focus, "Focus"),
+		(Part::Settings, "Settings"),
+	] {
+		let html = render(part);
+		let (_, rest) = html.split_once("<h2 class=\"food-title\">").unwrap();
+		let (head, rest) = rest.split_once("</h2>").unwrap();
+		assert!(head.starts_with("<svg") && head.ends_with(title), "{head}");
+		// The tabs come after everything else on the page.
+		let (_, nav) = rest.split_once("<nav class=\"food-nav").unwrap();
+		let mut from = 0;
+		for (label, picture) in [
+			("Today", TabIcon::Today),
+			("Limits", TabIcon::Limits),
+			("Focus", TabIcon::Focus),
+			("Settings", TabIcon::Sliders),
+		] {
+			let item = nav[from..].find(&Icon::Tab(picture).class(0)).unwrap();
+			let name = nav[from..].find(&format!("<span>{label}</span>")).unwrap();
+			assert!(item < name, "{label}: {nav}");
+			from += name;
+		}
+		assert_eq!(nav.matches("aria-current=\"page\"").count(), 1, "{nav}");
+		assert!(!html.contains(">Nudges</span></button>"), "{html}");
+	}
+	// An app's own page is under Today, with the app's name at its top.
+	let html = render(Part::App);
+	assert!(!html.contains("food-title"), "{html}");
+	assert!(html.contains("<h2>Instagram</h2>"), "{html}");
+	assert!(html.contains("aria-label=\"Back\""), "{html}");
 }
 
 #[test]
