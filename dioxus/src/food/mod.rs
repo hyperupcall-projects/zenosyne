@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The Food Tracker (quick menu → Food Tracker): what was eaten, drunk and burned,
-//! against the day's goals. The screens follow OpenNutriTracker's (see
+//! The Food Tracker (quick menu → Food Tracker): what was eaten and drunk,
+//! against the day's goals. What was burned comes from the Fitness Tracker. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
 //! - **Home**: what is left of today or another day, the macros and what was eaten.
@@ -11,7 +11,6 @@
 //! Over them open the screens that add something, one on top of the other
 //! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
 
-mod activity;
 mod add;
 mod detail;
 mod dialogs;
@@ -96,7 +95,6 @@ enum Screen {
 	Edit(Box<Food>),
 	Recipes,
 	RecipeEdit,
-	Activities,
 	Fasting,
 	/// The questions the goals come from.
 	Setup,
@@ -542,7 +540,6 @@ fn Shell() -> Element {
 						Screen::Edit(food) => rsx! { detail::Edit { food: *food } },
 						Screen::Recipes => rsx! { recipes::Recipes {} },
 						Screen::RecipeEdit => rsx! { recipes::RecipeEdit {} },
-						Screen::Activities => rsx! { activity::Activities {} },
 						Screen::Fasting => rsx! { fasting::Fasting {} },
 						Screen::Setup => rsx! { you::Setup {} },
 					}

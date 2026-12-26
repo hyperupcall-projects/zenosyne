@@ -186,8 +186,8 @@ pub fn You() -> Element {
 					move || edit(Field::Adjustment),
 				)}
 				Toggle {
-					label: "Activity",
-					note: "Energy burned adds to the day's goal",
+					label: "Energy burned",
+					note: "Shown beside the day's goal, which it adds to",
 					on: !settings.hide_activity,
 					on_change: move |on: bool| tracker.save(|settings| settings.hide_activity = !on),
 				}
@@ -704,7 +704,7 @@ fn Explained() -> Element {
 							td { "{signed(parts.adjustment)}" }
 						}
 						tr {
-							th { scope: "row", "Today's activity" }
+							th { scope: "row", "Today's workouts" }
 							td { "{signed(burned)}" }
 						}
 						tr { class: "food-table-sum",
@@ -714,7 +714,7 @@ fn Explained() -> Element {
 					}
 				}
 				p { class: "hint",
-					"The energy you use on a typical day is estimated with the IOM 2005 equation from your age, weight, height and activity level. Energy burned by logged activities is added on top, so a planned deficit or surplus stays the same on training days."
+					"The energy you use on a typical day is estimated with the IOM 2005 equation from your age, weight, height and activity level. Energy burned by the workouts in the Fitness Tracker is added on top, so a planned deficit or surplus stays the same on training days."
 				}
 				p { class: "hint",
 					"All formulas are population-level estimates — individual needs vary. Your goal is a starting point, not medical advice."

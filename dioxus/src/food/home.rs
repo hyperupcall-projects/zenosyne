@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Home: what is left of a day's goal, the macros, activity, what was eaten and
+//! Home: what is left of a day's goal, the macros, what was eaten and
 //! every other nutrient.
 //! After OpenNutriTracker's `features/home`.
 
@@ -9,9 +9,8 @@ use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::clock;
 use zenosyne_core::food::diary::{Fast, Rating};
-use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::trends::Summary;
-use zenosyne_core::food::{Day, Entry, Nutrient, Settings, Workout};
+use zenosyne_core::food::{Day, Entry, Nutrient, Settings};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
@@ -105,7 +104,7 @@ pub fn Home() -> Element {
 				}
 			}
 		}
-		{sections(tracker, date, day, &settings)}
+		{food_section(tracker, date, day)}
 		if !day.entries.is_empty() {
 			Nutrients {}
 		}
@@ -234,85 +233,6 @@ fn macros(day: &Day) -> Element {
 						}
 					}
 				}
-			}
-		}
-	}
-}
-
-/// A day's activity and food.
-fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
-	let units = tracker.units();
-	rsx! {
-		if !settings.hide_activity {
-			section { class: "food-section", aria_label: "Activity",
-				div { class: "food-section-head",
-					{icon(Icon::Run, 24)}
-					h3 { "Activity" }
-				}
-				for workout in &day.workouts {
-					{workout_card(tracker, workout, units)}
-				}
-				for workout in &day.recorded {
-					{recorded_card(workout, units)}
-				}
-				button {
-					class: "food-add-row",
-					r#type: "button",
-					title: "Add activity",
-					aria_label: "Add activity",
-					onclick: move |_| {
-						let mut target = tracker.target;
-						target.set(date);
-						tracker.open(Screen::Activities);
-					},
-					{icon(Icon::Plus, 20)}
-				}
-			}
-		}
-		{food_section(tracker, date, day)}
-	}
-}
-
-fn workout_card(tracker: Tracker, workout: &Workout, units: Units) -> Element {
-	let mut dialog = tracker.dialog;
-	let opened = workout.clone();
-	rsx! {
-		button {
-			key: "{workout.id}",
-			class: "food-card food-entry",
-			r#type: "button",
-			onclick: move |_| dialog.set(Some(Dialog::Workout(opened.clone()))),
-			span { class: "food-thumb", "aria-hidden": "true",
-				span { class: "food-emoji", "{workout.kind().emoji()}" }
-			}
-			span { class: "food-entry-text",
-				strong { "{workout.name}" }
-				if workout.minutes > 0.0 {
-					span { class: "hint", "{trimmed(workout.minutes, 0)} min" }
-				}
-			}
-			span { class: "food-entry-value",
-				"{units.energy(workout.kcal)}"
-			}
-		}
-	}
-}
-
-/// A workout the Fitness Tracker has. It is changed there.
-fn recorded_card(workout: &Workout, units: Units) -> Element {
-	rsx! {
-		div {
-			key: "{workout.id}",
-			class: "food-card food-entry",
-			span { class: "food-thumb", "aria-hidden": "true",
-				span { class: "food-emoji", "{workout.kind().emoji()}" }
-			}
-			span { class: "food-entry-text",
-				strong { "{workout.name}" }
-				span { class: "hint", "{trimmed(workout.minutes, 0)} min · Fitness Tracker" }
-			}
-			span { class: "food-entry-value",
-				"{units.energy(workout.kcal)}"
 			}
 		}
 	}

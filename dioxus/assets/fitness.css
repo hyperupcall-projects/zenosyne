@@ -161,6 +161,14 @@
     padding-inline: 8px;
 }
 
+.fit-picker .food-group {
+    margin: 14px 8px 4px;
+}
+
+.fit-picker .food-row-text .hint {
+    white-space: normal;
+}
+
 .fit-picker .food-row[aria-checked="true"] {
     background: var(--accent-soft);
     color: var(--on-accent-soft);

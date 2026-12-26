@@ -36,7 +36,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `28` | Upgraded to 29 on open: see below. |
+| `2` through `29` | Upgraded to 30 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -60,8 +60,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `26` | The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
 | `27` | The [fitness tables](#fitness). |
 | `28` | The trackers' units become `appearance.*` settings. |
-| `29` | Current (`task_db::SCHEMA_VERSION`). [Measurements](#measurements) and their rules have tables of their own. |
-| anything else | Refused: `Unsupported database schema N; expected 29`. |
+| `29` | [Measurements](#measurements) and their rules have tables of their own. |
+| `30` | Current (`task_db::SCHEMA_VERSION`). `food_workouts` becomes [workouts](#fitness). |
+| anything else | Refused: `Unsupported database schema N; expected 30`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -74,6 +75,17 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**29 → 30** moves the food diary's activities to the Fitness Tracker. After
+sync's own setup, so that the result is shared, `fitness::store::adopt_food_workouts`
+turns each row of `food_workouts` into one of `fitness_workouts` with the same
+ID, day, energy and length, and drops the table. Its `activity` is the number in
+`code`, the ID of an activity that is always offered where there is one (`12150`
+becomes `running`), or `other` with the name as its comment for one that was
+typed in. As with weights before, every device moves its own copy, the move
+counts as older than any edit, and a workout some device has already moved is
+left alone. An activity recorded on a device that is not upgraded yet does not
+reach the others until it is.
 
 **28 → 29** creates the tables of [measurements](#measurements) other than
 `habit_rules`, which was there. After sync's own setup, so that the result is
@@ -314,7 +326,7 @@ The tables fall into these groups:
 | [Google cache](#google-cache) | `google_sync_events`, `google_task_records`, `google_sync_windows` | `task_db::Database::set_up` |
 | [Google writes](#google-writes) | `google_entities`, `google_id_map` | `task_db::Database::set_up` |
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
-| [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
+| [Food](#food) | `food_entries`, `food_drinks`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
 | [Fitness](#fitness) | `fitness_workouts`, `fitness_tracks`, `fitness_activities`, `fitness_intervals`, `fitness_steps`, `fitness_exports` | `settings::schema::create_data` |
 | [Measurements](#measurements) | `measurements`, `measurement_readings`, `measurement_days`, `measurement_updates`, `measurement_rules`, `measurement_milestones`, `habit_rules` | `settings::schema::create_data` |
 | [Screen time](#screen-time) | `screen_time_usage`, `screen_time_apps` | `settings::schema::create_data` |
@@ -1120,7 +1132,6 @@ the same on every device.
 
 ```sql
 CREATE TABLE food_entries (id TEXT PRIMARY KEY, date TEXT, time TEXT, meal TEXT, food TEXT, amount TEXT, unit TEXT);
-CREATE TABLE food_workouts (id TEXT PRIMARY KEY, date TEXT, time TEXT, code TEXT, name TEXT, minutes TEXT, kcal TEXT);
 CREATE TABLE food_drinks (id TEXT PRIMARY KEY, date TEXT, time TEXT, ml TEXT);
 CREATE TABLE food_fasts (id TEXT PRIMARY KEY, started_at TEXT, minutes TEXT, ended_at TEXT);
 CREATE TABLE food_library (id TEXT PRIMARY KEY, kind TEXT, body TEXT);
@@ -1129,13 +1140,12 @@ CREATE TABLE food_products (code TEXT PRIMARY KEY, food TEXT, used_at TEXT);
 ```
 
 Every column but `food_fasts.ended_at` is `NOT NULL` with a default. The first
-three tables have an index on `date`. Weights are
+two tables have an index on `date`. Weights are
 [readings](#measurements).
 
 | Table | One row per |
 | --- | --- |
 | `food_entries` | Something eaten. `meal` is `breakfast`, `lunch`, `dinner` or `snack`, by the time, and only read by versions that split the day into meals. `food` is the whole food as it was then, as JSON, so a later edit to it or to a recipe leaves the diary alone. `unit` is `g`, `ml`, `oz`, `fl.oz`, `serving` or `portion#` and the place of one of the food's portions |
-| `food_workouts` | An activity and the energy it burned. `code` is its number in the Compendium of Physical Activities |
 | `food_drinks` | A drink of water |
 | `food_fasts` | A timed fast. One without `ended_at` is running |
 | `food_library` | A saved food or a recipe (`kind`), as JSON in `body` |

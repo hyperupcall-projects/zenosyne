@@ -1045,6 +1045,7 @@ fn About() -> Element {
 				li { "Maps © OpenStreetMap contributors, under the Open Database License" }
 				li { "Humanitarian map by the Humanitarian OpenStreetMap Team, hosted by OpenStreetMap France" }
 				li { "mapsforge, which draws offline maps, under the LGPL, version 3" }
+				li { "The long list of activities and how much energy they take from OpenNutriTracker, after the Compendium of Physical Activities" }
 				li { "Pictures of the activities from Material Design Icons, under the Apache License 2.0" }
 				li { "Heights above the sea from the Earth Gravitational Model 1996" }
 			}

@@ -6,14 +6,16 @@
 //! `settings::schema` for the tables.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::activity::{Activities, Activity};
+use super::compendium;
 use super::intervals::{Interval, IntervalSet};
 use super::steps::StepDay;
 use super::workout::{self, Count, Mark, Pause, Track, Workout};
@@ -137,6 +139,87 @@ fn put_workout(db: &Connection, workout: &Workout, track: Option<&Track>) -> Res
 		Some(track) => FITNESS_TRACKS.put(db, TrackRow::of(&workout.id, track)?),
 		None => Ok(()),
 	}
+}
+
+/// Schema 30: the activities of the food diary, which had a table of their
+/// own, become workouts. They count as older than any edit, so one another
+/// device has since changed or deleted stays as it left it.
+pub(crate) fn adopt_food_workouts(tx: &Connection) -> io::Result<()> {
+	let old: bool = tx
+		.query_row(
+			"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='food_workouts')",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(io::Error::other)?;
+	if !old {
+		return Ok(());
+	}
+	let rows: Vec<[String; 7]> = tx
+		.prepare("SELECT id, date, time, code, name, minutes, kcal FROM food_workouts")
+		.and_then(|mut query| {
+			query
+				.query_map([], |row| {
+					let mut columns: [String; 7] = Default::default();
+					for (index, column) in columns.iter_mut().enumerate() {
+						*column = row.get(index)?;
+					}
+					Ok(columns)
+				})?
+				.collect()
+		})
+		.map_err(io::Error::other)?;
+	crate::database_sync::store::seeding(tx, || {
+		for row in rows {
+			let Some(workout) = from_food(&row) else {
+				log::warn!("leaving out a damaged activity of {:?}", row[1]);
+				continue;
+			};
+			let key = json!([workout.id]).to_string();
+			if crate::database_sync::store::known(tx, FITNESS_WORKOUTS.name, &key)? {
+				continue;
+			}
+			FITNESS_WORKOUTS
+				.put(tx, &workout)
+				.map_err(io::Error::other)?;
+		}
+		tx.execute_batch("DROP TABLE food_workouts;")
+			.map_err(io::Error::other)
+	})
+}
+
+/// An activity as the food diary had it: its ID, day, time, number in the
+/// Compendium, name, minutes and energy.
+fn from_food([id, date, time, code, name, minutes, kcal]: &[String; 7]) -> Option<Workout> {
+	let date: NaiveDate = date.parse().ok()?;
+	let at = date.and_time(time.parse::<NaiveTime>().ok()?);
+	// A time the clocks skipped is the same time an hour later.
+	let start = Local
+		.from_local_datetime(&at)
+		.earliest()
+		.or_else(|| {
+			Local
+				.from_local_datetime(&(at + Duration::hours(1)))
+				.earliest()
+		})?
+		.to_utc();
+	let number = |text: &str| text.parse::<f64>().ok().filter(|value| value.is_finite());
+	let length = Duration::milliseconds((number(minutes)?.max(0.0) * 60_000.0) as i64);
+	let listed = compendium::by_code(code);
+	let mut workout = Workout::new(
+		listed.map_or(super::activity::OTHER, |listed| listed.id()),
+		start,
+		length,
+	);
+	workout.id.clone_from(id);
+	workout.origin = workout::Origin::Entered;
+	workout.date = date;
+	workout.energy_kcal = number(kcal)?;
+	if listed.is_none() {
+		// Typed in: its name is all there is to tell it by.
+		workout.comment.clone_from(name);
+	}
+	Some(workout)
 }
 
 fn put_steps(db: &Connection, device: &str, day: &StepDay) -> Result<()> {
@@ -758,5 +841,63 @@ pub(crate) mod tests {
 			.execute_batch("PRAGMA user_version=26")
 			.unwrap();
 		assert_eq!(Store::for_service(directory.path()), None);
+	}
+
+	#[test]
+	fn activities_of_the_food_diary_become_workouts_once() {
+		let (_directory, store) = store();
+		let mut run = Workout::new(
+			"running",
+			"2030-05-04T08:00:00Z".parse().unwrap(),
+			Duration::minutes(5),
+		);
+		run.id = "known".into();
+		store.put(&run, None).unwrap();
+		store
+			.write(|db| {
+				db.execute_batch(
+					"CREATE TABLE food_workouts (id TEXT PRIMARY KEY, date TEXT, time TEXT, code TEXT, name TEXT, minutes TEXT, kcal TEXT);
+					 INSERT INTO food_workouts VALUES
+						('tennis','2030-05-01','18:30:00','15675','Tennis','60.0','584.5'),
+						('run','2030-05-02','07:00:00','12150','Running','30','310'),
+						('own','2030-05-02','09:00:00','99999','Climbing stairs','0','120'),
+						('known','2030-05-03','09:00:00','15675','Tennis','60','584'),
+						('broken','soon','09:00:00','15675','Tennis','60','584');
+					 PRAGMA user_version=29;",
+				)
+				.map_err(text)
+			})
+			.unwrap();
+		let there = |id: &str| store.workout(id).unwrap().unwrap();
+		let tennis = there("tennis");
+		assert_eq!(tennis.activity, "15675");
+		assert_eq!(tennis.date, "2030-05-01".parse().unwrap());
+		let start = tennis.started_at.with_timezone(&Local);
+		assert_eq!(start.format("%H:%M").to_string(), "18:30");
+		assert_eq!((tennis.active_ms, tennis.energy_kcal), (3_600_000, 584.5));
+		assert_eq!(tennis.origin, workout::Origin::Entered);
+		// Counted with the other runs, and with the energy it had.
+		assert_eq!(
+			(there("run").activity, there("run").energy_kcal),
+			("running".into(), 310.0)
+		);
+		let own = there("own");
+		assert_eq!(
+			(own.activity.as_str(), own.comment.as_str()),
+			("other", "Climbing stairs")
+		);
+		assert_eq!(there("known"), run, "what is known is kept");
+		assert_eq!(store.workouts().unwrap().len(), 4);
+		let left: bool = store
+			.read(|db| {
+				db.query_row(
+					"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='food_workouts')",
+					[],
+					|row| row.get(0),
+				)
+				.map_err(text)
+			})
+			.unwrap();
+		assert!(!left);
 	}
 }

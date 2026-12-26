@@ -419,7 +419,12 @@ fn a_workout_can_be_entered_and_edited() {
 		"enter",
 		true,
 		unchanged,
-		|tracker| tracker.open(Screen::Edit(Box::new(edit::blank(Duration::zero())))),
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				RUNNING,
+				Duration::zero(),
+			))))
+		},
 		"Enter a workout",
 	);
 	assert_all(
@@ -438,6 +443,92 @@ fn a_workout_can_be_entered_and_edited() {
 		"change its start and end",
 	);
 	assert_all(&html, &["Edit the workout", "Along the river"]);
+}
+
+/// What was played or lifted is entered with one of the many activities that
+/// are not offered at once.
+#[test]
+fn any_activity_can_be_chosen_for_a_workout() {
+	let html = render(
+		"add",
+		true,
+		unchanged,
+		|tracker| {
+			let mut adding = tracker.adding;
+			adding.set(true);
+		},
+		"Add a workout",
+	);
+	assert_all(
+		&html,
+		&["Running", "Another activity", "Enter by hand", "Import GPX"],
+	);
+	assert!(!html.contains("Detect"), "{html}");
+
+	#[component]
+	fn Root() -> Element {
+		rsx! {
+			main { class: "food-page",
+				crate::food::widgets::Dialog { title: "What did you do?", on_close: |()| {},
+					parts::Catalogue { activities: Activities::default(), current: "15675", on_pick: |_| {} }
+				}
+			}
+		}
+	}
+	let mut dom = VirtualDom::new(Root);
+	dom.rebuild_in_place();
+	let html = dioxus_ssr::render(&dom);
+	preview("catalogue", &html);
+	for kind in zenosyne_core::fitness::compendium::Kind::ALL {
+		assert!(html.contains(kind.label()), "{}", kind.label());
+	}
+	assert_all(
+		&html,
+		&[
+			"Popular",
+			"Tennis",
+			"Yoga",
+			"punching bag",
+			"Something else",
+		],
+	);
+	assert_eq!(html.matches(r#"aria-checked="true""#).count(), 1, "{html}");
+	// What is popular is there once.
+	assert_eq!(
+		html.matches("<strong>Running</strong>").count(),
+		2,
+		"{html}"
+	);
+
+	let html = render(
+		"enter-tennis",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				"15675",
+				Duration::zero(),
+			))))
+		},
+		"Enter a workout",
+	);
+	assert_all(
+		&html,
+		&["Tennis", "Energy burned", r#"placeholder="About 613""#],
+	);
+	let html = render(
+		"enter-other",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				"other",
+				Duration::zero(),
+			))))
+		},
+		"What it was",
+	);
+	assert!(html.contains("cannot be worked out"), "{html}");
 }
 
 #[test]

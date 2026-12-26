@@ -5,14 +5,15 @@
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use dioxus::prelude::*;
-use zenosyne_core::fitness::activity::{AUTO, Picture};
+use zenosyne_core::fitness::activity::{AUTO, OTHER, Picture};
+use zenosyne_core::fitness::compendium::{self, Kind, Listed};
 use zenosyne_core::fitness::{Activities, Activity, Workout};
 use zenosyne_core::more_menu::Shape;
 use zenosyne_core::motion::icon::Icon as Moving;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use super::pictures;
-use crate::food::widgets::{Dialog, Icon, icon};
+use crate::food::widgets::{Dialog, Icon, empty, icon};
 
 /// A picture of strokes, as the tabs and the More menu have them.
 pub fn shapes(picture: &'static [Shape], size: u32) -> Element {
@@ -152,7 +153,118 @@ pub fn Confirm(
 	}
 }
 
-/// The activities to choose one from, those used lately first.
+/// One activity to choose, with what sets it apart from others of its name.
+fn choice(activity: &Activity, note: &str, chosen: bool, on_pick: EventHandler<String>) -> Element {
+	let id = activity.id.clone();
+	rsx! {
+		button {
+			key: "{activity.id}",
+			class: "food-row",
+			r#type: "button",
+			role: "radio",
+			aria_checked: chosen.to_string(),
+			onclick: move |_| on_pick.call(id.clone()),
+			{badge(activity, 36)}
+			span { class: "food-row-text",
+				strong { "{activity.name}" }
+				if !note.is_empty() {
+					span { class: "hint", "{note}" }
+				}
+			}
+			if chosen {
+				{icon(Icon::Check, 20)}
+			}
+		}
+	}
+}
+
+/// Every activity there is, by kind, with a search. `current` is the ID of the
+/// one chosen before, if any.
+#[component]
+pub fn Catalogue(
+	activities: Activities,
+	#[props(default)] current: String,
+	on_pick: EventHandler<String>,
+) -> Element {
+	let mut query = use_signal(String::new);
+	let words = query.read().to_lowercase();
+	let named = |activity: &&Activity| {
+		let name = activity.name.to_lowercase();
+		words.split_whitespace().all(|word| name.contains(word))
+	};
+	let offered = activities.all().iter().filter(|activity| {
+		activity.is_built_in() && ![AUTO, OTHER].contains(&activity.id.as_str())
+	});
+	let popular: Vec<&Activity> = offered.filter(named).collect();
+	let own: Vec<&Activity> = activities.own().iter().filter(named).collect();
+	let mut groups: Vec<(&str, Vec<(Activity, &str)>)> = vec![
+		(
+			"Popular",
+			popular
+				.into_iter()
+				.map(|activity| (activity.clone(), ""))
+				.collect(),
+		),
+		(
+			"Your own",
+			own.into_iter()
+				.map(|activity| (activity.clone(), ""))
+				.collect(),
+		),
+	];
+	// The popular ones have a place of their own.
+	let found: Vec<&Listed> = compendium::search(&words)
+		.into_iter()
+		.filter(|listed| !listed.is_built_in())
+		.collect();
+	for kind in Kind::ALL {
+		let of_kind = found.iter().filter(|listed| listed.kind == kind);
+		groups.push((
+			kind.label(),
+			of_kind
+				.map(|listed| {
+					let note = match listed.description {
+						"general" => "",
+						note => note,
+					};
+					(activities.get(listed.code).clone(), note)
+				})
+				.collect(),
+		));
+	}
+	groups.retain(|(_, activities)| !activities.is_empty());
+	let other = activities.get(OTHER).clone();
+	rsx! {
+		div { class: "food-search",
+			{icon(Icon::Search, 20)}
+			input {
+				class: "client-input",
+				r#type: "search",
+				autocomplete: "off",
+				placeholder: "Search for an activity",
+				aria_label: "Search for an activity",
+				value: "{query}",
+				oninput: move |event| query.set(event.value()),
+			}
+		}
+		if groups.is_empty() {
+			{empty("No activity found", "Choose Other, and say what it was in the comment.")}
+		}
+		div { class: "fit-picker", role: "radiogroup", aria_label: "Activity",
+			for (label, activities) in groups {
+				h3 { key: "{label}", class: "food-group", "{label}" }
+				for (activity, note) in activities {
+					{choice(&activity, note, activity.id == current, on_pick)}
+				}
+			}
+			h3 { class: "food-group", "Something else" }
+			{choice(&other, "Say what it was, and enter its energy if you know it", other.id == current, on_pick)}
+		}
+	}
+}
+
+/// The activities to choose one from, those used lately first, and behind a
+/// button all the others.
 #[component]
 pub fn ActivityPicker(
 	title: String,
@@ -170,26 +282,22 @@ pub fn ActivityPicker(
 		.into_iter()
 		.filter(|activity| auto || activity.id != AUTO)
 		.collect();
+	let mut more = use_signal(|| false);
 	rsx! {
 		Dialog { title, on_close: move |()| on_close.call(()),
-			div { class: "fit-picker", role: "radiogroup", aria_label: "Activity",
-				for activity in listed {
-					button {
-						key: "{activity.id}",
-						class: "food-row",
-						r#type: "button",
-						role: "radio",
-						aria_checked: (activity.id == current).to_string(),
-						onclick: {
-							let id = activity.id.clone();
-							move |_| on_pick.call(id.clone())
-						},
-						{badge(&activity, 36)}
-						span { class: "food-row-text", strong { "{activity.name}" } }
-						if activity.id == current {
-							{icon(Icon::Check, 20)}
-						}
+			if more() {
+				Catalogue { activities, current, on_pick }
+			} else {
+				div { class: "fit-picker", role: "radiogroup", aria_label: "Activity",
+					for activity in listed {
+						{choice(&activity, "", activity.id == current, on_pick)}
 					}
+				}
+				button {
+					class: "btn food-wide",
+					r#type: "button",
+					onclick: move |_| more.set(true),
+					"More activities"
 				}
 			}
 		}

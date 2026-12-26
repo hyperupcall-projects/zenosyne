@@ -7,7 +7,7 @@
 use chrono::Duration;
 use dioxus::prelude::*;
 use zenosyne_core::fitness::Workout;
-use zenosyne_core::fitness::activity::{AUTO, OTHER};
+use zenosyne_core::fitness::activity::{AUTO, OTHER, RUNNING};
 use zenosyne_core::fitness::stats::Sum;
 use zenosyne_core::fitness::units::duration;
 use zenosyne_core::motion::Cue;
@@ -210,6 +210,17 @@ fn Welcome() -> Element {
 	}
 }
 
+/// Opens the form for a workout that was not recorded, on the day in view
+/// unless another tab hides which that is.
+fn by_hand(tracker: Tracker, activity: &str) {
+	let ago = if *tracker.tab.peek() == Tab::Home {
+		tracker.today() - tracker.shown_day()
+	} else {
+		Duration::zero()
+	};
+	tracker.open(Screen::Edit(Box::new(super::edit::blank(activity, ago))));
+}
+
 /// The ways to add a workout.
 #[component]
 pub fn Add() -> Element {
@@ -219,6 +230,17 @@ pub fn Add() -> Element {
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
+	let mut more = use_signal(|| false);
+	if more() {
+		return rsx! {
+			Dialog { title: "What did you do?", on_close: move |()| adding.set(false),
+				parts::Catalogue {
+					activities: data.activities.clone(),
+					on_pick: move |id: String| by_hand(tracker, &id),
+				}
+			}
+		};
+	}
 	let last = data.recent.first().cloned().unwrap_or_default();
 	let lately: Vec<_> = data
 		.activities
@@ -226,7 +248,7 @@ pub fn Add() -> Element {
 		.into_iter()
 		.filter(|activity| activity.id != OTHER || data.recent.contains(&activity.id))
 		.take(5)
-		.chain([data.activities.get(AUTO).clone()])
+		.chain(device::RECORDS.then(|| data.activities.get(AUTO).clone()))
 		.collect();
 	let going = tracker.recording().is_some();
 	rsx! {
@@ -235,8 +257,11 @@ pub fn Add() -> Element {
 				{parts::action(Icon::Run, "Back to your recording", "It is still running", move || {
 					tracker.open(Screen::Record);
 				})}
-			} else if device::RECORDS {
-				div { class: "food-add-grid", role: "group", aria_label: "Record",
+			} else {
+				div {
+					class: "food-add-grid",
+					role: "group",
+					aria_label: if device::RECORDS { "Record" } else { "Popular" },
 					for activity in lately {
 						button {
 							key: "{activity.id}",
@@ -246,8 +271,12 @@ pub fn Add() -> Element {
 							onclick: {
 								let id = activity.id.clone();
 								move |_| {
-									crate::motion::cue(Cue::Add);
-									record::choose(tracker, id.clone());
+									if device::RECORDS {
+										crate::motion::cue(Cue::Add);
+										record::choose(tracker, id.clone());
+									} else {
+										by_hand(tracker, &id);
+									}
 								}
 							},
 							{parts::badge(&activity, 40)}
@@ -257,14 +286,11 @@ pub fn Add() -> Element {
 				}
 			}
 			div { class: "food-list",
+				{parts::action(Icon::Search, "Another activity", "Tennis, yoga, weights and many more you did", move || {
+					more.set(true);
+				})}
 				{parts::action(Icon::Pencil, "Enter by hand", "One you did without recording it", move || {
-					// On the day in view, unless another tab hides which that is.
-					let ago = if *tracker.tab.peek() == Tab::Home {
-						tracker.today() - tracker.shown_day()
-					} else {
-						Duration::zero()
-					};
-					tracker.open(Screen::Edit(Box::new(super::edit::blank(ago))));
+					by_hand(tracker, RUNNING);
 				})}
 				{parts::action(Icon::Down, "Import GPX files", "Routes from another app or device", move || {
 					adding.set(false);

@@ -115,23 +115,6 @@ pub(crate) const FOOD_ENTRIES: Table = Table {
 	noun: "food entry",
 };
 
-/// An activity that burned energy.
-pub(crate) const FOOD_WORKOUTS: Table = Table {
-	name: "food_workouts",
-	key: &["id"],
-	columns: &[
-		column("id", Text),
-		column("date", Text),
-		column("time", Text),
-		column("code", Text),
-		column("name", Text),
-		column("minutes", Json),
-		column("kcal", Json),
-	],
-	synced: true,
-	noun: "activity",
-};
-
 /// A drink of water.
 pub(crate) const FOOD_DRINKS: Table = Table {
 	name: "food_drinks",
@@ -199,9 +182,8 @@ pub(crate) const FOOD_PRODUCTS: Table = Table {
 
 /// What the Food Tracker keeps, `food_products` on this device only. Weights
 /// are readings (see [`MEASUREMENT_READINGS`]).
-pub(crate) const FOOD_TABLES: [&Table; 7] = [
+pub(crate) const FOOD_TABLES: [&Table; 6] = [
 	&FOOD_ENTRIES,
-	&FOOD_WORKOUTS,
 	&FOOD_DRINKS,
 	&FOOD_FASTS,
 	&FOOD_LIBRARY,
@@ -459,9 +441,9 @@ pub(crate) const DASHBOARD_WIDGETS: Table = Table {
 /// Tables of app data rather than preferences: database sync replicates the
 /// rows of the synced ones like the settings', but they are not part of
 /// `Config`, so nothing that reads or saves settings looks at them.
-pub(crate) const DATA_TABLES: [&Table; 24] = {
-	let [a, b, c, d, e, f, g] = FOOD_TABLES;
-	let [h, i, j, k, l, m] = FITNESS_TABLES;
+pub(crate) const DATA_TABLES: [&Table; 23] = {
+	let [a, b, c, d, e, f] = FOOD_TABLES;
+	let [g, h, i, j, k, l] = FITNESS_TABLES;
 	[
 		&NOTES,
 		&EVENT_METADATA,
@@ -471,7 +453,6 @@ pub(crate) const DATA_TABLES: [&Table; 24] = {
 		d,
 		e,
 		f,
-		g,
 		&MEASUREMENTS,
 		&MEASUREMENT_READINGS,
 		&MEASUREMENT_RULES,
@@ -481,12 +462,12 @@ pub(crate) const DATA_TABLES: [&Table; 24] = {
 		&SCREEN_TIME_APPS,
 		&DASHBOARDS,
 		&DASHBOARD_WIDGETS,
+		g,
 		h,
 		i,
 		j,
 		k,
 		l,
-		m,
 	]
 };
 
@@ -505,8 +486,6 @@ pub(crate) const CREATE_DATA: &str = "
     CREATE TABLE IF NOT EXISTS sleep_nights (calendar_id TEXT NOT NULL, id TEXT NOT NULL, wake_date TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (calendar_id, id));
     CREATE TABLE IF NOT EXISTS food_entries (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', meal TEXT NOT NULL DEFAULT 'snack', food TEXT NOT NULL DEFAULT '{}', amount TEXT NOT NULL DEFAULT '0', unit TEXT NOT NULL DEFAULT 'g');
     CREATE INDEX IF NOT EXISTS food_entries_by_date ON food_entries (date);
-    CREATE TABLE IF NOT EXISTS food_workouts (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', code TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', minutes TEXT NOT NULL DEFAULT '0', kcal TEXT NOT NULL DEFAULT '0');
-    CREATE INDEX IF NOT EXISTS food_workouts_by_date ON food_workouts (date);
     CREATE TABLE IF NOT EXISTS food_drinks (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', ml TEXT NOT NULL DEFAULT '0');
     CREATE INDEX IF NOT EXISTS food_drinks_by_date ON food_drinks (date);
     CREATE TABLE IF NOT EXISTS food_fasts (id TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT '', minutes TEXT NOT NULL DEFAULT '0', ended_at TEXT);

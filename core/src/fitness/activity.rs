@@ -4,9 +4,12 @@
 // Translated from FitoTrack (see `super`): `WorkoutTypeManager.java` and
 // `WorkoutType.java`, without the indoor types.
 
-//! What can be recorded: the outdoor activities, and the person's own.
+//! What can be recorded: the outdoor activities, those of the [`compendium`],
+//! and the person's own.
 
 use serde::{Deserialize, Serialize};
+
+use super::compendium;
 
 /// What an activity's sensor counts, if anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -51,13 +54,20 @@ pub enum Picture {
 	Climbing,
 	Golf,
 	Dog,
+	Strength,
+	Stretching,
+	Dancing,
+	Ball,
+	Racket,
+	MartialArts,
+	Paddling,
 	#[default]
 	#[serde(other)]
 	Other,
 }
 
 impl Picture {
-	pub const ALL: [Self; 15] = [
+	pub const ALL: [Self; 22] = [
 		Self::Running,
 		Self::Walking,
 		Self::Hiking,
@@ -72,6 +82,13 @@ impl Picture {
 		Self::Climbing,
 		Self::Golf,
 		Self::Dog,
+		Self::Strength,
+		Self::Stretching,
+		Self::Dancing,
+		Self::Ball,
+		Self::Racket,
+		Self::MartialArts,
+		Self::Paddling,
 		Self::Other,
 	];
 
@@ -91,6 +108,13 @@ impl Picture {
 			Self::Climbing => "Climbing",
 			Self::Golf => "Golf",
 			Self::Dog => "Dog walk",
+			Self::Strength => "Strength",
+			Self::Stretching => "Stretching",
+			Self::Dancing => "Dancing",
+			Self::Ball => "Ball game",
+			Self::Racket => "Racket",
+			Self::MartialArts => "Martial arts",
+			Self::Paddling => "Paddling",
 			Self::Other => "Other",
 		}
 	}
@@ -280,19 +304,29 @@ impl Activities {
 		&self.0[BUILT_IN.len()..]
 	}
 
-	/// The activity called `id`, or Other for one that is gone.
+	/// The activity with the ID `id`, or Other for one that is gone.
 	pub fn get(&self, id: &str) -> &Activity {
 		let find = |id: &str| self.0.iter().find(|activity| activity.id == id);
-		find(id).or_else(|| find(OTHER)).unwrap_or(&self.0[0])
+		find(id)
+			.or_else(|| compendium::activity(id))
+			.or_else(|| find(OTHER))
+			.unwrap_or(&self.0[0])
 	}
 
 	pub fn knows(&self, id: &str) -> bool {
-		self.0.iter().any(|activity| activity.id == id)
+		self.0.iter().any(|activity| activity.id == id) || compendium::activity(id).is_some()
 	}
 
-	/// All of them, those in `recent` first and in its order.
+	/// All that are always offered, and those of the compendium that were
+	/// done; the ones in `recent` first and in its order.
 	pub fn by_use(&self, recent: &[String]) -> Vec<Activity> {
 		let mut sorted = self.0.clone();
+		sorted.extend(
+			recent
+				.iter()
+				.filter_map(|id| compendium::activity(id))
+				.cloned(),
+		);
 		sorted.sort_by_key(|activity| {
 			recent
 				.iter()
@@ -326,6 +360,11 @@ mod tests {
 		let sorted = Activities::default().by_use(&[CYCLING.into(), HIKING.into()]);
 		let ids: Vec<&str> = sorted.iter().take(3).map(|a| a.id.as_str()).collect();
 		assert_eq!(ids, [CYCLING, HIKING, RUNNING]);
+		// Tennis is offered once it was played.
+		let all = Activities::default().by_use(&[]);
+		assert!(!all.iter().any(|activity| activity.name == "Tennis"));
+		let sorted = Activities::default().by_use(&[CYCLING.into(), "15675".into()]);
+		assert_eq!(sorted[1].name, "Tennis");
 	}
 
 	#[test]

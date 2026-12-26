@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
 //
 // Translated from OpenNutriTracker (see `super`): `intake_entity.dart`,
-// `tracked_day_entity.dart`, `user_activity_entity.dart`,
+// `tracked_day_entity.dart`,
 // `water_intake_entity.dart`, `weight_log_entity.dart`,
 // `fasting_session_entity.dart` and `daily_nutrient_panel.dart`.
 
@@ -11,7 +11,6 @@
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::activities;
 use super::item::{Food, Unit};
 use super::meals::Meal;
 use super::nutrients::{Nutrient, Nutrients, Total, total};
@@ -77,24 +76,12 @@ impl Entry {
 	}
 }
 
-/// An activity that burned energy.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A workout the Fitness Tracker has, as much of it as counts here.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Workout {
-	pub id: String,
 	pub date: NaiveDate,
-	pub time: NaiveTime,
-	/// See [`activities::by_code`]; [`activities::CUSTOM_CODE`] for one typed
-	/// in.
-	pub code: String,
-	pub name: String,
 	pub minutes: f64,
 	pub kcal: f64,
-}
-
-impl Workout {
-	pub fn kind(&self) -> activities::Kind {
-		activities::by_code(&self.code).map_or(activities::Kind::Custom, |activity| activity.kind)
-	}
 }
 
 /// A drink of water.
@@ -210,10 +197,8 @@ pub enum Rating {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Day {
 	pub entries: Vec<Entry>,
+	/// What the Fitness Tracker has for the day. It is changed there.
 	pub workouts: Vec<Workout>,
-	/// The workouts the Fitness Tracker has. They count like the others, and
-	/// are changed there.
-	pub recorded: Vec<Workout>,
 	pub drinks: Vec<Drink>,
 	/// The goals of that day, or today's for a day without its own. `None`
 	/// before there is a profile.
@@ -222,7 +207,7 @@ pub struct Day {
 
 impl Day {
 	pub fn is_empty(&self) -> bool {
-		self.entries.is_empty() && self.exercise().next().is_none() && self.drinks.is_empty()
+		self.entries.is_empty() && self.workouts.is_empty() && self.drinks.is_empty()
 	}
 
 	pub fn nutrients(&self) -> Vec<Nutrients> {
@@ -237,13 +222,8 @@ impl Day {
 		self.entries.iter().map(Entry::kcal).sum()
 	}
 
-	/// Every workout, wherever it was recorded.
-	pub fn exercise(&self) -> impl Iterator<Item = &Workout> {
-		self.workouts.iter().chain(&self.recorded)
-	}
-
 	pub fn burned_kcal(&self) -> f64 {
-		self.exercise().map(|workout| workout.kcal).sum()
+		self.workouts.iter().map(|workout| workout.kcal).sum()
 	}
 
 	/// The day's goal, with what activity earned.
@@ -385,17 +365,12 @@ mod tests {
 		let mut day = day(2600.0);
 		assert_eq!(day.rating(), Some(Rating::OffTrack));
 		day.workouts.push(Workout {
-			id: "w".into(),
 			date: day.entries[0].date,
-			time: day.entries[0].time,
-			code: "01015".into(),
-			name: "Bicycling".into(),
 			minutes: 40.0,
 			kcal: 400.0,
 		});
 		assert_eq!(day.goal_kcal(), Some(2400.0));
 		assert_eq!(day.rating(), Some(Rating::OnTrack));
-		assert_eq!(day.workouts[0].kind(), activities::Kind::Bicycling);
 	}
 
 	#[test]

@@ -189,7 +189,7 @@ impl Reader {
 			.borrow_mut()
 			.connection()
 			.query_row(
-				"SELECT min(date) FROM (SELECT date FROM food_entries UNION ALL SELECT date FROM food_drinks UNION ALL SELECT date FROM food_workouts UNION ALL SELECT date FROM fitness_workouts) WHERE date != ''",
+				"SELECT min(date) FROM (SELECT date FROM food_entries UNION ALL SELECT date FROM food_drinks UNION ALL SELECT date FROM fitness_workouts) WHERE date != ''",
 				[],
 				|row| row.get(0),
 			)
@@ -484,7 +484,9 @@ impl Reader {
 				.filter(|(_, day)| !day.drinks.is_empty() || !day.entries.is_empty())
 				.map(|(date, day)| Sample::day(*date, day.water_ml()))
 				.collect()),
-			(FOOD_EXERCISE, None) => self.workouts(|day| day.exercise().map(|w| w.minutes).sum()),
+			(FOOD_EXERCISE, None) => {
+				self.workouts(|day| day.workouts.iter().map(|w| w.minutes).sum())
+			}
 			(FOOD_BURNED, None) => self.workouts(FoodDay::burned_kcal),
 			(FOOD_FASTING, None) => self.fasting(),
 			(WORK_TRACKED, None) => self.work(),
@@ -529,7 +531,7 @@ impl Reader {
 		let days = self
 			.food_days()?
 			.iter()
-			.filter(|(_, day)| day.exercise().next().is_some())
+			.filter(|(_, day)| !day.workouts.is_empty())
 			.map(|(date, day)| (*date, of(day)))
 			.collect();
 		Ok(from_the_first_on(days, self.today))

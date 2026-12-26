@@ -1,7 +1,7 @@
 # Fitness Tracker
 
 **Fitness** in the [quick menu](./tasks.md#the-quick-menu) of the Android app
-records workouts outdoors with GPS, and counts steps. It is a port of
+records workouts outdoors with GPS, keeps the ones you enter, and counts steps. It is a port of
 [FitoTrack](https://codeberg.org/jannis/FitoTrack) by Jannis Scheibe
 (GPL-3.0-or-later) to Rust: its formulas and features are kept, and what it
 records is stored and [synced](./database-schema.md#fitness) like everything
@@ -22,7 +22,21 @@ sideways for the weeks before, or tap the calendar for any date up to today.
 - **The seven days** up to it, added up.
 - Every **workout before it**, by month.
 
-**Enter by hand** starts on the day in view.
+## Adding a workout
+
+**+** offers the activities you did lately. On the phone one opens the recording
+screen; on a computer it opens the form to enter it.
+
+- **Another activity** has about a hundred more, from tennis and yoga to weight
+  lifting and snow shoveling, with a search. What is not there either is
+  **Other**: say what it was, and enter its energy. The same list is behind
+  **More activities** wherever an activity is chosen. One you did is offered at
+  once from then on.
+- **Enter by hand** starts with a run. Both are about the day in view.
+- **Import GPX files** brings in routes.
+
+**Energy burned** is worked out from the activity, how long it took, the distance
+and your weight. Type it to use what a machine or a watch said instead.
 
 ## Recording
 
@@ -111,7 +125,8 @@ them, with a chart to compare and what each activity had a share in.
 
 ## Activities and intervals
 
-Running, walking, hiking, cycling, inline skating and more are there. Under
+Running, walking, hiking, cycling, inline skating and more are offered at once,
+and [many others](#adding-a-workout) behind a button. Under
 **Settings → Activities** you can add your own, with a picture, a color, the
 effort it takes ([MET](https://en.wikipedia.org/wiki/Metabolic_equivalent_of_task))
 and what is counted: steps, pedal strokes or repetitions.
@@ -168,8 +183,8 @@ you live.
 
 ## With the rest of the app
 
-- **Food Tracker**: the energy of a workout counts as burned on its day, and it
-  is listed there under Activity.
+- **Food Tracker**: the energy of a workout counts as burned on its day, which
+  raises that day's goal. Activities logged there before were moved here.
 - **Goals, habits and dashboards** can use distance, time, number, energy and
   ascent of all workouts or of one activity, and steps and active minutes. See
   [Measurements, goals and rules](./metrics.md).
@@ -198,7 +213,10 @@ is only used while the recording screen is open or something is recorded.
   devices write a point a minute, which FitoTrack takes for standing still.
 - FitoTrack's list of features has starting and stopping with NFC, but its
   source has nothing for it, so there is none here.
-- Workouts in a gym are left out for now.
+- Workouts in a gym are entered by hand, not recorded set by set.
+- The long list of activities and their efforts is
+  [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker)'s selection from
+  the [Compendium of Physical Activities](https://pubmed.ncbi.nlm.nih.gov/38242596/).
 
 ## Code
 

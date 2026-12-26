@@ -12,7 +12,7 @@
 //!
 //! * [`nutrients`] and [`item`]: a food and what 100 g of it holds
 //! * [`profile`]: who the goals are for
-//! * [`diary`], [`recipe`], [`activities`] and [`trends`]: what was recorded
+//! * [`diary`], [`recipe`] and [`trends`]: what was recorded
 //! * [`open_food_facts`], [`usda`] and [`search`]: finding foods
 //! * [`parser`] and [`reader`]: foods from text, speech and photos
 //! * [`barcode`]: the number under a barcode in a photo
@@ -23,7 +23,6 @@
 //! foods and amounts; what they hold always comes from a database or the
 //! person.
 
-pub mod activities;
 pub mod barcode;
 pub mod diary;
 pub mod emoji;

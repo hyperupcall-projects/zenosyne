@@ -6,15 +6,14 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use dioxus::prelude::*;
-use zenosyne_core::food::activities::{Activity, burned_kcal};
 use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::profile::WEIGHT_KG;
-use zenosyne_core::food::{Drink, Entry, Weight, Workout, activities, new_id};
+use zenosyne_core::food::{Drink, Entry, Weight, new_id};
 
 use super::detail::{AmountFields, energy_line};
 use super::widgets::{Dialog as Sheet, Icon, NumberField, TextField, choices, icon, parse};
-use super::{Notice, Screen, Tracker, you};
+use super::{Screen, Tracker, you};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
@@ -28,11 +27,6 @@ pub enum Dialog {
 	Foods(NaiveDate),
 	/// Energy without a food from a database.
 	Quick,
-	/// How long an activity was done.
-	Activity(&'static Activity),
-	/// Energy burned, as another device measured it.
-	CustomActivity,
-	Workout(Workout),
 	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
@@ -49,9 +43,6 @@ pub fn Dialogs() -> Element {
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
 		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
 		Some(Dialog::Quick) => rsx! { Quick {} },
-		Some(Dialog::Activity(activity)) => rsx! { ActivityLog { code: activity.code } },
-		Some(Dialog::CustomActivity) => rsx! { CustomActivity {} },
-		Some(Dialog::Workout(workout)) => rsx! { WorkoutEdit { workout } },
 		Some(Dialog::Profile(field)) => rsx! { you::ProfileField { field } },
 	}
 }
@@ -462,188 +453,6 @@ fn Quick() -> Element {
 				NumberField { label: "Protein", value: protein, unit: "g" }
 			}
 			p { class: "hint", "Macros are optional." }
-		}
-	}
-}
-
-/// How long an activity from the list took.
-#[component]
-fn ActivityLog(code: &'static str) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let units = tracker.units();
-	let minutes = use_signal(|| "60".to_owned());
-	let Some(activity) = activities::by_code(code) else {
-		return rsx! {};
-	};
-	let weight = tracker
-		.data
-		.read()
-		.as_ref()
-		.and_then(super::Data::weight_kg);
-	// Without a weight, an average one gives a first idea.
-	let kg = weight.unwrap_or(70.0);
-	let time = parse(&minutes.read()).filter(|minutes| *minutes > 0.0 && *minutes <= 1440.0);
-	let kcal = burned_kcal(activity.met, kg, time.unwrap_or(0.0));
-	rsx! {
-		Sheet {
-			title: "{activity.name}",
-			on_close: move |()| dialog.set(None),
-			footer: rsx! {
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: time.is_none(),
-					onclick: move |_| {
-						if let Some(minutes) = time {
-							let (date, time) = tracker.at(*tracker.target.peek());
-							log_workout(tracker, Workout {
-								id: new_id(),
-								date,
-								time,
-								code: activity.code.to_owned(),
-								name: activity.name.to_owned(),
-								minutes,
-								kcal,
-							});
-						}
-					},
-					"Add"
-				}
-			},
-			p { class: "hint", "{activity.description}" }
-			NumberField { label: "Duration", value: minutes, unit: "min", autofocus: true }
-			p { class: "food-amount-energy",
-				strong { "{units.energy(kcal)}" }
-				if weight.is_none() {
-					span { class: "hint", " for a weight of 70 kg. Log yours for a better estimate." }
-				}
-			}
-		}
-	}
-}
-
-fn log_workout(tracker: Tracker, workout: Workout) {
-	let mut dialog = tracker.dialog;
-	let goals = tracker.data.peek().as_ref().and_then(|data| data.goals);
-	tracker.write(
-		Some(Notice {
-			text: format!("Added {}", workout.name),
-			undo: Vec::new(),
-		}),
-		move |store| store.put_workout(&workout, goals),
-	);
-	dialog.set(None);
-	tracker.done();
-}
-
-#[component]
-fn CustomActivity() -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let units = tracker.units();
-	let (name, energy, minutes) = (
-		use_signal(String::new),
-		use_signal(String::new),
-		use_signal(String::new),
-	);
-	let kcal = parse(&energy.read())
-		.filter(|energy| *energy > 0.0)
-		.map(|energy| units.energy_from_input(energy));
-	rsx! {
-		Sheet {
-			title: "Custom activity",
-			on_close: move |()| dialog.set(None),
-			footer: rsx! {
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: kcal.is_none(),
-					onclick: move |_| {
-						if let Some(kcal) = kcal {
-							let (date, time) = tracker.at(*tracker.target.peek());
-							let name = name.peek().trim().to_owned();
-							log_workout(tracker, Workout {
-								id: new_id(),
-								date,
-								time,
-								code: activities::CUSTOM_CODE.to_owned(),
-								name: if name.is_empty() { "Custom activity".into() } else { name },
-								minutes: parse(&minutes.peek()).unwrap_or(0.0).clamp(0.0, 1440.0),
-								kcal,
-							});
-						}
-					},
-					"Add"
-				}
-			},
-			p { class: "hint",
-				"Enter the energy burned directly, for workouts that aren't in the list or readings from a fitness tracker."
-			}
-			NumberField { label: "Energy burned", value: energy, unit: units.energy_unit(), placeholder: "e.g. 250" }
-			TextField { label: "Name (optional)", value: name, placeholder: "e.g. Evening bike commute" }
-			NumberField { label: "Duration (optional)", value: minutes, unit: "min" }
-		}
-	}
-}
-
-#[component]
-fn WorkoutEdit(workout: Workout) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let units = tracker.units();
-	let energy = use_signal(|| units.energy_value(workout.kcal).to_string());
-	let minutes = use_signal(|| trimmed(workout.minutes, 0));
-	let before = workout.clone();
-	let id = workout.id.clone();
-	// The energy follows the time, until it is typed in itself.
-	let scaled = use_memo(move || {
-		let time = parse(&minutes.read())?;
-		(before.minutes > 0.0 && (time - before.minutes).abs() > f64::EPSILON)
-			.then(|| before.kcal * time / before.minutes)
-	});
-	rsx! {
-		Sheet {
-			title: "{workout.name}",
-			on_close: move |()| dialog.set(None),
-			footer: rsx! {
-				button {
-					class: "btn danger",
-					r#type: "button",
-					onclick: move |_| {
-						let id = id.clone();
-						tracker.write(None, move |store| store.delete_workout(&id));
-						dialog.set(None);
-					},
-					"Delete"
-				}
-				button {
-					class: "btn primary",
-					r#type: "button",
-					onclick: move |_| {
-						let typed = parse(&energy.peek()).map(|energy| units.energy_from_input(energy));
-						let unchanged = *energy.peek() == units.energy_value(workout.kcal).to_string();
-						let kcal = match scaled() {
-							Some(scaled) if unchanged => scaled,
-							_ if unchanged => workout.kcal,
-							_ => typed.unwrap_or(workout.kcal),
-						};
-						let changed = Workout {
-							kcal: kcal.max(0.0),
-							minutes: parse(&minutes.peek()).unwrap_or(workout.minutes).clamp(0.0, 1440.0),
-							..workout.clone()
-						};
-						tracker.write(None, move |store| store.put_workout(&changed, None));
-						dialog.set(None);
-					},
-					"Save"
-				}
-			},
-			NumberField { label: "Duration", value: minutes, unit: "min" }
-			NumberField { label: "Energy burned", value: energy, unit: units.energy_unit() }
-			if let Some(kcal) = scaled() {
-				p { class: "hint", "That is about {units.energy(kcal)} for the new time, unless you type another." }
-			}
 		}
 	}
 }

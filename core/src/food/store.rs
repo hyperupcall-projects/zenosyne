@@ -20,8 +20,7 @@ use super::profile::{Goals, Settings};
 use super::recipe::Recipe;
 use super::trends::Summary;
 use crate::settings::schema::{
-	FOOD_DAYS, FOOD_DRINKS, FOOD_ENTRIES, FOOD_FASTS, FOOD_LIBRARY, FOOD_PRODUCTS, FOOD_WORKOUTS,
-	Table,
+	FOOD_DAYS, FOOD_DRINKS, FOOD_ENTRIES, FOOD_FASTS, FOOD_LIBRARY, FOOD_PRODUCTS, Table,
 };
 use crate::task_db::{self, Database};
 
@@ -99,24 +98,14 @@ fn entry(row: EntryRow) -> Option<Entry> {
 	})
 }
 
-/// The Fitness Tracker's workouts of these days, as the diary has its own.
-fn recorded(db: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<Workout>> {
-	use crate::fitness::store;
-	let workouts = store::between(db, from, to)?;
-	if workouts.is_empty() {
-		return Ok(Vec::new());
-	}
-	let activities = crate::fitness::Activities::with(store::own_activities(db)?);
-	Ok(workouts
+/// The Fitness Tracker's workouts of these days.
+fn workouts(db: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<Workout>> {
+	Ok(crate::fitness::store::between(db, from, to)?
 		.into_iter()
 		.map(|workout| Workout {
 			date: workout.date,
-			time: workout.started_at.with_timezone(&Local).time(),
-			code: String::new(),
-			name: activities.get(&workout.activity).name.clone(),
 			minutes: workout.active_ms as f64 / 60_000.0,
 			kcal: workout.energy_kcal,
-			id: workout.id,
 		})
 		.collect())
 }
@@ -204,14 +193,9 @@ impl Store {
 					day.entries.push(found);
 				}
 			}
-			for found in FOOD_WORKOUTS.parsed::<Workout>(db, IN_RANGE, range)? {
+			for found in workouts(db, from, to)? {
 				if let Some(day) = days.get_mut(&found.date) {
 					day.workouts.push(found);
-				}
-			}
-			for found in recorded(db, from, to)? {
-				if let Some(day) = days.get_mut(&found.date) {
-					day.recorded.push(found);
 				}
 			}
 			for found in FOOD_DRINKS.parsed::<Drink>(db, IN_RANGE, range)? {
@@ -305,18 +289,6 @@ impl Store {
 			}
 			Ok(())
 		})
-	}
-
-	pub fn put_workout(&self, workout: &Workout, goals: Option<Goals>) -> Result<()> {
-		let row = object(workout)?;
-		self.write(|db| {
-			FOOD_WORKOUTS.upsert(db, &row).map_err(text)?;
-			settle(db, workout.date, goals)
-		})
-	}
-
-	pub fn delete_workout(&self, id: &str) -> Result<()> {
-		self.remove(&FOOD_WORKOUTS, id)
 	}
 
 	pub fn put_drink(&self, drink: &Drink) -> Result<()> {
@@ -686,16 +658,20 @@ mod tests {
 			ml: 250.5,
 		};
 		store.put_drink(&drink).unwrap();
+		let start = chrono::TimeZone::from_local_datetime(&Local, &date(2).and_time(time(18)))
+			.unwrap()
+			.to_utc();
+		let mut ride =
+			crate::fitness::Workout::new("cycling", start, chrono::Duration::minutes(30));
+		ride.energy_kcal = 300.0;
+		crate::fitness::Store::at(store.path())
+			.put(&ride, None)
+			.unwrap();
 		let workout = Workout {
-			id: "w".into(),
 			date: date(2),
-			time: time(18),
-			code: "01015".into(),
-			name: "Bicycling".into(),
 			minutes: 30.0,
 			kcal: 300.0,
 		};
-		store.put_workout(&workout, None).unwrap();
 
 		let day = store.day(date(2), None).unwrap();
 		assert_eq!(day.entries, [early.clone(), late.clone()]);
@@ -873,7 +849,7 @@ mod tests {
 			.write(|db| {
 				db.execute_batch(
 					"INSERT INTO notes (id,color) VALUES ('n','mint');
-					 DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
+					 DROP TABLE food_entries; DROP TABLE food_drinks;
 					 DROP TABLE measurement_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 					 DROP TABLE food_days; DROP TABLE food_products;
 					 PRAGMA user_version=24;",

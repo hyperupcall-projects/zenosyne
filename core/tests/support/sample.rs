@@ -5,9 +5,8 @@
 use std::path::Path;
 
 use chrono::{Days, NaiveDate, NaiveTime};
-use zenosyne_core::food::{
-	Drink, Entry, Food, Nutrients, Store as FoodStore, Unit as Portion, Workout,
-};
+use zenosyne_core::fitness::{Store as FitnessStore, Workout};
+use zenosyne_core::food::{Drink, Entry, Food, Nutrients, Store as FoodStore, Unit as Portion};
 use zenosyne_core::habits::{Habit, Mark, store::Storage};
 use zenosyne_core::metrics::{Better, Definition, Kind, Reading, Store, Unit};
 use zenosyne_core::screen_time::report::{AppDay, Day as ScreenDay};
@@ -25,6 +24,7 @@ fn wobble(back: u64, kind: u64) -> f64 {
 pub fn fill(path: &Path, today: NaiveDate) {
 	let store = Store::at(path);
 	let food = FoodStore::at(path);
+	let fitness = FitnessStore::at(path);
 	let pages = Definition::new(
 		"Pages read",
 		Unit::parse("pages"),
@@ -74,16 +74,12 @@ pub fn fill(path: &Path, today: NaiveDate) {
 			.unwrap();
 		}
 		if wobble(back, 9) > 0.55 {
-			let run = Workout {
-				id: format!("run-{back}"),
-				date: day,
-				time: NaiveTime::from_hms_opt(18, 0, 0).unwrap(),
-				code: "custom".into(),
-				name: "Run".into(),
-				minutes: (20.0 + 30.0 * wobble(back, 10)).round(),
-				kcal: 250.0,
-			};
-			food.put_workout(&run, None).unwrap();
+			let start = zenosyne_core::calendar::at_clock(day, 18, 0).to_utc();
+			let minutes = (20.0 + 30.0 * wobble(back, 10)).round() as i64;
+			let mut run = Workout::new("running", start, chrono::Duration::minutes(minutes));
+			run.id = format!("run-{back}");
+			run.energy_kcal = 250.0;
+			fitness.put(&run, None).unwrap();
 		}
 		if wobble(back, 11) > 0.3 {
 			stretch.marks.insert(day, Mark::Yes);

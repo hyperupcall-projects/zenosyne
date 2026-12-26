@@ -5,13 +5,12 @@
 use std::time::{Duration as Wait, Instant};
 
 use chrono::Duration;
-use zenosyne_core::food::activities;
 use zenosyne_core::food::item::Portion;
 use zenosyne_core::food::parser::parse;
 use zenosyne_core::food::profile::{Activity, Gender, Goal};
 use zenosyne_core::food::recipe::Ingredient;
 use zenosyne_core::food::store::now;
-use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
+use zenosyne_core::food::{Drink, Nutrients, Source, Unit, new_id};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
 
 use super::*;
@@ -136,26 +135,19 @@ fn fill(store: &Store, config: &Config) {
 	}
 	let goals = food::store::goals(settings, &store.weights().unwrap(), today);
 	store.put_entries(&entries, goals).unwrap();
-	let running = activities::ACTIVITIES
-		.iter()
-		.find(|activity| activity.name.to_lowercase().contains("running"))
-		.unwrap();
-	store
-		.put_workout(
-			&Workout {
-				id: new_id(),
-				date: today,
-				time: time(8),
-				code: running.code.into(),
-				name: running.name.into(),
-				minutes: 30.0,
-				kcal: 310.0,
-			},
-			goals,
-		)
-		.unwrap();
+	burn(store, today, 310.0);
 	store.save(&Saved::Recipe(porridge())).unwrap();
 	store.save(&Saved::Food(yogurt())).unwrap();
+}
+
+/// Has the Fitness Tracker record half an hour of running.
+fn burn(store: &Store, date: NaiveDate, kcal: f64) {
+	let start = zenosyne_core::calendar::at_clock(date, 8, 15).to_utc();
+	let mut run = zenosyne_core::fitness::Workout::new("running", start, Duration::minutes(30));
+	run.energy_kcal = kcal;
+	zenosyne_core::fitness::Store::at(store.path())
+		.put(&run, None)
+		.unwrap();
 }
 
 #[component]
@@ -315,7 +307,10 @@ fn home_shows_any_day_that_is_picked() {
 	);
 	assert_all(&html, &["kcal left", "Chickpea curry"]);
 	// What is added next goes to the same day.
-	assert!(!html.contains("310 kcal"), "today's run: {html}");
+	assert!(
+		!html.contains("<strong>310</strong>"),
+		"today's run: {html}"
+	);
 }
 
 #[test]
@@ -336,7 +331,7 @@ fn home_opens_on_today_whatever_was_picked() {
 			tracker.go(Tab::Home);
 			assert_eq!(tracker.shown_day(), tracker.today());
 		},
-		"310 kcal",
+		"<strong>310</strong>",
 	);
 	assert!(!html.contains("Pasta"), "{html}");
 	// The picker is on Home, where the title is, and nowhere else.
@@ -354,24 +349,18 @@ fn home_opens_on_today_whatever_was_picked() {
 }
 
 #[test]
-fn what_the_fitness_tracker_recorded_is_burned_but_not_changed_here() {
+fn what_the_fitness_tracker_recorded_is_burned_but_not_listed_here() {
 	let html = render(
 		"home-recorded",
 		true,
 		unchanged,
-		|tracker| {
-			let start = zenosyne_core::clock::utc_now();
-			let mut ride =
-				zenosyne_core::fitness::Workout::new("cycling", start, Duration::minutes(50));
-			ride.energy_kcal = 412.0;
-			zenosyne_core::fitness::Store::at(tracker.store.peek().path())
-				.put(&ride, None)
-				.unwrap();
-		},
-		"50 min · Fitness Tracker",
+		|tracker| burn(&tracker.store.peek(), tracker.today(), 412.0),
+		// With the 310 kcal there were.
+		"<strong>722</strong>",
 	);
-	// With the 310 kcal of the run that was added here.
-	assert_all(&html, &["Cycling", "412 kcal", "722"]);
+	for gone in ["Activity", "Running", "412 kcal"] {
+		assert!(!html.contains(gone), "{gone}: {html}");
+	}
 }
 
 #[test]
@@ -727,20 +716,6 @@ fn recipes_are_listed_and_written() {
 }
 
 #[test]
-fn activities_are_listed_by_kind() {
-	let html = render(
-		"activities",
-		false,
-		unchanged,
-		|tracker| tracker.open(Screen::Activities),
-		"Custom activity",
-	);
-	for kind in activities::Kind::ALL {
-		assert!(html.contains(kind.label()), "{}", kind.label());
-	}
-}
-
-#[test]
 fn fasting_warns_before_the_first_time_and_then_counts() {
 	let html = render(
 		"fasting-new",
@@ -810,10 +785,6 @@ fn every_sheet_can_be_drawn() {
 		};
 	}
 	use you::Field;
-	let running = sheet!("activity", "Duration", |_| Dialog::Activity(
-		&activities::ACTIVITIES[0]
-	));
-	assert!(running.contains("kcal"), "{running}");
 	let add = sheet!("add", "Water", |tracker| Dialog::Add(tracker.today()));
 	// What there was to drink today is said where more is added.
 	assert_all(&add, &["Food", "1050 / 1700 ml"]);
@@ -821,7 +792,6 @@ fn every_sheet_can_be_drawn() {
 	sheet!("water", "Water", |tracker| Dialog::Water(tracker.today()));
 	sheet!("weight", "Save", |tracker| Dialog::Weight(tracker.today()));
 	sheet!("quick", "Quick add", |_| Dialog::Quick);
-	sheet!("custom", "Custom activity", |_| Dialog::CustomActivity);
 	let foods = sheet!("foods", "Delete all", |tracker| Dialog::Foods(
 		tracker.today()
 	));
