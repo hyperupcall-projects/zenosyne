@@ -924,6 +924,7 @@ fn top_level_navigation_leaves_the_range_and_keeps_only_day_planning_open() {
 		Screen::Travel,
 		Screen::Habits,
 		Screen::Notes,
+		Screen::Me,
 		Screen::People,
 		Screen::BrainDump,
 		Screen::Settings,

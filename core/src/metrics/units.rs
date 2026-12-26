@@ -90,6 +90,7 @@ units! {
 	FluidOunce Volume "fl oz" 29.573_529_562_5 ["floz", "fl. oz", "fluid ounce", "fluid ounces"];
 	Centimeter Length "cm" 1.0 ["centimeter", "centimeters", "centimetre", "centimetres"];
 	Inch Length "in" 2.54 ["inch", "inches"];
+	Foot Length "ft" 30.48 ["foot", "feet"];
 	Meter Length "m" 100.0 ["meter", "meters", "metre", "metres"];
 	Kilometer Length "km" 100_000.0 ["kms", "kilometer", "kilometers", "kilometre", "kilometres"];
 	Mile Length "mi" 160_934.4 ["mile", "miles"];

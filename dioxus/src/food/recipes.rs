@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::recipe::tags;
 use zenosyne_core::food::{Nutrient, Recipe, Saved, new_id};
+use zenosyne_core::units::Units;
 
 use super::detail::energy_line;
 use super::widgets::{Icon, NumberField, TextField, empty, icon, parse, thumb};
@@ -28,7 +29,7 @@ fn new_recipe() -> Recipe {
 pub fn Recipes() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut query = use_signal(String::new);
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let data = tracker.data.read();
 	let recipes: Vec<Recipe> = data
 		.as_ref()
@@ -82,7 +83,7 @@ pub fn Recipes() -> Element {
 				}
 			}
 			for recipe in shown {
-				{recipe_row(tracker, recipe, &settings)}
+				{recipe_row(tracker, recipe, units)}
 			}
 			if recipes.is_empty() {
 				{empty("No recipes yet", "Build a meal from multiple ingredients and reuse it like any other food.")}
@@ -97,19 +98,13 @@ pub fn Recipes() -> Element {
 	}
 }
 
-fn recipe_row(
-	tracker: Tracker,
-	recipe: &Recipe,
-	settings: &zenosyne_core::food::Settings,
-) -> Element {
+fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
 	let food = recipe.food();
 	let (amount, unit) = food.default_amount();
 	let energy = food
 		.nutrients(amount, unit)
 		.kcal
-		.map_or("—".to_owned(), |kcal| {
-			format!("{} {}", settings.energy(kcal), settings.energy_unit())
-		});
+		.map_or("—".to_owned(), |kcal| units.energy(kcal));
 	let label = food.amount_label(amount, unit);
 	let (edited, opened) = (recipe.clone(), food.clone());
 	let tags = recipe.tags.join(" · ");
@@ -154,7 +149,7 @@ fn recipe_row(
 pub fn RecipeEdit() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut recipe = tracker.recipe;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let text = |value: Option<f64>| value.map_or(String::new(), |value| trimmed(value, 1));
 	let name = use_signal(|| recipe.peek().name.clone());
 	let notes = use_signal(|| recipe.peek().description.clone());
@@ -255,7 +250,7 @@ pub fn RecipeEdit() -> Element {
 							span { class: "hint",
 								"{ingredient.food.amount_label(ingredient.amount, ingredient.unit())}"
 								if let Some(kcal) = ingredient.nutrients().kcal {
-									" · {settings.energy(kcal)} {settings.energy_unit()}"
+									" · {units.energy(kcal)}"
 								}
 							}
 						}
@@ -295,7 +290,7 @@ pub fn RecipeEdit() -> Element {
 				NumberField { label: "Servings (optional)", value: servings }
 				if !draft.ingredients.is_empty() {
 					p { class: "hint", "In {food.amount_label(amount, unit)}:" }
-					{energy_line(&food, amount, unit, &settings)}
+					{energy_line(&food, amount, unit, units)}
 					if draft.ingredients.iter().any(|part| part.nutrients().get(Nutrient::Energy).is_none()) {
 						p { class: "warning-text", "An ingredient does not state its energy, so there is more than this." }
 					}

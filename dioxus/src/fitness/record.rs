@@ -81,7 +81,7 @@ fn prepare(mut tracker: Tracker) -> Result<(), String> {
 				resumed.0.id.clone()
 			}),
 		activity: data.activities.get(wanted).clone(),
-		options: Options::new(&settings, data.weight_kg),
+		options: Options::new(&settings, tracker.units(), data.weight_kg),
 		intervals: None,
 		resumed,
 	};

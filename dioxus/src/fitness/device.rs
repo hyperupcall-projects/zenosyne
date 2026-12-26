@@ -124,6 +124,7 @@ pub fn publish(config: &Config, first: bool) {
 	let plan = Plan {
 		settings: config.fitness.clone(),
 		device: config.fitness_device.clone(),
+		units: config.appearance.units(),
 		weight_kg: store.weight(today).unwrap_or_default(),
 	};
 	match plan.publish(&files) {

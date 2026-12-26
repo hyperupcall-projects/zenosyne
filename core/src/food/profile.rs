@@ -18,12 +18,8 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use super::meals::Shares;
-use super::nutrients::{
-	CARBS_KCAL_PER_G, FAT_KCAL_PER_G, KJ_PER_KCAL, Nutrient, PROTEIN_KCAL_PER_G, trimmed,
-};
+use super::nutrients::{CARBS_KCAL_PER_G, FAT_KCAL_PER_G, Nutrient, PROTEIN_KCAL_PER_G};
 
-pub const LB_PER_KG: f64 = 1.0 / 0.453_592_37;
-pub const CM_PER_INCH: f64 = 2.54;
 /// Kilocalories a day that change weight by a kilogram a week.
 const KCAL_PER_KG_PER_WEEK: f64 = 1100.0;
 /// What a goal to lose or gain weight changes without a weekly rate.
@@ -39,11 +35,10 @@ pub const HEIGHT_CM: std::ops::RangeInclusive<f64> = 30.0..=300.0;
 pub const WEIGHT_KG: std::ops::RangeInclusive<f64> = 2.0..=640.0;
 pub const WATER_ML: std::ops::RangeInclusive<f64> = 100.0..=10_000.0;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Gender {
 	Male,
-	#[default]
 	Female,
 	NonBinary,
 }
@@ -181,13 +176,15 @@ impl Macros {
 }
 
 /// The Food Tracker's settings, shared with every device (the `food`
-/// section). Weight is not here: it is measured again and again, and the last
-/// measurement counts.
+/// section). The birthday, gender and height are entered on the Me page (see
+/// [`crate::me`]) and are kept here, where they have always been. Weight is
+/// not: it is measured again and again, and the last measurement counts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Settings {
 	pub birthday: Option<NaiveDate>,
-	pub gender: Gender,
+	/// `None` until it was chosen.
+	pub gender: Option<Gender>,
 	pub reference: Reference,
 	pub height_cm: Option<f64>,
 	pub activity: Activity,
@@ -202,9 +199,6 @@ pub struct Settings {
 	pub macros: Macros,
 	pub meal_shares: Shares,
 	pub water_goal_ml: Option<f64>,
-	/// Pounds, ounces and fluid ounces.
-	pub imperial: bool,
-	pub kilojoules: bool,
 	pub hide_activity: bool,
 	pub hide_water: bool,
 	pub hide_weight: bool,
@@ -319,27 +313,37 @@ pub struct Target {
 }
 
 impl Settings {
+	/// Whether nothing was set yet.
+	pub fn is_default(&self) -> bool {
+		*self == Self::default()
+	}
+
 	pub fn age(&self, today: NaiveDate) -> Option<i64> {
-		self.birthday
-			.map(|birthday| today.signed_duration_since(birthday).num_days() / 365)
-			.filter(|age| (0..=130).contains(age))
+		today.years_since(self.birthday?).map(i64::from)
 	}
 
 	/// Whether there is enough to work out goals from, given a weight.
 	pub fn is_set_up(&self) -> bool {
-		self.birthday.is_some() && self.height_cm.is_some_and(|cm| HEIGHT_CM.contains(&cm))
+		self.birthday.is_some()
+			&& self.gender.is_some()
+			&& self.height_cm.is_some_and(|cm| HEIGHT_CM.contains(&cm))
 	}
 
 	fn route(&self) -> Route {
 		match (self.gender, self.reference) {
-			(Gender::Male, _) | (Gender::NonBinary, Reference::TestosteroneTypical) => Route::Male,
-			(Gender::Female, _) | (Gender::NonBinary, Reference::EstrogenTypical) => Route::Female,
-			(Gender::NonBinary, Reference::Averaged) => Route::Averaged,
+			(Some(Gender::Male), _) | (Some(Gender::NonBinary), Reference::TestosteroneTypical) => {
+				Route::Male
+			}
+			(Some(Gender::Female), _) | (Some(Gender::NonBinary), Reference::EstrogenTypical) => {
+				Route::Female
+			}
+			(Some(Gender::NonBinary), Reference::Averaged) | (None, _) => Route::Averaged,
 		}
 	}
 
 	/// The energy a day takes, by the 2005 equations.
 	pub fn expenditure(&self, weight_kg: f64, today: NaiveDate) -> Option<f64> {
+		self.gender?;
 		let age = self.age(today)? as f64;
 		let height = self.height_cm? / 100.0;
 		let (male, female) = self.activity.coefficients();
@@ -444,67 +448,6 @@ impl Settings {
 			),
 		]
 	}
-
-	pub fn energy_unit(&self) -> &'static str {
-		if self.kilojoules { "kJ" } else { "kcal" }
-	}
-
-	/// Kilocalories as the number shown, in the chosen unit.
-	pub fn energy(&self, kcal: f64) -> i64 {
-		(if self.kilojoules {
-			kcal * KJ_PER_KCAL
-		} else {
-			kcal
-		})
-		.round() as i64
-	}
-
-	/// The other way: a number typed in the chosen unit, as kilocalories.
-	pub fn energy_from_input(&self, value: f64) -> f64 {
-		if self.kilojoules {
-			value / KJ_PER_KCAL
-		} else {
-			value
-		}
-	}
-
-	pub fn weight_unit(&self) -> &'static str {
-		if self.imperial { "lb" } else { "kg" }
-	}
-
-	pub fn weight(&self, kg: f64) -> String {
-		trimmed(if self.imperial { kg * LB_PER_KG } else { kg }, 1)
-	}
-
-	pub fn weight_from_input(&self, value: f64) -> f64 {
-		if self.imperial {
-			value / LB_PER_KG
-		} else {
-			value
-		}
-	}
-
-	pub fn water_unit(&self) -> &'static str {
-		if self.imperial { "fl oz" } else { "ml" }
-	}
-
-	pub fn water(&self, ml: f64) -> String {
-		if self.imperial {
-			trimmed(ml / super::item::ML_PER_FLUID_OUNCE, 0)
-		} else {
-			trimmed(ml, 0)
-		}
-	}
-
-	/// A height such as `178 cm` or `5 ft 10 in`.
-	pub fn height(&self, cm: f64) -> String {
-		if self.imperial {
-			let inches = (cm / CM_PER_INCH).round() as i64;
-			format!("{} ft {} in", inches / 12, inches % 12)
-		} else {
-			format!("{} cm", trimmed(cm, 1))
-		}
-	}
 }
 
 #[cfg(test)]
@@ -519,7 +462,7 @@ mod tests {
 	fn person(gender: Gender) -> Settings {
 		Settings {
 			birthday: Some(day(1996, 1, 1)),
-			gender,
+			gender: Some(gender),
 			height_cm: Some(180.0),
 			activity: Activity::Active,
 			..Default::default()
@@ -553,6 +496,18 @@ mod tests {
 		assert!(Settings::default().goals(80.0, today).is_none());
 		assert!(!Settings::default().is_set_up());
 		assert!(person(Gender::Male).is_set_up());
+		// Nor is a gender assumed.
+		let mut unknown = person(Gender::Male);
+		unknown.gender = None;
+		assert!(!unknown.is_set_up() && unknown.goals(80.0, today).is_none());
+	}
+
+	#[test]
+	fn an_age_changes_on_the_birthday() {
+		let person = person(Gender::Male);
+		assert_eq!(person.age(day(2025, 12, 31)), Some(29));
+		assert_eq!(person.age(day(2026, 1, 1)), Some(30));
+		assert_eq!(person.age(day(1995, 1, 1)), None, "not born yet");
 	}
 
 	#[test]
@@ -622,27 +577,5 @@ mod tests {
 		assert_eq!(amount(&male, day(2026, 1, 1), Nutrient::Fiber), 38.0);
 		assert_eq!(male.water_goal(), 1900.0);
 		assert_eq!(person(Gender::NonBinary).water_goal(), 1700.0);
-	}
-
-	#[test]
-	fn amounts_are_shown_in_the_chosen_units() {
-		let mut settings = Settings::default();
-		assert_eq!(
-			(settings.energy(100.0), settings.energy_unit()),
-			(100, "kcal")
-		);
-		assert_eq!(settings.weight(80.04), "80");
-		assert_eq!(settings.height(178.0), "178 cm");
-		settings.kilojoules = true;
-		settings.imperial = true;
-		assert_eq!(
-			(settings.energy(100.0), settings.energy_unit()),
-			(418, "kJ")
-		);
-		near(settings.energy_from_input(418.4), 100.0);
-		assert_eq!(settings.weight(80.0), "176.4");
-		near(settings.weight_from_input(176.3696), 80.0);
-		assert_eq!(settings.height(178.0), "5 ft 10 in");
-		assert_eq!(settings.water(250.0), "8");
 	}
 }

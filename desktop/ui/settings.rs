@@ -418,6 +418,34 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 				|unit| Message::Settings(SettingsMessage::DistanceUnitSelected(unit)),
 				metrics,
 			),
+			choice(
+				"Weight unit",
+				config::WeightUnit::ALL.to_vec(),
+				Some(state.config.appearance.weight_unit),
+				|unit| Message::Settings(SettingsMessage::WeightUnitSelected(unit)),
+				metrics,
+			),
+			choice(
+				"Temperature unit",
+				config::TemperatureUnit::ALL.to_vec(),
+				Some(state.config.appearance.temperature_unit),
+				|unit| Message::Settings(SettingsMessage::TemperatureUnitSelected(unit)),
+				metrics,
+			),
+			choice(
+				"Energy unit",
+				config::EnergyUnit::ALL.to_vec(),
+				Some(state.config.appearance.energy_unit),
+				|unit| Message::Settings(SettingsMessage::EnergyUnitSelected(unit)),
+				metrics,
+			),
+			choice(
+				"Speed unit",
+				config::SpeedUnit::ALL.to_vec(),
+				Some(state.config.appearance.speed_unit),
+				|unit| Message::Settings(SettingsMessage::SpeedUnitSelected(unit)),
+				metrics,
+			),
 			subsection(
 				"Theme",
 				column![
@@ -2545,6 +2573,53 @@ mod tests {
 			message,
 			Message::Settings(SettingsMessage::DistanceUnitSelected(DistanceUnit::Miles))
 		)));
+	}
+
+	#[test]
+	fn the_units_follow_each_other_and_are_kept() {
+		use crate::{app, config::Config};
+		use iced_test::{Simulator, core::Settings};
+		use zenosyne_core::units::{EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
+
+		let mut state = State::blank();
+		let size = iced::Size::new(420.0, 1200.0);
+		let mut ui = Simulator::with_size(
+			Settings::default(),
+			size,
+			preferences(&state, &Metrics::of(size)),
+		);
+		let tops = [
+			"Distance unit",
+			"Weight unit",
+			"Temperature unit",
+			"Energy unit",
+			"Speed unit",
+			"Theme",
+		]
+		.map(|label| ui.find(label).expect(label).bounds().y);
+		assert!(tops.is_sorted(), "{tops:?}");
+		drop(ui);
+
+		for message in [
+			SettingsMessage::WeightUnitSelected(WeightUnit::Pounds),
+			SettingsMessage::TemperatureUnitSelected(TemperatureUnit::Fahrenheit),
+			SettingsMessage::EnergyUnitSelected(EnergyUnit::Kilojoules),
+			SettingsMessage::SpeedUnitSelected(SpeedUnit::MilesPerHour),
+		] {
+			let _ = app::update(&mut state, Message::Settings(message));
+		}
+		let saved = toml::to_string(&state.config).unwrap();
+		let shared: zenosyne_core::config::Config = toml::from_str(&saved).unwrap();
+		assert_eq!(shared.appearance.units(), state.config.appearance.units());
+		assert_eq!(shared.appearance.weight_unit, WeightUnit::Pounds);
+		assert_eq!(
+			shared.appearance.temperature_unit,
+			TemperatureUnit::Fahrenheit
+		);
+		assert_eq!(shared.appearance.energy_unit, EnergyUnit::Kilojoules);
+		assert_eq!(shared.appearance.speed_unit, SpeedUnit::MilesPerHour);
+		let restored: Config = toml::from_str(&saved).unwrap();
+		assert_eq!(restored.appearance, state.config.appearance);
 	}
 
 	#[test]

@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use super::info::{Fact, Info};
 use super::steps::Threshold;
-use super::units::{System, Units};
 
 /// When a recording begins once the countdown is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -331,10 +330,8 @@ impl TraceVisibility {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-	pub units: System,
-	pub kilojoules: bool,
 	pub step_length_m: f64,
-	/// Whether the hint about units and weight was answered.
+	/// Whether the hint about the weight was answered.
 	pub welcomed: bool,
 
 	pub start: StartMode,
@@ -370,8 +367,6 @@ pub struct Settings {
 impl Default for Settings {
 	fn default() -> Self {
 		Self {
-			units: System::Metric,
-			kilojoules: false,
 			step_length_m: 0.79,
 			welcomed: false,
 			start: StartMode::Instant,
@@ -394,12 +389,6 @@ impl Default for Settings {
 			osm_visibility: TraceVisibility::Private,
 			osm_cut_ends: true,
 		}
-	}
-}
-
-impl Settings {
-	pub fn shown_in(&self) -> Units {
-		Units::new(self.units, self.kilojoules)
 	}
 }
 
@@ -447,8 +436,9 @@ mod tests {
 
 	#[test]
 	fn settings_of_an_older_build_get_what_they_lack() {
-		let read: Settings = serde_json::from_str("{\"units\":\"imperial\"}").unwrap();
-		assert_eq!(read.units, System::Imperial);
+		let read: Settings =
+			serde_json::from_str("{\"units\":\"imperial\",\"step_goal\":8000}").unwrap();
+		assert_eq!(read.step_goal, 8000);
 		assert!(read.auto_pause && read.osm_cut_ends);
 		assert_eq!(read.slots, Settings::default().slots);
 		let device: DeviceSettings = serde_json::from_str("{}").unwrap();

@@ -15,7 +15,7 @@ use super::activity::AUTO;
 use super::live;
 use super::recorder::{Event, Options, Phase, Setup};
 use super::steps::{Counter, StepDay};
-use super::{Activities, DeviceSettings, Origin, Settings, Store, Workout, units};
+use super::{Activities, DeviceSettings, Origin, Settings, Store, Units, Workout, units};
 use crate::fsutil::{Kind, write_atomic};
 
 const PLAN: &str = "plan.json";
@@ -35,6 +35,7 @@ pub fn directory(files: &Path) -> PathBuf {
 pub struct Plan {
 	pub settings: Settings,
 	pub device: DeviceSettings,
+	pub units: Units,
 	pub weight_kg: Option<f64>,
 }
 
@@ -85,7 +86,7 @@ pub fn answer(files: &Path, request: &str) -> Result<Value, String> {
 				return Ok(reply([]));
 			}
 			let plan = Plan::read(files);
-			let mut options = Options::new(&plan.settings, plan.weight_kg);
+			let mut options = Options::new(&plan.settings, plan.units, plan.weight_kg);
 			options.alone = true;
 			let setup = Setup {
 				id: super::new_id(),

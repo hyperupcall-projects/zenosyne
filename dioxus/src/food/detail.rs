@@ -7,8 +7,10 @@
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::{shown, trimmed};
 use zenosyne_core::food::{
-	Food, Nutrient, Nutrients, Saved, Settings, Source, Unit, barcode, new_id, parser, search,
+	Food, Nutrient, Nutrients, Saved, Source, Unit, barcode, new_id, parser, search,
 };
+
+use zenosyne_core::units::Units;
 
 use super::widgets::{Icon, NumberField, TextField, Toggle, icon, macro_color, parse, thumb};
 use super::{Screen, ScreenHead, Tracker, worker};
@@ -17,8 +19,7 @@ use super::{Screen, ScreenHead, Tracker, worker};
 #[component]
 pub fn AmountFields(food: Food, amount: Signal<String>, unit: Signal<Unit>) -> Element {
 	let tracker = use_context::<Tracker>();
-	let imperial = tracker.config.read().food.imperial;
-	let units = food.units(imperial);
+	let units = food.units(tracker.units());
 	let current = unit();
 	// An entry can hold a unit its food no longer offers.
 	let missing = !units.contains(&current);
@@ -68,11 +69,11 @@ pub fn AmountFields(food: Food, amount: Signal<String>, unit: Signal<Unit>) -> E
 }
 
 /// What an amount of a food holds, in one line.
-pub fn energy_line(food: &Food, amount: f64, unit: Unit, settings: &Settings) -> Element {
+pub fn energy_line(food: &Food, amount: f64, unit: Unit, units: Units) -> Element {
 	let nutrients = food.nutrients(amount, unit);
-	let energy = nutrients.kcal.map_or("—".to_owned(), |kcal| {
-		format!("{} {}", settings.energy(kcal), settings.energy_unit())
-	});
+	let energy = nutrients
+		.kcal
+		.map_or("—".to_owned(), |kcal| units.energy(kcal));
 	rsx! {
 		p { class: "food-amount-energy",
 			strong { "{energy}" }
@@ -131,7 +132,7 @@ pub fn Detail(food: Food) -> Element {
 			}
 		}
 	});
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let target = (tracker.target)();
 	let current = food();
 	let saved = tracker
@@ -198,7 +199,7 @@ pub fn Detail(food: Food) -> Element {
 					}
 				}
 			}
-			{nutrition(&current, count.unwrap_or(0.0), unit(), &settings)}
+			{nutrition(&current, count.unwrap_or(0.0), unit(), units)}
 			if !current.url.is_empty() {
 				button {
 					class: "link-button",
@@ -210,7 +211,7 @@ pub fn Detail(food: Food) -> Element {
 		}
 		div { class: "food-foot", onclick: move |_| touched.set(true),
 			AmountFields { food: current.clone(), amount, unit }
-			{energy_line(&current, count.unwrap_or(0.0), unit(), &settings)}
+			{energy_line(&current, count.unwrap_or(0.0), unit(), units)}
 			button {
 				class: "btn primary food-wide",
 				r#type: "button",
@@ -240,12 +241,12 @@ pub fn open_page(url: String) {
 }
 
 /// What is in it, per 100 and in the chosen amount.
-fn nutrition(food: &Food, amount: f64, unit: Unit, settings: &Settings) -> Element {
+fn nutrition(food: &Food, amount: f64, unit: Unit, units: Units) -> Element {
 	let chosen = food.nutrients(amount, unit);
 	let value = |nutrients: &Nutrients, nutrient: Nutrient| match nutrient {
-		Nutrient::Energy => nutrients.kcal.map_or("—".to_owned(), |kcal| {
-			format!("{} {}", settings.energy(kcal), settings.energy_unit())
-		}),
+		Nutrient::Energy => nutrients
+			.kcal
+			.map_or("—".to_owned(), |kcal| units.energy(kcal)),
 		nutrient => shown(nutrient, nutrients.get(nutrient)),
 	};
 	let line = |nutrient: Nutrient, inner: bool| {
@@ -302,7 +303,7 @@ fn nutrition(food: &Food, amount: f64, unit: Unit, settings: &Settings) -> Eleme
 #[component]
 pub fn Edit(food: Food) -> Element {
 	let tracker = use_context::<Tracker>();
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let text = |value: Option<f64>| value.map_or(String::new(), |value| trimmed(value, 2));
 	let name = use_signal(|| food.name.clone());
 	let brand = use_signal(|| food.brand.clone());
@@ -318,9 +319,9 @@ pub fn Edit(food: Food) -> Element {
 	// The label of a packet gives one of the two.
 	let mut per_serving = use_signal(|| false);
 	let energy = use_signal(|| {
-		food.per_100.kcal.map_or(String::new(), |kcal| {
-			trimmed(settings.energy(kcal) as f64, 0)
-		})
+		food.per_100
+			.kcal
+			.map_or(String::new(), |kcal| units.energy_value(kcal).to_string())
 	});
 	let fields = [
 		Nutrient::Carbs,
@@ -344,7 +345,6 @@ pub fn Edit(food: Food) -> Element {
 			format!("{name} per 100 {base}")
 		}
 	};
-	let units = settings.clone();
 	let original = food.clone();
 	let save = move |_| {
 		let size = parse(&serving.peek()).filter(|grams| *grams > 0.0);
@@ -452,7 +452,7 @@ pub fn Edit(food: Food) -> Element {
 					on: per_serving(),
 					on_change: move |on| per_serving.set(on),
 				}
-				NumberField { label: amount("Energy"), value: energy, unit: settings.energy_unit() }
+				NumberField { label: amount("Energy"), value: energy, unit: units.energy_unit() }
 				for (nutrient, value) in values {
 					NumberField {
 						key: "{nutrient.key()}",

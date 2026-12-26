@@ -5,6 +5,7 @@ use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
 use zenosyne_core::food::{self, Day, Meal, Store};
+use zenosyne_core::units::Units;
 
 use super::Changes;
 use super::widgets::{Icon, Ring, icon};
@@ -12,24 +13,20 @@ use crate::editor::worker;
 
 /// What a day's line says, or `None` for a day with nothing to say: one
 /// without food, unless it is today and there is a goal to follow.
-pub(super) fn summary(
-	day: &Day,
-	is_today: bool,
-	settings: &food::Settings,
-) -> Option<(f64, String, String)> {
+pub(super) fn summary(day: &Day, is_today: bool, units: Units) -> Option<(f64, String, String)> {
 	let eaten = day.eaten_kcal();
 	let goal = day.goal_kcal();
 	if day.entries.is_empty() && !(is_today && goal.is_some()) {
 		return None;
 	}
-	let unit = settings.energy_unit();
+	let unit = units.energy_unit();
 	let energy = match goal {
 		Some(goal) => format!(
 			"{} / {} {unit}",
-			settings.energy(eaten),
-			settings.energy(goal)
+			units.energy_value(eaten),
+			units.energy_value(goal)
 		),
-		None => format!("{} {unit}", settings.energy(eaten)),
+		None => format!("{} {unit}", units.energy_value(eaten)),
 	};
 	let meals: Vec<&str> = Meal::ALL
 		.into_iter()
@@ -54,13 +51,14 @@ pub(crate) fn DayFood(
 	on_open: EventHandler<NaiveDate>,
 ) -> Element {
 	let changes = try_use_context::<Changes>();
-	let settings = use_memo(move || config.read().food.clone());
+	let settings =
+		use_memo(move || config.with(|config| (config.food.clone(), config.appearance.units())));
 	let mut line = use_signal(|| None);
 	use_resource(use_reactive((&date,), move |(date,)| {
 		if let Some(Changes(changes)) = changes {
 			let _ = changes();
 		}
-		let settings = settings();
+		let (settings, units) = settings();
 		let today = crate::day::today(&config.peek().calendar);
 		async move {
 			if settings.hide_on_calendar {
@@ -71,7 +69,7 @@ pub(crate) fn DayFood(
 				let store = Store::open()?;
 				let goals = food::store::goals(&settings, &store.weights()?, today);
 				let day = store.day(date, goals)?;
-				Ok(summary(&day, date == today, &settings).map(|line| (date, line)))
+				Ok(summary(&day, date == today, units).map(|line| (date, line)))
 			})
 			.await;
 			match read {

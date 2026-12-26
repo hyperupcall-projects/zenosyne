@@ -5,6 +5,7 @@
 
 use dioxus::prelude::*;
 use zenosyne_core::food::{self, Food, Meal, Nutrient};
+pub use zenosyne_core::units::parse;
 
 /// The page's pictures, as strokes on a 24-unit square.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,7 +40,6 @@ pub enum Icon {
 	Copy,
 	Flag,
 	Target,
-	Height,
 	Calendar,
 	Sliders,
 	Recipe,
@@ -125,7 +125,6 @@ impl Icon {
 			Self::Target => {
 				"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12v.01"
 			}
-			Self::Height => "M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5",
 			Self::Calendar => "M4 6h16v14H4zM4 10h16M8 3.5V7M16 3.5V7",
 			Self::Sliders => {
 				"M4 8h9M17 8h3M4 16h3M11 16h9M15 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4"
@@ -300,15 +299,6 @@ pub fn Dialog(
 			}
 		}
 	}
-}
-
-/// A number typed into a field; a comma is taken as a decimal point.
-pub fn parse(text: &str) -> Option<f64> {
-	text.trim()
-		.replace(',', ".")
-		.parse()
-		.ok()
-		.filter(|value: &f64| value.is_finite())
 }
 
 /// A labelled field for a number, with its unit after it.
@@ -486,19 +476,5 @@ pub fn empty(title: &str, note: &str) -> Element {
 			strong { "{title}" }
 			p { class: "hint", "{note}" }
 		}
-	}
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn numbers_are_read_with_a_comma_or_a_point() {
-		assert_eq!(parse(" 1,5 "), Some(1.5));
-		assert_eq!(parse("2.25"), Some(2.25));
-		assert_eq!(parse(""), None);
-		assert_eq!(parse("inf"), None);
-		assert_eq!(parse("two"), None);
 	}
 }

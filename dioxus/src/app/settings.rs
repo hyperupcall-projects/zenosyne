@@ -5,9 +5,9 @@ mod sync_server;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
-use zenosyne_core::places::DistanceUnit;
 use zenosyne_core::quick_menu::QuickAction;
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
+use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 #[component]
 pub(crate) fn Info(title: String, text: String) -> Element {
@@ -287,6 +287,10 @@ enum PreferenceChange {
 	WeekRange(WeekRange),
 	DayEnd(u32),
 	DistanceUnit(DistanceUnit),
+	WeightUnit(WeightUnit),
+	TemperatureUnit(TemperatureUnit),
+	EnergyUnit(EnergyUnit),
+	SpeedUnit(SpeedUnit),
 	Hue(Hue),
 	ColorTuning(Option<TuneStrength>),
 	Animations(bool),
@@ -309,9 +313,11 @@ impl PreferenceChange {
 				Self::DayEnd(value) => {
 					config.calendar.day_end_hour = value.min(CalendarSettings::MAX_DAY_END_HOUR);
 				}
-				Self::DistanceUnit(value) => {
-					config.appearance.distance_unit = value;
-				}
+				Self::DistanceUnit(value) => config.appearance.distance_unit = value,
+				Self::WeightUnit(value) => config.appearance.weight_unit = value,
+				Self::TemperatureUnit(value) => config.appearance.temperature_unit = value,
+				Self::EnergyUnit(value) => config.appearance.energy_unit = value,
+				Self::SpeedUnit(value) => config.appearance.speed_unit = value,
 				Self::Hue(value) => config.appearance.hue = value,
 				Self::ColorTuning(value) => config.appearance.set_calendar_tuning(value),
 				Self::QuickAction(circle, value) => config.mobile.set_quick_action(circle, value),
@@ -452,6 +458,42 @@ fn Preferences(config: Signal<Config>) -> Element {
 					DistanceUnit::ALL,
 					settings.appearance.distance_unit,
 					move |value| save.call(PreferenceChange::DistanceUnit(value)),
+				)
+			}
+			{
+				preference_choice(
+					"settings-weight-unit",
+					"Weight unit",
+					WeightUnit::ALL,
+					settings.appearance.weight_unit,
+					move |value| save.call(PreferenceChange::WeightUnit(value)),
+				)
+			}
+			{
+				preference_choice(
+					"settings-temperature-unit",
+					"Temperature unit",
+					TemperatureUnit::ALL,
+					settings.appearance.temperature_unit,
+					move |value| save.call(PreferenceChange::TemperatureUnit(value)),
+				)
+			}
+			{
+				preference_choice(
+					"settings-energy-unit",
+					"Energy unit",
+					EnergyUnit::ALL,
+					settings.appearance.energy_unit,
+					move |value| save.call(PreferenceChange::EnergyUnit(value)),
+				)
+			}
+			{
+				preference_choice(
+					"settings-speed-unit",
+					"Speed unit",
+					SpeedUnit::ALL,
+					settings.appearance.speed_unit,
+					move |value| save.call(PreferenceChange::SpeedUnit(value)),
 				)
 			}
 			fieldset { class: "settings-theme",
@@ -871,6 +913,14 @@ mod tests {
 		for value in DistanceUnit::ALL {
 			PreferenceChange::DistanceUnit(value).save(&path).unwrap();
 		}
+		for change in [
+			PreferenceChange::WeightUnit(WeightUnit::Pounds),
+			PreferenceChange::TemperatureUnit(TemperatureUnit::Fahrenheit),
+			PreferenceChange::EnergyUnit(EnergyUnit::Kilojoules),
+			PreferenceChange::SpeedUnit(SpeedUnit::MilesPerHour),
+		] {
+			change.save(&path).unwrap();
+		}
 		let defaults = zenosyne_core::settings::load::<Config>(&path, |_| {})
 			.unwrap()
 			.value;
@@ -914,7 +964,19 @@ mod tests {
 		let html = dioxus_ssr::render(&dom);
 		assert!(select(&html, "settings-time-format").contains("value=\"24 hr\" selected"));
 		assert!(select(&html, "settings-day-end").contains("value=\"5\" selected"));
-		assert!(select(&html, "settings-distance-unit").contains("value=\"Miles\" selected"));
+		for (unit, chosen) in [
+			("distance", "Miles"),
+			("weight", "Pounds"),
+			("temperature", "Fahrenheit"),
+			("energy", "Kilojoules"),
+			("speed", "Miles per hour"),
+		] {
+			let select = select(&html, &format!("settings-{unit}-unit"));
+			assert!(
+				select.contains(&format!("value=\"{chosen}\" selected")),
+				"{select}"
+			);
+		}
 		assert!(select(&html, "settings-theme-hue").contains("value=\"Blue\" selected"));
 	}
 }

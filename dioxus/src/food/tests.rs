@@ -12,21 +12,22 @@ use zenosyne_core::food::profile::{Activity, Gender, Goal};
 use zenosyne_core::food::recipe::Ingredient;
 use zenosyne_core::food::store::now;
 use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
+use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
 
 use super::*;
 
-fn config(change: fn(&mut Settings)) -> Config {
+fn config(change: fn(&mut Config)) -> Config {
 	let mut config = Config::default();
 	config.food = Settings {
 		birthday: NaiveDate::from_ymd_opt(1994, 5, 17),
-		gender: Gender::Male,
+		gender: Some(Gender::Male),
 		height_cm: Some(180.0),
 		activity: Activity::LowActive,
 		goal: Goal::Lose,
 		target_weight_kg: Some(76.0),
 		..Settings::default()
 	};
-	change(&mut config.food);
+	change(&mut config);
 	config
 }
 
@@ -194,7 +195,7 @@ fn filled(path: &std::path::Path) {
 fn render(
 	name: &str,
 	has_diary: bool,
-	change: fn(&mut Settings),
+	change: fn(&mut Config),
 	prepare: fn(Tracker),
 	ready: &str,
 ) -> String {
@@ -209,7 +210,7 @@ fn render(
 		.build()
 		.unwrap();
 	#[derive(Clone)]
-	struct Setup(Store, fn(&mut Settings), fn(Tracker));
+	struct Setup(Store, fn(&mut Config), fn(Tracker));
 	#[component]
 	fn Root() -> Element {
 		let Setup(store, change, prepare) = use_context::<Setup>();
@@ -255,7 +256,7 @@ fn preview(name: &str, html: &str) {
 	}
 }
 
-fn unchanged(_: &mut Settings) {}
+fn unchanged(_: &mut Config) {}
 
 fn show(tracker: Tracker, tab: Tab) {
 	let mut shown = tracker.tab;
@@ -317,7 +318,7 @@ fn home_asks_for_the_profile_before_there_is_a_goal() {
 	let html = render(
 		"home-new",
 		false,
-		|settings| *settings = Settings::default(),
+		|config| config.food = Settings::default(),
 		|_| {},
 		"Set your daily goal",
 	);
@@ -330,10 +331,10 @@ fn hidden_parts_stay_hidden() {
 	let html = render(
 		"home-hidden",
 		true,
-		|settings| {
-			settings.hide_activity = true;
-			settings.hide_water = true;
-			settings.hide_weight = true;
+		|config| {
+			config.food.hide_activity = true;
+			config.food.hide_water = true;
+			config.food.hide_weight = true;
 		},
 		|_| {},
 		"kcal left",
@@ -433,9 +434,10 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 	let html = render(
 		"you-imperial",
 		true,
-		|settings| {
-			settings.imperial = true;
-			settings.kilojoules = true;
+		|config| {
+			config.appearance.distance_unit = DistanceUnit::Miles;
+			config.appearance.weight_unit = WeightUnit::Pounds;
+			config.appearance.energy_unit = EnergyUnit::Kilojoules;
 		},
 		|tracker| show(tracker, Tab::You),
 		"BMI",
@@ -616,7 +618,7 @@ fn fasting_warns_before_the_first_time_and_then_counts() {
 	let html = render(
 		"fasting",
 		false,
-		|settings| settings.fasting_acknowledged = true,
+		|config| config.food.fasting_acknowledged = true,
 		|tracker| {
 			let store = tracker.store.peek().clone();
 			store
@@ -637,17 +639,14 @@ fn setup_asks_what_the_goal_needs() {
 	let html = render(
 		"setup",
 		false,
-		|settings| *settings = Settings::default(),
+		|config| config.food = Settings::default(),
 		|tracker| tracker.open(Screen::Setup),
 		"Calculate my goal",
 	);
 	assert_all(
 		&html,
 		&[
-			"Birthday",
-			"Gender",
-			"Height",
-			"Weight",
+			"Weight, height, birthday and gender",
 			"How active are you?",
 			"Maintain",
 		],
@@ -662,7 +661,7 @@ fn every_sheet_can_be_drawn() {
 			render(
 				concat!("sheet-", $name),
 				true,
-				|settings| settings.gender = Gender::NonBinary,
+				|config| config.food.gender = Some(Gender::NonBinary),
 				|tracker| {
 					show(tracker, Tab::You);
 					let make: fn(Tracker) -> Dialog = $dialog;
@@ -706,11 +705,6 @@ fn every_sheet_can_be_drawn() {
 		Field::Weights
 	));
 	sheet!("water-goal", "A day", |_| Dialog::Profile(Field::Water));
-	sheet!("height", "Height", |_| Dialog::Profile(Field::Height));
-	sheet!("birthday", "1994-05-17", |_| Dialog::Profile(
-		Field::Birthday
-	));
-	sheet!("gender", "Non-binary", |_| Dialog::Profile(Field::Gender));
 	sheet!("reference", "Calorie reference", |_| Dialog::Profile(
 		Field::Reference
 	));
@@ -731,17 +725,17 @@ fn every_sheet_can_be_drawn() {
 
 #[test]
 fn the_calendar_line_sums_up_a_day() {
-	let settings = Settings::default();
+	let units = Units::default();
 	let empty = Day::default();
 	// Nothing to say about a day without food or a goal.
-	assert_eq!(today::summary(&empty, true, &settings), None);
+	assert_eq!(today::summary(&empty, true, units), None);
 	let entry = Entry::new(now(), Meal::Lunch, banana(), 200.0, Unit::Gram);
 	let mut day = Day {
 		entries: vec![entry],
 		..Day::default()
 	};
 	assert_eq!(
-		today::summary(&day, false, &settings),
+		today::summary(&day, false, units),
 		Some((0.0, "178 kcal".into(), "Lunch".into()))
 	);
 	day.goals = food::store::goals(
@@ -752,13 +746,13 @@ fn the_calendar_line_sums_up_a_day() {
 		}],
 		now().0,
 	);
-	let (part, energy, _) = today::summary(&day, false, &settings).unwrap();
+	let (part, energy, _) = today::summary(&day, false, units).unwrap();
 	assert!(part > 0.05 && part < 0.12, "{part}");
 	assert!(energy.starts_with("178 / "), "{energy}");
 	// A goal to follow is shown for today only.
 	day.entries.clear();
-	assert_eq!(today::summary(&day, false, &settings), None);
-	let (_, energy, note) = today::summary(&day, true, &settings).unwrap();
+	assert_eq!(today::summary(&day, false, units), None);
+	let (_, energy, note) = today::summary(&day, true, units).unwrap();
 	assert!(energy.starts_with("0 / "), "{energy}");
 	assert_eq!(note, "Nothing logged yet");
 }

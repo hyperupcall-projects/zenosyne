@@ -14,6 +14,7 @@ pub enum Item {
 	Habits,
 	Notes,
 	Dashboards,
+	Me,
 	People,
 	Travel,
 	BrainDump,
@@ -36,7 +37,7 @@ pub const ROWS: [&[Item]; 6] = [
 	&[Item::Notepad],
 	&[Item::Habits, Item::Notes],
 	&[Item::Dashboards],
-	&[Item::People],
+	&[Item::Me, Item::People],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Routines, Item::About],
 ];
@@ -105,6 +106,7 @@ impl Item {
 			Self::Habits => "Habits",
 			Self::Notes => "Notes",
 			Self::Dashboards => "Dashboards",
+			Self::Me => "Me",
 			Self::People => "People",
 			Self::Travel => "Travel",
 			Self::BrainDump => "Brain dump",
@@ -127,6 +129,7 @@ impl Item {
 			Self::Habits => "habits",
 			Self::Notes => "notes",
 			Self::Dashboards => "dashboards",
+			Self::Me => "me",
 			Self::People => "people",
 			Self::Travel => "travel",
 			Self::BrainDump => "brain-dump",
@@ -149,6 +152,7 @@ impl Item {
 			Self::Habits => (0x2F_85_5A, 0x68_D3_91),
 			Self::Notes => (0x2B_6C_B0, 0x63_B3_ED),
 			Self::Dashboards => (0xA6_3D_4F, 0xF2_9B_A8),
+			Self::Me => (0x8A_4B_2A, 0xE6_B0_8E),
 			Self::People => (0xB8_32_80, 0xF6_87_B3),
 			Self::Travel => (0x0F_76_6E, 0x4F_D1_C5),
 			Self::BrainDump => (0x6B_46_C1, 0xB7_94_F4),
@@ -173,6 +177,7 @@ impl Item {
 			Self::Habits => HABITS,
 			Self::Notes => NOTES,
 			Self::Dashboards => DASHBOARDS,
+			Self::Me => ME,
 			Self::People => PEOPLE,
 			Self::Travel => TRAVEL,
 			Self::BrainDump => BRAIN_DUMP,
@@ -262,6 +267,27 @@ const DASHBOARDS: &[Shape] = &[
 	Shape::Lines(&[(8.0, 16.5), (8.0, 12.5)]),
 	Shape::Lines(&[(12.0, 16.5), (12.0, 7.5)]),
 	Shape::Lines(&[(16.0, 16.5), (16.0, 10.5)]),
+];
+
+/// One person, in a round frame.
+const ME: &[Shape] = &[
+	Shape::Circle {
+		x: 12.0,
+		y: 12.0,
+		radius: 9.0,
+	},
+	Shape::Circle {
+		x: 12.0,
+		y: 9.5,
+		radius: 2.8,
+	},
+	Shape::Arc {
+		x: 12.0,
+		y: 19.5,
+		radius: 5.2,
+		from: 190.0,
+		to: 350.0,
+	},
 ];
 
 /// One person in front of another.
@@ -450,6 +476,7 @@ mod tests {
 				Item::Notepad,
 				Item::Notes,
 				Item::Dashboards,
+				Item::Me,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
@@ -477,6 +504,7 @@ mod tests {
 				Item::Habits,
 				Item::Notes,
 				Item::Dashboards,
+				Item::Me,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,

@@ -22,11 +22,11 @@ fn drawn(property: Property, value: f64, units: Units) -> f64 {
 		Property::Distance => units.long(value),
 		Property::Duration => value / 3_600_000.0,
 		Property::Pause => value / 60_000.0,
-		Property::Energy => units.energy_value(value),
+		Property::Energy => units.energy_value(value) as f64,
 		Property::Speed => units.speed_value(value),
 		// Seconds for a kilometer, or for a mile.
 		Property::Pace => units.pace_value(1000.0 / value.max(1.0)).unwrap_or(0.0),
-		Property::Ascent => units.height(value),
+		Property::Ascent => units.short(value),
 		Property::Count
 		| Property::Heart
 		| Property::Cadence
@@ -45,7 +45,7 @@ fn unit(property: Property, units: Units) -> &'static str {
 		Property::Energy => units.energy_unit(),
 		Property::Speed => units.speed_unit(),
 		Property::Pace => units.pace_unit(),
-		Property::Ascent => units.height_unit(),
+		Property::Ascent => units.short_unit(),
 		Property::Heart => "bpm",
 		Property::Cadence => "a minute",
 		Property::Count | Property::Repetitions | Property::Start | Property::End => "",

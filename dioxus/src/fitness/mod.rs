@@ -236,7 +236,7 @@ impl Tracker {
 	}
 
 	fn units(self) -> Units {
-		self.config.read().fitness.shown_in()
+		self.config.read().appearance.units()
 	}
 
 	/// Changes the settings. The [`Publisher`] hands them to the phone.
@@ -551,7 +551,13 @@ fn use_recording(tracker: Tracker) {
 #[component]
 pub(crate) fn Publisher(config: Signal<Config>) -> Element {
 	let settings = use_memo(move || {
-		config.with(|config| (config.fitness.clone(), config.fitness_device.clone()))
+		config.with(|config| {
+			(
+				config.fitness.clone(),
+				config.fitness_device.clone(),
+				config.appearance.units(),
+			)
+		})
 	});
 	let mut first = use_signal(|| true);
 	let changes = try_use_context::<Changes>();

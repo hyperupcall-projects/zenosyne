@@ -10,7 +10,8 @@ use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::trends::{Projection, Summary, moving_average, projection, streaks};
-use zenosyne_core::food::{Goals, Nutrient, Settings, Weight};
+use zenosyne_core::food::{Goals, Nutrient, Weight};
+use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::home::grams;
@@ -86,6 +87,7 @@ pub fn Trends() -> Element {
 		};
 	};
 	let settings = tracker.settings();
+	let units = tracker.units();
 	let today = data.today;
 	let start = range().start(today, all.first().map(|day| day.date));
 	let shown: Vec<Summary> = all
@@ -96,10 +98,10 @@ pub fn Trends() -> Element {
 	rsx! {
 		{streak_card(all, today)}
 		{segments("Range", Range::ALL, Some(range()), move |choice| range.set(choice))}
-		{energy(&shown, &settings)}
+		{energy(&shown, units)}
 		{averages(&shown)}
 		if !settings.hide_water {
-			{water(&shown, &settings)}
+			{water(&shown, settings.water_goal(), units)}
 		}
 		if !settings.hide_weight {
 			section { class: "food-card food-trend",
@@ -114,7 +116,7 @@ pub fn Trends() -> Element {
 						{icon(Icon::Plus, 20)}
 					}
 				}
-				{weight(&data.weights, start, &settings)}
+				{weight(&data.weights, start, settings.target_weight_kg, units)}
 			}
 		}
 	}
@@ -150,21 +152,21 @@ fn streak_card(days: &[Summary], today: NaiveDate) -> Element {
 	}
 }
 
-fn energy(days: &[Summary], settings: &Settings) -> Element {
+fn energy(days: &[Summary], units: Units) -> Element {
 	let logged: Vec<&Summary> = days.iter().filter(|day| day.logged).collect();
-	let unit = settings.energy_unit();
+	let unit = units.energy_unit();
 	let goals: Vec<f64> = logged.iter().filter_map(|day| day.goal_kcal()).collect();
-	let goal = average(&goals).map(|goal| settings.energy(goal) as f64);
+	let goal = average(&goals).map(|goal| units.energy_value(goal) as f64);
 	let mean = average(&logged.iter().map(|day| day.kcal).collect::<Vec<_>>());
 	let points = points(days, |day| {
-		day.logged.then(|| settings.energy(day.kcal) as f64)
+		day.logged.then(|| units.energy_value(day.kcal) as f64)
 	});
 	rsx! {
 		section { class: "food-card food-trend",
 			div { class: "food-trend-head",
 				h3 { "Calories" }
 				if let Some(mean) = mean {
-					span { class: "hint", "{settings.energy(mean)} {unit} a day" }
+					span { class: "hint", "{units.energy_value(mean)} {unit} a day" }
 				}
 			}
 			if logged.is_empty() {
@@ -221,15 +223,14 @@ fn averages(days: &[Summary]) -> Element {
 	}
 }
 
-fn water(days: &[Summary], settings: &Settings) -> Element {
+fn water(days: &[Summary], goal: f64, units: Units) -> Element {
 	let drunk: Vec<f64> = days
 		.iter()
 		.map(|day| day.water_ml)
 		.filter(|ml| *ml > 0.0)
 		.collect();
-	let unit = settings.water_unit();
-	let goal = settings.water_goal();
-	let shown = |ml: f64| settings.water(ml).parse::<f64>().unwrap_or(0.0);
+	let unit = units.water_unit();
+	let shown = |ml: f64| units.water(ml).parse::<f64>().unwrap_or(0.0);
 	let points = points(days, |day| {
 		(day.water_ml > 0.0).then(|| shown(day.water_ml))
 	});
@@ -238,7 +239,7 @@ fn water(days: &[Summary], settings: &Settings) -> Element {
 			div { class: "food-trend-head",
 				h3 { "Water" }
 				if let Some(mean) = average(&drunk) {
-					span { class: "hint", "{settings.water(mean)} / {settings.water(goal)} {unit}" }
+					span { class: "hint", "{units.water(mean)} / {units.water(goal)} {unit}" }
 				}
 			}
 			if drunk.is_empty() {
@@ -255,14 +256,14 @@ fn water(days: &[Summary], settings: &Settings) -> Element {
 	}
 }
 
-fn weight(weights: &[Weight], start: NaiveDate, settings: &Settings) -> Element {
+fn weight(weights: &[Weight], start: NaiveDate, target_kg: Option<f64>, units: Units) -> Element {
 	let within: Vec<Weight> = weights
 		.iter()
 		.filter(|weight| weight.date >= start)
 		.copied()
 		.collect();
-	let unit = settings.weight_unit();
-	let shown = |kg: f64| settings.weight(kg).parse::<f64>().unwrap_or(kg);
+	let unit = units.weight_unit();
+	let shown = |kg: f64| units.weight(kg).parse::<f64>().unwrap_or(kg);
 	if within.is_empty() {
 		return empty(
 			"No weight in this time",
@@ -283,7 +284,7 @@ fn weight(weights: &[Weight], start: NaiveDate, settings: &Settings) -> Element 
 	} else {
 		Vec::new()
 	};
-	let heading = projection(&within, settings.target_weight_kg).map(|projection| {
+	let heading = projection(&within, target_kg).map(|projection| {
 		let Projection {
 			kg_per_week,
 			weeks_to_target,
@@ -309,9 +310,7 @@ fn weight(weights: &[Weight], start: NaiveDate, settings: &Settings) -> Element 
 			smooth,
 			unit,
 			from_zero: false,
-			goal: settings
-				.target_weight_kg
-				.map(|target| ("target".to_owned(), shown(target))),
+			goal: target_kg.map(|target| ("target".to_owned(), shown(target))),
 		}
 	}
 }

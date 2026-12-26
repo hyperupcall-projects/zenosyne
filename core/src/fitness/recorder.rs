@@ -89,9 +89,9 @@ impl Default for Options {
 }
 
 impl Options {
-	pub fn new(settings: &super::Settings, weight_kg: Option<f64>) -> Self {
+	pub fn new(settings: &super::Settings, units: Units, weight_kg: Option<f64>) -> Self {
 		Self {
-			units: settings.shown_in(),
+			units,
 			weight_kg: weight_kg.unwrap_or(calories::USUAL_WEIGHT_KG),
 			auto_pause: settings.auto_pause,
 			auto_stop_minutes: settings.auto_stop_minutes,

@@ -37,6 +37,8 @@ use zenosyne_core::food::{
 	self, Day, Entry, Fast, Food, Goals, Meal, Recipe, Saved, Settings, Store, Unit, Weight,
 };
 
+use zenosyne_core::units::Units;
+
 use crate::editor::worker;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
@@ -232,6 +234,10 @@ impl Tracker {
 		self.config.read().food.clone()
 	}
 
+	fn units(self) -> Units {
+		self.config.read().appearance.units()
+	}
+
 	/// Changes the settings, and with them today's goals.
 	fn save(mut self, change: impl FnOnce(&mut Settings)) {
 		match zenosyne_core::config::update(|config| {
@@ -243,12 +249,7 @@ impl Tracker {
 				self.config.set(saved);
 				self.error.set(None);
 				let today = self.today();
-				self.write(None, move |store| {
-					match food::store::goals(&settings, &store.weights()?, today) {
-						Some(goals) => store.set_goals(today, goals),
-						None => Ok(()),
-					}
-				});
+				self.write(None, move |store| store.refresh_goals(&settings, today));
 			}
 			Err(error) => self.error.set(Some(format!(
 				"Could not save the Food Tracker's settings: {error}"

@@ -65,7 +65,9 @@ OpenStreetMap or deletes it. A deletion can be undone for a few seconds. The
 share button makes a picture of the map with three numbers of your choice.
 
 Energy is estimated from the activity, the speed and your weight. The weight is
-the one the [Food Tracker](./food-tracker.md) has for that day.
+the one recorded for that day under [**More → Me**](./me.md) or in the
+[Food Tracker](./food-tracker.md). Units are chosen in
+[Settings → Preferences](./me.md#units).
 
 Heights are above the sea: GPS measures them from an ideal ellipsoid, and a
 table of the difference comes with the app. A phone with a barometer uses it for

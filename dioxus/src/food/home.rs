@@ -9,6 +9,7 @@ use zenosyne_core::clock;
 use zenosyne_core::food::diary::Fast;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::{Day, Entry, Meal, Nutrient, Settings, Workout};
+use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::widgets::{Icon, Ring, bar, icon, macro_color, thumb};
@@ -23,14 +24,15 @@ pub fn Home() -> Element {
 		return rsx! {};
 	};
 	let settings = tracker.settings();
+	let units = tracker.units();
 	let weight = data.weight_kg().map_or("Weight".to_owned(), |kg| {
-		format!("{} {}", settings.weight(kg), settings.weight_unit())
+		format!("{} {}", units.weight(kg), units.weight_unit())
 	});
 	let water = format!(
 		"{} / {} {}",
-		settings.water(data.now.water_ml()),
-		settings.water(settings.water_goal()),
-		settings.water_unit(),
+		units.water(data.now.water_ml()),
+		units.water(settings.water_goal()),
+		units.water_unit(),
 	);
 	let today = data.today;
 	let minimum = settings.recommended_minimum_kcal();
@@ -71,7 +73,7 @@ pub fn Home() -> Element {
 			div { class: "food-card food-warning", role: "note",
 				strong { "This daily target is on the low side" }
 				p { class: "hint",
-					"Most adults shouldn't eat fewer than {settings.energy(minimum)} {settings.energy_unit()} a day for any length of time without medical guidance. Please consider speaking with a healthcare professional before sticking with a target this low."
+					"Most adults shouldn't eat fewer than {units.energy(minimum)} a day for any length of time without medical guidance. Please consider speaking with a healthcare professional before sticking with a target this low."
 				}
 			}
 		}
@@ -120,14 +122,15 @@ fn FastBanner(fast: Fast) -> Element {
 
 /// The day's energy: eaten, burned, and what is left of the goal.
 fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
-	let unit = settings.energy_unit();
+	let units = tracker.units();
+	let unit = units.energy_unit();
 	let eaten = day.eaten_kcal();
 	let Some(goal) = day.goal_kcal() else {
 		return rsx! {
 			div { class: "food-card food-setup",
 				strong { "Set your daily goal" }
 				p { class: "hint",
-					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {settings.energy(eaten)} {unit} today."
+					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {units.energy_value(eaten)} {unit} today."
 				}
 				button {
 					class: "btn primary",
@@ -140,7 +143,7 @@ fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
 	};
 	let left = goal - eaten;
 	let over = left < 0.0;
-	let shown = settings.energy(left.abs());
+	let shown = units.energy_value(left.abs());
 	let caption = if over {
 		format!("{unit} too much")
 	} else {
@@ -151,7 +154,7 @@ fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
 		div { class: "food-card food-dashboard",
 			div { class: "food-flow",
 				span { class: "food-flow-icon", style: "--flow:var(--food-protein);", {icon(Icon::Down, 20)} }
-				strong { "{settings.energy(eaten)}" }
+				strong { "{units.energy_value(eaten)}" }
 				span { class: "hint", "supplied" }
 			}
 			Ring {
@@ -166,7 +169,7 @@ fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
 			if !settings.hide_activity {
 				div { class: "food-flow food-flow-end",
 					span { class: "food-flow-icon", style: "--flow:var(--food-carbs);", {icon(Icon::Flame, 20)} }
-					strong { "{settings.energy(day.burned_kcal())}" }
+					strong { "{units.energy_value(day.burned_kcal())}" }
 					span { class: "hint", "burned" }
 				}
 			}
@@ -206,6 +209,7 @@ fn macros(day: &Day) -> Element {
 
 /// A day's activity and meals, on Home and in the diary.
 pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
+	let units = tracker.units();
 	let shares = settings.meal_shares;
 	rsx! {
 		if !settings.hide_activity {
@@ -215,10 +219,10 @@ pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Setting
 					h3 { "Activity" }
 				}
 				for workout in &day.workouts {
-					{workout_card(tracker, workout, settings)}
+					{workout_card(tracker, workout, units)}
 				}
 				for workout in &day.recorded {
-					{recorded_card(workout, settings)}
+					{recorded_card(workout, units)}
 				}
 				button {
 					class: "food-add-row",
@@ -242,7 +246,7 @@ pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Setting
 	}
 }
 
-fn workout_card(tracker: Tracker, workout: &Workout, settings: &Settings) -> Element {
+fn workout_card(tracker: Tracker, workout: &Workout, units: Units) -> Element {
 	let mut dialog = tracker.dialog;
 	let opened = workout.clone();
 	rsx! {
@@ -261,14 +265,14 @@ fn workout_card(tracker: Tracker, workout: &Workout, settings: &Settings) -> Ele
 				}
 			}
 			span { class: "food-entry-value",
-				"{settings.energy(workout.kcal)} {settings.energy_unit()}"
+				"{units.energy(workout.kcal)}"
 			}
 		}
 	}
 }
 
 /// A workout the Fitness Tracker has. It is changed there.
-fn recorded_card(workout: &Workout, settings: &Settings) -> Element {
+fn recorded_card(workout: &Workout, units: Units) -> Element {
 	rsx! {
 		div {
 			key: "{workout.id}",
@@ -281,7 +285,7 @@ fn recorded_card(workout: &Workout, settings: &Settings) -> Element {
 				span { class: "hint", "{trimmed(workout.minutes, 0)} min · Fitness Tracker" }
 			}
 			span { class: "food-entry-value",
-				"{settings.energy(workout.kcal)} {settings.energy_unit()}"
+				"{units.energy(workout.kcal)}"
 			}
 		}
 	}
@@ -302,12 +306,13 @@ fn meal_section(
 			.value
 			.unwrap_or(0.0)
 	};
-	let eaten = settings.energy(entries.iter().map(|entry| entry.kcal()).sum());
-	let unit = settings.energy_unit();
+	let units = tracker.units();
+	let eaten = units.energy_value(entries.iter().map(|entry| entry.kcal()).sum());
+	let unit = units.energy_unit();
 	let energy = match day.goal_kcal() {
 		Some(goal) => format!(
 			"{eaten} / {} {unit}",
-			settings.energy(settings.meal_shares.target(meal, goal))
+			units.energy_value(settings.meal_shares.target(meal, goal))
 		),
 		None => format!("{eaten} {unit}"),
 	};
@@ -343,7 +348,7 @@ fn meal_section(
 				}
 			}
 			for entry in entries {
-				{entry_card(tracker, entry, settings)}
+				{entry_card(tracker, entry, units)}
 			}
 			button {
 				class: "food-add-row",
@@ -357,11 +362,11 @@ fn meal_section(
 	}
 }
 
-fn entry_card(tracker: Tracker, entry: &Entry, settings: &Settings) -> Element {
+fn entry_card(tracker: Tracker, entry: &Entry, units: Units) -> Element {
 	let mut dialog = tracker.dialog;
 	let opened = entry.clone();
 	let energy = match entry.nutrients().kcal {
-		Some(kcal) => format!("{} {}", settings.energy(kcal), settings.energy_unit()),
+		Some(kcal) => units.energy(kcal),
 		None => "—".into(),
 	};
 	rsx! {
