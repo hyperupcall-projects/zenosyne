@@ -547,7 +547,7 @@ mod tests {
 		let page = |page| Some(Choice::Open(page));
 		let settings = &state.config.mobile;
 		assert_eq!(settings.choice(place(1, 0)), page(menu::Page::Notes));
-		assert_eq!(settings.choice(place(0, 2)), page(menu::Page::Life));
+		assert_eq!(settings.choice(place(2, 0)), page(menu::Page::Life));
 		// The circle stays picked out until it is clicked again.
 		assert_eq!(state.quick_menu_editor.selected, Some(place(1, 0)));
 		click(&mut state, "circle-2-1");

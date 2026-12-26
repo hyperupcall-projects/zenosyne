@@ -312,7 +312,7 @@ fn MobilePreferences(config: Signal<Config>) -> Element {
 			h3 { class: "settings-heading", "Mobile preferences" }
 			sleep::InfoTitle {
 				title: "Quick menus",
-				info: "Press either round button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Slide back, or on past the last circle, to pick nothing. Each button has up to three rungs of up to four circles. Habits, Food, Screen time and Fitness are in More while no circle opens them.",
+				info: "Press either round button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Slide back, or on past the last circle, to pick nothing. Each button has up to three rungs of up to four circles. Notes, People, Me, Habits, Food, Screen time and Fitness are in More while no circle opens them.",
 				sub: true,
 			}
 			quick_menus::QuickMenus { config }

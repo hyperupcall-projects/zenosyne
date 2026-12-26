@@ -39,12 +39,13 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.into_iter()
 		.zip([fit.clock_in_more, fit.life_in_more])
 		.filter_map(|(item, hidden)| hidden.then_some(item));
-	// What the quick menus alone lead to, while none of their circles does.
+	// What the quick menus alone lead to, while none of their circles does. The
+	// rows have some of it either way.
 	let left_out = state
 		.config
 		.mobile
 		.left_out()
-		.filter(|item| screen(*item).is_some())
+		.filter(|item| screen(*item).is_some() && !ROWS.iter().any(|row| row.contains(item)))
 		.collect::<Vec<_>>();
 	let rows = ROWS.len() + overflow.clone().count() + left_out.len();
 	let height = tile_height(top, rows, metrics);

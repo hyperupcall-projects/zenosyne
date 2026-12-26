@@ -274,6 +274,7 @@ pub enum Page {
 	Timer,
 	Notes,
 	People,
+	Me,
 	Habits,
 	Food,
 	ScreenTime,
@@ -281,7 +282,7 @@ pub enum Page {
 }
 
 impl Page {
-	pub const ALL: [Self; 11] = [
+	pub const ALL: [Self; 12] = [
 		Self::MultiDay,
 		Self::Month,
 		Self::Agenda,
@@ -289,15 +290,27 @@ impl Page {
 		Self::Timer,
 		Self::Notes,
 		Self::People,
+		Self::Me,
 		Self::Habits,
 		Self::Food,
 		Self::ScreenTime,
 		Self::Fitness,
 	];
 
-	/// The pages that the quick menus alone lead to. More has one of them only
-	/// while no circle does.
-	pub const ONLY_HERE: [Self; 4] = [Self::Habits, Self::Food, Self::ScreenTime, Self::Fitness];
+	/// The trackers, which the left button's second rung usually has.
+	const TRACKERS: [Self; 4] = [Self::Habits, Self::Food, Self::ScreenTime, Self::Fitness];
+
+	/// The pages that the phone's quick menus alone lead to. More has one of
+	/// them only while no circle does.
+	pub const ONLY_HERE: [Self; 7] = [
+		Self::Notes,
+		Self::People,
+		Self::Me,
+		Self::Habits,
+		Self::Food,
+		Self::ScreenTime,
+		Self::Fitness,
+	];
 
 	/// The view of the calendar it is, unless it is a page.
 	pub fn view(self) -> Option<PlanLayout> {
@@ -317,6 +330,7 @@ impl Page {
 			Self::Timer => Item::Clock,
 			Self::Notes => Item::Notes,
 			Self::People => Item::People,
+			Self::Me => Item::Me,
 			Self::Habits => Item::Habits,
 			Self::Food => Item::Food,
 			Self::ScreenTime => Item::ScreenTime,
@@ -343,6 +357,7 @@ impl Page {
 			Self::Timer => "Timer",
 			Self::Notes => Item::Notes.label(),
 			Self::People => Item::People.label(),
+			Self::Me => Item::Me.label(),
 			Self::Habits => Item::Habits.label(),
 			Self::Food => Item::Food.label(),
 			Self::ScreenTime => Item::ScreenTime.label(),
@@ -360,6 +375,7 @@ impl Page {
 			Self::Timer => "timer",
 			Self::Notes => "notes",
 			Self::People => "people",
+			Self::Me => "me",
 			Self::Habits => "habits",
 			Self::Food => "food",
 			Self::ScreenTime => "screen-time",
@@ -377,6 +393,7 @@ impl Page {
 			Self::Timer => footer::timer,
 			Self::Notes => footer::notes,
 			Self::People => footer::people,
+			Self::Me => footer::me,
 			Self::Habits => footer::habits,
 			Self::Food => footer::food,
 			Self::ScreenTime => footer::screen_time,
@@ -541,13 +558,13 @@ impl Fan {
 	fn adding(actions: [QuickAction; RING]) -> Self {
 		Self(vec![
 			actions.map(Choice::Add).to_vec(),
-			Page::ONLY_HERE.map(Choice::Open).to_vec(),
+			Page::TRACKERS.map(Choice::Open).to_vec(),
 		])
 	}
 
 	/// What a button fans out until someone chooses otherwise.
 	pub fn usual(side: Side) -> Self {
-		use Page::{Agenda, Life, Month, MultiDay, Notes, People, Timer};
+		use Page::{Agenda, Life, Me, Month, MultiDay, Notes, People, Timer};
 		match side {
 			Side::Left => Self::adding([
 				QuickAction::Voice,
@@ -555,12 +572,13 @@ impl Fan {
 				QuickAction::Text,
 				QuickAction::Upload,
 			]),
-			// The views go up through the middle, from the nearest days out.
+			// The views go up from the nearest days out, the last of them beside
+			// Notes.
 			Side::Right => Self(
 				[
-					&[Timer, MultiDay, Notes][..],
+					&[Timer, MultiDay, Me][..],
 					&[Life, Month, People],
-					&[Agenda],
+					&[Notes, Agenda],
 				]
 				.map(|rung| rung.iter().copied().map(Choice::Open).collect())
 				.into(),
@@ -787,7 +805,7 @@ mod tests {
 	}
 
 	#[test]
-	fn the_right_button_has_the_views_straight_up_through_three_rungs() {
+	fn the_right_button_has_the_views_going_up_through_three_rungs() {
 		let right = Fan::usual(Side::Right);
 		assert_eq!(
 			(right.rungs().len(), Fan::usual(Side::Left).rungs().len()),
@@ -805,16 +823,32 @@ mod tests {
 				.iter()
 				.find(|(choice, _)| *choice == Choice::Open(page))
 				.unwrap();
-			assert!(spot.x.abs() < 0.001, "{page:?}: {spot:?}");
+			// Agenda has Notes at its left, and so is a little to the right.
+			let straight = page != Page::Agenda;
+			assert_eq!(spot.x.abs() < 0.001, straight, "{page:?}: {spot:?}");
 			assert_eq!(spot.reach, REACH[rung], "{page:?}");
 		}
-		for page in [Page::Life, Page::Timer, Page::Notes, Page::People] {
-			assert!(
-				circles
-					.iter()
-					.any(|(choice, _)| *choice == Choice::Open(page))
-			);
+		let middle = |page| {
+			let circle = circles
+				.iter()
+				.find(|(choice, _)| *choice == Choice::Open(page));
+			circle.unwrap().1.middle()
+		};
+		for page in [Page::Life, Page::Timer] {
+			assert!(middle(page).0 < 0.0, "{page:?}");
 		}
+		// Me is just under People, at the right.
+		let (people, me) = (middle(Page::People), middle(Page::Me));
+		assert!(me.0 > 0.0 && (people.0 - me.0).abs() < CIRCLE / 2.0);
+		assert!(me.1 < people.1);
+		// Notes is at the top left.
+		let notes = middle(Page::Notes);
+		assert!(notes.0 < 0.0);
+		assert!(
+			circles
+				.iter()
+				.all(|(_, spot)| spot.middle().1 <= notes.1 + 0.001)
+		);
 	}
 
 	#[test]
@@ -832,7 +866,7 @@ mod tests {
 		assert_eq!(choose(4, Upload), adds([Event, Picture, Text, Voice]));
 
 		// The other button's circles trade too.
-		let agenda = at(Side::Right, 2, 0);
+		let agenda = at(Side::Right, 2, 1);
 		settings.edit(Edit::Choose(agenda, Choice::Open(Page::Habits)));
 		assert_eq!(settings.choice(agenda), Some(Choice::Open(Page::Habits)));
 		assert_eq!(
@@ -901,7 +935,7 @@ mod tests {
 		settings.edit(Edit::Reset(Side::Left));
 		assert_eq!(settings.left, Fan::usual(Side::Left));
 		assert_eq!(settings.place(voice), Some(at(Side::Left, 0, 0)));
-		assert_eq!(settings.right.counts(), [3, 3]);
+		assert_eq!(settings.right.counts(), [3, 3, 1]);
 	}
 
 	/// `distance` pixels away, `angle` degrees above the right, about a button in

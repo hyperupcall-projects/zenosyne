@@ -328,7 +328,9 @@ pub(super) mod tests {
 		for (label, there) in [
 			("Multi-day. Rung 1, circle 2", true),
 			("Month. Rung 2, circle 2", true),
-			("Agenda. Rung 3, circle 1", true),
+			("Notes. Rung 3, circle 1", true),
+			("Agenda. Rung 3, circle 2", true),
+			("Me. Rung 1, circle 3", true),
 			("Add a circle to rung 1", true),
 			("Add a circle to rung 2", true),
 			("Add a circle to rung 3", true),

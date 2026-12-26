@@ -46,7 +46,7 @@ Below that are:
 
 **Set your daily goal** asks how active you are and what you aim for. The goal
 also needs your weight, height, birthday and gender, which are under
-[**More → Me**](./me.md). The page works without them, only without goals.
+[**Me**](./me.md). The page works without them, only without goals.
 
 What is recorded here can also mark a habit, measure an objective or go on a
 dashboard; see [Measurements, goals and rules](./metrics.md).

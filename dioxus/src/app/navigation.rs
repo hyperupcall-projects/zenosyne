@@ -273,7 +273,6 @@ pub(super) fn Topbar() -> Element {
 		show_scratch,
 		mut show_more,
 		mut show_clock,
-		show_me,
 		show_travel,
 		show_log,
 		show_about,
@@ -289,11 +288,7 @@ pub(super) fn Topbar() -> Element {
 	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
 	let more_active = show_more()
-		|| matches!(
-			page(),
-			Page::Notes | Page::People | Page::Dashboards | Page::Measurements
-		)
-		|| show_me()
+		|| matches!(page(), Page::Dashboards | Page::Measurements)
 		|| show_travel()
 		|| show_log()
 		|| show_about()

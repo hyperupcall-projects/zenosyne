@@ -234,10 +234,7 @@ mod tests {
 			"Clock",
 			"Tree",
 			"Notepad",
-			"Notes",
 			"Dashboards",
-			"Me",
-			"People",
 			"Travel",
 			"Brain dump",
 			"Measurements",
@@ -249,11 +246,12 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 11, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 3, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 8, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 2, "{html}");
 		// These are in the quick menus.
 		for page in zenosyne_core::quick_menu::Page::ONLY_HERE {
-			assert!(!html.contains(page.label()), "{page:?}: {html}");
+			let label = format!(">{}<", page.label());
+			assert!(!html.contains(&label), "{page:?}: {html}");
 		}
 	}
 
@@ -275,6 +273,24 @@ mod tests {
 			assert!(html.contains(&format!(">{label}<")), "{label}: {html}");
 		}
 		assert!(!html.contains(">Fitness Tracker<"));
+	}
+
+	#[test]
+	fn a_page_that_loses_its_circle_has_a_tile_in_color() {
+		use zenosyne_core::quick_menu::{Choice, Edit, MobileSettings, Page};
+		let css = crate::style::preview_css();
+		for page in Page::ONLY_HERE {
+			let mut settings = MobileSettings::default();
+			let place = settings.place(Choice::Open(page)).unwrap();
+			settings.edit(Edit::Remove(place));
+			let html = render(settings.left_out().collect());
+			assert!(html.contains(&format!(">{}<", page.label())), "{html}");
+			let slug = page.item().unwrap().slug();
+			for color in [format!("--more-{slug}"), format!("--more-ink-{slug}")] {
+				assert!(html.contains(&format!("var({color})")), "{color}");
+				assert!(css.contains(&format!("{color}:")), "{color}");
+			}
+		}
 	}
 
 	#[test]

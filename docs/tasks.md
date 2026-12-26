@@ -139,9 +139,10 @@ finger cancels too.
   [Food Tracker](./food-tracker.md), [Screen time](./screen-time.md) and the
   [Fitness Tracker](./fitness-tracker.md). The last three have pages only on the
   phone, so on the desktop their circles are dimmed and say so.
-- The **right button** has the calendar's views straight up from it:
-  **Multi-day**, then **Month**, then **Agenda**. Beside them are **Timer** and
-  **Notes** on the first rung, and **Life** and **People** on the second.
+- The **right button** has the calendar's views above it: **Multi-day**, then
+  **Month**, then **Agenda**. Beside them are **Timer** and [**Me**](./me.md) on
+  the first rung, **Life** and **People** on the second, and [**Notes**](./notes.md)
+  at the top left.
 
 Change any of this in **Settings → Mobile preferences → Quick menus** on the phone,
 or **Settings → Desktop preferences → Quick menus** on the desktop. Both draw the
@@ -149,8 +150,9 @@ menus as they fan out. Choose a circle to pick what it does, or a **+** to add a
 circle to a rung or another rung over the last. Each button can have up to three
 rungs of up to four circles. Nothing is on two circles at once: choosing what
 another circle has trades the two. If you take away the circle of a page that is
-nowhere else, such as Habits, the page is in **More** instead. Database sync shares
-the menus between your devices.
+nowhere else, such as Habits, the page is in **More** instead. On the phone that
+goes for Notes, People and Me too; the desktop's **More** always has those. Database
+sync shares the menus between your devices.
 
 **View in calendar** previews the new items on the day or week before they
 are saved. A new task goes on the Inbox list unless it is given a date.

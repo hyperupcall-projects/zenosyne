@@ -1,4 +1,4 @@
-//! More → Me: weight, height, birthday and gender. What they are for and how
+//! Quick menu → Me: weight, height, birthday and gender. What they are for and how
 //! they are read is in [`zenosyne_core::me`].
 
 use dioxus::prelude::*;

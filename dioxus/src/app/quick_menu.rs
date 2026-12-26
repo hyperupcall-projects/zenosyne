@@ -25,6 +25,8 @@ enum Opens {
 	Page(Page),
 	Plan(PlanView),
 	Clock,
+	/// The sheet over the page in view.
+	Me,
 }
 
 fn opened(page: menu::Page) -> Opens {
@@ -36,6 +38,7 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::Timer => Opens::Clock,
 		menu::Page::Notes => Opens::Page(Page::Notes),
 		menu::Page::People => Opens::Page(Page::People),
+		menu::Page::Me => Opens::Me,
 		menu::Page::Habits => Opens::Page(Page::Habits),
 		menu::Page::Food => Opens::Page(Page::Food),
 		menu::Page::ScreenTime => Opens::Page(Page::ScreenTime),
@@ -51,6 +54,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		mut create_kind,
 		mut create_started,
 		mut show_clock,
+		mut show_me,
 		..
 	} = use_context::<Panels>();
 	let clock = timekeeping::use_tab();
@@ -75,6 +79,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 					}
 					show_clock.set(true);
 				}
+				Opens::Me => show_me.set(true),
 			}
 		}
 	})
@@ -108,7 +113,7 @@ fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let is_current = |target| match opened(target) {
 		Opens::Page(target) => page() == target,
 		Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-		Opens::Clock => false,
+		Opens::Clock | Opens::Me => false,
 	};
 	let chosen = chosen.read();
 	let circles = chosen.choices().map(|choice| {
@@ -342,8 +347,11 @@ mod tests {
 					(Page::Plan, false)
 				}
 				Opens::Clock => (Page::Do, true),
+				Opens::Me => (Page::Do, false),
 			};
 			assert!(shown == expected, "{target:?}");
+			let me = opened(target) == Opens::Me;
+			assert_eq!(*panels.show_me.peek(), me, "{target:?}");
 			assert!(!*panels.show_create.peek(), "{target:?}");
 			let html = dioxus_ssr::render(&dom);
 			// Nothing can be added yet, and everything else can be opened.

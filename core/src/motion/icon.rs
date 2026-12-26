@@ -222,6 +222,7 @@ impl Icon {
 			Self::Page(Page::Timer) => "page-timer",
 			Self::Page(Page::Notes) => "page-notes",
 			Self::Page(Page::People) => "page-people",
+			Self::Page(Page::Me) => "page-me",
 			Self::Page(Page::MultiDay) => "page-multi-day",
 			Self::Page(Page::Month) => "page-month",
 			Self::Page(Page::Agenda) => "page-agenda",
@@ -246,6 +247,7 @@ impl Icon {
 			Self::Page(Page::Timer) => &[0, 1, 5, 6],
 			Self::Page(Page::Notes) => &[0, 4, 5, 6],
 			Self::Page(Page::People) => &[0, 4],
+			Self::Page(Page::Me) => &[0, 3, 5],
 			_ => return index,
 		};
 		let led = starts.partition_point(|start| *start <= index);
@@ -578,6 +580,11 @@ fn page_part(page: Page, index: usize, t: f32) -> Part {
 			let turn = usize::from(index < 4);
 			Part::moved(0.0, hop(staggered(t, turn, 2, 0.75), 2.0))
 		}
+		// The head tilts to one side and the other, over the shoulders.
+		Page::Me => match index {
+			3 | 4 => Part::turned((12.0, 17.0), sway(t, 13_f32.to_radians())),
+			_ => Part::REST,
+		},
 		Page::MultiDay | Page::Month | Page::Agenda => Part::REST,
 	}
 }

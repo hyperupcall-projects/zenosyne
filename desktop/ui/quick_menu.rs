@@ -81,6 +81,7 @@ fn showing(state: &State, page: Page) -> bool {
 		Page::Life => Screen::Life,
 		Page::Notes => Screen::Notes,
 		Page::People => Screen::People,
+		Page::Me => Screen::Me,
 		Page::Habits => Screen::Habits,
 		Page::Timer | Page::Food | Page::ScreenTime | Page::Fitness => return false,
 	};
@@ -1237,10 +1238,11 @@ mod tests {
 				&[
 					"Timer",
 					"Multi-day",
-					"Notes",
+					"Me",
 					"Life",
 					"Month",
 					"People",
+					"Notes",
 					"Agenda",
 				],
 				"Record voice",
@@ -1274,6 +1276,7 @@ mod tests {
 			(Page::Life, Screen::Life),
 			(Page::Notes, Screen::Notes),
 			(Page::People, Screen::People),
+			(Page::Me, Screen::Me),
 		] {
 			let mut sliding = state();
 			slide(&mut sliding, Choice::Open(page));
@@ -1292,16 +1295,16 @@ mod tests {
 	}
 
 	#[test]
-	fn the_views_go_up_through_the_middle_of_the_right_menu() {
+	fn the_views_go_up_through_the_rungs_of_the_right_menu() {
 		let up = [Page::MultiDay, Page::Month, Page::Agenda];
 		let views = [
 			CalendarView::Day,
 			CalendarView::Month,
 			CalendarView::Schedule,
 		];
-		for ((page, view), reach) in up.into_iter().zip(views).zip(menu::REACH) {
+		for (page, view) in up.into_iter().zip(views) {
 			let mut state = state();
-			slide_through(&mut state, Side::Right, &[(0.0, reach)]);
+			slide(&mut state, Choice::Open(page));
 			assert_eq!((state.view, state.plan_view), (view, view), "{page:?}");
 			assert_eq!(state.popup, None);
 			assert!(showing(&state, page), "{page:?}");

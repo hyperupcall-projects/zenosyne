@@ -42,13 +42,11 @@ pub const ROWS: [&[Item]; 5] = [
 ];
 
 /// The phone's tiles, with alarms reachable through the Clock shortcut. Its
-/// habits, Food Tracker, screen time and Fitness Tracker are in the
-/// [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
+/// notes, people, Me, habits, Food Tracker, screen time and Fitness Tracker are
+/// in the [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
 /// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
-pub const PHONE_ROWS: [&[Item]; 5] = [
-	&[Item::Notepad],
-	&[Item::Notes, Item::Dashboards],
-	&[Item::Me, Item::People],
+pub const PHONE_ROWS: [&[Item]; 3] = [
+	&[Item::Notepad, Item::Dashboards],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Measurements, Item::About],
 ];
@@ -493,10 +491,7 @@ mod tests {
 			items,
 			[
 				Item::Notepad,
-				Item::Notes,
 				Item::Dashboards,
-				Item::Me,
-				Item::People,
 				Item::Travel,
 				Item::BrainDump,
 				Item::Measurements,

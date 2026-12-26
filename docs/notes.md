@@ -1,10 +1,10 @@
 # Notes
 
-Notes are Markdown documents listed under **More → Notes**. On the phone they
-are a page of their own, opened from More or a quick menu. An open note takes
-the whole page, and Back returns to the list. A note opened from an event, time
-block, task or habit covers the screen, and Back returns to what it was opened
-from.
+Notes are Markdown documents listed under **Notes**, which is in the
+[quick menu](./tasks.md#the-quick-menu) and in the desktop's **More**. On the phone
+they are a page of their own. An open note takes the whole page, and Back returns
+to the list. A note opened from an event, time block, task or habit covers the
+screen, and Back returns to what it was opened from.
 
 Notes are separate from **More → Notepad**, which is also written in Markdown
 and has the same **Edit** and **View** tabs.

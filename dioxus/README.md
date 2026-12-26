@@ -91,7 +91,7 @@ with editors and other tools opening in sheets:
   Stretch breaks, urge surfing, scheduled notifications, and Screen time and
   Focus home-screen widgets. An accessibility service enforces the rules with
   the app closed. See [Screen time](../docs/screen-time.md).
-- People (**More → People**): search the contacts of the Google account the
+- People (**Quick menu → People**): search the contacts of the Google account the
   calendar is signed in with, and its Workspace directory, then edit a
   contact's name, company, emails, phones, addresses, websites, labels and
   notes. A directory entry can be added to your contacts. The desktop's extra
@@ -279,9 +279,10 @@ the Month button above the schedule returns to the full month. **Tasks** shows t
 lists beneath the navigation. The lists take the same tasks as the desktop's and save the same
 sort settings; Backlog has a picker on each task for its planning horizon in
 place of dragging. At widths above 820px, Tasks keeps the grid beside
-its list. **More** is a set of picture tiles: **Notepad**, **Habits** beside **Notes**,
-**Screen time**, **People**, **Travel** beside **Brain dump**, and **About**. On narrower screens
-**Clock** and **Tree** can also appear at the top of **More**.
+its list. **More** is a set of picture tiles: **Clock**, **Tree**, **Notepad** beside
+**Dashboards**, **Travel** beside **Brain dump**, and **Measurements** beside **About**. Notes,
+People, Me and the trackers are in the [quick menus](../docs/tasks.md#the-quick-menu), and
+have a tile in **More** only while no circle opens them.
 
 ## What the day view shows
 
