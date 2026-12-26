@@ -39,7 +39,7 @@ The setting is empty by default, and notes are not saved until it is set.
 - Files changed, added, renamed or removed outside the app show up within a
   couple of seconds. Other files in the directory are left alone.
 - Note text stays in Markdown. To share notes between devices, sync the
-  directory itself (with Syncthing, say) and enable database sync for colors and
+  directory itself (with Syncthing, say). Database sync brings their colors and
   connections. Metadata follows each note's ID across folders and devices.
 - A new, empty note is dropped when closed.
 

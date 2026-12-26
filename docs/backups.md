@@ -104,15 +104,15 @@ sqlite3 -readonly /tmp/old.sqlite3 '.tables'
 If anything is wrong, quit again and move the files from the `before-restore-…`
 folder back.
 
-## With database sync on
+## With database sync
 
 Restoring brings back this device's database as it was when the backup was
 taken, but database sync then brings it up to date with the server. Shared data
 (habits, projects, routines, settings and the like) that changed after the
 backup, on any device, comes back from the server, and that includes deletions.
-So a restore with sync on is the right tool when the local file is damaged or
-lost. It will not undo a change that has already synced. Sync notices that the
-file is an older copy by itself; there is nothing to reset.
+So a restore is the right tool when the local file is damaged or lost. It will
+not undo a change that has already synced. Sync notices that the file is an
+older copy by itself; there is nothing to reset.
 
 Do not run Zenosyne on two copies of one database at the same time, on one
 computer or two. Both would send edits under the same name. Set up a second
@@ -122,8 +122,8 @@ To get back something that was deleted or overwritten and then synced, unpack
 the backup to a separate file (see [Checking a backup](#checking-a-backup)),
 find what you need in it, and enter it again in the app.
 
-With sync off (an empty sync URL), the restored database stays as it was in the
-backup.
+On a device where no sync server has been entered yet, the restored database
+stays as it was in the backup.
 
 ## Before the move to field-by-field sync
 
