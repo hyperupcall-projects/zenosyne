@@ -122,6 +122,10 @@ fn read(
 		|| workout.energy_kcal <= 0.0
 	{
 		changed.burn(&form.activity, weight_kg);
+		// Nothing to work it out from, so what was typed stays.
+		if changed.energy_kcal <= 0.0 && !form.energy.trim().is_empty() {
+			changed.energy_kcal = workout.energy_kcal;
+		}
 	}
 	Ok(changed)
 }
@@ -629,6 +633,12 @@ mod tests {
 		form.minutes = "0".into();
 		form.energy = String::new();
 		assert_eq!(read(&form, &typed).energy_kcal, tennis.energy_kcal);
+
+		let mut stairs = blank("other", Duration::zero());
+		stairs.energy_kcal = 120.0;
+		let mut form = self::form(&stairs);
+		form.minutes = "15".into();
+		assert_eq!(read(&form, &stairs).energy_kcal, 120.0);
 	}
 
 	#[test]
