@@ -42,8 +42,9 @@ pub const ROWS: [&[Item]; 5] = [
 ];
 
 /// The phone's tiles, with alarms reachable through the Clock shortcut. Its
-/// habits, Food Tracker, screen time and Fitness Tracker are not here but in the
-/// [quick menu](crate::quick_menu::Page).
+/// habits, Food Tracker, screen time and Fitness Tracker are in the
+/// [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
+/// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
 pub const PHONE_ROWS: [&[Item]; 5] = [
 	&[Item::Notepad],
 	&[Item::Notes, Item::Dashboards],
@@ -507,9 +508,9 @@ mod tests {
 			assert!(!ROWS.iter().any(|row| row.contains(&item)), "{item:?}");
 		}
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
-		// These are in the quick menu instead.
-		for page in crate::quick_menu::Page::ALL {
-			assert!(!items.contains(&page.item()), "{page:?}");
+		// These are in the quick menus instead.
+		for page in crate::quick_menu::Page::ONLY_HERE {
+			assert!(!items.contains(&page.item().unwrap()), "{page:?}");
 		}
 	}
 
@@ -535,7 +536,11 @@ mod tests {
 			.iter()
 			.chain(ROWS.iter().chain(&PHONE_ROWS).flat_map(|row| row.iter()))
 			.copied()
-			.chain(crate::quick_menu::Page::ALL.map(crate::quick_menu::Page::item))
+			.chain(
+				crate::quick_menu::Page::ALL
+					.into_iter()
+					.filter_map(crate::quick_menu::Page::item),
+			)
 			.map(|item| (item.label(), item.picture()));
 		let tabs = crate::theme::tab_icons::TabIcon::ALL
 			.iter()

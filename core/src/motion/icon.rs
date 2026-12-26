@@ -37,7 +37,8 @@ pub enum Icon {
 	Settings,
 	/// The shapes of a page tab's line icon.
 	Tab(TabIcon),
-	/// The layers of a page's picture in the quick menu.
+	/// The layers of a page's picture in the quick menus. The views of the
+	/// calendar there move as [`Self::Plan`].
 	Page(Page),
 }
 
@@ -217,6 +218,13 @@ impl Icon {
 			Self::Page(Page::Food) => "page-food",
 			Self::Page(Page::ScreenTime) => "page-screen-time",
 			Self::Page(Page::Fitness) => "page-fitness",
+			Self::Page(Page::Life) => "page-life",
+			Self::Page(Page::Timer) => "page-timer",
+			Self::Page(Page::Notes) => "page-notes",
+			Self::Page(Page::People) => "page-people",
+			Self::Page(Page::MultiDay) => "page-multi-day",
+			Self::Page(Page::Month) => "page-month",
+			Self::Page(Page::Agenda) => "page-agenda",
 			Self::Tab(TabIcon::Limits) => "tab-limits",
 			Self::Tab(TabIcon::Focus) => "tab-focus",
 		}
@@ -234,6 +242,10 @@ impl Icon {
 			Self::Page(Page::Food) => &[0, 4],
 			Self::Page(Page::ScreenTime) => &[0, 3],
 			Self::Page(Page::Fitness) => &[0],
+			Self::Page(Page::Life) => &[0, 3],
+			Self::Page(Page::Timer) => &[0, 1, 5, 6],
+			Self::Page(Page::Notes) => &[0, 4, 5, 6],
+			Self::Page(Page::People) => &[0, 4],
 			_ => return index,
 		};
 		let led = starts.partition_point(|start| *start <= index);
@@ -252,7 +264,12 @@ impl Icon {
 		.into_iter()
 		.chain(PlanLayout::ALL.into_iter().map(Self::Plan))
 		.chain(TabIcon::ALL.into_iter().map(Self::Tab))
-		.chain(Page::ALL.into_iter().map(Self::Page))
+		.chain(
+			Page::ALL
+				.into_iter()
+				.filter(|page| page.view().is_none())
+				.map(Self::Page),
+		)
 	}
 
 	pub fn parts(self) -> usize {
@@ -314,7 +331,10 @@ impl Icon {
 			},
 			Self::Settings => settings(index, t),
 			Self::Tab(tab) => tab_part(tab, index, t),
-			Self::Page(page) => page_part(page, index, t),
+			Self::Page(page) => match page.view() {
+				Some(layout) => plan(layout, index, t),
+				None => page_part(page, index, t),
+			},
 		}
 	}
 }
@@ -540,6 +560,25 @@ fn page_part(page: Page, index: usize, t: f32) -> Part {
 			dy: hop(t, 2.4),
 			..Part::turned((20.0, 19.0), -hop(t, 0.24))
 		},
+		// As in the menu bar: the tree sways, and the stopwatch is pressed and
+		// its time goes round.
+		Page::Life => Icon::Life.part(usize::from(index >= 3), t),
+		Page::Timer => match index {
+			0 => Icon::Clock.part(0, t),
+			5 => Icon::Clock.part(2, t),
+			_ => Part::REST,
+		},
+		// Its lines are written again, one after another.
+		Page::Notes => match index {
+			0..=3 => Part::REST,
+			_ => Part::drawn(redrawn(staggered(t, index - 4, 3, 0.6))),
+		},
+		// They bob up in turn, the one in front first.
+		Page::People => {
+			let turn = usize::from(index < 4);
+			Part::moved(0.0, hop(staggered(t, turn, 2, 0.75), 2.0))
+		}
+		Page::MultiDay | Page::Month | Page::Agenda => Part::REST,
 	}
 }
 
