@@ -1,4 +1,4 @@
-//! Screen time (More → Screen time): what the phone's apps and websites
+//! Screen time (quick menu → Screen time): what the phone's apps and websites
 //! took today and over the past weeks, and the rules that limit them.
 //!
 //! The rules are shared settings ([`zenosyne_core::screen_time`]); the

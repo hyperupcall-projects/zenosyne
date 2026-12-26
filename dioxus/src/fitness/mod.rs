@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Fitness Tracker (More → Fitness Tracker): workouts outdoors, recorded
+//! The Fitness Tracker (quick menu → Fitness Tracker): workouts outdoors, recorded
 //! with the phone's GPS, and the steps of every day. The screens follow
 //! FitoTrack's (see [`zenosyne_core::fitness`]), in this app's colors and type.
 //!

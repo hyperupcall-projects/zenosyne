@@ -1,7 +1,7 @@
 # Food Tracker
 
-**More → Food Tracker** in the Android app and the Dioxus desktop build is a
-diary of what you eat, with water, weight, activity and fasts beside it. It is
+**Food** in the [quick menu](./tasks.md#the-quick-menu) of the Android app and the
+Dioxus desktop build is a diary of what you eat, with water, weight, activity and fasts beside it. It is
 a port of [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker)
 (GPL-3.0) to Rust: its formulas, tables and wording are kept, and what it
 records is stored and [synced](./database-schema.md#food) like everything else

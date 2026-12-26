@@ -87,7 +87,19 @@ pub(crate) fn layered_icon(
 	name: &'static str,
 	layers: Vec<zenosyne_core::footer::Layer>,
 ) -> Element {
+	moving_icon(class, name, layers, None)
+}
+
+/// The same, with the layers moving as `moves` does when its button is
+/// pressed.
+pub(crate) fn moving_icon(
+	class: &'static str,
+	name: &'static str,
+	layers: Vec<zenosyne_core::footer::Layer>,
+	moves: Option<zenosyne_core::motion::icon::Icon>,
+) -> Element {
 	use zenosyne_core::footer::Paint;
+	let part = |index| moves.map(|icon| icon.class(index));
 	rsx! {
 		svg {
 			class: "{class} {name}", width: "20", height: "20", view_box: "0 0 24 24",
@@ -97,12 +109,14 @@ pub(crate) fn layered_icon(
 				match layer.paint {
 					Paint::Fill(_) => rsx! {
 						path {
+							class: part(index),
 							d: svg_path(layer.shape),
 							fill: "var(--footer-{name}-{index})", stroke: "none",
 						}
 					},
 					Paint::Stroke { width, .. } => rsx! {
 						path {
+							class: part(index),
 							d: svg_path(layer.shape),
 							fill: "none", stroke: "var(--footer-{name}-{index})", stroke_width: "{width}",
 						}
@@ -204,12 +218,8 @@ mod tests {
 			"Clock",
 			"Tree",
 			"Notepad",
-			"Habits",
 			"Notes",
 			"Dashboards",
-			"Food Tracker",
-			"Screen time",
-			"Fitness Tracker",
 			"People",
 			"Travel",
 			"Brain dump",
@@ -221,8 +231,12 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 13, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 7, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 9, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 5, "{html}");
+		// These are in the quick menu.
+		for page in zenosyne_core::quick_menu::Page::ALL {
+			assert!(!html.contains(page.label()), "{page:?}: {html}");
+		}
 	}
 
 	#[test]

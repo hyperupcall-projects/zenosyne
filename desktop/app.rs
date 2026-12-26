@@ -332,6 +332,8 @@ pub enum Popup {
 	ViewMenu,
 	/// The More menu under the right-hand navigation group.
 	MoreMenu,
+	/// The circles that fan out from the middle of the footer.
+	QuickMenu,
 	/// The ways to add that the dock's plus opens, before any form.
 	NewMenu,
 	/// The ways to add from voice, text or a picture, rising from the From
@@ -651,6 +653,10 @@ pub enum NavigationMessage {
 	TextCopied(String),
 	ViewMenuToggled,
 	MoreMenuToggled,
+	/// The button in the middle of the footer opened or closed its circles.
+	QuickMenu(bool),
+	/// A circle of the quick menu's inner ring was chosen.
+	QuickAction(zenosyne_core::quick_menu::QuickAction),
 	/// The clock icon, between More and Life.
 	ClockToggled,
 	/// The log of background work, opened from the foot of the panel.

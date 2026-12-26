@@ -63,7 +63,11 @@
     // --------------------------------------------------------- navigation
 
     function played(event) {
-        const button = event.target instanceof Element && event.target.closest('button');
+        picture(event.target instanceof Element && event.target.closest('button'));
+    }
+
+    // Plays the picture on a button.
+    function picture(button) {
         // The button keeps the mark, not the picture: a press can swap the picture.
         if (!button || still() || !button.querySelector('[class*="mv-"]')) return;
         clearTimeout(button.__playing);
@@ -192,6 +196,7 @@
             leaves(moment.leaves, moment.landings);
         },
         slide,
+        picture,
         sound: (name, wav) => { sound(name, wav).catch(error => console.warn('sound', name, error)); },
         stop() {
             control.abort();

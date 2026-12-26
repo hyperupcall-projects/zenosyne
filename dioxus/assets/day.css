@@ -4635,10 +4635,6 @@ button.unresolved-bar:focus-visible {
    start a slide clear of Android's own gesture at the very bottom. */
 .quick-menu {
     --quick-button: 48px;
-    --quick-circle: 64px;
-    /* From the button to the middle of each circle. Every circle is an eighth
-       of a turn from the next, which leaves about 20px between them. */
-    --quick-reach: 112px;
     --quick-foot: env(safe-area-inset-bottom, 0px);
     flex: none;
     position: relative;
@@ -4704,23 +4700,22 @@ button.unresolved-bar:focus-visible {
     height: 30px;
 }
 
-.quick-toggle:disabled {
-    cursor: default;
-    opacity: 0.6;
-}
-
 .quick-toggle:focus-visible,
 .quick-action:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
 }
 
-/* --x and --y are the cosine and sine of the circle's direction. */
+/* --reach is how far the circle is from the button, and --x and --y the cosine
+   and sine of its direction. The markup sets them for each circle. */
 .quick-action {
+    --reach: 0px;
+    --x: 0;
+    --y: 0;
     appearance: none;
     position: absolute;
-    left: calc(50% + var(--x) * var(--quick-reach) - var(--quick-circle) / 2);
-    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--y) * var(--quick-reach) - var(--quick-circle) / 2);
+    left: calc(50% + var(--x) * var(--reach) - var(--quick-circle) / 2);
+    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--y) * var(--reach) - var(--quick-circle) / 2);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -4740,16 +4735,15 @@ button.unresolved-bar:focus-visible {
     opacity: 0;
     visibility: hidden;
     /* Folded into the button until the menu opens. */
-    transform: translate(calc(var(--x) * var(--quick-reach) * -0.6), calc(var(--y) * var(--quick-reach) * 0.6)) scale(0.4);
+    transform: translate(calc(var(--x) * var(--reach) * -0.6), calc(var(--y) * var(--reach) * 0.6)) scale(0.4);
     /* Hidden only once they have faded, but shown at once, since a hidden
        circle cannot take the focus. */
     transition: transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 90ms ease-out, visibility 0s 90ms;
 }
 
-.quick-action:nth-of-type(1) { --x: -0.924; --y: 0.383; }
-.quick-action:nth-of-type(2) { --x: -0.383; --y: 0.924; }
-.quick-action:nth-of-type(3) { --x: 0.383; --y: 0.924; }
-.quick-action:nth-of-type(4) { --x: 0.924; --y: 0.383; }
+/* The outer ring sets off a moment after the inner one, but is there to be
+   picked at once. */
+.quick-menu[data-open] .quick-page { transition-delay: 35ms, 35ms, 0s; }
 
 .quick-menu[data-open] .quick-action {
     opacity: 1;
@@ -4762,6 +4756,18 @@ button.unresolved-bar:focus-visible {
     border-color: var(--accent);
     color: var(--on-accent);
     transform: scale(1.18);
+}
+
+.quick-action:disabled {
+    cursor: default;
+}
+
+.quick-action:disabled > * {
+    opacity: 0.45;
+}
+
+.quick-page[aria-current] {
+    border: 2px solid var(--accent);
 }
 
 .quick-action svg {
@@ -4779,12 +4785,12 @@ button.unresolved-bar:focus-visible {
     line-height: 1.1;
 }
 
-/* What the circle under the finger adds, above the fan where the thumb does
+/* What the circle under the finger does, above the fan where the thumb does
    not cover it. */
 .quick-caption {
     position: absolute;
     left: 50%;
-    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--quick-reach) + var(--quick-circle) / 2 + 14px);
+    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--quick-outer) + var(--quick-circle) / 2 + 14px);
     transform: translateX(-50%);
     padding: 8px 14px;
     border-radius: 999px;

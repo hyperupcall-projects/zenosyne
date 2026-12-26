@@ -95,6 +95,13 @@ pub struct Config {
 		skip_serializing_if = "zenosyne_core::slack::SlackSettings::is_default"
 	)]
 	pub slack: zenosyne_core::slack::SlackSettings,
+	/// What the quick menu adds, chosen in the phone's settings. Left out of
+	/// the file until something is changed.
+	#[serde(
+		default,
+		skip_serializing_if = "zenosyne_core::quick_menu::MobileSettings::is_default"
+	)]
+	pub mobile: zenosyne_core::quick_menu::MobileSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

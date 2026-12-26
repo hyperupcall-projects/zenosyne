@@ -1,12 +1,13 @@
-//! The button in the middle of the footer, and the four circles that fan out
-//! of it: press it, slide toward one and let go, or tap it and then tap one.
-//! `quick_menu.js` follows the finger. Settings → Mobile preferences chooses
-//! what each circle adds.
+//! The button in the middle of the footer, and the two rings of circles that
+//! fan out of it: press it, slide toward one and let go, or tap it and then tap
+//! one. The inner ring adds something, as Settings → Mobile preferences
+//! chooses, and the outer one opens a page. `quick_menu.js` follows the finger.
 use super::*;
 use crate::ai_input::{Capture, CaptureIcons};
 use zenosyne_core::calendar::colors;
 use zenosyne_core::footer;
-use zenosyne_core::quick_menu::QuickAction;
+use zenosyne_core::motion::icon::Icon as Moves;
+use zenosyne_core::quick_menu::{self as menu, QuickAction, Spot};
 
 /// The tab the creation sheet opens on, for an action that names one.
 fn kind(action: QuickAction) -> Option<create::Kind> {
@@ -18,16 +19,36 @@ fn kind(action: QuickAction) -> Option<create::Kind> {
 	}
 }
 
+fn opened(page: menu::Page) -> Page {
+	match page {
+		menu::Page::Habits => Page::Habits,
+		menu::Page::Food => Page::Food,
+		menu::Page::ScreenTime => Page::ScreenTime,
+		menu::Page::Fitness => Page::Fitness,
+	}
+}
+
+/// Where a circle is, for the stylesheet.
+fn place(Spot { reach, x, y }: Spot) -> String {
+	format!("--reach:{reach}px;--x:{x:.4};--y:{y:.4};")
+}
+
+/// `can_create` is whether anything can be added yet. Pages open before that.
 #[component]
-pub(super) fn QuickMenu(disabled: bool) -> Element {
+pub(super) fn QuickMenu(can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let Panels {
 		mut show_create,
 		mut create_capture,
 		mut create_kind,
 		mut create_started,
+		mut show_clock,
 		..
 	} = use_context::<Panels>();
+	let navigation = use_context::<Navigation>();
+	let page = navigation.page;
+	let mut plan_menu_open = navigation.plan_menu_open;
+	let spots = menu::spots();
 	let actions = use_memo(move || config.read().mobile.quick_menu);
 	use_effect(|| {
 		let _ = document::eval(include_str!("../quick_menu.js"));
@@ -47,9 +68,11 @@ pub(super) fn QuickMenu(disabled: bool) -> Element {
 					button {
 						key: "{circle}",
 						class: "quick-action",
+						style: place(spots[circle]),
 						r#type: "button",
 						role: "menuitem",
 						aria_label: action.label(),
+						disabled: !can_create,
 						onclick: move |_| {
 							create_capture.set(action.capture());
 							create_kind.set(kind(action));
@@ -58,6 +81,29 @@ pub(super) fn QuickMenu(disabled: bool) -> Element {
 						},
 						{picture(action, &config.read().calendar)}
 						span { class: "quick-name", {action.name()} }
+					}
+				}
+				for (circle, target) in menu::Page::ALL.into_iter().enumerate() {
+					button {
+						key: "{target.name()}",
+						class: "quick-action quick-page",
+						style: place(spots[menu::RING + circle]),
+						r#type: "button",
+						role: "menuitem",
+						aria_label: target.label(),
+						aria_current: (page() == opened(target)).then_some("page"),
+						onclick: move |_| {
+							show_clock.set(false);
+							plan_menu_open.set(false);
+							navigation.select_page(opened(target));
+						},
+						{more::moving_icon(
+							"quick-picture",
+							target.item().slug(),
+							target.picture()(false),
+							Some(Moves::Page(target)),
+						)}
+						span { class: "quick-name", {target.name()} }
 					}
 				}
 				// Filled in by the script, while a finger slides.
@@ -70,7 +116,6 @@ pub(super) fn QuickMenu(disabled: bool) -> Element {
 				aria_haspopup: "menu",
 				aria_expanded: "false",
 				aria_controls: "quick-actions",
-				disabled,
 				// A plus under four dots, fanned as the circles are over the button.
 				svg {
 					width: "30", height: "30", view_box: "0 0 24 24", fill: "currentColor",
@@ -126,16 +171,17 @@ fn picture(action: QuickAction, settings: &CalendarSettings) -> Element {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use dioxus::core::Mutation;
+	use dioxus::core::{AttributeValue, Mutation};
 	use dioxus::html::{
 		PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData, set_event_converter,
 	};
 	use std::{any::Any, cell::Cell, rc::Rc};
 	use zenosyne_core::config::Config;
+	use zenosyne_core::quick_menu::MobileSettings;
 
-	type Handle = Rc<Cell<Option<Panels>>>;
+	type Handle = Rc<Cell<Option<(Panels, Navigation)>>>;
 
-	fn menu((chosen, handle): ([QuickAction; 4], Handle)) -> Element {
+	fn harness((chosen, can_create, handle): ([QuickAction; 4], bool, Handle)) -> Element {
 		let config = use_signal(move || {
 			let mut config = Config::default();
 			config.mobile.quick_menu = chosen;
@@ -145,8 +191,33 @@ mod tests {
 		use_context_provider(|| Session { config, revision });
 		let panels = navigation::use_panels();
 		use_context_provider(|| panels);
-		handle.set(Some(panels));
-		rsx! { QuickMenu { disabled: false } }
+		let navigation = navigation::use_navigation(config);
+		use_context_provider(|| navigation);
+		handle.set(Some((panels, navigation)));
+		rsx! { QuickMenu { can_create } }
+	}
+
+	/// Clicks the circle that says `label`, as a slide, a tap and a key all do.
+	fn click(dom: &mut VirtualDom, label: &str) {
+		let edits = dom.rebuild_to_vec().edits;
+		let listeners = edits.iter().filter(
+			|edit| matches!(edit, Mutation::NewEventListener { name, .. } if name == "click"),
+		);
+		assert_eq!(listeners.count(), 8, "only the circles act by themselves");
+		let button = edits.iter().find_map(|edit| match edit {
+			Mutation::SetAttribute {
+				name: "aria-label",
+				value: AttributeValue::Text(text),
+				id,
+				..
+			} if text == label => Some(*id),
+			_ => None,
+		});
+		let event = dioxus::core::Event::new(
+			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
+			true,
+		);
+		dom.runtime().handle_event("click", event, button.unwrap());
 	}
 
 	#[test]
@@ -157,51 +228,87 @@ mod tests {
 			QuickAction::TimeBlock,
 			QuickAction::Voice,
 		];
-		let mut dom = VirtualDom::new_with_props(menu, (chosen, Handle::default()));
+		let mut dom = VirtualDom::new_with_props(harness, (chosen, true, Handle::default()));
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		assert_eq!(html.matches("role=\"menuitem\"").count(), 4, "{html}");
+		assert_eq!(html.matches("role=\"menuitem\"").count(), 8, "{html}");
 		let places: Vec<_> = chosen
 			.iter()
-			.map(|action| {
-				let label = format!("aria-label=\"{}\"", action.label());
+			.map(|action| action.label())
+			.chain(menu::Page::ALL.iter().map(|page| page.label()))
+			.map(|label| {
+				let label = format!("aria-label=\"{label}\"");
 				html.find(&label).unwrap_or_else(|| panic!("{label}"))
 			})
 			.collect();
 		assert!(places.is_sorted(), "{html}");
 		// The button opens the menu, and says so.
 		let toggle = html.split_once("class=\"quick-toggle\"").unwrap().1;
-		assert!(toggle.contains("aria-label=\"Quick add\""), "{toggle}");
+		assert!(toggle.contains("aria-label=\"Quick menu\""), "{toggle}");
 		assert!(toggle.contains("aria-expanded=\"false\""), "{toggle}");
 	}
 
 	#[test]
-	fn each_circle_opens_the_sheet_its_way() {
+	fn each_inner_circle_opens_the_sheet_its_way() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		for action in QuickAction::ALL {
 			let handle = Handle::default();
-			let mut dom = VirtualDom::new_with_props(menu, ([action; 4], handle.clone()));
-			let buttons: Vec<_> = dom
-				.rebuild_to_vec()
-				.edits
-				.iter()
-				.filter_map(|edit| match edit {
-					Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
-					_ => None,
-				})
-				.collect();
-			assert_eq!(buttons.len(), 4, "only the circles act by themselves");
-			let event = dioxus::core::Event::new(
-				Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default()))
-					as Rc<dyn Any>,
-				true,
-			);
-			dom.runtime().handle_event("click", event, buttons[0]);
-			let panels = handle.get().unwrap();
+			let mut settings = MobileSettings::default();
+			settings.set_quick_action(0, action);
+			let props = (settings.quick_menu, true, handle.clone());
+			let mut dom = VirtualDom::new_with_props(harness, props);
+			click(&mut dom, action.label());
+			let (panels, navigation) = handle.get().unwrap();
 			assert!(*panels.show_create.peek(), "{action}");
 			assert!(*panels.create_started.peek(), "{action}");
 			assert_eq!(*panels.create_capture.peek(), action.capture());
 			assert_eq!(*panels.create_kind.peek(), kind(action));
+			assert!(*navigation.page.peek() == Page::Do, "{action}");
+		}
+	}
+
+	#[test]
+	fn each_outer_circle_opens_its_page_even_before_the_calendar_has_loaded() {
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		for target in menu::Page::ALL {
+			let handle = Handle::default();
+			let chosen = MobileSettings::default().quick_menu;
+			let mut dom = VirtualDom::new_with_props(harness, (chosen, false, handle.clone()));
+			click(&mut dom, target.label());
+			let (panels, navigation) = handle.get().unwrap();
+			assert!(*navigation.page.peek() == opened(target), "{target:?}");
+			assert!(!*panels.show_create.peek(), "{target:?}");
+			let html = dioxus_ssr::render(&dom);
+			// Nothing can be added yet, and every page can be opened.
+			assert_eq!(html.matches("disabled").count(), menu::RING, "{html}");
+		}
+	}
+
+	#[test]
+	fn every_layer_of_a_pages_picture_has_a_color() {
+		let handle = Handle::default();
+		let chosen = MobileSettings::default().quick_menu;
+		let mut dom = VirtualDom::new_with_props(harness, (chosen, true, handle));
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		let css = crate::style::preview_css();
+		for page in menu::Page::ALL {
+			for index in 0..page.picture()(false).len() {
+				let color = format!("--footer-{}-{index}", page.item().slug());
+				assert!(html.contains(&format!("var({color})")), "{color}");
+				assert!(css.contains(&format!("{color}:")), "{color}");
+			}
+		}
+		// `ZENOSYNE_QUICK_PREVIEW=<dir>` saves the open menu to look at.
+		if let Ok(directory) = std::env::var("ZENOSYNE_QUICK_PREVIEW") {
+			let open = html.replacen("class=\"quick-menu\"", "class=\"quick-menu\" data-open", 1);
+			for theme in ["light", "dark"] {
+				let page = format!(
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{css}</style><body><div class=\"app\"><div style=\"flex:1\"></div><footer class=\"panel-footer\"><button class=\"panel-activity\"><span>Logs</span></button><span class=\"panel-quick-space\"></span><button class=\"panel-add\"><span>Add</span></button></footer>{open}</div></body></html>"
+				);
+				let path = std::path::Path::new(&directory).join(format!("quick-{theme}.html"));
+				std::fs::write(path, page).unwrap();
+			}
 		}
 	}
 }

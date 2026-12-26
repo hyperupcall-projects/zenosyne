@@ -41,16 +41,12 @@ pub const ROWS: [&[Item]; 6] = [
 	&[Item::Routines, Item::About],
 ];
 
-/// The phone's tiles, with alarms reachable through the Clock shortcut.
-/// Screen time is the phone's alone: it measures and limits Android apps. So
-/// are the Food Tracker, which has no page on the desktop yet, and the Fitness
-/// Tracker, which records with the phone's GPS.
-pub const PHONE_ROWS: [&[Item]; 8] = [
+/// The phone's tiles, with alarms reachable through the Clock shortcut. Its
+/// habits, Food Tracker, screen time and Fitness Tracker are not here but in the
+/// [quick menu](crate::quick_menu::Page).
+pub const PHONE_ROWS: [&[Item]; 5] = [
 	ROWS[0],
-	ROWS[1],
-	ROWS[2],
-	&[Item::Food, Item::ScreenTime],
-	&[Item::Fitness],
+	&[Item::Notes, Item::Dashboards],
 	ROWS[3],
 	ROWS[4],
 	&[Item::About],
@@ -452,12 +448,8 @@ mod tests {
 			items,
 			[
 				Item::Notepad,
-				Item::Habits,
 				Item::Notes,
 				Item::Dashboards,
-				Item::Food,
-				Item::ScreenTime,
-				Item::Fitness,
 				Item::People,
 				Item::Travel,
 				Item::BrainDump,
@@ -469,6 +461,10 @@ mod tests {
 			assert!(!ROWS.iter().any(|row| row.contains(&item)), "{item:?}");
 		}
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Logs)));
+		// These are in the quick menu instead.
+		for page in crate::quick_menu::Page::ALL {
+			assert!(!items.contains(&page.item()), "{page:?}");
+		}
 	}
 
 	#[test]
@@ -497,6 +493,8 @@ mod tests {
 		let items = OVERFLOW
 			.iter()
 			.chain(ROWS.iter().chain(&PHONE_ROWS).flat_map(|row| row.iter()))
+			.copied()
+			.chain(crate::quick_menu::Page::ALL.map(crate::quick_menu::Page::item))
 			.map(|item| (item.label(), item.picture()));
 		let tabs = crate::theme::tab_icons::TabIcon::ALL
 			.iter()

@@ -12,6 +12,7 @@ use std::fmt::Write;
 
 use super::{ICON, keyframes, spring};
 use crate::more_menu::MASONRY_TILES;
+use crate::quick_menu::Page;
 use crate::theme::plan_layout::PlanLayout;
 use crate::theme::settings_sliders::{SLIDERS, Slider, TRACK_END, TRACK_START};
 use crate::theme::tab_icons::TabIcon;
@@ -36,6 +37,8 @@ pub enum Icon {
 	Settings,
 	/// The shapes of a page tab's line icon.
 	Tab(TabIcon),
+	/// The layers of a page's picture in the quick menu.
+	Page(Page),
 }
 
 /// How one part differs from how it is drawn at rest.
@@ -211,12 +214,29 @@ impl Icon {
 			Self::Tab(TabIcon::Steps) => "tab-steps",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
+			Self::Page(Page::Habits) => "page-habits",
+			Self::Page(Page::Food) => "page-food",
+			Self::Page(Page::ScreenTime) => "page-screen-time",
+			Self::Page(Page::Fitness) => "page-fitness",
 		}
 	}
 
-	/// The class of its part at `index`.
+	/// The class of its part at `index`. Parts that move as one share it.
 	pub fn class(self, index: usize) -> String {
-		format!("mv-{}-{index}", self.slug())
+		format!("mv-{}-{}", self.slug(), self.leader(index))
+	}
+
+	/// The first of the parts that the one at `index` moves as one with.
+	fn leader(self, index: usize) -> usize {
+		let starts: &[usize] = match self {
+			Self::Page(Page::Habits) => &[0, 1, 2],
+			Self::Page(Page::Food) => &[0, 4],
+			Self::Page(Page::ScreenTime) => &[0, 3],
+			Self::Page(Page::Fitness) => &[0],
+			_ => return index,
+		};
+		let led = starts.partition_point(|start| *start <= index);
+		starts[led - 1]
 	}
 
 	pub fn all() -> impl Iterator<Item = Self> {
@@ -231,6 +251,7 @@ impl Icon {
 		.into_iter()
 		.chain(PlanLayout::ALL.into_iter().map(Self::Plan))
 		.chain(TabIcon::ALL.into_iter().map(Self::Tab))
+		.chain(Page::ALL.into_iter().map(Self::Page))
 	}
 
 	pub fn parts(self) -> usize {
@@ -242,6 +263,7 @@ impl Icon {
 			Self::Clock => 3,
 			Self::Settings => 3 * SLIDERS.len(),
 			Self::Tab(tab) => tab.picture().len(),
+			Self::Page(page) => page.picture()(false).len(),
 		}
 	}
 
@@ -291,6 +313,7 @@ impl Icon {
 			},
 			Self::Settings => settings(index, t),
 			Self::Tab(tab) => tab_part(tab, index, t),
+			Self::Page(page) => page_part(page, index, t),
 		}
 	}
 }
@@ -476,6 +499,41 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 	}
 }
 
+fn page_part(page: Page, index: usize, t: f32) -> Part {
+	match page {
+		Page::Habits => match index {
+			0 => Part::REST,
+			// The day comes round again, and is ticked off.
+			1 => Part::turned(
+				MIDDLE,
+				TAU * keyframes(&[(0.0, 0.0), (0.75, 1.04), (1.0, 1.0)], t),
+			),
+			_ => {
+				let scale = pop(t, 0.6);
+				Part::scaled(MIDDLE, (scale, scale))
+			}
+		},
+		// It swings from its stalk, and the leaf flutters.
+		Page::Food => match index {
+			0..=3 => Part::turned((11.0, 3.5), sway(t, 14_f32.to_radians())),
+			_ => Part::turned((12.6, 5.2), sway(t, -32_f32.to_radians())),
+		},
+		// The hourglass is turned over, and over again.
+		Page::ScreenTime => match index {
+			0..=2 => Part::REST,
+			_ => Part::turned(
+				(12.0, 11.8),
+				TAU * keyframes(&[(0.0, 0.0), (0.4, 0.5), (0.55, 0.5), (1.0, 1.0)], t),
+			),
+		},
+		// Two strides, up on its toe.
+		Page::Fitness => Part {
+			dy: hop(t, 2.4),
+			..Part::turned((20.0, 19.0), -hop(t, 0.24))
+		},
+	}
+}
+
 /// How many steps the stylesheet writes each part's movement in.
 const STEPS: usize = 12;
 
@@ -507,7 +565,7 @@ pub fn css() -> String {
 	for icon in Icon::all() {
 		for index in 0..icon.parts() {
 			let at = |step: usize| icon.part(index, step as f32 / STEPS as f32);
-			if (0..=STEPS).all(|step| at(step).is_at_rest()) {
+			if icon.leader(index) != index || (0..=STEPS).all(|step| at(step).is_at_rest()) {
 				continue;
 			}
 			let name = icon.class(index);
@@ -601,6 +659,22 @@ mod tests {
 	}
 
 	#[test]
+	fn parts_that_share_a_class_move_alike() {
+		for icon in Icon::all() {
+			for index in 0..icon.parts() {
+				let leader = icon.leader(index);
+				for t in [0.1, 0.35, 0.6, 0.9] {
+					assert_eq!(
+						icon.part(index, t),
+						icon.part(leader, t),
+						"{icon:?} {index}"
+					);
+				}
+			}
+		}
+	}
+
+	#[test]
 	fn slugs_are_unique() {
 		let slugs: Vec<_> = Icon::all().map(Icon::slug).collect();
 		let unique: std::collections::HashSet<_> = slugs.iter().collect();
@@ -639,6 +713,6 @@ mod tests {
 		for icon in Icon::all() {
 			assert!(css.contains(&format!("@keyframes mv-{}-", icon.slug())));
 		}
-		assert!(css.len() < 60_000, "{}", css.len());
+		assert!(css.len() < 64_000, "{}", css.len());
 	}
 }

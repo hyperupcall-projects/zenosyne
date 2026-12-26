@@ -25,14 +25,14 @@ use crate::panel::Side;
 
 /// A number on its way to another.
 #[derive(Debug, Clone, Copy)]
-struct Spring {
+pub(super) struct Spring {
 	from: f32,
 	to: f32,
 	started: Option<Instant>,
 }
 
 impl Spring {
-	const fn at(value: f32) -> Self {
+	pub(super) const fn at(value: f32) -> Self {
 		Self {
 			from: value,
 			to: value,
@@ -40,7 +40,7 @@ impl Spring {
 		}
 	}
 
-	fn go(&mut self, to: f32, now: Instant) {
+	pub(super) fn go(&mut self, to: f32, now: Instant) {
 		if self.to != to {
 			self.from = self.value(now);
 			self.to = to;
@@ -58,12 +58,12 @@ impl Spring {
 		}
 	}
 
-	fn moving(self, now: Instant) -> bool {
+	pub(super) fn moving(self, now: Instant) -> bool {
 		self.started
 			.is_some_and(|started| now.saturating_duration_since(started) < self.length())
 	}
 
-	fn value(self, now: Instant) -> f32 {
+	pub(super) fn value(self, now: Instant) -> f32 {
 		let Some(t) = self
 			.started
 			.and_then(|at| look::progress(now.saturating_duration_since(at), self.length()))
@@ -80,7 +80,7 @@ impl Spring {
 }
 
 /// Draws `content` scaled about the middle of `bounds` and moved by `offset`.
-fn transformed(
+pub(super) fn transformed(
 	renderer: &mut Renderer,
 	bounds: Rectangle,
 	scale: f32,
