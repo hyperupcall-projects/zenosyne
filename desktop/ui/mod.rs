@@ -40,6 +40,7 @@ pub(crate) mod pane_actions;
 pub mod people;
 mod pick_area;
 mod quick_menu;
+pub mod quick_menu_editor;
 pub mod recurrence;
 pub mod reminders;
 mod resize_handle;
@@ -541,7 +542,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		}
 		// Adding/removing a wrapper resets the state of all its descendants.
 		// Keep one stack with the calendar first, and append active dialogs.
-		// The quick menu is always there, so a press that opens it goes on.
+		// The quick menus are always there, so a press that opens one goes on.
 		let mut layers = vec![base.into(), quick_menu::view(state, size, footer_width)];
 		match state.popup {
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
@@ -1098,7 +1099,14 @@ fn plan_active(state: &State) -> bool {
 		|| (state.day_plan_active() && state.screen.is_task_list())
 }
 
-fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+/// The picture and the name of the switch between the task lists and the
+/// timeline, which is at the top left and in the middle of the footer: the one it
+/// was last on, `size` tall, with the other in its corner.
+fn agenda_tasks_face<'a>(
+	state: &'a State,
+	size: f32,
+	padding: Padding,
+) -> (Element<'a, Message>, &'static str) {
 	let active = state.current_agenda_or_tasks().is_some();
 	let pressed = state.motion.pressed(Nav::AgendaTasks);
 	let tasks = state.remembered_agenda_or_tasks().is_task_list();
@@ -1113,14 +1121,10 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		(false, true) => "Return to Tasks",
 		(false, false) => "Return to Agenda",
 	};
-	let main = container(nav_icon::pressed_view(main, NAV_ICON, false, pressed))
+	let main = container(nav_icon::pressed_view(main, size, false, pressed))
 		.width(Fill)
 		.height(Fill)
-		.padding(Padding {
-			top: 2.0,
-			left: 4.0,
-			..Padding::ZERO
-		});
+		.padding(padding);
 	let badge = container(nav_icon::pressed_view(alternate, 12.0, false, pressed))
 		.padding(1)
 		.style(|theme| container::Style {
@@ -1138,13 +1142,56 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		.align_x(Alignment::End)
 		.align_y(Alignment::End)
 		.padding(1);
-	let switch = button(iced::widget::stack![main, badge])
+	(iced::widget::stack![main, badge].into(), label)
+}
+
+fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	let padding = Padding {
+		top: 2.0,
+		left: 4.0,
+		..Padding::ZERO
+	};
+	let (face, label) = agenda_tasks_face(state, NAV_ICON, padding);
+	let switch = button(face)
 		.width(AGENDA_TASKS_WIDTH)
 		.height(tab_height(metrics))
 		.padding(0)
 		.on_press(Message::Navigation(NavigationMessage::AgendaTasksPressed))
-		.style(controls::top_nav(active));
+		.style(controls::top_nav(state.current_agenda_or_tasks().is_some()));
 	nav_target(switch, label, "nav-agenda-tasks", true)
+}
+
+/// The same switch in the middle of the footer.
+fn footer_switch<'a>(state: &'a State) -> Element<'a, Message> {
+	let active = state.current_agenda_or_tasks().is_some();
+	let padding = Padding {
+		top: 1.0,
+		left: 1.0,
+		..Padding::ZERO
+	};
+	let (face, label) = agenda_tasks_face(state, FOOTER_ICON - 1.0, padding);
+	let face = container(face).width(AGENDA_TASKS_WIDTH - 4.0).height(Fill);
+	let switch = button(container(face).center_x(Fill).height(Fill))
+		.width(Fill)
+		.height(Fill)
+		.padding(0)
+		.on_press(Message::Navigation(NavigationMessage::AgendaTasksPressed))
+		.style(move |theme: &iced::Theme, status| {
+			let mut style = controls::footer_neutral(theme, status);
+			if active && status == button::Status::Active {
+				let weak = theme.extended_palette().primary.weak;
+				style.background = Some(weak.color.into());
+				style.text_color = weak.text;
+			}
+			style
+		});
+	container(
+		tooltip(switch, text(label).size(12), tooltip::Position::Top).style(controls::surface),
+	)
+	.id("panel-agenda-tasks")
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 /// The Plan control retains the last planning period.
@@ -1329,7 +1376,7 @@ fn view_half_style(active: bool) -> impl Fn(&iced::Theme, button::Status) -> but
 }
 
 /// Both halves use the same action for the remembered planning period.
-fn plan_view_message(view: CalendarView) -> Message {
+pub(crate) fn plan_view_message(view: CalendarView) -> Message {
 	match view {
 		CalendarView::Day => Message::Navigation(NavigationMessage::PlanDaySelected),
 		CalendarView::Week => Message::Calendar(CalendarMessage::CalendarModeSelected(true)),
@@ -1542,17 +1589,19 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 	}
 }
 
-/// The bottom action bar, laid out as the phone's is: background activity /
-/// Logs on the left and the Add button and its hand, which opens the add form,
-/// on the right. They share the bar evenly, so the [quick menu](quick_menu)'s
-/// button stands in its middle. Its words are the size of the navigation's, and
-/// its pictures nearly fill the bar's height.
-fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
-	let compact = available_width < 320.0;
-	// In the compact layout the activity needs about 97px for its picture and
-	// its widest label ("Retrying..."), so on a narrower bar the labels go and
+/// The bottom action bar, laid out as the phone's is, in thirds: background
+/// activity / Logs, the switch between the task lists and the timeline, and the
+/// Add button and its hand, which opens the add form. A [quick menu](quick_menu)'s
+/// button stands where each two meet. Its words are the size of the navigation's,
+/// and its pictures nearly fill the bar's height.
+fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> Element<'a, Message> {
+	let space = quick_menu::space(available_width);
+	// What is left of an outer third beside half a button.
+	let third = available_width / 3.0 - space / 2.0;
+	let compact = third < 90.0;
+	// A picture and "Logs" need this much. On a narrower bar the labels go and
 	// only the pictures are left.
-	let labels = available_width >= 280.0;
+	let labels = third >= 62.0;
 	let font_size = NAV_LABEL;
 	let icon_size = FOOTER_ICON;
 	let gap = if compact { 4.0 } else { 6.0 };
@@ -1590,17 +1639,25 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 	.width(Fill)
 	.height(Fill);
 
-	let buttons = row![
-		activity_button(state, labels, font_size, icon_size, gap, pad),
-		// Where the quick menu's button stands.
+	// The longest thing the activity says, "Retrying...", with its picture.
+	let roomy = third >= 97.0;
+	let logs = activity_button(state, labels, roomy, font_size, icon_size, gap, pad);
+	// Where a quick menu's button stands.
+	let standing = || {
 		container(Space::new())
-			.width(quick_menu::SPACE)
+			.width(space)
 			.height(Fill)
 			.style(|theme: &iced::Theme| container::Style {
 				background: Some(controls::card_color(theme).color.into()),
 				..Default::default()
-			}),
-		new,
+			})
+	};
+	let buttons = row![
+		container(logs).width(third).height(Fill),
+		standing(),
+		footer_switch(state),
+		standing(),
+		container(new).width(third).height(Fill),
 	]
 	.spacing(0)
 	.width(Fill)
@@ -1636,9 +1693,11 @@ fn footer_status(status: crate::ui::button::Status, open: bool) -> crate::ui::bu
 /// The foot of the panel's left side: what is happening in the background,
 /// or "Logs" when nothing is. It opens the log either way, as its tooltip
 /// says. A failure left unread tints the button until that press.
+/// Without room for both, a label that says more than "Logs" stands alone.
 fn activity_button<'a>(
 	state: &State,
 	labels: bool,
+	roomy: bool,
 	font_size: f32,
 	icon_size: f32,
 	gap: f32,
@@ -1651,7 +1710,9 @@ fn activity_button<'a>(
 			.size(font_size)
 			.wrapping(text::Wrapping::None)
 	});
-	let content = row![footer_icon(FooterIcon::Logs, icon_size)]
+	let picture = roomy || !labels || state.activity.label() == footer::LOGS_LABEL;
+	let content = row![]
+		.push(picture.then(|| footer_icon(FooterIcon::Logs, icon_size)))
 		.push(label)
 		.spacing(gap)
 		.align_y(Alignment::Center);

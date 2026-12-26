@@ -616,10 +616,10 @@ fn activity_class(busy: bool, attention: bool, unseen_error: bool) -> &'static s
 	}
 }
 
-/// The foot of every page, as on the desktop: what is happening in the
-/// background, or Logs when nothing is, which opens the log either way, the
-/// quick menu's button, and the New button and its hand, which opens the sheet
-/// on manual entry.
+/// The foot of every page, as on the desktop, in thirds: what is happening in the
+/// background, or Logs when nothing is, which opens the log either way; the
+/// switch between Tasks and the timeline; and the New button and its hand, which
+/// opens the sheet on manual entry. A quick menu's button stands between each.
 /// Choosing a time or an alarm's minute brings a bar of its own, which takes
 /// the footer's place.
 #[component]
@@ -688,7 +688,9 @@ pub(super) fn PanelFooter() -> Element {
 				{crate::more::layered_icon("panel-footer-icon", "logs", footer::logs(false))}
 				span { "{label}" }
 			}
-			// Where the quick menu's button stands.
+			// Where the quick menus' buttons stand, either side of the switch.
+			span { class: "panel-quick-space" }
+			navigation::AgendaTasks { class: "panel-switch" }
 			span { class: "panel-quick-space" }
 			button {
 				class: "panel-add",
@@ -702,7 +704,7 @@ pub(super) fn PanelFooter() -> Element {
 				span { {footer::ADD_LABEL} }
 			}
 		}
-		quick_menu::QuickMenu { can_create }
+		quick_menu::QuickMenus { can_create }
 	}
 }
 

@@ -37,22 +37,38 @@
     <footer class="panel-footer">
         <button class="panel-activity"><span>Logs</span></button>
         <span class="panel-quick-space"></span>
+        <button class="panel-switch" aria-label="Switch to Tasks"></button>
+        <span class="panel-quick-space"></span>
         <button class="panel-add"><span>New</span></button>
     </footer>
-    <div class="quick-menu" id="footer-menu" style="--quick-outer:188px;">
+    <div class="quick-menu quick-left" id="footer-menu" style="--quick-outer:188px;">
         <div class="quick-scrim"></div>
-        <div id="quick-actions" class="quick-actions" role="menu" aria-label="Quick menu">
-            <button class="quick-action" style="--reach:112px;--x:-0.9239;--y:0.3827;" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
-            <button class="quick-action" style="--reach:112px;--x:-0.3827;--y:0.9239;" role="menuitem" aria-label="Take picture"><span class="quick-name">Picture</span></button>
-            <button class="quick-action" style="--reach:112px;--x:0.3827;--y:0.9239;" role="menuitem" aria-label="Read text, screenshot, or file"><span class="quick-name">Text</span></button>
-            <button class="quick-action" style="--reach:112px;--x:0.9239;--y:0.3827;" role="menuitem" aria-label="Upload file or screenshot"><span class="quick-name">Upload</span></button>
-            <button class="quick-action quick-page" style="--reach:188px;--x:-0.6691;--y:0.7431;" role="menuitem" aria-label="Habits"><span class="quick-name">Habits</span></button>
-            <button class="quick-action quick-page" style="--reach:188px;--x:-0.2419;--y:0.9703;" role="menuitem" aria-label="Food Tracker"><span class="quick-name">Food</span></button>
-            <button class="quick-action quick-page" style="--reach:188px;--x:0.2419;--y:0.9703;" role="menuitem" aria-label="Screen time"><span class="quick-name">Screen</span></button>
-            <button class="quick-action quick-page" style="--reach:188px;--x:0.6691;--y:0.7431;" role="menuitem" aria-label="Fitness Tracker"><span class="quick-name">Fitness</span></button>
+        <div class="quick-actions" role="menu" aria-label="Quick menu">
+            <button class="quick-action" style="--reach:112px;--x:-0.6239;--y:0.7815;" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
+            <button class="quick-action" style="--reach:112px;--x:-0.0506;--y:0.9987;" role="menuitem" aria-label="Take picture"><span class="quick-name">Picture</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.5417;--y:0.8406;" role="menuitem" aria-label="Read text, screenshot, or file"><span class="quick-name">Text</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.9304;--y:0.3665;" role="menuitem" aria-label="Upload file or screenshot"><span class="quick-name">Upload</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:-0.3730;--y:0.9278;" role="menuitem" aria-label="Habits"><span class="quick-name">Habits</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.0366;--y:0.9993;" role="menuitem" aria-label="Food Tracker"><span class="quick-name">Food</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.4399;--y:0.8980;" role="menuitem" aria-label="Screen time"><span class="quick-name">Screen</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.7672;--y:0.6414;" role="menuitem" aria-label="Fitness Tracker"><span class="quick-name">Fitness</span></button>
             <div class="quick-caption" aria-hidden="true"></div>
         </div>
         <button class="quick-toggle" aria-label="Quick menu" aria-expanded="false"></button>
+    </div>
+    <div class="quick-menu quick-right" id="views-menu" style="--quick-outer:264px;">
+        <div class="quick-scrim"></div>
+        <div class="quick-actions" role="menu" aria-label="Views menu">
+            <button class="quick-action" style="--reach:112px;--x:-0.6293;--y:0.7771;" role="menuitem" aria-label="Timer"><span class="quick-name">Timer</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.0000;--y:1.0000;" role="menuitem" aria-label="Multi-day"><span class="quick-name">Multi-day</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.6293;--y:0.7771;" role="menuitem" aria-label="Notes"><span class="quick-name">Notes</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:-0.3746;--y:0.9272;" role="menuitem" aria-label="Life"><span class="quick-name">Life</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.0000;--y:1.0000;" role="menuitem" aria-label="Month"><span class="quick-name">Month</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.3746;--y:0.9272;" role="menuitem" aria-label="People"><span class="quick-name">People</span></button>
+            <button class="quick-action quick-page" style="--reach:264px;--x:0.0000;--y:1.0000;" role="menuitem" aria-label="Agenda"><span class="quick-name">Agenda</span></button>
+            <div class="quick-caption" aria-hidden="true"></div>
+        </div>
+        <button class="quick-toggle" aria-label="Views menu" aria-expanded="false"></button>
     </div>
 </div>
 <script>
@@ -99,21 +115,25 @@
             same(toggle.getAttribute('aria-expanded'), 'true', 'expanded');
             await delay(200);
             const boxes = circles.map(circle => circle.getBoundingClientRect());
-            const spread = Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
-            assert(spread <= 320, `${spread}px wide`);
+            assert(boxes.every(box => box.left >= 0 && box.right <= innerWidth), 'on the screen');
             assert(boxes.every(box => box.width >= 48), 'big enough to tap');
             const footer = document.querySelector('.panel-footer').getBoundingClientRect();
             assert(boxes.every(box => box.bottom <= footer.top + 1), 'clear of the footer');
             boxes.forEach((box, i) => boxes.slice(0, i).forEach(other => {
                 const [a, b] = [other, box].map(({left, top, width}) => [left + width / 2, top + width / 2]);
-                assert(Math.hypot(a[0] - b[0], a[1] - b[1]) >= box.width + 8, 'apart');
+                assert(Math.hypot(a[0] - b[0], a[1] - b[1]) >= box.width + 4, 'apart');
             }));
-            assert(Math.abs(button.x - innerWidth / 2) < 1, 'the button is in the middle');
+            assert(Math.abs(button.x - innerWidth / 3) < 1, 'the button is a third of the way across');
+            const [logs, change, add] = ['.panel-activity', '.panel-switch', '.panel-add'].map(name => document.querySelector(name).getBoundingClientRect());
+            const right = document.querySelector('#views-menu .quick-toggle').getBoundingClientRect(), left = toggle.getBoundingClientRect();
+            assert(Math.abs(right.left + right.width / 2 - innerWidth * 2 / 3) < 1, 'and the other two thirds');
+            assert(logs.right <= left.left - 4 && left.right + 4 <= change.left && change.right <= right.left - 4 && right.right + 4 <= add.left, 'between the parts of the footer');
+            assert(Math.abs(logs.width - add.width) < 1 && change.width >= 40, 'which have room');
             release();
             touch('down', button.x, button.y); release();
         },
         'a slide up to the inner ring picks by direction': () => {
-            for (const [angle, name] of [[170, 'Voice'], [157, 'Voice'], [112, 'Picture'], [68, 'Text'], [22, 'Upload'], [0, 'Upload']])
+            for (const [angle, name] of [[165, 'Voice'], [128, 'Voice'], [93, 'Picture'], [57, 'Text'], [22, 'Upload'], [0, 'Upload']])
                 for (const distance of [30, 80, 115]) {
                     press(); slide(angle, distance);
                     same(active(), [name], `${angle}° ${distance}px`);
@@ -123,7 +143,7 @@
                 }
         },
         'a slide past the inner ring picks a page': () => {
-            for (const [angle, name] of [[140, 'Habits'], [132, 'Habits'], [104, 'Food'], [76, 'Screen'], [48, 'Fitness'], [40, 'Fitness']])
+            for (const [angle, name] of [[120, 'Habits'], [112, 'Habits'], [88, 'Food'], [64, 'Screen'], [40, 'Fitness'], [32, 'Fitness']])
                 for (const distance of [175, 188, 245]) {
                     press(); slide(angle, distance);
                     same(active(), [name], `${angle}° ${distance}px`);
@@ -132,7 +152,7 @@
                 }
         },
         'a flick faster than the animation still picks': () => {
-            press(); slide(112, 60); release();
+            press(); slide(93, 60); release();
             same(picked, ['Picture'], 'picked');
         },
         'landing on the edge of the button does not shift the circles': () => {
@@ -145,23 +165,23 @@
             }
         },
         'the circle under the finger is named and ticks once': () => {
-            press(); slide(112, 60); slide(110, 80); slide(114, 100);
+            press(); slide(93, 60); slide(91, 80); slide(95, 100);
             same([caption.textContent, ticks.length], ['Take picture', 1], 'first');
-            slide(68, 100);
+            slide(57, 100);
             same([caption.textContent, ticks.length], ['Read text, screenshot, or file', 2], 'second');
             release();
             same([caption.textContent, active()], ['', []], 'cleared');
         },
         'a finger resting between two circles does not flicker': () => {
-            press(); slide(100, 110);
-            for (const angle of [89, 91, 88, 92]) slide(angle, 110);
+            press(); slide(84, 110);
+            for (const angle of [74, 76, 73, 77]) slide(angle, 110);
             same([active(), ticks.length], [['Picture'], 1], 'kept');
-            slide(80, 110);
+            slide(66, 110);
             same([active(), ticks.length], [['Text'], 2], 'moved on');
             release();
         },
         'sliding back, or down off the fan, cancels': () => {
-            press(); slide(112, 100); slide(112, 10);
+            press(); slide(93, 100); slide(93, 10);
             same([caption.textContent, active()], ['Cancel', []], 'back');
             release();
             same([picked, open()], [[], false], 'nothing picked');
@@ -169,7 +189,7 @@
             same([picked, open()], [[], false], 'down');
         },
         'sliding on well past the last row cancels, and coming back picks again': () => {
-            for (const [angle, name] of [[132, 'Habits'], [104, 'Food'], [48, 'Fitness']]) {
+            for (const [angle, name] of [[112, 'Habits'], [88, 'Food'], [40, 'Fitness']]) {
                 press(); slide(angle, 188);
                 const held = [name];
                 same(active(), held, 'on the last row');
@@ -191,8 +211,8 @@
         'another finger beside the fan cancels, and one on it does not': async () => {
             const other = (type, x, y) => menu.querySelector('.quick-scrim').dispatchEvent(new PointerEvent('pointer' + type,
                 {bubbles: true, pointerId: 8, pointerType: 'touch', isPrimary: false, clientX: x, clientY: y}));
-            press(); slide(112, 100);
-            for (const [dx, dy] of [[0, -150], [140, -100], [-150, -20]]) {
+            press(); slide(93, 100);
+            for (const [dx, dy] of [[0, -150], [150, -100], [-90, -20]]) {
                 other('down', button.x + dx, button.y + dy); other('up', button.x + dx, button.y + dy);
                 same([open(), active()], [true, ['Picture']], `on the fan at ${dx},${dy}`);
             }
@@ -202,20 +222,20 @@
             let under = 0;
             result.onclick = () => under++;
             result.click();
-            slide(112, 140); release(); other('up', button.x, 40);
+            slide(93, 140); release(); other('up', button.x, 40);
             same([picked, open(), under], [[], false, 0], 'nothing picked');
             toggle.click();
             assert(!open(), "the first finger's own click does not open it again");
             result.click();
             same(under, 1, 'taps work again');
-            press(); slide(112, 100); release();
+            press(); slide(93, 100); release();
             same(picked, ['Picture'], 'and so does the menu');
             // While it is open to be tapped, a tap beside it still closes it.
             press(); release(); assert(open(), 'open');
             menu.querySelector('.quick-scrim').click();
             assert(!open(), 'closed');
             // A lift that never came does not keep the next press out.
-            press(); slide(112, 100); press(); slide(68, 100); release();
+            press(); slide(93, 100); press(); slide(57, 100); release();
             same([picked, open()], [['Text'], false], 'a new press');
         },
         "a tracker's + is a menu of its own, with one row": () => {
@@ -248,6 +268,30 @@
             same(state(), [[], false, true], 'only the main one');
             release();
         },
+        "the other button's three rungs go up through the middle": () => {
+            const fan = document.querySelector('#views-menu'), on = fan.querySelector('.quick-toggle'), from = middle(on);
+            const says = fan.querySelector('.quick-caption');
+            const send = (type, angle, distance) => on.dispatchEvent(new PointerEvent('pointer' + type, {bubbles: true, pointerId: 11,
+                pointerType: 'touch', isPrimary: true, button: 0, clientX: from.x + distance * Math.cos(angle * Math.PI / 180), clientY: from.y - distance * Math.sin(angle * Math.PI / 180)}));
+            same(getComputedStyle(on).touchAction, 'none', 'the script has the slide');
+            picked.length = 0;
+            for (const [angle, distance, name] of [[90, 50, 'Multi-day'], [90, 112, 'Multi-day'], [90, 188, 'Month'], [90, 264, 'Agenda'], [90, 320, 'Agenda'],
+                [129, 112, 'Timer'], [51, 112, 'Notes'], [112, 188, 'Life'], [68, 188, 'People']]) {
+                send('down', 0, 0);
+                assert(fan.hasAttribute('data-open') && !open(), 'only its own circles');
+                send('move', angle, distance);
+                same(says.textContent, name, `${angle}° ${distance}px`);
+                send('up', angle, distance);
+                same([picked.splice(0), fan.hasAttribute('data-open')], [[name], false], `picked at ${angle}° ${distance}px`);
+            }
+            // Past the last circle that way, though another rung goes further.
+            for (const [angle, distance] of [[90, 340], [122, 270], [60, 270]]) {
+                send('down', 0, 0); send('move', angle, 188); send('move', angle, distance);
+                same(says.textContent, 'Cancel', `past ${angle}°`);
+                send('up', angle, distance);
+                same([picked.splice(0), fan.hasAttribute('data-open')], [[], false], `nothing picked at ${angle}°`);
+            }
+        },
         'a tap leaves the circles open to tap': () => {
             press(); slide(80, 6); release();
             assert(open(), 'open');
@@ -275,9 +319,9 @@
             same([picked, open()], [['Voice'], false], 'picked');
         },
         'Android taking the touch away, or a second finger, picks nothing': () => {
-            press(); slide(112, 100); touch('cancel', 0, 0);
+            press(); slide(93, 100); touch('cancel', 0, 0);
             same([picked, open()], [[], false], 'cancelled');
-            press(); slide(112, 100);
+            press(); slide(93, 100);
             touch('down', button.x, button.y, 8); touch('move', 0, 0, 8); touch('up', 0, 0, 8);
             same([picked, active(), open()], [[], ['Picture'], true], 'the first finger still has it');
             release();
@@ -285,9 +329,9 @@
         },
         'before the calendar has loaded only the pages can be picked': () => {
             for (const circle of circles.slice(0, 4)) circle.disabled = true;
-            press(); slide(112, 100); release();
+            press(); slide(93, 100); release();
             same([picked, open()], [[], false], 'nothing to add to');
-            press(); slide(132, 188); release();
+            press(); slide(112, 188); release();
             same([picked, open()], [['Habits'], false], 'a page');
             for (const circle of circles) circle.disabled = false;
         },

@@ -69,7 +69,7 @@ fn sync_logs_update_without_rendering_the_root_or_calendar() {
 
 #[test]
 fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
-	use dioxus::core::Mutation;
+	use dioxus::core::{AttributeValue, Mutation};
 	use dioxus::html::{
 		PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData, set_event_converter,
 	};
@@ -168,6 +168,19 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		let Some(&button) = buttons.get(index) else {
 			break;
 		};
+		let switch = initial
+			.edits
+			.iter()
+			.find_map(|edit| match edit {
+				Mutation::SetAttribute {
+					name: "aria-label",
+					value: AttributeValue::Text(label),
+					id,
+					..
+				} if label.starts_with("Switch to") || label.starts_with("Return to") => Some(*id),
+				_ => None,
+			})
+			.unwrap();
 		let tasks_icons = switch_icons(&dioxus_ssr::render(&dom)).to_owned();
 		click(&mut dom, button);
 		let (mut navigation, panels) = handle.get().unwrap();
@@ -221,7 +234,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		assert!(html.contains("aria-label=\"Return to Tasks\""));
 		assert_eq!(switch_icons(&html), tasks_icons);
 		dom.in_runtime(|| navigation.task_tab.set(TaskTab::Inbox));
-		click(&mut dom, buttons[0]);
+		click(&mut dom, switch);
 		assert_eq!(*navigation.page.peek(), Page::Tasks);
 		assert_eq!(*navigation.task_tab.peek(), TaskTab::Inbox);
 		let html = dioxus_ssr::render(&dom);
@@ -249,7 +262,7 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 			.unwrap()
 			.0;
 		assert!(settings.contains("aria-pressed=\"false\""));
-		click(&mut dom, buttons[0]);
+		click(&mut dom, switch);
 		assert_eq!(*navigation.page.peek(), Page::Do);
 		let html = dioxus_ssr::render(&dom);
 		let agenda_icons = switch_icons(&html).to_owned();
@@ -259,9 +272,9 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("aria-label=\"Return to Agenda\""));
 		assert_eq!(switch_icons(&html), agenda_icons);
-		click(&mut dom, buttons[0]);
+		click(&mut dom, switch);
 		assert_eq!(*navigation.page.peek(), Page::Do);
-		click(&mut dom, buttons[0]);
+		click(&mut dom, switch);
 		assert_eq!(*navigation.page.peek(), Page::Tasks);
 		assert_eq!(*navigation.task_tab.peek(), TaskTab::Inbox);
 		opened_settings = true;

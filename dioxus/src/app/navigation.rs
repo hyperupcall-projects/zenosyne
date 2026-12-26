@@ -22,6 +22,21 @@ pub(super) struct Navigation {
 }
 
 impl Navigation {
+	/// Opens a period of the planner, as its menu does.
+	pub(super) fn select_plan(self, view: PlanView) {
+		self.plan_nav().choose(view);
+	}
+
+	fn plan_nav(self) -> PlanNav {
+		PlanNav {
+			page: self.page,
+			view: self.plan_view,
+			menu_open: self.plan_menu_open,
+			plan_anchor: self.plan_anchor,
+			current_day: self.current_day,
+		}
+	}
+
 	pub(super) fn select_page(mut self, page: Page) {
 		if matches!(page, Page::Do | Page::Tasks) {
 			self.last_agenda_or_tasks.set(page);
@@ -203,13 +218,10 @@ pub(super) fn SelectionLifetime() -> Element {
 pub(super) fn Topbar() -> Element {
 	let navigation = use_context::<Navigation>();
 	let Navigation {
-		current_day,
 		page,
-		last_agenda_or_tasks,
 		plan_view,
 		task_tab,
 		mut plan_menu_open,
-		plan_anchor,
 		..
 	} = navigation;
 	let Panels {
@@ -229,32 +241,9 @@ pub(super) fn Topbar() -> Element {
 		plan_menu_open.set(false);
 		navigation.select_page(Page::Settings);
 	};
-	let plan_nav = PlanNav {
-		page,
-		view: plan_view,
-		menu_open: plan_menu_open,
-		plan_anchor,
-		current_day,
-	};
+	let plan_nav = navigation.plan_nav();
 	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
-	let switch_active = matches!(page(), Page::Do | Page::Tasks);
-	let shown = if switch_active {
-		page()
-	} else {
-		last_agenda_or_tasks()
-	};
-	let switch_label = match (switch_active, shown == Page::Tasks) {
-		(true, true) => "Switch to Agenda",
-		(true, false) => "Switch to Tasks",
-		(false, true) => "Return to Tasks",
-		(false, false) => "Return to Agenda",
-	};
-	let (main_icon, corner_icon) = if shown == Page::Tasks {
-		(NavIcon::Tasks, NavIcon::Calendar)
-	} else {
-		(NavIcon::Calendar, NavIcon::Tasks)
-	};
 	let more_active = show_more()
 		|| matches!(page(), Page::Dashboards | Page::Measurements)
 		|| show_notes()
@@ -332,28 +321,7 @@ pub(super) fn Topbar() -> Element {
 	rsx! {
 		header { class: "nav-card",
 			div { class: "nav-row",
-				button {
-					class: "nav-tab nav-icon nav-agenda-tasks",
-					title: switch_label,
-					aria_label: switch_label,
-					"data-active": switch_active.to_string(),
-					onclick: move |_| {
-						show_clock.set(false);
-						plan_menu_open.set(false);
-						let target = match *page.peek() {
-							Page::Do => Page::Tasks,
-							Page::Tasks => Page::Do,
-							_ => *last_agenda_or_tasks.peek(),
-						};
-						navigation.select_page(target);
-					},
-					span { class: "nav-agenda-tasks-main", aria_hidden: "true",
-						{nav_icon(main_icon)}
-					}
-					span { class: "nav-agenda-tasks-corner", aria_hidden: "true",
-						{nav_icon(corner_icon)}
-					},
-				}
+				AgendaTasks { class: "nav-tab nav-icon nav-agenda-tasks" }
 				div { class: "plan-anchor",
 					div { class: if plan_active { "plan-switch active" } else { "plan-switch" },
 						button {
@@ -438,6 +406,60 @@ pub(super) fn Topbar() -> Element {
 		}
 		// Beneath the bar and its rule, not part of it.
 		{task_tabs}
+	}
+}
+
+/// The switch between the day's timeline and the task lists, which returns to
+/// the one last on show from anywhere else. It is at the top left and, for a
+/// thumb, in the middle of the footer.
+#[component]
+pub(super) fn AgendaTasks(class: &'static str) -> Element {
+	let navigation = use_context::<Navigation>();
+	let Navigation {
+		page,
+		last_agenda_or_tasks,
+		mut plan_menu_open,
+		..
+	} = navigation;
+	let Panels { mut show_clock, .. } = use_context::<Panels>();
+	let active = matches!(page(), Page::Do | Page::Tasks);
+	let shown = if active {
+		page()
+	} else {
+		last_agenda_or_tasks()
+	};
+	let label = match (active, shown == Page::Tasks) {
+		(true, true) => "Switch to Agenda",
+		(true, false) => "Switch to Tasks",
+		(false, true) => "Return to Tasks",
+		(false, false) => "Return to Agenda",
+	};
+	let (main_icon, corner_icon) = if shown == Page::Tasks {
+		(NavIcon::Tasks, NavIcon::Calendar)
+	} else {
+		(NavIcon::Calendar, NavIcon::Tasks)
+	};
+	rsx! {
+		button {
+			class,
+			title: label,
+			aria_label: label,
+			"data-active": active.to_string(),
+			onclick: move |_| {
+				show_clock.set(false);
+				plan_menu_open.set(false);
+				let target = match *page.peek() {
+					Page::Do => Page::Tasks,
+					Page::Tasks => Page::Do,
+					_ => *last_agenda_or_tasks.peek(),
+				};
+				navigation.select_page(target);
+			},
+			span { class: "nav-agenda-tasks-icons", aria_hidden: "true",
+				span { class: "nav-agenda-tasks-main", {nav_icon(main_icon)} }
+				span { class: "nav-agenda-tasks-corner", {nav_icon(corner_icon)} }
+			}
+		}
 	}
 }
 

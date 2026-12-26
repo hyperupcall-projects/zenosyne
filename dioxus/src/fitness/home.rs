@@ -280,7 +280,7 @@ pub fn add(tracker: Tracker) -> Element {
 		"fitness-add",
 		"Record or add a workout",
 		("food-nav-fan", "food-nav-add"),
-		&quick_menu::fan(inner, circles.len() - inner),
+		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
 		icon(Icon::Plus, 26),
 	)

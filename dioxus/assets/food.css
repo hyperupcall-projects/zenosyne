@@ -141,7 +141,9 @@
     grid-template-columns: 2fr 76px 1fr 1fr;
     align-items: center;
     min-height: 60px;
-    padding: 4px max(8px, calc(50% - 280px));
+    /* The quick menus' buttons rise out of the footer below, and would stand on
+       these names. */
+    padding: 4px max(8px, calc(50% - 280px)) 18px;
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--hairline);
@@ -173,8 +175,7 @@
     place-items: center;
     width: 58px;
     height: 58px;
-    /* Clear of the quick menu's button, which rises out of the footer below. */
-    margin-top: var(--food-add-rise, -46px);
+    margin-top: var(--food-add-rise, -30px);
     padding: 0;
     background: var(--accent);
     color: var(--on-accent);
@@ -196,7 +197,7 @@
     justify-self: center;
     width: 58px;
     height: 58px;
-    margin-top: -46px;
+    margin-top: -30px;
 }
 
 /* The slide belongs to the script: were it left to scroll, the system would take

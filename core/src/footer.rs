@@ -1,11 +1,13 @@
 //! The panel footer's words and pictures: Logs and the Add button, and the
 //! From media button at the top of the form Add opens. The pictures of the
-//! [quick menu](crate::quick_menu) between them are here too.
+//! [quick menus](crate::quick_menu) between them are here too.
 //!
 //! The desktop and the phone both draw their footers from here, in the same
 //! strokes as the More menu's pictures, so the two cannot drift apart.
 
 use crate::more_menu::Shape;
+use crate::theme::plan_layout::{self, PlanLayout};
+use crate::theme::{clock_icon, life_tree};
 use iced_core::Color;
 
 /// What the footer's Add button says beside its hand, and the heading of the
@@ -31,8 +33,9 @@ pub const ERROR_LABEL: &str = "Error";
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
-/// The middle button, which fans out the [quick menu](crate::quick_menu).
+/// The two buttons that fan out the [quick menus](crate::quick_menu).
 pub const QUICK_TIP: &str = "Quick menu";
+pub const VIEWS_TIP: &str = "Views menu";
 
 /// Logs: a terminal, as on the phone's More tile.
 pub const LOGS: &[Shape] = crate::more_menu::LOGS;
@@ -600,12 +603,171 @@ pub fn fitness(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// A view of the calendar, as the menu bar draws it.
+fn plan(layout: PlanLayout, dark: bool) -> Vec<Layer> {
+	let ink = if dark { 0xF7_FA_FC } else { 0x1A_20_2C };
+	let plain = Color {
+		a: plan_layout::PLAIN_ALPHA,
+		..rgb(ink)
+	};
+	let parts = layout.parts().iter();
+	parts
+		.map(|&(shape, paint)| Layer {
+			shape,
+			paint: Paint::Fill(paint.accent(dark).unwrap_or(plain)),
+		})
+		.collect()
+}
+
+pub fn multi_day(dark: bool) -> Vec<Layer> {
+	plan(PlanLayout::MultiDay, dark)
+}
+
+pub fn month(dark: bool) -> Vec<Layer> {
+	plan(PlanLayout::Month, dark)
+}
+
+pub fn agenda(dark: bool) -> Vec<Layer> {
+	plan(PlanLayout::AgendaList, dark)
+}
+
+/// Life: its tree in full leaf. The first three layers are the trunk and the two
+/// branches, and the rest the leaves.
+pub fn life(dark: bool) -> Vec<Layer> {
+	let bark = if dark { 0xB0_7A_48 } else { 0x7B_4B_22 };
+	let branch = |from, through| stroke(Shape::Curve { from, through }, bark, 1.2);
+	let greens = life_tree::colors(dark);
+	let mut layers = vec![
+		fill(
+			Shape::Polygon(&[(11.0, 23.0), (12.9, 23.0), (12.4, 9.0), (11.6, 9.0)]),
+			bark,
+		),
+		branch((11.9, 18.2), &[[(9.97, 17.8), (8.53, 16.27), (7.6, 13.6)]]),
+		branch(
+			(12.3, 17.2),
+			&[[(14.1, 16.93), (15.53, 15.67), (16.6, 13.4)]],
+		),
+	];
+	let leaves = life_tree::LEAVES.into_iter();
+	layers.extend(leaves.map(|(x, y, radius, shade)| Layer {
+		shape: Shape::Circle { x, y, radius },
+		paint: Paint::Fill(greens[shade]),
+	}));
+	layers
+}
+
+/// Timer: the menu bar's stopwatch with some of its time gone. Its crown is the
+/// first layer and what has gone is the last but one.
+pub fn timer(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let brass = pick(0xD6_8A_12, 0xF2_C1_4E);
+	let ink = pick(0x4A_55_68, 0xCB_D5_E0);
+	let [x, y] = clock_icon::CENTER;
+	let face = Shape::Circle {
+		x,
+		y,
+		radius: clock_icon::FACE_RADIUS,
+	};
+	let block = |[x, y, width, height]: [f32; 4], radius| {
+		fill(
+			Shape::RoundedRect {
+				x,
+				y,
+				width,
+				height,
+				radius,
+			},
+			brass,
+		)
+	};
+	vec![
+		block(clock_icon::CROWN, clock_icon::CROWN_RADIUS),
+		block(clock_icon::NECK, 0.0),
+		stroke(Shape::Lines(&[(17.9, 5.5), (19.6, 3.8)]), brass, 2.4),
+		fill(face, pick(0xDC_EB_F8, 0x2A_43_65)),
+		stroke(face, ink, 1.8),
+		fill(
+			Shape::Polygon(&[
+				(12.0, 14.0),
+				(12.0, 7.6),
+				(13.98, 7.91),
+				(15.76, 8.82),
+				(17.18, 10.24),
+				(18.09, 12.02),
+				(18.4, 14.0),
+			]),
+			pick(0x7C_4D_DB, 0xB7_94_F4),
+		),
+		fill(Shape::Circle { x, y, radius: 1.5 }, brass),
+	]
+}
+
+/// Notes: a page with a folded corner and three written lines, which are the last
+/// layers.
+pub fn notes(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let page = Shape::Polygon(&[
+		(5.0, 2.5),
+		(14.0, 2.5),
+		(19.5, 8.0),
+		(19.5, 21.5),
+		(5.0, 21.5),
+	]);
+	let fold = Shape::Polygon(&[(14.0, 2.5), (14.0, 8.0), (19.5, 8.0)]);
+	let edge = pick(0x2B_6C_B0, 0x63_B3_ED);
+	vec![
+		fill(page, 0xFF_FF_FF),
+		stroke(page, edge, 1.5),
+		fill(fold, pick(0x90_CD_F4, 0xBE_E3_F8)),
+		stroke(fold, edge, 1.5),
+		stroke(Shape::Lines(&[(8.0, 11.5), (16.5, 11.5)]), 0x71_80_96, 1.5),
+		stroke(Shape::Lines(&[(8.0, 14.8), (16.5, 14.8)]), 0x71_80_96, 1.5),
+		stroke(Shape::Lines(&[(8.0, 18.1), (13.0, 18.1)]), 0x71_80_96, 1.5),
+	]
+}
+
+/// People: someone in front of someone else. The first four layers are the one
+/// behind.
+pub fn people(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let behind = Shape::Curve {
+		from: (11.0, 19.0),
+		through: &[
+			[(11.0, 14.6), (13.4, 12.4), (16.8, 12.4)],
+			[(20.2, 12.4), (22.6, 14.6), (22.6, 19.0)],
+			[(18.7, 19.0), (14.9, 19.0), (11.0, 19.0)],
+		],
+	};
+	let front = Shape::Curve {
+		from: (1.4, 21.5),
+		through: &[
+			[(1.4, 16.6), (4.2, 14.2), (8.4, 14.2)],
+			[(12.6, 14.2), (15.4, 16.6), (15.4, 21.5)],
+			[(10.7, 21.5), (6.1, 21.5), (1.4, 21.5)],
+		],
+	};
+	let head = |x, y, radius| Shape::Circle { x, y, radius };
+	let (far, near) = (head(16.8, 7.2, 3.4), head(8.4, 8.2, 4.0));
+	let skin = (pick(0xE0_A0_70, 0xE8_B4_8A), pick(0x9C_5F_35, 0xA8_6F_45));
+	let other = (pick(0xF3_C6_A0, 0xF6_D2_B2), pick(0xB0_74_46, 0xBE_85_58));
+	vec![
+		fill(behind, pick(0x31_97_95, 0x4F_D1_C5)),
+		stroke(behind, pick(0x1D_61_60, 0x2C_90_88), 1.1),
+		fill(far, skin.0),
+		stroke(far, skin.1, 1.1),
+		fill(front, pick(0xD5_3F_8C, 0xF6_87_B3)),
+		stroke(front, pick(0x8F_22_5A, 0xB8_4A_80), 1.1),
+		fill(near, other.0),
+		stroke(near, other.1, 1.1),
+	]
+}
+
 /// Draws a picture's layers for a dark or light theme.
 pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 10] = [
+pub const LAYERED: [(&str, Picture); 17] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -616,6 +778,13 @@ pub const LAYERED: [(&str, Picture); 10] = [
 	("food", food),
 	("screen-time", screen_time),
 	("fitness", fitness),
+	("multi-day", multi_day),
+	("month", month),
+	("agenda", agenda),
+	("life", life),
+	("timer", timer),
+	("notes", notes),
+	("people", people),
 ];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in

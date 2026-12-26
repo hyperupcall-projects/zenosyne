@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use zenosyne_core::motion::growth::{Growth, is_streak};
 use zenosyne_core::motion::{self, Cue, Leaves};
 use zenosyne_core::pomodoro::Phase;
+use zenosyne_core::quick_menu::Page;
 
 use crate::app::{
 	CalendarMessage, CalendarView, EventDraftMessage, EventMessage, Message, NavigationMessage,
@@ -21,6 +22,7 @@ use crate::app::{
 };
 use crate::audio::{Audio, Pcm, Play};
 use crate::timeblocking::TaskStatus;
+use crate::ui::quick_menu_editor::Action as Editing;
 
 /// Whether anything moves, from the Animations setting. Every button reads it,
 /// so it is not handed down through each view.
@@ -344,6 +346,10 @@ fn moment(state: &State, message: &Message) -> Option<Moment> {
 	use crate::timeblocking::Action as Plan;
 	let one = |cue, id: &String| Some(Moment::of(cue, id));
 	match message {
+		Message::Settings(crate::app::SettingsMessage::QuickMenus(Editing::Change(edit))) => {
+			let changed = state.config.mobile.clone().edit(*edit);
+			changed.map(|_| Moment::of(Cue::Arrange, crate::ui::quick_menu_editor::CHANGED))
+		}
 		Message::Task(TaskMessage::TaskToggled(id)) => {
 			let task = state.calendar.event(id).filter(|task| task.is_task())?;
 			if !state.task_operations.busy.is_empty() {
@@ -521,6 +527,12 @@ fn nav(message: &Message) -> Option<Nav> {
 			NavigationMessage::ClockToggled => Some(Nav::Clock),
 			NavigationMessage::ScreenSelected(Screen::Life) => Some(Nav::Life),
 			NavigationMessage::ScreenSelected(Screen::Settings) => Some(Nav::Settings),
+			NavigationMessage::QuickPage(page) => match page {
+				Page::MultiDay | Page::Month | Page::Agenda => Some(Nav::Plan),
+				Page::Timer => Some(Nav::Clock),
+				Page::Life => Some(Nav::Life),
+				_ => None,
+			},
 			_ => None,
 		},
 		Message::Calendar(
@@ -840,6 +852,9 @@ mod tests {
 		let mut state = state();
 		for (message, nav) in [
 			(NavigationMessage::AgendaTasksPressed, Nav::AgendaTasks),
+			(NavigationMessage::QuickPage(Page::Month), Nav::Plan),
+			(NavigationMessage::QuickPage(Page::Timer), Nav::Clock),
+			(NavigationMessage::QuickPage(Page::Life), Nav::Life),
 			(NavigationMessage::ViewMenuToggled, Nav::Plan),
 			(NavigationMessage::MoreMenuToggled, Nav::More),
 			(NavigationMessage::ScreenSelected(Screen::Life), Nav::Life),

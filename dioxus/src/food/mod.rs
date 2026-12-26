@@ -630,7 +630,7 @@ fn Navigation() -> Element {
 			"food-add",
 			"Add",
 			("food-nav-fan", "food-nav-add"),
-			&quick_menu::fan(2, 0),
+			&quick_menu::fan(&[2]),
 			vec![
 				Circle::new("Food", "Food", icon(Icon::Dinner, 26), move || {
 					tracker.add_to(tracker.shown_day());

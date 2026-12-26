@@ -1,4 +1,4 @@
-// The touch handling of the quick menu, and of the trackers' own + buttons, which
+// The touch handling of the footer's two quick menus, and of the trackers' own + buttons, which
 // are menus of the same kind. Pressing the button fans the circles out at once;
 // sliding toward one and letting go picks it. Sliding back, or on past the last
 // circles, picks nothing, and so does touching beside them with another finger.
@@ -15,8 +15,8 @@ const REACH = 40;
 // How much nearer another circle must be to take over, in pixels, so a finger
 // resting between two does not flicker.
 const STICK = 12;
-// How far past the outermost circles' middles a slide lets go of them, and how
-// near it returns to pick one again.
+// How far past a circle's middle a slide lets go of it, when no other is nearer,
+// and how near it returns to pick it again.
 const LEAVE = 72, RETURN = 60;
 let press = null, pressedAt = -Infinity;
 // The finger whose slide another one cancelled, until it is lifted.
@@ -61,8 +61,9 @@ function aim(x, y) {
     if (distance < (press.circle ? CANCEL : PICK)) return null;
     press.slid = true;
     const circles = resting(press.menu), reaches = circles.map(circle => circle.reach);
-    if (distance >= Math.max(...reaches) + (press.circle ? LEAVE : RETURN)) return null;
-    const touched = circles.find(circle => Math.hypot(x - circle.x, y - circle.y) <= circle.radius);
+    // One beside the circle it is on has to be touched well inside its edge.
+    const edge = circle => circle.radius - (press.circle && circle.element !== press.circle ? STICK / 2 : 0);
+    const touched = circles.find(circle => Math.hypot(x - circle.x, y - circle.y) <= edge(circle));
     if (touched) return touched.element;
     // Short of the inner ring the direction is enough, and so it is past the
     // outer one. Between them it is whichever circle is nearer.
@@ -71,6 +72,7 @@ function aim(x, y) {
     const off = circle => Math.hypot(dx * scale - circle.dx, dy * scale - circle.dy)
         - (circle.element === press.circle ? STICK : 0);
     const nearest = circles.reduce((best, circle) => off(circle) < off(best) ? circle : best);
+    if (distance >= nearest.reach + (press.circle ? LEAVE : RETURN)) return null;
     return apart(angle, nearest.angle) <= REACH ? nearest.element : null;
 }
 

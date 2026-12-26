@@ -515,6 +515,11 @@ fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		subsection("Borders", borders(state, metrics), metrics),
 		subsection("Dock", dock(state, metrics), metrics),
 		subsection("Side panel", panel(state, metrics), metrics),
+		subsection(
+			"Quick menus",
+			super::quick_menu_editor::view(state, metrics),
+			metrics
+		),
 		subsection_with_info(
 			"Keyboard shortcuts",
 			SHORTCUTS_INFO,
@@ -2391,6 +2396,7 @@ mod tests {
 			"Borders",
 			"Dock",
 			"Side panel",
+			"Quick menus",
 			"Keyboard shortcuts",
 			"Multimonitor",
 			"Backups",
