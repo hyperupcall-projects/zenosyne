@@ -121,27 +121,36 @@ something before the form opens:
 
 ### The quick menu
 
-The round button in the middle of the footer, on the desktop and on Android,
-adds things or opens a page in one movement. Press it and two rings of circles
-fan out above it. Slide toward one until it is highlighted, then let go. For the
-inner ring the direction is what counts, so a short flick is enough; slide
-further for the outer ring. You can also tap or click the button and then a
+The footer is in thirds, on the desktop and on Android: **Logs**, the same switch
+between Tasks and the timeline as at the top left, and **Add**, which opens the
+form. Where two thirds meet there is a round button. Press one and rungs of
+circles fan out above it. Slide toward a circle until it is highlighted, then let
+go. For the first rung the direction is what counts, so a short flick is enough;
+slide further for the next ones. You can also tap or click the button and then a
 circle.
 
-To cancel, slide back to the button, or on past the outer ring until the circles
-dim and **Cancel** shows. On the phone, touching the screen beside the fan with
-another finger cancels too.
+To cancel, slide back to the button, or on past the circles until they dim and
+**Cancel** shows. On the phone, touching the screen beside the fan with another
+finger cancels too.
 
-- The **inner ring** adds something. **Record voice**, **Take picture** and
-  **Upload file or screenshot** start straight away, without another tap. Choose
-  what each circle adds on the phone, in **Settings → Mobile preferences**. The
-  four choices are shared between your devices by database sync.
-- The **outer ring** opens [Habits](./habits.md), the
+- The **left button** adds things from its first rung. **Record voice**, **Take
+  picture** and **Upload file or screenshot** start straight away, without another
+  tap. Its second rung opens [Habits](./habits.md), the
   [Food Tracker](./food-tracker.md), [Screen time](./screen-time.md) and the
   [Fitness Tracker](./fitness-tracker.md). The last three have pages only on the
   phone, so on the desktop their circles are dimmed and say so.
+- The **right button** has the calendar's views straight up from it:
+  **Multi-day**, then **Month**, then **Agenda**. Beside them are **Timer** and
+  **Notes** on the first rung, and **Life** and **People** on the second.
 
-**Add**, beside the button, still opens the form.
+Change any of this in **Settings → Mobile preferences → Quick menus** on the phone,
+or **Settings → Desktop preferences → Quick menus** on the desktop. Both draw the
+menus as they fan out. Choose a circle to pick what it does, or a **+** to add a
+circle to a rung or another rung over the last. Each button can have up to three
+rungs of up to four circles. Nothing is on two circles at once: choosing what
+another circle has trades the two. If you take away the circle of a page that is
+nowhere else, such as Habits, the page is in **More** instead. Database sync shares
+the menus between your devices.
 
 **View in calendar** previews the new items on the day or week before they
 are saved. A new task goes on the Inbox list unless it is given a date.

@@ -263,7 +263,7 @@ metadata remains editable under **Task details**, and later recordings refine
 the current draft. Closing the sheet cancels capture and discards pending results.
 
 Recording can also start from the footer's
-[middle button](./tasks.md#the-quick-menu), which begins listening as soon as
+[left button](./tasks.md#the-quick-menu), which begins listening as soon as
 **Record voice** is picked.
 
 **Take picture** opens Android's camera app at full resolution, and **Upload file
