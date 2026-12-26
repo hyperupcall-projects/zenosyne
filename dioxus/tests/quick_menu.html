@@ -106,7 +106,7 @@
         },
         'a slide past the inner ring picks a page': () => {
             for (const [angle, name] of [[140, 'Habits'], [132, 'Habits'], [104, 'Food'], [76, 'Screen'], [48, 'Fitness'], [40, 'Fitness']])
-                for (const distance of [175, 188, 280]) {
+                for (const distance of [175, 188, 245]) {
                     press(); slide(angle, distance);
                     same(active(), [name], `${angle}° ${distance}px`);
                     release();
@@ -149,6 +149,56 @@
             same([picked, open()], [[], false], 'nothing picked');
             press(); slide(-90, 60); release();
             same([picked, open()], [[], false], 'down');
+        },
+        'sliding on well past the last row cancels, and coming back picks again': () => {
+            for (const [angle, name] of [[132, 'Habits'], [104, 'Food'], [48, 'Fitness']]) {
+                press(); slide(angle, 188);
+                const held = [name];
+                same(active(), held, 'on the last row');
+                slide(angle, 258);
+                same(active(), held, `overshooting ${angle}° still picks`);
+                slide(angle, 262);
+                same([caption.textContent, active()], ['Cancel', []], `past ${angle}°`);
+                assert(menu.hasAttribute('data-cancels'), 'and looks it');
+                const words = caption.getBoundingClientRect();
+                assert(words.bottom < start.y - 262, 'the word is above the finger');
+                slide(angle, 252);
+                same(active(), [], 'not on the edge');
+                slide(angle, 240);
+                same([active(), menu.hasAttribute('data-cancels')], [held, false], 'back');
+                slide(angle, 300); release();
+                same([picked, open()], [[], false], `nothing picked at ${angle}°`);
+            }
+        },
+        'another finger beside the fan cancels, and one on it does not': async () => {
+            const other = (type, x, y) => document.querySelector('.quick-scrim').dispatchEvent(new PointerEvent('pointer' + type,
+                {bubbles: true, pointerId: 8, pointerType: 'touch', isPrimary: false, clientX: x, clientY: y}));
+            press(); slide(112, 100);
+            for (const [dx, dy] of [[0, -150], [140, -100], [-150, -20]]) {
+                other('down', button.x + dx, button.y + dy); other('up', button.x + dx, button.y + dy);
+                same([open(), active()], [true, ['Picture']], `on the fan at ${dx},${dy}`);
+            }
+            other('down', button.x, 40);
+            same([open(), active()], [false, []], 'cancelled at once');
+            // Its own tap does nothing under the menu.
+            let under = 0;
+            result.onclick = () => under++;
+            result.click();
+            slide(112, 140); release(); other('up', button.x, 40);
+            same([picked, open(), under], [[], false, 0], 'nothing picked');
+            toggle.click();
+            assert(!open(), "the first finger's own click does not open it again");
+            result.click();
+            same(under, 1, 'taps work again');
+            press(); slide(112, 100); release();
+            same(picked, ['Picture'], 'and so does the menu');
+            // While it is open to be tapped, a tap beside it still closes it.
+            press(); release(); assert(open(), 'open');
+            document.querySelector('.quick-scrim').click();
+            assert(!open(), 'closed');
+            // A lift that never came does not keep the next press out.
+            press(); slide(112, 100); press(); slide(68, 100); release();
+            same([picked, open()], [['Text'], false], 'a new press');
         },
         'a tap leaves the circles open to tap': () => {
             press(); slide(80, 6); release();

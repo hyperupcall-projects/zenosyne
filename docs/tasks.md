@@ -125,8 +125,12 @@ The round button in the middle of the footer, on the desktop and on Android,
 adds things or opens a page in one movement. Press it and two rings of circles
 fan out above it. Slide toward one until it is highlighted, then let go. For the
 inner ring the direction is what counts, so a short flick is enough; slide
-further for the outer ring. Slide back to the button to cancel. You can also tap
-or click the button and then a circle.
+further for the outer ring. You can also tap or click the button and then a
+circle.
+
+To cancel, slide back to the button, or on past the outer ring until the circles
+dim and **Cancel** shows. On the phone, touching the screen beside the fan with
+another finger cancels too.
 
 - The **inner ring** adds something. **Record voice**, **Take picture** and
   **Upload file or screenshot** start straight away, without another tap. Choose

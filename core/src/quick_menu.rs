@@ -26,6 +26,11 @@ pub const PICK: f32 = 28.0;
 pub const CANCEL: f32 = 20.0;
 /// How far past the circles' directions a slide still counts, in degrees.
 pub const PAST: f32 = 40.0;
+/// How far past the outermost ring's middle a slide lets go of its circle, and
+/// how near it returns to pick one again. That is about half a circle clear of
+/// the last one, so a slide that only overshoots it still picks it.
+pub const LEAVE: f32 = 72.0;
+pub const RETURN: f32 = 60.0;
 /// How much nearer another circle must be to take over, in pixels, so a slide
 /// resting between two does not flicker.
 pub const STICK: f32 = 12.0;
@@ -63,10 +68,16 @@ pub fn spots() -> [Spot; 2 * RING] {
 
 /// The circle a slide points at, having gone `right` and `up` from the button.
 /// `held` is the one it pointed at before. A short slide has to be in a
-/// circle's direction, and a longer one reaches the outer ring.
+/// circle's direction, a longer one reaches the outer ring, and one that goes
+/// on well past that points at nothing again.
 pub fn aim(right: f32, up: f32, held: Option<usize>) -> Option<usize> {
 	let distance = right.hypot(up);
-	if distance < if held.is_some() { CANCEL } else { PICK } {
+	let (near, far) = if held.is_some() {
+		(CANCEL, LEAVE)
+	} else {
+		(PICK, RETURN)
+	};
+	if distance < near || distance >= REACH[1] + far {
 		return None;
 	}
 	let scale = distance.clamp(REACH[0], REACH[1]) / distance;
@@ -286,7 +297,7 @@ mod tests {
 			assert_eq!(aim(x, y, None), Some(index));
 			// Past the outer ring, the direction is enough.
 			if index >= RING {
-				assert_eq!(aim(x * 1.6, y * 1.6, None), Some(index));
+				assert_eq!(aim(x * 1.3, y * 1.3, None), Some(index));
 			}
 		}
 		for (angle, circle) in [
@@ -304,6 +315,24 @@ mod tests {
 					"{angle}° {distance}"
 				);
 			}
+		}
+	}
+
+	#[test]
+	fn a_slide_well_past_the_last_ring_picks_nothing() {
+		// Not on the circle's own edge, nor so far that a thumb cannot get there.
+		let edge = REACH[1] + CIRCLE / 2.0;
+		assert!(RETURN < LEAVE && REACH[1] + RETURN >= edge + 24.0);
+		assert!(REACH[1] + LEAVE <= edge + CIRCLE);
+		for angle in [48.0, 76.0, 90.0, 104.0, 132.0] {
+			let circle = slide(angle, REACH[1], None);
+			assert!(circle.is_some());
+			assert_eq!(slide(angle, 258.0, circle), circle, "{angle}°");
+			assert_eq!(slide(angle, 260.0, circle), None, "{angle}°");
+			// It has to come back a little before it picks again.
+			assert_eq!(slide(angle, 250.0, None), None, "{angle}°");
+			assert_eq!(slide(angle, 247.0, None), circle, "{angle}°");
+			assert_eq!(slide(angle, 600.0, None), None, "{angle}°");
 		}
 	}
 

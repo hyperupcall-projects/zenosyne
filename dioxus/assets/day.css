@@ -4813,6 +4813,16 @@ button.unresolved-bar:focus-visible {
     display: none;
 }
 
+/* Letting go now would pick nothing. The caption makes way for a finger that
+   has gone past the circles. */
+.quick-menu[data-cancels] .quick-action {
+    opacity: 0.5;
+}
+
+.quick-menu[data-cancels] .quick-caption {
+    margin-bottom: 72px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .quick-scrim,
     .quick-action { transition: none; }
