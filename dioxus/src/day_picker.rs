@@ -57,6 +57,12 @@ pub(crate) fn DayPicker(
 	/// The last day there can be anything on, if there is one.
 	#[props(default)]
 	last: Option<NaiveDate>,
+	/// What the calendar has under the days of the month in view.
+	#[props(default)]
+	marks: Vec<Mark>,
+	/// Told a day of the month in view when the calendar opens and turns.
+	#[props(default)]
+	on_month: EventHandler<NaiveDate>,
 	on_pick: EventHandler<NaiveDate>,
 ) -> Element {
 	let mut turned = use_signal(|| None::<Turned>);
@@ -89,7 +95,10 @@ pub(crate) fn DayPicker(
 					title: "Choose a day",
 					aria_label: "Choose a day",
 					aria_haspopup: "dialog",
-					onclick: move |_| choosing.set(true),
+					onclick: move |_| {
+						on_month.call(day);
+						choosing.set(true);
+					},
 					{icon(Icon::Calendar, 24)}
 				}
 			}
@@ -143,6 +152,8 @@ pub(crate) fn DayPicker(
 				today,
 				first_weekday,
 				last,
+				marks,
+				on_month,
 				on_pick: move |date| {
 					choosing.set(false);
 					pick(date);
@@ -170,6 +181,8 @@ fn Calendar(
 	today: NaiveDate,
 	first_weekday: FirstDayOfWeek,
 	last: Option<NaiveDate>,
+	marks: Vec<Mark>,
+	on_month: EventHandler<NaiveDate>,
 	on_pick: EventHandler<NaiveDate>,
 	on_close: EventHandler<()>,
 ) -> Element {
@@ -192,7 +205,11 @@ fn Calendar(
 				today,
 				first_weekday,
 				last,
-				on_turn: move |other| shown.set(other),
+				marks,
+				on_turn: move |other| {
+					shown.set(other);
+					on_month.call(other);
+				},
 				on_pick: move |date| on_pick.call(date),
 			}
 		}
@@ -209,7 +226,7 @@ pub(crate) struct Mark {
 
 /// A month of days to pick one from, with the ways to the months beside it.
 #[component]
-pub(crate) fn Month(
+fn Month(
 	/// A day of the month in view.
 	shown: NaiveDate,
 	/// The day that is picked.
@@ -286,7 +303,7 @@ pub(crate) fn Month(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	use super::*;
 	use dioxus::core::{AttributeValue, ElementId, Mutation};
 	use dioxus::html::{
@@ -345,12 +362,12 @@ mod tests {
 
 	/// The picker on Wednesday, September 3, 2025, which is today unless told
 	/// otherwise, in weeks from Monday.
-	fn picker(day: NaiveDate, last: Option<NaiveDate>) -> (VirtualDom, Picked) {
+	fn picker(day: NaiveDate, last: Option<NaiveDate>) -> (VirtualDom, Picked, Picked) {
 		#[derive(Clone)]
-		struct Setup(NaiveDate, Option<NaiveDate>, Picked);
+		struct Setup(NaiveDate, Option<NaiveDate>, Picked, Picked);
 		#[component]
 		fn Root() -> Element {
-			let Setup(first, last, picked) = use_context::<Setup>();
+			let Setup(first, last, picked, months) = use_context::<Setup>();
 			let mut day = use_signal(|| first);
 			rsx! {
 				DayPicker {
@@ -358,6 +375,7 @@ mod tests {
 					today: NaiveDate::from_ymd_opt(2025, 9, 3).unwrap(),
 					first_weekday: FirstDayOfWeek::Monday,
 					last,
+					on_month: move |shown| months.borrow_mut().push(shown),
 					on_pick: move |date| {
 						picked.borrow_mut().push(date);
 						day.set(date);
@@ -365,16 +383,17 @@ mod tests {
 				}
 			}
 		}
-		let picked = Picked::default();
-		let mut dom = VirtualDom::new(Root).with_root_context(Setup(day, last, picked.clone()));
+		let (picked, months) = (Picked::default(), Picked::default());
+		let setup = Setup(day, last, picked.clone(), months.clone());
+		let mut dom = VirtualDom::new(Root).with_root_context(setup);
 		dom.rebuild_in_place();
-		(dom, picked)
+		(dom, picked, months)
 	}
 
 	#[test]
 	fn a_week_has_its_month_its_days_and_the_picked_one() {
 		let today = date(2025, 9, 3);
-		let (dom, _) = picker(today, Some(today));
+		let (dom, ..) = picker(today, Some(today));
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("September 2025"), "{html}");
 		assert_eq!(html.matches("day-picker-day").count(), 7, "{html}");
@@ -399,7 +418,7 @@ mod tests {
 	fn the_calendar_reaches_any_other_day() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let today = date(2025, 9, 3);
-		let (mut dom, picked) = picker(today, Some(today));
+		let (mut dom, picked, months) = picker(today, Some(today));
 		let edits = dom.rebuild_to_vec().edits;
 		let click = || PlatformEventData::new(Box::<SerializedMouseData>::default());
 		// Every button but the calendar's is a day.
@@ -411,6 +430,8 @@ mod tests {
 		preview(&html);
 		assert!(html.contains(r#"class="food-month-grid""#), "{html}");
 		assert!(picked.borrow().is_empty());
+		// Whoever marks the days hears which month they are of.
+		assert_eq!(*months.borrow(), [today]);
 		let first = labelled(&opened, "Monday, September 1");
 		send(&mut dom, "click", first, click());
 		assert_eq!(*picked.borrow(), [date(2025, 9, 1)]);
@@ -501,7 +522,7 @@ mod tests {
 	}
 
 	/// The buttons whose names are always the same.
-	fn unlabelled(edits: &[Mutation]) -> Vec<ElementId> {
+	pub(crate) fn unlabelled(edits: &[Mutation]) -> Vec<ElementId> {
 		let mut buttons = listeners(edits, "click");
 		for edit in edits {
 			if let Mutation::SetAttribute {
@@ -516,7 +537,7 @@ mod tests {
 		buttons
 	}
 
-	fn send(
+	pub(crate) fn send(
 		dom: &mut VirtualDom,
 		name: &str,
 		id: ElementId,
@@ -546,7 +567,7 @@ mod tests {
 	fn a_swipe_turns_the_week_and_a_press_picks_a_day_of_it() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let today = date(2025, 9, 3);
-		let (mut dom, picked) = picker(today, Some(today));
+		let (mut dom, picked, _) = picker(today, Some(today));
 		let edits = dom.rebuild_to_vec().edits;
 		let weeks = listeners(&edits, "pointerdown")[0];
 		let swipe = |dom: &mut VirtualDom, kind: &str, from: f64, to: f64| {

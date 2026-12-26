@@ -4,6 +4,10 @@
 
 /* The middle column stays free, so that the tabs are where the trackers with
    a button between them have theirs. */
+.food-nav.screen-time-nav {
+    grid-template-columns: 1fr 1fr 76px 1fr 1fr;
+}
+
 .screen-time-nav > :nth-child(3) {
     grid-column: 4;
 }

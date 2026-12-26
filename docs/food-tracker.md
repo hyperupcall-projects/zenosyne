@@ -7,14 +7,15 @@ a port of [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker)
 records is stored and [synced](./database-schema.md#food) like everything else
 in Zenosyne. The Iced desktop app has no page for it yet.
 
-The page has four tabs, and a **+** between them that adds to the day in view.
+The page has three tabs, and a **+** between them that adds to the day in view.
 
 ## Home
 
 Home opens on today. The week under the title shows another day: tap one, swipe
-sideways for the weeks before and after, or tap the calendar for any date. **+**
-and everything on the page are then about that day. **Home** in the bar goes back
-to today.
+sideways for the weeks before and after, or tap the calendar for any date. The
+calendar has a dot under each recorded day: full for a day on track, a ring for
+one off it. **+** and everything on the page are then about the day you picked.
+**Home** in the bar goes back to today.
 
 - **Weight** and **water** at the top. Tap one to log it.
 - **Energy left** in a ring, with what was eaten and what was burned
@@ -24,11 +25,13 @@ to today.
   item changes its amount or meal, copies it to today or deletes it, and a
   meal's **⋮** copies or deletes all of it, or sorts it. A deletion can be
   undone for a few seconds.
+- **The day's nutrients** under the meals open to every vitamin and mineral with
+  its recommended intake, for the day or as the average of the week up to it.
 
-Until the profile is filled in, **Set your daily goal** asks for it. The diary
+Until the profile is filled in, **Set your daily goal** asks for it. The page
 works without it, only without goals.
 
-What the diary records can also mark a habit, measure an objective or go on a
+What is recorded here can also mark a habit, measure an objective or go on a
 dashboard; see [Numbers, goals and rules](./metrics.md).
 
 ## Adding food
@@ -55,13 +58,6 @@ is not the same as 0. The star saves it.
 
 **Recipes** add up several foods into one, by weight and by serving. Changing or
 deleting one leaves what was logged from it alone.
-
-## Diary
-
-The same day as on Home, in its month, with a dot under each recorded day: full
-for a day on track, a ring for one off it. Below are that day's energy, macros and meals, and under **The day's
-nutrients** every vitamin and mineral with its recommended intake, for the day
-or as the average of the week up to it.
 
 ## Statistics
 

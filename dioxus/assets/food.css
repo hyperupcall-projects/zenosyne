@@ -137,7 +137,8 @@
     flex: none;
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr 76px 1fr 1fr;
+    /* Home alone on the left, and the button in the middle. */
+    grid-template-columns: 2fr 76px 1fr 1fr;
     align-items: center;
     min-height: 60px;
     padding: 4px max(8px, calc(50% - 280px));
@@ -716,11 +717,7 @@
     background: var(--pressed);
 }
 
-/* ---------------------------------------------------------------- diary */
-
-.food-month {
-    padding: 10px;
-}
+/* ------------------------------------------------------------- calendar */
 
 .food-month-head {
     display: flex;
@@ -788,45 +785,7 @@
     border: 1.5px solid var(--danger);
 }
 
-.food-date {
-    margin: 6px 4px 0;
-    font-size: 18px;
-}
-
-.food-energy {
-    align-self: flex-start;
-    padding: 8px 14px;
-    font-size: 18px;
-    background: color-mix(in srgb, var(--on-card) 7%, var(--card));
-    border-radius: 14px;
-}
-
-.food-energy[data-mark="on"] {
-    background: color-mix(in srgb, var(--success) 18%, var(--card));
-}
-
-.food-energy[data-mark="off"] {
-    background: color-mix(in srgb, var(--danger) 18%, var(--card));
-}
-
-.food-overview-macros {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-    gap: 8px;
-}
-
-.food-overview-macros > div {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.food-overview-macros span {
-    display: flex;
-    flex-direction: column;
-    font-size: 13px;
-    white-space: nowrap;
-}
+/* ------------------------------------------------------------ nutrients */
 
 .food-page .food-fold {
     display: flex;

@@ -1,18 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Home: what is left of a day's goal, the macros, activity and the meals.
+//! Home: what is left of a day's goal, the macros, activity, the meals and
+//! every other nutrient.
 //! After OpenNutriTracker's `features/home`.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::clock;
-use zenosyne_core::food::diary::Fast;
+use zenosyne_core::food::diary::{Fast, Rating};
 use zenosyne_core::food::nutrients::trimmed;
+use zenosyne_core::food::trends::Summary;
 use zenosyne_core::food::{Day, Entry, Meal, Nutrient, Settings, Workout};
 
 use super::dialogs::Dialog;
+use super::nutrients::Nutrients;
 use super::widgets::{Icon, Ring, bar, icon, macro_color, thumb};
 use super::{Screen, Tracker};
+use crate::day_picker::{DayPicker, Mark};
+use crate::editor::worker;
+
+/// The day that Home shows, and the calendar to pick another from, where each
+/// day is marked by how it went.
+#[component]
+pub fn Days() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut day = tracker.day;
+	// A day of the month in the calendar, once that has been opened.
+	let mut month = use_signal(|| None::<NaiveDate>);
+	let marks = use_resource(move || {
+		// Again after every change to the database.
+		let _ = (tracker.reload)();
+		let goals = tracker.data.read().as_ref().map(|data| data.goals);
+		let wanted = month().zip(goals);
+		let store = tracker.store.read().clone();
+		async move {
+			let Some((month, goals)) = wanted else {
+				return Ok(Vec::new());
+			};
+			let first = month.with_day(1).unwrap_or(month);
+			let last = first + Months::new(1) - Duration::days(1);
+			worker(move || store.summaries(first, last, goals)).await
+		}
+	});
+	let (marks, failed) = match marks.read().as_ref() {
+		Some(Ok(days)) => (days.iter().filter_map(mark).collect(), None),
+		Some(Err(error)) => (Vec::new(), Some(error.clone())),
+		None => (Vec::new(), None),
+	};
+	rsx! {
+		DayPicker {
+			day: day(),
+			today: tracker.today(),
+			first_weekday: tracker.config.read().calendar.first_day_of_week,
+			marks,
+			on_month: move |shown| month.set(Some(shown)),
+			on_pick: move |date| day.set(date),
+		}
+		if let Some(error) = failed {
+			p { class: "error-text", role: "alert", "{error}" }
+		}
+	}
+}
+
+/// How a day went, once it has a goal to go by.
+fn mark(day: &Summary) -> Option<Mark> {
+	let (name, said) = match day.rating()? {
+		Rating::OnTrack => ("on", "on track"),
+		Rating::OffTrack => ("off", "off track"),
+	};
+	Some(Mark {
+		date: day.date,
+		name,
+		said,
+	})
+}
 
 #[component]
 pub fn Home() -> Element {
@@ -78,6 +139,9 @@ pub fn Home() -> Element {
 			}
 		}
 		{sections(tracker, date, day, &settings)}
+		if !day.entries.is_empty() {
+			Nutrients {}
+		}
 	}
 }
 
@@ -130,7 +194,7 @@ fn dashboard(tracker: Tracker, day: &Day, is_today: bool, settings: &Settings) -
 			div { class: "food-card food-setup",
 				strong { "Set your daily goal" }
 				p { class: "hint",
-					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {settings.energy(eaten)} {unit} {when}."
+					"A few questions about you give the energy and macros a day should bring. Until then, what you eat is only counted: {settings.energy(eaten)} {unit} {when}."
 				}
 				button {
 					class: "btn primary",
@@ -207,8 +271,8 @@ fn macros(day: &Day) -> Element {
 	}
 }
 
-/// A day's activity and meals, on Home and in the diary.
-pub fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
+/// A day's activity and meals.
+fn sections(tracker: Tracker, date: NaiveDate, day: &Day, settings: &Settings) -> Element {
 	let shares = settings.meal_shares;
 	rsx! {
 		if !settings.hide_activity {

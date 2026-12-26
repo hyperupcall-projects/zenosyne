@@ -9,7 +9,6 @@ use zenosyne_core::food::{self, Food, Meal, Nutrient};
 /// The page's pictures, as strokes on a 24-unit square.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {
-	Diary,
 	Plus,
 	Trends,
 	Person,
@@ -74,7 +73,6 @@ impl Icon {
 
 	fn path(self) -> &'static str {
 		match self {
-			Self::Diary => "M6 3h12v18H6zM10 3v7l2.5-2L15 10V3",
 			Self::Plus => "M12 5v14M5 12h14",
 			Self::Trends => "M3 17.5l5.5-6.5 4 3.5L21 6M15.5 6H21v5.5",
 			Self::Person => "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0",

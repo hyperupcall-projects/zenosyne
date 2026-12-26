@@ -14,6 +14,7 @@ use zenosyne_core::food::store::now;
 use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
 
 use super::*;
+use crate::day_picker::tests::{send, unlabelled};
 
 fn config(change: fn(&mut Settings)) -> Config {
 	let mut config = Config::default();
@@ -323,8 +324,12 @@ fn home_opens_on_today_whatever_was_picked() {
 		|tracker| {
 			yesterday(tracker);
 			assert_eq!(tracker.shown_day(), tracker.today() - Duration::days(1));
-			tracker.go(Tab::Diary);
-			assert_eq!(tracker.shown_day(), tracker.today() - Duration::days(1));
+			tracker.go(Tab::Statistics);
+			assert_eq!(
+				tracker.shown_day(),
+				tracker.today(),
+				"+ adds to today there"
+			);
 			tracker.go(Tab::Home);
 			assert_eq!(tracker.shown_day(), tracker.today());
 		},
@@ -397,23 +402,84 @@ fn hidden_parts_stay_hidden() {
 }
 
 #[test]
-fn the_diary_shows_a_month_a_day_and_its_nutrients() {
+fn home_is_the_only_tab_beside_the_statistics_and_settings() {
+	let html = render("tabs", true, unchanged, |_| {}, "kcal left");
+	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
+	let places = [
+		at("<span>Home</span>"),
+		at("food-nav-add"),
+		at("<span>Statistics</span>"),
+		at("<span>Settings</span>"),
+	];
+	assert!(places.is_sorted(), "{nav}");
+	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	assert!(!html.contains("Diary"), "{html}");
+}
+
+#[test]
+fn home_has_every_nutrient_of_the_day_in_view() {
+	let html = render("nutrients", true, unchanged, yesterday, "Pasta");
+	let nutrients = html
+		.find("The day's nutrients")
+		.or(html.find("The day&#39;s nutrients"));
+	assert!(nutrients > html.find("Snack"), "{html}");
+	// Nothing was eaten, so there is nothing to list.
 	let html = render(
-		"diary",
-		true,
+		"home-blank",
+		false,
 		unchanged,
-		|tracker| {
-			show(tracker, Tab::Diary);
-			let mut day = tracker.day;
-			let yesterday = *day.peek() - Duration::days(1);
-			day.set(yesterday);
-		},
-		"Pasta with tomato",
+		|_| {},
+		"Set your daily goal",
 	);
-	assert_all(
-		&html,
-		&[r#"data-mark="o"#, "nutrients", r#"aria-pressed="true""#],
-	);
+	assert!(!html.contains("nutrients"), "{html}");
+}
+
+/// The calendar on Home is where the days on and off track are told apart.
+#[test]
+fn the_calendar_marks_how_the_days_went() {
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		use_loading(tracker);
+		rsx! {
+			main { class: "food-page",
+				div { class: "food-body", home::Days {} }
+			}
+		}
+	}
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("food.sqlite3");
+	filled(&path);
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let html = runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(Store::at(&path));
+		let edits = dom.rebuild_to_vec().edits;
+		let [calendar] = unlabelled(&edits)[..] else {
+			panic!("{edits:?}");
+		};
+		let click = dioxus::html::PlatformEventData::new(
+			Box::<dioxus::html::SerializedMouseData>::default(),
+		);
+		send(&mut dom, "click", calendar, click);
+		let until = Instant::now() + Wait::from_secs(20);
+		loop {
+			let html = dioxus_ssr::render(&dom);
+			if html.contains(r#"data-mark="o"#) || Instant::now() > until {
+				break html;
+			}
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	preview("calendar", &html);
+	assert!(html.contains("food-month-grid"), "{html}");
+	assert!(html.contains(" track\""), "said, not only drawn: {html}");
 }
 
 #[test]
