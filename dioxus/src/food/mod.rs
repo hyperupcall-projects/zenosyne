@@ -34,11 +34,13 @@ use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
 	self, Day, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
 };
+use zenosyne_core::quick_menu;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use zenosyne_core::units::Units;
 
 use crate::editor::worker;
+use crate::fan::{Circle, fan};
 use crate::fitness::moving;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
@@ -585,9 +587,7 @@ fn Tabs(message: Option<Element>) -> Element {
 #[component]
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
-	let Tracker {
-		tab, mut dialog, ..
-	} = tracker;
+	let Tracker { tab, dialog, .. } = tracker;
 	let button = |item: Tab| {
 		rsx! {
 			button {
@@ -601,24 +601,52 @@ fn Navigation() -> Element {
 			}
 		}
 	};
-	rsx! {
-		nav { class: "food-nav", aria_label: "Food Tracker",
-			{Tab::ALL[..1].iter().map(|item| button(*item))}
+	let settings = tracker.settings();
+	let add = if settings.hide_water {
+		// Food is all there is to add, so there is nothing to choose.
+		rsx! {
 			button {
 				class: "food-nav-add",
 				r#type: "button",
-				title: "Add",
-				aria_label: "Add",
-				onclick: move |_| {
-					let day = tracker.shown_day();
-					if tracker.config.peek().food.hide_water {
-						tracker.add_to(day);
-					} else {
-						dialog.set(Some(Dialog::Add(day)));
-					}
-				},
+				title: "Add food",
+				aria_label: "Add food",
+				onclick: move |_| tracker.add_to(tracker.shown_day()),
 				{icon(Icon::Plus, 26)}
 			}
+		}
+	} else {
+		let units = tracker.units();
+		let drunk: f64 = dialogs::drinks(tracker, tracker.shown_day())
+			.iter()
+			.map(|drink| drink.ml)
+			.sum();
+		let water = format!(
+			"Water: {} / {} {}",
+			units.water(drunk),
+			units.water(settings.water_goal()),
+			units.water_unit()
+		);
+		fan(
+			"food-add",
+			"Add",
+			("food-nav-fan", "food-nav-add"),
+			&quick_menu::fan(2, 0),
+			vec![
+				Circle::new("Food", "Food", icon(Icon::Dinner, 26), move || {
+					tracker.add_to(tracker.shown_day());
+				}),
+				Circle::new("Water", water, icon(Icon::Drop, 26), move || {
+					let mut dialog = dialog;
+					dialog.set(Some(Dialog::Water(tracker.shown_day())));
+				}),
+			],
+			icon(Icon::Plus, 26),
+		)
+	};
+	rsx! {
+		nav { class: "food-nav", aria_label: "Food Tracker",
+			{Tab::ALL[..1].iter().map(|item| button(*item))}
+			{add}
 			{Tab::ALL[1..].iter().map(|item| button(*item))}
 		}
 	}

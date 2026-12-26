@@ -282,9 +282,12 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	// In the order it was eaten.
 	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
 	// The day is not split into meals, and nothing over it can be changed.
+	let (page, add) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " kg", " ml"] {
-		assert!(!html.contains(gone), "{gone}: {html}");
+		assert!(!page.contains(gone), "{gone}: {page}");
 	}
+	// What there was to drink is said where more is added.
+	assert!(add.contains("Water: 1050 / 1900 ml"), "{add}");
 }
 
 /// Turns Home to yesterday, as a press in its week does.
@@ -391,6 +394,9 @@ fn hidden_parts_stay_hidden() {
 	);
 	assert!(!html.contains("burned"), "{html}");
 	assert!(!html.contains(" ml"), "{html}");
+	// Without water there is nothing to choose from.
+	assert!(!html.contains("quick-menu"), "{html}");
+	assert!(html.contains(r#"aria-label="Add food""#), "{html}");
 }
 
 #[test]
@@ -406,6 +412,9 @@ fn home_is_the_only_tab_beside_the_statistics_and_settings() {
 	];
 	assert!(places.is_sorted(), "{nav}");
 	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	// The button fans out what there is to add, and nothing else.
+	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 2, "{nav}");
+	assert_all(nav, &[r#"aria-label="Food""#, r#"aria-label="Water: "#]);
 	assert!(!html.contains("Diary"), "{html}");
 }
 
@@ -785,10 +794,6 @@ fn every_sheet_can_be_drawn() {
 		};
 	}
 	use you::Field;
-	let add = sheet!("add", "Water", |tracker| Dialog::Add(tracker.today()));
-	// What there was to drink today is said where more is added.
-	assert_all(&add, &["Food", "1050 / 1700 ml"]);
-	assert_eq!(add.matches(r#"class="food-tile""#).count(), 2, "{add}");
 	sheet!("water", "Water", |tracker| Dialog::Water(tracker.today()));
 	sheet!("weight", "Save", |tracker| Dialog::Weight(tracker.today()));
 	sheet!("quick", "Quick add", |_| Dialog::Quick);

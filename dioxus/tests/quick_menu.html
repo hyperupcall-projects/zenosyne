@@ -6,22 +6,40 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quick menu gesture regressions</title>
 <link rel="stylesheet" href="../assets/day.css">
+<link rel="stylesheet" href="../assets/food.css">
 <style>
     :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --accent: #26c; --accent-hover: #14a;
         --on-accent: #fff; --scrim: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px;
-        --quick-circle: 64px; --quick-outer: 188px; }
+        --quick-circle: 64px; }
+    .food-page { flex: none; }
     body { margin: 0; }
     #result { flex: 1; margin: 0; overflow: auto; }
 </style>
-<!-- As app/quick_menu.rs and app/calendar_view.rs lay it out. -->
+<!-- As fan.rs, app/calendar_view.rs and food/mod.rs lay it out. -->
 <div class="app">
     <pre id="result" data-status="running">Running…</pre>
+    <main class="food-page">
+        <nav class="food-nav">
+            <button class="food-nav-item">Home</button>
+            <div class="quick-menu food-nav-fan" id="tracker-menu" style="--quick-outer:112px;">
+                <div class="quick-scrim"></div>
+                <div class="quick-actions" role="menu" aria-label="Add">
+                    <button class="quick-action" style="--reach:112px;--x:-0.5736;--y:0.8192;" role="menuitem" aria-label="Food"><span class="quick-name">Food</span></button>
+                    <button class="quick-action" style="--reach:112px;--x:0.5736;--y:0.8192;" role="menuitem" aria-label="Water: 1050 / 1700 ml"><span class="quick-name">Water</span></button>
+                    <div class="quick-caption" aria-hidden="true"></div>
+                </div>
+                <button class="quick-toggle food-nav-add" aria-label="Add" aria-expanded="false"></button>
+            </div>
+            <button class="food-nav-item">Statistics</button>
+            <button class="food-nav-item">Settings</button>
+        </nav>
+    </main>
     <footer class="panel-footer">
         <button class="panel-activity"><span>Logs</span></button>
         <span class="panel-quick-space"></span>
         <button class="panel-add"><span>New</span></button>
     </footer>
-    <div class="quick-menu">
+    <div class="quick-menu" id="footer-menu" style="--quick-outer:188px;">
         <div class="quick-scrim"></div>
         <div id="quick-actions" class="quick-actions" role="menu" aria-label="Quick menu">
             <button class="quick-action" style="--reach:112px;--x:-0.9239;--y:0.3827;" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
@@ -46,9 +64,9 @@
 <script type="module" src="../src/quick_menu.js"></script>
 <script type="module">
     const result = document.querySelector('#result');
-    const menu = document.querySelector('.quick-menu'), toggle = document.querySelector('.quick-toggle');
-    const caption = document.querySelector('.quick-caption');
-    const circles = [...document.querySelectorAll('.quick-action')];
+    const menu = document.querySelector('#footer-menu'), toggle = menu.querySelector('.quick-toggle');
+    const caption = menu.querySelector('.quick-caption');
+    const circles = [...menu.querySelectorAll('.quick-action')];
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const assert = (value, message) => { if (!value) throw new Error(message); };
     const same = (actual, expected, message) =>
@@ -171,7 +189,7 @@
             }
         },
         'another finger beside the fan cancels, and one on it does not': async () => {
-            const other = (type, x, y) => document.querySelector('.quick-scrim').dispatchEvent(new PointerEvent('pointer' + type,
+            const other = (type, x, y) => menu.querySelector('.quick-scrim').dispatchEvent(new PointerEvent('pointer' + type,
                 {bubbles: true, pointerId: 8, pointerType: 'touch', isPrimary: false, clientX: x, clientY: y}));
             press(); slide(112, 100);
             for (const [dx, dy] of [[0, -150], [140, -100], [-150, -20]]) {
@@ -194,11 +212,41 @@
             same(picked, ['Picture'], 'and so does the menu');
             // While it is open to be tapped, a tap beside it still closes it.
             press(); release(); assert(open(), 'open');
-            document.querySelector('.quick-scrim').click();
+            menu.querySelector('.quick-scrim').click();
             assert(!open(), 'closed');
             // A lift that never came does not keep the next press out.
             press(); slide(112, 100); press(); slide(68, 100); release();
             same([picked, open()], [['Text'], false], 'a new press');
+        },
+        "a tracker's + is a menu of its own, with one row": () => {
+            const fan = document.querySelector('#tracker-menu'), plus = fan.querySelector('.quick-toggle');
+            const from = middle(plus), says = fan.querySelector('.quick-caption');
+            const send = (type, dx, dy, on = plus, pointerId = 9) => on.dispatchEvent(new PointerEvent('pointer' + type,
+                {bubbles: true, pointerId, pointerType: 'touch', isPrimary: pointerId === 9, button: 0, clientX: from.x + dx, clientY: from.y - dy}));
+            const state = () => [picked.splice(0), fan.hasAttribute('data-open'), open()];
+            // Were it left to scroll, Android would take the finger away.
+            for (const button of [plus, toggle]) same(getComputedStyle(button).touchAction, 'none', 'the script has the slide');
+            assert(from.y < button.y - 40, 'clear of the main button');
+            picked.length = 0;
+            send('down', 0, 0);
+            same(state(), [[], true, false], 'only its own circles');
+            send('move', 60, 90);
+            same(says.textContent, 'Water: 1050 / 1700 ml', 'says how much there was');
+            send('up', 60, 90);
+            same(state(), [['Water'], false, false], 'picked');
+            send('down', 0, 0); send('move', -25, 30); send('up', -25, 30);
+            same(state(), [['Food'], false, false], 'a flick');
+            // There is one row, so past it is nearer than for the main button.
+            send('down', 0, 0); send('move', 60, 90); send('move', 100, 160);
+            same(says.textContent, 'Cancel', 'past its only row');
+            send('up', 100, 160);
+            same(state(), [[], false, false], 'nothing picked');
+            send('down', 0, 0); send('move', 60, 90); send('down', 0, 170, result, 10); send('up', 0, 170, result, 10); send('up', 60, 90);
+            same(state(), [[], false, false], 'another finger');
+            // One menu gives way to the other.
+            send('down', 0, 0); send('up', 0, 0); press();
+            same(state(), [[], false, true], 'only the main one');
+            release();
         },
         'a tap leaves the circles open to tap': () => {
             press(); slide(80, 6); release();
@@ -211,7 +259,7 @@
         'a second tap, a tap outside and Escape close it': () => {
             press(); release(); press(); release();
             assert(!open(), 'second tap');
-            press(); release(); document.querySelector('.quick-scrim').click();
+            press(); release(); menu.querySelector('.quick-scrim').click();
             assert(!open(), 'outside');
             press(); release(); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
             assert(!open(), 'Escape');
@@ -249,7 +297,7 @@
     for (const [name, test] of Object.entries(tests)) {
         try { await test(); lines.push(`ok   ${name}`); }
         catch (error) { failed = true; lines.push(`FAIL ${name}: ${error.message}`); }
-        window.__quickMenu && open() && document.querySelector('.quick-scrim').click();
+        window.__quickMenu && open() && menu.querySelector('.quick-scrim').click();
     }
     result.textContent = lines.join('\n');
     result.dataset.status = failed ? 'failed' : 'passed';

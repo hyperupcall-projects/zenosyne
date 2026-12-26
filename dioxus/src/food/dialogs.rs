@@ -12,13 +12,12 @@ use zenosyne_core::food::profile::WEIGHT_KG;
 use zenosyne_core::food::{Drink, Entry, Weight, new_id};
 
 use super::detail::{AmountFields, energy_line};
-use super::widgets::{Dialog as Sheet, Icon, NumberField, TextField, choices, icon, parse};
+use super::widgets::{Dialog as Sheet, NumberField, TextField, choices, parse};
 use super::{Screen, Tracker, you};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
-	/// What to add on a day.
-	Add(NaiveDate),
+	/// A drink on a day.
 	Water(NaiveDate),
 	Weight(NaiveDate),
 	/// An entry's amount and time.
@@ -37,7 +36,6 @@ pub fn Dialogs() -> Element {
 	let dialog = (tracker.dialog)();
 	match dialog {
 		None => rsx! {},
-		Some(Dialog::Add(date)) => rsx! { AddMenu { date } },
 		Some(Dialog::Water(date)) => rsx! { Water { date } },
 		Some(Dialog::Weight(date)) => rsx! { WeightLog { date } },
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
@@ -47,42 +45,8 @@ pub fn Dialogs() -> Element {
 	}
 }
 
-/// What a day records here: food, or a drink of water with how much there was
-/// so far.
-#[component]
-fn AddMenu(date: NaiveDate) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
-	let units = tracker.units();
-	let drunk: f64 = drinks(tracker, date).iter().map(|drink| drink.ml).sum();
-	rsx! {
-		Sheet { title: "Add", on_close: move |()| dialog.set(None),
-			div { class: "food-add-grid",
-				button {
-					class: "food-tile",
-					r#type: "button",
-					onclick: move |_| tracker.add_to(date),
-					span { class: "food-chip-icon", {icon(Icon::Dinner, 24)} }
-					"Food"
-				}
-				button {
-					class: "food-tile",
-					r#type: "button",
-					onclick: move |_| dialog.set(Some(Dialog::Water(date))),
-					span { class: "food-chip-icon", {icon(Icon::Drop, 24)} }
-					"Water"
-					span { class: "hint",
-						"{units.water(drunk)} / {units.water(settings.water_goal())} {units.water_unit()}"
-					}
-				}
-			}
-		}
-	}
-}
-
 /// What was drunk on a day in view.
-fn drinks(tracker: Tracker, date: NaiveDate) -> Vec<Drink> {
+pub fn drinks(tracker: Tracker, date: NaiveDate) -> Vec<Drink> {
 	tracker.data.read().as_ref().map_or(Vec::new(), |data| {
 		if data.date == date {
 			data.day.drinks.clone()

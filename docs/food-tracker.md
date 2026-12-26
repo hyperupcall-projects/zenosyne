@@ -17,7 +17,8 @@ calendar has a dot under each recorded day: full for a day on track, a ring for
 one off it. **+** and everything on the page are then about the day you picked.
 **Home** in the bar goes back to today.
 
-**+** in the bar adds **Food** or **Water**, which also shows how much there was to
+**+** in the bar works as the [quick menu](./tasks.md#the-quick-menu) does: press it,
+slide to **Food** or **Water** and let go. Water also says how much there was to
 drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
 
 - **Energy left** in a ring, with what was eaten and what was burned

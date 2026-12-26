@@ -218,7 +218,7 @@ struct Tracker {
 	/// The screens over the tab, the one in view last.
 	screens: Signal<Vec<Screen>>,
 	/// Whether the ways to add a workout are open.
-	adding: Signal<bool>,
+	choosing: Signal<bool>,
 	/// What the next recording is to be.
 	next: Signal<record::Next>,
 	/// The recording, as it was a moment ago.
@@ -311,7 +311,7 @@ impl Tracker {
 
 	fn open(mut self, screen: Screen) {
 		self.error.set(None);
-		self.adding.set(false);
+		self.choosing.set(false);
 		self.screens.write().push(screen);
 	}
 
@@ -429,7 +429,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 	let tab = use_signal(|| Tab::Home);
 	let day = use_signal(|| None);
 	let screens = use_signal(Vec::new);
-	let adding = use_signal(|| false);
+	let choosing = use_signal(|| false);
 	let next = use_signal(record::Next::default);
 	let live = use_signal(live::look);
 	let saved = use_signal(|| None);
@@ -464,7 +464,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 		tab,
 		day,
 		screens,
-		adding,
+		choosing,
 		next,
 		live,
 		saved,
@@ -695,8 +695,8 @@ fn Shell() -> Element {
 				Navigation {}
 			}
 			NoticeBar {}
-			if (tracker.adding)() {
-				home::Add {}
+			if (tracker.choosing)() {
+				home::Choose {}
 			}
 		}
 	}
@@ -765,9 +765,7 @@ fn Tabs(message: Option<Element>) -> Element {
 #[component]
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
-	let Tracker {
-		tab, mut adding, ..
-	} = tracker;
+	let tab = tracker.tab;
 	let button = |item: Tab| {
 		rsx! {
 			button {
@@ -784,14 +782,7 @@ fn Navigation() -> Element {
 	rsx! {
 		nav { class: "food-nav", aria_label: "Fitness Tracker",
 			{Tab::ALL[..1].iter().map(|item| button(*item))}
-			button {
-				class: "food-nav-add",
-				r#type: "button",
-				title: "Record or add a workout",
-				aria_label: "Record or add a workout",
-				onclick: move |_| adding.set(true),
-				{icon(Icon::Plus, 26)}
-			}
+			{home::add(tracker)}
 			{Tab::ALL[1..].iter().map(|item| button(*item))}
 		}
 	}

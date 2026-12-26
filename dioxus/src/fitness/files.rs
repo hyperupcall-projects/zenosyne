@@ -73,8 +73,6 @@ fn import(store: &Store, files: Vec<(String, Result<Vec<u8>, String>)>) -> Resul
 
 /// Lets the person choose GPX files and adds what is in them.
 pub fn import_routes(tracker: Tracker) {
-	let mut adding = tracker.adding;
-	adding.set(false);
 	let store = tracker.store.read().clone();
 	// A task of its own: the button's would end when its sheet closes.
 	tracker.changes.send(Change {

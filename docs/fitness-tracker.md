@@ -24,15 +24,19 @@ sideways for the weeks before, or tap the calendar for any date up to today.
 
 ## Adding a workout
 
-**+** offers the activities you did lately. On the phone one opens the recording
-screen; on a computer it opens the form to enter it.
+**+** works as the [quick menu](./tasks.md#the-quick-menu) does: press it, slide to
+a circle and let go. The nearest four are the activities you did lately. On the
+phone one opens the recording screen; on a computer it opens the form to enter
+it. Past them are the other ways to add one:
 
-- **Another activity** has about a hundred more, from tennis and yoga to weight
+- **Detect** records and works out at the end what it was. It is only on the phone.
+- **More activities** has about a hundred, from tennis and yoga to weight
   lifting and snow shoveling, with a search. What is not there either is
-  **Other**: say what it was, and enter its energy. The same list is behind
-  **More activities** wherever an activity is chosen. One you did is offered at
+  **Other**: say what it was, and enter its energy. The same list is there wherever an
+  activity is chosen. One you did is offered at
   once from then on.
-- **Enter by hand** starts with a run. Both are about the day in view.
+- **Enter by hand** starts with a run. Both this and the longer list are about
+  the day in view.
 - **Import GPX files** brings in routes.
 
 **Energy burned** is worked out from the activity, how long it took, the distance

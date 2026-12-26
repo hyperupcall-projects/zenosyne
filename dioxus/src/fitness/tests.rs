@@ -450,20 +450,20 @@ fn a_workout_can_be_entered_and_edited() {
 /// are not offered at once.
 #[test]
 fn any_activity_can_be_chosen_for_a_workout() {
-	let html = render(
-		"add",
-		true,
-		unchanged,
-		|tracker| {
-			let mut adding = tracker.adding;
-			adding.set(true);
-		},
-		"Add a workout",
-	);
-	assert_all(
-		&html,
-		&["Running", "Another activity", "Enter by hand", "Import GPX"],
-	);
+	let html = render("add", true, unchanged, |_| {}, "Along the river");
+	// The button fans out those done lately, and past them the other ways.
+	let (_, fan) = html.split_once(r#"id="fitness-add""#).unwrap();
+	let places: Vec<_> = [
+		"Running",
+		"Cycling",
+		"More activities",
+		"Enter by hand",
+		"Import GPX files",
+	]
+	.map(|label| fan.find(&format!(r#"aria-label="{label}""#)).expect(label))
+	.into();
+	assert!(places.is_sorted(), "{fan}");
+	assert_eq!(fan.matches(r#"role="menuitem""#).count(), 4 + 3, "{fan}");
 	assert!(!html.contains("Detect"), "{html}");
 
 	#[component]
@@ -534,16 +534,15 @@ fn any_activity_can_be_chosen_for_a_workout() {
 
 /// From the + to the form, with real presses.
 #[test]
-fn another_activity_is_searched_for_and_opens_its_form() {
+fn more_activities_are_searched_and_open_their_form() {
 	use dioxus::core::{ElementId, Mutation};
 	use dioxus::html::{PlatformEventData, SerializedFormData, SerializedMouseData};
 
 	#[component]
 	fn Root() -> Element {
 		let store = use_context::<Store>();
-		let mut tracker = use_tracker(use_signal(Config::default), store);
+		let tracker = use_tracker(use_signal(Config::default), store);
 		use_loading(tracker);
-		use_hook(|| tracker.adding.set(true));
 		let chosen = tracker.screens.read().last().map(|screen| match screen {
 			Screen::Edit(workout) => format!("form for {}", workout.activity),
 			_ => "another screen".to_owned(),
@@ -552,7 +551,10 @@ fn another_activity_is_searched_for_and_opens_its_form() {
 			if let Some(chosen) = chosen {
 				p { "{chosen}" }
 			} else if tracker.data.read().is_some() {
-				home::Add {}
+				{home::add(tracker)}
+				if (tracker.choosing)() {
+					home::Choose {}
+				}
 			}
 		}
 	}
@@ -590,7 +592,7 @@ fn another_activity_is_searched_for_and_opens_its_form() {
 				let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
 				let edits = dom.render_immediate_to_vec().edits;
 				let html = dioxus_ssr::render(&dom);
-				if html.contains("Another activity") {
+				if html.contains("More activities") {
 					break edits;
 				}
 				assert!(Instant::now() < until, "{html}");
@@ -599,8 +601,8 @@ fn another_activity_is_searched_for_and_opens_its_form() {
 				let click = PlatformEventData::new(Box::<SerializedMouseData>::default());
 				send(dom, "click", id, click)
 			};
-			let another = button(&edits, "Another activity");
-			let edits = press(&mut dom, another);
+			let more = button(&edits, "More");
+			let edits = press(&mut dom, more);
 			let html = dioxus_ssr::render(&dom);
 			assert!(html.contains("What did you do?"), "{html}");
 			let choice = button(&edits, choice);

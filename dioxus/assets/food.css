@@ -174,7 +174,7 @@
     width: 58px;
     height: 58px;
     /* Clear of the quick menu's button, which rises out of the footer below. */
-    margin-top: -46px;
+    margin-top: var(--food-add-rise, -46px);
     padding: 0;
     background: var(--accent);
     color: var(--on-accent);
@@ -186,6 +186,28 @@
 
 .food-nav-add:active {
     background: var(--accent-hover);
+}
+
+/* What the button fans out stands around it as the quick menu's circles do. */
+.food-nav-fan {
+    --quick-button: 58px;
+    --quick-foot: 0px;
+    --food-add-rise: 0;
+    justify-self: center;
+    width: 58px;
+    height: 58px;
+    margin-top: -46px;
+}
+
+/* The slide belongs to the script: were it left to scroll, the system would take
+   the finger away. */
+.food-page .food-nav-fan .food-nav-add {
+    touch-action: none;
+}
+
+.food-nav-fan .quick-toggle svg {
+    width: 26px;
+    height: 26px;
 }
 
 .food-head {
@@ -966,15 +988,10 @@
     margin-inline-end: auto;
 }
 
-.food-add-grid,
 .food-methods {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
     gap: 8px;
-}
-
-.food-dialog .food-add-grid {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
 :is(.food-page, .food-dialog) .food-tile {
@@ -992,12 +1009,12 @@
     text-align: center;
 }
 
-:is(.food-page, .food-dialog) .food-tile:is([aria-pressed="true"], [data-suggested="true"]) {
+:is(.food-page, .food-dialog) .food-tile[aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--accent-faint);
 }
 
-.food-tile:is([aria-pressed="true"], [data-suggested="true"]) .food-chip-icon {
+.food-tile[aria-pressed="true"] .food-chip-icon {
     background: var(--accent);
     color: var(--on-accent);
 }
