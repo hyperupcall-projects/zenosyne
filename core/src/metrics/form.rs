@@ -220,6 +220,8 @@ pub struct RuleForm {
 	form: TargetForm,
 	/// Where it started. Empty for the first value.
 	pub started_at: String,
+	/// Whether that is what was measured, rather than what someone typed.
+	started_at_measured: bool,
 	/// In the order they were in when the form was opened, so that none moves
 	/// while it is typed into.
 	pub milestones: Vec<MilestoneForm>,
@@ -243,7 +245,10 @@ impl RuleForm {
 	pub fn change(&mut self, edit: RuleEdit, today: NaiveDate) {
 		match edit {
 			RuleEdit::Shared(edit) => self.apply(edit),
-			RuleEdit::StartedAt(text) => self.started_at = text,
+			RuleEdit::StartedAt(text) => {
+				self.started_at = text;
+				self.started_at_measured = false;
+			}
 			RuleEdit::Value(id, text) => self.set_value(&id, text),
 			RuleEdit::Other(id, text) => self.set_other(&id, text),
 			RuleEdit::Add => self.add(today),
@@ -265,6 +270,7 @@ impl RuleForm {
 		let mut rule = Self {
 			id: None,
 			started_at,
+			started_at_measured: true,
 			milestones: Vec::new(),
 			form,
 		};
@@ -280,6 +286,7 @@ impl RuleForm {
 			id: Some(rule.id.clone()),
 			form: TargetForm::edit(rule.first_target(), metric),
 			started_at: rule.started_at.map(typed).unwrap_or_default(),
+			started_at_measured: false,
 			milestones: rule
 				.milestones()
 				.iter()
@@ -306,7 +313,17 @@ impl RuleForm {
 	/// Changes what the milestones share. A number is each milestone's own
 	/// (see [`Self::set_value`]).
 	pub fn apply(&mut self, edit: Edit) {
+		let unit = self.form.target.unit.clone();
 		self.form.apply(edit);
+		// A typed number stays as it is in any unit. A measured one is what it
+		// is in only one.
+		if self.started_at_measured
+			&& let Some(value) = parse_number(&self.started_at)
+				.filter(|_| unit != self.form.target.unit)
+				.and_then(|value| unit.convert(value, &self.form.target.unit))
+		{
+			self.started_at = typed((value * 10.0).round() / 10.0);
+		}
 		if self.form.target.rule.is.second().is_none() {
 			for milestone in &mut self.milestones {
 				milestone.other.clear();
@@ -320,6 +337,7 @@ impl RuleForm {
 		let keeps = self.form.target.unit.converts_to(&form.target.unit);
 		self.form = form;
 		self.started_at = started_at;
+		self.started_at_measured = true;
 		if !keeps {
 			self.milestones.truncate(1);
 			for milestone in &mut self.milestones {
@@ -497,6 +515,17 @@ mod tests {
 		let sleep = Metric::new("s", "Sleep", Group::Sleep, Unit::Hour, Kind::Flow);
 		form.apply(Edit::Metric(Box::new(sleep)));
 		assert_eq!(form.value, "");
+	}
+
+	#[test]
+	fn a_measured_start_follows_the_unit_and_a_typed_one_does_not() {
+		let today = NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+		let mut form = RuleForm::new(TargetForm::new(&weight()), "95".into(), today);
+		form.change(RuleEdit::Shared(Edit::Unit(Unit::Pound)), today);
+		assert_eq!(form.started_at, "209.4");
+		form.change(RuleEdit::StartedAt("210".into()), today);
+		form.change(RuleEdit::Shared(Edit::Unit(Unit::Kilogram)), today);
+		assert_eq!(form.started_at, "210");
 	}
 
 	#[test]
