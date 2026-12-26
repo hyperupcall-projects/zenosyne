@@ -1,7 +1,7 @@
 # Screen time
 
-**More → Screen time** on the Android app measures how the phone is used and
-keeps the limits you set: per-app and per-group daily limits, app and website
+**Screen** in the [quick menu](./tasks.md#the-quick-menu) of the Android app
+measures how the phone is used and keeps the limits you set: per-app and per-group daily limits, app and website
 blocking, schedules from [timetables](./calendar.md), focus sessions, and
 gentle nudges. Everything is measured and enforced on the phone, also while
 Zenosyne is closed. The rules are shared settings, so another phone (or the

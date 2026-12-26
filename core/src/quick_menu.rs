@@ -1,11 +1,136 @@
-//! The phone's quick menu: four circles that fan out from the middle of the
-//! footer, and what each of them adds.
+//! The quick menu: two rings of circles that fan out from the middle of the
+//! footer. The inner four add something, and the outer four open a page.
+//!
+//! The desktop and the phone lay the circles out and aim at them by the same
+//! numbers. The phone's `quick_menu.js` aims as [`aim`] does.
 
 use serde::{Deserialize, Serialize};
 
 use crate::ai_input::Capture;
+use crate::footer::{self, Picture};
+use crate::more_menu::Item;
 
-/// What one circle opens.
+/// How many circles each ring has.
+pub const RING: usize = 4;
+/// How wide a circle is.
+pub const CIRCLE: f32 = 64.0;
+/// From the middle of the button to the middle of each circle, on the inner
+/// and the outer ring.
+pub const REACH: [f32; 2] = [112.0, 188.0];
+/// Where each ring's first and last circle are, in degrees above the right.
+/// The outer ring spans less, so that it fits a phone 320 pixels wide.
+const SPAN: [(f32, f32); 2] = [(157.5, 22.5), (132.0, 48.0)];
+
+/// How far a slide goes before it picks, and how near it returns to let go.
+pub const PICK: f32 = 28.0;
+pub const CANCEL: f32 = 20.0;
+/// How far past the circles' directions a slide still counts, in degrees.
+pub const PAST: f32 = 40.0;
+/// How much nearer another circle must be to take over, in pixels, so a slide
+/// resting between two does not flicker.
+pub const STICK: f32 = 12.0;
+
+/// Where a circle rests, about the middle of the button.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+	pub reach: f32,
+	/// The cosine and sine of its direction: to the right, and up.
+	pub x: f32,
+	pub y: f32,
+}
+
+impl Spot {
+	/// Its middle, to the right of the button's and up from it.
+	pub fn middle(self) -> (f32, f32) {
+		(self.x * self.reach, self.y * self.reach)
+	}
+}
+
+/// Where the circles are: the inner ring from left to right, then the outer.
+pub fn spots() -> [Spot; 2 * RING] {
+	std::array::from_fn(|index| {
+		let ring = index / RING;
+		let (first, last) = SPAN[ring];
+		let share = (index % RING) as f32 / (RING - 1) as f32;
+		let (y, x) = (first + (last - first) * share).to_radians().sin_cos();
+		Spot {
+			reach: REACH[ring],
+			x,
+			y,
+		}
+	})
+}
+
+/// The circle a slide points at, having gone `right` and `up` from the button.
+/// `held` is the one it pointed at before. A short slide has to be in a
+/// circle's direction, and a longer one reaches the outer ring.
+pub fn aim(right: f32, up: f32, held: Option<usize>) -> Option<usize> {
+	let distance = right.hypot(up);
+	if distance < if held.is_some() { CANCEL } else { PICK } {
+		return None;
+	}
+	let scale = distance.clamp(REACH[0], REACH[1]) / distance;
+	let off = |index: usize, spot: Spot| {
+		let (x, y) = spot.middle();
+		let away = (right * scale - x).hypot(up * scale - y);
+		away - if held == Some(index) { STICK } else { 0.0 }
+	};
+	let (index, spot) = spots()
+		.into_iter()
+		.enumerate()
+		.min_by(|(a, first), (b, second)| off(*a, *first).total_cmp(&off(*b, *second)))?;
+	let along = (right * spot.x + up * spot.y) / distance;
+	(along >= PAST.to_radians().cos()).then_some(index)
+}
+
+/// A page a circle of the outer ring opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Page {
+	Habits,
+	Food,
+	ScreenTime,
+	Fitness,
+}
+
+impl Page {
+	/// The circles, from left to right.
+	pub const ALL: [Self; RING] = [Self::Habits, Self::Food, Self::ScreenTime, Self::Fitness];
+
+	pub fn item(self) -> Item {
+		match self {
+			Self::Habits => Item::Habits,
+			Self::Food => Item::Food,
+			Self::ScreenTime => Item::ScreenTime,
+			Self::Fitness => Item::Fitness,
+		}
+	}
+
+	/// The word inside the circle, which [`Self::label`] always contains.
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::Habits => "Habits",
+			Self::Food => "Food",
+			Self::ScreenTime => "Screen",
+			Self::Fitness => "Fitness",
+		}
+	}
+
+	pub fn label(self) -> &'static str {
+		self.item().label()
+	}
+
+	/// Its picture, painted in the same way as the inner ring's.
+	pub fn picture(self) -> Picture {
+		match self {
+			Self::Habits => footer::habits,
+			Self::Food => footer::food,
+			Self::ScreenTime => footer::screen_time,
+			Self::Fitness => footer::fitness,
+		}
+	}
+}
+
+/// What one circle of the inner ring adds.
 ///
 /// There is no separate "New task": the add form starts on a task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,12 +200,13 @@ impl std::fmt::Display for QuickAction {
 	}
 }
 
-/// Preferences only the phone has a use for.
+/// What the quick menu's inner ring adds, on every device. The phone's
+/// settings choose it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileSettings {
 	/// The circles, from the left of the fan to the right.
-	pub quick_menu: [QuickAction; 4],
+	pub quick_menu: [QuickAction; RING],
 }
 
 impl Default for MobileSettings {
@@ -97,6 +223,10 @@ impl Default for MobileSettings {
 }
 
 impl MobileSettings {
+	pub fn is_default(&self) -> bool {
+		*self == Self::default()
+	}
+
 	/// Gives a circle an action. If another circle has it, the two trade, so
 	/// no action is ever on two circles.
 	pub fn set_quick_action(&mut self, circle: usize, action: QuickAction) {
@@ -128,8 +258,71 @@ mod tests {
 		assert_eq!(settings.quick_menu, [Event, Picture, Text, Voice]);
 	}
 
+	/// `distance` pixels away, `angle` degrees above the right.
+	fn slide(angle: f32, distance: f32, held: Option<usize>) -> Option<usize> {
+		let (y, x) = angle.to_radians().sin_cos();
+		aim(x * distance, y * distance, held)
+	}
+
+	#[test]
+	fn the_circles_keep_apart_and_fit_a_narrow_phone() {
+		let middles = spots().map(Spot::middle);
+		for (index, a) in middles.iter().enumerate() {
+			assert!(a.0.abs() + CIRCLE / 2.0 <= 160.0, "{index}: {a:?}");
+			for b in &middles[..index] {
+				let apart = (a.0 - b.0).hypot(a.1 - b.1);
+				assert!(apart >= CIRCLE + 8.0, "{index}: {apart}");
+			}
+		}
+		for ring in middles.chunks(RING) {
+			assert!(ring.is_sorted_by(|a, b| a.0 < b.0), "left to right");
+		}
+	}
+
+	#[test]
+	fn a_slide_picks_the_inner_ring_by_direction_and_the_outer_by_going_further() {
+		for (index, spot) in spots().into_iter().enumerate() {
+			let (x, y) = spot.middle();
+			assert_eq!(aim(x, y, None), Some(index));
+			// Past the outer ring, the direction is enough.
+			if index >= RING {
+				assert_eq!(aim(x * 1.6, y * 1.6, None), Some(index));
+			}
+		}
+		for (angle, circle) in [
+			(170.0, 0),
+			(157.0, 0),
+			(112.0, 1),
+			(68.0, 2),
+			(22.0, 3),
+			(0.0, 3),
+		] {
+			for distance in [30.0, 80.0, 115.0] {
+				assert_eq!(
+					slide(angle, distance, None),
+					Some(circle),
+					"{angle}° {distance}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn a_slide_back_or_down_picks_nothing_and_one_between_two_keeps_its_circle() {
+		assert_eq!(slide(112.0, 27.0, None), None);
+		assert_eq!(slide(112.0, 27.0, Some(1)), Some(1));
+		assert_eq!(slide(112.0, 10.0, Some(1)), None);
+		assert_eq!(slide(-90.0, 60.0, None), None);
+		assert_eq!(slide(88.0, 110.0, Some(1)), Some(1));
+		assert_eq!(slide(88.0, 110.0, Some(2)), Some(2));
+		assert_eq!(slide(80.0, 110.0, Some(1)), Some(2));
+	}
+
 	#[test]
 	fn every_label_contains_the_word_in_its_circle() {
+		for page in Page::ALL {
+			assert!(page.label().contains(page.name()), "{page:?}");
+		}
 		for action in QuickAction::ALL {
 			let (label, name) = (action.label().to_lowercase(), action.name().to_lowercase());
 			assert!(label.contains(&name), "{label}: {name}");

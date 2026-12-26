@@ -7,7 +7,8 @@ are worked out the same way Loop works them out. A habit doesn't need to be on
 the calendar, but any number of calendar events can count towards it. See
 [Habits](./data-model.md#habits) in the data model for how they are stored.
 
-Habits are under **More → Habits** on both the desktop and Android.
+Habits are in the [quick menu](./tasks.md#the-quick-menu) on both the desktop and
+Android. The desktop has them under **More → Habits** too.
 
 ## The list
 

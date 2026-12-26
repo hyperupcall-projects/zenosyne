@@ -91,12 +91,8 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Travel => Some(Screen::Travel),
 		Item::BrainDump => Some(Screen::BrainDump),
 		Item::Routines => Some(Screen::Routines),
-		// Screen time measures Android apps; the desktop has no tile for it.
-		Item::ScreenTime => None,
-		// The Food Tracker's page is in the phone's app so far.
-		Item::Food => None,
-		// The Fitness Tracker records with the phone's GPS.
-		Item::Fitness => None,
+		// The quick menu shows these. Their pages are only on the phone so far.
+		Item::ScreenTime | Item::Food | Item::Fitness => None,
 		// The desktop's alarms are in the clock.
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),

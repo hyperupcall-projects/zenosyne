@@ -500,11 +500,11 @@ enum Page {
 	Tasks,
 	Habits,
 	Life,
-	/// More → Screen time.
+	/// Quick menu → Screen time.
 	ScreenTime,
-	/// More → Food Tracker.
+	/// Quick menu → Food Tracker.
 	Food,
-	/// More → Fitness Tracker.
+	/// Quick menu → Fitness Tracker.
 	Fitness,
 	/// More → Dashboards.
 	Dashboards,

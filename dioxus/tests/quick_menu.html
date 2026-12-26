@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="../assets/day.css">
 <style>
     :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --accent: #26c; --accent-hover: #14a;
-        --on-accent: #fff; --scrim: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px; }
+        --on-accent: #fff; --scrim: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px;
+        --quick-circle: 64px; --quick-outer: 188px; }
     body { margin: 0; }
     #result { flex: 1; margin: 0; overflow: auto; }
 </style>
@@ -22,14 +23,18 @@
     </footer>
     <div class="quick-menu">
         <div class="quick-scrim"></div>
-        <div id="quick-actions" class="quick-actions" role="menu" aria-label="Quick add">
-            <button class="quick-action" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
-            <button class="quick-action" role="menuitem" aria-label="Take picture"><span class="quick-name">Picture</span></button>
-            <button class="quick-action" role="menuitem" aria-label="Read text, screenshot, or file"><span class="quick-name">Text</span></button>
-            <button class="quick-action" role="menuitem" aria-label="Upload file or screenshot"><span class="quick-name">Upload</span></button>
+        <div id="quick-actions" class="quick-actions" role="menu" aria-label="Quick menu">
+            <button class="quick-action" style="--reach:112px;--x:-0.9239;--y:0.3827;" role="menuitem" aria-label="Record voice"><span class="quick-name">Voice</span></button>
+            <button class="quick-action" style="--reach:112px;--x:-0.3827;--y:0.9239;" role="menuitem" aria-label="Take picture"><span class="quick-name">Picture</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.3827;--y:0.9239;" role="menuitem" aria-label="Read text, screenshot, or file"><span class="quick-name">Text</span></button>
+            <button class="quick-action" style="--reach:112px;--x:0.9239;--y:0.3827;" role="menuitem" aria-label="Upload file or screenshot"><span class="quick-name">Upload</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:-0.6691;--y:0.7431;" role="menuitem" aria-label="Habits"><span class="quick-name">Habits</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:-0.2419;--y:0.9703;" role="menuitem" aria-label="Food Tracker"><span class="quick-name">Food</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.2419;--y:0.9703;" role="menuitem" aria-label="Screen time"><span class="quick-name">Screen</span></button>
+            <button class="quick-action quick-page" style="--reach:188px;--x:0.6691;--y:0.7431;" role="menuitem" aria-label="Fitness Tracker"><span class="quick-name">Fitness</span></button>
             <div class="quick-caption" aria-hidden="true"></div>
         </div>
-        <button class="quick-toggle" aria-label="Quick add" aria-expanded="false"></button>
+        <button class="quick-toggle" aria-label="Quick menu" aria-expanded="false"></button>
     </div>
 </div>
 <script>
@@ -81,22 +86,31 @@
             assert(boxes.every(box => box.width >= 48), 'big enough to tap');
             const footer = document.querySelector('.panel-footer').getBoundingClientRect();
             assert(boxes.every(box => box.bottom <= footer.top + 1), 'clear of the footer');
-            boxes.slice(1).forEach((box, i) => {
-                const [a, b] = [boxes[i], box].map(({left, top, width}) => [left + width / 2, top + width / 2]);
+            boxes.forEach((box, i) => boxes.slice(0, i).forEach(other => {
+                const [a, b] = [other, box].map(({left, top, width}) => [left + width / 2, top + width / 2]);
                 assert(Math.hypot(a[0] - b[0], a[1] - b[1]) >= box.width + 8, 'apart');
-            });
+            }));
             assert(Math.abs(button.x - innerWidth / 2) < 1, 'the button is in the middle');
             release();
             touch('down', button.x, button.y); release();
         },
-        'a slide picks by direction, at any length': () => {
+        'a slide up to the inner ring picks by direction': () => {
             for (const [angle, name] of [[170, 'Voice'], [157, 'Voice'], [112, 'Picture'], [68, 'Text'], [22, 'Upload'], [0, 'Upload']])
-                for (const distance of [30, 110, 260]) {
+                for (const distance of [30, 80, 115]) {
                     press(); slide(angle, distance);
                     same(active(), [name], `${angle}° ${distance}px`);
                     release();
                     same(picked, [name], `picked at ${angle}° ${distance}px`);
                     assert(!open(), 'closed after a pick');
+                }
+        },
+        'a slide past the inner ring picks a page': () => {
+            for (const [angle, name] of [[140, 'Habits'], [132, 'Habits'], [104, 'Food'], [76, 'Screen'], [48, 'Fitness'], [40, 'Fitness']])
+                for (const distance of [175, 188, 280]) {
+                    press(); slide(angle, distance);
+                    same(active(), [name], `${angle}° ${distance}px`);
+                    release();
+                    same([picked, open()], [[name], false], `picked at ${angle}° ${distance}px`);
                 }
         },
         'a flick faster than the animation still picks': () => {
@@ -121,10 +135,10 @@
             same([caption.textContent, active()], ['', []], 'cleared');
         },
         'a finger resting between two circles does not flicker': () => {
-            press(); slide(100, 200);
-            for (const angle of [89, 91, 88, 92]) slide(angle, 200);
+            press(); slide(100, 110);
+            for (const angle of [89, 91, 88, 92]) slide(angle, 110);
             same([active(), ticks.length], [['Picture'], 1], 'kept');
-            slide(80, 200);
+            slide(80, 110);
             same([active(), ticks.length], [['Text'], 2], 'moved on');
             release();
         },
@@ -171,12 +185,13 @@
             release();
             same(picked, ['Picture'], 'picked');
         },
-        'nothing opens before the calendar has loaded': () => {
-            toggle.disabled = true;
-            press();
-            assert(!open(), 'closed');
-            release();
-            toggle.disabled = false;
+        'before the calendar has loaded only the pages can be picked': () => {
+            for (const circle of circles.slice(0, 4)) circle.disabled = true;
+            press(); slide(112, 100); release();
+            same([picked, open()], [[], false], 'nothing to add to');
+            press(); slide(132, 188); release();
+            same([picked, open()], [['Habits'], false], 'a page');
+            for (const circle of circles) circle.disabled = false;
         },
     };
     const lines = [];

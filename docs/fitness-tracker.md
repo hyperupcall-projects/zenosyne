@@ -1,7 +1,7 @@
 # Fitness Tracker
 
-**More → Fitness Tracker** in the Android app records workouts outdoors with
-GPS, and counts steps. It is a port of
+**Fitness** in the [quick menu](./tasks.md#the-quick-menu) of the Android app
+records workouts outdoors with GPS, and counts steps. It is a port of
 [FitoTrack](https://codeberg.org/jannis/FitoTrack) by Jannis Scheibe
 (GPL-3.0-or-later) to Rust: its formulas and features are kept, and what it
 records is stored and [synced](./database-schema.md#fitness) like everything

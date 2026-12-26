@@ -1229,22 +1229,6 @@ mod tests {
 	}
 
 	#[test]
-	fn the_footers_add_button_takes_everything_beside_the_logs() {
-		use iced::widget::Id;
-		let mut state = sidebar_state();
-		let _ = crate::app::update(&mut state, msg(Action::Cancel));
-		let mut ui = simulator(&state, 400.0);
-		let footer = ui.find(Id::new("panel-footer")).unwrap().bounds();
-		let logs = ui.find(Id::new("activity-status")).unwrap().bounds();
-		let new = ui.find(Id::new("panel-add-task")).unwrap().bounds();
-		assert!(
-			(new.width - 2.0 * logs.width).abs() < 2.0,
-			"{logs:?} {new:?}"
-		);
-		assert!((new.x + new.width - footer.x - footer.width).abs() < 1.0);
-	}
-
-	#[test]
 	fn from_media_lists_the_ways_to_add_above_the_type_tabs() {
 		use crate::app::Popup;
 		use iced::widget::Id;

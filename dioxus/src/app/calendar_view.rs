@@ -700,7 +700,7 @@ pub(super) fn PanelFooter() -> Element {
 				span { {footer::ADD_LABEL} }
 			}
 		}
-		quick_menu::QuickMenu { disabled: !can_create }
+		quick_menu::QuickMenu { can_create }
 	}
 }
 

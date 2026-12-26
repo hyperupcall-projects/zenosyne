@@ -109,6 +109,38 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			}
 			Task::none()
 		}
+		NavigationMessage::QuickMenu(open) => {
+			if open {
+				state.popup = Some(Popup::QuickMenu);
+				state.activity.open = false;
+			} else {
+				state.close_popup(Popup::QuickMenu);
+			}
+			Task::none()
+		}
+		NavigationMessage::QuickAction(action) => {
+			use crate::calendar::DraftKind;
+			use crate::inbox::Action;
+			use zenosyne_core::ai_input::Capture;
+			use zenosyne_core::quick_menu::QuickAction;
+			state.close_popup(Popup::QuickMenu);
+			let kind = match action {
+				QuickAction::Event => Some(DraftKind::Event),
+				QuickAction::TimeBlock => Some(DraftKind::TimeBlock),
+				QuickAction::Habit => Some(DraftKind::Habit),
+				_ => None,
+			};
+			let form = match action.capture() {
+				Capture::Manual => Action::NewTask,
+				capture => Action::NewMultimedia(capture),
+			};
+			let form = dispatch(state, Message::Inbox(form));
+			let Some(kind) = kind else {
+				return form;
+			};
+			let kind = dispatch(state, Message::Inbox(Action::KindSelected(kind)));
+			Task::batch([form, kind])
+		}
 		NavigationMessage::ClockToggled => {
 			if state.toggle_popup(Popup::Clock) {
 				state.activity.open = false;
@@ -120,6 +152,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			if state.activity.open {
 				state.close_plan_menus();
 				state.close_popup(Popup::MoreMenu);
+				state.close_popup(Popup::QuickMenu);
 				state.close_popup(Popup::Clock);
 				state.close_popup(Popup::MediaMenu);
 			}

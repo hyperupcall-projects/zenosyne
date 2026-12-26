@@ -83,7 +83,7 @@ with editors and other tools opening in sheets:
   which can be renamed, the day's connections and all connections. Each trip has a
   walk, bike or car method, and tapping it shows its route time, **Recalculate** and
   **Open in Maps**. Trips are worked out with Mapbox and shared with the desktop.
-- Screen time (**More → Screen time**): app and website usage with
+- Screen time (**Quick menu → Screen**): app and website usage with
   interactive charts, groups of apps and websites with shared daily limits,
   blocking and pauses (blocked apps turn gray with [Shizuku](https://shizuku.rikka.app)),
   schedules from timetables, focus sessions and stats, mindful messages, a

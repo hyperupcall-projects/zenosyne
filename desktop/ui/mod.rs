@@ -37,6 +37,7 @@ mod page_tabs;
 pub(crate) mod pane_actions;
 pub mod people;
 mod pick_area;
+mod quick_menu;
 pub mod recurrence;
 pub mod reminders;
 mod resize_handle;
@@ -536,7 +537,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		}
 		// Adding/removing a wrapper resets the state of all its descendants.
 		// Keep one stack with the calendar first, and append active dialogs.
-		let mut layers = vec![base.into()];
+		// The quick menu is always there, so a press that opens it goes on.
+		let mut layers = vec![base.into(), quick_menu::view(state, size, footer_width)];
 		match state.popup {
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
@@ -1423,33 +1425,63 @@ impl iced::widget::canvas::Program<Message> for Hand {
 		bounds: iced::Rectangle,
 		_cursor: iced::mouse::Cursor,
 	) -> Vec<iced::widget::canvas::Geometry> {
-		use iced::widget::canvas::{self, Frame, LineCap, LineJoin, Path, Stroke};
-		let mut frame = Frame::new(renderer, bounds.size());
+		let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
 		let scale = bounds.width.min(bounds.height) / 24.0;
-		let dark = theme.extended_palette().is_dark;
-		let palm = Path::new(|builder| {
-			for (index, (x, y)) in footer::outline(footer::MANUAL_PALM).into_iter().enumerate() {
-				let point = iced::Point::new(x * scale, y * scale);
-				if index == 0 {
-					builder.move_to(point);
-				} else {
-					builder.line_to(point);
-				}
-			}
-			builder.close();
-		});
-		frame.fill(&palm, footer::MANUAL_FILL);
-		let ink = Stroke {
-			style: canvas::Style::Solid(footer::manual_color(dark)),
-			width: 2.0 * scale,
-			line_cap: LineCap::Round,
-			line_join: LineJoin::Round,
-			..Default::default()
-		};
-		for shape in footer::MANUAL {
-			frame.stroke(&more_menu::path(*shape, scale), ink);
-		}
+		paint_hand(&mut frame, scale, theme.extended_palette().is_dark);
 		vec![frame.into_geometry()]
+	}
+}
+
+/// Draws the hand with its square's top left corner at the frame's origin.
+fn paint_hand(frame: &mut iced::widget::canvas::Frame, scale: f32, dark: bool) {
+	use iced::widget::canvas::{self, LineCap, LineJoin, Path, Stroke};
+	let palm = Path::new(|builder| {
+		for (index, (x, y)) in footer::outline(footer::MANUAL_PALM).into_iter().enumerate() {
+			let point = iced::Point::new(x * scale, y * scale);
+			if index == 0 {
+				builder.move_to(point);
+			} else {
+				builder.line_to(point);
+			}
+		}
+		builder.close();
+	});
+	frame.fill(&palm, footer::MANUAL_FILL);
+	let ink = Stroke {
+		style: canvas::Style::Solid(footer::manual_color(dark)),
+		width: 2.0 * scale,
+		line_cap: LineCap::Round,
+		line_join: LineJoin::Round,
+		..Default::default()
+	};
+	for shape in footer::MANUAL {
+		frame.stroke(&more_menu::path(*shape, scale), ink);
+	}
+}
+
+/// Draws a picture's layers back to front, each moved as `part` says.
+fn paint_layers(
+	frame: &mut iced::widget::canvas::Frame,
+	scale: f32,
+	layers: Vec<footer::Layer>,
+	part: impl Fn(usize) -> zenosyne_core::motion::icon::Part,
+) {
+	use iced::widget::canvas::{self, LineCap, LineJoin, Stroke};
+	for (index, layer) in layers.into_iter().enumerate() {
+		let path = more_menu::path(layer.shape, scale);
+		motion::posed(frame, scale, part(index), |frame| match layer.paint {
+			footer::Paint::Fill(color) => frame.fill(&path, color),
+			footer::Paint::Stroke { color, width } => frame.stroke(
+				&path,
+				Stroke {
+					style: canvas::Style::Solid(color),
+					width: width * scale,
+					line_cap: LineCap::Round,
+					line_join: LineJoin::Round,
+					..Default::default()
+				},
+			),
+		});
 	}
 }
 
@@ -1469,25 +1501,12 @@ impl iced::widget::canvas::Program<Message> for Layered {
 		bounds: iced::Rectangle,
 		_cursor: iced::mouse::Cursor,
 	) -> Vec<iced::widget::canvas::Geometry> {
-		use iced::widget::canvas::{self, Frame, LineCap, LineJoin, Stroke};
-		let mut frame = Frame::new(renderer, bounds.size());
+		let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
 		let scale = bounds.width.min(bounds.height) / 24.0;
-		for layer in (self.0)(theme.extended_palette().is_dark) {
-			let path = more_menu::path(layer.shape, scale);
-			match layer.paint {
-				footer::Paint::Fill(color) => frame.fill(&path, color),
-				footer::Paint::Stroke { color, width } => frame.stroke(
-					&path,
-					Stroke {
-						style: canvas::Style::Solid(color),
-						width: width * scale,
-						line_cap: LineCap::Round,
-						line_join: LineJoin::Round,
-						..Default::default()
-					},
-				),
-			}
-		}
+		let layers = (self.0)(theme.extended_palette().is_dark);
+		paint_layers(&mut frame, scale, layers, |_| {
+			zenosyne_core::motion::icon::Part::REST
+		});
 		vec![frame.into_geometry()]
 	}
 }
@@ -1517,20 +1536,17 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 	}
 }
 
-/// The footer's Add button is twice as wide as the activity beside it.
-const NEW_SHARE: Length = Length::FillPortion(2);
-
-/// The bottom action bar: background activity / Logs on the left, beside
-/// the Add button and its hand, which opens the add form. Its words
-/// are the size of the navigation's, and its pictures nearly fill the bar's
-/// height.
+/// The bottom action bar, laid out as the phone's is: background activity /
+/// Logs on the left and the Add button and its hand, which opens the add form,
+/// on the right. They share the bar evenly, so the [quick menu](quick_menu)'s
+/// button stands in its middle. Its words are the size of the navigation's, and
+/// its pictures nearly fill the bar's height.
 fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let compact = available_width < 320.0;
-	// The activity gets a third of the bar and Add the rest. In the compact
-	// layout the activity needs about 97px for its picture and its widest
-	// label ("Retrying..."), so on a narrower bar the labels go and only the
-	// pictures are left.
-	let labels = available_width >= 300.0;
+	// In the compact layout the activity needs about 97px for its picture and
+	// its widest label ("Retrying..."), so on a narrower bar the labels go and
+	// only the pictures are left.
+	let labels = available_width >= 280.0;
 	let font_size = NAV_LABEL;
 	let icon_size = FOOTER_ICON;
 	let gap = if compact { 4.0 } else { 6.0 };
@@ -1565,34 +1581,30 @@ fn panel_footer<'a>(state: &State, width: Length, available_width: f32) -> Eleme
 		.style(crate::ui::controls::surface),
 	)
 	.id("panel-add-task")
-	.width(NEW_SHARE)
+	.width(Fill)
 	.height(Fill);
 
 	let buttons = row![
 		activity_button(state, labels, font_size, icon_size, gap, pad),
-		Space::new().width(1),
+		// Where the quick menu's button stands.
+		container(Space::new())
+			.width(quick_menu::SPACE)
+			.height(Fill)
+			.style(|theme: &iced::Theme| container::Style {
+				background: Some(controls::card_color(theme).color.into()),
+				..Default::default()
+			}),
 		new,
 	]
 	.spacing(0)
 	.width(Fill)
 	.height(Fill)
 	.align_y(Alignment::Center);
-	// The divider lies over the buttons, in a row of the same widths. Drawn
-	// between them, it could vanish under New's fill when the thirds fall
-	// between pixels.
-	let segment = |width: Length| Space::new().width(width).height(Fill);
-	let dividers = row![
-		segment(Fill),
-		iced::widget::rule::vertical(1).style(footer_divider),
-		segment(NEW_SHARE),
-	]
-	.width(Fill)
-	.height(Fill);
 
 	container(
 		column![
 			iced::widget::rule::horizontal(1).style(footer_divider),
-			iced::widget::stack![buttons, dividers],
+			buttons,
 		]
 		.spacing(0)
 		.width(Fill)

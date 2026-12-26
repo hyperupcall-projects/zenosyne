@@ -55,7 +55,7 @@ pub struct Config {
 	pub fitness: crate::fitness::Settings,
 	/// What the Fitness Tracker does on this phone alone.
 	pub fitness_device: crate::fitness::DeviceSettings,
-	/// Preferences only the phone has a use for.
+	/// What the quick menu adds, shared with every device.
 	pub mobile: crate::quick_menu::MobileSettings,
 }
 

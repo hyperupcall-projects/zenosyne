@@ -119,14 +119,25 @@ something before the form opens:
 - The [browser extension](../webextension) and the Slack app, which send the
   current page or message to the inbox.
 
-On Android, the round button in the middle of the footer adds things in one
-movement. Press it and four circles fan out above it. Slide toward one until it
-is highlighted, then let go. The direction is what counts, so a short flick is
-enough. Slide back to the button to cancel. You can also tap the button and then
-tap a circle. **Record voice**, **Take picture** and **Upload file or
-screenshot** start straight away, without another tap. Choose what each circle
-adds in **Settings → Mobile preferences**. The four choices are shared between
-your phones by database sync. **Add**, beside it, still opens the form.
+### The quick menu
+
+The round button in the middle of the footer, on the desktop and on Android,
+adds things or opens a page in one movement. Press it and two rings of circles
+fan out above it. Slide toward one until it is highlighted, then let go. For the
+inner ring the direction is what counts, so a short flick is enough; slide
+further for the outer ring. Slide back to the button to cancel. You can also tap
+or click the button and then a circle.
+
+- The **inner ring** adds something. **Record voice**, **Take picture** and
+  **Upload file or screenshot** start straight away, without another tap. Choose
+  what each circle adds on the phone, in **Settings → Mobile preferences**. The
+  four choices are shared between your devices by database sync.
+- The **outer ring** opens [Habits](./habits.md), the
+  [Food Tracker](./food-tracker.md), [Screen time](./screen-time.md) and the
+  [Fitness Tracker](./fitness-tracker.md). The last three have pages only on the
+  phone, so on the desktop their circles are dimmed and say so.
+
+**Add**, beside the button, still opens the form.
 
 **View in calendar** previews the new items on the day or week before they
 are saved. A new task goes on the Inbox list unless it is given a date.

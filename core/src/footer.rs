@@ -1,5 +1,6 @@
 //! The panel footer's words and pictures: Logs and the Add button, and the
-//! From media button at the top of the form Add opens.
+//! From media button at the top of the form Add opens. The pictures of the
+//! [quick menu](crate::quick_menu) between them are here too.
 //!
 //! The desktop and the phone both draw their footers from here, in the same
 //! strokes as the More menu's pictures, so the two cannot drift apart.
@@ -30,8 +31,8 @@ pub const ERROR_LABEL: &str = "Error";
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
-/// The phone's middle button, which fans out the [quick menu](crate::quick_menu).
-pub const QUICK_TIP: &str = "Quick add";
+/// The middle button, which fans out the [quick menu](crate::quick_menu).
+pub const QUICK_TIP: &str = "Quick menu";
 
 /// Logs: a terminal, as on the phone's More tile.
 pub const LOGS: &[Shape] = crate::more_menu::LOGS;
@@ -413,18 +414,208 @@ pub fn upload(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// Habits: a day's ring most of the way round, about a green badge with a
+/// tick. [`crate::motion::icon`] moves the ring, the badge and the tick.
+pub fn habits(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let (x, y, radius) = (12.0, 12.0, 9.2);
+	vec![
+		stroke(
+			Shape::Circle { x, y, radius },
+			pick(0xBF_E8_CF, 0x2E_5B_45),
+			3.2,
+		),
+		stroke(
+			Shape::Arc {
+				x,
+				y,
+				radius,
+				from: -90.0,
+				to: 190.0,
+			},
+			pick(0x2F_9E_62, 0x5F_D3_94),
+			3.2,
+		),
+		fill(
+			Shape::Circle { x, y, radius: 6.3 },
+			pick(0x38_A1_69, 0x48_BB_78),
+		),
+		stroke(
+			Shape::Lines(&[(9.2, 12.3), (11.2, 14.3), (15.0, 9.9)]),
+			0xFF_FF_FF,
+			2.2,
+		),
+	]
+}
+
+/// The Food Tracker: a red apple with its stalk and one leaf, which are the
+/// last three layers.
+pub fn food(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let apple = Shape::Curve {
+		from: (12.0, 7.4),
+		through: &[
+			[(10.4, 5.9), (7.6, 5.7), (5.7, 7.4)],
+			[(3.4, 9.5), (3.3, 13.3), (4.8, 16.8)],
+			[(6.0, 19.7), (7.9, 21.9), (9.7, 21.7)],
+			[(10.7, 21.6), (11.2, 21.1), (12.0, 21.1)],
+			[(12.8, 21.1), (13.3, 21.6), (14.3, 21.7)],
+			[(16.1, 21.9), (18.0, 19.7), (19.2, 16.8)],
+			[(20.7, 13.3), (20.6, 9.5), (18.3, 7.4)],
+			[(16.4, 5.7), (13.6, 5.9), (12.0, 7.4)],
+		],
+	};
+	let leaf = Shape::Curve {
+		from: (12.6, 5.2),
+		through: &[
+			[(12.8, 2.8), (15.0, 1.4), (18.0, 1.8)],
+			[(17.9, 4.4), (15.6, 6.0), (12.6, 5.2)],
+		],
+	};
+	vec![
+		fill(apple, pick(0xE5_48_4D, 0xF2_66_6A)),
+		stroke(apple, pick(0xA8_24_2C, 0xB9_3A_40), 1.3),
+		stroke(
+			Shape::Curve {
+				from: (7.0, 10.2),
+				through: &[[(6.3, 11.4), (6.3, 13.0), (6.8, 14.5)]],
+			},
+			pick(0xFF_B3_B0, 0xFF_D0_CE),
+			1.6,
+		),
+		stroke(
+			Shape::Curve {
+				from: (12.0, 7.6),
+				through: &[[(12.0, 6.0), (11.6, 4.4), (10.6, 3.2)]],
+			},
+			pick(0x7B_4B_22, 0xB0_7A_48),
+			1.7,
+		),
+		fill(leaf, pick(0x4C_AF_50, 0x6F_CB_73)),
+		stroke(leaf, pick(0x2E_7D_32, 0x3F_9A_45), 1.0),
+	]
+}
+
+/// Screen time: a phone with an hourglass running on its screen. The first
+/// three layers are the phone and the rest the hourglass.
+pub fn screen_time(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let wood = 0x8B_5A_2B;
+	let sand = 0xF5_A6_23;
+	vec![
+		fill(
+			Shape::RoundedRect {
+				x: 5.0,
+				y: 1.5,
+				width: 14.0,
+				height: 21.0,
+				radius: 2.8,
+			},
+			pick(0x3B_46_57, 0x76_84_9A),
+		),
+		fill(
+			Shape::RoundedRect {
+				x: 6.8,
+				y: 4.0,
+				width: 10.4,
+				height: 15.6,
+				radius: 1.0,
+			},
+			pick(0xBF_E6_FA, 0xCD_EB_FB),
+		),
+		stroke(
+			Shape::Lines(&[(10.8, 21.0), (13.2, 21.0)]),
+			pick(0xCB_D5_E0, 0xED_F2_F7),
+			1.0,
+		),
+		fill(
+			Shape::Polygon(&[(9.2, 7.4), (14.8, 7.4), (9.2, 16.2), (14.8, 16.2)]),
+			0xFF_FF_FF,
+		),
+		fill(
+			Shape::Polygon(&[(10.3, 9.1), (13.7, 9.1), (12.0, 11.8)]),
+			sand,
+		),
+		fill(
+			Shape::Polygon(&[(12.0, 13.6), (14.6, 16.2), (9.4, 16.2)]),
+			sand,
+		),
+		stroke(
+			Shape::Polygon(&[(9.2, 7.4), (14.8, 7.4), (9.2, 16.2), (14.8, 16.2)]),
+			pick(0x4A_6F_A5, 0x3E_62_8F),
+			1.0,
+		),
+		stroke(Shape::Lines(&[(8.8, 7.2), (15.2, 7.2)]), wood, 1.6),
+		stroke(Shape::Lines(&[(8.8, 16.4), (15.2, 16.4)]), wood, 1.6),
+	]
+}
+
+/// The Fitness Tracker: an orange running shoe with a yellow heel and white
+/// laces, on a white sole.
+pub fn fitness(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let shoe = Shape::Curve {
+		from: (2.8, 7.6),
+		through: &[
+			[(4.4, 9.2), (6.8, 8.8), (8.0, 6.4)],
+			[(8.6, 5.2), (10.0, 5.2), (10.7, 6.3)],
+			[(12.4, 9.2), (14.6, 11.0), (17.6, 11.6)],
+			[(20.6, 12.2), (21.9, 13.6), (21.9, 16.6)],
+			[(15.4, 16.6), (8.8, 16.6), (2.3, 16.6)],
+			[(1.9, 13.4), (2.0, 10.4), (2.8, 7.6)],
+		],
+	};
+	let sole = Shape::RoundedRect {
+		x: 1.6,
+		y: 16.2,
+		width: 20.8,
+		height: 3.6,
+		radius: 1.7,
+	};
+	vec![
+		fill(shoe, pick(0xF0_60_2F, 0xFF_8A_5C)),
+		stroke(shoe, pick(0xA9_3A_12, 0xC4_55_2B), 1.2),
+		fill(
+			Shape::Curve {
+				from: (2.3, 16.6),
+				through: &[
+					[(2.0, 14.6), (2.0, 12.8), (2.2, 11.2)],
+					[(4.6, 11.6), (6.0, 13.6), (6.2, 16.6)],
+				],
+			},
+			pick(0xFF_C5_3D, 0xFF_D4_66),
+		),
+		stroke(Shape::Lines(&[(10.0, 10.6), (12.0, 8.9)]), 0xFF_FF_FF, 1.4),
+		stroke(Shape::Lines(&[(12.2, 12.4), (14.1, 10.7)]), 0xFF_FF_FF, 1.4),
+		stroke(
+			Shape::Curve {
+				from: (8.6, 14.6),
+				through: &[[(11.6, 15.0), (14.0, 14.6), (16.4, 13.4)]],
+			},
+			pick(0xFF_D9_C7, 0xFF_E9_DF),
+			1.4,
+		),
+		fill(sole, 0xFF_FF_FF),
+		stroke(sole, pick(0x4A_55_68, 0xA0_AE_C0), 1.2),
+	]
+}
+
 /// Draws a picture's layers for a dark or light theme.
 pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 6] = [
+pub const LAYERED: [(&str, Picture); 10] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
 	("text", paste_text),
 	("camera", camera),
 	("upload", upload),
+	("habits", habits),
+	("food", food),
+	("screen-time", screen_time),
+	("fitness", fitness),
 ];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in

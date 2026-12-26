@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The Food Tracker (More → Food Tracker): what was eaten, drunk and burned,
+//! The Food Tracker (quick menu → Food Tracker): what was eaten, drunk and burned,
 //! against the day's goals. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
