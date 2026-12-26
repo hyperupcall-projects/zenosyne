@@ -23,18 +23,20 @@ pub fn Home() -> Element {
 		return rsx! {};
 	};
 	let settings = tracker.settings();
-	let weight = data.weight_kg().map_or("Weight".to_owned(), |kg| {
+	// The data's own day: another one that was just picked is still being read.
+	let (date, day) = (data.date, &data.day);
+	let weight = data.weight_on(date).map_or("Weight".to_owned(), |kg| {
 		format!("{} {}", settings.weight(kg), settings.weight_unit())
 	});
 	let water = format!(
 		"{} / {} {}",
-		settings.water(data.now.water_ml()),
+		settings.water(day.water_ml()),
 		settings.water(settings.water_goal()),
 		settings.water_unit(),
 	);
-	let today = data.today;
+	let is_today = date == data.today;
 	let minimum = settings.recommended_minimum_kcal();
-	let low = data.goals.is_some_and(|goals| goals.kcal < minimum);
+	let low = is_today && data.goals.is_some_and(|goals| goals.kcal < minimum);
 	rsx! {
 		if !settings.hide_weight || !settings.hide_water {
 			div { class: "food-chips",
@@ -43,7 +45,7 @@ pub fn Home() -> Element {
 						class: "food-chip",
 						r#type: "button",
 						title: "Log weight",
-						onclick: move |_| dialog.set(Some(Dialog::Weight(today))),
+						onclick: move |_| dialog.set(Some(Dialog::Weight(date))),
 						span { class: "food-chip-accent", {icon(Icon::Scale, 18)} }
 						"{weight}"
 						span { class: "food-chip-muted", {icon(Icon::Pencil, 15)} }
@@ -54,7 +56,7 @@ pub fn Home() -> Element {
 						class: "food-chip",
 						r#type: "button",
 						title: "Log water",
-						onclick: move |_| dialog.set(Some(Dialog::Water(today))),
+						onclick: move |_| dialog.set(Some(Dialog::Water(date))),
 						span { class: "food-chip-water", {icon(Icon::Drop, 18)} }
 						"{water}"
 						span { class: "food-chip-accent", {icon(Icon::Plus, 16)} }
@@ -62,11 +64,11 @@ pub fn Home() -> Element {
 				}
 			}
 		}
-		if let Some(fast) = data.fast.clone() {
+		if is_today && let Some(fast) = data.fast.clone() {
 			FastBanner { fast }
 		}
-		{dashboard(tracker, &data.now, &settings)}
-		{macros(&data.now)}
+		{dashboard(tracker, day, is_today, &settings)}
+		{macros(day)}
 		if low {
 			div { class: "food-card food-warning", role: "note",
 				strong { "This daily target is on the low side" }
@@ -75,7 +77,7 @@ pub fn Home() -> Element {
 				}
 			}
 		}
-		{sections(tracker, today, &data.now, &settings)}
+		{sections(tracker, date, day, &settings)}
 	}
 }
 
@@ -119,15 +121,16 @@ fn FastBanner(fast: Fast) -> Element {
 }
 
 /// The day's energy: eaten, burned, and what is left of the goal.
-fn dashboard(tracker: Tracker, day: &Day, settings: &Settings) -> Element {
+fn dashboard(tracker: Tracker, day: &Day, is_today: bool, settings: &Settings) -> Element {
 	let unit = settings.energy_unit();
 	let eaten = day.eaten_kcal();
 	let Some(goal) = day.goal_kcal() else {
+		let when = if is_today { "today" } else { "on this day" };
 		return rsx! {
 			div { class: "food-card food-setup",
 				strong { "Set your daily goal" }
 				p { class: "hint",
-					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {settings.energy(eaten)} {unit} today."
+					"A few questions about you give the energy and macros a day should bring. Until then, the diary counts what you eat: {settings.energy(eaten)} {unit} {when}."
 				}
 				button {
 					class: "btn primary",
