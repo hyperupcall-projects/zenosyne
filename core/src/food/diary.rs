@@ -316,7 +316,7 @@ pub fn panel(days: &[&Day], targets: &[Target]) -> Vec<PanelLine> {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::food::profile::{Macros, Settings};
+	use crate::food::profile::Settings;
 
 	fn entry(kcal: f64, protein: Option<f64>, minute: u32) -> Entry {
 		let food = Food {
@@ -344,7 +344,7 @@ mod tests {
 			entries: vec![entry(kcal, None, 0)],
 			goals: Some(Goals {
 				kcal: 2000.0,
-				macros: Macros::default(),
+				..Default::default()
 			}),
 			..Default::default()
 		}

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Local, NaiveDate, NaiveTime, SecondsFormat, Timelike, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, SecondsFormat, Timelike, Utc};
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use super::diary::{Day, Drink, Entry, Fast, Weight, Workout};
 use super::item::{Food, Source, Unit};
 use super::meals::Meal;
+use super::methods::{Body, Method, RECORD_DAYS, Records};
 use super::nutrients::Nutrient;
 use super::profile::{Goals, Settings};
 use super::recipe::Recipe;
@@ -342,10 +343,42 @@ impl Store {
 		self.write(|db| put_goals(db, date, goals))
 	}
 
+	/// What the energy of `date` is worked out from: the last weight by then,
+	/// and what was eaten, burned and weighed in the weeks before. `None`
+	/// before there is a weight.
+	pub fn body(&self, date: NaiveDate) -> Result<Option<Body>> {
+		let weights = self.weights()?;
+		let until = weights.partition_point(|weight| weight.date <= date);
+		// Before the first weight, that is the closest there is.
+		let known = weights[..until].last().or(weights.first());
+		let Some(weight_kg) = known.map(|weight| weight.kg) else {
+			return Ok(None);
+		};
+		let weights = &weights[..until];
+		let first = date - Duration::days(RECORD_DAYS);
+		let recent = weights.partition_point(|weight| weight.date < first);
+		// The day itself is not over.
+		let days = self.summaries(first, date - Duration::days(1), None)?;
+		Ok(Some(Body {
+			weight_kg,
+			records: Records::of(&days, &weights[recent..]),
+		}))
+	}
+
+	/// The goals of `today`, once there is a profile and a weight.
+	pub fn goals(&self, settings: &Settings, today: NaiveDate) -> Result<Option<Goals>> {
+		let body = if settings.method == Method::Records {
+			self.body(today)?
+		} else {
+			latest_weight(&self.weights()?).map(Body::from)
+		};
+		Ok(body.and_then(|body| settings.goals(body, today)))
+	}
+
 	/// Works out the goals of `today` again, after the profile or the weight
 	/// changed. Without enough to go by, the day keeps those it had.
 	pub fn refresh_goals(&self, settings: &Settings, today: NaiveDate) -> Result<()> {
-		match goals(settings, &self.weights()?, today) {
+		match self.goals(settings, today)? {
 			Some(goals) => self.set_goals(today, goals),
 			None => Ok(()),
 		}
@@ -601,16 +634,10 @@ pub fn latest_weight(weights: &[Weight]) -> Option<f64> {
 	weights.last().map(|weight| weight.kg)
 }
 
-/// Today's goals, once there is a profile and a weight.
-pub fn goals(settings: &Settings, weights: &[Weight], today: NaiveDate) -> Option<Goals> {
-	settings.goals(latest_weight(weights)?, today)
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
 	use crate::food::nutrients::Nutrients;
-	use crate::food::profile::Macros;
 	use crate::food::recipe::Ingredient;
 
 	fn store() -> (tempfile::TempDir, Store) {
@@ -642,7 +669,7 @@ mod tests {
 	fn goals(kcal: f64) -> Goals {
 		Goals {
 			kcal,
-			macros: Macros::default(),
+			..Default::default()
 		}
 	}
 
@@ -848,6 +875,39 @@ mod tests {
 			.put_entries(&[entry(1, 8, "Egg", 150.0)], None)
 			.unwrap();
 		assert_eq!(counter(), 1);
+	}
+
+	#[test]
+	fn a_body_is_the_last_weight_and_the_four_weeks_before() {
+		let (_directory, store) = store();
+		assert_eq!(store.body(date(30)).unwrap(), None);
+		let day = date(30);
+		for back in 0..40i64 {
+			let date = day - Duration::days(back);
+			let of = |kcal| Entry::new((date, time(8)), food("Egg", kcal), 100.0, Unit::Gram);
+			// The day itself is not over, and the weeks before are too old.
+			let kcal = if (1..=28).contains(&back) {
+				2500.0
+			} else {
+				9000.0
+			};
+			store.put_entries(&[of(kcal)], None).unwrap();
+			store
+				.put_weight(Weight {
+					date,
+					kg: if back > 28 { 95.0 } else { 80.0 },
+				})
+				.unwrap();
+		}
+		let body = store.body(day).unwrap().unwrap();
+		assert_eq!(body.weight_kg, 80.0);
+		assert_eq!((body.records.logged, body.records.weighings), (28, 29));
+		assert!((body.records.eaten - 2500.0).abs() < 0.01);
+		assert!(body.records.gained_kg.abs() < 1e-9);
+		assert_eq!(
+			store.body(day - Duration::days(90)).unwrap().unwrap(),
+			Body::from(95.0)
+		);
 	}
 
 	#[test]

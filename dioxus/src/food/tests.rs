@@ -6,6 +6,7 @@ use std::time::{Duration as Wait, Instant};
 
 use chrono::Duration;
 use zenosyne_core::food::item::Portion;
+use zenosyne_core::food::methods::{Method, Workouts};
 use zenosyne_core::food::parser::parse;
 use zenosyne_core::food::profile::{Activity, Gender, Goal};
 use zenosyne_core::food::recipe::Ingredient;
@@ -133,7 +134,7 @@ fn fill(store: &Store, config: &Config) {
 				.unwrap();
 		}
 	}
-	let goals = food::store::goals(settings, &store.weights().unwrap(), today);
+	let goals = store.goals(settings, today).unwrap();
 	store.put_entries(&entries, goals).unwrap();
 	burn(store, today, 310.0);
 	store.save(&Saved::Recipe(porridge())).unwrap();
@@ -917,7 +918,7 @@ fn a_days_breakdown_leads_to_its_goal() {
 		|tracker| {
 			let goals = zenosyne_core::food::Goals {
 				kcal: 1800.0,
-				macros: Default::default(),
+				..Default::default()
 			};
 			tracker
 				.store
@@ -931,6 +932,138 @@ fn a_days_breakdown_leads_to_its_goal() {
 	);
 	assert!(html.contains("1,800 kcal"), "{html}");
 	assert!(!html.contains("Daily adjustment"), "{html}");
+}
+
+#[test]
+fn every_way_to_calculate_a_day_is_explained_and_compared() {
+	let html = render(
+		"calculation",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Calculation),
+		"Compare",
+	);
+	assert_all(
+		&html,
+		&[
+			"1. A usual day",
+			"2. Lose weight",
+			"3. Workouts",
+			"2023 DRI (EER)",
+			"Mifflin–St Jeor",
+			"EFSA (Henry)",
+			"FAO/WHO/UNU (Schofield)",
+			"Your own records",
+			// The person's numbers in an equation, and in their records.
+			"× 1.375 for activity",
+			"from lost weight",
+			"Add everything burned",
+			"Add only what is extra",
+			"Add nothing",
+			"of 310 burned",
+		],
+	);
+	assert!(!html.contains("cannot be used"), "{html}");
+}
+
+#[test]
+fn records_say_what_they_still_need() {
+	let html = render(
+		"calculation-new",
+		false,
+		|config| config.food.method = Method::Records,
+		|tracker| {
+			let weight = Weight {
+				date: tracker.today(),
+				kg: 80.0,
+			};
+			tracker.store.peek().put_weight(weight).unwrap();
+			tracker.open(Screen::Calculation);
+		},
+		"There are 0 and 1.",
+	);
+	assert_all(
+		&html,
+		&[
+			"Until then, the 2023 equations count.",
+			"chosen",
+			"in use for now",
+		],
+	);
+}
+
+#[test]
+fn equations_for_adults_cannot_be_chosen_before_19() {
+	let html = render(
+		"calculation-young",
+		true,
+		|config| {
+			let today = crate::day::today(&config.calendar);
+			config.food.birthday = Some(today - Duration::days(16 * 366));
+		},
+		|tracker| tracker.open(Screen::Calculation),
+		"For adults from 19 years.",
+	);
+	assert_eq!(
+		html.matches("For adults from 19 years.").count(),
+		4,
+		"{html}"
+	);
+}
+
+#[test]
+fn the_calculation_works_without_a_profile() {
+	let html = render(
+		"calculation-blank",
+		false,
+		|config| config.food = Settings::default(),
+		|tracker| tracker.open(Screen::Calculation),
+		"are needed first",
+	);
+	assert!(html.contains("Mifflin–St Jeor"), "{html}");
+	assert!(!html.contains("Compare: budget"), "{html}");
+}
+
+#[test]
+fn the_breakdown_follows_the_chosen_calculation() {
+	let open = |tracker: Tracker| {
+		// As after choosing it.
+		let store = tracker.store.peek().clone();
+		store
+			.refresh_goals(&tracker.settings(), tracker.today())
+			.unwrap();
+		let mut dialog = tracker.dialog;
+		dialog.set(Some(Dialog::Energy(tracker.today())));
+	};
+	let html = render(
+		"energy-mifflin",
+		true,
+		|config| {
+			config.food.method = Method::Mifflin;
+			config.food.workouts = Workouts::Included;
+		},
+		open,
+		"step by step",
+	);
+	assert_all(
+		&html,
+		&[
+			"At rest",
+			"Activity: × 1.375",
+			"Already in maintenance",
+			"−310 kcal",
+		],
+	);
+	assert!(!html.contains("keeps the goal"), "{html}");
+	let html = render(
+		"energy-records",
+		true,
+		|config| config.food.method = Method::Records,
+		open,
+		"step by step",
+	);
+	assert_all(&html, &["logged days", "a week, over", "A usual day"]);
+	assert!(!html.contains("keeps the goal"), "{html}");
 }
 
 #[test]
@@ -964,14 +1097,7 @@ fn the_calendar_line_sums_up_a_day() {
 		today::summary(&day, units),
 		Some((0.0, "178 kcal".into(), "1 item".into()))
 	);
-	day.goals = food::store::goals(
-		&config(unchanged).food,
-		&[Weight {
-			date: now().0,
-			kg: 80.0,
-		}],
-		now().0,
-	);
+	day.goals = config(unchanged).food.goals(80.0, now().0);
 	let (part, energy, _) = today::summary(&day, units).unwrap();
 	assert!(part > 0.05 && part < 0.12, "{part}");
 	assert!(energy.starts_with("178 / "), "{energy}");

@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
-use zenosyne_core::food::{self, Day, Store};
+use zenosyne_core::food::{Day, Store};
 use zenosyne_core::units::Units;
 
 use super::Changes;
@@ -60,7 +60,7 @@ pub(crate) fn DayFood(
 			}
 			let read = worker(move || {
 				let store = Store::open()?;
-				let goals = food::store::goals(&settings, &store.weights()?, today);
+				let goals = store.goals(&settings, today)?;
 				let day = store.day(date, goals)?;
 				Ok(summary(&day, units).map(|line| (date, line)))
 			})

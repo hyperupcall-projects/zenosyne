@@ -169,7 +169,6 @@ pub fn moving_average(weights: &[Weight]) -> Vec<Weight> {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::food::profile::Macros;
 
 	fn date(day: i64) -> NaiveDate {
 		NaiveDate::from_ymd_opt(2030, 5, 1).unwrap() + Duration::days(day)
@@ -180,7 +179,7 @@ mod tests {
 			kcal,
 			goals: Some(Goals {
 				kcal: 2000.0,
-				macros: Macros::default(),
+				..Default::default()
 			}),
 			..Summary::empty(date(number))
 		}

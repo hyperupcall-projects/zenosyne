@@ -12,6 +12,7 @@
 //! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
 
 mod add;
+mod calculation;
 mod detail;
 mod dialogs;
 mod energy;
@@ -33,6 +34,7 @@ use chrono::{Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
 use zenosyne_core::food::diary::Order;
+use zenosyne_core::food::methods::Body;
 use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
 	self, Day, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
@@ -103,6 +105,8 @@ enum Screen {
 	Fasting,
 	/// The questions the goals come from.
 	Setup,
+	/// The ways to work out what a day may bring, side by side.
+	Calculation,
 }
 
 /// What just happened, at the bottom of the page for a moment.
@@ -125,6 +129,9 @@ struct Data {
 	/// The seven days up to `date`.
 	week: Vec<Day>,
 	weights: Vec<Weight>,
+	/// What the energy of today and of `date` is worked out from.
+	body: Option<Body>,
+	then: Option<Body>,
 	fast: Option<Fast>,
 	fasts: Vec<Fast>,
 	library: Vec<Saved>,
@@ -139,7 +146,7 @@ impl Data {
 		date: NaiveDate,
 	) -> Result<Self, String> {
 		let weights = store.weights()?;
-		let goals = food::store::goals(settings, &weights, today);
+		let goals = store.goals(settings, today)?;
 		let week: Vec<Day> = store
 			.days(date - Duration::days(6), date, goals)?
 			.into_iter()
@@ -151,7 +158,14 @@ impl Data {
 		} else {
 			store.day(today, goals)?
 		};
+		let body = store.body(today)?;
 		Ok(Self {
+			then: if date == today {
+				body
+			} else {
+				store.body(date)?
+			},
+			body,
 			today,
 			goals,
 			now,
@@ -547,6 +561,7 @@ fn Shell() -> Element {
 						Screen::RecipeEdit => rsx! { recipes::RecipeEdit {} },
 						Screen::Fasting => rsx! { fasting::Fasting {} },
 						Screen::Setup => rsx! { you::Setup {} },
+						Screen::Calculation => rsx! { calculation::Calculation {} },
 					}
 				}
 			} else {

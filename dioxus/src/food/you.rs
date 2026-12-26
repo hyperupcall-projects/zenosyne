@@ -90,6 +90,12 @@ pub fn You() -> Element {
 		div { class: "food-card food-list",
 			{me_row(&settings, weight, data.today, units)}
 			{row(Icon::Target, "Daily goal", &goal_energy, move || edit(Field::Explained))}
+			{row(
+				Icon::Sliders,
+				"Calculation",
+				settings.method.label(),
+				move || tracker.open(Screen::Calculation),
+			)}
 			{row(Icon::Run, "Activity", settings.activity.label(), move || edit(Field::Activity))}
 			{row(Icon::Flag, "Goal", settings.goal.label(), move || edit(Field::Goal))}
 			if let Some(rate) = &rate {
@@ -188,7 +194,7 @@ pub fn You() -> Element {
 				)}
 				Toggle {
 					label: "Energy burned",
-					note: "Shown beside the day's goal, which it adds to",
+					note: "Shown beside the day's goal",
 					on: !settings.hide_activity,
 					on_change: move |on: bool| tracker.save(|settings| settings.hide_activity = !on),
 				}
@@ -310,7 +316,7 @@ pub fn Setup() -> Element {
 					"Under 19, the equations also count the energy that growing takes. Check the result with a doctor or dietitian."
 				}
 			}
-			h3 { class: "food-group", "How active are you? (without workouts)" }
+			h3 { class: "food-group", "{settings.workouts.activity_question()}" }
 			{super::widgets::choices(
 				"Activity",
 				Activity::ALL.map(|level| (level, level.label(), level.description())),
@@ -341,7 +347,7 @@ pub fn Setup() -> Element {
 				"Calculate my goal"
 			}
 			p { class: "hint",
-				"The goal is estimated with the equations of the 2023 Dietary Reference Intakes for Energy. It is a starting point, not medical advice, and can be changed on the Settings tab."
+				"The goal is a starting point, not medical advice. How it is calculated can be chosen on the Settings tab, under Calculation."
 			}
 		}
 	}
@@ -355,7 +361,7 @@ pub fn ProfileField(field: Field) -> Element {
 	match field {
 		Field::Activity => pick(
 			tracker,
-			"Activity",
+			settings.workouts.activity_question(),
 			Activity::ALL.map(|level| (level, level.label(), level.description())),
 			settings.activity,
 			|settings, activity| settings.activity = activity,

@@ -30,6 +30,7 @@ pub mod emoji;
 mod http;
 pub mod item;
 pub mod meals;
+pub mod methods;
 pub mod nutrients;
 pub mod open_food_facts;
 pub mod parser;

@@ -26,19 +26,13 @@ drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
   across the bar is the goal before workouts. What was burned comes from the
   workouts in the [Fitness Tracker](./fitness-tracker.md).
 - **Maintenance calories and total daily energy** under the bar, each with its
-  calculation. Maintenance is your Estimated Energy Requirement (EER): what keeps
-  your weight steady without workouts. Total daily energy expenditure (TDEE) is
-  that and the day's workouts.
+  calculation. Maintenance is what keeps your weight steady on a usual day. By the
+  2023 equations it is also called the Estimated Energy Requirement (EER). Total
+  daily energy expenditure (TDEE) is that and what the day's workouts add.
 - **See this day's breakdown** opens everything that went into the day in view:
-  how its goal comes about, each food and workout, and each part of the EER
-  equation. A past day keeps the goal it had, and the breakdown says so when your
-  profile has changed since.
-
-The EER comes from the equations of the National Academies' 2023
-[Dietary Reference Intakes for Energy](https://doi.org/10.17226/26818), by sex,
-age, height, weight and activity level. The ages 13 to 18 have equations of their
-own, with energy for growing. A non-binary person's is the mean of the male and
-female equations, unless another reference is chosen.
+  how its goal comes about, each food and workout, and each step of the
+  [calculation](#how-calories-are-calculated). A past day keeps the goal it had,
+  and the breakdown says so when your profile or the calculation has changed since.
 
 Below that are:
 
@@ -98,6 +92,8 @@ its numbers **As a table**.
 - **Daily goal** shows how the number comes about: the energy a day takes,
   changed for losing or gaining weight, an adjustment of your own, and today's
   workouts.
+- **Calculation** chooses how the energy of a day is worked out; see
+  [below](#how-calories-are-calculated).
 - **Goal**, activity level, weekly rate and target weight. With **Ease off near
   the target**, the goal returns to keeping your weight over the last 5 kg.
 - **Fasting timer**: counts from a start to a length you choose. It keeps no
@@ -107,6 +103,42 @@ its numbers **As a table**.
 
 This is not a medical application. The goals are estimates for adults: under
 19, check them with a doctor or dietitian.
+
+## How calories are calculated
+
+A day's budget is three parts added together: a usual day, your weight goal, and
+what workouts add. **Settings → Calculation** shows each part, lets you choose how
+the first and the last are worked out, and compares every choice for any day you
+pick. A choice counts from today. Earlier days keep the goal they had.
+
+**A usual day** is the energy that keeps your weight steady:
+
+| Method | How it works |
+| --- | --- |
+| 2023 DRI (EER) | One equation for the whole day, chosen by your activity level. From the National Academies' [Dietary Reference Intakes for Energy](https://doi.org/10.17226/26818). The app starts with this one. |
+| [Mifflin–St Jeor](https://doi.org/10.1093/ajcn/51.2.241) | Energy at rest from weight, height, age and sex, times 1.2, 1.375, 1.55 or 1.725 for activity. |
+| [EFSA](https://doi.org/10.2903/j.efsa.2013.3005) | Energy at rest by Henry's equations, times 1.4, 1.6, 1.8 or 2. |
+| FAO/WHO/UNU (2004) | Energy at rest by Schofield's equations, without height, times 1.4, 1.55, 1.85 or 2.2. The report gives ranges for three levels of activity; these are values from them for the app's four. |
+| Your own records | What you ate on average, less what your body stored of it by the trend of your weight, over the 28 days before. |
+
+Your own records need 14 days with food and 8 weights over three weeks. Until
+then, and when they lead to less than 0.7 or more than 1.5 times the 2023
+equation's result, the 2023 equation counts. Days with only part of the food
+logged make the result too low.
+
+Under 19 only the 2023 equations can be used. They have equations of their own
+for 13 to 18, with energy for growing. A non-binary person's result is the mean of
+the male and female equations, unless another reference is chosen.
+
+**Workouts** from the Fitness Tracker can add:
+
+- **Everything burned.** Choose your activity level without workouts. The app
+  starts with this one.
+- **Only what is extra.** A usual day already has some activity in it: the
+  difference between your activity level and an inactive day, or with your own
+  records, what your workouts burned a day on average. Only what goes beyond that
+  is added.
+- **Nothing.** Choose your activity level with your workouts in it.
 
 ## With the rest of the app
 

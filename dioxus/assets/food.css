@@ -959,6 +959,98 @@
     color: inherit;
 }
 
+/* A way to work something out, with what it gives and how it works. */
+.food-method {
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+}
+
+.food-method[data-on="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.food-method > button,
+.food-method > button[aria-checked="true"] {
+    align-items: flex-start;
+    padding: 12px 14px;
+    background: none;
+    color: inherit;
+    border: 0;
+}
+
+.food-method > button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.food-method > button[aria-checked="true"] .hint {
+    color: var(--muted);
+}
+
+.food-method > button .food-method-problem {
+    margin-top: 4px;
+    color: var(--on-card);
+}
+
+.food-method-value {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.food-method > details {
+    padding: 0 14px;
+}
+
+.food-method > details[open] {
+    padding-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.food-aside {
+    margin: 0 4px;
+}
+
+.food-day-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.food-day-step [data-back] {
+    transform: scaleX(-1);
+}
+
+.food-day-step button:disabled {
+    opacity: 0.35;
+}
+
+.food-compare {
+    font-size: 13px;
+}
+
+/* The other heads stand over numbers. */
+.food-compare thead th:first-child {
+    text-align: start;
+}
+
+.food-compare td[data-on="true"] {
+    color: var(--on-accent-soft);
+    background: var(--accent-soft);
+}
+
+.food-compare td {
+    padding-inline-end: 6px;
+}
+
 .food-toggle {
     display: flex;
     align-items: center;

@@ -5,8 +5,9 @@
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
-use zenosyne_core::food::profile::{Breakdown, Equation, Estimate};
-use zenosyne_core::food::{Day, Entry, Settings};
+use zenosyne_core::food::methods::{Body, Equation, Estimate, Method, RECORD_DAYS, Workouts};
+use zenosyne_core::food::profile::Breakdown;
+use zenosyne_core::food::{Day, Entry, Goals, Settings};
 use zenosyne_core::units::{EnergyUnit, Units, trimmed};
 
 use super::dialogs::Dialog;
@@ -24,17 +25,17 @@ fn grouped(value: i64) -> String {
 }
 
 /// An energy without its unit.
-fn count(kcal: f64, units: Units) -> String {
+pub fn count(kcal: f64, units: Units) -> String {
 	grouped(units.energy_value(kcal))
 }
 
 /// An energy such as `1,460 kcal`.
-fn amount(kcal: f64, units: Units) -> String {
+pub fn amount(kcal: f64, units: Units) -> String {
 	format!("{} {}", count(kcal, units), units.energy_unit())
 }
 
 /// What is added or taken off, with its sign.
-fn change(kcal: f64, units: Units) -> String {
+pub fn change(kcal: f64, units: Units) -> String {
 	let sign = if units.energy_value(kcal) > 0 {
 		"+"
 	} else {
@@ -73,6 +74,7 @@ fn parts(eaten: f64, goal: f64, budget: f64) -> Parts {
 struct Origin {
 	estimate: Estimate,
 	steps: Breakdown,
+	goals: Goals,
 	/// Whether it gives the goal the day has. A day keeps its goal when the
 	/// profile changes.
 	fits: bool,
@@ -80,29 +82,39 @@ struct Origin {
 
 /// Goes by the weight and age that give the day's goal, today's or the day's.
 fn origin(settings: &Settings, data: &Data, date: NaiveDate, day: &Day) -> Option<Origin> {
-	let goal = day.goals?.kcal;
-	let with = |weight: Option<f64>, date| {
-		let weight = weight?;
-		let steps = settings.breakdown(weight, date)?;
+	let goal = day.goals?;
+	let with = |body: Option<Body>, date| {
+		let body = body?;
+		let goals = settings.goals(body, date)?;
 		Some(Origin {
-			estimate: settings.estimate(weight, date)?,
-			steps,
-			fits: (steps.total() - goal).abs() < 1.0,
+			estimate: settings.estimate(body, date)?,
+			steps: settings.breakdown(body, date)?,
+			goals,
+			fits: (goals.kcal - goal.kcal).abs() < 1.0 && goals.workouts == goal.workouts,
 		})
 	};
-	let then = with(data.weight_on(date), date);
-	let now = with(data.weight_kg(), data.today);
+	let now = with(data.body, data.today);
+	let then = if date == data.date {
+		with(data.then, date)
+	} else {
+		None
+	};
 	match (then, now) {
 		(Some(then), Some(now)) => Some(if now.fits && !then.fits { now } else { then }),
 		(then, now) => then.or(now),
 	}
 }
 
-/// "753.07 − 10.83 × 30 years + 6.5 × 180 cm + 14.1 × 80 kg".
+/// "581.47 − 10.83 × 32 years + 8.3 × 180 cm + 14.94 × 80 kg", or with what
+/// that is multiplied by.
 fn formula(estimate: &Estimate, equation: &Equation) -> String {
 	let term = |factor: f64, of: String| {
 		let sign = if factor < 0.0 { "−" } else { "+" };
-		format!(" {sign} {} × {of}", trimmed(factor.abs(), 2))
+		if factor == 0.0 {
+			String::new()
+		} else {
+			format!(" {sign} {} × {of}", trimmed(factor.abs(), 3))
+		}
 	};
 	let start = trimmed(equation.start.abs(), 2);
 	let mut text = if equation.start < 0.0 {
@@ -119,10 +131,64 @@ fn formula(estimate: &Estimate, equation: &Equation) -> String {
 		equation.weight,
 		format!("{} kg", trimmed(estimate.weight_kg, 1)),
 	);
+	if equation.activity != 1.0 {
+		text = format!("({text}) × {} for activity", trimmed(equation.activity, 3));
+	}
 	if equation.growth > 0.0 {
 		text += &format!(" + {} for growing", trimmed(equation.growth, 0));
 	}
 	text
+}
+
+/// The calculation of a usual day in a line or a few.
+pub fn sums(estimate: &Estimate, units: Units) -> Vec<String> {
+	let whole = |kcal: f64| grouped(kcal.round() as i64);
+	if estimate.method == Method::Records {
+		let records = &estimate.records;
+		let stored = records.stored();
+		let mut sum = format!("{} eaten", count(records.eaten, units));
+		if stored < 0.0 {
+			sum += &format!(" + {} from lost weight", count(-stored, units));
+		} else {
+			sum += &format!(" − {} stored as weight", count(stored, units));
+		}
+		if estimate.workouts == Workouts::Add {
+			sum += &format!(" − {} burned in workouts", count(records.burned, units));
+		}
+		return vec![format!("{sum} = {} a day", amount(estimate.kcal(), units))];
+	}
+	let several = estimate.equations.len() > 1;
+	let mut sums: Vec<String> = estimate
+		.equations
+		.iter()
+		.map(|(name, equation)| {
+			let sum = format!(
+				"{} = {} kcal",
+				formula(estimate, equation),
+				whole(estimate.by(equation))
+			);
+			if several {
+				format!("{name}: {sum}")
+			} else {
+				sum
+			}
+		})
+		.collect();
+	if several {
+		sums.push(format!(
+			"The mean of both = {} kcal",
+			whole(estimate.kcal())
+		));
+	}
+	sums
+}
+
+/// What the energy of a usual day is called.
+fn maintenance_name(method: Method) -> &'static str {
+	match method {
+		Method::Dri => "Maintenance (EER)",
+		_ => "Maintenance",
+	}
 }
 
 /// What is left of the day, and at the bottom what a day takes.
@@ -182,9 +248,11 @@ pub fn card(tracker: Tracker, data: &Data, settings: &Settings) -> Element {
 				if shows_workouts {
 					if marker.is_some() { "Daily goal marker " } else { "Daily goal " }
 					strong { "{count(goals.kcal, units)}" }
-					if burned > 0.0 {
+					if goals.added(burned) > 0.0 {
 						" · Adjusted budget "
 						strong { "{count(budget, units)}" }
+					} else if burned > 0.0 {
+						" · workouts are in it already"
 					}
 				} else {
 					"Daily budget "
@@ -193,9 +261,9 @@ pub fn card(tracker: Tracker, data: &Data, settings: &Settings) -> Element {
 			}
 			div { class: "food-info",
 				if let Some(origin) = origin(settings, data, date, day) {
-					{maintenance(&origin.estimate, units)}
+					{maintenance(&origin.estimate, settings, units)}
 					if shows_workouts {
-						{used(origin.estimate.kcal(), burned, date == data.today, units)}
+						{used(origin.estimate.kcal(), &origin.goals, burned, date == data.today, units)}
 					}
 				}
 				button {
@@ -225,62 +293,87 @@ fn explained(name: &str, value: String, text: &str, sums: Vec<String>) -> Elemen
 	}
 }
 
-fn maintenance(estimate: &Estimate, units: Units) -> Element {
-	let several = estimate.equations.len() > 1;
-	let mut sums: Vec<String> = estimate
-		.equations
-		.iter()
-		.map(|(name, equation)| {
-			let sum = format!(
-				"{} = {} kcal",
-				formula(estimate, equation),
-				grouped(estimate.by(equation).round() as i64)
-			);
-			if several {
-				format!("{name}: {sum}")
-			} else {
-				sum
-			}
-		})
-		.collect();
-	if several {
-		sums.push(format!(
-			"The mean of both = {} kcal",
-			grouped(estimate.kcal().round() as i64)
-		));
+fn maintenance(estimate: &Estimate, settings: &Settings, units: Units) -> Element {
+	let what = match estimate.method {
+		Method::Dri => {
+			"Your Estimated Energy Requirement (EER): what keeps your weight steady on a usual day"
+		}
+		_ => "What keeps your weight steady on a usual day",
+	};
+	let workouts = match settings.workouts {
+		Workouts::Add => "without workouts",
+		Workouts::Extra | Workouts::Included => "with your usual activity in it",
+	};
+	let mut text = format!("{what}, {workouts}. Method: {}.", estimate.method.label());
+	if estimate.method != settings.method {
+		text += &format!(" “{}” cannot be used yet.", settings.method.label());
 	}
 	explained(
 		"Maintenance calories",
 		amount(estimate.kcal(), units),
-		"Your Estimated Energy Requirement (EER): what keeps your weight steady on a usual day, without workouts.",
+		&text,
+		sums(estimate, units),
+	)
+}
+
+fn used(maintenance: f64, goals: &Goals, burned: f64, is_today: bool, units: Units) -> Element {
+	let text = match (goals.workouts, is_today) {
+		(Workouts::Included, _) => {
+			"Total daily energy expenditure (TDEE): all the energy a day takes. Your maintenance calories have your usual workouts in them, so nothing is added."
+		}
+		(_, true) => {
+			"Total daily energy expenditure (TDEE): all the energy today takes, with the workouts recorded so far."
+		}
+		(_, false) => {
+			"Total daily energy expenditure (TDEE): all the energy this day took, with its workouts."
+		}
+	};
+	let added = goals.added(burned);
+	let mut sums = Vec::new();
+	if goals.workouts == Workouts::Extra && burned > 0.0 {
+		sums.push(format!(
+			"{} burned, of which {} is in your maintenance already",
+			count(burned, units),
+			count(burned - added, units)
+		));
+	}
+	if goals.workouts != Workouts::Included {
+		sums.push(format!(
+			"{} maintenance + {} {} = {}",
+			count(maintenance, units),
+			count(added, units),
+			if goals.workouts == Workouts::Add {
+				"burned"
+			} else {
+				"extra"
+			},
+			amount(maintenance + added, units)
+		));
+	}
+	explained(
+		"Total daily energy",
+		amount(maintenance + added, units),
+		text,
 		sums,
 	)
 }
 
-fn used(maintenance: f64, burned: f64, is_today: bool, units: Units) -> Element {
-	let text = if is_today {
-		"Total daily energy expenditure (TDEE): all the energy today takes, with the workouts recorded so far."
-	} else {
-		"Total daily energy expenditure (TDEE): all the energy this day took, with its workouts."
-	};
-	explained(
-		"Total daily energy",
-		amount(maintenance + burned, units),
-		text,
-		vec![format!(
-			"{} maintenance + {} burned = {}",
-			count(maintenance, units),
-			count(burned, units),
-			amount(maintenance + burned, units)
-		)],
-	)
-}
-
-fn line(name: &str, value: &str, is_sum: bool) -> Element {
+pub fn line(name: &str, value: &str, is_sum: bool) -> Element {
 	rsx! {
 		tr { class: if is_sum { "food-table-sum" },
 			th { scope: "row", "{name}" }
 			td { "{value}" }
+		}
+	}
+}
+
+/// What the workouts of a day burned, and how much of it is not added.
+fn burned_lines(goals: &Goals, burned: f64, units: Units) -> Element {
+	let added = goals.added(burned);
+	rsx! {
+		{line("Burned in workouts", &change(burned, units), false)}
+		if added < burned {
+			{line("Already in maintenance", &change(added - burned, units), false)}
 		}
 	}
 }
@@ -328,13 +421,13 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 			h3 { class: "food-group", "Budget" }
 			table { class: "food-table",
 				tbody {
-					if let Some(Origin { steps, fits: true, .. }) = &origin {
-						{line("Maintenance (EER)", &amount(steps.expenditure, units), false)}
+					if let Some(Origin { estimate, steps, fits: true, .. }) = &origin {
+						{line(maintenance_name(estimate.method), &amount(steps.expenditure, units), false)}
 						{line(settings.goal.label(), &change(steps.weight, units), false)}
 						{line("Daily adjustment", &change(steps.adjustment, units), false)}
 					}
 					{line("Daily goal", &amount(goals.kcal, units), true)}
-					{line("Burned in workouts", &change(burned, units), false)}
+					{burned_lines(&goals, burned, units)}
 					{line("Adjusted budget", &amount(budget, units), true)}
 					{line("Eaten", &change(-eaten, units), false)}
 					{line(if left < 0.0 { "Over" } else { "Left" }, &amount(left.abs(), units), true)}
@@ -342,7 +435,7 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 			}
 			if origin.as_ref().is_some_and(|origin| !origin.fits) {
 				p { class: "hint",
-					"This day keeps the goal it was given. Your profile, weight or the equation changed since, so what is worked out below does not lead to it."
+					"This day keeps the goal it was given. Your profile, records or the calculation changed since, so what is worked out below does not lead to it."
 				}
 			}
 			h3 { class: "food-group", "Eaten" }
@@ -375,9 +468,14 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 					}
 				}
 			}
-			if let Some(Origin { estimate, .. }) = &origin {
-				h3 { class: "food-group", "Maintenance (EER), step by step" }
-				p { class: "hint", "Activity level: {settings.activity.label()}. The equation counts in kcal, cm and kg." }
+			if let Some(Origin { estimate, goals, .. }) = &origin {
+				h3 { class: "food-group", "{maintenance_name(estimate.method)}, step by step" }
+				if estimate.method == Method::Records {
+					p { class: "hint", "Method: {estimate.method.label()}, from the {RECORD_DAYS} days before." }
+					{record_steps(estimate, units)}
+				} else {
+					p { class: "hint", "Method: {estimate.method.label()}. Activity level: {settings.activity.label()}. The equation counts in kcal, cm and kg." }
+				}
 				for (name, equation) in &estimate.equations {
 					{steps(name, estimate, equation)}
 				}
@@ -387,14 +485,20 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 				h3 { class: "food-group", "Total daily energy (TDEE)" }
 				table { class: "food-table",
 					tbody {
-						{line("Maintenance (EER)", &amount(estimate.kcal(), units), false)}
-						{line("Burned in workouts", &change(burned, units), false)}
-						{line("TDEE", &amount(estimate.kcal() + burned, units), true)}
+						{line(maintenance_name(estimate.method), &amount(estimate.kcal(), units), false)}
+						{burned_lines(goals, burned, units)}
+						{line("TDEE", &amount(estimate.kcal() + goals.added(burned), units), true)}
 					}
 				}
 			}
 			p { class: "hint",
-				"The equations are those of the 2023 Dietary Reference Intakes for Energy, by the National Academies. They describe groups of people, so your own need can differ. The goal is a starting point, not medical advice."
+				"Equations describe groups of people, so your own need can differ. The goal is a starting point, not medical advice."
+			}
+			button {
+				class: "btn food-wide",
+				r#type: "button",
+				onclick: move |_| tracker.open(Screen::Calculation),
+				"Choose how this is calculated"
 			}
 		}
 	}
@@ -416,7 +520,7 @@ fn steps(name: &str, estimate: &Estimate, equation: &Equation) -> Element {
 		line(
 			&format!(
 				"{label}: {} × {} {unit}",
-				trimmed(factor, 2).replace('-', "−"),
+				trimmed(factor, 3).replace('-', "−"),
 				trimmed(by, 1)
 			),
 			&exact(factor * by, true),
@@ -427,13 +531,61 @@ fn steps(name: &str, estimate: &Estimate, equation: &Equation) -> Element {
 		table { key: "{name}", class: "food-table", aria_label: "{name} equation",
 			tbody {
 				{line(&format!("{name} equation, start"), &exact(equation.start, false), false)}
-				{part("Age", equation.age, estimate.age as f64, "years")}
-				{part("Height", equation.height, estimate.height_cm, "cm")}
+				if equation.age != 0.0 {
+					{part("Age", equation.age, estimate.age as f64, "years")}
+				}
+				if equation.height != 0.0 {
+					{part("Height", equation.height, estimate.height_cm, "cm")}
+				}
 				{part("Weight", equation.weight, estimate.weight_kg, "kg")}
+				if equation.activity != 1.0 {
+					{line("At rest", &exact(estimate.sum(equation), false), true)}
+					{line(
+						&format!("Activity: × {}", trimmed(equation.activity, 3)),
+						&exact(estimate.sum(equation) * (equation.activity - 1.0), true),
+						false,
+					)}
+				}
 				if equation.growth > 0.0 {
 					{line("Growing", &exact(equation.growth, true), false)}
 				}
-				{line("EER", &exact(estimate.by(equation), false), true)}
+				{line(
+					if estimate.method == Method::Dri { "EER" } else { "A usual day" },
+					&exact(estimate.by(equation), false),
+					true,
+				)}
+			}
+		}
+	}
+}
+
+/// How the records of the weeks before give a usual day.
+fn record_steps(estimate: &Estimate, units: Units) -> Element {
+	let records = &estimate.records;
+	let stored = records.stored();
+	rsx! {
+		table { class: "food-table",
+			tbody {
+				{line(
+					&format!("Eaten a day, over {} logged days", records.logged),
+					&amount(records.eaten, units),
+					false,
+				)}
+				{line(
+					&format!(
+						"{} {} {} a week, over {} weights",
+						if stored < 0.0 { "Lost" } else { "Gained" },
+						units.weight(records.gained_kg.abs() * 7.0),
+						units.weight_unit(),
+						records.weighings,
+					),
+					&change(-stored, units),
+					false,
+				)}
+				if estimate.workouts == Workouts::Add {
+					{line("Burned in workouts a day", &change(-records.burned, units), false)}
+				}
+				{line("A usual day", &amount(estimate.kcal(), units), true)}
 			}
 		}
 	}
@@ -441,6 +593,8 @@ fn steps(name: &str, estimate: &Estimate, equation: &Equation) -> Element {
 
 #[cfg(test)]
 mod tests {
+	use zenosyne_core::food::methods::Records;
+
 	use super::*;
 
 	#[test]
@@ -480,17 +634,41 @@ mod tests {
 			age: -10.83,
 			height: 15.61,
 			weight: 19.11,
-			growth: 0.0,
+			..Equation::default()
 		};
-		let estimate = Estimate {
+		let mut estimate = Estimate {
+			method: Method::Dri,
+			workouts: Workouts::Add,
 			age: 30,
 			height_cm: 180.0,
 			weight_kg: 80.5,
 			equations: vec![("Male", equation)],
+			records: Records::default(),
 		};
 		assert_eq!(
 			formula(&estimate, &equation),
 			"−517.88 − 10.83 × 30 years + 15.61 × 180 cm + 19.11 × 80.5 kg"
+		);
+		let at_rest = Equation {
+			start: 873.1,
+			weight: 11.472,
+			activity: 1.55,
+			..Equation::default()
+		};
+		assert_eq!(
+			formula(&estimate, &at_rest),
+			"(873.1 + 11.472 × 80.5 kg) × 1.55 for activity"
+		);
+		estimate.method = Method::Records;
+		estimate.records = Records {
+			eaten: 2400.0,
+			burned: 200.0,
+			gained_kg: -0.05,
+			..Records::default()
+		};
+		assert_eq!(
+			sums(&estimate, Units::default()),
+			["2,400 eaten + 385 from lost weight − 200 burned in workouts = 2,585 kcal a day"]
 		);
 	}
 }
