@@ -3,6 +3,8 @@
 //!
 //! What each button does is in [`zenosyne_core::dashboards::Page`].
 
+use std::borrow::Cow;
+
 use iced::widget::{Space, column, container, mouse_area, row, stack, text};
 use iced::{Alignment, Element, Fill, Font, Length, Padding, Theme, font, mouse};
 use zenosyne_core::dashboards::{
@@ -612,7 +614,7 @@ fn shown<'a>(
 			.filter(|(over, _)| over == id)
 			.map(|(_, spot)| spot.as_ref());
 		let id = id.to_owned();
-		chart::chart(&view.content, hover, move |spot| {
+		chart::chart(Cow::Borrowed(&view.content), hover, move |spot| {
 			Message::Dashboards(Action::Hover(id.clone(), spot))
 		})
 	};

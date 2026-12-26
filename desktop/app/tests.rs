@@ -3713,7 +3713,7 @@ fn an_objective_keeps_its_habits_and_projects_apart() {
 			"Status",
 			"Goal",
 			"Dates",
-			"Measure",
+			"Progress",
 			"Carried out by",
 			"Habits",
 			"Walk daily",

@@ -148,6 +148,8 @@ pub enum Screen {
 	Habits,
 	/// Pages of charts put together from any numbers the app records.
 	Dashboards,
+	/// The series of numbers objectives, habits and dashboards go by.
+	Measurements,
 	/// The notepad: a page of free text kept between sessions.
 	Notepad,
 	/// One brain dump page per day, with search across all of them.
@@ -590,6 +592,7 @@ pub struct State {
 	/// Numbers from everywhere in the app, for what is measured by one.
 	pub metrics: crate::metrics::Store,
 	pub dashboards: crate::dashboards::Store,
+	pub measurements: crate::measurements::Store,
 	pub me: crate::me::Store,
 	/// The look for changes other processes made to the database.
 	pub poll: crate::local_poll::Poll,
@@ -624,6 +627,7 @@ pub enum Message {
 	Habits(crate::habits::Action),
 	Metrics(crate::metrics::Action),
 	Dashboards(crate::dashboards::Action),
+	Measurements(crate::measurements::Action),
 	Me(crate::me::Action),
 	/// An event we deliberately do not act on, such as a key release or a
 	/// press that only needs to be swallowed.
@@ -1301,6 +1305,7 @@ impl State {
 			accounts: crate::integrations::accounts::Accounts::load(),
 			metrics: Default::default(),
 			dashboards: Default::default(),
+			measurements: crate::measurements::Store::default(),
 			me: Default::default(),
 			poll: Default::default(),
 		}
@@ -2098,6 +2103,7 @@ pub(crate) fn dispatch(state: &mut State, message: Message) -> Task<Message> {
 		Message::Habits(action) => crate::habits::update(state, action),
 		Message::Metrics(action) => crate::metrics::update(state, action),
 		Message::Dashboards(action) => crate::dashboards::update(state, action),
+		Message::Measurements(action) => crate::measurements::update(state, action),
 		Message::Me(action) => crate::me::update(state, action),
 		Message::Picker(action) => crate::ui::controls::update(state, action),
 		Message::Ignored => Task::none(),
@@ -2806,6 +2812,7 @@ pub(crate) fn key_message(
 			| Screen::BrainDump
 			| Screen::Notes
 			| Screen::Me
+			| Screen::Measurements
 			| Screen::People
 			| Screen::Overdue
 			| Screen::Inbox
