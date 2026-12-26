@@ -119,7 +119,7 @@ fn recipe_row(
 				class: "food-entry",
 				r#type: "button",
 				onclick: move |_| {
-					// Opened from the You tab, no meal was chosen yet.
+					// Opened from the Settings tab, no meal was chosen yet.
 					let mut target = tracker.target;
 					if !tracker.screens.peek().contains(&Screen::Add) {
 						target.set(Target {

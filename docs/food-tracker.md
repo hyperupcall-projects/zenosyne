@@ -65,7 +65,7 @@ days or all of them, each against its goal. Weight also shows its 7-day average
 and how long the target weight will take at the present pace. Every chart has
 its numbers **As a table**.
 
-## You
+## Settings
 
 - **Body mass index**, with what the WHO's bands say about it.
 - **Daily goal** shows how the number comes about: the energy a day takes by the
@@ -75,7 +75,7 @@ its numbers **As a table**.
   the target**, the goal returns to keeping your weight over the last 5 kg.
 - **Fasting timer**: counts from a start to a length you choose. It keeps no
   streaks, and shows a warning and where to find help before it is first used.
-- **Settings**: units, kcal or kJ, the macro split, how the day's energy is
+- **More settings**: units, kcal or kJ, the macro split, how the day's energy is
   shared between meals, and which parts to hide.
 
 This is not a medical application. The goals are estimates for adults: under
@@ -84,7 +84,7 @@ This is not a medical application. The goals are estimates for adults: under
 ## With the rest of the app
 
 - **Do** shows a line above each day with what was eaten of the goal. Tapping it
-  opens that day here. **Show on the calendar** under Settings turns it off.
+  opens that day here. **Show on the calendar** under **Settings → More settings** turns it off.
 - The day turns over at the [calendar's day end](./calendar.md), so a snack after
   midnight still counts for the evening before.
 - The profile, diary, recipes and saved foods sync to your other devices. What
@@ -100,7 +100,7 @@ This is not a medical application. The goals are estimates for adults: under
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an
 hour. A [free key](https://fdc.nal.usda.gov/api-key-signup) lifts that. Paste it
-under **You → Settings → USDA FoodData Central key**. It stays on the device, in
+under **Settings → More settings → USDA FoodData Central key**. It stays on the device, in
 `secrets.json`.
 
 ## Not carried over
