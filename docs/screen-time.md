@@ -14,10 +14,14 @@ The page has four tabs along the bottom, as the [Food](./food-tracker.md) and
 
 ## Home
 
+Home opens on today. The week under the title shows another day: tap one, swipe
+sideways for the weeks before, or tap the calendar for any date up to today.
+**Home** in the bar goes back to today.
+
 - **Screen time** for the day, compared with your average of the week before,
   with unlocks, app opens, short videos watched and blocked opens.
-- **By day**: 7 or 30 days of screen time with a dashed line at the average.
-  Tap a column to see that day everywhere on the page.
+- **By day**: the 7 or 30 days that the day is among, with a dashed line at the
+  average. Tap a column to see that day everywhere on the page.
 - **By hour**: when in the day the time went. Tap an hour for its value.
 - **Groups** against their limits, and whether each is blocked right now and
   why (its limit, its schedule, a pause).

@@ -135,7 +135,7 @@ enum Part {
 }
 
 #[component]
-fn Harness(part: Part) -> Element {
+fn Harness(part: Part, ago: Option<i64>) -> Element {
 	let config = use_signal(config);
 	let report = use_signal(|| Some(report()));
 	let app = use_signal(|| (part == Part::App).then(|| "com.instagram.android".to_owned()));
@@ -145,21 +145,50 @@ fn Harness(part: Part) -> Element {
 		Part::Focus => Tab::Focus,
 		Part::Settings => Tab::Settings,
 	});
-	let day = use_signal(|| None);
-	let error = use_signal(|| None);
-	use_context_provider(|| ScreenTime {
-		config,
-		report,
-		tab,
-		app,
-		day,
-		error,
+	let state = use_screen_time(config, report, tab, app);
+	use_hook(|| {
+		let mut past = state.past;
+		if let Some(ago) = ago {
+			state.pick(state.today() - Duration::days(ago));
+			// As if it had been read from the database.
+			past.set(Some(Past {
+				date: state.shown_day(),
+				days: older(state.shown_day()),
+			}));
+		}
 	});
 	rsx! { Shell {} }
 }
 
+/// The day itself and the one before it, with less of everything than now.
+fn older(date: NaiveDate) -> Vec<Day> {
+	[1, 0]
+		.map(|back| {
+			let mut day = Day {
+				date: date - Duration::days(back),
+				unlocks: 11,
+				..Day::default()
+			};
+			day.apps.insert(
+				"com.whatsapp".into(),
+				AppDay {
+					ms: 25 * MINUTE,
+					opens: 4,
+					hours: vec![],
+				},
+			);
+			day
+		})
+		.into()
+}
+
 fn render(part: Part) -> String {
-	let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { part });
+	render_on(part, None)
+}
+
+/// A part as it is on the day that many days `ago`.
+fn render_on(part: Part, ago: Option<i64>) -> String {
+	let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { part, ago });
 	dom.rebuild_in_place();
 	let html = dioxus_ssr::render(&dom);
 	// Text meant to be formatted, left as written.
@@ -176,6 +205,7 @@ fn render(part: Part) -> String {
 			Part::Focus => "focus",
 			Part::Settings => "settings",
 		};
+		let name = ago.map_or(name.to_owned(), |ago| format!("{name}-{ago}"));
 		for theme in ["light", "dark"] {
 			std::fs::write(
 				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
@@ -225,6 +255,74 @@ fn today_leads_with_the_days_total_and_breaks_it_down() {
 	assert!(html.contains("screen-chart-bar picked"), "{html}");
 	assert!(html.contains("screen-chart-reference"), "{html}");
 	assert!(html.contains("Show as a table"), "{html}");
+}
+
+#[test]
+fn home_shows_the_day_that_is_picked() {
+	let today = zenosyne_core::clock::now().date_naive();
+	let named = |ago: i64| home::day_name(today - Duration::days(ago));
+	let picked = |html: &str, ago: i64| {
+		let label = (today - Duration::days(ago)).format("%A, %B %-d");
+		html.contains(&format!(r#"aria-pressed="true" aria-label="{label}""#))
+	};
+	// Three days ago Instagram took 43 minutes.
+	let html = render_on(Part::Home, Some(3));
+	assert!(picked(&html, 3) && html.contains(&named(3)), "{html}");
+	assert!(html.contains(">1h 3m<") && html.contains(">33<"), "{html}");
+	assert!(!html.contains("Blocked · Work"), "only true now: {html}");
+	// Older days than the report has come from the database.
+	let html = render_on(Part::Home, Some(100));
+	assert!(picked(&html, 100) && html.contains(&named(100)), "{html}");
+	assert!(html.contains(">25m<") && html.contains(">11<"), "{html}");
+	assert!(html.contains("screen-chart-bar picked"), "{html}");
+	// Before the phone measured anything, nothing is not the same as none.
+	let html = render_on(Part::Home, Some(20));
+	assert!(html.contains("Nothing was measured on"), "{html}");
+	assert!(!html.contains("Unlocks"), "{html}");
+	// An app's page is about the same day, without the picker.
+	let html = render_on(Part::App, Some(3));
+	assert!(html.contains(">43m<") && html.contains(&named(3)), "{html}");
+	assert!(!html.contains("day-picker"), "{html}");
+}
+
+#[test]
+fn home_opens_on_today_whatever_was_picked() {
+	#[component]
+	fn Root() -> Element {
+		let config = use_signal(config);
+		let report = use_signal(|| Some(report()));
+		let state = use_screen_time(
+			config,
+			report,
+			use_signal(|| Tab::Home),
+			use_signal(|| None),
+		);
+		use_hook(|| {
+			let yesterday = state.today() - Duration::days(1);
+			state.pick(yesterday);
+			state.go(Tab::Limits);
+			assert_eq!(state.shown_day(), yesterday);
+			state.go(Tab::Home);
+			assert_eq!(state.shown_day(), state.today());
+			state.pick(state.today());
+			assert_eq!(*state.day.peek(), None, "so that it goes on to tomorrow");
+		});
+		rsx! {}
+	}
+	VirtualDom::new(Root).rebuild_in_place();
+}
+
+#[test]
+fn the_days_a_chart_needs_are_read_once_they_leave_the_report() {
+	let today = NaiveDate::from_ymd_opt(2030, 6, 30).unwrap();
+	let ago = |days: i64| today - Duration::days(days);
+	assert_eq!(missing(today, today), None);
+	assert_eq!(missing(ago(22), today), None);
+	// The week before it goes back further than the report.
+	assert_eq!(missing(ago(23), today), Some((ago(30), ago(30))));
+	assert_eq!(missing(ago(29), today), Some((ago(36), ago(30))));
+	// The thirty days that it is among.
+	assert_eq!(missing(ago(100), today), Some((ago(119), ago(90))));
 }
 
 #[test]

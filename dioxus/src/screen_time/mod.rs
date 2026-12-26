@@ -5,7 +5,7 @@
 //! Android service (`android/kotlin/dev/kofler/zenosyne/screentime`) keeps
 //! them and reports what it measured, see [`device`].
 //!
-//! - **Home**: screen time by day and hour, groups against their limits,
+//! - **Home**: a day's screen time by the hour and beside other days, groups against their limits,
 //!   apps, websites and short videos; an app opens its own page.
 //! - **Limits**: groups of apps and websites with a shared daily limit,
 //!   blocking, pauses and timetables.
@@ -29,9 +29,11 @@ use dioxus::prelude::*;
 use zenosyne_core::config::Config;
 use zenosyne_core::more_menu::Item;
 use zenosyne_core::screen_time::Settings;
-use zenosyne_core::screen_time::report::{Report, Shizuku};
+use zenosyne_core::screen_time::report::{Day, Report, Shizuku};
 use zenosyne_core::theme::tab_icons::TabIcon;
 
+use crate::day_picker::DayPicker;
+use crate::editor::worker;
 use crate::fitness::{moving, shapes};
 
 pub(crate) use device::Access;
@@ -74,9 +76,38 @@ pub(crate) struct ScreenTime {
 	pub tab: Signal<Tab>,
 	/// The app whose own page is open.
 	pub app: Signal<Option<String>>,
-	/// The day picked on the charts; today when none is.
+	/// The day picked on Home; today when none is.
 	pub day: Signal<Option<NaiveDate>>,
+	/// The days around a picked one that is older than the report's.
+	past: Signal<Option<Past>>,
 	pub error: Signal<Option<String>>,
+}
+
+/// Days read for a picked one, and which that was.
+#[derive(Clone, PartialEq, Debug)]
+struct Past {
+	date: NaiveDate,
+	days: Vec<Day>,
+}
+
+fn use_screen_time(
+	config: Signal<Config>,
+	report: Signal<Option<Report>>,
+	tab: Signal<Tab>,
+	app: Signal<Option<String>>,
+) -> ScreenTime {
+	let day = use_signal(|| None);
+	let past = use_signal(|| None);
+	let error = use_signal(|| None);
+	use_context_provider(|| ScreenTime {
+		config,
+		report,
+		tab,
+		app,
+		day,
+		past,
+		error,
+	})
 }
 
 impl ScreenTime {
@@ -104,6 +135,42 @@ impl ScreenTime {
 
 	pub fn today(self) -> NaiveDate {
 		zenosyne_core::clock::now().date_naive()
+	}
+
+	/// The day that Home shows.
+	pub fn shown_day(self) -> NaiveDate {
+		(self.day)().unwrap_or_else(|| self.today())
+	}
+
+	pub fn pick(mut self, date: NaiveDate) {
+		self.day.set((date != self.today()).then_some(date));
+	}
+
+	/// Turns to a tab. Home is about today until another day is picked there.
+	fn go(mut self, tab: Tab) {
+		self.error.set(None);
+		self.app.set(None);
+		if tab == Tab::Home {
+			self.day.set(None);
+		}
+		self.tab.set(tab);
+	}
+
+	/// The report with the days around the one that Home shows. `None` until
+	/// there is one, and while those days are read.
+	fn history(self) -> Option<Report> {
+		let mut report = self.report.read().clone()?;
+		if let Some((from, to)) = missing(self.shown_day(), self.today()) {
+			let past = self.past.read();
+			let past = past.as_ref().filter(|past| past.date == self.shown_day())?;
+			let older = past
+				.days
+				.iter()
+				.filter(|day| (from..=to).contains(&day.date))
+				.cloned();
+			report.days.splice(0..0, older);
+		}
+		Some(report)
 	}
 
 	pub fn label(self, package: &str) -> String {
@@ -142,17 +209,9 @@ pub(crate) fn ScreenTimePage(config: Signal<Config>) -> Element {
 	let report = use_signal(device::read_report);
 	let tab = use_signal(|| Tab::Home);
 	let app = use_signal(|| None);
-	let day = use_signal(|| None);
-	let error = use_signal(|| None);
-	let state = use_context_provider(|| ScreenTime {
-		config,
-		report,
-		tab,
-		app,
-		day,
-		error,
-	});
+	let state = use_screen_time(config, report, tab, app);
 	use_report(state);
+	use_past(state);
 	rsx! { Shell {} }
 }
 
@@ -160,9 +219,10 @@ pub(crate) fn ScreenTimePage(config: Signal<Config>) -> Element {
 /// Fitness Trackers are.
 #[component]
 fn Shell() -> Element {
+	let state = use_context::<ScreenTime>();
 	let ScreenTime {
 		tab, app, error, ..
-	} = use_context::<ScreenTime>();
+	} = state;
 	let tab = tab();
 	// An app's own page has the app's name at its top instead.
 	let opened = tab == Tab::Home && app.read().is_some();
@@ -180,6 +240,15 @@ fn Shell() -> Element {
 							{shapes(tab.icon().picture(), 24)}
 							"{tab.label()}"
 						}
+					}
+				}
+				if tab == Tab::Home && !opened {
+					DayPicker {
+						day: state.shown_day(),
+						today: state.today(),
+						first_weekday: state.config.read().calendar.first_day_of_week,
+						last: state.today(),
+						on_pick: move |date| state.pick(date),
 					}
 				}
 				if let Some(message) = error() {
@@ -203,12 +272,7 @@ fn Shell() -> Element {
 /// free for the quick menu's button, which rises out of the footer below.
 #[component]
 fn Navigation() -> Element {
-	let ScreenTime {
-		mut tab,
-		mut app,
-		mut error,
-		..
-	} = use_context::<ScreenTime>();
+	let state = use_context::<ScreenTime>();
 	rsx! {
 		nav { class: "food-nav screen-time-nav", aria_label: "Screen Time",
 			for item in Tab::ALL {
@@ -216,18 +280,50 @@ fn Navigation() -> Element {
 					key: "{item.label()}",
 					class: "food-nav-item",
 					r#type: "button",
-					aria_current: (tab() == item).then_some("page"),
-					onclick: move |_| {
-						error.set(None);
-						app.set(None);
-						tab.set(item);
-					},
+					aria_current: ((state.tab)() == item).then_some("page"),
+					onclick: move |_| state.go(item),
 					{moving(item.icon(), 24)}
 					span { "{item.label()}" }
 				}
 			}
 		}
 	}
+}
+
+/// The days that a report lacks for what Home shows about `date`.
+fn missing(date: NaiveDate, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+	let reported = today - device::DAYS;
+	let (first, last) = home::window(date, today);
+	(first < reported).then(|| (first, last.min(reported - chrono::Days::new(1))))
+}
+
+/// Reads the days around a picked one that the report no longer has.
+fn use_past(state: ScreenTime) {
+	let mut past = state.past;
+	let mut error = state.error;
+	let device = use_memo(move || {
+		let report = state.report.read();
+		report.as_ref().map(|report| report.device_id.clone())
+	});
+	use_resource(move || {
+		let date = state.shown_day();
+		let wanted = device().zip(missing(date, state.today()));
+		async move {
+			let Some((device, (from, to))) = wanted else {
+				return;
+			};
+			match worker(move || device::days(&device, from, to)).await {
+				Ok(days) => past.set(Some(Past { date, days })),
+				Err(message) => {
+					past.set(Some(Past {
+						date,
+						days: Vec::new(),
+					}));
+					error.set(Some(format!("Could not read that day: {message}")));
+				}
+			}
+		}
+	});
 }
 
 /// Asks the phone for a fresh report every minute while the page is open,
