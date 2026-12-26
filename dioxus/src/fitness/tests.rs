@@ -11,6 +11,7 @@ use zenosyne_core::fitness::workout::{Beat, Count, Mark, Pause, Sample};
 use zenosyne_core::fitness::{Fact, Interval, Origin};
 
 use super::*;
+use crate::day_picker::tests::{listeners, send};
 
 fn now() -> DateTime<Utc> {
 	zenosyne_core::clock::utc_now()
@@ -529,6 +530,98 @@ fn any_activity_can_be_chosen_for_a_workout() {
 		"What it was",
 	);
 	assert!(html.contains("cannot be worked out"), "{html}");
+}
+
+/// From the + to the form, with real presses.
+#[test]
+fn another_activity_is_searched_for_and_opens_its_form() {
+	use dioxus::core::{ElementId, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedFormData, SerializedMouseData};
+
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let mut tracker = use_tracker(use_signal(Config::default), store);
+		use_loading(tracker);
+		use_hook(|| tracker.adding.set(true));
+		let chosen = tracker.screens.read().last().map(|screen| match screen {
+			Screen::Edit(workout) => format!("form for {}", workout.activity),
+			_ => "another screen".to_owned(),
+		});
+		rsx! {
+			if let Some(chosen) = chosen {
+				p { "{chosen}" }
+			} else if tracker.data.read().is_some() {
+				home::Add {}
+			}
+		}
+	}
+	/// The button that says `text`: the last one begun before it is written.
+	fn button(edits: &[Mutation], text: &str) -> ElementId {
+		let buttons = listeners(edits, "click");
+		let mut begun = None;
+		for edit in edits {
+			match edit {
+				Mutation::LoadTemplate { id, .. } if buttons.contains(id) => begun = Some(*id),
+				Mutation::CreateTextNode { value, .. } if value == text => {
+					return begun.expect(text);
+				}
+				_ => {}
+			}
+		}
+		panic!("no {text}: {edits:?}")
+	}
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	for (query, choice, form) in [
+		("", "Yoga", "form for 02160"),
+		("tennis", "Other", "form for other"),
+	] {
+		let store = Store::at(directory.path().join("zenosyne.sqlite3"));
+		runtime.block_on(async {
+			let mut dom = VirtualDom::new(Root).with_root_context(store);
+			dom.rebuild_in_place();
+			let until = Instant::now() + Wait::from_secs(20);
+			let edits = loop {
+				let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+				let edits = dom.render_immediate_to_vec().edits;
+				let html = dioxus_ssr::render(&dom);
+				if html.contains("Another activity") {
+					break edits;
+				}
+				assert!(Instant::now() < until, "{html}");
+			};
+			let press = |dom: &mut VirtualDom, id: ElementId| {
+				let click = PlatformEventData::new(Box::<SerializedMouseData>::default());
+				send(dom, "click", id, click)
+			};
+			let another = button(&edits, "Another activity");
+			let edits = press(&mut dom, another);
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains("What did you do?"), "{html}");
+			let choice = button(&edits, choice);
+			if !query.is_empty() {
+				let [search] = listeners(&edits, "input")[..] else {
+					panic!("{edits:?}");
+				};
+				let typed = SerializedFormData::new(query.into(), Vec::new());
+				let typed = PlatformEventData::new(Box::new(typed));
+				send(&mut dom, "input", search, typed);
+				let html = dioxus_ssr::render(&dom);
+				assert!(html.contains("<strong>Tennis</strong>"), "{html}");
+				for gone in ["Yoga", "Popular", "Dancing"] {
+					assert!(!html.contains(gone), "{gone}: {html}");
+				}
+			}
+			press(&mut dom, choice);
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(form), "{html}");
+		});
+	}
 }
 
 #[test]
