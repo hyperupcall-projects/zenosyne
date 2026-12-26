@@ -291,6 +291,60 @@ fn home_shows_what_is_left_the_macros_and_the_meals() {
 	assert!(!html.contains("Set your daily goal"), "{html}");
 }
 
+/// Turns Home to yesterday, as a press in its week does.
+fn yesterday(tracker: Tracker) {
+	let mut day = tracker.day;
+	day.set(tracker.today() - Duration::days(1));
+}
+
+#[test]
+fn home_shows_any_day_that_is_picked() {
+	// Nobody has had dinner today.
+	let html = render("home-yesterday", true, unchanged, yesterday, "Pasta");
+	let picked = html.split_once("day-picker-day").unwrap().1;
+	let (_, picked) = picked.split_once(r#"aria-pressed="true""#).unwrap();
+	let day = zenosyne_core::clock::now().date_naive() - Duration::days(1);
+	let name = day.format("%A, %B %-d").to_string();
+	assert!(
+		picked.starts_with(&format!(r#" aria-label="{name}""#)),
+		"{picked}"
+	);
+	assert_all(&html, &["kcal left", "80.3 kg", "1350 / 1900 ml"]);
+	// What is added next goes to the same day.
+	assert!(!html.contains("310 kcal"), "today's run: {html}");
+}
+
+#[test]
+fn home_opens_on_today_whatever_was_picked() {
+	let html = render(
+		"home-again",
+		true,
+		unchanged,
+		|tracker| {
+			yesterday(tracker);
+			assert_eq!(tracker.shown_day(), tracker.today() - Duration::days(1));
+			tracker.go(Tab::Diary);
+			assert_eq!(tracker.shown_day(), tracker.today() - Duration::days(1));
+			tracker.go(Tab::Home);
+			assert_eq!(tracker.shown_day(), tracker.today());
+		},
+		"310 kcal",
+	);
+	assert!(!html.contains("Pasta"), "{html}");
+	// The picker is on Home, where the title is, and nowhere else.
+	let title = html.find("food-title").unwrap();
+	let picker = html.find("day-picker-head").unwrap();
+	assert!(title < picker && picker < html.find("food-chips").unwrap());
+	let html = render(
+		"trends-again",
+		true,
+		unchanged,
+		|tracker| tracker.go(Tab::Statistics),
+		"Calories",
+	);
+	assert!(!html.contains("day-picker"), "{html}");
+}
+
 #[test]
 fn what_the_fitness_tracker_recorded_is_burned_but_not_changed_here() {
 	let html = render(

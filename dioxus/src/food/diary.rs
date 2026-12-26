@@ -3,7 +3,6 @@
 //! Any day, picked from its month, with its nutrients and meals.
 //! After OpenNutriTracker's `features/diary`.
 
-use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::food::diary::{PanelLine, Rating, panel};
 use zenosyne_core::food::nutrients::trimmed;
@@ -12,6 +11,7 @@ use zenosyne_core::food::{Day, Nutrient, Settings};
 use super::home::{grams, sections};
 use super::widgets::{Icon, Ring, bar, icon, macro_color, segments};
 use super::{Data, Tracker};
+use crate::day_picker::{Mark, Month};
 
 #[component]
 pub fn Diary() -> Element {
@@ -35,85 +35,31 @@ pub fn Diary() -> Element {
 /// The month of the day in view, each day marked by how it went.
 fn month(tracker: Tracker, data: &Data) -> Element {
 	let mut day = tracker.day;
-	let selected = day();
-	let first_weekday = tracker.config.read().calendar.first_day_of_week;
-	let weekdays = first_weekday.weekdays();
-	let first = selected.with_day(1).unwrap_or(selected);
-	let lead = weekdays
+	let marks = data
+		.ratings
 		.iter()
-		.position(|weekday| *weekday == first.weekday())
-		.unwrap_or(0) as i64;
-	let last = first + Months::new(1) - Duration::days(1);
-	let cells = (lead + last.signed_duration_since(first).num_days() + 1 + 6) / 7 * 7;
-	let start = first - Duration::days(lead);
-	let days = (0..cells).map(|offset| start + Duration::days(offset));
-	let today = data.today;
-	let turn = move |forward: bool| {
-		let other = if forward {
-			selected.checked_add_months(Months::new(1))
-		} else {
-			selected.checked_sub_months(Months::new(1))
-		};
-		move |_| {
-			if let Some(other) = other {
-				day.set(other);
+		.map(|(date, rating)| {
+			let (name, said) = match rating {
+				Rating::OnTrack => ("on", "on track"),
+				Rating::OffTrack => ("off", "off track"),
+			};
+			Mark {
+				date: *date,
+				name,
+				said,
 			}
-		}
-	};
-	let rating = |date: NaiveDate| {
-		data.ratings
-			.iter()
-			.find(|(rated, _)| *rated == date)
-			.map(|(_, rating)| *rating)
-	};
+		})
+		.collect::<Vec<_>>();
 	rsx! {
 		div { class: "food-card food-month",
-			div { class: "food-month-head",
-				button {
-					class: "food-round",
-					r#type: "button",
-					title: "Previous month",
-					aria_label: "Previous month",
-					onclick: turn(false),
-					{icon(Icon::Previous, 20)}
-				}
-				strong { "{selected.format(\"%B %Y\")}" }
-				button {
-					class: "food-round",
-					r#type: "button",
-					title: "Next month",
-					aria_label: "Next month",
-					onclick: turn(true),
-					{icon(Icon::Next, 20)}
-				}
-			}
-			div { class: "food-month-grid",
-				for name in first_weekday.short_labels() {
-					span { key: "{name}", class: "food-weekday", "{name}" }
-				}
-				for date in days {
-					{
-						let (mark, said) = match rating(date) {
-							Some(Rating::OnTrack) => ("on", ", on track"),
-							Some(Rating::OffTrack) => ("off", ", off track"),
-							None => ("", ""),
-						};
-						rsx! {
-							button {
-								key: "{date}",
-								class: "food-day",
-								r#type: "button",
-								"data-outside": (date.month() != selected.month()).to_string(),
-								"data-today": (date == today).to_string(),
-								aria_pressed: (date == selected).to_string(),
-								aria_label: "{date.format(\"%A, %B %-d\")}{said}",
-								onclick: move |_| day.set(date),
-								span { "{date.day()}" }
-								i { "data-mark": mark }
-							}
-						}
-					}
-				}
+			Month {
+				shown: day(),
+				day: day(),
+				today: data.today,
+				first_weekday: tracker.config.read().calendar.first_day_of_week,
+				marks,
+				on_turn: move |other| day.set(other),
+				on_pick: move |date| day.set(date),
 			}
 		}
 	}

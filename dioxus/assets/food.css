@@ -259,6 +259,107 @@
     cursor: pointer;
 }
 
+/* ------------------------------------------------------------ day picker */
+
+/* The day that a Home shows: its month, a calendar for any other day, and the
+   week it is in. How the days move is in style.rs, with the other movement. */
+.day-picker {
+    gap: 6px;
+    padding: 8px 8px 10px;
+}
+
+.day-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 10px;
+}
+
+.day-picker-month {
+    font-size: 17px;
+    font-weight: 500;
+}
+
+/* A sideways swipe is for the week; any other scrolls the page. */
+.day-picker-weeks {
+    overflow: hidden;
+    touch-action: pan-y;
+}
+
+.day-picker-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.food-page .day-picker-day {
+    appearance: none;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 54px;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-radius: 14px;
+    font: inherit;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+
+/* What is behind the picked day grows out of its middle. */
+.day-picker-day::before {
+    content: "";
+    position: absolute;
+    inset: 0 max(0px, calc(50% - 27px));
+    z-index: -1;
+    background: var(--accent);
+    border-radius: inherit;
+    opacity: 0;
+    scale: 0.7;
+}
+
+.day-picker-day[aria-pressed="true"]::before {
+    opacity: 1;
+    scale: 1;
+}
+
+.day-picker-day span {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.day-picker-day strong {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.day-picker-day[data-today="true"] :is(span, strong) {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.food-page .day-picker-day[aria-pressed="true"] :is(span, strong) {
+    color: var(--on-accent);
+}
+
+.day-picker-day:disabled,
+.food-day:disabled,
+.food-round:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+@media (hover: hover) {
+    .day-picker-day:not(:disabled, [aria-pressed="true"]):hover {
+        background: var(--hover);
+    }
+}
+
 /* ------------------------------------------------------------------ home */
 
 .food-chips,

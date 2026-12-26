@@ -4,8 +4,8 @@
 //! against the day's goals. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Home**: what is left of today, the macros, activity and the meals.
-//! - **Diary**: any other day, by the month, with its nutrients.
+//! - **Home**: what is left of today or another day, the macros, activity and the meals.
+//! - **Diary**: any day, by the month, with its nutrients.
 //! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
@@ -38,6 +38,7 @@ use zenosyne_core::food::{
 };
 use zenosyne_core::theme::tab_icons::TabIcon;
 
+use crate::day_picker::DayPicker;
 use crate::editor::worker;
 use crate::fitness::moving;
 use dialogs::Dialog;
@@ -126,7 +127,7 @@ struct Data {
 	today: NaiveDate,
 	goals: Option<Goals>,
 	now: Day,
-	/// The day open in the diary.
+	/// The day that Home and the diary show.
 	date: NaiveDate,
 	day: Day,
 	/// The seven days up to `date`.
@@ -190,6 +191,12 @@ impl Data {
 		food::store::latest_weight(&self.weights)
 	}
 
+	/// The last weight measured by the end of `date`.
+	fn weight_on(&self, date: NaiveDate) -> Option<f64> {
+		let until = self.weights.partition_point(|weight| weight.date <= date);
+		food::store::latest_weight(&self.weights[..until])
+	}
+
 	/// Whether this food is among the saved ones.
 	fn is_saved(&self, food: &Food) -> bool {
 		self.library.iter().any(|saved| saved.id() == food.code)
@@ -214,7 +221,7 @@ struct Tracker {
 	screens: Signal<Vec<Screen>>,
 	dialog: Signal<Option<Dialog>>,
 	target: Signal<Target>,
-	/// The diary's day.
+	/// The day that Home and the diary show.
 	day: Signal<NaiveDate>,
 	/// The recipe being written.
 	recipe: Signal<Recipe>,
@@ -301,6 +308,15 @@ impl Tracker {
 		self.screens.write().clear();
 	}
 
+	/// Turns to a tab. Home is about today until another day is picked there.
+	fn go(mut self, tab: Tab) {
+		self.error.set(None);
+		if tab == Tab::Home {
+			self.day.set(self.today());
+		}
+		self.tab.set(tab);
+	}
+
 	/// Opens the ways to add food to a meal.
 	fn add_to(mut self, date: NaiveDate, meal: Meal) {
 		self.target.set(Target { date, meal });
@@ -315,10 +331,9 @@ impl Tracker {
 
 	/// The day the tab in view shows.
 	fn shown_day(self) -> NaiveDate {
-		if *self.tab.peek() == Tab::Diary {
-			*self.day.peek()
-		} else {
-			self.today()
+		match *self.tab.peek() {
+			Tab::Home | Tab::Diary => *self.day.peek(),
+			Tab::Statistics | Tab::Settings => self.today(),
 		}
 	}
 
@@ -451,8 +466,8 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	})
 }
 
-/// Reads the database when the page opens, when the diary turns to another
-/// day, and after every change to food, whoever made it.
+/// Reads the database when the page opens, when Home or the diary turns to
+/// another day, and after every change to food, whoever made it.
 fn use_loading(tracker: Tracker) {
 	let mut data = tracker.data;
 	let mut error = tracker.error;
@@ -576,11 +591,20 @@ fn Shell() -> Element {
 fn Tabs(message: Option<Element>) -> Element {
 	let tracker = use_context::<Tracker>();
 	let tab = (tracker.tab)();
+	let mut day = tracker.day;
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
 				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
 				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
+			}
+			if tab == Tab::Home {
+				DayPicker {
+					day: day(),
+					today: tracker.today(),
+					first_weekday: tracker.config.read().calendar.first_day_of_week,
+					on_pick: move |date| day.set(date),
+				}
 			}
 			{message}
 			if tracker.data.read().is_some() {
@@ -602,10 +626,7 @@ fn Tabs(message: Option<Element>) -> Element {
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
 	let Tracker {
-		mut tab,
-		mut dialog,
-		mut error,
-		..
+		tab, mut dialog, ..
 	} = tracker;
 	let button = |item: Tab| {
 		rsx! {
@@ -614,10 +635,7 @@ fn Navigation() -> Element {
 				class: "food-nav-item",
 				r#type: "button",
 				aria_current: (tab() == item).then_some("page"),
-				onclick: move |_| {
-					error.set(None);
-					tab.set(item);
-				},
+				onclick: move |_| tracker.go(item),
 				{item.picture()}
 				span { "{item.label()}" }
 			}

@@ -11,8 +11,13 @@ The page has four tabs, and a **+** between them that adds to the day in view.
 
 ## Home
 
+Home opens on today. The week under the title shows another day: tap one, swipe
+sideways for the weeks before and after, or tap the calendar for any date. **+**
+and everything on the page are then about that day. **Home** in the bar goes back
+to today.
+
 - **Weight** and **water** at the top. Tap one to log it.
-- **Energy left** today in a ring, with what was eaten and what was burned
+- **Energy left** in a ring, with what was eaten and what was burned
   beside it. Energy burned by an activity adds to the day's goal.
 - **Carbs, fat and protein** against their goals.
 - **Activity** and the four meals. **+** under a meal adds to it, tapping an
@@ -53,8 +58,8 @@ deleting one leaves what was logged from it alone.
 
 ## Diary
 
-A month with a dot under each recorded day: full for a day on track, a ring for
-one off it. Below are that day's energy, macros and meals, and under **The day's
+The same day as on Home, in its month, with a dot under each recorded day: full
+for a day on track, a ring for one off it. Below are that day's energy, macros and meals, and under **The day's
 nutrients** every vitamin and mineral with its recommended intake, for the day
 or as the average of the week up to it.
 

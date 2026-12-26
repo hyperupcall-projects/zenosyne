@@ -24,6 +24,7 @@ mod create;
 mod dashboards;
 mod day;
 mod day_layout;
+mod day_picker;
 mod editor;
 mod fitness;
 mod focus;
