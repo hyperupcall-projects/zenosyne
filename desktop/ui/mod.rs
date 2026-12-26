@@ -27,6 +27,7 @@ pub mod inbox;
 pub mod layout;
 pub mod life;
 pub mod links;
+pub mod me;
 pub(crate) mod meetings;
 mod more_menu;
 pub(crate) mod motion;
@@ -485,6 +486,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			// The notepad takes the whole window for the same reason: it is
 			// somewhere to write, not somewhere to watch the clock from.
 			(Screen::Notes, _) => notes::view(state, &metrics),
+			(Screen::Me, _) => me::view(state, &metrics),
 			(Screen::People, _) => people::view(state, &metrics),
 			(Screen::About, _) => about::view(&metrics),
 			(Screen::Notepad, _) => notepad::view(state, &metrics),
@@ -785,11 +787,12 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 9] = [
+pub const MORE_LABELS: [&str; 10] = [
 	"Notepad",
 	"Habits",
 	"Notes",
 	"Dashboards",
+	"Me",
 	"People",
 	"Travel",
 	"Brain dump",
@@ -974,6 +977,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 				| Screen::Habits
 				| Screen::Dashboards
 				| Screen::Notes
+				| Screen::Me
 				| Screen::People
 				| Screen::BrainDump
 				| Screen::Routines

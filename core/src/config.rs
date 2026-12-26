@@ -263,7 +263,11 @@ pub struct NotepadText {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearanceSettings {
-	pub distance_unit: crate::places::DistanceUnit,
+	pub distance_unit: crate::units::DistanceUnit,
+	pub weight_unit: crate::units::WeightUnit,
+	pub temperature_unit: crate::units::TemperatureUnit,
+	pub energy_unit: crate::units::EnergyUnit,
+	pub speed_unit: crate::units::SpeedUnit,
 	pub time_format: crate::calendar::time_format::TimeFormat,
 	pub hue: crate::theme::calendar::Hue,
 	pub tune_colors: bool,
@@ -278,7 +282,11 @@ impl Default for AppearanceSettings {
 	fn default() -> Self {
 		Self {
 			time_format: crate::calendar::time_format::TimeFormat::TwentyFourHour,
-			distance_unit: crate::places::DistanceUnit::default(),
+			distance_unit: Default::default(),
+			weight_unit: Default::default(),
+			temperature_unit: Default::default(),
+			energy_unit: Default::default(),
+			speed_unit: Default::default(),
 			hue: crate::theme::calendar::Hue::default(),
 			tune_colors: true,
 			tune_strength: crate::theme::calendar::TuneStrength::default(),
@@ -289,6 +297,16 @@ impl Default for AppearanceSettings {
 }
 
 impl AppearanceSettings {
+	/// The units numbers are shown in.
+	pub fn units(&self) -> crate::units::Units {
+		crate::units::Units {
+			distance: self.distance_unit,
+			weight: self.weight_unit,
+			energy: self.energy_unit,
+			speed: self.speed_unit,
+		}
+	}
+
 	pub fn calendar_tuning(&self) -> Option<crate::theme::calendar::TuneStrength> {
 		self.tune_colors.then_some(self.tune_strength)
 	}

@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Agg, MetricKey, Unit};
-use crate::fitness::Units;
 use crate::food::Nutrient;
+use crate::units::{EnergyUnit, Units};
 
 /// Whether a metric's values add up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -228,16 +228,30 @@ pub(super) const WORK_TRACKED: &str = "work.tracked";
 pub(super) const WORK_DISTRACTED: &str = "work.distracted";
 pub(super) const SLEEP_DURATION: &str = "sleep.duration";
 
+fn energy(units: Units) -> Unit {
+	match units.energy {
+		EnergyUnit::Kilocalories => Unit::Kilocalorie,
+		EnergyUnit::Kilojoules => Unit::Kilojoule,
+	}
+}
+
 /// The metrics written down by hand that come with the app.
-fn readings(imperial: bool) -> Vec<Metric> {
+fn readings(units: Units) -> Vec<Metric> {
 	let level = |key: &str, name: &str, unit| {
 		Metric::new(key, name, Group::Body, unit, Kind::Level).manual()
 	};
-	let pick = |imperial_unit, metric_unit| if imperial { imperial_unit } else { metric_unit };
 	vec![
-		level("body.weight", "Weight", Unit::Kilogram).shown_in(pick(Unit::Pound, Unit::Kilogram)),
+		level("body.weight", "Weight", Unit::Kilogram).shown_in(if units.in_pounds() {
+			Unit::Pound
+		} else {
+			Unit::Kilogram
+		}),
 		level("body.fat", "Body fat", Unit::Percent),
-		level("body.waist", "Waist", Unit::Centimeter).shown_in(pick(Unit::Inch, Unit::Centimeter)),
+		level("body.waist", "Waist", Unit::Centimeter).shown_in(if units.in_miles() {
+			Unit::Inch
+		} else {
+			Unit::Centimeter
+		}),
 		level(
 			"body.heart_rate",
 			"Resting heart rate",
@@ -275,17 +289,17 @@ pub(super) fn fitness(units: Units, activity: Option<(&str, &str)>) -> Vec<Metri
 		};
 		Metric::new(key, name, Group::Fitness, unit, Kind::Flow).better(Better::Higher)
 	};
-	let far = if units.long_unit() == "km" {
-		Unit::Kilometer
+	let (far, near) = if units.in_miles() {
+		(Unit::Mile, Unit::Foot)
 	} else {
-		Unit::Mile
+		(Unit::Kilometer, Unit::Meter)
 	};
 	let mut metrics = vec![
 		flow(FITNESS_DISTANCE, "Distance", Unit::Kilometer).shown_in(far),
 		flow(FITNESS_DURATION, "Time active", Unit::Minute),
 		flow(FITNESS_WORKOUTS, "Workouts", Unit::default()),
-		flow(FITNESS_ENERGY, "Workout energy", Unit::Kilocalorie),
-		flow(FITNESS_ASCENT, "Ascent", Unit::Meter),
+		flow(FITNESS_ENERGY, "Workout energy", Unit::Kilocalorie).shown_in(energy(units)),
+		flow(FITNESS_ASCENT, "Ascent", Unit::Meter).shown_in(near),
 	];
 	if activity.is_none() {
 		metrics.extend([
@@ -297,29 +311,37 @@ pub(super) fn fitness(units: Units, activity: Option<(&str, &str)>) -> Vec<Metri
 }
 
 /// The metrics that are always there, whatever has been recorded.
-pub(super) fn built_in(imperial: bool) -> Vec<Metric> {
+pub(super) fn built_in(units: Units) -> Vec<Metric> {
 	let flow = |key: &str, name: &str, group, unit| Metric::new(key, name, group, unit, Kind::Flow);
-	let mut metrics = readings(imperial);
+	let mut metrics = readings(units);
 	metrics.extend(Nutrient::ALL.iter().map(|nutrient| {
+		let unit = Unit::parse(nutrient.unit());
+		let shown = match unit {
+			Unit::Kilocalorie => energy(units),
+			_ => unit.clone(),
+		};
 		flow(
 			&format!("food.{}", nutrient.key()),
 			nutrient.label(),
 			Group::Food,
-			Unit::parse(nutrient.unit()),
+			unit,
 		)
 		.averaged()
+		.shown_in(shown)
 	}));
 	metrics.extend([
 		flow(FOOD_WATER, "Water", Group::Food, Unit::Milliliter)
 			.averaged()
 			.better(Better::Higher)
-			.shown_in(if imperial {
+			.shown_in(if units.in_pounds() {
 				Unit::FluidOunce
 			} else {
 				Unit::Milliliter
 			}),
 		flow(FOOD_EXERCISE, "Exercise", Group::Body, Unit::Minute).better(Better::Higher),
-		flow(FOOD_BURNED, "Energy burned", Group::Body, Unit::Kilocalorie).better(Better::Higher),
+		flow(FOOD_BURNED, "Energy burned", Group::Body, Unit::Kilocalorie)
+			.better(Better::Higher)
+			.shown_in(energy(units)),
 		flow(FOOD_FASTING, "Fasting", Group::Food, Unit::Minute),
 		flow(WORK_TRACKED, "Tracked work", Group::Work, Unit::Minute).better(Better::Higher),
 		flow(WORK_DISTRACTED, "Distractions", Group::Work, Unit::Minute).better(Better::Lower),

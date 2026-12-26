@@ -7,7 +7,8 @@
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::search::{self, Filter, Found};
-use zenosyne_core::food::{Food, Settings, Unit, barcode, reader};
+use zenosyne_core::food::{Food, Unit, barcode, reader};
+use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::widgets::{Icon, TextField, empty, icon, thumb};
@@ -120,7 +121,7 @@ pub fn Add() -> Element {
 		let number = asked.peek().0 + 1;
 		asked.set((number, text));
 	};
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let title = if tracker.writes_recipe() {
 		"Add ingredient"
 	} else {
@@ -234,8 +235,8 @@ pub fn Add() -> Element {
 				}
 			}
 			match list() {
-				List::Recent => recent(tracker, &settings),
-				List::Saved => saved(tracker, &settings),
+				List::Recent => recent(tracker, units),
+				List::Saved => saved(tracker, units),
 				List::Search(_) => {
 					let text = query.read().trim().to_owned();
 					let result = found.read();
@@ -250,7 +251,7 @@ pub fn Add() -> Element {
 							}
 						}
 						for food in &foods {
-							{result_row(tracker, food, food.default_amount(), &settings)}
+							{result_row(tracker, food, food.default_amount(), units)}
 						}
 						if searching() {
 							p { class: "hint", role: "status", "Searching the food databases…" }
@@ -280,12 +281,12 @@ pub fn Add() -> Element {
 	}
 }
 
-fn recent(tracker: Tracker, settings: &Settings) -> Element {
+fn recent(tracker: Tracker, units: Units) -> Element {
 	let data = tracker.data.read();
 	let entries = data.as_ref().map_or(&[][..], |data| &data.recent);
 	rsx! {
 		for entry in entries {
-			{result_row(tracker, &entry.food, (entry.amount, entry.unit), settings)}
+			{result_row(tracker, &entry.food, (entry.amount, entry.unit), units)}
 		}
 		if entries.is_empty() {
 			{empty("Nothing yet", "What you eat shows up here, one tap away from the next time.")}
@@ -293,7 +294,7 @@ fn recent(tracker: Tracker, settings: &Settings) -> Element {
 	}
 }
 
-fn saved(tracker: Tracker, settings: &Settings) -> Element {
+fn saved(tracker: Tracker, units: Units) -> Element {
 	let data = tracker.data.read();
 	let foods: Vec<Food> = data
 		.as_ref()
@@ -301,7 +302,7 @@ fn saved(tracker: Tracker, settings: &Settings) -> Element {
 		.unwrap_or_default();
 	rsx! {
 		for food in &foods {
-			{result_row(tracker, food, food.default_amount(), settings)}
+			{result_row(tracker, food, food.default_amount(), units)}
 		}
 		if foods.is_empty() {
 			{empty("No saved foods yet", "Tap the star on any food to keep it here, or create your own food or recipe.")}
@@ -314,14 +315,12 @@ pub fn result_row(
 	tracker: Tracker,
 	food: &Food,
 	(amount, unit): (f64, Unit),
-	settings: &Settings,
+	units: Units,
 ) -> Element {
 	let energy = food
 		.nutrients(amount, unit)
 		.kcal
-		.map_or("—".to_owned(), |kcal| {
-			format!("{} {}", settings.energy(kcal), settings.energy_unit())
-		});
+		.map_or("—".to_owned(), |kcal| units.energy(kcal));
 	let label = food.amount_label(amount, unit);
 	let (opened, added) = (food.clone(), food.clone());
 	let source = food.source.label();

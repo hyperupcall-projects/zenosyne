@@ -7,7 +7,8 @@ use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::food::diary::{PanelLine, Rating, panel};
 use zenosyne_core::food::nutrients::trimmed;
-use zenosyne_core::food::{Day, Nutrient, Settings};
+use zenosyne_core::food::{Day, Nutrient};
+use zenosyne_core::units::Units;
 
 use super::home::{grams, sections};
 use super::widgets::{Icon, Ring, bar, icon, macro_color, segments};
@@ -24,7 +25,7 @@ pub fn Diary() -> Element {
 	rsx! {
 		{month(tracker, data)}
 		h3 { class: "food-date", "{data.date.format(\"%A, %B %-d, %Y\")}" }
-		{overview(&data.day, &settings)}
+		{overview(&data.day, tracker.units())}
 		if !data.day.entries.is_empty() {
 			Nutrients {}
 		}
@@ -120,11 +121,11 @@ fn month(tracker: Tracker, data: &Data) -> Element {
 }
 
 /// The day's energy and macros against its goals.
-fn overview(day: &Day, settings: &Settings) -> Element {
-	let unit = settings.energy_unit();
-	let eaten = settings.energy(day.eaten_kcal());
+fn overview(day: &Day, units: Units) -> Element {
+	let unit = units.energy_unit();
+	let eaten = units.energy_value(day.eaten_kcal());
 	let energy = match day.goal_kcal() {
-		Some(goal) => format!("{eaten}/{} {unit}", settings.energy(goal)),
+		Some(goal) => format!("{eaten}/{} {unit}", units.energy_value(goal)),
 		None => format!("{eaten} {unit}"),
 	};
 	let rating = match day.rating() {

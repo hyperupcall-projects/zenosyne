@@ -23,7 +23,8 @@ pub use zenosyne_core::config::{
 	PERSONAL_AREA, Pace, Project, ProjectsSettings, Status, TriageRequirements, WeekRange,
 	config_path, project_dirs,
 };
-pub use zenosyne_core::places::{DistanceUnit, MapApp, Place, RouteMode, SavedRoute, TravelMode};
+pub use zenosyne_core::places::{MapApp, Place, RouteMode, SavedRoute, TravelMode};
+pub use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 /// How long to wait after the last change before saving.
 pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -66,6 +67,13 @@ pub struct Config {
 	pub notes: zenosyne_core::config::NotesSettings,
 	pub calendar: CalendarSettings,
 	pub projects: ProjectsSettings,
+	/// The Food Tracker's settings, of which the Me page changes the birthday,
+	/// gender and height. Left out of the file until something is set.
+	#[serde(
+		default,
+		skip_serializing_if = "zenosyne_core::food::Settings::is_default"
+	)]
+	pub food: zenosyne_core::food::Settings,
 	/// Places and travel. It is left out of the file until something is set,
 	/// so a config that never used it stays as it was.
 	#[serde(default, skip_serializing_if = "TravelSettings::is_empty")]
@@ -109,6 +117,10 @@ pub struct Config {
 pub struct Appearance {
 	/// Display units for distances; cached routes remain in meters.
 	pub distance_unit: DistanceUnit,
+	pub weight_unit: WeightUnit,
+	pub temperature_unit: TemperatureUnit,
+	pub energy_unit: EnergyUnit,
+	pub speed_unit: SpeedUnit,
 	/// The name of the selected theme, matching what the picker shows. It may
 	/// be one of the catalog's names or one of the follow-the-system choices.
 	pub theme: String,
@@ -131,6 +143,10 @@ impl Default for Appearance {
 			tune_colors: true,
 			tune_strength: zenosyne_core::theme::calendar::TuneStrength::default(),
 			distance_unit: DistanceUnit::default(),
+			weight_unit: WeightUnit::default(),
+			temperature_unit: TemperatureUnit::default(),
+			energy_unit: EnergyUnit::default(),
+			speed_unit: SpeedUnit::default(),
 			time_format: TimeFormat::TwentyFourHour,
 			animations: true,
 			interface_sounds: true,
@@ -139,6 +155,16 @@ impl Default for Appearance {
 }
 
 impl Appearance {
+	/// The units numbers are shown and entered in.
+	pub fn units(&self) -> zenosyne_core::units::Units {
+		zenosyne_core::units::Units {
+			distance: self.distance_unit,
+			weight: self.weight_unit,
+			energy: self.energy_unit,
+			speed: self.speed_unit,
+		}
+	}
+
 	pub fn calendar_tuning(&self) -> Option<zenosyne_core::theme::calendar::TuneStrength> {
 		self.tune_colors.then_some(self.tune_strength)
 	}

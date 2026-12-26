@@ -335,8 +335,8 @@ fn lengths(by: By, units: Units) -> Vec<(f64, String)> {
 		By::Ascent | By::Descent => [25.0, 50.0, 100.0, 200.0]
 			.map(|height| {
 				(
-					units.from_height(height),
-					format!("{} {}", trimmed(height, 0), units.height_unit()),
+					units.from_short(height),
+					format!("{} {}", trimmed(height, 0), units.short_unit()),
 				)
 			})
 			.to_vec(),
@@ -776,10 +776,14 @@ mod tests {
 
 	#[test]
 	fn laps_are_a_kilometer_or_a_mile_to_begin_with() {
-		use zenosyne_core::fitness::units::System;
+		use zenosyne_core::units::DistanceUnit;
 		let metric = lengths(By::Distance, Units::default());
 		assert_eq!(metric[usual(By::Distance)], (1000.0, "1 km".into()));
-		let miles = lengths(By::Distance, Units::new(System::Imperial, false));
+		let units = Units {
+			distance: DistanceUnit::Miles,
+			..Units::default()
+		};
+		let miles = lengths(By::Distance, units);
 		assert!((miles[1].0 - 1609.344).abs() < 0.01);
 		assert_eq!(lengths(By::Time, Units::default())[1].0, 300_000.0);
 		assert_eq!(

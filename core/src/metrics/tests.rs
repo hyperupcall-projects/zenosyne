@@ -166,7 +166,7 @@ fn a_weight_logged_in_the_food_tracker_reaches_a_goal() {
 	for (date, lb) in [(1, 205.0), (6, 201.0), (9, 199.0)] {
 		let weight = crate::food::Weight {
 			date: day(date),
-			kg: lb / crate::food::profile::LB_PER_KG,
+			kg: lb / crate::units::LB_PER_KG,
 		};
 		fixture.food().put_weight(weight).unwrap();
 	}

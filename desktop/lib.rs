@@ -42,6 +42,7 @@ pub mod integrations;
 pub mod ipc;
 pub mod life;
 pub mod local_poll;
+pub mod me;
 pub mod metrics;
 pub mod monitors;
 pub mod motion;

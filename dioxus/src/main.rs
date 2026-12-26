@@ -31,6 +31,7 @@ mod food;
 mod habits;
 mod habits_charts;
 mod life;
+mod me;
 mod media_input;
 mod metrics;
 mod more;

@@ -1097,9 +1097,9 @@ setup and the timer running on it. Another device would be broken by them.
 | `openrouter.api_key`: the OpenRouter API key ([sealed](#sealed-tokens)) | `settings` | ✅ |
 | `reminders.*`: the switches, and each kind of reminder | `settings` | ✅ |
 | `alarm.*`: the default alarm profile | `settings` | ✅ |
-| `appearance.*`: theme, time format, distance unit, animations, interface sounds | `settings` | ✅ |
-| `food.*`: the [Food Tracker](./food-tracker.md)'s profile, goal, units and what it shows. A USDA key is in `secrets.json` | `settings` | ✅ |
-| `fitness.*`: the [Fitness Tracker](./fitness-tracker.md)'s units, recording, announcements, map, step goal and OpenStreetMap client ID | `settings` | ✅ |
+| `appearance.*`: theme, time format, [units](./me.md#units), animations, interface sounds | `settings` | ✅ |
+| `food.*`: the [Food Tracker](./food-tracker.md)'s profile, goal and what it shows. The birthday, gender and height are entered on [Me](./me.md). A USDA key is in `secrets.json` | `settings` | ✅ |
+| `fitness.*`: the [Fitness Tracker](./fitness-tracker.md)'s recording, announcements, map, step goal and OpenStreetMap client ID | `settings` | ✅ |
 | `fitness_device.*`: whether steps are counted, the lock screen, the volume keys, the heart rate sensor and the folder of offline maps | `device_settings` | — |
 | Projects, notepad text, routines | their [documents](#what-is-shared-between-devices) | ✅ |
 | Brain dumps, work sessions and distractions | normalized tables | ✅ |

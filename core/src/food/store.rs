@@ -363,6 +363,15 @@ impl Store {
 		self.write(|db| put_goals(db, date, goals))
 	}
 
+	/// Works out the goals of `today` again, after the profile or the weight
+	/// changed. Without enough to go by, the day keeps those it had.
+	pub fn refresh_goals(&self, settings: &Settings, today: NaiveDate) -> Result<()> {
+		match goals(settings, &self.weights()?, today) {
+			Some(goals) => self.set_goals(today, goals),
+			None => Ok(()),
+		}
+	}
+
 	/// The fast that is running, the latest if two devices started one.
 	pub fn running_fast(&self) -> Result<Option<Fast>> {
 		self.read(|db| {

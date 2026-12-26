@@ -58,8 +58,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `24` | Everything shared syncs field by field ([Device sync](#device-sync)). The tables of the two formats before it go. |
 | `25` | The [food tables](#food). |
 | `26` | The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
-| `27` | Current (`task_db::SCHEMA_VERSION`). The [fitness tables](#fitness). |
-| anything else | Refused: `Unsupported database schema N; expected 27`. |
+| `27` | The [fitness tables](#fitness). |
+| `28` | Current (`task_db::SCHEMA_VERSION`). The trackers' units become `appearance.*` settings. |
+| anything else | Refused: `Unsupported database schema N; expected 28`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -72,6 +73,15 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**27 → 28** changes no table. `settings::share_units` turns the units chosen in
+the Food Tracker (`food.imperial`, `food.kilojoules`) and in the Fitness Tracker
+(`fitness.units`, `fitness.kilojoules`) into `appearance.distance_unit`,
+`weight_unit`, `speed_unit` and `energy_unit`. They count as older than any edit
+and never replace a unit that was already chosen there. The old rows stay for
+devices still on an older build. It also stores the gender of a profile whose
+gender was left at the old default, because an unset one now means that none was
+chosen.
 
 **26 → 27** creates the [fitness tables](#fitness) with their triggers. Nothing
 else changes, and a device already in sync shares them from then on.

@@ -259,7 +259,7 @@ pub fn Review() -> Element {
 	let invalid = lines
 		.iter()
 		.any(|line| !(line.skipped)() && !ready.iter().any(|(ready, _)| ready.index == line.index));
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let kcal: f64 = {
 		let matches = matches.read();
 		ready
@@ -283,7 +283,7 @@ pub fn Review() -> Element {
 		}
 		div { class: "food-foot",
 			p { class: "food-amount-energy",
-				strong { "{settings.energy(kcal)} {settings.energy_unit()}" }
+				strong { "{units.energy(kcal)}" }
 				span { class: "hint", " in all" }
 			}
 			button {
@@ -327,7 +327,7 @@ pub fn Review() -> Element {
 fn ReviewLine(line: Line) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut matches = tracker.matches;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let Line {
 		index,
 		mut amount,
@@ -375,7 +375,7 @@ fn ReviewLine(line: Line) -> Element {
 					p { class: "warning-text", "{doubt.message()}" }
 				}
 				AmountFields { food: food.clone(), amount, unit }
-				{energy_line(&food, count, unit(), &settings)}
+				{energy_line(&food, count, unit(), units)}
 				if candidates.len() > 1 {
 					button {
 						class: "link-button",

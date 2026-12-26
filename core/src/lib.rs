@@ -35,6 +35,7 @@ pub mod life;
 pub mod local_changes;
 pub mod logging;
 pub mod marks;
+pub mod me;
 pub mod metrics;
 pub mod more_menu;
 pub mod motion;
@@ -68,6 +69,7 @@ pub mod theme;
 pub mod timeblocking;
 pub mod timekeeping;
 pub mod timetables;
+pub mod units;
 pub mod unresolved;
 
 /// The color type used by calendar events and settings.

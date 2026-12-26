@@ -47,6 +47,7 @@ pub(super) struct Panels {
 	pub show_agenda: Signal<bool>,
 	pub show_scratch: Signal<Option<scratch::Page>>,
 	pub show_more: Signal<bool>,
+	pub show_me: Signal<bool>,
 	pub show_people: Signal<bool>,
 	pub show_clock: Signal<bool>,
 	pub show_travel: Signal<bool>,
@@ -115,6 +116,7 @@ pub(super) fn use_panels() -> Panels {
 	let show_agenda = use_signal(|| false);
 	let show_scratch = use_signal(|| None::<scratch::Page>);
 	let show_more = use_signal(|| false);
+	let show_me = use_signal(|| false);
 	let show_people = use_signal(|| false);
 	let show_clock = use_signal(|| false);
 	let show_travel = use_signal(|| false);
@@ -123,6 +125,7 @@ pub(super) fn use_panels() -> Panels {
 	let note_opening = use_signal(|| None::<String>);
 	let create_range = use_signal(|| None::<calendar_gestures::TimeRange>);
 	use_context_provider(|| notes::NoteOpening(note_opening));
+	use_context_provider(|| crate::me::Showing(show_me));
 	Panels {
 		show_actions,
 		view_sheet,
@@ -135,6 +138,7 @@ pub(super) fn use_panels() -> Panels {
 		show_agenda,
 		show_scratch,
 		show_more,
+		show_me,
 		show_people,
 		show_clock,
 		show_travel,
@@ -213,6 +217,7 @@ pub(super) fn Topbar() -> Element {
 		show_scratch,
 		mut show_more,
 		mut show_clock,
+		show_me,
 		show_travel,
 		show_log,
 		show_about,
@@ -253,6 +258,7 @@ pub(super) fn Topbar() -> Element {
 	let more_active = show_more()
 		|| page() == Page::Dashboards
 		|| show_notes()
+		|| show_me()
 		|| show_travel()
 		|| show_log()
 		|| show_about()

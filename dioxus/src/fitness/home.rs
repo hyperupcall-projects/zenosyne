@@ -7,12 +7,12 @@ use chrono::{Datelike, Duration};
 use dioxus::prelude::*;
 use zenosyne_core::fitness::activity::{AUTO, OTHER};
 use zenosyne_core::fitness::stats::Sum;
-use zenosyne_core::fitness::units::{System, duration};
+use zenosyne_core::fitness::units::duration;
 use zenosyne_core::fitness::{Workout, steps};
 use zenosyne_core::motion::Cue;
 
 use super::{Data, Screen, Tab, Tracker, device, files, parts, record, settings};
-use crate::food::widgets::{Dialog, Icon, NumberField, Ring, empty, icon, parse, segments};
+use crate::food::widgets::{Dialog, Icon, Ring, empty, icon};
 
 /// How many workouts are listed until more are asked for.
 const PAGE: usize = 30;
@@ -28,7 +28,7 @@ pub fn Home() -> Element {
 	let settings = tracker.settings();
 	let all = data.workouts.len();
 	rsx! {
-		if !settings.welcomed {
+		if !settings.welcomed && data.weight_kg.is_none() {
 			Welcome {}
 		}
 		Steps {}
@@ -238,44 +238,29 @@ fn Steps() -> Element {
 	}
 }
 
-/// What the numbers go by, asked once.
+/// Points out once where the weight is entered, while there is none.
 #[component]
 fn Welcome() -> Element {
 	let tracker = use_context::<Tracker>();
-	let units = tracker.units();
-	let known = tracker
-		.data
-		.read()
-		.as_ref()
-		.and_then(|data| data.weight_kg)
-		.map(|kg| zenosyne_core::fitness::units::trimmed(units.weight(kg), 1));
-	let weight = use_signal(|| known.unwrap_or_default());
-	let current = tracker.settings().units;
-	let simple = match current {
-		System::Metric | System::MetricSeconds => System::Metric,
-		System::Imperial | System::ImperialMeters | System::UsCustomary => System::Imperial,
-	};
 	rsx! {
 		section { class: "food-card",
 			strong { "Before you start" }
-			{segments(
-				"Units",
-				[(System::Metric, "Kilometers"), (System::Imperial, "Miles")],
-				Some(simple),
-				move |units| tracker.save(|settings| settings.units = units),
-			)}
-			NumberField { label: "Your weight", value: weight, unit: units.weight_unit() }
-			p { class: "hint", "Used to estimate the energy you burn. Without it, 80 kg is assumed." }
-			button {
-				class: "btn primary",
-				r#type: "button",
-				onclick: move |_| {
-					if let Some(value) = parse(&weight.peek()).filter(|value| *value > 0.0) {
-						settings::weigh(tracker, units.from_weight(value));
-					}
-					tracker.save(|settings| settings.welcomed = true);
-				},
-				"Done"
+			p { class: "hint",
+				"The energy you burn is estimated from your weight. Without it, 80 kg is assumed. Units are under Settings → Preferences."
+			}
+			div { class: "fit-buttons",
+				button {
+					class: "btn primary",
+					r#type: "button",
+					onclick: move |_| crate::me::open(),
+					"Enter my weight"
+				}
+				button {
+					class: "btn",
+					r#type: "button",
+					onclick: move |_| tracker.save(|settings| settings.welcomed = true),
+					"Not now"
+				}
 			}
 		}
 	}

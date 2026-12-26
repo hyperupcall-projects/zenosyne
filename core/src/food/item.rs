@@ -10,6 +10,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::units::Units;
+
 use super::nutrients::{Nutrients, trimmed};
 
 pub const GRAMS_PER_OUNCE: f64 = 28.3495;
@@ -159,7 +161,7 @@ impl Food {
 	}
 
 	/// The units its amount can be given in.
-	pub fn units(&self, imperial: bool) -> Vec<Unit> {
+	pub fn units(&self, shown_in: Units) -> Vec<Unit> {
 		let mut units = Vec::new();
 		if self.serving_amount().is_some() {
 			units.push(Unit::Serving);
@@ -170,7 +172,7 @@ impl Food {
 		} else {
 			(Unit::Gram, Unit::Ounce)
 		};
-		units.extend(if imperial {
+		units.extend(if shown_in.in_pounds() {
 			[ounces, metric]
 		} else {
 			[metric, ounces]
@@ -445,7 +447,11 @@ mod tests {
 			..Default::default()
 		};
 		assert_eq!(milk.default_amount(), (100.0, Unit::Milliliter));
-		assert_eq!(milk.units(true), [Unit::FluidOunce, Unit::Milliliter]);
+		let pounds = Units {
+			weight: crate::units::WeightUnit::Pounds,
+			..Default::default()
+		};
+		assert_eq!(milk.units(pounds), [Unit::FluidOunce, Unit::Milliliter]);
 	}
 
 	#[test]

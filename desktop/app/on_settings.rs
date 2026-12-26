@@ -449,6 +449,22 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			state.config.appearance.distance_unit = unit;
 			queue_save(state)
 		}
+		SettingsMessage::WeightUnitSelected(unit) => {
+			state.config.appearance.weight_unit = unit;
+			queue_save(state)
+		}
+		SettingsMessage::TemperatureUnitSelected(unit) => {
+			state.config.appearance.temperature_unit = unit;
+			queue_save(state)
+		}
+		SettingsMessage::EnergyUnitSelected(unit) => {
+			state.config.appearance.energy_unit = unit;
+			queue_save(state)
+		}
+		SettingsMessage::SpeedUnitSelected(unit) => {
+			state.config.appearance.speed_unit = unit;
+			queue_save(state)
+		}
 		SettingsMessage::TimeFormatSelected(format) => {
 			state.config.appearance.time_format = format;
 			queue_save(state)

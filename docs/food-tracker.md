@@ -20,8 +20,9 @@ The page has four tabs, and a **+** between them that adds to the day in view.
   meal's **⋮** copies or deletes all of it, or sorts it. A deletion can be
   undone for a few seconds.
 
-Until the profile is filled in, **Set your daily goal** asks for it. The diary
-works without it, only without goals.
+**Set your daily goal** asks how active you are and what you aim for. The goal
+also needs your weight, height, birthday and gender, which are under
+[**More → Me**](./me.md). The diary works without them, only without goals.
 
 What the diary records can also mark a habit, measure an objective or go on a
 dashboard; see [Numbers, goals and rules](./metrics.md).
@@ -75,8 +76,9 @@ its numbers **As a table**.
   the target**, the goal returns to keeping your weight over the last 5 kg.
 - **Fasting timer**: counts from a start to a length you choose. It keeps no
   streaks, and shows a warning and where to find help before it is first used.
-- **Settings**: units, kcal or kJ, the macro split, how the day's energy is
-  shared between meals, and which parts to hide.
+- **Settings**: the macro split, how the day's energy is shared between meals,
+  and which parts to hide. The units are the ones in
+  [Settings → Preferences](./me.md#units).
 
 This is not a medical application. The goals are estimates for adults: under
 19, check them with a doctor or dietitian.

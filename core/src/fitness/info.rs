@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::units::{self, Units};
 use super::workout::Workout;
+use crate::units::EnergyUnit;
 
 /// Where a recording is right now.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -152,12 +153,11 @@ impl Info {
 			Self::Pace => units.pace_spoken(now.speed),
 			Self::MeanPace => units.pace_spoken(now.mean_speed()),
 			Self::Energy => format!(
-				"{:.0} {}",
+				"{} {}",
 				units.energy_value(now.energy_kcal),
-				if units.kilojoules {
-					"kilojoules"
-				} else {
-					"calories"
+				match units.energy {
+					EnergyUnit::Kilocalories => "calories",
+					EnergyUnit::Kilojoules => "kilojoules",
 				}
 			),
 			Self::Pause => units::spoken_time(now.pause_ms(), seconds),

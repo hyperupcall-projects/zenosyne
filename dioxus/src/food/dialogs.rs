@@ -8,7 +8,6 @@ use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::food::activities::{Activity, burned_kcal};
 use zenosyne_core::food::diary::Order;
-use zenosyne_core::food::item::ML_PER_FLUID_OUNCE;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::profile::WEIGHT_KG;
 use zenosyne_core::food::{Drink, Entry, Meal, Weight, Workout, activities, new_id};
@@ -114,17 +113,13 @@ fn Water(date: NaiveDate) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
 	let settings = tracker.settings();
-	let (step, most, usual) = if settings.imperial {
+	let units = tracker.units();
+	let (step, most, usual) = if units.in_pounds() {
 		(1.0, 32.0, 8.0)
 	} else {
 		(50.0, 1000.0, 250.0)
 	};
 	let mut amount = use_signal(|| usual);
-	let to_ml = if settings.imperial {
-		ML_PER_FLUID_OUNCE
-	} else {
-		1.0
-	};
 	let drinks = tracker.data.read().as_ref().map_or(Vec::new(), |data| {
 		if data.date == date {
 			data.day.drinks.clone()
@@ -134,7 +129,7 @@ fn Water(date: NaiveDate) -> Element {
 	});
 	let drunk: f64 = drinks.iter().map(|drink| drink.ml).sum();
 	let goal = settings.water_goal();
-	let unit = settings.water_unit();
+	let unit = units.water_unit();
 	let last = drinks.last().map(|drink| drink.id.clone());
 	let all: Vec<String> = drinks.iter().map(|drink| drink.id.clone()).collect();
 	let mut close = move || dialog.set(None);
@@ -169,7 +164,7 @@ fn Water(date: NaiveDate) -> Element {
 					disabled: amount() <= 0.0,
 					onclick: move |_| {
 						let (date, time) = tracker.at(date);
-						let drink = Drink { id: new_id(), date, time, ml: amount() * to_ml };
+						let drink = Drink { id: new_id(), date, time, ml: units.water_from_input(amount()) };
 						tracker.write(None, move |store| store.put_drink(&drink));
 						close();
 					},
@@ -177,8 +172,8 @@ fn Water(date: NaiveDate) -> Element {
 				}
 			},
 			p { class: "food-water-total",
-				strong { "{settings.water(drunk)}" }
-				" / {settings.water(goal)} {unit}"
+				strong { "{units.water(drunk)}" }
+				" / {units.water(goal)} {unit}"
 			}
 			{super::widgets::bar(drunk / goal, "var(--food-protein)")}
 			input {
@@ -203,7 +198,7 @@ fn Water(date: NaiveDate) -> Element {
 fn WeightLog(date: NaiveDate) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let today = tracker.today();
 	let mut day = use_signal(|| date);
 	let latest = tracker
@@ -211,22 +206,18 @@ fn WeightLog(date: NaiveDate) -> Element {
 		.read()
 		.as_ref()
 		.and_then(super::Data::weight_kg)
-		.map_or(String::new(), |kg| settings.weight(kg));
+		.map_or(String::new(), |kg| units.weight(kg));
 	let value = use_signal(|| latest);
 	let mut problem = use_signal(|| None::<&'static str>);
-	let units = settings.clone();
 	let save = use_callback(move |()| {
 		let kg = parse(&value.read()).map(|value| units.weight_from_input(value));
 		match kg.filter(|kg| WEIGHT_KG.contains(kg)) {
 			Some(kg) => {
 				let weight = Weight { date: day(), kg };
-				let settings = units.clone();
+				let settings = tracker.settings();
 				tracker.write(None, move |store| {
 					store.put_weight(weight)?;
-					match zenosyne_core::food::store::goals(&settings, &store.weights()?, today) {
-						Some(goals) => store.set_goals(today, goals),
-						None => Ok(()),
-					}
+					store.refresh_goals(&settings, today)
 				});
 				dialog.set(None);
 			}
@@ -251,7 +242,7 @@ fn WeightLog(date: NaiveDate) -> Element {
 			NumberField {
 				label: "Weight",
 				value,
-				unit: settings.weight_unit(),
+				unit: units.weight_unit(),
 				autofocus: true,
 				on_enter: move |()| save.call(()),
 			}
@@ -277,7 +268,7 @@ fn WeightLog(date: NaiveDate) -> Element {
 fn EntryEdit(entry: Entry) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let amount = use_signal(|| trimmed(entry.amount, 2));
 	let unit = use_signal(|| entry.unit);
 	let mut meal = use_signal(|| entry.meal);
@@ -333,7 +324,7 @@ fn EntryEdit(entry: Entry) -> Element {
 				}
 			},
 			AmountFields { food: entry.food.clone(), amount, unit }
-			{energy_line(&entry.food, changed.unwrap_or(0.0), unit(), &settings)}
+			{energy_line(&entry.food, changed.unwrap_or(0.0), unit(), units)}
 			{segments(
 				"Meal",
 				Meal::ALL.map(|meal| (meal, meal.label())),
@@ -426,7 +417,7 @@ fn MealMenu(date: NaiveDate, meal: Meal) -> Element {
 fn Quick() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let title = use_signal(String::new);
 	let energy = use_signal(String::new);
 	let (carbs, fat, protein) = (
@@ -436,7 +427,7 @@ fn Quick() -> Element {
 	);
 	let kcal = parse(&energy.read())
 		.filter(|energy| *energy >= 0.0)
-		.map(|energy| settings.energy_from_input(energy));
+		.map(|energy| units.energy_from_input(energy));
 	let named = zenosyne_core::food::parser::is_food_name(&title.read());
 	rsx! {
 		Sheet {
@@ -473,7 +464,7 @@ fn Quick() -> Element {
 				}
 			},
 			TextField { label: "Title", value: title, placeholder: "Lunch at work" }
-			NumberField { label: "Energy", value: energy, unit: settings.energy_unit() }
+			NumberField { label: "Energy", value: energy, unit: units.energy_unit() }
 			div { class: "food-fields",
 				NumberField { label: "Carbs", value: carbs, unit: "g" }
 				NumberField { label: "Fat", value: fat, unit: "g" }
@@ -489,7 +480,7 @@ fn Quick() -> Element {
 fn ActivityLog(code: &'static str) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let minutes = use_signal(|| "60".to_owned());
 	let Some(activity) = activities::by_code(code) else {
 		return rsx! {};
@@ -532,7 +523,7 @@ fn ActivityLog(code: &'static str) -> Element {
 			p { class: "hint", "{activity.description}" }
 			NumberField { label: "Duration", value: minutes, unit: "min", autofocus: true }
 			p { class: "food-amount-energy",
-				strong { "{settings.energy(kcal)} {settings.energy_unit()}" }
+				strong { "{units.energy(kcal)}" }
 				if weight.is_none() {
 					span { class: "hint", " for a weight of 70 kg. Log yours for a better estimate." }
 				}
@@ -559,7 +550,7 @@ fn log_workout(tracker: Tracker, workout: Workout) {
 fn CustomActivity() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
+	let units = tracker.units();
 	let (name, energy, minutes) = (
 		use_signal(String::new),
 		use_signal(String::new),
@@ -567,7 +558,7 @@ fn CustomActivity() -> Element {
 	);
 	let kcal = parse(&energy.read())
 		.filter(|energy| *energy > 0.0)
-		.map(|energy| settings.energy_from_input(energy));
+		.map(|energy| units.energy_from_input(energy));
 	rsx! {
 		Sheet {
 			title: "Custom activity",
@@ -598,7 +589,7 @@ fn CustomActivity() -> Element {
 			p { class: "hint",
 				"Enter the energy burned directly, for workouts that aren't in the list or readings from a fitness tracker."
 			}
-			NumberField { label: "Energy burned", value: energy, unit: settings.energy_unit(), placeholder: "e.g. 250" }
+			NumberField { label: "Energy burned", value: energy, unit: units.energy_unit(), placeholder: "e.g. 250" }
 			TextField { label: "Name (optional)", value: name, placeholder: "e.g. Evening bike commute" }
 			NumberField { label: "Duration (optional)", value: minutes, unit: "min" }
 		}
@@ -609,11 +600,10 @@ fn CustomActivity() -> Element {
 fn WorkoutEdit(workout: Workout) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
-	let energy = use_signal(|| settings.energy(workout.kcal).to_string());
+	let units = tracker.units();
+	let energy = use_signal(|| units.energy_value(workout.kcal).to_string());
 	let minutes = use_signal(|| trimmed(workout.minutes, 0));
 	let before = workout.clone();
-	let units = settings.clone();
 	let id = workout.id.clone();
 	// The energy follows the time, until it is typed in itself.
 	let scaled = use_memo(move || {
@@ -641,7 +631,7 @@ fn WorkoutEdit(workout: Workout) -> Element {
 					r#type: "button",
 					onclick: move |_| {
 						let typed = parse(&energy.peek()).map(|energy| units.energy_from_input(energy));
-						let unchanged = *energy.peek() == units.energy(workout.kcal).to_string();
+						let unchanged = *energy.peek() == units.energy_value(workout.kcal).to_string();
 						let kcal = match scaled() {
 							Some(scaled) if unchanged => scaled,
 							_ if unchanged => workout.kcal,
@@ -659,9 +649,9 @@ fn WorkoutEdit(workout: Workout) -> Element {
 				}
 			},
 			NumberField { label: "Duration", value: minutes, unit: "min" }
-			NumberField { label: "Energy burned", value: energy, unit: settings.energy_unit() }
+			NumberField { label: "Energy burned", value: energy, unit: units.energy_unit() }
 			if let Some(kcal) = scaled() {
-				p { class: "hint", "That is about {settings.energy(kcal)} {settings.energy_unit()} for the new time, unless you type another." }
+				p { class: "hint", "That is about {units.energy(kcal)} for the new time, unless you type another." }
 			}
 		}
 	}

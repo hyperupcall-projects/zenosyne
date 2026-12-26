@@ -243,6 +243,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 		mut show_notes,
 		mut show_scratch,
 		mut show_more,
+		mut show_me,
 		mut show_people,
 		mut show_clock,
 		mut show_travel,
@@ -287,6 +288,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 						Item::Notepad => show_scratch.set(Some(scratch::Page::Notepad)),
 						Item::Habits => page.set(Page::Habits),
 						Item::Notes => show_notes.set(true),
+						Item::Me => show_me.set(true),
 						Item::People => show_people.set(true),
 						Item::Travel => show_travel.set(true),
 						Item::BrainDump => show_scratch.set(Some(scratch::Page::BrainDump)),
@@ -344,6 +346,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 
 	rsx! {
 		{scratch_sheet} {more_sheet} {travel_sheet} {people_sheet} {notes_sheet}
+		if show_me() { crate::me::MeSheet { config, on_close: move |()| show_me.set(false) } }
 		if show_about() { about::AboutSheet { on_close: move |()| show_about.set(false) } }
 		alarms::AlarmEditor { config }
 	}

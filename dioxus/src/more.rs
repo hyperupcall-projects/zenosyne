@@ -220,6 +220,7 @@ mod tests {
 			"Notepad",
 			"Notes",
 			"Dashboards",
+			"Me",
 			"People",
 			"Travel",
 			"Brain dump",
@@ -231,8 +232,8 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 9, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 5, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 10, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 4, "{html}");
 		// These are in the quick menu.
 		for page in zenosyne_core::quick_menu::Page::ALL {
 			assert!(!html.contains(page.label()), "{page:?}: {html}");

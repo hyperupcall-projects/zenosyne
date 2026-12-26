@@ -39,7 +39,7 @@ impl Chart {
 	pub fn in_units(self, value: f64, units: Units) -> f64 {
 		match self {
 			Self::Speed => units.speed_value(value),
-			Self::Height => units.height(value),
+			Self::Height => units.short(value),
 			Self::Heart | Self::Cadence => value,
 		}
 	}
@@ -47,7 +47,7 @@ impl Chart {
 	pub fn unit(self, units: Units) -> &'static str {
 		match self {
 			Self::Speed => units.speed_unit(),
-			Self::Height => units.height_unit(),
+			Self::Height => units.short_unit(),
 			Self::Heart => "bpm",
 			Self::Cadence => "/min",
 		}

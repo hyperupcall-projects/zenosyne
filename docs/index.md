@@ -109,6 +109,7 @@ AI-generated product documentation:
 - [Dashboards](./dashboards.md)
 - [Fitness Tracker](./fitness-tracker.md)
 - [Food Tracker](./food-tracker.md)
+- [Me and units](./me.md)
 - [Habits](./habits.md)
 - [Life areas, goals, objectives and projects](./life-goals-projects.md)
 - [Meetings](./meetings.md)

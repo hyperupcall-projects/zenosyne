@@ -235,6 +235,8 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 	let close = Task::batch([close, left_notes]);
 	if screen == Screen::Notes {
 		Task::batch([close, crate::notes::refresh(state)])
+	} else if screen == Screen::Me {
+		Task::batch([close, crate::me::show(state)])
 	} else if screen == Screen::People {
 		Task::batch([close, crate::people::refresh(state)])
 	} else if screen == Screen::Habits {

@@ -13,11 +13,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::units::KJ_PER_KCAL;
+pub use crate::units::trimmed;
+
 /// Grams of a total that rounding on a label may be out by.
 const TOLERANCE_G: f64 = 1.0;
 /// How far the stated energy may be from what the macros add up to.
 const ENERGY_TOLERANCE: f64 = 0.25;
-pub const KJ_PER_KCAL: f64 = 4.184;
 
 pub const CARBS_KCAL_PER_G: f64 = 4.0;
 pub const FAT_KCAL_PER_G: f64 = 9.0;
@@ -233,17 +235,6 @@ pub fn total<'a>(foods: impl IntoIterator<Item = &'a Nutrients>, nutrient: Nutri
 		}
 	}
 	total
-}
-
-/// `value` with at most `decimals` of them, without trailing zeros.
-pub fn trimmed(value: f64, decimals: usize) -> String {
-	let text = format!("{value:.decimals$}");
-	let text = if text.contains('.') {
-		text.trim_end_matches('0').trim_end_matches('.')
-	} else {
-		&text
-	};
-	if text == "-0" { "0" } else { text }.to_owned()
 }
 
 /// What a nutrient's value is shown as: "—" when it is unknown.

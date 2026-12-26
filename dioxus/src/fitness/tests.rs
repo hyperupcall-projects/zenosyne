@@ -254,7 +254,7 @@ fn assert_all(html: &str, labels: &[&str]) {
 }
 
 #[test]
-fn the_first_time_asks_for_units_and_weight() {
+fn the_first_time_asks_for_a_weight() {
 	let html = render(
 		"welcome",
 		false,
@@ -262,7 +262,7 @@ fn the_first_time_asks_for_units_and_weight() {
 		|_| {},
 		"Before you start",
 	);
-	assert_all(&html, &["Kilometers", "Miles", "Your weight", "kg"]);
+	assert_all(&html, &["Enter my weight", "Not now"]);
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn miles_reach_every_number() {
 	let html = render(
 		"home-miles",
 		true,
-		|config| config.fitness.units = zenosyne_core::fitness::units::System::Imperial,
+		|config| config.appearance.distance_unit = zenosyne_core::units::DistanceUnit::Miles,
 		|_| {},
 		"Along the river",
 	);
@@ -454,12 +454,7 @@ fn every_page_of_the_settings_can_be_opened() {
 	);
 	assert_all(&html, &["1 activity of your own", "1 set of your own"]);
 	type Opened = (&'static str, fn(Tracker), &'static str);
-	let pages: [Opened; 9] = [
-		(
-			"you",
-			|t| t.open(Screen::Settings(settings::Page::You)),
-			"Kilojoules",
-		),
+	let pages: [Opened; 8] = [
 		(
 			"recording",
 			|t| t.open(Screen::Settings(settings::Page::Recording)),

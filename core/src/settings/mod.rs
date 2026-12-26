@@ -64,6 +64,54 @@ pub(crate) fn share_model_ids(db: &Connection) -> io::Result<()> {
 	tx.commit().map_err(other)
 }
 
+/// Schema 28: the units chosen in the Food Tracker and in the Fitness Tracker
+/// become the ones in Preferences. Metric was the default of both, so if only
+/// one of them was imperial, that is the one that was chosen. They count as
+/// older than any edit, and never replace a unit that was ever chosen in
+/// Preferences. The old rows stay for devices that still run an older build.
+///
+/// A gender at its default was not stored before. It was only asked for
+/// together with the birthday, so with one it was chosen.
+pub(crate) fn share_units(tx: &Connection) -> io::Result<()> {
+	use crate::database_sync::store::{known, seeding};
+	let read = |key: &str| stored(tx, SETTINGS.name, key);
+	let on = |key: &str| read(key).map(|value| value == Some(Value::Bool(true)));
+	let imperial = on("food.imperial")?
+		|| read("fitness.units")?.is_some_and(|system| {
+			["imperial", "imperial_meters", "us_customary"].contains(&system.as_str().unwrap_or(""))
+		});
+	let kilojoules = on("food.kilojoules")? || on("fitness.kilojoules")?;
+	let female = read("food.birthday")?.is_some() && read("food.gender")?.is_none();
+	let is_known = |key: &str| {
+		known(
+			tx,
+			SETTINGS.name,
+			&Value::from(vec![key.to_owned()]).to_string(),
+		)
+	};
+	for (chosen, key, unit) in [
+		(imperial, "appearance.distance_unit", "miles"),
+		(imperial, "appearance.weight_unit", "pounds"),
+		(imperial, "appearance.speed_unit", "miles_per_hour"),
+		(kilojoules, "appearance.energy_unit", "kilojoules"),
+	] {
+		if chosen && !is_known(key)? {
+			seeding(tx, || put(tx, SETTINGS.name, key, &unit.into()))?;
+		}
+	}
+	if female {
+		let write = || put(tx, SETTINGS.name, "food.gender", &"female".into());
+		// A gender that went back to the default left a deleted row, which
+		// only an edit brings back.
+		if is_known("food.gender")? {
+			write()?;
+		} else {
+			seeding(tx, write)?;
+		}
+	}
+	Ok(())
+}
+
 fn other(error: impl std::fmt::Display) -> io::Error {
 	io::Error::other(error.to_string())
 }
@@ -561,6 +609,79 @@ mod tests {
 			device_value(&path, "notes.directory").unwrap(),
 			Some(Value::from("~/Notes"))
 		);
+	}
+
+	/// Opens a database that an older build left with these settings.
+	fn upgraded(path: &Path, rows: &[(&str, &str)]) -> Config {
+		{
+			let mut db = Database::open(path).unwrap();
+			let connection = db.connection();
+			for (key, value) in rows {
+				connection
+					.execute("INSERT INTO settings VALUES(?1,?2)", [key, value])
+					.unwrap();
+			}
+			connection.execute_batch("PRAGMA user_version=27").unwrap();
+		}
+		load(path, |_| {}).unwrap().value
+	}
+
+	#[test]
+	fn units_of_the_trackers_become_the_ones_everywhere() {
+		use crate::food::profile::Gender;
+		use crate::units::{DistanceUnit, EnergyUnit, SpeedUnit, Units, WeightUnit};
+		let imperial = Units {
+			distance: DistanceUnit::Miles,
+			weight: WeightUnit::Pounds,
+			energy: EnergyUnit::Kilocalories,
+			speed: SpeedUnit::MilesPerHour,
+		};
+		let (_directory, path) = database();
+		assert_eq!(upgraded(&path, &[]), Config::default());
+
+		let (_directory, path) = database();
+		let config = upgraded(
+			&path,
+			&[
+				("food.imperial", "true"),
+				("food.birthday", "\"1994-05-17\""),
+				("food.height_cm", "180.0"),
+			],
+		);
+		assert_eq!(config.appearance.units(), imperial);
+		assert_eq!(config.food.gender, Some(Gender::Female), "the old default");
+		assert_eq!(config.food.height_cm, Some(180.0));
+
+		// Going back to the default after sync has seen the unit is a choice
+		// too, which an upgrade does not undo.
+		crate::database_sync::store::capture_local(&path).unwrap();
+		update(&path, |config: &mut Config| {
+			config.appearance.weight_unit = WeightUnit::Kilograms;
+			config.food.gender = None;
+		})
+		.unwrap();
+		let config = upgraded(&path, &[]);
+		assert_eq!(config.appearance.weight_unit, WeightUnit::Kilograms);
+		assert_eq!(config.appearance.distance_unit, DistanceUnit::Miles);
+
+		let (_directory, path) = database();
+		let config = upgraded(
+			&path,
+			&[
+				("fitness.units", "\"us_customary\""),
+				("fitness.kilojoules", "true"),
+				("food.gender", "\"non_binary\""),
+				("food.birthday", "\"1994-05-17\""),
+			],
+		);
+		assert_eq!(
+			config.appearance.units(),
+			Units {
+				energy: EnergyUnit::Kilojoules,
+				..imperial
+			}
+		);
+		assert_eq!(config.food.gender, Some(Gender::NonBinary));
 	}
 
 	#[test]

@@ -14,7 +14,7 @@ use zenosyne_core::fitness::profile::{
 	Aloud, MapStyle, MapTheme, RouteStyle, RouteStyleUse, StartMode, TraceVisibility, Voice,
 };
 use zenosyne_core::fitness::steps::Threshold;
-use zenosyne_core::fitness::units::{System, trimmed};
+use zenosyne_core::fitness::units::trimmed;
 use zenosyne_core::fitness::{Settings as Shared, osm, tiles};
 
 use super::{Screen as Over, ScreenHead, Tracker, device, files};
@@ -27,7 +27,6 @@ const FITOTRACK: &str = "https://codeberg.org/jannis/FitoTrack";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
-	You,
 	Recording,
 	Voice,
 	Heart,
@@ -41,7 +40,6 @@ pub enum Page {
 impl Page {
 	fn title(self) -> &'static str {
 		match self {
-			Self::You => "Units and you",
 			Self::Recording => "Recording",
 			Self::Voice => "Announcements",
 			Self::Heart => "Heart rate sensor",
@@ -66,14 +64,9 @@ pub fn Settings() -> Element {
 	let weight = data
 		.as_ref()
 		.and_then(|data| data.weight_kg)
-		.map(|kg| {
-			format!(
-				" · {} {}",
-				trimmed(units.weight(kg), 1),
-				units.weight_unit()
-			)
-		})
-		.unwrap_or_default();
+		.map_or("Your weight, for the energy you burn".to_owned(), |kg| {
+			format!("{} {}", units.weight(kg), units.weight_unit())
+		});
 	let count = |count: usize, one: &str, many: &str| match count {
 		0 => format!("No {many} of your own"),
 		1 => format!("1 {one} of your own"),
@@ -84,7 +77,7 @@ pub fn Settings() -> Element {
 	rsx! {
 		section { class: "food-section",
 			div { class: "food-card food-list",
-				{row(Icon::Person, Page::You.title(), &format!("{}{weight}", settings.units.label()), open(Page::You))}
+				{row(Icon::Person, "Me", &weight, crate::me::open)}
 				{row(Icon::Run, "Activities", &count(own, "activity", "activities"), move || tracker.open(Over::Activities))}
 				{row(Icon::Repeat, "Intervals", &count(sets, "set", "sets"), move || tracker.open(Over::Intervals))}
 			}
@@ -126,7 +119,6 @@ pub fn Screen(page: Page) -> Element {
 		ScreenHead { title: page.title() }
 		div { class: "food-body",
 			match page {
-				Page::You => rsx! { You {} },
 				Page::Recording => rsx! { Recording {} },
 				Page::Voice => rsx! { Announcements {} },
 				Page::Heart => rsx! { Heart {} },
@@ -255,54 +247,6 @@ fn link(tracker: Tracker, url: &'static str, label: &str) -> Element {
 				});
 			},
 			"{label}"
-		}
-	}
-}
-
-/// Notes today's weight, which the Food Tracker and the metrics share.
-pub fn weigh(tracker: Tracker, kg: f64) {
-	let date = tracker.today();
-	tracker.write(move |store| {
-		zenosyne_core::food::Store::at(store.path())
-			.put_weight(zenosyne_core::food::Weight { date, kg })
-			.map(|()| None)
-	});
-}
-
-#[component]
-fn You() -> Element {
-	let tracker = use_context::<Tracker>();
-	let settings = tracker.settings();
-	let units = tracker.units();
-	let weight = tracker.data.read().as_ref().and_then(|data| data.weight_kg);
-	let shown = weight
-		.map(|kg| trimmed(units.weight(kg), 1))
-		.unwrap_or_default();
-	rsx! {
-		section { class: "food-card",
-			{choices(
-				"Units",
-				System::ALL.map(|system| (system, system.label(), system.note())),
-				settings.units,
-				set(tracker, |settings, units| settings.units = units),
-			)}
-		}
-		section { class: "food-card",
-			{segments(
-				"Energy",
-				[(false, "Kilocalories"), (true, "Kilojoules")],
-				Some(settings.kilojoules),
-				set(tracker, |settings, kilojoules| settings.kilojoules = kilojoules),
-			)}
-			Number {
-				key: "{settings.units.label()}{shown}",
-				label: "Weight",
-				note: "The energy you burn follows from it. It is the same as in the Food Tracker, and is noted for today. Without it, 80 kg is assumed.",
-				value: shown,
-				unit: units.weight_unit(),
-				range: (units.weight(20.0).ceil(), units.weight(400.0).floor()),
-				on_change: move |weight| weigh(tracker, tracker.units().from_weight(weight)),
-			}
 		}
 	}
 }

@@ -1151,8 +1151,8 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 	Ok(())
 }
 
-/// More reads top to bottom as Notepad, Habits and Notes, People, Travel and
-/// Brain dump, then Routines and About, and every tile stays inside the
+/// More reads top to bottom as Notepad, Habits and Notes, Me and People, Travel
+/// and Brain dump, then Routines and About, and every tile stays inside the
 /// window. Its alarms are in the clock.
 #[test]
 fn the_more_menu_is_laid_out_in_rows_of_tiles() {
@@ -1164,7 +1164,7 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 		let rows = [
 			vec![at("Notepad")],
 			vec![at("Habits"), at("Notes")],
-			vec![at("People")],
+			vec![at("Me"), at("People")],
 			vec![at("Travel"), at("Brain dump")],
 			vec![at("Routines"), at("About")],
 		];

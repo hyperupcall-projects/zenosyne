@@ -216,7 +216,7 @@ impl Reader {
 			.collect();
 		for activity in done.into_iter().map(|id| activities.get(id)) {
 			let named = Some((activity.id.as_str(), activity.name.as_str()));
-			metrics.extend(catalog::fitness(self.settings.fitness.shown_in(), named));
+			metrics.extend(catalog::fitness(self.settings.appearance.units(), named));
 		}
 		let used = screen_store::used(self.database.borrow_mut().connection())?;
 		for (kind, subject, label) in used {
@@ -238,8 +238,8 @@ impl Reader {
 	}
 
 	fn built_in(&self) -> Vec<Metric> {
-		let mut metrics = catalog::built_in(self.settings.food.imperial);
-		metrics.extend(catalog::fitness(self.settings.fitness.shown_in(), None));
+		let mut metrics = catalog::built_in(self.settings.appearance.units());
+		metrics.extend(catalog::fitness(self.settings.appearance.units(), None));
 		metrics
 	}
 
@@ -312,7 +312,7 @@ impl Reader {
 			_ if name.starts_with("fitness.") => {
 				let activities = self.activities()?;
 				let named = Some((subject, activities.get(subject).name.as_str()));
-				catalog::fitness(self.settings.fitness.shown_in(), named)
+				catalog::fitness(self.settings.appearance.units(), named)
 					.into_iter()
 					.find(|metric| metric.key == *key)
 			}
