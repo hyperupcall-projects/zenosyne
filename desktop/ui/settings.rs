@@ -505,6 +505,12 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 
 fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
+		subsection_with_info(
+			zenosyne_core::footer::BOTTOM_NAVIGATION,
+			super::bottom_navigation::INFO,
+			super::bottom_navigation::view(state, metrics),
+			metrics
+		),
 		subsection("Reserve space", reserve_space(state, metrics), metrics),
 		subsection_with_info(
 			"Desktop transition",
@@ -515,11 +521,6 @@ fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		subsection("Borders", borders(state, metrics), metrics),
 		subsection("Dock", dock(state, metrics), metrics),
 		subsection("Side panel", panel(state, metrics), metrics),
-		subsection(
-			"Quick menus",
-			super::quick_menu_editor::view(state, metrics),
-			metrics
-		),
 		subsection_with_info(
 			"Keyboard shortcuts",
 			SHORTCUTS_INFO,
@@ -2391,12 +2392,12 @@ mod tests {
 		);
 
 		let positions: Vec<_> = [
+			"Bottom Navigation",
 			"Reserve space",
 			"Desktop transition",
 			"Borders",
 			"Dock",
 			"Side panel",
-			"Quick menus",
 			"Keyboard shortcuts",
 			"Multimonitor",
 			"Backups",

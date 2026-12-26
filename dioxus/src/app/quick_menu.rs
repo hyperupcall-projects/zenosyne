@@ -85,6 +85,21 @@ pub(super) fn use_choose() -> Callback<Choice> {
 	})
 }
 
+/// Whether what a circle or a wide button opens is the page on show.
+pub(super) fn use_is_current() -> impl Fn(Choice) -> bool + Copy {
+	let Navigation {
+		page, plan_view, ..
+	} = use_context::<Navigation>();
+	move |choice| match choice {
+		Choice::Add(_) => false,
+		Choice::Open(target) => match opened(target) {
+			Opens::Page(target) => page() == target,
+			Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
+			Opens::Clock | Opens::Me => false,
+		},
+	}
+}
+
 /// Both buttons with their circles, over the footer. `can_create` is whether
 /// anything can be added yet. Everything else opens before that.
 #[component]
@@ -105,22 +120,15 @@ pub(super) fn QuickMenus(can_create: bool) -> Element {
 #[component]
 fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
-	let Navigation {
-		page, plan_view, ..
-	} = use_context::<Navigation>();
 	let choose = use_choose();
+	let is_current = use_is_current();
 	let chosen = use_memo(move || config.read().mobile.fan(side).clone());
-	let is_current = |target| match opened(target) {
-		Opens::Page(target) => page() == target,
-		Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-		Opens::Clock | Opens::Me => false,
-	};
 	let chosen = chosen.read();
 	let circles = chosen.choices().map(|choice| {
 		let picture = picture(choice, &config.read().calendar);
 		Circle {
 			disabled: matches!(choice, Choice::Add(_)) && !can_create,
-			current: matches!(choice, Choice::Open(page) if is_current(page)),
+			current: is_current(choice),
 			..Circle::new(choice.name(), choice.label(), picture, move || {
 				choose.call(choice);
 			})

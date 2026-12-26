@@ -51,7 +51,7 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 					div { class: "fan-picker-head",
 						span { "{menu::position(index)}: " strong { "{settings.buttons[index]}" } }
 					}
-					{quick_menus::choices(
+					{bottom_navigation::choices(
 						"button",
 						settings.buttons[index],
 						|choice| settings.place(choice).is_some_and(|other| other != index),
@@ -98,7 +98,7 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 
 #[cfg(test)]
 mod tests {
-	use super::super::quick_menus::tests::{button, click, write};
+	use super::super::bottom_navigation::tests::{button, click, write};
 	use super::*;
 	use dioxus::html::{SerializedHtmlEventConverter, set_event_converter};
 	use zenosyne_core::quick_menu::QuickAction;

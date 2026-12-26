@@ -22,7 +22,7 @@ use crate::app::{
 };
 use crate::audio::{Audio, Pcm, Play};
 use crate::timeblocking::TaskStatus;
-use crate::ui::quick_menu_editor::Action as Editing;
+use crate::ui::bottom_navigation::Action as Editing;
 
 /// Whether anything moves, from the Animations setting. Every button reads it,
 /// so it is not handed down through each view.
@@ -77,6 +77,20 @@ pub enum Nav {
 	Clock,
 	Life,
 	Settings,
+	/// A page that only the footer has a button for.
+	Page(Page),
+}
+
+impl Nav {
+	/// The button that moves when the footer opens `page`.
+	pub fn of(page: Page) -> Self {
+		match page {
+			Page::MultiDay | Page::Month | Page::Agenda => Self::Plan,
+			Page::Timer => Self::Clock,
+			Page::Life => Self::Life,
+			_ => Self::Page(page),
+		}
+	}
 }
 
 /// How long after a tick the day can still turn out to be finished by it.
@@ -346,9 +360,9 @@ fn moment(state: &State, message: &Message) -> Option<Moment> {
 	use crate::timeblocking::Action as Plan;
 	let one = |cue, id: &String| Some(Moment::of(cue, id));
 	match message {
-		Message::Settings(crate::app::SettingsMessage::QuickMenus(Editing::Change(edit))) => {
+		Message::Settings(crate::app::SettingsMessage::BottomNavigation(Editing::Change(edit))) => {
 			let changed = state.config.mobile.clone().edit(*edit);
-			changed.map(|_| Moment::of(Cue::Arrange, crate::ui::quick_menu_editor::CHANGED))
+			changed.map(|_| Moment::of(Cue::Arrange, crate::ui::bottom_navigation::CHANGED))
 		}
 		Message::Task(TaskMessage::TaskToggled(id)) => {
 			let task = state.calendar.event(id).filter(|task| task.is_task())?;
@@ -527,12 +541,7 @@ fn nav(message: &Message) -> Option<Nav> {
 			NavigationMessage::ClockToggled => Some(Nav::Clock),
 			NavigationMessage::ScreenSelected(Screen::Life) => Some(Nav::Life),
 			NavigationMessage::ScreenSelected(Screen::Settings) => Some(Nav::Settings),
-			NavigationMessage::QuickPage(page) => match page {
-				Page::MultiDay | Page::Month | Page::Agenda => Some(Nav::Plan),
-				Page::Timer => Some(Nav::Clock),
-				Page::Life => Some(Nav::Life),
-				_ => None,
-			},
+			NavigationMessage::QuickPage(page) => Some(Nav::of(*page)),
 			_ => None,
 		},
 		Message::Calendar(

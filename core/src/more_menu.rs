@@ -32,8 +32,8 @@ pub enum Item {
 pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
-/// Its logs are at the bottom left of the panel instead, and its alarms are
-/// in the clock beside this menu.
+/// Its logs are in the footer instead, while a button there has them, and its
+/// alarms are in the clock beside this menu.
 pub const ROWS: [&[Item]; 5] = [
 	&[Item::Notepad, Item::Notes],
 	&[Item::Dashboards, Item::Measurements],

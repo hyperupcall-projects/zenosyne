@@ -39,7 +39,7 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.into_iter()
 		.zip([fit.clock_in_more, fit.life_in_more])
 		.filter_map(|(item, hidden)| hidden.then_some(item));
-	// What the quick menus alone lead to, while none of their circles does. The
+	// What the footer alone leads to, while none of its buttons does. The
 	// rows have some of it either way, and the clock has its place in the navbar.
 	let left_out = state
 		.config
@@ -47,7 +47,7 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.left_out()
 		.filter(|item| {
 			let elsewhere = OVERFLOW.contains(item) || ROWS.iter().any(|row| row.contains(item));
-			screen(*item).is_some() && !elsewhere
+			(screen(*item).is_some() || *item == Item::Logs) && !elsewhere
 		})
 		.collect::<Vec<_>>();
 	let rows = ROWS.len() + overflow.clone().count() + left_out.len();
@@ -189,10 +189,10 @@ fn tile<'a>(
 			content.into()
 		};
 
-	let action = if item == Item::Clock {
-		Some(NavigationMessage::ClockToggled)
-	} else {
-		destination.map(NavigationMessage::ScreenSelected)
+	let action = match item {
+		Item::Clock => Some(NavigationMessage::ClockToggled),
+		Item::Logs => Some(NavigationMessage::ActivityLogToggled),
+		_ => destination.map(NavigationMessage::ScreenSelected),
 	};
 	button(face)
 		.width(Fill)

@@ -1,6 +1,7 @@
 //! The quick menus: two buttons in the footer that each fan out rungs of circles.
 //! A circle adds something, or opens a page or a view of the calendar. The person
-//! chooses what every circle does, and how many there are.
+//! chooses what every circle does, and how many there are. The three [wide
+//! buttons](Wide) between and beside the two can do the same things.
 //!
 //! The desktop and the phone lay the circles out and aim at them by the same
 //! numbers. The phone's `quick_menu.js` aims as [`aim`] does.
@@ -68,8 +69,8 @@ impl Side {
 	/// What tells the two apart in Settings.
 	pub fn title(self) -> &'static str {
 		match self {
-			Self::Left => "Left button",
-			Self::Right => "Right button",
+			Self::Left => "Left round button",
+			Self::Right => "Right round button",
 		}
 	}
 
@@ -514,6 +515,88 @@ impl std::fmt::Display for Choice {
 	}
 }
 
+/// One of the footer's three wide buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Slot {
+	Left,
+	Middle,
+	Right,
+}
+
+impl Slot {
+	pub const ALL: [Self; 3] = [Self::Left, Self::Middle, Self::Right];
+
+	/// What tells the three apart in Settings.
+	pub fn title(self) -> &'static str {
+		match self {
+			Self::Left => "Left wide button",
+			Self::Middle => "Middle wide button",
+			Self::Right => "Right wide button",
+		}
+	}
+
+	/// A name for it in stylesheets and tests.
+	pub fn slug(self) -> &'static str {
+		match self {
+			Self::Left => "left",
+			Self::Middle => "middle",
+			Self::Right => "right",
+		}
+	}
+}
+
+/// What a wide button does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wide {
+	/// What is happening in the background, and the log of it.
+	Logs,
+	/// Between the calendar and the task lists.
+	Toggle,
+	/// The form that adds something.
+	Add,
+	/// What a circle can do.
+	#[serde(untagged)]
+	Circle(Choice),
+}
+
+impl Wide {
+	/// What the three do until someone chooses otherwise.
+	pub const USUAL: [Self; 3] = [Self::Logs, Self::Toggle, Self::Add];
+
+	/// Everything a wide button can do. Adding by hand is there once, as
+	/// [`Self::Add`].
+	pub fn all() -> impl Iterator<Item = Self> {
+		let circles = Choice::all().filter(|choice| *choice != Choice::Add(QuickAction::Manual));
+		Self::USUAL.into_iter().chain(circles.map(Self::Circle))
+	}
+
+	/// The word on the button.
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::Logs => footer::LOGS_LABEL,
+			Self::Toggle => "Toggle",
+			Self::Add => footer::ADD_LABEL,
+			Self::Circle(choice) => choice.name(),
+		}
+	}
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Logs => footer::LOGS_LABEL,
+			Self::Toggle => "Toggle calendar and tasks",
+			Self::Add => footer::ADD_LABEL,
+			Self::Circle(choice) => choice.label(),
+		}
+	}
+}
+
+impl std::fmt::Display for Wide {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(self.label())
+	}
+}
+
 /// The circles of one menu, rung by rung from the button out, and each rung from
 /// left to right. It has one rung to [`RUNGS`], and each has one circle to
 /// [`RING`].
@@ -610,7 +693,17 @@ pub struct Place {
 	pub circle: usize,
 }
 
-/// A change made to the menus in Settings.
+/// What Settings says while no wide button has the logs.
+pub const WITHOUT_LOGS: &str = "Logs is in More while no wide button has it. Only that button shows when something is being saved, or has failed.";
+
+/// Something in the footer that can be given something else to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+	Wide(Slot),
+	Circle(Place),
+}
+
+/// A change made to the footer in Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
 	/// Give a circle something else to do. If another circle does it already,
@@ -623,10 +716,14 @@ pub enum Edit {
 	/// The usual circles again. What only one of them can have goes back to it
 	/// from the other menu.
 	Reset(Side),
+	/// Give a wide button something else to do. It trades with another wide
+	/// button that does it already. A circle may do the same as one of them.
+	ChooseWide(Slot, Wide),
+	/// The usual three wide buttons again.
+	ResetWide,
 }
 
-/// What the footer's quick menus and the power button's menu do, on every
-/// device.
+/// What the footer's buttons and the power button's menu do, on every device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileSettings {
@@ -634,6 +731,9 @@ pub struct MobileSettings {
 	pub left: Fan,
 	#[serde(rename = "quick_menu_right")]
 	pub right: Fan,
+	/// What the wide buttons do, from left to right.
+	#[serde(rename = "wide_buttons")]
+	pub wide: [Wide; 3],
 	/// What holding the power button shows.
 	pub power_menu: crate::tilt_menu::TiltMenu,
 }
@@ -643,6 +743,7 @@ impl Default for MobileSettings {
 		Self {
 			left: Fan::usual(Side::Left),
 			right: Fan::usual(Side::Right),
+			wide: Wide::USUAL,
 			power_menu: Default::default(),
 		}
 	}
@@ -667,13 +768,22 @@ impl MobileSettings {
 		}
 	}
 
+	pub fn wide(&self, slot: Slot) -> Wide {
+		self.wide[slot as usize]
+	}
+
+	/// The first wide button that does this.
+	pub fn slot(&self, wide: Wide) -> Option<Slot> {
+		Slot::ALL.into_iter().find(|slot| self.wide(*slot) == wide)
+	}
+
 	/// What a circle does, if there is one there.
 	pub fn choice(&self, place: Place) -> Option<Choice> {
 		let rung = self.fan(place.side).0.get(place.rung)?;
 		rung.get(place.circle).copied()
 	}
 
-	fn slot(&mut self, place: Place) -> Option<&mut Choice> {
+	fn circle_mut(&mut self, place: Place) -> Option<&mut Choice> {
 		let rung = self.fan_mut(place.side).0.get_mut(place.rung)?;
 		rung.get_mut(place.circle)
 	}
@@ -710,25 +820,29 @@ impl MobileSettings {
 		self.fan(side).choices().nth(1).is_some()
 	}
 
-	/// The pages nothing else leads to that no circle opens, for More to have
-	/// instead.
+	/// What nothing else leads to while no circle or wide button does, for More to
+	/// have instead.
 	pub fn left_out(&self) -> impl Iterator<Item = Item> + '_ {
 		Page::ONLY_HERE
 			.into_iter()
-			.filter(|page| self.place(Choice::Open(*page)).is_none())
+			.filter(|page| {
+				let choice = Choice::Open(*page);
+				self.place(choice).is_none() && self.slot(Wide::Circle(choice)).is_none()
+			})
 			.filter_map(Page::item)
+			.chain(self.slot(Wide::Logs).is_none().then_some(Item::Logs))
 	}
 
-	/// Makes a change, and says which circle to have picked out after it.
-	pub fn edit(&mut self, edit: Edit) -> Option<Place> {
+	/// Makes a change, and says what to have picked out after it.
+	pub fn edit(&mut self, edit: Edit) -> Option<Part> {
 		match edit {
 			Edit::Choose(place, choice) => {
 				let before = self.choice(place)?;
-				if let Some(other) = self.place(choice).and_then(|other| self.slot(other)) {
+				if let Some(other) = self.place(choice).and_then(|other| self.circle_mut(other)) {
 					*other = before;
 				}
-				*self.slot(place)? = choice;
-				Some(place)
+				*self.circle_mut(place)? = choice;
+				Some(Part::Circle(place))
 			}
 			Edit::Add(side, rung) => {
 				if !self.can_add(side, rung) {
@@ -741,7 +855,7 @@ impl MobileSettings {
 				}
 				rungs[rung].push(choice);
 				let circle = rungs[rung].len() - 1;
-				Some(Place { side, rung, circle })
+				Some(Part::Circle(Place { side, rung, circle }))
 			}
 			Edit::Remove(place) => {
 				self.choice(place)?;
@@ -767,6 +881,17 @@ impl MobileSettings {
 				if rungs.is_empty() {
 					*self.fan_mut(other) = Fan::usual(other);
 				}
+				None
+			}
+			Edit::ChooseWide(slot, wide) => {
+				if let Some(other) = self.slot(wide) {
+					self.wide[other as usize] = self.wide(slot);
+				}
+				self.wide[slot as usize] = wide;
+				Some(Part::Wide(slot))
+			}
+			Edit::ResetWide => {
+				self.wide = Wide::USUAL;
 				None
 			}
 		}
@@ -858,7 +983,7 @@ mod tests {
 		let mut choose = |circle, action| {
 			let place = at(Side::Left, 0, circle);
 			let picked = settings.edit(Edit::Choose(place, Choice::Add(action)));
-			assert_eq!(picked, (circle < 4).then_some(place));
+			assert_eq!(picked, (circle < 4).then_some(Part::Circle(place)));
 			first_rung(&settings)
 		};
 		assert_eq!(choose(3, Event), adds([Voice, Picture, Text, Event]));
@@ -882,7 +1007,7 @@ mod tests {
 		// The left button's two rungs are full, but it can have a third.
 		assert!(!settings.can_add(Side::Left, 0) && !settings.can_add(Side::Left, 3));
 		let added = settings.edit(Edit::Add(Side::Left, 2)).unwrap();
-		assert_eq!(added, at(Side::Left, 2, 0));
+		assert_eq!(added, Part::Circle(at(Side::Left, 2, 0)));
 		assert_eq!(settings.left.counts(), [4, 4, 1]);
 		assert!(settings.can_add(Side::Left, 2) && !settings.can_add(Side::Left, 3));
 		// What it does was on no other circle.
@@ -926,6 +1051,45 @@ mod tests {
 		}
 		assert!(settings.is_default());
 		assert_eq!(settings.left_out().count(), 0);
+	}
+
+	#[test]
+	fn a_wide_button_does_anything_a_circle_can_and_trades_with_the_other_two() {
+		let mut settings = MobileSettings::default();
+		let month = Wide::Circle(Choice::Open(Page::Month));
+		let picked = settings.edit(Edit::ChooseWide(Slot::Middle, month));
+		assert_eq!(picked, Some(Part::Wide(Slot::Middle)));
+		assert_eq!(settings.wide, [Wide::Logs, month, Wide::Add]);
+		// Its circle stays.
+		assert!(settings.place(Choice::Open(Page::Month)).is_some());
+		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Add));
+		assert_eq!(settings.wide, [Wide::Add, month, Wide::Logs]);
+		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Add));
+		assert_eq!(settings.wide, [Wide::Add, month, Wide::Logs]);
+		settings.edit(Edit::ResetWide);
+		assert!(settings.is_default());
+
+		let all: Vec<_> = Wide::all().collect();
+		assert_eq!(all.len(), Choice::all().count() + 2);
+		for (index, wide) in all.iter().enumerate() {
+			let label = wide.label().to_lowercase();
+			assert!(label.contains(&wide.name().to_lowercase()), "{wide}");
+			assert!(
+				!all[..index]
+					.iter()
+					.any(|other| other.label() == wide.label())
+			);
+		}
+	}
+
+	#[test]
+	fn more_has_what_neither_a_circle_nor_a_wide_button_leads_to() {
+		let mut settings = MobileSettings::default();
+		let habits = Choice::Open(Page::Habits);
+		settings.edit(Edit::Remove(settings.place(habits).unwrap()));
+		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Habits]);
+		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Circle(habits)));
+		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Logs]);
 	}
 
 	#[test]
@@ -1147,6 +1311,10 @@ mod tests {
 		chosen.edit(Edit::Choose(at(Side::Left, 0, 1), Choice::Add(Event)));
 		chosen.edit(Edit::Remove(at(Side::Right, 2, 0)));
 		chosen.edit(Edit::Add(Side::Left, 2));
+		chosen.edit(Edit::ChooseWide(
+			Slot::Right,
+			Wide::Circle(Choice::Add(Voice)),
+		));
 		crate::settings::update(&path, |config: &mut crate::config::Config| {
 			assert_eq!(config.mobile, MobileSettings::default());
 			config.mobile = chosen.clone();
@@ -1170,6 +1338,26 @@ mod tests {
 		assert_eq!(first_rung(&mobile), chosen);
 		assert_eq!(mobile.left.rungs()[1], Fan::usual(Side::Left).rungs()[1]);
 		assert_eq!(mobile.right, Fan::usual(Side::Right));
+	}
+
+	#[test]
+	fn wide_buttons_that_make_no_sense_go_back_and_nothing_else_does() {
+		for bad in [
+			serde_json::json!(["logs", "hologram", "add"]),
+			serde_json::json!(["logs", "add"]),
+			serde_json::json!("logs"),
+		] {
+			let directory = tempfile::tempdir().unwrap();
+			let path = directory.path().join("test.db");
+			store(
+				&path,
+				serde_json::json!({"wide_buttons": bad, "quick_menu_right": [["life"]]}),
+			);
+			let loaded = load(&path);
+			assert_eq!(loaded.value.mobile.wide, Wide::USUAL, "{bad}");
+			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
+			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+		}
 	}
 
 	#[test]

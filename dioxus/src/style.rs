@@ -11,7 +11,7 @@ use zenosyne_core::calendar::colors;
 use zenosyne_core::config::AppearanceSettings;
 use zenosyne_core::dashboards::chart::Surface;
 use zenosyne_core::footer;
-use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
+use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS};
 use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
@@ -334,7 +334,8 @@ fn grid_variables(card: Color, dark: bool) -> String {
 }
 
 /// Each More tile's color for one scheme, and the ink drawn on it. The pages of
-/// the quick menus have tiles too while no circle opens them, and the clock and
+/// the quick menus and the logs have tiles too while the footer has none of them,
+/// and the clock and
 /// the More button are drawn in some of the same colors.
 fn more_variables(dark: bool) -> String {
 	let mut css = String::new();
@@ -342,6 +343,7 @@ fn more_variables(dark: bool) -> String {
 		.into_iter()
 		.chain(PHONE_ROWS.iter().flat_map(|row| row.iter().copied()))
 		.chain(Page::ONLY_HERE.into_iter().filter_map(Page::item))
+		.chain([Item::Logs])
 	{
 		let color = item.color(dark);
 		let slug = item.slug();

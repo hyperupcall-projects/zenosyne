@@ -121,9 +121,10 @@ something before the form opens:
 
 ### The quick menu
 
-The footer is in thirds, on the desktop and on Android: **Logs**, the same switch
-between Tasks and the timeline as at the top left, and **Add**, which opens the
-form. Where two thirds meet there is a round button. Press one and rungs of
+The bottom bar is in thirds, on the desktop and on Android, with a wide button in
+each: **Logs**, the same switch between Tasks and the timeline as at the top left,
+and **Add**, which opens the form. [You can change all of them](#bottom-navigation).
+Where two thirds meet there is a round button. Press one and rungs of
 circles fan out above it. Slide toward a circle until it is highlighted, then let
 go. For the first rung the direction is what counts, so a short flick is enough;
 slide further for the next ones. You can also tap or click the button and then a
@@ -144,16 +145,6 @@ finger cancels too.
   the first rung, **Life** and **People** on the second, and [**Notes**](./notes.md)
   at the top left.
 
-Change any of this in **Settings → Mobile preferences → Quick menus** on the phone,
-or **Settings → Desktop preferences → Quick menus** on the desktop. Both draw the
-menus as they fan out. Choose a circle to pick what it does, or a **+** to add a
-circle to a rung or another rung over the last. Each button can have up to three
-rungs of up to four circles. Nothing is on two circles at once: choosing what
-another circle has trades the two. If you take away the circle of a page that is
-nowhere else, such as Habits, the page is in **More** instead. On the phone that
-goes for Notes, People, Me and the clock too, which the desktop always has elsewhere. Database
-sync shares the menus between your devices.
-
 **View in calendar** previews the new items on the day or week before they
 are saved, on the desktop and on the phone. They have a dashed outline and a
 number, and what is on the calendar already is faded. On the phone, when several
@@ -164,6 +155,28 @@ A new task goes on the Inbox list unless it is given a date, and it is P3 until
 you choose another priority. That goes for the form and for a task typed into a
 list's field. Tasks captured from elsewhere, such as the browser extension, still
 have no priority until you triage them.
+
+### Bottom Navigation
+
+Change what the bottom bar does in **Settings → Mobile preferences → Bottom
+Navigation** on the phone, or **Settings → Desktop preferences → Bottom Navigation**
+on the desktop. Both draw the bar with one of its menus fanned out. Database sync
+shares the choices between your devices.
+
+- **The three wide buttons.** Choose one in the drawing, then what it should do:
+  Logs, the calendar and tasks switch, Add, or anything a circle can do. Choosing
+  what another wide button has trades the two. A circle can do the same thing as a
+  wide button. Where a name does not fit, only the picture is shown.
+- **The two round buttons.** Choose a circle to pick what it does, or a **+** to add
+  a circle to a rung or another rung over the last. Each button can have up to three
+  rungs of up to four circles. Nothing is on two circles at once: choosing what
+  another circle has trades the two.
+
+A page that neither a wide button nor a circle opens, and that is nowhere else, is
+in **More** instead, such as Habits. On the phone that goes for Notes, People, Me
+and the clock too, which the desktop always has elsewhere. **Logs** moves there as
+well when no wide button has it. Only the Logs button shows when something is being
+saved or has failed, so without it you will not see that in the bar.
 
 ### Quick-add keywords
 

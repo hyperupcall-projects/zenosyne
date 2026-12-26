@@ -1,18 +1,21 @@
-//! Settings → Desktop preferences → Quick menus: the footer's two menus drawn as
-//! they fan out. Click a circle, then what it should do. A + on a rung adds a
-//! circle to it, and one over the last rung adds another rung. The phone's
-//! settings have the same drawing of the same menus.
+//! Settings → Desktop preferences → Bottom Navigation: the footer, with one of its
+//! two menus drawn as it fans out. Click a wide button or a circle, then what it
+//! should do. A + on a rung adds a circle to it, and one over the last rung adds
+//! another rung. The phone's settings have the same drawing in the same place.
 
 use crate::ui::button;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
 use iced::widget::{column, container, pin, responsive, row, stack, text, tooltip};
 use iced::{Border, Center, Element, Fill, Point, Rectangle, Renderer, Size, Theme, mouse};
 use zenosyne_core::footer;
-use zenosyne_core::quick_menu::{self as menu, Choice, Edit, MobileSettings, Place, Side, Spot};
+use zenosyne_core::quick_menu::{
+	self as menu, Choice, Edit, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
+};
 use zenosyne_core::theme as look;
 
 use super::controls;
 use super::layout::Metrics;
+use super::nav_icon;
 use super::quick_menu::{BOLD, ButtonFace, Face, has};
 use crate::app::{Message, SettingsMessage, State};
 
@@ -22,19 +25,22 @@ const STAGE: Size = Size::new(320.0, 346.0);
 /// How far up the buttons' middles are.
 const FOOT: f32 = 26.0;
 /// How tall the drawn footer is.
-const BAR: f32 = 30.0;
+const BAR: f32 = 42.0;
 const BUTTON: f32 = 48.0;
 /// A choice in the picker.
 const TILE: Size = Size::new(66.0, 54.0);
 
-/// The mark that squashes the circle that was just changed.
-pub const CHANGED: &str = "quick-menu-circle";
+/// What the info symbol beside the heading says.
+pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. The phone has the same buttons, and Database sync keeps the two alike.";
 
-/// Which menu the drawing shows, and the circle picked out in it.
+/// The mark that squashes the button or circle that was just changed.
+pub const CHANGED: &str = "bottom-navigation-changed";
+
+/// Which menu the drawing shows, and what is picked out in it.
 #[derive(Debug)]
 pub struct Editor {
 	pub side: Side,
-	pub selected: Option<Place>,
+	pub selected: Option<Part>,
 }
 
 impl Default for Editor {
@@ -49,13 +55,13 @@ impl Default for Editor {
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
 	Show(Side),
-	/// A circle was clicked: it is picked out, or no longer.
-	Pick(Place),
+	/// A wide button or a circle was clicked: it is picked out, or no longer.
+	Pick(Part),
 	Change(Edit),
 }
 
 impl Editor {
-	/// Acts on `action`, and says whether that changed the menus.
+	/// Acts on `action`, and says whether that changed what the footer does.
 	pub fn update(&mut self, settings: &mut MobileSettings, action: Action) -> bool {
 		match action {
 			Action::Show(side) => {
@@ -67,8 +73,8 @@ impl Editor {
 				}
 				false
 			}
-			Action::Pick(place) => {
-				self.selected = (self.selected != Some(place)).then_some(place);
+			Action::Pick(part) => {
+				self.selected = (self.selected != Some(part)).then_some(part);
 				false
 			}
 			Action::Change(edit) => {
@@ -81,16 +87,12 @@ impl Editor {
 }
 
 fn message(action: Action) -> Message {
-	Message::Settings(SettingsMessage::QuickMenus(action))
+	Message::Settings(SettingsMessage::BottomNavigation(action))
 }
 
 pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let settings = &state.config.mobile;
-	let side = state.quick_menu_editor.side;
-	let selected = state
-		.quick_menu_editor
-		.selected
-		.and_then(|place| Some((place, settings.choice(place)?)));
+	let side = state.bottom_navigation.side;
 	let label = metrics.label();
 
 	let sides = Side::ALL.map(|option| {
@@ -112,19 +114,31 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	.spacing(metrics.spacing)
 	.width(Fill);
 
-	page = match selected {
-		Some((place, choice)) => page.push(picker(state, place, choice, metrics)),
-		None => page.push(
-			text("Click a circle to choose what it does, or a + to add one.")
-				.size(label)
-				.style(text::secondary),
-		),
+	let note = |note: &'static str| text(note).size(label).style(text::secondary);
+	let picker = match state.bottom_navigation.selected {
+		Some(Part::Wide(slot)) => Some(wide_picker(state, slot, metrics)),
+		Some(Part::Circle(place)) => settings
+			.choice(place)
+			.map(|choice| picker(state, place, choice, metrics)),
+		None => None,
 	};
+	page = page.push(picker.unwrap_or_else(|| {
+		note("Click a wide button or a circle to choose what it does, or a + to add a circle.")
+			.into()
+	}));
+	if settings.slot(Wide::Logs).is_none() {
+		page = page.push(note(menu::WITHOUT_LOGS));
+	}
 	let usual = *settings.fan(side) == menu::Fan::usual(side);
 	page.push((!usual).then(|| {
 		button(text("Put the usual circles back").size(label))
 			.style(controls::secondary)
 			.on_press(message(Action::Change(Edit::Reset(side))))
+	}))
+	.push((settings.wide != Wide::USUAL).then(|| {
+		button(text("Put the usual wide buttons back").size(label))
+			.style(controls::secondary)
+			.on_press(message(Action::Change(Edit::ResetWide)))
 	}))
 	.into()
 }
@@ -158,7 +172,7 @@ const ON_BUTTON: Spot = Spot {
 
 fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 	let settings = &state.config.mobile;
-	let side = state.quick_menu_editor.side;
+	let side = state.bottom_navigation.side;
 	let fan = settings.fan(side);
 	let counts = fan.counts();
 	let size = STAGE * scale;
@@ -175,16 +189,9 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 	let mut put = |content: Element<'a, Message>, at: Point| {
 		layers.push(pin(content).x(at.x).y(at.y).into());
 	};
-	for (word, middle) in [(footer::LOGS_LABEL, 0.16), (footer::ADD_LABEL, 0.84)] {
-		let width = 60.0;
-		let word = text(word)
-			.size(12.0 * scale)
-			.width(width * scale)
-			.center()
-			.style(text::secondary);
-		let top = STAGE.height - BAR / 2.0 - 8.0;
-		let left = STAGE.width * middle - width / 2.0;
-		put(word.into(), Point::new(left * scale, top * scale));
+	for slot in Slot::ALL {
+		let (bounds, wide) = (wide_bounds(slot), wide_button(state, slot, scale));
+		put(wide, Point::new(bounds.x * scale, bounds.y * scale));
 	}
 	for option in Side::ALL {
 		let shown = option == side;
@@ -224,7 +231,7 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 		let Some(choice) = settings.choice(place) else {
 			continue;
 		};
-		let selected = state.quick_menu_editor.selected == Some(place);
+		let selected = state.bottom_navigation.selected == Some(Part::Circle(place));
 		let circle = circle(state, place, choice, selected, scale);
 		put(circle, at(side, spot, menu::CIRCLE, scale));
 	}
@@ -268,6 +275,93 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 		.into()
 }
 
+/// Where a wide button is in the drawing, between the round ones.
+fn wide_bounds(slot: Slot) -> Rectangle {
+	let round = BUTTON + 6.0;
+	let third = STAGE.width / 3.0;
+	let (x, width) = match slot {
+		// Inside the frame's line.
+		Slot::Left => (1.0, third - round / 2.0 - 1.0),
+		Slot::Middle => (third + round / 2.0, third - round),
+		Slot::Right => (2.0 * third + round / 2.0, third - round / 2.0 - 1.0),
+	};
+	Rectangle::new(
+		Point::new(x, STAGE.height - BAR + 1.0),
+		Size::new(width, BAR - 2.0),
+	)
+}
+
+fn wide_button<'a>(state: &'a State, slot: Slot, scale: f32) -> Element<'a, Message> {
+	let wide = state.config.mobile.wide(slot);
+	let selected = state.bottom_navigation.selected == Some(Part::Wide(slot));
+	let size = wide_bounds(slot).size() * scale;
+	let content = column![
+		wide_picture(state, wide, 20.0 * scale),
+		text(wide.name())
+			.size(10.0 * scale)
+			.font(BOLD)
+			.line_height(1.1)
+			.wrapping(text::Wrapping::None),
+	]
+	.spacing(2.0 * scale)
+	.align_x(Center);
+	let button = button(container(content).center(Fill))
+		.width(size.width)
+		.height(size.height)
+		.padding(0)
+		.style(move |theme: &Theme, status| {
+			let mut style = controls::footer_neutral(theme, status);
+			if selected {
+				let palette = theme.extended_palette();
+				style.background = Some(palette.primary.weak.color.into());
+				style.text_color = palette.primary.weak.text;
+				style.border = Border {
+					color: palette.primary.base.color,
+					width: 3.0,
+					radius: 0.0.into(),
+				};
+			}
+			style
+		})
+		.on_press(message(Action::Pick(Part::Wide(slot))));
+	let mark = selected.then(|| state.motion.mark(CHANGED)).flatten();
+	container(super::motion::squash(button, mark))
+		.id(format!("wide-{}", slot.slug()))
+		.into()
+}
+
+/// What a wide button that does this shows.
+fn wide_picture<'a>(state: &State, wide: Wide, size: f32) -> Element<'a, Message> {
+	match wide {
+		Wide::Logs => super::layered_icon(footer::logs, size),
+		// The calendar, with the tasks in its corner.
+		Wide::Toggle => {
+			let main = nav_icon::view(nav_icon::Icon::Calendar, size, false);
+			let corner = container(nav_icon::view(nav_icon::Icon::Tasks, size * 0.5, false))
+				.padding(1)
+				.style(|theme: &Theme| container::Style {
+					background: Some(controls::card_color(theme).color.into()),
+					border: Border {
+						color: controls::nav_edge_color(theme),
+						width: 1.0,
+						radius: controls::RADIUS_SMALL.into(),
+					},
+					..Default::default()
+				});
+			let corner = container(corner).align_right(Fill).align_bottom(Fill);
+			container(stack![main, corner])
+				.width(size * 1.4)
+				.height(size)
+				.into()
+		}
+		Wide::Add => super::footer_icon(super::FooterIcon::Manual, size),
+		Wide::Circle(choice) => iced::widget::canvas(Face::of(choice, &state.config.calendar))
+			.width(size)
+			.height(size)
+			.into(),
+	}
+}
+
 fn circle<'a>(
 	state: &'a State,
 	place: Place,
@@ -303,7 +397,7 @@ fn circle<'a>(
 			style.shadow = controls::shadow(theme, look::MENU.alpha, 2.0, 8.0);
 			style
 		})
-		.on_press(message(Action::Pick(place)));
+		.on_press(message(Action::Pick(Part::Circle(place))));
 	let mark = selected.then(|| state.motion.mark(CHANGED)).flatten();
 	container(super::motion::squash(circle, mark))
 		.id(format!("circle-{}-{}", place.rung + 1, place.circle + 1))
@@ -342,44 +436,89 @@ fn picker<'a>(
 
 	let tiles = Choice::all().map(|choice| {
 		let elsewhere = settings.place(choice).is_some_and(|other| other != place);
-		tile(state, place, choice, choice == chosen, elsewhere)
+		tile(
+			wide_picture(state, Wide::Circle(choice), 24.0),
+			(choice.name(), choice.label()),
+			choice == chosen,
+			elsewhere,
+			Edit::Choose(place, choice),
+		)
 	});
-	let mut picker = column![
-		head,
+	choices(head, tiles, "circle", chosen, metrics)
+}
+
+/// Everything the wide button in `slot` could do.
+fn wide_picker<'a>(state: &'a State, slot: Slot, metrics: &Metrics) -> Element<'a, Message> {
+	let settings = &state.config.mobile;
+	let label = metrics.label();
+	let chosen = settings.wide(slot);
+	let head = row![
+		text(format!("{}: ", slot.title())).size(label),
+		text(chosen.label()).size(label).font(BOLD)
+	]
+	.width(Fill)
+	.wrap();
+	let tiles = Wide::all().map(|wide| {
+		let elsewhere = settings.slot(wide).is_some_and(|other| other != slot);
+		tile(
+			wide_picture(state, wide, 24.0),
+			(wide.name(), wide.label()),
+			wide == chosen,
+			elsewhere,
+			Edit::ChooseWide(slot, wide),
+		)
+	});
+	let page = match chosen {
+		Wide::Circle(choice) => choice,
+		_ => return choices(head, tiles, "wide button", None, metrics),
+	};
+	choices(head, tiles, "wide button", Some(page), metrics)
+}
+
+/// The tiles of a picker under its heading. `what` is being chosen for, and
+/// `chosen` is what it does, if a circle can do that.
+fn choices<'a>(
+	head: impl Into<Element<'a, Message>>,
+	tiles: impl Iterator<Item = Element<'a, Message>>,
+	what: &str,
+	chosen: impl Into<Option<Choice>>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let note = |note: String| text(note).size(metrics.label()).style(text::secondary);
+	let only_on_phone = chosen
+		.into()
+		.filter(|chosen| matches!(chosen, Choice::Open(page) if !has(*page)));
+	column![
+		head.into(),
 		iced::widget::Row::with_children(tiles)
 			.spacing(6)
 			.wrap()
 			.vertical_spacing(6),
-		text("A dot marks what another circle has. Choosing it trades the two.")
-			.size(label)
-			.style(text::secondary),
+		note(format!(
+			"A dot marks what another {what} has. Choosing it trades the two."
+		)),
 	]
+	.push(only_on_phone.map(|chosen| {
+		note(format!(
+			"{chosen} is only on the phone. Here its {what} is grayed out."
+		))
+	}))
 	.spacing(metrics.spacing)
-	.width(Fill);
-	if matches!(chosen, Choice::Open(page) if !has(page)) {
-		picker = picker.push(
-			text(format!(
-				"{chosen} is only on the phone. Here its circle is grayed out."
-			))
-			.size(label)
-			.style(text::secondary),
-		);
-	}
-	picker.into()
+	.width(Fill)
+	.into()
 }
 
+/// One of the things that something could do. `edit` makes it do that.
 fn tile<'a>(
-	state: &'a State,
-	place: Place,
-	choice: Choice,
+	picture: Element<'a, Message>,
+	(name, label): (&'static str, &'static str),
 	is: bool,
 	elsewhere: bool,
+	edit: Edit,
 ) -> Element<'a, Message> {
 	let content = column![
-		iced::widget::canvas(Face::of(choice, &state.config.calendar))
-			.width(24)
-			.height(24),
-		text(choice.name())
+		picture,
+		text(name)
 			.size(11)
 			.line_height(1.1)
 			.wrapping(text::Wrapping::None),
@@ -407,16 +546,10 @@ fn tile<'a>(
 		.height(TILE.height)
 		.padding(0)
 		.style(move |theme: &Theme, status| self::chosen(theme, status, is))
-		.on_press(message(Action::Change(Edit::Choose(place, choice))));
-	let button = tooltip(
-		button,
-		text(choice.label()).size(12),
-		tooltip::Position::Top,
-	)
-	.style(controls::surface);
-	container(button)
-		.id(format!("choose-{}", choice.name()))
-		.into()
+		.on_press(message(Action::Change(edit)));
+	let button =
+		tooltip(button, text(label).size(12), tooltip::Position::Top).style(controls::surface);
+	container(button).id(format!("choose-{}", name)).into()
 }
 
 fn dashed(color: iced::Color, width: f32) -> Stroke<'static> {
@@ -549,9 +682,38 @@ mod tests {
 		assert_eq!(settings.choice(place(1, 0)), page(menu::Page::Notes));
 		assert_eq!(settings.choice(place(2, 0)), page(menu::Page::Life));
 		// The circle stays picked out until it is clicked again.
-		assert_eq!(state.quick_menu_editor.selected, Some(place(1, 0)));
+		assert_eq!(
+			state.bottom_navigation.selected,
+			Some(Part::Circle(place(1, 0)))
+		);
 		click(&mut state, "circle-2-1");
-		assert_eq!(state.quick_menu_editor.selected, None);
+		assert_eq!(state.bottom_navigation.selected, None);
+	}
+
+	#[test]
+	fn a_wide_button_is_clicked_and_then_given_something_else_to_do() {
+		let mut state = State::blank();
+		click(&mut state, "wide-left");
+		assert!(simulator(&state, 380.0).find("Left wide button: ").is_ok());
+		click(&mut state, "choose-Month");
+		let month = Wide::Circle(Choice::Open(menu::Page::Month));
+		let wide = |state: &State| state.config.mobile.wide;
+		assert_eq!(wide(&state), [month, Wide::Toggle, Wide::Add]);
+		assert!(simulator(&state, 380.0).find(menu::WITHOUT_LOGS).is_ok());
+		// It stays picked out, and trades with one that does it already.
+		click(&mut state, "choose-Add");
+		assert_eq!(wide(&state), [Wide::Add, Wide::Toggle, month]);
+		click(&mut state, "wide-left");
+		assert_eq!(state.bottom_navigation.selected, None);
+		let messages: Vec<_> = {
+			let mut ui = simulator(&state, 380.0);
+			ui.click("Put the usual wide buttons back").unwrap();
+			ui.into_messages().collect()
+		};
+		for message in messages {
+			let _ = update(&mut state, message);
+		}
+		assert!(state.config.mobile.is_default());
 	}
 
 	#[test]
@@ -593,13 +755,13 @@ mod tests {
 		click(&mut state, "circle-1-1");
 		let messages: Vec<_> = {
 			let mut ui = simulator(&state, 380.0);
-			ui.click("Right button").unwrap();
+			ui.click("Right round button").unwrap();
 			ui.into_messages().collect()
 		};
 		for message in messages {
 			let _ = update(&mut state, message);
 		}
-		let editor = &state.quick_menu_editor;
+		let editor = &state.bottom_navigation;
 		assert_eq!((editor.side, editor.selected), (Side::Right, None));
 		let mut ui = simulator(&state, 380.0);
 		for name in [
@@ -631,21 +793,22 @@ mod tests {
 
 	/// Writes the drawing as images to `ZENOSYNE_QUICK_PREVIEW`, to look over.
 	#[test]
-	fn quick_menu_editor_preview() {
+	fn bottom_navigation_preview() {
 		let Some(folder) = std::env::var_os("ZENOSYNE_QUICK_PREVIEW") else {
 			return;
 		};
 		crate::fonts::install();
 		for (name, side, picked) in [
-			("left", Side::Left, false),
-			("right", Side::Right, false),
-			("picked", Side::Right, true),
+			("left", Side::Left, None),
+			("right", Side::Right, None),
+			("picked", Side::Right, Some("circle-1-1")),
+			("wide", Side::Left, Some("wide-middle")),
 		] {
 			for scheme in ["Light", "Dark"] {
 				let mut state = State::blank();
 				show(&mut state, side);
-				if picked {
-					click(&mut state, "circle-1-1");
+				if let Some(picked) = picked {
+					click(&mut state, picked);
 				}
 				let theme = crate::theme::Catalog::built_in()
 					.resolve(scheme)

@@ -30,6 +30,10 @@ pub const RETRYING_LABEL: &str = "Retrying...";
 /// Something failed and its log entry has not been looked at yet.
 pub const ERROR_LABEL: &str = "Error";
 
+/// The part of Settings that says what the footer's buttons do, first among the
+/// preferences of each app.
+pub const BOTTOM_NAVIGATION: &str = "Bottom Navigation";
+
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";

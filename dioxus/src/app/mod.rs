@@ -1,5 +1,6 @@
 //! Mobile application composition. Each service and screen owns its subscriptions.
 mod authentication;
+mod bottom_bar;
 mod calendar_state;
 mod calendar_view;
 mod google_calendars;

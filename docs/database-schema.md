@@ -669,7 +669,7 @@ fetch deletes it, so the item shows what Google has. A new task's row is kept.
 
 **The log.** Each write is logged when it is sent, saved, or refused
 (`operations::log_since`; also `log::info!`/`log::warn!`). The desktop shows
-these in **Logs** at the bottom left of the panel; the phone opens the same log
+these in **Logs**, usually at the bottom left of the panel; the phone opens the same log
 from its footer button. While writes are in flight, both activity labels read
 "Saving...". Database sync reads "Syncing...", or "Retrying..." while it is
 offline or waiting for another attempt, and an unread failure reads "Error".

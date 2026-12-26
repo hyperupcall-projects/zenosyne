@@ -4,8 +4,8 @@ use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::more_menu::{Item, PHONE_ROWS, Shape};
 
-/// `left_out` are the pages that no circle of the quick menus opens, which have
-/// tiles here until one does.
+/// `left_out` is what no button or circle in the footer opens, which has tiles
+/// here until one does.
 #[component]
 pub fn MoreSheet(
 	left_out: Vec<Item>,

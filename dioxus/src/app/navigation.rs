@@ -443,7 +443,7 @@ pub(super) fn Topbar() -> Element {
 
 /// The switch between the day's timeline and the task lists, which returns to
 /// the one last on show from anywhere else. It is at the top left and, for a
-/// thumb, in the middle of the footer.
+/// thumb, usually in the middle of the footer.
 #[component]
 pub(super) fn AgendaTasks(class: &'static str) -> Element {
 	let navigation = use_context::<Navigation>();
@@ -487,10 +487,17 @@ pub(super) fn AgendaTasks(class: &'static str) -> Element {
 				};
 				navigation.select_page(target);
 			},
-			span { class: "nav-agenda-tasks-icons", aria_hidden: "true",
-				span { class: "nav-agenda-tasks-main", {nav_icon(main_icon)} }
-				span { class: "nav-agenda-tasks-corner", {nav_icon(corner_icon)} }
-			}
+			{agenda_tasks_picture(main_icon, corner_icon)}
+		}
+	}
+}
+
+/// The one it was last on, with the other in its corner.
+pub(super) fn agenda_tasks_picture(main: NavIcon, corner: NavIcon) -> Element {
+	rsx! {
+		span { class: "nav-agenda-tasks-icons", aria_hidden: "true",
+			span { class: "nav-agenda-tasks-main", {nav_icon(main)} }
+			span { class: "nav-agenda-tasks-corner", {nav_icon(corner)} }
 		}
 	}
 }
