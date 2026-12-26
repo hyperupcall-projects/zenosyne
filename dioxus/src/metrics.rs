@@ -61,7 +61,7 @@ pub fn MetricField(
 			r#type: "button",
 			aria_haspopup: "dialog",
 			onclick: move |_| open.set(true),
-			span { {name.unwrap_or_else(|| "Choose a number…".to_owned())} }
+			span { {name.unwrap_or_else(|| "Choose a measurement…".to_owned())} }
 			span { aria_hidden: "true", "›" }
 		}
 		if open() {
@@ -121,10 +121,10 @@ pub fn MetricSheet(
 				class: "modal metric-sheet",
 				role: "dialog",
 				aria_modal: "true",
-				aria_label: "Choose a number",
+				aria_label: "Choose a measurement",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", if making() { "A number of your own" } else { "Numbers" } }
+					h2 { class: "modal-title", if making() { "A measurement of your own" } else { "Measurements" } }
 					div { class: "spacer" }
 					button {
 						class: "modal-close",
@@ -184,7 +184,11 @@ pub fn MetricSheet(
 
 /// What makes up a metric of the person's own.
 #[component]
-fn NewMetric(name: String, on_made: EventHandler<Metric>, on_back: EventHandler<()>) -> Element {
+pub(crate) fn NewMetric(
+	name: String,
+	on_made: EventHandler<Metric>,
+	on_back: EventHandler<()>,
+) -> Element {
 	let Numbers(mut current) = use_context();
 	let mut name = use_signal(|| name);
 	let mut unit = use_signal(String::new);
@@ -228,7 +232,7 @@ fn NewMetric(name: String, on_made: EventHandler<Metric>, on_back: EventHandler<
 				create();
 			},
 			p { class: "hint",
-				"You write it down yourself, on a dashboard, and can hold it against a rule like any other."
+				"You write it down yourself, under Measurements or on a dashboard, and can hold it against a rule like any other."
 			}
 			label { class: "metric-label",
 				"Name"
@@ -291,7 +295,11 @@ fn number(
 /// is only given one that did not come from it, such as when another metric
 /// clears the number, and then starts over.
 #[component]
-fn NumberField(label: &'static str, value: String, on_input: EventHandler<String>) -> Element {
+pub(crate) fn NumberField(
+	label: &'static str,
+	value: String,
+	on_input: EventHandler<String>,
+) -> Element {
 	let mut typed = use_hook(|| CopyValue::new(value.clone()));
 	let mut given = use_hook(|| CopyValue::new(0_u32));
 	if *typed.peek() != value {

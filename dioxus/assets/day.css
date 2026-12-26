@@ -2594,6 +2594,12 @@ button.unresolved-bar:focus-visible {
     font-size: 14px;
 }
 
+.life-milestones {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+
 .life-facts {
     display: grid;
     grid-template-columns: auto 1fr;

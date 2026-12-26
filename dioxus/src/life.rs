@@ -295,12 +295,17 @@ fn objective_card(
 	let bar = (objective.measure != Measure::None || objective.status == Status::Done)
 		.then(|| objective.progress(known).unwrap_or_default() * 100.0);
 	let detail = objective.measure_detail(known);
-	let facts = match (&objective.metric, known.measured(objective.id)) {
-		(Some(rule), Some(measured)) if objective.measure == Measure::Metric => {
-			measured.results.facts(&rule.target, today)
-		}
-		_ => Vec::new(),
-	};
+	let measured = known
+		.measured(objective.id)
+		.filter(|_| objective.measure == Measure::Metric);
+	let facts = measured
+		.map(|measured| measured.results.facts(&measured.target, today))
+		.unwrap_or_default();
+	// A single one is the objective itself.
+	let milestones = measured
+		.filter(|measured| measured.steps.len() > 1)
+		.map(|measured| measured.milestones(today))
+		.unwrap_or_default();
 	rsx! {
 		article { key: "{objective.id}", class: "life-objective",
 			div { class: "life-objective-head",
@@ -322,6 +327,15 @@ fn objective_card(
 					}
 				}
 			}
+			if !milestones.is_empty() {
+				h4 { class: "life-milestones", "Milestones" }
+				dl { class: "life-facts hint",
+					for (index, (name, stands)) in milestones.into_iter().enumerate() {
+						dt { key: "{index}", "{name}" }
+						dd { "{stands}" }
+					}
+				}
+			}
 			if !facts.is_empty() {
 				dl { class: "life-facts hint",
 					for (name, value) in facts {
@@ -340,7 +354,8 @@ mod tests {
 	use zenosyne_core::config::PERSONAL_AREA;
 	use zenosyne_core::habits::{Habit, Library};
 	use zenosyne_core::metrics::{
-		self, Comparison, Current, MetricKey, ObjectiveRule, Rule, Store, Target, Unit, objectives,
+		self, Comparison, Current, MeasurementRule, MetricKey, Milestone, Rule, Store, Target,
+		Unit, objectives,
 	};
 
 	fn config(today: NaiveDate) -> Config {
@@ -461,22 +476,21 @@ mod tests {
 		};
 		let objective = config.projects.objective_mut(id).unwrap();
 		objective.start = Some(today() - Days::new(30));
-		objective.measure_by(
-			ObjectiveRule {
-				target,
-				baseline: Some(220.0),
-			},
-			today(),
-		);
+		let mut rule = MeasurementRule::new(target, Some(220.0), today());
+		rule.add(Milestone::new(190.0, 0.0, today()));
+		store.put_rule(&rule).unwrap();
+		objective.measure_by(&rule, today());
 		let current = Current {
 			objectives: objectives::measure(&path, &config.projects, today()).unwrap(),
 			..Current::default()
 		};
 		let html = render_with(config, Page::Review, current);
 		for text in [
-			"198.4 lb · under 200 lb",
-			">Reached<",
-			"First met",
+			"198.4 lb · under 190 lb · 1 of 2 milestones",
+			">Milestones<",
+			">under 200 lb<",
+			">Reached ",
+			">Under way<",
 			&zenosyne_core::metrics::Period::day(today() - Days::new(2)).label(today()),
 		] {
 			assert!(html.contains(text), "{text} is missing from {html}");

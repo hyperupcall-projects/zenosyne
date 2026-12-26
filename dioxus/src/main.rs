@@ -33,6 +33,7 @@ mod habits;
 mod habits_charts;
 mod life;
 mod me;
+mod measurements;
 mod media_input;
 mod metrics;
 mod more;
@@ -510,6 +511,8 @@ enum Page {
 	Fitness,
 	/// More → Dashboards.
 	Dashboards,
+	/// More → Measurements.
+	Measurements,
 	Settings,
 }
 
@@ -521,7 +524,12 @@ impl Page {
 			Self::Do => 0,
 			Self::Tasks => 1,
 			Self::Plan => 2,
-			Self::Habits | Self::ScreenTime | Self::Food | Self::Fitness | Self::Dashboards => 3,
+			Self::Habits
+			| Self::ScreenTime
+			| Self::Food
+			| Self::Fitness
+			| Self::Dashboards
+			| Self::Measurements => 3,
 			Self::Life => 4,
 			Self::Settings => 5,
 		}

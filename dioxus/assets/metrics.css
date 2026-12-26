@@ -66,3 +66,66 @@
     width: 6em;
     flex: none;
 }
+
+/* Every measurement there is (dioxus/src/measurements.rs). */
+
+.measure-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px 4px;
+}
+
+.measure-head h1 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.measure-about {
+    margin: 0;
+}
+
+.measure-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+}
+
+.measure-name,
+.measure-value {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.measure-value {
+    flex: none;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.measure-uses {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.measure-chart {
+    display: flex;
+    flex-direction: column;
+    height: 150px;
+}
