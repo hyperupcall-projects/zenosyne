@@ -91,7 +91,6 @@ fn bars(days: &[StepDay], span: Span, start: NaiveDate) -> Vec<Bar> {
 #[component]
 pub fn Steps() -> Element {
 	let tracker = use_context::<Tracker>();
-	let has_sensor = use_hook(|| device::status().has_steps);
 	let mut span = use_signal(|| Span::Day);
 	let mut date = use_signal(|| tracker.today());
 	let mut picked = use_signal(|| None::<usize>);
@@ -114,30 +113,19 @@ pub fn Steps() -> Element {
 			Ok::<_, String>(days)
 		}
 	});
-	let phone = tracker.device();
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
-	if !data.has_steps && !phone.count_steps {
-		return rsx! {
-			{empty(
-				"No steps yet",
-				if has_sensor {
-					"The phone can count them all day, with its own step sensor."
-				} else {
-					"Steps are counted on a phone with a step sensor, and are shown here once they are synced."
-				},
-			)}
-			if has_sensor {
-				button {
-					class: "btn primary food-wide",
-					r#type: "button",
-					onclick: move |_| settings::count_steps(tracker, true),
-					"Count steps"
-				}
-			}
-		};
+	if !data.has_steps && !tracker.device().count_steps {
+		return empty(
+			"No steps yet",
+			if device::has_step_sensor() {
+				"The phone can count them all day. Turn that on in Zenosyne's Settings, under Fitness Tracker."
+			} else {
+				"Steps are counted on a phone with a step sensor, and are shown here once they are synced."
+			},
+		);
 	}
 	let loaded = days.read();
 	let (days, failed): (&[StepDay], _) = match loaded.as_ref() {

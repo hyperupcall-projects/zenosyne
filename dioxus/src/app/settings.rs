@@ -192,6 +192,9 @@ pub(super) fn SettingsPage() -> Element {
 				}
 				Tasks { config, calendars }
 				DistractionHabits {}
+				section { class: "settings-section", aria_label: "Fitness Tracker",
+					crate::fitness::StepCounting { config, heading: true }
+				}
 				if crate::assist::SUPPORTED {
 					section { class: "settings-section", aria_label: "Power button",
 						crate::assist::PowerButtonSettings { heading: true }
@@ -734,6 +737,7 @@ mod tests {
 			"Reminders",
 			"Tasks",
 			"Habits",
+			"Fitness Tracker",
 			"Database sync",
 			"Notes",
 			"Sleep",
