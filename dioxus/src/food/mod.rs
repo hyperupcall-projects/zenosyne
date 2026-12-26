@@ -26,6 +26,7 @@ mod trends;
 pub(crate) mod widgets;
 mod you;
 
+use crate::back::Back;
 use chrono::{Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
@@ -644,6 +645,9 @@ fn Navigation() -> Element {
 		)
 	};
 	rsx! {
+		if tab() != Tab::Home {
+			Back { undo: move |()| tracker.go(Tab::Home) }
+		}
 		nav { class: "food-nav", aria_label: "Food Tracker",
 			{Tab::ALL[..1].iter().map(|item| button(*item))}
 			{add}
@@ -689,9 +693,16 @@ fn NoticeBar() -> Element {
 
 /// The top of a screen: the way back, its title and what else it offers.
 #[component]
-fn ScreenHead(title: String, #[props(default)] actions: Option<Element>) -> Element {
+fn ScreenHead(
+	title: String,
+	#[props(default)] actions: Option<Element>,
+	/// Whether going back loses something that Back should ask about.
+	#[props(default)]
+	unsaved: bool,
+) -> Element {
 	let tracker = use_context::<Tracker>();
 	rsx! {
+		Back { undo: move |()| tracker.back(), unsaved }
 		header { class: "food-head",
 			button {
 				class: "food-round",

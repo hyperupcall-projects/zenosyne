@@ -1,5 +1,6 @@
 //! The Home tab, and the page of one app.
 
+use crate::back::Back;
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 use dioxus::prelude::*;
 use zenosyne_core::screen_time::plan;
@@ -459,6 +460,7 @@ pub fn AppHead() -> Element {
 	let label = state.label(&package);
 	rsx! {
 		div { class: "screen-app-head",
+			Back { undo: move |()| app.set(None) }
 			button {
 				class: "food-round",
 				r#type: "button",

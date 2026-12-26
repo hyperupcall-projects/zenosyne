@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
@@ -45,6 +46,7 @@ pub fn ScratchSheet(
 	let title = page.title();
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: on_close }
 			div { class: "modal editor", role: "dialog", aria_label: "{title}",
 				div { class: "modal-head",
 				{match page {
@@ -297,6 +299,7 @@ fn BrainDumpEditor(config: Signal<Config>, date: NaiveDate, on_back: EventHandle
 		.to_owned();
 	let title = date.format("%A, %B %-d, %Y").to_string();
 	rsx! {
+		Back { undo: on_back }
 		div { class: "sheet-row",
 			button { class: "btn", onclick: move |_| on_back.call(()), "Back to list" }
 			p { class: "brain-dump-editor-date", "{title}" }

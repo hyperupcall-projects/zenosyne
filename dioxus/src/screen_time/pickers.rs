@@ -2,6 +2,7 @@
 //! with their icons, the app picker, the apps a nudge applies to, and the
 //! timetables a rule follows.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::screen_time::Targets;
 use zenosyne_core::screen_time::report::Shizuku;
@@ -184,6 +185,7 @@ pub fn AppPicker(
 		.collect();
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close, unsaved: chosen() != selected }
 			div {
 				class: "modal screen-picker",
 				role: "dialog",

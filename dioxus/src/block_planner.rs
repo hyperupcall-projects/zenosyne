@@ -1,4 +1,5 @@
 //! The clock rail in the time-block sheet.
+use crate::back::Back;
 use chrono::Duration;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, Event, time_format::TimeFormat};
@@ -154,6 +155,7 @@ pub fn ClockRail(
 							menu.set(None);
 						}
 					},
+					Back { undo: move |()| menu.set(None) }
 					div {
 						class: "modal block-menu-dialog",
 						role: "dialog", aria_modal: "true", aria_label: "{title} actions",
@@ -310,6 +312,14 @@ fn ItemEditor(
 	let last = value.id.clone();
 	rsx! {
 		section { class: "block-rail-inline", aria_label: "Edit planned item",
+			Back {
+				undo: move |()| {
+					if !busy {
+						on_close.call(());
+					}
+				},
+				unsaved: value != initial,
+			}
 			h3 { class: "section-title", "{value.title}" }
 			div { class: "block-rail-item-fields",
 				TimeSpan {

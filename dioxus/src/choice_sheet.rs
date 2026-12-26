@@ -1,5 +1,6 @@
 //! A question about something just done, asked from the bottom of the screen:
 //! its answers in one card, and Cancel in another under it.
+use crate::back::Back;
 use dioxus::prelude::*;
 
 /// Asks `title`, and answers with the place of the choice pressed. Cancel, or
@@ -21,6 +22,7 @@ pub fn ChoiceSheet(
 				event.stop_propagation();
 				on_cancel.call(());
 			},
+			Back { undo: on_cancel }
 			div {
 				class: "choice-sheet",
 				role: "dialog",

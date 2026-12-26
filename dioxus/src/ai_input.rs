@@ -1,4 +1,5 @@
 //! AI controls shared by the task/event creation form.
+use crate::back::Back;
 use crate::{day, editor::worker, media_input};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use dioxus::prelude::*;
@@ -721,6 +722,7 @@ pub fn Controls(
 				else if !log().is_empty() { button { class:"btn",r#type:"button",onclick:move |_| debug.set(true),"Model debug" } }
 				if let Some(message) = error() { p {class:"editor-error",role:"alert","{message}"} }
 				if debug() {
+					Back { undo: move |()| debug.set(false) }
 					div {class:"modal-backdrop ai-debug",onpointerdown:move |event| { event.stop_propagation(); debug.set(false); },onkeydown:move |event| {if event.key() == Key::Escape { debug.set(false); }},
 						div {class:"modal",role:"dialog",aria_label:"Model debug",onpointerdown:move |event|event.stop_propagation(),
 							div {class:"modal-head",h2 {class:"modal-title","Model debug"} button {class:"modal-close",r#type:"button",onclick:move |_|debug.set(false),"×"}}
@@ -729,6 +731,13 @@ pub fn Controls(
 						}
 					}
 				}
+			}
+			Back {
+				undo: move |()| {
+					if !disabled {
+						on_close.call(());
+					}
+				},
 			}
 			button { class: "btn icon media-close", r#type: "button", aria_label: "Close", disabled, onclick: move |_| on_close.call(()), "×" }
 		}

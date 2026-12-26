@@ -124,6 +124,8 @@ pub fn Edit(activity: Activity) -> Element {
 			String::new()
 		}
 	});
+	let fields = move || (draft(), name(), distance(), met());
+	let opened = use_hook(fields);
 	let mut wrong = use_signal(|| None::<String>);
 	let mut deleting = use_signal(|| false);
 	let used = tracker.data.read().as_ref().map_or(0, |data| {
@@ -143,6 +145,7 @@ pub fn Edit(activity: Activity) -> Element {
 	rsx! {
 		ScreenHead {
 			title: if is_new { "New activity" } else { "Activity" },
+			unsaved: fields() != opened,
 			actions: (!is_new).then(|| rsx! {
 				button {
 					class: "food-round",
@@ -374,6 +377,8 @@ pub fn SetEdit(set: IntervalSet) -> Element {
 			.map(|(key, interval)| Row::of(key, interval))
 			.collect::<Vec<_>>()
 	});
+	let fields = move || (name(), rows());
+	let opened = use_hook(fields);
 	let mut wrong = use_signal(|| None::<String>);
 	let mut deleting = use_signal(|| false);
 	let id = set.id.clone();
@@ -408,6 +413,7 @@ pub fn SetEdit(set: IntervalSet) -> Element {
 	rsx! {
 		ScreenHead {
 			title: if is_new { "New interval set" } else { "Interval set" },
+			unsaved: fields() != opened,
 			actions: (!is_new).then(|| rsx! {
 				button {
 					class: "food-round",

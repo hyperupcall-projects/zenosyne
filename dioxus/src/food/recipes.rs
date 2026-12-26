@@ -3,6 +3,7 @@
 //! Recipes: meals built from several foods, logged like one. After
 //! OpenNutriTracker's `features/recipe`.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::recipe::tags;
@@ -172,16 +173,21 @@ pub fn RecipeEdit() -> Element {
 	let mut asking = use_signal(|| false);
 	let draft = recipe();
 	let food = draft.food();
-	let known = tracker
-		.data
-		.read()
-		.as_ref()
-		.is_some_and(|data| data.library.iter().any(|saved| saved.id() == draft.id));
+	let saved = tracker.data.read().as_ref().and_then(|data| {
+		let saved = data.library.iter().find(|saved| saved.id() == draft.id);
+		saved.cloned()
+	});
+	let known = saved.is_some();
+	let unsaved = match saved {
+		Some(saved) => saved != Saved::Recipe(draft.clone()),
+		None => !draft.name.is_empty() || !draft.ingredients.is_empty(),
+	};
 	let (amount, unit) = food.default_amount();
 	let id = draft.id.clone();
 	rsx! {
 		ScreenHead {
 			title: if known { "Edit recipe" } else { "New recipe" },
+			unsaved,
 			actions: rsx! {
 				if known {
 					button {
@@ -212,6 +218,7 @@ pub fn RecipeEdit() -> Element {
 		div { class: "food-body",
 			if asking() {
 				div { class: "food-card food-form", role: "alertdialog", aria_label: "Delete recipe?",
+					Back { undo: move |()| asking.set(false) }
 					strong { "Delete recipe?" }
 					p { class: "hint", "What you already logged from this recipe will be kept." }
 					div { class: "food-photo-buttons",

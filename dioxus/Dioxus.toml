@@ -18,7 +18,7 @@ long_description = "Master the day with Zenosyne"
 min_sdk = 24
 target_sdk = 34
 compile_sdk = 34
-proguard_rules = ["android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro"]
+proguard_rules = ["android/back.pro", "android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro"]
 # Shizuku lets screen time pause (suspend) blocked apps, so they turn gray on
 # the home screen; see android/kotlin/dev/kofler/zenosyne/screentime/Suspender.kt.
 # mapsforge draws the Fitness Tracker's offline maps; see fitness/OfflineMaps.kt.

@@ -1,4 +1,5 @@
 //! Phone calendar: a date picker above day grids, a month, or a schedule list.
+use crate::back::Back;
 use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::first_day::FirstDayOfWeek;
@@ -74,6 +75,13 @@ pub fn Planner(
 	let crate::habits::EventNames(names) = use_context();
 	let notes_store = try_use_context::<crate::notes::NotesStore>();
 	let mut expanded = use_signal(|| false);
+	// Whether the day shown was opened from the month, which Back returns to.
+	let mut from_month = use_signal(|| false);
+	use_effect(move || {
+		if view() != PlanView::MultiDay && *from_month.peek() {
+			from_month.set(false);
+		}
+	});
 	let month_open = use_signal(|| false);
 	let month_shown = use_signal(|| calendar::first_of_month(*anchor.peek()));
 	// Fewer columns can remove the one holding a range being chosen.
@@ -290,6 +298,12 @@ pub fn Planner(
 					}
 				}
 			}
+			if period == PlanView::MultiDay && from_month() {
+				Back { undo: move |()| view.set(PlanView::Month) }
+			}
+			if agenda_mode && expanded() {
+				Back { undo: move |()| expanded.set(false) }
+			}
 			if full_month || (agenda_mode && expanded()) {
 				div { class: "planner-weekdays",
 					for weekday in first.short_labels() {
@@ -303,19 +317,19 @@ pub fn Planner(
 						let rows = preview_for(dates)
 							.map(|snapshot| day::month_previews(snapshot, dates, &settings))
 							.unwrap_or_default();
-						month_grid(date, today, dates, &rows, &search, anchor, view, expanded, true)
+						month_grid(date, today, dates, &rows, &search, anchor, view, expanded, Some(from_month))
 					};
 					rsx! {
 						crate::calendar_gestures::SwipePages {
 							swipe_key: swipe_key.clone(),
 							previous: month_preview(previous, &previous_dates),
 							next: month_preview(next, &next_dates),
-							{month_grid(selected, today, &dates, &month_rows, &search, anchor, view, expanded, true)}
+							{month_grid(selected, today, &dates, &month_rows, &search, anchor, view, expanded, Some(from_month))}
 						}
 					}
 				}
 			} else if agenda_mode && expanded() {
-				{month_grid(selected, today, &calendar::month_grid(selected, first), &[], &search, anchor, view, expanded, false)}
+				{month_grid(selected, today, &calendar::month_grid(selected, first), &[], &search, anchor, view, expanded, None)}
 			}
 			if let Some(message) = error {
 				div { class: "planner-message", role: "alert",
@@ -370,8 +384,10 @@ fn month_grid(
 	mut anchor: Signal<NaiveDate>,
 	mut view: Signal<PlanView>,
 	mut expanded: Signal<bool>,
-	full_month: bool,
+	// The whole month as a page, and what to tell once a day is opened from it.
+	mut from_month: Option<Signal<bool>>,
 ) -> Element {
+	let full_month = from_month.is_some();
 	rsx! {
 		div { class: if full_month { "planner-dates full-month" } else { "planner-dates" },
 			for &date in dates {
@@ -389,7 +405,12 @@ fn month_grid(
 							aria_current: if date == today { "date" } else { "false" },
 							onclick: move |_| {
 								anchor.set(date);
-								if full_month { view.set(PlanView::MultiDay); } else { expanded.set(false); }
+								if let Some(from_month) = &mut from_month {
+									view.set(PlanView::MultiDay);
+									from_month.set(true);
+								} else {
+									expanded.set(false);
+								}
 							},
 							span { class: "planner-number", "{date.day()}" }
 							if full_month {

@@ -35,6 +35,7 @@ mod workout;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
@@ -780,6 +781,9 @@ fn Navigation() -> Element {
 		}
 	};
 	rsx! {
+		if tab() != Tab::Home {
+			Back { undo: move |()| tracker.go(Tab::Home) }
+		}
 		nav { class: "food-nav", aria_label: "Fitness Tracker",
 			{Tab::ALL[..1].iter().map(|item| button(*item))}
 			{home::add(tracker)}
@@ -831,19 +835,24 @@ fn ScreenHead(
 	/// Instead of only going back.
 	#[props(default)]
 	on_back: Option<EventHandler<()>>,
+	/// Whether going back loses something that Back should ask about.
+	#[props(default)]
+	unsaved: bool,
 ) -> Element {
 	let tracker = use_context::<Tracker>();
+	let back = move || match on_back {
+		Some(on_back) => on_back.call(()),
+		None => tracker.back(),
+	};
 	rsx! {
+		Back { undo: move |()| back(), unsaved }
 		header { class: "food-head",
 			button {
 				class: "food-round",
 				r#type: "button",
 				title: "Back",
 				aria_label: "Back",
-				onclick: move |_| match on_back {
-					Some(on_back) => on_back.call(()),
-					None => tracker.back(),
-				},
+				onclick: move |_| back(),
 				{icon(Icon::Back, 22)}
 			}
 			h2 { "{title}" }

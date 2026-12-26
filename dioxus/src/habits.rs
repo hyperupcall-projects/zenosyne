@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::back::Back;
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
@@ -591,6 +592,7 @@ pub fn RecordSheet(
 	if !linked {
 		return rsx! {
 			div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+				Back { undo: on_close }
 				div { class: "modal", onclick: |event| event.stop_propagation(),
 					p { "Choose a habit in this event's editor to record it." }
 					button { class: "btn", onclick: move |_| { on_edit.call(event.clone()); on_close.call(()); }, "Edit event" }
@@ -892,6 +894,7 @@ fn section_editor(ctx: Ctx, edit: &SectionEdit) -> Element {
 				event.prevent_default();
 				save();
 			},
+			Back { undo: move |()| ui.write().section_edit = None }
 			input {
 				class: "client-input",
 				r#type: "text",
@@ -997,6 +1000,7 @@ fn open_day(ctx: Ctx, id: &str, day: NaiveDate) {
 
 fn menu_overlay(mut ui: Signal<Ui>, menu: Element) -> Element {
 	rsx! {
+		Back { undo: move |()| ui.write().menu = None }
 		div { class: "habit-menu-dismiss", onclick: move |_| ui.write().menu = None }
 		div { class: "habit-menu", role: "menu", {menu} }
 	}
@@ -1123,9 +1127,10 @@ fn signed_percent(value: f64) -> String {
 }
 
 /// Loop's colored bar: back, the name, then the actions.
-fn page_header(ctx: Ctx, title: String, actions: Element) -> Element {
+fn page_header(ctx: Ctx, title: String, unsaved: bool, actions: Element) -> Element {
 	let mut ui = ctx.ui;
 	rsx! {
+		Back { undo: move |()| ui.write().back(), unsaved }
 		header { class: "habit-bar",
 			button { class: "habit-bar-button", title: "Back", aria_label: "Back",
 				onclick: move |_| ui.write().back(),
@@ -1232,7 +1237,7 @@ fn habit_page(
 
 	rsx! {
 		div { class: "habit-page", style: "{habit_color(habit.color)}",
-			{page_header(ctx, habit.name.clone(), rsx! {
+			{page_header(ctx, habit.name.clone(), false, rsx! {
 				button { class: "habit-bar-button", title: "Edit", aria_label: "Edit",
 					onclick: move |_| {
 						let saved = ctx.saved.peek();
@@ -1756,6 +1761,14 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 	} else {
 		"Create habit"
 	};
+	let opened = form
+		.id
+		.as_ref()
+		.and_then(|id| library.habits.iter().find(|habit| habit.id == *id))
+		.map_or_else(Form::new, Form::from_habit);
+	let mut current = form.clone();
+	current.error = None;
+	let unsaved = current != opened;
 	let kind_hint = match form.habit_kind {
 		Kind::Yes => "Tick it off when you do it. Doing it again that day counts the same.",
 		Kind::No => "Something to avoid. Every day you don't do it counts as a success.",
@@ -1772,7 +1785,7 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 
 	rsx! {
 		div { class: "habit-page", style: "{habit_color(form.color)}",
-			{page_header(ctx, title.to_owned(), rsx! {
+			{page_header(ctx, title.to_owned(), unsaved, rsx! {
 				button { class: "habit-bar-save", onclick: move |_| save_form(ctx), "Save" }
 			})}
 			form {
@@ -2104,6 +2117,7 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 	};
 	rsx! {
 		div { class: "modal-backdrop habit-dialog-backdrop", onclick: move |_| ui.write().day = None,
+			Back { undo: move |()| ui.write().day = None }
 			div {
 				class: "habit-dialog",
 				role: "dialog",
@@ -2270,6 +2284,7 @@ fn delete_confirmation(ctx: Ctx, library: &Library, settings: CalendarSettings) 
 	};
 	rsx! {
 		div { class: "modal-backdrop habit-dialog-backdrop", onclick: move |_| ui.write().confirm_delete = None,
+			Back { undo: move |()| ui.write().confirm_delete = None }
 			div { class: "habit-dialog", role: "alertdialog", aria_label: "Delete this habit?",
 				onclick: move |event| event.stop_propagation(),
 				h2 { class: "habit-dialog-title", "Delete this habit?" }
@@ -2533,6 +2548,26 @@ mod tests {
 		let html = render(ui, vec![habit]);
 		assert_offers(&html, &[">Value<", "Target 2"]);
 		assert!(!html.contains(">Calendar events<"), "{html}");
+	}
+
+	#[test]
+	fn back_asks_about_a_habit_form_only_once_it_was_changed() {
+		let asks = |form: Form| {
+			let ui = Ui {
+				page: Page::Form(Box::new(form)),
+				..Ui::default()
+			};
+			let habits = vec![run()];
+			crate::back::tests::asks(VirtualDom::new_with_props(
+				Harness,
+				HarnessProps { ui, habits },
+			))
+		};
+		for mut form in [Form::default(), Form::from_habit(&run())] {
+			assert!(!asks(form.clone()));
+			form.apply(FormAction::Name("Read".to_owned()));
+			assert!(asks(form));
+		}
 	}
 
 	#[test]

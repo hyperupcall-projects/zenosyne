@@ -14,6 +14,7 @@ mod tests;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::core::{Runtime, current_scope_id};
 use dioxus::prelude::*;
@@ -376,6 +377,7 @@ fn Header() -> Element {
 			}
 			{icon_button(board, Icon::Plus, "Add a widget", Some(Act::AddWidget(None)))}
 			if page.editing {
+				Back { undo: move |()| board.send(Act::Edit(false)) }
 				button {
 					class: "btn primary small",
 					r#type: "button",

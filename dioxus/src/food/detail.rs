@@ -410,9 +410,11 @@ pub fn Edit(food: Food) -> Element {
 		tracker.open(Screen::Detail(Box::new(food)));
 	};
 	let deleted = food.code.clone();
+	let mut typed = use_signal(|| false);
 	rsx! {
 		ScreenHead {
 			title: if is_new { "New food" } else { "Edit food" },
+			unsaved: typed(),
 			actions: (!is_new).then(|| rsx! {
 				button {
 					class: "food-round",
@@ -428,7 +430,7 @@ pub fn Edit(food: Food) -> Element {
 				}
 			}),
 		}
-		div { class: "food-body",
+		div { class: "food-body", oninput: move |_| typed.set(true),
 			if let Some(problem) = problem() {
 				p { class: "error-text", role: "alert", "{problem}" }
 			}

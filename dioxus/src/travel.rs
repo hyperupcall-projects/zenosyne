@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, Snapshot};
@@ -366,6 +367,7 @@ pub fn TravelSheet(
 
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div {
 				class: "modal",
 				role: "dialog",
@@ -433,6 +435,7 @@ fn place_row(sheet: Sheet, place: &Place, home: bool, rename: Option<&(u64, Stri
 					event.prevent_default();
 					sheet.save_rename();
 				},
+				Back { undo: move |()| renaming.set(None) }
 				label { class: "hint", r#for: "travel-rename", "Title" }
 				input {
 					id: "travel-rename",
@@ -563,6 +566,7 @@ fn trip_card(
 
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| open.set(None),
+			Back { undo: move |()| open.set(None) }
 			div {
 				class: "modal",
 				role: "dialog",
@@ -1201,6 +1205,11 @@ fn HomeField(mut config: Signal<Config>, mut error: Signal<Option<String>>) -> E
 				crate::app::settings::Info { title: "Home", text: "Your day’s travel starts and ends at Home. Place searches favor results near this address." }
 			}
 			if open() {
+				Back {
+					undo: move |()| {
+						reset_home_search(search_id, open, query, results, searched, searching, recents);
+					},
+				}
 				form {
 					class: "editor-row",
 					onsubmit: move |event| {

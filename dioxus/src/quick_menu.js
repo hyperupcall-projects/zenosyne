@@ -31,7 +31,10 @@ function open(menu) {
     if (opened() !== menu) close();
     menu.setAttribute('data-open', '');
     toggleOf(menu).setAttribute('aria-expanded', 'true');
+    told();
 }
+// Android's Back closes it too; see back.rs.
+const told = () => document.dispatchEvent(new Event('scriptedmenu'));
 function close() {
     press = null;
     const menu = opened();
@@ -39,6 +42,7 @@ function close() {
     menu.removeAttribute('data-open');
     toggleOf(menu).setAttribute('aria-expanded', 'false');
     show(menu, null);
+    told();
 }
 // The circle under the finger, named above the fan where no thumb covers it.
 function show(menu, circle, cancels = false) {
@@ -146,4 +150,4 @@ listen('keydown', e => {
 });
 listen('contextmenu', e => { if (e.target.closest?.('.quick-menu')) e.preventDefault(); });
 window.addEventListener('blur', close, {signal});
-window.__quickMenu = {abort() { close(); controller.abort(); }};
+window.__quickMenu = {close, abort() { close(); controller.abort(); }};

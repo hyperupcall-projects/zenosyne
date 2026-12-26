@@ -1,6 +1,7 @@
 //! More → About: what the app is for, who wrote it, its version and where
 //! its source code lives.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::about;
 
@@ -10,6 +11,7 @@ pub fn AboutSheet(on_close: EventHandler<()>) -> Element {
 		div {
 			class: "modal-backdrop",
 			onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div {
 				class: "modal",
 				role: "dialog",

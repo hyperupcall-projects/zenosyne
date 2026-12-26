@@ -11,6 +11,7 @@
 // The plan is only written on Android; elsewhere just the settings show.
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
+use crate::back::Back;
 use dioxus::prelude::*;
 // Dioxus's prelude re-exports an older JNI; use our direct dependency.
 #[cfg(target_os = "android")]
@@ -667,6 +668,7 @@ fn ReminderAlarmEditor(
 	};
 	rsx! {
 		div { class: "modal-backdrop reminder-editor-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close, unsaved: current != alarm || minutes() != alarm.minutes_before.unsigned_abs().to_string() }
 			form { class: "modal reminder-editor", role: "dialog", aria_modal: "true", aria_labelledby: "reminder-alarm-title",
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| { if event.key() == Key::Escape { event.prevent_default(); on_close.call(()); } },

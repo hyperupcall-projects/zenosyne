@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use zenosyne_core::config::Config;
@@ -863,6 +864,13 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 					}
 					div { class: "state-actions setup-actions",
 						if step != Step::Welcome {
+							Back {
+								undo: move |()| {
+									if !busy() {
+										go(step.previous());
+									}
+								},
+							}
 							button {
 								class: "btn",
 								disabled: busy(),

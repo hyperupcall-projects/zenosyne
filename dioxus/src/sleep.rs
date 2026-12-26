@@ -4,6 +4,7 @@
 
 use std::sync::Mutex;
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::calendar::{self, Event, sleep};
@@ -225,6 +226,7 @@ pub fn SleepSheet(event: Event, time_format: TimeFormat, on_close: EventHandler<
 		div {
 			class: "modal-backdrop",
 			onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div {
 				class: "modal sleep-sheet",
 				role: "dialog",

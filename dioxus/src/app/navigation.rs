@@ -1,5 +1,6 @@
 //! Page navigation and the transient selections shared by calendar surfaces.
 use super::*;
+use crate::back::Back;
 use zenosyne_core::theme::plan_layout::SWITCH_INTERVAL_LABEL;
 #[derive(Clone, Copy)]
 pub(super) struct Navigation {
@@ -214,6 +215,56 @@ pub(super) fn SelectionLifetime() -> Element {
 	rsx! {}
 }
 
+/// Adds `page` to the pages that led to it. Agenda is where the app opens, so
+/// everything before it is forgotten there.
+fn visit(trail: &mut Vec<Page>, page: Page) {
+	if page == Page::Do {
+		trail.clear();
+	} else {
+		trail.retain(|visited| *visited != page);
+		trail.push(page);
+	}
+}
+
+/// Back on a page with nothing open over it returns to the page before it, and
+/// in the end to today's agenda. Only from there does it leave the app.
+#[component]
+pub(super) fn PageHistory() -> Element {
+	let Session { config, .. } = use_context::<Session>();
+	let navigation = use_context::<Navigation>();
+	let Navigation {
+		current_day,
+		page,
+		scrolled,
+		follow_today,
+		pending_open,
+		..
+	} = navigation;
+	let Selection { selected_block, .. } = use_context::<Selection>();
+	let mut trail = use_hook(|| CopyValue::new(Vec::<Page>::new()));
+	// The page is turned to in many ways, and all of them end up here.
+	use_effect(move || visit(&mut trail.write(), page()));
+	let today = config.with(|config| day::today(&config.calendar));
+	let away = page() != Page::Do || current_day() != today;
+	rsx! {
+		if away {
+			Back {
+				under: true,
+				undo: move |()| {
+					if *page.peek() == Page::Do {
+						DayNav { current_day, selected_block, scrolled, follow_today, pending_open }
+							.go_to(day::today(&config.peek().calendar), true);
+					} else {
+						let before = trail.peek().iter().rev().nth(1).copied();
+						trail.write().pop();
+						navigation.select_page(before.unwrap_or(Page::Do));
+					}
+				},
+			}
+		}
+	}
+}
+
 #[component]
 pub(super) fn Topbar() -> Element {
 	let navigation = use_context::<Navigation>();
@@ -300,6 +351,7 @@ pub(super) fn Topbar() -> Element {
 	});
 	let plan_menu = plan_menu_open().then(|| {
 		rsx! {
+			Back { undo: move |()| plan_menu_open.set(false) }
 			div { class: "menu-dismiss", onclick: move |_| plan_menu_open.set(false) }
 			div { class: "plan-menu", role: "menu", aria_label: "Plan",
 				for view in PlanView::ALL {

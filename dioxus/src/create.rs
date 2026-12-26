@@ -1,6 +1,7 @@
 //! Adding things: a task with the quick-add keywords, an event, a time block,
 //! or a habit. Sleep is recorded from the calendar itself, as on the desktop.
 
+use crate::back::Back;
 use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
 use zenosyne_core::ai_input::events::ReviewDate;
@@ -451,6 +452,17 @@ pub fn CreateSheet(
 		// A whole screen rather than a card over the calendar. Cancel at its foot
 		// closes it, so the heading has no close of its own.
 		div { class: "modal-backdrop editor-backdrop create-backdrop",
+			Back {
+				undo: move |()| {
+					if !busy() {
+						on_close.call(());
+					}
+				},
+				unsaved: !busy()
+					&& (!title().trim().is_empty()
+						|| !description().trim().is_empty()
+						|| proposal_count > 0),
+			}
 			form { class: "modal editor create-sheet", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
 					span { class: "capture-heading",
@@ -838,6 +850,7 @@ fn FromMedia(disabled: bool, on_choose: EventHandler<Capture>) -> Element {
 #[component]
 fn MediaMenu(on_choose: EventHandler<Capture>, on_close: EventHandler<()>) -> Element {
 	rsx! {
+		Back { undo: on_close }
 		div { class: "menu-dismiss", onclick: move |_| on_close.call(()) }
 		div { class: "media-menu", role: "menu", aria_label: zenosyne_core::footer::MULTIMEDIA_TIP,
 			for option in Capture::MULTIMEDIA {

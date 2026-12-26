@@ -2,6 +2,7 @@
 //! headings or a card at a time, and the bar that says what was just done.
 //! Holding a task down picks it, and a card is swiped off with a finger.
 
+use crate::back::Back;
 use chrono::Duration;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::task_metadata::prose;
@@ -117,9 +118,14 @@ pub fn TaskList(
 	let error = LISTS.read().error.clone();
 	let pending = LISTS.read().pending.clone();
 	let menu_open = LISTS.read().menu.is_some();
+	let picking = LISTS.read().picks(tab, &world.shown()) > 0;
 	rsx! {
 		div { class: "task-list", id: "plan-list", "data-tab": "{tab.label()}",
+			if picking {
+				Back { undo: move |()| LISTS.write().unpick() }
+			}
 			if menu_open {
+				Back { undo: move |()| LISTS.write().menu = None }
 				div { class: "menu-dismiss", onclick: move |_| LISTS.write().menu = None }
 			}
 			{field(here, &world)}

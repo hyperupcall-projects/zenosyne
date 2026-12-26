@@ -6,6 +6,7 @@
 //! stops, each choice reading as a sentence. Only the handler that applies a
 //! change differs between editors.
 
+use crate::back::Back;
 use chrono::{Datelike, NaiveDate, Weekday};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, first_day::FirstDayOfWeek};
@@ -404,6 +405,7 @@ fn RepeatPreview(
 		div {
 			class: "modal-backdrop repeat-preview-backdrop",
 			onclick: move |_| on_month.call(None),
+			Back { undo: move |()| on_month.call(None) }
 			div {
 				class: "modal repeat-preview",
 				role: "dialog",

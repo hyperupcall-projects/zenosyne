@@ -3,6 +3,7 @@
 //! The pieces the Food Tracker's screens share: icons, rings, bars, dialogs.
 //! After OpenNutriTracker's `core/presentation/widgets`.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::{self, Food, Nutrient};
 pub use zenosyne_core::units::parse;
@@ -247,9 +248,13 @@ pub fn Dialog(
 	on_close: EventHandler<()>,
 	#[props(default)] footer: Option<Element>,
 	children: Element,
+	/// Whether closing it loses something that Back should ask about.
+	#[props(default)]
+	unsaved: bool,
 ) -> Element {
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close, unsaved }
 			div {
 				class: "modal food-dialog",
 				role: "dialog",

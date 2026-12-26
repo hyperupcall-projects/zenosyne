@@ -80,6 +80,7 @@ fn Shell() -> Element {
 		FitnessPublisher {}
 		polling::RefreshCalendar {}
 		settings::ThemePreference {}
+		crate::back::ScriptedMenus {}
 		AppFrame { calendar_view::Workspace {} }
 	}
 }

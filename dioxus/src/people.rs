@@ -13,6 +13,7 @@
 
 use std::path::PathBuf;
 
+use crate::back::Back;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -1278,6 +1279,11 @@ pub fn PeopleSheet(
 	let refresh_now = settings.clone();
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: move |()| {
+					if !saving {
+						on_close.call(());
+					}
+				} }
 			div { class: "modal editor people-sheet", role: "dialog", aria_label: "People",
 				div { class: "modal-head",
 					h2 { class: "modal-title", "People" }
@@ -1463,6 +1469,7 @@ fn LabelTools(store: Signal<Store>, settings: CalendarSettings, name: String) ->
 						let calls = store.write().begin_rename();
 						send_all(store, settings.clone(), calls);
 					},
+					Back { undo: move |()| store.write().close_label_tool() }
 					input {
 						class: "client-input people-grow",
 						r#type: "text",
@@ -1491,6 +1498,7 @@ fn LabelTools(store: Signal<Store>, settings: CalendarSettings, name: String) ->
 			let contacts = if count == 1 { "contact" } else { "contacts" };
 			rsx! {
 				div { class: "editor-confirm people-label-confirm", role: "alert",
+					Back { undo: move |()| store.write().close_label_tool() }
 					p { "Delete the label \u{201c}{name}\u{201d}? Its {count} {contacts} will be kept." }
 					div { class: "editor-row",
 						button {
@@ -1765,6 +1773,7 @@ fn ContactPanel(
 		.cloned()
 		.unwrap_or_else(|| edit.contact.clone());
 	rsx! {
+		Back { undo: move |()| store.write().go(Next::Close) }
 		div { class: "people-detail-head",
 			button {
 				class: "btn small people-back",
@@ -2017,6 +2026,7 @@ fn Footer(store: Signal<Store>, settings: CalendarSettings, open: Opened) -> Ele
 		};
 		return rsx! {
 			div { class: "editor-confirm people-footer", role: "alert",
+				Back { undo: move |()| store.write().keep_editing() }
 				p { "{leaving}" }
 				div { class: "editor-row",
 					button {

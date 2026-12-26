@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use crate::back::Back;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, Event};
@@ -430,6 +431,7 @@ pub fn NotesSheet(
 
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: on_close }
 			div { class: "modal editor", role: "dialog", aria_label: "Notes",
 				div { class: "modal-head",
 					div { class: "modal-titles", h2 { class: "modal-title", "Notes" } }
@@ -518,6 +520,7 @@ fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Eleme
 
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: on_back }
 			div { class: "modal editor note-editor", role: "dialog", aria_label: "Note",
 				div { class: "modal-head",
 					button {
@@ -573,6 +576,7 @@ fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Eleme
 					button { class: "btn", onclick: move |_| store.open_external(&external_id), "Open in default app" }
 					div { class: "note-swatches", {swatches} }
 					if confirm_delete() {
+						Back { undo: move |()| confirm_delete.set(false) }
 						p { class: "hint", "Delete this note from all devices?" }
 						div { class: "sheet-row",
 							button {
@@ -834,6 +838,7 @@ fn AttachNoteDialog(
 					on_close.call(());
 				}
 			},
+			Back { undo: on_close }
 			div {
 				class: "modal note-attach-dialog",
 				role: "dialog", aria_modal: "true", aria_label: "Attach note",

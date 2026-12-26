@@ -2,6 +2,7 @@
 //! objectives, habits and dashboards go by. The desktop's is in
 //! `desktop/ui/measurements.rs`.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::metrics::followed::{DESCRIPTION, NONE_YET, REMOVES_READINGS};
 use zenosyne_core::metrics::{self, Current, Measurement, Store};
@@ -101,6 +102,7 @@ pub(crate) fn MeasurementsPage() -> Element {
 				div {
 					class: "modal-backdrop",
 					onclick: move |_| making.set(false),
+					Back { undo: move |()| making.set(false) }
 					div {
 						class: "modal",
 						role: "dialog",
@@ -271,6 +273,7 @@ fn Details(
 		}
 		if shown.can_be_removed() {
 			if confirming() {
+				Back { undo: move |()| confirming.set(false) }
 				p { class: "hint", "Remove {name}? {REMOVES_READINGS}" }
 				div { class: "metric-line",
 					button {

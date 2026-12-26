@@ -254,6 +254,7 @@ pub fn Review() -> Element {
 			Some((*line, amount))
 		})
 		.collect();
+	let mut typed = use_signal(|| false);
 	let count = ready.len();
 	let invalid = lines
 		.iter()
@@ -274,8 +275,9 @@ pub fn Review() -> Element {
 	rsx! {
 		ScreenHead {
 			title: if tracker.writes_recipe() { "Check the ingredients" } else { "Check the items" },
+			unsaved: typed(),
 		}
-		div { class: "food-body",
+		div { class: "food-body", oninput: move |_| typed.set(true),
 			for line in lines {
 				ReviewLine { key: "{line.index}", line }
 			}

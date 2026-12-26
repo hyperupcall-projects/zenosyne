@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- Run as quick_menu.html says. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Closing scripted menus on Back</title>
+<div class="quick-menu">
+    <div class="quick-actions"><button class="quick-action"><span class="quick-name">Food</span></button><div class="quick-caption"></div></div>
+    <button class="quick-toggle" aria-expanded="false"></button>
+</div>
+<div id="actions" popover="auto">Edit</div>
+<pre id="result" data-status="running">Running…</pre>
+<script>
+    const told = [];
+    window.dioxus = {send: open => told.push(open)};
+</script>
+<script type="module" src="../src/quick_menu.js"></script>
+<script type="module">
+    // The scripts below wait for ever, as those of the app do.
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = '../src/scripted_menus.js';
+    document.head.append(script);
+    const result = document.querySelector('#result');
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const same = (actual, expected, message) => {
+        if (JSON.stringify(actual) !== JSON.stringify(expected))
+            throw new Error(`${message}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+    };
+    try {
+        for (let i = 0; i < 50 && !window.__scriptedMenus; i++) await delay(20);
+        const menus = window.__scriptedMenus;
+        same(menus.close(), false, 'nothing is open');
+
+        const menu = document.querySelector('.quick-menu'), toggle = menu.querySelector('.quick-toggle');
+        const {left, top} = toggle.getBoundingClientRect();
+        for (const type of ['down', 'up'])
+            toggle.dispatchEvent(new PointerEvent('pointer' + type, {bubbles: true, cancelable: true,
+                pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: left + 2, clientY: top + 2}));
+        same(menu.hasAttribute('data-open'), true, 'a tap opens the quick menu');
+        same(told.at(-1), true, 'and says so');
+        same(menus.close(), true, 'Back closes the quick menu');
+        same(menu.hasAttribute('data-open'), false, 'which is gone');
+        same(told.at(-1), false, 'and says so');
+
+        const actions = document.querySelector('#actions');
+        actions.showPopover();
+        await delay(50);
+        same(told.at(-1), true, "an event's actions say so");
+        same(menus.close(), true, 'Back closes them');
+        await delay(50);
+        same(actions.matches(':popover-open'), false, 'and they are gone');
+        same(told.at(-1), false, 'and say so');
+
+        // An event picked by holding it.
+        let let_go = 0;
+        const picked = document.createElement('div');
+        picked.className = 'grid-event calendar-selection';
+        document.body.append(picked);
+        window.__calendarGesture = {saved() { let_go++; picked.remove(); }};
+        same(menus.close(), true, 'Back lets go of a picked event');
+        same(let_go, 1, 'once');
+        picked.classList.add('calendar-draft');
+        document.body.append(picked);
+        same(menus.close(), false, 'a new time being chosen has its own Cancel');
+        result.dataset.status = 'passed';
+        result.textContent = 'PASS';
+    } catch (error) {
+        result.dataset.status = 'failed';
+        result.textContent = 'FAIL: ' + error.stack;
+    }
+</script>

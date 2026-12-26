@@ -92,6 +92,7 @@ fn Person(config: Signal<Config>, weight_kg: Option<f64>, on_close: EventHandler
 		Dialog {
 			title: "Me",
 			on_close,
+			unsaved: form.read().is_changed(),
 			footer: rsx! {
 				button {
 					class: "btn primary",

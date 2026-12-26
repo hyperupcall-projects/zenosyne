@@ -1,6 +1,7 @@
 //! Making a widget, or changing one. What it will look like stays on top
 //! while its settings scroll underneath.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::dashboards::chart::Ink;
 use zenosyne_core::dashboards::{Act, COLUMNS, Height, Range, WidgetEdit, WidgetForm, WidgetKind};
@@ -16,6 +17,7 @@ pub(super) fn Editor() -> Element {
 	let board = use_context::<Board>();
 	let page = board.page.read();
 	let mut spot = use_signal(|| None::<usize>);
+	let opened = use_hook(|| page.form().cloned());
 	let on_spot = use_callback(move |to| spot.set(to));
 	let mut edit = move |edit| {
 		if spot.peek().is_some() {
@@ -26,12 +28,14 @@ pub(super) fn Editor() -> Element {
 	let Some(form) = page.form() else {
 		return rsx! {};
 	};
+	let unsaved = opened.as_ref() != Some(form);
 	let new = form.id.is_none();
 	let ready = form.finish();
 	let kind = form.kind();
 	let parts = form.parts();
 	let height = parts.height.pixels();
 	rsx! {
+		Back { undo: move |()| board.send(Act::Close), unsaved }
 		header { class: "dash-head",
 			h2 { if new { "Add a widget" } else { "Change widget" } }
 			button {

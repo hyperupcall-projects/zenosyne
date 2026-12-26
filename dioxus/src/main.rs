@@ -16,6 +16,7 @@ mod alarms;
 mod android_logging;
 mod app;
 mod assist;
+mod back;
 mod block_planner;
 mod calendar_data;
 mod calendar_gestures;
@@ -79,6 +80,7 @@ use zenosyne_core::theme as look;
 use zenosyne_core::timeblocking as tb;
 use zenosyne_core::unresolved::Kind as UnresolvedKind;
 
+use back::Back;
 use day::{DayModel, DaySummary, EditContext, TimeBlock, TimedEvent};
 use plan::{PlanView, TaskTab};
 
@@ -307,6 +309,7 @@ fn java_file_path(
 fn App() -> Element {
 	let mut finished = use_signal(|| setup::Progress::load().finished);
 	use_context_provider(|| setup::Finished(finished));
+	back::provide();
 	if finished() {
 		rsx! {
 			app::Main {}
@@ -739,6 +742,7 @@ pub(crate) fn month_picker(
 	let picker = open().then(|| {
 		let heading = calendar::month_heading(month);
 		rsx! {
+			Back { undo: move |()| open.set(false) }
 			div { class: "month-dismiss", onclick: move |_| open.set(false) }
 			div { class: "month-picker", role: "dialog", aria_label: "Choose a day",
 				div { class: "month-head",
@@ -1739,6 +1743,7 @@ fn time_block_modal(
 	let planner_context = context.clone();
 	let on_saved = EventHandler::new(on_saved);
 	let mut backdrop_close = close;
+	let mut back_close = close;
 	let mut button_close = close;
 	let mut focus_close = close;
 	let mut focus = focus;
@@ -1764,6 +1769,13 @@ fn time_block_modal(
 					backdrop_close.set(None);
 				}
 			},
+			Back {
+				undo: move |()| {
+					if !writing() {
+						back_close.set(None);
+					}
+				},
+			}
 			div {
 				class: "modal",
 				onpointerdown: move |event| event.stop_propagation(),

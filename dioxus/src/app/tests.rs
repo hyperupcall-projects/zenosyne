@@ -289,3 +289,66 @@ fn topbar_orders_the_icons_and_opens_clock_life_and_settings() {
 		"Settings button did not select the Settings page"
 	);
 }
+
+#[test]
+fn back_returns_to_the_page_before_and_in_the_end_to_today() {
+	type Handles = Rc<Cell<Option<Navigation>>>;
+
+	#[derive(Clone, Default)]
+	struct Handle(Handles, Rc<std::cell::RefCell<crate::back::Steps>>);
+
+	fn pages(handle: Handle) -> Element {
+		let steps = use_context_provider(crate::back::Steps::default);
+		*handle.1.borrow_mut() = steps;
+		let config = use_signal(Config::default);
+		let revision = use_signal(|| 0);
+		use_context_provider(|| Session { config, revision });
+		let navigation = navigation::use_navigation(config);
+		use_context_provider(|| navigation);
+		let selection = navigation::use_selection();
+		use_context_provider(|| selection);
+		handle.0.set(Some(navigation));
+		rsx! { navigation::PageHistory {} }
+	}
+
+	let handle = Handle::default();
+	let mut dom = VirtualDom::new_with_props(pages, handle.clone());
+	dom.rebuild_in_place();
+	dom.render_immediate_to_vec();
+	let navigation = handle.0.get().unwrap();
+	let mut current_day = navigation.current_day;
+	let today = *current_day.peek();
+	let act = |dom: &mut VirtualDom, act: &dyn Fn()| {
+		dom.in_runtime(act);
+		dom.render_immediate_to_vec();
+		dom.render_immediate_to_vec();
+	};
+	let press = |dom: &mut VirtualDom| {
+		let steps = handle.1.borrow().clone();
+		act(dom, &|| steps.press());
+		*navigation.page.peek()
+	};
+
+	for page in [Page::Tasks, Page::Habits, Page::Food, Page::Habits] {
+		act(&mut dom, &|| navigation.select_page(page));
+	}
+	// A page that was returned to is not gone through twice.
+	assert!(press(&mut dom) == Page::Food);
+	assert!(press(&mut dom) == Page::Tasks);
+	assert!(press(&mut dom) == Page::Do);
+	assert!(handle.1.borrow().is_empty());
+
+	// What led to Agenda is forgotten there.
+	act(&mut dom, &|| navigation.select_page(Page::Life));
+	act(&mut dom, &|| navigation.select_page(Page::Do));
+	act(&mut dom, &|| navigation.select_page(Page::Settings));
+	assert!(press(&mut dom) == Page::Do);
+
+	// Another day goes back to today, and only then is Back Android's again.
+	dom.in_runtime(|| current_day.set(today.succ_opt().unwrap()));
+	act(&mut dom, &|| ());
+	assert!(!handle.1.borrow().is_empty());
+	assert!(press(&mut dom) == Page::Do);
+	assert_eq!(*current_day.peek(), today);
+	assert!(handle.1.borrow().is_empty());
+}

@@ -47,7 +47,10 @@ function deselect(quiet) {
     }
     selected = null;
     if (draft && !quiet) dioxus.send({cancel_range: true});
+    told();
 }
+// Android's Back lets go of a selection too; see back.rs.
+const told = () => document.dispatchEvent(new Event('scriptedmenu'));
 // Scrolling, zooming and leaving the app keep a draft; only its unfinished drag is dropped.
 function settle() {
     if (!selected?.draft) return deselect();
@@ -145,6 +148,7 @@ function lift(preview, grid, description, fields) {
     selected = { ...fields, preview, grid, when, startDelta: 0, endDelta: 0, saving: false, others: [] };
     grid.append(preview);
     render();
+    told();
     navigator.vibrate?.(20);
 }
 const clockParts = (minutes, grid = selected.grid) => {

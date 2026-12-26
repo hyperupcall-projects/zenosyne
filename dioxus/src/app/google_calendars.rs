@@ -4,6 +4,7 @@
 //! Google; the color is Zenosyne's own.
 
 use super::*;
+use crate::back::Back;
 use crate::editor::worker;
 use zenosyne_core::hex::HexColor;
 
@@ -230,6 +231,12 @@ pub(super) fn Row(
 							event.stop_propagation();
 							draft.set(None);
 						},
+						Back {
+							undo: move |()| draft.set(None),
+							unsaved: current.name != source.name
+								|| current.description != source.description
+								|| current.color != custom,
+						}
 						div {
 							class: "modal",
 							role: "dialog",

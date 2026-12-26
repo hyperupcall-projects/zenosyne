@@ -4,6 +4,7 @@
 //! `features/fasting`: nothing counts streaks, and it asks before it opens
 //! for the first time.
 
+use crate::back::Back;
 use chrono::Local;
 use dioxus::prelude::*;
 use zenosyne_core::clock;
@@ -194,6 +195,7 @@ fn Running(fast: Fast) -> Element {
 				"Target: {target} · since {since}"
 			}
 			if asking() {
+				Back { undo: move |()| asking.set(false) }
 				p { "End fast now? This will close the current session." }
 				div { class: "food-photo-buttons",
 					button {

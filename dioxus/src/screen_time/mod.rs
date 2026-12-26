@@ -24,6 +24,7 @@ mod pickers;
 #[cfg(test)]
 mod tests;
 
+use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
@@ -274,6 +275,9 @@ fn Shell() -> Element {
 fn Navigation() -> Element {
 	let state = use_context::<ScreenTime>();
 	rsx! {
+		if (state.tab)() != Tab::Home {
+			Back { undo: move |()| state.go(Tab::Home) }
+		}
 		nav { class: "food-nav screen-time-nav", aria_label: "Screen Time",
 			for item in Tab::ALL {
 				button {

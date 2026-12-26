@@ -569,6 +569,7 @@ fn Comment(workout: Workout, on_close: EventHandler<()>) -> Element {
 		Dialog {
 			title: "Comment",
 			on_close,
+			unsaved: text() != workout.comment,
 			footer: rsx! {
 				button { class: "btn", r#type: "button", onclick: move |_| on_close.call(()), "Skip" }
 				button { class: "btn primary", r#type: "button", onclick: save, "Save" }

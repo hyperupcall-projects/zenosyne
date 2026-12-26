@@ -1,4 +1,5 @@
 //! The mobile editor uses the same alarm document and profiles as desktop.
+use crate::back::Back;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 use dioxus::prelude::*;
 use zenosyne_core::{
@@ -271,6 +272,7 @@ pub fn PlacementControls(config: Signal<Config>) -> Element {
 	rsx! {
 		if let Some(at) = placement() {
 			div { class: "placement-bar alarm-placement-bar", role: "region", aria_label: "Set alarm",
+				Back { undo: move |()| placement.set(None) }
 				div { class: "placement-summary", aria_live: "polite",
 					strong { "{time_format::clock(at, format)} · {at.format(\"%a, %b %-d\")}" }
 					span { class: "hint", "Drag the purple needle or tap a time. Scroll and pinch to zoom." }
@@ -633,6 +635,7 @@ fn EditorSheet(alarm: Alarm, config: Signal<Config>) -> Element {
 	let pulses = profile.flash.pulses.max(1);
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| close(),
+			Back { undo: move |()| close() }
 			div { class: "modal alarm-editor", role: "dialog", aria_label: "Alarm",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",

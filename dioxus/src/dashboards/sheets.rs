@@ -1,6 +1,7 @@
 //! What opens over a dashboard: the list of them, what can be done with one
 //! or with a widget, and the small forms.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::dashboards::{Act, LogForm, Over, Page, Question, Template, View};
 
@@ -15,6 +16,7 @@ fn sheet(board: Board, title: &str, body: Element) -> Element {
 				event.stop_propagation();
 				board.send(Act::Close);
 			},
+			Back { undo: move |()| board.send(Act::Close) }
 			div {
 				class: "modal dash-sheet",
 				role: "dialog",

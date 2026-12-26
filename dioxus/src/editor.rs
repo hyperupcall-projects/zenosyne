@@ -8,6 +8,7 @@
 //! A sheet stays open while a write is running, so the result always has
 //! somewhere to land. Closing during one waits for it to finish.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::all_day::Mode;
 use zenosyne_core::calendar::event_options::{
@@ -245,10 +246,14 @@ pub(crate) fn Sheet(
 	#[props(default)] external_link: Option<String>,
 	color_chip: Option<Element>,
 	footer: Option<Element>,
+	/// Whether closing it loses something that Back should ask about.
+	#[props(default)]
+	unsaved: bool,
 	children: Element,
 ) -> Element {
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: on_close, unsaved }
 			div { class: "modal editor", role: "dialog", aria_label: "{title}",
 				div { class: "modal-head",
 					div { class: "modal-titles",
@@ -417,6 +422,7 @@ pub(crate) fn ColorChip(
 				"{source.name}"
 			}
 			if open() {
+				Back { undo: dismiss }
 				div { class: "color-menu-dismiss", onclick: move |_| dismiss.call(()) }
 				div {
 					class: "color-menu",
@@ -1101,6 +1107,7 @@ fn TaskEditor(
 					"Move to backlog"
 				}
 				if backlog_open() {
+					Back { undo: move |()| backlog_open.set(false) }
 					div { class: "editor-choices",
 						for section in tb::BacklogSection::ALL {
 							button {
@@ -1117,6 +1124,7 @@ fn TaskEditor(
 					}
 				}
 				if let Some(scope) = confirm_delete() {
+					Back { undo: move |()| confirm_delete.set(None) }
 					div { class: "editor-confirm", role: "alert",
 						if series {
 							p {
@@ -1161,6 +1169,7 @@ fn TaskEditor(
 						"Delete task"
 					}
 					if delete_menu() {
+						Back { undo: move |()| delete_menu.set(false) }
 						div { class: "editor-choices",
 							for (label, scope) in [
 								("Delete current task", SaveScope::Current),
@@ -1218,6 +1227,7 @@ fn EventEditor(
 		draft.loading = recurring;
 		draft
 	});
+	let mut opened = use_signal(|| draft.peek().clone());
 	let mut busy = use_signal(|| false);
 	let mut closing = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
@@ -1256,6 +1266,7 @@ fn EventEditor(
 					}
 					let loaded = loaded.paired_in(&occurrence, &events);
 					original.set(occurrence);
+					opened.set(loaded.clone());
 					draft.set(loaded);
 					error.set(None);
 				}
@@ -1477,6 +1488,7 @@ fn EventEditor(
 			}
 		}
 		if let Some((scope, with_tasks)) = pending_delete() {
+			Back { undo: move |()| pending_delete.set(None) }
 			div { class: "editor-confirm", role: "alert",
 				p {
 					match (scope, with_tasks) {
@@ -1515,6 +1527,7 @@ fn EventEditor(
 			}
 		} else {
 			if save_menu() {
+				Back { undo: move |()| save_menu.set(false) }
 				div { class: "editor-scope-menu",
 					button {
 						class: "btn editor-wide",
@@ -1537,6 +1550,7 @@ fn EventEditor(
 				}
 			}
 			if delete_menu() {
+				Back { undo: move |()| delete_menu.set(false) }
 				div { class: "editor-scope-menu",
 					if block_has_tasks {
 						button {
@@ -1671,6 +1685,7 @@ fn EventEditor(
 					on_input: move |value| draft.write().title = value,
 				}
 			},
+			unsaved: !busy() && !values.loading && draft() != opened(),
 			external_link,
 			color_chip: rsx! {
 				ColorChip { source, value: values.color_input.clone(), busy: is_busy,
@@ -2568,6 +2583,7 @@ fn SleepEditor(
 	// The night as Google has it, which the timer works from.
 	let seed = event.clone();
 	let mut saved_night = use_signal(move || seed);
+	let mut opened = use_signal(|| draft.peek().clone());
 	let mut busy = use_signal(|| false);
 	let mut closing = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
@@ -2679,6 +2695,7 @@ fn SleepEditor(
 				Ok(saved) => {
 					// Go to bed moved the bedtime: show the night as saved.
 					draft.set(calendar::EditDraft::from_event(&saved));
+					opened.set(draft.peek().clone());
 					saved_night.set(saved);
 					on_saved.call(());
 					if closing() {
@@ -2716,6 +2733,7 @@ fn SleepEditor(
 	let weekday = calendar::sleep::weekday_label(record.wake_date);
 	let footer = if pending_scope() {
 		rsx! {
+			Back { undo: move |()| pending_scope.set(false) }
 			p { class: "editor-status", "Change this night, future {weekday}s, or all days of the week from this night onward?" }
 			button {
 				class: "btn editor-wide",
@@ -2758,6 +2776,7 @@ fn SleepEditor(
 			title: "Sleep",
 			source,
 			on_close: close,
+			unsaved: !busy() && values != opened(),
 			footer,
 			if let Some(message) = error() {
 				p { class: "editor-error", role: "alert", "{message}" }
@@ -3127,6 +3146,7 @@ pub fn BlockTasks(
 	let search_text = query().trim().to_lowercase();
 	let browsing_habits = browse_habits();
 	let picker = rsx! {
+		Back { undo: move |()| gap.set(None) }
 		div { class: "editor-row",
 			strong { class: "editor-grow", "Add to block" }
 			button { class: "btn small", aria_label: "Close picker", onclick: move |_| gap.set(None), "×" }
@@ -3191,6 +3211,7 @@ pub fn BlockTasks(
 			p { class: "editor-error", role: "alert", "{message}" }
 		}
 		if let Some((task, ended)) = confirming() {
+			Back { undo: move |()| confirming.set(None) }
 			div { class: "editor-confirm", role: "alert",
 				p { "Repeat “{task.title}” with this block?" }
 				p { class: "hint",
@@ -3213,6 +3234,7 @@ pub fn BlockTasks(
 			}
 		}
 		if let Some(task) = series_choice() {
+			Back { undo: move |()| series_choice.set(None) }
 			div { class: "editor-confirm", role: "alert",
 				p { "Move repeating task “{task.title}”?" }
 				p { class: "hint",
@@ -3559,6 +3581,7 @@ pub(crate) fn ProjectsField(
 				if open() { "Done" } else { "Add project" }
 			}
 			if open() {
+				Back { undo: move |()| open.set(false) }
 				input {
 					class: "client-input",
 					r#type: "search",
@@ -3648,6 +3671,7 @@ pub(crate) fn DescriptionField(
 ) -> Element {
 	let mut popup_open = use_signal(|| false);
 	let mut popup_draft = use_signal(String::new);
+	let mut popup_opened = use_signal(String::new);
 	let lines = description_visual_lines(&value);
 	let rows = lines.clamp(2, 6);
 	let overflows = lines > 6;
@@ -3672,6 +3696,7 @@ pub(crate) fn DescriptionField(
 						r#type: "button",
 						onclick: move |_| {
 							popup_draft.set(value_for_open.clone());
+							popup_opened.set(value_for_open.clone());
 							popup_open.set(true);
 						},
 						"See more"
@@ -3683,6 +3708,7 @@ pub(crate) fn DescriptionField(
 			div {
 				class: "modal-backdrop editor-backdrop",
 				onclick: move |_| popup_open.set(false),
+				Back { undo: move |()| popup_open.set(false), unsaved: popup_draft() != popup_opened() }
 				div {
 					class: "modal editor-description-modal",
 					role: "dialog",
@@ -3846,6 +3872,7 @@ pub(crate) fn LabelsField(
 				if open() { "Done" } else { "Add label" }
 			}
 			if open() {
+				Back { undo: move |()| open.set(false) }
 				form {
 					onsubmit: move |event| {
 						event.prevent_default();
@@ -3979,6 +4006,7 @@ pub(crate) fn LocationField(
 				p { class: "editor-value", "{text}" }
 			}
 			if open() {
+				Back { undo: move |()| close_picker() }
 				div {
 					class: "editor-row",
 					input {
@@ -5005,6 +5033,19 @@ mod tests {
 		// Every section but Other has its icon.
 		assert_eq!(html.matches("class=\"section-icon\"").count(), 4);
 		assert!(!other.contains("section-icon"));
+	}
+
+	#[test]
+	fn back_closes_an_event_or_a_night_nobody_changed_without_asking() {
+		let _frozen = same_year();
+		let mut day = event("m1", "work", "Offsite");
+		day.all_day = true;
+		let mut night = event("night", "blocks", "Sleep");
+		night.details.sleep = Some(calendar::sleep::Record::planned(night.end.date_naive()));
+		for event in [event("m1", "work", "Sam OH"), day, night] {
+			let dom = VirtualDom::new_with_props(Harness, HarnessProps { event });
+			assert!(!crate::back::tests::asks(dom));
+		}
 	}
 
 	#[test]

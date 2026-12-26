@@ -1,5 +1,6 @@
 //! The More sheet: a picture tile for each of the app's other pages.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS, Shape};
 
@@ -30,6 +31,7 @@ pub fn MoreSheet(
 		div {
 			class: "modal-backdrop",
 			onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div {
 				class: "modal",
 				role: "dialog",

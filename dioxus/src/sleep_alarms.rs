@@ -7,6 +7,7 @@ use std::path::Path;
 #[cfg(any(target_os = "android", test))]
 use std::path::PathBuf;
 
+use crate::back::Back;
 use chrono::{Datelike, Timelike};
 use dioxus::prelude::*;
 #[cfg(any(target_os = "android", test))]
@@ -583,6 +584,7 @@ fn AlarmEditor(
 	let seconds = |ms: u32| ms as f32 / 1000.0;
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div { class: "modal sleep-alarm-editor", role: "dialog", aria_modal: "true", aria_labelledby: "sleep-alarm-title",
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| { if event.key() == Key::Escape { on_close.call(()); } },

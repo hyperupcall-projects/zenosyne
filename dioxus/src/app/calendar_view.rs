@@ -2,6 +2,7 @@
 use super::authentication::CalendarUnavailable;
 use super::calendar_state::{CalendarEffects, DayData, use_day_data};
 use super::*;
+use crate::back::Back;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Shape;
 
@@ -20,6 +21,7 @@ pub(super) fn Workspace() -> Element {
 	rsx! {
 		navigation::Topbar {}
 		navigation::SelectionLifetime {}
+		navigation::PageHistory {}
 		IssueTracker {}
 		CalendarEffects {}
 		sleep_controls::SleepStatus {}
@@ -100,6 +102,7 @@ pub(super) fn HeaderActions() -> Element {
 				"Actions"
 			}
 			if show_actions() {
+				Back { undo: move |()| show_actions.set(false) }
 				div { class: "month-dismiss", onclick: move |_| show_actions.set(false) }
 				div { class: "actions-menu", role: "menu", aria_label: "Actions",
 					button {

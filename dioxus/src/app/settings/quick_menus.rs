@@ -98,6 +98,9 @@ pub(super) fn QuickMenus(config: Signal<Config>) -> Element {
 	};
 	let usual = *fan == menu::Fan::usual(shown);
 	rsx! {
+		if place.is_some() {
+			crate::back::Back { undo: move |()| selected.set(None) }
+		}
 		div { class: "fan-sides", role: "group", aria_label: "Which quick menu",
 			for option in Side::ALL {
 				button {

@@ -191,6 +191,7 @@ pub fn Edit(workout: Workout) -> Element {
 		energy: energy(),
 		comment: comment(),
 	});
+	let opened = use_hook(|| form.peek().clone());
 	let weight = tracker
 		.data
 		.read()
@@ -247,7 +248,10 @@ pub fn Edit(workout: Workout) -> Element {
 		return rsx! {};
 	};
 	rsx! {
-		ScreenHead { title: if is_new { "Enter a workout" } else { "Edit the workout" } }
+		ScreenHead {
+			title: if is_new { "Enter a workout" } else { "Edit the workout" },
+			unsaved: form() != opened,
+		}
 		div { class: "food-body",
 			section { class: "food-card",
 				button {

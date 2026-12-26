@@ -1,6 +1,7 @@
 //! Sheet composition, separated from the calendar grid and persistent services.
 use super::calendar_state::DayData;
 use super::*;
+use crate::back::Back;
 use crate::focus;
 
 #[component]
@@ -520,6 +521,7 @@ pub(super) fn ViewForm() -> Element {
 		div {
 			class: "modal-backdrop",
 			onclick: move |_| view_sheet.set(None),
+			Back { undo: move |()| view_sheet.set(None) }
 			div {
 				class: "modal",
 				role: "dialog",
@@ -677,6 +679,7 @@ pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 	let log_entries = move || merged_log(database_sync_log(), google_log());
 	rsx! {
 		if show_log() {
+			Back { undo: move |()| show_log.set(false) }
 			div { class: "log-dismiss", onclick: move |_| show_log.set(false) }
 			div { class: "log-popover", role: "dialog", aria_label: "Logs",
 				h2 { class: "log-title", "Logs" }

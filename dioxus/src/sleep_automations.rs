@@ -1,3 +1,4 @@
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::{
 	config::Config,
@@ -132,6 +133,7 @@ fn AutomationEditor(
 		.unwrap_or(0);
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div { class: "modal sleep-alarm-editor", role: "dialog", aria_modal: "true", aria_labelledby: "sleep-automation-title",
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| { if event.key() == Key::Escape { on_close.call(()); } },

@@ -1,5 +1,6 @@
 //! Compact agenda lists for one, two or three days, or a month.
 
+use crate::back::Back;
 use chrono::{Duration, Months, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::search::Search;
@@ -209,6 +210,7 @@ pub fn AgendaSheet(
 	};
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
+			Back { undo: on_close }
 			div { class: "modal editor", role: "dialog", aria_label: "Agenda",
 				div { class: "modal-head",
 					div { class: "modal-titles",

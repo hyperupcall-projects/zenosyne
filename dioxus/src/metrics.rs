@@ -2,6 +2,7 @@
 //! the screens read, the sheet one is chosen from, and the fields of the rule
 //! it is held against. The desktop's are in `desktop/ui/target_editor.rs`.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::metrics::{
 	Agg, Better, Comparison, Current, Definition, Edit, Group, Kind, Metric, Store, TargetForm,
@@ -117,6 +118,7 @@ pub fn MetricSheet(
 				event.stop_propagation();
 				on_close.call(());
 			},
+			Back { undo: on_close }
 			div {
 				class: "modal metric-sheet",
 				role: "dialog",
@@ -135,6 +137,7 @@ pub fn MetricSheet(
 					}
 				}
 				if making() {
+					Back { undo: move |()| making.set(false) }
 					NewMetric { name: typed, on_made: on_pick, on_back: move |()| making.set(false) }
 				} else {
 					div { class: "modal-body",

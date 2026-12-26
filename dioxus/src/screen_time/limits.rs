@@ -1,6 +1,7 @@
 //! The Limits tab: groups of apps and websites, each with one shared daily
 //! limit, blocking and a schedule, and whether blocked apps are paused.
 
+use crate::back::Back;
 use chrono::{Duration, Local, TimeZone};
 use dioxus::prelude::*;
 use zenosyne_core::screen_time::report::Shizuku;
@@ -194,6 +195,7 @@ fn GroupEditor(id: u64, on_close: EventHandler<()>) -> Element {
 	};
 	rsx! {
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
 			div {
 				class: "modal screen-group-editor",
 				role: "dialog",
@@ -507,6 +509,7 @@ fn GroupEditor(id: u64, on_close: EventHandler<()>) -> Element {
 				}
 				div { class: "editor-footer",
 					if confirm_delete() {
+						Back { undo: move |()| confirm_delete.set(false) }
 						span { class: "hint", "Delete {group.name}?" }
 						button {
 							class: "btn danger",

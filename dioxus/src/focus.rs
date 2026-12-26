@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use crate::back::Back;
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
@@ -541,6 +542,7 @@ pub fn FocusSheet(
 		div {
 			class: "modal-backdrop focus-backdrop",
 			onpointerdown: move |event| event.stop_propagation(),
+			Back { undo: on_close }
 			div { class: "focus-page", role: "dialog", aria_label: "Focus: {title}",
 				header { class: "focus-head",
 					h2 { class: "focus-title", "{title}" }
@@ -561,6 +563,7 @@ pub fn FocusSheet(
 					}
 				}
 				if pomodoro_open {
+					Back { undo: move |()| menu.set(Menu::None) }
 					div { class: "focus-dismiss", onclick: move |_| menu.set(Menu::None) }
 				}
 				{sheet}
@@ -808,6 +811,7 @@ fn plan_card(card: PlanCard) -> Element {
 fn Popup(title: String, menu: Signal<Menu>, children: Element) -> Element {
 	let mut menu = menu;
 	rsx! {
+		Back { undo: move |()| menu.set(Menu::None) }
 		div { class: "focus-dismiss", onclick: move |_| menu.set(Menu::None) }
 		div { class: "focus-sheet", role: "dialog", aria_label: "{title}",
 			div { class: "focus-sheet-head",

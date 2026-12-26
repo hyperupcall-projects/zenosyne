@@ -70,3 +70,33 @@ rather than writing new ones in a view.
   settings, and on the phone also the system's reduced motion and silent mode.
   Ask for new frames only while something is moving. No information may be
   carried by movement or sound alone.
+
+# Back on the phone
+
+Android's Back (a swipe from the edge of the screen, or the button) leaves the
+app only from today's agenda with nothing open. Everywhere else it undoes the
+last thing that was opened. With every new feature for the phone app, decide what
+Back should do in it before it is finished, and build that in from the start. It
+should be what somebody would expect without being told.
+
+- **What needs it.** Whatever opens over something else or leads away from it: a
+  sheet, dialog, menu, popup or picker, a question such as "Delete this?", a
+  screen or tab inside a page, and a mode such as picking tasks, editing a layout
+  or placing an alarm. Parts of a page that only fold open do not.
+- **How.** Put `Back { undo }` from `dioxus/src/back.rs` among the elements that
+  are only there while it is open. `undo` does the same as its own ×, Cancel or
+  back button, and may do nothing while something is being saved. The newest goes
+  first by itself: a menu, then its sheet, then the page.
+- **Nothing is lost silently.** Where closing would throw away what was typed or
+  chosen, pass `unsaved`, and Back asks first. Leave it out where changes are
+  saved as they are made.
+- **Pages.** A new page in the navigation needs nothing: `PageHistory` in
+  `dioxus/src/app/navigation.rs` returns to the page before it, and in the end to
+  today's agenda. A page with tabs of its own first goes back to its first tab.
+- **Menus opened by a script** and not by Dioxus send `scriptedmenu` and are
+  listed in `dioxus/src/scripted_menus.js`.
+- **Leaving the app.** Never keep somebody in the app: once there is nothing to
+  undo, Back must be Android's again.
+- **Tests.** `dioxus/src/back/tests.rs` fails for a `modal-backdrop` or
+  `…-dismiss` element without a `Back` beside it. Test anything less plain, such
+  as what `unsaved` depends on, next to the feature.

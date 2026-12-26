@@ -5,6 +5,7 @@ mod world;
 pub(crate) use world::Gutter;
 
 use super::{Session, alarms, navigation, reminders};
+use crate::back::Back;
 use chrono::{DateTime, Duration, Local, NaiveTime, Timelike, Utc};
 use dioxus::prelude::*;
 use zenosyne_core::{
@@ -157,6 +158,7 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 		}
 	});
 	rsx! {
+		Back { undo: on_close }
 		div { class: "clock-dismiss", aria_hidden: "true", onclick: move |_| on_close.call(()) }
 		section {
 			id: "clock-popup", class: "clock-popup", role: "dialog", aria_label: "Time",

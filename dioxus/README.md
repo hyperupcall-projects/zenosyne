@@ -372,13 +372,24 @@ clean tree, because the manifest names the widget's resources.
   reminders and the Google client ID and secret. Other settings are edited
   in the iced application; this crate reloads the settings when they change.
 
+## Back
+
+Android's Back closes what was opened last: a menu, then the sheet under it, then
+a screen or tab inside the page. After that it returns to the page before, and in
+the end to today's agenda, from where it leaves the app. It asks before closing a
+form with changes that are not saved. `src/back.rs` keeps what there is to undo,
+and `android/kotlin/dev/kofler/zenosyne/back/Back.kt` hands Back to it only while
+there is something. `tests/scripted_menus.html` checks the menus that open and
+close in the page's own scripts.
+
 ## App structure
 
 `src/app/mod.rs` composes the mobile app and provides small state handles for
 sibling components. It does not read reactive values while rendering. Keep new
 subscriptions in the component or service that uses them:
 
-- `navigation.rs` owns page navigation, panel visibility and calendar selections.
+- `navigation.rs` owns page navigation, panel visibility and calendar selections,
+  and which page Android's Back returns to.
 - `polling.rs` observes local changes and runs the refresh/day-rollover timers.
 - `calendar_state.rs` reconciles fetched and cached days, derives display models,
   follows event links and publishes widget/reminder updates.

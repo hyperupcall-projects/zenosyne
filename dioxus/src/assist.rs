@@ -8,6 +8,7 @@
 //! touched, which keeps the app open as usual.
 
 // Dioxus's prelude re-exports an older JNI; use our direct dependency.
+use crate::back::Back;
 #[cfg(target_os = "android")]
 use ::jni;
 use dioxus::prelude::*;
@@ -155,17 +156,18 @@ pub fn Peek() -> Element {
 			"document.documentElement.classList.{method}('assist-peek');"
 		));
 	});
-	let dismiss = move |_| {
+	let mut dismiss = move || {
 		active.set(false);
 		send_to_back();
 	};
 	rsx! {
 		if active() {
+			Back { undo: move |()| dismiss() }
 			div {
 				class: "assist-peek-bar",
 				role: "button",
 				aria_label: "Dismiss Zenosyne",
-				onclick: dismiss,
+				onclick: move |_| dismiss(),
 				div { class: "assist-peek-handle" }
 				span { "Tap here to dismiss · tap anything below to open" }
 			}

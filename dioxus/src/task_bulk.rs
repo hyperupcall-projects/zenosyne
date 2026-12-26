@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use crate::back::Back;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use zenosyne_core::calendar::Event;
@@ -790,6 +791,7 @@ pub fn EditFields(
 	};
 	rsx! {
 		div { class: "bulk-form",
+			Back { undo: on_cancel }
 			label { class: "plan-sort",
 				span { "Edit {tasks}" }
 				select {
@@ -851,6 +853,7 @@ pub fn BulkWarning(
 	};
 	rsx! {
 		div { class: "modal-backdrop bulk-backdrop", onclick: move |_| on_cancel.call(()),
+			Back { undo: on_cancel }
 			div {
 				class: "modal bulk-warning",
 				role: "alertdialog",

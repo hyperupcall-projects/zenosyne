@@ -1,5 +1,6 @@
 //! Pinch zoom, long-press editing and new time ranges shared by Do and Plan's
 //! timed grids.
+use crate::back::Back;
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::TimeFormat;
@@ -67,6 +68,7 @@ pub fn RangeControls(on_confirm: EventHandler<TimeRange>) -> Element {
 	};
 	rsx! {
 		div { class: "placement-bar range-draft-bar", role: "region", aria_label: "Choose a time",
+			Back { undo: move |()| draft.set(None) }
 			div { class: "placement-actions",
 				button { class: "btn", onclick: move |_| draft.set(None), "Cancel" }
 				button { class: "btn primary", onclick: move |_| on_confirm.call(range), "Confirm time" }

@@ -4,6 +4,7 @@
 //! are shared settings (see [`zenosyne_core::timetables`]).
 
 use super::*;
+use crate::back::Back;
 use crate::time_span::{DurationSlider, TimeChip, TimeSpan};
 use zenosyne_core::calendar::span::Occupied;
 use zenosyne_core::calendar::time_format::TimeFormat;
@@ -302,6 +303,7 @@ pub(super) fn Section(calendars: Vec<calendar::Calendar>) -> Element {
 #[component]
 pub(super) fn ColorPopover(on_close: EventHandler<()>, children: Element) -> Element {
 	rsx! {
+		Back { undo: on_close }
 		div {
 			class: "popover-dismiss",
 			onclick: move |event| {
@@ -329,9 +331,16 @@ pub(crate) fn Editor(
 	format: TimeFormat,
 	on_done: EventHandler<Result<zenosyne_core::config::Config, String>>,
 ) -> Element {
+	// What it was opened with, to know whether closing it would lose anything.
+	let mut opened = use_hook(|| CopyValue::new(None::<Timetable>));
 	let Some(current) = draft() else {
+		opened.set(None);
 		return rsx! {};
 	};
+	if opened.peek().is_none() {
+		opened.set(Some(current.table.clone()));
+	}
+	let unsaved = opened.peek().as_ref() != Some(&current.table);
 	let mut change = move |edit: &dyn Fn(&mut Draft)| {
 		if let Some(draft) = draft.write().as_mut() {
 			edit(draft);
@@ -384,6 +393,7 @@ pub(crate) fn Editor(
 				event.stop_propagation();
 				draft.set(None);
 			},
+			Back { undo: move |()| draft.set(None), unsaved }
 			div {
 				class: "modal",
 				role: "dialog",

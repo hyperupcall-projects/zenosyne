@@ -4,6 +4,7 @@
 //! barcode, a photo or words. After OpenNutriTracker's `features/add_meal`
 //! and `features/scanner`.
 
+use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::search::{self, Filter, Found};
@@ -210,6 +211,9 @@ pub fn Add() -> Element {
 						"Recipes"
 					}
 				}
+			}
+			if panel().is_some() {
+				Back { undo: move |()| panel.set(None) }
 			}
 			match panel() {
 				Some(Panel::Barcode) => rsx! { BarcodePanel {} },
