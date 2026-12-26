@@ -278,7 +278,7 @@ impl Food {
 }
 
 /// The last "NN g" or "NN ml" in a serving's wording.
-fn metric_amount(text: &str) -> Option<f64> {
+pub(super) fn metric_amount(text: &str) -> Option<f64> {
 	let lower = text.to_lowercase();
 	let mut found = None;
 	let mut rest = lower.as_str();

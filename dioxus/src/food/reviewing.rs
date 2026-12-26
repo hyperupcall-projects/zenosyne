@@ -11,14 +11,14 @@ use zenosyne_core::food::parser::{self, Parsed};
 use zenosyne_core::food::search::{self, Match};
 use zenosyne_core::food::{Entry, reader};
 
-use super::add::{PhotoButtons, mention_label, photo_note};
+use super::add::mention_label;
 use super::detail::{AmountFields, energy_line};
 use super::widgets::{Icon, icon, parse, thumb};
 use super::{Screen, ScreenHead, Tracker, worker};
 use crate::media_input::{CAPTURES, Capture};
 
 /// Finds the foods that were read, then opens them for a check.
-async fn look_up(tracker: Tracker, parsed: Parsed) -> Result<(), String> {
+pub(super) async fn look_up(tracker: Tracker, parsed: Parsed) -> Result<(), String> {
 	let mut problems: Vec<String> = parsed.problems.iter().map(ToString::to_string).collect();
 	if parsed.mentions.is_empty() {
 		return Err(if problems.is_empty() {
@@ -168,50 +168,6 @@ pub fn Describe() -> Element {
 						}
 					}
 				}
-			}
-		}
-	}
-}
-
-/// The foods on a plate, read from a photo.
-#[component]
-pub fn PhotoPanel() -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut error = tracker.error;
-	let ai = tracker.config.read().voice.clone();
-	let ready = reader::reads_photos(&ai);
-	let note = photo_note(&ai);
-	let mut phase = use_signal(|| "");
-	rsx! {
-		div { class: "food-card food-panel",
-			p { class: "hint", "{note}" }
-			if ready {
-				PhotoButtons {
-					disabled: !phase().is_empty(),
-					on_photo: move |bytes: Vec<u8>| {
-						let ai = ai.clone();
-						error.set(None);
-						phase.set("Looking at the photo…");
-						spawn(async move {
-							let result = async {
-								let parsed = worker(move || {
-									reader::from_photo(&bytes, &ai).map_err(|error| format!("{error:#}"))
-								})
-								.await?;
-								phase.set("Finding the foods…");
-								look_up(tracker, parsed).await
-							}
-							.await;
-							phase.set("");
-							if let Err(message) = result {
-								error.set(Some(message));
-							}
-						});
-					},
-				}
-			}
-			if !phase().is_empty() {
-				p { class: "hint", role: "status", "{phase}" }
 			}
 		}
 	}

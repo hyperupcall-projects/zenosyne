@@ -275,7 +275,6 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 			"Porridge with banana",
 			"07:15 · 1 serving",
 			"Chickpea curry",
-			"Add food",
 		],
 	);
 	assert!(!html.contains("Set your daily goal"), "{html}");
@@ -283,6 +282,7 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
 	// The day is not split into meals, and nothing over it can be changed.
 	let (page, add) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	assert!(!page.contains("Add food"), "one button adds: {page}");
 	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " kg", " ml"] {
 		assert!(!page.contains(gone), "{gone}: {page}");
 	}
@@ -592,8 +592,7 @@ fn adding_offers_every_way_and_what_was_eaten_lately() {
 	assert_all(
 		&html,
 		&[
-			"Barcode",
-			"Photo",
+			"Picture",
 			"Describe",
 			"Recipes",
 			"Recently",
@@ -656,6 +655,39 @@ fn a_new_food_asks_for_its_label() {
 		"New food",
 	);
 	assert_all(&html, &["Energy", "Carbs", "Fat", "Protein", "Save"]);
+}
+
+#[test]
+fn a_label_that_was_read_is_checked_as_a_new_food() {
+	let html = render(
+		"edit-label",
+		false,
+		unchanged,
+		|tracker| {
+			let mut food = banana();
+			food.name = "Oat biscuits".into();
+			food.source = food::Source::Custom;
+			food.code = "7394376616228".into();
+			tracker.open(Screen::Edit(Box::new(food)));
+		},
+		"New food",
+	);
+	assert_all(
+		&html,
+		&[
+			r#"value="Oat biscuits""#,
+			r#"value="7394376616228""#,
+			r#"value="89""#,
+		],
+	);
+	// It is not saved yet, so there is nothing to delete.
+	assert!(!html.contains(r#"aria-label="Delete""#), "{html}");
+}
+
+#[test]
+fn a_day_without_food_has_no_section_for_it() {
+	let html = render("home-empty", false, unchanged, |_| {}, "food-nav");
+	assert!(!html.contains("<h3>Food</h3>"), "{html}");
 }
 
 #[test]
@@ -842,15 +874,15 @@ fn every_sheet_can_be_drawn() {
 fn the_calendar_line_sums_up_a_day() {
 	let units = Units::default();
 	let empty = Day::default();
-	// Nothing to say about a day without food or a goal.
-	assert_eq!(today::summary(&empty, true, units), None);
+	// Nothing to say about a day without food.
+	assert_eq!(today::summary(&empty, units), None);
 	let entry = Entry::new(now(), banana(), 200.0, Unit::Gram);
 	let mut day = Day {
 		entries: vec![entry],
 		..Day::default()
 	};
 	assert_eq!(
-		today::summary(&day, false, units),
+		today::summary(&day, units),
 		Some((0.0, "178 kcal".into(), "1 item".into()))
 	);
 	day.goals = food::store::goals(
@@ -861,13 +893,10 @@ fn the_calendar_line_sums_up_a_day() {
 		}],
 		now().0,
 	);
-	let (part, energy, _) = today::summary(&day, false, units).unwrap();
+	let (part, energy, _) = today::summary(&day, units).unwrap();
 	assert!(part > 0.05 && part < 0.12, "{part}");
 	assert!(energy.starts_with("178 / "), "{energy}");
-	// A goal to follow is shown for today only.
+	// A day with nothing logged has no line, even with a goal to follow.
 	day.entries.clear();
-	assert_eq!(today::summary(&day, false, units), None);
-	let (_, energy, note) = today::summary(&day, true, units).unwrap();
-	assert!(energy.starts_with("0 / "), "{energy}");
-	assert_eq!(note, "Nothing logged yet");
+	assert_eq!(today::summary(&day, units), None);
 }

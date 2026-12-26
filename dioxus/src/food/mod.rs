@@ -17,6 +17,7 @@ mod dialogs;
 mod fasting;
 mod home;
 mod nutrients;
+mod picture;
 mod recipes;
 mod reviewing;
 #[cfg(test)]

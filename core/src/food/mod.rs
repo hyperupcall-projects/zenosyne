@@ -16,12 +16,13 @@
 //! * [`open_food_facts`], [`usda`] and [`search`]: finding foods
 //! * [`parser`] and [`reader`]: foods from text, speech and photos
 //! * [`barcode`]: the number under a barcode in a photo
+//! * [`picture`]: whatever one photo says, by its barcode, label or look
 //!
 //! A diary entry keeps its own copy of the food, so the past never changes
 //! when a product or a recipe does. A value a database leaves out stays
 //! unknown and is never counted as zero without saying so. A model only names
-//! foods and amounts; what they hold always comes from a database or the
-//! person.
+//! foods and amounts, or copies a printed label; what they hold always comes
+//! from a database, the package or the person.
 
 pub mod barcode;
 pub mod diary;
@@ -32,6 +33,7 @@ pub mod meals;
 pub mod nutrients;
 pub mod open_food_facts;
 pub mod parser;
+pub mod picture;
 pub mod profile;
 pub mod ranking;
 pub mod reader;

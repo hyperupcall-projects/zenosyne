@@ -11,12 +11,11 @@ use super::Changes;
 use super::widgets::{Icon, Ring, icon};
 use crate::editor::worker;
 
-/// What a day's line says, or `None` for a day with nothing to say: one
-/// without food, unless it is today and there is a goal to follow.
-pub(super) fn summary(day: &Day, is_today: bool, units: Units) -> Option<(f64, String, String)> {
+/// What a day's line says, or `None` for a day with no food logged.
+pub(super) fn summary(day: &Day, units: Units) -> Option<(f64, String, String)> {
 	let eaten = day.eaten_kcal();
 	let goal = day.goal_kcal();
-	if day.entries.is_empty() && !(is_today && goal.is_some()) {
+	if day.entries.is_empty() {
 		return None;
 	}
 	let unit = units.energy_unit();
@@ -29,7 +28,6 @@ pub(super) fn summary(day: &Day, is_today: bool, units: Units) -> Option<(f64, S
 		None => format!("{} {unit}", units.energy_value(eaten)),
 	};
 	let note = match day.entries.len() {
-		0 => "Nothing logged yet".to_owned(),
 		1 => "1 item".to_owned(),
 		count => format!("{count} items"),
 	};
@@ -64,7 +62,7 @@ pub(crate) fn DayFood(
 				let store = Store::open()?;
 				let goals = food::store::goals(&settings, &store.weights()?, today);
 				let day = store.day(date, goals)?;
-				Ok(summary(&day, date == today, units).map(|line| (date, line)))
+				Ok(summary(&day, units).map(|line| (date, line)))
 			})
 			.await;
 			match read {

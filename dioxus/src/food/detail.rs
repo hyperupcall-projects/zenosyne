@@ -335,7 +335,15 @@ pub fn Edit(food: Food) -> Element {
 	let values =
 		use_hook(|| fields.map(|nutrient| (nutrient, Signal::new(text(start.get(nutrient))))));
 	let mut problem = use_signal(|| None::<&'static str>);
-	let is_new = food.name.is_empty();
+	// One that was read from a package has a name before it is saved.
+	let is_new = use_hook(|| {
+		food.code.is_empty()
+			|| tracker.data.peek().as_ref().is_none_or(|data| {
+				data.library
+					.iter()
+					.all(|saved| saved.id() != food.code.as_str())
+			})
+	});
 	let base = if liquid() { "ml" } else { "g" };
 	let amount = |name: &str| {
 		if per_serving() {
@@ -394,6 +402,12 @@ pub fn Edit(food: Food) -> Element {
 			source: Source::Custom,
 			liquid: liquid(),
 			serving: size,
+			// The package's words for a serving are about the size it had.
+			serving_label: if size == original.serving {
+				original.serving_label.clone()
+			} else {
+				String::new()
+			},
 			per_100: nutrients,
 			partial: false,
 			..original.clone()
@@ -410,7 +424,8 @@ pub fn Edit(food: Food) -> Element {
 		tracker.open(Screen::Detail(Box::new(food)));
 	};
 	let deleted = food.code.clone();
-	let mut typed = use_signal(|| false);
+	// What was read from a label would be lost too.
+	let mut typed = use_signal(|| is_new && food.per_100.kcal.is_some());
 	rsx! {
 		ScreenHead {
 			title: if is_new { "New food" } else { "Edit food" },

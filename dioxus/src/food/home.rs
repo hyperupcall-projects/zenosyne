@@ -238,38 +238,32 @@ fn macros(day: &Day) -> Element {
 	}
 }
 
-/// Everything eaten on a day, in the order it was.
+/// Everything eaten on a day, in the order it was. The button between the tabs
+/// adds to it, so without anything in it there is nothing to show.
 fn food_section(tracker: Tracker, date: NaiveDate, day: &Day) -> Element {
 	let mut dialog = tracker.dialog;
 	let units = tracker.units();
 	let format = tracker.config.read().appearance.time_format;
 	let entries = day.ordered((tracker.order)());
+	if entries.is_empty() {
+		return rsx! {};
+	}
 	rsx! {
 		section { class: "food-section", aria_label: "Food",
 			div { class: "food-section-head",
 				span { class: "food-chip-icon", {icon(Icon::Dinner, 22)} }
 				h3 { "Food" }
-				if !entries.is_empty() {
-					button {
-						class: "food-round food-section-more",
-						r#type: "button",
-						title: "Sort, copy or delete the day's food",
-						aria_label: "Sort, copy or delete the day's food",
-						onclick: move |_| dialog.set(Some(Dialog::Foods(date))),
-						{icon(Icon::More, 20)}
-					}
+				button {
+					class: "food-round food-section-more",
+					r#type: "button",
+					title: "Sort, copy or delete the day's food",
+					aria_label: "Sort, copy or delete the day's food",
+					onclick: move |_| dialog.set(Some(Dialog::Foods(date))),
+					{icon(Icon::More, 20)}
 				}
 			}
 			for entry in entries {
 				{entry_card(tracker, entry, units, format)}
-			}
-			button {
-				class: "food-add-row",
-				r#type: "button",
-				title: "Add food",
-				aria_label: "Add food",
-				onclick: move |_| tracker.add_to(date),
-				{icon(Icon::Plus, 20)}
 			}
 		}
 	}

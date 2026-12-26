@@ -46,13 +46,16 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   foods, when you press Search and not while you type: Open Food Facts allows
   10 searches a minute. Your own foods, recipes and what this device looked up
   before are found without a connection.
-- **Barcode** reads a photo of one, or its number typed in. The photo is read
-  on the device.
-- **Photo** and **Describe** turn a picture, or a sentence such as "2 eggs,
-  100g toast", into a list to check before it is saved. A plain list is read on
-  the device. Anything else goes to the text or image model chosen under
-  [Voice input](./voice-input.md), which only names foods and amounts: the
-  values always come from the food databases.
+- **Picture** takes a photo of whatever there is and finds out what it shows. A
+  barcode is read on the device and opens its product. If there is none, or its
+  product is unknown or lacks values, the image model chosen under
+  [Voice input](./voice-input.md) looks for nutrition facts and copies them into
+  a new food, for you to check and save. If there are none either, it names the
+  foods it can see, as a list to check. A barcode's digits can also be typed.
+- **Describe** turns a sentence such as "2 eggs, 100g toast" into a list to
+  check before it is saved. A plain list is read on the device. Anything else
+  goes to the text model. Models only name foods and amounts or copy a label:
+  no value is ever estimated by one.
 - **Recently** and **Saved** log again with one tap, with the last amount.
 - **Quick add** takes only energy, and macros if you know them. **New food**
   takes the values from a label.
@@ -89,7 +92,7 @@ This is not a medical application. The goals are estimates for adults: under
 
 ## With the rest of the app
 
-- **Do** shows a line above each day with what was eaten of the goal. Tapping it
+- **Do** shows a line above each day that has food logged, with what was eaten of the goal. Tapping it
   opens that day here. **Show on the calendar** under **Settings → More settings** turns it off.
 - The day turns over at the [calendar's day end](./calendar.md), so a snack after
   midnight still counts for the evening before.
@@ -101,7 +104,7 @@ This is not a medical application. The goals are estimates for adults: under
 | To | What |
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
-| The AI provider you chose | The sentence or the photo, only when a plain list was not enough |
+| The AI provider you chose | The sentence, only when a plain list was not enough, or the photo, only when its barcode was not |
 | Your sync server | What is recorded, like all other shared data |
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
 //! The ways to add food to a meal: what was eaten lately, a search, a
-//! barcode, a photo or words. After OpenNutriTracker's `features/add_meal`
+//! picture or words. After OpenNutriTracker's `features/add_meal`
 //! and `features/scanner`.
 
 use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::search::{self, Filter, Found};
-use zenosyne_core::food::{Food, Unit, barcode, reader};
+use zenosyne_core::food::{Food, Unit};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
-use super::widgets::{Icon, TextField, empty, icon, thumb};
-use super::{Screen, ScreenHead, Tracker, reviewing, worker};
-use crate::media_input::{CAPTURES, Capture};
+use super::picture::PicturePanel;
+use super::widgets::{Icon, empty, icon, thumb};
+use super::{Screen, ScreenHead, Tracker, worker};
 
 /// What the list shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,12 +42,6 @@ impl List {
 	}
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Panel {
-	Barcode,
-	Photo,
-}
-
 #[component]
 pub fn Add() -> Element {
 	let tracker = use_context::<Tracker>();
@@ -64,7 +58,7 @@ pub fn Add() -> Element {
 			List::Search(Filter::All)
 		}
 	});
-	let mut panel = use_signal(|| None::<Panel>);
+	let mut picture = use_signal(|| false);
 	// What was searched for last, with every search a new number.
 	let mut asked = use_signal(|| (0u32, String::new()));
 	let mut found = use_signal(|| None::<Found>);
@@ -127,22 +121,6 @@ pub fn Add() -> Element {
 	} else {
 		"Add food"
 	};
-	let tile = move |which: Panel, picture: Icon, name: &'static str| {
-		rsx! {
-			button {
-				class: "food-tile",
-				r#type: "button",
-				aria_pressed: (panel() == Some(which)).to_string(),
-				onclick: move |_| {
-					error.set(None);
-					let open = panel() != Some(which);
-					panel.set(open.then_some(which));
-				},
-				span { class: "food-chip-icon", {icon(picture, 24)} }
-				"{name}"
-			}
-		}
-	};
 	rsx! {
 		ScreenHead {
 			title,
@@ -191,8 +169,17 @@ pub fn Add() -> Element {
 				button { class: "btn primary", r#type: "submit", disabled: query.read().trim().is_empty(), "Search" }
 			}
 			div { class: "food-methods",
-				{tile(Panel::Barcode, Icon::Barcode, "Barcode")}
-				{tile(Panel::Photo, Icon::Camera, "Photo")}
+				button {
+					class: "food-tile",
+					r#type: "button",
+					aria_pressed: picture().to_string(),
+					onclick: move |_| {
+						error.set(None);
+						picture.toggle();
+					},
+					span { class: "food-chip-icon", {icon(Icon::Camera, 24)} }
+					"Picture"
+				}
 				button {
 					class: "food-tile",
 					r#type: "button",
@@ -212,13 +199,9 @@ pub fn Add() -> Element {
 					}
 				}
 			}
-			if panel().is_some() {
-				Back { undo: move |()| panel.set(None) }
-			}
-			match panel() {
-				Some(Panel::Barcode) => rsx! { BarcodePanel {} },
-				Some(Panel::Photo) => rsx! { reviewing::PhotoPanel {} },
-				None => rsx! {},
+			if picture() {
+				Back { undo: move |()| picture.set(false) }
+				PicturePanel {}
 			}
 			div { class: "food-filters", role: "tablist", aria_label: "Show",
 				for item in List::ALL {
@@ -270,7 +253,7 @@ pub fn Add() -> Element {
 						} else if foods.is_empty()
 							&& result.as_ref().is_some_and(|found| found.problems.is_empty())
 						{
-							{empty("No results found", "No foods matched that search. Try a different name, scan the barcode, or create your own.")}
+							{empty("No results found", "No foods matched that search. Try a different name, take a picture, or create your own.")}
 						}
 						if result.is_some() {
 							p { class: "hint food-credit",
@@ -351,172 +334,6 @@ pub fn result_row(
 				{icon(Icon::Plus, 20)}
 			}
 		}
-	}
-}
-
-/// Takes a photo, or picks one, and hands over its bytes.
-#[component]
-pub fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut error = tracker.error;
-	let mut busy = use_signal(|| false);
-	let capture = move |source: &'static str| {
-		if busy() {
-			return;
-		}
-		error.set(None);
-		busy.set(true);
-		spawn(async move {
-			let result = async { Capture::start(source)?.bytes().await }.await;
-			busy.set(false);
-			match result {
-				Ok(Some(bytes)) => on_photo.call(bytes),
-				Ok(None) => {}
-				Err(message) => error.set(Some(message)),
-			}
-		});
-	};
-	let mut camera = capture;
-	let mut pictures = capture;
-	rsx! {
-		div { class: "food-photo-buttons",
-			if CAPTURES {
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: disabled || busy(),
-					onclick: move |_| camera("camera"),
-					"Take a photo"
-				}
-				button {
-					class: "btn",
-					r#type: "button",
-					disabled: disabled || busy(),
-					onclick: move |_| pictures("picture"),
-					"Choose a picture"
-				}
-			} else {
-				label { class: "btn primary food-file",
-					"Choose a picture"
-					input {
-						r#type: "file",
-						accept: "image/jpeg,image/png,image/webp",
-						disabled,
-						onchange: move |event| async move {
-							let Some(file) = event.files().into_iter().next() else {
-								return;
-							};
-							error.set(None);
-							match file.read_bytes().await {
-								Ok(bytes) => on_photo.call(bytes.to_vec()),
-								Err(problem) => error.set(Some(problem.to_string())),
-							}
-						},
-					}
-				}
-			}
-		}
-	}
-}
-
-/// A product by its barcode, from a photo of it or its digits.
-#[component]
-fn BarcodePanel() -> Element {
-	let tracker = use_context::<Tracker>();
-	let code = use_signal(String::new);
-	let mut busy = use_signal(|| false);
-	let mut unknown = use_signal(|| None::<String>);
-	let mut problem = use_signal(|| None::<String>);
-	let find = use_callback(move |code: String| {
-		problem.set(None);
-		unknown.set(None);
-		if !barcode::is_valid(&code) {
-			problem.set(Some(
-				"That is not a barcode: it has 8 to 14 digits, and the last one checks the others."
-					.into(),
-			));
-			return;
-		}
-		let store = tracker.store.peek().clone();
-		let sources = tracker.sources.peek().clone();
-		busy.set(true);
-		spawn(async move {
-			let wanted = code.clone();
-			let result = worker(move || search::by_barcode(&store, &sources, &wanted)).await;
-			busy.set(false);
-			match result {
-				Ok(Some(food)) => tracker.open(Screen::Detail(Box::new(food))),
-				Ok(None) => unknown.set(Some(code)),
-				Err(message) => problem.set(Some(message)),
-			}
-		});
-	});
-	rsx! {
-		div { class: "food-card food-panel",
-			PhotoButtons {
-				disabled: busy(),
-				on_photo: move |bytes: Vec<u8>| {
-					problem.set(None);
-					busy.set(true);
-					let mut code = code;
-					spawn(async move {
-						let read = worker(move || barcode::read(&bytes)).await;
-						busy.set(false);
-						match read {
-							Ok(Some(digits)) => {
-								code.set(digits.clone());
-								find.call(digits);
-							}
-							Ok(None) => problem.set(Some(
-								"No barcode found in the picture. Hold the phone closer, with the whole code in view, or type the digits under it.".into(),
-							)),
-							Err(message) => problem.set(Some(message)),
-						}
-					});
-				},
-			}
-			form {
-				class: "food-code",
-				onsubmit: move |event| {
-					event.prevent_default();
-					find.call(code.peek().trim().to_owned());
-				},
-				TextField { label: "Or type its digits", value: code, inputmode: "numeric" }
-				button { class: "btn", r#type: "submit", disabled: busy(), "Find" }
-			}
-			if busy() {
-				p { class: "hint", role: "status", "Looking it up…" }
-			}
-			if let Some(problem) = problem() {
-				p { class: "error-text", role: "alert", "{problem}" }
-			}
-			if let Some(code) = unknown() {
-				div { class: "food-unknown",
-					p { "No food with the barcode {code} yet." }
-					button {
-						class: "btn",
-						r#type: "button",
-						onclick: move |_| tracker.open(Screen::Edit(Box::new(Food {
-							code: code.clone(),
-							..Default::default()
-						}))),
-						"Create custom food"
-					}
-				}
-			}
-		}
-	}
-}
-
-/// The image model's note, or what to set up first.
-pub fn photo_note(settings: &zenosyne_core::ai_input::Settings) -> String {
-	if reader::reads_photos(settings) {
-		format!(
-			"The photo is sent to {} to identify the foods in it. Their values come from the food databases.",
-			reader::photo_destination(settings)
-		)
-	} else {
-		"Reading a photo needs an image model. Set one in Settings → AI → Image input.".into()
 	}
 }
 
