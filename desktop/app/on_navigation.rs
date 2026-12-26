@@ -239,7 +239,6 @@ pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> 
 		state.habits.confirm_delete = None;
 	} else {
 		state.habits.menu = None;
-		state.habits.section_edit = None;
 	}
 	if screen != Screen::Habits {
 		state.habits.calendar_habit = None;

@@ -10,19 +10,22 @@ the calendar, but any number of calendar events can count towards it. See
 Habits are in the [quick menu](./tasks.md#the-quick-menu) on both the desktop and
 Android.
 
-## The list
+## Home, Statistics and Settings
 
-Each row shows a score ring, the habit's name, and marks for today and the
-three days before it. Clicking a mark opens that day; clicking the name opens
-the habit's page.
+The menu at the bottom switches pages. **+** adds a habit.
 
-- **+** adds a habit.
-- **Sort and filter** sorts the list by hand, by name, color, score or status,
-  and can **Hide archived** and **Hide completed** habits.
-- **Sections** group habits, such as "Morning". Add one from the menu; a
-  section can be renamed, folded away or deleted (its habits stay in the
-  list). Drag a row to reorder the list, or onto a section to move it there.
-- **Export as CSV** exports the record.
+- **Home** shows the selected day. Use the week strip or open the calendar
+  picker to change it. Calendar-linked habits are arranged from morning through
+  night, with a little more room between hours that are farther apart. Habits
+  without a time appear under **Anytime**. Tap a day's mark to record it or
+  tap the habit's name to open its charts and event settings.
+- **Statistics** groups habits by their [Life Areas](./life-goals-projects.md).
+  It shows each habit's score and seven days of marks. Filter to one area or
+  use **All life areas**. **Export as CSV** exports the visible habits.
+- **Settings** controls whether archived habits appear and whether completed
+  habits are hidden on Home. **Export all as CSV** includes archived habits.
+  Exports are ZIP archives of CSV records. Android opens the system file picker
+  so you can choose where to save the archive.
 
 ## Kinds of habit
 
@@ -75,7 +78,6 @@ The page opens in the floating window on the desktop. It shows:
 | **Show question mark for missing data** | Days with nothing recorded show `?` rather than ✗ |
 | **Track a value** | Record a number each day with a **Unit** and an optional **Target** **Per day**, **Per week** or **Per month**. For a habit to do, the target is what you aim to reach; for a habit to avoid, it is the most you aim to stay under. The number never changes the score |
 | **Mark it by a number** | Marks each day by a [number Zenosyne records](./metrics.md#habits), such as at least 150 g of protein. A day you mark yourself stays as you marked it |
-| Section | |
 | Notes | |
 
 A habit can be **archived** to hide it while keeping its record, or
@@ -125,6 +127,5 @@ The **+** sheet's **Habit** tab adds a habit event. Under **Organization**, pick
 its projects and the habit it counts towards. **Match the title** uses the habit
 with that name, or creates it.
 
-The phone's Habits screen is laid out the same way, with the same marks and
-charts. Each chart is as wide as its history and scrolls sideways, starting at
-the newest.
+Home uses the same swipeable week strip and calendar picker as Food and Fitness.
+Each habit's charts scroll sideways, starting at the newest.

@@ -40,10 +40,8 @@ with editors and other tools opening in sheets:
   lists every page newest first, with dated previews and search across text and
   dates. **Add today** opens today's page; tap a date or **Edit** to change an
   older page. The editor saves as you type and offers **Delete**.
-- The habit tracker, with the desktop's features: the list with sections, sorting
-  and filters (hold a row to drag it in manual order), each habit's page with its
-  charts, notes and calendar events, the add and edit form, the day dialog with
-  its logs, archiving, deleting and CSV export (to the Download folder).
+- The habit tracker, with the daily agenda, Life Area statistics, recording and
+  editing, and CSV exports shared with the desktop's tracker.
 - **Clock** in the navbar opens the stopwatch, countdown timers, alarms and
   world clocks. On narrow screens it moves into **More**. See [Time](../docs/clock.md).
 - **Clock → Alarm** lets you add, edit and delete dated alarms with a label and

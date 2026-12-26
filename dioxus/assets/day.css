@@ -5747,8 +5747,7 @@ button.unresolved-bar:focus-visible {
 /* ---------------------------------------------------------------- habits */
 
 /*
- * The Habits tab, as the desktop lays it out (desktop/ui/habits.rs): the list fills
- * the tab, and a habit's page or form takes its place with Back at the top.
+ * Daily habits, statistics, the form and the record dialog.
  * `--hc` is the habit's own color and `--hc-ink` the ink on it; both are
  * `--habit-*` palette variables, which follow the theme.
  */
@@ -5769,22 +5768,82 @@ button.unresolved-bar:focus-visible {
     position: relative;
 }
 
-.habit-list-page {
-    gap: 8px;
-    padding: 12px 12px 0;
+.habits-day-header {
+    flex: none;
+    display: grid;
+    gap: 10px;
+    padding: 12px max(14px, calc(50% - 346px)) 0;
 }
 
-.habit-toolbar {
+.habits-timeline {
     display: flex;
-    align-items: center;
-    gap: 2px;
+    flex-direction: column;
 }
 
-.habit-list-title {
+.habits-period {
+    margin: 4px 0 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.habits-timeline-line {
+    display: grid;
+    grid-template-columns: minmax(3.6rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+}
+
+.habits-time {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.habits-timeline-card {
+    border-inline-start: 3px solid var(--hc);
+}
+
+.habits-stats-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: end;
+}
+
+.habits-stats-tools .habit-field {
     flex: 1;
+    min-width: 9rem;
+}
+
+.habits-area {
+    display: grid;
+    gap: 6px;
+}
+
+.habits-area h3,
+.habits-tracker .food-card h3 {
     margin: 0;
-    font-size: 22px;
-    font-weight: 700;
+    font-size: 16px;
+}
+
+.habits-stat-row {
+    flex-wrap: wrap;
+}
+
+.habits-stat-row > .habit-identity {
+    flex: 1 1 10rem;
+}
+
+.habits-stat-days {
+    display: flex;
+    margin-inline-start: auto;
+}
+
+.habits-stat-days .habit-day-button {
+    width: clamp(31px, 8vw, 40px);
+}
+
+.habits-stat-days .habit-mark-glyph {
+    max-width: 100%;
 }
 
 .habit-icon-button {
@@ -5810,11 +5869,6 @@ button.unresolved-bar:focus-visible {
 .habit-glyph {
     flex: none;
     opacity: 0.65;
-}
-
-.habit-plus {
-    font-size: 22px;
-    line-height: 1;
 }
 
 .habit-error {
@@ -5852,36 +5906,6 @@ button.unresolved-bar:focus-visible {
     color: var(--muted);
 }
 
-.habit-days-head {
-    display: flex;
-    align-items: center;
-    padding: 0 9px;
-}
-
-.habit-days-spacer {
-    flex: 1;
-}
-
-.habit-day-head {
-    width: 40px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-size: 11px;
-    line-height: 1.25;
-    color: var(--muted);
-}
-
-.habit-list {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-}
-
 .habit-row {
     display: flex;
     align-items: center;
@@ -5891,11 +5915,6 @@ button.unresolved-bar:focus-visible {
     border: 1px solid var(--edge);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
-}
-
-.habit-row.dragging {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-floating);
 }
 
 .habit-identity {
@@ -5949,52 +5968,6 @@ button.unresolved-bar:focus-visible {
     display: block;
 }
 
-.habit-section {
-    display: flex;
-    align-items: center;
-    padding-top: 6px;
-}
-
-.habit-section-fold {
-    appearance: none;
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px;
-    font-weight: 700;
-    text-align: left;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    cursor: pointer;
-}
-
-.habit-section-fold:active {
-    background: var(--pressed);
-}
-
-.habit-section-name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.habit-section-count {
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--muted);
-}
-
-.habit-section-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-top: 6px;
-}
-
 .habit-quiet-row {
     display: flex;
     flex-wrap: wrap;
@@ -6039,12 +6012,6 @@ button.unresolved-bar:focus-visible {
 .habit-menu-item:active {
     background: var(--pressed);
     border-color: var(--hairline);
-}
-
-.habit-menu-label {
-    padding: 4px 10px 0;
-    font-size: 13px;
-    color: var(--muted);
 }
 
 .habit-check {

@@ -1,9 +1,6 @@
-//! The Habits tab, laid out as Loop Habit Tracker is.
-//!
-//! The list sits in the panel: a score ring, the name, then today and the three
-//! days before it, each a button that moves that day through its states. A habit
-//! opens beside it (or over it, with no room for a second window) as Loop's habit
-//! screen: Overview, Score, History, Calendar, Best streaks and Frequency.
+//! Habits tracker, statistics, and the habit editor and record dialog.
+
+mod tracker;
 
 use crate::ui::button;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -13,7 +10,7 @@ use iced::{Alignment, Color, Element, Fill, Font, Theme, font, mouse};
 use crate::app::{EventMessage, FormField, Message, State};
 use crate::habits::{
 	Action, Bucket, FIRST_WEEKDAY, Form, FormAction, FrequencyKind, Habit, Icons, Kind, Log, Menu,
-	Outcome, Section, SectionEdit, Series, SortKey, Status,
+	Outcome, Series, Status,
 };
 use zenosyne_core::habits::{self as model, PALETTE_SIZE, palette_color};
 
@@ -26,8 +23,6 @@ use zenosyne_core::metrics::Edit;
 /// Room for Loop's habit screen, which is laid out for a phone.
 pub const PANEL_WIDTH: f32 = 420.0;
 
-/// Today and the three days before it.
-const DAY_COLUMNS: i64 = 4;
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 fn msg(action: Action) -> Message {
@@ -59,284 +54,15 @@ fn medium(theme: &Theme) -> text::Style {
 
 // --------------------------------------------------------------------- list
 
-/// Wide enough for a tick, narrow enough to leave the name some room.
-fn day_width(metrics: &Metrics) -> f32 {
-	((metrics.size.width - metrics.padding * 2.0 - 90.0) / DAY_COLUMNS as f32).clamp(24.0, 40.0)
-}
-
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	// With no second window to open it in, a habit takes the panel over.
 	if state.editor_window.is_none() && state.habit_panel_open() {
 		return panel(state, metrics);
 	}
-	let store = &state.habits;
-	let today = store.today();
-	let width = day_width(metrics);
-
-	let title = text("Habits").size(metrics.label() + 8.0).font(Font {
-		weight: font::Weight::Bold,
-		..Font::DEFAULT
-	});
-	let toolbar = row![
-		container(title).width(Fill),
-		icon_button(
-			text("+").size(18).center().into(),
-			"Add habit",
-			msg(Action::New)
-		),
-		icon_button(
-			icon(Glyph::Filter),
-			"Sort and filter",
-			msg(Action::Menu(Menu::Filter))
-		),
-		icon_button(icon(Glyph::Dots), "More", msg(Action::Menu(Menu::List))),
-	]
-	.spacing(2)
-	.align_y(Alignment::Center);
-
-	let mut days = row![Space::new().width(Fill)].align_y(Alignment::Center);
-	for back in 0..DAY_COLUMNS {
-		let day = today - Duration::days(back);
-		days = days.push(
-			column![
-				text(weekday_name(day).to_uppercase())
-					.size(metrics.label() - 3.0)
-					.style(medium),
-				text(day.day().to_string())
-					.size(metrics.label() - 3.0)
-					.style(medium),
-			]
-			.align_x(Alignment::Center)
-			.width(width),
-		);
-	}
-
-	// The page pads itself but for the right, so the list's scrollbar runs
-	// along the window's edge.
-	let inset = metrics.padding;
-	let mut body = column![crate::ui::controls::inset_right(toolbar, inset)]
-		.spacing(metrics.spacing)
-		.width(Fill);
-
-	let visible = store.visible();
-	let listed = !visible.is_empty();
-	if !listed {
-		body = body.push(crate::ui::controls::inset_right(
-			text(if store.library.habits.is_empty() {
-				"No habits yet. Press + to add one."
-			} else {
-				"No habits to show. Change the filter to see more."
-			})
-			.size(metrics.label())
-			.style(text::secondary),
-			inset,
-		));
-	}
-
-	let mut rows = column![].spacing(3).width(Fill);
-	for (section, habits) in store.library.grouped(visible) {
-		if let Some(section) = section {
-			rows = rows.push(section_heading(state, section, habits.len(), metrics));
-			if section.collapsed {
-				continue;
-			}
-		}
-		for habit in habits {
-			rows = rows.push(habit_row(state, habit, today, width, metrics));
-		}
-	}
-	if let Some(edit) = store.section_edit.as_ref().filter(|edit| edit.id.is_none()) {
-		rows = rows.push(section_editor(edit, metrics));
-	}
-	let list = crate::ui::controls::scroll_pane(rows, iced::Padding::ZERO.right(inset))
-		.width(Fill)
-		.height(Fill);
-	body = body.push(if listed {
-		// The day labels line up with the marks below, whose right edge moves in
-		// while the list's scrollbar is shown.
-		crate::ui::controls::scroll_header(
-			container(days).padding(iced::Padding::ZERO.right(4.0 + inset)),
-			list,
-			metrics.spacing,
-		)
-	} else {
-		list.into()
-	});
-
-	let page = container(body)
-		.padding(crate::ui::controls::edge_padding(inset))
-		.width(Fill)
-		.height(Fill);
-
-	match store.menu {
-		Some(Menu::Filter) => menu_overlay(page.into(), filter_menu(state, metrics), metrics),
-		Some(Menu::List) => menu_overlay(page.into(), list_menu(metrics), metrics),
-		_ => page.into(),
-	}
+	tracker::view(state, metrics)
 }
 
 fn weekday_name(day: NaiveDate) -> &'static str {
 	WEEKDAYS[day.weekday().num_days_from_monday() as usize]
-}
-
-/// A section's name, which folds it away, with its count and a way to edit it.
-/// A habit dragged here joins the section.
-fn section_heading<'a>(
-	state: &'a State,
-	section: &'a Section,
-	count: usize,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
-	if let Some(edit) = &state.habits.section_edit
-		&& edit.id.as_deref() == Some(section.id.as_str())
-	{
-		return section_editor(edit, metrics);
-	}
-	let chevron = if section.collapsed {
-		Glyph::ChevronRight
-	} else {
-		Glyph::ChevronDown
-	};
-	let name = text(&section.name)
-		.size(metrics.label())
-		.wrapping(text::Wrapping::None)
-		.font(Font {
-			weight: font::Weight::Bold,
-			..Font::DEFAULT
-		});
-	let fold = button(
-		row![
-			icon(chevron),
-			container(name).clip(true),
-			text(count.to_string())
-				.size(metrics.label() - 1.0)
-				.style(medium),
-		]
-		.spacing(6)
-		.align_y(Alignment::Center),
-	)
-	.padding([4, 4])
-	.width(Fill)
-	.style(crate::ui::controls::ghost)
-	.on_press(msg(Action::ToggleSection(section.id.clone())));
-	let heading = row![
-		fold,
-		icon_button(
-			icon(Glyph::Pencil),
-			"Edit section",
-			msg(Action::EditSection(section.id.clone())),
-		),
-	]
-	.align_y(Alignment::Center);
-	mouse_area(container(heading).padding(iced::Padding {
-		top: 6.0,
-		..iced::Padding::ZERO
-	}))
-	.on_enter(msg(Action::SectionEntered(section.id.clone())))
-	.into()
-}
-
-/// Names a section in place. One that exists can also be moved or deleted, which
-/// leaves its habits in the list.
-fn section_editor<'a>(edit: &'a SectionEdit, metrics: &Metrics) -> Element<'a, Message> {
-	let action = |label: &'static str, action: Action| {
-		crate::ui::controls::quiet_button(text(label).size(metrics.label() - 1.0))
-			.padding([2, 6])
-			.on_press(msg(action))
-	};
-	let mut actions = row![
-		action("Save", Action::SaveSection),
-		action("Cancel", Action::CancelSection),
-	]
-	.spacing(4);
-	if let Some(id) = &edit.id {
-		actions = actions
-			.push(action("Up", Action::ShiftSection(id.clone(), true)))
-			.push(action("Down", Action::ShiftSection(id.clone(), false)))
-			.push(action("Delete", Action::DeleteSection(id.clone())));
-	}
-	container(
-		column![
-			crate::ui::controls::text_input("Section name", &edit.name)
-				.id(crate::habits::SECTION_FIELD)
-				.on_input(|name| msg(Action::SectionName(name)))
-				.on_submit(msg(Action::SaveSection))
-				.size(metrics.label()),
-			actions.wrap().vertical_spacing(4),
-		]
-		.spacing(6),
-	)
-	.padding(iced::Padding {
-		top: 6.0,
-		..iced::Padding::ZERO
-	})
-	.width(Fill)
-	.into()
-}
-
-fn habit_row<'a>(
-	state: &'a State,
-	habit: &'a Habit,
-	today: NaiveDate,
-	width: f32,
-	metrics: &Metrics,
-) -> Element<'a, Message> {
-	let store = &state.habits;
-	let computed = store.computed(&habit.id);
-	let score = computed.map_or(0.0, |computed| computed.score(today));
-	let dragging = store
-		.dragging
-		.as_ref()
-		.is_some_and(|drag| drag.id == habit.id);
-	let writing = store.writing.contains(&habit.id);
-
-	let name = text(&habit.name)
-		.size(metrics.label() + 1.0)
-		.font(crate::ui::controls::pending_font(
-			iced::Font::DEFAULT,
-			writing,
-		))
-		.wrapping(text::Wrapping::None)
-		.style(colored(habit.color));
-	let identity = row![
-		charts::ring(score, habit.color, 18.0),
-		container(name).width(Fill).clip(true),
-	]
-	.spacing(8)
-	.align_y(Alignment::Center);
-	// Pressing a name is a click until the pointer reaches another row.
-	let identity = mouse_area(container(identity).height(44).center_y(44).width(Fill))
-		.on_press(msg(Action::RowPressed(habit.id.clone())))
-		.on_release(msg(Action::RowReleased(habit.id.clone())))
-		.on_enter(msg(Action::RowEntered(habit.id.clone())))
-		.interaction(if store.dragging.is_some() {
-			mouse::Interaction::Grabbing
-		} else {
-			mouse::Interaction::Pointer
-		});
-
-	let mut cells = row![container(identity).width(Fill)].align_y(Alignment::Center);
-	for back in 0..DAY_COLUMNS {
-		let day = today - Duration::days(back);
-		let status = computed.map_or(Status::Unknown, |computed| computed.status(day));
-		cells = cells.push(day_button(habit, day, status, width));
-	}
-
-	let row = crate::ui::controls::locked(
-		container(cells)
-			.padding([0, 8])
-			.width(Fill)
-			.style(move |theme: &Theme| {
-				let mut style = crate::ui::controls::card_surface(theme);
-				if dragging {
-					style.border.color = theme.extended_palette().primary.base.color;
-					style.border.width = 1.0;
-				}
-				style
-			}),
-		writing,
-	);
-	super::motion::squash(row, state.motion.mark(&habit.id))
 }
 
 fn day_button<'a>(
@@ -398,51 +124,6 @@ fn menu_item<'a>(
 		.on_press(msg(action))
 		.into()
 }
-
-fn filter_menu<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	let library = &state.habits.library;
-	let mut menu = column![
-		crate::ui::controls::checkbox(library.hide_archived)
-			.label("Hide archived")
-			.text_size(metrics.label())
-			.on_toggle(|hide| msg(Action::HideArchived(hide))),
-		crate::ui::controls::checkbox(library.hide_completed)
-			.label("Hide completed")
-			.text_size(metrics.label())
-			.on_toggle(|hide| msg(Action::HideCompleted(hide))),
-		text("Sort").size(metrics.label() - 1.0).style(medium),
-	]
-	.spacing(6)
-	.width(Fill);
-	for key in SortKey::ALL {
-		let marker = if library.sort != key {
-			""
-		} else if key == SortKey::Manual {
-			" ✓"
-		} else if library.reversed {
-			" ↑"
-		} else {
-			" ↓"
-		};
-		menu = menu.push(menu_item(
-			format!("{key}{marker}"),
-			Action::Sort(key),
-			metrics,
-		));
-	}
-	menu.into()
-}
-
-fn list_menu<'a>(metrics: &Metrics) -> Element<'a, Message> {
-	column![
-		menu_item("Add section", Action::NewSection, metrics),
-		menu_item("Export as CSV", Action::Export(None), metrics),
-	]
-	.spacing(2)
-	.into()
-}
-
-// ------------------------------------------------------------- the habit page
 
 /// The pane beside the list: the add and edit page, or a habit's page.
 pub fn panel<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
@@ -1261,51 +942,6 @@ fn color_section<'a>(selected: u8) -> Element<'a, Message> {
 	swatches.wrap().vertical_spacing(4).into()
 }
 
-/// A section to list a habit under, or none.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct SectionChoice {
-	id: Option<String>,
-	name: String,
-}
-
-impl std::fmt::Display for SectionChoice {
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.write_str(&self.name)
-	}
-}
-
-/// Which section the habit is listed under, once there are any to choose from.
-fn section_field<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element<'a, Message> {
-	let sections = &state.habits.library.sections;
-	if sections.is_empty() {
-		return Space::new().into();
-	}
-	let choices: Vec<SectionChoice> = std::iter::once(SectionChoice {
-		id: None,
-		name: "No section".to_owned(),
-	})
-	.chain(sections.iter().map(|section| SectionChoice {
-		id: Some(section.id.clone()),
-		name: section.name.clone(),
-	}))
-	.collect();
-	let selected = choices
-		.iter()
-		.find(|choice| choice.id == form.section)
-		.or(choices.first())
-		.cloned();
-	column![
-		field_label("Section", metrics),
-		crate::ui::controls::pick_list(choices, selected, |choice: SectionChoice| {
-			form_msg(FormAction::Section(choice.id))
-		})
-		.text_size(metrics.label())
-		.width(Fill),
-	]
-	.spacing(3)
-	.into()
-}
-
 /// Which list of metrics is the habit form's.
 const RULE_KEY: &str = "habit-form";
 
@@ -1393,7 +1029,6 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
                 .size(metrics.label()),
         ]
         .spacing(3),
-        section_field(state, form, metrics),
         column![
             field_label("Life goal", metrics),
             super::life::goal_picker(
@@ -1831,10 +1466,7 @@ fn overlay<'a>(card: Element<'a, Message>, dismiss: Message) -> Element<'a, Mess
 enum Glyph {
 	Pencil,
 	Dots,
-	Filter,
 	Calendar,
-	ChevronDown,
-	ChevronRight,
 }
 
 struct GlyphIcon(Glyph);
@@ -1891,11 +1523,6 @@ fn draw_glyph(
 				frame.fill(&Path::circle(p(8.0, y), 1.5 * s), color);
 			}
 		}
-		Glyph::Filter => {
-			lines(&mut frame, &[(2.0, 4.0), (14.0, 4.0)]);
-			lines(&mut frame, &[(4.5, 8.0), (11.5, 8.0)]);
-			lines(&mut frame, &[(6.5, 12.0), (9.5, 12.0)]);
-		}
 		Glyph::Calendar => {
 			frame.fill(
 				&Path::rounded_rectangle(
@@ -1908,8 +1535,6 @@ fn draw_glyph(
 			lines(&mut frame, &[(5.0, 1.5), (5.0, 3.5)]);
 			lines(&mut frame, &[(11.0, 1.5), (11.0, 3.5)]);
 		}
-		Glyph::ChevronDown => lines(&mut frame, &[(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)]),
-		Glyph::ChevronRight => lines(&mut frame, &[(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)]),
 	}
 	vec![frame.into_geometry()]
 }
@@ -1948,10 +1573,6 @@ impl canvas::Program<Message> for TintedIcon {
 	) -> Vec<canvas::Geometry> {
 		draw_glyph(self.0, self.1, renderer, bounds)
 	}
-}
-
-fn icon<'a>(glyph: Glyph) -> Element<'a, Message> {
-	canvas(GlyphIcon(glyph)).width(16).height(16).into()
 }
 
 fn icon_button<'a>(
@@ -2054,18 +1675,18 @@ mod tests {
 	}
 
 	#[test]
-	fn a_row_shows_the_name_and_today_with_the_three_days_before() {
+	fn home_shows_the_week_picker_and_daily_habits() {
 		let mut state = state();
 		add(&mut state, "h", "Stretch");
-		let today = state.habits.today();
+		let selected = state.calendar.day;
+		let first = state.config.calendar.first_day_of_week.week_start(selected);
 		let mut ui = list(&state);
 		assert!(ui.find("Stretch").is_ok());
-		for back in 0..4 {
-			let day = today - Duration::days(back);
+		assert!(ui.find("Anytime").is_ok());
+		for offset in 0..7 {
+			let day = first + Duration::days(offset);
 			assert!(ui.find(day.day().to_string().as_str()).is_ok(), "{day}");
 		}
-		let older = today - Duration::days(4);
-		assert!(ui.find(older.day().to_string().as_str()).is_err());
 	}
 
 	fn dialog_ui(state: &State) -> Simulator<'_, Message> {
@@ -2089,8 +1710,8 @@ mod tests {
 		let mut ui = list(&state);
 		let messages: Vec<_> = {
 			let bounds = ui.find("Stretch").unwrap().bounds();
-			// The first day's button sits to the right of the name.
-			ui.point_at(iced::Point::new(320.0 - 150.0, bounds.center_y()));
+			// Home's single mark is at the trailing edge of the card.
+			ui.point_at(iced::Point::new(285.0, bounds.center_y()));
 			ui.simulate([
 				iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
 				iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
@@ -2541,143 +2162,36 @@ mod tests {
 	}
 
 	#[test]
-	fn the_global_release_arriving_first_does_not_lose_the_click() {
+	fn statistics_groups_by_life_area_with_an_area_filter() {
+		use zenosyne_core::config::LifeArea;
+		use zenosyne_core::habits::tracker::Tab;
+
 		let mut state = state();
 		add(&mut state, "h", "Stretch");
-		act(&mut state, Action::RowPressed("h".into()));
-		act(&mut state, Action::DragEnded);
-		act(&mut state, Action::RowReleased("h".into()));
-		assert_eq!(state.habits.selected.as_deref(), Some("h"));
-	}
-
-	#[test]
-	fn dragging_a_row_reorders_the_manual_list_and_only_that() {
-		let mut state = state();
-		add(&mut state, "a", "A");
-		add(&mut state, "b", "B");
-		add(&mut state, "c", "C");
-		let order = |state: &State| -> Vec<String> {
-			state
-				.habits
-				.visible()
-				.iter()
-				.map(|habit| habit.id.clone())
-				.collect()
-		};
-		act(&mut state, Action::RowPressed("c".into()));
-		act(&mut state, Action::RowEntered("a".into()));
-		act(&mut state, Action::DragEnded);
-		act(&mut state, Action::RowReleased("a".into()));
-		assert_eq!(order(&state), ["c", "a", "b"]);
-		assert_eq!(state.habits.selected, None, "a drag is not a click");
-		// Hovering afterwards moves nothing.
-		act(&mut state, Action::RowEntered("b".into()));
-		assert_eq!(order(&state), ["c", "a", "b"]);
-
-		act(&mut state, Action::Sort(SortKey::Name));
-		act(&mut state, Action::RowPressed("c".into()));
-		act(&mut state, Action::RowEntered("a".into()));
-		act(&mut state, Action::DragEnded);
-		assert_eq!(order(&state), ["a", "b", "c"], "sorted lists do not drag");
-	}
-
-	fn name_section(state: &mut State, name: &str) -> String {
-		act(state, Action::NewSection);
-		act(state, Action::SectionName(name.into()));
-		act(state, Action::SaveSection);
-		state.habits.library.sections.last().unwrap().id.clone()
-	}
-
-	#[test]
-	fn a_section_is_named_from_the_menu_and_folds_its_habits_away() {
-		let mut state = state();
-		add(&mut state, "h", "Stretch");
-		act(&mut state, Action::Menu(Menu::List));
-		assert!(list(&state).find("Add section").is_ok());
-		let id = name_section(&mut state, "  Morning ");
-		assert_eq!(state.habits.library.sections[0].name, "Morning");
-		assert_eq!(state.habits.section_edit, None);
-
-		state.habits.library.habit_mut("h").unwrap().section = Some(id.clone());
-		assert!(list(&state).find("Morning").is_ok());
+		add(&mut state, "r", "Read");
+		state
+			.config
+			.projects
+			.areas
+			.push(LifeArea::new(2, "Health".into()));
+		let habit = state.habits.library.habit_mut("h").unwrap();
+		habit.area = 2;
+		habit.section = Some("legacy".into());
+		state.habits.library.sections.push(model::Section {
+			id: "legacy".into(),
+			name: "Old section".into(),
+			collapsed: true,
+		});
+		act(&mut state, Action::ChooseTab(Tab::Statistics));
+		assert!(list(&state).find("Health").is_ok());
+		assert!(list(&state).find("Other").is_ok());
+		assert!(list(&state).find("Old section").is_err());
+		act(&mut state, Action::StatisticsArea(Some(2)));
 		assert!(list(&state).find("Stretch").is_ok());
-		act(&mut state, Action::ToggleSection(id.clone()));
-		assert!(list(&state).find("Morning").is_ok());
-		assert!(list(&state).find("Stretch").is_err());
+		assert!(list(&state).find("Read").is_err());
 
-		act(&mut state, Action::EditSection(id.clone()));
-		act(&mut state, Action::SectionName("Evening".into()));
-		act(&mut state, Action::SaveSection);
-		assert_eq!(state.habits.library.sections[0].name, "Evening");
-	}
-
-	#[test]
-	fn a_blank_section_name_changes_nothing() {
-		let mut state = state();
-		act(&mut state, Action::NewSection);
-		act(&mut state, Action::SectionName("  ".into()));
-		act(&mut state, Action::SaveSection);
-		assert!(state.habits.library.sections.is_empty());
-	}
-
-	#[test]
-	fn deleting_a_section_leaves_its_habits_in_the_list() {
-		let mut state = state();
-		add(&mut state, "h", "Stretch");
-		let id = name_section(&mut state, "Morning");
-		state.habits.library.habit_mut("h").unwrap().section = Some(id.clone());
-		act(&mut state, Action::EditSection(id.clone()));
-		act(&mut state, Action::DeleteSection(id));
-		assert_eq!(state.habits.section_edit, None);
-		assert!(list(&state).find("Morning").is_err());
-		assert!(list(&state).find("Stretch").is_ok());
-	}
-
-	#[test]
-	fn dragging_a_row_to_a_section_or_its_habits_moves_it_there() {
-		let mut state = state();
-		add(&mut state, "a", "A");
-		add(&mut state, "b", "B");
-		let id = name_section(&mut state, "Morning");
-		act(&mut state, Action::RowPressed("a".into()));
-		act(&mut state, Action::SectionEntered(id.clone()));
-		act(&mut state, Action::DragEnded);
-		act(&mut state, Action::RowReleased(id.clone()));
-		assert_eq!(state.habits.selected, None, "a drag is not a click");
-		let section =
-			|state: &State, habit: &str| state.habits.library.habit(habit).unwrap().section.clone();
-		assert_eq!(section(&state, "a"), Some(id.clone()));
-
-		act(&mut state, Action::RowPressed("b".into()));
-		act(&mut state, Action::RowEntered("a".into()));
-		act(&mut state, Action::DragEnded);
-		assert_eq!(section(&state, "b"), Some(id.clone()));
-
-		// Hovering with nothing held moves nothing, nor does a sorted list drag.
-		act(&mut state, Action::SectionEntered("other".into()));
-		act(&mut state, Action::Sort(SortKey::Name));
-		act(&mut state, Action::RowPressed("a".into()));
-		act(&mut state, Action::SectionEntered("other".into()));
-		act(&mut state, Action::DragEnded);
-		assert_eq!(section(&state, "a"), Some(id));
-	}
-
-	#[test]
-	fn the_form_lists_a_habit_under_a_section_once_there_are_any() {
-		let mut state = state();
-		act(&mut state, Action::New);
-		assert!(page(&state).find("Section").is_err());
-		act(&mut state, Action::CancelEdit);
-
-		let id = name_section(&mut state, "Morning");
-		act(&mut state, Action::New);
-		assert!(page(&state).find("Section").is_ok());
-		form_action(&mut state, FormAction::Name("Stretch".into()));
-		form_action(&mut state, FormAction::Section(Some(id.clone())));
-		act(&mut state, Action::SaveForm);
-		let habit_id = state.habits.selected.clone().unwrap();
-		let habit = state.habits.library.habit(&habit_id).unwrap();
-		assert_eq!(habit.section, Some(id));
+		act(&mut state, Action::ChooseTab(Tab::Settings));
+		assert!(list(&state).find("Export all as CSV").is_ok());
 	}
 
 	#[test]

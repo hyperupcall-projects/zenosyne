@@ -25,11 +25,11 @@ use zenosyne_core::habits::store::Storage;
 
 pub use crate::recurrence::{EndKind, MonthlyMode, Recurrence, RepeatMode, WEEKDAYS};
 pub use zenosyne_core::habit_edit::{
-	DayDialog, Form, FormAction, FrequencyKind, Log, LogRow, SectionEdit, new_id,
+	DayDialog, Form, FormAction, FrequencyKind, Log, LogRow, new_id,
 };
 pub use zenosyne_core::habits::{
 	Bucket, Computed, DayEntry, Frequency, Habit, Icons, Kind, Library, LogEntry, Mark, Measure,
-	Outcome, Section, SortKey, Status, Streak,
+	Outcome, SortKey, Status, Streak,
 };
 
 /// The week the charts group by, matching the rest of the app.
@@ -273,34 +273,20 @@ pub struct ParsedHabit {
 	pub recurrence: Vec<String>,
 }
 
-/// A habit's row being pressed, which is a click until the pointer reaches
-/// another row, and a move in the manual order from then on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Drag {
-	pub id: String,
-	pub moved: bool,
-}
-
 /// The input in the day dialog.
 pub const DAY_FIELD: &str = "habit-day-value";
-
-/// The input that names a section.
-pub const SECTION_FIELD: &str = "habit-section-name";
 
 /// A drop-down menu that is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Menu {
-	/// The list's sort and filter menu.
-	Filter,
-	/// The list's overflow menu.
-	List,
-	/// The open habit's overflow menu.
 	Habit,
 }
 
 /// What the Habits tab is holding.
 #[derive(Debug, Default)]
 pub struct Store {
+	pub tab: zenosyne_core::habits::tracker::Tab,
+	pub statistics_area: Option<u64>,
 	/// Everything saved to disk.
 	pub library: Library,
 	/// Each habit's record worked out for display, as of `today`.
@@ -318,11 +304,6 @@ pub struct Store {
 	pub form: Option<Form>,
 	pub menu: Option<Menu>,
 	pub day_dialog: Option<DayDialog>,
-	pub section_edit: Option<SectionEdit>,
-	pub dragging: Option<Drag>,
-	/// The row last pressed. It outlives `dragging`, because the global release
-	/// that ends a drag can arrive before the row's own release does.
-	pressed: Option<String>,
 	/// The habit whose events the month view is filtered to.
 	pub calendar_habit: Option<String>,
 	pub completing: HashSet<String>,
@@ -557,7 +538,11 @@ pub enum Action {
 	Loaded(Result<HabitListing, String>),
 	Persisted(Result<(), String>),
 
-	// The list.
+	ChooseTab(zenosyne_core::habits::tracker::Tab),
+	StatisticsArea(Option<u64>),
+	ExportStatistics,
+
+	// Recording.
 	/// A click on a day anywhere, or the Record button on a habit event: opens
 	/// the dialog with everything the day can record.
 	OpenDay(String, NaiveDate),
@@ -585,25 +570,6 @@ pub enum Action {
 	Sort(SortKey),
 	HideArchived(bool),
 	HideCompleted(bool),
-	RowPressed(String),
-	RowEntered(String),
-	RowReleased(String),
-	/// The button was let go somewhere that is not a row.
-	DragEnded,
-
-	// Sections of the list.
-	NewSection,
-	EditSection(String),
-	SectionName(String),
-	SaveSection,
-	CancelSection,
-	DeleteSection(String),
-	/// Moves a section up the list, or down it.
-	ShiftSection(String, bool),
-	ToggleSection(String),
-	/// The pointer reached a section's heading.
-	SectionEntered(String),
-
 	// The extended view.
 	Open(String),
 	Close,
@@ -681,6 +647,19 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			Task::none()
 		}
 
+		Action::ChooseTab(tab) => {
+			state.habits.tab = tab;
+			state.habits.selected = None;
+			state.habits.form = None;
+			state.habits.menu = None;
+			state.calendar.month_open = false;
+			Task::none()
+		}
+		Action::StatisticsArea(area) => {
+			state.habits.statistics_area = area;
+			Task::none()
+		}
+		Action::ExportStatistics => export(state, None, true),
 		Action::OpenDay(id, day) => open_day(state, id, day),
 		Action::DayOutcome(outcome) => {
 			if let Some(dialog) = &mut state.habits.day_dialog {
@@ -762,103 +741,6 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			state.habits.library.hide_completed = hide;
 			persist(state)
 		}
-		Action::RowPressed(id) => {
-			state.habits.pressed = Some(id.clone());
-			state.habits.dragging = Some(Drag { id, moved: false });
-			Task::none()
-		}
-		Action::RowEntered(over) => {
-			if state.habits.library.sort != SortKey::Manual {
-				return Task::none();
-			}
-			let Some(drag) = &mut state.habits.dragging else {
-				return Task::none();
-			};
-			if drag.id != over {
-				drag.moved = true;
-				let id = drag.id.clone();
-				state.habits.library.move_habit(&id, &over);
-			}
-			Task::none()
-		}
-		Action::RowReleased(over) => {
-			let moved = state.habits.dragging.take().is_some_and(|drag| drag.moved);
-			let pressed = state.habits.pressed.take();
-			if moved {
-				persist(state)
-			} else if pressed.as_deref() == Some(over.as_str()) {
-				open(state, over)
-			} else {
-				Task::none()
-			}
-		}
-		Action::DragEnded => match state.habits.dragging.take() {
-			Some(drag) if drag.moved => {
-				state.habits.pressed = None;
-				persist(state)
-			}
-			_ => Task::none(),
-		},
-
-		Action::NewSection => {
-			state.habits.menu = None;
-			state.habits.section_edit = Some(SectionEdit {
-				id: None,
-				name: String::new(),
-			});
-			iced::widget::operation::focus(iced::widget::Id::new(SECTION_FIELD))
-		}
-		Action::EditSection(id) => {
-			let Some(section) = state.habits.library.section_mut(&id) else {
-				return Task::none();
-			};
-			let name = section.name.clone();
-			state.habits.section_edit = Some(SectionEdit { id: Some(id), name });
-			iced::widget::operation::focus(iced::widget::Id::new(SECTION_FIELD))
-		}
-		Action::SectionName(name) => {
-			if let Some(edit) = &mut state.habits.section_edit {
-				edit.name = name;
-			}
-			Task::none()
-		}
-		Action::SaveSection => save_section(state),
-		Action::CancelSection => {
-			state.habits.section_edit = None;
-			Task::none()
-		}
-		Action::DeleteSection(id) => {
-			state.habits.section_edit = None;
-			state.habits.library.remove_section(&id);
-			if let Some(form) = &mut state.habits.form
-				&& form.section.as_deref() == Some(id.as_str())
-			{
-				form.section = None;
-			}
-			persist(state)
-		}
-		Action::ShiftSection(id, up) => {
-			state.habits.library.shift_section(&id, up);
-			persist(state)
-		}
-		Action::ToggleSection(id) => {
-			if let Some(section) = state.habits.library.section_mut(&id) {
-				section.collapsed = !section.collapsed;
-			}
-			persist(state)
-		}
-		Action::SectionEntered(section) => {
-			if state.habits.library.sort != SortKey::Manual {
-				return Task::none();
-			}
-			if let Some(drag) = &mut state.habits.dragging {
-				drag.moved = true;
-				let id = drag.id.clone();
-				state.habits.library.move_to_section(&id, &section);
-			}
-			Task::none()
-		}
-
 		Action::Open(id) => open(state, id),
 		Action::Close => {
 			state.habits.selected = None;
@@ -969,7 +851,7 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 		}
 		Action::Export(id) => {
 			state.habits.menu = None;
-			export(state, id)
+			export(state, id, false)
 		}
 		Action::ExportFinished(result) => {
 			if let Err(error) = result {
@@ -1128,18 +1010,6 @@ fn save_day(state: &mut State) -> Task<Message> {
 	Task::batch([persist(state), sync_occurrences(state, &id, day)])
 }
 
-/// Names a section. A blank name leaves things as they were.
-fn save_section(state: &mut State) -> Task<Message> {
-	let Some(edit) = state.habits.section_edit.take() else {
-		return Task::none();
-	};
-	if edit.save(&mut state.habits.library) {
-		persist(state)
-	} else {
-		Task::none()
-	}
-}
-
 /// Completes or reopens the occurrences loaded for `day` to match the habit, so
 /// a click on the list also shows on the calendar. Local data stays the record:
 /// days that are not loaded, or a failed write, leave only the habit changed.
@@ -1147,11 +1017,10 @@ fn sync_occurrences(state: &mut State, id: &str, day: NaiveDate) -> Task<Message
 	let Some(habit) = state.habits.library.habit(id) else {
 		return Task::none();
 	};
-	let occurrences = state.calendar.events_on(day);
 	let changes = habit.occurrence_changes(
 		day,
 		state.habits.today(),
-		occurrences.into_iter().filter(|event| {
+		state.calendar.events.iter().filter(|event| {
 			state.habits.habit_of(event) == Some(id) && !state.habits.completing.contains(&event.id)
 		}),
 	);
@@ -1254,16 +1123,28 @@ fn delete(state: &mut State, id: String) -> Task<Message> {
 	.map(move |result| Message::Habits(Action::Deleted(result_id.clone(), result)))
 }
 
-fn export(state: &State, id: Option<String>) -> Task<Message> {
+fn export(state: &State, id: Option<String>, statistics: bool) -> Task<Message> {
 	let library = &state.habits.library;
 	let habits: Vec<Habit> = match &id {
 		Some(id) => library.habit(id).cloned().into_iter().collect(),
+		None if statistics => {
+			use zenosyne_core::habits::tracker;
+			let store = &state.habits;
+			let visible = tracker::statistics(library, &|id| store.computed(id), store.today());
+			let projects = &state.config.projects;
+			let area = store
+				.statistics_area
+				.filter(|id| projects.area(*id).is_some());
+			tracker::groups(projects, &visible, area)
+				.flat_map(|(_, habits)| habits.into_iter().cloned())
+				.collect()
+		}
 		None => library.habits.clone(),
 	};
-	let sections = library.sections.clone();
 	let today = state.habits.today();
 	let name = match &habits[..] {
 		[habit] if id.is_some() => format!("{} {today}.zip", habit.name.replace('/', "-")),
+		_ if statistics => format!("Zenosyne Habits Selection {today}.zip"),
 		_ => format!("Zenosyne Habits {today}.zip"),
 	};
 	blocking::run(move || {
@@ -1276,7 +1157,7 @@ fn export(state: &State, id: Option<String>) -> Task<Message> {
 			return Ok(false);
 		};
 		let habits: Vec<&Habit> = habits.iter().collect();
-		let bytes = zenosyne_core::habits::export_archive(&habits, &sections, today);
+		let bytes = zenosyne_core::habits::export_archive(&habits, &[], today);
 		std::fs::write(file, bytes)
 			.map(|()| true)
 			.map_err(|error| error.to_string())

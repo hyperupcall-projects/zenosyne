@@ -386,7 +386,7 @@ const PICKER_CELL_GAP: f32 = 2.0;
 /// The month picker: a grid of the month's days, with arrows to step a month
 /// at a time. Tapping a day jumps whatever `picker` belongs to there, and the
 /// card is only as wide as its seven columns.
-pub(super) fn month_overlay<'a>(
+pub(in crate::ui) fn month_overlay<'a>(
 	state: &'a State,
 	picker: MonthPicker,
 	metrics: &Metrics,
