@@ -391,7 +391,7 @@ fn preview_canvas<'a>(
 			found.push((
 				Span { start_min, end_min },
 				PreviewBlock {
-					title: title_or_untitled(proposal),
+					title: proposal.shown_title(),
 					when: calendar::time_format::range(start, end, format),
 					start_min,
 					end_min,
@@ -440,14 +440,6 @@ fn preview_canvas<'a>(
 	.width(Fill)
 	.height(Length::Fixed(hour_height * 24.0))
 	.into()
-}
-
-fn title_or_untitled(proposal: &Proposal) -> String {
-	if proposal.title.is_empty() {
-		format!("(New {})", proposal.kind_label().to_lowercase())
-	} else {
-		proposal.title.clone()
-	}
 }
 
 /// A small numbered disc for the list and the all-day strip.
@@ -503,7 +495,7 @@ fn all_day_strip<'a>(
 			.align_y(Alignment::Center);
 		if !narrow {
 			content = content.push(
-				text(title_or_untitled(proposal))
+				text(proposal.shown_title())
 					.size(size)
 					.color(on_color(color))
 					.wrapping(text::Wrapping::None),
@@ -595,40 +587,16 @@ fn proposal_row<'a>(
 ) -> Element<'a, Message> {
 	let format = state.config.appearance.time_format;
 	let focused = preview.focus == Some(index);
-	let detail = match &proposal.when {
-		None => "No date yet, so it won't show on the calendar".to_owned(),
-		Some(when) => {
-			let day = when.start.format("%a, %b %-d");
-			let mut detail = if when.all_day {
-				let last = (when.end - chrono::Duration::days(1)).date_naive();
-				if last > when.start.date_naive() {
-					format!("{day} – {} · All-day", last.format("%a, %b %-d"))
-				} else {
-					format!("{day} · All-day")
-				}
-			} else {
-				format!(
-					"{day} · {}",
-					calendar::time_format::range(when.start, when.end, format)
-				)
-			};
-			if let Some(rule) = &when.repeat {
-				detail.push_str(" · ");
-				detail.push_str(&rule.summary(when.start.date_naive()));
-			}
-			detail
-		}
-	};
 	let content = row![
 		number_chip(index + 1, proposal.color, metrics.label()),
 		column![
-			text(title_or_untitled(proposal))
+			text(proposal.shown_title())
 				.size(metrics.label())
 				.font(Font {
 					weight: Weight::Semibold,
 					..Font::DEFAULT
 				}),
-			text(format!("{} · {detail}", proposal.kind_label()))
+			text(proposal.detail(format))
 				.size(metrics.label() - 2.0)
 				.style(text::secondary),
 		]
@@ -647,20 +615,6 @@ fn proposal_row<'a>(
 	row_button.into()
 }
 
-fn range_label(preview: &Preview, days: &[NaiveDate]) -> String {
-	match preview.span {
-		PreviewSpan::Day => preview.anchor.format("%A, %B %-d").to_string(),
-		PreviewSpan::Week => {
-			let (first, last) = (days[0], days[days.len() - 1]);
-			if first.month() == last.month() {
-				format!("{} – {}", first.format("%b %-d"), last.format("%-d, %Y"))
-			} else {
-				format!("{} – {}", first.format("%b %-d"), last.format("%b %-d, %Y"))
-			}
-		}
-	}
-}
-
 /// The whole preview: a header with the Day/Week switch, the numbered list,
 /// the grid, and the actions at the foot.
 pub fn preview_view<'a>(
@@ -670,7 +624,7 @@ pub fn preview_view<'a>(
 ) -> Element<'a, Message> {
 	let metrics = *metrics;
 	let label = metrics.label();
-	let days = crate::inbox::preview::visible_days(preview, &state.config.calendar);
+	let days = preview.days(&state.config.calendar);
 
 	let segment = |name: &'static str, span: PreviewSpan| {
 		button(text(name).size(label).center())
@@ -702,7 +656,7 @@ pub fn preview_view<'a>(
 	};
 	let navigation = row![
 		step("‹", -1),
-		text(range_label(preview, &days))
+		text(preview.range_label(&state.config.calendar))
 			.size(label + 1.0)
 			.font(Font {
 				weight: Weight::Semibold,
@@ -715,13 +669,9 @@ pub fn preview_view<'a>(
 	.align_y(Alignment::Center);
 
 	let count = preview.proposals.len();
-	let heading = text(match count {
-		0 => "Nothing to preview".to_owned(),
-		1 => "1 new item".to_owned(),
-		n => format!("{n} new items"),
-	})
-	.size(label - 1.0)
-	.style(text::secondary);
+	let heading = text(preview.count_label())
+		.size(label - 1.0)
+		.style(text::secondary);
 	let rows: Vec<Element<'a, Message>> = preview
 		.proposals
 		.iter()
@@ -872,7 +822,7 @@ pub fn preview_view<'a>(
 		}
 	});
 
-	let key = text("Dashed outlines are new. Faded items are already on your calendar.")
+	let key = text(zenosyne_core::calendar::preview::KEY)
 		.size(label - 2.0)
 		.style(text::secondary);
 	let mut actions = row![Space::new().width(Fill)]

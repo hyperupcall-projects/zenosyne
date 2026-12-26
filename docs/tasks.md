@@ -155,7 +155,15 @@ goes for Notes, People and Me too; the desktop's **More** always has those. Data
 sync shares the menus between your devices.
 
 **View in calendar** previews the new items on the day or week before they
-are saved. A new task goes on the Inbox list unless it is given a date.
+are saved, on the desktop and on the phone. They have a dashed outline and a
+number, and what is on the calendar already is faded. On the phone, when several
+events were found in a picture or text, it shows them all. **Back to edit**, or
+the phone's Back, returns to the form as it was.
+
+A new task goes on the Inbox list unless it is given a date, and it is P3 until
+you choose another priority. That goes for the form and for a task typed into a
+list's field. Tasks captured from elsewhere, such as the browser extension, still
+have no priority until you triage them.
 
 ### Quick-add keywords
 

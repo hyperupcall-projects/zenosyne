@@ -1,55 +1,9 @@
 //! "View in calendar": the items about to be created, laid over the day or
-//! week they land in, before anything is written.
-//!
-//! The preview holds a list of [`Proposal`]s rather than reading the form
-//! directly, so anything that comes up with several items at once (such as
-//! voice input) can show them all with [`open`].
+//! week they land in, before anything is written. What it shows is worked out in
+//! [`zenosyne_core::calendar::preview`].
 use super::*;
-use crate::recurrence::{RepeatMode, Rule};
 use calendar::DraftKind;
-use chrono::{DateTime, Datelike, Days, NaiveTime};
-use iced::Color;
-
-/// The span of time the preview shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Span {
-	#[default]
-	Day,
-	Week,
-}
-
-/// Something that would be created, as the preview draws it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Proposal {
-	pub kind: DraftKind,
-	pub title: String,
-	/// None for an item with no date yet, such as a task without a due date.
-	pub when: Option<When>,
-	pub color: Color,
-}
-
-/// When a proposal happens. A repeating one is its first occurrence plus the
-/// rule that produces the rest.
-#[derive(Debug, Clone, PartialEq)]
-pub struct When {
-	pub start: DateTime<Local>,
-	pub end: DateTime<Local>,
-	pub all_day: bool,
-	pub repeat: Option<Rule>,
-}
-
-/// The open preview.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Preview {
-	pub proposals: Vec<Proposal>,
-	pub span: Span,
-	/// The day in view, or a day of the week in view.
-	pub anchor: NaiveDate,
-	/// The proposal picked from the list, drawn with a ring.
-	pub focus: Option<usize>,
-	/// Whether the proposals came from the form, so its Add button applies.
-	pub from_form: bool,
-}
+pub use zenosyne_core::calendar::preview::{Preview, Proposal, Span, When};
 
 #[derive(Debug, Clone)]
 pub enum PreviewAction {
@@ -67,123 +21,6 @@ pub enum PreviewAction {
 
 /// The scrollable holding the preview's hour grid.
 pub const GRID_SCROLL: &str = "preview-grid";
-
-impl Proposal {
-	pub fn kind_label(&self) -> &'static str {
-		kind_label(self.kind)
-	}
-
-	/// The occurrences that touch `day`, as start and end instants.
-	///
-	/// The day's window opens `day_end_minutes` after midnight, as on the
-	/// calendar, so an item at 1am with a 3am end of day belongs to the
-	/// evening before. A repeating item is tried on the neighbouring dates too,
-	/// so an occurrence that runs past midnight still shows where it spills.
-	pub fn occurrences_on(
-		&self,
-		day: NaiveDate,
-		day_end_minutes: i32,
-	) -> Vec<(DateTime<Local>, DateTime<Local>)> {
-		let Some(when) = &self.when else {
-			return Vec::new();
-		};
-		let length = when.end - when.start;
-		let starts: Vec<DateTime<Local>> = match &when.repeat {
-			Some(rule) if rule.repeats() => {
-				let anchor = when.start.date_naive();
-				let time = when.start.time();
-				// An all-day item covers whole days: look back far enough to
-				// catch one that started earlier and runs on.
-				let back = if when.all_day {
-					length.num_days().max(1) - 1
-				} else {
-					1
-				};
-				(-back..=1)
-					.filter_map(|offset| day.checked_add_signed(Duration::days(offset)))
-					.filter(|date| repeats_on(rule, anchor, *date))
-					.filter_map(|date| at_time(date, time))
-					.collect()
-			}
-			_ => vec![when.start],
-		};
-		let opens = calendar::at_clock(day, 0, 0) + Duration::minutes(i64::from(day_end_minutes));
-		let closes = opens + Duration::days(1);
-		starts
-			.into_iter()
-			.map(|start| (start, start + length))
-			.filter(|(start, end)| {
-				if when.all_day {
-					let first = start.date_naive();
-					first <= day && day < end.date_naive().max(first + Days::new(1))
-				} else {
-					*start < closes && *end > opens
-				}
-			})
-			.collect()
-	}
-
-	/// The first day the proposal shows on, if it has a date.
-	pub fn first_day(&self) -> Option<NaiveDate> {
-		self.when.as_ref().map(|when| when.start.date_naive())
-	}
-}
-
-pub fn kind_label(kind: DraftKind) -> &'static str {
-	match kind {
-		DraftKind::Task => "Task",
-		DraftKind::Event => "Event",
-		DraftKind::TimeBlock => "Time block",
-		DraftKind::Habit => "Habit",
-		DraftKind::Sleep => "Sleep",
-	}
-}
-
-fn at_time(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
-	date.and_time(time).and_local_timezone(Local).earliest()
-}
-
-/// Whether a simple repeat rule anchored on `anchor` falls on `day`. Custom
-/// rules are not expanded: they only show their first occurrence.
-pub(crate) fn repeats_on(rule: &Rule, anchor: NaiveDate, day: NaiveDate) -> bool {
-	if day < anchor {
-		return false;
-	}
-	if rule.skips.contains(&day) {
-		return false;
-	}
-	if let Ok(Some(last)) = rule.last_day()
-		&& day > last
-	{
-		return false;
-	}
-	let every = rule.interval.trim().parse::<i64>().unwrap_or(1).max(1);
-	let days = (day - anchor).num_days();
-	let first = rule.week_start.unwrap_or(chrono::Weekday::Mon);
-	let weeks = (week_start(day, first) - week_start(anchor, first)).num_days() / 7;
-	let months = i64::from(day.year() - anchor.year()) * 12 + i64::from(day.month())
-		- i64::from(anchor.month());
-	let hit = match rule.repeat {
-		RepeatMode::Never | RepeatMode::Custom => day == anchor,
-		RepeatMode::Daily => days % every == 0,
-		RepeatMode::Weekdays => day.weekday().number_from_monday() <= 5 && weeks % every == 0,
-		RepeatMode::Weekly => {
-			rule.weekdays[day.weekday().num_days_from_monday() as usize] && weeks % every == 0
-		}
-		RepeatMode::Monthly => months % every == 0 && day.day() == anchor.day(),
-		RepeatMode::Yearly => {
-			(day.year() - anchor.year()) as i64 % every == 0
-				&& day.month() == anchor.month()
-				&& day.day() == anchor.day()
-		}
-	};
-	hit || (rule.extra.contains(&day))
-}
-
-fn week_start(day: NaiveDate, first: chrono::Weekday) -> NaiveDate {
-	let offset = (day.weekday().num_days_from_monday() + 7 - first.num_days_from_monday()) % 7;
-	day - Duration::days(i64::from(offset))
-}
 
 /// What the open form would create.
 pub fn from_form(state: &State) -> Vec<Proposal> {
@@ -244,25 +81,10 @@ fn from_entry(state: &State, kind: DraftKind, draft: &calendar::EditDraft) -> Pr
 	}
 }
 
-/// Opens the preview on a set of proposals. The first one with a date is
-/// brought into view; the week is shown when they fall on different days.
+/// Opens the preview on a set of proposals.
 pub fn open(state: &mut State, proposals: Vec<Proposal>, from_form: bool) -> Task<Message> {
-	let days: Vec<NaiveDate> = proposals.iter().filter_map(Proposal::first_day).collect();
-	let today = calendar::day_at(crate::clock::now(), state.config.calendar.day_start_hour());
-	let anchor = days.iter().min().copied().unwrap_or(today);
-	let span = if days.iter().any(|day| *day != anchor) {
-		Span::Week
-	} else {
-		Span::Day
-	};
-	let focus = proposals.iter().position(|p| p.when.is_some());
-	state.inbox.preview = Some(Preview {
-		proposals,
-		span,
-		anchor,
-		focus,
-		from_form,
-	});
+	let preview = Preview::new(proposals, from_form, &state.config.calendar);
+	state.inbox.preview = Some(preview);
 	scroll_to_focus(state)
 }
 
@@ -290,61 +112,31 @@ pub(super) fn update(state: &mut State, action: PreviewAction) -> Task<Message> 
 			scroll_to_focus(state)
 		}
 		PreviewAction::Shift(steps) => {
-			let days = match preview.span {
-				Span::Day => i64::from(steps),
-				Span::Week => i64::from(steps) * 7,
-			};
-			preview.anchor += Duration::days(days);
+			preview.shift(steps);
 			Task::none()
 		}
 		PreviewAction::Focus(index) => {
-			if index >= preview.proposals.len() {
-				return Task::none();
+			if preview.pick(index, &state.config.calendar) {
+				scroll_to_focus(state)
+			} else {
+				Task::none()
 			}
-			preview.focus = Some(index);
-			if let Some(day) = preview.proposals[index].first_day() {
-				let shown = visible_days(preview, &state.config.calendar);
-				if !shown.contains(&day) {
-					preview.anchor = day;
-				}
-			}
-			scroll_to_focus(state)
 		}
 		PreviewAction::ShowDay(day) => {
-			preview.span = Span::Day;
-			preview.anchor = day;
+			preview.show_day(day);
 			Task::none()
 		}
-	}
-}
-
-/// The days the preview is showing.
-pub fn visible_days(
-	preview: &Preview,
-	settings: &crate::config::CalendarSettings,
-) -> Vec<NaiveDate> {
-	match preview.span {
-		Span::Day => vec![preview.anchor],
-		Span::Week => settings.week_dates(preview.anchor),
 	}
 }
 
 /// Scrolls the grid so the focused proposal sits a little below the top.
 fn scroll_to_focus(state: &State) -> Task<Message> {
-	let Some(preview) = &state.inbox.preview else {
+	let settings = &state.config.calendar;
+	let preview = state.inbox.preview.as_ref();
+	let Some(minutes) = preview.and_then(|preview| preview.top_minute(settings)) else {
 		return Task::none();
 	};
-	let Some(when) = preview
-		.focus
-		.and_then(|index| preview.proposals.get(index))
-		.and_then(|proposal| proposal.when.as_ref())
-		.filter(|when| !when.all_day)
-	else {
-		return Task::none();
-	};
-	let offset = state.config.calendar.day_end_minutes();
-	let minutes = (calendar::minutes_from_midnight(when.start) - offset).rem_euclid(24 * 60);
-	let y = ((minutes - 60) as f32 * state.calendar.hour_height / 60.0).max(0.0);
+	let y = minutes as f32 * state.calendar.hour_height / 60.0;
 	operation::scroll_to(
 		Id::new(GRID_SCROLL),
 		operation::AbsoluteOffset { x: 0.0, y },
@@ -354,6 +146,7 @@ fn scroll_to_focus(state: &State) -> Task<Message> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use iced::Color;
 
 	fn timed(title: &str, day: NaiveDate, hour: u32, hours: i64) -> Proposal {
 		let start = calendar::at_clock(day, hour, 0);
@@ -372,84 +165,6 @@ mod tests {
 
 	fn day(text: &str) -> NaiveDate {
 		NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
-	}
-
-	#[test]
-	fn a_weekly_rule_lands_on_its_weekdays_only() {
-		let monday = day("2026-11-02");
-		let mut rule = Rule::weekly(monday);
-		rule.weekdays =
-			crate::recurrence::weekday_flags(&[chrono::Weekday::Mon, chrono::Weekday::Thu]);
-		assert!(repeats_on(&rule, monday, monday));
-		assert!(!repeats_on(&rule, monday, day("2026-11-03")));
-		assert!(repeats_on(&rule, monday, day("2026-11-05")));
-		assert!(repeats_on(&rule, monday, day("2026-11-09")));
-		assert!(
-			!repeats_on(&rule, monday, day("2026-10-26")),
-			"not before it starts"
-		);
-		rule.interval = "2".into();
-		assert!(!repeats_on(&rule, monday, day("2026-11-09")));
-		assert!(repeats_on(&rule, monday, day("2026-11-16")));
-	}
-
-	#[test]
-	fn imported_week_start_keeps_biweekly_preview_dates_in_the_same_week() {
-		let anchor = day("2026-11-08");
-		let rule = Rule::from_recurrence(
-			anchor,
-			&crate::recurrence::Recurrence::from_lines(&[
-				"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;WKST=SU".into(),
-			]),
-		);
-		for date in ["2026-11-08", "2026-11-09", "2026-11-22", "2026-11-23"] {
-			assert!(repeats_on(&rule, anchor, day(date)), "{date}");
-		}
-		for date in ["2026-11-15", "2026-11-16"] {
-			assert!(!repeats_on(&rule, anchor, day(date)), "{date}");
-		}
-	}
-
-	#[test]
-	fn a_repeating_proposal_shows_on_each_matching_day() {
-		let monday = day("2026-11-02");
-		let mut habit = timed("Run", monday, 7, 1);
-		habit.kind = DraftKind::Habit;
-		let mut rule = Rule::weekly(monday);
-		rule.repeat = RepeatMode::Daily;
-		habit.when.as_mut().unwrap().repeat = Some(rule);
-		for offset in 0..7 {
-			let date = monday + Duration::days(offset);
-			let hits = habit.occurrences_on(date, 0);
-			assert_eq!(hits.len(), 1, "{date}");
-			assert_eq!(hits[0].0.date_naive(), date);
-		}
-	}
-
-	#[test]
-	fn a_late_item_belongs_to_the_evening_before_a_late_day_end() {
-		let late = timed("Gig", day("2026-11-03"), 1, 1);
-		assert_eq!(late.occurrences_on(day("2026-11-03"), 0).len(), 1);
-		// With the day ending at 3am, 1am belongs to the 2nd.
-		assert!(late.occurrences_on(day("2026-11-03"), 180).is_empty());
-		assert_eq!(late.occurrences_on(day("2026-11-02"), 180).len(), 1);
-	}
-
-	#[test]
-	fn a_multi_day_all_day_proposal_covers_each_day_it_spans() {
-		let start = calendar::at_clock(day("2026-11-02"), 0, 0);
-		let trip = Proposal {
-			when: Some(When {
-				start,
-				end: start + Duration::days(3),
-				all_day: true,
-				repeat: None,
-			}),
-			..timed("Trip", day("2026-11-02"), 0, 1)
-		};
-		assert!(!trip.occurrences_on(day("2026-11-02"), 0).is_empty());
-		assert!(!trip.occurrences_on(day("2026-11-04"), 0).is_empty());
-		assert!(trip.occurrences_on(day("2026-11-05"), 0).is_empty());
 	}
 
 	#[test]

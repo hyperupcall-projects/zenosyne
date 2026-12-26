@@ -24,11 +24,27 @@ pub(crate) fn view<T: Copy + PartialEq + 'static>(
 ) -> Element {
 	rsx! {
 		{title}
+		{list(label, tabs, shown, false, on_pick)}
+		{end}
+	}
+}
+
+/// The tabs alone, for a form that has its title elsewhere.
+pub(crate) fn list<T: Copy + PartialEq + 'static>(
+	label: &'static str,
+	tabs: impl IntoIterator<Item = Tab<T>>,
+	shown: T,
+	disabled: bool,
+	on_pick: impl FnMut(T) + Clone + 'static,
+) -> Element {
+	rsx! {
 		div { class: "page-tab-list", role: "tablist", aria_label: "{label}",
 			for tab in tabs {
 				button {
 					key: "{tab.label}",
 					class: "page-tab",
+					r#type: "button",
+					disabled,
 					role: "tab",
 					aria_selected: (tab.page == shown).to_string(),
 					onclick: {
@@ -57,6 +73,5 @@ pub(crate) fn view<T: Copy + PartialEq + 'static>(
 				}
 			}
 		}
-		{end}
 	}
 }

@@ -8073,8 +8073,201 @@ button.unresolved-bar:focus-visible {
     box-shadow: none;
 }
 .ai-proposal .ai-proposal-remove:hover:not(:disabled) { background: var(--hover); }
-.create-actions { flex-direction: row; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
-.create-actions .editor-wide { flex: 1; width: auto; }
+/* What ends the form is at the bottom right, Add the larger of the two. */
+.create-actions {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+.create-actions .create-view { margin-inline-end: auto; }
+.create-actions .create-add {
+    min-width: 104px;
+    min-height: 48px;
+    font-size: 16px;
+    font-weight: 700;
+}
+.create-tabs .page-tab-list { gap: clamp(8px, 4.5cqi, 22px); }
+.page-tab:disabled { opacity: 0.5; cursor: default; }
+
+/* View in calendar: over the whole form, which is left as it was. */
+.create-backdrop { position: fixed; }
+.calendar-preview {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+}
+.preview-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 12px 8px;
+}
+.preview-items {
+    flex: none;
+    display: grid;
+    gap: 6px;
+    max-height: 30dvh;
+    padding: 0 12px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.preview-count, .preview-key { margin: 0; color: var(--muted); font-size: 12px; }
+.preview-item {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 6px 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.preview-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.preview-item .preview-badge { background: var(--ev-fill); color: var(--ev-ink); border: 1px solid var(--ev-edge); }
+.preview-item-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.preview-item-text small { color: var(--muted); }
+.preview-badge {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ev-ink);
+    color: var(--ev-fill);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+.preview-nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 12px 6px;
+}
+.preview-nav h2 { flex: 1; margin: 0; font-size: 15px; text-align: center; }
+.preview-nav .btn.step { width: 40px; height: 40px; font-size: 20px; }
+.preview-calendar {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-block: 1px solid var(--edge);
+}
+.preview-heads, .preview-all-day, .preview-grid {
+    display: grid;
+    grid-template-columns: var(--gutter) repeat(var(--preview-days), minmax(0, 1fr));
+}
+/* They leave the scroll bar's room, as the hours beneath do. */
+.preview-heads, .preview-all-day {
+    flex: none;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    border-bottom: 1px solid var(--edge);
+}
+.preview-day {
+    appearance: none;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 0 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+.preview-day span { font-size: 11px; color: var(--muted); }
+.preview-day[aria-current="date"] strong { color: var(--accent); }
+.preview-day .preview-dots { height: 12px; color: var(--accent); font-size: 14px; line-height: 10px; letter-spacing: -1px; }
+.preview-chips {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    min-width: 0;
+    padding: 4px 2px;
+    border-inline-start: 1px solid var(--edge);
+    container-type: inline-size;
+}
+.preview-chip {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 2px 6px;
+    overflow: hidden;
+    border-radius: var(--event-radius);
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    white-space: nowrap;
+}
+.preview-chip.preview-old { min-height: 22px; border: 1px solid var(--hairline); color: var(--muted); }
+.preview-more { color: var(--muted); font-size: 11px; text-align: center; }
+.preview-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+}
+.preview-grid { position: relative; }
+.preview-column { border-inline-start: 1px solid var(--edge); }
+.preview-block {
+    position: absolute;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 0;
+    padding: 2px 4px;
+    overflow: hidden;
+    border-radius: var(--event-radius);
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    container-type: inline-size;
+}
+.preview-block-text { flex: 1; min-width: 0; display: grid; overflow: hidden; }
+.preview-block-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.preview-block-when { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* What is there already is context, not something to act on. */
+.preview-block.preview-old { background: var(--ev-fill); color: var(--ev-ink); opacity: 0.6; }
+.preview-new {
+    z-index: 2;
+    background: var(--ev-fill);
+    color: var(--ev-ink);
+    border: 2px dashed var(--ev-ink);
+    box-shadow: var(--shadow-event);
+    cursor: pointer;
+}
+.preview-new[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.preview-new:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.preview-calendar .now-line { z-index: 1; }
+/* A week's column has room for the number alone. */
+[data-span="week"] .preview-new { justify-content: center; padding-inline: 0; }
+[data-span="week"] .preview-new :is(.preview-block-text, .preview-block-title) { display: none; }
+[data-span="week"] .preview-old { padding-inline: 1px; font-size: 10px; }
+[data-span="week"] .preview-old .preview-block-when { display: none; }
+.preview-key { flex: none; padding: 8px 12px 0; text-align: center; }
+.calendar-preview .create-actions { border-top: 0; }
 .ai-task-details summary { cursor: pointer; padding: 8px 0; }
 .ai-task-details label { display: grid; gap: 4px; min-width: 0; }
 .ai-task-details .sheet-check { display: flex; }

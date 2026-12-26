@@ -9,7 +9,7 @@ use zenosyne_core::calendar::all_day::Mode;
 use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::calendar::{self, Calendar, Details, Event};
-use zenosyne_core::config::{CalendarSettings, Config, ProjectsSettings};
+use zenosyne_core::config::{AppearanceSettings, CalendarSettings, Config, ProjectsSettings};
 use zenosyne_core::habits::Habit;
 use zenosyne_core::places::{Place, PlaceSettings};
 use zenosyne_core::recurrence::{self, Rule};
@@ -23,9 +23,16 @@ use crate::editor::{
 	DescriptionField, Field, FormSection, HabitField, LabelsField, LocationField, ProjectsField,
 	add_label, worker,
 };
+use crate::page_tabs::{self, Tab};
 use crate::repeat::RepeatEditor;
 use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
+use preview::CalendarPreview;
 use serde_json::json;
+use zenosyne_core::calendar::preview::Preview;
+use zenosyne_core::calendar::search::Search;
+use zenosyne_core::theme::tab_icons::TabIcon;
+
+mod preview;
 
 /// What the sheet adds, one per tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,6 +223,11 @@ pub fn CreateSheet(
 	#[props(default)]
 	events: Vec<Event>,
 	#[props(default = TimeFormat::TwentyFourHour)] time_format: TimeFormat,
+	/// How the calendar looks and what its filter lets through, for View in
+	/// calendar.
+	#[props(default)]
+	appearance: AppearanceSettings,
+	#[props(default)] search: Search,
 	#[props(default)] on_config: Option<EventHandler<Config>>,
 	on_created: EventHandler<()>,
 	on_close: EventHandler<()>,
@@ -269,6 +281,7 @@ pub fn CreateSheet(
 	let mut busy = use_signal(|| false);
 	let mut adding_all = use_signal(|| false);
 	let mut error = use_signal(|| None::<String>);
+	let mut previewed = use_signal(|| None::<Preview>);
 	let mut ai_active = use_signal(|| false);
 	let mut task_details = use_signal(|| range.map(task_in_range).unwrap_or_default());
 	let mut proposals = use_signal(Vec::<NewEvent>::new);
@@ -359,23 +372,71 @@ pub fn CreateSheet(
 	let rule = item_rule(extras.read().rule.as_ref(), habit, first_day);
 	let week_start = settings.first_day_of_week;
 	let default_minutes = settings.default_task_minutes();
-	let tab = |label: &'static str, this: Kind| {
-		rsx! {
-			button {
-				class: "nav-tab",
-				r#type: "button",
-				disabled: busy() || ai_active(),
-				aria_pressed: (kind() == this).to_string(),
-				onclick: move |_| {
-					if kind() == this { return; }
-					if kind() == Kind::Event { review.stash(); selected.set(None); }
-					kind.set(this);
-					error.set(None);
-				},
-				"{label}"
+	let tabs = [
+		("Task", Kind::Task, TabIcon::Task),
+		("Event", Kind::Event, TabIcon::Schedule),
+		("Time block", Kind::Block, TabIcon::Timeline),
+		("Habit", Kind::Habit, TabIcon::Habit),
+	]
+	.map(|(label, page, icon)| Tab {
+		page,
+		label,
+		icon,
+		dot: false,
+	});
+	let pick_kind = move |this: Kind| {
+		if kind() == this {
+			return;
+		}
+		if kind() == Kind::Event {
+			review.stash();
+			selected.set(None);
+		}
+		kind.set(this);
+		error.set(None);
+	};
+	// What Add would save, or all that was found in media while that is being
+	// gone through.
+	let view_in_calendar = {
+		let settings = settings.clone();
+		let projects = projects.clone();
+		let rule = rule.clone();
+		let color = chip.color;
+		move || -> Result<Preview, String> {
+			let shown = kind();
+			let new = NewEvent {
+				all_day: all_day() && shown == Kind::Event,
+				..form.get()
+			};
+			let items = match (shown, selected()) {
+				(Kind::Task, _) => {
+					let (title, draft) = task_details().merge(&new.title, today, &projects);
+					vec![preview::task(&title, &draft, &settings, color)?]
+				}
+				(Kind::Event, Some(current)) => proposals
+					.read()
+					.iter()
+					.enumerate()
+					.map(|(index, found)| {
+						let found = if index == current { &new } else { found };
+						let color = calendar::colors::resolve(&found.color_input).unwrap_or(color);
+						preview::item(shown, found, None, color)
+					})
+					.collect::<Result<Vec<_>, _>>()?,
+				_ => {
+					let repeat = (shown != Kind::Event && rule.repeats()).then(|| rule.clone());
+					vec![preview::item(shown, &new, repeat, color)?]
+				}
+			};
+			let mut preview = Preview::new(items, true, &settings);
+			// The one being gone through is the one to bring into view.
+			if let Some(current) = selected().filter(|_| shown == Kind::Event) {
+				preview.pick(current, &settings);
 			}
+			Ok(preview)
 		}
 	};
+	let preview_settings = settings.clone();
 
 	let submit_projects = projects.clone();
 	let save = Callback::new(move |batch: bool| {
@@ -419,6 +480,8 @@ pub fn CreateSheet(
 				})
 				.await;
 				if let Err(message) = result {
+					// What is wrong is said on the form, where it can be put right.
+					previewed.set(None);
 					error.set(Some(message));
 					break;
 				}
@@ -534,11 +597,8 @@ pub fn CreateSheet(
 						}
 					}
 				}
-				div { class: "sheet-tabs",
-					{tab("Task", Kind::Task)}
-					{tab("Event", Kind::Event)}
-					{tab("Time block", Kind::Block)}
-					{tab("Habit", Kind::Habit)}
+				div { class: "page-tabs create-tabs",
+					{page_tabs::list("What to add", tabs, kind(), busy() || ai_active(), pick_kind)}
 				}
 				div { class: "modal-body editor-body",
 					if let Some(message) = error() {
@@ -747,8 +807,36 @@ pub fn CreateSheet(
 				CreateActions {
 					batch_count: batch.then_some(proposal_count),
 					busy: busy(), adding_all: adding_all(), disabled: busy() || ai_active(),
+					on_view: move |_| match view_in_calendar() {
+						Ok(preview) => {
+							error.set(None);
+							previewed.set(Some(preview));
+						}
+						Err(message) => error.set(Some(message)),
+					},
 					on_batch: move |_| save.call(true),
 					on_cancel: move |_| on_close.call(()),
+				}
+			}
+			// Over the form rather than in its place, so that what was typed and
+			// how far down it was scrolled are as they were.
+			if previewed.read().is_some() {
+				CalendarPreview {
+					preview: previewed,
+					settings: preview_settings,
+					calendars: calendars.clone(),
+					events: events.clone(),
+					day,
+					search,
+					appearance,
+					add_label: match (batch, busy()) {
+						(true, true) => "Adding all…".to_owned(),
+						(true, false) => format!("Add all ({proposal_count})"),
+						(false, true) => "Adding…".to_owned(),
+						(false, false) => "Add".to_owned(),
+					},
+					busy: busy(),
+					on_add: move |()| save.call(batch),
 				}
 			}
 		}
@@ -797,18 +885,22 @@ fn CreateActions(
 	busy: bool,
 	adding_all: bool,
 	disabled: bool,
+	on_view: EventHandler<()>,
 	on_batch: EventHandler<()>,
 	on_cancel: EventHandler<()>,
 ) -> Element {
 	rsx! {
 		div { class: "editor-footer create-actions",
-			button { class: "btn", r#type: "button", disabled: busy, onclick: move |_| on_cancel.call(()), "Cancel" }
+			button { class: "btn create-view", r#type: "button", disabled, onclick: move |_| on_view.call(()),
+				{zenosyne_core::calendar::preview::LABEL}
+			}
 			if let Some(count) = batch_count {
 				button { class: "btn", r#type: "button", disabled, onclick: move |_| on_batch.call(()),
 					if adding_all { "Adding all…" } else { "Add all ({count})" }
 				}
 			}
-			button { class: "btn primary editor-wide", r#type: "submit", disabled,
+			button { class: "btn", r#type: "button", disabled: busy, onclick: move |_| on_cancel.call(()), "Cancel" }
+			button { class: "btn primary create-add", r#type: "submit", disabled,
 				if busy && !adding_all { "Adding…" } else { "Add" }
 			}
 		}
@@ -897,7 +989,7 @@ mod tests {
 			rsx! {
 				EventReview { proposals, current: 0, edited: event("New title", "2026-12-17", Some("14:00")),
 					time_format: TimeFormat::TwentyFourHour, disabled: false, on_select: |_| {}, on_remove: |_| {}, }
-				CreateActions { batch_count: Some(2), busy: false, adding_all: false, disabled: false, on_batch: |_| {}, on_cancel: |_| {} }
+				CreateActions { batch_count: Some(2), busy: false, adding_all: false, disabled: false, on_view: |_| {}, on_batch: |_| {}, on_cancel: |_| {} }
 			}
 		}
 		let mut dom = VirtualDom::new(app);
@@ -920,7 +1012,7 @@ mod tests {
 		let cancel = html.find(">Cancel<").unwrap();
 		let batch = html.find(">Add all (2)<").unwrap();
 		let add = html.find(">Add<").unwrap();
-		assert!(divider < footer && footer < cancel && cancel < batch && batch < add);
+		assert!(divider < footer && footer < batch && batch < cancel && cancel < add);
 	}
 
 	#[test]
@@ -1538,7 +1630,7 @@ mod media_tests {
 				zenosyne_core::footer::ADD_LABEL
 			))
 			.unwrap();
-		let tabs = html.find("sheet-tabs").unwrap();
+		let tabs = html.find("create-tabs").unwrap();
 		let title = html.find("aria-label=\"Title\"").unwrap();
 		let chip = html.find("aria-label=\"Change color for Task\"").unwrap();
 		assert!(chooser < tabs && tabs < title && title < chip);
@@ -1550,8 +1642,12 @@ mod media_tests {
 			"{html}"
 		);
 		let cancel = html.find(">Cancel<").unwrap();
-		assert!(chip < cancel);
+		let view = html.find(">View in calendar<").unwrap();
+		assert!(chip < view && view < cancel);
 		assert!(html[cancel..].contains(">Add<"));
+		if let Ok(directory) = std::env::var("ZENOSYNE_CREATE_PREVIEW") {
+			write_preview(&directory, "form", &html);
+		}
 		// The ways to add from media wait behind a button above the tabs.
 		let media = html.find(zenosyne_core::footer::FROM_MEDIA_LABEL).unwrap();
 		assert!(chooser < media && media < tabs);
@@ -1563,6 +1659,35 @@ mod media_tests {
 			assert!(!html.contains(gone), "{gone} shown");
 		}
 	}
+	/// Writes `html` to look at in a browser, in light and in dark.
+	pub(super) fn write_preview(directory: &str, name: &str, html: &str) {
+		for scheme in ["light", "dark"] {
+			let page = format!(
+				"<!doctype html><html data-theme=\"{scheme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><div class=\"app\">{html}</div></html>",
+				crate::style::preview_css()
+			);
+			std::fs::write(format!("{directory}/{name}-{scheme}.html"), page).unwrap();
+		}
+	}
+
+	#[test]
+	fn a_new_task_starts_at_p3_until_another_priority_is_named() {
+		let today = NaiveDate::from_ymd_opt(2026, 11, 17).unwrap();
+		let start = today.and_hms_opt(9, 0, 0).unwrap();
+		let range = TimeRange {
+			start,
+			end: start + chrono::Duration::hours(1),
+		};
+		for draft in [TaskDraft::default(), task_in_range(range)] {
+			let priority = |title: &str| {
+				let (_, task) = draft.merge(title, today, &ProjectsSettings::default());
+				task.metadata.priority
+			};
+			assert_eq!(priority("Water plants"), Some(tb::Priority::P3));
+			assert_eq!(priority("Water plants p1"), Some(tb::Priority::P1));
+		}
+	}
+
 	#[test]
 	fn a_new_task_offers_the_task_editors_controls() {
 		fn app() -> Element {
@@ -1783,6 +1908,12 @@ mod media_tests {
 			panic!("no {name} listener had an effect");
 		}
 
+		// View in calendar, which is among them, reads the days with a worker.
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let _guard = runtime.enter();
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let mut dom = VirtualDom::new_with_props(ItemSheet, ItemSheetProps { kind: Kind::Block });
 		let edits = dom.rebuild_to_vec();
@@ -1980,7 +2111,7 @@ mod media_tests {
 				at("capture-label\">Add<"),
 				at(zenosyne_core::footer::FROM_MEDIA_LABEL),
 				at("media-area"),
-				at("sheet-tabs"),
+				at("create-tabs"),
 				at("aria-label=\"Title\""),
 			];
 			assert!(order.is_sorted(), "{capture:?}: {order:?}");

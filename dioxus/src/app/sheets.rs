@@ -24,6 +24,9 @@ pub(super) fn NewItemSheet(
 		calendar_sources,
 		..
 	} = use_context::<DayData>();
+	let search = try_consume_context::<Selection>()
+		.map(|selection| selection.search_state.read().clone())
+		.unwrap_or_default();
 	let current = config.read();
 	let settings = current.calendar.clone();
 	let calendars = calendar_sources();
@@ -45,6 +48,8 @@ pub(super) fn NewItemSheet(
 			start_capture,
 			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
 			time_format: current.appearance.time_format,
+			appearance: current.appearance.clone(),
+			search,
 			on_config: move |saved| config.set(saved),
 			on_created: move |()| revision.set(revision() + 1),
 			on_close,

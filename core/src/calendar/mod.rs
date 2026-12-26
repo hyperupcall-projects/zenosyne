@@ -20,6 +20,7 @@ pub mod layout;
 pub mod meeting;
 pub mod oauth;
 pub mod operations;
+pub mod preview;
 pub mod projects;
 pub mod repository;
 pub mod schedule;

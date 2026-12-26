@@ -432,7 +432,9 @@ fn fixed_variables() -> String {
 	// Each event supplies its corners; a gesture temporarily overrides them.
 	// `initial` leaves the fallback to the event's own corners active.
 	css.push_str("--event-corners:var(--event-radius);--gesture-corners:initial;");
-	css.push_str("--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;");
+	css.push_str(
+		"--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;--preview-days:1;",
+	);
 	// The app frame sets its own border from the joined border depth setting.
 	css.push_str("--app-border-width:0px;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
@@ -472,7 +474,7 @@ fn fixed_variables() -> String {
 
 fn event_paint_rule(parent: &str, name: &str) -> String {
 	format!(
-		"{parent}.grid-event, {parent}.all-day-chip{{--ev-fill:var(--ev-fill-{name},transparent);--ev-ink:var(--ev-ink-{name},var(--text));--ev-edge:var(--ev-edge-{name},var(--event-edge));}}\n"
+		"{parent}:is(.grid-event, .all-day-chip, .preview-item, .preview-chip, .preview-block){{--ev-fill:var(--ev-fill-{name},transparent);--ev-ink:var(--ev-ink-{name},var(--text));--ev-edge:var(--ev-edge-{name},var(--event-edge));}}\n"
 	)
 }
 

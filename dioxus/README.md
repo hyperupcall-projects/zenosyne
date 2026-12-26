@@ -126,6 +126,11 @@ Pomodoro timer, the
 extra Google accounts, and the Slack and browser integrations, which reach the phone as
 ordinary tasks.
 
+The Add sheet has the desktop's tabs for a task, an event, a time block and a
+habit. **View in calendar** at its foot shows what is about to be added over the
+day or week it lands in (`create/preview.rs`; what it shows is worked out in
+`core/src/calendar/preview.rs`, which the desktop uses too).
+
 The Add sheet supports voice task input, taking a picture, pasting a copied image,
 and choosing screenshots or photos. Recognition uses the desktop's model settings
 format and extraction code; configure the servers and models in Settings → AI.
