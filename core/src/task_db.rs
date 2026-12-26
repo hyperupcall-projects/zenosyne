@@ -80,10 +80,10 @@ pub struct TaskData {
 /// The schema this build sets up, kept in SQLite's `user_version`.
 ///
 /// Schema changes are applied transactionally by [`Database::set_up`].
-pub const SCHEMA_VERSION: i64 = 28;
+pub const SCHEMA_VERSION: i64 = 29;
 
 /// Older schemas [`Database::set_up`] can bring up to date.
-const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=27;
+const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=28;
 
 fn schema_version(db: &Connection) -> Result<i64, String> {
 	db.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -247,6 +247,10 @@ impl Database {
 		crate::database_sync::store::enroll(&tx).map_err(|e| e.to_string())?;
 		// Schema 26: after enrolling, so the weights moved are shared.
 		crate::metrics::store::adopt_weights(&tx).map_err(|e| e.to_string())?;
+		// Schema 29: readings, the measurements they are of, and the rules
+		// objectives are held against each get a table of their own.
+		crate::metrics::store::adopt_readings(&tx).map_err(|e| e.to_string())?;
+		crate::metrics::rules::adopt_objectives(&tx).map_err(|e| e.to_string())?;
 		// Schema 28: the same units everywhere, and a gender that is only
 		// known once it was chosen. Only once: later on, neither is a sign of
 		// an older build.

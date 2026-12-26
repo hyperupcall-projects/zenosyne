@@ -20,7 +20,7 @@ use crate::calendar::colors;
 use crate::hex::HexColor;
 pub use crate::life::{CheckIn, Measure, Milestone, Pace, Review, Status};
 use crate::life::{DueGroup, plural};
-use crate::metrics::{Evidence, ObjectiveRule};
+use crate::metrics::{Evidence, Measured};
 use crate::secrets::keys::SYNC_SERVER_PASSWORD;
 use iced_core::Color;
 
@@ -520,9 +520,11 @@ pub struct Objective {
 	/// For [`Measure::Milestones`], in order.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub milestones: Vec<Milestone>,
-	/// For [`Measure::Metric`]: which one, and the rule it is held against.
+	/// For [`Measure::Metric`]: the ID of the rule that says when it is
+	/// reached. The rule, its milestones and what it measures are kept apart
+	/// from the objective (see [`crate::metrics::rules`]).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub metric: Option<ObjectiveRule>,
+	pub rule: Option<String>,
 }
 
 fn deserialize_objective_goal<'de, D: serde::Deserializer<'de>>(
@@ -550,7 +552,7 @@ impl Objective {
 			unit: String::new(),
 			check_ins: Vec::new(),
 			milestones: Vec::new(),
-			metric: None,
+			rule: None,
 		}
 	}
 
@@ -581,16 +583,14 @@ impl Objective {
 			Measure::Habits => {
 				crate::life::mean(self.habits.iter().filter_map(|habit| evidence.habit(habit)))
 			}
-			Measure::Metric => evidence.measured(self.id)?.results.progress,
+			Measure::Metric => evidence.measured(self.id)?.progress,
 		}
 	}
 
 	pub fn pace(&self, today: NaiveDate, evidence: &dyn Evidence) -> Pace {
 		if self.status.is_open()
 			&& self.measure == Measure::Metric
-			&& evidence
-				.measured(self.id)
-				.is_some_and(|measured| measured.results.reached)
+			&& evidence.measured(self.id).is_some_and(Measured::reached)
 		{
 			return Pace::Reached;
 		}
@@ -639,14 +639,10 @@ impl Objective {
 					None => "No habits yet".into(),
 				})
 			}
-			Measure::Metric => Some(match (&self.metric, evidence.measured(self.id)) {
-				(Some(rule), Some(measured)) => format!(
-					"{} · {}",
-					measured.results.summary(&rule.target),
-					rule.target.label(measured.metric.kind)
-				),
+			Measure::Metric => Some(match (&self.rule, evidence.measured(self.id)) {
+				(Some(_), Some(measured)) => measured.label(),
 				(Some(_), None) => "Nothing recorded yet".into(),
-				(None, _) => "Choose a number to track".into(),
+				(None, _) => "Choose a measurement".into(),
 			}),
 		}
 	}

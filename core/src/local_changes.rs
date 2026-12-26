@@ -110,8 +110,10 @@ pub(crate) fn install_data(db: &Connection) -> rusqlite::Result<()> {
 	}
 	use crate::settings::schema as tables;
 	for (table, counter) in [
-		(&tables::METRIC_READINGS, "readings"),
-		(&tables::METRIC_DEFINITIONS, "readings"),
+		(&tables::MEASUREMENTS, "readings"),
+		(&tables::MEASUREMENT_READINGS, "readings"),
+		(&tables::MEASUREMENT_RULES, "measurement_rules"),
+		(&tables::MEASUREMENT_MILESTONES, "measurement_rules"),
 		(&tables::HABIT_RULES, "habit_rules"),
 		(&tables::SCREEN_TIME_USAGE, "screen_time"),
 		(&tables::DASHBOARDS, "dashboards"),
@@ -188,7 +190,8 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 	let fitness = value("fitness")?;
 	let food = value("food")? + readings + fitness;
 	let sleep = value(SLEEP)?;
-	let metrics = food + value("screen_time")? + sleep + habits + config;
+	let metrics =
+		food + value("screen_time")? + sleep + habits + config + value("measurement_rules")?;
 	// A rule can mark a habit's days from any metric, so while there is one,
 	// anything measured is news to the habits.
 	let ruled: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM habit_rules)", [], |row| {
@@ -215,6 +218,23 @@ pub(crate) fn read_from(db: &Connection) -> rusqlite::Result<Counters> {
 		metrics,
 		dashboards: value("dashboards")?,
 	})
+}
+
+/// How often each of the parts of the app that `counters` names has changed,
+/// for telling whether what was worked out from them still holds. The names
+/// are those [`install`] and [`install_data`] bump.
+pub(crate) fn stamp(db: &Connection, counters: &[&str]) -> rusqlite::Result<String> {
+	let mut query =
+		db.prepare_cached("SELECT value FROM zenosyne_change_counters WHERE name=?1")?;
+	let mut stamp = String::new();
+	for name in counters {
+		let value: i64 = query
+			.query_row([name], |row| row.get(0))
+			.optional()?
+			.unwrap_or(0);
+		stamp.push_str(&format!("/{value}"));
+	}
+	Ok(stamp)
 }
 
 /// Reads the counters again and again over one connection, for a watcher
