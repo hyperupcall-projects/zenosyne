@@ -35,11 +35,21 @@ fn motion_rules() -> String {
 .life-leaf{{transition:opacity 360ms}}
 .life-leaf[data-open=\"false\"]{{opacity:{alpha}}}
 {icons}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"]{{animation:none}}.life-leaf{{transition:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"]{{animation:none}}
-[data-motion=\"off\"] .life-leaf{{transition:none}}
+@keyframes day-picker-left{{from{{translate:-{slide}px;opacity:{faded}}}}}
+@keyframes day-picker-right{{from{{translate:{slide}px;opacity:{faded}}}}}
+.day-picker-week[data-from=\"left\"]{{animation:day-picker-left {press}ms {spring}}}
+.day-picker-week[data-from=\"right\"]{{animation:day-picker-right {press}ms {spring}}}
+.day-picker-day::before{{transition:scale {press}ms {spring},opacity {press}ms {ease_out}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from]{{animation:none}}.life-leaf,.day-picker-day::before{{transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] .day-picker-week[data-from]{{animation:none}}
+[data-motion=\"off\"] .life-leaf,[data-motion=\"off\"] .day-picker-day::before{{transition:none}}
 ",
 		alpha = growth::BUD_ALPHA,
+		slide = 3.0 * motion::PAGE_SLIDE,
+		faded = 1.0 - motion::PAGE_FADE,
+		press = motion::PRESS.as_millis(),
+		spring = motion::css(motion::SPRING),
+		ease_out = motion::css(motion::EASE_OUT),
 		icons = motion::icon::css(),
 	)
 }

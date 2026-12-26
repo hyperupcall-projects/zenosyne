@@ -114,7 +114,7 @@ fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
 				class: "food-entry",
 				r#type: "button",
 				onclick: move |_| {
-					// Opened from the You tab, no meal was chosen yet.
+					// Opened from the Settings tab, no meal was chosen yet.
 					let mut target = tracker.target;
 					if !tracker.screens.peek().contains(&Screen::Add) {
 						target.set(Target {
@@ -216,7 +216,7 @@ pub fn RecipeEdit() -> Element {
 			if asking() {
 				div { class: "food-card food-form", role: "alertdialog", aria_label: "Delete recipe?",
 					strong { "Delete recipe?" }
-					p { class: "hint", "Past diary entries logged from this recipe will be kept." }
+					p { class: "hint", "What you already logged from this recipe will be kept." }
 					div { class: "food-photo-buttons",
 						button { class: "btn", r#type: "button", onclick: move |_| asking.set(false), "Cancel" }
 						button {

@@ -9,6 +9,7 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -83,6 +84,13 @@ pub fn status() -> Status {
 		.ok()
 		.and_then(|answer| serde_json::from_value(answer).ok())
 		.unwrap_or_default()
+}
+
+/// Whether the phone has a step sensor. That never changes, and setup wants
+/// to know on every page, so the phone is only asked once.
+pub fn has_step_sensor() -> bool {
+	static SENSOR: OnceLock<bool> = OnceLock::new();
+	*SENSOR.get_or_init(|| status().has_steps)
 }
 
 // ---------------------------------------------------------------- recording

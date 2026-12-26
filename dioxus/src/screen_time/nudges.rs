@@ -1,4 +1,4 @@
-//! The Nudges tab: gentle ways to notice and interrupt autopilot.
+//! The Settings tab: gentle ways to notice and interrupt autopilot.
 
 use dioxus::prelude::*;
 use zenosyne_core::screen_time::{DndMode, Position, ShortVideoApp, Targets};

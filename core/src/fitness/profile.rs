@@ -401,8 +401,6 @@ pub struct DeviceSettings {
 	/// Records by itself when steps come fast for a while.
 	pub record_alone: bool,
 	pub threshold: Threshold,
-	/// Whether the offer to count steps was turned down.
-	pub steps_declined: bool,
 	pub on_lock_screen: bool,
 	pub volume_zoom: bool,
 	/// The heart rate sensor used last.
@@ -419,7 +417,6 @@ impl Default for DeviceSettings {
 			count_steps: false,
 			record_alone: false,
 			threshold: Threshold::Medium,
-			steps_declined: false,
 			on_lock_screen: false,
 			volume_zoom: true,
 			heart_sensor: String::new(),

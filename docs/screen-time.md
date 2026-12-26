@@ -9,14 +9,19 @@ Dioxus desktop build) shows and edits the same rules. What each day came to is
 shared too, and kept for good: any app, website or group can be used in a
 [goal, habit or dashboard](./metrics.md).
 
-The page has four tabs.
+The page has four tabs along the bottom, as the [Food](./food-tracker.md) and
+[Fitness](./fitness-tracker.md) Trackers do.
 
-## Today
+## Home
+
+Home opens on today. The week under the title shows another day: tap one, swipe
+sideways for the weeks before, or tap the calendar for any date up to today.
+**Home** in the bar goes back to today.
 
 - **Screen time** for the day, compared with your average of the week before,
   with unlocks, app opens, short videos watched and blocked opens.
-- **By day**: 7 or 30 days of screen time with a dashed line at the average.
-  Tap a column to see that day everywhere on the page.
+- **By day**: the 7 or 30 days that the day is among, with a dashed line at the
+  average. Tap a column to see that day everywhere on the page.
 - **By hour**: when in the day the time went. Tap an hour for its value.
 - **Groups** against their limits, and whether each is blocked right now and
   why (its limit, its schedule, a pause).
@@ -85,7 +90,7 @@ What is blocked:
   that rises and falls (in for four seconds, out for six) while prompts walk
   through noticing, peaking and passing.
 
-## Nudges
+## Settings
 
 - **Mindful messages**: a note at the top or bottom of the screen while you
   use the apps you pick: how long it has been open, its time today, the short
