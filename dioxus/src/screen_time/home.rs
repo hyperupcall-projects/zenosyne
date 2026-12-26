@@ -14,7 +14,7 @@ use crate::food::widgets::{Icon, icon};
 /// Days a chart can span.
 const RANGES: [(usize, &str); 2] = [(7, "7 days"), (30, "30 days")];
 
-fn day_name(date: NaiveDate) -> String {
+pub fn day_name(date: NaiveDate) -> String {
 	date.format("%a %-d %b").to_string()
 }
 
@@ -77,6 +77,28 @@ fn hour_columns(hours: [u64; 24], twenty_four: bool) -> Vec<Column> {
 		.collect()
 }
 
+/// The last day of the chart that `date` is on. The charts go back from today a
+/// whole span at a time, so that none moves when a day of it is picked.
+fn chart_end(date: NaiveDate, today: NaiveDate, span: usize) -> NaiveDate {
+	let span = span as i64;
+	today - Duration::days((today - date).num_days().max(0) / span * span)
+}
+
+/// The first and the last day of what the page shows about `date`: its charts,
+/// and the week before it that it is compared with.
+pub fn window(date: NaiveDate, today: NaiveDate) -> (NaiveDate, NaiveDate) {
+	RANGES.iter().fold(
+		(date - Duration::days(7), date),
+		|(first, last), (span, _)| {
+			let end = chart_end(date, today, *span);
+			(
+				first.min(end - Duration::days(*span as i64 - 1)),
+				last.max(end),
+			)
+		},
+	)
+}
+
 /// "23m less than usual", against the average of the days before.
 fn compared(total: u64, average: Option<u64>) -> Option<String> {
 	let average = average?;
@@ -104,21 +126,29 @@ fn midnight_ms(date: NaiveDate) -> i64 {
 pub fn Home() -> Element {
 	let state = use_context::<ScreenTime>();
 	let mut range = use_signal(|| 7usize);
-	let mut hour = use_signal(|| None::<usize>);
-	let report = state.report.read();
+	// An hour is picked on one day, and means nothing on another.
+	let mut hour = use_signal(|| None::<(NaiveDate, usize)>);
 	let config = state.config.read();
 	let today = state.today();
-	let selected = state.day.read().unwrap_or(today);
-	let Some(report) = report.as_ref() else {
-		return rsx! {
-			p { class: "empty-note", "Nothing measured yet." }
+	let selected = state.shown_day();
+	let Some(report) = state.history() else {
+		return if state.report.read().is_some() {
+			rsx! {
+				p { class: "hint", role: "status", "Loading…" }
+			}
+		} else {
+			rsx! {
+				p { class: "empty-note", "Nothing measured yet." }
+			}
 		};
 	};
 	let empty = Day::default();
-	let day = report.day(selected).unwrap_or(&empty);
+	let measured = report.day(selected);
+	let day = measured.unwrap_or(&empty);
 	let total = day.screen_ms();
 	let span = range();
-	let columns = day_columns(report, today, span, Day::screen_ms);
+	let end = chart_end(selected, today, span);
+	let columns = day_columns(&report, end, span, Day::screen_ms);
 	let picked = columns
 		.iter()
 		.position(|column| column.name == day_name(selected));
@@ -130,8 +160,10 @@ pub fn Home() -> Element {
 	let average =
 		(!with_data.is_empty()).then(|| with_data.iter().sum::<u64>() / with_data.len() as u64);
 	let videos = day.videos_total();
-	let mut state_day = state.day;
 	rsx! {
+		if measured.is_none() && selected != today {
+			p { class: "empty-note", "Nothing was measured on {day_name(selected)}." }
+		} else {
 		section { class: "settings-section screen-hero", aria_label: "Screen time on {day_name(selected)}",
 			span { class: "screen-hero-label",
 				if selected == today { "Today" } else { "{day_name(selected)}" }
@@ -150,6 +182,7 @@ pub fn Home() -> Element {
 				}
 				StatTile { label: "Blocked", value: day.blocked_total().to_string() }
 			}
+		}
 		}
 		section { class: "settings-section", aria_label: "Screen time by day",
 			div { class: "screen-filter", role: "group", aria_label: "Days shown",
@@ -171,9 +204,7 @@ pub fn Home() -> Element {
 				selected: picked,
 				reference: average.map(|average| ("avg".to_owned(), average)),
 				on_select: move |index: usize| {
-					let date = today - Duration::days((span - 1 - index) as i64);
-					hour.set(None);
-					state_day.set(Some(date));
+					state.pick(end - Duration::days((span - 1 - index) as i64));
 				},
 			}
 		}
@@ -184,13 +215,15 @@ pub fn Home() -> Element {
 					title: "Screen time by hour on {day_name(selected)}",
 					columns: hour_columns(day.hourly(), config.appearance.time_format.is_24_hour()),
 					unit: Unit::Duration,
-					selected: hour(),
-					on_select: move |index| hour.set(Some(index)),
+					selected: hour().filter(|(date, _)| *date == selected).map(|(_, hour)| hour),
+					on_select: move |index| hour.set(Some((selected, index))),
 				}
 			}
 		}
-		GroupUsage { day: day.clone(), date: selected }
-		AppList { day: day.clone() }
+		if measured.is_some() || selected == today {
+			GroupUsage { day: day.clone(), date: selected }
+			AppList { day: day.clone() }
+		}
 		if !day.top_sites().is_empty() {
 			section { class: "settings-section", aria_label: "Websites",
 				h3 { class: "settings-heading", "Websites" }
@@ -336,9 +369,12 @@ fn AppList(day: Day) -> Element {
 fn ShortVideos(report: Report, date: NaiveDate) -> Element {
 	let state = use_context::<ScreenTime>();
 	let today = state.today();
-	// The chart starts on the day the page shows.
-	let shown = (today - date).num_days().clamp(0, 6) as usize;
-	let mut picked = use_signal(move || Some(6 - shown));
+	let end = chart_end(date, today, 7);
+	// The day the page shows, until another is looked at here.
+	let mut looked_at = use_signal(|| None::<(NaiveDate, usize)>);
+	let picked = looked_at()
+		.filter(|(shown, _)| *shown == date)
+		.map_or(6 - (end - date).num_days() as usize, |(_, index)| index);
 	let day = report.day(date).cloned().unwrap_or_default();
 	let apps: Vec<(ShortVideoApp, u32, Option<u64>)> = ShortVideoApp::ALL
 		.into_iter()
@@ -346,7 +382,7 @@ fn ShortVideos(report: Report, date: NaiveDate) -> Element {
 		.filter(|(_, videos)| videos.count > 0)
 		.map(|(app, videos)| (app, videos.count, videos.attention_ms()))
 		.collect();
-	let columns = day_columns(&report, today, 7, |day| u64::from(day.videos_total().count));
+	let columns = day_columns(&report, end, 7, |day| u64::from(day.videos_total().count));
 	if columns.iter().all(|column| column.value == 0) {
 		return rsx! {};
 	}
@@ -369,8 +405,8 @@ fn ShortVideos(report: Report, date: NaiveDate) -> Element {
 				title: "Short videos by day",
 				columns,
 				unit: Unit::Count,
-				selected: picked(),
-				on_select: move |index| picked.set(Some(index)),
+				selected: Some(picked),
+				on_select: move |index| looked_at.set(Some((date, index))),
 			}
 		}
 	}
@@ -447,11 +483,12 @@ pub fn AppPage() -> Element {
 		return rsx! {};
 	};
 	let label = state.label(&package);
-	let report = state.report.read();
+	let report = state.history();
 	let config = state.config.read();
 	let settings = config.screen_time.clone();
 	let today = state.today();
-	let selected = state.day.read().unwrap_or(today);
+	let selected = state.shown_day();
+	let end = chart_end(selected, today, 7);
 	let empty = Day::default();
 	let day = report
 		.as_ref()
@@ -461,7 +498,7 @@ pub fn AppPage() -> Element {
 	let columns = report
 		.as_ref()
 		.map(|report| {
-			day_columns(report, today, 7, |day| {
+			day_columns(report, end, 7, |day| {
 				day.apps.get(&package).map_or(0, |app| app.ms)
 			})
 		})
@@ -484,7 +521,6 @@ pub fn AppPage() -> Element {
 		.filter(|group| own.as_ref().is_none_or(|own| own.id != group.id))
 		.map(|group| (group.id, group.name.clone(), group.apps.contains(&package)))
 		.collect();
-	let mut state_day = state.day;
 	let pkg = package.clone();
 	let name = label.clone();
 	let change_own = move |change: Box<dyn FnOnce(&mut Group)>| {
@@ -525,7 +561,7 @@ pub fn AppPage() -> Element {
 				selected: picked,
 				on_select: move |index: usize| {
 					hour.set(None);
-					state_day.set(Some(today - Duration::days((6 - index) as i64)));
+					state.pick(end - Duration::days((6 - index) as i64));
 				},
 			}
 			if hours.iter().any(|ms| *ms > 0) {
