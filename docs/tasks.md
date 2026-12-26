@@ -151,7 +151,7 @@ circle to a rung or another rung over the last. Each button can have up to three
 rungs of up to four circles. Nothing is on two circles at once: choosing what
 another circle has trades the two. If you take away the circle of a page that is
 nowhere else, such as Habits, the page is in **More** instead. On the phone that
-goes for Notes, People and Me too; the desktop's **More** always has those. Database
+goes for Notes, People, Me and the clock too, which the desktop always has elsewhere. Database
 sync shares the menus between your devices.
 
 **View in calendar** previews the new items on the day or week before they

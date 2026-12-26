@@ -1,9 +1,10 @@
 # Time
 
 Time holds a stopwatch, countdown timers, alarms and world clocks. In the
-side panel and on Android it opens from its icon between **More** and **Life**.
-On a narrow navbar it appears at the top of **More**. In the dock it has a
-button of its own, under the one that opens the side panel.
+side panel it opens from its icon between **More** and **Life**. On a narrow
+navbar it appears at the top of **More**. In the dock it has a button of its own,
+under the one that opens the side panel. On Android it opens from the
+[quick menu](./tasks.md#the-quick-menu): see [On the phone](#on-the-phone).
 
 ## The popup
 
@@ -95,6 +96,24 @@ time zone.
   dock. When you go back to the dock, a pinned condensed view comes back.
 - Something ringing brings the condensed view up by itself, with a way to
   stop it.
+
+## On the phone
+
+**Timer** in the quick menu at the bottom right opens the clock as a panel joined
+to the bottom of the screen, with the same four tools. **×**, a tap above it, or
+Back closes it. If you take **Timer** out of the quick menus, **More** has a
+**Clock** tile instead.
+
+The navbar has a clock icon only while something is running:
+
+- a timer that is counting down, or has run out and not been stopped yet
+- the stopwatch, while it counts
+- an alarm in the hour before it goes off
+
+The icon opens a short list of just those. A timer or the stopwatch can be paused
+and resumed from there, and a timer that has run out can be stopped. Tap a line
+to open the whole clock on it. Something paused no longer counts as running, so
+once the list is closed the icon goes, and the quick menu leads back to it.
 
 ## Where it is kept
 

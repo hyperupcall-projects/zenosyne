@@ -44,10 +44,12 @@ with editors and other tools opening in sheets:
   and filters (hold a row to drag it in manual order), each habit's page with its
   charts, notes and calendar events, the add and edit form, the day dialog with
   its logs, archiving, deleting and CSV export (to the Download folder).
-- **Clock** in the navbar opens the stopwatch, countdown timers, alarms and
-  world clocks. On narrow screens it moves into **More**. See [Time](../docs/clock.md).
+- **Timer** in the quick menu opens the clock at the bottom of the screen: the
+  stopwatch, countdown timers, alarms and world clocks. The navbar has a clock icon
+  only while one of them is running, which lists just those. See
+  [Time](../docs/clock.md#on-the-phone).
 - **Clock → Alarm** lets you add, edit and delete dated alarms with a label and
-  sound. **Actions → Set alarm**, or **Pick on timeline** in the Clock popup, opens a
+  sound. **Actions → Set alarm**, or **Pick on timeline** in the clock, opens a
   purple needle on the calendar. Drag it to the exact minute or tap a time,
   then press **Set alarm** in the bottom bar to confirm; **Cancel** discards the
   selection. One finger still scrolls away from the needle, and two fingers
@@ -284,8 +286,8 @@ the Month button above the schedule returns to the full month. **Tasks** shows t
 lists beneath the navigation. The lists take the same tasks as the desktop's and save the same
 sort settings; Backlog has a picker on each task for its planning horizon in
 place of dragging. At widths above 820px, Tasks keeps the grid beside
-its list. **More** is a set of picture tiles: **Clock**, **Tree**, **Notepad** beside
-**Dashboards**, **Travel** beside **Brain dump**, and **Measurements** beside **About**. Notes,
+its list. **More** is a set of picture tiles: **Tree** on narrow screens, **Notepad** beside
+**Dashboards**, **Travel** beside **Brain dump**, and **Measurements** beside **About**. The clock, Notes,
 People, Me and the trackers are in the [quick menus](../docs/tasks.md#the-quick-menu), and
 have a tile in **More** only while no circle opens them.
 

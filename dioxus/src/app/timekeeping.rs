@@ -1,7 +1,11 @@
-//! The navbar's four time tools. Their readings come from the saved moments
-//! in the shared clock model, even when the popup or app has been closed.
+//! The clock's four time tools, in a panel at the bottom of the screen. Their readings come from the saved moments
+//! in the shared clock model, even when the clock or the app has been closed.
 mod dial;
+mod running;
+#[cfg(test)]
+mod tests;
 mod world;
+pub(super) use running::{NavbarButton, Running};
 pub(crate) use world::Gutter;
 
 use super::{Session, alarms, navigation, reminders};
@@ -11,8 +15,18 @@ use dioxus::prelude::*;
 use zenosyne_core::{
 	alarms::{Alarm, can_set, compact, local_at, minute_of, minutes_between},
 	calendar::time_format::{self, TimeFormat},
+	config::Config,
 	timekeeping::{self as model, Library, Tab, Timer},
 };
+
+/// How much of the clock is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum View {
+	/// What is running, under its button in the navbar.
+	Running,
+	/// All of it, at the bottom of the screen.
+	Full,
+}
 
 #[derive(Clone, Copy)]
 struct Clock {
@@ -23,6 +37,8 @@ struct Clock {
 	zone: Signal<Option<u64>>,
 	timer_duration: Signal<[u32; 3]>,
 	timer_label: Signal<String>,
+	/// The alarm the dial shows, or the next one.
+	alarm: Signal<Option<u64>>,
 	alarm_time: Signal<Option<[u32; 3]>>,
 	alarm_label: Signal<String>,
 }
@@ -48,6 +64,35 @@ impl Clock {
 			}
 		}
 	}
+
+	fn edit_timer(self, id: u64, config: Signal<Config>, edit: fn(&mut Timer, DateTime<Utc>)) {
+		if self.change(|library| {
+			if let Some(timer) = library.timer_mut(id) {
+				edit(timer, Utc::now());
+			}
+		}) {
+			reminders::republish(&config.peek());
+		}
+	}
+
+	fn remove_timer(mut self, id: u64, config: Signal<Config>) {
+		if self.change(|library| library.timers.retain(|timer| timer.id != id)) {
+			if *self.focus.peek() == Some(id) {
+				self.focus.set(None);
+			}
+			reminders::republish(&config.peek());
+		}
+	}
+
+	/// How long until the readings change. A stopwatch counts tenths where it
+	/// is on show.
+	fn interval(self, stopwatch_shown: bool) -> std::time::Duration {
+		if stopwatch_shown && self.library.peek().stopwatch.running() {
+			std::time::Duration::from_millis(100)
+		} else {
+			std::time::Duration::from_secs(1)
+		}
+	}
 }
 
 pub(super) fn provide() {
@@ -62,6 +107,7 @@ pub(super) fn provide() {
 	let zone = use_signal(|| None);
 	let timer_duration = use_signal(|| [0, 5, 0]);
 	let timer_label = use_signal(String::new);
+	let alarm = use_signal(|| None);
 	let alarm_time = use_signal(|| None);
 	let alarm_label = use_signal(String::new);
 	use_context_provider(|| Clock {
@@ -72,6 +118,7 @@ pub(super) fn provide() {
 		zone,
 		timer_duration,
 		timer_label,
+		alarm,
 		alarm_time,
 		alarm_label,
 	});
@@ -119,30 +166,27 @@ pub(super) fn use_tab() -> Option<Signal<Tab>> {
 }
 
 #[component]
-pub(super) fn Popup(on_close: Callback<()>) -> Element {
+pub(super) fn Sheet(on_close: Callback<()>) -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let mut clock = use_context::<Clock>();
 	let alarm_store = use_context::<alarms::Shared>();
 	let format = config.read().appearance.time_format;
 	let tab = (clock.tab)();
-	let now = use_now(move || {
-		if *clock.tab.peek() == Tab::Stopwatch && clock.library.peek().stopwatch.running() {
-			std::time::Duration::from_millis(100)
-		} else {
-			std::time::Duration::from_secs(1)
-		}
-	});
+	let now = use_now(move || clock.interval(*clock.tab.peek() == Tab::Stopwatch));
 	let alarms = alarm_store.upcoming(now.with_timezone(&Local));
 	let library = clock.library.read();
 	let focus = (clock.focus)()
 		.and_then(|id| library.timer(id))
 		.or_else(|| library.timers.iter().find(|timer| timer.running()))
 		.or_else(|| library.timers.first());
+	let shown_alarm = (clock.alarm)()
+		.and_then(|id| alarms.iter().find(|alarm| alarm.id == id))
+		.or_else(|| alarms.first());
 	let timer_ms = duration_ms((clock.timer_duration)());
 	let reading = match tab {
 		Tab::Stopwatch => dial::stopwatch(&library.stopwatch, now),
 		Tab::Timer => dial::timer(focus, timer_ms, now),
-		Tab::Alarm => dial::alarms(&alarms, now.with_timezone(&Local), format),
+		Tab::Alarm => dial::alarms(&alarms, shown_alarm, now.with_timezone(&Local), format),
 		Tab::World => world::face(&library, clock, now, format),
 	};
 	let start_timer = use_callback(move |ms: i64| {
@@ -158,16 +202,22 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 		}
 	});
 	rsx! {
-		Back { undo: on_close }
-		div { class: "clock-dismiss", aria_hidden: "true", onclick: move |_| on_close.call(()) }
-		section {
-			id: "clock-popup", class: "clock-popup", role: "dialog", aria_label: "Time",
-			onkeydown: move |event| {
-				if event.key() == Key::Escape {
-					event.stop_propagation();
-					on_close.call(());
+		div { class: "modal-backdrop clock-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
+			section {
+				id: "clock-sheet", class: "modal clock-look clock-sheet", role: "dialog", aria_label: "Clock",
+				onclick: move |event| event.stop_propagation(),
+				onkeydown: move |event| {
+					if event.key() == Key::Escape {
+						event.stop_propagation();
+						on_close.call(());
+					}
+				},
+				div { class: "modal-head",
+					h2 { class: "modal-title", "Clock" }
+					button { class: "modal-close", r#type: "button", title: "Close", onclick: move |_| on_close.call(()), "×" }
 				}
-			},
+				div { class: "clock-body",
 			div { class: "clock-top",
 				div { class: "clock-rail", role: "group", aria_label: "Time tools",
 					for tool in Tab::ALL {
@@ -177,6 +227,7 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 							aria_pressed: (tool == tab).to_string(),
 							onclick: move |_| clock.tab.set(tool),
 							{dial::tool_icon(tool)}
+							span { class: "clock-tab-label", {tool.label()} }
 							if match tool {
 								Tab::Stopwatch => library.stopwatch.running(),
 								Tab::Timer => library.timers.iter().any(Timer::running),
@@ -202,8 +253,10 @@ pub(super) fn Popup(on_close: Callback<()>) -> Element {
 					{timer_presets(start_timer)}
 					TimerForm { on_start: start_timer }
 				},
-				Tab::Alarm => rsx! { AlarmPane { alarms, format } },
+				Tab::Alarm => rsx! { AlarmPane { shown: shown_alarm.map(|alarm| alarm.id), alarms: alarms.clone(), format } },
 				Tab::World => rsx! { world::Pane { now, format } },
+			}
+				}
 			}
 		}
 	}
@@ -292,7 +345,7 @@ fn timer_rows(
 	timers: &[Timer],
 	focused: Option<u64>,
 	clock: Clock,
-	config: Signal<zenosyne_core::config::Config>,
+	config: Signal<Config>,
 	now: DateTime<Utc>,
 	format: TimeFormat,
 ) -> Element {
@@ -307,50 +360,38 @@ fn timer_rows(
 	}
 }
 
-fn timer_row(
-	timer: &Timer,
-	focused: Option<u64>,
-	mut clock: Clock,
-	config: Signal<zenosyne_core::config::Config>,
-	now: DateTime<Utc>,
-	format: TimeFormat,
-) -> Element {
-	let id = timer.id;
-	let done = timer.is_done(now);
-	let running = timer.running();
+/// What a timer is called and how it is doing.
+fn timer_detail(timer: &Timer, now: DateTime<Utc>, format: TimeFormat) -> String {
 	let status = match timer.ends_at() {
-		_ if done => "Time's up".to_owned(),
+		_ if timer.is_done(now) => "Time's up".to_owned(),
 		Some(at) => format!(
 			"Ends {}",
 			time_format::clock(at.with_timezone(&Local), format)
 		),
 		None => "Paused".to_owned(),
 	};
-	let label = timer.label.trim();
-	let detail = if label.is_empty() {
-		status
-	} else {
-		format!("{label} · {status}")
-	};
+	match timer.label.trim() {
+		"" => status,
+		label => format!("{label} · {status}"),
+	}
+}
+
+fn timer_row(
+	timer: &Timer,
+	focused: Option<u64>,
+	mut clock: Clock,
+	config: Signal<Config>,
+	now: DateTime<Utc>,
+	format: TimeFormat,
+) -> Element {
+	let id = timer.id;
+	let done = timer.is_done(now);
+	let running = timer.running();
+	let detail = timer_detail(timer, now, format);
 	let share = timer.left(now);
 	let elapsed = model::timer_label(timer.remaining_ms(now));
-	let remove = move |_| {
-		if clock.change(|library| library.timers.retain(|timer| timer.id != id)) {
-			if *clock.focus.peek() == Some(id) {
-				clock.focus.set(None);
-			}
-			reminders::republish(&config.peek());
-		}
-	};
-	let update = move |edit: fn(&mut Timer, DateTime<Utc>)| {
-		if clock.change(|library| {
-			if let Some(timer) = library.timer_mut(id) {
-				edit(timer, Utc::now());
-			}
-		}) {
-			reminders::republish(&config.peek());
-		}
-	};
+	let remove = move |_| clock.remove_timer(id, config);
+	let update = move |edit| clock.edit_timer(id, config, edit);
 	rsx! {
 		div { key: "{id}", class: "clock-item clock-timer", "data-selected": (focused == Some(id)).to_string(),
 			button { class: "clock-item-main", aria_pressed: (focused == Some(id)).to_string(),
@@ -407,7 +448,7 @@ fn TimerForm(on_start: Callback<i64>) -> Element {
 }
 
 #[component]
-fn AlarmPane(alarms: Vec<Alarm>, format: TimeFormat) -> Element {
+fn AlarmPane(alarms: Vec<Alarm>, shown: Option<u64>, format: TimeFormat) -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let store = use_context::<alarms::Shared>();
 	let mut error = use_signal(|| None::<String>);
@@ -438,8 +479,8 @@ fn AlarmPane(alarms: Vec<Alarm>, format: TimeFormat) -> Element {
 		if let Some(error) = error() { p { class: "error-text", role: "alert", "{error}" } }
 		if !alarms.is_empty() {
 			div { class: "clock-list",
-				for (index, alarm) in alarms.into_iter().enumerate() {
-					{alarm_row(index == 0, alarm, local, format, store, config, error)}
+				for alarm in alarms {
+					{alarm_row(shown == Some(alarm.id), alarm, local, format, store, config, error)}
 				}
 			}
 		}
@@ -474,12 +515,12 @@ fn AlarmPane(alarms: Vec<Alarm>, format: TimeFormat) -> Element {
 }
 
 fn alarm_row(
-	next: bool,
+	shown: bool,
 	alarm: Alarm,
 	now: DateTime<Local>,
 	format: TimeFormat,
 	store: alarms::Shared,
-	config: Signal<zenosyne_core::config::Config>,
+	config: Signal<Config>,
 	mut error: Signal<Option<String>>,
 ) -> Element {
 	let id = alarm.id;
@@ -498,7 +539,7 @@ fn alarm_row(
 	};
 	let left = compact(minutes_between(now, alarm.at).max(0) as u64);
 	rsx! {
-		div { key: "{id}", class: "clock-item clock-alarm", "data-selected": next.to_string(),
+		div { key: "{id}", class: "clock-item clock-alarm", "data-selected": shown.to_string(),
 			button { class: "clock-item-main", aria_label: "Edit alarm at {reading}",
 				onclick: move |_| store.open(alarm.clone()),
 				strong { class: "clock-reading", "{reading}" }

@@ -41,12 +41,19 @@ fn motion_rules() -> String {
 .day-picker-week[data-from=\"left\"]{{animation:day-picker-left {press}ms {spring}}}
 .day-picker-week[data-from=\"right\"]{{animation:day-picker-right {press}ms {spring}}}
 .day-picker-day::before{{transition:scale {press}ms {spring},opacity {press}ms {ease_out}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from]{{animation:none}}.life-leaf,.day-picker-day::before{{transition:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] .day-picker-week[data-from]{{animation:none}}
+@keyframes clock-sheet-in{{from{{translate:0 {rise}px;opacity:{faded}}}}}
+@keyframes clock-running-in{{from{{translate:0 -{slide}px;opacity:{faded}}}}}
+@keyframes nav-clock-in{{from{{scale:0;opacity:0}}}}
+.clock-sheet{{animation:clock-sheet-in {press}ms {spring}}}
+.clock-running{{animation:clock-running-in {press}ms {spring}}}
+.nav-clock{{animation:nav-clock-in {press}ms {spring}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock{{animation:none}}.life-leaf,.day-picker-day::before{{transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock){{animation:none}}
 [data-motion=\"off\"] .life-leaf,[data-motion=\"off\"] .day-picker-day::before{{transition:none}}
 ",
 		alpha = growth::BUD_ALPHA,
 		slide = 3.0 * motion::PAGE_SLIDE,
+		rise = 8.0 * motion::PAGE_SLIDE,
 		faded = 1.0 - motion::PAGE_FADE,
 		press = motion::PRESS.as_millis(),
 		spring = motion::css(motion::SPRING),

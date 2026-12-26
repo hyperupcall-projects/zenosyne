@@ -68,7 +68,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 			show_create.set(true);
 		}
 		Choice::Open(page) => {
-			show_clock.set(false);
+			show_clock.set(None);
 			plan_menu_open.set(false);
 			match opened(page) {
 				Opens::Page(page) => navigation.select_page(page),
@@ -77,7 +77,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 					if let Some(mut tab) = clock {
 						tab.set(ClockTab::Timer);
 					}
-					show_clock.set(true);
+					show_clock.set(Some(timekeeping::View::Full));
 				}
 				Opens::Me => show_me.set(true),
 			}
@@ -339,7 +339,7 @@ mod tests {
 			let mut dom = VirtualDom::new_with_props(harness, props);
 			click(&mut dom, target.label());
 			let (panels, navigation) = handle.get().unwrap();
-			let shown = (*navigation.page.peek(), *panels.show_clock.peek());
+			let shown = (*navigation.page.peek(), panels.show_clock.peek().is_some());
 			let expected = match opened(target) {
 				Opens::Page(page) => (page, false),
 				Opens::Plan(view) => {

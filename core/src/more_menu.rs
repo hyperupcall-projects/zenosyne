@@ -27,7 +27,8 @@ pub enum Item {
 	About,
 }
 
-/// Navbar destinations in the order they move to the top of More.
+/// Navbar destinations in the order they move to the top of More on a narrow
+/// screen. The phone has only the tree among them.
 pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
@@ -41,9 +42,9 @@ pub const ROWS: [&[Item]; 5] = [
 	&[Item::Routines, Item::About],
 ];
 
-/// The phone's tiles, with alarms reachable through the Clock shortcut. Its
-/// notes, people, Me, habits, Food Tracker, screen time and Fitness Tracker are
-/// in the [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
+/// The phone's tiles. Its clock, which has the alarms too, and its notes,
+/// people, Me, habits, Food Tracker, screen time and Fitness Tracker are in the
+/// [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
 /// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
 pub const PHONE_ROWS: [&[Item]; 3] = [
 	&[Item::Notepad, Item::Dashboards],

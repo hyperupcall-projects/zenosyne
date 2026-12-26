@@ -281,7 +281,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 				on_open: move |item| {
 					show_more.set(false);
 					match item {
-						Item::Clock | Item::Alarms => show_clock.set(true),
+						Item::Clock | Item::Alarms => show_clock.set(Some(timekeeping::View::Full)),
 						Item::Tree => page.set(Page::Life),
 						Item::Notepad => show_scratch.set(Some(scratch::Page::Notepad)),
 						Item::Habits => page.set(Page::Habits),
@@ -332,6 +332,9 @@ pub(super) fn AuxiliarySheets() -> Element {
 		{scratch_sheet} {more_sheet} {travel_sheet} {opened_note}
 		if show_me() { crate::me::MeSheet { config, on_close: move |()| show_me.set(false) } }
 		if show_about() { about::AboutSheet { on_close: move |()| show_about.set(false) } }
+		if show_clock() == Some(timekeeping::View::Full) {
+			timekeeping::Sheet { on_close: move |()| show_clock.set(None) }
+		}
 		alarms::AlarmEditor { config }
 	}
 }

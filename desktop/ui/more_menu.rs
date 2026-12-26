@@ -40,12 +40,15 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.zip([fit.clock_in_more, fit.life_in_more])
 		.filter_map(|(item, hidden)| hidden.then_some(item));
 	// What the quick menus alone lead to, while none of their circles does. The
-	// rows have some of it either way.
+	// rows have some of it either way, and the clock has its place in the navbar.
 	let left_out = state
 		.config
 		.mobile
 		.left_out()
-		.filter(|item| screen(*item).is_some() && !ROWS.iter().any(|row| row.contains(item)))
+		.filter(|item| {
+			let elsewhere = OVERFLOW.contains(item) || ROWS.iter().any(|row| row.contains(item));
+			screen(*item).is_some() && !elsewhere
+		})
 		.collect::<Vec<_>>();
 	let rows = ROWS.len() + overflow.clone().count() + left_out.len();
 	let height = tile_height(top, rows, metrics);

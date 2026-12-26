@@ -302,7 +302,8 @@ impl Page {
 
 	/// The pages that the phone's quick menus alone lead to. More has one of
 	/// them only while no circle does.
-	pub const ONLY_HERE: [Self; 7] = [
+	pub const ONLY_HERE: [Self; 8] = [
+		Self::Timer,
 		Self::Notes,
 		Self::People,
 		Self::Me,

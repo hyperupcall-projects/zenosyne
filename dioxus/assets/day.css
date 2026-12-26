@@ -5492,7 +5492,6 @@ button.unresolved-bar:focus-visible {
     min-height: 72px;
 }
 
-.more-tile.more-clock,
 .more-tile.more-tree {
     display: none;
 }
@@ -6914,18 +6913,20 @@ button.unresolved-bar:focus-visible {
     }
 }
 
+/* While something is running, its button takes the place of the tree. */
 @media (max-width: 345px) {
-    .nav-card .nav-clock {
+    .nav-row:has(.nav-clock) .nav-life {
         display: none;
     }
 
-    .more-tile.more-clock {
+    :root:has(.nav-clock) .more-tile.more-tree {
         display: flex;
     }
 }
 
 @media (max-width: 308px) {
-    .nav-card .nav-life {
+    .nav-card .nav-life,
+    .nav-card .nav-clock {
         display: none;
     }
 
