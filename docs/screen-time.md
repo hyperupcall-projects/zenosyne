@@ -9,7 +9,8 @@ Dioxus desktop build) shows and edits the same rules. What each day came to is
 shared too, and kept for good: any app, website or group can be used in a
 [goal, habit or dashboard](./metrics.md).
 
-The page has four tabs.
+The page has four tabs along the bottom, as the [Food](./food-tracker.md) and
+[Fitness](./fitness-tracker.md) Trackers do.
 
 ## Today
 
@@ -85,7 +86,7 @@ What is blocked:
   that rises and falls (in for four seconds, out for six) while prompts walk
   through noticing, peaking and passing.
 
-## Nudges
+## Settings
 
 - **Mindful messages**: a note at the top or bottom of the screen while you
   use the apps you pick: how long it has been open, its time today, the short

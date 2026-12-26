@@ -9,6 +9,7 @@ use zenosyne_core::screen_time::{Group, Settings, ShortVideoApp, duration_label,
 use super::ScreenTime;
 use super::charts::{Column, Columns, Level, Meter, StatTile, Unit};
 use super::pickers::{Amount, AppIcon, Choice, Switch};
+use crate::food::widgets::{Icon, icon};
 
 /// Days a chart can span.
 const RANGES: [(usize, &str); 2] = [(7, "7 days"), (30, "30 days")];
@@ -411,6 +412,31 @@ fn toggle_app(apps: &mut Vec<String>, package: &str) {
 	}
 }
 
+/// The top of an app's own page: the way back, its picture and its name.
+#[component]
+pub fn AppHead() -> Element {
+	let state = use_context::<ScreenTime>();
+	let mut app = state.app;
+	let Some(package) = app() else {
+		return rsx! {};
+	};
+	let label = state.label(&package);
+	rsx! {
+		div { class: "screen-app-head",
+			button {
+				class: "food-round",
+				r#type: "button",
+				title: "Back",
+				aria_label: "Back",
+				onclick: move |_| app.set(None),
+				{icon(Icon::Back, 22)}
+			}
+			AppIcon { package, label: label.clone(), size: 32 }
+			h2 { "{label}" }
+		}
+	}
+}
+
 /// One app: its use over the week and through the day, and quick ways to
 /// limit, block, pause or nudge it.
 #[component]
@@ -458,7 +484,6 @@ pub fn AppPage() -> Element {
 		.filter(|group| own.as_ref().is_none_or(|own| own.id != group.id))
 		.map(|group| (group.id, group.name.clone(), group.apps.contains(&package)))
 		.collect();
-	let mut back = state.app;
 	let mut state_day = state.day;
 	let pkg = package.clone();
 	let name = label.clone();
@@ -476,11 +501,6 @@ pub fn AppPage() -> Element {
 		}
 	};
 	rsx! {
-		div { class: "screen-app-head",
-			button { class: "btn small", r#type: "button", onclick: move |_| back.set(None), "‹ Back" }
-			AppIcon { package: package.clone(), label: label.clone(), size: 40 }
-			h3 { class: "settings-heading", "{label}" }
-		}
 		section { class: "settings-section screen-hero",
 			span { class: "screen-hero-label", if selected == today { "Today" } else { "{day_name(selected)}" } }
 			span { class: "screen-hero-value", "{duration_label(usage.ms)}" }

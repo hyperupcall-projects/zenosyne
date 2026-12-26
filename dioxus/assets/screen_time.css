@@ -1,32 +1,23 @@
 /* ------------------------------------------------------------- screen time */
 
-.screen-time-page {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+/* On top of the Food Tracker's page, title and tabs (food.css). */
+
+/* The middle column stays free, so that the tabs are where the trackers with
+   a button between them have theirs. */
+.screen-time-nav > :nth-child(3) {
+    grid-column: 4;
 }
 
-.screen-time-head {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--hairline);
+/* The cards are the trackers' too. */
+.screen-time-body .settings-section {
+    padding: 14px;
+    border-color: var(--hairline);
+    border-radius: var(--food-radius);
 }
 
-.screen-time-tabs {
-    display: flex;
-    gap: 4px;
-    padding: 0 12px;
-    overflow-x: auto;
-}
-
-.screen-time-tabs .nav-tab {
-    flex: 1 0 auto;
-    justify-content: center;
+.screen-time-body label {
+    font-size: 13px;
+    color: var(--muted);
 }
 
 .screen-time-body h4.settings-subheading {
@@ -317,12 +308,19 @@ button.screen-ranked-row:active {
 .screen-app-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    /* Its button's arrow is in line with the cards. */
+    margin-left: -9px;
 }
 
-.screen-app-head .settings-heading {
+.screen-app-head h2 {
+    flex: 1;
+    min-width: 0;
     margin: 0;
-    font-size: 20px;
+    font-size: 19px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Chips: chosen apps and websites, and choices that toggle. */
@@ -534,7 +532,7 @@ button.screen-ranked-row:active {
 }
 
 /* What the phone has to allow. */
-.screen-setup {
+.screen-time-body .screen-setup {
     border-color: color-mix(in srgb, var(--warning) 60%, var(--edge));
 }
 

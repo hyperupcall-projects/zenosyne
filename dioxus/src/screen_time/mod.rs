@@ -10,7 +10,7 @@
 //! - **Limits**: groups of apps and websites with a shared daily limit,
 //!   blocking, pauses and timetables.
 //! - **Focus**: focus sessions and how they went.
-//! - **Nudges**: mindful messages, the short-video counter, grayscale, Do Not
+//! - **Settings**: mindful messages, the short-video counter, grayscale, Do Not
 //!   Disturb, autopilot nudges, Sip and Stretch, urge surfing and scheduled
 //!   notifications.
 
@@ -27,8 +27,12 @@ mod today;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
+use zenosyne_core::more_menu::Item;
 use zenosyne_core::screen_time::Settings;
 use zenosyne_core::screen_time::report::{Report, Shizuku};
+use zenosyne_core::theme::tab_icons::TabIcon;
+
+use crate::fitness::{moving, shapes};
 
 pub(crate) use device::Access;
 
@@ -37,18 +41,27 @@ pub(crate) enum Tab {
 	Today,
 	Limits,
 	Focus,
-	Nudges,
+	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Today, Self::Limits, Self::Focus, Self::Nudges];
+	const ALL: [Self; 4] = [Self::Today, Self::Limits, Self::Focus, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Today => "Today",
 			Self::Limits => "Limits",
 			Self::Focus => "Focus",
-			Self::Nudges => "Nudges",
+			Self::Settings => "Settings",
+		}
+	}
+
+	fn icon(self) -> TabIcon {
+		match self {
+			Self::Today => TabIcon::Today,
+			Self::Limits => TabIcon::Limits,
+			Self::Focus => TabIcon::Focus,
+			Self::Settings => TabIcon::Sliders,
 		}
 	}
 }
@@ -140,42 +153,77 @@ pub(crate) fn ScreenTimePage(config: Signal<Config>) -> Element {
 		error,
 	});
 	use_report(state);
-	let mut tab = tab;
-	let mut app = app;
+	rsx! { Shell {} }
+}
+
+/// The tab in view and the tabs along the bottom, laid out as the Food and
+/// Fitness Trackers are.
+#[component]
+fn Shell() -> Element {
+	let ScreenTime {
+		tab, app, error, ..
+	} = use_context::<ScreenTime>();
+	let tab = tab();
+	// An app's own page has the app's name at its top instead.
+	let opened = tab == Tab::Today && app.read().is_some();
 	rsx! {
-		main { class: "screen-time-page", aria_label: "Screen time",
-			div { class: "screen-time-head",
-				h2 { class: "settings-page-title", "Screen time" }
-				div { class: "sheet-tabs screen-time-tabs", role: "tablist",
-					for item in Tab::ALL {
-						button {
-							key: "{item.label()}",
-							class: "nav-tab",
-							r#type: "button",
-							role: "tab",
-							aria_selected: (tab() == item).to_string(),
-							aria_pressed: (tab() == item).to_string(),
-							onclick: move |_| {
-								app.set(None);
-								tab.set(item);
-							},
-							"{item.label()}"
+		main { class: "food-page screen-time-page", aria_label: "Screen Time",
+			div { class: "food-body screen-time-body", key: "{tab.label()}-{opened}",
+				if opened {
+					today::AppHead {}
+				} else {
+					h2 { class: "food-title",
+						if tab == Tab::Today {
+							{shapes(Item::ScreenTime.picture(), 24)}
+							"Screen Time"
+						} else {
+							{shapes(tab.icon().picture(), 24)}
+							"{tab.label()}"
 						}
 					}
 				}
-			}
-			div { class: "settings-body screen-time-body",
 				if let Some(message) = error() {
 					p { class: "error-text", role: "alert", "{message}" }
 				}
 				Setup {}
-				match tab() {
-					Tab::Today => rsx! {
-						if app().is_some() { today::AppPage {} } else { today::Today {} }
-					},
+				match tab {
+					Tab::Today if opened => rsx! { today::AppPage {} },
+					Tab::Today => rsx! { today::Today {} },
 					Tab::Limits => rsx! { limits::Limits {} },
 					Tab::Focus => rsx! { focus::Focus {} },
-					Tab::Nudges => rsx! { nudges::Nudges {} },
+					Tab::Settings => rsx! { nudges::Nudges {} },
+				}
+			}
+			Navigation {}
+		}
+	}
+}
+
+/// The tabs along the bottom. Nothing is added here, so the middle is left
+/// free for the quick menu's button, which rises out of the footer below.
+#[component]
+fn Navigation() -> Element {
+	let ScreenTime {
+		mut tab,
+		mut app,
+		mut error,
+		..
+	} = use_context::<ScreenTime>();
+	rsx! {
+		nav { class: "food-nav screen-time-nav", aria_label: "Screen Time",
+			for item in Tab::ALL {
+				button {
+					key: "{item.label()}",
+					class: "food-nav-item",
+					r#type: "button",
+					aria_current: (tab() == item).then_some("page"),
+					onclick: move |_| {
+						error.set(None);
+						app.set(None);
+						tab.set(item);
+					},
+					{moving(item.icon(), 24)}
+					span { "{item.label()}" }
 				}
 			}
 		}
