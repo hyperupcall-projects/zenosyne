@@ -81,6 +81,8 @@ pub struct Results {
 	pub recent_unknown: u32,
 	/// Whether the target as a whole is reached.
 	pub reached: bool,
+	/// The first period by whose end it was, even if it no longer is.
+	pub reached_in: Option<Period>,
 	/// The last reading from before it began, in the target's unit. It shows
 	/// where things stand until there is a newer one, and counts for nothing.
 	pub before: Option<f64>,
@@ -248,8 +250,37 @@ impl Target {
 			SuccessKind::Often => results.recent_met >= self.success.counts().0,
 			SuccessKind::InARow => results.best_streak >= self.success.counts().0,
 		};
+		results.reached_in = self.reached_in(&results);
 		results.progress = self.progress(metric.kind, &results, baseline);
 		results
+	}
+
+	/// The first period by whose end the target as a whole was reached.
+	fn reached_in(&self, results: &Results) -> Option<Period> {
+		let (met, of) = self.success.counts();
+		let periods = &results.periods;
+		match self.success.kind {
+			SuccessKind::Now => results.first_met,
+			SuccessKind::InARow => {
+				let mut streak = 0;
+				periods.iter().find_map(|one| {
+					match one.state {
+						State::Met => streak += 1,
+						State::Missed => streak = 0,
+						State::Unknown | State::InProgress => {}
+					}
+					(streak >= met).then_some(one.period)
+				})
+			}
+			SuccessKind::Often => periods.iter().enumerate().find_map(|(last, one)| {
+				let first = (last + 1).saturating_sub(of as usize);
+				let held = periods[first..=last]
+					.iter()
+					.filter(|one| one.state == State::Met)
+					.count();
+				(held >= met as usize).then_some(one.period)
+			}),
+		}
 	}
 
 	/// How a period went with `value`, which can still grow if it is

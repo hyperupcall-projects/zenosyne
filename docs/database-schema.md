@@ -36,7 +36,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `26` | Upgraded to 27 on open: see below. |
+| `2` through `28` | Upgraded to 29 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -59,8 +59,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `25` | The [food tables](#food). |
 | `26` | The tables of [measurements](#measurements), [screen time](#screen-time) and [dashboards](#dashboards). `food_weights` becomes readings. |
 | `27` | The [fitness tables](#fitness). |
-| `28` | Current (`task_db::SCHEMA_VERSION`). The trackers' units become `appearance.*` settings. |
-| anything else | Refused: `Unsupported database schema N; expected 28`. |
+| `28` | The trackers' units become `appearance.*` settings. |
+| `29` | Current (`task_db::SCHEMA_VERSION`). [Measurements](#measurements) and their rules have tables of their own. |
+| anything else | Refused: `Unsupported database schema N; expected 29`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -73,6 +74,22 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**28 → 29** creates the tables of [measurements](#measurements) other than
+`habit_rules`, which was there. After sync's own setup, so that the result is
+shared:
+
+- `metrics::store::adopt_readings` moves `metric_readings` to
+  `measurement_readings` and `metric_definitions` to `measurements`, whose IDs
+  are whole keys (`custom:<id>`), and drops the old tables.
+- `metrics::rules::adopt_objectives` turns the `metric` each objective in
+  `shared.projects` had into the rule `objective-<id>` with the one milestone
+  `objective-<id>/1`, and leaves the rule's ID with the objective.
+
+The IDs are the same on every device, and the move counts as older than any
+edit, so devices that are upgraded one after the other agree. A rule or reading
+changed on a device that is not upgraded yet does not reach the new tables, so
+all of them should be upgraded together.
 
 **27 → 28** changes no table. `settings::share_units` turns the units chosen in
 the Food Tracker (`food.imperial`, `food.kilojoules`) and in the Fitness Tracker
@@ -89,7 +106,7 @@ else changes, and a device already in sync shares them from then on.
 **25 → 26** creates the tables of [measurements](#measurements),
 [screen time](#screen-time) and [dashboards](#dashboards). Then, after sync's
 own setup so that the result is shared, `metrics::store::adopt_weights` moves
-each row of `food_weights` to `metric_readings` under the ID
+each row of `food_weights` to `measurement_readings` under the ID
 `body.weight/<date>` and drops the table. Every device does this with its own
 copy when it is upgraded. The move counts as older than any edit, and a day
 some device has already moved is left alone, so a weight changed or deleted
@@ -299,7 +316,7 @@ The tables fall into these groups:
 | [Settings](#settings) | `settings`, `device_settings` | `settings::schema::CREATE`, from `task_db::Database::set_up` |
 | [Food](#food) | `food_entries`, `food_workouts`, `food_drinks`, `food_fasts`, `food_library`, `food_days`, `food_products` | `settings::schema::create_data`, from `task_db::Database::set_up` |
 | [Fitness](#fitness) | `fitness_workouts`, `fitness_tracks`, `fitness_activities`, `fitness_intervals`, `fitness_steps`, `fitness_exports` | `settings::schema::create_data` |
-| [Measurements](#measurements) | `metric_readings`, `metric_definitions`, `habit_rules` | `settings::schema::create_data` |
+| [Measurements](#measurements) | `measurements`, `measurement_readings`, `measurement_days`, `measurement_updates`, `measurement_rules`, `measurement_milestones`, `habit_rules` | `settings::schema::create_data` |
 | [Screen time](#screen-time) | `screen_time_usage`, `screen_time_apps` | `settings::schema::create_data` |
 | [Dashboards](#dashboards) | `dashboards`, `dashboard_widgets` | `settings::schema::create_data` |
 | [Change detection](#change-detection) | `zenosyne_change_counters` + triggers | `local_changes::install` |
@@ -810,7 +827,8 @@ CREATE TABLE zenosyne_change_counters (
 | `settings` | Any change to `settings` or `device_settings`, by an app or by sync |
 | `food` | Any change to a [food table](#food) other than `food_products` |
 | `fitness` | Any change to a [fitness table](#fitness) other than `fitness_exports` |
-| `readings` | Any change to `metric_readings` or `metric_definitions` |
+| `readings` | Any change to `measurements` or `measurement_readings` |
+| `measurement_rules` | Any change to `measurement_rules` or `measurement_milestones` |
 | `habit_rules` | Any change to `habit_rules` |
 | `screen_time` | Any change to `screen_time_usage` |
 | `dashboards` | Any change to `dashboards` or `dashboard_widgets` |
@@ -824,7 +842,8 @@ seconds, and only then read the settings again.
 `Counters::food` includes `readings`, as weights are, and `fitness`, as workouts
 burn energy. `Counters::metrics` adds
 up everything a [metric](./metrics.md) can be read from: food, readings, screen
-time, sleep, habits and `config` (for work and settings). While any habit has a
+time, sleep, habits, the rules of measurements and `config` (for work and
+settings). While any habit has a
 [rule](#measurements), `Counters::habits` follows `metrics` too, since
 anything measured can then mark a habit's day.
 
@@ -1159,22 +1178,41 @@ one route and half of another would be neither.
 
 ## Measurements
 
-Numbers nothing else records, and what marks habits by them
-([Metrics](./metrics.md), `metrics::store`).
+What objectives, habits and dashboards go by ([Measurements](./metrics.md),
+`metrics::store`, `metrics::followed`, `metrics::rules`).
+
+```mermaid
+erDiagram
+    measurements ||--o{ measurement_readings : "written down by hand"
+    measurements ||--o{ measurement_days : "worked out on each device"
+    measurements ||--o{ measurement_rules : measurement
+    measurement_rules ||--|{ measurement_milestones : rule
+    Objective }o--o| measurement_rules : "objective.rule"
+    Habit ||--o| habit_rules : habit
+```
 
 ```sql
-CREATE TABLE metric_readings (id TEXT PRIMARY KEY, metric TEXT, at TEXT, value TEXT, source TEXT, note TEXT);
-CREATE TABLE metric_definitions (id TEXT PRIMARY KEY, name TEXT, unit TEXT, kind TEXT, better TEXT);
+CREATE TABLE measurements (id TEXT PRIMARY KEY, name TEXT, unit TEXT, kind TEXT, better TEXT);
+CREATE TABLE measurement_readings (id TEXT PRIMARY KEY, measurement TEXT, at TEXT, value TEXT, source TEXT, note TEXT);
+CREATE TABLE measurement_days (measurement TEXT, date TEXT, value REAL, partial INTEGER, PRIMARY KEY (measurement, date)) WITHOUT ROWID;
+CREATE TABLE measurement_updates (measurement TEXT PRIMARY KEY, stamp TEXT) WITHOUT ROWID;
+CREATE TABLE measurement_rules (id TEXT PRIMARY KEY, measurement TEXT, comparison TEXT, unit TEXT, period TEXT, aggregate TEXT, success TEXT, started_at TEXT);
+CREATE TABLE measurement_milestones (id TEXT PRIMARY KEY, rule TEXT, value TEXT, other TEXT, position TEXT, added TEXT);
 CREATE TABLE habit_rules (habit TEXT PRIMARY KEY, rule TEXT);
 ```
 
 | Table | One row per |
 | --- | --- |
-| `metric_readings` | A number read at a moment. `metric` is a metric's key, such as `body.weight` or `custom:<id>`. `at` is the local date and time (`2030-05-01T07:30:00`), so travelling does not move it to another day. `value` is in the metric's own unit: a weight is always in kilograms. A weight's ID is `body.weight/<date>`, so a day has one, and two devices that weigh in on the same day settle on the later |
-| `metric_definitions` | A metric the person made up. `kind` is `level` (read at a moment) or `flow` (adds up over a day). `better` is `higher`, `lower` or empty |
+| `measurements` | A series that is followed, or that the person made up. `id` is its key, such as `body.weight`, `fitness.distance` or `custom:<id>`. `kind` is `level` (read at a moment) or `flow` (adds up over a day). `better` is `higher`, `lower` or empty. The name and unit are kept so that it can still be shown once what it came from is gone |
+| `measurement_readings` | A number written down at a moment. `measurement` is the key of what it is of. `at` is the local date and time (`2030-05-01T07:30:00`), so travelling does not move it to another day. `value` is in the metric's own unit: a weight is always in kilograms. A weight's ID is `body.weight/<date>`, so a day has one, and two devices that weigh in on the same day settle on the later |
+| `measurement_days` | What a measurement that another part of the app records came to on one day, in its own unit. `partial` marks a day that was not measured to its end. Not shared: each device works it out from the records, which are |
+| `measurement_updates` | What the days of a measurement were last worked out from: the change counters of where it is recorded, and the day. They are worked out again when that differs. Not shared |
+| `measurement_rules` | What an objective asks of a measurement, but for the number. `comparison` is `below`, `at_most`, `at_least`, `above`, `between` or `near`. `period` is what it is held against, `aggregate` how several values in one are taken together, `success` how often it has to hold. `started_at` is where it started, in `unit`, or nothing for the first value |
+| `measurement_milestones` | A number of a rule, in the rule's `unit` as it was typed, with `other` for the second one of a range. `position` is their order, and `added` the day it was added. When it was reached is worked out, never stored |
 | `habit_rules` | A habit whose days are marked by a number. `rule` is a target (see [Rules](./metrics.md#rules)) with an optional `since` date, and merges field by field. The marks themselves are worked out, never stored |
 
-`metric_readings` has an index on `(metric, at)`.
+`measurement_readings` has an index on `(measurement, at)`, and
+`measurement_milestones` one on `rule`.
 
 ## Screen time
 

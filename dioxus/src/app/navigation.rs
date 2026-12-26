@@ -256,7 +256,7 @@ pub(super) fn Topbar() -> Element {
 		(NavIcon::Calendar, NavIcon::Tasks)
 	};
 	let more_active = show_more()
-		|| page() == Page::Dashboards
+		|| matches!(page(), Page::Dashboards | Page::Measurements)
 		|| show_notes()
 		|| show_me()
 		|| show_travel()

@@ -4,7 +4,8 @@
 use iced::widget::{Space, column, container, row, text};
 use iced::{Alignment, Element, Fill, Length, Theme};
 use zenosyne_core::metrics::{
-	Agg, Better, Comparison, Edit, Group, Kind, SuccessKind, TargetForm, Unit, Window,
+	Agg, Better, Comparison, Edit, Group, Kind, MilestoneForm, RuleEdit, RuleForm, SuccessKind,
+	TargetForm, Unit, Window,
 };
 
 use super::layout::Metrics;
@@ -71,7 +72,7 @@ pub(super) fn metric_field<'a>(
 	choose: Choose,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let caption = name.unwrap_or_else(|| "Choose a number…".into());
+	let caption = name.unwrap_or_else(|| "Choose a measurement…".into());
 	button(
 		row![
 			text(caption).size(metrics.label()).width(Fill),
@@ -202,12 +203,12 @@ fn new_metric<'a>(new: &'a NewMetric, metrics: &Metrics) -> Element<'a, Message>
 			.width(Fill)
 	};
 	let mut form = column![
-		text("A number of your own").size(size + 1.0),
+		text("A measurement of your own").size(size + 1.0),
 		quiet(
-			"You write it down yourself, on a dashboard, and can hold it against a rule like any other.",
+			"You write it down yourself, under Measurements or on a dashboard, and can hold it against a rule like any other.",
 			metrics
 		),
-		field("Name, such as Pages read", &new.name, Action::NewName),
+		field("Name, such as Pages read", &new.name, Action::NewName).id(crate::metrics::NEW_NAME_ID),
 		field("Unit, such as pages (optional)", &new.unit, Action::NewUnit),
 		choose(
 			Kind::ALL,
@@ -254,50 +255,157 @@ pub(super) fn rule_row<'a>(
 	on: impl Fn(Edit) -> Message + Clone + 'a,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let number = |placeholder: &str, value: &str, edit: fn(String) -> Edit| {
+	let mut line = row![comparison(form, on.clone(), metrics)]
+		.spacing(6)
+		.align_y(Alignment::Center);
+	let edit = |edit: fn(String) -> Edit| {
 		let on = on.clone();
-		controls::text_input(placeholder, value)
-			.on_input(move |text| on(edit(text)))
-			.size(metrics.label())
-			.padding([3, 6])
-			.width(Length::Fixed(metrics.label() * 5.0))
+		move |text| on(edit(text))
 	};
-	let target = form.target();
-	let is = target.rule.is;
-	let mut line = row![
-		choose(
-			Comparison::ALL,
-			&is,
-			|is| is.label().to_owned(),
-			{
-				let on = on.clone();
-				move |is| on(Edit::Comparison(is))
-			},
-			metrics,
-		),
-		number("Number", &form.value, Edit::Value),
-	]
-	.spacing(6)
-	.align_y(Alignment::Center);
-	if let Some(second) = is.second() {
-		line = line
-			.push(quiet(second, metrics))
-			.push(number("Number", &form.other, Edit::Other));
+	line = line.push(number(&form.value, edit(Edit::Value), metrics));
+	if let Some(second) = form.target().rule.is.second() {
+		line =
+			line.push(quiet(second, metrics))
+				.push(number(&form.other, edit(Edit::Other), metrics));
 	}
+	line.push(unit(form, on, metrics))
+		.wrap()
+		.vertical_spacing(4)
+		.into()
+}
+
+fn number<'a>(
+	value: &str,
+	on_input: impl Fn(String) -> Message + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	controls::text_input("Number", value)
+		.on_input(on_input)
+		.size(metrics.label())
+		.padding([3, 6])
+		.width(Length::Fixed(metrics.label() * 5.0))
+		.into()
+}
+
+/// "under", "at least".
+fn comparison<'a>(
+	form: &TargetForm,
+	on: impl Fn(Edit) -> Message + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	choose(
+		Comparison::ALL,
+		&form.target().rule.is,
+		|is| is.label().to_owned(),
+		move |is| on(Edit::Comparison(is)),
+		metrics,
+	)
+}
+
+/// The unit the numbers are in, to choose if there are others.
+fn unit<'a>(
+	form: &TargetForm,
+	on: impl Fn(Edit) -> Message + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
 	let units = form.units();
-	if units.len() > 1 {
-		let on = on.clone();
-		line = line.push(choose(
-			units,
-			&target.unit,
-			|unit: &Unit| unit.symbol().to_owned(),
-			move |unit| on(Edit::Unit(unit)),
-			metrics,
-		));
-	} else {
-		line = line.push(quiet(target.unit.symbol().to_owned(), metrics));
+	let unit = &form.target().unit;
+	if units.len() < 2 {
+		return quiet(unit.symbol().to_owned(), metrics).into();
 	}
-	line.wrap().vertical_spacing(4).into()
+	choose(
+		units,
+		unit,
+		|unit: &Unit| unit.symbol().to_owned(),
+		move |unit| on(Edit::Unit(unit)),
+		metrics,
+	)
+}
+
+/// A milestone's number, or both of them.
+fn milestone_numbers<'a>(
+	form: &RuleForm,
+	milestone: &MilestoneForm,
+	on: impl Fn(RuleEdit) -> Message + Clone + 'a,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
+	let edit = |edit: fn(String, String) -> RuleEdit| {
+		let (on, id) = (on.clone(), milestone.id.clone());
+		move |text| on(edit(id.clone(), text))
+	};
+	let mut numbers = vec![number(&milestone.value, edit(RuleEdit::Value), metrics)];
+	if let Some(second) = form.shared().target().rule.is.second() {
+		numbers.push(quiet(second, metrics).into());
+		numbers.push(number(&milestone.other, edit(RuleEdit::Other), metrics));
+	}
+	numbers
+}
+
+/// A measurement's rule: "under", 200, "lb". With more than one milestone the
+/// numbers are in [`milestones`] instead.
+pub(super) fn is_row<'a>(
+	form: &RuleForm,
+	on: impl Fn(RuleEdit) -> Message + Clone + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let shared = {
+		let on = on.clone();
+		move |edit| on(RuleEdit::Shared(edit))
+	};
+	let mut line = row![comparison(form.shared(), shared.clone(), metrics)]
+		.spacing(6)
+		.align_y(Alignment::Center);
+	if let [only] = form.milestones.as_slice() {
+		for part in milestone_numbers(form, only, on, metrics) {
+			line = line.push(part);
+		}
+	}
+	line.push(unit(form.shared(), shared, metrics))
+		.wrap()
+		.vertical_spacing(4)
+		.into()
+}
+
+/// The milestones of a rule, when there are several, each with what `stands`
+/// says of it, and a way to add another.
+pub(super) fn milestones<'a>(
+	form: &RuleForm,
+	stands: impl Fn(&str) -> Option<String>,
+	on: impl Fn(RuleEdit) -> Message + Clone + 'a,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label();
+	let mut list = column![].spacing(4);
+	if form.milestones.len() > 1 {
+		for milestone in &form.milestones {
+			let mut line = row![].spacing(6).align_y(Alignment::Center);
+			for part in milestone_numbers(form, milestone, on.clone(), metrics) {
+				line = line.push(part);
+			}
+			let unit = form.shared().target().unit.symbol().to_owned();
+			list = list.push(
+				line.push(quiet(unit, metrics))
+					.push(
+						text(stands(&milestone.id).unwrap_or_default())
+							.size(size - 1.0)
+							.width(Fill),
+					)
+					.push(
+						button(text("×").size(size))
+							.padding([0, 6])
+							.on_press(on(RuleEdit::Remove(milestone.id.clone())))
+							.style(controls::ghost),
+					),
+			);
+		}
+	}
+	list.push(
+		button(text("+ Add milestone").size(size))
+			.padding([4, 6])
+			.on_press(on(RuleEdit::Add))
+			.style(controls::ghost),
+	)
+	.into()
 }
 
 /// Over how long each number is taken, and which one when there are several.
@@ -383,8 +491,16 @@ pub(super) fn success_row<'a>(
 
 /// What is still missing, if anything is.
 pub(super) fn missing<'a>(form: &TargetForm, metrics: &Metrics) -> Element<'a, Message> {
-	match form.finish() {
-		Ok(_) => Space::new().into(),
-		Err(missing) => quiet(missing, metrics).into(),
+	missing_from(form.finish().err(), metrics)
+}
+
+/// The same, from what a form said when it was finished.
+pub(super) fn missing_from<'a>(
+	missing: Option<&'static str>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	match missing {
+		None => Space::new().into(),
+		Some(missing) => quiet(missing, metrics).into(),
 	}
 }

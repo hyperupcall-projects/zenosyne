@@ -2579,7 +2579,7 @@ mod tests {
 			..Ui::default()
 		};
 		let html = render(page(&form), vec![run()]);
-		assert_offers(&html, &["Mark it by a number", "Choose a number…"]);
+		assert_offers(&html, &["Mark it by a number", "Choose a measurement…"]);
 		assert!(!html.contains("At least"), "{html}");
 
 		let pages = Definition::new(

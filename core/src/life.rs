@@ -5,9 +5,10 @@
 //! A **goal** is aspirational: something wanted that could be reached in more
 //! than one way, so it has no measure or deadline of its own. Its progress is
 //! that of its objectives. An **objective** is concrete (SMART, or a key
-//! result): it says how a goal will be reached, has a time frame, and is
-//! measured by a number, a checklist of milestones, the habits that carry it
-//! out, or something the app records anyway.
+//! result): it says how a goal will be reached and has a time frame. It is
+//! either structured, held to a rule for a measurement (see
+//! [`crate::metrics`]), or unstructured, with at most a checklist or the
+//! habits that carry it out to go by.
 //!
 //! Every list item has an `id` or a `date`, which is how the shared document
 //! merge tells items apart.
@@ -144,6 +145,36 @@ impl Status {
 	}
 }
 
+/// The two kinds of objective, which is the first thing asked of a new one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Structure {
+	/// In the person's own words, and for them to say when it is reached.
+	Unstructured,
+	/// Reached once a measurement keeps to a rule.
+	Structured,
+}
+
+impl Structure {
+	pub const ALL: [Self; 2] = [Self::Unstructured, Self::Structured];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Unstructured => "Unstructured",
+			Self::Structured => "Structured",
+		}
+	}
+
+	/// What choosing it means.
+	pub fn hint(self) -> &'static str {
+		match self {
+			Self::Unstructured => "In your own words. You say when it is reached.",
+			Self::Structured => {
+				"A measurement and a rule for it, such as weight under 200 lb. It is reached once the rule holds."
+			}
+		}
+	}
+}
+
 /// How an objective's progress is worked out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -152,33 +183,38 @@ pub enum Measure {
 	#[default]
 	None,
 	/// From a starting value towards a target, by the latest check-in, such as
-	/// a weight of 90 kg down to 80 kg, or 0 to 30 km a week.
+	/// a weight of 90 kg down to 80 kg, or 0 to 30 km a week. All of it is kept
+	/// with the objective. New ones use a measurement instead; this is for
+	/// those that were made before there were any.
 	Number,
 	/// The share of its milestones that are done.
 	Milestones,
 	/// The average strength of the habits that carry it out.
 	Habits,
-	/// By a rule over something the app records anyway, such as weight, a
-	/// nutrient or the time spent in an app (see [`crate::metrics`]).
+	/// By a rule for a measurement, such as weight, a nutrient or the time
+	/// spent in an app (see [`crate::metrics`]). This is what makes it
+	/// [`Structure::Structured`].
 	Metric,
 }
 
 impl Measure {
-	pub const ALL: [Self; 5] = [
-		Self::None,
-		Self::Metric,
-		Self::Number,
-		Self::Milestones,
-		Self::Habits,
-	];
+	/// What an unstructured objective can go by.
+	pub const UNSTRUCTURED: [Self; 3] = [Self::None, Self::Milestones, Self::Habits];
+
+	pub fn structure(self) -> Structure {
+		match self {
+			Self::Metric => Structure::Structured,
+			Self::None | Self::Number | Self::Milestones | Self::Habits => Structure::Unstructured,
+		}
+	}
 
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::None => "Done / not done",
 			Self::Number => "Number",
-			Self::Milestones => "Milestones",
+			Self::Milestones => "Checklist",
 			Self::Habits => "Habits",
-			Self::Metric => "Tracked number",
+			Self::Metric => "Measurement",
 		}
 	}
 
@@ -189,9 +225,7 @@ impl Measure {
 			Self::Number => "A number you check in by hand.",
 			Self::Milestones => "Steps you tick off.",
 			Self::Habits => "The average strength of the habits that carry it out.",
-			Self::Metric => {
-				"A number Zenosyne already records, such as weight, protein or the time in an app, held against a rule."
-			}
+			Self::Metric => Structure::Structured.hint(),
 		}
 	}
 

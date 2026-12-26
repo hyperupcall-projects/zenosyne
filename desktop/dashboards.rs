@@ -472,7 +472,7 @@ mod tests {
 		fixture.preview("blank", (480.0, 700.0));
 		fixture.click("Line");
 		assert!(fixture.shows("Choose a number to show"));
-		fixture.click("Choose a number…");
+		fixture.click("Choose a measurement…");
 		fixture.preview("choose", (480.0, 900.0));
 		let query = crate::metrics::Action::Query("protein".into());
 		fixture.send(Message::Metrics(query));

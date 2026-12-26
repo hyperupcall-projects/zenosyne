@@ -249,7 +249,7 @@ fn told(spot: &Spot, width: f32, height: f32) -> Element {
 /// that has been measured. A tap tells about the place under it, and another
 /// one there puts that away.
 #[component]
-pub(super) fn Picture(
+pub(crate) fn Picture(
 	content: Content,
 	room: (f32, f32),
 	label: String,

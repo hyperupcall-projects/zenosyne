@@ -105,6 +105,15 @@ can be removed.
 Objectives are added from a goal's page or its card, and belong to a goal in the same area. An
 objective can move to another goal in its area.
 
+A new objective is one of two kinds:
+
+- **Unstructured**: in your own words. You say when it is reached.
+- **Structured**: a [measurement](./metrics.md#measurements) and a
+  [rule](./metrics.md#rules) for it, such as weight under 200 lb. Both have to be
+  chosen before it can be added. Without a name of its own it is called by them.
+
+It can be changed to the other kind on its page.
+
 | Field | Notes |
 | --- | --- |
 | Details | What, how much, by when |
@@ -112,20 +121,24 @@ objective can move to another goal in its area.
 | Status | As for goals. Only active objectives can be in focus |
 | **Focus this week** | Pins it to the week's focus |
 | Dates | When it starts and is due. The due date can be the end of this week, month, quarter or year, or any date |
-| Measure | See below |
+| Kind | Unstructured or structured |
+| Progress | For an unstructured one: see below |
+| Measurement, Is, Milestones, Over, Reached, Started at | For a structured one: see [Measurements](./metrics.md#objectives) |
 | **Carried out by** | Its habits, each with its last seven days and strength, and its projects, each with its open tasks. Choose a day to record the habit |
 
 **Remove objective** is in the **⋯** menu at the top of its page.
 
-### Measures
+### Progress
 
-| Measure | Progress |
+| Unstructured | Progress |
 | --- | --- |
 | Done / not done | None: choose **Mark as done** |
-| Number | The latest check-in, between a start value and a target, in a unit. The target can be above or below the start. **Check in** records today's value, with an optional note; one check-in per day |
-| Milestones | The share of milestones ticked off |
+| Checklist | The share of its steps ticked off |
 | Habits | The average strength of the linked habits |
-| Tracked number | Worked out from a [number Zenosyne records](./metrics.md), such as weight, protein or the time in an app, held against a rule. **Check in** is only there for one you write down yourself, such as weight |
+| Number | Only on objectives from before there were measurements: the latest check-in, between a start value and a target. **Make it a measurement** keeps what was checked in as a measurement of its own |
+
+A structured objective's progress is worked out from its measurement. **Check
+in** is only there for one you write down yourself, such as weight.
 
 ### Pace
 

@@ -10,8 +10,9 @@ use iced::widget::{
 	PickList, Space, canvas, column, container, mouse_area, progress_bar, row, stack, text,
 };
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
+use zenosyne_core::life::Structure;
 use zenosyne_core::life::due_label;
-use zenosyne_core::metrics::{Evidence, Kind, SuccessKind, Unit, Window};
+use zenosyne_core::metrics::{Evidence, Kind, RuleEdit, RuleForm, SuccessKind, Unit, Window};
 use zenosyne_core::notes::Pastel;
 
 use crate::app::{Message, State};
@@ -1846,12 +1847,11 @@ fn goal_card<'a>(
 	if adding {
 		rows = rows.push(hairline());
 		rows = rows.push(
-			container(add_box(
+			container(new_objective(
+				state,
 				Adding::ObjectiveOf(goal.id),
-				"New objective, e.g. Run 30 km a week by March",
-				&open.new_objective,
-				|name| msg(Action::NewObjective(name)),
-				msg(Action::AddObjective),
+				goal.id,
+				open,
 				metrics,
 			))
 			.padding([6, 9]),
@@ -2413,14 +2413,7 @@ fn goal_panel<'a>(
 		metrics,
 	));
 	if open.adding_objective {
-		page = page.push(add_box(
-			Adding::Objective,
-			"New objective, e.g. Run 30 km a week by March",
-			&open.new_objective,
-			|name| msg(Action::NewObjective(name)),
-			msg(Action::AddObjective),
-			metrics,
-		));
+		page = page.push(new_objective(state, Adding::Objective, id, open, metrics));
 	}
 	for objective in objectives {
 		page = page.push(objective_row(state, area, objective, metrics));
@@ -2448,6 +2441,81 @@ fn goal_panel<'a>(
 		.into()
 }
 
+/// The two kinds of objective, to choose between.
+fn structure_picker<'a>(
+	chosen: Structure,
+	on: impl Fn(Structure) -> Message,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	row(Structure::ALL.map(|structure| {
+		button(text(structure.label()).size(metrics.label()))
+			.padding([4, 10])
+			.style(controls::nav(structure == chosen))
+			.on_press(on(structure))
+			.into()
+	}))
+	.spacing(4)
+	.wrap()
+	.into()
+}
+
+/// The box a new objective is made in. A structured one needs a measurement
+/// and a rule before it can be added; its name can be left to those.
+fn new_objective<'a>(
+	state: &'a State,
+	adding: Adding,
+	goal: u64,
+	open: &'a Open,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let structured = open.new_structure == Structure::Structured;
+	let named = open.new_rule.as_ref().and_then(RuleForm::name);
+	let placeholder = match named {
+		Some(name) if structured => format!("Name, or leave it as “{name}”"),
+		_ if structured => "Name (optional), e.g. Be under 200 lb".to_owned(),
+		_ => "New objective, e.g. Run 30 km a week by March".to_owned(),
+	};
+	let mut content = column![
+		structure_picker(
+			open.new_structure,
+			|structure| msg(Action::NewStructure(structure)),
+			metrics,
+		),
+		label(open.new_structure.hint(), metrics),
+	]
+	.spacing(6)
+	.width(Fill);
+	if structured {
+		let choose = crate::metrics::Choose::new(move |metric| {
+			msg(Action::NewMeasured(goal, Box::new(metric)))
+		});
+		let lines = rule_lines(
+			state,
+			&format!("new-objective-{goal}"),
+			open.new_rule.as_ref(),
+			choose,
+			|edit| msg(Action::NewRule(edit)),
+			|_| None,
+			metrics,
+		);
+		content = lines
+			.into_iter()
+			.fold(content, |content, line| content.push(line));
+	}
+	content = content.push(add_box(
+		adding,
+		&placeholder,
+		&open.new_objective,
+		|name| msg(Action::NewObjective(name)),
+		msg(Action::AddObjective),
+		metrics,
+	));
+	if let Some(error) = open.new_objective_error {
+		content = content.push(text(error).size(metrics.label()).style(text::danger));
+	}
+	content.into()
+}
+
 /// A setting on an objective's page: what it is, then its value.
 fn property<'a>(
 	caption: &'static str,
@@ -2455,7 +2523,7 @@ fn property<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	row![
-		label(caption, metrics).width(Length::Fixed(metrics.label() * 5.0)),
+		label(caption, metrics).width(Length::Fixed(metrics.label() * 6.4)),
 		container(value).width(Fill),
 	]
 	.spacing(6)
@@ -2587,8 +2655,28 @@ fn objective_panel<'a>(
 	)
 	.padding([4, 6])
 	.style(controls::quiet_pick_list_style);
+	let structure = objective.measure.structure();
+	let kind = structure_picker(
+		structure,
+		move |to| {
+			msg(Action::Measure(
+				id,
+				match to {
+					_ if to == structure => objective.measure,
+					Structure::Structured => Measure::Metric,
+					Structure::Unstructured => Measure::None,
+				},
+			))
+		},
+		metrics,
+	);
+	// A number checked in by hand is only there for those that have one.
+	let mut unstructured = Measure::UNSTRUCTURED.to_vec();
+	if objective.measure == Measure::Number {
+		unstructured.push(Measure::Number);
+	}
 	let measure_picker = dropdown(
-		&Measure::ALL,
+		&unstructured,
 		objective.measure,
 		Measure::label,
 		move |measure| msg(Action::Measure(id, measure)),
@@ -2629,7 +2717,10 @@ fn objective_panel<'a>(
 		.style(controls::ghost)
 	});
 
-	let mut measure = column![property("Measure", measure_picker, metrics)].spacing(4);
+	let mut measure = column![property("Kind", kind, metrics)].spacing(4);
+	if structure == Structure::Unstructured {
+		measure = measure.push(property("Progress", measure_picker, metrics));
+	}
 	match objective.measure {
 		Measure::Number => {
 			measure = measure.push(property(
@@ -2637,6 +2728,23 @@ fn objective_panel<'a>(
 				number_range(objective, open, metrics),
 				metrics,
 			));
+			// It needs a number to reach.
+			if objective.target.is_some() {
+				measure = measure.push(property(
+					"",
+					column![
+						button(text("Make it a measurement").size(size))
+							.on_press(msg(Action::MakeMeasurement(id)))
+							.style(controls::secondary),
+						label(
+							"Keeps what was checked in as a measurement of its own, with a rule and milestones.",
+							metrics,
+						),
+					]
+					.spacing(4),
+					metrics,
+				));
+			}
 		}
 		Measure::Metric => {
 			for line in metric_rule(state, objective, open, metrics) {
@@ -2777,7 +2885,8 @@ fn objective_progress<'a>(
 	content.into()
 }
 
-/// The metric an objective is measured by, and the rule it is held against.
+/// The measurement an objective is measured by, and the rule it is held
+/// against.
 fn metric_rule<'a>(
 	state: &'a State,
 	objective: &'a Objective,
@@ -2785,58 +2894,86 @@ fn metric_rule<'a>(
 	metrics: &Metrics,
 ) -> Vec<Element<'a, Message>> {
 	let id = objective.id;
-	let key = format!("objective-{id}");
-	let form = open.rule.as_ref();
+	let today = crate::life::today();
+	let measured = state.measured(id);
+	let stands = |milestone: &str| {
+		let measured = measured?;
+		let place = (measured.steps.iter()).position(|step| step.milestone.id == milestone)?;
+		Some(measured.milestones(today).swap_remove(place).1)
+	};
+	rule_lines(
+		state,
+		&format!("objective-{id}"),
+		open.rule.as_ref(),
+		crate::metrics::Choose::new(move |metric| msg(Action::Metric(id, Box::new(metric)))),
+		move |edit| msg(Action::Rule(id, edit)),
+		stands,
+		metrics,
+	)
+}
+
+/// The fields that choose a measurement and set the rule it is held against.
+/// `key` tells them from others, and `stands` says how a milestone does.
+fn rule_lines<'a>(
+	state: &'a State,
+	key: &str,
+	form: Option<&'a RuleForm>,
+	choose: crate::metrics::Choose,
+	on: impl Fn(RuleEdit) -> Message + Clone + 'a,
+	stands: impl Fn(&str) -> Option<String>,
+	metrics: &Metrics,
+) -> Vec<Element<'a, Message>> {
 	let name = form.map(|form| {
-		let key = &form.target().metric;
+		let form = form.shared();
 		form.metric()
-			.or_else(|| state.metrics.metric(key))
+			.or_else(|| state.metrics.metric(&form.target().metric))
 			.map_or_else(
 				|| "No longer available".to_owned(),
 				|metric| metric.name.clone(),
 			)
 	});
-	let choose =
-		crate::metrics::Choose::new(move |metric| msg(Action::Metric(id, Box::new(metric))));
 	let mut lines = vec![property(
-		"Number",
-		target_editor::metric_field(&key, name, choose, metrics),
+		"Measurement",
+		target_editor::metric_field(key, name, choose, metrics),
 		metrics,
 	)];
-	if let Some(list) = target_editor::metric_list(state, &key, metrics) {
+	if let Some(list) = target_editor::metric_list(state, key, metrics) {
 		lines.push(property("", list, metrics));
 	}
 	let Some(form) = form else {
-		lines.push(property(
-			"",
-			label(Measure::Metric.hint(), metrics),
-			metrics,
-		));
 		return lines;
 	};
-	let on = move |edit| msg(Action::Rule(id, edit));
+	let shared = {
+		let on = on.clone();
+		move |edit| on(RuleEdit::Shared(edit))
+	};
 	lines.push(property(
 		"Is",
-		target_editor::rule_row(form, on, metrics),
+		target_editor::is_row(form, on.clone(), metrics),
+		metrics,
+	));
+	lines.push(property(
+		"Milestones",
+		target_editor::milestones(form, stands, on.clone(), metrics),
 		metrics,
 	));
 	lines.push(property(
 		"Over",
-		target_editor::window_row(form, &Window::CHOICES, on, metrics),
+		target_editor::window_row(form.shared(), &Window::CHOICES, shared.clone(), metrics),
 		metrics,
 	));
 	lines.push(property(
 		"Reached",
-		target_editor::success_row(form, on, metrics),
+		target_editor::success_row(form.shared(), shared, metrics),
 		metrics,
 	));
-	let target = form.target();
-	if form.kind() == Kind::Level && target.success.kind == SuccessKind::Now {
+	let target = form.shared().target();
+	if form.shared().kind() == Kind::Level && target.success.kind == SuccessKind::Now {
 		lines.push(property(
 			"Started at",
 			row![
-				controls::text_input("First reading", &open.rule_baseline)
-					.on_input(move |text| msg(Action::RuleBaseline(id, text)))
+				controls::text_input("First reading", &form.started_at)
+					.on_input(move |text| on(RuleEdit::StartedAt(text)))
 					.size(metrics.label())
 					.padding([3, 6])
 					.width(Length::Fixed(metrics.label() * 7.0)),
@@ -2847,7 +2984,11 @@ fn metric_rule<'a>(
 			metrics,
 		));
 	}
-	lines.push(property("", target_editor::missing(form, metrics), metrics));
+	lines.push(property(
+		"",
+		target_editor::missing_from(form.finish().err(), metrics),
+		metrics,
+	));
 	lines
 }
 
@@ -2887,17 +3028,14 @@ fn metric_record<'a>(
 		);
 	}
 	let mut hidden = 0;
-	if let (Some(rule), Some(measured)) = (&objective.metric, state.measured(objective.id)) {
-		let results = &measured.results;
-		for (name, value) in results.facts(&rule.target, today) {
+	if let Some(measured) = state.measured(objective.id) {
+		let (results, target) = (&measured.results, &measured.target);
+		for (name, value) in results.facts(target, today) {
 			content = content.push(line(name.to_owned(), value));
 		}
 		if open.show_all {
 			for crossing in results.crossings.iter().take(MOST) {
-				content = content.push(line(
-					crossing.period.label(today),
-					crossing.label(&rule.target),
-				));
+				content = content.push(line(crossing.period.label(today), crossing.label(target)));
 			}
 		}
 		hidden += results.crossings.len();
@@ -2937,9 +3075,9 @@ fn metric_record<'a>(
 
 /// The unit an objective's number is written down in, if it is one that the
 /// person writes down.
-fn written_down_in<'a>(state: &State, objective: &'a Objective) -> Option<&'a Unit> {
-	let target = &objective.metric.as_ref()?.target;
-	(state.metrics.metric(&target.metric)?.manual).then_some(&target.unit)
+fn written_down_in<'a>(state: &'a State, objective: &Objective) -> Option<&'a Unit> {
+	let rule = state.metrics.rule(objective.measured_by()?)?;
+	(state.metrics.metric(rule.measurement())?.manual).then(|| rule.unit())
 }
 
 fn value_today(unit: &Unit) -> String {

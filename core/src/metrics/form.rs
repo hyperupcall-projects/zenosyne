@@ -1,7 +1,10 @@
 //! A target as it is being typed, for the screens that edit one.
 
+use chrono::NaiveDate;
+
 use super::{
-	Agg, Comparison, Kind, Metric, Success, SuccessKind, Target, Unit, Window, parse_number,
+	Agg, Comparison, Kind, MeasurementRule, Metric, Milestone, Success, SuccessKind, Target, Unit,
+	Window, parse_number,
 };
 
 /// A [`Target`] with its numbers as text, so that a field can be empty or
@@ -197,6 +200,235 @@ impl TargetForm {
 	}
 }
 
+/// A milestone as it is being typed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MilestoneForm {
+	pub id: String,
+	pub value: String,
+	pub other: String,
+	added: Option<NaiveDate>,
+	/// It has never had a number, so it is not one yet.
+	new: bool,
+}
+
+/// A [`MeasurementRule`] with its numbers as text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleForm {
+	/// The rule it was, which the next one takes the place of.
+	id: Option<String>,
+	/// Everything the milestones share. The numbers in it are not looked at.
+	form: TargetForm,
+	/// Where it started. Empty for the first value.
+	pub started_at: String,
+	/// Whether that is what was measured, rather than what someone typed.
+	started_at_measured: bool,
+	/// In the order they were in when the form was opened, so that none moves
+	/// while it is typed into.
+	pub milestones: Vec<MilestoneForm>,
+}
+
+/// A change to a [`RuleForm`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum RuleEdit {
+	/// To what the milestones share.
+	Shared(Edit),
+	StartedAt(String),
+	/// A milestone's number, by its ID.
+	Value(String, String),
+	/// The second one, for a rule with two.
+	Other(String, String),
+	Add,
+	Remove(String),
+}
+
+impl RuleForm {
+	pub fn change(&mut self, edit: RuleEdit, today: NaiveDate) {
+		match edit {
+			RuleEdit::Shared(edit) => self.apply(edit),
+			RuleEdit::StartedAt(text) => {
+				self.started_at = text;
+				self.started_at_measured = false;
+			}
+			RuleEdit::Value(id, text) => self.set_value(&id, text),
+			RuleEdit::Other(id, text) => self.set_other(&id, text),
+			RuleEdit::Add => self.add(today),
+			RuleEdit::Remove(id) => self.remove(&id),
+		}
+	}
+
+	/// What an objective with this rule is called when it has no name of its
+	/// own: "Weight under 200 lb", for the last of its milestones.
+	pub fn name(&self) -> Option<String> {
+		let rule = self.finish().ok()?;
+		let target = rule.target(rule.milestones().last()?);
+		let metric = self.form.metric()?;
+		Some(format!("{} {}", metric.name, target.label(metric.kind)))
+	}
+
+	/// For a rule not there yet, whose one number `form` may already have.
+	pub fn new(form: TargetForm, started_at: String, today: NaiveDate) -> Self {
+		let mut rule = Self {
+			id: None,
+			started_at,
+			started_at_measured: true,
+			milestones: Vec::new(),
+			form,
+		};
+		rule.add(today);
+		rule.milestones[0].value.clone_from(&rule.form.value);
+		rule.milestones[0].other.clone_from(&rule.form.other);
+		rule
+	}
+
+	pub fn edit(rule: &MeasurementRule, metric: Option<&Metric>) -> Self {
+		let second = rule.first_target().rule.is.second().is_some();
+		Self {
+			id: Some(rule.id.clone()),
+			form: TargetForm::edit(rule.first_target(), metric),
+			started_at: rule.started_at.map(typed).unwrap_or_default(),
+			started_at_measured: false,
+			milestones: rule
+				.milestones()
+				.iter()
+				.map(|milestone| MilestoneForm {
+					id: milestone.id.clone(),
+					value: typed(milestone.value),
+					other: if second {
+						typed(milestone.other)
+					} else {
+						String::new()
+					},
+					added: milestone.added,
+					new: false,
+				})
+				.collect(),
+		}
+	}
+
+	/// What the milestones share, for the fields that edit it.
+	pub fn shared(&self) -> &TargetForm {
+		&self.form
+	}
+
+	/// Changes what the milestones share. A number is each milestone's own
+	/// (see [`Self::set_value`]).
+	pub fn apply(&mut self, edit: Edit) {
+		let unit = self.form.target.unit.clone();
+		self.form.apply(edit);
+		// A typed number stays as it is in any unit. A measured one is what it
+		// is in only one.
+		if self.started_at_measured
+			&& let Some(value) = parse_number(&self.started_at)
+				.filter(|_| unit != self.form.target.unit)
+				.and_then(|value| unit.convert(value, &self.form.target.unit))
+		{
+			self.started_at = typed((value * 10.0).round() / 10.0);
+		}
+		if self.form.target.rule.is.second().is_none() {
+			for milestone in &mut self.milestones {
+				milestone.other.clear();
+			}
+		}
+	}
+
+	/// Goes on with another measurement, whose rule starts out as `form`. The
+	/// milestones stay if their numbers can be ones of it.
+	pub fn change_measurement(&mut self, form: TargetForm, started_at: String) {
+		let keeps = self.form.target.unit.converts_to(&form.target.unit);
+		self.form = form;
+		self.started_at = started_at;
+		self.started_at_measured = true;
+		if !keeps {
+			self.milestones.truncate(1);
+			for milestone in &mut self.milestones {
+				milestone.value.clear();
+				milestone.other.clear();
+			}
+		}
+	}
+
+	/// An empty milestone at the end.
+	pub fn add(&mut self, today: NaiveDate) {
+		let Milestone { id, added, .. } = Milestone::new(0.0, 0.0, today);
+		self.milestones.push(MilestoneForm {
+			id,
+			value: String::new(),
+			other: String::new(),
+			added,
+			new: true,
+		});
+	}
+
+	fn milestone(&mut self, id: &str) -> Option<&mut MilestoneForm> {
+		self.milestones.iter_mut().find(|each| each.id == id)
+	}
+
+	pub fn set_value(&mut self, id: &str, text: String) {
+		if let Some(milestone) = self.milestone(id) {
+			milestone.value = text;
+		}
+	}
+
+	pub fn set_other(&mut self, id: &str, text: String) {
+		if let Some(milestone) = self.milestone(id) {
+			milestone.other = text;
+		}
+	}
+
+	/// Takes a milestone away, unless it is the only one.
+	pub fn remove(&mut self, id: &str) {
+		if self.milestones.len() > 1 {
+			self.milestones.retain(|milestone| milestone.id != id);
+		}
+	}
+
+	/// The milestones with something in them. One just added is not missing a
+	/// number until something is typed, as long as there is another.
+	fn filled(&self) -> impl Iterator<Item = &MilestoneForm> {
+		let any = self.milestones.iter().any(|each| !each.new);
+		self.milestones.iter().filter(move |each| {
+			!(any && each.new && each.value.trim().is_empty() && each.other.trim().is_empty())
+		})
+	}
+
+	/// The rule, once there is enough to go on.
+	pub fn finish(&self) -> Result<MeasurementRule, &'static str> {
+		let mut milestones = Vec::new();
+		let mut target = None;
+		for each in self.filled() {
+			let mut form = self.form.clone();
+			form.value.clone_from(&each.value);
+			form.other.clone_from(&each.other);
+			let one = form.finish()?;
+			milestones.push(Milestone {
+				id: each.id.clone(),
+				value: one.rule.value,
+				other: one.rule.other,
+				added: each.added,
+			});
+			target.get_or_insert(one);
+		}
+		let started_at = match self.started_at.trim() {
+			"" => None,
+			text => Some(parse_number(text).ok_or("Enter a number to start at, or nothing")?),
+		};
+		let target = target.ok_or("Enter a number")?;
+		MeasurementRule::with(self.id.clone(), target, started_at, milestones)
+			.ok_or("Enter a number")
+	}
+
+	/// Goes on editing `rule`, which it has been saved as.
+	pub fn saved(&mut self, rule: &MeasurementRule) {
+		self.id = Some(rule.id.clone());
+		for milestone in &mut self.milestones {
+			milestone.new &= !rule
+				.milestones()
+				.iter()
+				.any(|saved| saved.id == milestone.id);
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::super::{Better, Group, Rule};
@@ -283,5 +515,54 @@ mod tests {
 		let sleep = Metric::new("s", "Sleep", Group::Sleep, Unit::Hour, Kind::Flow);
 		form.apply(Edit::Metric(Box::new(sleep)));
 		assert_eq!(form.value, "");
+	}
+
+	#[test]
+	fn a_measured_start_follows_the_unit_and_a_typed_one_does_not() {
+		let today = NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+		let mut form = RuleForm::new(TargetForm::new(&weight()), "95".into(), today);
+		form.change(RuleEdit::Shared(Edit::Unit(Unit::Pound)), today);
+		assert_eq!(form.started_at, "209.4");
+		form.change(RuleEdit::StartedAt("210".into()), today);
+		form.change(RuleEdit::Shared(Edit::Unit(Unit::Kilogram)), today);
+		assert_eq!(form.started_at, "210");
+	}
+
+	#[test]
+	fn a_rule_gains_milestones_as_they_are_typed() {
+		let today = NaiveDate::from_ymd_opt(2030, 5, 1).unwrap();
+		let mut form = RuleForm::new(TargetForm::new(&weight()), String::new(), today);
+		assert_eq!(form.finish(), Err("Enter a number"));
+		form.apply(Edit::Unit(Unit::Pound));
+		let first = form.milestones[0].id.clone();
+		form.set_value(&first, "200".into());
+		form.started_at = "a lot".into();
+		assert!(form.finish().is_err());
+		form.started_at = "220".into();
+		let rule = form.finish().unwrap();
+		assert_eq!(rule.started_at, Some(220.0));
+		form.saved(&rule);
+
+		// An empty one waits, and does not hold up the others.
+		form.add(today);
+		assert_eq!(form.finish().as_ref(), Ok(&rule));
+		let second = form.milestones[1].id.clone();
+		form.set_value(&second, "19x".into());
+		assert_eq!(form.finish(), Err("Enter a number"));
+		form.set_value(&second, "190".into());
+		let two = form.finish().unwrap();
+		assert_eq!(form.name().as_deref(), Some("Weight under 190 lb"));
+		assert_eq!((&two.id, two.milestones().len()), (&rule.id, 2));
+		form.saved(&two);
+		// Clearing it to type another number does not take it away.
+		form.set_value(&second, String::new());
+		assert_eq!(form.finish(), Err("Enter a number"));
+		form.set_value(&second, "210".into());
+		let turned = form.finish().unwrap();
+		assert_eq!(turned.milestones()[0].id, second, "the nearer one first");
+		assert_eq!(form.milestones[0].id, first, "the form stays as it was");
+		form.remove(&second);
+		assert_eq!(form.finish().unwrap(), rule);
+		assert_eq!(RuleForm::edit(&rule, Some(&weight())).finish(), Ok(rule));
 	}
 }

@@ -368,6 +368,10 @@ fn moment(state: &State, message: &Message) -> Option<Moment> {
 		}
 		Message::Routines(action) => routine_moment(state, action),
 		Message::Life(action) => life_moment(state, action),
+		Message::Measurements(crate::measurements::Action::WriteDown) => {
+			crate::measurements::can_write_down(state).then(|| Moment::new(Cue::Add))
+		}
+		Message::Measurements(crate::measurements::Action::Made(_)) => Some(Moment::new(Cue::Add)),
 		Message::Timekeeping(action) => timer_moment(state, action),
 		Message::WorkTracking(crate::focus::Action::StartWork(id)) => one(Cue::Start, id),
 		Message::Calendar(CalendarMessage::CalendarDragStarted) => Some(Moment::new(Cue::Lift)),
@@ -462,7 +466,14 @@ fn life_moment(state: &State, action: &crate::life::Action) -> Option<Moment> {
 	let projects = &state.config.projects;
 	let new = |cue| Some(Moment::new(cue));
 	match action {
+		// Beside an area, the box for a new objective is the one over there.
+		Action::Beside(action) if matches!(**action, Action::AddObjective) => {
+			(state.life.beside.as_ref()?.can_add_objective()).then(|| Moment::new(Cue::Add))
+		}
 		Action::Beside(action) => life_moment(state, action),
+		Action::AddObjective => {
+			(state.life.open.as_ref()?.can_add_objective()).then(|| Moment::new(Cue::Add))
+		}
 		Action::ObjectiveStatus(id, status) => {
 			let done = projects.find_objective(*id)?.1.status == Status::Done;
 			match (done, *status == Status::Done) {
@@ -490,10 +501,10 @@ fn life_moment(state: &State, action: &crate::life::Action) -> Option<Moment> {
 		Action::FinishReview => new(Cue::Goal),
 		Action::Add
 		| Action::AddGoal
-		| Action::AddObjective
 		| Action::AddProject(_)
 		| Action::AddAreaProject
-		| Action::AddMilestone => new(Cue::Add),
+		| Action::AddMilestone
+		| Action::Rule(_, zenosyne_core::metrics::RuleEdit::Add) => new(Cue::Add),
 		_ => None,
 	}
 }

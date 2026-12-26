@@ -85,6 +85,7 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Tree => Some(Screen::Life),
 		Item::Notepad => Some(Screen::Notepad),
 		Item::Dashboards => Some(Screen::Dashboards),
+		Item::Measurements => Some(Screen::Measurements),
 		Item::Notes => Some(Screen::Notes),
 		Item::Me => Some(Screen::Me),
 		Item::People => Some(Screen::People),

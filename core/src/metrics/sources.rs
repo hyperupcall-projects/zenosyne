@@ -1,12 +1,14 @@
 //! Where each metric's values come from.
 //!
-//! Nothing here is stored: each source is read from the table its feature
-//! keeps, and turned into samples. What makes a day known differs, and every
+//! Each source is read from the table its feature keeps, and turned into
+//! samples. For a measurement something follows, that happens once, and what
+//! it came to is kept apart from the feature (see [`super::followed`]); the
+//! rest are read here directly. What makes a day known differs, and every
 //! source says so where it is read. A day that is known and has nothing in it
 //! is a zero; one that is not has no sample.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -19,7 +21,8 @@ use super::catalog::{
 };
 use super::series::{Sample, by_day, total};
 use super::{
-	Agg, Bucket, Definition, MetricKey, Period, Point, Result, Results, Target, Unit, store,
+	Agg, Bucket, Definition, MetricKey, Period, Point, Result, Results, Target, Unit, followed,
+	store,
 };
 use crate::fitness::steps::StepDay;
 use crate::fitness::{Activities, Workout};
@@ -54,6 +57,10 @@ pub struct Reader {
 	since: NaiveDate,
 	settings: crate::config::Config,
 	definitions: Vec<Definition>,
+	/// Every measurement followed, by its own row.
+	known: BTreeMap<MetricKey, followed::Row>,
+	/// The ones whose values are kept apart from what recorded them.
+	recorded: HashSet<MetricKey>,
 	habits: OnceCell<Library>,
 	food: OnceCell<Vec<(NaiveDate, FoodDay)>>,
 	exercise: OnceCell<Vec<Workout>>,
@@ -97,11 +104,26 @@ fn from_the_first_on(days: BTreeMap<NaiveDate, f64>, today: NaiveDate) -> Vec<Sa
 }
 
 impl Reader {
-	/// Opens the database at `path`, to read from `since` to `today`.
+	/// Opens the database at `path`, to read from `since` to `today`. What is
+	/// followed is brought up to date first.
 	pub fn open(path: &Path, since: NaiveDate, today: NaiveDate) -> Result<Self> {
+		// The days as they last were are better than none.
+		if let Err(error) = followed::refresh(path, today) {
+			log::warn!("the measurements could not be brought up to date: {error}");
+		}
+		let mut reader = Self::records(path, since, today)?;
+		let database = reader.database.get_mut();
+		reader.recorded = followed::recorded(database.connection())?;
+		Ok(reader)
+	}
+
+	/// Reads what the parts of the app recorded, and nothing kept apart from
+	/// that.
+	pub(super) fn records(path: &Path, since: NaiveDate, today: NaiveDate) -> Result<Self> {
 		let settings = crate::settings::load(path, |_| {}).map_err(text)?.value;
 		let mut database = Database::open(path)?;
-		let definitions = store::definitions(database.connection())?;
+		let known = followed::rows(database.connection())?;
+		let definitions = store::definitions(&known);
 		Ok(Self {
 			path: path.to_owned(),
 			database: RefCell::new(database),
@@ -109,6 +131,8 @@ impl Reader {
 			since: since.min(today),
 			settings,
 			definitions,
+			known,
+			recorded: HashSet::new(),
 			habits: OnceCell::new(),
 			food: OnceCell::new(),
 			exercise: OnceCell::new(),
@@ -124,6 +148,22 @@ impl Reader {
 
 	pub fn today(&self) -> NaiveDate {
 		self.today
+	}
+
+	pub(super) fn with<T>(
+		&self,
+		read: impl FnOnce(&rusqlite::Connection) -> Result<T>,
+	) -> Result<T> {
+		read(self.database.borrow_mut().connection())
+	}
+
+	/// The measurements something follows, or once did.
+	pub(super) fn followed(&self) -> impl Iterator<Item = &MetricKey> {
+		self.known.keys()
+	}
+
+	pub(super) fn habit_name(&self, id: &str) -> Result<Option<String>> {
+		Ok(self.library()?.habit(id).map(|habit| habit.name.clone()))
 	}
 
 	fn library(&self) -> Result<&Library> {
@@ -232,7 +272,11 @@ impl Reader {
 				metrics.push(site(crate::screen_time::sites::domain(&subject)));
 			}
 		}
-		let mut seen = std::collections::HashSet::new();
+		// What is followed is there to choose whatever became of its source.
+		for key in self.known.keys() {
+			metrics.extend(self.metric(key)?);
+		}
+		let mut seen = HashSet::new();
 		metrics.retain(|metric| seen.insert(metric.key.clone()));
 		Ok(metrics)
 	}
@@ -243,9 +287,16 @@ impl Reader {
 		metrics
 	}
 
-	/// The metric called `key`, unless what it measures is gone or only a
-	/// newer build knows it.
+	/// The metric called `key`, unless only a newer build knows it, or what it
+	/// measured is gone and nothing followed it.
 	pub fn metric(&self, key: &MetricKey) -> Result<Option<Metric>> {
+		Ok(self
+			.source(key)?
+			.or_else(|| self.known.get(key).map(followed::Row::metric)))
+	}
+
+	/// The metric called `key`, as long as what it measures is still there.
+	pub(super) fn source(&self, key: &MetricKey) -> Result<Option<Metric>> {
 		let (name, subject) = key.parts();
 		let Some(subject) = subject else {
 			return Ok(self
@@ -326,7 +377,12 @@ impl Reader {
 		if let Some(samples) = self.samples.borrow().get(key) {
 			return Ok(samples.clone());
 		}
-		let mut samples = self.read(key)?;
+		let mut samples = if self.recorded.contains(key) {
+			let mut database = self.database.borrow_mut();
+			followed::days(database.connection(), key, self.since, self.today)?
+		} else {
+			self.read(key)?
+		};
 		samples.retain(|sample| sample.date <= self.today && sample.value.is_finite());
 		let samples: Rc<[Sample]> = samples.into();
 		self.samples

@@ -1113,12 +1113,11 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 		let size = Size::new(width, 500.0);
 		let mut ui = render(&state, size);
 		let notepad = ui.find("Notepad")?.bounds();
-		let dashboards = ui.find("Dashboards")?.bounds();
+		let right_column = ui.find("Measurements")?.bounds().center_x();
 		assert_eq!(ui.find("Clock").is_ok(), clock, "{width}px");
 		assert_eq!(ui.find("Tree").is_ok(), tree, "{width}px");
 		if tree {
 			let tree = ui.find("Tree")?.bounds();
-			assert_eq!(tree.x, dashboards.x, "Tree uses the full-width tile inset");
 			assert!(tree.y < notepad.y);
 		}
 		if clock {
@@ -1128,12 +1127,10 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 				notepad
 			};
 			let clock = ui.find("Clock")?.bounds();
-			assert_eq!(
-				clock.x, dashboards.x,
-				"Clock uses the full-width tile inset"
-			);
 			assert!(clock.y < following.y);
-			ui.click("Clock")?;
+			// The overflow tiles are clickable in the regular rows' right column.
+			ui.point_at(Point::new(right_column, clock.center_y()));
+			ui.simulate(iced_test::simulator::click());
 		}
 		for message in ui.into_messages() {
 			let _ = app::update(&mut state, message);
@@ -1144,7 +1141,9 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 		if tree {
 			state.popup = Some(Popup::MoreMenu);
 			let mut ui = render(&state, size);
-			ui.click("Tree")?;
+			let tree = ui.find("Tree")?.bounds();
+			ui.point_at(Point::new(right_column, tree.center_y()));
+			ui.simulate(iced_test::simulator::click());
 			for message in ui.into_messages() {
 				let _ = app::update(&mut state, message);
 			}
@@ -1165,7 +1164,7 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 		let mut at = |label: &str| ui.find(label).expect(label).bounds();
 		let rows = [
 			vec![at("Notepad"), at("Notes")],
-			vec![at("Dashboards")],
+			vec![at("Dashboards"), at("Measurements")],
 			vec![at("Me"), at("People")],
 			vec![at("Travel"), at("Brain dump")],
 			vec![at("Routines"), at("About")],

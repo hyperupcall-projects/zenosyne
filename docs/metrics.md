@@ -1,4 +1,4 @@
-# Numbers, goals and rules
+# Measurements, goals and rules
 
 Many parts of Zenosyne record numbers: the Food and Fitness Trackers, screen time,
 sleep, work sessions, habits. Each of them is a **metric**, and every metric can be
@@ -9,9 +9,24 @@ used in the same three places:
 - A [habit](#habits), whose days are then marked by it.
 - A [dashboard](./dashboards.md), as a chart or a number.
 
-A number is kept in one place only. Protein comes from the food diary each time
-it is asked for, so correcting a meal corrects every goal and chart that uses
-it.
+## Measurements
+
+A metric that something uses is a **measurement**: a series with one value a
+day, kept apart from the part of the app it comes from. The Fitness Tracker
+keeps your workouts, and "distance walked a day" is a measurement made from
+them. An objective, a habit's rule and a dashboard read only the measurement.
+
+- Correcting a meal or a workout corrects its days in the measurement, and with
+  them every goal and chart that uses it.
+- Deleting where it came from, such as a group of apps or a habit, leaves the
+  measurement and what is known of it. It then says **no longer recorded**.
+
+**More → Measurements**, on the desktop and the phone, lists them: those **in
+use** first, with where each comes from, its last value and what uses it. Open
+one for its last 90 days, or to write a value down if it is one you write down
+by hand. **New measurement** makes up one of your own. One that nothing uses can
+be removed from the list. That loses nothing unless it is one of your own, whose
+values are kept nowhere else.
 
 ## What there is
 
@@ -31,8 +46,8 @@ Search finds one by its name when you choose what to measure.
 ### Writing a number down
 
 The Body numbers other than exercise and energy burned, and the ones you make
-up, are written down by hand: with **+** on a dashboard widget, or, on the
-desktop, with **Check in** on an objective or in the weekly review. A widget
+up, are written down by hand: under **More → Measurements**, with **+** on a
+dashboard widget, or, on the desktop, with **Check in** on an objective or in the weekly review. A widget
 lets you choose the unit each time, and an objective uses its rule's. A weight in
 pounds is kept in kilograms and shown in pounds, so both can be mixed. Weight is
 the same weight the Food Tracker shows.
@@ -80,9 +95,8 @@ kept nor broken until the period ends, and over it is broken at once.
 
 ## Objectives
 
-Choose **Tracked number** as an [objective](./life-goals-projects.md#measures)'s
-measure, then the metric and the rule. Progress is worked out from what is
-recorded:
+A **Structured** [objective](./life-goals-projects.md#objectives) has a
+measurement and a rule for it. Progress is worked out from what is recorded:
 
 - A reading moves from where it started to the target. The start is the first
   value since the objective began, unless you enter one.
@@ -91,6 +105,18 @@ recorded:
 The page shows the rule, the last periods as marks, and the current value. An
 objective that reached its rule offers **Mark as done**; it does not close by
 itself.
+
+### Milestones
+
+A rule can have more than one number to reach: under 200 lb, then 190, then 180.
+**Add milestone** adds the next. They share everything else about the rule, and
+are taken in order: down for **Under** and **At most**, up for **At least** and
+**Over**.
+
+The first one not reached yet is what the objective is held against. A milestone
+is reached once the rule has held for it at any time since the objective
+started, and stays reached if the number moves away again. The objective is
+reached with its last milestone, so adding another one carries it on.
 
 Food's daily targets and screen time's limits stay where they are set. An
 objective or a habit beside them has a rule of its own.
@@ -110,7 +136,7 @@ holds, and not done when it does not.
 
 ## Syncing
 
-Readings, the metrics you made up and the rules of habits are in the
+Measurements, readings, rules with their milestones, and the rules of habits are in the
 [database](./database-schema.md#measurements) and sync like everything else. So
 does [screen time](./database-schema.md#screen-time), one set of days per
 phone; a metric adds the phones up.
