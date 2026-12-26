@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Workouts tab: today's steps, the last seven days, and every workout.
+//! The Home tab: a day's steps and workouts, the seven days up to it, and
+//! every workout before it.
 //! After FitoTrack's `ui/home`.
 
 use chrono::{Datelike, Duration};
@@ -27,12 +28,36 @@ pub fn Home() -> Element {
 	let mut shown = use_signal(|| PAGE);
 	let settings = tracker.settings();
 	let all = data.workouts.len();
+	let on_day: Vec<&Workout> = data
+		.workouts
+		.iter()
+		.filter(|workout| workout.date == data.date)
+		.collect();
+	let earlier: Vec<&Workout> = data
+		.workouts
+		.iter()
+		.filter(|workout| workout.date < data.date)
+		.collect();
 	rsx! {
 		if !settings.welcomed {
 			Welcome {}
 		}
 		Steps {}
 		if all > 0 {
+			section { class: "food-section", aria_label: "Workouts",
+				div { class: "food-section-head",
+					h3 { "{parts::day_title(data.date, data.today)}" }
+				}
+				if on_day.is_empty() {
+					p { class: "hint", "No workouts" }
+				} else {
+					div { class: "food-card food-list fit-list",
+						for workout in on_day {
+							{entry(workout, data, tracker)}
+						}
+					}
+				}
+			}
 			{week(data, tracker)}
 		}
 		if all == 0 {
@@ -45,8 +70,8 @@ pub fn Home() -> Element {
 				},
 			)}
 		}
-		{list(data, shown(), tracker)}
-		if all > shown() {
+		{months(earlier.iter().copied().take(shown()), data, tracker)}
+		if earlier.len() > shown() {
 			button {
 				class: "btn food-wide",
 				r#type: "button",
@@ -57,10 +82,14 @@ pub fn Home() -> Element {
 	}
 }
 
-/// The workouts by month, the newest first.
-fn list(data: &Data, shown: usize, tracker: Tracker) -> Element {
+/// Workouts by month, the newest first.
+fn months<'a>(
+	workouts: impl Iterator<Item = &'a Workout>,
+	data: &Data,
+	tracker: Tracker,
+) -> Element {
 	let mut months: Vec<(String, Vec<&Workout>)> = Vec::new();
-	for workout in data.workouts.iter().take(shown) {
+	for workout in workouts {
 		let month = workout.date.format("%B %Y").to_string();
 		match months.last_mut() {
 			Some((last, workouts)) if *last == month => workouts.push(workout),
@@ -116,13 +145,18 @@ pub fn entry(workout: &Workout, data: &Data, tracker: Tracker) -> Element {
 	}
 }
 
-/// What was done in the last seven days.
+/// What was done in the seven days up to the one in view.
 fn week(data: &Data, tracker: Tracker) -> Element {
-	let first = data.today - Duration::days(6);
+	let first = data.date - Duration::days(6);
+	let title = if data.date == data.today {
+		"Last 7 days".to_owned()
+	} else {
+		format!("7 days to {}", data.date.format("%a %-d %b"))
+	};
 	let sum = Sum::of(
 		data.workouts
 			.iter()
-			.filter(|workout| workout.date >= first && workout.date <= data.today),
+			.filter(|workout| workout.date >= first && workout.date <= data.date),
 	);
 	let units = tracker.units();
 	let mut tab = tracker.tab;
@@ -132,7 +166,7 @@ fn week(data: &Data, tracker: Tracker) -> Element {
 			r#type: "button",
 			onclick: move |_| tab.set(Tab::Statistics),
 			span { class: "fit-card-title",
-				strong { "Last 7 days" }
+				strong { "{title}" }
 				{icon(Icon::Next, 18)}
 			}
 			if sum.count == 0 {
@@ -149,7 +183,7 @@ fn week(data: &Data, tracker: Tracker) -> Element {
 	}
 }
 
-/// Today's steps, once any are counted.
+/// The day's steps, once any are counted.
 #[component]
 fn Steps() -> Element {
 	let tracker = use_context::<Tracker>();
@@ -160,7 +194,8 @@ fn Steps() -> Element {
 	if !tracker.device().count_steps && !data.has_steps {
 		return rsx! {};
 	}
-	let now = data.now();
+	let day = data.steps_on(data.date);
+	let is_today = data.date == data.today;
 	let settings = tracker.settings();
 	let goal = settings.step_goal.max(1);
 	let units = tracker.units();
@@ -176,28 +211,29 @@ fn Steps() -> Element {
 		button {
 			class: "food-card food-entry fit-card-button fit-steps",
 			r#type: "button",
+			"data-today": is_today.to_string(),
 			onclick: move |_| tab.set(Tab::Steps),
 			Ring {
-				part: f64::from(now.steps) / f64::from(goal),
+				part: f64::from(day.steps) / f64::from(goal),
 				size: 104,
 				stroke: 10,
-				label: format!("{} of {goal} steps", now.steps),
-				strong { class: "fit-steps-count", "{super::steps::grouped(now.steps)}" }
+				label: format!("{} of {goal} steps", day.steps),
+				strong { class: "fit-steps-count", "{super::steps::grouped(day.steps)}" }
 				span { class: "hint", "of {super::steps::grouped(goal)}" }
 			}
 			span { class: "fit-steps-side",
 				span { class: "fit-card-title",
-					strong { "Steps today" }
+					strong { if is_today { "Steps today" } else { "Steps" } }
 					{icon(Icon::Next, 18)}
 				}
 				span { class: "hint",
-					"{units.distance(f64::from(now.steps) * settings.step_length_m)} · {now.active_minutes} of {steps::ACTIVE_GOAL} active minutes"
+					"{units.distance(f64::from(day.steps) * settings.step_length_m)} · {day.active_minutes} of {steps::ACTIVE_GOAL} active minutes"
 				}
 				span { class: "fit-week", "aria-hidden": "true",
 					for back in (0..7).rev() {
 						{
-							let date = data.today - Duration::days(back);
-							let steps = data.week.iter().find(|day| day.date == date).map_or(0, |day| day.steps);
+							let date = data.date - Duration::days(back);
+							let steps = data.steps_on(date).steps;
 							let share = f64::from(steps) / f64::from(most) * 100.0;
 							let reached = steps >= goal;
 							rsx! {
@@ -305,7 +341,13 @@ pub fn Add() -> Element {
 			}
 			div { class: "food-list",
 				{parts::action(Icon::Pencil, "Enter by hand", "One you did without recording it", move || {
-					tracker.open(Screen::Edit(Box::new(super::edit::blank())));
+					// On the day in view, unless another tab hides which that is.
+					let ago = if *tracker.tab.peek() == Tab::Home {
+						tracker.today() - tracker.shown_day()
+					} else {
+						Duration::zero()
+					};
+					tracker.open(Screen::Edit(Box::new(super::edit::blank(ago))));
 				})}
 				{parts::action(Icon::Down, "Import GPX files", "Routes from another app or device", move || {
 					adding.set(false);

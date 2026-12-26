@@ -49,6 +49,7 @@ use zenosyne_core::more_menu::Item;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
+use crate::day_picker::DayPicker;
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
 pub(crate) use parts::{moving, shapes};
@@ -145,36 +146,47 @@ impl Notice {
 #[derive(Clone, Debug, PartialEq)]
 struct Data {
 	today: NaiveDate,
+	/// Today's steps so far.
+	now: StepDay,
+	/// The day that Home shows.
+	date: NaiveDate,
 	/// The newest first.
 	workouts: Vec<Workout>,
 	activities: Activities,
 	/// The activities' ids, the ones used lately first.
 	recent: Vec<String>,
 	intervals: Vec<IntervalSet>,
-	/// The seven days up to today.
+	/// The seven days up to `date`.
 	week: Vec<StepDay>,
 	has_steps: bool,
 	weight_kg: Option<f64>,
 }
 
 impl Data {
-	fn load(store: &Store, today: NaiveDate) -> Result<Self, String> {
-		let mut week = store.steps(today - chrono::Duration::days(6), today)?;
+	fn load(store: &Store, today: NaiveDate, date: NaiveDate) -> Result<Self, String> {
+		let saved = store.steps(today, today)?.pop();
+		let mut now = saved.unwrap_or_else(|| StepDay::new(today));
 		// The phone may have counted more than it has saved.
-		if let Some(now) = device::files().and_then(|files| service::steps_now(&files, today)) {
-			match week.iter_mut().find(|day| day.date == today) {
-				Some(day) if day.steps < now.steps => *day = now,
-				Some(_) => {}
-				None => week.push(now),
-			}
+		if let Some(counted) = device::files().and_then(|files| service::steps_now(&files, today))
+			&& counted.steps > now.steps
+		{
+			now = counted;
+		}
+		let first = date - chrono::Duration::days(6);
+		let mut week = store.steps(first, date)?;
+		if (first..=date).contains(&today) {
+			week.retain(|day| day.date != today);
+			week.push(now.clone());
 		}
 		Ok(Self {
 			today,
+			date,
 			workouts: store.workouts()?,
 			activities: store.activities()?,
 			recent: store.recent_activities()?,
 			intervals: store.interval_sets()?,
-			has_steps: store.has_steps()? || week.iter().any(|day| day.steps > 0),
+			has_steps: store.has_steps()? || now.steps > 0,
+			now,
 			week,
 			weight_kg: store.weight(today)?,
 		})
@@ -184,13 +196,13 @@ impl Data {
 		self.workouts.iter().find(|workout| workout.id == id)
 	}
 
-	/// The day's steps so far.
-	fn now(&self) -> StepDay {
+	/// The steps of a day of the week.
+	fn steps_on(&self, date: NaiveDate) -> StepDay {
 		self.week
 			.iter()
-			.find(|day| day.date == self.today)
+			.find(|day| day.date == date)
 			.cloned()
-			.unwrap_or_else(|| StepDay::new(self.today))
+			.unwrap_or_else(|| StepDay::new(date))
 	}
 }
 
@@ -206,6 +218,8 @@ struct Tracker {
 	store: CopyValue<Store>,
 	data: Signal<Option<Data>>,
 	tab: Signal<Tab>,
+	/// The day picked on Home; today when none is.
+	day: Signal<Option<NaiveDate>>,
 	/// The screens over the tab, the one in view last.
 	screens: Signal<Vec<Screen>>,
 	/// Whether the ways to add a workout are open.
@@ -254,6 +268,24 @@ impl Tracker {
 	/// The day it is, which starts when the calendar's does.
 	fn today(self) -> NaiveDate {
 		crate::day::today(&self.config.peek().calendar)
+	}
+
+	/// The day that Home shows.
+	fn shown_day(self) -> NaiveDate {
+		(self.day)().unwrap_or_else(|| self.today())
+	}
+
+	fn pick(mut self, date: NaiveDate) {
+		self.day.set((date != self.today()).then_some(date));
+	}
+
+	/// Turns to a tab. Home is about today until another day is picked there.
+	fn go(mut self, tab: Tab) {
+		self.error.set(None);
+		if tab == Tab::Home {
+			self.day.set(None);
+		}
+		self.tab.set(tab);
 	}
 
 	fn tell(mut self, text: impl Into<String>) {
@@ -392,6 +424,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 	let store = use_hook(|| CopyValue::new(store));
 	let data = use_signal(|| None);
 	let tab = use_signal(|| Tab::Home);
+	let day = use_signal(|| None);
 	let screens = use_signal(Vec::new);
 	let adding = use_signal(|| false);
 	let next = use_signal(record::Next::default);
@@ -425,6 +458,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 		store,
 		data,
 		tab,
+		day,
 		screens,
 		adding,
 		next,
@@ -438,8 +472,8 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 	})
 }
 
-/// Reads the database when the page opens and after every change to it,
-/// whoever made it, and the steps the phone counted every so often.
+/// Reads the database when the page opens, when Home turns to another day and
+/// after every change to it, whoever made it, and the steps the phone counted every so often.
 fn use_loading(tracker: Tracker) {
 	let mut data = tracker.data;
 	let mut error = tracker.error;
@@ -458,9 +492,9 @@ fn use_loading(tracker: Tracker) {
 		}
 		let store = tracker.store.read().clone();
 		// Rolls over at the calendar's day start while the page is open.
-		let today = tracker.today();
+		let (today, date) = (tracker.today(), tracker.shown_day());
 		async move {
-			match worker(move || Data::load(&store, today)).await {
+			match worker(move || Data::load(&store, today, date)).await {
 				Ok(loaded) => {
 					if data.peek().as_ref() != Some(&loaded) {
 						data.set(Some(loaded));
@@ -482,14 +516,14 @@ fn use_step_goal(tracker: Tracker) {
 			.data
 			.read()
 			.as_ref()
-			.map(|data| (data.today, data.now().reaches(goal)))
+			.map(|data| (data.today, data.now.reaches(goal)))
 		else {
 			return;
 		};
 		// Neither a new day nor a lower goal is a step taken.
 		let was = before.replace(Some((day, goal, reached)));
 		if reached && was == Some((day, goal, false)) {
-			crate::motion::cue_on(Cue::Habit, ".fit-steps, .fit-steps-day");
+			crate::motion::cue_on(Cue::Habit, ".fit-steps[data-today='true'], .fit-steps-day");
 		}
 	});
 }
@@ -691,6 +725,15 @@ fn Tabs(message: Option<Element>) -> Element {
 					"{tab.label()}"
 				}
 			}
+			if tab == Tab::Home {
+				DayPicker {
+					day: tracker.shown_day(),
+					today: tracker.today(),
+					first_weekday: tracker.config.read().calendar.first_day_of_week,
+					last: tracker.today(),
+					on_pick: move |date| tracker.pick(date),
+				}
+			}
 			{message}
 			record::Banner {}
 			if tracker.data.read().is_some() {
@@ -713,10 +756,7 @@ fn Tabs(message: Option<Element>) -> Element {
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
 	let Tracker {
-		mut tab,
-		mut adding,
-		mut error,
-		..
+		tab, mut adding, ..
 	} = tracker;
 	let button = |item: Tab| {
 		rsx! {
@@ -725,10 +765,7 @@ fn Navigation() -> Element {
 				class: "food-nav-item",
 				r#type: "button",
 				aria_current: (tab() == item).then_some("page"),
-				onclick: move |_| {
-					error.set(None);
-					tab.set(item);
-				},
+				onclick: move |_| tracker.go(item),
 				{parts::moving(item.icon(), 24)}
 				span { "{item.label()}" }
 			}

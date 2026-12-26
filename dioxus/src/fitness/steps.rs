@@ -92,13 +92,14 @@ fn bars(days: &[StepDay], span: Span, start: NaiveDate) -> Vec<Bar> {
 pub fn Steps() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut span = use_signal(|| Span::Day);
-	let mut date = use_signal(|| tracker.today());
+	// The day that Home showed, until another is turned to here.
+	let mut date = use_signal(|| tracker.shown_day());
 	let mut picked = use_signal(|| None::<usize>);
 	let first = tracker.config.read().calendar.first_day_of_week;
 	let start = use_memo(move || span().start(date(), first));
 	let days = use_resource(move || {
 		// Again after every change to the database.
-		let today = tracker.data.read().as_ref().map(|data| data.now());
+		let today = tracker.data.read().as_ref().map(|data| data.now.clone());
 		let store = tracker.store.read().clone();
 		let (from, to) = (start(), span().end(start()).pred_opt().unwrap_or(start()));
 		async move {
