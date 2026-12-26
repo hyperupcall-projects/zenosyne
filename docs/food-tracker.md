@@ -9,7 +9,7 @@ in Zenosyne. The Iced desktop app has no page for it yet.
 
 The page has four tabs, and a **+** between them that adds to the day in view.
 
-## Today
+## Home
 
 - **Weight** and **water** at the top. Tap one to log it.
 - **Energy left** today in a ring, with what was eaten and what was burned

@@ -432,7 +432,7 @@ fn settings_show_the_body_the_goal_and_the_profile() {
 	assert!(!html.contains(">You<"), "{html}");
 	// The tabs other pages have too look the same here, and move.
 	for (label, picture) in [
-		("Today", TabIcon::Today),
+		("Home", TabIcon::Home),
 		("Statistics", TabIcon::Statistics),
 		("Settings", TabIcon::Sliders),
 	] {

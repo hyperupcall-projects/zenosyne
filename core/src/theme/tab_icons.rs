@@ -17,8 +17,9 @@ pub enum TabIcon {
 	Backlog,
 	Task,
 	Habit,
+	/// The first tab of the Food and Fitness Trackers and of Screen time.
+	Home,
 	/// The Fitness Tracker's.
-	Workouts,
 	Steps,
 	Statistics,
 	Sliders,
@@ -27,8 +28,8 @@ pub enum TabIcon {
 	Focus,
 }
 
-/// Somebody running: the head, the arms, the body, then the two legs. Also
-/// the Fitness Tracker's picture in the More menu.
+/// Somebody running: the head, the arms, the body, then the two legs. The
+/// Fitness Tracker's picture.
 pub const RUNNER: &[Shape] = &[
 	circle(15.0, 4.6, 1.9),
 	Shape::Lines(&[
@@ -71,7 +72,7 @@ impl TabIcon {
 		Self::Backlog,
 		Self::Task,
 		Self::Habit,
-		Self::Workouts,
+		Self::Home,
 		Self::Steps,
 		Self::Statistics,
 		Self::Sliders,
@@ -199,7 +200,12 @@ impl TabIcon {
 				}
 			}
 			Self::Habit => crate::more_menu::Item::Habits.picture(),
-			Self::Workouts => RUNNER,
+			// A house: its roof, its walls, then its door.
+			Self::Home => &[
+				Shape::Lines(&[(3.0, 11.5), (12.0, 4.0), (21.0, 11.5)]),
+				Shape::Lines(&[(5.5, 9.5), (5.5, 20.0), (18.5, 20.0), (18.5, 9.5)]),
+				Shape::Lines(&[(9.6, 20.0), (9.6, 13.8), (14.4, 13.8), (14.4, 20.0)]),
+			],
 			// Each foot's ball, then its heel.
 			Self::Steps => {
 				const {

@@ -127,7 +127,7 @@ fn report() -> Report {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
-	Today,
+	Home,
 	App,
 	Limits,
 	Focus,
@@ -140,7 +140,7 @@ fn Harness(part: Part) -> Element {
 	let report = use_signal(|| Some(report()));
 	let app = use_signal(|| (part == Part::App).then(|| "com.instagram.android".to_owned()));
 	let tab = use_signal(|| match part {
-		Part::Today | Part::App => Tab::Today,
+		Part::Home | Part::App => Tab::Home,
 		Part::Limits => Tab::Limits,
 		Part::Focus => Tab::Focus,
 		Part::Settings => Tab::Settings,
@@ -170,7 +170,7 @@ fn render(part: Part) -> String {
 	// `ZENOSYNE_SCREEN_TIME_PREVIEW=<dir>` saves each part as a page to look at.
 	if let Ok(directory) = std::env::var("ZENOSYNE_SCREEN_TIME_PREVIEW") {
 		let name = match part {
-			Part::Today => "today",
+			Part::Home => "home",
 			Part::App => "app",
 			Part::Limits => "limits",
 			Part::Focus => "focus",
@@ -192,7 +192,7 @@ fn render(part: Part) -> String {
 
 #[test]
 fn today_leads_with_the_days_total_and_breaks_it_down() {
-	let html = render(Part::Today);
+	let html = render(Part::Home);
 	// Instagram's 40 minutes and WhatsApp's 20.
 	assert!(html.contains(">1h<"), "{html}");
 	for label in [
@@ -302,7 +302,7 @@ fn every_nudge_has_its_switch() {
 fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 	use zenosyne_core::motion::icon::Icon;
 	for (part, title) in [
-		(Part::Today, "Screen Time"),
+		(Part::Home, "Screen Time"),
 		(Part::Limits, "Limits"),
 		(Part::Focus, "Focus"),
 		(Part::Settings, "Settings"),
@@ -315,7 +315,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		let (_, nav) = rest.split_once("<nav class=\"food-nav").unwrap();
 		let mut from = 0;
 		for (label, picture) in [
-			("Today", TabIcon::Today),
+			("Home", TabIcon::Home),
 			("Limits", TabIcon::Limits),
 			("Focus", TabIcon::Focus),
 			("Settings", TabIcon::Sliders),
@@ -328,7 +328,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		assert_eq!(nav.matches("aria-current=\"page\"").count(), 1, "{nav}");
 		assert!(!html.contains(">Nudges</span></button>"), "{html}");
 	}
-	// An app's own page is under Today, with the app's name at its top.
+	// An app's own page is under Home, with the app's name at its top.
 	let html = render(Part::App);
 	assert!(!html.contains("food-title"), "{html}");
 	assert!(html.contains("<h2>Instagram</h2>"), "{html}");

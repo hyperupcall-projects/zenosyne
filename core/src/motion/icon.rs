@@ -207,7 +207,7 @@ impl Icon {
 			Self::Tab(TabIcon::Backlog) => "tab-backlog",
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
-			Self::Tab(TabIcon::Workouts) => "tab-workouts",
+			Self::Tab(TabIcon::Home) => "tab-home",
 			Self::Tab(TabIcon::Steps) => "tab-steps",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
@@ -434,21 +434,18 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			// Its check bounces: done once, and then again.
 			_ => Part::moved(0.0, hop(t, 2.0)),
 		},
-		// Runs a few steps on the spot: the arms and legs swing against each
-		// other about the shoulder and the hip.
-		TabIcon::Workouts => {
-			let bob = hop(t, 1.2);
-			let (joint, swing) = match index {
-				1 => ((12.8, 8.8), -0.3),
-				3 => ((10.2, 14.2), 0.42),
-				4 => ((10.2, 14.2), -0.42),
-				_ => (MIDDLE, 0.0),
-			};
-			Part {
-				dy: bob,
-				..Part::turned(joint, sway(t, swing))
-			}
-		}
+		// The door swings open on its hinge as the roof lifts a little.
+		TabIcon::Home => match index {
+			0 => Part::moved(0.0, hop(t, 1.6)),
+			2 => Part::scaled(
+				(9.6, 20.0),
+				(
+					keyframes(&[(0.0, 1.0), (0.35, 0.15), (0.75, 1.12), (1.0, 1.0)], t),
+					1.0,
+				),
+			),
+			_ => Part::REST,
+		},
 		// One foot, then the other.
 		TabIcon::Steps => {
 			let foot = index / 2;
