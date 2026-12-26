@@ -24,13 +24,24 @@ use zenosyne_core::{
 	timeblocking as tb,
 };
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TaskDraft {
 	pub due: String,
 	pub due_time: String,
 	pub deadline: String,
 	pub metadata: tb::Metadata,
 	pub repeat: Option<Rule>,
+}
+impl Default for TaskDraft {
+	fn default() -> Self {
+		Self {
+			due: String::new(),
+			due_time: String::new(),
+			deadline: String::new(),
+			metadata: tb::Metadata::for_new_task(),
+			repeat: None,
+		}
+	}
 }
 impl TaskDraft {
 	pub fn set_due(&mut self, due: String) {

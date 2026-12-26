@@ -66,6 +66,17 @@ pub struct Metadata {
 	pub all_day_combined: bool,
 }
 
+impl Metadata {
+	/// What a task being written down starts with: P3, until another priority
+	/// is chosen.
+	pub fn for_new_task() -> Self {
+		Self {
+			priority: Some(Priority::default()),
+			..Self::default()
+		}
+	}
+}
+
 /// Ordered planning horizons for parked tasks. These do not change due dates.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -107,7 +118,7 @@ impl BacklogSection {
 pub enum Priority {
 	P1,
 	P2,
-	/// The least urgent, and the one a picker starts on.
+	/// The least urgent, and the one a new task starts on.
 	#[default]
 	P3,
 }
