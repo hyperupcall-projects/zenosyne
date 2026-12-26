@@ -104,7 +104,8 @@ Of course, there's also week, 2-week, and month views:
 	- **Set objectives:**
 		- Connected to a goal, specifying specifically how it will be achieved, usually like SMART goals, or OKRs.
 		- Give them a start and due date, or pick "by end of week/month/quarter/year".
-		- Measure them by a number with data entry, by milestones, or by the strength of their habits.
+		- Keep them in your own words, with a checklist or the strength of their habits, or measure them by a measurement and a rule such as weight under 200 lb.
+		- Give a rule milestones, such as under 190 lb and then 180.
 		- Pin them, see when they are due in timeline (???).
 		- See whether each is on track, behind or overdue.
   - **Manage and track habits:**
