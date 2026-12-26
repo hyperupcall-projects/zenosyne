@@ -739,6 +739,44 @@ mod tests {
 	}
 
 	#[test]
+	fn null_project_lists_load_without_losing_other_saved_data() {
+		use serde_json::json;
+
+		let (_directory, path) = database();
+		let projects = json!({
+			"items": [{"id": 10, "name": "A saved project"}],
+			"areas": [
+				{"id": 1, "name": "Renamed Personal", "objectives": null},
+				{"id": 2, "name": "Another area", "objectives": [{"id": 3, "name": "A saved objective"}]}
+			]
+		});
+		let save_projects = |value: &Value| {
+			crate::task_db::write_document(&path, "shared.projects", value).unwrap();
+		};
+		let read = || {
+			let loaded: Loaded<Config> = load(&path, |_| {}).unwrap();
+			assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+			assert_eq!(loaded.value.projects.items[0].name, "A saved project");
+			loaded.value.projects.areas
+		};
+
+		save_projects(&projects);
+		let areas = read();
+		assert_eq!(areas[0].name, "Renamed Personal");
+		assert!(areas[0].objectives.is_empty());
+		assert_eq!(areas[1].objectives[0].name, "A saved objective");
+
+		let mut projects = projects;
+		projects["areas"] = Value::Null;
+		save_projects(&projects);
+		assert_eq!(read(), Config::default().projects.areas);
+
+		projects["areas"] = json!([]);
+		save_projects(&projects);
+		assert!(read().is_empty());
+	}
+
+	#[test]
 	fn reordering_a_list_kept_as_a_set_is_stored_the_same() {
 		let mut a = Config::default();
 		a.calendar.disabled = vec!["x".into(), "y".into()];

@@ -379,8 +379,19 @@ pub struct LifeArea {
 	pub vision: String,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub goals: Vec<Goal>,
-	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	#[serde(
+		default,
+		deserialize_with = "deserialize_area_objectives",
+		skip_serializing_if = "Vec::is_empty"
+	)]
 	pub objectives: Vec<Objective>,
+}
+
+/// The measurement rule migration could leave an empty area's objectives as null.
+fn deserialize_area_objectives<'de, D: serde::Deserializer<'de>>(
+	deserializer: D,
+) -> Result<Vec<Objective>, D::Error> {
+	Ok(Option::deserialize(deserializer)?.unwrap_or_default())
 }
 
 impl LifeArea {
@@ -677,6 +688,12 @@ fn default_areas() -> Vec<LifeArea> {
 	vec![personal_area()]
 }
 
+fn deserialize_areas<'de, D: serde::Deserializer<'de>>(
+	deserializer: D,
+) -> Result<Vec<LifeArea>, D::Error> {
+	Ok(Option::deserialize(deserializer)?.unwrap_or_else(default_areas))
+}
+
 /// The projects offered when editing a task, and the life areas they are
 /// grouped under in the Life tab.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -684,7 +701,7 @@ fn default_areas() -> Vec<LifeArea> {
 pub struct ProjectsSettings {
 	pub items: Vec<Project>,
 	/// In the order they are listed.
-	#[serde(default = "default_areas")]
+	#[serde(default = "default_areas", deserialize_with = "deserialize_areas")]
 	pub areas: Vec<LifeArea>,
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	project_goals: BTreeMap<u64, u64>,

@@ -454,9 +454,13 @@ pub(crate) fn adopt_objectives(tx: &Connection) -> io::Result<()> {
 		return Ok(());
 	};
 	let mut rules = Vec::new();
-	let areas = document["areas"].as_array_mut().into_iter().flatten();
+	let areas = document
+		.get_mut("areas")
+		.and_then(Value::as_array_mut)
+		.into_iter()
+		.flatten();
 	for objective in areas
-		.filter_map(|area| area["objectives"].as_array_mut())
+		.filter_map(|area| area.get_mut("objectives").and_then(Value::as_array_mut))
 		.flatten()
 	{
 		let Some(fields) = objective.as_object_mut() else {
@@ -722,7 +726,7 @@ mod tests {
 				"success": {"kind": "now", "met": 1, "of": 1}, "baseline": 220.0}},
 			{"id": 8, "name": "Tidy up", "goal": 5},
 			{"id": 9, "name": "Not chosen yet", "goal": 5, "measure": "metric", "metric": {}}
-		]}]});
+		]}, {"id": 2, "name": "Work"}]});
 		store
 			.write(|db| {
 				db.execute_batch(
@@ -753,8 +757,16 @@ mod tests {
 		assert_eq!(rule.first_target().label(Kind::Level), "under 200 lb");
 		assert_eq!(rule.started_at, Some(220.0));
 		assert_eq!(rule.milestones()[0].added, Some(day(2)));
-		let config: crate::config::Config =
-			crate::settings::load(store.path(), |_| {}).unwrap().value;
+		let loaded: crate::settings::Loaded<crate::config::Config> =
+			crate::settings::load(store.path(), |_| {}).unwrap();
+		assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+		let config = loaded.value;
+		let work = config.projects.area(2).unwrap();
+		assert!(work.objectives.is_empty());
+		let projects: Value = crate::task_db::read_document(store.path(), "shared.projects")
+			.unwrap()
+			.unwrap();
+		assert!(projects["areas"][1].get("objectives").is_none());
 		let held: Vec<_> = config
 			.projects
 			.all_objectives()
