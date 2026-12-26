@@ -172,7 +172,7 @@ you live.
   is listed there under Activity.
 - **Goals, habits and dashboards** can use distance, time, number, energy and
   ascent of all workouts or of one activity, and steps and active minutes. See
-  [Numbers, goals and rules](./metrics.md).
+  [Measurements, goals and rules](./metrics.md).
 - **Shortcut**: holding the launcher's icon offers **Record workout**.
 - Workouts, routes, steps, activities, interval sets and most settings sync to
   your other devices. The sensor, the offline map folder, the automatic copies

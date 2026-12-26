@@ -33,7 +33,7 @@ also needs your weight, height, birthday and gender, which are under
 [**More → Me**](./me.md). The page works without them, only without goals.
 
 What is recorded here can also mark a habit, measure an objective or go on a
-dashboard; see [Numbers, goals and rules](./metrics.md).
+dashboard; see [Measurements, goals and rules](./metrics.md).
 
 ## Adding food
 
