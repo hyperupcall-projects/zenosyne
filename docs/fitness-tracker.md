@@ -10,6 +10,19 @@ recording. The Iced desktop app has no page for it yet.
 
 The page has four tabs, and a **+** between them that records or adds a workout.
 
+## Home
+
+Home opens on today. The week under the title shows another day: tap one, swipe
+sideways for the weeks before, or tap the calendar for any date up to today.
+**Home** in the bar goes back to today.
+
+- **Steps** of the day against the goal, and of the six days before it.
+- The day's **workouts**.
+- **The seven days** up to it, added up.
+- Every **workout before it**, by month.
+
+**Enter by hand** starts on the day in view, and the Steps tab opens on it.
+
 ## Recording
 
 **+** and an activity opens the recording screen: a map, how good GPS is, and

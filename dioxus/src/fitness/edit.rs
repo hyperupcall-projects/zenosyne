@@ -18,10 +18,11 @@ use super::opened::{Found, Opened, use_opened, waiting};
 use super::{Notice, Screen, ScreenHead, Tracker, map, parts};
 use crate::food::widgets::{Icon, NumberField, icon, parse};
 
-/// What entering by hand begins with: ten minutes of running, just now.
-pub fn blank() -> Workout {
+/// What entering by hand begins with: ten minutes of running, just now or that
+/// many days `ago`.
+pub fn blank(ago: Duration) -> Workout {
 	let length = Duration::minutes(10);
-	let start = zenosyne_core::clock::utc_now() - length;
+	let start = zenosyne_core::clock::utc_now() - length - ago;
 	let mut workout = Workout::new(RUNNING, start, length);
 	workout.distance_m = 500.0;
 	workout
@@ -533,7 +534,7 @@ mod tests {
 	#[test]
 	fn what_cannot_have_been_is_refused() {
 		let now = zenosyne_core::clock::utc_now();
-		let workout = blank();
+		let workout = blank(Duration::zero());
 		let refused = |change: fn(&mut Form)| {
 			let mut form = form(&workout);
 			change(&mut form);

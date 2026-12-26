@@ -282,6 +282,68 @@ fn home_lists_the_week_the_steps_and_the_workouts() {
 }
 
 #[test]
+fn home_shows_the_day_that_is_picked_and_what_was_before() {
+	let html = render(
+		"home-earlier",
+		true,
+		unchanged,
+		|tracker| tracker.pick(tracker.today() - Duration::days(4)),
+		"7 days to",
+	);
+	let day = zenosyne_core::clock::now().date_naive() - Duration::days(4);
+	let (_, picked) = html.split_once(r#"aria-pressed="true""#).unwrap();
+	assert!(
+		picked.starts_with(&format!(r#" aria-label="{}""#, day.format("%A, %B %-d"))),
+		"{picked}"
+	);
+	// The steps of that day, not today's.
+	let steps: u32 = (28..80)
+		.map(|quarter| ((quarter * 37 + 4 * 53) % 340) as u32)
+		.sum();
+	assert_all(
+		&html,
+		&[
+			&format!("{} of 10000 steps", steps),
+			"<strong>Steps</strong>",
+			&format!("<h3>{}</h3>", day.format("%a %-d %b")),
+		],
+	);
+	// This morning's run comes after it.
+	assert!(!html.contains("Along the river"), "{html}");
+}
+
+#[test]
+fn home_opens_on_today_and_the_steps_on_the_day_in_view() {
+	let html = render(
+		"home-again",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.pick(tracker.today() - Duration::days(4));
+			tracker.go(Tab::Home);
+		},
+		"Along the river",
+	);
+	assert_all(&html, &["Steps today", "Last 7 days"]);
+	let html = render(
+		"steps-earlier",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.pick(tracker.today() - Duration::days(4));
+			tracker.go(Tab::Steps);
+		},
+		"Steps in each hour",
+	);
+	let day = zenosyne_core::clock::now().date_naive() - Duration::days(4);
+	assert_all(
+		&html,
+		&[&format!("<strong>{}</strong>", day.format("%a %-d %b"))],
+	);
+	assert!(!html.contains("day-picker"), "{html}");
+}
+
+#[test]
 fn miles_reach_every_number() {
 	let html = render(
 		"home-miles",
@@ -354,7 +416,7 @@ fn a_workout_can_be_entered_and_edited() {
 		"enter",
 		true,
 		unchanged,
-		|tracker| tracker.open(Screen::Edit(Box::new(edit::blank()))),
+		|tracker| tracker.open(Screen::Edit(Box::new(edit::blank(Duration::zero())))),
 		"Enter a workout",
 	);
 	assert_all(
