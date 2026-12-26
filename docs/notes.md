@@ -65,9 +65,8 @@ Notes connect to events, time blocks, tasks and habits.
   matches titles and text; already attached notes are omitted. On desktop the
   picker opens beside the button like the clock picker; on mobile it opens
   in a dialog. Choosing an existing note attaches it and closes the picker.
-- A habit's page shows its notes. A note attaches to the habit in
-  **More → Habits**, not a calendar event, so it shows on every event series
-  connected to that habit.
+- Open **Habits** from the quick menu to see a habit's notes. Attaching a note
+  there shows it on every event series connected to that habit.
 - A habit event with no habit chosen cannot have notes.
 - In an event's or time block's details pane, connecting and disconnecting
   notes wait for **Save**, like its other fields. On a recurring one, **Save

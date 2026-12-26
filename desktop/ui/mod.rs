@@ -787,9 +787,8 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 10] = [
+pub const MORE_LABELS: [&str; 9] = [
 	"Notepad",
-	"Habits",
 	"Notes",
 	"Dashboards",
 	"Me",
@@ -974,7 +973,6 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			state.screen,
 			Screen::Notepad
 				| Screen::Travel
-				| Screen::Habits
 				| Screen::Dashboards
 				| Screen::Notes
 				| Screen::Me

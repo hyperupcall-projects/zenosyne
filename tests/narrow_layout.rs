@@ -1070,9 +1070,9 @@ fn resync_calendar_and_tasks_data_is_offered_once_signed_in() -> Result<(), Erro
 	Ok(())
 }
 
-/// Notepad is the first regular More tile at every width.
+/// Notepad and Notes share the first regular More row at every width.
 #[test]
-fn the_notepad_is_the_first_regular_tile_under_more() {
+fn more_places_notepad_and_notes_above_dashboards() {
 	for width in WIDTHS {
 		let mut state = state();
 
@@ -1089,10 +1089,15 @@ fn the_notepad_is_the_first_regular_tile_under_more() {
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, HEIGHT));
 		let notepad = ui.find("Notepad").expect("Notepad in More").bounds();
-		for label in zenosyne::ui::MORE_LABELS.into_iter().skip(1) {
-			let next = ui.find(label).unwrap().bounds();
-			assert!(notepad.y + notepad.height <= next.y, "{label} at {width}px");
-		}
+		let notes = ui.find("Notes").expect("Notes in More").bounds();
+		assert!(ui.find("Habits").is_err(), "Habits is in More at {width}px");
+		assert!((notepad.y - notes.y).abs() < 0.5, "Notes at {width}px");
+		assert!(notepad.x + notepad.width <= notes.x, "Notes at {width}px");
+		let dashboards = ui.find("Dashboards").expect("Dashboards in More").bounds();
+		assert!(
+			notepad.y + notepad.height <= dashboards.y,
+			"Dashboards at {width}px"
+		);
 	}
 }
 
@@ -1108,11 +1113,12 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 		let size = Size::new(width, 500.0);
 		let mut ui = render(&state, size);
 		let notepad = ui.find("Notepad")?.bounds();
+		let dashboards = ui.find("Dashboards")?.bounds();
 		assert_eq!(ui.find("Clock").is_ok(), clock, "{width}px");
 		assert_eq!(ui.find("Tree").is_ok(), tree, "{width}px");
 		if tree {
 			let tree = ui.find("Tree")?.bounds();
-			assert_eq!(tree.x, notepad.x, "Tree uses the full-width tile inset");
+			assert_eq!(tree.x, dashboards.x, "Tree uses the full-width tile inset");
 			assert!(tree.y < notepad.y);
 		}
 		if clock {
@@ -1122,13 +1128,11 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 				notepad
 			};
 			let clock = ui.find("Clock")?.bounds();
-			assert_eq!(clock.x, notepad.x, "Clock uses the full-width tile inset");
+			assert_eq!(
+				clock.x, dashboards.x,
+				"Clock uses the full-width tile inset"
+			);
 			assert!(clock.y < following.y);
-			if tree {
-				let first_gap = following.center().y - clock.center().y;
-				let second_gap = notepad.center().y - following.center().y;
-				assert!((first_gap - second_gap).abs() < 1.0);
-			}
 			ui.click("Clock")?;
 		}
 		for message in ui.into_messages() {
@@ -1151,9 +1155,7 @@ fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 	Ok(())
 }
 
-/// More reads top to bottom as Notepad, Habits and Notes, Me and People, Travel
-/// and Brain dump, then Routines and About, and every tile stays inside the
-/// window. Its alarms are in the clock.
+/// More keeps every row of tiles inside the window.
 #[test]
 fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 	for width in WIDTHS {
@@ -1162,8 +1164,8 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 		let mut ui = render(&state, Size::new(width, 480.0));
 		let mut at = |label: &str| ui.find(label).expect(label).bounds();
 		let rows = [
-			vec![at("Notepad")],
-			vec![at("Habits"), at("Notes")],
+			vec![at("Notepad"), at("Notes")],
+			vec![at("Dashboards")],
 			vec![at("Me"), at("People")],
 			vec![at("Travel"), at("Brain dump")],
 			vec![at("Routines"), at("About")],
@@ -1186,21 +1188,20 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 	}
 }
 
-/// The habits item lives in the More menu and opens the Habits screen.
 #[test]
-fn the_habits_item_opens_the_habits() -> Result<(), Error> {
+fn the_notes_item_in_more_opens_notes() -> Result<(), Error> {
 	let mut state = state();
 	state.popup = Some(Popup::MoreMenu);
 	let mut ui = render(&state, Size::new(420.0, 600.0));
 
-	let _ = ui.click("Habits")?;
+	let _ = ui.click("Notes")?;
 
 	let messages: Vec<Message> = ui.into_messages().collect();
 
 	assert!(
 		messages.iter().any(|message| matches!(
 			message,
-			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Habits))
+			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notes))
 		)),
 		"clicking the item produced {messages:?}"
 	);

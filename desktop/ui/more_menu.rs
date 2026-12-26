@@ -84,7 +84,6 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Clock => None,
 		Item::Tree => Some(Screen::Life),
 		Item::Notepad => Some(Screen::Notepad),
-		Item::Habits => Some(Screen::Habits),
 		Item::Dashboards => Some(Screen::Dashboards),
 		Item::Notes => Some(Screen::Notes),
 		Item::Me => Some(Screen::Me),
@@ -97,7 +96,7 @@ fn screen(item: Item) -> Option<Screen> {
 		// The desktop's alarms are in the clock.
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),
-		Item::Logs => None,
+		Item::Habits | Item::Logs => None,
 	}
 }
 

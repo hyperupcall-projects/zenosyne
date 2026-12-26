@@ -1,7 +1,6 @@
 //! The More menu: its destinations, how they are laid out, and their pictures.
 //!
-//! The desktop and the phone both draw their tiles from this, so the two menus
-//! cannot drift apart.
+//! The desktop and the phone share tile pictures and define their own rows.
 
 use iced_core::Color;
 
@@ -33,9 +32,8 @@ pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
 /// Its logs are at the bottom left of the panel instead, and its alarms are
 /// in the clock beside this menu.
-pub const ROWS: [&[Item]; 6] = [
-	&[Item::Notepad],
-	&[Item::Habits, Item::Notes],
+pub const ROWS: [&[Item]; 5] = [
+	&[Item::Notepad, Item::Notes],
 	&[Item::Dashboards],
 	&[Item::Me, Item::People],
 	&[Item::Travel, Item::BrainDump],
@@ -46,10 +44,10 @@ pub const ROWS: [&[Item]; 6] = [
 /// habits, Food Tracker, screen time and Fitness Tracker are not here but in the
 /// [quick menu](crate::quick_menu::Page).
 pub const PHONE_ROWS: [&[Item]; 5] = [
-	ROWS[0],
+	&[Item::Notepad],
 	&[Item::Notes, Item::Dashboards],
-	ROWS[3],
-	ROWS[4],
+	&[Item::Me, Item::People],
+	&[Item::Travel, Item::BrainDump],
 	&[Item::About],
 ];
 
@@ -495,22 +493,16 @@ mod tests {
 	}
 
 	#[test]
-	fn only_the_desktop_has_a_routines_tile() {
-		let items: Vec<Item> = ROWS.iter().flat_map(|row| row.iter().copied()).collect();
+	fn desktop_tiles_have_the_expected_rows() {
 		assert_eq!(
-			items,
+			ROWS,
 			[
-				Item::Notepad,
-				Item::Habits,
-				Item::Notes,
-				Item::Dashboards,
-				Item::Me,
-				Item::People,
-				Item::Travel,
-				Item::BrainDump,
-				Item::Routines,
-				Item::About,
-			]
+				&[Item::Notepad, Item::Notes][..],
+				&[Item::Dashboards],
+				&[Item::Me, Item::People],
+				&[Item::Travel, Item::BrainDump],
+				&[Item::Routines, Item::About],
+			],
 		);
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Routines)));
 	}
