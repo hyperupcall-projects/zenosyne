@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
 
-//! The Fitness Tracker: outdoor workouts recorded with GPS, and steps.
+//! The Fitness Tracker: workouts recorded with GPS or entered by hand, and
+//! steps.
 //!
 //! This is a translation of FitoTrack
 //! (<https://codeberg.org/jannis/FitoTrack>, commit
@@ -13,6 +14,7 @@
 //!
 //! * [`activity`], [`units`], [`profile`]: what is recorded, how it is
 //!   shown, and the settings
+//! * [`compendium`]: what else can be entered, from OpenNutriTracker
 //! * [`geo`], [`elevation`], [`calories`]: the calculations
 //! * [`recorder`], [`live`] and [`service`]: recording, the one that is
 //!   running, and the phone's side of it
@@ -27,6 +29,7 @@
 pub mod activity;
 pub mod archive;
 pub mod calories;
+pub mod compendium;
 pub mod elevation;
 pub mod export;
 pub mod geo;

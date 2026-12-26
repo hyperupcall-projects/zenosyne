@@ -5,13 +5,12 @@
 use std::time::{Duration as Wait, Instant};
 
 use chrono::Duration;
-use zenosyne_core::food::activities;
 use zenosyne_core::food::item::Portion;
 use zenosyne_core::food::parser::parse;
 use zenosyne_core::food::profile::{Activity, Gender, Goal};
 use zenosyne_core::food::recipe::Ingredient;
 use zenosyne_core::food::store::now;
-use zenosyne_core::food::{Drink, Nutrients, Source, Unit, Workout, new_id};
+use zenosyne_core::food::{Drink, Nutrients, Source, Unit, new_id};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
 
 use super::*;
@@ -108,22 +107,20 @@ fn fill(store: &Store, config: &Config) {
 			continue;
 		}
 		let recipe = porridge().food();
-		let entry = |hour, meal, food: Food, amount, unit| {
-			Entry::new((date, time(hour)), meal, food, amount, unit)
-		};
-		entries.push(entry(7, Meal::Breakfast, recipe, 1.0, Unit::Serving));
+		let entry =
+			|hour, food: Food, amount, unit| Entry::new((date, time(hour)), food, amount, unit);
+		entries.push(entry(7, recipe, 1.0, Unit::Serving));
 		let curry = food("Chickpea curry", Source::Custom, [140.0, 16.0, 5.5, 6.2]);
 		entries.push(entry(
 			12,
-			Meal::Lunch,
 			curry,
 			380.0 + (back % 4) as f64 * 60.0,
 			Unit::Gram,
 		));
-		entries.push(entry(16, Meal::Snack, banana(), 1.0, Unit::Portion(0)));
+		entries.push(entry(16, banana(), 1.0, Unit::Portion(0)));
 		if back > 0 {
 			let pasta = food("Pasta with tomato", Source::Custom, [150.0, 27.0, 2.8, 5.0]);
-			entries.push(entry(19, Meal::Dinner, pasta, 450.0, Unit::Gram));
+			entries.push(entry(19, pasta, 450.0, Unit::Gram));
 		}
 		for hour in [9, 13, 17] {
 			store
@@ -138,26 +135,19 @@ fn fill(store: &Store, config: &Config) {
 	}
 	let goals = food::store::goals(settings, &store.weights().unwrap(), today);
 	store.put_entries(&entries, goals).unwrap();
-	let running = activities::ACTIVITIES
-		.iter()
-		.find(|activity| activity.name.to_lowercase().contains("running"))
-		.unwrap();
-	store
-		.put_workout(
-			&Workout {
-				id: new_id(),
-				date: today,
-				time: time(8),
-				code: running.code.into(),
-				name: running.name.into(),
-				minutes: 30.0,
-				kcal: 310.0,
-			},
-			goals,
-		)
-		.unwrap();
+	burn(store, today, 310.0);
 	store.save(&Saved::Recipe(porridge())).unwrap();
 	store.save(&Saved::Food(yogurt())).unwrap();
+}
+
+/// Has the Fitness Tracker record half an hour of running.
+fn burn(store: &Store, date: NaiveDate, kcal: f64) {
+	let start = zenosyne_core::calendar::at_clock(date, 8, 15).to_utc();
+	let mut run = zenosyne_core::fitness::Workout::new("running", start, Duration::minutes(30));
+	run.energy_kcal = kcal;
+	zenosyne_core::fitness::Store::at(store.path())
+		.put(&run, None)
+		.unwrap();
 }
 
 #[component]
@@ -271,7 +261,7 @@ fn assert_all(html: &str, labels: &[&str]) {
 }
 
 #[test]
-fn home_shows_what_is_left_the_macros_and_the_meals() {
+fn home_shows_what_is_left_the_macros_and_the_food() {
 	let html = render("home", true, unchanged, |_| {}, "kcal left");
 	assert_all(
 		&html,
@@ -281,16 +271,23 @@ fn home_shows_what_is_left_the_macros_and_the_meals() {
 			"Carbs",
 			"Fat",
 			"Protein",
-			"Breakfast",
-			"Lunch",
-			"Dinner",
-			"Snack",
+			"<h3>Food</h3>",
 			"Porridge with banana",
+			"07:15 · 1 serving",
 			"Chickpea curry",
-			"Add",
+			"Add food",
 		],
 	);
 	assert!(!html.contains("Set your daily goal"), "{html}");
+	// In the order it was eaten.
+	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
+	// The day is not split into meals, and nothing over it can be changed.
+	let (page, add) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " kg", " ml"] {
+		assert!(!page.contains(gone), "{gone}: {page}");
+	}
+	// What there was to drink is said where more is added.
+	assert!(add.contains("Water: 1050 / 1900 ml"), "{add}");
 }
 
 /// Turns Home to yesterday, as a press in its week does.
@@ -311,9 +308,12 @@ fn home_shows_any_day_that_is_picked() {
 		picked.starts_with(&format!(r#" aria-label="{name}""#)),
 		"{picked}"
 	);
-	assert_all(&html, &["kcal left", "80.3 kg", "1350 / 1900 ml"]);
+	assert_all(&html, &["kcal left", "Chickpea curry"]);
 	// What is added next goes to the same day.
-	assert!(!html.contains("310 kcal"), "today's run: {html}");
+	assert!(
+		!html.contains("<strong>310</strong>"),
+		"today's run: {html}"
+	);
 }
 
 #[test]
@@ -334,13 +334,13 @@ fn home_opens_on_today_whatever_was_picked() {
 			tracker.go(Tab::Home);
 			assert_eq!(tracker.shown_day(), tracker.today());
 		},
-		"310 kcal",
+		"<strong>310</strong>",
 	);
 	assert!(!html.contains("Pasta"), "{html}");
 	// The picker is on Home, where the title is, and nowhere else.
 	let title = html.find("food-title").unwrap();
 	let picker = html.find("day-picker-head").unwrap();
-	assert!(title < picker && picker < html.find("food-chips").unwrap());
+	assert!(title < picker && picker < html.find("food-dashboard").unwrap());
 	let html = render(
 		"trends-again",
 		true,
@@ -352,24 +352,18 @@ fn home_opens_on_today_whatever_was_picked() {
 }
 
 #[test]
-fn what_the_fitness_tracker_recorded_is_burned_but_not_changed_here() {
+fn what_the_fitness_tracker_recorded_is_burned_but_not_listed_here() {
 	let html = render(
 		"home-recorded",
 		true,
 		unchanged,
-		|tracker| {
-			let start = zenosyne_core::clock::utc_now();
-			let mut ride =
-				zenosyne_core::fitness::Workout::new("cycling", start, Duration::minutes(50));
-			ride.energy_kcal = 412.0;
-			zenosyne_core::fitness::Store::at(tracker.store.peek().path())
-				.put(&ride, None)
-				.unwrap();
-		},
-		"50 min · Fitness Tracker",
+		|tracker| burn(&tracker.store.peek(), tracker.today(), 412.0),
+		// With the 310 kcal there were.
+		"<strong>722</strong>",
 	);
-	// With the 310 kcal of the run that was added here.
-	assert_all(&html, &["Cycling", "412 kcal", "722"]);
+	for gone in ["Activity", "Running", "412 kcal"] {
+		assert!(!html.contains(gone), "{gone}: {html}");
+	}
 }
 
 #[test]
@@ -400,6 +394,9 @@ fn hidden_parts_stay_hidden() {
 	);
 	assert!(!html.contains("burned"), "{html}");
 	assert!(!html.contains(" ml"), "{html}");
+	// Without water there is nothing to choose from.
+	assert!(!html.contains("quick-menu"), "{html}");
+	assert!(html.contains(r#"aria-label="Add food""#), "{html}");
 }
 
 #[test]
@@ -415,6 +412,9 @@ fn home_is_the_only_tab_beside_the_statistics_and_settings() {
 	];
 	assert!(places.is_sorted(), "{nav}");
 	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	// The button fans out what there is to add, and nothing else.
+	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 2, "{nav}");
+	assert_all(nav, &[r#"aria-label="Food""#, r#"aria-label="Water: "#]);
 	assert!(!html.contains("Diary"), "{html}");
 }
 
@@ -424,7 +424,7 @@ fn home_has_every_nutrient_of_the_day_in_view() {
 	let nutrients = html
 		.find("The day's nutrients")
 		.or(html.find("The day&#39;s nutrients"));
-	assert!(nutrients > html.find("Snack"), "{html}");
+	assert!(nutrients > html.find("<h3>Food</h3>"), "{html}");
 	// Nothing was eaten, so there is nothing to list.
 	let html = render(
 		"home-blank",
@@ -640,7 +640,7 @@ fn a_food_shows_its_portions_and_values() {
 			"1 pot (150 g)",
 			"146 kcal",
 			"Fiber",
-			"Add to Snack",
+			">Add</button>",
 			"Open Food Facts",
 		],
 	);
@@ -725,20 +725,6 @@ fn recipes_are_listed_and_written() {
 }
 
 #[test]
-fn activities_are_listed_by_kind() {
-	let html = render(
-		"activities",
-		false,
-		unchanged,
-		|tracker| tracker.open(Screen::Activities),
-		"Custom activity",
-	);
-	for kind in activities::Kind::ALL {
-		assert!(html.contains(kind.label()), "{}", kind.label());
-	}
-}
-
-#[test]
 fn fasting_warns_before_the_first_time_and_then_counts() {
 	let html = render(
 		"fasting-new",
@@ -808,27 +794,25 @@ fn every_sheet_can_be_drawn() {
 		};
 	}
 	use you::Field;
-	let running = sheet!("activity", "Duration", |_| Dialog::Activity(
-		&activities::ACTIVITIES[0]
-	));
-	assert!(running.contains("kcal"), "{running}");
-	sheet!("add", "Water", |tracker| Dialog::Add(tracker.today()));
 	sheet!("water", "Water", |tracker| Dialog::Water(tracker.today()));
 	sheet!("weight", "Save", |tracker| Dialog::Weight(tracker.today()));
 	sheet!("quick", "Quick add", |_| Dialog::Quick);
-	sheet!("custom", "Custom activity", |_| Dialog::CustomActivity);
-	sheet!("meal", "Breakfast", |tracker| Dialog::Meal(
-		tracker.today(),
-		Meal::Breakfast
+	let foods = sheet!("foods", "Delete all", |tracker| Dialog::Foods(
+		tracker.today()
 	));
+	assert!(!foods.contains("Copy to today"), "{foods}");
+	let earlier = sheet!("foods-earlier", "Copy to today", |tracker| {
+		yesterday(tracker);
+		Dialog::Foods(tracker.today() - Duration::days(1))
+	});
+	assert!(earlier.contains("Sort by"), "{earlier}");
 	let entry = sheet!("entry", "Delete", |_| Dialog::Entry(Box::new(Entry::new(
 		now(),
-		Meal::Snack,
 		banana(),
 		1.0,
 		Unit::Portion(0),
 	))));
-	assert!(entry.contains("Banana, raw"), "{entry}");
+	assert_all(&entry, &["Banana, raw", r#"type="time""#]);
 	sheet!("goal", "Daily goal", |_| Dialog::Profile(Field::Goal));
 	sheet!("level", "Low active", |_| Dialog::Profile(Field::Activity));
 	sheet!("rate", "7,700 kcal", |_| Dialog::Profile(Field::Rate));
@@ -848,9 +832,6 @@ fn every_sheet_can_be_drawn() {
 	sheet!("macros", "Together 100%", |_| Dialog::Profile(
 		Field::Macros
 	));
-	sheet!("shares", "Quick presets", |_| Dialog::Profile(
-		Field::Shares
-	));
 	let explained = sheet!("explained", "Energy a day takes", |_| Dialog::Profile(
 		Field::Explained
 	));
@@ -863,14 +844,14 @@ fn the_calendar_line_sums_up_a_day() {
 	let empty = Day::default();
 	// Nothing to say about a day without food or a goal.
 	assert_eq!(today::summary(&empty, true, units), None);
-	let entry = Entry::new(now(), Meal::Lunch, banana(), 200.0, Unit::Gram);
+	let entry = Entry::new(now(), banana(), 200.0, Unit::Gram);
 	let mut day = Day {
 		entries: vec![entry],
 		..Day::default()
 	};
 	assert_eq!(
 		today::summary(&day, false, units),
-		Some((0.0, "178 kcal".into(), "Lunch".into()))
+		Some((0.0, "178 kcal".into(), "1 item".into()))
 	);
 	day.goals = food::store::goals(
 		&config(unchanged).food,

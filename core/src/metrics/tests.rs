@@ -6,7 +6,7 @@ use chrono::{Days, NaiveDate, NaiveTime, TimeZone, Utc};
 
 use super::habits::{self, HabitRule};
 use super::*;
-use crate::food::{Drink, Entry, Food, Meal, Nutrients, Unit as Portion, Workout};
+use crate::food::{Drink, Entry, Food, Nutrients, Unit as Portion};
 use crate::habits::{Habit, Kind as HabitKind, Library, Mark, Status, store::Storage};
 use crate::screen_time::report::{AppDay, Day as ScreenDay};
 use crate::screen_time::store::{Delivery, record};
@@ -53,13 +53,7 @@ impl Fixture {
 			},
 			..Default::default()
 		};
-		let entry = Entry::new(
-			(day(date), NaiveTime::MIN),
-			Meal::Lunch,
-			food,
-			100.0,
-			Portion::Gram,
-		);
+		let entry = Entry::new((day(date), NaiveTime::MIN), food, 100.0, Portion::Gram);
 		self.food().put_entries(&[entry], None).unwrap();
 	}
 
@@ -143,16 +137,11 @@ fn food_is_known_on_the_days_something_was_eaten() {
 		[(1, 0.0), (2, 250.0), (4, 0.0)]
 	);
 	assert!(fixture.values("food.exercise", 5).is_empty());
-	let workout = Workout {
-		id: "w".into(),
-		date: day(3),
-		time: NaiveTime::MIN,
-		code: "custom".into(),
-		name: "Run".into(),
-		minutes: 25.0,
-		kcal: 200.0,
-	};
-	fixture.food().put_workout(&workout, None).unwrap();
+	let noon = crate::calendar::at_clock(day(3), 12, 0).to_utc();
+	let workout = crate::fitness::Workout::new("other", noon, chrono::Duration::minutes(25));
+	crate::fitness::Store::at(&fixture.path)
+		.put(&workout, None)
+		.unwrap();
 	assert_eq!(
 		fixture.values("food.exercise", 5),
 		[(3, 25.0), (4, 0.0), (5, 0.0)]
@@ -496,13 +485,8 @@ fn workouts_and_steps_can_be_goals() {
 	assert_eq!(fixture.values("food.exercise", 1), [(1, 60.0)]);
 	assert_eq!(fixture.values("food.burned", 1), [(1, 600.0)]);
 	let diary = fixture.food().day(day(1), None).unwrap();
-	assert!(diary.workouts.is_empty() && !diary.is_empty());
-	assert!(
-		diary
-			.recorded
-			.iter()
-			.any(|workout| workout.name == "Running")
-	);
+	assert_eq!(diary.workouts.len(), 2);
+	assert!(!diary.is_empty());
 
 	let mut steps = StepDay::new(day(2));
 	steps.steps = 8000;

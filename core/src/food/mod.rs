@@ -11,8 +11,8 @@
 //! sources and carry that license. Storage ([`store`]) is Zenosyne's own.
 //!
 //! * [`nutrients`] and [`item`]: a food and what 100 g of it holds
-//! * [`profile`] and [`meals`]: who the goals are for, and how a day is shared
-//! * [`diary`], [`recipe`], [`activities`] and [`trends`]: what was recorded
+//! * [`profile`]: who the goals are for
+//! * [`diary`], [`recipe`] and [`trends`]: what was recorded
 //! * [`open_food_facts`], [`usda`] and [`search`]: finding foods
 //! * [`parser`] and [`reader`]: foods from text, speech and photos
 //! * [`barcode`]: the number under a barcode in a photo
@@ -23,7 +23,6 @@
 //! foods and amounts; what they hold always comes from a database or the
 //! person.
 
-pub mod activities;
 pub mod barcode;
 pub mod diary;
 pub mod emoji;
@@ -45,7 +44,7 @@ pub mod usda;
 pub use diary::{Day, Drink, Entry, Fast, Weight, Workout};
 pub use emoji::emoji;
 pub use item::{Food, Portion, Source, Unit};
-pub use meals::{Meal, Shares};
+pub use meals::Meal;
 pub use nutrients::{Nutrient, Nutrients};
 pub use profile::{Goals, Settings};
 pub use recipe::{Ingredient, Recipe};

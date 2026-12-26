@@ -433,12 +433,11 @@ fn fixed_variables() -> String {
 	css.push_str("--app-border-width:0px;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
 	css.push_str("--footer-height:30px;");
-	// How big the quick menu's circles are, and how far away the outer ones.
+	// How big the circles of a fan are.
 	let _ = write!(
 		css,
-		"--quick-circle:{}px;--quick-outer:{}px;",
-		zenosyne_core::quick_menu::CIRCLE,
-		zenosyne_core::quick_menu::REACH[1]
+		"--quick-circle:{}px;",
+		zenosyne_core::quick_menu::CIRCLE
 	);
 	// A press or an open popup shades the footer button toward its text color.
 	css.push_str("--footer-pressed:color-mix(in srgb, var(--on-card) 12%, var(--card));");

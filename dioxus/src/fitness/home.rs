@@ -6,13 +6,15 @@
 
 use chrono::Duration;
 use dioxus::prelude::*;
-use zenosyne_core::fitness::Workout;
-use zenosyne_core::fitness::activity::{AUTO, OTHER};
+use zenosyne_core::fitness::activity::{AUTO, OTHER, RUNNING};
 use zenosyne_core::fitness::stats::Sum;
 use zenosyne_core::fitness::units::duration;
+use zenosyne_core::fitness::{Activities, Activity, Workout};
 use zenosyne_core::motion::Cue;
+use zenosyne_core::quick_menu;
 
 use super::{Data, Screen, Subject, Tab, Tracker, device, files, parts, record, steps};
+use crate::fan::{Circle, fan};
 use crate::food::widgets::{Dialog, Icon, empty, icon};
 
 /// How many workouts are listed until more are asked for.
@@ -210,66 +212,109 @@ fn Welcome() -> Element {
 	}
 }
 
-/// The ways to add a workout.
+/// Opens the form for a workout that was not recorded, on the day in view
+/// unless another tab hides which that is.
+fn by_hand(tracker: Tracker, activity: &str) {
+	let ago = if *tracker.tab.peek() == Tab::Home {
+		tracker.today() - tracker.shown_day()
+	} else {
+		Duration::zero()
+	};
+	tracker.open(Screen::Edit(Box::new(super::edit::blank(activity, ago))));
+}
+
+/// The button that adds a workout. Closest to it are those done most lately,
+/// which are recorded where that can be done and entered where not. Past them are
+/// the other ways to add one.
+pub fn add(tracker: Tracker) -> Element {
+	let data = tracker.data.read();
+	let usual = Activities::default();
+	let (activities, recent) = data.as_ref().map_or((&usual, &[][..]), |data| {
+		(&data.activities, &data.recent[..])
+	});
+	let mut circles: Vec<Circle> = if tracker.recording().is_some() {
+		let label = "Back to your recording";
+		let back = move || tracker.open(Screen::Record);
+		vec![Circle::new("Back", label, icon(Icon::Run, 26), back)]
+	} else {
+		activities
+			.by_use(recent)
+			.into_iter()
+			.filter(|activity| activity.id != OTHER || recent.contains(&activity.id))
+			.take(quick_menu::RING)
+			.map(|activity| begin(tracker, activity, None))
+			.collect()
+	};
+	let inner = circles.len();
+	if device::RECORDS && tracker.recording().is_none() {
+		circles.push(begin(tracker, activities.get(AUTO).clone(), Some("Detect")));
+	}
+	circles.extend([
+		Circle::new(
+			"More",
+			"More activities",
+			icon(Icon::Search, 26),
+			move || {
+				let mut choosing = tracker.choosing;
+				choosing.set(true);
+			},
+		),
+		Circle::new(
+			"Enter",
+			"Enter by hand",
+			icon(Icon::Pencil, 26),
+			move || {
+				by_hand(tracker, RUNNING);
+			},
+		),
+		Circle::new(
+			"Import",
+			"Import GPX files",
+			icon(Icon::Down, 26),
+			move || {
+				files::import_routes(tracker);
+			},
+		),
+	]);
+	fan(
+		"fitness-add",
+		"Record or add a workout",
+		("food-nav-fan", "food-nav-add"),
+		&quick_menu::fan(inner, circles.len() - inner),
+		circles,
+		icon(Icon::Plus, 26),
+	)
+}
+
+/// A circle that records an activity, or opens the form to enter it.
+fn begin(tracker: Tracker, activity: Activity, name: Option<&str>) -> Circle {
+	let picture = parts::badge(&activity, 30);
+	let Activity { id, name: full, .. } = activity;
+	let name = name.unwrap_or(&full).to_owned();
+	Circle::new(name, full, picture, move || {
+		if device::RECORDS {
+			crate::motion::cue(Cue::Add);
+			record::choose(tracker, id.clone());
+		} else {
+			by_hand(tracker, &id);
+		}
+	})
+}
+
+/// Every activity there is, to enter one that was done.
 #[component]
-pub fn Add() -> Element {
+pub fn Choose() -> Element {
 	let tracker = use_context::<Tracker>();
-	let mut adding = tracker.adding;
+	let mut choosing = tracker.choosing;
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
-	let last = data.recent.first().cloned().unwrap_or_default();
-	let lately: Vec<_> = data
-		.activities
-		.by_use(&data.recent)
-		.into_iter()
-		.filter(|activity| activity.id != OTHER || data.recent.contains(&activity.id))
-		.take(5)
-		.chain([data.activities.get(AUTO).clone()])
-		.collect();
-	let going = tracker.recording().is_some();
 	rsx! {
-		Dialog { title: "Add a workout", on_close: move |()| adding.set(false),
-			if going {
-				{parts::action(Icon::Run, "Back to your recording", "It is still running", move || {
-					tracker.open(Screen::Record);
-				})}
-			} else if device::RECORDS {
-				div { class: "food-add-grid", role: "group", aria_label: "Record",
-					for activity in lately {
-						button {
-							key: "{activity.id}",
-							class: "food-tile",
-							r#type: "button",
-							"data-suggested": (activity.id == last).to_string(),
-							onclick: {
-								let id = activity.id.clone();
-								move |_| {
-									crate::motion::cue(Cue::Add);
-									record::choose(tracker, id.clone());
-								}
-							},
-							{parts::badge(&activity, 40)}
-							strong { "{activity.name}" }
-						}
-					}
-				}
-			}
-			div { class: "food-list",
-				{parts::action(Icon::Pencil, "Enter by hand", "One you did without recording it", move || {
-					// On the day in view, unless another tab hides which that is.
-					let ago = if *tracker.tab.peek() == Tab::Home {
-						tracker.today() - tracker.shown_day()
-					} else {
-						Duration::zero()
-					};
-					tracker.open(Screen::Edit(Box::new(super::edit::blank(ago))));
-				})}
-				{parts::action(Icon::Down, "Import GPX files", "Routes from another app or device", move || {
-					adding.set(false);
-					files::import_routes(tracker);
-				})}
+		Dialog { title: "What did you do?", on_close: move |()| choosing.set(false),
+			parts::Catalogue {
+				activities: data.activities.clone(),
+				on_pick: move |id: String| by_hand(tracker, &id),
 			}
 		}
 	}

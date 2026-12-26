@@ -4,7 +4,7 @@
 //! After OpenNutriTracker's `core/presentation/widgets`.
 
 use dioxus::prelude::*;
-use zenosyne_core::food::{self, Food, Meal, Nutrient};
+use zenosyne_core::food::{self, Food, Nutrient};
 pub use zenosyne_core::units::parse;
 
 /// The page's pictures, as strokes on a 24-unit square.
@@ -13,7 +13,6 @@ pub enum Icon {
 	Plus,
 	Trends,
 	Person,
-	Scale,
 	Drop,
 	Pencil,
 	Down,
@@ -21,10 +20,7 @@ pub enum Icon {
 	Run,
 	Timer,
 	More,
-	Breakfast,
-	Lunch,
 	Dinner,
-	Snack,
 	Barcode,
 	Camera,
 	Spark,
@@ -62,21 +58,11 @@ pub enum Icon {
 }
 
 impl Icon {
-	pub fn of(meal: Meal) -> Self {
-		match meal {
-			Meal::Breakfast => Self::Breakfast,
-			Meal::Lunch => Self::Lunch,
-			Meal::Dinner => Self::Dinner,
-			Meal::Snack => Self::Snack,
-		}
-	}
-
 	fn path(self) -> &'static str {
 		match self {
 			Self::Plus => "M12 5v14M5 12h14",
 			Self::Trends => "M3 17.5l5.5-6.5 4 3.5L21 6M15.5 6H21v5.5",
 			Self::Person => "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0",
-			Self::Scale => "M4 4h16v16H4zM8 9.5a5 5 0 0 1 8 0l-2.5 2h-3zM12 11.5V9",
 			Self::Drop => "M12 3c3.5 4.2 6 7 6 10.5a6 6 0 0 1-12 0C6 10 8.5 7.2 12 3z",
 			Self::Pencil => "M4 20l1-4L16.5 4.5l3 3L8 19zM14.5 6.5l3 3",
 			Self::Down => "M12 5v14M6 13l6 6 6-6",
@@ -88,17 +74,8 @@ impl Icon {
 			}
 			Self::Timer => "M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15M9.5 3h5M12 9.5v4l2.5 1.5",
 			Self::More => "M12 5.5v.01M12 12v.01M12 18.5v.01",
-			Self::Breakfast => {
-				"M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2.5M12 3v2.5"
-			}
-			Self::Lunch => {
-				"M3.5 12h17a8.5 8.5 0 0 1-5 7.5h-7a8.5 8.5 0 0 1-5-7.5zM9 9c0-2 2-2 2-4M14 9c0-2 2-2 2-4"
-			}
 			Self::Dinner => {
 				"M7 10v11M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 3v7M17 21V3c-2.5 1.5-3.5 4-3.5 7.5V14H17"
-			}
-			Self::Snack => {
-				"M12 8c-2-1.8-7-1.3-7 4.5C5 17 8 21 10 21c1 0 1.2-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8.5C19 6.7 14 6.2 12 8zM12 8c0-2 1-4 3-5"
 			}
 			Self::Barcode => {
 				"M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7.5 8v8M10.5 8v8M13.5 8v8M16.5 8v8"

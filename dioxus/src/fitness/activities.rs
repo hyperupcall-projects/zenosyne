@@ -46,7 +46,7 @@ pub fn List() -> Element {
 		ScreenHead { title: "Activities" }
 		div { class: "food-body",
 			if own.is_empty() {
-				{empty("None of your own yet", "Add what is missing below: skiing, a dog walk, paddling.")}
+				{empty("None of your own yet", "Add one that is not in the list of all activities either.")}
 			} else {
 				div { class: "food-card food-list fit-list",
 					for activity in own.iter().cloned() {

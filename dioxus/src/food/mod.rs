@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The Food Tracker (quick menu → Food Tracker): what was eaten, drunk and burned,
-//! against the day's goals. The screens follow OpenNutriTracker's (see
+//! The Food Tracker (quick menu → Food Tracker): what was eaten and drunk,
+//! against the day's goals. What was burned comes from the Fitness Tracker. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Home**: what is left of today or another day, the macros, activity and the meals.
+//! - **Home**: what is left of today or another day, the macros and what was eaten.
 //! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
 //! Over them open the screens that add something, one on top of the other
 //! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
 
-mod activity;
 mod add;
 mod detail;
 mod dialogs;
@@ -33,13 +32,15 @@ use zenosyne_core::config::Config;
 use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
-	self, Day, Entry, Fast, Food, Goals, Meal, Recipe, Saved, Settings, Store, Unit, Weight,
+	self, Day, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
 };
+use zenosyne_core::quick_menu;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use zenosyne_core::units::Units;
 
 use crate::editor::worker;
+use crate::fan::{Circle, fan};
 use crate::fitness::moving;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
@@ -96,17 +97,9 @@ enum Screen {
 	Edit(Box<Food>),
 	Recipes,
 	RecipeEdit,
-	Activities,
 	Fasting,
 	/// The questions the goals come from.
 	Setup,
-}
-
-/// Where a chosen food goes.
-#[derive(Clone, Copy, PartialEq, Debug)]
-struct Target {
-	date: NaiveDate,
-	meal: Meal,
 }
 
 /// What just happened, at the bottom of the page for a moment.
@@ -203,7 +196,8 @@ struct Tracker {
 	/// The screens over the tab, the one in view last.
 	screens: Signal<Vec<Screen>>,
 	dialog: Signal<Option<Dialog>>,
-	target: Signal<Target>,
+	/// The day a chosen food goes to.
+	target: Signal<NaiveDate>,
 	/// The day that Home shows.
 	day: Signal<NaiveDate>,
 	/// The recipe being written.
@@ -213,7 +207,7 @@ struct Tracker {
 	query: Signal<String>,
 	notice: Signal<Option<Notice>>,
 	error: Signal<Option<String>>,
-	/// How the foods of a meal are ordered.
+	/// How the foods of a day are ordered.
 	order: Signal<Order>,
 	/// Bumped to read the database again.
 	reload: Signal<u64>,
@@ -299,16 +293,11 @@ impl Tracker {
 		self.tab.set(tab);
 	}
 
-	/// Opens the ways to add food to a meal.
-	fn add_to(mut self, date: NaiveDate, meal: Meal) {
-		self.target.set(Target { date, meal });
+	/// Opens the ways to add food to a day.
+	fn add_to(mut self, date: NaiveDate) {
+		self.target.set(date);
 		self.query.set(String::new());
 		self.open(Screen::Add);
-	}
-
-	/// The meal it is time for.
-	fn meal_now(self) -> Meal {
-		Meal::suggested(food::store::now().1, &self.config.peek().food.meal_shares)
 	}
 
 	/// The day the tab in view shows.
@@ -336,9 +325,9 @@ impl Tracker {
 		self.screens.read().contains(&Screen::RecipeEdit)
 	}
 
-	/// Puts a food where it was wanted: in the meal, or in the recipe.
+	/// Puts a food where it was wanted: on the day, or in the recipe.
 	fn take(mut self, food: Food, amount: f64, unit: Unit) {
-		let target = *self.target.peek();
+		let date = *self.target.peek();
 		if self.writes_recipe() {
 			self.recipe
 				.write()
@@ -353,8 +342,8 @@ impl Tracker {
 			}
 			return;
 		}
-		let text = format!("Added {} to {}", food.name, target.meal.label());
-		let entry = Entry::new(self.at(target.date), target.meal, food, amount, unit);
+		let text = format!("Added {}", food.name);
+		let entry = Entry::new(self.at(date), food, amount, unit);
 		self.add_entries(vec![entry], text);
 	}
 
@@ -373,16 +362,22 @@ impl Tracker {
 		);
 	}
 
-	/// Copies entries to another day or meal, as if eaten then.
-	fn copy_entries(self, entries: &[Entry], date: NaiveDate, meal: Meal) {
-		let at = self.at(date);
+	/// Eats something again, now.
+	fn repeat(self, entry: &Entry) {
+		let text = format!("Copied {} to today", entry.food.name);
+		self.add_entries(vec![entry.again(self.at(self.today()))], text);
+	}
+
+	/// Eats a whole day again today, each food at the time it had.
+	fn repeat_day(self, entries: &[Entry]) {
+		let today = self.today();
 		let copies: Vec<Entry> = entries
 			.iter()
-			.map(|entry| Entry::new(at, meal, entry.food.clone(), entry.amount, entry.unit))
+			.map(|entry| entry.again((today, entry.time)))
 			.collect();
 		let text = match copies.as_slice() {
-			[copy] => format!("Copied {} to {}", copy.food.name, meal.label()),
-			copies => format!("Copied {} items to {}", copies.len(), meal.label()),
+			[copy] => format!("Copied {} to today", copy.food.name),
+			copies => format!("Copied {} items to today", copies.len()),
 		};
 		self.add_entries(copies, text);
 	}
@@ -397,10 +392,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let screens = use_signal(Vec::new);
 	let dialog = use_signal(|| None);
 	let day = use_signal(|| today);
-	let target = use_signal(|| Target {
-		date: today,
-		meal: Meal::Snack,
-	});
+	let target = use_signal(|| today);
 	let recipe = use_signal(Recipe::default);
 	let matches = use_signal(Vec::new);
 	let query = use_signal(String::new);
@@ -550,7 +542,6 @@ fn Shell() -> Element {
 						Screen::Edit(food) => rsx! { detail::Edit { food: *food } },
 						Screen::Recipes => rsx! { recipes::Recipes {} },
 						Screen::RecipeEdit => rsx! { recipes::RecipeEdit {} },
-						Screen::Activities => rsx! { activity::Activities {} },
 						Screen::Fasting => rsx! { fasting::Fasting {} },
 						Screen::Setup => rsx! { you::Setup {} },
 					}
@@ -596,9 +587,7 @@ fn Tabs(message: Option<Element>) -> Element {
 #[component]
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
-	let Tracker {
-		tab, mut dialog, ..
-	} = tracker;
+	let Tracker { tab, dialog, .. } = tracker;
 	let button = |item: Tab| {
 		rsx! {
 			button {
@@ -612,17 +601,52 @@ fn Navigation() -> Element {
 			}
 		}
 	};
-	rsx! {
-		nav { class: "food-nav", aria_label: "Food Tracker",
-			{Tab::ALL[..1].iter().map(|item| button(*item))}
+	let settings = tracker.settings();
+	let add = if settings.hide_water {
+		// Food is all there is to add, so there is nothing to choose.
+		rsx! {
 			button {
 				class: "food-nav-add",
 				r#type: "button",
-				title: "Add",
-				aria_label: "Add",
-				onclick: move |_| dialog.set(Some(Dialog::Add(tracker.shown_day()))),
+				title: "Add food",
+				aria_label: "Add food",
+				onclick: move |_| tracker.add_to(tracker.shown_day()),
 				{icon(Icon::Plus, 26)}
 			}
+		}
+	} else {
+		let units = tracker.units();
+		let drunk: f64 = dialogs::drinks(tracker, tracker.shown_day())
+			.iter()
+			.map(|drink| drink.ml)
+			.sum();
+		let water = format!(
+			"Water: {} / {} {}",
+			units.water(drunk),
+			units.water(settings.water_goal()),
+			units.water_unit()
+		);
+		fan(
+			"food-add",
+			"Add",
+			("food-nav-fan", "food-nav-add"),
+			&quick_menu::fan(2, 0),
+			vec![
+				Circle::new("Food", "Food", icon(Icon::Dinner, 26), move || {
+					tracker.add_to(tracker.shown_day());
+				}),
+				Circle::new("Water", water, icon(Icon::Drop, 26), move || {
+					let mut dialog = dialog;
+					dialog.set(Some(Dialog::Water(tracker.shown_day())));
+				}),
+			],
+			icon(Icon::Plus, 26),
+		)
+	};
+	rsx! {
+		nav { class: "food-nav", aria_label: "Food Tracker",
+			{Tab::ALL[..1].iter().map(|item| button(*item))}
+			{add}
 			{Tab::ALL[1..].iter().map(|item| button(*item))}
 		}
 	}

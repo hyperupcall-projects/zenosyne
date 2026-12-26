@@ -8,23 +8,27 @@ use std::sync::Arc;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use dioxus::prelude::*;
 use serde_json::json;
-use zenosyne_core::fitness::activity::RUNNING;
+use zenosyne_core::fitness::activity::{OTHER, RUNNING};
 use zenosyne_core::fitness::calories::USUAL_WEIGHT_KG;
 use zenosyne_core::fitness::units::{clock, trimmed};
-use zenosyne_core::fitness::{Activity, Track, Units, Workout, workout};
+use zenosyne_core::fitness::{Activity, Origin, Track, Units, Workout, workout};
 use zenosyne_core::motion::Cue;
 
 use super::opened::{Found, Opened, use_opened, waiting};
 use super::{Notice, Screen, ScreenHead, Tracker, map, parts};
 use crate::food::widgets::{Icon, NumberField, icon, parse};
 
-/// What entering by hand begins with: ten minutes of running, just now or that
-/// many days `ago`.
-pub fn blank(ago: Duration) -> Workout {
-	let length = Duration::minutes(10);
+/// What entering by hand begins with: an hour of an activity, or ten minutes
+/// of running, just now or that many days `ago`.
+pub fn blank(activity: &str, ago: Duration) -> Workout {
+	let is_run = activity == RUNNING;
+	let length = Duration::minutes(if is_run { 10 } else { 60 });
 	let start = zenosyne_core::clock::utc_now() - length - ago;
-	let mut workout = Workout::new(RUNNING, start, length);
-	workout.distance_m = 500.0;
+	let mut workout = Workout::new(activity, start, length);
+	workout.origin = Origin::Entered;
+	if is_run {
+		workout.distance_m = 500.0;
+	}
 	workout
 }
 
@@ -38,6 +42,8 @@ struct Form {
 	minutes: String,
 	seconds: String,
 	distance: String,
+	/// Empty to have it worked out.
+	energy: String,
 	comment: String,
 }
 
@@ -105,13 +111,32 @@ fn read(
 	}
 	// Its energy may have been measured, so it is only estimated again when
 	// something it follows from is another.
-	if (&changed.activity, changed.active_ms, changed.distance_m)
-		!= (&workout.activity, workout.active_ms, workout.distance_m)
+	if form.energy != energy_text(workout, units) && !form.energy.trim().is_empty() {
+		changed.energy_kcal = parse(&form.energy)
+			.filter(|energy| *energy >= 0.0)
+			.map(|energy| units.energy_from_input(energy))
+			.ok_or("The energy is not a number.")?;
+	} else if form.energy.trim().is_empty()
+		|| (&changed.activity, changed.active_ms, changed.distance_m)
+			!= (&workout.activity, workout.active_ms, workout.distance_m)
 		|| workout.energy_kcal <= 0.0
 	{
 		changed.burn(&form.activity, weight_kg);
+		// Nothing to work it out from, so what was typed stays.
+		if changed.energy_kcal <= 0.0 && !form.energy.trim().is_empty() {
+			changed.energy_kcal = workout.energy_kcal;
+		}
 	}
 	Ok(changed)
+}
+
+/// Its energy as it is typed, or nothing before there is any.
+fn energy_text(workout: &Workout, units: Units) -> String {
+	if workout.energy_kcal > 0.0 {
+		units.energy_value(workout.energy_kcal).to_string()
+	} else {
+		String::new()
+	}
 }
 
 fn distance_text(meters: f64, units: Units) -> String {
@@ -137,7 +162,8 @@ pub fn Edit(workout: Workout) -> Element {
 	let hours = use_signal(|| (total / 3600).to_string());
 	let minutes = use_signal(|| (total / 60 % 60).to_string());
 	let seconds = use_signal(|| (total % 60).to_string());
-	let distance = use_signal(|| distance_text(workout.distance_m, units));
+	let mut distance = use_signal(|| distance_text(workout.distance_m, units));
+	let energy = use_signal(|| energy_text(&workout, units));
 	let mut comment = use_signal(|| workout.comment.clone());
 	let mut picking = use_signal(|| false);
 	let mut wrong = use_signal(|| None::<String>);
@@ -154,25 +180,41 @@ pub fn Edit(workout: Workout) -> Element {
 		}
 	})()
 	.unwrap_or(false);
+	let form = use_memo(move || Form {
+		activity: activity(),
+		date: date(),
+		time: time(),
+		hours: hours(),
+		minutes: minutes(),
+		seconds: seconds(),
+		distance: distance(),
+		energy: energy(),
+		comment: comment(),
+	});
+	let weight = tracker
+		.data
+		.read()
+		.as_ref()
+		.and_then(|data| data.weight_kg)
+		.unwrap_or(USUAL_WEIGHT_KG);
+	// What it comes to when nobody types it.
+	let estimate = {
+		let form = Form {
+			energy: String::new(),
+			..form()
+		};
+		read(&form, &workout, units, weight, DateTime::<Utc>::MAX_UTC)
+			.ok()
+			.filter(|workout| workout.energy_kcal > 0.0)
+			.map_or(String::new(), |workout| {
+				format!("About {}", units.energy_value(workout.energy_kcal))
+			})
+	};
+	let is_other = activity.read().id == OTHER;
 	let save = {
 		let workout = workout.clone();
 		move |_| {
-			let form = Form {
-				activity: activity.peek().clone(),
-				date: date.peek().clone(),
-				time: time.peek().clone(),
-				hours: hours.peek().clone(),
-				minutes: minutes.peek().clone(),
-				seconds: seconds.peek().clone(),
-				distance: distance.peek().clone(),
-				comment: comment.peek().clone(),
-			};
-			let weight = tracker
-				.data
-				.peek()
-				.as_ref()
-				.and_then(|data| data.weight_kg)
-				.unwrap_or(USUAL_WEIGHT_KG);
+			let form = form.peek().clone();
 			let now = zenosyne_core::clock::utc_now();
 			match read(&form, &workout, units, weight, now) {
 				Err(message) => wrong.set(Some(message)),
@@ -251,8 +293,23 @@ pub fn Edit(workout: Workout) -> Element {
 					}
 				}
 				NumberField { label: "Distance", value: distance, unit: units.long_unit() }
+				NumberField {
+					label: "Energy burned",
+					value: energy,
+					unit: units.energy_unit(),
+					placeholder: estimate,
+				}
+				p { class: "hint",
+					if is_other {
+						"This cannot be worked out for you, so enter it if you know it."
+					} else {
+						"Leave it empty to have it worked out from the activity, how long it took and your weight."
+					}
+				}
 				label { class: "food-field",
-					span { class: "food-field-label", "Comment" }
+					span { class: "food-field-label",
+						if is_other { "What it was" } else { "Comment" }
+					}
 					textarea {
 						class: "client-input fit-comment-field",
 						rows: "3",
@@ -276,6 +333,10 @@ pub fn Edit(workout: Workout) -> Element {
 				current: activity.read().id.clone(),
 				on_close: move |()| picking.set(false),
 				on_pick: move |id: String| {
+					// The distance a new one begins with is a run's.
+					if is_new && id != RUNNING && *distance.peek() == distance_text(workout.distance_m, units) {
+						distance.set(String::new());
+					}
 					activity.set(tracker.activity(&id));
 					picking.set(false);
 				},
@@ -497,6 +558,7 @@ mod tests {
 			minutes: (total / 60 % 60).to_string(),
 			seconds: (total % 60).to_string(),
 			distance: distance_text(workout.distance_m, Units::default()),
+			energy: energy_text(workout, Units::default()),
 			comment: workout.comment.clone(),
 		}
 	}
@@ -534,7 +596,7 @@ mod tests {
 	#[test]
 	fn what_cannot_have_been_is_refused() {
 		let now = zenosyne_core::clock::utc_now();
-		let workout = blank(Duration::zero());
+		let workout = blank(RUNNING, Duration::zero());
 		let refused = |change: fn(&mut Form)| {
 			let mut form = form(&workout);
 			change(&mut form);
@@ -545,9 +607,38 @@ mod tests {
 		assert!(refused(|form| form.date = String::new()));
 		assert!(refused(|form| form.distance = "far".into()));
 		assert!(refused(|form| form.distance = "-1".into()));
+		assert!(refused(|form| form.energy = "a lot".into()));
 		assert!(refused(|form| {
 			form.minutes = "0".into();
 		}));
+	}
+
+	#[test]
+	fn energy_is_worked_out_unless_it_is_typed() {
+		let now = zenosyne_core::clock::utc_now();
+		let workout = blank("15675", Duration::zero());
+		let read = |form: &Form, of: &Workout| read(form, of, Units::default(), 80.0, now).unwrap();
+		let mut form = form(&workout);
+		assert_eq!(form.energy, "");
+		assert_eq!(workout.origin, Origin::Entered);
+		let tennis = read(&form, &workout);
+		assert!((600.0..620.0).contains(&tennis.energy_kcal), "{tennis:?}");
+		form.energy = "450".into();
+		let typed = read(&form, &workout);
+		assert_eq!(typed.energy_kcal, 450.0);
+		// It stays with the workout until something else about it changes.
+		assert_eq!(read(&form, &typed).energy_kcal, 450.0);
+		form.minutes = "30".into();
+		assert!(read(&form, &typed).energy_kcal > 850.0);
+		form.minutes = "0".into();
+		form.energy = String::new();
+		assert_eq!(read(&form, &typed).energy_kcal, tennis.energy_kcal);
+
+		let mut stairs = blank("other", Duration::zero());
+		stairs.energy_kcal = 120.0;
+		let mut form = self::form(&stairs);
+		form.minutes = "15".into();
+		assert_eq!(read(&form, &stairs).energy_kcal, 120.0);
 	}
 
 	#[test]

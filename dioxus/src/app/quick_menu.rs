@@ -4,10 +4,11 @@
 //! chooses, and the outer one opens a page. `quick_menu.js` follows the finger.
 use super::*;
 use crate::ai_input::{Capture, CaptureIcons};
+use crate::fan::{Circle, fan};
 use zenosyne_core::calendar::colors;
 use zenosyne_core::footer;
 use zenosyne_core::motion::icon::Icon as Moves;
-use zenosyne_core::quick_menu::{self as menu, QuickAction, Spot};
+use zenosyne_core::quick_menu::{self as menu, QuickAction};
 
 /// The tab the creation sheet opens on, for an action that names one.
 fn kind(action: QuickAction) -> Option<create::Kind> {
@@ -28,27 +29,21 @@ fn opened(page: menu::Page) -> Page {
 	}
 }
 
-/// Where a circle is, for the stylesheet.
-fn place(Spot { reach, x, y }: Spot) -> String {
-	format!("--reach:{reach}px;--x:{x:.4};--y:{y:.4};")
-}
-
 /// `can_create` is whether anything can be added yet. Pages open before that.
 #[component]
 pub(super) fn QuickMenu(can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
 	let Panels {
-		mut show_create,
-		mut create_capture,
-		mut create_kind,
-		mut create_started,
-		mut show_clock,
+		show_create,
+		create_capture,
+		create_kind,
+		create_started,
+		show_clock,
 		..
 	} = use_context::<Panels>();
 	let navigation = use_context::<Navigation>();
 	let page = navigation.page;
-	let mut plan_menu_open = navigation.plan_menu_open;
-	let spots = menu::spots();
+	let plan_menu_open = navigation.plan_menu_open;
 	let actions = use_memo(move || config.read().mobile.quick_menu);
 	use_effect(|| {
 		let _ = document::eval(include_str!("../quick_menu.js"));
@@ -56,79 +51,61 @@ pub(super) fn QuickMenu(can_create: bool) -> Element {
 	use_drop(|| {
 		let _ = document::eval("window.__quickMenu?.abort();");
 	});
-	rsx! {
-		div { class: "quick-menu",
-			div { class: "quick-scrim" }
-			div {
-				id: "quick-actions",
-				class: "quick-actions",
-				role: "menu",
-				aria_label: footer::QUICK_TIP,
-				for (circle, action) in actions().into_iter().enumerate() {
-					button {
-						key: "{circle}",
-						class: "quick-action",
-						style: place(spots[circle]),
-						r#type: "button",
-						role: "menuitem",
-						aria_label: action.label(),
-						disabled: !can_create,
-						onclick: move |_| {
-							create_capture.set(action.capture());
-							create_kind.set(kind(action));
-							create_started.set(true);
-							show_create.set(true);
-						},
-						{picture(action, &config.read().calendar)}
-						span { class: "quick-name", {action.name()} }
-					}
-				}
-				for (circle, target) in menu::Page::ALL.into_iter().enumerate() {
-					button {
-						key: "{target.name()}",
-						class: "quick-action quick-page",
-						style: place(spots[menu::RING + circle]),
-						r#type: "button",
-						role: "menuitem",
-						aria_label: target.label(),
-						aria_current: (page() == opened(target)).then_some("page"),
-						onclick: move |_| {
-							show_clock.set(false);
-							plan_menu_open.set(false);
-							navigation.select_page(opened(target));
-						},
-						{more::moving_icon(
-							"quick-picture",
-							target.item().slug(),
-							target.picture()(false),
-							Some(Moves::Page(target)),
-						)}
-						span { class: "quick-name", {target.name()} }
-					}
-				}
-				// Filled in by the script, while a finger slides.
-				div { class: "quick-caption", aria_hidden: "true" }
-			}
-			button {
-				class: "quick-toggle",
-				r#type: "button",
-				aria_label: footer::QUICK_TIP,
-				aria_haspopup: "menu",
-				aria_expanded: "false",
-				aria_controls: "quick-actions",
-				// A plus under four dots, fanned as the circles are over the button.
-				svg {
-					width: "30", height: "30", view_box: "0 0 24 24", fill: "currentColor",
-					"aria-hidden": "true", "focusable": "false",
-					path { fill: "none", stroke: "currentColor", stroke_width: "2.6", stroke_linecap: "round", d: "M12 10.5v10M7 15.5h10" }
-					circle { cx: "1.9", cy: "11.3", r: "1.7" }
-					circle { cx: "7.8", cy: "5.3", r: "1.7" }
-					circle { cx: "16.2", cy: "5.3", r: "1.7" }
-					circle { cx: "22.1", cy: "11.3", r: "1.7" }
-				}
-			}
-		}
+	// What is set is `Copy`, and set through a copy of it.
+	fn set<T: 'static>(mut signal: Signal<T>, value: T) {
+		signal.set(value);
 	}
+	let adds = actions().into_iter().map(|action| Circle {
+		disabled: !can_create,
+		..Circle::new(
+			action.name(),
+			action.label(),
+			picture(action, &config.read().calendar),
+			move || {
+				set(create_capture, action.capture());
+				set(create_kind, kind(action));
+				set(create_started, true);
+				set(show_create, true);
+			},
+		)
+	});
+	let pages = menu::Page::ALL.into_iter().map(|target| Circle {
+		current: page() == opened(target),
+		..Circle::new(
+			target.name(),
+			target.label(),
+			more::moving_icon(
+				"quick-picture",
+				target.item().slug(),
+				target.picture()(false),
+				Some(Moves::Page(target)),
+			),
+			move || {
+				set(show_clock, false);
+				set(plan_menu_open, false);
+				navigation.select_page(opened(target));
+			},
+		)
+	});
+	fan(
+		"quick-actions",
+		footer::QUICK_TIP,
+		("", ""),
+		&menu::spots(),
+		adds.chain(pages).collect(),
+		// A plus under four dots, fanned as the circles are over the button.
+		rsx! {
+			svg {
+				width: "30", height: "30", view_box: "0 0 24 24", fill: "currentColor",
+				"aria-hidden": "true", "focusable": "false",
+				path { fill: "none", stroke: "currentColor", stroke_width: "2.6", stroke_linecap: "round", d: "M12 10.5v10M7 15.5h10" }
+				circle { cx: "1.9", cy: "11.3", r: "1.7" }
+				circle { cx: "7.8", cy: "5.3", r: "1.7" }
+				circle { cx: "16.2", cy: "5.3", r: "1.7" }
+				circle { cx: "22.1", cy: "11.3", r: "1.7" }
+			}
+		},
+	)
 }
 
 /// The capture's own picture, or for a kind of item a disc in its color, as
@@ -243,7 +220,7 @@ mod tests {
 			.collect();
 		assert!(places.is_sorted(), "{html}");
 		// The button opens the menu, and says so.
-		let toggle = html.split_once("class=\"quick-toggle\"").unwrap().1;
+		let toggle = html.split_once("class=\"quick-toggle").unwrap().1;
 		assert!(toggle.contains("aria-label=\"Quick menu\""), "{toggle}");
 		assert!(toggle.contains("aria-expanded=\"false\""), "{toggle}");
 	}
@@ -301,7 +278,7 @@ mod tests {
 		}
 		// `ZENOSYNE_QUICK_PREVIEW=<dir>` saves the open menu to look at.
 		if let Ok(directory) = std::env::var("ZENOSYNE_QUICK_PREVIEW") {
-			let open = html.replacen("class=\"quick-menu\"", "class=\"quick-menu\" data-open", 1);
+			let open = html.replacen("class=\"quick-menu", "data-open class=\"quick-menu", 1);
 			for theme in ["light", "dark"] {
 				let page = format!(
 					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{css}</style><body><div class=\"app\"><div style=\"flex:1\"></div><footer class=\"panel-footer\"><button class=\"panel-activity\"><span>Logs</span></button><span class=\"panel-quick-space\"></span><button class=\"panel-add\"><span>Add</span></button></footer>{open}</div></body></html>"

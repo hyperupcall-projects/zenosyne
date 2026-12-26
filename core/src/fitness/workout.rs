@@ -11,7 +11,7 @@ use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::activity::Activity;
-use super::{calories, elevation, geo};
+use super::{calories, compendium, elevation, geo};
 
 /// Where a workout came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -138,8 +138,17 @@ impl Workout {
 	/// Works out again what follows from the activity, the weight, the
 	/// distance and the times.
 	pub fn burn(&mut self, activity: &Activity, weight_kg: f64) {
+		// Typed in without a distance, its speed is not zero but unknown.
+		let usual = (self.origin == Origin::Entered && self.distance_m <= 0.0)
+			.then(|| compendium::usual_effort(&activity.id))
+			.flatten()
+			.map(|met| Activity {
+				id: String::new(),
+				met,
+				..activity.clone()
+			});
 		self.energy_kcal = calories::burned(
-			activity,
+			usual.as_ref().unwrap_or(activity),
 			weight_kg,
 			self.active_ms,
 			self.ascent_m,
@@ -728,5 +737,23 @@ pub(crate) mod tests {
 			(track.pauses[0].from, track.pauses[0].to),
 			(120_000, 600_000)
 		);
+	}
+
+	#[test]
+	fn a_run_typed_in_without_a_distance_burns_what_a_usual_one_does() {
+		let activities = Activities::default();
+		let start = "2030-05-04T08:00:00Z".parse().unwrap();
+		let mut run = Workout::new("running", start, Duration::minutes(60));
+		run.origin = Origin::Entered;
+		run.burn(activities.get("running"), 80.0);
+		// 8.3 times resting.
+		assert!((690.0..705.0).contains(&run.energy_kcal), "{run:?}");
+		// A phone that lay still did not run.
+		run.origin = Origin::Recorded;
+		run.burn(activities.get("running"), 80.0);
+		assert!(run.energy_kcal < 400.0, "{run:?}");
+		let mut tennis = Workout::new("15675", start, Duration::minutes(60));
+		tennis.burn(activities.get("15675"), 80.0);
+		assert!((600.0..620.0).contains(&tennis.energy_kcal), "{tennis:?}");
 	}
 }

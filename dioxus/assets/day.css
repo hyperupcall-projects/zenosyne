@@ -4642,6 +4642,8 @@ button.unresolved-bar:focus-visible {
 .quick-menu {
     --quick-button: 48px;
     --quick-foot: env(safe-area-inset-bottom, 0px);
+    /* The markup says how far away the last circles are. */
+    --quick-outer: 0px;
     flex: none;
     position: relative;
     z-index: 19;
@@ -4785,7 +4787,19 @@ button.unresolved-bar:focus-visible {
     border-radius: 50%;
 }
 
+.quick-action .fit-badge svg {
+    width: 18px;
+    height: 18px;
+}
+
 .quick-name {
+    max-width: calc(100% - 8px);
+    /* Room for what hangs under a line, which would be cut off with the rest. */
+    padding-block: 2px;
+    margin-block: -2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 12px;
     font-weight: 600;
     line-height: 1.1;
@@ -4811,6 +4825,16 @@ button.unresolved-bar:focus-visible {
 
 .quick-caption:empty {
     display: none;
+}
+
+/* Letting go now would pick nothing. The caption makes way for a finger that
+   has gone past the circles. */
+.quick-menu[data-cancels] .quick-action {
+    opacity: 0.5;
+}
+
+.quick-menu[data-cancels] .quick-caption {
+    margin-bottom: 72px;
 }
 
 @media (prefers-reduced-motion: reduce) {

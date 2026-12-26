@@ -17,15 +17,21 @@ pub const CIRCLE: f32 = 64.0;
 /// From the middle of the button to the middle of each circle, on the inner
 /// and the outer ring.
 pub const REACH: [f32; 2] = [112.0, 188.0];
-/// Where each ring's first and last circle are, in degrees above the right.
-/// The outer ring spans less, so that it fits a phone 320 pixels wide.
-const SPAN: [(f32, f32); 2] = [(157.5, 22.5), (132.0, 48.0)];
+/// How far to either side of straight up a ring's first and last circle are, in
+/// degrees, for one circle to four. The outer ring spans less, so that it fits
+/// a phone 320 pixels wide.
+const SPREAD: [[f32; RING]; 2] = [[0.0, 35.0, 55.0, 67.5], [0.0, 20.0, 32.0, 42.0]];
 
 /// How far a slide goes before it picks, and how near it returns to let go.
 pub const PICK: f32 = 28.0;
 pub const CANCEL: f32 = 20.0;
 /// How far past the circles' directions a slide still counts, in degrees.
 pub const PAST: f32 = 40.0;
+/// How far past the outermost ring's middle a slide lets go of its circle, and
+/// how near it returns to pick one again. That is about half a circle clear of
+/// the last one, so a slide that only overshoots it still picks it.
+pub const LEAVE: f32 = 72.0;
+pub const RETURN: f32 = 60.0;
 /// How much nearer another circle must be to take over, in pixels, so a slide
 /// resting between two does not flicker.
 pub const STICK: f32 = 12.0;
@@ -46,27 +52,45 @@ impl Spot {
 	}
 }
 
+/// Where the `index`th of `count` circles on a ring is, from the left.
+fn spot(ring: usize, index: usize, count: usize) -> Spot {
+	let share = index as f32 / (count.max(2) - 1) as f32;
+	let aside = SPREAD[ring][count - 1] * (1.0 - 2.0 * share);
+	let (y, x) = (90.0 + aside).to_radians().sin_cos();
+	Spot {
+		reach: REACH[ring],
+		x,
+		y,
+	}
+}
+
 /// Where the circles are: the inner ring from left to right, then the outer.
 pub fn spots() -> [Spot; 2 * RING] {
-	std::array::from_fn(|index| {
-		let ring = index / RING;
-		let (first, last) = SPAN[ring];
-		let share = (index % RING) as f32 / (RING - 1) as f32;
-		let (y, x) = (first + (last - first) * share).to_radians().sin_cos();
-		Spot {
-			reach: REACH[ring],
-			x,
-			y,
-		}
-	})
+	std::array::from_fn(|index| spot(index / RING, index % RING, RING))
+}
+
+/// The same for a menu with fewer circles: `inner` and `outer` of them, each at
+/// most [`RING`].
+pub fn fan(inner: usize, outer: usize) -> Vec<Spot> {
+	[inner, outer]
+		.into_iter()
+		.enumerate()
+		.flat_map(|(ring, count)| (0..count).map(move |index| spot(ring, index, count)))
+		.collect()
 }
 
 /// The circle a slide points at, having gone `right` and `up` from the button.
 /// `held` is the one it pointed at before. A short slide has to be in a
-/// circle's direction, and a longer one reaches the outer ring.
+/// circle's direction, a longer one reaches the outer ring, and one that goes
+/// on well past that points at nothing again.
 pub fn aim(right: f32, up: f32, held: Option<usize>) -> Option<usize> {
 	let distance = right.hypot(up);
-	if distance < if held.is_some() { CANCEL } else { PICK } {
+	let (near, far) = if held.is_some() {
+		(CANCEL, LEAVE)
+	} else {
+		(PICK, RETURN)
+	};
+	if distance < near || distance >= REACH[1] + far {
 		return None;
 	}
 	let scale = distance.clamp(REACH[0], REACH[1]) / distance;
@@ -266,16 +290,28 @@ mod tests {
 
 	#[test]
 	fn the_circles_keep_apart_and_fit_a_narrow_phone() {
-		let middles = spots().map(Spot::middle);
-		for (index, a) in middles.iter().enumerate() {
-			assert!(a.0.abs() + CIRCLE / 2.0 <= 160.0, "{index}: {a:?}");
-			for b in &middles[..index] {
-				let apart = (a.0 - b.0).hypot(a.1 - b.1);
-				assert!(apart >= CIRCLE + 8.0, "{index}: {apart}");
+		assert_eq!(fan(RING, RING), spots());
+		for (inner, outer) in
+			(1..=RING).flat_map(|inner| (0..=RING).map(move |outer| (inner, outer)))
+		{
+			let middles: Vec<_> = fan(inner, outer).into_iter().map(Spot::middle).collect();
+			assert_eq!(middles.len(), inner + outer);
+			for (index, a) in middles.iter().enumerate() {
+				assert!(a.0.abs() + CIRCLE / 2.0 <= 160.0, "{index}: {a:?}");
+				for b in &middles[..index] {
+					let apart = (a.0 - b.0).hypot(a.1 - b.1);
+					assert!(
+						apart >= CIRCLE + 8.0,
+						"{inner} and {outer}, {index}: {apart}"
+					);
+				}
 			}
-		}
-		for ring in middles.chunks(RING) {
-			assert!(ring.is_sorted_by(|a, b| a.0 < b.0), "left to right");
+			let (inner, outer) = middles.split_at(inner);
+			for ring in [inner, outer] {
+				assert!(ring.is_sorted_by(|a, b| a.0 < b.0), "left to right");
+				let sum: f32 = ring.iter().map(|circle| circle.0).sum();
+				assert!(sum.abs() < 0.01, "as many to either side");
+			}
 		}
 	}
 
@@ -286,7 +322,7 @@ mod tests {
 			assert_eq!(aim(x, y, None), Some(index));
 			// Past the outer ring, the direction is enough.
 			if index >= RING {
-				assert_eq!(aim(x * 1.6, y * 1.6, None), Some(index));
+				assert_eq!(aim(x * 1.3, y * 1.3, None), Some(index));
 			}
 		}
 		for (angle, circle) in [
@@ -304,6 +340,24 @@ mod tests {
 					"{angle}° {distance}"
 				);
 			}
+		}
+	}
+
+	#[test]
+	fn a_slide_well_past_the_last_ring_picks_nothing() {
+		// Not on the circle's own edge, nor so far that a thumb cannot get there.
+		let edge = REACH[1] + CIRCLE / 2.0;
+		assert!(RETURN < LEAVE && REACH[1] + RETURN >= edge + 24.0);
+		assert!(REACH[1] + LEAVE <= edge + CIRCLE);
+		for angle in [48.0, 76.0, 90.0, 104.0, 132.0] {
+			let circle = slide(angle, REACH[1], None);
+			assert!(circle.is_some());
+			assert_eq!(slide(angle, 258.0, circle), circle, "{angle}°");
+			assert_eq!(slide(angle, 260.0, circle), None, "{angle}°");
+			// It has to come back a little before it picks again.
+			assert_eq!(slide(angle, 250.0, None), None, "{angle}°");
+			assert_eq!(slide(angle, 247.0, None), circle, "{angle}°");
+			assert_eq!(slide(angle, 600.0, None), None, "{angle}°");
 		}
 	}
 

@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
-use zenosyne_core::food::{self, Day, Meal, Store};
+use zenosyne_core::food::{self, Day, Store};
 use zenosyne_core::units::Units;
 
 use super::Changes;
@@ -28,15 +28,10 @@ pub(super) fn summary(day: &Day, is_today: bool, units: Units) -> Option<(f64, S
 		),
 		None => format!("{} {unit}", units.energy_value(eaten)),
 	};
-	let meals: Vec<&str> = Meal::ALL
-		.into_iter()
-		.filter(|meal| day.entries.iter().any(|entry| entry.meal == *meal))
-		.map(Meal::label)
-		.collect();
-	let note = if meals.is_empty() {
-		"Nothing logged yet".to_owned()
-	} else {
-		meals.join(", ")
+	let note = match day.entries.len() {
+		0 => "Nothing logged yet".to_owned(),
+		1 => "1 item".to_owned(),
+		count => format!("{count} items"),
 	};
 	let part = goal
 		.filter(|goal| *goal > 0.0)

@@ -1,7 +1,7 @@
 # Food Tracker
 
 **Food** in the [quick menu](./tasks.md#the-quick-menu) of the Android app and the
-Dioxus desktop build is a diary of what you eat, with water, weight, activity and fasts beside it. It is
+Dioxus desktop build is a diary of what you eat, with water, weight and fasts beside it. It is
 a port of [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker)
 (GPL-3.0) to Rust: its formulas, tables and wording are kept, and what it
 records is stored and [synced](./database-schema.md#food) like everything else
@@ -17,15 +17,19 @@ calendar has a dot under each recorded day: full for a day on track, a ring for
 one off it. **+** and everything on the page are then about the day you picked.
 **Home** in the bar goes back to today.
 
-- **Weight** and **water** at the top. Tap one to log it.
+**+** in the bar works as the [quick menu](./tasks.md#the-quick-menu) does: press it,
+slide to **Food** or **Water** and let go. Water also says how much there was to
+drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
+
 - **Energy left** in a ring, with what was eaten and what was burned
-  beside it. Energy burned by an activity adds to the day's goal.
+  beside it. What was burned comes from the workouts in the
+  [Fitness Tracker](./fitness-tracker.md) and adds to the day's goal.
 - **Carbs, fat and protein** against their goals.
-- **Activity** and the four meals. **+** under a meal adds to it, tapping an
-  item changes its amount or meal, copies it to today or deletes it, and a
-  meal's **⋮** copies or deletes all of it, or sorts it. A deletion can be
-  undone for a few seconds.
-- **The day's nutrients** under the meals open to every vitamin and mineral with
+- **Food**, in the order it was eaten. **+** under it adds more, tapping an item
+  changes its amount or time, copies it to today or deletes it, and **⋮** sorts
+  the day, copies it to today or deletes all of it. A deletion can be undone for
+  a few seconds.
+- **The day's nutrients** under the food open to every vitamin and mineral with
   its recommended intake, for the day or as the average of the week up to it.
 
 **Set your daily goal** asks how active you are and what you aim for. The goal
@@ -72,13 +76,12 @@ its numbers **As a table**.
 - **Body mass index**, with what the WHO's bands say about it.
 - **Daily goal** shows how the number comes about: the energy a day takes by the
   Institute of Medicine's 2005 equations, changed for losing or gaining weight,
-  an adjustment of your own, and today's activity.
+  an adjustment of your own, and today's workouts.
 - **Goal**, activity level, weekly rate and target weight. With **Ease off near
   the target**, the goal returns to keeping your weight over the last 5 kg.
 - **Fasting timer**: counts from a start to a length you choose. It keeps no
   streaks, and shows a warning and where to find help before it is first used.
-- **More settings**: the macro split, how the day's energy is shared between
-  meals, and which parts to hide. The units are the ones in
+- **More settings**: the macro split and which parts to hide. The units are the ones in
   [Settings → Preferences](./me.md#units).
 
 This is not a medical application. The goals are estimates for adults: under
@@ -109,8 +112,7 @@ under **Settings → More settings → USDA FoodData Central key**. It stays on 
 ## Not carried over
 
 From OpenNutriTracker, these are left out so far: several profiles, import and
-export as CSV or JSON, Health Connect, the home screen widget, templates for
-custom activities, and preferring products sold in your country.
+export as CSV or JSON, splitting a day into meals, Health Connect, the home screen widget, and preferring products sold in your country.
 
 ## Code
 

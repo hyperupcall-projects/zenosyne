@@ -497,7 +497,7 @@ pub(crate) mod tests {
 	}
 
 	/// The elements that listen for `name`, in the order they are drawn.
-	fn listeners(edits: &[Mutation], name: &str) -> Vec<ElementId> {
+	pub(crate) fn listeners(edits: &[Mutation], name: &str) -> Vec<ElementId> {
 		edits
 			.iter()
 			.filter_map(|edit| match edit {

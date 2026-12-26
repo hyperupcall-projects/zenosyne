@@ -11,6 +11,7 @@ use zenosyne_core::fitness::workout::{Beat, Count, Mark, Pause, Sample};
 use zenosyne_core::fitness::{Fact, Interval, Origin};
 
 use super::*;
+use crate::day_picker::tests::{listeners, send};
 
 fn now() -> DateTime<Utc> {
 	zenosyne_core::clock::utc_now()
@@ -419,7 +420,12 @@ fn a_workout_can_be_entered_and_edited() {
 		"enter",
 		true,
 		unchanged,
-		|tracker| tracker.open(Screen::Edit(Box::new(edit::blank(Duration::zero())))),
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				RUNNING,
+				Duration::zero(),
+			))))
+		},
 		"Enter a workout",
 	);
 	assert_all(
@@ -438,6 +444,186 @@ fn a_workout_can_be_entered_and_edited() {
 		"change its start and end",
 	);
 	assert_all(&html, &["Edit the workout", "Along the river"]);
+}
+
+/// What was played or lifted is entered with one of the many activities that
+/// are not offered at once.
+#[test]
+fn any_activity_can_be_chosen_for_a_workout() {
+	let html = render("add", true, unchanged, |_| {}, "Along the river");
+	// The button fans out those done lately, and past them the other ways.
+	let (_, fan) = html.split_once(r#"id="fitness-add""#).unwrap();
+	let places: Vec<_> = [
+		"Running",
+		"Cycling",
+		"More activities",
+		"Enter by hand",
+		"Import GPX files",
+	]
+	.map(|label| fan.find(&format!(r#"aria-label="{label}""#)).expect(label))
+	.into();
+	assert!(places.is_sorted(), "{fan}");
+	assert_eq!(fan.matches(r#"role="menuitem""#).count(), 4 + 3, "{fan}");
+	assert!(!html.contains("Detect"), "{html}");
+
+	#[component]
+	fn Root() -> Element {
+		rsx! {
+			main { class: "food-page",
+				crate::food::widgets::Dialog { title: "What did you do?", on_close: |()| {},
+					parts::Catalogue { activities: Activities::default(), current: "15675", on_pick: |_| {} }
+				}
+			}
+		}
+	}
+	let mut dom = VirtualDom::new(Root);
+	dom.rebuild_in_place();
+	let html = dioxus_ssr::render(&dom);
+	preview("catalogue", &html);
+	for kind in zenosyne_core::fitness::compendium::Kind::ALL {
+		assert!(html.contains(kind.label()), "{}", kind.label());
+	}
+	assert_all(
+		&html,
+		&[
+			"Popular",
+			"Tennis",
+			"Yoga",
+			"punching bag",
+			"Something else",
+		],
+	);
+	assert_eq!(html.matches(r#"aria-checked="true""#).count(), 1, "{html}");
+	// What is popular is there once.
+	assert_eq!(
+		html.matches("<strong>Running</strong>").count(),
+		2,
+		"{html}"
+	);
+
+	let html = render(
+		"enter-tennis",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				"15675",
+				Duration::zero(),
+			))))
+		},
+		"Enter a workout",
+	);
+	assert_all(
+		&html,
+		&["Tennis", "Energy burned", r#"placeholder="About 613""#],
+	);
+	let html = render(
+		"enter-other",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Edit(Box::new(edit::blank(
+				"other",
+				Duration::zero(),
+			))))
+		},
+		"What it was",
+	);
+	assert!(html.contains("cannot be worked out"), "{html}");
+}
+
+/// From the + to the form, with real presses.
+#[test]
+fn more_activities_are_searched_and_open_their_form() {
+	use dioxus::core::{ElementId, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedFormData, SerializedMouseData};
+
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let tracker = use_tracker(use_signal(Config::default), store);
+		use_loading(tracker);
+		let chosen = tracker.screens.read().last().map(|screen| match screen {
+			Screen::Edit(workout) => format!("form for {}", workout.activity),
+			_ => "another screen".to_owned(),
+		});
+		rsx! {
+			if let Some(chosen) = chosen {
+				p { "{chosen}" }
+			} else if tracker.data.read().is_some() {
+				{home::add(tracker)}
+				if (tracker.choosing)() {
+					home::Choose {}
+				}
+			}
+		}
+	}
+	/// The button that says `text`: the last one begun before it is written.
+	fn button(edits: &[Mutation], text: &str) -> ElementId {
+		let buttons = listeners(edits, "click");
+		let mut begun = None;
+		for edit in edits {
+			match edit {
+				Mutation::LoadTemplate { id, .. } if buttons.contains(id) => begun = Some(*id),
+				Mutation::CreateTextNode { value, .. } if value == text => {
+					return begun.expect(text);
+				}
+				_ => {}
+			}
+		}
+		panic!("no {text}: {edits:?}")
+	}
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	for (query, choice, form) in [
+		("", "Yoga", "form for 02160"),
+		("tennis", "Other", "form for other"),
+	] {
+		let store = Store::at(directory.path().join("zenosyne.sqlite3"));
+		runtime.block_on(async {
+			let mut dom = VirtualDom::new(Root).with_root_context(store);
+			dom.rebuild_in_place();
+			let until = Instant::now() + Wait::from_secs(20);
+			let edits = loop {
+				let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+				let edits = dom.render_immediate_to_vec().edits;
+				let html = dioxus_ssr::render(&dom);
+				if html.contains("More activities") {
+					break edits;
+				}
+				assert!(Instant::now() < until, "{html}");
+			};
+			let press = |dom: &mut VirtualDom, id: ElementId| {
+				let click = PlatformEventData::new(Box::<SerializedMouseData>::default());
+				send(dom, "click", id, click)
+			};
+			let more = button(&edits, "More");
+			let edits = press(&mut dom, more);
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains("What did you do?"), "{html}");
+			let choice = button(&edits, choice);
+			if !query.is_empty() {
+				let [search] = listeners(&edits, "input")[..] else {
+					panic!("{edits:?}");
+				};
+				let typed = SerializedFormData::new(query.into(), Vec::new());
+				let typed = PlatformEventData::new(Box::new(typed));
+				send(&mut dom, "input", search, typed);
+				let html = dioxus_ssr::render(&dom);
+				assert!(html.contains("<strong>Tennis</strong>"), "{html}");
+				for gone in ["Yoga", "Popular", "Dancing"] {
+					assert!(!html.contains(gone), "{gone}: {html}");
+				}
+			}
+			press(&mut dom, choice);
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(form), "{html}");
+		});
+	}
 }
 
 #[test]

@@ -156,11 +156,12 @@ Of course, there's also week, 2-week, and month views:
 - **Fitness Tracker** (Android), after [FitoTrack](https://codeberg.org/jannis/FitoTrack):
 	- Record runs, walks, hikes and rides with GPS, with the screen off, with announcements, intervals and a heart rate sensor.
 	- See each on a map with charts and laps, and what they add up to by week, month and year.
+	- Enter about a hundred other activities by hand, from tennis to weight lifting, with the energy they burned.
 	- Count steps all day, and bring in or save GPX files and backups.
 - **Food Tracker** (Android and the Dioxus desktop build), after [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker):
 	- Log meals by search (Open Food Facts, USDA), barcode, photo, or a sentence like "2 eggs, 100 g toast".
 	- See the energy left today, macros and micronutrients, against a goal worked out from your profile.
-	- Track activity, water, weight and fasts, and save recipes and foods of your own.
+	- Track water, weight and fasts, and save recipes and foods of your own.
 
 ## Documentation
 

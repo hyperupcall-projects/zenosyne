@@ -505,7 +505,7 @@ fn a_synced_device_from_before_food_shares_it_after_the_upgrade() {
 	open(&phone)
 		.unwrap()
 		.execute_batch(
-			"DROP TABLE food_entries; DROP TABLE food_workouts; DROP TABLE food_drinks;
+			"DROP TABLE food_entries; DROP TABLE food_drinks;
 			 DROP TABLE measurement_readings; DROP TABLE food_fasts; DROP TABLE food_library;
 			 DROP TABLE food_days; DROP TABLE food_products;
 			 PRAGMA user_version=24;",
@@ -641,6 +641,53 @@ fn weights_moved_on_each_device_become_the_same_readings() {
 	server.settle(&[&desktop, &phone]);
 	for path in [&desktop, &phone] {
 		assert_eq!(weights(path), [(1, 81.0), (3, 79.0)]);
+	}
+}
+
+/// The food diary's activities had a table of their own until schema 30.
+/// Devices upgraded apart move the same ones, and an edit made since wins.
+#[test]
+fn activities_moved_on_each_device_become_the_same_workouts() {
+	use crate::fitness::Store;
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	server.settle(&[&desktop, &phone]);
+	let old = "CREATE TABLE food_workouts (id TEXT PRIMARY KEY, date TEXT, time TEXT, code TEXT, name TEXT, minutes TEXT, kcal TEXT);
+		INSERT INTO food_workouts VALUES
+			('a','2030-05-01','18:30:00','15675','Tennis','60','584'),
+			('b','2030-05-02','18:30:00','02160','Yoga','60','240'),
+			('c','2030-05-03','18:30:00','99999','Moving house','120','700');
+		PRAGMA user_version=29;";
+	open(&desktop).unwrap().execute_batch(old).unwrap();
+	let workouts = |path: &Path| -> Vec<(String, f64)> {
+		let mut found: Vec<_> = Store::at(path)
+			.workouts()
+			.unwrap()
+			.into_iter()
+			.map(|workout| (workout.id, workout.energy_kcal))
+			.collect();
+		found.sort_by(|a, b| a.0.cmp(&b.0));
+		found
+	};
+	let of = |ids: &[(&str, f64)]| -> Vec<(String, f64)> {
+		ids.iter().map(|(id, kcal)| ((*id).into(), *kcal)).collect()
+	};
+	let moved = of(&[("a", 584.0), ("b", 240.0), ("c", 700.0)]);
+	assert_eq!(workouts(&desktop), moved);
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(workouts(&phone), moved);
+	// Changed and deleted on the desktop before the phone is upgraded.
+	let store = Store::at(&desktop);
+	let mut tennis = store.workout("a").unwrap().unwrap();
+	tennis.energy_kcal = 500.0;
+	store.put(&tennis, None).unwrap();
+	store.delete("b").unwrap();
+	server.settle(&[&desktop, &phone]);
+	open(&phone).unwrap().execute_batch(old).unwrap();
+	server.settle(&[&desktop, &phone]);
+	for path in [&desktop, &phone] {
+		assert_eq!(workouts(path), of(&[("a", 500.0), ("c", 700.0)]));
 	}
 }
 
@@ -804,7 +851,7 @@ fn food_recorded_on_two_devices_ends_up_on_both() {
 			},
 			..Default::default()
 		};
-		Entry::new(at(hour), Meal::Snack, food, 150.0, Unit::Gram)
+		Entry::new(at(hour), food, 150.0, Unit::Gram)
 	};
 	let (apple, pear) = (entry(9, "Apple"), entry(10, "Pear"));
 	let (here, there) = (Store::at(&desktop), Store::at(&phone));

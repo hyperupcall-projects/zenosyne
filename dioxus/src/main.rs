@@ -26,6 +26,7 @@ mod day;
 mod day_layout;
 mod day_picker;
 mod editor;
+mod fan;
 mod fitness;
 mod focus;
 mod food;
