@@ -329,35 +329,6 @@ pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Messag
 			crate::window_effect::prepare(&state.config.views);
 			queue_save(state)
 		}
-		SettingsMessage::RestartRequested => {
-			let config = state.config.clone();
-			let baseline = std::mem::replace(&mut state.disk_config, config.clone());
-			blocking::run(move || {
-				let saved = config.save(&baseline);
-				(saved, crate::dock::launch::relaunch())
-			})
-			.then(|(saved, relaunched)| {
-				if let Err(error) = &saved {
-					log::error!("could not save before restarting: {error:#}");
-				}
-				match relaunched {
-					Ok(()) => iced::exit(),
-					Err(error) => {
-						log::error!("could not restart: {error:#}");
-						Task::none()
-					}
-				}
-			})
-		}
-		SettingsMessage::FullSyncRequested => blocking::run(calendar::forget_sync_state)
-			.map(|result| Message::Settings(SettingsMessage::FullSyncReset(result))),
-		SettingsMessage::FullSyncReset(result) => match result {
-			Ok(()) => sync_calendar(state),
-			Err(error) => {
-				state.calendar.error = Some(format!("Could not start a full sync: {error}"));
-				Task::none()
-			}
-		},
 		SettingsMessage::SlackStatusWhenToggled(moment, on) => {
 			moment.set(&mut state.config.slack.status_when, on);
 			queue_save(state)

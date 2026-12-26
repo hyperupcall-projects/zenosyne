@@ -57,42 +57,6 @@ pub(super) fn provide_theme() {
 	use_context_provider(|| ThemePreferenceState(theme));
 }
 
-#[derive(Clone, Copy)]
-struct FullSync {
-	running: Signal<bool>,
-	error: Signal<Option<String>>,
-	start: Callback<()>,
-}
-
-pub(super) fn provide_full_sync() {
-	let Session { mut revision, .. } = use_context::<Session>();
-	let mut running = use_signal(|| false);
-	let mut error = use_signal(|| None::<String>);
-	let start = use_callback(move |()| {
-		if *running.peek() {
-			return;
-		}
-		running.set(true);
-		error.set(None);
-		spawn(async move {
-			let reset = tokio::task::spawn_blocking(calendar::forget_sync_state)
-				.await
-				.map_err(|error| error.to_string())
-				.and_then(|result| result);
-			running.set(false);
-			match reset {
-				Ok(()) => revision.set(revision() + 1),
-				Err(message) => error.set(Some(format!("Could not start a full sync: {message}"))),
-			}
-		});
-	});
-	use_context_provider(|| FullSync {
-		running,
-		error,
-		start,
-	});
-}
-
 #[component]
 pub(super) fn SettingsPage() -> Element {
 	let Session {
@@ -111,12 +75,6 @@ pub(super) fn SettingsPage() -> Element {
 	let mut settings_id = use_signal(|| config.peek().calendar.client_id.clone());
 	let mut settings_secret = use_signal(String::new);
 	let mut settings_error = use_signal(|| None::<String>);
-	let FullSync {
-		running: full_sync_running,
-		error: mut full_sync_error,
-		start: start_full_sync,
-	} = use_context::<FullSync>();
-	use_hook(move || full_sync_error.set(None));
 	let calendars = try_use_context::<calendar_state::DayData>()
 		.map(|data| (data.calendar_sources)())
 		.unwrap_or_default();
@@ -253,26 +211,12 @@ pub(super) fn SettingsPage() -> Element {
 						button {
 							class: "btn",
 							r#type: "button",
-							disabled: full_sync_running(),
-							onclick: move |_| start_full_sync.call(()),
-							if full_sync_running() {
-								"Starting full sync…"
-							} else {
-								"Full sync"
-							}
-						}
-						button {
-							class: "btn",
-							r#type: "button",
 							onclick: move |_| {
 								setup::Progress::restart();
 								setup_finished.set(false);
 							},
 							"Run setup"
 						}
-					}
-					if let Some(message) = full_sync_error() {
-						p { class: "error-text", role: "alert", "{message}" }
 					}
 					crate::sealed_token::EncryptionPasswordField { config }
 				}
@@ -620,7 +564,6 @@ fn preference_choice<T: Copy + std::fmt::Display + 'static>(
 #[component]
 pub(super) fn SettingsProvider(children: Element) -> Element {
 	provide_theme();
-	provide_full_sync();
 	ai_input::provide_model_settings(use_context::<Session>().config);
 	children
 }
@@ -667,7 +610,6 @@ mod tests {
 		use_context_provider(notes::NotesStore::new);
 		let theme = use_signal(|| Theme::System);
 		use_context_provider(|| ThemePreferenceState(theme));
-		provide_full_sync();
 		let connecting = use_signal(|| false);
 		let connect_error = use_signal(move || connect_error);
 		let signed_in = use_signal(move || signed_in);

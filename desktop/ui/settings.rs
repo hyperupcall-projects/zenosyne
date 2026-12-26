@@ -788,30 +788,9 @@ fn border_color_input<'a>(
 
 fn application<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
-		crate::ui::controls::action_button(
-			text("Full sync").size(metrics.label()).center().width(Fill),
-		)
-		.width(Fill)
-		.on_press(Message::Settings(SettingsMessage::FullSyncRequested)),
-		restart(metrics),
 		state
 			.encryption_password
 			.view(metrics.label(), metrics.spacing),
-	]
-	.spacing(metrics.spacing)
-	.into()
-}
-
-fn restart<'a>(metrics: &Metrics) -> Element<'a, Message> {
-	column![
-		crate::ui::controls::action_button(
-			text("Restart and load the latest version")
-				.size(metrics.label())
-				.center()
-				.width(Fill),
-		)
-		.width(Fill)
-		.on_press(Message::Settings(SettingsMessage::RestartRequested))
 	]
 	.spacing(metrics.spacing)
 	.into()

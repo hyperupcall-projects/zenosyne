@@ -769,11 +769,12 @@ fn settings_put_the_encryption_password_at_the_end_of_application() -> Result<()
 			.find(iced::widget::Id::from("settings-ai-image_openrouter_model"))?
 			.bounds();
 		let application = ui.find("Application")?.bounds();
-		let restart = ui.find("Restart and load the latest version")?.bounds();
 		let password = ui
 			.find(iced::widget::Id::from("settings-encryption-password"))?
 			.bounds();
-		assert!(model.y < application.y && application.y < restart.y && restart.y < password.y);
+		assert!(ui.find("Full sync").is_err());
+		assert!(ui.find("Restart and load the latest version").is_err());
+		assert!(model.y < application.y && application.y < password.y);
 	}
 	Ok(())
 }

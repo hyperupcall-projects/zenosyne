@@ -747,12 +747,6 @@ pub enum SettingsMessage {
 	PanelMonitorSelected(config::MonitorChoice),
 	/// Daily backups of the database were turned on or off.
 	BackupsToggled(bool),
-	/// Quit and start again from the binary on disk.
-	RestartRequested,
-	/// Forget what incremental sync has stored and fetch everything again.
-	FullSyncRequested,
-	/// The stored sync state was forgotten, or could not be.
-	FullSyncReset(Result<(), String>),
 	BorderRadiusChanged(f32),
 	DockBorderRadiusChanged(f32),
 	PanelBorderRadiusChanged(f32),
