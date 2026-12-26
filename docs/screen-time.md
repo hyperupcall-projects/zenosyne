@@ -12,7 +12,7 @@ shared too, and kept for good: any app, website or group can be used in a
 The page has four tabs along the bottom, as the [Food](./food-tracker.md) and
 [Fitness](./fitness-tracker.md) Trackers do.
 
-## Today
+## Home
 
 - **Screen time** for the day, compared with your average of the week before,
   with unlocks, app opens, short videos watched and blocked opens.

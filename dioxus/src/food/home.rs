@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Today: what is left of the goal, the macros, activity and the meals.
+//! Home: what is left of a day's goal, the macros, activity and the meals.
 //! After OpenNutriTracker's `features/home`.
 
 use chrono::NaiveDate;

@@ -4,7 +4,8 @@
 //! with the phone's GPS, and the steps of every day. The screens follow
 //! FitoTrack's (see [`zenosyne_core::fitness`]), in this app's colors and type.
 //!
-//! - **Workouts**: today's steps, the last seven days and every workout.
+//! - **Home**: a day's steps and workouts, the seven days up to it and every
+//!   workout before.
 //! - **Steps**: a day, week, month or year of steps against the goal.
 //! - **Statistics**: any number of the workouts over time and by activity.
 //! - **Settings**: units, recording, announcements, maps, sensors and files.
@@ -44,6 +45,7 @@ use zenosyne_core::fitness::{
 	Activities, Activity, DeviceSettings, IntervalSet, Settings, Store, Track, Units, Workout,
 	service,
 };
+use zenosyne_core::more_menu::Item;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
@@ -72,23 +74,18 @@ pub(crate) struct Opening(pub Signal<Option<Start>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
-	Workouts,
+	Home,
 	Steps,
 	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [
-		Self::Workouts,
-		Self::Steps,
-		Self::Statistics,
-		Self::Settings,
-	];
+	const ALL: [Self; 4] = [Self::Home, Self::Steps, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Workouts => "Workouts",
+			Self::Home => "Home",
 			Self::Steps => "Steps",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
@@ -97,7 +94,7 @@ impl Tab {
 
 	fn icon(self) -> TabIcon {
 		match self {
-			Self::Workouts => TabIcon::Workouts,
+			Self::Home => TabIcon::Home,
 			Self::Steps => TabIcon::Steps,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
@@ -394,7 +391,7 @@ fn configure(mut config: Signal<Config>, change: impl FnOnce(&mut Config)) -> Re
 fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 	let store = use_hook(|| CopyValue::new(store));
 	let data = use_signal(|| None);
-	let tab = use_signal(|| Tab::Workouts);
+	let tab = use_signal(|| Tab::Home);
 	let screens = use_signal(Vec::new);
 	let adding = use_signal(|| false);
 	let next = use_signal(record::Next::default);
@@ -686,14 +683,19 @@ fn Tabs(message: Option<Element>) -> Element {
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
-				{parts::shapes(tab.icon().picture(), 24)}
-				if tab == Tab::Workouts { "Fitness Tracker" } else { "{tab.label()}" }
+				if tab == Tab::Home {
+					{shapes(Item::Fitness.picture(), 24)}
+					"Fitness Tracker"
+				} else {
+					{shapes(tab.icon().picture(), 24)}
+					"{tab.label()}"
+				}
 			}
 			{message}
 			record::Banner {}
 			if tracker.data.read().is_some() {
 				match tab {
-					Tab::Workouts => rsx! { home::Home {} },
+					Tab::Home => rsx! { home::Home {} },
 					Tab::Steps => rsx! { steps::Steps {} },
 					Tab::Statistics => rsx! { statistics::Statistics {} },
 					Tab::Settings => rsx! { settings::Settings {} },

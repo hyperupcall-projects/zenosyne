@@ -5,7 +5,7 @@
 //! Android service (`android/kotlin/dev/kofler/zenosyne/screentime`) keeps
 //! them and reports what it measured, see [`device`].
 //!
-//! - **Today**: screen time by day and hour, groups against their limits,
+//! - **Home**: screen time by day and hour, groups against their limits,
 //!   apps, websites and short videos; an app opens its own page.
 //! - **Limits**: groups of apps and websites with a shared daily limit,
 //!   blocking, pauses and timetables.
@@ -17,12 +17,12 @@
 mod charts;
 pub(crate) mod device;
 mod focus;
+mod home;
 mod limits;
 mod nudges;
 mod pickers;
 #[cfg(test)]
 mod tests;
-mod today;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
@@ -38,18 +38,18 @@ pub(crate) use device::Access;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tab {
-	Today,
+	Home,
 	Limits,
 	Focus,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Today, Self::Limits, Self::Focus, Self::Settings];
+	const ALL: [Self; 4] = [Self::Home, Self::Limits, Self::Focus, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Today => "Today",
+			Self::Home => "Home",
 			Self::Limits => "Limits",
 			Self::Focus => "Focus",
 			Self::Settings => "Settings",
@@ -58,7 +58,7 @@ impl Tab {
 
 	fn icon(self) -> TabIcon {
 		match self {
-			Self::Today => TabIcon::Today,
+			Self::Home => TabIcon::Home,
 			Self::Limits => TabIcon::Limits,
 			Self::Focus => TabIcon::Focus,
 			Self::Settings => TabIcon::Sliders,
@@ -140,7 +140,7 @@ pub(crate) fn Publisher(config: Signal<Config>) -> Element {
 #[component]
 pub(crate) fn ScreenTimePage(config: Signal<Config>) -> Element {
 	let report = use_signal(device::read_report);
-	let tab = use_signal(|| Tab::Today);
+	let tab = use_signal(|| Tab::Home);
 	let app = use_signal(|| None);
 	let day = use_signal(|| None);
 	let error = use_signal(|| None);
@@ -165,15 +165,15 @@ fn Shell() -> Element {
 	} = use_context::<ScreenTime>();
 	let tab = tab();
 	// An app's own page has the app's name at its top instead.
-	let opened = tab == Tab::Today && app.read().is_some();
+	let opened = tab == Tab::Home && app.read().is_some();
 	rsx! {
 		main { class: "food-page screen-time-page", aria_label: "Screen Time",
 			div { class: "food-body screen-time-body", key: "{tab.label()}-{opened}",
 				if opened {
-					today::AppHead {}
+					home::AppHead {}
 				} else {
 					h2 { class: "food-title",
-						if tab == Tab::Today {
+						if tab == Tab::Home {
 							{shapes(Item::ScreenTime.picture(), 24)}
 							"Screen Time"
 						} else {
@@ -187,8 +187,8 @@ fn Shell() -> Element {
 				}
 				Setup {}
 				match tab {
-					Tab::Today if opened => rsx! { today::AppPage {} },
-					Tab::Today => rsx! { today::Today {} },
+					Tab::Home if opened => rsx! { home::AppPage {} },
+					Tab::Home => rsx! { home::Home {} },
 					Tab::Limits => rsx! { limits::Limits {} },
 					Tab::Focus => rsx! { focus::Focus {} },
 					Tab::Settings => rsx! { nudges::Nudges {} },

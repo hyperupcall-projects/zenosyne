@@ -4,7 +4,7 @@
 //! against the day's goals. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Today**: what is left of today, the macros, activity and the meals.
+//! - **Home**: what is left of today, the macros, activity and the meals.
 //! - **Diary**: any other day, by the month, with its nutrients.
 //! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
@@ -55,18 +55,18 @@ pub(crate) struct Opening(pub Signal<Option<NaiveDate>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
-	Today,
+	Home,
 	Diary,
 	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Today, Self::Diary, Self::Statistics, Self::Settings];
+	const ALL: [Self; 4] = [Self::Home, Self::Diary, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Today => "Today",
+			Self::Home => "Home",
 			Self::Diary => "Diary",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
@@ -76,7 +76,7 @@ impl Tab {
 	fn picture(self) -> Element {
 		match self {
 			// The ones other pages have too move when they are pressed.
-			Self::Today => moving(TabIcon::Today, 24),
+			Self::Home => moving(TabIcon::Home, 24),
 			Self::Diary => icon(Icon::Diary, 24),
 			Self::Statistics => moving(TabIcon::Statistics, 24),
 			Self::Settings => moving(TabIcon::Sliders, 24),
@@ -396,7 +396,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let store = use_hook(|| CopyValue::new(store));
 	let sources = use_hook(|| CopyValue::new(sources));
 	let data = use_signal(|| None);
-	let tab = use_signal(|| Tab::Today);
+	let tab = use_signal(|| Tab::Home);
 	let screens = use_signal(Vec::new);
 	let dialog = use_signal(|| None);
 	let day = use_signal(|| today);
@@ -522,7 +522,7 @@ fn Pages(config: Signal<Config>, store: CopyValue<Store>) -> Element {
 			day.set(date);
 			tracker.done();
 			tab.set(if date == tracker.today() {
-				Tab::Today
+				Tab::Home
 			} else {
 				Tab::Diary
 			});
@@ -579,13 +579,13 @@ fn Tabs(message: Option<Element>) -> Element {
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
-				{if tab == Tab::Today { icon(Icon::Dinner, 24) } else { tab.picture() }}
-				if tab == Tab::Today { "Food Tracker" } else { "{tab.label()}" }
+				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
+				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
 			}
 			{message}
 			if tracker.data.read().is_some() {
 				match tab {
-					Tab::Today => rsx! { home::Home {} },
+					Tab::Home => rsx! { home::Home {} },
 					Tab::Diary => rsx! { diary::Diary {} },
 					Tab::Statistics => rsx! { trends::Trends {} },
 					Tab::Settings => rsx! { you::You {} },

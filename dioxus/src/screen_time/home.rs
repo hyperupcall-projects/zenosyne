@@ -1,4 +1,4 @@
-//! The Today tab, and the page of one app.
+//! The Home tab, and the page of one app.
 
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 use dioxus::prelude::*;
@@ -101,7 +101,7 @@ fn midnight_ms(date: NaiveDate) -> i64 {
 }
 
 #[component]
-pub fn Today() -> Element {
+pub fn Home() -> Element {
 	let state = use_context::<ScreenTime>();
 	let mut range = use_signal(|| 7usize);
 	let mut hour = use_signal(|| None::<usize>);
