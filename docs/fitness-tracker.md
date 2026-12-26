@@ -86,9 +86,11 @@ chest strap. The last one is connected again by itself.
 
 ## A workout
 
-Its route on a map, its numbers, charts of speed, height, heart rate and
-cadence, how long each speed was kept, and its laps by distance, time, ascent or
-descent. Slide a finger over a chart to see that moment in all of them and on
+It opens as soon as it is finished: its times, its whole route on a map, its
+speed with a chart, how long each speed was kept, the energy burned, its lowest
+and highest points with a chart of the height, heart rate and cadence if they
+were measured, and its laps by distance, time, ascent or descent. A part that
+could not be measured says why. Slide a finger over a chart to see that moment in all of them and on
 the map. The map opens in full with a chart beside it, and colors the route by
 what the chart shows.
 

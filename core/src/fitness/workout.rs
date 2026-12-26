@@ -309,6 +309,9 @@ impl Track {
 			return;
 		}
 		for index in 1..self.samples.len() {
+			if !self.joins(index) {
+				continue;
+			}
 			let (before, now) = (self.samples[index - 1], self.samples[index]);
 			let seconds = (now.t - before.t) as f64 / 1000.0;
 			if seconds > 0.0 {

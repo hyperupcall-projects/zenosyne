@@ -150,22 +150,37 @@ pub struct Histogram {
 }
 
 const RANGES: usize = 15;
+/// No range is narrower than this, in meters per second: GPS does not tell
+/// such speeds apart.
+const NARROWEST: f64 = 0.05;
 /// How long the pieces are that a speed is taken over. Odd, so that it does
 /// not run in step with the samples.
 const PIECE_MS: f64 = 9213.0;
+/// A short workout is cut into at least this many, as long as each has a few
+/// samples.
+const PIECES: f64 = 20.0;
+const SHORTEST_MS: f64 = 2213.0;
 
+/// `None` when there is no route to take speeds from.
 pub fn speeds(track: &Track) -> Option<Histogram> {
-	let pieces = split(track, By::Time, PIECE_MS);
+	let (first, last) = (track.samples.first()?, track.samples.last()?);
+	let active = (track.active(last.t) - track.active(first.t)) as f64;
+	let pieces = split(
+		track,
+		By::Time,
+		(active / PIECES).clamp(SHORTEST_MS, PIECE_MS),
+	);
+	if pieces.is_empty() {
+		return None;
+	}
 	let speeds: Vec<f64> = pieces.iter().map(Section::speed).collect();
 	let from = speeds.iter().copied().fold(f64::INFINITY, f64::min);
 	let to = speeds.iter().copied().fold(0.0, f64::max);
-	if pieces.len() < 3 || to - from < 0.05 {
-		return None;
-	}
-	let width = (to - from) / RANGES as f64;
-	let mut ms = vec![0.0; RANGES];
+	let ranges = (((to - from) / NARROWEST) as usize).clamp(1, RANGES);
+	let width = ((to - from) / ranges as f64).max(NARROWEST);
+	let mut ms = vec![0.0; ranges];
 	for (piece, speed) in pieces.iter().zip(speeds) {
-		let range = (((speed - from) / width) as usize).min(RANGES - 1);
+		let range = (((speed - from) / width) as usize).min(ranges - 1);
 		ms[range] += piece.active_ms;
 	}
 	Some(Histogram { from, width, ms })
@@ -262,6 +277,22 @@ mod tests {
 		let histogram = speeds(&track).unwrap();
 		let sum: f64 = histogram.ms.iter().sum();
 		assert!((590_000.0..=600_000.0).contains(&sum), "{sum}");
-		assert_eq!(speeds(&straight(600, 2.0)), None);
+	}
+
+	#[test]
+	fn short_and_steady_workouts_have_a_histogram_too() {
+		// All at one speed is one bar.
+		let steady = speeds(&straight(600, 2.0)).unwrap();
+		assert_eq!(steady.ms.len(), 1);
+		assert!((steady.from - 2.0).abs() < 0.02 && steady.width > 0.0);
+		let mut short = straight(25, 1.0);
+		for sample in short.samples.iter_mut().skip(12) {
+			sample.lat += (sample.t as f64 / 1000.0 - 12.0) / 111_270.0;
+		}
+		let histogram = speeds(&short).unwrap();
+		assert_eq!(histogram.ms.len(), RANGES);
+		assert!(histogram.ms.iter().sum::<f64>() > 23_000.0);
+		assert_eq!(speeds(&Track::default()), None);
+		assert_eq!(speeds(&straight(0, 1.0)), None);
 	}
 }

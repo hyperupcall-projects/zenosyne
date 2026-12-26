@@ -462,15 +462,16 @@
             }
         }
 
-        // The start is a ring, the end a filled dot, and the rest have names.
+        // The start is a green ring, the end a filled red dot, and the rest
+        // have names.
         drawMark(context, mark, thick) {
             const [x, y] = this.at(mark.at);
             context.beginPath();
             context.arc(x, y, (mark.kind === 'here' ? 9 : 7) * thick, 0, 7);
-            context.fillStyle = { start: '#fff', end: '#222', here: this.color, named: '#fff' }[mark.kind];
+            context.fillStyle = { start: '#fff', end: '#d3302f', here: this.color, named: '#fff' }[mark.kind];
             context.fill();
             context.lineWidth = 3 * thick;
-            context.strokeStyle = mark.kind === 'start' || mark.kind === 'named' ? '#222' : '#fff';
+            context.strokeStyle = { start: '#1f8a3b', named: '#222' }[mark.kind] ?? '#fff';
             context.stroke();
             if (!mark.name) return;
             context.font = '600 12px system-ui, sans-serif';

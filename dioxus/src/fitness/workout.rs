@@ -15,7 +15,7 @@ use zenosyne_core::fitness::series::{self, Chart, Point};
 use zenosyne_core::fitness::units::{clock, trimmed};
 use zenosyne_core::fitness::{Activity, Fact, Origin, Settings, Track, Units, Workout, gpx};
 
-use super::chart::{Bar, Bars, Line};
+use super::chart::{Bar, Bars, Line, Scale};
 use super::opened::{Found, Opened, use_opened, waiting};
 use super::{Screen, ScreenHead, Tracker, device, map, parts, record, upload};
 use crate::food::widgets::{Dialog, Icon, icon, segments};
@@ -72,6 +72,34 @@ pub fn Details(id: String) -> Element {
 		let id = id.clone();
 		move |_| tracker.open(Screen::Share(id.clone()))
 	};
+	let measured = |chart: Chart| {
+		let numbers = beside(chart, workout, track, &activity, units);
+		let has_chart = charts.contains(&chart);
+		// With a route, speed and height always have their place.
+		let expected = has_route && matches!(chart, Chart::Speed | Chart::Height);
+		if numbers.is_empty() && !has_chart && !expected {
+			return rsx! {};
+		}
+		let drawn = if has_chart {
+			rsx! {
+				Line {
+					title: format!("{} over time", chart.label()),
+					points: in_units(track, chart, units),
+					unit: chart.unit(units),
+					length: workout.total_ms(),
+					mean: mean(workout, track, chart, units),
+					marks: marks.clone(),
+					picked,
+					from_zero: chart == Chart::Speed,
+				}
+			}
+		} else if has_route || matches!(chart, Chart::Heart | Chart::Cadence) {
+			rsx! { p { class: "hint", "{missing(chart)}" } }
+		} else {
+			rsx! {}
+		};
+		part(chart.label(), numbers, drawn)
+	};
 	let laps = opened.clone();
 	rsx! {
 		ScreenHead {
@@ -99,33 +127,14 @@ pub fn Details(id: String) -> Element {
 		}
 		div { class: "food-body",
 			{heading(workout, &activity, tracker, over)}
-			if has_route {
-				div { class: "fit-map-card",
-					map::Map {
-						id: "fit-workout-map",
-						first: route(track, &activity, &settings, settings.route_use == RouteStyleUse::Always),
-						label: "Map of the route",
-						moves: false,
-						on_press: open_route,
-					}
-				}
-			}
-			{numbers(workout, &activity, units)}
-			for chart in charts.iter().copied() {
-				section { key: "{chart.label()}", class: "food-card",
-					Line {
-						title: chart.label(),
-						points: in_units(track, chart, units),
-						unit: chart.unit(units),
-						length: workout.total_ms(),
-						mean: mean(workout, track, chart, units),
-						marks: marks.clone(),
-						picked,
-						from_zero: chart == Chart::Speed,
-					}
-				}
-			}
+			{time(workout, units)}
+			{way(&opened, &activity, &settings, EventHandler::new(open_route))}
+			{measured(Chart::Speed)}
 			{histogram(track, units)}
+			{energy(workout, units)}
+			for chart in [Chart::Height, Chart::Heart, Chart::Cadence] {
+				{measured(chart)}
+			}
 			if has_route {
 				Laps { opened: laps }
 			}
@@ -203,53 +212,137 @@ fn heading(
 	}
 }
 
-/// Everything that was measured, in the order somebody would ask for it.
-fn numbers(workout: &Workout, activity: &Activity, units: Units) -> Element {
-	let time =
-		|at: chrono::DateTime<chrono::Utc>| at.with_timezone(&Local).format("%H:%M").to_string();
-	let mut shown: Vec<(String, String)> = Vec::new();
-	let mut add = |label: &str, value: Option<String>| {
-		if let Some(value) = value {
-			shown.push((label.to_owned(), value));
-		}
-	};
-	let fact = |fact: Fact| fact.of(workout, units);
-	for each in [Fact::Distance, Fact::Duration, Fact::Pace, Fact::Speed] {
-		add(each.label(), fact(each));
-	}
-	add("Start", Some(time(workout.started_at)));
-	add("End", Some(time(workout.ended_at)));
-	if workout.pause_ms() >= 1000 {
-		add(Fact::Pause.label(), fact(Fact::Pause));
-		add(Fact::SpeedTotal.label(), fact(Fact::SpeedTotal));
-	}
-	for each in [Fact::TopSpeed, Fact::Energy] {
-		add(each.label(), fact(each));
-	}
-	if workout.energy_kcal > 0.0 {
-		add(
-			"Energy a minute",
-			Some(units.energy(workout.kcal_per_minute())),
-		);
-	}
-	for each in [Fact::Ascent, Fact::Descent, Fact::HeartMean, Fact::HeartMax] {
-		add(each.label(), fact(each));
-	}
-	let counted = match activity.counts {
-		Counts::Nothing => "Repetitions",
-		counts => counts.label(),
-	};
-	add(counted, fact(Fact::Repetitions));
-	add(Fact::Cadence.label(), fact(Fact::Cadence));
+/// One part of a workout: its numbers, and what is drawn of them.
+fn part(title: &str, numbers: Vec<(String, String)>, drawn: Element) -> Element {
 	rsx! {
-		section { class: "food-card",
-			dl { class: "fit-stats fit-stats-large",
-				for (label, value) in shown {
-					{parts::stat(&label, &value)}
+		section { key: "{title}", class: "food-card", aria_label: "{title}",
+			h3 { class: "fit-part", "{title}" }
+			if !numbers.is_empty() {
+				dl { class: "fit-stats fit-stats-large",
+					for (label, value) in numbers {
+						{parts::stat(&label, &value)}
+					}
+				}
+			}
+			{drawn}
+		}
+	}
+}
+
+/// The numbers of `facts` that the workout has.
+fn facts(workout: &Workout, units: Units, facts: &[Fact]) -> Vec<(String, String)> {
+	facts
+		.iter()
+		.filter_map(|fact| Some((fact.label().to_owned(), fact.of(workout, units)?)))
+		.collect()
+}
+
+fn time(workout: &Workout, units: Units) -> Element {
+	let clock =
+		|at: chrono::DateTime<chrono::Utc>| at.with_timezone(&Local).format("%H:%M").to_string();
+	let mut numbers = facts(workout, units, &[Fact::Duration, Fact::Pause]);
+	numbers.push(("Start".into(), clock(workout.started_at)));
+	numbers.push(("End".into(), clock(workout.ended_at)));
+	numbers.extend(facts(workout, units, &[Fact::Distance, Fact::Pace]));
+	part("Time", numbers, rsx! {})
+}
+
+/// The whole way on the map. A workout that somebody typed in has none.
+fn way(
+	opened: &Opened,
+	activity: &Activity,
+	settings: &Settings,
+	on_press: EventHandler<()>,
+) -> Element {
+	if opened.workout.origin == Origin::Entered && opened.track.samples.is_empty() {
+		return rsx! {};
+	}
+	let drawn = if opened.track.samples.is_empty() {
+		rsx! {
+			p { class: "hint",
+				"The phone found no position while this was recorded, so there is no route, and no chart of the speed or height. It needs a view of the sky, and the permission to use its location."
+			}
+		}
+	} else {
+		rsx! {
+			div { class: "fit-map-card",
+				map::Map {
+					id: "fit-workout-map",
+					first: route(&opened.track, activity, settings, settings.route_use == RouteStyleUse::Always),
+					label: "Map of the route",
+					moves: false,
+					on_press,
 				}
 			}
 		}
+	};
+	part("Route", Vec::new(), drawn)
+}
+
+/// The numbers beside a chart.
+fn beside(
+	chart: Chart,
+	workout: &Workout,
+	track: &Track,
+	activity: &Activity,
+	units: Units,
+) -> Vec<(String, String)> {
+	match chart {
+		Chart::Speed => facts(
+			workout,
+			units,
+			&[Fact::Speed, Fact::SpeedTotal, Fact::TopSpeed],
+		),
+		Chart::Height => {
+			let Some((low, high)) = series::range(&series::points(track, chart)) else {
+				return facts(workout, units, &[Fact::Ascent, Fact::Descent]);
+			};
+			[
+				("Lowest", low),
+				("Highest", high),
+				(Fact::Ascent.label(), workout.ascent_m),
+				(Fact::Descent.label(), workout.descent_m),
+			]
+			.map(|(label, meters)| (label.to_owned(), units.elevation(meters)))
+			.to_vec()
+		}
+		Chart::Heart => facts(workout, units, &[Fact::HeartMean, Fact::HeartMax]),
+		Chart::Cadence => {
+			let counted = match activity.counts {
+				Counts::Nothing => "Repetitions",
+				counts => counts.label(),
+			};
+			Fact::Repetitions
+				.of(workout, units)
+				.map(|count| (counted.to_owned(), count))
+				.into_iter()
+				.chain(facts(workout, units, &[Fact::Cadence]))
+				.collect()
+		}
 	}
+}
+
+/// Why there is no chart in a part that has a route.
+fn missing(chart: Chart) -> &'static str {
+	match chart {
+		Chart::Speed => "The phone did not move far enough for a chart.",
+		Chart::Height => "The phone did not say how high it was.",
+		Chart::Heart | Chart::Cadence => "Too little was measured for a chart.",
+	}
+}
+
+fn energy(workout: &Workout, units: Units) -> Element {
+	if workout.energy_kcal <= 0.0 {
+		return rsx! {};
+	}
+	let numbers = vec![
+		("In all".to_owned(), units.energy(workout.energy_kcal)),
+		(
+			"A minute".to_owned(),
+			units.energy_rate(workout.kcal_per_minute()),
+		),
+	];
+	part(Fact::Energy.label(), numbers, rsx! {})
 }
 
 /// The numbers of a chart in the units they are shown in.
@@ -278,10 +371,17 @@ fn mean(workout: &Workout, track: &Track, chart: Chart, units: Units) -> Option<
 
 /// How long was spent at each speed.
 fn histogram(track: &Track, units: Units) -> Element {
+	const TITLE: &str = "Time at each speed";
 	let Some(histogram) = sections::speeds(track) else {
-		return rsx! {};
+		if track.samples.is_empty() {
+			return rsx! {};
+		}
+		return part(
+			TITLE,
+			Vec::new(),
+			rsx! { p { class: "hint", "{missing(Chart::Speed)}" } },
+		);
 	};
-	let count = histogram.ms.len();
 	let bars: Vec<Bar> = histogram
 		.ms
 		.iter()
@@ -290,12 +390,7 @@ fn histogram(track: &Track, units: Units) -> Element {
 			let from = units.speed_value(histogram.from + histogram.width * index as f64);
 			let to = units.speed_value(histogram.from + histogram.width * (index + 1) as f64);
 			Bar {
-				// The last would reach past the edge.
-				label: if index % 2 == 0 && index + 1 < count {
-					trimmed(from, 1)
-				} else {
-					String::new()
-				},
+				label: format!("{from:.1}"),
 				name: format!(
 					"{} to {} {}",
 					trimmed(from, 1),
@@ -303,19 +398,20 @@ fn histogram(track: &Track, units: Units) -> Element {
 					units.speed_unit()
 				),
 				text: clock(*ms as i64),
-				value: ms / 60_000.0,
+				value: ms / 1000.0,
 				known: *ms > 0.0,
 				..Bar::default()
 			}
 		})
 		.collect();
-	rsx! {
-		section { class: "food-card",
-			strong { "Time at each speed" }
-			Bars { title: "Minutes at each speed", bars }
-			p { class: "hint", "Minutes, by {units.speed_unit()}" }
-		}
-	}
+	part(
+		TITLE,
+		Vec::new(),
+		rsx! {
+			Bars { title: TITLE, bars, scale: Scale::Time, turned: true }
+			p { class: "hint", "Minutes and seconds, by speed in {units.speed_unit()}" }
+		},
+	)
 }
 
 /// How long a lap can be, in what [`sections::split`] takes, with its name.
@@ -414,7 +510,7 @@ fn Laps(opened: Arc<Opened>) -> Element {
 	let climbs = laps.iter().any(|lap| lap.ascent_m + lap.descent_m > 1.0);
 	rsx! {
 		section { class: "food-card",
-			strong { "Laps" }
+			h3 { class: "fit-part", "Laps" }
 			{segments(
 				"Laps by",
 				By::ALL.into_iter().filter(|by| climbs || matches!(by, By::Distance | By::Time)).map(|by| (by, by.label())),

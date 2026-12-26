@@ -7,6 +7,8 @@
 //! The numbers along a workout, as its charts and the colors of its route
 //! need them.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use super::profile::RouteStyle;
@@ -74,6 +76,11 @@ pub struct Point {
 pub fn points(track: &Track, chart: Chart) -> Vec<Point> {
 	match chart {
 		Chart::Speed => {
+			let mut track = Cow::Borrowed(track);
+			if track.samples.iter().all(|sample| sample.speed <= 0.0) {
+				// Nobody measured it, but the way and the time are known.
+				track.to_mut().fill_speeds();
+			}
 			let speeds: Vec<f64> = track.samples.iter().map(|sample| sample.speed).collect();
 			if speeds.iter().all(|speed| *speed <= 0.0) {
 				return Vec::new();
@@ -199,6 +206,19 @@ mod tests {
 		}
 		assert_eq!(charts(&track), [Chart::Speed, Chart::Heart]);
 		assert!(charts(&Track::default()).is_empty());
+	}
+
+	#[test]
+	fn a_speed_nobody_measured_is_worked_out_from_the_way() {
+		let mut track = straight(100, 3.0);
+		for sample in &mut track.samples {
+			sample.speed = 0.0;
+		}
+		let points = points(&track, Chart::Speed);
+		assert_eq!(points.len(), 101);
+		assert!(points.iter().all(|point| (point.value - 3.0).abs() < 0.02));
+		// Somebody who never moved had no speed.
+		assert!(super::points(&straight(100, 0.0), Chart::Speed).is_empty());
 	}
 
 	#[test]

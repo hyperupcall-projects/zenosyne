@@ -142,6 +142,15 @@ impl Units {
 		format!("{} {}", self.energy_value(kcal), self.energy_unit())
 	}
 
+	/// How fast energy is burned, such as `2.65 kcal/min`.
+	pub fn energy_rate(self, kcal_per_minute: f64) -> String {
+		let value = match self.energy {
+			EnergyUnit::Kilocalories => kcal_per_minute,
+			EnergyUnit::Kilojoules => kcal_per_minute * KJ_PER_KCAL,
+		};
+		format!("{} {}/min", trimmed(value, 2), self.energy_unit())
+	}
+
 	/// A number typed in the chosen unit, as kilocalories.
 	pub fn energy_from_input(self, value: f64) -> f64 {
 		match self.energy {

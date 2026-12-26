@@ -29,6 +29,13 @@
     font-size: 17px;
 }
 
+/* The name of a part of a workout. */
+.fit-part {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+}
+
 /* ---------------------------------------------------------------- numbers */
 
 .fit-stats {
@@ -446,6 +453,21 @@
     white-space: nowrap;
 }
 
+/* Every bar has its name, on its side. */
+.fit-bars[data-turned="true"] {
+    --labels: 36px;
+    height: 220px;
+}
+
+.fit-bars[data-turned="true"] .fit-bar-label {
+    align-items: center;
+    justify-content: flex-end;
+    /* Its end is at the top once it is turned. */
+    padding-bottom: 5px;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+}
+
 .fit-bars-goal {
     position: absolute;
     left: 0;
@@ -594,7 +616,7 @@
 }
 
 .fit-map-card {
-    height: 240px;
+    height: 300px;
     overflow: hidden;
     border: 1px solid var(--hairline);
     border-radius: var(--food-radius);

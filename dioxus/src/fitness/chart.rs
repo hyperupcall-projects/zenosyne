@@ -29,8 +29,8 @@ fn step(span: f64) -> f64 {
 
 /// The same for a stretch of time, in milliseconds.
 fn time_step(span: i64) -> i64 {
-	const STEPS: [i64; 13] = [
-		10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14_400, 28_800,
+	const STEPS: [i64; 14] = [
+		5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14_400, 28_800,
 	];
 	STEPS
 		.into_iter()
@@ -205,6 +205,8 @@ pub enum Scale {
 	Day,
 	/// Seconds, as 5:30.
 	Pace,
+	/// How long something took, in seconds, as 5:30.
+	Time,
 }
 
 impl Scale {
@@ -215,6 +217,7 @@ impl Scale {
 				.into_iter()
 				.find(|step| span / step <= 4.0)
 				.unwrap_or(1440.0),
+			Self::Time => time_step((span * 1000.0).ceil() as i64) as f64 / 1000.0,
 		}
 	}
 
@@ -222,7 +225,8 @@ impl Scale {
 		match self {
 			Self::Number if value >= 10_000.0 => format!("{}k", trimmed(value / 1000.0, 1)),
 			Self::Number => trimmed(value, 2),
-			Self::Day | Self::Pace => {
+			Self::Time if value >= 3600.0 => clock((value * 1000.0) as i64),
+			Self::Day | Self::Pace | Self::Time => {
 				let value = value.round() as i64;
 				format!("{}:{:02}", value / 60, value % 60)
 			}
@@ -250,6 +254,9 @@ pub fn Bars(
 	title: String,
 	bars: Vec<Bar>,
 	#[props(default)] scale: Scale,
+	/// Turns the names under the bars on their side, so that each has one.
+	#[props(default)]
+	turned: bool,
 	#[props(default)] goal: Option<(String, f64)>,
 	#[props(default)] picked: Option<usize>,
 	#[props(default)] on_pick: Option<EventHandler<usize>>,
@@ -289,7 +296,10 @@ pub fn Bars(
 		.collect();
 	let count = bars.len();
 	rsx! {
-		figure { class: "fit-bars", role: "group", aria_label: "{title}",
+		figure {
+			class: "fit-bars",
+			"data-turned": turned.to_string(),
+			role: "group", aria_label: "{title}",
 			div { class: "fit-bars-axis", "aria-hidden": "true",
 				for tick in ticks {
 					span { key: "{tick}", style: "bottom:{share(tick):.1}%", "{scale.tick(tick)}" }
@@ -360,7 +370,10 @@ mod tests {
 		let (low, high, _) = axis(80.0, 80.0);
 		assert!(low <= 80.0 && high > low);
 		assert_eq!(time_step(25 * 60_000), 600_000);
-		assert_eq!(time_step(0), 10_000);
+		assert_eq!(time_step(0), 5_000);
+		assert_eq!(Scale::Time.step(290.0), 60.0);
+		assert_eq!(Scale::Time.tick(299.0), "4:59");
+		assert_eq!(Scale::Time.tick(4500.0), "1:15:00");
 		assert_eq!(Scale::Day.tick(870.0), "14:30");
 		assert_eq!(Scale::Number.tick(12_500.0), "12.5k");
 	}

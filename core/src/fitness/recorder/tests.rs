@@ -681,3 +681,23 @@ fn events_are_written_as_the_phone_sends_them() {
 		r#"{"say":"Hi"}"#
 	);
 }
+
+#[test]
+fn a_phone_that_says_it_stands_still_all_along_still_has_speeds() {
+	let mut run = Run::new(RUNNING, Options::default());
+	run.now(Event::Begin);
+	for _ in 0..60 {
+		run.second += 1;
+		run.meters += 3.0;
+		let fix = run.fix(0.0);
+		run.now(Event::Fix(fix));
+	}
+	run.now(Event::Stop);
+	let (workout, track) = run.recorder.finish(&Activities::default()).unwrap();
+	assert!(
+		(workout.top_speed - 3.0).abs() < 1.5,
+		"{}",
+		workout.top_speed
+	);
+	assert!(track.samples.iter().all(|sample| sample.speed > 0.0));
+}

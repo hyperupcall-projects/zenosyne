@@ -1074,6 +1074,8 @@ impl Recorder {
 		let mut track = self.track.clone();
 		let total = self.ended - self.begun;
 		track.pauses.retain(|pause| pause.from < total);
+		// Some phones say that they stand still all along.
+		track.fill_speeds();
 		let places: Vec<(f64, f64)> = track.samples[self.settled..]
 			.iter()
 			.map(Sample::place)

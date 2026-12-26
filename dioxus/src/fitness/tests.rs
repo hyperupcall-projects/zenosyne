@@ -380,6 +380,11 @@ fn a_workout_shows_its_numbers_charts_and_laps() {
 			"Ascent",
 			Fact::HeartMean.label(),
 			"Time at each speed",
+			"Lowest",
+			"Highest",
+			"Speed over time",
+			"Height over time",
+			"kcal/min",
 			"fastest",
 			"slowest",
 			"Pace",
@@ -971,4 +976,75 @@ fn without_steps_no_workout_records_itself() {
 	assert!(phone.record_alone);
 	settings::set_counting(&mut phone, false);
 	assert!(!phone.count_steps && !phone.record_alone);
+}
+
+/// Puts a workout with what `track` measured in the database, and opens it.
+fn finished(tracker: Tracker, seconds: i64, track: &Track) {
+	let mut workout = Workout::new(WALKING, now(), Duration::seconds(seconds));
+	workout.id = "just-finished".into();
+	workout.measure(track, Activities::default().get(WALKING), 72.0);
+	tracker.store.peek().put(&workout, Some(track)).unwrap();
+	tracker.open(Screen::Workout(workout.id));
+}
+
+#[test]
+fn a_short_walk_has_its_route_and_every_chart_too() {
+	let html = render(
+		"workout-short",
+		false,
+		unchanged,
+		|tracker| {
+			// Forty seconds with a phone that says neither its speed nor
+			// its height.
+			let track = Track {
+				samples: (0..=8)
+					.map(|index| Sample {
+						t: index * 5000,
+						lat: 48.137 + index as f64 * 5e-5,
+						lon: 11.575 + (index * index) as f64 * 5e-6,
+						height: None,
+						speed: 0.0,
+					})
+					.collect(),
+				..Track::default()
+			};
+			finished(tracker, 40, &track);
+		},
+		"Laps",
+	);
+	assert_all(
+		&html,
+		&[
+			"fit-workout-map",
+			"Speed over time",
+			"fit-bar-part",
+			"did not say how high it was",
+		],
+	);
+}
+
+#[test]
+fn a_recording_without_a_position_says_why_there_is_no_route() {
+	let html = render(
+		"workout-indoors",
+		false,
+		unchanged,
+		|tracker| {
+			let track = Track {
+				counts: (1..=30)
+					.map(|index| Count {
+						t: index * 6000,
+						count: 10,
+						per_minute: 100.0,
+					})
+					.collect(),
+				..Track::default()
+			};
+			finished(tracker, 180, &track);
+		},
+		"Energy burned",
+	);
+	assert_all(&html, &["found no position", "Cadence over time", "300"]);
+	assert!(!html.contains("fit-workout-map"), "{html}");
+	assert!(!html.contains("Time at each speed"), "{html}");
 }
