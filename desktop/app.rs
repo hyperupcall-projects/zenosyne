@@ -336,8 +336,8 @@ pub enum Popup {
 	ViewMenu,
 	/// The More menu under the right-hand navigation group.
 	MoreMenu,
-	/// The circles that fan out from the middle of the footer.
-	QuickMenu,
+	/// The circles that fan out from one of the footer's two buttons.
+	QuickMenu(zenosyne_core::quick_menu::Side),
 	/// The ways to add that the dock's plus opens, before any form.
 	NewMenu,
 	/// The ways to add from voice, text or a picture, rising from the From
@@ -555,6 +555,7 @@ pub struct State {
 	/// Last disk snapshot, including our own writes, to ignore save echoes.
 	disk_config: Config,
 	pub encryption_password: crate::sealed_token::PasswordEntry,
+	pub quick_menu_editor: ui::quick_menu_editor::Editor,
 	pub sync_server: crate::sync_server::Entry,
 	/// Why settings are not reaching the disk.
 	pub config_error: Option<String>,
@@ -661,10 +662,12 @@ pub enum NavigationMessage {
 	TextCopied(String),
 	ViewMenuToggled,
 	MoreMenuToggled,
-	/// The button in the middle of the footer opened or closed its circles.
-	QuickMenu(bool),
-	/// A circle of the quick menu's inner ring was chosen.
+	/// One of the footer's two buttons opened or closed its circles.
+	QuickMenu(zenosyne_core::quick_menu::Side, bool),
+	/// A circle that adds something was chosen.
 	QuickAction(zenosyne_core::quick_menu::QuickAction),
+	/// A circle that opens a page or a view of the calendar was chosen.
+	QuickPage(zenosyne_core::quick_menu::Page),
 	/// The clock icon, between More and Life.
 	ClockToggled,
 	/// The log of background work, opened from the foot of the panel.
@@ -694,6 +697,8 @@ pub enum NotepadMessage {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SettingsMessage {
+	/// Something was picked out or changed in the drawing of the quick menus.
+	QuickMenus(ui::quick_menu_editor::Action),
 	EncryptionPassword(crate::sealed_token::Secret),
 	SaveEncryptionPassword,
 	EncryptionPasswordSaved(Result<&'static str, String>),
@@ -1281,6 +1286,7 @@ impl State {
 			save_queued: false,
 			disk_config: config.clone(),
 			encryption_password: Default::default(),
+			quick_menu_editor: Default::default(),
 			sync_server: Default::default(),
 			config_error: None,
 			errors: errors::Errors::default(),
@@ -1395,6 +1401,13 @@ impl State {
 	/// Closes `popup` if it is the one showing.
 	pub fn close_popup(&mut self, popup: Popup) {
 		if self.popup == Some(popup) {
+			self.popup = None;
+		}
+	}
+
+	/// Closes whichever of the footer's quick menus is showing.
+	pub fn close_quick_menus(&mut self) {
+		if matches!(self.popup, Some(Popup::QuickMenu(_))) {
 			self.popup = None;
 		}
 	}

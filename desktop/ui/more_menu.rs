@@ -39,7 +39,15 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.into_iter()
 		.zip([fit.clock_in_more, fit.life_in_more])
 		.filter_map(|(item, hidden)| hidden.then_some(item));
-	let height = tile_height(top, ROWS.len() + overflow.clone().count(), metrics);
+	// What the quick menus alone lead to, while none of their circles does.
+	let left_out = state
+		.config
+		.mobile
+		.left_out()
+		.filter(|item| screen(*item).is_some())
+		.collect::<Vec<_>>();
+	let rows = ROWS.len() + overflow.clone().count() + left_out.len();
+	let height = tile_height(top, rows, metrics);
 	let mut panel = column![].spacing(TILE_GAP).width(Fill);
 	for item in overflow {
 		panel = panel.push(tile(state, item, true, height, metrics));
@@ -50,6 +58,9 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 			.iter()
 			.map(|&item| tile(state, item, wide, height, metrics));
 		panel = panel.push(iced::widget::Row::with_children(tiles).spacing(TILE_GAP));
+	}
+	for item in left_out {
+		panel = panel.push(tile(state, item, true, height, metrics));
 	}
 
 	let width = (metrics.size.width - metrics.padding * 2.0).clamp(96.0, CARD_WIDTH);
@@ -92,12 +103,13 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Travel => Some(Screen::Travel),
 		Item::BrainDump => Some(Screen::BrainDump),
 		Item::Routines => Some(Screen::Routines),
-		// The quick menu shows these. Their pages are only on the phone so far.
+		// The quick menus have these. Their pages are only on the phone so far.
 		Item::ScreenTime | Item::Food | Item::Fitness => None,
 		// The desktop's alarms are in the clock.
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),
-		Item::Habits | Item::Logs => None,
+		Item::Habits => Some(Screen::Habits),
+		Item::Logs => None,
 	}
 }
 

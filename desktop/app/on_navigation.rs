@@ -109,21 +109,46 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			}
 			Task::none()
 		}
-		NavigationMessage::QuickMenu(open) => {
+		NavigationMessage::QuickMenu(side, open) => {
 			if open {
-				state.popup = Some(Popup::QuickMenu);
+				state.popup = Some(Popup::QuickMenu(side));
 				state.activity.open = false;
 			} else {
-				state.close_popup(Popup::QuickMenu);
+				state.close_popup(Popup::QuickMenu(side));
 			}
 			Task::none()
+		}
+		NavigationMessage::QuickPage(page) => {
+			use zenosyne_core::quick_menu::Page;
+			state.close_quick_menus();
+			let screen = match page {
+				Page::MultiDay => return dispatch(state, ui::plan_view_message(CalendarView::Day)),
+				Page::Month => return dispatch(state, ui::plan_view_message(CalendarView::Month)),
+				Page::Agenda => {
+					return dispatch(state, ui::plan_view_message(CalendarView::Schedule));
+				}
+				Page::Timer => {
+					let tab = zenosyne_core::timekeeping::Tab::Timer;
+					let tab = crate::timekeeping::Action::Tab(tab);
+					state.popup = Some(Popup::Clock);
+					state.activity.open = false;
+					return dispatch(state, Message::Timekeeping(tab));
+				}
+				Page::Life => Screen::Life,
+				Page::Notes => Screen::Notes,
+				Page::People => Screen::People,
+				Page::Habits => Screen::Habits,
+				// Only the phone has these.
+				Page::Food | Page::ScreenTime | Page::Fitness => return Task::none(),
+			};
+			select_top_level_screen(state, screen)
 		}
 		NavigationMessage::QuickAction(action) => {
 			use crate::calendar::DraftKind;
 			use crate::inbox::Action;
 			use zenosyne_core::ai_input::Capture;
 			use zenosyne_core::quick_menu::QuickAction;
-			state.close_popup(Popup::QuickMenu);
+			state.close_quick_menus();
 			let kind = match action {
 				QuickAction::Event => Some(DraftKind::Event),
 				QuickAction::TimeBlock => Some(DraftKind::TimeBlock),
@@ -152,7 +177,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			if state.activity.open {
 				state.close_plan_menus();
 				state.close_popup(Popup::MoreMenu);
-				state.close_popup(Popup::QuickMenu);
+				state.close_quick_menus();
 				state.close_popup(Popup::Clock);
 				state.close_popup(Popup::MediaMenu);
 			}

@@ -24,6 +24,16 @@ fn choose_monitors(state: &mut State, choices: config::MonitorPlacement) -> Task
 
 pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Message> {
 	match message {
+		SettingsMessage::QuickMenus(action) => {
+			if state
+				.quick_menu_editor
+				.update(&mut state.config.mobile, action)
+			{
+				queue_save(state)
+			} else {
+				Task::none()
+			}
+		}
 		SettingsMessage::EncryptionPassword(value) => {
 			state.encryption_password.draft = value;
 			Task::none()
