@@ -224,6 +224,11 @@ impl NewEvent {
 		if self.title.trim().is_empty() {
 			return Err("Enter a title".to_owned());
 		}
+		self.span()
+	}
+
+	/// As [`Self::range`], whether or not it has a title yet.
+	pub fn span(&self) -> Result<(DateTime<Local>, DateTime<Local>), String> {
 		let first = calendar::deadline::parse_date(self.date.trim())?;
 		let last = match self.end_date.trim() {
 			"" => None,

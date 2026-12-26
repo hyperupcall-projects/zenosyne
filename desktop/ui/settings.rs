@@ -17,7 +17,7 @@ use super::layout::{Breakpoint, Metrics};
 pub(super) use zenosyne_core::alarms::repeat_label;
 
 const SHORTCUTS_INFO: &str = "Global shortcuts. Each action can have several, and any of them triggers it. Combine Ctrl, Alt, Shift or Super with a letter, number or named key (e.g. Space or F2).";
-const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors and connections use database sync.";
+const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors, connections and tags use database sync.";
 const DOCK_RESERVATION_INFO: &str =
 	"Enabling prevents maximized windows from overlapping the dock.";
 const PANEL_RESERVATION_INFO: &str =
@@ -505,6 +505,12 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 
 fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
+		subsection_with_info(
+			zenosyne_core::footer::BOTTOM_NAVIGATION,
+			super::bottom_navigation::INFO,
+			super::bottom_navigation::view(state, metrics),
+			metrics
+		),
 		subsection("Reserve space", reserve_space(state, metrics), metrics),
 		subsection_with_info(
 			"Desktop transition",
@@ -515,11 +521,6 @@ fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		subsection("Borders", borders(state, metrics), metrics),
 		subsection("Dock", dock(state, metrics), metrics),
 		subsection("Side panel", panel(state, metrics), metrics),
-		subsection(
-			"Quick menus",
-			super::quick_menu_editor::view(state, metrics),
-			metrics
-		),
 		subsection_with_info(
 			"Keyboard shortcuts",
 			SHORTCUTS_INFO,
@@ -2391,12 +2392,12 @@ mod tests {
 		);
 
 		let positions: Vec<_> = [
+			"Bottom Navigation",
 			"Reserve space",
 			"Desktop transition",
 			"Borders",
 			"Dock",
 			"Side panel",
-			"Quick menus",
 			"Keyboard shortcuts",
 			"Multimonitor",
 			"Backups",

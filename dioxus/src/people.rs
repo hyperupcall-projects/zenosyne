@@ -1,4 +1,4 @@
-//! The People sheet: the contacts of the signed-in Google account and, for a
+//! The People page: the contacts of the signed-in Google account and, for a
 //! Workspace account, its directory. The desktop's People screen, laid out for
 //! a phone: the list, and the open contact in its place. On a wide window the
 //! two sit side by side.
@@ -140,8 +140,8 @@ pub enum LabelTool {
 	Working(usize),
 }
 
-/// Everything the People sheet holds. Lives as long as the app, so reopening
-/// the sheet shows what was there.
+/// Everything the People page holds. Lives as long as the app, so returning
+/// to it shows what was there.
 #[derive(Default)]
 pub struct Store {
 	/// Only the real app reaches Google or the disk; test stores stay isolated.
@@ -1243,13 +1243,12 @@ fn search_after_pause(store: Signal<Store>, settings: CalendarSettings, generati
 }
 
 #[component]
-pub fn PeopleSheet(
+pub fn PeoplePage(
 	store: Signal<Store>,
 	settings: CalendarSettings,
-	/// The Google sign-in under way, which [`PeopleSheet::on_reconnect`] starts.
+	/// The Google sign-in under way, which [`PeoplePage::on_reconnect`] starts.
 	connecting: Signal<bool>,
 	on_reconnect: EventHandler<()>,
-	on_close: EventHandler<()>,
 ) -> Element {
 	let refresh_settings = settings.clone();
 	use_hook(move || {
@@ -1274,41 +1273,26 @@ pub fn PeopleSheet(
 	let shown = store.read();
 	let busy = shown.busy();
 	let has_open = shown.open.is_some();
-	let saving = shown.open.as_ref().is_some_and(|open| open.saving);
 	drop(shown);
 	let refresh_now = settings.clone();
 	rsx! {
-		div { class: "modal-backdrop editor-backdrop",
-			Back { undo: move |()| {
-					if !saving {
-						on_close.call(());
-					}
-				} }
-			div { class: "modal editor people-sheet", role: "dialog", aria_label: "People",
-				div { class: "modal-head",
-					h2 { class: "modal-title", "People" }
-					button {
-						class: "btn small",
-						disabled: busy,
-						onclick: move |_| refresh(store, refresh_now.clone()),
-						if busy { "Refreshing…" } else { "Refresh" }
-					}
-					button {
-						class: "modal-close",
-						title: "Close",
-						disabled: saving,
-						onclick: move |_| on_close.call(()),
-						"×"
-					}
+		main { class: "full-page people-page", aria_label: "People", "data-open": "{has_open}",
+			header { class: "full-page-head",
+				h1 { "People" }
+				button {
+					class: "btn small",
+					disabled: busy,
+					onclick: move |_| refresh(store, refresh_now.clone()),
+					if busy { "Refreshing…" } else { "Refresh" }
 				}
-				div { class: "modal-body editor-body people-body", "data-open": "{has_open}",
-					div { class: "people-list",
-						ContactList { store, settings: settings.clone(), on_reconnect: reconnect }
-					}
-					if has_open {
-						div { class: "people-detail",
-							ContactPanel { store, settings: settings.clone(), on_reconnect: reconnect }
-						}
+			}
+			div { class: "modal-body editor-body people-body", "data-open": "{has_open}",
+				div { class: "people-list",
+					ContactList { store, settings: settings.clone(), on_reconnect: reconnect }
+				}
+				if has_open {
+					div { class: "people-detail",
+						ContactPanel { store, settings: settings.clone(), on_reconnect: reconnect }
 					}
 				}
 			}
@@ -2147,12 +2131,11 @@ mod tests {
 		});
 		let connecting = use_signal(|| false);
 		rsx! {
-			PeopleSheet {
+			PeoplePage {
 				store,
 				settings: CalendarSettings::default(),
 				connecting,
 				on_reconnect: |_| {},
-				on_close: |_| {},
 			}
 		}
 	}
@@ -2161,6 +2144,23 @@ mod tests {
 		let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { setup });
 		dom.rebuild_in_place();
 		dioxus_ssr::render(&dom)
+	}
+
+	/// `ZENOSYNE_PEOPLE_PREVIEW=<dir>` saves what is shown as a page to look at.
+	fn preview(name: &str, html: &str) {
+		let Ok(directory) = std::env::var("ZENOSYNE_PEOPLE_PREVIEW") else {
+			return;
+		};
+		for theme in ["light", "dark"] {
+			std::fs::write(
+				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+				format!(
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\">{html}</div></body></html>",
+					crate::style::preview_css()
+				),
+			)
+			.unwrap();
+		}
 	}
 
 	#[track_caller]
@@ -2174,6 +2174,11 @@ mod tests {
 	fn every_contact_sits_under_its_account() {
 		let html = render(|_| {});
 		assert_shows(&html, &["me@csumb.edu", "Ada", "Family", "Grace"]);
+		assert!(
+			!html.contains("modal-backdrop"),
+			"a page of its own: {html}"
+		);
+		preview("people", &html);
 		assert!(!html.contains("Hedy"), "the directory waits for a search");
 	}
 
@@ -2196,6 +2201,7 @@ mod tests {
 		let html = render(|store| store.go(Next::Open(target("people/1", false))));
 		assert_shows(&html, &["Saved in me@csumb.edu", "Likes tea"]);
 		assert_shows(&html, &[r#"data-open="true""#]);
+		preview("person", &html);
 	}
 
 	#[test]

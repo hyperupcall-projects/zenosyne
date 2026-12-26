@@ -2,8 +2,9 @@
 
 ## Me
 
-**More → Me**, in both apps, holds what the rest of the app needs to know about
-you:
+**Me** holds what the rest of the app needs to know about you. It is in the
+[quick menu](./tasks.md#the-quick-menu) of both apps, just under **People**, and in
+the desktop's **More**:
 
 - **Weight**. Saving another one records it for today, as logging it in the
   [Food Tracker](./food-tracker.md) or on a [dashboard](./dashboards.md) does,

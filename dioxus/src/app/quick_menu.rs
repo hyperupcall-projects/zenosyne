@@ -25,8 +25,8 @@ enum Opens {
 	Page(Page),
 	Plan(PlanView),
 	Clock,
-	Notes,
-	People,
+	/// The sheet over the page in view.
+	Me,
 }
 
 fn opened(page: menu::Page) -> Opens {
@@ -36,8 +36,9 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::Agenda => Opens::Plan(PlanView::Schedule),
 		menu::Page::Life => Opens::Page(Page::Life),
 		menu::Page::Timer => Opens::Clock,
-		menu::Page::Notes => Opens::Notes,
-		menu::Page::People => Opens::People,
+		menu::Page::Notes => Opens::Page(Page::Notes),
+		menu::Page::People => Opens::Page(Page::People),
+		menu::Page::Me => Opens::Me,
 		menu::Page::Habits => Opens::Page(Page::Habits),
 		menu::Page::Food => Opens::Page(Page::Food),
 		menu::Page::ScreenTime => Opens::Page(Page::ScreenTime),
@@ -53,8 +54,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		mut create_kind,
 		mut create_started,
 		mut show_clock,
-		mut show_notes,
-		mut show_people,
+		mut show_me,
 		..
 	} = use_context::<Panels>();
 	let clock = timekeeping::use_tab();
@@ -68,7 +68,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 			show_create.set(true);
 		}
 		Choice::Open(page) => {
-			show_clock.set(false);
+			show_clock.set(None);
 			plan_menu_open.set(false);
 			match opened(page) {
 				Opens::Page(page) => navigation.select_page(page),
@@ -77,13 +77,27 @@ pub(super) fn use_choose() -> Callback<Choice> {
 					if let Some(mut tab) = clock {
 						tab.set(ClockTab::Timer);
 					}
-					show_clock.set(true);
+					show_clock.set(Some(timekeeping::View::Full));
 				}
-				Opens::Notes => show_notes.set(true),
-				Opens::People => show_people.set(true),
+				Opens::Me => show_me.set(true),
 			}
 		}
 	})
+}
+
+/// Whether what a circle or a wide button opens is the page on show.
+pub(super) fn use_is_current() -> impl Fn(Choice) -> bool + Copy {
+	let Navigation {
+		page, plan_view, ..
+	} = use_context::<Navigation>();
+	move |choice| match choice {
+		Choice::Add(_) => false,
+		Choice::Open(target) => match opened(target) {
+			Opens::Page(target) => page() == target,
+			Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
+			Opens::Clock | Opens::Me => false,
+		},
+	}
 }
 
 /// Both buttons with their circles, over the footer. `can_create` is whether
@@ -106,22 +120,15 @@ pub(super) fn QuickMenus(can_create: bool) -> Element {
 #[component]
 fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
-	let Navigation {
-		page, plan_view, ..
-	} = use_context::<Navigation>();
 	let choose = use_choose();
+	let is_current = use_is_current();
 	let chosen = use_memo(move || config.read().mobile.fan(side).clone());
-	let is_current = |target| match opened(target) {
-		Opens::Page(target) => page() == target,
-		Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-		Opens::Clock | Opens::Notes | Opens::People => false,
-	};
 	let chosen = chosen.read();
 	let circles = chosen.choices().map(|choice| {
 		let picture = picture(choice, &config.read().calendar);
 		Circle {
 			disabled: matches!(choice, Choice::Add(_)) && !can_create,
-			current: matches!(choice, Choice::Open(page) if is_current(page)),
+			current: is_current(choice),
 			..Circle::new(choice.name(), choice.label(), picture, move || {
 				choose.call(choice);
 			})
@@ -340,23 +347,19 @@ mod tests {
 			let mut dom = VirtualDom::new_with_props(harness, props);
 			click(&mut dom, target.label());
 			let (panels, navigation) = handle.get().unwrap();
-			let shown = (
-				*navigation.page.peek(),
-				*panels.show_clock.peek(),
-				*panels.show_notes.peek(),
-				*panels.show_people.peek(),
-			);
+			let shown = (*navigation.page.peek(), panels.show_clock.peek().is_some());
 			let expected = match opened(target) {
-				Opens::Page(page) => (page, false, false, false),
+				Opens::Page(page) => (page, false),
 				Opens::Plan(view) => {
 					assert!(*navigation.plan_view.peek() == view, "{target:?}");
-					(Page::Plan, false, false, false)
+					(Page::Plan, false)
 				}
-				Opens::Clock => (Page::Do, true, false, false),
-				Opens::Notes => (Page::Do, false, true, false),
-				Opens::People => (Page::Do, false, false, true),
+				Opens::Clock => (Page::Do, true),
+				Opens::Me => (Page::Do, false),
 			};
 			assert!(shown == expected, "{target:?}");
+			let me = opened(target) == Opens::Me;
+			assert_eq!(*panels.show_me.peek(), me, "{target:?}");
 			assert!(!*panels.show_create.peek(), "{target:?}");
 			let html = dioxus_ssr::render(&dom);
 			// Nothing can be added yet, and everything else can be opened.

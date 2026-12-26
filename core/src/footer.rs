@@ -30,6 +30,10 @@ pub const RETRYING_LABEL: &str = "Retrying...";
 /// Something failed and its log entry has not been looked at yet.
 pub const ERROR_LABEL: &str = "Error";
 
+/// The part of Settings that says what the footer's buttons do, first among the
+/// preferences of each app.
+pub const BOTTOM_NAVIGATION: &str = "Bottom Navigation";
+
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
 pub const MULTIMEDIA_TIP: &str = "Add from multimedia";
@@ -762,12 +766,45 @@ pub fn people(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// Me: one person in a round frame, whose edge is drawn last, over the
+/// shoulders. The two layers before it are the head.
+pub fn me(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let frame = Shape::Circle {
+		x: 12.0,
+		y: 12.0,
+		radius: 9.8,
+	};
+	let shoulders = Shape::Curve {
+		from: (5.4, 19.0),
+		through: &[
+			[(5.4, 16.0), (8.2, 14.6), (12.0, 14.6)],
+			[(15.8, 14.6), (18.6, 16.0), (18.6, 19.0)],
+			[(16.9, 20.7), (14.5, 21.6), (12.0, 21.6)],
+			[(9.5, 21.6), (7.1, 20.7), (5.4, 19.0)],
+		],
+	};
+	let head = Shape::Circle {
+		x: 12.0,
+		y: 9.4,
+		radius: 3.6,
+	};
+	vec![
+		fill(frame, pick(0xFB_D3_8D, 0xF6_C4_6A)),
+		fill(shoulders, pick(0x5A_67_D8, 0x7F_9C_F5)),
+		stroke(shoulders, pick(0x36_3F_96, 0x43_4F_B0), 1.1),
+		fill(head, pick(0xE0_A0_70, 0xE8_B4_8A)),
+		stroke(head, pick(0x9C_5F_35, 0xA8_6F_45), 1.1),
+		stroke(frame, pick(0x9A_5B_12, 0xA8_6A_1C), 1.3),
+	]
+}
+
 /// Draws a picture's layers for a dark or light theme.
 pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 17] = [
+pub const LAYERED: [(&str, Picture); 18] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -785,6 +822,7 @@ pub const LAYERED: [(&str, Picture); 17] = [
 	("timer", timer),
 	("notes", notes),
 	("people", people),
+	("me", me),
 ];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in

@@ -1,12 +1,13 @@
 //! Settings drafts and theme preference; field edits subscribe only this form.
 use super::*;
-mod quick_menus;
+mod bottom_navigation;
 mod sections;
 mod sync_server;
 mod tilt_menu;
 use sections::{CalendarOrder, DistractionHabits, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
+use zenosyne_core::footer::BOTTOM_NAVIGATION;
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 use zenosyne_core::tilt_menu::Edit as TiltEdit;
@@ -247,8 +248,8 @@ enum PreferenceChange {
 	ColorTuning(Option<TuneStrength>),
 	Animations(bool),
 	InterfaceSounds(bool),
-	/// A change to the footer's quick menus.
-	QuickMenu(Edit),
+	/// A change to the footer's buttons and their circles.
+	BottomNavigation(Edit),
 	/// A change to the menu that holding the power button shows.
 	PowerMenu(TiltEdit),
 }
@@ -274,7 +275,7 @@ impl PreferenceChange {
 				Self::SpeedUnit(value) => config.appearance.speed_unit = value,
 				Self::Hue(value) => config.appearance.hue = value,
 				Self::ColorTuning(value) => config.appearance.set_calendar_tuning(value),
-				Self::QuickMenu(edit) => {
+				Self::BottomNavigation(edit) => {
 					config.mobile.edit(edit);
 				}
 				Self::PowerMenu(edit) => config.mobile.power_menu.edit(edit),
@@ -311,11 +312,11 @@ fn MobilePreferences(config: Signal<Config>) -> Element {
 		section { class: "settings-section", aria_label: "Mobile preferences",
 			h3 { class: "settings-heading", "Mobile preferences" }
 			sleep::InfoTitle {
-				title: "Quick menus",
-				info: "Press either round button at the foot of the screen, slide toward a circle and let go. Or tap the button, then a circle. Slide back, or on past the last circle, to pick nothing. Each button has up to three rungs of up to four circles. Habits, Food, Screen time and Fitness are in More while no circle opens them.",
+				title: BOTTOM_NAVIGATION,
+				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. A page that no button or circle opens is in More instead. The desktop has the same buttons, and Database sync keeps the two alike.",
 				sub: true,
 			}
-			quick_menus::QuickMenus { config }
+			bottom_navigation::BottomNavigation { config }
 		}
 	}
 }
@@ -724,6 +725,8 @@ mod tests {
 			assert!(position > previous, "{title} out of order in {html}");
 			previous = position;
 		}
+		let mobile = &html[section_position("Mobile preferences")..section_position("Calendar")];
+		assert!(mobile.contains(">Bottom Navigation</h4>"), "{mobile}");
 		let preferences =
 			&html[section_position("Preferences")..section_position("Mobile preferences")];
 		assert!(!preferences.contains(">Borders</h4>"), "{preferences}");
@@ -868,7 +871,9 @@ mod tests {
 		let mut menus = MobileSettings::default();
 		for edit in [Edit::Add(Side::Left, 2), Edit::Add(Side::Right, 2)] {
 			menus.edit(edit);
-			let saved = PreferenceChange::QuickMenu(edit).save(&path).unwrap();
+			let saved = PreferenceChange::BottomNavigation(edit)
+				.save(&path)
+				.unwrap();
 			assert_eq!(saved.mobile, menus);
 		}
 		menus.power_menu.edit(TiltEdit::On(false));

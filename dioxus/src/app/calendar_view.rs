@@ -57,8 +57,34 @@ pub(super) fn PageContent() -> Element {
 			crate::dashboards::DashboardsPage {}
 		} else if page() == Page::Measurements {
 			crate::measurements::MeasurementsPage {}
+		} else if page() == Page::Notes {
+			notes::NotesPage { store: use_context::<notes::NotesStore>() }
+		} else if page() == Page::People {
+			PeopleScreen {}
 		} else {
 			DayScreen {}
+		}
+	}
+}
+
+/// The People page, with the sign-in its problems offer.
+#[component]
+fn PeopleScreen() -> Element {
+	let Session { config, .. } = use_context::<Session>();
+	let Auth {
+		connect_google,
+		connecting,
+		..
+	} = use_context::<Auth>();
+	let settings = use_memo(move || config.read().calendar.clone());
+	rsx! {
+		people::PeoplePage {
+			store: use_context::<Signal<people::Store>>(),
+			settings: settings(),
+			connecting,
+			on_reconnect: move |()| {
+				connect_google.call(settings());
+			},
 		}
 	}
 }
@@ -620,10 +646,9 @@ fn activity_class(busy: bool, attention: bool, unseen_error: bool) -> &'static s
 	}
 }
 
-/// The foot of every page, as on the desktop, in thirds: what is happening in the
-/// background, or Logs when nothing is, which opens the log either way; the
-/// switch between Tasks and the timeline; and the New button and its hand, which
-/// opens the sheet on manual entry. A quick menu's button stands between each.
+/// The foot of every page, as on the desktop: three wide buttons, and a quick
+/// menu's button between each two. One of them usually says what is happening in
+/// the background, or Logs when nothing is.
 /// Choosing a time or an alarm's minute brings a bar of its own, which takes
 /// the footer's place.
 #[component]
@@ -637,12 +662,7 @@ pub(super) fn PanelFooter() -> Element {
 		google_outage,
 		..
 	} = use_context::<SyncState>();
-	let Panels {
-		mut show_create,
-		mut create_capture,
-		mut show_log,
-		..
-	} = use_context::<Panels>();
+	let Panels { show_log, .. } = use_context::<Panels>();
 	let Selection {
 		alarm_placement,
 		draft_range,
@@ -677,37 +697,13 @@ pub(super) fn PanelFooter() -> Element {
 	let busy = sending > 0 || loading || syncing || retrying;
 	let unseen_error = logs_tinted(show_log(), &google_log(), seen_log_failure());
 	let can_create = snapshot_memo.read().is_some();
+	let activity = bottom_bar::Activity {
+		label,
+		class: activity_class(busy, attention, unseen_error),
+	};
 
 	rsx! {
-		footer {
-			id: "panel-footer",
-			class: "panel-footer",
-			button {
-				class: "{activity_class(busy, attention, unseen_error)}",
-				title: footer::LOGS_TIP,
-				aria_label: "{label}. {footer::LOGS_TIP}",
-				aria_haspopup: "dialog",
-				aria_expanded: show_log().to_string(),
-				onclick: move |_| show_log.set(!show_log()),
-				{crate::more::layered_icon("panel-footer-icon", "logs", footer::logs(false))}
-				span { "{label}" }
-			}
-			// Where the quick menus' buttons stand, either side of the switch.
-			span { class: "panel-quick-space" }
-			navigation::AgendaTasks { class: "panel-switch" }
-			span { class: "panel-quick-space" }
-			button {
-				class: "panel-add",
-				title: footer::ADD_LABEL,
-				disabled: !can_create,
-				onclick: move |_| {
-					create_capture.set(crate::ai_input::Capture::Manual);
-					show_create.set(true);
-				},
-				{footer_picture("manual", footer::MANUAL)}
-				span { {footer::ADD_LABEL} }
-			}
-		}
+		bottom_bar::BottomBar { activity, can_create }
 		quick_menu::QuickMenus { can_create }
 	}
 }

@@ -617,12 +617,16 @@ pub(crate) fn view_in_calendar_button<'a>(
 		.is_none_or(|draft| draft.saving || draft.fetching)
 		|| state.inbox.voice.active()
 		|| state.inbox.image.busy;
-	button(text("View in calendar").size(metrics.label()).center())
-		.style(crate::ui::controls::secondary)
-		.on_press_maybe((!busy).then_some(msg(Action::Preview(
-			crate::inbox::preview::PreviewAction::Open,
-		))))
-		.into()
+	button(
+		text(calendar::preview::LABEL)
+			.size(metrics.label())
+			.center(),
+	)
+	.style(crate::ui::controls::secondary)
+	.on_press_maybe((!busy).then_some(msg(Action::Preview(
+		crate::inbox::preview::PreviewAction::Open,
+	))))
+	.into()
 }
 
 #[cfg(test)]

@@ -137,6 +137,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				Page::Life => Screen::Life,
 				Page::Notes => Screen::Notes,
 				Page::People => Screen::People,
+				Page::Me => Screen::Me,
 				Page::Habits => Screen::Habits,
 				// Only the phone has these.
 				Page::Food | Page::ScreenTime | Page::Fitness => return Task::none(),

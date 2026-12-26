@@ -209,10 +209,15 @@ pub(super) fn day_share(time: impl Timelike) -> f32 {
 	time.num_seconds_from_midnight() as f32 / 86_400.0
 }
 
-pub(super) fn alarms(alarms: &[Alarm], now: DateTime<Local>, format: TimeFormat) -> Element {
+pub(super) fn alarms(
+	alarms: &[Alarm],
+	shown: Option<&Alarm>,
+	now: DateTime<Local>,
+	format: TimeFormat,
+) -> Element {
 	let share = day_share(now);
 	let upcoming = |alarm: &&Alarm| alarm.at - now < Duration::days(1);
-	let headline = alarms.first().map_or_else(
+	let headline = shown.map_or_else(
 		|| "—".into(),
 		|alarm| {
 			format!(
@@ -221,7 +226,7 @@ pub(super) fn alarms(alarms: &[Alarm], now: DateTime<Local>, format: TimeFormat)
 			)
 		},
 	);
-	let detail = alarms.first().map_or("", |alarm| alarm.label.trim());
+	let detail = shown.map_or("", |alarm| alarm.label.trim());
 	let color = "var(--clock-purple)";
 	let (x, y) = polar(RADIUS, share);
 	svg(
@@ -229,7 +234,7 @@ pub(super) fn alarms(alarms: &[Alarm], now: DateTime<Local>, format: TimeFormat)
 		Tab::Alarm,
 		rsx! {
 			{day_face(format, false)}
-			if let Some(alarm) = alarms.first().filter(upcoming) {
+			if let Some(alarm) = shown.filter(upcoming) {
 				{ring(share, (day_share(alarm.at) - share).rem_euclid(1.0), color, 7.0, "round", 0.55)}
 			}
 			for alarm in alarms.iter().filter(upcoming) {

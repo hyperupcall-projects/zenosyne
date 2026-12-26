@@ -24,9 +24,9 @@ fn choose_monitors(state: &mut State, choices: config::MonitorPlacement) -> Task
 
 pub(super) fn update(state: &mut State, message: SettingsMessage) -> Task<Message> {
 	match message {
-		SettingsMessage::QuickMenus(action) => {
+		SettingsMessage::BottomNavigation(action) => {
 			if state
-				.quick_menu_editor
+				.bottom_navigation
 				.update(&mut state.config.mobile, action)
 			{
 				queue_save(state)

@@ -99,7 +99,7 @@ OpenStreetMap or deletes it. A deletion can be undone for a few seconds. The
 share button makes a picture of the map with three numbers of your choice.
 
 Energy is estimated from the activity, the speed and your weight. The weight is
-the one recorded for that day under [**More → Me**](./me.md) or in the
+the one recorded for that day under [**Me**](./me.md) or in the
 [Food Tracker](./food-tracker.md). Units are chosen in
 [Settings → Preferences](./me.md#units).
 

@@ -213,6 +213,7 @@ pub fn quick_task(text: &str, today: NaiveDate, projects: &ProjectsSettings) -> 
 pub fn quick_task_of(text: &str, tokens: Vec<Token>) -> QuickTask {
 	let mut task = QuickTask {
 		title: remove(text, tokens.iter().map(|token| token.range.clone())),
+		metadata: tb::Metadata::for_new_task(),
 		..QuickTask::default()
 	};
 	for token in tokens {

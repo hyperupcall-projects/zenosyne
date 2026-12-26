@@ -78,6 +78,7 @@ pub(crate) const NOTES: Table = Table {
 		column("id", Text),
 		column("color", Text),
 		column("links", Json),
+		column("tags", Json),
 	],
 	synced: true,
 	noun: "note",
@@ -481,7 +482,7 @@ pub(crate) const DATA_TABLES: [&Table; 23] = {
 /// setup and sync enrollment. Idempotent to preserve rows from earlier lazy
 /// setup.
 pub(crate) const CREATE_DATA: &str = "
-    CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT 'butter', links TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT 'butter', links TEXT NOT NULL DEFAULT '[]', tags TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS event_metadata (calendar_id TEXT NOT NULL, event_id TEXT NOT NULL, hidden TEXT NOT NULL DEFAULT 'false', PRIMARY KEY (calendar_id, event_id));
     CREATE TABLE IF NOT EXISTS sleep_nights (calendar_id TEXT NOT NULL, id TEXT NOT NULL, wake_date TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (calendar_id, id));
     CREATE TABLE IF NOT EXISTS food_entries (id TEXT PRIMARY KEY, date TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '00:00:00', meal TEXT NOT NULL DEFAULT 'snack', food TEXT NOT NULL DEFAULT '{}', amount TEXT NOT NULL DEFAULT '0', unit TEXT NOT NULL DEFAULT 'g');
@@ -519,6 +520,15 @@ pub(crate) const CREATE_DATA: &str = "
 /// them. Idempotent and cheap once done.
 pub(crate) fn create_data(db: &Connection) -> rusqlite::Result<()> {
 	db.execute_batch(CREATE_DATA)?;
+	// Schema 31: a table from before then has no tags.
+	let tagged: bool = db.query_row(
+		"SELECT EXISTS(SELECT 1 FROM pragma_table_info('notes') WHERE name='tags')",
+		[],
+		|row| row.get(0),
+	)?;
+	if !tagged {
+		db.execute_batch("ALTER TABLE notes ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';")?;
+	}
 	crate::local_changes::install_data(db)
 }
 
@@ -799,7 +809,7 @@ mod tests {
 	fn rows_round_trip_and_upserts_keep_the_columns_they_lack() {
 		let db = Connection::open_in_memory().unwrap();
 		db.execute_batch(CREATE_DATA).unwrap();
-		let note = serde_json::json!({"id": "n1", "color": "rose", "links": [{"id": "h1"}]});
+		let note = serde_json::json!({"id": "n1", "color": "rose", "links": [{"id": "h1"}], "tags": ["Work"]});
 		let note = note.as_object().unwrap();
 		NOTES.upsert(&db, note).unwrap();
 		assert_eq!(NOTES.select_all(&db).unwrap(), vec![note.clone()]);

@@ -24,6 +24,9 @@ pub(super) fn NewItemSheet(
 		calendar_sources,
 		..
 	} = use_context::<DayData>();
+	let search = try_consume_context::<Selection>()
+		.map(|selection| selection.search_state.read().clone())
+		.unwrap_or_default();
 	let current = config.read();
 	let settings = current.calendar.clone();
 	let calendars = calendar_sources();
@@ -45,6 +48,8 @@ pub(super) fn NewItemSheet(
 			start_capture,
 			events: snapshot.read().as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
 			time_format: current.appearance.time_format,
+			appearance: current.appearance.clone(),
+			search,
 			on_config: move |saved| config.set(saved),
 			on_created: move |()| revision.set(revision() + 1),
 			on_close,
@@ -241,11 +246,9 @@ pub(super) fn AuxiliarySheets() -> Element {
 		..
 	} = use_context::<Navigation>();
 	let Panels {
-		mut show_notes,
 		mut show_scratch,
 		mut show_more,
 		mut show_me,
-		mut show_people,
 		mut show_clock,
 		mut show_travel,
 		mut show_log,
@@ -253,19 +256,12 @@ pub(super) fn AuxiliarySheets() -> Element {
 		note_opening,
 		..
 	} = use_context::<Panels>();
-	let Auth {
-		connect_google,
-		connecting,
-		..
-	} = use_context::<Auth>();
 	let DayData {
 		snapshot: snapshot_memo,
 		..
 	} = use_context::<DayData>();
-	let settings = config.read().calendar.clone();
 	let selected_day = current_day();
 	let snapshot = snapshot_memo();
-	let people_store = use_context::<Signal<people::Store>>();
 	let notes_store = use_context::<notes::NotesStore>();
 	let scratch_sheet = show_scratch().map(|page| {
 		rsx! {
@@ -285,13 +281,13 @@ pub(super) fn AuxiliarySheets() -> Element {
 				on_open: move |item| {
 					show_more.set(false);
 					match item {
-						Item::Clock | Item::Alarms => show_clock.set(true),
+						Item::Clock | Item::Alarms => show_clock.set(Some(timekeeping::View::Full)),
 						Item::Tree => page.set(Page::Life),
 						Item::Notepad => show_scratch.set(Some(scratch::Page::Notepad)),
 						Item::Habits => page.set(Page::Habits),
-						Item::Notes => show_notes.set(true),
+						Item::Notes => page.set(Page::Notes),
 						Item::Me => show_me.set(true),
-						Item::People => show_people.set(true),
+						Item::People => page.set(Page::People),
 						Item::Travel => show_travel.set(true),
 						Item::BrainDump => show_scratch.set(Some(scratch::Page::BrainDump)),
 						Item::ScreenTime => page.set(Page::ScreenTime),
@@ -321,36 +317,24 @@ pub(super) fn AuxiliarySheets() -> Element {
 		}
 	});
 
-	let people_settings = settings.clone();
-	let people_sheet = show_people().then(|| {
-		let connect_settings = people_settings.clone();
+	let opened_note = note_opening().map(|id| {
+		let mut note_opening = note_opening;
 		rsx! {
-			people::PeopleSheet {
-				store: people_store,
-				settings: people_settings,
-				connecting,
-				on_reconnect: move |()| {
-					connect_google.call(connect_settings.clone());
-				},
-				on_close: move |()| show_people.set(false),
-			}
-		}
-	});
-
-	let notes_sheet = (show_notes() || note_opening().is_some()).then(|| {
-		rsx! {
-			notes::NotesSheet {
+			notes::OpenedNote {
 				store: notes_store,
-				opening: note_opening,
-				on_close: move |()| show_notes.set(false),
+				id,
+				on_close: move |()| note_opening.set(None),
 			}
 		}
 	});
 
 	rsx! {
-		{scratch_sheet} {more_sheet} {travel_sheet} {people_sheet} {notes_sheet}
+		{scratch_sheet} {more_sheet} {travel_sheet} {opened_note}
 		if show_me() { crate::me::MeSheet { config, on_close: move |()| show_me.set(false) } }
 		if show_about() { about::AboutSheet { on_close: move |()| show_about.set(false) } }
+		if show_clock() == Some(timekeeping::View::Full) {
+			timekeeping::Sheet { on_close: move |()| show_clock.set(None) }
+		}
 		alarms::AlarmEditor { config }
 	}
 }

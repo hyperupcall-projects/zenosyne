@@ -34,7 +34,8 @@ between **Multi-day**, **Month**, and **Agenda**.
 
 As the navbar narrows, the Agenda label disappears first, followed by the
 planning label. On narrower bars, Clock and then Life move to the top of More,
-where Life appears as **Tree**. Clock opens [Time](./clock.md) on desktop and Android.
+where Life appears as **Tree**. Clock opens [Time](./clock.md). On Android it is in
+the navbar only [while something is running](./clock.md#on-the-phone).
 
 ### Moving through time
 

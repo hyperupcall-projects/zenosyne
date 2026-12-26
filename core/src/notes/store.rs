@@ -1,24 +1,31 @@
-//! Database metadata and the one-time import of legacy Markdown properties.
+//! Database metadata, and taking in what a Markdown file's front matter has.
 use std::{collections::HashSet, io, path::Path};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use super::{Library, Note, Saved};
 
-fn metadata(db: &Connection, note: &mut Note) -> io::Result<()> {
-	let stored: Option<(String, String)> = db
+/// Gives a note what is stored for it. Tags in its file, which another editor
+/// put there, join those stored. Says whether that added any.
+fn metadata(db: &Connection, note: &mut Note) -> io::Result<bool> {
+	let stored: Option<(String, String, String)> = db
 		.query_row(
-			"SELECT color,links FROM notes WHERE id=?1",
+			"SELECT color,links,tags FROM notes WHERE id=?1",
 			[&note.id],
-			|row| Ok((row.get(0)?, row.get(1)?)),
+			|row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
 		)
 		.optional()
 		.map_err(io::Error::other)?;
-	if let Some((color, links)) = stored {
+	if let Some((color, links, tags)) = stored {
 		note.color = serde_json::from_value(color.into()).map_err(io::Error::other)?;
 		note.links = serde_json::from_str(&links).map_err(io::Error::other)?;
+		let tags: Vec<String> = serde_json::from_str(&tags).map_err(io::Error::other)?;
+		let found = std::mem::take(&mut note.tags);
+		// Two devices can each have added one in a spelling of their own.
+		note.add_tags(tags);
+		return Ok(note.add_tags(found));
 	}
-	Ok(())
+	Ok(false)
 }
 
 fn insert(db: &Connection, note: &Note, update: bool) -> io::Result<()> {
@@ -26,18 +33,20 @@ fn insert(db: &Connection, note: &Note, update: bool) -> io::Result<()> {
 	let links = serde_json::to_value(&note.links)
 		.map_err(io::Error::other)?
 		.to_string();
+	let tags = serde_json::to_string(&note.tags).map_err(io::Error::other)?;
 	let conflict = if update {
-		"DO UPDATE SET color=excluded.color,links=excluded.links
-         WHERE notes.color IS NOT excluded.color OR notes.links IS NOT excluded.links"
+		"DO UPDATE SET color=excluded.color,links=excluded.links,tags=excluded.tags
+         WHERE notes.color IS NOT excluded.color OR notes.links IS NOT excluded.links
+         OR notes.tags IS NOT excluded.tags"
 	} else {
 		"DO NOTHING"
 	};
 	db.execute(
 		&format!(
-			"INSERT INTO notes(id,color,links) VALUES(?1,?2,?3)
+			"INSERT INTO notes(id,color,links,tags) VALUES(?1,?2,?3,?4)
         ON CONFLICT(id) {conflict}"
 		),
-		params![note.id, color, links],
+		params![note.id, color, links, tags],
 	)
 	.map_err(io::Error::other)?;
 	Ok(())
@@ -45,7 +54,7 @@ fn insert(db: &Connection, note: &Note, update: bool) -> io::Result<()> {
 
 pub(super) fn read(directory: &Path, db: &mut Connection) -> io::Result<Library> {
 	let mut library = Library::read_files(directory)?;
-	// Only a note without an ID, with legacy metadata or with a copied ID is
+	// Only a note without an ID, with metadata in its file or with a copied ID is
 	// written below. Otherwise this takes no write lock, so a reload (on the UI
 	// thread, too) never waits for another connection's writes: in WAL mode
 	// readers do not block on a writer.
@@ -70,16 +79,17 @@ pub(super) fn read(directory: &Path, db: &mut Connection) -> io::Result<Library>
 		if missing_id {
 			note.id = super::local_id();
 		}
-		metadata(&tx, note)?;
+		let mut tagged = metadata(&tx, note)?;
 		// A copied file becomes a separate note, starting with the original's metadata.
 		if !seen.insert(note.id.clone()) {
 			note.id = super::local_id();
 			note.migrate = true;
+			tagged = false;
 		}
 		// An ID-only file can arrive before its database row during sync.
 		// Do not store default metadata, which would be sent as an edit to it.
 		if missing_id || note.migrate {
-			insert(&tx, note, false)?;
+			insert(&tx, note, tagged)?;
 		}
 		if missing_id || note.migrate || note.cleanup {
 			note.cleanup = false;
@@ -148,6 +158,7 @@ mod tests {
 		assert!(!text.contains("color:"));
 		assert!(!text.contains("links:"));
 		assert!(!text.contains("tags:"));
+		assert_eq!(library.notes[0].tags, ["keep"]);
 		assert_eq!(text, format!("---\nid: \"{id}\"\n---\n# Body\n"));
 		drop(db);
 		std::fs::rename(old, directory.path().join("New.md")).unwrap();
@@ -158,6 +169,7 @@ mod tests {
 		assert_eq!(again.notes[0].title, "New");
 		assert_eq!(again.notes[0].color, Pastel::Rose);
 		assert_eq!(again.notes[0].links, library.notes[0].links);
+		assert_eq!(again.notes[0].tags, ["keep"]);
 		let stored: i64 = db
 			.query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
 			.unwrap();
@@ -192,10 +204,12 @@ mod tests {
 			note.color = Pastel::Mint;
 			note.links.clear();
 		});
+		library.tag(&id, "Work");
 		save(&library, directory.path(), &mut db).unwrap();
 		let again = read(directory.path(), &mut db).unwrap();
 		assert_eq!(again.note(&id).unwrap().color, Pastel::Mint);
 		assert!(again.note(&id).unwrap().links.is_empty());
+		assert_eq!(again.note(&id).unwrap().tags, ["Work"]);
 		// An absent file is not a metadata deletion.
 		std::fs::remove_file(directory.path().join("Plan.md")).unwrap();
 		assert!(read(directory.path(), &mut db).unwrap().notes.is_empty());
@@ -245,7 +259,7 @@ mod tests {
 		let directory = tempfile::tempdir().unwrap();
 		std::fs::write(
 			directory.path().join("Synced.md"),
-			"---\nid: synced-note\ntags: [old]\nunused:\n  nested: true\n---\nBody",
+			"---\nid: synced-note\naliases: [old]\nunused:\n  nested: true\n---\nBody",
 		)
 		.unwrap();
 		let mut db = database();
@@ -260,12 +274,51 @@ mod tests {
 				.unwrap(),
 			0
 		);
-		db.execute_batch("INSERT INTO notes VALUES('synced-note','rose','[]');")
-			.unwrap();
-		assert_eq!(
-			read(directory.path(), &mut db).unwrap().notes[0].color,
-			Pastel::Rose
-		);
+		db.execute_batch(
+			"INSERT INTO notes VALUES('synced-note','rose','[]','[\"Work\",\"work\",\"Home\"]');",
+		)
+		.unwrap();
+		let library = read(directory.path(), &mut db).unwrap();
+		assert_eq!(library.notes[0].color, Pastel::Rose);
+		assert_eq!(library.notes[0].tags, ["Work", "Home"]);
+	}
+
+	#[test]
+	fn tags_another_editor_writes_join_those_the_note_has() {
+		let directory = tempfile::tempdir().unwrap();
+		let mut db = database();
+		let mut library = Library::default();
+		let id = library.create("Plan", Vec::new());
+		library.edit(&id, |note| note.color = Pastel::Mint);
+		library.tag(&id, "Work");
+		save(&library, directory.path(), &mut db).unwrap();
+		let path = directory.path().join("Plan.md");
+		for (written, tags) in [
+			("tags: [work, trips]", &["Work", "trips"][..]),
+			(
+				"tags:\n  - \"#Home\"\n  - 'book club'",
+				&["Work", "trips", "Home", "book club"],
+			),
+			(
+				"tags: errands, home",
+				&["Work", "trips", "Home", "book club", "errands"],
+			),
+			("tags:", &["Work", "trips", "Home", "book club", "errands"]),
+		] {
+			std::fs::write(&path, format!("---\nid: {id}\n{written}\n---\nBody")).unwrap();
+			let read_now = read(directory.path(), &mut db).unwrap();
+			assert_eq!(read_now.notes[0].tags, tags, "{written}");
+			assert_eq!(read_now.notes[0].color, Pastel::Mint);
+			// Only the database has them from now on.
+			let text = std::fs::read_to_string(&path).unwrap();
+			assert_eq!(text, format!("---\nid: \"{id}\"\n---\nBody"));
+			assert_eq!(read(directory.path(), &mut db).unwrap(), {
+				let mut same = read_now.clone();
+				same.notes[0].modified_ms =
+					read(directory.path(), &mut db).unwrap().notes[0].modified_ms;
+				same
+			});
+		}
 	}
 
 	#[test]
@@ -287,6 +340,7 @@ mod tests {
 		let mut library = Library::default();
 		let id = library.create("Original", Vec::new());
 		library.edit(&id, |note| note.color = Pastel::Sky);
+		library.tag(&id, "Trips");
 		save(&library, directory.path(), &mut db).unwrap();
 		std::fs::copy(
 			directory.path().join("Original.md"),
@@ -296,6 +350,7 @@ mod tests {
 		let again = read(directory.path(), &mut db).unwrap();
 		assert_ne!(again.notes[0].id, again.notes[1].id);
 		assert!(again.notes.iter().all(|note| note.color == Pastel::Sky));
+		assert!(again.notes.iter().all(|note| note.tags == ["Trips"]));
 		let mut reread = read(directory.path(), &mut db).unwrap();
 		reread.adopt_identities(&again);
 		assert_eq!(reread, again);

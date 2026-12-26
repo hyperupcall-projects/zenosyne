@@ -11,7 +11,8 @@ use zenosyne_core::calendar::colors;
 use zenosyne_core::config::AppearanceSettings;
 use zenosyne_core::dashboards::chart::Surface;
 use zenosyne_core::footer;
-use zenosyne_core::more_menu::{OVERFLOW, PHONE_ROWS};
+use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS};
+use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
 use zenosyne_core::timeblocking::Priority;
@@ -40,12 +41,19 @@ fn motion_rules() -> String {
 .day-picker-week[data-from=\"left\"]{{animation:day-picker-left {press}ms {spring}}}
 .day-picker-week[data-from=\"right\"]{{animation:day-picker-right {press}ms {spring}}}
 .day-picker-day::before{{transition:scale {press}ms {spring},opacity {press}ms {ease_out}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from]{{animation:none}}.life-leaf,.day-picker-day::before{{transition:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] .day-picker-week[data-from]{{animation:none}}
+@keyframes clock-sheet-in{{from{{translate:0 {rise}px;opacity:{faded}}}}}
+@keyframes clock-running-in{{from{{translate:0 -{slide}px;opacity:{faded}}}}}
+@keyframes nav-clock-in{{from{{scale:0;opacity:0}}}}
+.clock-sheet{{animation:clock-sheet-in {press}ms {spring}}}
+.clock-running{{animation:clock-running-in {press}ms {spring}}}
+.nav-clock{{animation:nav-clock-in {press}ms {spring}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock{{animation:none}}.life-leaf,.day-picker-day::before{{transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock){{animation:none}}
 [data-motion=\"off\"] .life-leaf,[data-motion=\"off\"] .day-picker-day::before{{transition:none}}
 ",
 		alpha = growth::BUD_ALPHA,
 		slide = 3.0 * motion::PAGE_SLIDE,
+		rise = 8.0 * motion::PAGE_SLIDE,
 		faded = 1.0 - motion::PAGE_FADE,
 		press = motion::PRESS.as_millis(),
 		spring = motion::css(motion::SPRING),
@@ -325,12 +333,17 @@ fn grid_variables(card: Color, dark: bool) -> String {
 	)
 }
 
-/// Each More tile's color for one scheme, and the ink drawn on it.
+/// Each More tile's color for one scheme, and the ink drawn on it. The pages of
+/// the quick menus and the logs have tiles too while the footer has none of them,
+/// and the clock and
+/// the More button are drawn in some of the same colors.
 fn more_variables(dark: bool) -> String {
 	let mut css = String::new();
 	for item in OVERFLOW
-		.iter()
-		.chain(PHONE_ROWS.iter().flat_map(|row| row.iter()))
+		.into_iter()
+		.chain(PHONE_ROWS.iter().flat_map(|row| row.iter().copied()))
+		.chain(Page::ONLY_HERE.into_iter().filter_map(Page::item))
+		.chain([Item::Logs])
 	{
 		let color = item.color(dark);
 		let slug = item.slug();
@@ -428,7 +441,9 @@ fn fixed_variables() -> String {
 	// Each event supplies its corners; a gesture temporarily overrides them.
 	// `initial` leaves the fallback to the event's own corners active.
 	css.push_str("--event-corners:var(--event-radius);--gesture-corners:initial;");
-	css.push_str("--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;");
+	css.push_str(
+		"--calendar-swipe-x:0px;--calendar-swipe-duration:180ms;--planner-days:1;--preview-days:1;",
+	);
 	// The app frame sets its own border from the joined border depth setting.
 	css.push_str("--app-border-width:0px;");
 	// The desktop's panel footer is 26px; a finger gets a little more.
@@ -468,7 +483,7 @@ fn fixed_variables() -> String {
 
 fn event_paint_rule(parent: &str, name: &str) -> String {
 	format!(
-		"{parent}.grid-event, {parent}.all-day-chip{{--ev-fill:var(--ev-fill-{name},transparent);--ev-ink:var(--ev-ink-{name},var(--text));--ev-edge:var(--ev-edge-{name},var(--event-edge));}}\n"
+		"{parent}:is(.grid-event, .all-day-chip, .preview-item, .preview-chip, .preview-block){{--ev-fill:var(--ev-fill-{name},transparent);--ev-ink:var(--ev-ink-{name},var(--text));--ev-edge:var(--ev-edge-{name},var(--event-edge));}}\n"
 	)
 }
 

@@ -513,6 +513,10 @@ enum Page {
 	Food,
 	/// Quick menu → Fitness Tracker.
 	Fitness,
+	/// Quick menu → Notes.
+	Notes,
+	/// Quick menu → People.
+	People,
 	/// More → Dashboards.
 	Dashboards,
 	/// More → Measurements.
@@ -532,6 +536,8 @@ impl Page {
 			| Self::ScreenTime
 			| Self::Food
 			| Self::Fitness
+			| Self::Notes
+			| Self::People
 			| Self::Dashboards
 			| Self::Measurements => 3,
 			Self::Life => 4,
@@ -1330,7 +1336,7 @@ fn glyph_icon(glyph: zenosyne_core::marks::Glyph) -> Element {
 }
 
 /// One of the icons along the bottom of an event, which opens what it marks:
-/// the note in the notes sheet, or the location on the chosen map. Its touch
+/// the note over the calendar, or the location on the chosen map. Its touch
 /// area reaches past the icon, as the icon alone is too small for a finger.
 fn mark_button(mark: zenosyne_core::marks::Mark, marked: &BlockMarks) -> Element {
 	use zenosyne_core::marks::Mark;
@@ -1339,7 +1345,7 @@ fn mark_button(mark: zenosyne_core::marks::Mark, marked: &BlockMarks) -> Element
 		Mark::Location => ("Open location", None, marked.location.clone()),
 	};
 	// The grid draws outside the app too, for the widget, where there is no
-	// notes sheet to open.
+	// note to open.
 	let opening = try_consume_context::<notes::NoteOpening>();
 	rsx! {
 		span {
@@ -2260,13 +2266,8 @@ mod sheet_tests {
 		fn app() -> Element {
 			let mut store = use_hook(notes::NotesStore::new);
 			use_hook(move || store.library.set(library()));
-			let opening = use_signal(|| None::<String>);
 			rsx! {
-				notes::NotesSheet {
-					store,
-					opening,
-					on_close: |_| {},
-				}
+				notes::NotesPage { store }
 			}
 		}
 		assert_offers(
@@ -2285,13 +2286,8 @@ mod sheet_tests {
 				store.library.set(library);
 				id
 			});
-			let opening = use_signal(move || Some(id));
 			rsx! {
-				notes::NotesSheet {
-					store,
-					opening,
-					on_close: |_| {},
-				}
+				notes::OpenedNote { store, id, on_close: |_| {} }
 			}
 		}
 		assert_offers(

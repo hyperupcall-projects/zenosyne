@@ -528,7 +528,7 @@ fn blank_event() -> Event {
 		details: calendar::Details {
 			task_data: Some(task_db::TaskData {
 				id: 0,
-				metadata: tb::Metadata::default(),
+				metadata: tb::Metadata::for_new_task(),
 			}),
 			..Default::default()
 		},
@@ -1213,7 +1213,7 @@ mod tests {
 		let draft = state.inbox.draft.as_ref().unwrap();
 		let metadata = tb::metadata(draft.event.as_ref().unwrap());
 		assert_eq!(metadata.labels, ["home"]);
-		assert_eq!(metadata.priority, None);
+		assert_eq!(metadata.priority, Some(tb::Priority::P3));
 		assert!(state.task_editor().date.is_empty());
 		let _ = update(&mut state, Action::Title("Plan !2".into()));
 		let _ = update(&mut state, Action::Title("Plan !1".into()));
@@ -1224,7 +1224,7 @@ mod tests {
 		let _ = update(&mut state, Action::Title("Plan".into()));
 		assert_eq!(
 			tb::metadata(state.inbox.draft.as_ref().unwrap().event.as_ref().unwrap()).priority,
-			None
+			Some(tb::Priority::P3)
 		);
 	}
 

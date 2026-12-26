@@ -5,24 +5,53 @@
     z-index: 20;
 }
 
-.clock-popup {
+/* The colors its faces and controls are drawn in, wherever they are. */
+.clock-look {
     --clock-track: var(--edge);
     --clock-sun: #e09a2b;
     --clock-night: color-mix(in srgb, var(--card) 84%, var(--clock-moon));
     --clock-day: color-mix(in srgb, var(--card) 84%, var(--clock-sun));
     --clock-picker-face: color-mix(in srgb, var(--card) 75%, var(--edge));
+}
+
+/* The whole clock, joined to the bottom of the screen. It is as tall for one
+   tool as for another, so that the tools stay under the thumb. */
+.clock-backdrop { padding: 0; }
+.modal.clock-sheet {
+    height: min(90vh, 780px);
+    height: min(90dvh, 780px);
+    max-height: none;
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+    /* Its color goes on below, for when it springs a little past its place. */
+    box-shadow: 0 40px 0 var(--card), var(--shadow-floating);
+}
+
+.clock-sheet > .modal-head { padding-inline: 16px; }
+.clock-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 14px max(16px, env(safe-area-inset-bottom, 0px));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+
+/* What is running, under its button in the navbar. */
+.clock-running {
     position: absolute;
     z-index: 21;
     top: calc(100% + 4px);
     right: 6px;
-    width: min(380px, calc(100% - 12px));
-    max-height: calc(100dvh - 62px);
+    width: min(340px, calc(100% - 12px));
+    max-height: 60dvh;
+    display: grid;
+    gap: 6px;
+    padding: 8px;
     overflow: auto;
     overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 8px;
     border: 1px solid var(--nav-edge);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-menu);
@@ -30,10 +59,17 @@
     color: var(--on-card);
 }
 
-.clock-popup > * { flex: none; }
+.clock-running .clock-item > .btn { min-width: 48px; min-height: 48px; }
+.clock-item-main.clock-running-main { display: flex; align-items: center; gap: 10px; min-height: 48px; color: inherit; }
+.clock-running-main > .clock-running-icon { flex: none; display: grid; color: var(--tool-color); }
+.clock-running-main > .clock-running-text { flex: 1; min-width: 0; display: grid; gap: 3px; color: inherit; }
+.clock-running-text > span:not(.clock-progress) { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.clock-running-main > .clock-running-more { flex: none; font-size: 24px; line-height: 1; }
+
+.clock-body > * { flex: none; }
 .nav-clock[aria-pressed="false"] .clock-nav-drawing { color: var(--text); }
 
-.clock-top { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; }
+.clock-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
 .clock-rail { display: grid; align-content: start; gap: 6px; }
 .clock-stopwatch { --tool-color: var(--more-notepad); }
 .clock-timer { --tool-color: var(--more-notes); }
@@ -42,10 +78,12 @@
 
 .clock-tab {
     position: relative;
-    width: 46px;
-    height: 46px;
+    width: 72px;
+    height: 62px;
     display: grid;
-    place-items: center;
+    place-content: center;
+    justify-items: center;
+    gap: 3px;
     padding: 0;
     border: 1px solid var(--edge);
     border-radius: var(--radius-control);
@@ -58,6 +96,9 @@
     background: color-mix(in srgb, var(--tool-color) 24%, var(--card));
 }
 
+.clock-tab-label { color: var(--muted); font-size: 10.5px; line-height: 1.1; white-space: nowrap; }
+.clock-tab[aria-pressed="true"] .clock-tab-label { color: inherit; font-weight: 700; }
+
 .clock-busy {
     position: absolute;
     top: 5px;
@@ -69,13 +110,14 @@
 }
 
 .clock-dial-area { display: grid; justify-items: center; align-content: start; gap: 3px; }
-.clock-status-dial { display: block; width: min(216px, 100%); aspect-ratio: 1; }
+.clock-status-dial { display: block; width: min(266px, 100%); aspect-ratio: 1; }
 .clock-dial-reading { font-weight: 300; font-variant-numeric: tabular-nums; }
-.clock-popup .btn { min-width: 0; min-height: 38px; padding: 5px 10px; font-size: 13px; }
-.clock-popup button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.clock-look .btn { min-width: 0; min-height: 44px; padding: 6px 12px; font-size: 15px; }
+.clock-look button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .clock-stopwatch-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.clock-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.clock-quick > span { margin-inline: 2px; color: var(--muted); font-size: 11px; }
+.clock-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.clock-quick > span { width: 100%; margin-inline: 2px; color: var(--muted); font-size: 12px; }
+.clock-quick > .btn { flex: 1; padding-inline: 4px; }
 
 .clock-laps { max-height: 190px; overflow: auto; }
 .clock-lap { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; padding: 4px 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -113,15 +155,15 @@
     cursor: pointer;
 }
 
-.clock-item-main > span, .clock-city span { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-.clock-reading { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.clock-item-main > span, .clock-city span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.clock-reading { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .clock-progress { --left: 0; position: relative; overflow: hidden; height: 4px; border-radius: 4px; background: var(--clock-track); }
 .clock-progress::after { content: ""; display: block; height: 100%; width: calc(var(--left) * 100%); background: var(--tool-color); }
 
 .clock-form, .clock-picker { display: grid; gap: 8px; }
 .clock-form-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .clock-form-row > .client-input, .clock-form-row > label { flex: 1; width: 0; min-width: 0; }
-.clock-form .client-input, .clock-world-list ~ .clock-form-row .client-input { min-height: 34px; font-size: 13px; }
+.clock-form .client-input, .clock-world-list ~ .clock-form-row .client-input { min-height: 44px; font-size: 16px; }
 .clock-picker { justify-items: center; }
 .clock-period { display: flex; gap: 4px; width: 100%; border-radius: 999px; padding: 3px; background: var(--clock-picker-face); }
 .clock-period button, .clock-picker-readout button, .clock-picker-dial button {
@@ -130,24 +172,24 @@
     cursor: pointer;
 }
 
-.clock-period button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border-radius: 999px; }
+.clock-period button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 999px; }
 .clock-period button[aria-pressed="true"] { border-color: var(--edge); background: var(--card); box-shadow: var(--shadow-nav); }
 .clock-picker-readout { position: relative; width: 100%; display: grid; place-items: center; padding-inline: 26px; }
 .clock-picker-numbers { position: relative; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
-.clock-picker-numbers button { border-radius: var(--radius-control); min-width: 39px; font-size: 21px; padding: 2px; }
+.clock-picker-numbers button { border-radius: var(--radius-control); min-width: 48px; font-size: 28px; padding: 3px; }
 .clock-picker-numbers .clock-picker-now {
     position: absolute; inset-inline-end: calc(100% + 3px); top: 50%; transform: translateY(-50%);
     display: grid; place-items: center; min-width: 24px; height: 30px;
 }
 .clock-picker-now:hover, .clock-picker-now:active { background: var(--pressed); }
 .clock-picker-numbers button[aria-pressed="true"], .clock-picker-dial button[aria-pressed="true"] { background: var(--accent-soft); color: var(--on-accent-soft); border-color: var(--accent); }
-.clock-step { position: absolute; right: max(0px, calc(50% - 104px)); display: grid; }
-.clock-step button { width: 26px; height: 23px; border-radius: var(--radius-small); }
+.clock-step { position: absolute; right: max(0px, calc(50% - 122px)); display: grid; }
+.clock-step button { width: 34px; height: 28px; border-radius: var(--radius-small); }
 .clock-step button:active { background: var(--pressed); }
 
-.clock-picker-dial { position: relative; width: min(190px, 100%); aspect-ratio: 1; }
+.clock-picker-dial { position: relative; width: min(236px, 100%); aspect-ratio: 1; }
 .clock-picker-dial > svg { display: block; width: 100%; height: 100%; }
-.clock-picker-dial button { position: absolute; transform: translate(-50%, -50%); padding: 0; width: 30px; height: 30px; border-radius: 50%; font-size: 12px; }
+.clock-picker-dial button { position: absolute; transform: translate(-50%, -50%); padding: 0; width: 38px; height: 38px; border-radius: 50%; font-size: 14px; }
 .clock-picker-dial button:active { background: var(--accent-soft); }
 
 .clock-city { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }

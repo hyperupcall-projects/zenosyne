@@ -1,14 +1,16 @@
 //! Markdown notes, one `.md` file per note in the directory set by
 //! `notes.directory` setting, which each device has its own of.
 //!
-//! A note's file name is its title. Front matter holds its stable ID; color
-//! and connections are stored in the database and replicated by database sync.
+//! A note's file name is its title. Front matter holds its stable ID; color,
+//! connections and tags are stored in the database and replicated by database
+//! sync.
 
 #[cfg(target_os = "android")]
 pub mod android;
 mod files;
 pub mod markdown;
 mod store;
+pub mod tags;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -277,6 +279,9 @@ pub struct Note {
 	pub color: Pastel,
 	#[serde(default)]
 	pub links: Vec<Link>,
+	/// Each once, in the order they were added (see [`tags`]).
+	#[serde(default)]
+	pub tags: Vec<String>,
 	/// When it last changed, for sorting.
 	#[serde(default)]
 	pub modified_ms: i64,
@@ -289,7 +294,7 @@ pub struct Note {
 	/// Front matter has unused fields to remove when the file is rewritten.
 	#[serde(skip)]
 	pub(crate) cleanup: bool,
-	/// The Markdown reader found legacy metadata that needs importing.
+	/// The Markdown reader found metadata that needs importing.
 	#[serde(skip)]
 	pub(crate) migrate: bool,
 }
@@ -307,7 +312,7 @@ impl Note {
 		self.links.iter().any(|own| own.covers(link))
 	}
 
-	/// Nothing the user would miss: an abandoned "New note".
+	/// Nothing the user would miss: an abandoned "New note", whatever its tags.
 	pub fn is_blank(&self) -> bool {
 		self.title.trim().is_empty() && self.body.trim().is_empty() && self.links.is_empty()
 	}
@@ -318,6 +323,7 @@ impl Note {
 			&& self.body == other.body
 			&& self.color == other.color
 			&& self.links == other.links
+			&& self.tags == other.tags
 	}
 }
 
@@ -470,6 +476,7 @@ impl Library {
 			body: String::new(),
 			color: Pastel::default(),
 			links,
+			tags: Vec::new(),
 			modified_ms: crate::clock::now().timestamp_millis(),
 			revision: 1,
 			file: None,
@@ -582,9 +589,11 @@ impl Library {
 		notes
 	}
 
-	/// The notes matching a search of their titles and text, newest first.
+	/// The notes matching a search of their titles, text and tags, newest
+	/// first. A tag is also found with its `#`.
 	pub fn search(&self, query: &str) -> Vec<&Note> {
 		let query = query.trim().to_lowercase();
+		let tag = query.trim_start_matches('#').trim_start();
 		let mut notes: Vec<&Note> = self
 			.notes
 			.iter()
@@ -592,6 +601,8 @@ impl Library {
 				query.is_empty()
 					|| note.display_title().to_lowercase().contains(&query)
 					|| note.body.to_lowercase().contains(&query)
+					|| (!tag.is_empty()
+						&& note.tags.iter().any(|own| own.to_lowercase().contains(tag)))
 			})
 			.collect();
 		notes.sort_by_key(|note| std::cmp::Reverse(note.modified_ms));

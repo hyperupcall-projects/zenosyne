@@ -22,7 +22,7 @@ with editors and other tools opening in sheets:
   closes; text and controls keep their normal size. **View → Other → Zoom**
   also offers **Zoom in**, **Reset zoom** and **Zoom out**.
 - Adding tasks (with the desktop's quick-add keywords), events and time blocks.
-- Notes, with Markdown, colors and connections, kept as Markdown files in the
+- Notes, with Markdown, colors, tags and connections, kept as Markdown files in the
   notes directory chosen on each device.
 - Search and filters for the day.
 - In an event’s **Other → Hidden** section, save **Hide from calendar** to hide
@@ -44,10 +44,12 @@ with editors and other tools opening in sheets:
   and filters (hold a row to drag it in manual order), each habit's page with its
   charts, notes and calendar events, the add and edit form, the day dialog with
   its logs, archiving, deleting and CSV export (to the Download folder).
-- **Clock** in the navbar opens the stopwatch, countdown timers, alarms and
-  world clocks. On narrow screens it moves into **More**. See [Time](../docs/clock.md).
+- **Timer** in the quick menu opens the clock at the bottom of the screen: the
+  stopwatch, countdown timers, alarms and world clocks. The navbar has a clock icon
+  only while one of them is running, which lists just those. See
+  [Time](../docs/clock.md#on-the-phone).
 - **Clock → Alarm** lets you add, edit and delete dated alarms with a label and
-  sound. **Actions → Set alarm**, or **Pick on timeline** in the Clock popup, opens a
+  sound. **Actions → Set alarm**, or **Pick on timeline** in the clock, opens a
   purple needle on the calendar. Drag it to the exact minute or tap a time,
   then press **Set alarm** in the bottom bar to confirm; **Cancel** discards the
   selection. One finger still scrolls away from the needle, and two fingers
@@ -91,7 +93,7 @@ with editors and other tools opening in sheets:
   Stretch breaks, urge surfing, scheduled notifications, and Screen time and
   Focus home-screen widgets. An accessibility service enforces the rules with
   the app closed. See [Screen time](../docs/screen-time.md).
-- People (**More → People**): search the contacts of the Google account the
+- People (**Quick menu → People**): search the contacts of the Google account the
   calendar is signed in with, and its Workspace directory, then edit a
   contact's name, company, emails, phones, addresses, websites, labels and
   notes. A directory entry can be added to your contacts. The desktop's extra
@@ -125,6 +127,11 @@ These stay on the desktop: the dock and panel, global shortcuts, the
 Pomodoro timer, the
 extra Google accounts, and the Slack and browser integrations, which reach the phone as
 ordinary tasks.
+
+The Add sheet has the desktop's tabs for a task, an event, a time block and a
+habit. **View in calendar** at its foot shows what is about to be added over the
+day or week it lands in (`create/preview.rs`; what it shows is worked out in
+`core/src/calendar/preview.rs`, which the desktop uses too).
 
 The Add sheet supports voice task input, taking a picture, pasting a copied image,
 and choosing screenshots or photos. Recognition uses the desktop's model settings
@@ -279,9 +286,10 @@ the Month button above the schedule returns to the full month. **Tasks** shows t
 lists beneath the navigation. The lists take the same tasks as the desktop's and save the same
 sort settings; Backlog has a picker on each task for its planning horizon in
 place of dragging. At widths above 820px, Tasks keeps the grid beside
-its list. **More** is a set of picture tiles: **Notepad**, **Habits** beside **Notes**,
-**Screen time**, **People**, **Travel** beside **Brain dump**, and **About**. On narrower screens
-**Clock** and **Tree** can also appear at the top of **More**.
+its list. **More** is a set of picture tiles: **Tree** on narrow screens, **Notepad** beside
+**Dashboards**, **Travel** beside **Brain dump**, and **Measurements** beside **About**. The clock, Notes,
+People, Me and the trackers are in the [quick menus](../docs/tasks.md#the-quick-menu), and
+have a tile in **More** only while no circle opens them.
 
 ## What the day view shows
 

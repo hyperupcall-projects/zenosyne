@@ -555,7 +555,7 @@ pub struct State {
 	/// Last disk snapshot, including our own writes, to ignore save echoes.
 	disk_config: Config,
 	pub encryption_password: crate::sealed_token::PasswordEntry,
-	pub quick_menu_editor: ui::quick_menu_editor::Editor,
+	pub bottom_navigation: ui::bottom_navigation::Editor,
 	pub sync_server: crate::sync_server::Entry,
 	/// Why settings are not reaching the disk.
 	pub config_error: Option<String>,
@@ -697,8 +697,8 @@ pub enum NotepadMessage {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SettingsMessage {
-	/// Something was picked out or changed in the drawing of the quick menus.
-	QuickMenus(ui::quick_menu_editor::Action),
+	/// Something was picked out or changed in the drawing of the footer.
+	BottomNavigation(ui::bottom_navigation::Action),
 	EncryptionPassword(crate::sealed_token::Secret),
 	SaveEncryptionPassword,
 	EncryptionPasswordSaved(Result<&'static str, String>),
@@ -1280,7 +1280,7 @@ impl State {
 			save_queued: false,
 			disk_config: config.clone(),
 			encryption_password: Default::default(),
-			quick_menu_editor: Default::default(),
+			bottom_navigation: Default::default(),
 			sync_server: Default::default(),
 			config_error: None,
 			errors: errors::Errors::default(),

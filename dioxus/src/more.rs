@@ -2,10 +2,10 @@
 
 use crate::back::Back;
 use dioxus::prelude::*;
-use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS, Shape};
+use zenosyne_core::more_menu::{Item, PHONE_ROWS, Shape};
 
-/// `left_out` are the pages that no circle of the quick menus opens, which have
-/// tiles here until one does.
+/// `left_out` is what no button or circle in the footer opens, which has tiles
+/// here until one does.
 #[component]
 pub fn MoreSheet(
 	left_out: Vec<Item>,
@@ -14,9 +14,7 @@ pub fn MoreSheet(
 ) -> Element {
 	let alone = left_out.len() % 2 == 1;
 	let last = left_out.len().saturating_sub(1);
-	let tiles = OVERFLOW
-		.into_iter()
-		.map(|item| (item, true))
+	let tiles = std::iter::once((Item::Tree, true))
 		.chain(PHONE_ROWS.iter().flat_map(|row| {
 			let wide = row.len() == 1;
 			row.iter().map(move |&item| (item, wide))
@@ -54,7 +52,6 @@ pub fn MoreSheet(
 							button {
 								key: "{item.slug()}",
 								class: match item {
-									Item::Clock => "more-tile more-tile-wide more-clock",
 									Item::Tree => "more-tile more-tile-wide more-tree",
 									_ if wide => "more-tile more-tile-wide",
 									_ => "more-tile",
@@ -231,13 +228,9 @@ mod tests {
 		let html = render(Vec::new());
 		let mut from = 0;
 		for label in [
-			"Clock",
 			"Tree",
 			"Notepad",
-			"Notes",
 			"Dashboards",
-			"Me",
-			"People",
 			"Travel",
 			"Brain dump",
 			"Measurements",
@@ -249,11 +242,12 @@ mod tests {
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 11, "{html}");
-		assert_eq!(html.matches("more-tile-wide").count(), 3, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 7, "{html}");
+		assert_eq!(html.matches("more-tile-wide").count(), 1, "{html}");
 		// These are in the quick menus.
 		for page in zenosyne_core::quick_menu::Page::ONLY_HERE {
-			assert!(!html.contains(page.label()), "{page:?}: {html}");
+			let label = format!(">{}<", page.item().unwrap().label());
+			assert!(!html.contains(&label), "{page:?}: {html}");
 		}
 	}
 
@@ -275,6 +269,25 @@ mod tests {
 			assert!(html.contains(&format!(">{label}<")), "{label}: {html}");
 		}
 		assert!(!html.contains(">Fitness Tracker<"));
+	}
+
+	#[test]
+	fn a_page_that_loses_its_circle_has_a_tile_in_color() {
+		use zenosyne_core::quick_menu::{Choice, Edit, MobileSettings, Page};
+		let css = crate::style::preview_css();
+		for page in Page::ONLY_HERE {
+			let mut settings = MobileSettings::default();
+			let place = settings.place(Choice::Open(page)).unwrap();
+			settings.edit(Edit::Remove(place));
+			let html = render(settings.left_out().collect());
+			let item = page.item().unwrap();
+			assert!(html.contains(&format!(">{}<", item.label())), "{html}");
+			let slug = item.slug();
+			for color in [format!("--more-{slug}"), format!("--more-ink-{slug}")] {
+				assert!(html.contains(&format!("var({color})")), "{color}");
+				assert!(css.contains(&format!("{color}:")), "{color}");
+			}
+		}
 	}
 
 	#[test]

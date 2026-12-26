@@ -7,6 +7,7 @@
 mod about;
 pub mod alarms;
 mod anchored_menu;
+pub mod bottom_navigation;
 pub mod brain_dump;
 pub mod button;
 pub mod calendar;
@@ -40,7 +41,6 @@ pub(crate) mod pane_actions;
 pub mod people;
 mod pick_area;
 mod quick_menu;
-pub mod quick_menu_editor;
 pub mod recurrence;
 pub mod reminders;
 mod resize_handle;
@@ -78,6 +78,7 @@ use crate::app::{Message, Popup, Screen, State};
 use crate::motion::Nav;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
+use zenosyne_core::quick_menu::{Choice, Slot, Wide};
 use zenosyne_core::theme::plan_layout::{PlanLayout, SWITCH_INTERVAL_LABEL};
 
 use layout::Metrics;
@@ -1100,7 +1101,7 @@ fn plan_active(state: &State) -> bool {
 }
 
 /// The picture and the name of the switch between the task lists and the
-/// timeline, which is at the top left and in the middle of the footer: the one it
+/// timeline, which is at the top left and usually in the footer: the one it
 /// was last on, `size` tall, with the other in its corner.
 fn agenda_tasks_face<'a>(
 	state: &'a State,
@@ -1161,7 +1162,7 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 	nav_target(switch, label, "nav-agenda-tasks", true)
 }
 
-/// The same switch in the middle of the footer.
+/// The same switch as a wide button of the footer.
 fn footer_switch<'a>(state: &'a State) -> Element<'a, Message> {
 	let active = state.current_agenda_or_tasks().is_some();
 	let padding = Padding {
@@ -1589,59 +1590,150 @@ fn footer_divider(theme: &iced::Theme) -> iced::widget::rule::Style {
 	}
 }
 
-/// The bottom action bar, laid out as the phone's is, in thirds: background
-/// activity / Logs, the switch between the task lists and the timeline, and the
-/// Add button and its hand, which opens the add form. A [quick menu](quick_menu)'s
+/// How much room a wide button of the footer has for what it says.
+#[derive(Clone, Copy)]
+struct WideRoom {
+	width: f32,
+	/// A picture and "Logs" need this much. In less, the labels go and only the
+	/// pictures are left.
+	labels: bool,
+	gap: f32,
+	pad: f32,
+}
+
+impl WideRoom {
+	fn new(width: f32) -> Self {
+		let compact = width < 90.0;
+		Self {
+			width,
+			labels: width >= 62.0,
+			gap: if compact { 4.0 } else { 6.0 },
+			pad: if compact { 4.0 } else { 6.0 },
+		}
+	}
+
+	/// Whether a picture and `name` fit beside each other.
+	fn fits(self, name: &str) -> bool {
+		let letters = name.chars().count() as f32 * NAV_LABEL * 0.62;
+		self.labels && FOOTER_ICON + self.gap + letters + 2.0 * self.pad <= self.width
+	}
+}
+
+/// One of the footer's wide buttons, which does what Settings chose for it.
+fn wide_button<'a>(state: &'a State, slot: Slot, width: f32) -> Element<'a, Message> {
+	let room = WideRoom::new(width);
+	match state.config.mobile.wide(slot) {
+		Wide::Logs => activity_button(state, room),
+		Wide::Toggle => footer_switch(state),
+		Wide::Add => add_button(room),
+		Wide::Circle(choice) => choice_button(state, slot, choice, room),
+	}
+}
+
+/// Opens the add form.
+fn add_button<'a>(room: WideRoom) -> Element<'a, Message> {
+	let label = room.labels.then(|| {
+		text(footer::ADD_LABEL)
+			.size(NAV_LABEL)
+			.wrapping(text::Wrapping::None)
+	});
+	let content = row![footer_icon(FooterIcon::Manual, FOOTER_ICON)]
+		.push(label)
+		.spacing(room.gap)
+		.align_y(Alignment::Center);
+	let button = wide_face(content, room)
+		.style(controls::footer_neutral)
+		.on_press(Message::Inbox(crate::inbox::Action::NewTask));
+	wide_tip(button, footer::ADD_LABEL.to_owned())
+		.id("panel-add-task")
+		.into()
+}
+
+/// Does what a circle of the quick menus could. A page that is only on the phone
+/// is dimmed.
+fn choice_button<'a>(
+	state: &State,
+	slot: Slot,
+	choice: Choice,
+	room: WideRoom,
+) -> Element<'a, Message> {
+	let pressed = match choice {
+		Choice::Open(page) => state.motion.pressed(Nav::of(page)),
+		Choice::Add(_) => None,
+	};
+	let face = quick_menu::Face::of(choice, &state.config.calendar).pressed(pressed);
+	let picture = iced::widget::canvas(face)
+		.width(FOOTER_ICON)
+		.height(FOOTER_ICON);
+	let label = room.fits(choice.name()).then(|| {
+		text(choice.name())
+			.size(NAV_LABEL)
+			.wrapping(text::Wrapping::None)
+	});
+	let content = row![picture]
+		.push(label)
+		.spacing(room.gap)
+		.align_y(Alignment::Center);
+	let current = quick_menu::is_current(state, choice);
+	let button = wide_face(content, room)
+		.style(move |theme: &iced::Theme, status| {
+			let mut style = controls::footer_neutral(theme, status);
+			if current && status == button::Status::Active {
+				let weak = theme.extended_palette().primary.weak;
+				style.background = Some(weak.color.into());
+				style.text_color = weak.text;
+			}
+			style
+		})
+		.on_press_maybe(quick_menu::message(choice).map(Message::Navigation));
+	wide_tip(button, quick_menu::caption(choice))
+		.id(format!("panel-wide-{}", slot.slug()))
+		.into()
+}
+
+fn wide_face<'a>(
+	content: impl Into<Element<'a, Message>>,
+	room: WideRoom,
+) -> button::Button<'a, Message> {
+	button(
+		container(content)
+			.clip(true)
+			.width(Fill)
+			.height(Fill)
+			.center_x(Fill)
+			.center_y(Fill),
+	)
+	.width(Fill)
+	.height(Fill)
+	.padding(Padding::from([0.0, room.pad]))
+}
+
+fn wide_tip<'a>(
+	button: button::Button<'a, Message>,
+	tip: String,
+) -> iced::widget::Container<'a, Message> {
+	container(tooltip(button, text(tip).size(12), tooltip::Position::Top).style(controls::surface))
+		.width(Fill)
+		.height(Fill)
+}
+
+/// The bottom action bar, laid out as the phone's is, in thirds: three wide
+/// buttons, usually background activity / Logs, the switch between the task lists
+/// and the timeline, and Add, which opens the add form. A [quick menu](quick_menu)'s
 /// button stands where each two meet. Its words are the size of the navigation's,
 /// and its pictures nearly fill the bar's height.
 fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> Element<'a, Message> {
 	let space = quick_menu::space(available_width);
-	// What is left of an outer third beside half a button.
+	// What is left of an outer third beside half a button, and of the middle one
+	// between two halves.
 	let third = available_width / 3.0 - space / 2.0;
-	let compact = third < 90.0;
-	// A picture and "Logs" need this much. On a narrower bar the labels go and
-	// only the pictures are left.
-	let labels = third >= 62.0;
-	let font_size = NAV_LABEL;
-	let icon_size = FOOTER_ICON;
-	let gap = if compact { 4.0 } else { 6.0 };
-	let pad = if compact { [0, 4] } else { [0, 6] };
-
-	let new = row![footer_icon(FooterIcon::Manual, icon_size)]
-		.push(labels.then(|| {
-			text(footer::ADD_LABEL)
-				.size(font_size)
-				.wrapping(text::Wrapping::None)
-		}))
-		.spacing(gap)
-		.align_y(Alignment::Center);
-	let new = container(
-		tooltip(
-			button(
-				container(new)
-					.clip(true)
-					.width(Fill)
-					.height(Fill)
-					.center_x(Fill)
-					.center_y(Fill),
-			)
-			.width(Fill)
-			.height(Fill)
-			.padding(pad)
-			.style(crate::ui::controls::footer_neutral)
-			.on_press(Message::Inbox(crate::inbox::Action::NewTask)),
-			text(footer::ADD_LABEL).size(12),
-			tooltip::Position::Top,
-		)
-		.style(crate::ui::controls::surface),
-	)
-	.id("panel-add-task")
-	.width(Fill)
-	.height(Fill);
-
-	// The longest thing the activity says, "Retrying...", with its picture.
-	let roomy = third >= 97.0;
-	let logs = activity_button(state, labels, roomy, font_size, icon_size, gap, pad);
+	let [left, middle, right] = Slot::ALL.map(|slot| {
+		let room = match slot {
+			Slot::Middle => third - space / 2.0,
+			Slot::Left | Slot::Right => third,
+		};
+		wide_button(state, slot, room)
+	});
 	// Where a quick menu's button stands.
 	let standing = || {
 		container(Space::new())
@@ -1653,11 +1745,11 @@ fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> El
 			})
 	};
 	let buttons = row![
-		container(logs).width(third).height(Fill),
+		container(left).width(third).height(Fill),
 		standing(),
-		footer_switch(state),
+		middle,
 		standing(),
-		container(new).width(third).height(Fill),
+		container(right).width(third).height(Fill),
 	]
 	.spacing(0)
 	.width(Fill)
@@ -1690,64 +1782,39 @@ fn footer_status(status: crate::ui::button::Status, open: bool) -> crate::ui::bu
 	}
 }
 
-/// The foot of the panel's left side: what is happening in the background,
-/// or "Logs" when nothing is. It opens the log either way, as its tooltip
+/// Usually the foot of the panel's left side: what is happening in the
+/// background, or "Logs" when nothing is. It opens the log either way, as its tooltip
 /// says. A failure left unread tints the button until that press.
 /// Without room for both, a label that says more than "Logs" stands alone.
-fn activity_button<'a>(
-	state: &State,
-	labels: bool,
-	roomy: bool,
-	font_size: f32,
-	icon_size: f32,
-	gap: f32,
-	pad: [u16; 2],
-) -> Element<'a, Message> {
+fn activity_button<'a>(state: &State, room: WideRoom) -> Element<'a, Message> {
 	let unseen = state.activity.unseen_failure;
 	let open = state.activity.open;
-	let label = labels.then(|| {
+	// The longest thing it says, "Retrying...", with its picture.
+	let roomy = room.width >= 97.0;
+	let label = room.labels.then(|| {
 		text(state.activity.label().to_owned())
-			.size(font_size)
+			.size(NAV_LABEL)
 			.wrapping(text::Wrapping::None)
 	});
-	let picture = roomy || !labels || state.activity.label() == footer::LOGS_LABEL;
+	let picture = roomy || !room.labels || state.activity.label() == footer::LOGS_LABEL;
 	let content = row![]
-		.push(picture.then(|| footer_icon(FooterIcon::Logs, icon_size)))
+		.push(picture.then(|| footer_icon(FooterIcon::Logs, FOOTER_ICON)))
 		.push(label)
-		.spacing(gap)
+		.spacing(room.gap)
 		.align_y(Alignment::Center);
-	let button = button(
-		container(content)
-			.clip(true)
-			.width(Fill)
-			.height(Fill)
-			.center_x(Fill)
-			.center_y(Fill),
-	)
-	.width(Fill)
-	.height(Fill)
-	.padding(pad)
-	.style(move |theme: &iced::Theme, status| {
-		let status = footer_status(status, open);
-		if unseen {
-			crate::ui::controls::footer_alert(theme, status)
-		} else {
-			crate::ui::controls::footer_neutral(theme, status)
-		}
-	})
-	.on_press(Message::Navigation(NavigationMessage::ActivityLogToggled));
-	container(
-		tooltip(
-			button,
-			text(footer::LOGS_TIP).size(12),
-			tooltip::Position::Top,
-		)
-		.style(crate::ui::controls::surface),
-	)
-	.id("activity-status")
-	.width(Fill)
-	.height(Fill)
-	.into()
+	let button = wide_face(content, room)
+		.style(move |theme: &iced::Theme, status| {
+			let status = footer_status(status, open);
+			if unseen {
+				crate::ui::controls::footer_alert(theme, status)
+			} else {
+				crate::ui::controls::footer_neutral(theme, status)
+			}
+		})
+		.on_press(Message::Navigation(NavigationMessage::ActivityLogToggled));
+	wide_tip(button, footer::LOGS_TIP.to_owned())
+		.id("activity-status")
+		.into()
 }
 
 /// The space either side of a log entry's time, inside its copy button.

@@ -72,6 +72,27 @@ pub(super) fn has(page: Page) -> bool {
 	!matches!(page, Page::Food | Page::ScreenTime | Page::Fitness)
 }
 
+/// What a circle or a wide button does, unless only the phone can.
+pub(super) fn message(choice: Choice) -> Option<NavigationMessage> {
+	match choice {
+		Choice::Add(action) => Some(NavigationMessage::QuickAction(action)),
+		Choice::Open(page) => has(page).then_some(NavigationMessage::QuickPage(page)),
+	}
+}
+
+/// What it says when it is pointed at.
+pub(super) fn caption(choice: Choice) -> String {
+	match message(choice) {
+		Some(_) => choice.label().to_owned(),
+		None => format!("{choice} is only on the phone"),
+	}
+}
+
+/// Whether what it opens is the page or the view of the calendar on show.
+pub(super) fn is_current(state: &State, choice: Choice) -> bool {
+	matches!(choice, Choice::Open(page) if showing(state, page))
+}
+
 /// Whether a page or a view of the calendar is the one on show.
 fn showing(state: &State, page: Page) -> bool {
 	let screen = match page {
@@ -81,6 +102,7 @@ fn showing(state: &State, page: Page) -> bool {
 		Page::Life => Screen::Life,
 		Page::Notes => Screen::Notes,
 		Page::People => Screen::People,
+		Page::Me => Screen::Me,
 		Page::Habits => Screen::Habits,
 		Page::Timer | Page::Food | Page::ScreenTime | Page::Fitness => return false,
 	};
@@ -115,11 +137,8 @@ fn quick_menu<'a>(state: &State, side: Side, size: Size, width: f32) -> QuickMen
 		.choices()
 		.map(|choice| Circle {
 			face: Face::of(choice, &state.config.calendar),
-			message: match choice {
-				Choice::Add(action) => Some(NavigationMessage::QuickAction(action)),
-				Choice::Open(page) => has(page).then_some(NavigationMessage::QuickPage(page)),
-			},
-			current: matches!(choice, Choice::Open(page) if showing(state, page)),
+			message: message(choice),
+			current: is_current(state, choice),
 		})
 		.collect();
 	let counts = fan.counts();
@@ -139,12 +158,7 @@ fn quick_menu<'a>(state: &State, side: Side, size: Size, width: f32) -> QuickMen
 		);
 	}
 	for circle in &circles {
-		let label = circle.face.choice.label();
-		let label = if circle.message.is_some() {
-			label.to_owned()
-		} else {
-			format!("{label} is only on the phone")
-		};
+		let label = caption(circle.face.choice);
 		texts.push(text(label).size(14).font(BOLD).center().into());
 	}
 	texts.push(text(side.label()).size(12).into());
@@ -1012,10 +1026,27 @@ pub(super) struct Face {
 	choice: Choice,
 	/// The disc behind the glyph of a kind of item.
 	disc: Color,
+	/// When its button was pressed, for its picture to move.
+	pressed: Option<Instant>,
 }
 
 impl canvas::Program<Message> for Face {
 	type State = ();
+
+	fn update(
+		&self,
+		_state: &mut (),
+		event: &Event,
+		_bounds: Rectangle,
+		_cursor: mouse::Cursor,
+	) -> Option<canvas::Action<Message>> {
+		let redrawn = matches!(
+			event,
+			Event::Window(iced::window::Event::RedrawRequested(_))
+		);
+		let moving = playing(self.pressed, Instant::now()).is_some();
+		(redrawn && moving).then(canvas::Action::request_redraw)
+	}
 
 	fn draw(
 		&self,
@@ -1027,7 +1058,8 @@ impl canvas::Program<Message> for Face {
 	) -> Vec<canvas::Geometry> {
 		let mut frame = Frame::new(renderer, bounds.size());
 		let dark = theme.extended_palette().is_dark;
-		self.paint(&mut frame, bounds.width, dark, None);
+		let played = playing(self.pressed, Instant::now());
+		self.paint(&mut frame, bounds.width, dark, played);
 		vec![frame.into_geometry()]
 	}
 }
@@ -1039,7 +1071,15 @@ impl Face {
 			Choice::Add(QuickAction::Habit) => settings.habit_color(),
 			_ => colors::DEFAULT_EVENT,
 		};
-		Self { choice, disc }
+		Self {
+			choice,
+			disc,
+			pressed: None,
+		}
+	}
+
+	pub(super) fn pressed(self, pressed: Option<Instant>) -> Self {
+		Self { pressed, ..self }
 	}
 
 	/// The picture, `played` of the way through its movement.
@@ -1115,7 +1155,7 @@ mod tests {
 	use crate::app::{Sidebar, update};
 	use crate::calendar::DraftKind;
 	use iced_test::Simulator;
-	use zenosyne_core::quick_menu::{Edit, Place};
+	use zenosyne_core::quick_menu::{Edit, Place, Slot, Wide};
 
 	fn state() -> State {
 		let mut state = State::blank();
@@ -1223,6 +1263,109 @@ mod tests {
 	}
 
 	#[test]
+	fn the_wide_buttons_do_what_was_chosen_for_them() {
+		let choose = |state: &mut State, slot, wide| {
+			state.config.mobile.edit(Edit::ChooseWide(slot, wide));
+		};
+		let mut state = state();
+		choose(
+			&mut state,
+			Slot::Left,
+			Wide::Circle(Choice::Open(Page::Notes)),
+		);
+		choose(&mut state, Slot::Middle, Wide::Add);
+		choose(
+			&mut state,
+			Slot::Right,
+			Wide::Circle(Choice::Open(Page::Food)),
+		);
+		{
+			let mut ui = simulator(&state, 400.0);
+			let mut x = |id| ui.find(Id::new(id)).unwrap().bounds().x;
+			assert!(x("panel-wide-left") < x("panel-add-task"));
+			assert!(x("panel-add-task") < x("panel-wide-right"));
+			for gone in ["activity-status", "panel-agenda-tasks"] {
+				assert!(ui.find(Id::new(gone)).is_err(), "{gone}");
+			}
+		}
+		let before = state.screen;
+		// Only the phone has this page.
+		click(&mut state, "panel-wide-right");
+		assert_eq!(state.screen, before);
+		click(&mut state, "panel-wide-left");
+		assert_eq!(state.screen, Screen::Notes);
+		assert!(
+			state
+				.motion
+				.pressed(crate::motion::Nav::of(Page::Notes))
+				.is_some()
+		);
+
+		// The logs are in More instead.
+		state.popup = Some(Popup::MoreMenu);
+		let messages = {
+			let mut ui = simulator(&state, 400.0);
+			ui.click("Logs").unwrap();
+			ui.into_messages().collect()
+		};
+		apply(&mut state, messages);
+		assert!(state.activity.open);
+		assert_eq!(state.popup, None);
+	}
+
+	#[test]
+	fn a_wide_button_of_any_page_fits_any_panel() {
+		for width in [180.0, 260.0, 400.0] {
+			for wide in Wide::all() {
+				for slot in Slot::ALL {
+					let mut state = state();
+					state.sidebar.as_mut().unwrap().width = width;
+					state.config.mobile.edit(Edit::ChooseWide(slot, wide));
+					let mut ui = simulator(&state, width + state.screen_margin_width());
+					let footer = ui.find(Id::new("panel-footer")).unwrap().bounds();
+					let id = match wide {
+						Wide::Logs => "activity-status".to_owned(),
+						Wide::Toggle => "panel-agenda-tasks".to_owned(),
+						Wide::Add => "panel-add-task".to_owned(),
+						Wide::Circle(_) => format!("panel-wide-{}", slot.slug()),
+					};
+					let button = ui.find(Id::from(id)).unwrap().bounds();
+					assert!(footer.x <= button.x + 0.5, "{wide}");
+					assert!(button.x + button.width <= footer.x + footer.width + 0.5);
+				}
+			}
+		}
+	}
+
+	/// Writes the bar as images to `ZENOSYNE_BAR_PREVIEW`, to look over.
+	#[test]
+	fn wide_buttons_preview() {
+		let Some(folder) = std::env::var_os("ZENOSYNE_BAR_PREVIEW") else {
+			return;
+		};
+		crate::fonts::install();
+		let open = |page| Wide::Circle(Choice::Open(page));
+		for (name, wide) in [
+			("usual", Wide::USUAL),
+			(
+				"pages",
+				[open(Page::MultiDay), open(Page::Month), open(Page::Food)],
+			),
+			("moved", [Wide::Toggle, Wide::Logs, open(Page::Life)]),
+		] {
+			let mut state = state();
+			state.config.mobile.wide = wide;
+			let theme = crate::theme::Catalog::built_in()
+				.resolve("Light")
+				.theme
+				.clone();
+			let mut ui = simulator(&state, 400.0);
+			let path = std::path::Path::new(&folder).join(format!("desk-{name}"));
+			ui.snapshot(&theme).unwrap().matches_image(path).unwrap();
+		}
+	}
+
+	#[test]
 	fn a_click_opens_one_menu_and_a_second_one_or_escape_closes_it() {
 		for (side, names, others) in [
 			(
@@ -1237,10 +1380,11 @@ mod tests {
 				&[
 					"Timer",
 					"Multi-day",
-					"Notes",
+					"Me",
 					"Life",
 					"Month",
 					"People",
+					"Notes",
 					"Agenda",
 				],
 				"Record voice",
@@ -1274,6 +1418,7 @@ mod tests {
 			(Page::Life, Screen::Life),
 			(Page::Notes, Screen::Notes),
 			(Page::People, Screen::People),
+			(Page::Me, Screen::Me),
 		] {
 			let mut sliding = state();
 			slide(&mut sliding, Choice::Open(page));
@@ -1292,16 +1437,16 @@ mod tests {
 	}
 
 	#[test]
-	fn the_views_go_up_through_the_middle_of_the_right_menu() {
+	fn the_views_go_up_through_the_rungs_of_the_right_menu() {
 		let up = [Page::MultiDay, Page::Month, Page::Agenda];
 		let views = [
 			CalendarView::Day,
 			CalendarView::Month,
 			CalendarView::Schedule,
 		];
-		for ((page, view), reach) in up.into_iter().zip(views).zip(menu::REACH) {
+		for (page, view) in up.into_iter().zip(views) {
 			let mut state = state();
-			slide_through(&mut state, Side::Right, &[(0.0, reach)]);
+			slide(&mut state, Choice::Open(page));
 			assert_eq!((state.view, state.plan_view), (view, view), "{page:?}");
 			assert_eq!(state.popup, None);
 			assert!(showing(&state, page), "{page:?}");

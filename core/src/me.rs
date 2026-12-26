@@ -1,4 +1,4 @@
-//! More → Me: weight, height, birthday and gender, which the Food Tracker's
+//! Me: weight, height, birthday and gender, which the Food Tracker's
 //! goals and the energy of a workout are worked out from.
 //!
 //! What is typed is kept as text in a [`Form`] until it is saved. The
