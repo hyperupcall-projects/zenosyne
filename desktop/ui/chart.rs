@@ -1,6 +1,8 @@
 //! Draws the shapes of [`zenosyne_core::dashboards::chart`], and tells what
 //! is under the pointer.
 
+use std::borrow::Cow;
+
 use iced::border::Radius;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineDash, LineJoin, Path, Stroke};
 use iced::widget::{Space, column, container, row, text, tooltip};
@@ -26,7 +28,7 @@ pub(super) fn surface(theme: &Theme) -> Surface {
 /// A widget's chart, as big as it is let. `on_hover` is told the spot the
 /// pointer comes to, and that it left. `hover` is what it was told last.
 pub(super) fn chart<'a>(
-	content: &'a Content,
+	content: Cow<'a, Content>,
 	hover: Option<&'a Spot>,
 	on_hover: impl Fn(Option<Box<Spot>>) -> Message + 'a,
 ) -> Element<'a, Message> {
@@ -119,7 +121,7 @@ impl canvas::Program<Message> for Still {
 }
 
 struct Interactive<'a, F> {
-	content: &'a Content,
+	content: Cow<'a, Content>,
 	on_hover: F,
 }
 
@@ -137,7 +139,7 @@ impl<F: Fn(Option<Box<Spot>>) -> Message> canvas::Program<Message> for Interacti
 		if !matches!(event, iced::Event::Mouse(_)) {
 			return None;
 		}
-		let drawing = draw(self.content, bounds.width, bounds.height);
+		let drawing = draw(&self.content, bounds.width, bounds.height);
 		let spot = cursor
 			.position_in(bounds)
 			.and_then(|point| drawing.spot(point.x, point.y));
@@ -159,7 +161,7 @@ impl<F: Fn(Option<Box<Spot>>) -> Message> canvas::Program<Message> for Interacti
 	) -> Vec<Geometry> {
 		let mut frame = Frame::new(renderer, bounds.size());
 		let on = surface(theme);
-		let drawing = draw(self.content, bounds.width, bounds.height);
+		let drawing = draw(&self.content, bounds.width, bounds.height);
 		paint(&mut frame, &drawing, &on);
 		if let Some(spot) = state.and_then(|spot| drawing.spots.get(spot)) {
 			point_out(&mut frame, spot, &on);

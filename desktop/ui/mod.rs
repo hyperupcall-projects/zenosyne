@@ -28,6 +28,7 @@ pub mod layout;
 pub mod life;
 pub mod links;
 pub mod me;
+pub mod measurements;
 pub(crate) mod meetings;
 mod more_menu;
 pub(crate) mod motion;
@@ -501,6 +502,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			(Screen::Travel, _) => travel::view(state, &main_metrics),
 			(Screen::Habits, _) => habits::view(state, &main_metrics),
 			(Screen::Dashboards, _) => dashboards::view(state, &main_metrics),
+			(Screen::Measurements, _) => measurements::view(state, &metrics),
 			(Screen::Calendar, _) => {
 				row![container(calendar::view(state, &main_metrics)).width(Fill)].into()
 			}
@@ -787,11 +789,12 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 10] = [
+pub const MORE_LABELS: [&str; 11] = [
 	"Notepad",
 	"Habits",
 	"Notes",
 	"Dashboards",
+	"Measurements",
 	"Me",
 	"People",
 	"Travel",
@@ -976,6 +979,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 				| Screen::Travel
 				| Screen::Habits
 				| Screen::Dashboards
+				| Screen::Measurements
 				| Screen::Notes
 				| Screen::Me
 				| Screen::People

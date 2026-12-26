@@ -25,7 +25,8 @@ use iced::widget::text_editor;
 use iced::{Color, Task};
 
 use crate::app::{Message, State, queue_save};
-use zenosyne_core::metrics::{self, Metric, ObjectiveRule, TargetForm};
+use zenosyne_core::life::Structure;
+use zenosyne_core::metrics::{self, Metric, RuleEdit, RuleForm, TargetForm};
 
 use crate::config::{Measure, OTHER_AREA, PERSONAL_AREA, ProjectsSettings, Status};
 pub use zenosyne_core::life::Page;
@@ -231,6 +232,11 @@ pub struct Open {
 	pub new_goal: String,
 	/// The objective typed into a goal's page.
 	pub new_objective: String,
+	/// Which kind of objective that is to be, the measurement and rule of a
+	/// structured one, and what is still missing from it once Add is pressed.
+	pub new_structure: Structure,
+	pub new_rule: Option<RuleForm>,
+	pub new_objective_error: Option<&'static str>,
 	/// The project typed into the page of an area with no goals.
 	pub new_project: String,
 	/// Whether the boxes for a new goal, project or objective are shown.
@@ -254,10 +260,9 @@ pub struct Open {
 	pub target: String,
 	pub check_in: String,
 	pub check_in_note: String,
-	/// The rule over a metric an objective is measured by, as typed, and
-	/// where it started. Saved whenever there is enough to go on.
-	pub rule: Option<TargetForm>,
-	pub rule_baseline: String,
+	/// The rule for the measurement an objective is measured by, as typed.
+	/// Saved whenever there is enough to go on.
+	pub rule: Option<RuleForm>,
 	/// A project's summary, as written.
 	pub project_summary: text_editor::Content,
 	/// A project's directory as typed; blank means none.
@@ -293,6 +298,9 @@ impl Open {
 			goal_why: text_editor::Content::new(),
 			new_goal: String::new(),
 			new_objective: String::new(),
+			new_structure: Structure::Unstructured,
+			new_rule: None,
+			new_objective_error: None,
 			new_project: String::new(),
 			adding_goal: false,
 			adding_project: false,
@@ -308,7 +316,6 @@ impl Open {
 			check_in: String::new(),
 			check_in_note: String::new(),
 			rule: None,
-			rule_baseline: String::new(),
 			project_summary: text_editor::Content::new(),
 			directory: String::new(),
 			editing_title: false,
@@ -335,12 +342,8 @@ impl Open {
 				if let Some((_, objective)) = projects.find_objective(id) {
 					open.baseline = objective.baseline.map(format_number).unwrap_or_default();
 					open.target = objective.target.map(format_number).unwrap_or_default();
-					if let Some(rule) = &objective.metric {
-						let metric = state.metrics.metric(&rule.target.metric);
-						open.rule = Some(TargetForm::edit(&rule.target, metric));
-						open.rule_baseline = rule.baseline.map(format_number).unwrap_or_default();
-					}
 				}
+				open.rule = rule_form(state, id);
 			}
 			Selection::Project(id) => {
 				if let Some(project) = projects.get(id) {
@@ -362,6 +365,43 @@ impl Open {
 			}
 		}
 		open
+	}
+
+	/// Whether the box for a new objective of this goal is shown.
+	fn is_adding_to(&self, goal: u64) -> bool {
+		self.adding_objective_to == Some(goal)
+			|| (self.adding_objective && self.selection == Selection::Goal(goal))
+	}
+
+	/// What the new objective would be called, or what it still needs.
+	fn new_objective_name(&self) -> Result<String, &'static str> {
+		let typed = self.new_objective.trim();
+		if self.new_structure == Structure::Unstructured {
+			return if typed.is_empty() {
+				Err("Give it a name")
+			} else {
+				Ok(typed.to_owned())
+			};
+		}
+		let rule = self.new_rule.as_ref().ok_or("Choose a measurement")?;
+		rule.finish()?;
+		if typed.is_empty() {
+			return rule.name().ok_or("Give it a name");
+		}
+		Ok(typed.to_owned())
+	}
+
+	/// Whether pressing Add would make an objective.
+	pub fn can_add_objective(&self) -> bool {
+		self.new_objective_name().is_ok()
+	}
+
+	/// Puts the box for a new objective back to how it starts.
+	fn clear_new_objective(&mut self) {
+		self.new_objective.clear();
+		self.new_structure = Structure::Unstructured;
+		self.new_rule = None;
+		self.new_objective_error = None;
 	}
 }
 
@@ -479,6 +519,12 @@ pub enum Action {
 	GoalStatus(u64, Status),
 	/// The objective box on a goal's page, or its card, changed.
 	NewObjective(String),
+	/// Which kind of objective the new one is.
+	NewStructure(Structure),
+	/// Have the new objective of this goal measured by a measurement.
+	NewMeasured(u64, Box<Metric>),
+	NewMeasuredKnown(u64, Box<Metric>, Option<f64>),
+	NewRule(RuleEdit),
 	AddObjective,
 
 	// An objective.
@@ -506,8 +552,10 @@ pub enum Action {
 	Metric(u64, Box<Metric>),
 	/// The last value of the metric just chosen, which it starts from.
 	MetricKnown(u64, Box<Metric>, Option<f64>),
-	Rule(u64, metrics::Edit),
-	RuleBaseline(u64, String),
+	Rule(u64, RuleEdit),
+	/// Turn an objective whose number is checked in by hand into one with a
+	/// measurement of its own.
+	MakeMeasurement(u64),
 	NewMilestone(String),
 	AddMilestone,
 	ToggleMilestone(u64, u64),
@@ -675,7 +723,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			};
 			if let Adding::ObjectiveOf(goal) = adding {
-				open.new_objective.clear();
+				open.clear_new_objective();
 				if open.adding_objective_to.take() == Some(goal) {
 					return Task::none();
 				}
@@ -707,6 +755,9 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			*shown = !*shown;
 			if !*shown {
 				typed.clear();
+				if adding == Adding::Objective {
+					open.clear_new_objective();
+				}
 				return Task::none();
 			}
 			iced::widget::operation::focus(iced::widget::Id::new(adding.input_id()))
@@ -1005,6 +1056,7 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				state.life.open = Some(open_now);
 				return Task::none();
 			}
+			let rules = kept_rules(state);
 			let projects = &mut state.config.projects;
 			let mut habits_moved = false;
 			match open_now.selection {
@@ -1047,10 +1099,15 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 					break;
 				}
 			}
+			// A rule goes with the objective it was for.
+			let left = kept_rules(state);
+			let gone = rules.into_iter().filter(|rule| !left.contains(rule));
+			let dropped = crate::metrics::drop_rules(state, gone);
+			let saved = Task::batch([queue_save(state), dropped]);
 			if habits_moved {
-				Task::batch([queue_save(state), crate::habits::persist(state)])
+				Task::batch([saved, crate::habits::persist(state)])
 			} else {
-				queue_save(state)
+				saved
 			}
 		}
 
@@ -1260,6 +1317,48 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 		Action::NewObjective(name) => {
 			if let Some(open) = &mut state.life.open {
 				open.new_objective = name;
+				open.new_objective_error = None;
+			}
+			Task::none()
+		}
+
+		Action::NewStructure(structure) => {
+			if let Some(open) = &mut state.life.open {
+				open.new_structure = structure;
+				open.new_objective_error = None;
+			}
+			Task::none()
+		}
+
+		Action::NewMeasured(goal, metric) => {
+			let chosen = metric.clone();
+			crate::metrics::latest(state, &metric, move |latest| {
+				Message::Life(Action::NewMeasuredKnown(goal, chosen.clone(), latest))
+			})
+		}
+
+		Action::NewMeasuredKnown(goal, metric, latest) => {
+			let Some(open) = open_adding(state, goal) else {
+				return Task::none();
+			};
+			let form = TargetForm::new(&metric);
+			let started_at = metrics::objectives::started_at(&metric, latest, form.target())
+				.map(format_rounded)
+				.unwrap_or_default();
+			match &mut open.new_rule {
+				Some(rule) => rule.change_measurement(form, started_at),
+				None => open.new_rule = Some(RuleForm::new(form, started_at, today())),
+			}
+			open.new_objective_error = None;
+			Task::none()
+		}
+
+		Action::NewRule(edit) => {
+			if let Some(open) = &mut state.life.open {
+				open.new_objective_error = None;
+				if let Some(rule) = &mut open.new_rule {
+					rule.change(edit, today());
+				}
 			}
 			Task::none()
 		}
@@ -1268,10 +1367,15 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let Some(open) = &mut state.life.open else {
 				return Task::none();
 			};
-			let name = open.new_objective.trim().to_owned();
-			if name.is_empty() {
-				return Task::none();
-			}
+			let name = match open.new_objective_name() {
+				Ok(name) => name,
+				Err(missing) => {
+					// Nothing at all was typed for a plain one.
+					open.new_objective_error =
+						(open.new_structure == Structure::Structured).then_some(missing);
+					return Task::none();
+				}
+			};
 			let goal = match open.selection {
 				Selection::Goal(goal) => Some(goal),
 				Selection::Area(_) => open.adding_objective_to,
@@ -1284,7 +1388,10 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			};
 			let area = area.id;
-			open.new_objective.clear();
+			let rule = (open.new_structure == Structure::Structured)
+				.then(|| open.new_rule.as_ref()?.finish().ok())
+				.flatten();
+			open.clear_new_objective();
 			open.adding_objective = false;
 			let from_card = open.adding_objective_to.take().is_some();
 			let today = today();
@@ -1293,11 +1400,18 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			{
 				// Pace is measured from the day it was set.
 				objective.start = Some(today);
-				// Its card has room for only its name, so the rest is filled in
-				// on its page.
+				if let Some(rule) = &rule {
+					objective.measure_by(rule, today);
+				}
+				let kept = match rule {
+					Some(rule) => crate::metrics::keep_rule(state, rule),
+					None => Task::none(),
+				};
+				// The rest, such as when it is due, is filled in on its page.
 				if from_card {
 					let _ = run(state, Action::OpenBeside(Selection::Objective(id)));
 				}
+				return Task::batch([kept, queue_save(state)]);
 			}
 			queue_save(state)
 		}
@@ -1402,27 +1516,50 @@ fn run(state: &mut State, action: Action) -> Task<Message> {
 			let Some((_, objective)) = state.config.projects.find_objective(id) else {
 				return Task::none();
 			};
-			let (form, baseline) = objective.propose(&metric, latest);
+			let rule = (objective.rule.as_deref()).and_then(|rule| state.metrics.rule(rule));
+			let same = rule
+				.filter(|rule| *rule.measurement() == metric.key)
+				.map(|rule| RuleForm::edit(rule, Some(&metric)));
+			let (form, started_at) = objective.propose(rule, &metric, latest);
+			let started_at = started_at.map(format_rounded).unwrap_or_default();
 			let Some(open) = open_objective(state, id) else {
 				return Task::none();
 			};
-			open.rule = Some(form);
-			open.rule_baseline = baseline.map(format_rounded).unwrap_or_default();
+			match (&mut open.rule, same) {
+				(open, Some(same)) => *open = Some(same),
+				(Some(rule), None) => rule.change_measurement(form, started_at),
+				(open, None) => *open = Some(RuleForm::new(form, started_at, today())),
+			}
 			save_rule(state, id)
 		}
 
 		Action::Rule(id, edit) => {
 			if let Some(form) = open_objective(state, id).and_then(|open| open.rule.as_mut()) {
-				form.apply(edit);
+				form.change(edit, today());
 			}
 			save_rule(state, id)
 		}
 
-		Action::RuleBaseline(id, text) => {
+		Action::MakeMeasurement(id) => {
+			let today = today();
+			let Some(objective) = state.config.projects.objective_mut(id) else {
+				return Task::none();
+			};
+			let Some((definition, readings, rule)) = objective.as_measurement(today) else {
+				return Task::none();
+			};
+			objective.measure_by(&rule, today);
+			let metric = definition.metric();
 			if let Some(open) = open_objective(state, id) {
-				open.rule_baseline = text;
+				open.rule = Some(RuleForm::edit(&rule, Some(&metric)));
 			}
-			save_rule(state, id)
+			let current = &mut state.metrics.current;
+			current.catalog.push(metric);
+			current.rules.insert(rule.id.clone(), rule.clone());
+			let written = crate::metrics::write(state, move |store| {
+				store.put_measurement(&definition, &readings, &rule)
+			});
+			Task::batch([written, queue_save(state)])
 		}
 
 		Action::RemoveCheckIn(id, date) => edit_objective(state, id, |o| {
@@ -1809,24 +1946,76 @@ fn open_objective(state: &mut State, id: u64) -> Option<&mut Open> {
 		.find(|open| open.selection == Selection::Objective(id))
 }
 
+/// The panel with the box for a new objective of `goal`, for the same reason.
+fn open_adding(state: &mut State, goal: u64) -> Option<&mut Open> {
+	let life = &mut state.life;
+	[life.open.as_mut(), life.beside.as_mut()]
+		.into_iter()
+		.flatten()
+		.find(|open| open.is_adding_to(goal))
+}
+
 /// Saves the rule typed for objective `id` once there is enough of it. Until
 /// then the last whole one stands.
 fn save_rule(state: &mut State, id: u64) -> Task<Message> {
-	let Some(open) = open_objective(state, id) else {
+	let Some(form) = open_objective(state, id).and_then(|open| open.rule.as_mut()) else {
 		return Task::none();
 	};
-	let Some(Ok(target)) = open.rule.as_ref().map(TargetForm::finish) else {
+	let Ok(rule) = form.finish() else {
 		return Task::none();
 	};
-	let typed = open.rule_baseline.trim();
-	let baseline = zenosyne_core::metrics::parse_number(typed);
-	if baseline.is_none() && !typed.is_empty() {
-		return Task::none();
-	}
+	form.saved(&rule);
 	let today = today();
-	edit_objective(state, id, |objective| {
-		objective.measure_by(ObjectiveRule { target, baseline }, today);
-	})
+	let named = edit_objective(state, id, |objective| objective.measure_by(&rule, today));
+	if state.metrics.rule(&rule.id) == Some(&rule) {
+		return named;
+	}
+	Task::batch([crate::metrics::keep_rule(state, rule), named])
+}
+
+/// The fields for the rule objective `id` has, if it has one.
+fn rule_form(state: &State, id: u64) -> Option<RuleForm> {
+	let (_, objective) = state.config.projects.find_objective(id)?;
+	let rule = state.metrics.rule(objective.rule.as_deref()?)?;
+	Some(RuleForm::edit(
+		rule,
+		state.metrics.metric(rule.measurement()),
+	))
+}
+
+/// Fills in the rules of objectives that were opened before any rule was
+/// read. One that is being edited stays as it is.
+pub fn rules_read(state: &mut State) {
+	for beside in [false, true] {
+		let life = &state.life;
+		let open = if beside { &life.beside } else { &life.open };
+		let Some(Open {
+			selection: Selection::Objective(id),
+			rule: None,
+			..
+		}) = open
+		else {
+			continue;
+		};
+		let form = rule_form(state, *id);
+		let life = &mut state.life;
+		let open = if beside {
+			&mut life.beside
+		} else {
+			&mut life.open
+		};
+		if let Some(open) = open {
+			open.rule = form;
+		}
+	}
+}
+
+/// The rules objectives have, whether or not they are measured by them now.
+fn kept_rules(state: &State) -> std::collections::BTreeSet<String> {
+	metrics::rules::used(&state.config.projects)
+		.into_iter()
+		.map(str::to_owned)
+		.collect()
 }
 
 /// A habit's strength, from 0 to 1, as of today.
