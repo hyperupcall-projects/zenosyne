@@ -225,7 +225,41 @@ pub struct RuleForm {
 	pub milestones: Vec<MilestoneForm>,
 }
 
+/// A change to a [`RuleForm`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum RuleEdit {
+	/// To what the milestones share.
+	Shared(Edit),
+	StartedAt(String),
+	/// A milestone's number, by its ID.
+	Value(String, String),
+	/// The second one, for a rule with two.
+	Other(String, String),
+	Add,
+	Remove(String),
+}
+
 impl RuleForm {
+	pub fn change(&mut self, edit: RuleEdit, today: NaiveDate) {
+		match edit {
+			RuleEdit::Shared(edit) => self.apply(edit),
+			RuleEdit::StartedAt(text) => self.started_at = text,
+			RuleEdit::Value(id, text) => self.set_value(&id, text),
+			RuleEdit::Other(id, text) => self.set_other(&id, text),
+			RuleEdit::Add => self.add(today),
+			RuleEdit::Remove(id) => self.remove(&id),
+		}
+	}
+
+	/// What an objective with this rule is called when it has no name of its
+	/// own: "Weight under 200 lb", for the last of its milestones.
+	pub fn name(&self) -> Option<String> {
+		let rule = self.finish().ok()?;
+		let target = rule.target(rule.milestones().last()?);
+		let metric = self.form.metric()?;
+		Some(format!("{} {}", metric.name, target.label(metric.kind)))
+	}
+
 	/// For a rule not there yet, whose one number `form` may already have.
 	pub fn new(form: TargetForm, started_at: String, today: NaiveDate) -> Self {
 		let mut rule = Self {
@@ -488,6 +522,7 @@ mod tests {
 		assert_eq!(form.finish(), Err("Enter a number"));
 		form.set_value(&second, "190".into());
 		let two = form.finish().unwrap();
+		assert_eq!(form.name().as_deref(), Some("Weight under 190 lb"));
 		assert_eq!((&two.id, two.milestones().len()), (&rule.id, 2));
 		form.saved(&two);
 		// Clearing it to type another number does not take it away.

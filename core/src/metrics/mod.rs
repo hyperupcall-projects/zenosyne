@@ -50,7 +50,7 @@ use serde::{Deserialize, Serialize};
 
 pub use catalog::{Better, Group, Kind, Metric};
 pub use followed::{Measurement, Use};
-pub use form::{Edit, MilestoneForm, RuleForm, TargetForm};
+pub use form::{Edit, MilestoneForm, RuleEdit, RuleForm, TargetForm};
 pub use objectives::Evidence;
 pub use results::{Crossing, PeriodResult, Results, State};
 pub use rules::{Measured, MeasurementRule, Milestone, Step};
