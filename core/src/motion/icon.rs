@@ -211,6 +211,8 @@ impl Icon {
 			Self::Tab(TabIcon::Steps) => "tab-steps",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
+			Self::Tab(TabIcon::Limits) => "tab-limits",
+			Self::Tab(TabIcon::Focus) => "tab-focus",
 		}
 	}
 
@@ -471,6 +473,22 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 				4 => Part::moved(-6.0 * slid, 0.0),
 				5 => Part::moved(6.0 * slid, 0.0),
 				_ => Part::REST,
+			}
+		}
+		// Turned over, to start again.
+		TabIcon::Limits => Part::turned(MIDDLE, PI * spring(t)),
+		// The corners close in on what is between them.
+		TabIcon::Focus => {
+			let closer = -hop(t, 2.4);
+			match index {
+				0 => Part::moved(closer, closer),
+				1 => Part::moved(-closer, closer),
+				2 => Part::moved(-closer, -closer),
+				3 => Part::moved(closer, -closer),
+				_ => {
+					let scale = pop(t, 0.6);
+					Part::scaled(MIDDLE, (scale, scale))
+				}
 			}
 		}
 	}
