@@ -197,9 +197,7 @@ pub fn event_editor<'a>(
 		.on_press(Message::Event(EventMessage::EventTitleEdit))
 		.into()
 	};
-	// Habits and time blocks are always timed, so only a plain event can be
-	// switched to whole days.
-	let can_be_all_day = !event.is_habit() && !block;
+	let can_be_all_day = !event.is_habit() && (!block || draft.combined);
 	let targets = state.calendar.move_targets(event, &state.config.calendar);
 	let source: Option<Element<'a, Message>> = if targets.is_empty() || event.is_calendar_task() {
 		None

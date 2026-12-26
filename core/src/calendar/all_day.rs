@@ -1,13 +1,14 @@
 //! Whether an event takes clock time, whole days, or both.
 //!
-//! "All-day combined" keeps one event as two on Google: the timed event, and
+//! "All-day combined" keeps one event as two on Google: the scheduled task, and
 //! an all-day event over the same days with the same title, description,
 //! color, projects, labels, reminders and repeat. Both carry the same
 //! [`PROPERTY`], which is how either finds the other. The editor shows the
 //! pair as one: it opens with the timed half's times whichever half was
 //! opened, and saving writes both.
 
-use super::{EditDraft, Event, SaveScope, api, operations};
+use super::{EditDraft, Event, SaveScope, api, colors, deadline, operations};
+use crate::task_db::{self, TaskData};
 use chrono::{DateTime, Local};
 
 /// The private extended property both halves of a combined pair share.
@@ -156,6 +157,51 @@ impl EditDraft {
 		Ok(())
 	}
 
+	fn timed_half(&self) -> bool {
+		!self.all_day && self.all_day_pair.is_some()
+	}
+
+	/// Allocate a task identity when a timed half is first saved.
+	fn prepare_task(&mut self, event: &Event) -> Result<(), String> {
+		if self.timed_half() && !event.is_task() {
+			let mut data = task_db::open()?.import(event)?;
+			data.metadata
+				.created_at
+				.get_or_insert_with(crate::clock::utc_now);
+			self.task_data = Some(data);
+		}
+		Ok(())
+	}
+
+	pub(super) fn edited_task_data(
+		&self,
+		event: &Event,
+		color: Option<String>,
+	) -> Result<Option<TaskData>, String> {
+		let Some(mut data) = self
+			.task_data
+			.clone()
+			.or_else(|| event.details.task_data.clone())
+		else {
+			return Ok(None);
+		};
+		data.metadata.color = color;
+		data.metadata.deadline = deadline::edited(event, self.deadline()?);
+		data.metadata.projects = self.projects.ids.clone();
+		data.metadata.labels = self.labels.clone();
+		if self.all_day {
+			data.metadata.all_day_combined = false;
+		} else {
+			data.metadata.minutes = (self.end - self.start).num_minutes().clamp(0, 10080) as u32;
+		}
+		Ok(Some(data))
+	}
+
+	pub(super) fn new_task_data(&mut self, event: &Event) -> Result<Option<TaskData>, String> {
+		self.prepare_task(event)?;
+		self.edited_task_data(event, event.details.color_id.clone())
+	}
+
 	/// [`Self::with_partner`] with the partner looked up among `events`.
 	pub fn paired_in<'a>(self, event: &Event, events: impl IntoIterator<Item = &'a Event>) -> Self {
 		match partner(event, events) {
@@ -179,6 +225,7 @@ impl EditDraft {
 		let own = Self::from_event(target);
 		let mut draft = self.clone();
 		draft.id = own.id;
+		draft.deadline_text = own.deadline_text;
 		draft.meeting = own.meeting;
 		draft.sleep = own.sleep;
 		draft.series_id = own.series_id;
@@ -209,6 +256,20 @@ pub(super) fn plan(
 	scope: SaveScope,
 ) -> Result<Vec<Write>, String> {
 	let mut draft = draft.clone();
+	// A calendar task that already has a single identity can be shown in
+	// both places without creating a second Google event.
+	if original.details.all_day_pair.is_none()
+		&& partner.is_none()
+		&& let Some(data) = original.details.task_data.as_ref()
+	{
+		draft.all_day_pair = None;
+		if data.metadata.all_day_combined != draft.combined {
+			let mut data = data.clone();
+			data.metadata.all_day_combined = draft.combined;
+			draft.task_data = Some(data);
+		}
+		return Ok(vec![Write::Save(original.clone(), draft)]);
+	}
 	if !draft.combined {
 		// A draft that still holds the key was not moved off Combined: one
 		// made for a drag, say. It changes this event alone.
@@ -285,23 +346,73 @@ pub fn save_scope(
 	draft: &EditDraft,
 	scope: SaveScope,
 	description: &str,
-) -> Result<api::Saved, String> {
-	let mut saved = None;
+) -> Result<Saved, String> {
+	let mut saved = Saved {
+		link: original.details.link.clone(),
+		..Default::default()
+	};
+	let mut edits = Vec::new();
+	let mut removed = None;
 	for write in plan(original, partner, draft, scope)? {
 		match write {
-			Write::Save(target, draft) => {
-				let result = super::save_event_scope(&target, &draft, scope, description, None)?;
-				saved.get_or_insert(result);
+			Write::Save(target, mut draft) => {
+				draft.prepare_task(&target)?;
+				if draft.changes(&target) {
+					edits.push(super::prepare_event_edit(
+						&target,
+						&draft,
+						scope,
+						description,
+						None,
+					)?);
+				} else if let Some(hidden) = draft.hidden {
+					super::hidden::set(&target.calendar_id, &target.id, hidden)?;
+				}
 			}
 			Write::Create(draft) => {
-				super::create_event_from(&draft.calendar_id, &draft, description, None)?;
+				let id = match (
+					original.details.all_day_pair.as_ref(),
+					draft.all_day_pair.as_ref(),
+				) {
+					(None, Some(key)) => format!("{key}0"),
+					_ => operations::new_id()?,
+				};
+				let color = colors::selection(&draft.color_input)?;
+				let edit = super::prepare_new_event(
+					id,
+					&draft.calendar_id,
+					&draft.title,
+					description,
+					color.as_deref(),
+					draft.start,
+					draft.end,
+					&draft.recurrence_lines()?,
+					&draft.projects.ids,
+					&draft.labels,
+					draft.all_day,
+					draft.all_day_pair.as_deref(),
+					Some(&draft.options),
+					None,
+				)?;
+				edits.push(edit);
 			}
-			Write::Delete(target) => {
-				super::delete_event_scope(&target.calendar_id, &target.id, scope, false)?;
-			}
+			Write::Delete(target) => removed = Some(target),
 		}
 	}
-	saved.ok_or_else(|| "Nothing to save".to_owned())
+	if !edits.is_empty() || removed.is_some() {
+		saved.events = edits.iter().map(|(_, event)| event.clone()).collect();
+		operations::submit_pair(edits, removed, scope)?;
+	}
+	Ok(saved)
+}
+
+/// Saved events, including a companion that can be opened before the next
+/// calendar refresh.
+#[derive(Debug, Clone, Default)]
+pub struct Saved {
+	pub link: String,
+	pub zoom_needed: bool,
+	pub events: Vec<Event>,
 }
 
 /// Creates the event `draft` describes on `calendar_id`, and its all-day
@@ -435,6 +546,58 @@ mod tests {
 		assert_eq!(draft.start, timed.start);
 		assert_eq!(draft.end, timed.end);
 		assert_eq!(draft.start_text, "09:00");
+	}
+
+	#[test]
+	fn an_all_day_event_reopens_with_its_scheduled_task_after_saving() {
+		assert!(crate::config::isolated());
+		let original = event("combined-save-all-day", true, None);
+		let mut draft = EditDraft::from_event(&original);
+		draft.set_all_day_mode(Mode::Combined);
+		draft.set_duration(45);
+		let saved = save_scope(&original, None, &draft, SaveScope::Current, "").unwrap();
+		assert_eq!(saved.events.len(), 2);
+
+		let path = task_db::path().unwrap();
+		let reload = || {
+			super::super::repository::read(&path, &[day(4)], 0)
+				.unwrap()
+				.snapshot
+				.events
+		};
+		let events = reload();
+		let whole = events.iter().find(|event| event.id == original.id).unwrap();
+		assert!(whole.all_day && !whole.is_task());
+		let timed = partner(whole, &events).unwrap();
+		assert!(timed.is_calendar_task());
+		assert!(!timed.all_day && !timed.all_day_combined());
+		assert_eq!((timed.start, timed.end), (draft.start, draft.end));
+		let data = timed.details.task_data.as_ref().unwrap();
+		assert!(data.id > 0);
+		assert_eq!(data.metadata.minutes, 45);
+		for half in [whole, timed] {
+			let reopened = EditDraft::from_event(half).paired_in(half, &events);
+			assert_eq!(reopened.all_day_mode(), Mode::Combined);
+			assert_eq!((reopened.start, reopened.end), (draft.start, draft.end));
+		}
+		let mut reopened = EditDraft::from_event(timed).paired_in(timed, &events);
+		reopened.title = "Rescheduled offsite".into();
+		reopened.set_duration(30);
+		save_scope(timed, Some(whole), &reopened, SaveScope::Current, "").unwrap();
+
+		let updated = reload();
+		let whole = updated.iter().find(|event| event.id == whole.id).unwrap();
+		let updated_task = partner(whole, &updated).unwrap();
+		assert_eq!(updated_task.id, timed.id);
+		assert_eq!(updated_task.details.task_data.as_ref().unwrap().id, data.id);
+		assert_eq!(updated_task.title, whole.title);
+		assert_eq!(whole.title, "Rescheduled offsite");
+		let reopened = EditDraft::from_event(whole).paired_in(whole, &updated);
+		assert_eq!(reopened.all_day_mode(), Mode::Combined);
+		assert_eq!(
+			reopened.end,
+			updated_task.start + chrono::Duration::minutes(30)
+		);
 	}
 
 	#[test]

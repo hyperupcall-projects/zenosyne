@@ -90,6 +90,8 @@ pub enum Job {
 		/// The key shared with the other half of an All-day combined pair.
 		#[serde(default)]
 		pair: Option<String>,
+		#[serde(default)]
+		task_data: Option<task_db::TaskData>,
 		options: Option<event_options::EventOptions>,
 		meeting: Option<meeting::Form>,
 	},
@@ -759,6 +761,50 @@ pub fn submit(job: Job, event: Option<&Event>, calendar: &str, id: &str) -> Resu
 	dispatch(&path, writes)
 }
 
+/// Publish both halves of a combined edit in one local revision.
+pub(super) fn submit_pair(
+	edits: Vec<(Job, Event)>,
+	removed: Option<Event>,
+	scope: SaveScope,
+) -> Result<(), String> {
+	let path = task_db::path().ok_or("Cannot locate database")?;
+	let mut db = task_db::Database::open(&path)?;
+	let tx = db
+		.connection()
+		.transaction_with_behavior(TransactionBehavior::Immediate)
+		.map_err(|error| error.to_string())?;
+	let mut writes = Vec::new();
+	for (job, event) in edits {
+		let source = match &job {
+			Job::Edit { original, .. } => original.as_ref(),
+			_ => &event,
+		};
+		let (calendar, id) = (source.calendar_id.clone(), source.id.clone());
+		writes.push(record_tx(&tx, job, Some(&event), &calendar, &id)?);
+	}
+	if let Some(event) = removed {
+		let job = Job::Delete {
+			calendar: event.calendar_id.clone(),
+			id: event.id.clone(),
+			scope,
+			notify: false,
+			with_tasks: None,
+		};
+		writes.extend(record_with_dependents(
+			&tx,
+			job,
+			None,
+			&event.calendar_id,
+			&event.id,
+		)?);
+	}
+	tx.commit().map_err(|error| error.to_string())?;
+	for write in &writes {
+		begin(&path, &write.entity);
+	}
+	dispatch(&path, writes)
+}
+
 /// [`submit`], then waits for Google's answer to the write itself (not to
 /// the edits it brings along), for a caller with nothing to show until then.
 /// Blocking: call it from a worker thread.
@@ -1060,7 +1106,22 @@ fn record_in(
 		.connection()
 		.transaction_with_behavior(TransactionBehavior::Immediate)
 		.map_err(|e| e.to_string())?;
-	let mut writes = vec![record_tx(&tx, job.clone(), event, calendar, id)?];
+	let writes = record_with_dependents(&tx, job, event, calendar, id)?;
+	tx.commit().map_err(|e| e.to_string())?;
+	for write in &writes {
+		begin(path, &write.entity);
+	}
+	Ok(writes)
+}
+
+fn record_with_dependents(
+	tx: &rusqlite::Transaction<'_>,
+	job: Job,
+	event: Option<&Event>,
+	calendar: &str,
+	id: &str,
+) -> Result<Vec<Write>, String> {
+	let mut writes = vec![record_tx(tx, job.clone(), event, calendar, id)?];
 	if let Job::Delete {
 		calendar,
 		id,
@@ -1079,7 +1140,7 @@ fn record_in(
 			.cloned()
 			.unwrap_or_else(|| deleted_block(calendar, id));
 		let hour = crate::config::Config::load().calendar.day_start_hour();
-		let children = super::repository::events(&tx, None)?;
+		let children = super::repository::events(tx, None)?;
 
 		if with_tasks.is_some() {
 			// The one-offs in every occurrence deleted go with them. Tasks
@@ -1090,7 +1151,7 @@ fn record_in(
 					&& crate::timeblocking::membership::deleted_with(child, &block, *scope, hour)
 			}) {
 				writes.push(record_tx(
-					&tx,
+					tx,
 					Job::DeleteTask {
 						task: task.clone(),
 						calendar: None,
@@ -1118,7 +1179,7 @@ fn record_in(
 			released.start = at_clock(original.start.date_naive(), 0, 0);
 			released.end = released.start + chrono::Duration::days(1);
 			writes.push(record_tx(
-				&tx,
+				tx,
 				Job::TaskEdit {
 					task: original.clone(),
 					change: task_edit::Change::Unassign,
@@ -1130,10 +1191,6 @@ fn record_in(
 				&original.id,
 			)?);
 		}
-	}
-	tx.commit().map_err(|e| e.to_string())?;
-	for write in &writes {
-		begin(path, &write.entity);
 	}
 	Ok(writes)
 }
@@ -2089,6 +2146,7 @@ fn execute(
 			labels,
 			all_day,
 			pair,
+			task_data,
 			options,
 			meeting,
 		} => {
@@ -2106,6 +2164,7 @@ fn execute(
 				&labels,
 				all_day,
 				pair.as_deref(),
+				task_data.as_ref(),
 				options.as_ref(),
 				meeting.as_ref(),
 			)?;
@@ -3866,6 +3925,7 @@ mod tests {
 			labels: vec![],
 			all_day: true,
 			pair: None,
+			task_data: None,
 			options: None,
 			meeting: None,
 		};

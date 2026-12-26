@@ -437,6 +437,12 @@ pub(crate) fn write_entry(
 			event.id = saved.id;
 			event.details.link = saved.link;
 			event.details.meeting = saved.meeting;
+			if draft.combined {
+				event.details.all_day_pair = draft.all_day_pair.or(draft.creation_id);
+				if let Ok(db) = zenosyne_core::task_db::open() {
+					event.details.task_data = db.lookup(&event)?;
+				}
+			}
 			event.details.attendance = calendar::meeting::Attendance {
 				guests: draft.meeting.guests.clone(),
 				permissions: draft.meeting.permissions,

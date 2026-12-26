@@ -160,6 +160,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			if state.calendar.open_event.as_deref() == Some(id.as_str()) {
 				match result {
 					Ok((event, draft)) => {
+						let draft = draft.paired_in(&event, &state.calendar.events);
 						// The master may stand in for the occurrence that was
 						// opened; its editor stays open if it was.
 						if state.calendar.editing.as_deref() == Some(id.as_str()) {

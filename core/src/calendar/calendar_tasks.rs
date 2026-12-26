@@ -45,6 +45,9 @@ pub fn body(task: &Event) -> Result<Value, String> {
 			.or(task.details.color_id.as_deref()),
 	);
 	write_data(&mut body, data)?;
+	if let Some(pair) = &task.details.all_day_pair {
+		body["extendedProperties"]["private"][super::all_day::PROPERTY] = pair.clone().into();
+	}
 	super::projects::write(&mut body, &task.details.projects)?;
 	task.details.options.write(&mut body)?;
 	// Writes are PATCHes, which merge into Google's `start`/`end` objects, so

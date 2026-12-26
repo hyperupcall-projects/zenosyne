@@ -405,6 +405,12 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 				.is_some_and(|draft| draft.saving)
 			{
 				state.calendar.commit_preview();
+				for event in saved.events {
+					state.calendar.replace_event(&event);
+					if state.calendar.event(&event.id).is_none() {
+						state.calendar.add_event(event);
+					}
+				}
 			}
 			let mut moved = None;
 			if let Some(draft) = &mut state.calendar.edit_draft {

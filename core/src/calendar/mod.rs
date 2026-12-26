@@ -656,6 +656,9 @@ pub struct EditDraft {
 	/// the times are the timed half's.
 	#[serde(default)]
 	pub combined: bool,
+	/// Task metadata supplied by the combined-event save plan.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	task_data: Option<crate::task_db::TaskData>,
 	/// This draft as the editor opened with it or last saved it. What differs
 	/// from it is what the user edited; see [`edits`].
 	#[serde(skip)]
@@ -710,6 +713,7 @@ impl EditDraft {
 			|| self.end != saved.end
 			|| self.all_day != saved.all_day
 			|| self.all_day_pair != saved.all_day_pair
+			|| self.task_data.is_some()
 			|| self.calendar_id != saved.calendar_id
 			|| self.projects.ids != saved.projects.ids
 			|| self.labels != saved.labels
@@ -800,7 +804,8 @@ impl EditDraft {
 			habit_changed: false,
 			habit_id: None,
 			all_day_pair: event.details.all_day_pair.clone(),
-			combined: false,
+			combined: event.all_day_combined(),
+			task_data: None,
 			saved: None,
 		};
 		draft.settle();
@@ -840,17 +845,10 @@ impl EditDraft {
 		event.details.projects = self.projects.ids.clone();
 		event.details.labels = self.labels.clone();
 		event.details.all_day_pair = self.all_day_pair.clone();
-		let deadline = deadline::edited(original, self.deadline()?);
-		if let Some(data) = &mut event.details.task_data {
-			data.metadata.color = color;
-			data.metadata.deadline = deadline;
-			data.metadata.projects = self.projects.ids.clone();
-			data.metadata.labels = self.labels.clone();
-			if !self.all_day {
-				data.metadata.minutes =
-					(self.end - self.start).num_minutes().clamp(0, 10080) as u32;
-			}
+		if let Some(hidden) = self.hidden {
+			event.details.hidden = hidden;
 		}
+		event.details.task_data = self.edited_task_data(original, color)?;
 		if self.recurrence_changed {
 			event.details.recurrence = self.recurrence_lines()?;
 		}
@@ -2928,7 +2926,50 @@ fn submit_new_event(
 		Some(id) => id.to_owned(),
 		None => operations::new_id()?,
 	};
-	let event = Event {
+	let (job, event) = prepare_new_event(
+		id.clone(),
+		calendar_id,
+		title,
+		description,
+		color_id,
+		start,
+		end,
+		recurrence,
+		projects,
+		labels,
+		all_day,
+		pair,
+		options,
+		meeting,
+	)?;
+	if confirmation_id.is_some() {
+		return operations::submit_event_and_wait(job, &event);
+	}
+	operations::submit(job, Some(&event), calendar_id, &id)?;
+	Ok(api::Inserted {
+		id,
+		..Default::default()
+	})
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_new_event(
+	id: String,
+	calendar_id: &str,
+	title: &str,
+	description: &str,
+	color_id: Option<&str>,
+	start: DateTime<Local>,
+	end: DateTime<Local>,
+	recurrence: &[String],
+	projects: &[u64],
+	labels: &[String],
+	all_day: bool,
+	pair: Option<&str>,
+	options: Option<&event_options::EventOptions>,
+	meeting: Option<&meeting::Form>,
+) -> Result<(operations::Job, Event), String> {
+	let mut event = Event {
 		all_day,
 		details: Details {
 			description: description.into(),
@@ -2942,6 +2983,10 @@ fn submit_new_event(
 		},
 		..Event::new(id.clone(), calendar_id, title, start, end)
 	};
+	if pair.is_some() && !all_day {
+		let mut draft = EditDraft::from_event(&event);
+		event.details.task_data = draft.new_task_data(&event)?;
+	}
 	let job = operations::Job::Create {
 		id: id.clone(),
 		calendar: calendar_id.into(),
@@ -2955,17 +3000,11 @@ fn submit_new_event(
 		labels: labels.to_vec(),
 		all_day,
 		pair: pair.map(str::to_owned),
+		task_data: event.details.task_data.clone(),
 		options: options.cloned(),
 		meeting: meeting.cloned(),
 	};
-	if confirmation_id.is_some() {
-		return operations::submit_event_and_wait(job, &event);
-	}
-	operations::submit(job, Some(&event), calendar_id, &id)?;
-	Ok(api::Inserted {
-		id,
-		..Default::default()
-	})
+	Ok((job, event))
 }
 
 /// Creates a time block on the app's single Zenosyne calendar and returns its
@@ -3068,6 +3107,21 @@ pub fn save_event_scope(
 			zoom_needed: false,
 		});
 	}
+	let (job, event) = prepare_event_edit(original, draft, scope, description, color_id)?;
+	operations::submit(job, Some(&event), &original.calendar_id, &original.id)?;
+	Ok(api::Saved {
+		link: original.details.link.clone(),
+		zoom_needed: false,
+	})
+}
+
+fn prepare_event_edit(
+	original: &Event,
+	draft: &EditDraft,
+	scope: SaveScope,
+	description: &str,
+	color_id: Option<&str>,
+) -> Result<(operations::Job, Event), String> {
 	let selected = colors::selection(&draft.color_input)?;
 	let color_id = if selected != original.details.color_id {
 		Some(selected.as_deref().unwrap_or(""))
@@ -3076,7 +3130,7 @@ pub fn save_event_scope(
 	};
 
 	let event = draft.applied_to(original, scope, description)?;
-	operations::submit(
+	Ok((
 		operations::Job::Edit {
 			original: Box::new(original.clone()),
 			draft: draft.clone(),
@@ -3084,14 +3138,8 @@ pub fn save_event_scope(
 			description: description.into(),
 			color: color_id.map(str::to_owned),
 		},
-		Some(&event),
-		&original.calendar_id,
-		&original.id,
-	)?;
-	Ok(api::Saved {
-		link: original.details.link.clone(),
-		zoom_needed: false,
-	})
+		event,
+	))
 }
 
 /// The invitations on `calendar` waiting for an answer. Blocking: run on a
@@ -3452,6 +3500,7 @@ pub(crate) mod send {
 		labels: &[String],
 		all_day: bool,
 		pair: Option<&str>,
+		task_data: Option<&crate::task_db::TaskData>,
 		options: Option<&event_options::EventOptions>,
 		meeting: Option<&meeting::Form>,
 	) -> Result<api::Inserted, GoogleError> {
@@ -3470,6 +3519,7 @@ pub(crate) mod send {
 			labels,
 			all_day,
 			pair,
+			task_data,
 			options,
 			meeting,
 		)

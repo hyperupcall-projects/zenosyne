@@ -1123,6 +1123,55 @@ fn either_half_of_a_combined_pair_opens_as_the_pair() {
 }
 
 #[test]
+fn saving_an_all_day_event_makes_its_linked_task_available_before_refresh() {
+	use calendar::{EditDraft, SaveScope, all_day::Mode};
+	assert!(zenosyne_core::config::isolated());
+	let mut snapshot = calendar::sample_snapshot();
+	let mut original = snapshot
+		.events
+		.into_iter()
+		.find(|e| e.id == "standup")
+		.unwrap();
+	original.id = "desktop-combine-test".into();
+	let mut whole_day = EditDraft::from_event(&original);
+	whole_day.set_all_day_mode(Mode::Only);
+	original.all_day = true;
+	original.start = whole_day.start;
+	original.end = whole_day.end;
+	snapshot.events = vec![original.clone()];
+
+	let mut state = State::blank();
+	state.calendar = calendar::Store::with_snapshot(snapshot);
+	let _ = crate::app::update(
+		&mut state,
+		Message::Event(EventMessage::EventOpened(original.id.clone())),
+	);
+	let _ = crate::app::update(
+		&mut state,
+		Message::EventEdit(EventEditMessage::EventEditAllDayMode(Mode::Combined)),
+	);
+	let draft = state.calendar.edit_draft.as_mut().unwrap();
+	draft.saving = true;
+	let saved =
+		calendar::all_day::save_scope(&original, None, draft, SaveScope::Current, "").unwrap();
+	let _ = crate::app::update(
+		&mut state,
+		Message::EventEdit(EventEditMessage::EventEditSaved(Ok(saved))),
+	);
+
+	let whole = state.calendar.event(&original.id).unwrap();
+	let timed = calendar::all_day::partner(whole, &state.calendar.events).unwrap();
+	assert!(timed.is_calendar_task());
+	let times = (timed.start, timed.end);
+	for id in [whole.id.clone(), timed.id.clone()] {
+		let _ = crate::app::update(&mut state, Message::Event(EventMessage::EventOpened(id)));
+		let draft = state.calendar.edit_draft.as_ref().unwrap();
+		assert_eq!(draft.all_day_mode(), Mode::Combined);
+		assert_eq!((draft.start, draft.end), times);
+	}
+}
+
+#[test]
 fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	let mut state = State::blank();
 	let mut snapshot = calendar::sample_snapshot();
@@ -5193,10 +5242,7 @@ fn saving_the_hidden_toggle_applies_only_after_success_and_closes_the_event() {
 	state.calendar.edit_draft.as_mut().unwrap().saving = true;
 	let _ = crate::app::update(
 		&mut state,
-		Message::EventEdit(EventEditMessage::EventEditSaved(Ok(calendar::api::Saved {
-			link: String::new(),
-			zoom_needed: false,
-		}))),
+		Message::EventEdit(EventEditMessage::EventEditSaved(Ok(Default::default()))),
 	);
 	assert!(state.calendar.event(&target.id).unwrap().details.hidden);
 	assert!(state.calendar.open_event.is_none());

@@ -224,7 +224,10 @@ fn EditSheet(
 ) -> Element {
 	if event.details.sleep.is_some() {
 		rsx! { SleepEditor { event, context, on_close, on_saved, on_config } }
-	} else if event.is_task() && !(event.is_calendar_task() && event.is_habit()) {
+	} else if event.is_task()
+		&& event.details.all_day_pair.is_none()
+		&& !(event.is_calendar_task() && event.is_habit())
+	{
 		rsx! { TaskEditor { event, context, on_close, on_saved, on_config } }
 	} else {
 		rsx! { EventEditor { event, context, on_close, on_saved, on_config } }
@@ -1693,9 +1696,7 @@ fn EventEditor(
 					p { class: "hint", "Scheduled by its time block. Change it from the time block." }
 				}
 				TimeSpan {
-					// Habits and time blocks are always timed, so only a plain
-					// event can be switched to whole days.
-					all_day: (!habit && !block).then(|| rsx! {
+					all_day: (!habit && (!block || values.combined)).then(|| rsx! {
 						AllDay {
 							mode: values.all_day_mode(),
 							disabled: is_busy || assigned,
@@ -1811,7 +1812,7 @@ fn EventEditor(
 						on_pick: move |place| set_place.call(place),
 					}
 				}
-				if habit && !new {
+				if (habit || source_event.is_task()) && !new {
 					Field { label: "Completion",
 						button {
 							class: if completed { "btn editor-wide" } else { "btn primary editor-wide" },
@@ -4842,6 +4843,54 @@ mod tests {
 		let html = render(undated);
 		assert_offers(&html, &[">Choose date<"]);
 		assert!(!html.contains("class=\"all-day\""));
+	}
+
+	#[test]
+	fn either_combined_entry_opens_with_the_middle_mode_selected() {
+		#[derive(Props, Clone, PartialEq)]
+		struct Props {
+			event: Event,
+			other: Event,
+		}
+		#[allow(non_snake_case)]
+		fn App(props: Props) -> Element {
+			let mut context = context();
+			context.events = vec![props.other];
+			rsx! {
+				EditSheet {
+					event: props.event,
+					context,
+					on_close: |_| {},
+					on_saved: |_| {},
+					on_config: |_| {},
+				}
+			}
+		}
+		let mut timed = task();
+		timed.id = "timed".into();
+		timed.calendar_id = "blocks".into();
+		timed.all_day = false;
+		timed.start = calendar::at_clock(timed.start.date_naive(), 9, 0);
+		timed.end = timed.start + Duration::minutes(45);
+		timed.details.all_day_pair = Some("pair".into());
+		let mut whole = timed.clone();
+		whole.id = "whole".into();
+		whole.details.task_data = None;
+		whole.all_day = true;
+		whole.start = calendar::at_clock(timed.start.date_naive(), 0, 0);
+		whole.end = calendar::at_clock(timed.start.date_naive().succ_opt().unwrap(), 0, 0);
+		for (event, other) in [(timed.clone(), whole.clone()), (whole, timed)] {
+			let mut dom = VirtualDom::new_with_props(App, Props { event, other });
+			dom.rebuild_in_place();
+			let html = dioxus_ssr::render(&dom);
+			assert_offers(
+				&html,
+				&[
+					"aria-checked=\"true\" aria-label=\"Intraday &#38; All-day\"",
+					"aria-label=\"Start time\"",
+				],
+			);
+		}
 	}
 
 	#[test]

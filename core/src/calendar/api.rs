@@ -1602,21 +1602,8 @@ pub fn save_event_scope(
 	if let Some(place) = &draft.place {
 		changes["location"] = place.location.clone().into();
 	}
-	if original.is_calendar_task() {
-		let mut data = original
-			.details
-			.task_data
-			.clone()
-			.ok_or("Missing calendar task metadata")?;
-		data.metadata.color = colors::selection(&draft.color_input)?;
-		data.metadata.deadline = super::deadline::edited(original, draft.deadline()?);
-		data.metadata.projects = draft.projects.ids.clone();
-		data.metadata.labels = draft.labels.clone();
-		data.metadata.minutes = if draft.all_day {
-			data.metadata.minutes
-		} else {
-			(draft.end - draft.start).num_minutes().clamp(0, 10080) as u32
-		};
+	if let Some(data) = draft.edited_task_data(original, colors::selection(&draft.color_input)?)? {
+		changes["extendedProperties"]["private"]["ttKind"] = "task".into();
 		super::calendar_tasks::write_data(&mut changes, &data)?;
 	}
 	let request_id = super::meeting::request_id()?;
@@ -1626,6 +1613,7 @@ pub fn save_event_scope(
 		vec![source.to_owned()]
 	};
 	if scope == SaveScope::Current || series_id.is_none() {
+		clear_previous_time_form(&mut changes, original, draft);
 		let written = draft
 			.meeting
 			.write(&mut changes, Some(&instance), &request_id);
@@ -1733,6 +1721,7 @@ pub fn save_event_scope(
 		.write(&mut changes, Some(&master), &request_id);
 	let notify = notifies_guests(original, draft, description, written);
 	if all {
+		clear_previous_time_form(&mut changes, original, draft);
 		patch_event_changes(&master_url, access_token, &changes, notify)?;
 		// The habit picked for all events replaces one this occurrence was
 		// given on its own, which the series' link would not override.
@@ -1868,6 +1857,24 @@ pub fn save_event_scope(
 		link: created.html_link,
 		zoom_needed: written.zoom_needed,
 	})
+}
+
+fn clear_previous_time_form(
+	body: &mut serde_json::Value,
+	original: &Event,
+	draft: &super::EditDraft,
+) {
+	if original.all_day == draft.all_day {
+		return;
+	}
+	for side in ["start", "end"] {
+		if draft.all_day {
+			body[side]["dateTime"] = serde_json::Value::Null;
+			body[side]["timeZone"] = serde_json::Value::Null;
+		} else {
+			body[side]["date"] = serde_json::Value::Null;
+		}
+	}
 }
 
 fn json_event_start(value: &serde_json::Value) -> Result<DateTime<Local>, String> {
@@ -2026,6 +2033,7 @@ pub fn insert_event(
 	labels: &[String],
 	all_day: bool,
 	pair: Option<&str>,
+	task_data: Option<&crate::task_db::TaskData>,
 	options: Option<&super::event_options::EventOptions>,
 	meeting: Option<&super::meeting::Form>,
 ) -> Result<Inserted, GoogleError> {
@@ -2047,6 +2055,10 @@ pub fn insert_event(
 	}
 	if let Some(pair) = pair {
 		body["extendedProperties"]["private"][super::all_day::PROPERTY] = pair.into();
+	}
+	if let Some(data) = task_data {
+		body["extendedProperties"]["private"]["ttKind"] = "task".into();
+		super::calendar_tasks::write_data(&mut body, data)?;
 	}
 	// Display defaults belong to Zenosyne. Omitting colorId also preserves
 	// any explicit Google color when editing an existing event.
@@ -2902,6 +2914,7 @@ mod tests {
 							&[],
 							all_day,
 							None,
+							None,
 							Some(&event.details.options),
 							None,
 						)
@@ -3581,6 +3594,56 @@ mod tests {
 	}
 
 	#[test]
+	fn a_linked_scheduled_task_keeps_its_kind_and_pair_through_google() {
+		let sample = super::super::sample_snapshot();
+		let calendar = &sample.calendars[0];
+		let event = &sample.events[0];
+		let day = event.start.date_naive();
+		let data = crate::task_db::TaskData {
+			id: 123,
+			metadata: Default::default(),
+		};
+		let source = calendar.clone();
+		super::with_transport(
+			Box::new(move |method, _, body| {
+				assert_eq!(method, "POST");
+				let value: serde_json::Value = serde_json::from_str(body.unwrap()).unwrap();
+				let dated = super::parse_event(
+					serde_json::from_value(value.clone()).unwrap(),
+					&source,
+					day,
+				)
+				.unwrap();
+				assert!(dated.is_calendar_task());
+				assert_eq!(dated.details.all_day_pair.as_deref(), Some("combined-key"));
+				assert_eq!(dated.details.task_data.unwrap().id, 123);
+				Ok(value.to_string())
+			}),
+			|| {
+				super::insert_event(
+					"token",
+					Some("test00"),
+					&calendar.id,
+					&event.title,
+					"",
+					None,
+					event.start,
+					event.end,
+					&[],
+					&[],
+					&[],
+					false,
+					Some("combined-key"),
+					Some(&data),
+					None,
+					None,
+				)
+				.unwrap();
+			},
+		);
+	}
+
+	#[test]
 	fn range_parser_keeps_all_day_events_anywhere_in_the_range() {
 		let calendar = Calendar {
 			id: "primary".into(),
@@ -4147,6 +4210,7 @@ mod tests {
 				None,
 				None,
 				None,
+				None,
 			)
 			.unwrap();
 		};
@@ -4191,6 +4255,7 @@ mod tests {
 						&[7],
 						&[],
 						false,
+						None,
 						None,
 						None,
 						None,
