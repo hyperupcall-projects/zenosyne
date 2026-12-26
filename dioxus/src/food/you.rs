@@ -199,7 +199,7 @@ pub fn You() -> Element {
 				r#type: "button",
 				aria_expanded: settings_open().to_string(),
 				onclick: move |_| settings_open.toggle(),
-				strong { "Settings" }
+				strong { "More settings" }
 				{icon(Icon::Expand, 20)}
 			}
 			if settings_open() {
@@ -434,7 +434,7 @@ pub fn Setup() -> Element {
 				"Calculate my goal"
 			}
 			p { class: "hint",
-				"The goal is estimated with the equations of the Institute of Medicine (2005). It is a starting point, not medical advice, and can be changed on the You tab."
+				"The goal is estimated with the equations of the Institute of Medicine (2005). It is a starting point, not medical advice, and can be changed on the Settings tab."
 			}
 		}
 	}

@@ -7,7 +7,7 @@
 //! - **Home**: what is left of today, the macros, activity and the meals.
 //! - **Diary**: any other day, by the month, with its nutrients.
 //! - **Trends**: energy, macros, water and weight over time.
-//! - **You**: the profile the goals come from, recipes and settings.
+//! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
 //! Over them open the screens that add something, one on top of the other
 //! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
@@ -56,18 +56,18 @@ enum Tab {
 	Home,
 	Diary,
 	Trends,
-	You,
+	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Home, Self::Diary, Self::Trends, Self::You];
+	const ALL: [Self; 4] = [Self::Home, Self::Diary, Self::Trends, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Home => "Home",
 			Self::Diary => "Diary",
 			Self::Trends => "Trends",
-			Self::You => "You",
+			Self::Settings => "Settings",
 		}
 	}
 
@@ -76,7 +76,7 @@ impl Tab {
 			Self::Home => Icon::Home,
 			Self::Diary => Icon::Diary,
 			Self::Trends => Icon::Trends,
-			Self::You => Icon::Person,
+			Self::Settings => Icon::Person,
 		}
 	}
 }
@@ -585,7 +585,7 @@ fn Tabs(message: Option<Element>) -> Element {
 					Tab::Home => rsx! { home::Home {} },
 					Tab::Diary => rsx! { diary::Diary {} },
 					Tab::Trends => rsx! { trends::Trends {} },
-					Tab::You => rsx! { you::You {} },
+					Tab::Settings => rsx! { you::You {} },
 				}
 			} else if tracker.error.read().is_none() {
 				p { class: "hint", role: "status", "Loading…" }

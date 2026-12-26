@@ -36,7 +36,7 @@ pub enum Dialog {
 	/// Energy burned, as another device measured it.
 	CustomActivity,
 	Workout(Workout),
-	/// Something about the person, on the You tab.
+	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
 

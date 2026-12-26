@@ -401,12 +401,12 @@ fn trends_without_any_data_say_so() {
 }
 
 #[test]
-fn you_shows_the_body_the_goal_and_the_profile() {
+fn settings_show_the_body_the_goal_and_the_profile() {
 	let html = render(
 		"you",
 		true,
 		unchanged,
-		|tracker| show(tracker, Tab::You),
+		|tracker| show(tracker, Tab::Settings),
 		"BMI",
 	);
 	assert_all(
@@ -424,8 +424,12 @@ fn you_shows_the_body_the_goal_and_the_profile() {
 			"not a medical application",
 			"Open Food Facts",
 			"OpenNutriTracker",
+			// The tab, and what is folded away at its end.
+			"<span>Settings</span>",
+			"<strong>More settings</strong>",
 		],
 	);
+	assert!(!html.contains(">You<"), "{html}");
 }
 
 #[test]
@@ -437,7 +441,7 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 			settings.imperial = true;
 			settings.kilojoules = true;
 		},
-		|tracker| show(tracker, Tab::You),
+		|tracker| show(tracker, Tab::Settings),
 		"BMI",
 	);
 	assert_all(&html, &[" lb", " kJ", "fl oz", "5 ft 11 in"]);
@@ -664,7 +668,7 @@ fn every_sheet_can_be_drawn() {
 				true,
 				|settings| settings.gender = Gender::NonBinary,
 				|tracker| {
-					show(tracker, Tab::You);
+					show(tracker, Tab::Settings);
 					let make: fn(Tracker) -> Dialog = $dialog;
 					let mut dialog = tracker.dialog;
 					let made = make(tracker);
