@@ -80,10 +80,10 @@ pub struct TaskData {
 /// The schema this build sets up, kept in SQLite's `user_version`.
 ///
 /// Schema changes are applied transactionally by [`Database::set_up`].
-pub const SCHEMA_VERSION: i64 = 30;
+pub const SCHEMA_VERSION: i64 = 31;
 
 /// Older schemas [`Database::set_up`] can bring up to date.
-const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=29;
+const UPGRADABLE: std::ops::RangeInclusive<i64> = 2..=30;
 
 fn schema_version(db: &Connection) -> Result<i64, String> {
 	db.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -225,8 +225,8 @@ impl Database {
 		tx.execute_batch(crate::settings::schema::CREATE)
 			.map_err(|e| e.to_string())?;
 		// Schema 7 adds the synced metadata table for Markdown notes, schema
-		// 25 the Food Tracker's tables, and schema 26 those of measurements,
-		// screen time and dashboards.
+		// 25 the Food Tracker's tables, schema 26 those of measurements,
+		// screen time and dashboards, and schema 31 the notes' tags.
 		crate::settings::schema::create_data(&tx).map_err(|e| e.to_string())?;
 		// Schema 8: incremental Google sync used to create these on first use.
 		crate::calendar::api::incremental::install_schema(&tx).map_err(|e| e.to_string())?;
@@ -943,7 +943,7 @@ mod tests {
             INSERT INTO google_sync_task_lists VALUES('list','watermark');
             INSERT INTO google_sync_tasks VALUES('list','task','{}');
             INSERT INTO sleep_nights VALUES('app','night','2030-11-04','a','b','{}');
-            INSERT INTO notes VALUES('note','rose','[]');
+            INSERT INTO notes VALUES('note','rose','[]','[]');
             INSERT INTO documents VALUES('unknown','preserve me');
             PRAGMA user_version=7;",
 		)

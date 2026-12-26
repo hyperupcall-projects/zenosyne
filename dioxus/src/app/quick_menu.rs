@@ -25,8 +25,6 @@ enum Opens {
 	Page(Page),
 	Plan(PlanView),
 	Clock,
-	Notes,
-	People,
 }
 
 fn opened(page: menu::Page) -> Opens {
@@ -36,8 +34,8 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::Agenda => Opens::Plan(PlanView::Schedule),
 		menu::Page::Life => Opens::Page(Page::Life),
 		menu::Page::Timer => Opens::Clock,
-		menu::Page::Notes => Opens::Notes,
-		menu::Page::People => Opens::People,
+		menu::Page::Notes => Opens::Page(Page::Notes),
+		menu::Page::People => Opens::Page(Page::People),
 		menu::Page::Habits => Opens::Page(Page::Habits),
 		menu::Page::Food => Opens::Page(Page::Food),
 		menu::Page::ScreenTime => Opens::Page(Page::ScreenTime),
@@ -53,8 +51,6 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		mut create_kind,
 		mut create_started,
 		mut show_clock,
-		mut show_notes,
-		mut show_people,
 		..
 	} = use_context::<Panels>();
 	let clock = timekeeping::use_tab();
@@ -79,8 +75,6 @@ pub(super) fn use_choose() -> Callback<Choice> {
 					}
 					show_clock.set(true);
 				}
-				Opens::Notes => show_notes.set(true),
-				Opens::People => show_people.set(true),
 			}
 		}
 	})
@@ -114,7 +108,7 @@ fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let is_current = |target| match opened(target) {
 		Opens::Page(target) => page() == target,
 		Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-		Opens::Clock | Opens::Notes | Opens::People => false,
+		Opens::Clock => false,
 	};
 	let chosen = chosen.read();
 	let circles = chosen.choices().map(|choice| {
@@ -340,21 +334,14 @@ mod tests {
 			let mut dom = VirtualDom::new_with_props(harness, props);
 			click(&mut dom, target.label());
 			let (panels, navigation) = handle.get().unwrap();
-			let shown = (
-				*navigation.page.peek(),
-				*panels.show_clock.peek(),
-				*panels.show_notes.peek(),
-				*panels.show_people.peek(),
-			);
+			let shown = (*navigation.page.peek(), *panels.show_clock.peek());
 			let expected = match opened(target) {
-				Opens::Page(page) => (page, false, false, false),
+				Opens::Page(page) => (page, false),
 				Opens::Plan(view) => {
 					assert!(*navigation.plan_view.peek() == view, "{target:?}");
-					(Page::Plan, false, false, false)
+					(Page::Plan, false)
 				}
-				Opens::Clock => (Page::Do, true, false, false),
-				Opens::Notes => (Page::Do, false, true, false),
-				Opens::People => (Page::Do, false, false, true),
+				Opens::Clock => (Page::Do, true),
 			};
 			assert!(shown == expected, "{target:?}");
 			assert!(!*panels.show_create.peek(), "{target:?}");

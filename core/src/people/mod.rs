@@ -1,6 +1,6 @@
 //! People: the contacts of every signed-in Google account, and the Workspace
 //! directories those accounts belong to. The renderer-agnostic half, shared by
-//! the iced People screen and the Dioxus People sheet.
+//! the iced People screen and the Dioxus People page.
 //!
 //! Each account is its own [`Book`], so a person saved in two accounts stays two
 //! contacts and it is always clear which account a change goes to. Contacts are

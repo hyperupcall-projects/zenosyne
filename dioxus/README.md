@@ -22,7 +22,7 @@ with editors and other tools opening in sheets:
   closes; text and controls keep their normal size. **View → Other → Zoom**
   also offers **Zoom in**, **Reset zoom** and **Zoom out**.
 - Adding tasks (with the desktop's quick-add keywords), events and time blocks.
-- Notes, with Markdown, colors and connections, kept as Markdown files in the
+- Notes, with Markdown, colors, tags and connections, kept as Markdown files in the
   notes directory chosen on each device.
 - Search and filters for the day.
 - In an event’s **Other → Hidden** section, save **Hide from calendar** to hide

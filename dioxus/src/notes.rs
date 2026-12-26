@@ -13,6 +13,7 @@ use zenosyne_core::calendar::{self, Event};
 use zenosyne_core::config::CalendarSettings;
 use zenosyne_core::habits::Library as HabitLibrary;
 use zenosyne_core::notes::markdown::{self, Block, Inline, Marker};
+use zenosyne_core::notes::tags::same;
 use zenosyne_core::notes::{self, Library, Link, Pastel};
 
 use crate::editor::MultilineInput;
@@ -189,7 +190,7 @@ impl NotesStore {
 	pub fn touched(mut self) {
 		let edit = *self.edits.peek() + 1;
 		self.edits.set(edit);
-		// Closing the sheet must not cancel the local save.
+		// Leaving the note must not cancel the local save.
 		spawn_forever(async move {
 			tokio::time::sleep(SAVE_AFTER).await;
 			if *self.edits.peek() == edit {
@@ -208,7 +209,8 @@ impl NotesStore {
 		}
 	}
 
-	/// Puts a note away. An untouched new note is not worth keeping.
+	/// Puts a note away, saving what the pause in typing has yet to. An
+	/// untouched new note is not worth keeping.
 	fn close(mut self, id: &str) {
 		let blank = self
 			.library
@@ -218,7 +220,9 @@ impl NotesStore {
 		if blank {
 			self.library.write().delete(id);
 		}
-		self.save_local();
+		if blank || *self.edits.peek() != *self.saved_edits.peek() {
+			self.save_local();
+		}
 	}
 }
 
@@ -266,7 +270,7 @@ pub fn NotesSettings(
 		if heading { h3 { class: "settings-heading", "Notes" } }
 		div { class: "settings-title",
 			label { r#for: "settings-notes-folder", "Notes folder" }
-			crate::app::settings::Info { title: "Notes folder", text: "Sync this folder with your desktop notes folder to see the same Markdown notes on both devices. Colors and connections use database sync." }
+			crate::app::settings::Info { title: "Notes folder", text: "Sync this folder with your desktop notes folder to see the same Markdown notes on both devices. Colors, connections and tags use database sync." }
 		}
 		input {
 			id: "settings-notes-folder", class: "client-input", value: "{input}",
@@ -375,44 +379,62 @@ pub(crate) fn open_link(url: String) {
 	});
 }
 
-/// The list of notes, and the one open from it.
+/// A note's tags, to read on its card.
+fn card_tags(note: &notes::Note) -> Element {
+	if note.tags.is_empty() {
+		return rsx! {};
+	}
+	rsx! {
+		span { class: "note-tags",
+			for tag in note.tags.iter() {
+				span { key: "{tag}", class: "note-tag", "#{tag}" }
+			}
+		}
+	}
+}
+
+/// The Notes page: the list, which a search and a tag narrow, or the note
+/// open from it in its place.
 #[component]
-pub fn NotesSheet(
-	store: NotesStore,
-	/// Opened straight away, from an editor's Notes section.
-	opening: Signal<Option<String>>,
-	on_close: EventHandler<()>,
-) -> Element {
+pub fn NotesPage(store: NotesStore) -> Element {
 	let mut query = use_signal(String::new);
-	let initial = opening.peek().clone();
-	let mut open = use_signal(move || initial);
-	let library = store.library;
+	let mut only = use_signal(|| None::<String>);
+	let mut open = use_signal(|| None::<String>);
+	let mut library = store.library;
 
 	if let Some(id) = open().filter(|id| library.read().note(id).is_some()) {
+		// Before the list is drawn, so that it never shows a note just dropped.
+		let leave = move |()| {
+			if let Some(id) = open.take() {
+				store.close(&id);
+			}
+		};
 		return rsx! {
-			NoteEditor {
-				key: "{id}",
-				id: id.clone(),
-				store,
-				on_back: move |()| {
-					store.close(&id);
-					let mut opening = opening;
-					opening.set(None);
-					open.set(None);
-				},
+			main { class: "full-page note-page", aria_label: "Note",
+				Back { undo: leave }
+				NoteEditor { key: "{id}", id, store, back: "‹ Notes", on_back: leave }
 			}
 		};
 	}
 
+	let tags = library.read().tags();
+	// A tag that no note has any more narrows nothing.
+	let chosen = only().and_then(|only| {
+		let known = tags.iter().find(|tag| same(&tag.name, &only));
+		known.map(|tag| tag.name.clone())
+	});
+	let total = library.read().notes.len();
 	let rows: Vec<Element> = library
 		.read()
 		.search(&query())
 		.into_iter()
+		.filter(|note| chosen.as_ref().is_none_or(|tag| note.has_tag(tag)))
 		.map(|note| {
 			let id = note.id.clone();
 			let style = pastel_css(note.color);
 			let title = note.display_title().to_owned();
 			let preview = markdown::plain(&note.body, 120);
+			let tags = card_tags(note);
 			rsx! {
 				button {
 					key: "{note.id}",
@@ -423,70 +445,112 @@ pub fn NotesSheet(
 					if !preview.is_empty() {
 						span { class: "note-card-preview", "{preview}" }
 					}
+					{tags}
 				}
 			}
 		})
 		.collect();
 	let empty = rows.is_empty();
+	let new_tag = chosen.clone();
 
 	rsx! {
-		div { class: "modal-backdrop editor-backdrop",
-			Back { undo: on_close }
-			div { class: "modal editor", role: "dialog", aria_label: "Notes",
-				div { class: "modal-head",
-					div { class: "modal-titles", h2 { class: "modal-title", "Notes" } }
-					button {
-						class: "modal-close",
-						title: "Close",
-						onclick: move |_| on_close.call(()),
-						"×"
-					}
+		main { class: "full-page notes-page", aria_label: "Notes",
+			header { class: "full-page-head",
+				h1 { "Notes" }
+				button {
+					class: "btn small",
+					onclick: move |_| store.refresh(),
+					"Refresh"
 				}
-				div { class: "modal-body editor-body",
-					if let Some(message) = (store.error)() {
-						p { class: "editor-error", role: "alert", "{message}" }
-					}
-					div { class: "sheet-row",
-						input {
-							class: "client-input",
-							r#type: "search",
-							placeholder: "Search notes",
-							aria_label: "Search notes",
-							value: "{query}",
-							oninput: move |event| query.set(event.value()),
+				button {
+					class: "btn small primary",
+					onclick: move |_| {
+						let id = library.write().create("", Vec::new());
+						// Started among the notes with a tag, it is one of them.
+						if let Some(tag) = &new_tag {
+							library.write().tag(&id, tag);
 						}
+						open.set(Some(id));
+					},
+					"New"
+				}
+			}
+			div { class: "modal-body editor-body full-page-body",
+				if let Some(message) = (store.error)() {
+					p { class: "editor-error", role: "alert", "{message}" }
+				}
+				input {
+					class: "client-input",
+					r#type: "search",
+					placeholder: "Search titles, text and tags",
+					aria_label: "Search notes",
+					value: "{query}",
+					oninput: move |event| query.set(event.value()),
+				}
+				if !tags.is_empty() {
+					div { class: "people-filters", role: "group", aria_label: "Show",
 						button {
-							class: "btn primary",
-							onclick: move |_| {
-								let mut library = library;
-								let id = library.write().create("", Vec::new());
-								open.set(Some(id));
-							},
-							"New"
+							key: "",
+							class: "nav-tab people-filter",
+							aria_pressed: chosen.is_none().to_string(),
+							onclick: move |_| only.set(None),
+							"All"
+							span { class: "people-filter-count", "{total}" }
 						}
-					}
-					if empty {
-						p { class: "empty-note",
-							if query().trim().is_empty() { "No notes yet." } else { "No notes match." }
+						for tag in tags {
+							button {
+								key: "{tag.name}",
+								class: "nav-tab people-filter",
+								aria_pressed: (chosen.as_ref() == Some(&tag.name)).to_string(),
+								onclick: {
+									let name = tag.name.clone();
+									move |_| only.set(Some(name.clone()))
+								},
+								"#{tag.name}"
+								span { class: "people-filter-count", "{tag.notes}" }
+							}
 						}
-					}
-					div { class: "note-cards", {rows.into_iter()} }
-					button {
-						class: "btn",
-						onclick: move |_| store.refresh(),
-						"Refresh"
 					}
 				}
+				if empty {
+					p { class: "empty-note",
+						if query().trim().is_empty() { "No notes yet." } else { "No notes match." }
+					}
+				}
+				div { class: "note-cards", {rows.into_iter()} }
+			}
+		}
+	}
+}
+
+/// A note opened from somewhere else, such as an event's editor. It takes the
+/// whole screen, and closing it leads back there.
+#[component]
+pub fn OpenedNote(store: NotesStore, id: String, on_close: EventHandler<()>) -> Element {
+	rsx! {
+		div { class: "modal-backdrop editor-backdrop full-backdrop",
+			Back { undo: on_close }
+			div { class: "modal editor full-sheet", role: "dialog", aria_label: "Note",
+				NoteEditor { key: "{id}", id, store, back: "‹ Back", on_back: on_close }
 			}
 		}
 	}
 }
 
 #[component]
-fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Element {
+fn NoteEditor(
+	id: String,
+	store: NotesStore,
+	/// The words on the button that leaves the note.
+	back: &'static str,
+	on_back: EventHandler<()>,
+) -> Element {
 	let mut library = store.library;
 	let mut viewing = use_signal(|| false);
 	let mut confirm_delete = use_signal(|| false);
+	// However it is left, such as for another page.
+	let left = id.clone();
+	use_drop(move || store.close(&left));
 
 	let Some(note) = library.read().note(&id).cloned() else {
 		return rsx! {};
@@ -519,82 +583,197 @@ fn NoteEditor(id: String, store: NotesStore, on_back: EventHandler<()>) -> Eleme
 	let external_id = id.clone();
 
 	rsx! {
-		div { class: "modal-backdrop editor-backdrop",
-			Back { undo: on_back }
-			div { class: "modal editor note-editor", role: "dialog", aria_label: "Note",
-				div { class: "modal-head",
-					button {
-						class: "btn small",
-						onclick: move |_| on_back.call(()),
-						"‹ Notes"
-					}
-					div { class: "spacer" }
-					button {
-						class: "nav-tab",
-						aria_pressed: (!viewing()).to_string(),
-						onclick: move |_| viewing.set(false),
-						"Edit"
-					}
-					button {
-						class: "nav-tab",
-						aria_pressed: viewing().to_string(),
-						onclick: move |_| viewing.set(true),
-						"View"
+		div { class: "modal-head",
+			button {
+				class: "btn small",
+				onclick: move |_| on_back.call(()),
+				"{back}"
+			}
+			div { class: "spacer" }
+			button {
+				class: "nav-tab",
+				aria_pressed: (!viewing()).to_string(),
+				onclick: move |_| viewing.set(false),
+				"Edit"
+			}
+			button {
+				class: "nav-tab",
+				aria_pressed: viewing().to_string(),
+				onclick: move |_| viewing.set(true),
+				"View"
+			}
+		}
+		div { class: "modal-body editor-body full-page-body",
+			if let Some(message) = (store.error)() {
+				p { class: "editor-error", role: "alert", "{message}" }
+			}
+			div { class: "note-surface", style: "{surface}",
+				input {
+					class: "note-title",
+					r#type: "text",
+					placeholder: "Title",
+					aria_label: "Title",
+					value: "{note.title}",
+					oninput: move |event| {
+						library.write().edit(&title_id, |note| note.title = event.value());
+						store.touched();
+					},
+				}
+				NoteTags { id: id.clone(), store }
+				if viewing() {
+					NoteView { source: note.body.clone() }
+				} else {
+					MultilineInput {
+						class: "note-text",
+						label: "Note text",
+						placeholder: "Write in Markdown",
+						value: note.body.clone(),
+						on_input: move |value| {
+							library.write().edit(&body_id, |note| note.body = value);
+							store.touched();
+						},
 					}
 				}
-				div { class: "modal-body editor-body",
-					if let Some(message) = (store.error)() {
-						p { class: "editor-error", role: "alert", "{message}" }
+			}
+			button { class: "btn", onclick: move |_| store.open_external(&external_id), "Open in default app" }
+			div { class: "note-swatches", {swatches} }
+			if confirm_delete() {
+				Back { undo: move |()| confirm_delete.set(false) }
+				p { class: "hint", "Delete this note from all devices?" }
+				div { class: "sheet-row",
+					button {
+						class: "btn danger",
+						onclick: move |_| {
+							library.write().delete(&delete_id);
+							store.touched();
+							on_back.call(());
+						},
+						"Delete"
 					}
-					div { class: "note-surface", style: "{surface}",
-						input {
-							class: "note-title",
-							r#type: "text",
-							placeholder: "Title",
-							aria_label: "Title",
-							value: "{note.title}",
-							oninput: move |event| {
-								library.write().edit(&title_id, |note| note.title = event.value());
-								store.touched();
-							},
-						}
-						if viewing() {
-							NoteView { source: note.body.clone() }
-						} else {
-							MultilineInput {
-								class: "note-text",
-								label: "Note text",
-								placeholder: "Write in Markdown",
-								value: note.body.clone(),
-								on_input: move |value| {
-									library.write().edit(&body_id, |note| note.body = value);
+					button { class: "btn", onclick: move |_| confirm_delete.set(false), "Keep" }
+				}
+			} else {
+				button {
+					class: "btn danger",
+					onclick: move |_| confirm_delete.set(true),
+					"Delete note"
+				}
+			}
+		}
+	}
+}
+
+/// How many of the tags already in use are offered at once.
+const SUGGESTED: usize = 12;
+
+/// An open note's tags: each with a button that takes it off, and a field for
+/// more that offers the ones other notes have.
+#[component]
+fn NoteTags(id: String, store: NotesStore) -> Element {
+	let mut library = store.library;
+	let mut adding = use_signal(|| false);
+	let mut typed = use_signal(String::new);
+	let owner = id.clone();
+	let add = use_callback(move |text: String| {
+		if library.write().tag(&owner, &text) {
+			store.touched();
+		}
+	});
+	// Leaving the field keeps the tag being typed.
+	let done = use_callback(move |()| {
+		add.call(typed.take());
+		adding.set(false);
+	});
+	let tags = library
+		.read()
+		.note(&id)
+		.map(|note| note.tags.clone())
+		.unwrap_or_default();
+	let suggested = if adding() {
+		library.read().suggested_tags(&id, &typed.read())
+	} else {
+		Vec::new()
+	};
+
+	rsx! {
+		div { class: "note-tags", role: "group", aria_label: "Tags",
+			for tag in tags {
+				span { key: "{tag}", class: "note-tag",
+					"#{tag}"
+					button {
+						class: "note-tag-remove",
+						title: "Remove tag",
+						aria_label: "Remove tag {tag}",
+						onclick: {
+							let (id, tag) = (id.clone(), tag.clone());
+							move |_| {
+								if library.write().untag(&id, &tag) {
 									store.touched();
-								},
+								}
 							}
-						}
+						},
+						"×"
 					}
-					button { class: "btn", onclick: move |_| store.open_external(&external_id), "Open in default app" }
-					div { class: "note-swatches", {swatches} }
-					if confirm_delete() {
-						Back { undo: move |()| confirm_delete.set(false) }
-						p { class: "hint", "Delete this note from all devices?" }
-						div { class: "sheet-row",
-							button {
-								class: "btn danger",
-								onclick: move |_| {
-									library.write().delete(&delete_id);
-									store.touched();
-									on_back.call(());
-								},
-								"Delete"
+				}
+			}
+			if !adding() {
+				button {
+					class: "note-tag note-tag-add",
+					onclick: move |_| adding.set(true),
+					"+ Tag"
+				}
+			}
+		}
+		if adding() {
+			Back { undo: done }
+			form {
+				class: "note-tag-form",
+				onsubmit: move |event| {
+					event.prevent_default();
+					add.call(typed.take());
+				},
+				input {
+					class: "client-input",
+					r#type: "text",
+					placeholder: "Tag",
+					aria_label: "New tag",
+					autocomplete: "off",
+					autocapitalize: "none",
+					enterkeyhint: "done",
+					value: "{typed}",
+					onmounted: move |event| async move { let _ = event.set_focus(true).await; },
+					// A comma ends a tag, so several can be typed in a row.
+					oninput: move |event| {
+						let text = event.value();
+						match text.rsplit_once(',') {
+							Some((whole, rest)) => {
+								add.call(whole.to_owned());
+								typed.set(rest.trim_start().to_owned());
 							}
-							button { class: "btn", onclick: move |_| confirm_delete.set(false), "Keep" }
+							None => typed.set(text),
 						}
-					} else {
+					},
+				}
+				if !typed.read().trim().is_empty() {
+					button { class: "btn small primary", r#type: "submit", "Add" }
+				}
+				button { class: "btn small", r#type: "button", onclick: move |_| done.call(()), "Done" }
+			}
+			if !suggested.is_empty() {
+				div { class: "note-tags", role: "group", aria_label: "Tags in use",
+					for tag in suggested.into_iter().take(SUGGESTED) {
 						button {
-							class: "btn danger",
-							onclick: move |_| confirm_delete.set(true),
-							"Delete note"
+							key: "{tag}",
+							class: "note-tag note-tag-add",
+							aria_label: "Add tag {tag}",
+							onclick: {
+								let tag = tag.clone();
+								move |_| {
+									add.call(tag.clone());
+									typed.set(String::new());
+								}
+							},
+							"+ {tag}"
 						}
 					}
 				}
@@ -883,12 +1062,14 @@ fn AttachNoteDialog(
 							let style = pastel_css(note.color);
 							let title = note.display_title().to_owned();
 							let preview = markdown::plain(&note.body, 90);
+							let tags = card_tags(note);
 							rsx! {
 								button {
 									key: "{id}", class: "note-card", style: "{style}",
 									onclick: move |_| on_attach.call(id.clone()),
 									span { class: "note-card-title", "{title}" }
 									if !preview.is_empty() { span { class: "note-card-preview", "{preview}" } }
+									{tags}
 								}
 							}
 						}
@@ -1149,6 +1330,325 @@ mod tests {
 			);
 			assert_eq!(html.contains("No notes match your search."), expected == 0);
 		}
+	}
+
+	/// Holds a page's store, and what Back would undo in it.
+	#[derive(Clone, Default)]
+	struct Handle(std::rc::Rc<std::cell::RefCell<Option<(NotesStore, crate::back::Steps)>>>);
+
+	impl Handle {
+		fn store(&self) -> NotesStore {
+			self.0.borrow().as_ref().unwrap().0
+		}
+
+		fn library(&self) -> Library {
+			self.store().library.peek().clone()
+		}
+
+		fn tags(&self, title: &str) -> Vec<String> {
+			let library = self.library();
+			let note = library.notes.iter().find(|note| note.title == title);
+			note.unwrap().tags.clone()
+		}
+
+		fn back(&self, dom: &mut VirtualDom) -> Controls {
+			let steps = self.0.borrow().as_ref().unwrap().1.clone();
+			dom.in_runtime(|| steps.press());
+			drawn(dom)
+		}
+	}
+
+	#[derive(Clone, PartialEq, Default)]
+	enum Shown {
+		#[default]
+		Page,
+		Opened(&'static str),
+		Nothing,
+	}
+
+	#[derive(Clone, Default)]
+	struct Setup(Handle, std::rc::Rc<std::cell::RefCell<Shown>>);
+
+	fn tagged_notes() -> Library {
+		let mut library = Library::default();
+		for (title, body, tags, color) in [
+			(
+				"Trip to Lisbon",
+				"# Packing\n\n- [ ] Passport\n- [ ] Charger",
+				"Trips, Family",
+				Pastel::Sky,
+			),
+			(
+				"Bread",
+				"500 g flour, 350 g water, 10 g salt.",
+				"Recipes",
+				Pastel::Butter,
+			),
+			(
+				"Meeting with Sam",
+				"Agree on the dates and who writes the report.",
+				"Work",
+				Pastel::Mint,
+			),
+			(
+				"Cabin weekend",
+				"Ask about the key.",
+				"Trips",
+				Pastel::Peach,
+			),
+			("Loose ends", "", "", Pastel::Lilac),
+		] {
+			let id = library.create(title, Vec::new());
+			library.edit(&id, |note| {
+				note.body = body.to_owned();
+				note.color = color;
+			});
+			library.tag(&id, tags);
+		}
+		// Newest first is the order they are listed in.
+		for (age, note) in library.notes.iter_mut().enumerate() {
+			note.modified_ms = 1_000 - age as i64;
+		}
+		library
+	}
+
+	fn screen(Setup(handle, shown): Setup) -> Element {
+		let steps = use_context_provider(crate::back::Steps::default);
+		let store = use_hook(|| NotesStore {
+			library: Signal::new(tagged_notes()),
+			directory: Signal::new(None),
+			fingerprint: Signal::new(None),
+			error: Signal::new(None),
+			edits: Signal::new(0),
+			saved_edits: Signal::new(0),
+		});
+		*handle.0.borrow_mut() = Some((store, steps));
+		let id = |title: &str| {
+			let library = store.library.read();
+			let note = library.notes.iter().find(|note| note.title == title);
+			note.unwrap().id.clone()
+		};
+		let shown = shown.borrow().clone();
+		rsx! {
+			div { class: "app",
+				match shown {
+					Shown::Page => rsx! { NotesPage { store } },
+					Shown::Opened(title) => rsx! { OpenedNote { store, id: id(title), on_close: |_| {} } },
+					Shown::Nothing => rsx! {},
+				}
+			}
+		}
+	}
+
+	/// Draws what changed, and gives the new things that can be pressed or
+	/// typed in, each with its label or else what it listens for.
+	fn drawn(dom: &mut VirtualDom) -> Controls {
+		listeners(&dom.render_immediate_to_vec().edits)
+	}
+
+	fn listeners(edits: &[dioxus::core::Mutation]) -> Controls {
+		use dioxus::core::{AttributeValue, Mutation};
+		let label = |wanted| {
+			edits.iter().find_map(|edit| match edit {
+				Mutation::SetAttribute {
+					name: "aria-label",
+					value: AttributeValue::Text(text),
+					id,
+					..
+				} if *id == wanted => Some(text.clone()),
+				_ => None,
+			})
+		};
+		edits
+			.iter()
+			.filter_map(|edit| match edit {
+				Mutation::NewEventListener { name, id } if name != "mounted" => {
+					Some((label(*id).unwrap_or_else(|| name.clone()), *id))
+				}
+				_ => None,
+			})
+			.collect()
+	}
+
+	fn press(dom: &mut VirtualDom, id: dioxus::core::ElementId) -> Controls {
+		use dioxus::html::SerializedMouseData;
+		let data = PlatformEventData::new(Box::<SerializedMouseData>::default());
+		let data = std::rc::Rc::new(data) as std::rc::Rc<dyn std::any::Any>;
+		let event = dioxus::core::Event::new(data, true);
+		dom.runtime().handle_event("click", event, id);
+		drawn(dom)
+	}
+
+	fn type_in(
+		dom: &mut VirtualDom,
+		name: &str,
+		id: dioxus::core::ElementId,
+		text: &str,
+	) -> Controls {
+		let data = SerializedFormData::new(text.into(), Vec::new());
+		let data = PlatformEventData::new(Box::new(data));
+		let data = std::rc::Rc::new(data) as std::rc::Rc<dyn std::any::Any>;
+		let event = dioxus::core::Event::new(data, true);
+		dom.runtime().handle_event(name, event, id);
+		drawn(dom)
+	}
+
+	/// `ZENOSYNE_NOTE_PREVIEW=<dir>` saves what is shown as a page to look at.
+	fn preview(name: &str, dom: &VirtualDom) {
+		let Ok(directory) = std::env::var("ZENOSYNE_NOTE_PREVIEW") else {
+			return;
+		};
+		let html = dioxus_ssr::render(dom);
+		for theme in ["light", "dark"] {
+			std::fs::write(
+				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+				format!(
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body>{html}</body></html>",
+					crate::style::preview_css()
+				),
+			)
+			.unwrap();
+		}
+	}
+
+	type Controls = Vec<(String, dioxus::core::ElementId)>;
+
+	/// The first thing with that name, among those just drawn.
+	#[track_caller]
+	fn find(controls: &Controls, name: &str) -> dioxus::core::ElementId {
+		let found = controls.iter().find(|(label, _)| label == name);
+		found
+			.unwrap_or_else(|| panic!("no {name} in {controls:?}"))
+			.1
+	}
+
+	fn start(shown: Shown) -> (Handle, Setup, VirtualDom, Controls) {
+		set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+		let setup = Setup::default();
+		*setup.1.borrow_mut() = shown;
+		let mut dom = VirtualDom::new_with_props(screen, setup.clone());
+		let controls = listeners(&dom.rebuild_to_vec().edits);
+		(setup.0.clone(), setup, dom, controls)
+	}
+
+	/// Edits start the wait before a save, which needs a clock to wait by.
+	fn clock() -> tokio::runtime::Runtime {
+		tokio::runtime::Builder::new_current_thread()
+			.enable_time()
+			.build()
+			.unwrap()
+	}
+
+	/// Where the list's controls are, in the order they are made: what comes
+	/// later on the page is made first. All stands before the tags.
+	const NEW: usize = 1;
+	const CARDS: usize = 3;
+	const TAGS: usize = CARDS + 5 + 1;
+
+	#[test]
+	fn a_tag_narrows_the_notes_and_one_started_there_has_it() {
+		let clock = clock();
+		let _clock = clock.enter();
+		let (handle, _, mut dom, controls) = start(Shown::Page);
+		let html = dioxus_ssr::render(&dom);
+		assert!(
+			!html.contains("modal-backdrop"),
+			"a page of its own: {html}"
+		);
+		assert_eq!(html.matches("note-card-title").count(), 5, "{html}");
+		preview("notes", &dom);
+
+		let trips = controls[TAGS + 2].1;
+		press(&mut dom, trips);
+		let html = dioxus_ssr::render(&dom);
+		assert_eq!(html.matches("note-card-title").count(), 2, "{html}");
+		assert!(html.contains("Trip to Lisbon") && html.contains("Cabin weekend"));
+		preview("notes-tag", &dom);
+
+		press(&mut dom, controls[NEW].1);
+		assert_eq!(handle.tags(""), ["Trips"]);
+		// Nothing was written in it, so nothing of it is kept.
+		handle.back(&mut dom);
+		assert_eq!(handle.library().notes.len(), 5);
+		let html = dioxus_ssr::render(&dom);
+		assert_eq!(html.matches("note-card-title").count(), 2, "{html}");
+	}
+
+	#[test]
+	fn the_search_takes_a_tag() {
+		let (_, _, mut dom, controls) = start(Shown::Page);
+		let search = find(&controls, "input");
+		for (query, notes) in [("#trip", 2), ("trip", 2), ("#trip to", 0), ("family", 1)] {
+			type_in(&mut dom, "input", search, query);
+			let html = dioxus_ssr::render(&dom);
+			assert_eq!(html.matches("note-card-title").count(), notes, "{query}");
+		}
+	}
+
+	#[test]
+	fn tags_go_on_and_off_an_open_note() {
+		let clock = clock();
+		let _clock = clock.enter();
+		let (handle, _, mut dom, controls) = start(Shown::Page);
+		let bread = controls[CARDS + 1].1;
+		let opened = press(&mut dom, bread);
+		preview("note", &dom);
+		let remove = find(&opened, "Remove tag Recipes");
+		let before = opened.iter().position(|(_, id)| *id == remove).unwrap() - 1;
+		let adding = press(&mut dom, opened[before].1);
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Tags in use"), "{html}");
+		preview("note-tagging", &dom);
+
+		press(&mut dom, find(&adding, "Add tag Trips"));
+		assert_eq!(handle.tags("Bread"), ["Recipes", "Trips"]);
+		let field = find(&adding, "input");
+		type_in(&mut dom, "input", field, "#Weekend  baking, wo");
+		assert_eq!(
+			handle.tags("Bread"),
+			["Recipes", "Trips", "Weekend baking"],
+			"a comma ends one"
+		);
+		type_in(&mut dom, "input", field, "work");
+		type_in(&mut dom, "submit", find(&adding, "submit"), "");
+		assert_eq!(handle.tags("Bread")[3], "Work", "as other notes spell it");
+
+		// Back closes the field, keeping what was typed, and then the note.
+		type_in(&mut dom, "input", field, "gifts");
+		handle.back(&mut dom);
+		assert_eq!(handle.tags("Bread")[4], "gifts");
+		assert!(!dioxus_ssr::render(&dom).contains("note-tag-form"));
+		press(&mut dom, remove);
+		assert_eq!(
+			handle.tags("Bread"),
+			["Trips", "Weekend baking", "Work", "gifts"]
+		);
+		handle.back(&mut dom);
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("notes-page"), "{html}");
+		assert!(!html.contains("#Recipes"), "no note has it now: {html}");
+	}
+
+	#[test]
+	fn going_to_another_page_puts_the_open_note_away() {
+		let (handle, setup, mut dom, controls) = start(Shown::Page);
+		press(&mut dom, controls[NEW].1);
+		assert_eq!(handle.library().notes.len(), 6);
+		*setup.1.borrow_mut() = Shown::Nothing;
+		dom.mark_dirty(ScopeId::APP);
+		drawn(&mut dom);
+		assert!(!dioxus_ssr::render(&dom).contains("note-surface"));
+		assert_eq!(handle.library().notes.len(), 5);
+	}
+
+	#[test]
+	fn a_note_opened_from_elsewhere_takes_the_whole_screen() {
+		let (_, _, dom, _) = start(Shown::Opened("Trip to Lisbon"));
+		let html = dioxus_ssr::render(&dom);
+		for wanted in ["full-sheet", "‹ Back", "#Trips", "#Family"] {
+			assert!(html.contains(wanted), "{wanted}: {html}");
+		}
+		preview("note-opened", &dom);
 	}
 
 	#[test]

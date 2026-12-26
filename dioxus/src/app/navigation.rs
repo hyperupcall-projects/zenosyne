@@ -50,7 +50,6 @@ pub(super) struct Panels {
 	pub show_actions: Signal<bool>,
 	pub view_sheet: Signal<Option<ViewTab>>,
 	pub agenda_filter: Signal<Option<habits::CalendarFilter>>,
-	pub show_notes: Signal<bool>,
 	pub show_create: Signal<bool>,
 	/// How the open creation sheet takes the item in. Manual entry has no
 	/// source menu; anything else opens on the multimedia menu.
@@ -64,7 +63,6 @@ pub(super) struct Panels {
 	pub show_scratch: Signal<Option<scratch::Page>>,
 	pub show_more: Signal<bool>,
 	pub show_me: Signal<bool>,
-	pub show_people: Signal<bool>,
 	pub show_clock: Signal<bool>,
 	pub show_travel: Signal<bool>,
 	pub show_log: Signal<bool>,
@@ -124,7 +122,6 @@ pub(super) fn use_panels() -> Panels {
 	let show_actions = use_signal(|| false);
 	let view_sheet = use_signal(|| None::<ViewTab>);
 	let agenda_filter = use_signal(|| None::<habits::CalendarFilter>);
-	let show_notes = use_signal(|| false);
 	let show_create = use_signal(|| false);
 	let create_capture = use_signal(crate::ai_input::Capture::default);
 	let create_kind = use_signal(|| None::<create::Kind>);
@@ -133,7 +130,6 @@ pub(super) fn use_panels() -> Panels {
 	let show_scratch = use_signal(|| None::<scratch::Page>);
 	let show_more = use_signal(|| false);
 	let show_me = use_signal(|| false);
-	let show_people = use_signal(|| false);
 	let show_clock = use_signal(|| false);
 	let show_travel = use_signal(|| false);
 	let show_log = use_signal(|| false);
@@ -146,7 +142,6 @@ pub(super) fn use_panels() -> Panels {
 		show_actions,
 		view_sheet,
 		agenda_filter,
-		show_notes,
 		show_create,
 		create_capture,
 		create_kind,
@@ -155,7 +150,6 @@ pub(super) fn use_panels() -> Panels {
 		show_scratch,
 		show_more,
 		show_me,
-		show_people,
 		show_clock,
 		show_travel,
 		show_log,
@@ -276,7 +270,6 @@ pub(super) fn Topbar() -> Element {
 		..
 	} = navigation;
 	let Panels {
-		show_notes,
 		show_scratch,
 		mut show_more,
 		mut show_clock,
@@ -296,8 +289,10 @@ pub(super) fn Topbar() -> Element {
 	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
 	let more_active = show_more()
-		|| matches!(page(), Page::Dashboards | Page::Measurements)
-		|| show_notes()
+		|| matches!(
+			page(),
+			Page::Notes | Page::People | Page::Dashboards | Page::Measurements
+		)
 		|| show_me()
 		|| show_travel()
 		|| show_log()

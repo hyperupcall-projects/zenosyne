@@ -57,8 +57,34 @@ pub(super) fn PageContent() -> Element {
 			crate::dashboards::DashboardsPage {}
 		} else if page() == Page::Measurements {
 			crate::measurements::MeasurementsPage {}
+		} else if page() == Page::Notes {
+			notes::NotesPage { store: use_context::<notes::NotesStore>() }
+		} else if page() == Page::People {
+			PeopleScreen {}
 		} else {
 			DayScreen {}
+		}
+	}
+}
+
+/// The People page, with the sign-in its problems offer.
+#[component]
+fn PeopleScreen() -> Element {
+	let Session { config, .. } = use_context::<Session>();
+	let Auth {
+		connect_google,
+		connecting,
+		..
+	} = use_context::<Auth>();
+	let settings = use_memo(move || config.read().calendar.clone());
+	rsx! {
+		people::PeoplePage {
+			store: use_context::<Signal<people::Store>>(),
+			settings: settings(),
+			connecting,
+			on_reconnect: move |()| {
+				connect_google.call(settings());
+			},
 		}
 	}
 }

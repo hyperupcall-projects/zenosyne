@@ -17,7 +17,7 @@ use super::layout::{Breakpoint, Metrics};
 pub(super) use zenosyne_core::alarms::repeat_label;
 
 const SHORTCUTS_INFO: &str = "Global shortcuts. Each action can have several, and any of them triggers it. Combine Ctrl, Alt, Shift or Super with a letter, number or named key (e.g. Space or F2).";
-const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors and connections use database sync.";
+const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors, connections and tags use database sync.";
 const DOCK_RESERVATION_INFO: &str =
 	"Enabling prevents maximized windows from overlapping the dock.";
 const PANEL_RESERVATION_INFO: &str =

@@ -1,8 +1,8 @@
 //! How a note is kept on disk: `<title>.md`, holding the note's Markdown.
 //!
-//! Front matter contains a stable note `id`. Color and connections live in
-//! the database. The legacy metadata parser is retained for migration; all other
-//! front matter is discarded.
+//! Front matter contains a stable note `id`. Color, connections and tags live
+//! in the database. Those found in a file, from an older build or another
+//! editor, are taken in; all other front matter is discarded.
 
 use std::collections::HashSet;
 use std::fs;
@@ -211,6 +211,24 @@ fn parse_links(value: &str, lines: &[&str]) -> Option<Vec<Link>> {
 		.collect()
 }
 
+/// The tags under `tags:`: on the same line, with or without brackets, or a
+/// list on the lines after.
+fn parse_tags(value: &str, lines: &[&str]) -> Vec<String> {
+	let value = value.trim();
+	let value = value
+		.strip_prefix('[')
+		.and_then(|value| value.strip_suffix(']'))
+		.unwrap_or(value);
+	let listed = lines
+		.iter()
+		.filter_map(|line| line.trim().strip_prefix('-'));
+	value
+		.split(',')
+		.chain(listed)
+		.filter_map(|tag| super::tags::clean(&unquote(tag)))
+		.collect()
+}
+
 fn parse_front_matter(front: &str, note: &mut Note) {
 	// Each top-level key with the indented or list lines under it.
 	let mut entries: Vec<(Option<&str>, Vec<&str>)> = Vec::new();
@@ -255,6 +273,11 @@ fn parse_front_matter(front: &str, note: &mut Note) {
 				}
 				parsed.map(|links| note.links = links).is_some()
 			}
+			Some("tags") => {
+				note.migrate = true;
+				note.add_tags(parse_tags(value, &lines[1..]));
+				true
+			}
 			_ => false,
 		};
 		if !understood {
@@ -271,6 +294,7 @@ pub(super) fn parse(name: &str, text: &str, modified_ms: i64) -> Note {
 		body: body.to_owned(),
 		color: Pastel::default(),
 		links: Vec::new(),
+		tags: Vec::new(),
 		modified_ms,
 		revision: 0,
 		file: Some(name.to_owned()),

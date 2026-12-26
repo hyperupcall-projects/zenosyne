@@ -37,7 +37,7 @@ flowchart TB
 | **Google Calendar** | Events, time blocks, scheduled (dated) tasks, habit occurrences, sleep nights, meeting guests and replies | Google |
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
-| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, workouts and steps, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors and connections, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
+| **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, workouts and steps, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors, connections and tags, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
 | **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key, the sign-in to OpenStreetMap, the tokens of servers that workouts are copied to | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
@@ -1040,9 +1040,10 @@ The database's `notes` table stores one metadata row per ID:
 | `id` | Stable identity matching the Markdown front matter, preserved across renames |
 | `color` | `butter` (default), `peach`, `rose`, `lilac`, `lavender`, `sky`, `aqua`, `mint` |
 | `links` | JSON connections: `{kind, id, occurrence?, title, day?}`. `kind` is `event`, `time_block`, `task` or `habit`. The title and day keep the link readable when that day is not loaded. A habit link targets the habit itself, not its events. `occurrence` identifies an occurrence of a recurring event as `{series, day, reach?, until?, except?}`: the `calendar/series` names it belongs to (see `ttSplitFrom`) and its original day. `reach` is `following` or `all` when the connection was saved for "current and future" or "all" events; `until` and `except` are days disconnected from it later |
+| `tags` | JSON array of the note's [tags](./notes.md#tags), each once whatever its capitals, in the order they were added |
 
 Metadata is shared through database sync; text is shared by syncing the folder.
-Existing files have their color and connections imported automatically when
+Existing files have their color, connections and tags imported automatically when
 loaded, before those properties are removed from front matter. All unused
 front matter is discarded; only `id` remains.
 

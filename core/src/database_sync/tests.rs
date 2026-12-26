@@ -476,7 +476,7 @@ fn note_metadata_replicates_updates_and_deletions() {
 	let run = |path: &Path, sql: &str| open(path).unwrap().execute_batch(sql).unwrap();
 	run(
 		&desktop,
-		"INSERT INTO notes VALUES('n1','rose','[{\"kind\":\"habit\",\"id\":\"h1\",\"title\":\"Read\"}]');",
+		"INSERT INTO notes VALUES('n1','rose','[{\"kind\":\"habit\",\"id\":\"h1\",\"title\":\"Read\"}]','[]');",
 	);
 	server.settle(&[&desktop, &phone]);
 	assert!(read(&phone).is_some());
@@ -490,6 +490,59 @@ fn note_metadata_replicates_updates_and_deletions() {
 	run(&desktop, "DELETE FROM notes WHERE id='n1';");
 	server.settle(&[&desktop, &phone]);
 	assert_eq!(read(&phone), None);
+}
+
+/// Tags came in schema 31. A device upgraded later gets those sent to it
+/// before then, and tags added on two devices at once all stay.
+#[test]
+fn tags_reach_a_device_upgraded_later_and_merge() {
+	let (_a, desktop) = database();
+	let (_b, phone) = database();
+	let mut server = Server::default();
+	let tags = |path: &Path| -> Value {
+		let text: String = open(path)
+			.unwrap()
+			.query_row("SELECT tags FROM notes WHERE id='n1'", [], |row| row.get(0))
+			.unwrap();
+		serde_json::from_str(&text).unwrap()
+	};
+	let run = |path: &Path, sql: &str| open(path).unwrap().execute_batch(sql).unwrap();
+	let upgrade = |path: &Path| {
+		run(
+			path,
+			"DROP TRIGGER zenosyne_sync_notes_insert; DROP TRIGGER zenosyne_sync_notes_update;
+			 DROP TRIGGER zenosyne_sync_notes_delete;
+			 ALTER TABLE notes DROP COLUMN tags; PRAGMA user_version=30;",
+		);
+		crate::task_db::Database::open(path).unwrap();
+	};
+	run(&desktop, "INSERT INTO notes(id,color) VALUES('n1','rose');");
+	server.settle(&[&desktop, &phone]);
+	upgrade(&desktop);
+	assert_eq!(tags(&desktop), json!([]));
+	run(&phone, "UPDATE notes SET tags='[\"Work\"]' WHERE id='n1';");
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(tags(&desktop), json!(["Work"]));
+	// What arrived while it had nowhere to go shows up with the column.
+	upgrade(&desktop);
+	assert_eq!(tags(&desktop), json!(["Work"]));
+
+	run(
+		&desktop,
+		"UPDATE notes SET tags='[\"Work\",\"Home\"]' WHERE id='n1';",
+	);
+	run(
+		&phone,
+		"UPDATE notes SET tags='[\"Work\",\"Trips\"]' WHERE id='n1';",
+	);
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(tags(&desktop), tags(&phone));
+	for tag in ["Work", "Home", "Trips"] {
+		assert!(tags(&phone).as_array().unwrap().contains(&json!(tag)));
+	}
+	run(&phone, "UPDATE notes SET tags='[\"Home\"]' WHERE id='n1';");
+	server.settle(&[&desktop, &phone]);
+	assert_eq!(tags(&desktop), json!(["Home"]));
 }
 
 /// A device that synced before there was food shares it once upgraded, and
@@ -1446,7 +1499,7 @@ fn edits_are_captured_when_the_server_cannot_be_reached_from_the_start() {
 	let (_a, path) = database();
 	open(&path)
 		.unwrap()
-		.execute("INSERT INTO notes VALUES('n','rose','[]')", [])
+		.execute("INSERT INTO notes VALUES('n','rose','[]','[]')", [])
 		.unwrap();
 	// Nothing listens on this port. Given up after one attempt.
 	let (asked, failed) = (std::cell::Cell::new(false), std::cell::Cell::new(false));

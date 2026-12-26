@@ -36,7 +36,7 @@ The schema version is stored in `PRAGMA user_version`.
 | `user_version` | Meaning |
 | --- | --- |
 | `0` | New file. `Database::open` creates the schema. |
-| `2` through `29` | Upgraded to 30 on open: see below. |
+| `2` through `30` | Upgraded to 31 on open: see below. |
 | `6` | Like 5, with the app's tables, indexes and triggers prefixed `timeparagon_` instead of `timeslay_`, and the built-in calendar sources' IDs prefixed `timeparagon:` instead of `timeslay:`. |
 | `7` | Adds the synced `notes` metadata table. |
 | `8` | Creates the incremental Google sync cache during upgrade and reinstalls synced data tables and triggers. |
@@ -61,8 +61,9 @@ The schema version is stored in `PRAGMA user_version`.
 | `27` | The [fitness tables](#fitness). |
 | `28` | The trackers' units become `appearance.*` settings. |
 | `29` | [Measurements](#measurements) and their rules have tables of their own. |
-| `30` | Current (`task_db::SCHEMA_VERSION`). `food_workouts` becomes [workouts](#fitness). |
-| anything else | Refused: `Unsupported database schema N; expected 30`. |
+| `30` | `food_workouts` becomes [workouts](#fitness). |
+| `31` | Current (`task_db::SCHEMA_VERSION`). [Notes](#notes-metadata) have tags. |
+| anything else | Refused: `Unsupported database schema N; expected 31`. |
 
 A build refuses a file from a newer version, so every Zenosyne process on a
 device (panel, dock, shortcut daemon, sync service, browser host) has to be
@@ -75,6 +76,10 @@ Every statement in setup is idempotent (`CREATE … IF NOT EXISTS`,
 processes setting up at once, or a crash halfway through, cause no harm. Once a
 file is stamped with the current version, setup is skipped, because the apps
 open the database many times a minute.
+
+**30 → 31** (`settings::schema::create_data`) adds the `tags` column to `notes`,
+empty for every note. Tags that arrived from an upgraded device before this one
+was are filled in from sync's cells.
 
 **29 → 30** moves the food diary's activities to the Fitness Tracker. After
 sync's own setup, so that the result is shared, `fitness::store::adopt_food_workouts`
@@ -1108,19 +1113,21 @@ There are also small programs in `core/examples/`:
 CREATE TABLE notes (
     id TEXT PRIMARY KEY,
     color TEXT NOT NULL DEFAULT 'butter',
-    links TEXT NOT NULL DEFAULT '[]'
+    links TEXT NOT NULL DEFAULT '[]',
+    tags TEXT NOT NULL DEFAULT '[]'
 );
 ```
 
 One row per Markdown note, keyed by the stable `id` in its front matter.
 `color` is a pastel name; `links` is a JSON array of connections (`kind`, `id`,
-`title`, optional `day`). Rows are shared by database sync.
+`title`, optional `day`); `tags` is a JSON array of strings. Rows are shared by database sync.
 Titles and text stay in the Markdown files; filenames and folder paths are not
 stored in this table. The notes folder remains a device setting.
 
-Opening a notes folder imports legacy `color` and `links` front matter, adds
-missing IDs, and rewrites the migrated files after committing their metadata.
-Existing database metadata takes precedence on repeat imports. All unused front
+Opening a notes folder imports legacy `color` and `links` and any `tags` front
+matter, adds missing IDs, and rewrites the migrated files after committing their
+metadata. Existing database metadata takes precedence on repeat imports, except
+that tags in a file join those stored. All unused front
 matter is removed, leaving only `id`. Explicit note deletion removes the row; an externally
 missing file leaves metadata intact to tolerate delays in folder sync.
 

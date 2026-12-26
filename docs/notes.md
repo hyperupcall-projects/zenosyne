@@ -1,8 +1,13 @@
 # Notes
 
-Notes are Markdown documents listed under **More → Notes**. They are separate
-from **More → Notepad**, which is also written in Markdown and
-has the same **Edit** and **View** tabs.
+Notes are Markdown documents listed under **More → Notes**. On the phone they
+are a page of their own, opened from More or a quick menu. An open note takes
+the whole page, and Back returns to the list. A note opened from an event, time
+block, task or habit covers the screen, and Back returns to what it was opened
+from.
+
+Notes are separate from **More → Notepad**, which is also written in Markdown
+and has the same **Edit** and **View** tabs.
 
 ## Storage
 
@@ -31,16 +36,17 @@ The setting is empty by default, and notes are not saved until it is set.
   untitled note is `Untitled.md`. Notes with the same title are told apart as
   `Title 2.md`, `Title 3.md` and so on.
 - Front matter contains a stable `id`, so renaming a file in another editor
-  preserves its identity. Colors and connections are stored in the database's
-  `notes` table. All other front matter, including unused properties, is removed.
+  preserves its identity. Colors, connections and [tags](#tags) are stored in
+  the database's `notes` table. All other front matter, including unused
+  properties, is removed.
 - Existing notes are migrated automatically when loaded: their color and
   connections are committed to the database before those properties are removed
   from the file. Notes without IDs receive one.
 - Files changed, added, renamed or removed outside the app show up within a
   couple of seconds. Other files in the directory are left alone.
 - Note text stays in Markdown. To share notes between devices, sync the
-  directory itself (with Syncthing, say). Database sync brings their colors and
-  connections. Metadata follows each note's ID across folders and devices.
+  directory itself (with Syncthing, say). Database sync brings their colors,
+  connections and tags. Metadata follows each note's ID across folders and devices.
 - A new, empty note is dropped when closed.
 
 ## Editing
@@ -54,6 +60,29 @@ Notes have **Edit** and **View** tabs. View supports:
 - Web and mail links
 
 Anything else, such as tables or HTML, shows as plain text.
+
+## Tags
+
+A note can have any number of tags. They are added and shown in the Android app;
+the desktop app keeps them and finds notes by them, but does not show them yet.
+
+- **+ Tag** under an open note's title opens a field with the tags other notes
+  have, the most used first. A comma or Enter adds what was typed and leaves the
+  field open for the next. **Done** or Back closes it, adding what is still in
+  it. The × on a tag takes it off the note.
+- Capitals make no difference: `work` and `Work` are one tag, and a note takes
+  the spelling already in use. A tag can have spaces and up to 40 characters,
+  and a `#` typed before it is left out.
+- The list shows each note's tags. The tags in use are above it, with how many
+  notes have each; choosing one shows only those notes, and a note started then
+  has that tag. **All** shows every note again.
+- Search matches tags as well as titles and text. With a `#` first, as in
+  `#trips`, it matches tags, and text that has the `#` itself.
+- A tag exists while a note has it. There is no list of tags to look after.
+- Tags added to one note on two devices at once are all kept.
+- `tags:` in a file's front matter, which an editor such as Obsidian writes, is
+  added to the note's tags when the file is read, and then removed from the file
+  like other front matter.
 
 ## Connections
 

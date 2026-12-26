@@ -106,14 +106,14 @@ pub(super) fn use_day_data() -> DayData {
 
 #[component]
 pub(super) fn CalendarEffects() -> Element {
+	let navigation = use_context::<Navigation>();
 	let Navigation {
 		current_day,
 		page,
 		mut scrolled,
 		mut pending_open,
 		..
-	} = use_context::<Navigation>();
-	let Panels { mut show_notes, .. } = use_context::<Panels>();
+	} = navigation;
 	let Selection { mut editing, .. } = use_context::<Selection>();
 	let Auth {
 		mut connect_error,
@@ -195,7 +195,7 @@ pub(super) fn CalendarEffects() -> Element {
 			pending_open.set(None);
 			let mut message = notes_store.error;
 			message.set(Some("That is no longer on its day.".to_owned()));
-			show_notes.set(true);
+			navigation.select_page(Page::Notes);
 		}
 	});
 
