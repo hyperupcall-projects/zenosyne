@@ -47,25 +47,32 @@ fn default_storage_is_temporary() {
 			.as_deref(),
 		Some("temporary")
 	);
-	calendar::operations::submit(
-		calendar::operations::Job::Delete {
-			calendar: "tasks:inbox".into(),
-			id: "task:a".into(),
-			scope: calendar::SaveScope::Current,
-			notify: false,
-			with_tasks: None,
-		},
+	let title = "Inspect the synthetic Inbox";
+	let task = calendar::operations::create_task(
+		&config::CalendarSettings::default(),
+		title,
+		"",
 		None,
-		"tasks:inbox",
-		"task:a",
+		None,
 	)
 	.unwrap();
-	// The write is answered locally, without reaching Google.
-	assert!(
-		calendar::operations::log_since(0)
-			.iter()
-			.any(|entry| entry.text.starts_with("Saved to Google: Delete event"))
-	);
+	assert_eq!(task.calendar_id, calendar::scheduled::LOCAL_INBOX);
+	let db = rusqlite::Connection::open_with_flags(
+		&database,
+		rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+	)
+	.unwrap();
+	// The harness acknowledges writes locally and clears the sending marker.
+	let saved: String = db
+		.query_row(
+			"SELECT event FROM google_entities WHERE calendar_id = ?1 AND event_id = ?2
+			 AND acknowledged_at IS NOT NULL AND sending_since IS NULL",
+			[&task.calendar_id, &task.id],
+			|row| row.get(0),
+		)
+		.unwrap();
+	let event: calendar::Event = serde_json::from_str(&saved).unwrap();
+	assert_eq!(event.title, title);
 	assert_eq!(calendar::operations::sending(), 0);
 }
 

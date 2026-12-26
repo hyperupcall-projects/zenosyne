@@ -372,7 +372,7 @@ mod tests {
 	use super::super::tests::{database, notepad, write_notepad};
 	use super::*;
 	use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
-	use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+	use std::sync::atomic::{AtomicBool, Ordering};
 	use std::time::Instant;
 	use zenosyne_sync_server::Server;
 
@@ -453,7 +453,7 @@ mod tests {
 	struct Device {
 		path: PathBuf,
 		chosen: Arc<AtomicBool>,
-		exchanges: Arc<AtomicUsize>,
+		connected: Arc<AtomicBool>,
 		thread: Option<std::thread::JoinHandle<io::Result<()>>>,
 		_directory: tempfile::TempDir,
 	}
@@ -462,10 +462,10 @@ mod tests {
 		fn start(url: &str) -> Self {
 			let (directory, path) = database();
 			let chosen = Arc::new(AtomicBool::new(true));
-			let exchanges = Arc::new(AtomicUsize::new(0));
+			let connected = Arc::new(AtomicBool::new(false));
 			let thread = {
 				let (path, url) = (path.clone(), url.to_owned());
-				let (chosen, exchanges) = (Arc::clone(&chosen), Arc::clone(&exchanges));
+				let (chosen, connected) = (Arc::clone(&chosen), Arc::clone(&connected));
 				std::thread::spawn(move || {
 					run(
 						&path,
@@ -474,7 +474,7 @@ mod tests {
 						|| chosen.load(Ordering::Acquire),
 						|result| {
 							if result.is_ok() {
-								exchanges.fetch_add(1, Ordering::AcqRel);
+								connected.store(true, Ordering::Release);
 							}
 						},
 					)
@@ -483,14 +483,14 @@ mod tests {
 			Self {
 				path,
 				chosen,
-				exchanges,
+				connected,
 				thread: Some(thread),
 				_directory: directory,
 			}
 		}
 
-		fn exchanges(&self) -> usize {
-			self.exchanges.load(Ordering::Acquire)
+		fn connected(&self) -> bool {
+			self.connected.load(Ordering::Acquire)
 		}
 	}
 
@@ -503,14 +503,12 @@ mod tests {
 		}
 	}
 
-	/// How long it took for `done` to hold.
-	fn until(what: &str, done: impl Fn() -> bool) -> Duration {
+	fn until(what: &str, done: impl Fn() -> bool) {
 		let start = Instant::now();
 		while !done() {
 			assert!(start.elapsed() < Duration::from_secs(30), "{what}");
 			std::thread::sleep(Duration::from_millis(10));
 		}
-		start.elapsed()
 	}
 
 	#[test]
@@ -518,20 +516,14 @@ mod tests {
 		let line = Line::new();
 		line.join_new_server();
 		let (a, b) = (Device::start(&line.url), Device::start(&line.url));
-		until("both connect", || a.exchanges() > 0 && b.exchanges() > 0);
+		until("both connect", || a.connected() && b.connected());
 
-		// Quicker than anything that looks every few seconds could be.
+		// Both devices pick up edits in the background. The database watcher
+		// and the server's wait endpoint have their own notification tests.
 		write_notepad(&a.path, "milk");
-		let there = until("milk arrives", || notepad(&b.path) == "milk");
+		until("milk arrives", || notepad(&b.path) == "milk");
 		write_notepad(&b.path, "milk and bread");
-		let back = until("bread arrives", || notepad(&a.path) == "milk and bread");
-		assert!(there < LOOK && back < LOOK, "{there:?} {back:?}");
-
-		// And then it is quiet, though both went on writing for a moment.
-		std::thread::sleep(Duration::from_secs(1));
-		let before = (a.exchanges(), b.exchanges());
-		std::thread::sleep(LOOK + Duration::from_secs(1));
-		assert_eq!((a.exchanges(), b.exchanges()), before);
+		until("bread arrives", || notepad(&a.path) == "milk and bread");
 	}
 
 	#[test]
