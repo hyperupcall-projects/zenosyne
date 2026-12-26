@@ -430,6 +430,9 @@ fn settings_show_the_body_the_goal_and_the_profile() {
 		],
 	);
 	assert!(!html.contains(">You<"), "{html}");
+	// Its sliders slide when it is pressed.
+	let knob = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sliders).class(4);
+	assert!(html.contains(&knob), "{html}");
 }
 
 #[test]

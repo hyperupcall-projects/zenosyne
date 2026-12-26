@@ -49,6 +49,7 @@ use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
+pub(crate) use parts::moving;
 pub(crate) use settings::StepCounting;
 
 /// Counts the changes to workouts and steps in the database, whoever made
