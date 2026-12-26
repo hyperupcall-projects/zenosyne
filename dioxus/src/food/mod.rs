@@ -36,8 +36,10 @@ use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
 	self, Day, Entry, Fast, Food, Goals, Meal, Recipe, Saved, Settings, Store, Unit, Weight,
 };
+use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::editor::worker;
+use crate::fitness::moving;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
 use widgets::{Icon, icon};
@@ -71,12 +73,13 @@ impl Tab {
 		}
 	}
 
-	fn icon(self) -> Icon {
+	fn picture(self) -> Element {
 		match self {
-			Self::Home => Icon::Home,
-			Self::Diary => Icon::Diary,
-			Self::Trends => Icon::Trends,
-			Self::Settings => Icon::Person,
+			Self::Home => icon(Icon::Home, 24),
+			Self::Diary => icon(Icon::Diary, 24),
+			Self::Trends => icon(Icon::Trends, 24),
+			// The Fitness Tracker's, which slide when they are pressed.
+			Self::Settings => moving(TabIcon::Sliders, 24),
 		}
 	}
 }
@@ -576,7 +579,7 @@ fn Tabs(message: Option<Element>) -> Element {
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
-				{icon(if tab == Tab::Home { Icon::Dinner } else { tab.icon() }, 24)}
+				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
 				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
 			}
 			{message}
@@ -615,7 +618,7 @@ fn Navigation() -> Element {
 					error.set(None);
 					tab.set(item);
 				},
-				{icon(item.icon(), 24)}
+				{item.picture()}
 				span { "{item.label()}" }
 			}
 		}
