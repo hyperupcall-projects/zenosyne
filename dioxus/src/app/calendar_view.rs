@@ -52,6 +52,8 @@ pub(super) fn PageContent() -> Element {
 			crate::fitness::FitnessPage { config }
 		} else if page() == Page::Dashboards {
 			crate::dashboards::DashboardsPage {}
+		} else if page() == Page::Measurements {
+			crate::measurements::MeasurementsPage {}
 		} else {
 			DayScreen {}
 		}

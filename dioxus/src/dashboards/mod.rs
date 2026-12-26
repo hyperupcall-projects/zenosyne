@@ -5,7 +5,7 @@
 //! What each button does is in [`zenosyne_core::dashboards::Page`], which the
 //! desktop's page (`desktop/ui/dashboards.rs`) uses too.
 
-mod chart;
+pub(crate) mod chart;
 mod editor;
 mod sheets;
 #[cfg(test)]

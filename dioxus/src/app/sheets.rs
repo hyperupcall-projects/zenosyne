@@ -296,6 +296,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 						Item::Food => page.set(Page::Food),
 						Item::Fitness => page.set(Page::Fitness),
 						Item::Dashboards => page.set(Page::Dashboards),
+						Item::Measurements => page.set(Page::Measurements),
 						Item::Logs => show_log.set(true),
 						Item::About => show_about.set(true),
 						// The phone's More menu has no routines tile.
