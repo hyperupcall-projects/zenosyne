@@ -4,9 +4,9 @@
 //! against the day's goals. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Home**: what is left of today, the macros, activity and the meals.
+//! - **Today**: what is left of today, the macros, activity and the meals.
 //! - **Diary**: any other day, by the month, with its nutrients.
-//! - **Trends**: energy, macros, water and weight over time.
+//! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
 //! Over them open the screens that add something, one on top of the other
@@ -55,30 +55,30 @@ pub(crate) struct Opening(pub Signal<Option<NaiveDate>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
-	Home,
+	Today,
 	Diary,
-	Trends,
+	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Home, Self::Diary, Self::Trends, Self::Settings];
+	const ALL: [Self; 4] = [Self::Today, Self::Diary, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Home => "Home",
+			Self::Today => "Today",
 			Self::Diary => "Diary",
-			Self::Trends => "Trends",
+			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
 	}
 
 	fn picture(self) -> Element {
 		match self {
-			Self::Home => icon(Icon::Home, 24),
+			// The ones other pages have too move when they are pressed.
+			Self::Today => moving(TabIcon::Today, 24),
 			Self::Diary => icon(Icon::Diary, 24),
-			Self::Trends => icon(Icon::Trends, 24),
-			// The Fitness Tracker's, which slide when they are pressed.
+			Self::Statistics => moving(TabIcon::Statistics, 24),
 			Self::Settings => moving(TabIcon::Sliders, 24),
 		}
 	}
@@ -396,7 +396,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let store = use_hook(|| CopyValue::new(store));
 	let sources = use_hook(|| CopyValue::new(sources));
 	let data = use_signal(|| None);
-	let tab = use_signal(|| Tab::Home);
+	let tab = use_signal(|| Tab::Today);
 	let screens = use_signal(Vec::new);
 	let dialog = use_signal(|| None);
 	let day = use_signal(|| today);
@@ -522,7 +522,7 @@ fn Pages(config: Signal<Config>, store: CopyValue<Store>) -> Element {
 			day.set(date);
 			tracker.done();
 			tab.set(if date == tracker.today() {
-				Tab::Home
+				Tab::Today
 			} else {
 				Tab::Diary
 			});
@@ -579,15 +579,15 @@ fn Tabs(message: Option<Element>) -> Element {
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
 			h2 { class: "food-title",
-				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
-				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
+				{if tab == Tab::Today { icon(Icon::Dinner, 24) } else { tab.picture() }}
+				if tab == Tab::Today { "Food Tracker" } else { "{tab.label()}" }
 			}
 			{message}
 			if tracker.data.read().is_some() {
 				match tab {
-					Tab::Home => rsx! { home::Home {} },
+					Tab::Today => rsx! { home::Home {} },
 					Tab::Diary => rsx! { diary::Diary {} },
-					Tab::Trends => rsx! { trends::Trends {} },
+					Tab::Statistics => rsx! { trends::Trends {} },
 					Tab::Settings => rsx! { you::You {} },
 				}
 			} else if tracker.error.read().is_none() {
