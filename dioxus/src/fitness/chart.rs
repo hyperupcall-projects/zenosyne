@@ -258,7 +258,8 @@ pub fn Bars(
 	let ranges = known().any(|bar| bar.range.is_some());
 	let high = known()
 		.map(|bar| bar.range.map_or(bar.value, |(_, high)| high))
-		.chain(goal.iter().map(|(_, goal)| *goal))
+		// With room for its name over the line.
+		.chain(goal.iter().map(|(_, goal)| *goal * 1.05))
 		.fold(0.0, f64::max);
 	let low = if ranges {
 		known()

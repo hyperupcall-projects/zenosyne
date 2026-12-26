@@ -4,10 +4,10 @@
 //! with the phone's GPS, and the steps of every day. The screens follow
 //! FitoTrack's (see [`zenosyne_core::fitness`]), in this app's colors and type.
 //!
-//! - **Home**: a day's steps and workouts, the seven days up to it and every
-//!   workout before.
-//! - **Steps**: a day, week, month or year of steps against the goal.
-//! - **Statistics**: any number of the workouts over time and by activity.
+//! - **Home**: a day's steps by the hour and its workouts, the seven days up
+//!   to it and every workout before.
+//! - **Statistics**: any number of the workouts over time and by activity, and
+//!   a week, month or year of steps against the goal.
 //! - **Settings**: units, recording, announcements, maps, sensors and files.
 //!
 //! Over them open the screens for one workout, recording and editing, one on
@@ -76,18 +76,16 @@ pub(crate) struct Opening(pub Signal<Option<Start>>);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
 	Home,
-	Steps,
 	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Home, Self::Steps, Self::Statistics, Self::Settings];
+	const ALL: [Self; 3] = [Self::Home, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Home => "Home",
-			Self::Steps => "Steps",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
@@ -96,11 +94,17 @@ impl Tab {
 	fn icon(self) -> TabIcon {
 		match self {
 			Self::Home => TabIcon::Home,
-			Self::Steps => TabIcon::Steps,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
 		}
 	}
+}
+
+/// What the statistics add up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Subject {
+	Workouts,
+	Steps,
 }
 
 /// A screen over the tabs.
@@ -156,8 +160,8 @@ struct Data {
 	/// The activities' ids, the ones used lately first.
 	recent: Vec<String>,
 	intervals: Vec<IntervalSet>,
-	/// The seven days up to `date`.
-	week: Vec<StepDay>,
+	/// The steps of `date`.
+	steps: StepDay,
 	has_steps: bool,
 	weight_kg: Option<f64>,
 }
@@ -172,12 +176,12 @@ impl Data {
 		{
 			now = counted;
 		}
-		let first = date - chrono::Duration::days(6);
-		let mut week = store.steps(first, date)?;
-		if (first..=date).contains(&today) {
-			week.retain(|day| day.date != today);
-			week.push(now.clone());
-		}
+		let steps = if date == today {
+			now.clone()
+		} else {
+			let saved = store.steps(date, date)?.pop();
+			saved.unwrap_or_else(|| StepDay::new(date))
+		};
 		Ok(Self {
 			today,
 			date,
@@ -187,22 +191,13 @@ impl Data {
 			intervals: store.interval_sets()?,
 			has_steps: store.has_steps()? || now.steps > 0,
 			now,
-			week,
+			steps,
 			weight_kg: store.weight(today)?,
 		})
 	}
 
 	fn workout(&self, id: &str) -> Option<&Workout> {
 		self.workouts.iter().find(|workout| workout.id == id)
-	}
-
-	/// The steps of a day of the week.
-	fn steps_on(&self, date: NaiveDate) -> StepDay {
-		self.week
-			.iter()
-			.find(|day| day.date == date)
-			.cloned()
-			.unwrap_or_else(|| StepDay::new(date))
 	}
 }
 
@@ -230,7 +225,9 @@ struct Tracker {
 	live: Signal<Option<Live>>,
 	/// The workout that was just saved and is still to be asked about.
 	saved: Signal<Option<String>>,
-	/// The activity the statistics are about, or all of them.
+	/// What was last chosen to see the statistics of, if anything.
+	subject: Signal<Option<Subject>>,
+	/// The activity they are about, or all of them.
 	about: Signal<Option<String>>,
 	notice: Signal<Option<Notice>>,
 	error: Signal<Option<String>>,
@@ -286,6 +283,12 @@ impl Tracker {
 			self.day.set(None);
 		}
 		self.tab.set(tab);
+	}
+
+	/// Turns to the statistics of something.
+	fn compare(mut self, subject: Subject) {
+		self.subject.set(Some(subject));
+		self.go(Tab::Statistics);
 	}
 
 	fn tell(mut self, text: impl Into<String>) {
@@ -430,6 +433,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 	let next = use_signal(record::Next::default);
 	let live = use_signal(live::look);
 	let saved = use_signal(|| None);
+	let subject = use_signal(|| None);
 	let about = use_signal(|| None);
 	let mut notice = use_signal(|| None);
 	let mut error = use_signal(|| None);
@@ -464,6 +468,7 @@ fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {
 		next,
 		live,
 		saved,
+		subject,
 		about,
 		notice,
 		error,
@@ -523,7 +528,7 @@ fn use_step_goal(tracker: Tracker) {
 		// Neither a new day nor a lower goal is a step taken.
 		let was = before.replace(Some((day, goal, reached)));
 		if reached && was == Some((day, goal, false)) {
-			crate::motion::cue_on(Cue::Habit, ".fit-steps[data-today='true'], .fit-steps-day");
+			crate::motion::cue_on(Cue::Habit, ".fit-steps[data-today='true']");
 		}
 	});
 }
@@ -739,7 +744,6 @@ fn Tabs(message: Option<Element>) -> Element {
 			if tracker.data.read().is_some() {
 				match tab {
 					Tab::Home => rsx! { home::Home {} },
-					Tab::Steps => rsx! { steps::Steps {} },
 					Tab::Statistics => rsx! { statistics::Statistics {} },
 					Tab::Settings => rsx! { settings::Settings {} },
 				}
@@ -773,7 +777,7 @@ fn Navigation() -> Element {
 	};
 	rsx! {
 		nav { class: "food-nav", aria_label: "Fitness Tracker",
-			{Tab::ALL[..2].iter().map(|item| button(*item))}
+			{Tab::ALL[..1].iter().map(|item| button(*item))}
 			button {
 				class: "food-nav-add",
 				r#type: "button",
@@ -782,7 +786,7 @@ fn Navigation() -> Element {
 				onclick: move |_| adding.set(true),
 				{icon(Icon::Plus, 26)}
 			}
-			{Tab::ALL[2..].iter().map(|item| button(*item))}
+			{Tab::ALL[1..].iter().map(|item| button(*item))}
 		}
 	}
 }

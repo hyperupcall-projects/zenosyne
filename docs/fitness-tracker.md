@@ -8,7 +8,7 @@ records is stored and [synced](./database-schema.md#fitness) like everything
 else in Zenosyne. The Dioxus desktop build has the same page without the
 recording. The Iced desktop app has no page for it yet.
 
-The page has four tabs, and a **+** between them that records or adds a workout.
+The page has three tabs, and a **+** between them that records or adds a workout.
 
 ## Home
 
@@ -16,12 +16,13 @@ Home opens on today. The week under the title shows another day: tap one, swipe
 sideways for the weeks before, or tap the calendar for any date up to today.
 **Home** in the bar goes back to today.
 
-- **Steps** of the day against the goal, and of the six days before it.
+- The day's **steps** against the goal, their distance and active minutes, and a
+  chart of how many were taken in each hour. Tap a bar for its number.
 - The day's **workouts**.
 - **The seven days** up to it, added up.
 - Every **workout before it**, by month.
 
-**Enter by hand** starts on the day in view, and the Steps tab opens on it.
+**Enter by hand** starts on the day in view.
 
 ## Recording
 
@@ -89,16 +90,22 @@ how the height changes.
 With **Count steps automatically** on, the phone's own step sensor counts all
 day, with a notification that says how many. [Setup](./setup.md#fitness-tracker-optional)
 asks about it, and it can be changed later in the app's own **Settings → Fitness
-Tracker** or here under **Settings → Steps**. Each day shows its steps by the hour, against a
-goal, and its active minutes: those with at least 100 steps. Reaching the goal
-grows the Life tree like a workout does. When you walk or
-run for a while without recording, a workout can be recorded by itself.
+Tracker** or here under **Settings → Steps**.
+
+**Home** shows a day's steps, and **Statistics → Steps** those of a week, month
+or year: how many a day, in all, and how often the goal was reached. A minute is
+active when it has at least 100 steps. Reaching the goal grows the Life tree like
+a workout does. When you walk or run for a while without recording, a workout can
+be recorded by itself.
 
 ## Statistics
 
-The distance, time, energy, ascent, speed and other numbers by day, week, month,
-year or over all time, for one activity or all of them, with a chart to compare
-and what each activity had a share in.
+**Workouts** and **Steps** at the top choose what to see. Steps are described
+[above](#steps).
+
+For workouts there are the distance, time, energy, ascent, speed and other
+numbers by day, week, month, year or over all time, for one activity or all of
+them, with a chart to compare and what each activity had a share in.
 
 ## Activities and intervals
 

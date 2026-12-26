@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
 //! The Statistics tab: any number of the workouts over time, and what each
-//! activity adds to them. After FitoTrack's `ui/statistics`.
+//! activity adds to them, or the steps of longer times than a day (see
+//! [`steps`]). After FitoTrack's `ui/statistics`.
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
@@ -10,7 +11,7 @@ use zenosyne_core::fitness::units::{duration, trimmed};
 use zenosyne_core::fitness::{Units, Workout};
 
 use super::chart::{Bar, Bars, Scale};
-use super::{Tracker, home, parts};
+use super::{Subject, Tracker, home, parts, steps};
 use crate::food::widgets::{Icon, bar, empty, icon, segments};
 
 /// How many workouts of a stretch are listed under its bar.
@@ -106,6 +107,35 @@ fn bars(buckets: &[Bucket], property: Property, span: Span, units: Units) -> Vec
 
 #[component]
 pub fn Statistics() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut subject = tracker.subject;
+	let data = tracker.data.read();
+	let Some(data) = data.as_ref() else {
+		return rsx! {};
+	};
+	// Whoever only has steps sees them first.
+	let only_steps = data.workouts.is_empty() && (data.has_steps || tracker.device().count_steps);
+	let shown = subject().unwrap_or(if only_steps {
+		Subject::Steps
+	} else {
+		Subject::Workouts
+	});
+	rsx! {
+		{segments(
+			"Statistics of",
+			[(Subject::Workouts, "Workouts"), (Subject::Steps, "Steps")],
+			Some(shown),
+			move |chosen| subject.set(Some(chosen)),
+		)}
+		match shown {
+			Subject::Workouts => rsx! { Workouts {} },
+			Subject::Steps => rsx! { steps::Statistics {} },
+		}
+	}
+}
+
+#[component]
+fn Workouts() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut property = use_signal(|| Property::Distance);
 	let mut span = use_signal(|| Span::Month);

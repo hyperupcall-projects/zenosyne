@@ -19,8 +19,6 @@ pub enum TabIcon {
 	Habit,
 	/// The first tab of the Food and Fitness Trackers and of Screen time.
 	Home,
-	/// The Fitness Tracker's.
-	Steps,
 	Statistics,
 	Sliders,
 	/// Screen time's.
@@ -59,7 +57,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 18] = [
+	pub const ALL: [Self; 17] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -73,7 +71,6 @@ impl TabIcon {
 		Self::Task,
 		Self::Habit,
 		Self::Home,
-		Self::Steps,
 		Self::Statistics,
 		Self::Sliders,
 		Self::Limits,
@@ -206,17 +203,6 @@ impl TabIcon {
 				Shape::Lines(&[(5.5, 9.5), (5.5, 20.0), (18.5, 20.0), (18.5, 9.5)]),
 				Shape::Lines(&[(9.6, 20.0), (9.6, 13.8), (14.4, 13.8), (14.4, 20.0)]),
 			],
-			// Each foot's ball, then its heel.
-			Self::Steps => {
-				const {
-					&[
-						tile(4.0, 3.0, 5.6, 8.0, 2.6),
-						tile(4.7, 13.6, 4.2, 3.4, 1.6),
-						tile(14.4, 7.0, 5.6, 8.0, 2.6),
-						tile(15.1, 17.6, 4.2, 3.4, 1.6),
-					]
-				}
-			}
 			Self::Statistics => &[
 				Shape::Lines(&[(6.0, 20.0), (6.0, 13.0)]),
 				Shape::Lines(&[(12.0, 20.0), (12.0, 4.0)]),
