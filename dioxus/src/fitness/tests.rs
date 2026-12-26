@@ -558,3 +558,141 @@ fn a_computer_says_why_it_cannot_record() {
 	);
 	assert!(!html.contains("Allow location"), "{html}");
 }
+
+/// Counting is turned on in setup or in Settings, not from these tabs.
+#[test]
+fn no_tab_offers_to_count_steps() {
+	let home = render("home-empty", false, unchanged, |_| {}, "No workouts yet");
+	let steps = render(
+		"steps-empty",
+		false,
+		unchanged,
+		|tracker| show(tracker, Tab::Steps),
+		"No steps yet",
+	);
+	for html in [home, steps] {
+		assert!(!html.contains("Count steps"), "{html}");
+		assert!(!html.contains("Count your steps"), "{html}");
+	}
+}
+
+/// What the switch is drawn with, and what is done to it first.
+#[derive(Clone)]
+struct Counting {
+	heading: bool,
+	has_sensor: bool,
+	on: bool,
+	turn: Option<bool>,
+}
+
+/// Draws the switch of Settings and setup until it shows `ready`.
+fn counting(name: &str, props: Counting, ready: &str) -> String {
+	#[component]
+	fn Root() -> Element {
+		let Counting {
+			heading,
+			has_sensor,
+			on,
+			turn,
+		} = use_context::<Counting>();
+		let config = use_signal(|| {
+			let mut config = Config::default();
+			config.fitness_device.count_steps = on;
+			config
+		});
+		let error = use_signal(|| None::<String>);
+		use_hook(|| {
+			if let Some(on) = turn {
+				settings::count_steps(config, error, on);
+			}
+		});
+		rsx! {
+			section { class: "settings-section",
+				StepCounting { config, heading, has_sensor }
+				p { {error()} }
+			}
+		}
+	}
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let html = runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(props);
+		dom.rebuild_in_place();
+		let until = Instant::now() + Wait::from_secs(20);
+		loop {
+			let html = dioxus_ssr::render(&dom);
+			if html.contains(ready) || Instant::now() > until {
+				break html;
+			}
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	preview(name, &html);
+	assert!(html.contains(ready), "{name} never showed {ready}: {html}");
+	html
+}
+
+#[test]
+fn steps_are_counted_from_a_switch_in_settings_and_setup() {
+	const OFF: &str = r#"aria-checked="false""#;
+	const ON: &str = r#"aria-checked="true""#;
+	let settings = Counting {
+		heading: true,
+		has_sensor: true,
+		on: true,
+		turn: None,
+	};
+	let html = counting("counting-settings", settings.clone(), ON);
+	assert_all(
+		&html,
+		&[
+			r#"<h3 class="settings-heading">Fitness Tracker</h3>"#,
+			"Count steps automatically",
+			r#"role="switch""#,
+		],
+	);
+	let setup = Counting {
+		heading: false,
+		on: false,
+		..settings.clone()
+	};
+	let html = counting("counting-setup", setup.clone(), OFF);
+	assert!(!html.contains("<h3"), "{html}");
+	assert!(html.contains("Android shows a notification"), "{html}");
+
+	assert!(zenosyne_core::config::isolated());
+	let off = Counting {
+		turn: Some(false),
+		..settings.clone()
+	};
+	counting("counting-off", off, OFF);
+	// Without a phone to ask, it stays off and says why.
+	let refused = Counting {
+		turn: Some(true),
+		..setup
+	};
+	let html = counting("counting-refused", refused, "Only the Android app");
+	assert!(html.contains(OFF), "{html}");
+
+	let without = Counting {
+		has_sensor: false,
+		..settings
+	};
+	let html = counting("counting-no-sensor", without, "no step sensor");
+	assert!(!html.contains("switch"), "{html}");
+}
+
+#[test]
+fn without_steps_no_workout_records_itself() {
+	let mut phone = DeviceSettings::default();
+	settings::set_counting(&mut phone, true);
+	assert!(phone.count_steps && !phone.record_alone);
+	phone.record_alone = true;
+	settings::set_counting(&mut phone, true);
+	assert!(phone.record_alone);
+	settings::set_counting(&mut phone, false);
+	assert!(!phone.count_steps && !phone.record_alone);
+}

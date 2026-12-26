@@ -49,6 +49,7 @@ use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
+pub(crate) use settings::StepCounting;
 
 /// Counts the changes to workouts and steps in the database, whoever made
 /// them, so that the page shows what another device recorded.
@@ -249,18 +250,7 @@ impl Tracker {
 	}
 
 	fn configure(mut self, change: impl FnOnce(&mut Config)) {
-		match zenosyne_core::config::update(|config| {
-			change(config);
-			config.clone()
-		}) {
-			Ok(saved) => {
-				self.config.set(saved);
-				self.error.set(None);
-			}
-			Err(error) => self.error.set(Some(format!(
-				"Could not save the Fitness Tracker's settings: {error}"
-			))),
-		}
+		self.error.set(configure(self.config, change).err());
 	}
 
 	/// The day it is, which starts when the calendar's does.
@@ -387,6 +377,17 @@ impl Tracker {
 			Err(message) => self.fail(format!("Could not save the workout: {message}")),
 		}
 	}
+}
+
+/// Saves a change to the settings, then shows it.
+fn configure(mut config: Signal<Config>, change: impl FnOnce(&mut Config)) -> Result<(), String> {
+	let saved = zenosyne_core::config::update(|config| {
+		change(config);
+		config.clone()
+	})
+	.map_err(|error| format!("Could not save the Fitness Tracker's settings: {error}"))?;
+	config.set(saved);
+	Ok(())
 }
 
 fn use_tracker(config: Signal<Config>, store: Store) -> Tracker {

@@ -149,40 +149,16 @@ fn week(data: &Data, tracker: Tracker) -> Element {
 	}
 }
 
-/// Today's steps, or the offer to count them.
+/// Today's steps, once any are counted.
 #[component]
 fn Steps() -> Element {
 	let tracker = use_context::<Tracker>();
-	let has_sensor = use_hook(|| device::status().has_steps);
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
-	let phone = tracker.device();
-	if !phone.count_steps && !data.has_steps {
-		if !has_sensor || phone.steps_declined {
-			return rsx! {};
-		}
-		return rsx! {
-			section { class: "food-card",
-				strong { "Count your steps?" }
-				p { class: "hint", "The phone counts them all day, with its own step sensor. They stay in your database." }
-				div { class: "fit-buttons",
-					button {
-						class: "btn primary",
-						r#type: "button",
-						onclick: move |_| settings::count_steps(tracker, true),
-						"Count steps"
-					}
-					button {
-						class: "btn",
-						r#type: "button",
-						onclick: move |_| tracker.save_device(|phone| phone.steps_declined = true),
-						"No thanks"
-					}
-				}
-			}
-		};
+	if !tracker.device().count_steps && !data.has_steps {
+		return rsx! {};
 	}
 	let now = data.now();
 	let settings = tracker.settings();

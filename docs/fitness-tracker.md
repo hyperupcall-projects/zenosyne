@@ -73,8 +73,10 @@ how the height changes.
 
 ## Steps
 
-With **Settings → Steps** on, the phone's own step sensor counts all day, with a
-notification that says how many. Each day shows its steps by the hour, against a
+With **Count steps automatically** on, the phone's own step sensor counts all
+day, with a notification that says how many. [Setup](./setup.md#fitness-tracker-optional)
+asks about it, and it can be changed later in the app's own **Settings → Fitness
+Tracker** or here under **Settings → Steps**. Each day shows its steps by the hour, against a
 goal, and its active minutes: those with at least 100 steps. Reaching the goal
 grows the Life tree like a workout does. When you walk or
 run for a while without recording, a workout can be recorded by itself.
