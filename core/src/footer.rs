@@ -503,6 +503,36 @@ pub fn food(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// Add Recipe: a cookbook with a plate on its cover. The first two layers are
+/// the pages, and the last is the spine that the cover opens from.
+pub fn recipe(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let block = |x, y, width, height, radius| Shape::RoundedRect {
+		x,
+		y,
+		width,
+		height,
+		radius,
+	};
+	let pages = block(5.0, 3.6, 15.0, 17.6, 1.6);
+	let cover = block(4.0, 2.2, 15.4, 19.2, 2.2);
+	let plate = |radius| Shape::Circle {
+		x: 13.2,
+		y: 11.8,
+		radius,
+	};
+	let edge = pick(0x9A_48_0E, 0xB3_5C_1C);
+	vec![
+		fill(pages, 0xFF_FF_FF),
+		stroke(pages, 0x71_80_96, 1.2),
+		fill(cover, pick(0xED_85_36, 0xF6_A0_5C)),
+		stroke(cover, edge, 1.3),
+		fill(plate(4.3), 0xFF_FF_FF),
+		stroke(plate(2.2), pick(0x38_A1_69, 0x2F_85_5A), 1.4),
+		fill(block(3.4, 1.6, 4.0, 20.4, 1.6), edge),
+	]
+}
+
 /// Screen time: a phone with an hourglass running on its screen. The first
 /// three layers are the phone and the rest the hourglass.
 pub fn screen_time(dark: bool) -> Vec<Layer> {
@@ -804,7 +834,7 @@ pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 18] = [
+pub const LAYERED: [(&str, Picture); 19] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -813,6 +843,7 @@ pub const LAYERED: [(&str, Picture); 18] = [
 	("upload", upload),
 	("habits", habits),
 	("food", food),
+	("recipe", recipe),
 	("screen-time", screen_time),
 	("fitness", fitness),
 	("multi-day", multi_day),

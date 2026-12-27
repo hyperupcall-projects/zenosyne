@@ -55,9 +55,19 @@ impl Capture {
 
 	/// What was captured, or `None` when it was called off.
 	pub async fn bytes(&self) -> Result<Option<Vec<u8>>, String> {
+		self.followed(|_| {}).await
+	}
+
+	/// The same, with `follow` told all the while what the phone says about it.
+	/// A recording has a "phase" and a "level".
+	pub async fn followed(
+		&self,
+		mut follow: impl FnMut(&Value),
+	) -> Result<Option<Vec<u8>>, String> {
 		loop {
 			tokio::time::sleep(std::time::Duration::from_millis(50)).await;
 			let value = request(json!({"op":"poll","id":self.id}))?;
+			follow(&value);
 			if value["cancelled"].as_bool() == Some(true) {
 				return Ok(None);
 			}

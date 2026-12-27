@@ -25,7 +25,6 @@ pub enum Icon {
 	Barcode,
 	Camera,
 	Spark,
-	Voice,
 	Search,
 	Back,
 	Previous,
@@ -84,9 +83,6 @@ impl Icon {
 			Self::Camera => "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
 			Self::Spark => {
 				"M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8zM18.5 16v4.5M16.2 18.2h4.6"
-			}
-			Self::Voice => {
-				"M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
 			}
 			Self::Search => "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5l5 5",
 			Self::Back => "M19 12H5M11 6l-6 6 6 6",

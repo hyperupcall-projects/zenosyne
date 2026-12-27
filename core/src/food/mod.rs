@@ -17,6 +17,7 @@
 //! * [`parser`] and [`reader`]: foods from text, speech and photos
 //! * [`barcode`]: the number under a barcode in a photo
 //! * [`picture`]: whatever one photo says, by its barcode, label or look
+//! * [`water`]: telling plain water from food
 //!
 //! A diary entry keeps its own copy of the food, so the past never changes
 //! when a product or a recipe does. A value a database leaves out stays
@@ -43,11 +44,12 @@ pub mod search;
 pub mod store;
 pub mod trends;
 pub mod usda;
+pub mod water;
 
 pub use diary::{Day, Drink, Entry, Fast, Weight, Workout};
 pub use emoji::emoji;
 pub use item::{Food, Portion, Source, Unit};
-pub use meals::Meal;
+pub use meals::{Meal, PastMeal};
 pub use nutrients::{Nutrient, Nutrients};
 pub use profile::{Goals, Settings};
 pub use recipe::{Ingredient, Recipe};

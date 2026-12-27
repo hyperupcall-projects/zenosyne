@@ -12,7 +12,7 @@ use zenosyne_core::food::{Food, barcode, search};
 
 use super::reviewing::look_up;
 use super::widgets::{Icon, TextField, icon};
-use super::{Screen, Tracker, worker};
+use super::{Screen, ScreenHead, Tracker, worker};
 use crate::media_input::{CAPTURES, Capture};
 
 /// Takes a photo, or picks one, and hands over its bytes.
@@ -39,6 +39,12 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 	};
 	let mut camera = capture;
 	let mut pictures = capture;
+	let mut at_once = capture;
+	use_future(move || async move {
+		if tracker.captures_now() && CAPTURES {
+			at_once("camera");
+		}
+	});
 	rsx! {
 		div { class: "food-photo-buttons",
 			if CAPTURES {
@@ -84,11 +90,11 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 fn note(settings: &Settings) -> String {
 	if reader::reads_photos(settings) {
 		format!(
-			"Of a barcode, nutrition facts or the food itself. A barcode is read on this device. Without one that is known, the picture is sent to {}.",
+			"Of a barcode, nutrition facts, or the food and drinks themselves. A barcode is read on this device. Without one that is known, the picture is sent to {}.",
 			reader::photo_destination(settings)
 		)
 	} else {
-		"A barcode is read on this device. Nutrition facts and the food itself need an image model. Set one in Settings → AI → Image input.".into()
+		"A barcode is read on this device. Nutrition facts, and the food and drinks themselves, need an image model. Set one in Settings → AI → Image input.".into()
 	}
 }
 
@@ -180,6 +186,15 @@ async fn open(
 		error.set(Some(problems.join(" ")));
 	}
 	Ok(None)
+}
+
+/// The screen for a picture. In the Android app it opens with the camera.
+#[component]
+pub fn Picture() -> Element {
+	rsx! {
+		ScreenHead { title: "Picture" }
+		div { class: "food-body", PicturePanel {} }
+	}
 }
 
 /// Food from a picture, or from the digits under a barcode.

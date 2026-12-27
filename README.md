@@ -160,7 +160,7 @@ Of course, there's also week, 2-week, and month views:
 	- Enter about a hundred other activities by hand, from tennis to weight lifting, with the energy they burned.
 	- Count steps all day, and bring in or save GPX files and backups.
 - **Food Tracker** (Android and the Dioxus desktop build), after [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker):
-	- Log meals by search (Open Food Facts, USDA), a picture (of a barcode, nutrition facts or the food), or a sentence like "2 eggs, 100 g toast".
+	- Log food and water by voice, a picture (of a barcode, nutrition facts or the food), a recipe or meal from before, or by hand, with a search of Open Food Facts and USDA.
 	- See the energy left today, macros and micronutrients, against a goal worked out from your profile.
 	- Track water, weight and fasts, and save recipes and foods of your own.
 

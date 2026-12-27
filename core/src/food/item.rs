@@ -84,6 +84,11 @@ pub struct Food {
 	/// record is fetched when it is opened.
 	#[serde(skip_serializing_if = "std::ops::Not::not")]
 	pub partial: bool,
+	/// Nobody said how much its serving or portion weighs, as with "2 slices".
+	/// Its values are for one of those, which is taken as 100 g only so that
+	/// they can be worked out like any other's. No weight of it is shown.
+	#[serde(skip_serializing_if = "std::ops::Not::not")]
+	pub unweighed: bool,
 	pub per_100: Nutrients,
 }
 
@@ -125,7 +130,94 @@ impl Unit {
 	}
 }
 
+/// What an amount typed in by hand counts. Those that are not measures have no
+/// weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+	Unit(Unit),
+	/// Something counted, such as a slice.
+	Piece(&'static str),
+}
+
+impl Measure {
+	pub const ALL: [Self; 10] = [
+		Self::Unit(Unit::Serving),
+		Self::Unit(Unit::Gram),
+		Self::Unit(Unit::Ounce),
+		Self::Unit(Unit::Milliliter),
+		Self::Unit(Unit::FluidOunce),
+		Self::Piece("piece"),
+		Self::Piece("slice"),
+		Self::Piece("cup"),
+		Self::Piece("bowl"),
+		Self::Piece("plate"),
+	];
+
+	pub fn label(self) -> &'static str {
+		match self {
+			Self::Unit(Unit::Gram) => "g",
+			Self::Unit(Unit::Milliliter) => "ml",
+			Self::Unit(Unit::Ounce) => "oz",
+			Self::Unit(Unit::FluidOunce) => "fl oz",
+			Self::Unit(Unit::Serving | Unit::Portion(_)) => "serving",
+			Self::Piece(name) => name,
+		}
+	}
+
+	pub fn named(label: &str) -> Option<Self> {
+		Self::ALL
+			.into_iter()
+			.find(|measure| measure.label() == label)
+	}
+}
+
 impl Food {
+	/// A food of the person's own, from what `amount` of it holds. Also returns
+	/// the unit that the amount is in.
+	pub fn stated(name: &str, amount: f64, measure: Measure, held: &Nutrients) -> (Self, Unit) {
+		let mut food = Self {
+			code: super::new_id(),
+			name: name.trim().to_owned(),
+			..Self::default()
+		};
+		let unit = match measure {
+			Measure::Unit(Unit::Serving | Unit::Portion(_)) => {
+				food.unweighed = true;
+				food.serving = Some(100.0);
+				Unit::Serving
+			}
+			Measure::Unit(unit) => {
+				food.liquid = matches!(unit, Unit::Milliliter | Unit::FluidOunce);
+				unit
+			}
+			Measure::Piece(label) => {
+				food.unweighed = true;
+				food.portions.push(Portion {
+					label: label.to_owned(),
+					grams: 100.0,
+				});
+				Unit::Portion(0)
+			}
+		};
+		let base = amount * food.base_per(unit).unwrap_or(100.0);
+		if base > 0.0 {
+			food.per_100 = held.scaled(100.0 / base);
+		}
+		(food, unit)
+	}
+
+	/// What its values are for: "100 g", or "slice" when that is all that is
+	/// known.
+	pub fn basis(&self) -> String {
+		if !self.unweighed {
+			return format!("100 {}", self.base_unit());
+		}
+		match self.portions.first() {
+			Some(portion) if self.serving.is_none() => portion.label.clone(),
+			_ => "serving".into(),
+		}
+	}
+
 	/// The weight or volume of one serving. A label's "2 biscuits (25 g)"
 	/// gives it when the database has no number of its own.
 	pub fn serving_amount(&self) -> Option<f64> {
@@ -167,6 +259,9 @@ impl Food {
 			units.push(Unit::Serving);
 		}
 		units.extend((0..self.portions.len()).map(Unit::Portion));
+		if self.unweighed {
+			return units;
+		}
 		let (metric, ounces) = if self.liquid {
 			(Unit::Milliliter, Unit::FluidOunce)
 		} else {
@@ -187,6 +282,12 @@ impl Food {
 			Unit::Milliliter => "ml".into(),
 			Unit::Ounce => "oz".into(),
 			Unit::FluidOunce => "fl oz".into(),
+			Unit::Serving | Unit::Portion(_) if self.unweighed => match unit {
+				Unit::Portion(index) if index < self.portions.len() => {
+					self.portions[index].label.clone()
+				}
+				_ => "serving".into(),
+			},
 			Unit::Serving => {
 				let amount = self.serving_amount().unwrap_or(0.0);
 				let own = self.serving_label.trim();
@@ -197,7 +298,12 @@ impl Food {
 				}
 			}
 			Unit::Portion(index) => match self.portions.get(index) {
-				Some(portion) => format!("{} ({} g)", portion.label, trimmed(portion.grams, 1)),
+				Some(portion) => format!(
+					"{} ({} {})",
+					portion.label,
+					trimmed(portion.grams, 1),
+					self.base_unit()
+				),
 				None => "Portion".into(),
 			},
 		}
@@ -222,6 +328,8 @@ impl Food {
 	pub fn default_amount(&self) -> (f64, Unit) {
 		if self.serving_amount().is_some() {
 			(1.0, Unit::Serving)
+		} else if self.unweighed {
+			(1.0, Unit::Portion(0))
 		} else if self.liquid {
 			(100.0, Unit::Milliliter)
 		} else {
@@ -231,12 +339,25 @@ impl Food {
 
 	/// The amounts one tap away on its page.
 	pub fn quick_amounts(&self) -> Vec<(String, f64, Unit)> {
+		if super::water::is(self) {
+			// A glass, a cup or a bottle.
+			return self
+				.portions
+				.iter()
+				.enumerate()
+				.map(|(index, portion)| (format!("1 {}", portion.label), 1.0, Unit::Portion(index)))
+				.collect();
+		}
 		let mut options = Vec::new();
-		if self.serving_amount().is_some() {
+		let counted = self.default_amount().1;
+		if matches!(counted, Unit::Serving | Unit::Portion(_)) {
 			options.extend(
 				[("½×", 0.5), ("1×", 1.0), ("2×", 2.0)]
-					.map(|(label, amount)| (label.to_owned(), amount, Unit::Serving)),
+					.map(|(label, amount)| (label.to_owned(), amount, counted)),
 			);
+		}
+		if self.unweighed {
+			return options;
 		}
 		let unit = if self.liquid {
 			Unit::Milliliter
@@ -452,6 +573,50 @@ mod tests {
 			..Default::default()
 		};
 		assert_eq!(milk.units(pounds), [Unit::FluidOunce, Unit::Milliliter]);
+	}
+
+	#[test]
+	fn a_food_typed_in_holds_what_was_typed() {
+		let held = Nutrients {
+			kcal: Some(570.0),
+			protein: Some(24.0),
+			..Default::default()
+		};
+		for measure in Measure::ALL {
+			assert_eq!(Measure::named(measure.label()), Some(measure));
+			let (food, unit) = Food::stated(" Pizza ", 2.0, measure, &held);
+			let eaten = food.nutrients(2.0, unit);
+			assert!((eaten.kcal.unwrap() - 570.0).abs() < 1e-6, "{measure:?}");
+			assert!((eaten.protein.unwrap() - 24.0).abs() < 1e-6);
+			assert_eq!(eaten.fat, None, "what was not typed is unknown");
+			assert_eq!(food.name, "Pizza");
+			assert!(food.units(Units::default()).contains(&unit));
+			// It reads back as it was written.
+			let json = serde_json::to_string(&food).unwrap();
+			assert_eq!(serde_json::from_str::<Food>(&json).unwrap(), food);
+		}
+		assert_eq!(Measure::named("stone"), None);
+	}
+
+	#[test]
+	fn a_weight_nobody_gave_is_never_shown() {
+		let held = Nutrients {
+			kcal: Some(570.0),
+			..Default::default()
+		};
+		let (pizza, slice) = Food::stated("Pizza", 2.0, Measure::Piece("slice"), &held);
+		assert_eq!(pizza.amount_label(2.0, slice), "2 × slice");
+		assert_eq!(pizza.basis(), "slice");
+		assert_eq!(pizza.default_amount(), (1.0, slice));
+		let (stew, serving) = Food::stated("Stew", 1.0, Measure::Unit(Unit::Serving), &held);
+		assert_eq!(stew.amount_label(1.0, serving), "1 serving");
+		assert_eq!(stew.basis(), "serving");
+		for (food, unit) in [(pizza, slice), (stew, serving)] {
+			assert_eq!(food.units(Units::default()), [unit]);
+			assert!(!food.unit_label(unit).contains("100"));
+			assert_eq!(food.quick_amounts().len(), 3);
+		}
+		assert_eq!(bread().basis(), "100 g");
 	}
 
 	#[test]

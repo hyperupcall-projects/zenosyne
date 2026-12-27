@@ -1,4 +1,4 @@
-use super::{Settings, VoiceProvider};
+use super::{Settings, VoiceProvider, events::Request};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -328,11 +328,25 @@ fn chat_request_body(model: &str, messages: Value) -> Value {
 
 fn audio_request_body(provider: VoiceProvider, model: &str, context: &Value, wav: &[u8]) -> Value {
 	let context = draft_context(context, None);
-	let messages = messages(json!([
-		{"type":"text","text":format!("Use the attached recording as the transcript. If it contains no task, event or editing instruction, return an empty events array and null task fields. {context}")},
+	let messages = messages(with_recording(
+		&format!(
+			"Use the attached recording as the transcript. If it contains no task, event or editing instruction, return an empty events array and null task fields. {context}"
+		),
+		wav,
+	));
+	for_audio(provider, chat_request_body(model, messages))
+}
+
+/// Words with the recording they are about.
+fn with_recording(words: &str, wav: &[u8]) -> Value {
+	json!([
+		{"type":"text","text":words},
 		{"type":"input_audio","input_audio":{"data":STANDARD.encode(wav),"format":"wav"}}
-	]));
-	let mut body = chat_request_body(model, messages);
+	])
+}
+
+/// What each provider wants besides, to answer a recording in text at once.
+fn for_audio(provider: VoiceProvider, mut body: Value) -> Value {
 	if provider == VoiceProvider::Ollama {
 		body["reasoning_effort"] = json!("none");
 	} else {
@@ -401,6 +415,88 @@ fn post(
 	Ok(raw)
 }
 
+/// What a model answered: OpenAI-style chat (OpenRouter, Ollama's /v1) or
+/// Ollama's /api/chat.
+fn message_content(response: &Value) -> Option<&str> {
+	let message = match &response["choices"][0]["message"] {
+		Value::Null => &response["message"],
+		message => message,
+	};
+	message["content"].as_str()
+}
+
+/// What came of a recording.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Heard {
+	/// The words in it, still to be read.
+	Words(String),
+	/// A model's JSON answer to the request.
+	Answer(String),
+}
+
+/// Checks that recordings can be heard at all, with the choice made in
+/// Settings, for [`ask`]. Its transcripts are not read by the model that reads
+/// tasks from Whisper's, so that one is not needed.
+pub(crate) fn check_hearing(settings: &Settings) -> anyhow::Result<()> {
+	if settings.voice_provider == VoiceProvider::Whisper {
+		anyhow::ensure!(
+			!settings.whisper_url.trim().is_empty(),
+			"Set the Whisper server URL in Settings → AI → Voice input."
+		);
+		return Ok(());
+	}
+	check_settings(settings, false)
+}
+
+/// Has the chosen voice model answer `request` about a recording, or write
+/// down what was said if that is all it does.
+pub(crate) fn ask(wav: &[u8], settings: &Settings, request: &Request) -> anyhow::Result<Heard> {
+	check_hearing(settings)?;
+	check_recording(wav)?;
+	let provider = settings.voice_provider;
+	let log: &mut dyn FnMut(&str, &str) = &mut |_, _| {};
+	let (endpoint, model, token) = match provider {
+		VoiceProvider::Whisper => return transcribe(settings, wav).map(Heard::Words),
+		VoiceProvider::Ollama => (
+			format!(
+				"{}/v1/chat/completions",
+				settings.ollama_url.trim().trim_end_matches('/')
+			),
+			settings.model.trim(),
+			None,
+		),
+		VoiceProvider::OpenRouter => {
+			let model = settings.voice_openrouter_model.trim();
+			let token = super::require_openrouter_token()?;
+			if let Some(model) = openrouter_transcription_model(model, log) {
+				let never = AtomicBool::new(false);
+				return transcribe_openrouter(&model, &token, wav, &never, log).map(Heard::Words);
+			}
+			(super::events::OPENROUTER_URL.to_owned(), model, Some(token))
+		}
+	};
+	let body = json!({
+		"model":model,"stream":false,"temperature":0,"max_tokens":4096,
+		"response_format":request.response_format(),
+		"messages":[
+			{"role":"system","content":request.prompt},
+			{"role":"user","content":with_recording(request.nudge, wav)},
+		],
+	});
+	let raw = post(
+		provider.label(),
+		&endpoint,
+		token.as_deref(),
+		for_audio(provider, body),
+		"",
+		log,
+	)?;
+	let response: Value = serde_json::from_str(&raw)?;
+	message_content(&response)
+		.map(|content| Heard::Answer(content.to_owned()))
+		.ok_or_else(|| anyhow::anyhow!("The voice model returned no {} JSON", request.noun))
+}
+
 struct PatchRequest {
 	endpoint: String,
 	body: Value,
@@ -435,13 +531,7 @@ impl PatchRequest {
 			log::warn!("Could not decode {name} voice response: {error}");
 		})?;
 		anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Extraction cancelled");
-		// OpenAI-style chat (OpenRouter, Ollama's /v1) or Ollama's /api/chat.
-		let message = match &response["choices"][0]["message"] {
-			Value::Null => &response["message"],
-			message => message,
-		};
-		let raw = message["content"]
-			.as_str()
+		let raw = message_content(&response)
 			.ok_or_else(|| anyhow::anyhow!("{name} returned no voice extraction"))?;
 		#[cfg(test)]
 		eprintln!("{name} extraction: {raw}");

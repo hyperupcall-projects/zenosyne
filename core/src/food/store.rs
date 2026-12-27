@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use super::diary::{Day, Drink, Entry, Fast, Weight, Workout};
 use super::item::{Food, Source, Unit};
-use super::meals::Meal;
+use super::meals::{self, Meal, PastMeal};
 use super::methods::{Body, Method, RECORD_DAYS, Records};
 use super::nutrients::Nutrient;
 use super::profile::{Goals, Settings};
@@ -30,6 +30,9 @@ use crate::task_db::{self, Database};
 const MAX_PRODUCTS: i64 = 2000;
 /// How many different foods Recently added lists.
 pub const MAX_RECENT: usize = 40;
+/// How far back past meals are looked for, and how many of them are listed.
+const PAST_MEAL_DAYS: i64 = 90;
+const MAX_PAST_MEALS: usize = 60;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -116,6 +119,23 @@ fn workouts(db: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<Worko
 			kcal: workout.energy_kcal,
 		})
 		.collect())
+}
+
+fn write_entries(db: &Connection, entries: &[Entry], goals: Option<Goals>) -> Result<()> {
+	for entry in entries {
+		let row = object(EntryRow {
+			id: entry.id.clone(),
+			date: entry.date,
+			time: entry.time,
+			meal: entry.meal,
+			food: serde_json::to_string(&entry.food).map_err(text)?,
+			amount: entry.amount,
+			unit: entry.unit.key(),
+		})?;
+		FOOD_ENTRIES.upsert(db, &row).map_err(text)?;
+		settle(db, entry.date, goals)?;
+	}
+	Ok(())
 }
 
 const IN_RANGE: &str = "WHERE date >= ?1 AND date <= ?2 ORDER BY date, time, id";
@@ -255,6 +275,38 @@ impl Store {
 			.collect())
 	}
 
+	/// The meals had in the weeks up to `today`, the latest first (see
+	/// [`meals::past`]).
+	pub fn past_meals(&self, today: NaiveDate) -> Result<Vec<PastMeal>> {
+		let from = today - Duration::days(PAST_MEAL_DAYS);
+		let entries = self.read(|db| {
+			let range = params![from.to_string(), today.to_string()];
+			FOOD_ENTRIES.parsed::<EntryRow>(db, IN_RANGE, range)
+		})?;
+		let mut found = meals::past(entries.into_iter().filter_map(entry).collect());
+		found.truncate(MAX_PAST_MEALS);
+		Ok(found)
+	}
+
+	/// The days from `from` to `to` that had `goal_ml` of water or more. The
+	/// Life tree grows by them.
+	pub fn watered_days(
+		&self,
+		from: NaiveDate,
+		to: NaiveDate,
+		goal_ml: f64,
+	) -> Result<Vec<NaiveDate>> {
+		self.read(|db| {
+			let range = params![from.to_string(), to.to_string()];
+			let mut days: BTreeMap<NaiveDate, f64> = BTreeMap::new();
+			for drink in FOOD_DRINKS.parsed::<Drink>(db, IN_RANGE, range)? {
+				*days.entry(drink.date).or_default() += drink.ml;
+			}
+			days.retain(|_, ml| super::diary::is_enough_water(*ml, goal_ml));
+			Ok(days.into_keys().collect())
+		})
+	}
+
 	/// The first day anything was recorded on.
 	pub fn first_day(&self) -> Result<Option<NaiveDate>> {
 		self.read(|db| {
@@ -272,22 +324,7 @@ impl Store {
 	/// Adds entries, or replaces those with the same ID, and settles the
 	/// goals of their days (see [`Self::settle_goals`]).
 	pub fn put_entries(&self, entries: &[Entry], goals: Option<Goals>) -> Result<()> {
-		self.write(|db| {
-			for entry in entries {
-				let row = object(EntryRow {
-					id: entry.id.clone(),
-					date: entry.date,
-					time: entry.time,
-					meal: entry.meal,
-					food: serde_json::to_string(&entry.food).map_err(text)?,
-					amount: entry.amount,
-					unit: entry.unit.key(),
-				})?;
-				FOOD_ENTRIES.upsert(db, &row).map_err(text)?;
-				settle(db, entry.date, goals)?;
-			}
-			Ok(())
-		})
+		self.write(|db| write_entries(db, entries, goals))
 	}
 
 	pub fn delete_entries(&self, ids: &[String]) -> Result<()> {
@@ -301,6 +338,17 @@ impl Store {
 
 	pub fn put_drink(&self, drink: &Drink) -> Result<()> {
 		self.put(&FOOD_DRINKS, drink)
+	}
+
+	/// Records what was eaten and drunk at once.
+	pub fn put_log(&self, entries: &[Entry], drinks: &[Drink], goals: Option<Goals>) -> Result<()> {
+		self.write(|db| {
+			write_entries(db, entries, goals)?;
+			for drink in drinks {
+				FOOD_DRINKS.upsert(db, &object(drink)?).map_err(text)?;
+			}
+			Ok(())
+		})
 	}
 
 	pub fn delete_drinks(&self, ids: &[String]) -> Result<()> {
@@ -721,6 +769,35 @@ mod tests {
 		store.delete_entries(&[early.id, late.id]).unwrap();
 		assert!(store.day(date(2), None).unwrap().entries.is_empty());
 		assert_eq!(store.first_day().unwrap(), Some(date(2)));
+	}
+
+	#[test]
+	fn what_was_logged_at_once_is_all_there() {
+		let (_directory, store) = store();
+		let drink = |id: &str, day, ml| Drink {
+			id: id.into(),
+			date: date(day),
+			time: time(9),
+			ml,
+		};
+		store
+			.put_log(
+				&[entry(2, 8, "Egg", 100.0), entry(2, 8, "Toast", 50.0)],
+				&[drink("a", 2, 500.0), drink("b", 2, 499.8)],
+				None,
+			)
+			.unwrap();
+		store.put_drink(&drink("c", 3, 500.0)).unwrap();
+		let day = store.day(date(2), None).unwrap();
+		assert_eq!((day.entries.len(), day.drinks.len()), (2, 2));
+		assert_eq!(
+			store.watered_days(date(1), date(4), 1000.0).unwrap(),
+			[date(2)]
+		);
+		let meals = store.past_meals(date(4)).unwrap();
+		assert_eq!(meals.len(), 1);
+		assert_eq!(meals[0].entries.len(), 2);
+		assert!(store.past_meals(date(1)).unwrap().is_empty());
 	}
 
 	#[test]

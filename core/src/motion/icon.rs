@@ -11,6 +11,7 @@ use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
 
 use super::{ICON, keyframes, spring};
+use crate::footer;
 use crate::more_menu::MASONRY_TILES;
 use crate::quick_menu::Page;
 use crate::theme::plan_layout::PlanLayout;
@@ -37,6 +38,8 @@ pub enum Icon {
 	Settings,
 	/// The shapes of a page tab's line icon.
 	Tab(TabIcon),
+	/// The layers of the Food Tracker's cookbook, for adding a recipe.
+	Recipe,
 	/// The layers of a page's picture in the quick menus. The views of the
 	/// calendar there move as [`Self::Plan`].
 	Page(Page),
@@ -227,6 +230,9 @@ impl Icon {
 			Self::Page(Page::Month) => "page-month",
 			Self::Page(Page::Agenda) => "page-agenda",
 			Self::Tab(TabIcon::Limits) => "tab-limits",
+			Self::Tab(TabIcon::Food) => "tab-food",
+			Self::Tab(TabIcon::Water) => "tab-water",
+			Self::Recipe => "recipe",
 		}
 	}
 
@@ -247,6 +253,7 @@ impl Icon {
 			Self::Page(Page::Notes) => &[0, 4, 5, 6],
 			Self::Page(Page::People) => &[0, 4],
 			Self::Page(Page::Me) => &[0, 3, 5],
+			Self::Recipe => &[0, 2, 6],
 			_ => return index,
 		};
 		let led = starts.partition_point(|start| *start <= index);
@@ -261,6 +268,7 @@ impl Icon {
 			Self::Clock,
 			Self::Life,
 			Self::Settings,
+			Self::Recipe,
 		]
 		.into_iter()
 		.chain(PlanLayout::ALL.into_iter().map(Self::Plan))
@@ -283,6 +291,7 @@ impl Icon {
 			Self::Settings => 3 * SLIDERS.len(),
 			Self::Tab(tab) => tab.picture().len(),
 			Self::Page(page) => page.picture()(false).len(),
+			Self::Recipe => footer::recipe(false).len(),
 		}
 	}
 
@@ -332,6 +341,17 @@ impl Icon {
 			},
 			Self::Settings => settings(index, t),
 			Self::Tab(tab) => tab_part(tab, index, t),
+			// The cover opens from the spine, and falls shut again.
+			Self::Recipe => match index {
+				2..=5 => Part::scaled(
+					(5.4, 12.0),
+					(
+						keyframes(&[(0.0, 1.0), (0.4, 0.2), (0.75, 1.08), (1.0, 1.0)], t),
+						1.0,
+					),
+				),
+				_ => Part::REST,
+			},
 			Self::Page(page) => match page.view() {
 				Some(layout) => plan(layout, index, t),
 				None => page_part(page, index, t),
@@ -512,6 +532,19 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 		}
 		// Turned over, to start again.
 		TabIcon::Limits => Part::turned(MIDDLE, PI * spring(t)),
+		// The knife cuts beside the fork that holds.
+		TabIcon::Food => match index {
+			0 | 1 => Part::turned((7.0, 21.0), sway(t, 8_f32.to_radians())),
+			_ => Part::moved(0.0, hop(t, 2.4)),
+		},
+		// It falls, and lands round.
+		TabIcon::Water => {
+			let tall = pop(t, 0.78);
+			Part {
+				dy: hop(t, 2.2),
+				..Part::scaled((12.0, 20.6), (2.0 - tall, tall))
+			}
+		}
 	}
 }
 

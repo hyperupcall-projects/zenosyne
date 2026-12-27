@@ -152,6 +152,7 @@ fn food(product: &Value, partial: bool) -> Option<Food> {
 		serving_label,
 		portions: Vec::new(),
 		partial,
+		unweighed: false,
 		per_100: Nutrients::from_open_food_facts(&product["nutriments"]),
 	})
 }

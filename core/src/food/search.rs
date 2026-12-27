@@ -13,6 +13,7 @@ use super::parser::Mention;
 use super::ranking::{self, UNCERTAIN};
 use super::store::{Store, has_words};
 use super::usda::{self, Server};
+use super::water;
 
 /// How many mentions are looked up at once.
 const PARALLEL: usize = 4;
@@ -356,6 +357,9 @@ fn resolve_one(
 	sources: &Sources,
 	mention: &Mention,
 ) -> Result<(Match, Vec<String>), String> {
+	if let Some(water) = water::matching(mention) {
+		return Ok((water, Vec::new()));
+	}
 	let query = &mention.query;
 	let counted = mention.quantity.is_some() && matches!(mention.unit, None | Some(Unit::Serving));
 	let mut foods = known(store, query, Filter::All)?;

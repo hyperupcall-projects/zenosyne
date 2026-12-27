@@ -23,6 +23,9 @@ pub enum TabIcon {
 	Sliders,
 	/// Screen time's.
 	Limits,
+	/// What the Food Tracker adds.
+	Food,
+	Water,
 }
 
 /// Somebody running: the head, the arms, the body, then the two legs. The
@@ -56,7 +59,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 18] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -73,6 +76,8 @@ impl TabIcon {
 		Self::Statistics,
 		Self::Sliders,
 		Self::Limits,
+		Self::Food,
+		Self::Water,
 	];
 
 	pub fn picture(self) -> &'static [Shape] {
@@ -237,6 +242,42 @@ impl TabIcon {
 					(16.5, 21.0),
 				]),
 				Shape::Lines(&[(5.5, 21.0), (18.5, 21.0)]),
+			],
+			// A fork, its tines before its handle, and a knife.
+			Self::Food => &[
+				Shape::Curve {
+					from: (4.2, 3.0),
+					through: &[
+						[(4.2, 4.6), (4.2, 6.2), (4.2, 7.2)],
+						[(4.2, 11.0), (9.8, 11.0), (9.8, 7.2)],
+						[(9.8, 6.2), (9.8, 4.6), (9.8, 3.0)],
+					],
+				},
+				Shape::Lines(&[(7.0, 3.0), (7.0, 21.0)]),
+				Shape::Curve {
+					from: (17.5, 21.0),
+					through: &[
+						[(17.5, 15.0), (17.5, 9.0), (17.5, 3.0)],
+						[(14.6, 4.8), (13.6, 9.4), (13.8, 14.0)],
+						[(15.0, 14.0), (16.2, 14.0), (17.5, 14.0)],
+					],
+				},
+			],
+			// A drop, with the light on it.
+			Self::Water => &[
+				Shape::Curve {
+					from: (12.0, 3.0),
+					through: &[
+						[(15.4, 7.0), (18.2, 10.2), (18.2, 14.2)],
+						[(18.2, 17.9), (15.4, 20.6), (12.0, 20.6)],
+						[(8.6, 20.6), (5.8, 17.9), (5.8, 14.2)],
+						[(5.8, 10.2), (8.6, 7.0), (12.0, 3.0)],
+					],
+				},
+				Shape::Curve {
+					from: (9.2, 14.4),
+					through: &[[(9.3, 16.0), (10.3, 17.1), (11.8, 17.3)]],
+				},
 			],
 		}
 	}

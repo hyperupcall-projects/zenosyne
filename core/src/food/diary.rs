@@ -195,6 +195,12 @@ pub enum Rating {
 	OffTrack,
 }
 
+/// Whether this much water reaches the day's goal. Glasses measured in ounces
+/// add up to a hair less than they should.
+pub fn is_enough_water(ml: f64, goal_ml: f64) -> bool {
+	goal_ml > 0.0 && ml >= goal_ml - 0.5
+}
+
 /// Everything recorded on one day.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Day {

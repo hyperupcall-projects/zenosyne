@@ -1,32 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The small sheets: what to add, a drink, a weight, an entry's amount.
-//! After OpenNutriTracker's `add_item_bottom_sheet`, `edit_dialog`,
-//! `copy_or_delete_dialog` and the water and weight dialogs.
+//! The small sheets: a weight, an entry's amount, a day's food.
+//! After OpenNutriTracker's `edit_dialog`, `copy_or_delete_dialog` and the
+//! weight dialog.
 
 use chrono::{NaiveDate, NaiveTime};
 use dioxus::prelude::*;
 use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::profile::WEIGHT_KG;
-use zenosyne_core::food::{Drink, Entry, Weight, new_id};
+use zenosyne_core::food::{Entry, Weight};
 
 use super::detail::{AmountFields, energy_line};
 use super::energy::DayEnergy;
-use super::widgets::{Dialog as Sheet, NumberField, TextField, choices, parse};
+use super::widgets::{Dialog as Sheet, NumberField, choices, parse};
 use super::{Screen, Tracker, you};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
-	/// A drink on a day.
-	Water(NaiveDate),
 	Weight(NaiveDate),
 	/// An entry's amount and time.
 	Entry(Box<Entry>),
 	/// What can be done with everything eaten on a day.
 	Foods(NaiveDate),
-	/// Energy without a food from a database.
-	Quick,
 	/// Everything that went into a day's energy.
 	Energy(NaiveDate),
 	/// Something about the person, on the Settings tab.
@@ -39,105 +35,11 @@ pub fn Dialogs() -> Element {
 	let dialog = (tracker.dialog)();
 	match dialog {
 		None => rsx! {},
-		Some(Dialog::Water(date)) => rsx! { Water { date } },
 		Some(Dialog::Weight(date)) => rsx! { WeightLog { date } },
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
 		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
-		Some(Dialog::Quick) => rsx! { Quick {} },
 		Some(Dialog::Energy(date)) => rsx! { DayEnergy { date } },
 		Some(Dialog::Profile(field)) => rsx! { you::ProfileField { field } },
-	}
-}
-
-/// What was drunk on a day in view.
-pub fn drinks(tracker: Tracker, date: NaiveDate) -> Vec<Drink> {
-	tracker.data.read().as_ref().map_or(Vec::new(), |data| {
-		if data.date == date {
-			data.day.drinks.clone()
-		} else {
-			data.now.drinks.clone()
-		}
-	})
-}
-
-/// A drink of water, up to a litre at a time.
-#[component]
-fn Water(date: NaiveDate) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let settings = tracker.settings();
-	let units = tracker.units();
-	let (step, most, usual) = if units.in_pounds() {
-		(1.0, 32.0, 8.0)
-	} else {
-		(50.0, 1000.0, 250.0)
-	};
-	let mut amount = use_signal(|| usual);
-	let drinks = drinks(tracker, date);
-	let drunk: f64 = drinks.iter().map(|drink| drink.ml).sum();
-	let goal = settings.water_goal();
-	let unit = units.water_unit();
-	let last = drinks.last().map(|drink| drink.id.clone());
-	let all: Vec<String> = drinks.iter().map(|drink| drink.id.clone()).collect();
-	let mut close = move || dialog.set(None);
-	rsx! {
-		Sheet {
-			title: "Water",
-			on_close: move |()| close(),
-			footer: rsx! {
-				if let Some(last) = last {
-					button {
-						class: "btn",
-						r#type: "button",
-						onclick: move |_| {
-							let ids = [last.clone()];
-							tracker.write(None, move |store| store.delete_drinks(&ids));
-						},
-						"Undo last"
-					}
-					button {
-						class: "btn",
-						r#type: "button",
-						onclick: move |_| {
-							let ids = all.clone();
-							tracker.write(None, move |store| store.delete_drinks(&ids));
-						},
-						"Reset"
-					}
-				}
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: amount() <= 0.0,
-					onclick: move |_| {
-						let (date, time) = tracker.at(date);
-						let drink = Drink { id: new_id(), date, time, ml: units.water_from_input(amount()) };
-						tracker.write(None, move |store| store.put_drink(&drink));
-						close();
-					},
-					"Add {trimmed(amount(), 0)} {unit}"
-				}
-			},
-			p { class: "food-water-total",
-				strong { "{units.water(drunk)}" }
-				" / {units.water(goal)} {unit}"
-			}
-			{super::widgets::bar(drunk / goal, "var(--food-protein)")}
-			input {
-				class: "food-slider",
-				r#type: "range",
-				min: "0",
-				max: "{most}",
-				step: "{step}",
-				value: "{amount}",
-				aria_label: "Amount of water in {unit}",
-				oninput: move |event| {
-					if let Ok(value) = event.value().parse() {
-						amount.set(value);
-					}
-				},
-			}
-		}
 	}
 }
 
@@ -358,69 +260,6 @@ fn FoodsMenu(date: NaiveDate) -> Element {
 					}
 				}
 			}
-		}
-	}
-}
-
-/// Energy, and the macros if known, without looking a food up.
-#[component]
-fn Quick() -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut dialog = tracker.dialog;
-	let units = tracker.units();
-	let title = use_signal(String::new);
-	let energy = use_signal(String::new);
-	let (carbs, fat, protein) = (
-		use_signal(String::new),
-		use_signal(String::new),
-		use_signal(String::new),
-	);
-	let kcal = parse(&energy.read())
-		.filter(|energy| *energy >= 0.0)
-		.map(|energy| units.energy_from_input(energy));
-	let named = zenosyne_core::food::parser::is_food_name(&title.read());
-	rsx! {
-		Sheet {
-			title: "Quick add",
-			on_close: move |()| dialog.set(None),
-			footer: rsx! {
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: kcal.is_none() || !named,
-					onclick: move |_| {
-						let macro_of = |value: Signal<String>| {
-							parse(&value.peek()).filter(|grams| *grams >= 0.0)
-						};
-						let food = zenosyne_core::food::Food {
-							code: new_id(),
-							name: title.peek().trim().to_owned(),
-							per_100: zenosyne_core::food::Nutrients {
-								kcal,
-								carbs: macro_of(carbs),
-								fat: macro_of(fat),
-								protein: macro_of(protein),
-								..Default::default()
-							},
-							..Default::default()
-						};
-						tracker.take(food, 100.0, zenosyne_core::food::Unit::Gram);
-						if !tracker.writes_recipe() {
-							tracker.done();
-						}
-						dialog.set(None);
-					},
-					"Add"
-				}
-			},
-			TextField { label: "Title", value: title, placeholder: "Lunch at work" }
-			NumberField { label: "Energy", value: energy, unit: units.energy_unit() }
-			div { class: "food-fields",
-				NumberField { label: "Carbs", value: carbs, unit: "g" }
-				NumberField { label: "Fat", value: fat, unit: "g" }
-				NumberField { label: "Protein", value: protein, unit: "g" }
-			}
-			p { class: "hint", "Macros are optional." }
 		}
 	}
 }

@@ -104,9 +104,8 @@ pub struct Motion {
 	pressed: Option<(Nav, Instant)>,
 	pub tree: Tree,
 	growth: Growth,
-	/// The days around today, once for each workout and step goal reached, which
-	/// the phone records.
-	workouts: Vec<chrono::NaiveDate>,
+	/// The days around today, once for each workout and each goal reached.
+	good_days: Vec<chrono::NaiveDate>,
 	/// The day `growth` is about, so that a new day starts bare without a
 	/// leaf falling.
 	day: Option<chrono::NaiveDate>,
@@ -140,8 +139,8 @@ impl Motion {
 		self.growth
 	}
 
-	pub fn set_workouts(&mut self, days: Vec<chrono::NaiveDate>) {
-		self.workouts = days;
+	pub fn set_good_days(&mut self, days: Vec<chrono::NaiveDate>) {
+		self.good_days = days;
 	}
 
 	fn forget_finished(&mut self, now: Instant) {
@@ -657,8 +656,9 @@ fn changed(state: &State, before: Before) -> Option<Moment> {
 }
 
 /// Today, and how much of it is done: its tasks and habits on the calendar,
-/// and the habits kept and workouts done that are not on it. While other days
-/// are on show it is what it last was, as today's events are not at hand.
+/// and the habits kept, workouts done and goals reached that are not on it.
+/// While other days are on show it is what it last was, as today's events are
+/// not at hand.
 fn today(state: &State) -> (chrono::NaiveDate, Growth) {
 	let day = zenosyne_core::calendar::day_at(
 		crate::clock::now(),
@@ -688,13 +688,13 @@ fn today(state: &State) -> (chrono::NaiveDate, Growth) {
 					.any(|event| state.habits.habit_of(event) == Some(habit.id.as_str()))
 		})
 		.count();
-	let workouts = state
+	let good_days = state
 		.motion
-		.workouts
+		.good_days
 		.iter()
 		.filter(|date| **date == day)
 		.count();
-	(day, growth.with_kept(off_calendar + workouts))
+	(day, growth.with_kept(off_calendar + good_days))
 }
 
 /// Whether the main page is one place to the right of where it was, by the
@@ -815,7 +815,7 @@ mod tests {
 		let day = today(&state).0;
 		state
 			.motion
-			.set_workouts(vec![day.pred_opt().unwrap(), day]);
+			.set_good_days(vec![day.pred_opt().unwrap(), day]);
 		assert_eq!(
 			today(&state).1,
 			Growth {

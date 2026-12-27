@@ -17,6 +17,10 @@ distinguishes transcription and extraction. The task form shows the
 extracted title and metadata without a completion message or transcript caption. **Start recording** refines the same draft; save
 with the existing task creation controls when ready.
 
+The [Food Tracker](./food-tracker.md#adding-food-and-water) records with the same
+provider. With whisper.cpp it needs only the server URL, not the extraction
+model.
+
 ## Setup
 
 Choose a provider in **Settings → AI → Voice input**. The choice is saved on

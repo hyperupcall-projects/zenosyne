@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
 //! Recipes: meals built from several foods, logged like one. After
-//! OpenNutriTracker's `features/recipe`.
+//! OpenNutriTracker's `features/recipe`. And meals from before, to have one
+//! again.
 
 use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
+use zenosyne_core::food::parser::Mention;
 use zenosyne_core::food::recipe::tags;
-use zenosyne_core::food::{Nutrient, Recipe, Saved, new_id};
+use zenosyne_core::food::search::Match;
+use zenosyne_core::food::{Entry, Nutrient, PastMeal, Recipe, Saved, new_id};
 use zenosyne_core::units::Units;
 
 use super::detail::energy_line;
 use super::widgets::{Icon, NumberField, TextField, empty, icon, parse, thumb};
-use super::{Screen, ScreenHead, Tracker};
+use super::{Screen, ScreenHead, Tracker, worker};
+use crate::time_span::day_caption;
 
 fn write(mut tracker: Tracker, recipe: Recipe) {
 	tracker.recipe.set(recipe);
@@ -26,65 +30,225 @@ fn new_recipe() -> Recipe {
 	}
 }
 
+/// The saved recipes.
+fn recipes(tracker: Tracker) -> Vec<Recipe> {
+	tracker.data.read().as_ref().map_or(Vec::new(), |data| {
+		data.library
+			.iter()
+			.filter_map(|saved| match saved {
+				Saved::Recipe(recipe) => Some(recipe.clone()),
+				Saved::Food(_) => None,
+			})
+			.collect()
+	})
+}
+
+/// Those whose name or a tag has `wanted` in it, which is in lower case.
+fn matching<'a>(recipes: &'a [Recipe], wanted: &str) -> Vec<&'a Recipe> {
+	let has = |text: &String| text.to_lowercase().contains(wanted);
+	recipes
+		.iter()
+		.filter(|recipe| has(&recipe.name) || recipe.tags.iter().any(has))
+		.collect()
+}
+
+fn new_button(tracker: Tracker) -> Element {
+	rsx! {
+		button {
+			class: "food-round",
+			r#type: "button",
+			title: "New recipe",
+			aria_label: "New recipe",
+			onclick: move |_| write(tracker, new_recipe()),
+			{icon(Icon::Plus, 22)}
+		}
+	}
+}
+
+fn search_field(mut query: Signal<String>, label: &'static str) -> Element {
+	rsx! {
+		div { class: "food-search",
+			{icon(Icon::Search, 20)}
+			input {
+				class: "client-input",
+				r#type: "search",
+				placeholder: label,
+				aria_label: label,
+				value: "{query}",
+				oninput: move |event| query.set(event.value()),
+			}
+		}
+	}
+}
+
+/// How many rows a list has before it can be searched.
+const MANY: usize = 5;
+
+/// A recipe or a meal from before, to have it again on the chosen day.
+#[component]
+pub fn Again() -> Element {
+	let tracker = use_context::<Tracker>();
+	let query = use_signal(String::new);
+	let units = tracker.units();
+	let mut error = tracker.error;
+	let today = tracker.today();
+	let meals = use_resource(move || {
+		let _ = (tracker.reload)();
+		let store = tracker.store.peek().clone();
+		async move {
+			worker(move || store.past_meals(today))
+				.await
+				.unwrap_or_else(|message| {
+					error.set(Some(message));
+					Vec::new()
+				})
+		}
+	});
+	let recipes = recipes(tracker);
+	let wanted = query.read().trim().to_lowercase();
+	let shown = matching(&recipes, &wanted);
+	let meals = meals.read();
+	// A recipe had by itself is in the list above.
+	let is_listed = |meal: &PastMeal| match meal.entries.as_slice() {
+		[entry] => recipes.iter().any(|recipe| recipe.id == entry.food.code),
+		_ => false,
+	};
+	let all: Vec<&PastMeal> = meals
+		.iter()
+		.flatten()
+		.filter(|meal| !is_listed(meal))
+		.collect();
+	let had: Vec<&PastMeal> = all
+		.iter()
+		.copied()
+		.filter(|meal| meal.name().to_lowercase().contains(&wanted))
+		.collect();
+	rsx! {
+		ScreenHead { title: "Add Recipe", actions: new_button(tracker) }
+		div { class: "food-body",
+			if recipes.len() + all.len() > MANY {
+				{search_field(query, "Search recipes and meals")}
+			}
+			h3 { class: "food-group", "Recipes" }
+			for recipe in &shown {
+				{recipe_row(tracker, recipe, units, true)}
+			}
+			if recipes.is_empty() {
+				button {
+					class: "btn food-wide food-new-recipe",
+					r#type: "button",
+					onclick: move |_| write(tracker, new_recipe()),
+					{icon(Icon::Plus, 18)}
+					"New recipe"
+				}
+			} else if shown.is_empty() {
+				p { class: "hint", "No recipe has that in it." }
+			}
+			h3 { class: "food-group", "Meals from before" }
+			for meal in &had {
+				{meal_row(tracker, meal, units)}
+			}
+			if meals.is_none() {
+				p { class: "hint", role: "status", "Loading…" }
+			} else if all.is_empty() {
+				p { class: "hint", "What you eat together shows up here, to add it again with one tap." }
+			} else if had.is_empty() {
+				p { class: "hint", "No meal has that in it." }
+			}
+		}
+	}
+}
+
+/// Adds a whole meal again, to the chosen day.
+pub fn have_again(tracker: Tracker, meal: &PastMeal) {
+	let at = tracker.at(*tracker.target.peek());
+	let entries: Vec<Entry> = meal.entries.iter().map(|entry| entry.again(at)).collect();
+	let text = match entries.as_slice() {
+		[entry] => format!("Added {}", entry.food.name),
+		entries => format!("Added {} items", entries.len()),
+	};
+	tracker.log(entries, Vec::new(), text);
+	tracker.done();
+}
+
+/// Opens a meal to change it before it is added: its amounts, or leaving
+/// something out.
+fn review(tracker: Tracker, meal: &PastMeal) {
+	let mut matches = tracker.matches;
+	matches.set(
+		meal.entries
+			.iter()
+			.map(|entry| Match {
+				mention: Mention {
+					query: entry.food.name.clone(),
+					quantity: Some(entry.amount),
+					unit: None,
+					portion: None,
+				},
+				candidates: vec![entry.food.clone()],
+				chosen: 0,
+				amount: entry.amount,
+				unit: entry.unit,
+				doubt: None,
+			})
+			.collect(),
+	);
+	tracker.open(Screen::Review);
+}
+
+fn meal_row(tracker: Tracker, meal: &PastMeal, units: Units) -> Element {
+	let name = meal.name();
+	let today = tracker.today();
+	let day = match (today - meal.date()).num_days() {
+		0 => "Today".to_owned(),
+		1 => "Yesterday".to_owned(),
+		_ => day_caption(meal.date()),
+	};
+	let kcal = meal
+		.kcal()
+		.map_or(String::new(), |kcal| format!(" · {}", units.energy(kcal)));
+	let first = &meal.entries[0];
+	let (opened, added) = (meal.clone(), meal.clone());
+	rsx! {
+		div { key: "{first.id}", class: "food-card food-result",
+			button {
+				class: "food-entry",
+				r#type: "button",
+				onclick: move |_| review(tracker, &opened),
+				{thumb(&first.food)}
+				span { class: "food-entry-text",
+					strong { class: "food-meal-name", "{name}" }
+					span { class: "hint", "{meal.meal().label()} · {day}{kcal}" }
+				}
+			}
+			button {
+				class: "food-round food-quick",
+				r#type: "button",
+				title: "Add again",
+				aria_label: "Add {name} again",
+				onclick: move |_| have_again(tracker, &added),
+				{icon(Icon::Plus, 20)}
+			}
+		}
+	}
+}
+
+/// The recipes, to write and change them.
 #[component]
 pub fn Recipes() -> Element {
 	let tracker = use_context::<Tracker>();
-	let mut query = use_signal(String::new);
+	let query = use_signal(String::new);
 	let units = tracker.units();
-	let data = tracker.data.read();
-	let recipes: Vec<Recipe> = data
-		.as_ref()
-		.map(|data| {
-			data.library
-				.iter()
-				.filter_map(|saved| match saved {
-					Saved::Recipe(recipe) => Some(recipe.clone()),
-					Saved::Food(_) => None,
-				})
-				.collect()
-		})
-		.unwrap_or_default();
+	let recipes = recipes(tracker);
 	let wanted = query.read().trim().to_lowercase();
-	let shown: Vec<&Recipe> = recipes
-		.iter()
-		.filter(|recipe| {
-			recipe.name.to_lowercase().contains(&wanted)
-				|| recipe
-					.tags
-					.iter()
-					.any(|tag| tag.to_lowercase().contains(&wanted))
-		})
-		.collect();
 	rsx! {
-		ScreenHead {
-			title: "Recipes",
-			actions: rsx! {
-				button {
-					class: "food-round",
-					r#type: "button",
-					title: "New recipe",
-					aria_label: "New recipe",
-					onclick: move |_| write(tracker, new_recipe()),
-					{icon(Icon::Plus, 22)}
-				}
-			},
-		}
+		ScreenHead { title: "Recipes", actions: new_button(tracker) }
 		div { class: "food-body",
-			if recipes.len() > 5 {
-				div { class: "food-search",
-					{icon(Icon::Search, 20)}
-					input {
-						class: "client-input",
-						r#type: "search",
-						placeholder: "Search recipes and tags",
-						aria_label: "Search recipes and tags",
-						value: "{query}",
-						oninput: move |event| query.set(event.value()),
-					}
-				}
+			if recipes.len() > MANY {
+				{search_field(query, "Search recipes and tags")}
 			}
-			for recipe in shown {
-				{recipe_row(tracker, recipe, units)}
+			for recipe in matching(&recipes, &wanted) {
+				{recipe_row(tracker, recipe, units, false)}
 			}
 			if recipes.is_empty() {
 				{empty("No recipes yet", "Build a meal from multiple ingredients and reuse it like any other food.")}
@@ -99,7 +263,9 @@ pub fn Recipes() -> Element {
 	}
 }
 
-fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
+/// A recipe to open. It has a button to add it right away if `adds`, and
+/// otherwise one to change it.
+fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units, adds: bool) -> Element {
 	let food = recipe.food();
 	let (amount, unit) = food.default_amount();
 	let energy = food
@@ -107,21 +273,14 @@ fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
 		.kcal
 		.map_or("—".to_owned(), |kcal| units.energy(kcal));
 	let label = food.amount_label(amount, unit);
-	let (edited, opened) = (recipe.clone(), food.clone());
+	let (edited, opened, added) = (recipe.clone(), food.clone(), food.clone());
 	let tags = recipe.tags.join(" · ");
 	rsx! {
 		div { key: "{recipe.id}", class: "food-card food-result",
 			button {
 				class: "food-entry",
 				r#type: "button",
-				onclick: move |_| {
-					// Opened from the Settings tab, no day was chosen yet.
-					let mut target = tracker.target;
-					if !tracker.screens.peek().contains(&Screen::Add) {
-						target.set(tracker.today());
-					}
-					tracker.open(Screen::Detail(Box::new(opened.clone())));
-				},
+				onclick: move |_| tracker.open(Screen::Detail(Box::new(opened.clone()))),
 				{thumb(&food)}
 				span { class: "food-entry-text",
 					strong { "{recipe.name}" }
@@ -131,13 +290,27 @@ fn recipe_row(tracker: Tracker, recipe: &Recipe, units: Units) -> Element {
 					}
 				}
 			}
-			button {
-				class: "food-round",
-				r#type: "button",
-				title: "Edit",
-				aria_label: "Edit {recipe.name}",
-				onclick: move |_| write(tracker, edited.clone()),
-				{icon(Icon::Pencil, 20)}
+			if adds {
+				button {
+					class: "food-round food-quick",
+					r#type: "button",
+					title: "Add {label}",
+					aria_label: "Add {label} of {recipe.name}",
+					onclick: move |_| {
+						tracker.take(added.clone(), amount, unit);
+						tracker.done();
+					},
+					{icon(Icon::Plus, 20)}
+				}
+			} else {
+				button {
+					class: "food-round",
+					r#type: "button",
+					title: "Edit",
+					aria_label: "Edit {recipe.name}",
+					onclick: move |_| write(tracker, edited.clone()),
+					{icon(Icon::Pencil, 20)}
+				}
 			}
 		}
 	}

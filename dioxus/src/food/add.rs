@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The ways to add food to a meal: what was eaten lately, a search, a
-//! picture or words. After OpenNutriTracker's `features/add_meal`
+//! Searching for a food: what was eaten lately, what is saved, and the
+//! databases. For an ingredient, also a picture, words and typing it in, which
+//! the + has for everything else. After OpenNutriTracker's `features/add_meal`
 //! and `features/scanner`.
 
 use crate::back::Back;
@@ -11,7 +12,6 @@ use zenosyne_core::food::search::{self, Filter, Found};
 use zenosyne_core::food::{Food, Unit};
 use zenosyne_core::units::Units;
 
-use super::dialogs::Dialog;
 use super::picture::PicturePanel;
 use super::widgets::{Icon, empty, icon, thumb};
 use super::{Screen, ScreenHead, Tracker, worker};
@@ -46,7 +46,6 @@ impl List {
 pub fn Add() -> Element {
 	let tracker = use_context::<Tracker>();
 	let Tracker {
-		mut dialog,
 		mut query,
 		mut error,
 		..
@@ -116,21 +115,11 @@ pub fn Add() -> Element {
 		asked.set((number, text));
 	};
 	let units = tracker.units();
-	let title = if tracker.writes_recipe() {
-		"Add ingredient"
-	} else {
-		"Add food"
-	};
+	let recipe = tracker.writes_recipe();
 	rsx! {
 		ScreenHead {
-			title,
+			title: if recipe { "Add ingredient" } else { "Search foods" },
 			actions: rsx! {
-				button {
-					class: "btn small",
-					r#type: "button",
-					onclick: move |_| dialog.set(Some(Dialog::Quick)),
-					"Quick add"
-				}
 				button {
 					class: "food-round",
 					r#type: "button",
@@ -168,34 +157,35 @@ pub fn Add() -> Element {
 				}
 				button { class: "btn primary", r#type: "submit", disabled: query.read().trim().is_empty(), "Search" }
 			}
-			div { class: "food-methods",
-				button {
-					class: "food-tile",
-					r#type: "button",
-					aria_pressed: picture().to_string(),
-					onclick: move |_| {
-						error.set(None);
-						picture.toggle();
-					},
-					span { class: "food-chip-icon", {icon(Icon::Camera, 24)} }
-					"Picture"
-				}
-				button {
-					class: "food-tile",
-					r#type: "button",
-					onclick: move |_| tracker.open(Screen::Describe),
-					span { class: "food-chip-icon", {icon(Icon::Spark, 24)} }
-					"Describe"
-				}
-				// Saved recipes are in the list below. One is not written
-				// inside another.
-				if !tracker.writes_recipe() {
+			if recipe {
+				div { class: "food-methods",
 					button {
 						class: "food-tile",
 						r#type: "button",
-						onclick: move |_| tracker.open(Screen::Recipes),
-						span { class: "food-chip-icon", {icon(Icon::Recipe, 24)} }
-						"Recipes"
+						aria_pressed: picture().to_string(),
+						onclick: move |_| {
+							error.set(None);
+							picture.toggle();
+						},
+						span { class: "food-chip-icon", {icon(Icon::Camera, 24)} }
+						"Picture"
+					}
+					button {
+						class: "food-tile",
+						r#type: "button",
+						onclick: move |_| tracker.open(Screen::Describe),
+						span { class: "food-chip-icon", {icon(Icon::Spark, 24)} }
+						"Describe"
+					}
+					button {
+						class: "food-tile",
+						r#type: "button",
+						onclick: move |_| {
+							tracker.draft.begin(&query.peek());
+							tracker.open(Screen::Manual);
+						},
+						span { class: "food-chip-icon", {icon(Icon::Pencil, 24)} }
+						"Manual"
 					}
 				}
 			}

@@ -18,8 +18,8 @@ one off it. **+** and everything on the page are then about the day you picked.
 **Home** in the bar goes back to today.
 
 **+** in the bar works as the [quick menu](./tasks.md#the-quick-menu) does: press it,
-slide to **Food** or **Water** and let go. Water also says how much there was to
-drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
+slide to one of the [four ways to add](#adding-food-and-water) and let go. Your
+weight is logged under **Statistics** or on [Me](./me.md).
 
 - **Calories left**, over a bar as wide as the day's adjusted budget: the daily
   goal and what was burned. The filled part is what was eaten, and the line
@@ -37,7 +37,7 @@ drink so far. Your weight is logged under **Statistics** or on [Me](./me.md).
 Below that are:
 
 - **Carbs, fat and protein** against their goals.
-- **Food**, in the order it was eaten. **+** under it adds more, tapping an item
+- **Food**, in the order it was eaten. Tapping an item
   changes its amount or time, copies it to today or deletes it, and **⋮** sorts
   the day, copies it to today or deletes all of it. A deletion can be undone for
   a few seconds.
@@ -51,33 +51,59 @@ also needs your weight, height, birthday and gender, which are under
 What is recorded here can also mark a habit, measure an objective or go on a
 dashboard; see [Measurements, goals and rules](./metrics.md).
 
-## Adding food
+## Adding food and water
+
+- **Voice** starts recording at once. Say what you ate and drank, such as "two
+  eggs, 100 grams of toast and a glass of water", and tap the waves to finish. You
+  then get a list to check before it is saved. It uses the provider chosen under
+  [Voice input](./voice-input.md). What was said can also be typed. A plain list is
+  read on the device, and anything else goes to the text model.
+- **Picture** opens the camera and finds out what the photo shows. A
+  barcode is read on the device and opens its product. If there is none, or its
+  product is unknown or lacks values, the image model chosen under
+  [Voice input](./voice-input.md) looks for nutrition facts and copies them into
+  a new food, for you to check and save. If there are none either, it names the
+  food and drinks it can see, as a list to check. A barcode's digits can also be
+  typed.
+- **Add Recipe** lists your recipes and the meals of the last 90 days. **+** beside
+  one adds it as it is. Tapping it first lets you change the amounts, and of a
+  meal also leave something out. Foods logged within an hour and a half of each
+  other are one meal.
+- **Manual** opens a form with two tabs. **Food** has a name, a quantity with its
+  unit, calories and nutrients, all for the whole amount. **Save this food** keeps
+  it for next time. **Water** has a quantity in glasses, bottles, ml or fl oz, and
+  shows how much of the day's goal there is so far. **Undo last** and **Reset** take
+  it back. Both tabs can be set to another day or time.
+
+Models only name foods and amounts or copy a label: no value is ever estimated by
+one.
+
+Plain water counts toward the water goal however it was added, except in a recipe.
+A product that may be water, by its name and energy, has **Add as water** beside
+**Add**. With water hidden in the settings, it is a food like any other.
+
+Reaching the day's water goal sends a leaf to the Life tree.
+
+### Searching
+
+**Manual → Search instead** looks for a food by its name.
 
 - **Search** asks [Open Food Facts](https://world.openfoodfacts.org) for
   products and [USDA FoodData Central](https://fdc.nal.usda.gov) for plain
   foods, when you press Search and not while you type: Open Food Facts allows
   10 searches a minute. Your own foods, recipes and what this device looked up
   before are found without a connection.
-- **Picture** takes a photo of whatever there is and finds out what it shows. A
-  barcode is read on the device and opens its product. If there is none, or its
-  product is unknown or lacks values, the image model chosen under
-  [Voice input](./voice-input.md) looks for nutrition facts and copies them into
-  a new food, for you to check and save. If there are none either, it names the
-  foods it can see, as a list to check. A barcode's digits can also be typed.
-- **Describe** turns a sentence such as "2 eggs, 100g toast" into a list to
-  check before it is saved. A plain list is read on the device. Anything else
-  goes to the text model. Models only name foods and amounts or copy a label:
-  no value is ever estimated by one.
 - **Recently** and **Saved** log again with one tap, with the last amount.
-- **Quick add** takes only energy, and macros if you know them. **New food**
-  takes the values from a label.
+- **+** takes a new food's values from its label.
 
 A food shows its values per 100 g and for the amount chosen, in grams, ounces,
-servings or household portions. **—** means that the source does not say, which
+servings or household portions. One typed in as "2 slices" has no weight, so its
+values are for one slice. **—** means that the source does not say, which
 is not the same as 0. The star saves it.
 
 **Recipes** add up several foods into one, by weight and by serving. Changing or
-deleting one leaves what was logged from it alone.
+deleting one leaves what was logged from it alone. An ingredient is searched for,
+or added by a picture, words or by hand.
 
 ## Statistics
 
@@ -154,7 +180,7 @@ the male and female equations, unless another reference is chosen.
 | To | What |
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
-| The AI provider you chose | The sentence, only when a plain list was not enough, or the photo, only when its barcode was not |
+| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or the photo, only when its barcode was not |
 | Your sync server | What is recorded, like all other shared data |
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an

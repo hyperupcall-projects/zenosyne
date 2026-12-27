@@ -257,11 +257,13 @@ fn growth(events: &[Event], library: &Library, day: NaiveDate) -> Growth {
 	Growth::of(events).with_kept(kept)
 }
 
-/// Reads how grown the tree is from the database.
+/// Reads how grown the tree is from the database. Without a `water_goal`,
+/// drinks do not count.
 pub(crate) fn read_growth(
 	day: NaiveDate,
 	day_end_hour: u32,
 	step_goal: u32,
+	water_goal: Option<f64>,
 ) -> Result<Growth, String> {
 	let path = zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
 	let read = zenosyne_core::calendar::repository::read(&path, &[day], day_end_hour)?;
@@ -272,8 +274,12 @@ pub(crate) fn read_growth(
 		.filter(|event| zenosyne_core::calendar::happens_on(event, day, day_end_hour))
 		.collect();
 	let library = crate::habits::read(Some(path.clone())).library;
-	let good = zenosyne_core::fitness::Store::at(path).good_days(day, day, step_goal)?;
-	Ok(growth(&events, &library, day).with_kept(good.len()))
+	let good = zenosyne_core::fitness::Store::at(&path).good_days(day, day, step_goal)?;
+	let watered = match water_goal {
+		Some(goal) => zenosyne_core::food::Store::at(&path).watered_days(day, day, goal)?,
+		None => Vec::new(),
+	};
+	Ok(growth(&events, &library, day).with_kept(good.len() + watered.len()))
 }
 
 /// How many of the Life tree's clusters are open.

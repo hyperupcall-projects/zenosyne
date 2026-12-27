@@ -7,7 +7,7 @@
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::{shown, trimmed};
 use zenosyne_core::food::{
-	Food, Nutrient, Nutrients, Saved, Source, Unit, barcode, new_id, parser, search,
+	Drink, Food, Nutrient, Nutrients, Saved, Source, Unit, barcode, new_id, parser, search, water,
 };
 
 use zenosyne_core::units::Units;
@@ -225,6 +225,22 @@ pub fn Detail(food: Food) -> Element {
 				},
 				"{where_to}"
 			}
+			if tracker.adds_water() && water::could_be(&current) {
+				button {
+					class: "btn food-wide",
+					r#type: "button",
+					disabled: count.is_none(),
+					onclick: move |_| {
+						if let Some(ml) = count.zip(current.base_per(unit())).map(|(count, ml)| count * ml) {
+							let (date, time) = tracker.at((tracker.target)());
+							let drink = Drink { id: new_id(), date, time, ml };
+							tracker.log(Vec::new(), vec![drink], format!("Added {} as water", current.name));
+							tracker.done();
+						}
+					},
+					"Add as water"
+				}
+			}
 		}
 	}
 }
@@ -264,7 +280,7 @@ fn nutrition(food: &Food, amount: f64, unit: Unit, units: Units) -> Element {
 		thead {
 			tr {
 				th { scope: "col", "" }
-				th { scope: "col", "per 100 {food.base_unit()}" }
+				th { scope: "col", "per {food.basis()}" }
 				th { scope: "col", "{food.amount_label(amount, unit)}" }
 			}
 		}
@@ -345,11 +361,18 @@ pub fn Edit(food: Food) -> Element {
 			})
 	});
 	let base = if liquid() { "ml" } else { "g" };
+	// Nobody knows what a slice of it weighs, so its values are for one.
+	let unweighed = food.unweighed;
+	let basis = if unweighed {
+		food.basis()
+	} else {
+		format!("100 {base}")
+	};
 	let amount = |name: &str| {
 		if per_serving() {
 			format!("{name} per serving")
 		} else {
-			format!("{name} per 100 {base}")
+			format!("{name} per {basis}")
 		}
 	};
 	let original = food.clone();
@@ -453,20 +476,24 @@ pub fn Edit(food: Food) -> Element {
 				TextField { label: "Name", value: name }
 				TextField { label: "Brand (optional)", value: brand }
 				TextField { label: "Barcode (optional)", value: code, inputmode: "numeric" }
-				Toggle {
-					label: "Liquid",
-					note: "Measured in millilitres",
-					on: liquid(),
-					on_change: move |on| liquid.set(on),
+				if !unweighed {
+					Toggle {
+						label: "Liquid",
+						note: "Measured in millilitres",
+						on: liquid(),
+						on_change: move |on| liquid.set(on),
+					}
+					NumberField { label: "Serving size", value: serving, unit: base, placeholder: "Optional" }
 				}
-				NumberField { label: "Serving size", value: serving, unit: base, placeholder: "Optional" }
 			}
 			div { class: "food-card food-form",
-				Toggle {
-					label: "Values are for one serving",
-					note: "Otherwise they are per 100 {base}",
-					on: per_serving(),
-					on_change: move |on| per_serving.set(on),
+				if !unweighed {
+					Toggle {
+						label: "Values are for one serving",
+						note: "Otherwise they are per 100 {base}",
+						on: per_serving(),
+						on_change: move |on| per_serving.set(on),
+					}
 				}
 				NumberField { label: amount("Energy"), value: energy, unit: units.energy_unit() }
 				for (nutrient, value) in values {

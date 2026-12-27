@@ -287,13 +287,11 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	// In the order it was eaten.
 	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
 	// The day is not split into meals, and nothing over it can be changed.
-	let (page, add) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let (page, _) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	assert!(!page.contains("Add food"), "one button adds: {page}");
 	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " ml"] {
 		assert!(!page.contains(gone), "{gone}: {page}");
 	}
-	// What there was to drink is said where more is added.
-	assert!(add.contains("Water: 1050 / 1900 ml"), "{add}");
 }
 
 /// Turns Home to yesterday, as a press in its week does.
@@ -400,9 +398,16 @@ fn hidden_parts_stay_hidden() {
 	);
 	assert!(!html.contains("burned"), "{html}");
 	assert!(!html.contains(" ml"), "{html}");
-	// Without water there is nothing to choose from.
-	assert!(!html.contains("quick-menu"), "{html}");
-	assert!(html.contains(r#"aria-label="Add food""#), "{html}");
+	// Food alone is typed in, without tabs.
+	let html = render(
+		"manual-no-water",
+		true,
+		|config| config.food.hide_water = true,
+		|tracker| tracker.start(Screen::Manual),
+		"Search instead",
+	);
+	assert!(!html.contains(r#"role="tab""#), "{html}");
+	assert!(!html.contains(">Water<"), "{html}");
 }
 
 #[test]
@@ -418,9 +423,15 @@ fn home_is_the_only_tab_beside_the_statistics_and_settings() {
 	];
 	assert!(places.is_sorted(), "{nav}");
 	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
-	// The button fans out what there is to add, and nothing else.
-	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 2, "{nav}");
-	assert_all(nav, &[r#"aria-label="Food""#, r#"aria-label="Water: "#]);
+	// The button fans out the ways to add, and nothing else.
+	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 4, "{nav}");
+	let ways = [
+		at(r#"aria-label="Voice""#),
+		at(r#"aria-label="Picture""#),
+		at(r#"aria-label="Add Recipe""#),
+		at(r#"aria-label="Manual: type in food or water""#),
+	];
+	assert!(ways.is_sorted(), "{nav}");
 	assert!(!html.contains("Diary"), "{html}");
 }
 
@@ -586,8 +597,29 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 	assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
 }
 
+/// Every circle has a picture in color: the calendar's own for a voice, a
+/// picture and typing it in.
 #[test]
-fn adding_offers_every_way_and_what_was_eaten_lately() {
+fn the_ways_to_add_are_in_color() {
+	let html = render("fan", true, unchanged, |_| {}, "Calories left");
+	let circle = |name: &str| {
+		let (_, rest) = html.split_once(&format!(r#"aria-label="{name}"#)).unwrap();
+		rest.split_once("</button>").unwrap().0.to_owned()
+	};
+	for (name, color) in [
+		("Voice", "--footer-voice-0"),
+		("Picture", "--footer-camera-0"),
+		("Add Recipe", "--footer-recipe-0"),
+	] {
+		assert!(circle(name).contains(color), "{name}: {html}");
+	}
+	assert!(circle("Manual").contains("panel-footer-icon manual"));
+	let moves = zenosyne_core::motion::icon::Icon::Recipe.class(2);
+	assert!(circle("Add Recipe").contains(&moves), "{html}");
+}
+
+#[test]
+fn food_is_searched_for_from_the_form() {
 	let html = render(
 		"add",
 		true,
@@ -598,17 +630,380 @@ fn adding_offers_every_way_and_what_was_eaten_lately() {
 	assert_all(
 		&html,
 		&[
-			"Picture",
-			"Describe",
-			"Recipes",
+			"Search foods",
 			"Recently",
 			"Saved",
 			"Products",
-			"Quick add",
 			"New food",
 			"Porridge with banana",
 		],
 	);
+	// The + has the other ways.
+	assert!(!html.contains("Describe"), "{html}");
+}
+
+/// What is on the day in view, once the changes were written.
+fn written(tracker: Tracker, date: NaiveDate) -> Day {
+	tracker.store.peek().day(date, None).unwrap()
+}
+
+/// Runs something that changes the diary, then `check`, which is asked until
+/// it is content.
+fn after(work: fn(Tracker), check: fn(Tracker) -> bool) {
+	#[derive(Clone)]
+	struct Setup(
+		Store,
+		fn(Tracker),
+		fn(Tracker) -> bool,
+		std::rc::Rc<std::cell::Cell<bool>>,
+	);
+	#[component]
+	fn Root() -> Element {
+		let Setup(store, work, check, content) = use_context::<Setup>();
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		use_loading(tracker);
+		use_future(move || {
+			let content = content.clone();
+			async move {
+				while tracker.data.peek().is_none() {
+					tokio::time::sleep(Wait::from_millis(20)).await;
+				}
+				work(tracker);
+				while !check(tracker) {
+					tokio::time::sleep(Wait::from_millis(20)).await;
+				}
+				content.set(true);
+			}
+		});
+		rsx! {}
+	}
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("food.sqlite3");
+	filled(&path);
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let content = std::rc::Rc::new(std::cell::Cell::new(false));
+	runtime.block_on(async {
+		let setup = Setup(Store::at(&path), work, check, content.clone());
+		let mut dom = VirtualDom::new(Root).with_root_context(setup);
+		dom.rebuild_in_place();
+		let until = Instant::now() + Wait::from_secs(20);
+		while !content.get() && Instant::now() < until {
+			let _ = tokio::time::timeout(Wait::from_millis(100), dom.wait_for_work()).await;
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+		}
+	});
+	assert!(content.get(), "the diary never was as it should be");
+}
+
+fn type_in(tracker: Tracker, name: &str, amount: &str, energy: &str) {
+	let mut draft = tracker.draft;
+	draft.name.set(name.into());
+	draft.amount.set(amount.into());
+	draft.energy.set(energy.into());
+}
+
+#[test]
+fn food_is_typed_in_on_a_screen_with_tabs() {
+	let html = render(
+		"manual-food",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.start(Screen::Manual);
+			assert!(!tracker.draft.is_started());
+			type_in(tracker, "Pizza", "2", "570");
+			let mut measure = tracker.draft.measure;
+			measure.set(zenosyne_core::food::item::Measure::Piece("slice"));
+			assert!(tracker.draft.is_started(), "Back asks");
+		},
+		"Search instead",
+	);
+	assert_all(
+		&html,
+		&[
+			"Add manually",
+			"panel-footer-icon manual",
+			r#"aria-label="Quantity""#,
+			r#"aria-label="Calories (kcal)""#,
+			r#"aria-label="Protein (g)""#,
+			"fl oz",
+			"slice",
+			r#"aria-label="Date""#,
+			r#"aria-label="Time""#,
+			"Save this food",
+			">Cancel</button>",
+			">Add</button>",
+		],
+	);
+	let tab = |name: &str| {
+		let at = html.find(&format!(r#"data-label="{name}""#)).unwrap();
+		let start = html[..at].rfind("<button").unwrap();
+		html[start..at].contains(r#"aria-selected="true""#)
+	};
+	assert!(tab("Food") && !tab("Water"), "{html}");
+}
+
+#[test]
+fn water_is_typed_in_beside_it() {
+	let html = render(
+		"manual-water",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.start(Screen::Manual);
+			let mut kind = tracker.draft.kind;
+			kind.set(manual::Kind::Water);
+		},
+		" / 1900 ml",
+	);
+	assert_all(
+		&html,
+		&[
+			"<strong>1050</strong>",
+			"Undo last",
+			"Reset",
+			"glass (250 ml)",
+			"bottle (500 ml)",
+			"<strong>250 ml</strong>",
+			r#"aria-label="Time""#,
+		],
+	);
+	assert!(!html.contains("Calories"), "{html}");
+}
+
+#[test]
+fn what_is_missing_from_the_form_is_said() {
+	after(
+		|tracker| {
+			use manual::{Kind, add};
+			tracker.start(Screen::Manual);
+			assert_eq!(add(tracker, Kind::Food), Err("Give it a name"));
+			type_in(tracker, "Pizza", "0", "570");
+			assert_eq!(add(tracker, Kind::Food), Err("Enter how much it was"));
+			type_in(tracker, "Pizza", "2", "");
+			assert_eq!(add(tracker, Kind::Food), Err("Enter its calories"));
+			let mut water = tracker.draft.water;
+			water.set("900".into());
+			assert_eq!(add(tracker, Kind::Water), Err("Enter up to 10 l at a time"));
+			assert_eq!(tracker.screens.peek().len(), 1, "it stays open");
+		},
+		|_| true,
+	);
+}
+
+#[test]
+fn typed_food_goes_to_the_day_in_view_and_can_be_kept() {
+	after(
+		|tracker| {
+			yesterday(tracker);
+			tracker.start(Screen::Manual);
+			type_in(tracker, "Pizza", "2", "570");
+			let mut draft = tracker.draft;
+			draft
+				.measure
+				.set(zenosyne_core::food::item::Measure::Piece("slice"));
+			draft.nutrients[2].set("24".into());
+			draft.keep.set(true);
+			draft.time.set(chrono::NaiveTime::from_hms_opt(20, 5, 0));
+			manual::add(tracker, manual::Kind::Food).unwrap();
+			assert!(tracker.screens.peek().is_empty());
+		},
+		|tracker| {
+			let day = written(tracker, tracker.today() - Duration::days(1));
+			let pizza = day.entries.iter().find(|entry| entry.food.name == "Pizza");
+			let library = tracker.store.peek().library().unwrap();
+			let kept = library.iter().any(|saved| saved.food().name == "Pizza");
+			pizza.is_some_and(|entry| {
+				assert_eq!(entry.amount_label(), "2 × slice");
+				assert!((entry.kcal() - 570.0).abs() < 0.01);
+				assert_eq!(entry.time.to_string(), "20:05:00");
+				assert_eq!(entry.nutrients().protein.map(f64::round), Some(24.0));
+				true
+			}) && kept
+		},
+	);
+}
+
+#[test]
+fn enough_water_for_the_day_is_a_leaf_for_the_tree() {
+	after(
+		|tracker| {
+			let glass = |ml, days| Drink {
+				id: new_id(),
+				date: tracker.today() - Duration::days(days),
+				time: now().1,
+				ml,
+			};
+			// 1050 of 1900 ml are there.
+			assert!(!tracker.reaches_water_goal(&[glass(800.0, 0)]));
+			assert!(!tracker.reaches_water_goal(&[glass(900.0, 1)]));
+			assert!(tracker.reaches_water_goal(&[glass(500.0, 0), glass(350.0, 0)]));
+			tracker.start(Screen::Manual);
+			let mut draft = tracker.draft;
+			draft.water.set("2".into());
+			draft.water_unit.set(Unit::Portion(2));
+			manual::add(tracker, manual::Kind::Water).unwrap();
+		},
+		|tracker| written(tracker, tracker.today()).water_ml() == 2050.0,
+	);
+}
+
+#[test]
+fn a_meal_from_before_is_had_again_on_the_day_in_view() {
+	after(
+		|tracker| {
+			yesterday(tracker);
+			tracker.start(Screen::Again);
+			let meals = tracker.store.peek().past_meals(tracker.today()).unwrap();
+			let pasta = meals.iter().find(|meal| meal.name().contains("Pasta"));
+			recipes::have_again(tracker, pasta.unwrap());
+		},
+		|tracker| {
+			let day = written(tracker, tracker.today() - Duration::days(1));
+			let pasta = day.entries.iter().filter(|e| e.food.name.contains("Pasta"));
+			pasta.count() == 2
+		},
+	);
+}
+
+#[test]
+fn recipes_and_meals_from_before_are_offered_together() {
+	let html = render(
+		"again",
+		true,
+		unchanged,
+		|tracker| tracker.start(Screen::Again),
+		"Add 1 serving of Porridge with banana",
+	);
+	assert_all(
+		&html,
+		&[
+			"Add Recipe",
+			"New recipe",
+			"Meals from before",
+			r#"aria-label="Add 1 serving of Porridge with banana""#,
+			"Dinner · Yesterday",
+			r#"aria-label="Add Pasta with tomato again""#,
+		],
+	);
+	// A recipe had by itself is not a second row.
+	assert!(!html.contains("Add Porridge with banana again"), "{html}");
+	let html = render(
+		"again-empty",
+		false,
+		unchanged,
+		|tracker| tracker.start(Screen::Again),
+		"What you eat together",
+	);
+	assert!(html.contains("New recipe"), "{html}");
+}
+
+#[test]
+fn a_voice_or_a_picture_has_a_screen_of_its_own() {
+	let html = render(
+		"voice",
+		true,
+		unchanged,
+		|tracker| tracker.start(Screen::Describe),
+		"What you ate and drank",
+	);
+	assert_all(&html, &["<h2>Voice</h2>", "Find foods", "a glass of water"]);
+	let html = render(
+		"picture",
+		true,
+		unchanged,
+		|tracker| tracker.start(Screen::Picture),
+		"<h2>Picture</h2>",
+	);
+	assert_all(&html, &["Choose a picture", "barcode"]);
+}
+
+/// A check of "1 banana, 2 glasses of water".
+fn banana_and_water(tracker: Tracker) {
+	tracker.start(Screen::Describe);
+	let mentions = parse("1 banana, 2 glasses of water").mentions;
+	let mut matches = tracker.matches;
+	matches.set(
+		mentions
+			.into_iter()
+			.map(|mention| {
+				zenosyne_core::food::water::matching(&mention)
+					.unwrap_or_else(|| Match::new(mention, vec![banana()]))
+			})
+			.collect(),
+	);
+	tracker.open(Screen::Review);
+}
+
+#[test]
+fn water_among_the_food_counts_as_water() {
+	let html = render(
+		"review-water",
+		true,
+		unchanged,
+		banana_and_water,
+		"Banana, raw",
+	);
+	assert_all(
+		&html,
+		&["Counts as water", "<strong>500 ml</strong>", "Log 2 items"],
+	);
+	// Where water is hidden, it is a food like any other.
+	let html = render(
+		"review-no-water",
+		true,
+		|config| config.food.hide_water = true,
+		banana_and_water,
+		"Banana, raw",
+	);
+	assert!(!html.contains("Counts as water"), "{html}");
+}
+
+#[test]
+fn a_bottle_of_water_can_be_a_drink() {
+	let open = |tracker: Tracker| {
+		let mut bottle = yogurt();
+		bottle.name = "Natural mineral water".into();
+		bottle.per_100 = Nutrients::default();
+		tracker.start(Screen::Detail(Box::new(bottle)));
+	};
+	let html = render("detail-water", true, unchanged, open, "Natural mineral");
+	assert!(html.contains("Add as water"), "{html}");
+	let html = render(
+		"detail-ingredient",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::RecipeEdit);
+			tracker.open(Screen::Detail(Box::new(zenosyne_core::food::water::food())));
+		},
+		"Add to the recipe",
+	);
+	assert!(!html.contains("Add as water"), "{html}");
+}
+
+#[test]
+fn a_food_nobody_weighed_shows_no_weight() {
+	let html = render(
+		"detail-unweighed",
+		true,
+		unchanged,
+		|tracker| {
+			let held = Nutrients {
+				kcal: Some(570.0),
+				..Nutrients::default()
+			};
+			let slice = zenosyne_core::food::item::Measure::Piece("slice");
+			let (pizza, _) = Food::stated("Pizza", 2.0, slice, &held);
+			tracker.open(Screen::Detail(Box::new(pizza)));
+		},
+		"per slice",
+	);
+	assert!(html.contains("285 kcal"), "{html}");
+	assert!(!html.contains("100 g"), "{html}");
 }
 
 #[test]
@@ -623,8 +1018,24 @@ fn an_ingredient_is_chosen_without_a_meal() {
 		},
 		"Banana, raw",
 	);
-	assert!(html.contains("Add ingredient"), "{html}");
+	assert_all(&html, &["Add ingredient", "Picture", "Describe", "Manual"]);
 	assert!(!html.contains(">Recipes<"), "{html}");
+	let html = render(
+		"manual-ingredient",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::RecipeEdit);
+			tracker.open(Screen::Add);
+			tracker.draft.begin("Stock cube");
+			tracker.open(Screen::Manual);
+		},
+		"Stock cube",
+	);
+	// A recipe has no day, and no drinks.
+	for gone in [r#"role="tab""#, "When", "Save this food"] {
+		assert!(!html.contains(gone), "{gone}: {html}");
+	}
 }
 
 #[test]
@@ -832,9 +1243,7 @@ fn every_sheet_can_be_drawn() {
 		};
 	}
 	use you::Field;
-	sheet!("water", "Water", |tracker| Dialog::Water(tracker.today()));
 	sheet!("weight", "Save", |tracker| Dialog::Weight(tracker.today()));
-	sheet!("quick", "Quick add", |_| Dialog::Quick);
 	let foods = sheet!("foods", "Delete all", |tracker| Dialog::Foods(
 		tracker.today()
 	));

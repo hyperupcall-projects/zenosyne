@@ -282,7 +282,7 @@ impl CaptureIcons for Capture {
 
 /// How many bars the voice being recorded is drawn with.
 const WAVE_BARS: usize = 48;
-const FINISHING: &str = "Finishing recording…";
+pub(crate) const FINISHING: &str = "Finishing recording…";
 
 /// How tall each bar of the waves is, in percent, the newest at the end.
 /// Silence is a row of dots.
@@ -292,6 +292,33 @@ fn wave_heights(levels: &[f64]) -> impl Iterator<Item = f64> {
 		.chain(recent.iter().copied())
 		// A square root lifts quiet speech well clear of silence.
 		.map(|level| 10.0 + 90.0 * level.clamp(0.0, 1.0).sqrt())
+}
+
+/// Adds how loud it is now, and forgets what the waves no longer show.
+pub(crate) fn hear_level(mut levels: Signal<Vec<f64>>, level: f64) {
+	let mut levels = levels.write();
+	levels.push(level);
+	let extra = levels.len().saturating_sub(WAVE_BARS);
+	levels.drain(..extra);
+}
+
+/// The voice being recorded. Tapping it stops the recording, and keeps it.
+#[component]
+pub(crate) fn Waves(levels: Signal<Vec<f64>>, on_stop: EventHandler<()>) -> Element {
+	rsx! {
+		button {
+			class: "btn ai-waves",
+			r#type: "button",
+			aria_label: "Stop recording",
+			onclick: move |_| on_stop.call(()),
+			span { class: "voice-waves", "aria-hidden": "true",
+				for (bar, height) in wave_heights(&levels.read()).enumerate() {
+					span { key: "{bar}", style: "height: {height:.0}%" }
+				}
+			}
+			"Tap to stop"
+		}
+	}
 }
 
 /// What a capture's one button asks the phone for. Text has no such button: it
@@ -458,10 +485,7 @@ pub fn Controls(
 						}
 					}
 					if let Some(level) = value["level"].as_f64() {
-						let mut levels = levels.write();
-						levels.push(level);
-						let extra = levels.len().saturating_sub(WAVE_BARS);
-						levels.drain(..extra);
+						hear_level(levels, level);
 					}
 				};
 				if staging {
@@ -591,14 +615,12 @@ pub fn Controls(
 				match capture {
 					Capture::Voice => rsx! {
 						if listening {
-							button { class: "btn ai-waves", r#type: "button", aria_label: "Stop recording",
-								onclick: move |_| { let _ = media_input::request(json!({"op":"stop","id":id})); phase.set(FINISHING.into()); },
-								span { class: "voice-waves", "aria-hidden": "true",
-									for (bar, height) in wave_heights(&levels.read()).enumerate() {
-										span { key: "{bar}", style: "height: {height:.0}%" }
-									}
-								}
-								"Tap to stop"
+							Waves {
+								levels,
+								on_stop: move |()| {
+									media_input::Capture::stop(&id);
+									phase.set(FINISHING.into());
+								},
 							}
 						} else if !active() {
 							div { class: "ai-toolbar",

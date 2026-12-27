@@ -8,8 +8,10 @@
 //! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
-//! Over them open the screens that add something, one on top of the other
-//! ([`Screen`]), and small sheets ([`dialogs::Dialog`]).
+//! The + between them fans out the ways to add food and water: by voice, from a
+//! picture, a recipe or meal from before, or typed in ([`Navigation`]). Over the
+//! tabs open the screens for that, one on top of the other ([`Screen`]), and
+//! small sheets ([`dialogs::Dialog`]).
 
 mod add;
 mod calculation;
@@ -18,6 +20,7 @@ mod dialogs;
 mod energy;
 mod fasting;
 mod home;
+mod manual;
 mod nutrients;
 mod picture;
 mod recipes;
@@ -32,18 +35,20 @@ mod you;
 use crate::back::Back;
 use chrono::{Duration, NaiveDate};
 use dioxus::prelude::*;
+use zenosyne_core::ai_input::Capture;
 use zenosyne_core::config::Config;
-use zenosyne_core::food::diary::Order;
+use zenosyne_core::food::diary::{Order, is_enough_water};
 use zenosyne_core::food::methods::Body;
 use zenosyne_core::food::search::{Match, Sources};
 use zenosyne_core::food::{
-	self, Day, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
+	self, Day, Drink, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
 };
-use zenosyne_core::quick_menu;
+use zenosyne_core::motion::Cue;
 use zenosyne_core::theme::tab_icons::TabIcon;
-
 use zenosyne_core::units::Units;
+use zenosyne_core::{footer, quick_menu};
 
+use crate::ai_input::CaptureIcons;
 use crate::editor::worker;
 use crate::fan::{Circle, fan};
 use crate::fitness::moving;
@@ -90,10 +95,14 @@ impl Tab {
 /// A screen over the tabs.
 #[derive(Clone, PartialEq, Debug)]
 enum Screen {
-	/// Search, and the other ways to add food.
+	/// Searching for a food, or for an ingredient.
 	Add,
-	/// Foods listed in words.
+	/// Food and drinks in words, spoken or typed.
 	Describe,
+	/// Whatever a photo shows.
+	Picture,
+	/// Food or water typed in by hand.
+	Manual,
 	/// What was read from words or a photo, before it is saved.
 	Review,
 	/// A food, to choose how much of it.
@@ -101,6 +110,8 @@ enum Screen {
 	/// One of the person's own foods, new or saved.
 	Edit(Box<Food>),
 	Recipes,
+	/// The recipes and the meals from before, to have one again.
+	Again,
 	RecipeEdit,
 	Fasting,
 	/// The questions the goals come from.
@@ -220,6 +231,11 @@ struct Tracker {
 	/// The recipe being written.
 	recipe: Signal<Recipe>,
 	matches: Signal<Vec<Match>>,
+	/// What is typed in by hand.
+	draft: manual::Draft,
+	/// Whether the screen that opens next begins with the microphone or the
+	/// camera.
+	captures: Signal<bool>,
 	/// What the search field holds, kept while a result is open.
 	query: Signal<String>,
 	notice: Signal<Option<Notice>>,
@@ -310,11 +326,25 @@ impl Tracker {
 		self.tab.set(tab);
 	}
 
-	/// Opens the ways to add food to a day.
-	fn add_to(mut self, date: NaiveDate) {
-		self.target.set(date);
+	/// Opens a screen to add something to the day in view.
+	fn start(mut self, screen: Screen) {
+		self.target.set(self.shown_day());
 		self.query.set(String::new());
-		self.open(Screen::Add);
+		self.draft.begin("");
+		self.captures
+			.set(matches!(screen, Screen::Describe | Screen::Picture));
+		self.open(screen);
+	}
+
+	/// Whether the screen that just opened should listen or open the camera
+	/// right away. Only the first time: not when it is come back to.
+	fn captures_now(mut self) -> bool {
+		self.captures.replace(false)
+	}
+
+	/// Whether water is a drink here, and not a food like any other.
+	fn adds_water(self) -> bool {
+		!self.settings().hide_water && !self.writes_recipe()
 	}
 
 	/// The day the tab in view shows.
@@ -325,15 +355,39 @@ impl Tracker {
 		}
 	}
 
-	fn add_entries(self, entries: Vec<Entry>, text: String) {
+	/// Records what was eaten and drunk. A leaf flies to the Life tree when
+	/// that reaches today's water goal.
+	fn log(self, entries: Vec<Entry>, drinks: Vec<Drink>, text: String) {
 		let goals = self.data.peek().as_ref().and_then(|data| data.goals);
+		crate::motion::cue(if self.reaches_water_goal(&drinks) {
+			Cue::Habit
+		} else {
+			Cue::Add
+		});
 		self.write(
 			Some(Notice {
 				text,
 				undo: Vec::new(),
 			}),
-			move |store| store.put_entries(&entries, goals),
+			move |store| store.put_log(&entries, &drinks, goals),
 		);
+	}
+
+	/// Whether these drinks are what was missing from today's goal.
+	fn reaches_water_goal(self, drinks: &[Drink]) -> bool {
+		let settings = self.config.peek().food.clone();
+		let data = self.data.peek();
+		let Some(data) = data.as_ref().filter(|_| !settings.hide_water) else {
+			return false;
+		};
+		let before = data.now.water_ml();
+		let more: f64 = drinks
+			.iter()
+			.filter(|drink| drink.date == data.today)
+			.map(|drink| drink.ml)
+			.sum();
+		let goal = settings.water_goal();
+		!is_enough_water(before, goal) && is_enough_water(before + more, goal)
 	}
 
 	/// Whether a chosen food goes into the recipe being written, which is
@@ -361,10 +415,13 @@ impl Tracker {
 		}
 		let text = format!("Added {}", food.name);
 		let entry = Entry::new(self.at(date), food, amount, unit);
-		self.add_entries(vec![entry], text);
+		self.log(vec![entry], Vec::new(), text);
 	}
 
+	/// Deletes entries, which can be undone for a moment. One brown leaf floats
+	/// away.
 	fn delete_entries(self, entries: Vec<Entry>) {
+		crate::motion::cue(Cue::Undo);
 		let text = match entries.as_slice() {
 			[entry] => format!("Deleted {}", entry.food.name),
 			entries => format!("Deleted {} items", entries.len()),
@@ -382,7 +439,7 @@ impl Tracker {
 	/// Eats something again, now.
 	fn repeat(self, entry: &Entry) {
 		let text = format!("Copied {} to today", entry.food.name);
-		self.add_entries(vec![entry.again(self.at(self.today()))], text);
+		self.log(vec![entry.again(self.at(self.today()))], Vec::new(), text);
 	}
 
 	/// Eats a whole day again today, each food at the time it had.
@@ -396,7 +453,7 @@ impl Tracker {
 			[copy] => format!("Copied {} to today", copy.food.name),
 			copies => format!("Copied {} items to today", copies.len()),
 		};
-		self.add_entries(copies, text);
+		self.log(copies, Vec::new(), text);
 	}
 }
 
@@ -412,6 +469,8 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let target = use_signal(|| today);
 	let recipe = use_signal(Recipe::default);
 	let matches = use_signal(Vec::new);
+	let draft = manual::use_draft();
+	let captures = use_signal(|| false);
 	let query = use_signal(String::new);
 	let order = use_signal(Order::default);
 	let mut notice = use_signal(|| None);
@@ -448,6 +507,8 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 		day,
 		recipe,
 		matches,
+		draft,
+		captures,
 		query,
 		notice,
 		error,
@@ -554,10 +615,13 @@ fn Shell() -> Element {
 					match screen {
 						Screen::Add => rsx! { add::Add {} },
 						Screen::Describe => rsx! { reviewing::Describe {} },
+						Screen::Picture => rsx! { picture::Picture {} },
+						Screen::Manual => rsx! { manual::Manual {} },
 						Screen::Review => rsx! { reviewing::Review {} },
 						Screen::Detail(food) => rsx! { detail::Detail { food: *food } },
 						Screen::Edit(food) => rsx! { detail::Edit { food: *food } },
 						Screen::Recipes => rsx! { recipes::Recipes {} },
+						Screen::Again => rsx! { recipes::Again {} },
 						Screen::RecipeEdit => rsx! { recipes::RecipeEdit {} },
 						Screen::Fasting => rsx! { fasting::Fasting {} },
 						Screen::Setup => rsx! { you::Setup {} },
@@ -601,11 +665,48 @@ fn Tabs(message: Option<Element>) -> Element {
 	}
 }
 
+/// The ways to add food and water. Voice, Picture and Manual have the pictures
+/// that they have in the calendar's quick menu.
+fn ways(tracker: Tracker) -> Vec<Circle> {
+	let recipe = crate::more::moving_icon(
+		"capture-icon",
+		"recipe",
+		footer::recipe(false),
+		Some(zenosyne_core::motion::icon::Icon::Recipe),
+	);
+	[
+		(
+			"Voice",
+			"Voice",
+			Capture::Voice.colored_icon(),
+			Screen::Describe,
+		),
+		(
+			"Picture",
+			"Picture",
+			Capture::Picture.colored_icon(),
+			Screen::Picture,
+		),
+		("Add Recipe", "Add Recipe", recipe, Screen::Again),
+		(
+			"Manual",
+			"Manual: type in food or water",
+			Capture::Manual.colored_icon(),
+			Screen::Manual,
+		),
+	]
+	.into_iter()
+	.map(|(name, label, picture, screen)| {
+		Circle::new(name, label, picture, move || tracker.start(screen.clone()))
+	})
+	.collect()
+}
+
 /// The tabs along the bottom, with the button that adds between them.
 #[component]
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
-	let Tracker { tab, dialog, .. } = tracker;
+	let tab = tracker.tab;
 	let button = |item: Tab| {
 		rsx! {
 			button {
@@ -619,48 +720,15 @@ fn Navigation() -> Element {
 			}
 		}
 	};
-	let settings = tracker.settings();
-	let add = if settings.hide_water {
-		// Food is all there is to add, so there is nothing to choose.
-		rsx! {
-			button {
-				class: "food-nav-add",
-				r#type: "button",
-				title: "Add food",
-				aria_label: "Add food",
-				onclick: move |_| tracker.add_to(tracker.shown_day()),
-				{icon(Icon::Plus, 26)}
-			}
-		}
-	} else {
-		let units = tracker.units();
-		let drunk: f64 = dialogs::drinks(tracker, tracker.shown_day())
-			.iter()
-			.map(|drink| drink.ml)
-			.sum();
-		let water = format!(
-			"Water: {} / {} {}",
-			units.water(drunk),
-			units.water(settings.water_goal()),
-			units.water_unit()
-		);
-		fan(
-			"food-add",
-			"Add",
-			("food-nav-fan", "food-nav-add"),
-			&quick_menu::fan(&[2]),
-			vec![
-				Circle::new("Food", "Food", icon(Icon::Dinner, 26), move || {
-					tracker.add_to(tracker.shown_day());
-				}),
-				Circle::new("Water", water, icon(Icon::Drop, 26), move || {
-					let mut dialog = dialog;
-					dialog.set(Some(Dialog::Water(tracker.shown_day())));
-				}),
-			],
-			icon(Icon::Plus, 26),
-		)
-	};
+	let circles = ways(tracker);
+	let add = fan(
+		"food-add",
+		"Add food or water",
+		("food-nav-fan", "food-nav-add"),
+		&quick_menu::fan(&[circles.len()]),
+		circles,
+		icon(Icon::Plus, 26),
+	);
 	rsx! {
 		if tab() != Tab::Home {
 			Back { undo: move |()| tracker.go(Tab::Home) }

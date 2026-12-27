@@ -157,13 +157,13 @@ pub fn You() -> Element {
 					"recipe",
 					"recipes",
 				),
-				move || tracker.open(Screen::Recipes),
+				move || tracker.start(Screen::Recipes),
 			)}
 			{row(
 				Icon::Plus,
 				"New food",
 				"With the values from its label",
-				move || tracker.open(Screen::Edit(Box::default())),
+				move || tracker.start(Screen::Edit(Box::default())),
 			)}
 		}
 		div { class: "food-card food-nutrients",

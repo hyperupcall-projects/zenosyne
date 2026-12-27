@@ -177,8 +177,8 @@ it lets go of and, through `core/src/sounds/interface.rs`, what it sounds like.
   The stylesheet for the navigation's pictures is generated from the same poses
   the desktop draws. Sounds are rendered in core, sent to the page the first
   time each is needed, and skipped in silent and vibrate mode.
-- **The tree** shows how much of today's tasks and habits is done
-  (`motion/growth.rs`). It starts each day bare, opens at least one cluster for
+- **The tree** shows how much of today's tasks and habits is done, with the
+  day's workouts and its step and water goals (`motion/growth.rs`). It starts each day bare, opens at least one cluster for
   the first thing done, and opens all of them only when the day is finished.
 
 ## Safety rules
