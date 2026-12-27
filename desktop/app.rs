@@ -541,6 +541,8 @@ pub struct State {
 	pub border_color_input: Option<String>,
 	/// The item whose kind chip has its color dropdown open.
 	pub color_menu: Option<String>,
+	pub conversion_prompt: Option<(String, calendar::conversion::Conversion)>,
+	pub converting_item: Option<String>,
 	/// Whether the shared details editor is visible.
 	pub details_pane_open: bool,
 	/// Floating range view or details editor, independent of the day panel.
@@ -1131,6 +1133,10 @@ pub enum EventEditMessage {
 	/// Open or close the color dropdown under an item's kind chip.
 	ColorMenuToggled(String),
 	ColorMenuClosed,
+	ConversionRequested(String),
+	ConversionConfirmed,
+	ConversionCancelled,
+	ConversionFinished(String, Result<Box<calendar::Event>, String>),
 	EventEditDeadlineChanged(String),
 	EventEditDeleteMenuToggled,
 	EventEditOptions(calendar::event_options::Action),
@@ -1273,6 +1279,8 @@ impl State {
 			view_layout_input: None,
 			border_color_input: None,
 			color_menu: None,
+			conversion_prompt: None,
+			converting_item: None,
 			details_pane_open: false,
 			editor_window: None,
 			editor_window_size: Size::ZERO,

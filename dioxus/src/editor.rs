@@ -10,6 +10,7 @@
 
 use dioxus::prelude::*;
 use zenosyne_core::calendar::all_day::Mode;
+use zenosyne_core::calendar::conversion::{Conversion, Kind as ConversionKind};
 use zenosyne_core::calendar::event_options::{
 	Action as OptionAction, Availability, EventOptions, Method, Unit, Visibility,
 };
@@ -378,11 +379,27 @@ pub(crate) fn ColorChip(
 	busy: bool,
 	on_input: EventHandler<String>,
 	on_pick: EventHandler<String>,
+	conversion: Option<(ConversionKind, Result<Conversion, String>)>,
+	on_convert: Option<EventHandler<Conversion>>,
 ) -> Element {
 	let mut open = use_signal(|| false);
+	let mut confirmation = use_signal(|| None::<Conversion>);
+	let mut problem = use_signal(|| None::<String>);
+	let menu_label = if conversion.is_some() {
+		"Item options"
+	} else {
+		"Change color"
+	};
+	let chip_label = if conversion.is_some() {
+		format!("Options for {}", source.name)
+	} else {
+		format!("Change color for {}", source.name)
+	};
 	let mut trigger = use_signal(|| None::<std::rc::Rc<MountedData>>);
 	let dismiss = use_callback(move |()| {
 		open.set(false);
+		confirmation.set(None);
+		problem.set(None);
 		if let Some(button) = trigger.peek().clone() {
 			spawn(async move {
 				let _ = button.set_focus(true).await;
@@ -403,7 +420,7 @@ pub(crate) fn ColorChip(
 				r#type: "button",
 				disabled: busy,
 				style: "background: {css_color(source.color)}; color: {css_color(on_color(source.color))};",
-				aria_label: "Change color for {source.name}",
+				aria_label: chip_label,
 				aria_haspopup: "dialog",
 				aria_expanded: open(),
 				onmounted: move |event| trigger.set(Some(event.data())),
@@ -421,22 +438,137 @@ pub(crate) fn ColorChip(
 				div {
 					class: "color-menu",
 					role: "dialog",
-					aria_label: "Change color",
+					aria_label: menu_label,
 					tabindex: "-1",
 					onmounted: move |event| async move {
 						let _ = event.set_focus(true).await;
 					},
-					ColorField {
-						value, busy, on_input,
-						on_pick: move |value| {
-							dismiss.call(());
-							on_pick.call(value);
-						},
+					if let Some(plan) = confirmation() {
+						div { class: "color-conversion-confirm", tabindex: "-1",
+							onmounted: move |event| async move { let _ = event.set_focus(true).await; },
+							strong { "{plan.kind.action()}" }
+							ul {
+								for warning in &plan.warnings {
+									li { "{warning}" }
+								}
+							}
+							div { class: "color-conversion-actions",
+								button { class: "btn", r#type: "button",
+									aria_label: match plan.kind {
+										ConversionKind::EventToTask => "Cancel event conversion",
+										ConversionKind::TaskToTimeBlock => "Cancel task conversion",
+									},
+									onclick: move |_| confirmation.set(None),
+									"Cancel"
+								}
+								button { class: "btn primary", r#type: "button", aria_label: "Confirm conversion", disabled: busy,
+									onclick: move |_| {
+										if let Some(on_convert) = on_convert {
+											dismiss.call(());
+											on_convert.call(plan.clone());
+										}
+									},
+									"Convert"
+								}
+							}
+						}
+					} else {
+						ColorField {
+							value, busy, on_input,
+							on_pick: move |value| {
+								dismiss.call(());
+								on_pick.call(value);
+							},
+						}
+						if let Some((kind, plan)) = conversion {
+							div { class: "color-conversion",
+								button { class: "color-conversion-switch", r#type: "button", role: "switch", aria_checked: "false", aria_label: kind.action(), disabled: busy,
+									onclick: move |_| {
+										let reviewed = plan.clone().and_then(|mut conversion| {
+											if conversion.kind == ConversionKind::TaskToTimeBlock {
+												conversion.review_work_log(&day::load_config().task_work)?;
+											}
+											Ok(conversion)
+										});
+										match (reviewed, on_convert) {
+											(Ok(plan), Some(on_convert)) if plan.warnings.is_empty() => {
+												dismiss.call(());
+												on_convert.call(plan);
+											}
+											(Ok(plan), Some(_)) => confirmation.set(Some(plan)),
+											(Err(message), _) => problem.set(Some(message)),
+											_ => {}
+										}
+									},
+									span { class: "color-conversion-track", aria_hidden: "true" }
+									"{kind.action()}"
+								}
+								if let Some(message) = problem() {
+									p { class: "editor-error", role: "alert", "{message}" }
+								}
+							}
+						}
 					}
 				}
 			}
 		}
 	}
+}
+
+fn conversion_plan(
+	event: &Event,
+	context: &EditContext,
+	unsaved: bool,
+) -> Option<(ConversionKind, Result<Conversion, String>)> {
+	let notes = try_use_context::<crate::notes::NotesStore>();
+	let kind = Conversion::kind(event, &context.settings, &context.calendars)?;
+	let plan = Conversion::plan(
+		event,
+		&context.settings,
+		&context.calendars,
+		&context.places.places,
+		&context.places.event_places,
+		zenosyne_core::clock::now(),
+	)
+	.map(|mut plan| {
+		let linked = crate::notes::target_with(event, &context.settings, None)
+			.zip(notes)
+			.is_some_and(|(target, notes)| !notes.library.read().linked(&target).is_empty());
+		plan.warn_about_editor_changes(unsaved, linked);
+		plan
+	});
+	Some((kind, plan))
+}
+
+fn use_conversion(
+	mut busy: Signal<bool>,
+	mut closing: Signal<bool>,
+	mut error: Signal<Option<String>>,
+	on_saved: EventHandler<()>,
+	on_close: EventHandler<()>,
+) -> Callback<Conversion> {
+	use_callback(move |conversion: Conversion| {
+		if busy() {
+			return;
+		}
+		busy.set(true);
+		error.set(None);
+		spawn(async move {
+			let result = worker(move || conversion.save()).await;
+			busy.set(false);
+			match result {
+				Ok(_) => {
+					on_saved.call(());
+					on_close.call(());
+				}
+				Err(message) => {
+					closing.set(false);
+					error.set(Some(message));
+					on_saved.call(());
+				}
+			}
+		});
+	})
 }
 
 // ------------------------------------------------------------------- tasks
@@ -687,6 +819,12 @@ fn TaskEditor(
 	let current = task();
 	let metadata = tb::metadata(&current);
 	let values = fields();
+	let conversion = conversion_plan(
+		&current,
+		&context,
+		values != TaskFields::new(&current, &context.settings),
+	);
+	let convert = use_conversion(busy, closing, error, on_saved, on_close);
 	let is_busy = busy();
 	let dated = !values.date.trim().is_empty();
 	// Without a day, or for all of it, a task has no clock times.
@@ -748,7 +886,8 @@ fn TaskEditor(
 				}
 			},
 			color_chip: rsx! {
-				ColorChip { source, value: values.color_input.clone(), busy: is_busy,
+				ColorChip { source, value: values.color_input.clone(), busy: is_busy || repeat_loading(),
+					conversion, on_convert: convert,
 					on_input: move |v| fields.write().color_input = v,
 					on_pick: move |v: String| {
 						match calendar::colors::selection(&v) {
@@ -948,7 +1087,7 @@ fn TaskEditor(
 				}
 				LocationField {
 					current: place,
-					text: String::new(),
+					text: current.details.location.clone(),
 					places: context.places.clone(),
 					busy: is_busy,
 					on_error: move |message| error.set(Some(message)),
@@ -1409,6 +1548,15 @@ fn EventEditor(
 		values.title.clone_from(&source_event.title);
 	}
 	let is_busy = busy() || values.loading;
+	let conversion = conversion_plan(
+		&source_event,
+		&context,
+		values.changes(&source_event)
+			|| values.hidden.is_some()
+			|| !values.notes.is_empty()
+			|| !values.label_draft.is_empty(),
+	);
+	let convert = use_conversion(busy, closing, error, on_saved, on_close);
 	let habit = source_event.is_habit();
 	let assigned = tb::is_assigned(&source_event);
 	let source = day::source_label(&source_event, &context);
@@ -1674,6 +1822,7 @@ fn EventEditor(
 			external_link,
 			color_chip: rsx! {
 				ColorChip { source, value: values.color_input.clone(), busy: is_busy,
+					conversion, on_convert: convert,
 					on_input: move |v| draft.write().color_input = v,
 					on_pick: move |v| draft.write().color_input = v,
 				}
@@ -5046,11 +5195,9 @@ mod tests {
 			},
 		);
 		let initial = dom.rebuild_to_vec();
+		let options = labelled(&initial, "Options for Event");
 		let html = dioxus_ssr::render(&dom);
-		assert_offers(
-			&html,
-			&[">Sam OH<", "aria-label=\"Change color for Event\""],
-		);
+		assert_offers(&html, &[">Sam OH<", "aria-label=\"Options for Event\""]);
 		assert!(!html.contains("modal-mark"));
 		assert!(!html.contains("aria-label=\"Title\""));
 		assert!(!html.contains("editor-label\">Title"));
@@ -5145,6 +5292,30 @@ mod tests {
 		dom.render_immediate_to_vec();
 		dispatch(&dom, "blur", input, SerializedFocusData::default());
 		dom.render_immediate_to_vec();
+		assert!(dioxus_ssr::render(&dom).contains(">Sam OH updated<"));
+
+		dispatch(&dom, "click", options, SerializedMouseData::default());
+		let menu = dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.find("item-color-palette").unwrap() < html.find("Convert to task").unwrap());
+		dispatch(
+			&dom,
+			"click",
+			labelled(&menu, "Convert to task"),
+			SerializedMouseData::default(),
+		);
+		let confirmation = dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Unsaved edits won’t carry over"));
+		assert!(html.contains("Confirm conversion"));
+		dispatch(
+			&dom,
+			"click",
+			labelled(&confirmation, "Cancel event conversion"),
+			SerializedMouseData::default(),
+		);
+		dom.render_immediate_to_vec();
+		assert!(!dioxus_ssr::render(&dom).contains("Confirm conversion"));
 		assert!(dioxus_ssr::render(&dom).contains(">Sam OH updated<"));
 	}
 

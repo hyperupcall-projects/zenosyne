@@ -1966,6 +1966,63 @@ button.unresolved-bar:focus-visible {
     box-shadow: var(--shadow-floating);
 }
 
+.color-conversion {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--edge);
+}
+
+.color-conversion-switch {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.color-conversion-switch:disabled { opacity: 0.5; }
+
+.color-conversion-track {
+    position: relative;
+    flex: 0 0 32px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--edge);
+}
+
+.color-conversion-track::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--on-card);
+}
+
+.color-conversion-confirm ul {
+    margin: 8px 0 12px;
+    padding-inline-start: 16px;
+}
+
+.color-conversion-confirm li + li { margin-top: 6px; }
+
+.color-conversion-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 6px;
+}
+
 .item-color-palette {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));

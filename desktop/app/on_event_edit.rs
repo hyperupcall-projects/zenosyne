@@ -15,6 +15,24 @@ fn edited_event(state: &State) -> Option<&calendar::Event> {
 		.or_else(|| state.calendar.event(&draft.id))
 }
 
+fn begin_conversion(
+	state: &mut State,
+	id: String,
+	conversion: calendar::conversion::Conversion,
+) -> Task<Message> {
+	state.color_menu = None;
+	state.converting_item = Some(id.clone());
+	state.task_operations.busy.insert(id.clone());
+	if let Some(draft) = &mut state.calendar.edit_draft
+		&& draft.id == id
+	{
+		draft.saving = true;
+	}
+	blocking::run(move || conversion.save().map(Box::new)).map(move |result| {
+		Message::EventEdit(EventEditMessage::ConversionFinished(id.clone(), result))
+	})
+}
+
 pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Message> {
 	match message {
 		EventEditMessage::EventEditHiddenToggled(hidden) => {
@@ -36,12 +54,132 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 			Task::none()
 		}
 		EventEditMessage::ColorMenuToggled(id) => {
+			state.conversion_prompt = None;
 			state.color_menu = (state.color_menu.as_deref() != Some(id.as_str())).then_some(id);
 			Task::none()
 		}
 		EventEditMessage::ColorMenuClosed => {
 			state.color_menu = None;
+			state.conversion_prompt = None;
 			Task::none()
+		}
+		EventEditMessage::ConversionRequested(id) => {
+			if state.color_menu.as_deref() != Some(id.as_str())
+				|| state.calendar.open_event.as_deref() != Some(id.as_str())
+				|| state.converting_item.is_some()
+				|| state.task_operations.busy.contains_task(&id)
+			{
+				return Task::none();
+			}
+			let Some(source) = state.calendar.event(&id) else {
+				return Task::none();
+			};
+			let draft = state
+				.calendar
+				.edit_draft
+				.as_ref()
+				.filter(|draft| draft.id == id);
+			if draft.is_some_and(|draft| draft.loading || draft.saving) {
+				return Task::none();
+			}
+			let mut conversion = match calendar::conversion::Conversion::plan(
+				source,
+				&state.config.calendar,
+				&state.calendar.calendars,
+				&state.config.travel.places,
+				&state.config.travel.event_places,
+				crate::clock::now(),
+			) {
+				Ok(plan) => plan,
+				Err(error) => {
+					state.color_menu = None;
+					state.calendar.error = Some(error);
+					return Task::none();
+				}
+			};
+			if let Err(error) = conversion.review_work_log(&state.config.task_work) {
+				state.color_menu = None;
+				state.calendar.error = Some(error);
+				return Task::none();
+			}
+			let mut unsaved = draft.is_some_and(|draft| {
+				draft.changes(source)
+					|| draft.hidden.is_some()
+					|| !draft.notes.is_empty()
+					|| !draft.label_draft.is_empty()
+			});
+			if source.task_ref().is_some() {
+				let editor = &state.task_editor;
+				let mut saved = crate::task_editor::Editor::default();
+				saved.seed_schedule(source);
+				unsaved |= editor.title != source.title
+					|| editor.description != source.details.description
+					|| editor.date != saved.date
+					|| editor.deadline != saved.deadline
+					|| editor.start_time != saved.start_time
+					|| editor.end_time != saved.end_time
+					|| editor.estimate_task.as_deref() == Some(&id)
+					|| editor.color_input.is_some()
+					|| !editor.label_draft.is_empty();
+			}
+			let linked_notes = crate::notes::target_of(state, source)
+				.is_some_and(|target| !state.notes.library.linked(&target).is_empty());
+			conversion.warn_about_editor_changes(unsaved, linked_notes);
+			if conversion.warnings.is_empty() {
+				begin_conversion(state, id, conversion)
+			} else {
+				state.conversion_prompt = Some((id, conversion));
+				Task::none()
+			}
+		}
+		EventEditMessage::ConversionConfirmed => {
+			if let Some((id, conversion)) = state.conversion_prompt.take()
+				&& state.converting_item.is_none()
+				&& state.calendar.open_event.as_deref() == Some(id.as_str())
+				&& !state.task_operations.busy.contains_task(&id)
+				&& !state
+					.calendar
+					.edit_draft
+					.as_ref()
+					.is_some_and(|draft| draft.id == id && draft.saving)
+			{
+				return begin_conversion(state, id, conversion);
+			}
+			Task::none()
+		}
+		EventEditMessage::ConversionCancelled => {
+			state.conversion_prompt = None;
+			Task::none()
+		}
+		EventEditMessage::ConversionFinished(id, result) => {
+			state.converting_item = None;
+			state.task_operations.busy.remove_task(&id);
+			if let Some(draft) = &mut state.calendar.edit_draft
+				&& draft.id == id
+			{
+				draft.saving = false;
+			}
+			let mut close = Task::none();
+			match result {
+				Ok(event) => {
+					state.calendar.forget_event(&id);
+					if state.calendar.open_event.as_deref() == Some(id.as_str()) {
+						state.calendar.detail_event = None;
+						if state
+							.calendar
+							.edit_draft
+							.as_ref()
+							.is_some_and(|draft| draft.id == id)
+						{
+							state.calendar.edit_draft = None;
+						}
+						close = dispatch(state, Message::Event(EventMessage::EventClosed));
+					}
+					state.calendar.add_event(*event);
+				}
+				Err(error) => state.calendar.error = Some(error),
+			}
+			Task::batch([close, refresh_week_after_write(state)])
 		}
 		EventEditMessage::EventEditDeadlineChanged(value) => {
 			if let Some(draft) = &mut state.calendar.edit_draft {
