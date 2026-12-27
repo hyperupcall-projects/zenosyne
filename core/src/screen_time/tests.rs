@@ -271,6 +271,7 @@ fn durations_read_as_hours_and_minutes() {
 	assert_eq!(duration_label(45 * 60_000), "45m");
 	assert_eq!(duration_label(134 * 60_000), "2h 14m");
 	assert_eq!(duration_label(120 * 60_000), "2h");
+	assert_eq!(duration_label(90 * 13 * 3_600_000), "1170h");
 	assert_eq!(seconds_label(12_400), "12s");
 	assert_eq!(seconds_label(65_000), "1:05");
 }

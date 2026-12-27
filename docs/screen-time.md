@@ -78,17 +78,15 @@ What is blocked:
 - Calls, the dialer, Settings, launchers, keyboards and Zenosyne are never
   blocked.
 
-## Focus
+## Statistics
 
-- **Start a focus session** of 15 minutes to 2 hours. During it, every group
-  is blocked, or only the groups you pick, or every app except the ones you
-  allow. **Silence the phone** turns on Do Not Disturb for it. An ongoing
-  notification counts down and can end it early.
-- **Focus stats**: today's focused time, your streak of days with a finished
-  session, this week's time and finished sessions, and distractions blocked.
-- **Urge surfing**: practice riding out a craving by breathing with a circle
-  that rises and falls (in for four seconds, out for six) while prompts walk
-  through noticing, peaking and passing.
+- Choose the last **7, 30, or 90 days**, including today so far.
+- See total screen time, the average across recorded days, unlocks, and recorded
+  short videos and blocked opens. The comparison with the previous period uses
+  matching recorded days and leaves the partial current day out.
+- Explore daily usage or weekly daily averages in the 90-day view. The busiest
+  day and hour show when usage peaked, and the top apps and websites show where
+  the time went.
 
 ## Settings
 
@@ -109,7 +107,8 @@ What is blocked:
   row.
 - **Sip and Stretch**: after long continuous use, your apps pause for a short
   break, with a countdown and, if allowed, **Skip** after ten seconds.
-- **Urge surfing** is offered on block screens. **Pause before opening** asks
+- **Urge surfing** is offered on block screens and can be practiced here with
+  **Ride an urge now**. **Pause before opening** asks
   for a few breaths before chosen apps open, then lets you open them or not;
   opening again within a few minutes skips it.
 - **Scheduled notifications** hold notifications and give them back together

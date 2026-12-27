@@ -353,6 +353,10 @@ impl Group {
 
 /// "1h 30m", "45m", "2h".
 pub fn minutes_label(minutes: u16) -> String {
+	format_minutes(u64::from(minutes))
+}
+
+fn format_minutes(minutes: u64) -> String {
 	match (minutes / 60, minutes % 60) {
 		(0, minutes) => format!("{minutes}m"),
 		(hours, 0) => format!("{hours}h"),
@@ -370,7 +374,7 @@ pub fn duration_label(ms: u64) -> String {
 			"<1m".to_owned()
 		};
 	}
-	minutes_label(minutes.min(u64::from(u16::MAX)) as u16)
+	format_minutes(minutes)
 }
 
 /// "1:05", "12s", from milliseconds: how long a short video held attention.

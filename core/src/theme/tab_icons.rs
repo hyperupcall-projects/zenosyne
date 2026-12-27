@@ -23,7 +23,6 @@ pub enum TabIcon {
 	Sliders,
 	/// Screen time's.
 	Limits,
-	Focus,
 }
 
 /// Somebody running: the head, the arms, the body, then the two legs. The
@@ -57,7 +56,7 @@ const fn tile(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Shape {
 }
 
 impl TabIcon {
-	pub const ALL: [Self; 17] = [
+	pub const ALL: [Self; 16] = [
 		Self::Areas,
 		Self::Timeline,
 		Self::Review,
@@ -74,7 +73,6 @@ impl TabIcon {
 		Self::Statistics,
 		Self::Sliders,
 		Self::Limits,
-		Self::Focus,
 	];
 
 	pub fn picture(self) -> &'static [Shape] {
@@ -240,18 +238,6 @@ impl TabIcon {
 				]),
 				Shape::Lines(&[(5.5, 21.0), (18.5, 21.0)]),
 			],
-			// A viewfinder: its corners, then what it is on.
-			Self::Focus => {
-				const {
-					&[
-						Shape::Lines(&[(3.5, 8.5), (3.5, 3.5), (8.5, 3.5)]),
-						Shape::Lines(&[(15.5, 3.5), (20.5, 3.5), (20.5, 8.5)]),
-						Shape::Lines(&[(20.5, 15.5), (20.5, 20.5), (15.5, 20.5)]),
-						Shape::Lines(&[(8.5, 20.5), (3.5, 20.5), (3.5, 15.5)]),
-						circle(12.0, 12.0, 3.4),
-					]
-				}
-			}
 		}
 	}
 }

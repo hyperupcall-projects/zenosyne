@@ -39,12 +39,12 @@ fn day_columns(
 				String::new()
 			},
 			name: day_name(date),
-			value: day.map(&value).unwrap_or(0),
+			value: day.map(&value),
 		})
 		.collect()
 }
 
-fn hour_columns(hours: [u64; 24], twenty_four: bool) -> Vec<Column> {
+pub(super) fn hour_columns(hours: [u64; 24], twenty_four: bool) -> Vec<Column> {
 	hours
 		.iter()
 		.enumerate()
@@ -72,7 +72,7 @@ fn hour_columns(hours: [u64; 24], twenty_four: bool) -> Vec<Column> {
 					String::new()
 				},
 				name: format!("{}–{}", clock(hour), clock((hour + 1) % 24)),
-				value: *ms,
+				value: Some(*ms),
 			}
 		})
 		.collect()
@@ -155,7 +155,7 @@ pub fn Home() -> Element {
 		.position(|column| column.name == day_name(selected));
 	let with_data: Vec<u64> = columns
 		.iter()
-		.map(|column| column.value)
+		.filter_map(|column| column.value)
 		.filter(|value| *value > 0)
 		.collect();
 	let average =
@@ -237,12 +237,12 @@ pub fn Home() -> Element {
 
 /// A ranked list of names and times, each bar against the largest.
 #[component]
-fn Ranked(rows: Vec<(String, u64)>) -> Element {
+pub(super) fn Ranked(rows: Vec<(String, u64)>) -> Element {
 	let most = rows.iter().map(|(_, ms)| *ms).max().unwrap_or(1).max(1);
 	rsx! {
 		ul { class: "screen-ranked",
-			for (name, ms) in rows {
-				li { key: "{name}", class: "screen-ranked-row",
+			for (index, (name, ms)) in rows.into_iter().enumerate() {
+				li { key: "{index}-{name}", class: "screen-ranked-row",
 					span { class: "screen-ranked-name", "{name}" }
 					span { class: "screen-ranked-value", "{duration_label(ms)}" }
 					Meter { share: ms as f32 / most as f32 }
@@ -384,7 +384,7 @@ fn ShortVideos(report: Report, date: NaiveDate) -> Element {
 		.map(|(app, videos)| (app, videos.count, videos.attention_ms()))
 		.collect();
 	let columns = day_columns(&report, end, 7, |day| u64::from(day.videos_total().count));
-	if columns.iter().all(|column| column.value == 0) {
+	if columns.iter().all(|column| column.value.unwrap_or(0) == 0) {
 		return rsx! {};
 	}
 	rsx! {

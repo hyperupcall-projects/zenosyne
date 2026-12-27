@@ -596,6 +596,6 @@ button.screen-ranked-row:active {
 
 @media (prefers-reduced-motion: reduce) {
     .screen-urge-wave {
-        animation-duration: 20s;
+        display: none;
     }
 }

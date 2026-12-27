@@ -9,20 +9,21 @@
 //!   apps, websites and short videos; an app opens its own page.
 //! - **Limits**: groups of apps and websites with a shared daily limit,
 //!   blocking, pauses and timetables.
-//! - **Focus**: focus sessions and how they went.
+//! - **Statistics**: screen time trends, daily patterns, and top apps and websites.
 //! - **Settings**: mindful messages, the short-video counter, grayscale, Do Not
 //!   Disturb, autopilot nudges, Sip and Stretch, urge surfing and scheduled
 //!   notifications.
 
 mod charts;
 pub(crate) mod device;
-mod focus;
 mod home;
 mod limits;
 mod nudges;
 mod pickers;
+mod statistics;
 #[cfg(test)]
 mod tests;
+mod urges;
 
 use crate::back::Back;
 use chrono::NaiveDate;
@@ -43,18 +44,18 @@ pub(crate) use device::Access;
 pub(crate) enum Tab {
 	Home,
 	Limits,
-	Focus,
+	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 4] = [Self::Home, Self::Limits, Self::Focus, Self::Settings];
+	const ALL: [Self; 4] = [Self::Home, Self::Limits, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Home => "Home",
 			Self::Limits => "Limits",
-			Self::Focus => "Focus",
+			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
 	}
@@ -63,7 +64,7 @@ impl Tab {
 		match self {
 			Self::Home => TabIcon::Home,
 			Self::Limits => TabIcon::Limits,
-			Self::Focus => TabIcon::Focus,
+			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
 		}
 	}
@@ -260,7 +261,7 @@ fn Shell() -> Element {
 					Tab::Home if opened => rsx! { home::AppPage {} },
 					Tab::Home => rsx! { home::Home {} },
 					Tab::Limits => rsx! { limits::Limits {} },
-					Tab::Focus => rsx! { focus::Focus {} },
+					Tab::Statistics => rsx! { statistics::Statistics {} },
 					Tab::Settings => rsx! { nudges::Nudges {} },
 				}
 			}

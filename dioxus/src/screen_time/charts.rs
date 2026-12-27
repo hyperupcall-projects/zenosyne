@@ -59,7 +59,15 @@ pub struct Column {
 	pub axis: String,
 	/// What it is, in the readout and table: "Mon 21 Dec".
 	pub name: String,
-	pub value: u64,
+	/// Missing measurements are shown as "No data".
+	pub value: Option<u64>,
+}
+
+impl Column {
+	fn reading(&self, unit: Unit) -> String {
+		self.value
+			.map_or_else(|| "No data".to_owned(), |value| unit.label(value))
+	}
 }
 
 const WIDTH: f32 = 320.0;
@@ -109,7 +117,7 @@ pub fn Columns(
 	let count = columns.len().max(1);
 	let highest = columns
 		.iter()
-		.map(|column| column.value)
+		.filter_map(|column| column.value)
 		.chain(reference.as_ref().map(|(_, value)| *value))
 		.max()
 		.unwrap_or(0)
@@ -149,13 +157,13 @@ pub fn Columns(
 					{
 						let x = LEFT + index as f32 * slot + (slot - bar) / 2.0;
 						let picked = selected == Some(index);
-						let label = format!("{}: {}", column.name, unit.label(column.value));
+						let label = format!("{}: {}", column.name, column.reading(unit));
 						rsx! {
 							g { key: "{index}",
-								if column.value > 0 {
+								if let Some(value) = column.value.filter(|value| *value > 0) {
 									path {
 										class: if picked { "screen-chart-bar picked" } else { "screen-chart-bar" },
-										d: column_path(x, bar, y(column.value), base),
+										d: column_path(x, bar, y(value), base),
 									}
 								}
 								if !column.axis.is_empty() {
@@ -204,7 +212,7 @@ pub fn Columns(
 			}
 			figcaption { class: "screen-chart-readout", aria_live: "polite",
 				if let Some(column) = readout {
-					strong { "{unit.label(column.value)}" }
+					strong { "{column.reading(unit)}" }
 					span { " · {column.name}" }
 				} else {
 					span { "{title}" }
@@ -217,7 +225,7 @@ pub fn Columns(
 						for (index, column) in columns.iter().enumerate() {
 							tr { key: "{index}",
 								th { scope: "row", "{column.name}" }
-								td { "{unit.label(column.value)}" }
+								td { "{column.reading(unit)}" }
 							}
 						}
 					}

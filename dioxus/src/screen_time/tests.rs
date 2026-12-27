@@ -6,7 +6,7 @@ use chrono::Duration;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
 use zenosyne_core::screen_time::report::{
-	AppDay, AppInfo, Day, Device, FocusDay, GroupDay, Report, Shizuku, Videos,
+	AppDay, AppInfo, Day, Device, GroupDay, Report, Shizuku, Videos,
 };
 use zenosyne_core::screen_time::{Group, Schedule, ScheduleMode};
 use zenosyne_core::timetables::{Block, Timetable};
@@ -89,12 +89,6 @@ fn report() -> Report {
 			},
 		);
 		day.blocked.insert("com.game".into(), 3);
-		day.focus = FocusDay {
-			sessions: 1,
-			completed: 1,
-			ms: 25 * MINUTE,
-			blocked: 2,
-		};
 		days.push(day);
 	}
 	Report {
@@ -130,7 +124,7 @@ enum Part {
 	Home,
 	App,
 	Limits,
-	Focus,
+	Statistics,
 	Settings,
 }
 
@@ -142,7 +136,7 @@ fn Harness(part: Part, ago: Option<i64>) -> Element {
 	let tab = use_signal(|| match part {
 		Part::Home | Part::App => Tab::Home,
 		Part::Limits => Tab::Limits,
-		Part::Focus => Tab::Focus,
+		Part::Statistics => Tab::Statistics,
 		Part::Settings => Tab::Settings,
 	});
 	let state = use_screen_time(config, report, tab, app);
@@ -202,7 +196,7 @@ fn render_on(part: Part, ago: Option<i64>) -> String {
 			Part::Home => "home",
 			Part::App => "app",
 			Part::Limits => "limits",
-			Part::Focus => "focus",
+			Part::Statistics => "statistics",
 			Part::Settings => "settings",
 		};
 		let name = ago.map_or(name.to_owned(), |ago| format!("{name}-{ago}"));
@@ -360,22 +354,160 @@ fn limits_list_the_groups_with_their_rules() {
 }
 
 #[test]
-fn focus_shows_its_stats_and_session_lengths() {
-	let html = render(Part::Focus);
+fn statistics_shows_period_totals_and_usage_patterns() {
+	let html = render(Part::Statistics);
 	for label in [
-		"Focus stats",
-		"Streak",
 		"7 days",
-		"Distractions blocked",
-		"Allow only some apps",
-		"Silence the phone",
-		"Urge surfing",
-		"Ride an urge now",
+		"30 days",
+		"90 days",
+		"Total screen time",
+		"7 of 7 days recorded",
+		"Daily average",
+		"Screen time by day",
+		"Busiest day",
+		"Busiest hour",
+		"Top apps",
+		"Instagram",
+		"Top websites",
+		"reddit.com",
+		"Unlocks",
+		"Blocked opens",
+		"Short videos",
+		"10s each",
 	] {
 		assert!(html.contains(label), "{label}: {html}");
 	}
-	// A week of finished sessions: 7 × 25 minutes.
-	assert!(html.contains("2h 55m"), "{html}");
+	// 60, 61, … 66 minutes. Website time is already in the app totals.
+	assert!(html.contains(">7h 21m<"), "{html}");
+	assert!(html.contains(">1h 3m<"), "{html}");
+	assert!(!html.contains("Start a focus session"), "{html}");
+}
+
+#[test]
+fn statistics_periods_load_older_days_and_compare_days_in_common() {
+	use dioxus::core::{Event, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData};
+	use std::{rc::Rc, time::Duration as Wait};
+	use zenosyne_core::screen_time::store::{Delivery, record};
+
+	#[component]
+	fn Root() -> Element {
+		let fixture = use_context::<Report>();
+		use_screen_time(
+			use_signal(config),
+			use_signal(|| Some(fixture)),
+			use_signal(|| Tab::Statistics),
+			use_signal(|| None),
+		);
+		rsx! { statistics::Statistics {} }
+	}
+
+	let mut fixture = report();
+	fixture.device_id = "statistics-test-phone".to_owned();
+	let today = fixture.days.last().unwrap().date;
+	let mut days: Vec<_> = [35, 70, 125]
+		.into_iter()
+		.map(|ago| older(today - Duration::days(ago)).pop().unwrap())
+		.collect();
+	days.push(Day {
+		date: today - Duration::days(71),
+		..Day::default()
+	});
+	// The harness selects a disposable database before any path lookup.
+	let database = zenosyne_core::task_db::path().unwrap();
+	record(
+		&database,
+		&Delivery {
+			device: fixture.device_id.clone(),
+			today,
+			days,
+			..Delivery::default()
+		},
+	)
+	.unwrap();
+
+	dioxus::html::set_event_converter(Box::new(SerializedHtmlEventConverter));
+	tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap()
+		.block_on(async {
+			let mut dom = VirtualDom::new(Root).with_root_context(fixture);
+			let buttons: Vec<_> = dom
+				.rebuild_to_vec()
+				.edits
+				.into_iter()
+				.filter_map(|edit| match edit {
+					Mutation::NewEventListener { name, id } if name == "click" => Some(id),
+					_ => None,
+				})
+				.take(3)
+				.collect();
+			for (index, coverage, total, comparison) in [
+				(
+					1,
+					"7 of 30 days recorded",
+					">7h 21m<",
+					"40m more per day than the previous period · 1 comparable day",
+				),
+				(
+					2,
+					"10 of 90 days recorded",
+					">8h 11m<",
+					"About the same daily average as the previous period · 1 comparable day",
+				),
+			] {
+				let click = PlatformEventData::new(Box::<SerializedMouseData>::default());
+				dom.runtime().handle_event(
+					"click",
+					Event::new(Rc::new(click), true),
+					buttons[index],
+				);
+				let html = tokio::time::timeout(Wait::from_secs(10), async {
+					loop {
+						dom.render_immediate_to_vec();
+						let html = dioxus_ssr::render(&dom);
+						if html.contains(coverage)
+							|| html.contains("Could not load older screen time")
+						{
+							break html;
+						}
+						dom.wait_for_work().await;
+					}
+				})
+				.await
+				.unwrap();
+				for text in [coverage, total, comparison, "No data"] {
+					assert!(html.contains(text), "{text}: {html}");
+				}
+				if index == 2 {
+					// The recorded zero joins the 25-minute day in the weekly average.
+					assert!(html.contains("Daily average by week"), "{html}");
+					assert!(html.contains("<td>12m</td>"), "{html}");
+				}
+			}
+		});
+}
+
+#[test]
+fn back_from_statistics_returns_to_screen_time_home() {
+	let steps = crate::back::Steps::default();
+	let mut dom = VirtualDom::new_with_props(
+		Harness,
+		HarnessProps {
+			part: Part::Statistics,
+			ago: None,
+		},
+	);
+	dom.provide_root_context(steps.clone());
+	dom.rebuild_in_place();
+	dom.render_immediate_to_vec();
+	assert!(!steps.is_empty());
+	dom.in_runtime(|| steps.press());
+	dom.render_immediate_to_vec();
+	let html = dioxus_ssr::render(&dom);
+	assert!(html.contains("day-picker"), "{html}");
+	assert!(steps.is_empty());
 }
 
 #[test]
@@ -389,6 +521,7 @@ fn every_nudge_has_its_switch() {
 		"Nudges",
 		"Sip and Stretch",
 		"Urge surfing",
+		"Ride an urge now",
 		"Pause before opening",
 		"Scheduled notifications",
 	] {
@@ -402,7 +535,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 	for (part, title) in [
 		(Part::Home, "Screen Time"),
 		(Part::Limits, "Limits"),
-		(Part::Focus, "Focus"),
+		(Part::Statistics, "Statistics"),
 		(Part::Settings, "Settings"),
 	] {
 		let html = render(part);
@@ -415,7 +548,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		for (label, picture) in [
 			("Home", TabIcon::Home),
 			("Limits", TabIcon::Limits),
-			("Focus", TabIcon::Focus),
+			("Statistics", TabIcon::Statistics),
 			("Settings", TabIcon::Sliders),
 		] {
 			let item = nav[from..].find(&Icon::Tab(picture).class(0)).unwrap();
@@ -424,6 +557,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 			from += name;
 		}
 		assert_eq!(nav.matches("aria-current=\"page\"").count(), 1, "{nav}");
+		assert!(!nav.contains("<span>Focus</span>"), "{nav}");
 		assert!(!html.contains(">Nudges</span></button>"), "{html}");
 	}
 	// An app's own page is under Home, with the app's name at its top.

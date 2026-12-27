@@ -20,8 +20,6 @@ use zenosyne_core::screen_time::store;
 /// The receiver's actions; see `screentime/ScreenTimeReceiver.kt`.
 const SYNC: &str = "dev.kofler.zenosyne.screentime.SYNC";
 const REPORT: &str = "dev.kofler.zenosyne.screentime.REPORT";
-const FOCUS_START: &str = "dev.kofler.zenosyne.screentime.FOCUS_START";
-const FOCUS_STOP: &str = "dev.kofler.zenosyne.screentime.FOCUS_STOP";
 const RELEASE: &str = "dev.kofler.zenosyne.screentime.RELEASE";
 const GRANT_SECURE: &str = "dev.kofler.zenosyne.screentime.GRANT_SECURE";
 const ACCESS_ACTIVITY: &str = "dev.kofler.zenosyne.screentime.AccessActivity";
@@ -148,22 +146,6 @@ pub fn report_modified() -> Option<std::time::SystemTime> {
 	std::fs::metadata(directory()?.join("report.json"))
 		.and_then(|meta| meta.modified())
 		.ok()
-}
-
-pub fn start_focus(minutes: u16) {
-	#[cfg(target_os = "android")]
-	crate::reminders::send(
-		Some(FOCUS_START),
-		&[("minutes", &minutes.to_string())],
-		None,
-	);
-	#[cfg(not(target_os = "android"))]
-	let _ = minutes;
-}
-
-pub fn stop_focus() {
-	#[cfg(target_os = "android")]
-	crate::reminders::send(Some(FOCUS_STOP), &[], None);
 }
 
 /// Lets every app this app paused open again.

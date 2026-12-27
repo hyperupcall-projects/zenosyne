@@ -351,7 +351,7 @@ fn Urges() -> Element {
 		section { class: "settings-section", aria_label: "Urge surfing",
 			Switch {
 				label: "Urge surfing",
-				hint: "Offers a wave to breathe with on block screens, to ride out a strong craving. Practice it under Focus.".to_owned(),
+				hint: "Offers a wave to breathe with on block screens, to ride out a strong craving.".to_owned(),
 				checked: settings.surfing,
 				on_toggle: move |_| state.rules(|settings| settings.urges.surfing = !settings.urges.surfing),
 			}
@@ -364,6 +364,7 @@ fn Urges() -> Element {
 					on_change: move |seconds: Option<u16>| state.rules(move |settings| settings.urges.seconds = seconds.unwrap_or(90).max(20)),
 				}
 			}
+			super::urges::Practice {}
 			Switch {
 				label: "Pause before opening",
 				hint: "A few breaths before some apps open, then the choice to open them or not.".to_owned(),
