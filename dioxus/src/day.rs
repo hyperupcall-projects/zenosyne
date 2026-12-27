@@ -467,6 +467,7 @@ pub use zenosyne_core::unresolved::Unresolved as DaySummary;
 #[derive(Clone, Debug, PartialEq)]
 pub struct TimedEvent {
 	pub priority: usize,
+	pub rail: bool,
 	pub event: Event,
 	pub title: String,
 	pub calendar_name: String,
@@ -858,6 +859,7 @@ fn timed_events(
 			let block = blocks_by_key.get(&key).copied();
 			TimedEvent {
 				priority: priority(event),
+				rail: layout::long_event_rail(event, (view_start, view_end), block.is_some()),
 				event: (*event).clone(),
 				title: if event.details.sleep.is_some() {
 					calendar::sleep::title(event)

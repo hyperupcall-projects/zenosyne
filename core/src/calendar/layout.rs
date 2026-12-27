@@ -5,6 +5,9 @@
 //! overlapping meetings each take half the width, matching the web UI. An event
 //! then widens into any columns to its right that are free for its whole time.
 
+mod rails;
+pub use rails::{RAIL_LABEL_TOP, RailSpace, long_event_rail, pack_with_rails, rail_label_count};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
 	pub start_min: i32,
@@ -110,6 +113,28 @@ pub const STACK_MAX_OVERLAP: i32 = 30;
 pub struct Stacked {
 	pub slot: Packed,
 	pub inset: f32,
+	pub rail: RailSpace,
+}
+
+impl Stacked {
+	pub fn beside(slot: Packed) -> Self {
+		Self {
+			slot,
+			inset: 0.0,
+			rail: RailSpace::default(),
+		}
+	}
+
+	/// Left edge and width in pixels, including the gap between pieces.
+	pub fn horizontal(self, width: f32) -> (f32, f32) {
+		let lane = self.rail.lane_width(width);
+		let (left, span) = self.rail.fractions(self.slot);
+		let gap = crate::theme::EVENT_GAP;
+		(
+			left.0 * width + left.1 * lane + gap / 2.0 + self.inset,
+			span.0 * width + span.1 * lane - gap - self.inset,
+		)
+	}
 }
 
 /// One event about to be drawn over the lower part of another in its column.
@@ -189,7 +214,10 @@ pub fn pack_stacked(
 			return packed
 				.into_iter()
 				.zip(insets)
-				.map(|(slot, inset)| Stacked { slot, inset })
+				.map(|(slot, inset)| Stacked {
+					inset,
+					..Stacked::beside(slot)
+				})
 				.collect();
 		}
 		// Every round refuses at least one more pair, so this ends.
@@ -402,6 +430,24 @@ pub fn joined_corners(spans: &[Span], packed: &[Packed]) -> Vec<Joined> {
 		.collect()
 }
 
+/// The touching corners of pieces with unequal column widths (rail layout).
+pub fn joined_reaches(spans: &[Span], reach: &[(f32, f32)]) -> Vec<Joined> {
+	let mut joined: Vec<_> = spans
+		.iter()
+		.map(|span| {
+			let visible = span.start_min < span.end_min;
+			Joined {
+				top_left: visible,
+				top_right: visible,
+				bottom_left: visible,
+				bottom_right: visible,
+			}
+		})
+		.collect();
+	trim_joins(spans, reach, &mut joined);
+	joined
+}
+
 /// Keeps only the corners [`joined_corners`] joined that a neighbour still
 /// reaches once events are stepped in. `reach` is each piece's left and right
 /// edge as drawn, parallel to `spans` and `joined`.
@@ -421,7 +467,10 @@ pub fn trim_joins(spans: &[Span], reach: &[(f32, f32)], joined: &mut [Joined]) {
 				} else {
 					spans[other].start_min == span.end_min
 				};
-				other != index && touching && reaches(other, x)
+				other != index
+					&& spans[other].start_min < spans[other].end_min
+					&& touching
+					&& reaches(other, x)
 			})
 		};
 		let corners = &mut joined[index];

@@ -404,7 +404,7 @@ pub(super) fn cut_line(line: &str, size: f32, width: f32) -> String {
 	cut_line_in(line, size, width, Font::DEFAULT)
 }
 
-fn cut_line_in(line: &str, size: f32, width: f32, font: Font) -> String {
+pub(super) fn cut_line_in(line: &str, size: f32, width: f32, font: Font) -> String {
 	let characters: Vec<char> = line.chars().collect();
 
 	// The longest run of the line that still leaves room for the ellipsis.
@@ -528,6 +528,7 @@ pub(super) fn cache_key(
 	for block in blocks {
 		hash = hash.wrapping_mul(31).wrapping_add(block.start_min as u64);
 		hash = hash.wrapping_mul(31).wrapping_add(block.end_min as u64);
+		hash = hash.wrapping_mul(31).wrapping_add(u64::from(block.rail));
 		hash = hash.wrapping_mul(31).wrapping_add(block.column as u64);
 		hash = hash.wrapping_mul(31).wrapping_add(block.columns as u64);
 		hash = hash.wrapping_mul(31).wrapping_add(block.column_span as u64);

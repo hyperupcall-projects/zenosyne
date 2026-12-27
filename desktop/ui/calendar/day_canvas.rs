@@ -5,6 +5,7 @@ use calendar::timeline_actions::{self, Kind as ActionKind};
 
 #[derive(Debug, Clone)]
 pub(super) struct Block {
+	pub(super) rail: bool,
 	pub(super) id: String,
 	pub(super) title: String,
 	pub(super) when: String,
@@ -2080,6 +2081,13 @@ impl DayCanvas {
 			);
 
 			let title_size = self.title_size();
+			let kind = block.action_kind();
+			let (_, primary, more) = timeline_controls(kind, block_bounds);
+			if block.rail {
+				self.draw_rail(frame, block, block_bounds, ink, None);
+				draw_controls(frame, theme, kind, primary, more);
+				return;
+			}
 			let label_bounds = label_bounds(block, block_bounds);
 			let text_bottom = if label_bounds.height >= MIN_LABEL_HEIGHT {
 				draw_labelled(
@@ -2103,9 +2111,79 @@ impl DayCanvas {
 				block.marked(),
 				ink,
 			);
-			let kind = block.action_kind();
-			let (_, primary, more) = timeline_controls(kind, block_bounds);
 			draw_controls(frame, theme, kind, primary, more);
+		}
+	}
+
+	/// Draws the title clockwise, repeating it down the length of the rail.
+	fn draw_rail(
+		&self,
+		frame: &mut Frame,
+		block: &Block,
+		bounds: Rectangle,
+		ink: Color,
+		preview_time: Option<&str>,
+	) {
+		let controls = preview_time.is_none();
+		let top = bounds.y
+			+ if controls {
+				layout::RAIL_LABEL_TOP
+			} else {
+				3.0
+			};
+		let icons = controls
+			.then(|| rail_marks(block, bounds))
+			.unwrap_or_default();
+		let bottom = icons
+			.first()
+			.map_or(bounds.y + bounds.height, |(_, icon)| icon.y);
+		let height = (bottom - top).max(0.0);
+		let size = self.title_size().min(bounds.width - 4.0);
+		if size >= 8.0 && height >= 24.0 {
+			let mut title = block.title.split_whitespace().collect::<Vec<_>>().join(" ");
+			if let Some(when) = preview_time {
+				title = format!("{when} · {title}");
+			}
+			let title_width = text_width_in(&title, size, TITLE_FONT);
+			let count = layout::rail_label_count(height, title_width);
+			let step = height / count as f32;
+			let room = step - 12.0;
+			let title = if title_width <= room {
+				title
+			} else {
+				cut_line_in(&title, size, room, TITLE_FONT)
+			};
+			for i in 0..count {
+				frame.with_save(|frame| {
+					frame.translate(iced::Vector::new(
+						bounds.center_x(),
+						top + step * (i as f32 + 0.5),
+					));
+					frame.rotate(std::f32::consts::FRAC_PI_2);
+					fill_glyphs(
+						frame,
+						Text {
+							content: title.clone(),
+							position: Point::ORIGIN,
+							color: ink.scale_alpha(if block.pending || block.unsynced {
+								0.6
+							} else {
+								1.0
+							}),
+							size: Pixels(size),
+							font: TITLE_FONT,
+							align_x: iced::alignment::Horizontal::Center.into(),
+							align_y: iced::alignment::Vertical::Center,
+							line_height: text::LineHeight::default(),
+							shaping: text::Shaping::Advanced,
+							max_width: room,
+						},
+					);
+				});
+			}
+		}
+		for (mark, rect) in icons {
+			draw_mark(frame, mark, rect, ink.scale_alpha(0.85));
 		}
 	}
 
@@ -2136,7 +2214,10 @@ impl DayCanvas {
 		if bounds.height < TRAVEL_LABEL_HEIGHT {
 			return;
 		}
-		let room = (bounds.width - BLOCK_PADDING - BLOCK_PADDING_RIGHT).max(8.0);
+		let room = bounds.width - BLOCK_PADDING - BLOCK_PADDING_RIGHT;
+		if room < 8.0 {
+			return;
+		}
 		fill_glyphs(
 			frame,
 			Text {
@@ -2158,47 +2239,38 @@ impl DayCanvas {
 	/// start (or its end, for the trip home) by as long as the trip takes. A
 	/// trip whose time isn't known yet is drawn just tall enough for its words.
 	pub(super) fn travel_rect(&self, trip: &TravelBox, width: f32) -> Rectangle {
-		let (slot, inset) = self.trip_slot(trip, &self.arranged(width).slots);
-		self.trip_rect(trip, slot, inset, width)
+		let placed = self.trip_slot(trip, &self.arranged(width).slots);
+		self.trip_rect(trip, placed, width)
 	}
 
 	/// Where the event a trip belongs to is arranged, and how far it is
 	/// stepped in.
-	fn trip_slot(&self, trip: &TravelBox, slots: &[layout::Stacked]) -> (layout::Packed, f32) {
-		match trip.block.and_then(|index| slots.get(index)) {
-			Some(placed) => (placed.slot, placed.inset),
-			_ => (trip.slot(), 0.0),
-		}
+	fn trip_slot(&self, trip: &TravelBox, slots: &[layout::Stacked]) -> layout::Stacked {
+		trip.block
+			.and_then(|index| slots.get(index))
+			.copied()
+			.unwrap_or_else(|| layout::Stacked::beside(trip.slot()))
 	}
 
 	/// [`DayCanvas::travel_rect`] with the event it belongs to at `slot`.
-	fn trip_rect(
-		&self,
-		trip: &TravelBox,
-		slot: layout::Packed,
-		inset: f32,
-		width: f32,
-	) -> Rectangle {
+	fn trip_rect(&self, trip: &TravelBox, placed: layout::Stacked, width: f32) -> Rectangle {
 		let minute_height = self.hour_height / 60.0;
-		let grid_width = (width - self.gutter).max(40.0);
-		let columns = slot.columns.max(1) as f32;
+		let (left, box_width) = placed.horizontal((width - self.gutter).max(40.0));
 		let height = if trip.minutes == 0 {
 			TRAVEL_LABEL_HEIGHT
 		} else {
 			(trip.minutes as f32 * minute_height).max(TRAVEL_MIN_HEIGHT)
 		};
 		let anchor = trip.anchor_min.clamp(0, DAY_MINUTES) as f32 * minute_height;
-		let span = slot.column_span.max(1) as f32;
-		let box_width = (span * grid_width / columns - EVENT_GAP - inset).max(8.0);
 
 		Rectangle {
-			x: self.gutter + slot.column as f32 * (grid_width / columns) + EVENT_GAP / 2.0 + inset,
+			x: self.gutter + left,
 			y: if trip.below {
 				anchor
 			} else {
 				(anchor - height).max(0.0)
 			},
-			width: box_width,
+			width: box_width.max(if placed.rail.has_rails() { 0.0 } else { 8.0 }),
 			height: height.min(if trip.below {
 				DAY_MINUTES as f32 * minute_height - anchor
 			} else {
@@ -2551,10 +2623,13 @@ impl DayCanvas {
 			},
 		);
 
-		let title_size = if self.compact { 11.0 } else { 12.0 };
-
 		// The label shows the time the event will land on, not the one it had.
 		let when = self.range_label(drag.preview_start, drag.preview_end);
+		if block.rail {
+			self.draw_rail(frame, block, bounds, ink, Some(&when));
+			return;
+		}
+		let title_size = self.title_size();
 		let text_bottom = draw_labelled(
 			frame,
 			bounds,
@@ -2722,14 +2797,24 @@ impl DayCanvas {
 		if block.note.is_none() && block.location.is_none() {
 			return None;
 		}
-		let bounds = label_bounds(block, self.block_rect(block, width));
-		let text_bottom = if bounds.height >= MIN_LABEL_HEIGHT {
-			label_layout_with(bounds, &block.title, &block.when, self.title_size(), false).bottom
+		let bounds = self.block_rect(block, width);
+		let icons = if block.rail {
+			rail_marks(block, bounds)
 		} else {
-			bounds.y
+			let label = label_bounds(block, bounds);
+			let text_bottom = if label.height >= MIN_LABEL_HEIGHT {
+				label_layout_with(label, &block.title, &block.when, self.title_size(), false).bottom
+			} else {
+				label.y
+			};
+			mark_slots(
+				label,
+				text_bottom,
+				self.compact,
+				marks(block.note.is_some(), block.location.is_some()),
+			)
 		};
-		let marks = marks(block.note.is_some(), block.location.is_some());
-		let (mark, _) = mark_slots(bounds, text_bottom, self.compact, marks)
+		let (mark, _) = icons
 			.into_iter()
 			.find(|(_, rect)| mark_target(*rect).contains(point))?;
 		match mark {
@@ -3045,13 +3130,7 @@ impl DayCanvas {
 		match self.index_of(block) {
 			Some(index) => {
 				let placed = self.arranged(width).slots[index];
-				self.place(
-					placed.slot,
-					placed.inset,
-					width,
-					block.start_min,
-					block.end_min,
-				)
+				self.place(placed, width, block.start_min, block.end_min)
 			}
 			None => self.rect_for(block, width, block.start_min, block.end_min),
 		}
@@ -3134,31 +3213,35 @@ impl DayCanvas {
 			.filter_map(|trip| Some((trip.block?, trip.drawn_span(minute_height))));
 		let packed_spans = layout::spans_with_travel(&spans, trips);
 		let repack = packed_spans != spans;
-		let priorities: Vec<_> = if repack {
+		let rails: Vec<_> = self.blocks.iter().map(|block| block.rail).collect();
+		let has_rails = rails.contains(&true);
+		let priorities: Vec<_> = if repack || has_rails {
 			(0..self.blocks.len())
 				.map(|index| self.priorities.get(index).copied().unwrap_or(0))
 				.collect()
 		} else {
 			self.blocks.iter().map(|block| block.column).collect()
 		};
-		let mut slots = if layout::any_stackable(&packed_spans) {
+		let offset = |overlay: &layout::Overlay, rail| {
+			self.overlay_offset(overlay, rail, width, packed_spans[overlay.over].start_min)
+		};
+		let mut slots = if has_rails {
+			layout::pack_with_rails(&packed_spans, &priorities, &rails, true, offset)
+		} else if layout::any_stackable(&packed_spans) {
 			layout::pack_stacked(&packed_spans, &priorities, |overlay| {
-				self.overlay_offset(overlay, width, packed_spans[overlay.over].start_min)
+				offset(overlay, Default::default())
 			})
 		} else {
 			Vec::new()
 		};
 		let stacked = slots.iter().any(|placed| placed.inset > 0.0);
-		if !stacked {
+		if !stacked && !has_rails {
 			let packed = if repack {
 				layout::pack_prioritized(&packed_spans, &priorities)
 			} else {
 				self.blocks.iter().map(Block::slot).collect()
 			};
-			slots = packed
-				.into_iter()
-				.map(|slot| layout::Stacked { slot, inset: 0.0 })
-				.collect();
+			slots = packed.into_iter().map(layout::Stacked::beside).collect();
 		}
 
 		let mut order: Vec<_> = (0..self.blocks.len()).collect();
@@ -3182,8 +3265,8 @@ impl DayCanvas {
 				trip.block.is_none().then_some(GridPiece::Travel(index))
 			}),
 		);
-		let corners =
-			(!self.travel.is_empty() || stacked).then(|| self.joins(&spans, &slots, width));
+		let corners = (!self.travel.is_empty() || stacked || has_rails)
+			.then(|| self.joins(&spans, &slots, width));
 		let layers = self.paint_layers(&pieces, &slots, width);
 		Arranged {
 			slots,
@@ -3208,18 +3291,11 @@ impl DayCanvas {
 				GridPiece::Block(index) => {
 					let block = &self.blocks[index];
 					let placed = slots[index];
-					self.place(
-						placed.slot,
-						placed.inset,
-						width,
-						block.start_min,
-						block.end_min,
-					)
+					self.place(placed, width, block.start_min, block.end_min)
 				}
 				GridPiece::Travel(index) => {
 					let trip = &self.travel[index];
-					let (slot, inset) = self.trip_slot(trip, slots);
-					self.trip_rect(trip, slot, inset, width)
+					self.trip_rect(trip, self.trip_slot(trip, slots), width)
 				}
 			};
 			let layer = covered
@@ -3245,14 +3321,18 @@ impl DayCanvas {
 	fn overlay_offset(
 		&self,
 		overlay: &layout::Overlay,
+		rail: layout::RailSpace,
 		width: f32,
 		over_start: i32,
 	) -> Option<f32> {
 		let under = &self.blocks[overlay.under];
 		let over = &self.blocks[overlay.over];
 		let bounds = self.place(
-			overlay.under_slot,
-			overlay.under_inset,
+			layout::Stacked {
+				slot: overlay.under_slot,
+				inset: overlay.under_inset,
+				rail,
+			},
 			width,
 			under.start_min,
 			under.end_min,
@@ -3289,7 +3369,15 @@ impl DayCanvas {
 			.chain(icons)
 			.reduce(f32::max)
 			.map_or(STACK_PEEK, |right| right - bounds.x + STACK_TEXT_GAP);
-		let column = self.place(overlay.over_slot, 0.0, width, over.start_min, over.end_min);
+		let column = self.place(
+			layout::Stacked {
+				rail,
+				..layout::Stacked::beside(overlay.over_slot)
+			},
+			width,
+			over.start_min,
+			over.end_min,
+		);
 		let kept = column.width - overlay.under_inset - offset;
 		(kept >= column.width * STACK_MIN_SHARE).then_some(offset)
 	}
@@ -3310,7 +3398,7 @@ impl DayCanvas {
 			.iter()
 			.map(|trip| self.trip_slot(trip, slots))
 			.collect();
-		let trip_slots: Vec<_> = trips.iter().map(|(slot, _)| *slot).collect();
+		let trip_slots: Vec<_> = trips.iter().map(|placed| placed.slot).collect();
 		let (all_spans, all_slots) = joined_pieces(
 			spans,
 			&block_slots,
@@ -3318,31 +3406,27 @@ impl DayCanvas {
 			&trip_slots,
 			minute_height,
 		);
+		let has_rails = slots.iter().any(|placed| placed.rail.has_rails());
 		let mut joined = layout::joined_corners(&all_spans, &all_slots);
-		if !stacked {
+		if !stacked && !has_rails {
 			return joined;
 		}
 		let reach: Vec<_> = self
 			.blocks
 			.iter()
 			.zip(slots)
-			.map(|(block, placed)| {
-				self.place(
-					placed.slot,
-					placed.inset,
-					width,
-					block.start_min,
-					block.end_min,
-				)
-			})
+			.map(|(block, placed)| self.place(*placed, width, block.start_min, block.end_min))
 			.chain(
 				self.travel
 					.iter()
 					.zip(&trips)
-					.map(|(trip, (slot, inset))| self.trip_rect(trip, *slot, *inset, width)),
+					.map(|(trip, placed)| self.trip_rect(trip, *placed, width)),
 			)
 			.map(|rect| (rect.x, rect.x + rect.width))
 			.collect();
+		if has_rails {
+			return layout::joined_reaches(&all_spans, &reach);
+		}
 		layout::trim_joins(&all_spans, &reach, &mut joined);
 		joined
 	}
@@ -3350,8 +3434,7 @@ impl DayCanvas {
 	/// Where a block in `slot`, stepped `inset` in, sits between two times.
 	fn place(
 		&self,
-		slot: layout::Packed,
-		inset: f32,
+		placed: layout::Stacked,
 		width: f32,
 		start_min: i32,
 		end_min: i32,
@@ -3359,15 +3442,11 @@ impl DayCanvas {
 		let start_min = start_min.clamp(0, DAY_MINUTES);
 		let end_min = end_min.clamp(0, DAY_MINUTES);
 		let minute_height = self.hour_height / 60.0;
-		let grid_width = (width - self.gutter).max(40.0);
-		let columns = slot.columns.max(1) as f32;
-		let column = slot.column as f32;
-		let span = slot.column_span.max(1) as f32;
-		let block_width = span * (grid_width / columns) - EVENT_GAP - inset;
+		let (left, block_width) = placed.horizontal((width - self.gutter).max(40.0));
 		Rectangle {
-			x: self.gutter + column * (grid_width / columns) + EVENT_GAP / 2.0 + inset,
+			x: self.gutter + left,
 			y: start_min as f32 * minute_height,
-			width: block_width.max(8.0),
+			width: block_width.max(if placed.rail.has_rails() { 0.0 } else { 8.0 }),
 			height: ((end_min - start_min) as f32 * minute_height).max(16.0),
 		}
 	}
@@ -3381,7 +3460,14 @@ impl DayCanvas {
 		start_min: i32,
 		end_min: i32,
 	) -> Rectangle {
-		self.place(block.slot(), 0.0, width, start_min, end_min)
+		let placed = self
+			.index_of(block)
+			.filter(|_| self.blocks.iter().any(|block| block.rail))
+			.map_or_else(
+				|| layout::Stacked::beside(block.slot()),
+				|index| self.arranged(width).slots[index],
+			);
+		self.place(placed, width, start_min, end_min)
 	}
 }
 

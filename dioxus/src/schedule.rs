@@ -577,7 +577,7 @@ fn schedule_grid(
 													tooltip: format!("{}\n{}", day::display_title(&timed.event, search), crate::event_when(&timed.event, time_format)),
 													style: crate::placed_style(timed, *placed, *joined, search, event_palette),
 													sending: timed.event.details.sending || replying,
-													stacked: placed.inset > 0.0,
+													stacked: placed.inset > 0.0, rail: timed.rail,
 													start_min: timed.scheduled_start_min, end_min: timed.scheduled_end_min,
 													label: crate::event_label(timed, crate::event_height(timed, zoom), None, time_format, search, &marked),
 													on_edit: move |_| on_open.call(opened.clone()),
@@ -945,6 +945,93 @@ mod tests {
 		assert!(monday.contains("Monday meeting") && monday.contains("Overnight"));
 		assert!(!monday.contains("Sunday meeting") && !monday.contains("Write notes"));
 		assert!(!tuesday.contains("meeting") && !tuesday.contains("Overnight"));
+	}
+
+	#[test]
+	fn a_long_event_repeats_its_vertical_title_only_on_substantial_days() {
+		use chrono::{Local, TimeZone};
+		let first = date(2026, 2, 10);
+		let second = first.succ_opt().unwrap();
+		let third = second.succ_opt().unwrap();
+		let at = |day: NaiveDate, hour| {
+			Local
+				.from_local_datetime(&day.and_hms_opt(hour, 0, 0).unwrap())
+				.single()
+				.unwrap()
+		};
+		let snapshot = Snapshot {
+			revision: 0,
+			calendars: vec![],
+			events: vec![
+				Event::new(
+					"retreat",
+					"work",
+					"Forest retreat",
+					at(first, 15),
+					at(third, 3),
+				),
+				Event::new("meeting", "work", "Stand-up", at(second, 9), at(second, 10)),
+			],
+			day: first,
+			fetched_at: at(first, 12),
+			notice: None,
+		};
+		let mut dom = VirtualDom::new_with_props(
+			grid_preview,
+			(
+				snapshot,
+				vec![first, second, third],
+				CalendarSettings::default(),
+			),
+		);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		let events: Vec<_> = html
+			.split("class=\"grid-event timeline-block\"")
+			.skip(1)
+			.collect();
+		let is_rail = |event: &str| {
+			event
+				.split('>')
+				.next()
+				.unwrap()
+				.contains("data-event-rail=\"true\"")
+		};
+		let retreats: Vec<_> = events
+			.iter()
+			.filter(|event| {
+				event
+					.split('>')
+					.next()
+					.unwrap()
+					.contains("data-calendar-event=\"retreat\"")
+			})
+			.collect();
+		assert_eq!(retreats.len(), 3, "{html}");
+		for slice in &retreats[..2] {
+			assert!(is_rail(slice));
+			assert!(slice.contains("aria-label=\"Forest retreat\""));
+			assert!(
+				slice
+					.matches("aria-hidden=\"true\">Forest retreat</span>")
+					.count()
+					>= 2
+			);
+		}
+		assert!(!is_rail(retreats[2]));
+		assert!(retreats[2].contains("class=\"event-title\""));
+		let meeting = events
+			.into_iter()
+			.find(|event| {
+				event
+					.split('>')
+					.next()
+					.unwrap()
+					.contains("data-calendar-event=\"meeting\"")
+			})
+			.unwrap();
+		assert!(!is_rail(meeting));
+		assert!(meeting.contains("left:calc(0.000000% + min(28px,"));
 	}
 
 	#[test]

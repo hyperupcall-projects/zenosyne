@@ -8706,6 +8706,44 @@ html.assist-peek .app {
     overflow: hidden;
     cursor: pointer;
 }
+.timeline-block[data-event-rail] .timeline-open {
+    width: 100%;
+    padding: 0;
+}
+.event-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    padding-bottom: 4px;
+    box-sizing: border-box;
+}
+.event-rail-label {
+    flex: 1 1 0;
+    min-height: 0;
+    max-width: 100%;
+    writing-mode: vertical-rl;
+    text-orientation: sideways;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 5px;
+}
+.event-rail-marks {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    color: var(--ev-time);
+}
+.event-rail-marks .event-mark-hit {
+    height: 16px;
+}
+.event-rail-marks .event-mark-hit::before {
+    inset: 0 -6px;
+}
 .timeline-controls {
     position: absolute;
     right: 2px;

@@ -1276,6 +1276,30 @@ fn event_label(
 	search: &Search,
 	marked: &BlockMarks,
 ) -> Element {
+	if timed.rail {
+		let title = shown_title(timed, search);
+		let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+		let top = calendar::layout::RAIL_LABEL_TOP;
+		let mark_height = marked.marks().count() as f32 * 16.0;
+		let count = calendar::layout::rail_label_count(
+			height - top - mark_height - 4.0,
+			day_layout::title_width(&title),
+		);
+		return rsx! {
+			div { class: "event-rail", style: "padding-top:{top}px;",
+				for _ in 0..count {
+					span { class: "event-rail-label", aria_hidden: "true", "{title}" }
+				}
+				if marked.any() {
+					div { class: "event-rail-marks",
+						for mark in marked.marks() {
+							{mark_button(mark, marked)}
+						}
+					}
+				}
+			}
+		};
+	}
 	let when = event_when(&timed.event, time_format);
 	let text = day_layout::label(
 		shown_title(timed, search),
@@ -1481,7 +1505,7 @@ fn timed_event_view(
 	let height = event_height(timed, zoom);
 	let width = placement
 		.width
-		.map(|grid| day_layout::horizontal(placement.placed.slot, placement.placed.inset, grid).1);
+		.map(|grid| placement.placed.horizontal(grid).1);
 	let tooltip = format!(
 		"{}\n{}\n{}",
 		if search.hides_details(&timed.event) {
@@ -1513,7 +1537,7 @@ fn timed_event_view(
 		TimedGridBlock {
 			key: "{timed.event.id}",
 			event: timed.event.clone(), kind: kind.actions(), class: class.to_string(), style, tooltip,
-			stacked, selected, sending,
+			stacked, selected, sending, rail: timed.rail,
 			start_min: timed.scheduled_start_min, end_min: timed.scheduled_end_min,
 			label,
 			on_edit: move |_| editing.set(Some(opened.clone())),
@@ -1548,6 +1572,7 @@ pub(crate) fn TimedGridBlock(
 	on_primary: EventHandler<()>,
 	on_plan: EventHandler<()>,
 	#[props(default)] stacked: bool,
+	#[props(default)] rail: bool,
 	#[props(default)] selected: bool,
 	#[props(default)] sending: bool,
 	#[props(default)] primary_busy: bool,
@@ -1557,6 +1582,7 @@ pub(crate) fn TimedGridBlock(
 	let can_start_sleep =
 		kind == Kind::Sleep && calendar::sleep::can_go_to_bed(&event, zenosyne_core::clock::now());
 	let display_title = tooltip.lines().next().unwrap_or_default().to_owned();
+	let rail_name = rail.then(|| display_title.clone());
 	let primary_event = event.clone();
 	let primary = move |()| {
 		if kind == Kind::TimeBlock {
@@ -1581,6 +1607,7 @@ pub(crate) fn TimedGridBlock(
 			class, style: "{style};--timeline-primary-width:{primary_width}px;--timeline-controls-width:{controls_width}px;",
 			"data-sending": sending, "data-unsynced": event.details.unsynced, "data-event-selected": selected,
 			"data-stacked": stacked.then_some("true"),
+			"data-event-rail": rail.then_some("true"),
 			"data-calendar-event": event.id.clone(), "data-event-calendar": event.calendar_id.clone(),
 			"data-draggable": calendar_gestures::can_drag(&event).to_string(),
 			"data-start-min": start_min, "data-end-min": end_min,
@@ -1588,6 +1615,7 @@ pub(crate) fn TimedGridBlock(
 			"data-before-start": event.start.timestamp(), "data-before-end": event.end.timestamp(),
 			button {
 				class: "timeline-open", r#type: "button", disabled: sending,
+				aria_label: rail_name,
 				title: "{tooltip}",
 				onclick: move |_| on_edit.call(()),
 				{label}
@@ -1881,10 +1909,7 @@ impl Placement {
 	#[cfg(test)]
 	fn unstacked(timed: &TimedEvent) -> Self {
 		Self {
-			placed: calendar::layout::Stacked {
-				slot: unstacked_slot(timed),
-				inset: 0.0,
-			},
+			placed: calendar::layout::Stacked::beside(unstacked_slot(timed)),
 			joined: Default::default(),
 			width: None,
 		}
@@ -1911,10 +1936,7 @@ fn placed_style(
 	let top = scaled_px(timed.start_min as f32 * HOUR_HEIGHT / 60.0);
 	let duration = scaled_px((timed.end_min - timed.start_min) as f32 * HOUR_HEIGHT / 60.0);
 	let height = format!("max({EVENT_MIN_HEIGHT}px, {duration})");
-	let slot = placed.slot;
-	let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
-	let width = stepped_width(span, placed.inset);
-	let inset = look::EVENT_GAP / 2.0 + placed.inset;
+	let horizontal = timeline_horizontal(placed);
 	let color = if search.hides_details(&timed.event) {
 		calendar::search::PRIVATE_COLOR
 	} else {
@@ -1924,8 +1946,27 @@ fn placed_style(
 
 	let corners = joined_corners(joined);
 
+	format!("top:{top};height:{height};{horizontal}{corners}{colors}")
+}
+
+/// Rails use the same capped track width as the desktop, resolved by CSS
+/// against the day column itself rather than the width of the window.
+fn timeline_horizontal(placed: calendar::layout::Stacked) -> String {
+	let inset = look::EVENT_GAP / 2.0 + placed.inset;
+	if !placed.rail.has_rails() {
+		let slot = placed.slot;
+		let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
+		let width = stepped_width(span, placed.inset);
+		return format!("left:calc({left:.4}% + {inset}px);width:{width};");
+	}
+	let ((left, left_lanes), (span, span_lanes)) = placed.rail.fractions(placed.slot);
+	let (lane_px, lane_share) = placed.rail.lane_limit();
+	let lane = format!("min({lane_px}px, {:.6}%)", lane_share * 100.0);
+	let gap = look::EVENT_GAP + placed.inset;
 	format!(
-		"top:{top};height:{height};left:calc({left:.4}% + {inset}px);width:{width};{corners}{colors}"
+		"left:calc({:.6}% + {lane} * {left_lanes} + {inset}px);width:max(0px, calc({:.6}% + {lane} * {span_lanes} - {gap}px));",
+		left * 100.0,
+		span * 100.0
 	)
 }
 
@@ -1960,7 +2001,7 @@ fn placed_travel_view(
 		}
 	} else {
 		rsx! {
-			div { key: "travel-{trip.event_id}", class: "grid-travel", style: "{style}", "{trip.label}" }
+			div { key: "travel-{trip.event_id}", class: "grid-travel", style: "{style}", title: trip.label.clone(), "{trip.label}" }
 		}
 	}
 }
@@ -1993,17 +2034,14 @@ fn travel_style(
 	};
 	let anchor = scaled_px(trip.anchor_min as f32 * HOUR_HEIGHT / 60.0);
 	let top = format!("max(0px, calc({anchor} - {height}))");
-	let slot = placed.slot;
-	let (left, span) = column_position(slot.column, slot.columns, slot.column_span);
-	let width = stepped_width(span, placed.inset);
-	let inset = look::EVENT_GAP / 2.0 + placed.inset;
+	let horizontal = timeline_horizontal(placed);
 	let background = css_color(color);
 	let edge = css_color(look::over(color, look::TRAVEL_EDGE));
 	let ink = css_color(calendar::colors::on_color(color));
 	let corners = joined_corners(joined);
 
 	format!(
-		"top:{top};height:min({height}, {anchor});left:calc({left:.4}% + {inset}px);width:{width};{corners}background:{background};border-color:{edge};color:{ink};"
+		"top:{top};height:min({height}, {anchor});{horizontal}{corners}background:{background};border-color:{edge};color:{ink};"
 	)
 }
 
@@ -2121,14 +2159,11 @@ mod tests {
 		};
 		assert_eq!(travel_height(&trip, 1.0), look::TRAVEL_MIN_HEIGHT);
 		assert!(travel_height(&trip, 1.0) < look::TRAVEL_LABEL_HEIGHT);
-		let placed = calendar::layout::Stacked {
-			slot: calendar::layout::Packed {
-				column: 0,
-				columns: 1,
-				column_span: 1,
-			},
-			inset: 0.0,
-		};
+		let placed = calendar::layout::Stacked::beside(calendar::layout::Packed {
+			column: 0,
+			columns: 1,
+			column_span: 1,
+		});
 		let style = travel_style(
 			&trip,
 			placed,

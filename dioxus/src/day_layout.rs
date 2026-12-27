@@ -7,7 +7,7 @@
 //! from the first frame, with the same rules the desktop follows.
 
 use dioxus::prelude::*;
-use zenosyne_core::calendar::layout::{self, Joined, Overlay, Packed, Span, Stacked};
+use zenosyne_core::calendar::layout::{self, Joined, Overlay, RailSpace, Span, Stacked};
 use zenosyne_core::calendar::search::Search;
 use zenosyne_core::calendar::{self, Event};
 use zenosyne_core::fonts;
@@ -21,6 +21,11 @@ use crate::{BlockMarks, EVENT_MIN_HEIGHT, TIME_LINE, TITLE_LINE};
 /// stylesheet writes them.
 const TITLE_SIZE: f32 = 13.0;
 const TITLE_WEIGHT: u16 = 600;
+
+pub(crate) fn title_width(title: &str) -> f32 {
+	fonts::text_width(title, TITLE_SIZE, TITLE_WEIGHT)
+}
+
 const TIME_SIZE: f32 = 12.0;
 const TIME_WEIGHT: u16 = 400;
 /// The edge drawn around every event, inside its box.
@@ -268,7 +273,7 @@ pub(crate) fn label(
 		(Some(text), Some(1), Some(first)) if time_lines == 0 => {
 			let room = text
 				- lead
-				- fonts::text_width(&title, TITLE_SIZE, TITLE_WEIGHT)
+				- title_width(&title)
 				- fonts::text_width(INLINE_SEPARATOR, TITLE_SIZE, TIME_WEIGHT)
 				- 1.0;
 			time_that_fits(first, TITLE_SIZE, room).map(|time| format!("{INLINE_SEPARATOR}{time}"))
@@ -350,35 +355,53 @@ pub(crate) fn arrange(
 			.map(|(trip, &span)| (trip.block, span)),
 	);
 	let repack = packed_spans != spans;
+	let rails: Vec<_> = timed.iter().map(|timed| timed.rail).collect();
+	let has_rails = rails.contains(&true);
 	let priorities: Vec<_> = timed
 		.iter()
-		.map(|event| if repack { event.priority } else { event.column })
+		.map(|event| {
+			if repack || has_rails {
+				event.priority
+			} else {
+				event.column
+			}
+		})
 		.collect();
-	let mut events = stacking
-		.filter(|_| layout::any_stackable(&packed_spans))
-		.map_or_else(Vec::new, |(width, facts)| {
-			layout::pack_stacked(&packed_spans, &priorities, |overlay| {
-				overlay_offset(
-					timed,
-					overlay,
-					packed_spans[overlay.over].start_min,
-					width,
-					minute_height,
-					facts,
-				)
-			})
-		});
+	let offset = |overlay: &Overlay, rail| {
+		let (width, facts) = stacking?;
+		overlay_offset(
+			timed,
+			overlay,
+			rail,
+			packed_spans[overlay.over].start_min,
+			width,
+			minute_height,
+			facts,
+		)
+	};
+	let mut events = if has_rails {
+		layout::pack_with_rails(
+			&packed_spans,
+			&priorities,
+			&rails,
+			stacking.is_some(),
+			offset,
+		)
+	} else if stacking.is_some() && layout::any_stackable(&packed_spans) {
+		layout::pack_stacked(&packed_spans, &priorities, |overlay| {
+			offset(overlay, RailSpace::default())
+		})
+	} else {
+		Vec::new()
+	};
 	let stacked = events.iter().any(|placed| placed.inset > 0.0);
-	if !stacked {
+	if !stacked && !has_rails {
 		let packed = if repack {
 			layout::pack_prioritized(&packed_spans, &priorities)
 		} else {
 			timed.iter().map(crate::unstacked_slot).collect()
 		};
-		events = packed
-			.into_iter()
-			.map(|slot| Stacked { slot, inset: 0.0 })
-			.collect();
+		events = packed.into_iter().map(Stacked::beside).collect();
 	}
 	let trips: Vec<_> = travel.iter().map(|trip| events[trip.block]).collect();
 	let mut order: Vec<_> = (0..timed.len()).collect();
@@ -386,7 +409,9 @@ pub(crate) fn arrange(
 		order.sort_by_key(|&index| packed_spans[index].start_min);
 	}
 	let all_spans: Vec<_> = spans.into_iter().chain(trip_spans).collect();
-	let width = stacking.filter(|_| stacked).map(|(width, _)| width);
+	let width = stacking
+		.filter(|_| stacked || has_rails)
+		.map(|(width, _)| width);
 	let (event_joins, trip_joins) = joins(&all_spans, &events, &trips, width);
 	Arranged {
 		order,
@@ -395,15 +420,6 @@ pub(crate) fn arrange(
 		event_joins,
 		trip_joins,
 	}
-}
-
-/// How wide an event in `slot`, stepped `inset` in, is drawn on a grid
-/// `width` wide, and where its left edge is.
-pub(crate) fn horizontal(slot: Packed, inset: f32, width: f32) -> (f32, f32) {
-	let column = width / slot.columns.max(1) as f32;
-	let left = slot.column as f32 * column + look::EVENT_GAP / 2.0 + inset;
-	let span = slot.column_span.max(1) as f32 * column - look::EVENT_GAP - inset;
-	(left, span)
 }
 
 /// How tall an event is drawn.
@@ -419,6 +435,7 @@ fn height_of(timed: &TimedEvent, minute_height: f32) -> f32 {
 fn overlay_offset(
 	timed: &[TimedEvent],
 	overlay: &Overlay,
+	rail: RailSpace,
 	over_start: i32,
 	width: f32,
 	minute_height: f32,
@@ -426,7 +443,12 @@ fn overlay_offset(
 ) -> Option<f32> {
 	let under = &timed[overlay.under];
 	let kind = EventKind::of(under, facts.search);
-	let (_, under_width) = horizontal(overlay.under_slot, overlay.under_inset, width);
+	let (_, under_width) = Stacked {
+		slot: overlay.under_slot,
+		inset: overlay.under_inset,
+		rail,
+	}
+	.horizontal(width);
 	let height = height_of(under, minute_height);
 	let when = (facts.when)(&under.event);
 	let text = label(
@@ -462,7 +484,11 @@ fn overlay_offset(
 		.chain(icons.flatten())
 		.reduce(f32::max)
 		.map_or(STACK_PEEK, |right| right + STACK_TEXT_GAP);
-	let (_, column) = horizontal(overlay.over_slot, 0.0, width);
+	let (_, column) = Stacked {
+		rail,
+		..Stacked::beside(overlay.over_slot)
+	}
+	.horizontal(width);
 	let kept = column - overlay.under_inset - offset;
 	(kept >= column * STACK_MIN_SHARE).then_some(offset)
 }
@@ -477,16 +503,29 @@ fn joins(
 ) -> (Vec<Joined>, Vec<Joined>) {
 	let all: Vec<_> = events.iter().chain(trips).copied().collect();
 	let slots: Vec<_> = all.iter().map(|placed| placed.slot).collect();
-	let mut joined = layout::joined_corners(spans, &slots);
-	if let Some(width) = width {
-		let reach: Vec<(f32, f32)> = all
-			.iter()
+	let has_rails = all.iter().any(|placed| placed.rail.has_rails());
+	let reach = |width| {
+		all.iter()
 			.map(|placed| {
-				let (left, span) = horizontal(placed.slot, placed.inset, width);
-				(left, left + span)
+				let (left, span) = placed.horizontal(width);
+				(left, left + span.max(0.0))
 			})
-			.collect();
-		layout::trim_joins(spans, &reach, &mut joined);
+			.collect::<Vec<_>>()
+	};
+	let mut joined = if has_rails {
+		if let Some(width) = width {
+			layout::joined_reaches(spans, &reach(width))
+		} else {
+			// Across days of unknown width, only join pieces of matching geometry.
+			let mut joined = layout::joined_reaches(spans, &reach(100.0));
+			layout::trim_joins(spans, &reach(1000.0), &mut joined);
+			joined
+		}
+	} else {
+		layout::joined_corners(spans, &slots)
+	};
+	if !has_rails && let Some(width) = width {
+		layout::trim_joins(spans, &reach(width), &mut joined);
 	}
 	let trip_joins = joined.split_off(events.len());
 	(joined, trip_joins)

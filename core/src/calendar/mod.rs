@@ -1253,7 +1253,7 @@ fn event_on_day(event: &Event, day: NaiveDate, day_end_hour: u32) -> bool {
 }
 
 /// Where `day` begins and ends, given the hour the day turns over.
-fn day_bounds(day: NaiveDate, day_end_hour: u32) -> (DateTime<Local>, DateTime<Local>) {
+pub fn day_bounds(day: NaiveDate, day_end_hour: u32) -> (DateTime<Local>, DateTime<Local>) {
 	(
 		at_clock(day, day_end_hour, 0),
 		at_clock(day.succ_opt().unwrap_or(day), day_end_hour, 0),

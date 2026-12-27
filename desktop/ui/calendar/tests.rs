@@ -2236,6 +2236,7 @@ fn canvas_with_one_block() -> DayCanvas {
 		tuning: Some(Default::default()),
 		time_format: TimeFormat::TwentyFourHour,
 		blocks: vec![Block {
+			rail: false,
 			sleep: false,
 			id: "standup".into(),
 			title: "Standup".into(),
@@ -2570,6 +2571,7 @@ fn the_trips_of_a_day_become_boxes_on_the_events_they_lead_to() {
 	);
 
 	let at = |id: &str, start, end| Block {
+		rail: false,
 		sleep: false,
 		id: id.into(),
 		title: id.into(),
@@ -2661,6 +2663,7 @@ fn a_trip_to_a_task_in_a_time_block_ends_where_the_task_starts_in_the_block() {
 	state.calendar.events.push(item("errands", 0, 60));
 
 	let errands = Block {
+		rail: false,
 		sleep: false,
 		id: "errands".into(),
 		title: "errands".into(),
@@ -2859,6 +2862,7 @@ fn canvas_clone(canvas: &DayCanvas) -> DayCanvas {
 #[test]
 fn the_cache_key_holds_until_a_traced_detail_changes() {
 	let block = |title: &str, when: &str, alpha: f32| Block {
+		rail: false,
 		sleep: false,
 		id: title.to_owned(),
 		title: title.to_owned(),
@@ -5413,6 +5417,88 @@ fn canvas_with_an_overlap(under: (i32, i32), over: (i32, i32)) -> DayCanvas {
 		..canvas.blocks[0].clone()
 	});
 	canvas
+}
+
+#[test]
+fn a_long_event_rail_keeps_its_hit_target_beside_an_ordinary_event() {
+	let mut canvas = canvas_with_an_overlap((-60, 22 * 60), (9 * 60, 10 * 60));
+	canvas.blocks[0].rail = true;
+	canvas.blocks[0].note = Some("trip-note".into());
+	canvas.blocks[0].location = Some("https://example.com".into());
+	let width = 600.0;
+	let rail = canvas.block_rect(&canvas.blocks[0], width);
+	let meeting = canvas.block_rect(&canvas.blocks[1], width);
+	assert_eq!(rail.x, canvas.gutter + EVENT_GAP / 2.0);
+	assert_eq!(rail.y, 0.0);
+	assert!(rail.x + rail.width < meeting.x);
+	assert!(rail.width < 30.0 && meeting.width > 450.0);
+	assert_eq!(
+		canvas.rect_for(&canvas.blocks[0], width, -60, 22 * 60),
+		rail
+	);
+	assert_eq!(
+		canvas.hit(Some(Point::new(rail.center_x(), meeting.center_y())), width),
+		Some(0)
+	);
+	assert_eq!(canvas.hit(Some(meeting.center()), width), Some(1));
+	for (mark, bounds) in rail_marks(&canvas.blocks[0], rail) {
+		let message = canvas.mark_at(bounds.center(), width);
+		assert!(match mark {
+			Mark::Note => matches!(message, Some(Message::Notes(crate::notes::Action::Open(_)))),
+			Mark::Location => matches!(
+				message,
+				Some(Message::Travel(crate::travel::Action::OpenLocation(_)))
+			),
+		});
+	}
+}
+
+#[test]
+fn a_long_event_rail_draws_its_title_far_below_its_start() {
+	let size = Size::new(300.0, 540.0);
+	let render = |title: &str| {
+		let mut canvas = canvas_with_one_block();
+		canvas.blocks[0].rail = true;
+		canvas.blocks[0].start_min = 0;
+		canvas.blocks[0].end_min = 720;
+		canvas.blocks[0].title = title.into();
+		let rail = canvas.block_rect(&canvas.blocks[0], size.width);
+		let element: Element<'_, Message> = layered_canvas(canvas)
+			.width(size.width)
+			.height(size.height)
+			.into();
+		let mut ui =
+			iced_test::Simulator::with_size(iced_test::core::Settings::default(), size, element);
+		let dir = tempfile::tempdir().unwrap();
+		ui.snapshot(&Theme::Light)
+			.unwrap()
+			.matches_image(dir.path().join("rail"))
+			.unwrap();
+		let path = std::fs::read_dir(dir.path())
+			.unwrap()
+			.next()
+			.unwrap()
+			.unwrap()
+			.path();
+		(
+			rail,
+			iced::advanced::graphics::image::load(&iced::advanced::image::Handle::from_path(path))
+				.unwrap(),
+		)
+	};
+	let (rail, labelled) = render("Forest retreat");
+	let (_, blank) = render("");
+	let scale = labelled.width() as f32 / size.width;
+	let left = (rail.x * scale).ceil() as u32;
+	let right = ((rail.x + rail.width) * scale).floor() as u32;
+	for (top, bottom) in [(40.0, 180.0), (350.0, 500.0)] {
+		assert!(
+			((top * scale) as u32..(bottom * scale) as u32).any(|y| {
+				(left..right).any(|x| labelled.get_pixel(x, y) != blank.get_pixel(x, y))
+			}),
+			"no title drawn in {top}–{bottom}"
+		);
+	}
 }
 
 #[test]

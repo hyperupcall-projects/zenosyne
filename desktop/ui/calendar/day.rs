@@ -381,6 +381,7 @@ fn day_canvas_with_gutter<'a>(
 
 	let offset = state.config.calendar.day_end_minutes();
 	let day_start_hour = state.config.calendar.day_start_hour();
+	let day_bounds = calendar::day_bounds(day, day_start_hour);
 
 	let deadlines = state
 		.calendar
@@ -425,8 +426,8 @@ fn day_canvas_with_gutter<'a>(
 		.zip(packed.iter())
 		.map(|(event, slot)| {
 			let hidden = state.calendar.search.hides_details(event);
-			let time_block =
-				crate::timeblocking::is_block(event, &state.config.calendar) && !hidden;
+			let is_block = crate::timeblocking::is_block(event, &state.config.calendar);
+			let time_block = is_block && !hidden;
 			let editable = !calendar::deadline::is_marker(event)
 				&& !hidden
 				&& (!event.is_task() || event.is_calendar_task());
@@ -437,6 +438,7 @@ fn day_canvas_with_gutter<'a>(
 			let completion = event_completion(state, event)
 				.or_else(|| habit.as_ref().map(|_| Completion::Habit(event.completed)));
 			Block {
+				rail: layout::long_event_rail(event, day_bounds, is_block),
 				id: event.id.clone(),
 				title: if hidden {
 					PRIVATE_TITLE.to_owned()
@@ -591,6 +593,7 @@ fn day_canvas_with_gutter<'a>(
 			minutes_into_day(event.end, day, offset),
 		)?;
 		Some(Block {
+			rail: false,
 			id: event.id.clone(),
 			title: crate::timeblocking::task_label(&event),
 			when: calendar::time_format::event(&event, state.config.appearance.time_format),

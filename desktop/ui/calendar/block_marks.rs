@@ -58,8 +58,32 @@ pub(super) fn draw_marks(
 	}
 }
 
+/// Stacks the same icons in the foot of a long event's narrow rail.
+pub(super) fn rail_marks(block: &Block, bounds: Rectangle) -> Vec<(Mark, Rectangle)> {
+	let marks: Vec<_> = marks(block.note.is_some(), block.location.is_some()).collect();
+	let size = look::SIZE;
+	let step = size + look::GAP;
+	let top = bounds.y + bounds.height - look::BOTTOM - marks.len() as f32 * step;
+	if bounds.width < size + 2.0 || top < bounds.y + layout::RAIL_LABEL_TOP + 24.0 {
+		return Vec::new();
+	}
+	marks
+		.into_iter()
+		.enumerate()
+		.map(|(i, mark)| {
+			(
+				mark,
+				Rectangle::new(
+					Point::new(bounds.center_x() - size / 2.0, top + i as f32 * step),
+					Size::new(size, size),
+				),
+			)
+		})
+		.collect()
+}
+
 /// One icon, its grid scaled to `rect`.
-fn draw_mark(frame: &mut Frame, mark: Mark, rect: Rectangle, color: Color) {
+pub(super) fn draw_mark(frame: &mut Frame, mark: Mark, rect: Rectangle, color: Color) {
 	stroke_icon(frame, mark.path(), rect, color, look::STROKE);
 }
 
