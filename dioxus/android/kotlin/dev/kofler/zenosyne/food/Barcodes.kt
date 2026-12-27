@@ -18,26 +18,38 @@ import org.json.JSONObject
  * Finds the barcodes and QR codes in a photo with ML Kit, on this device. Its
  * model is part of the app, so it works without Google Play services and
  * without a connection. Called from core/src/food/barcode.rs, never on the main
- * thread.
+ * thread, and several times a second while the camera looks for one.
  */
 object Barcodes {
     /** Longer sides only take more memory: ML Kit needs two pixels per bar. */
     private const val LONGEST = 2400
 
+    /** A code that is small in a picture no larger than this is missed, but found once that is enlarged. */
+    private const val SMALL = 1600
+
+    /** Kept, as loading its model takes longer than looking at a photo. */
+    private val scanner by lazy {
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder().setBarcodeFormats(
+                Barcode.FORMAT_EAN_13,
+                Barcode.FORMAT_EAN_8,
+                Barcode.FORMAT_UPC_A,
+                Barcode.FORMAT_UPC_E,
+                Barcode.FORMAT_QR_CODE,
+                Barcode.FORMAT_DATA_MATRIX,
+            ).build(),
+        )
+    }
+
     @JvmStatic
-    fun run(@Suppress("UNUSED_PARAMETER") context: Context, @Suppress("UNUSED_PARAMETER") input: String, photo: ByteArray): String = try {
-        val options = BarcodeScannerOptions.Builder().setBarcodeFormats(
-            Barcode.FORMAT_EAN_13,
-            Barcode.FORMAT_EAN_8,
-            Barcode.FORMAT_UPC_A,
-            Barcode.FORMAT_UPC_E,
-            Barcode.FORMAT_QR_CODE,
-            Barcode.FORMAT_DATA_MATRIX,
-        ).build()
+    fun run(@Suppress("UNUSED_PARAMETER") context: Context, input: String, photo: ByteArray): String = try {
         val picture = open(photo) ?: error("This picture could not be opened. Try another.")
-        val found = BarcodeScanning.getClient(options).use { scanner ->
-            val image = InputImage.fromBitmap(picture, turn(photo))
-            Tasks.await(scanner.process(image), 30, TimeUnit.SECONDS)
+        val turn = turn(photo)
+        var found = look(picture, turn)
+        if (found.isEmpty() && JSONObject(input).getBoolean("thorough") && maxOf(picture.width, picture.height) <= SMALL) {
+            val larger = Bitmap.createScaledBitmap(picture, picture.width * 2, picture.height * 2, true)
+            found = look(larger, turn)
+            larger.recycle()
         }
         picture.recycle()
         val codes = JSONArray()
@@ -51,6 +63,9 @@ object Barcodes {
         val cause = error.cause ?: error
         JSONObject().put("error", cause.message ?: cause.javaClass.simpleName).toString()
     }
+
+    private fun look(picture: Bitmap, turn: Int): List<Barcode> =
+        Tasks.await(scanner.process(InputImage.fromBitmap(picture, turn)), 30, TimeUnit.SECONDS)
 
     private fun open(photo: ByteArray): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

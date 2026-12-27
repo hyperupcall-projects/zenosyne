@@ -17,7 +17,7 @@ use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
 use super::*;
 use crate::day_picker::tests::{send, unlabelled};
 
-fn config(change: fn(&mut Config)) -> Config {
+pub(super) fn config(change: fn(&mut Config)) -> Config {
 	let mut config = Config::default();
 	config.food = Settings {
 		birthday: NaiveDate::from_ymd_opt(1994, 5, 17),
@@ -232,7 +232,7 @@ fn render(
 }
 
 /// `ZENOSYNE_FOOD_PREVIEW=<dir>` saves each screen as a page to look at.
-fn preview(name: &str, html: &str) {
+pub(super) fn preview(name: &str, html: &str) {
 	let Ok(directory) = std::env::var("ZENOSYNE_FOOD_PREVIEW") else {
 		return;
 	};
@@ -424,12 +424,13 @@ fn home_is_the_only_tab_beside_the_statistics_and_settings() {
 	assert!(places.is_sorted(), "{nav}");
 	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
 	// The button fans out the ways to add, and nothing else.
-	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 4, "{nav}");
+	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 5, "{nav}");
 	let ways = [
 		at(r#"aria-label="Voice""#),
 		at(r#"aria-label="Picture""#),
 		at(r#"aria-label="Add Recipe""#),
 		at(r#"aria-label="Add manually""#),
+		at(r#"aria-label="Upload""#),
 	];
 	assert!(ways.is_sorted(), "{nav}");
 	assert!(!html.contains("Diary"), "{html}");
@@ -597,8 +598,7 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 	assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
 }
 
-/// Every circle has a picture in color: the calendar's own for a voice, a
-/// picture and typing it in.
+/// Every circle has a picture in color: the calendar's own for all but a recipe.
 #[test]
 fn the_ways_to_add_are_in_color() {
 	let html = render("fan", true, unchanged, |_| {}, "Calories left");
@@ -610,6 +610,7 @@ fn the_ways_to_add_are_in_color() {
 		("Voice", "--footer-voice-0"),
 		("Picture", "--footer-camera-0"),
 		("Add Recipe", "--footer-recipe-0"),
+		("Upload", "--footer-upload-0"),
 	] {
 		assert!(circle(name).contains(color), "{name}: {html}");
 	}
@@ -660,6 +661,7 @@ fn each_add_choice_opens_its_screen_for_the_day_in_view() {
 			("Picture", Screen::Picture, "Choose a picture"),
 			("Add Recipe", Screen::Again, "Meals from before"),
 			("Add manually", Screen::Manual, "What to add"),
+			("Upload", Screen::Upload, "Choose a picture"),
 		] {
 			let handle = Rc::new(Cell::new(None));
 			let mut dom =
@@ -1065,6 +1067,7 @@ fn a_voice_or_a_picture_has_a_screen_of_its_own() {
 		"What you ate and drank",
 	);
 	assert_all(&html, &["<h2>Voice</h2>", "Find foods", "a glass of water"]);
+	// Away from a phone there is no camera, but the rest works.
 	let html = render(
 		"picture",
 		true,
@@ -1075,34 +1078,65 @@ fn a_voice_or_a_picture_has_a_screen_of_its_own() {
 	assert_all(
 		&html,
 		&[
-			"Package",
-			"not sent anywhere",
 			"Choose a picture",
-			"barcode",
-			"need an image model, which you choose",
+			"A barcode’s digits",
+			"in the Android app",
 		],
 	);
-	assert!(!html.contains("The picture is sent to"), "{html}");
+	let html = render(
+		"upload",
+		true,
+		unchanged,
+		|tracker| tracker.start(Screen::Upload),
+		"<h2>Upload</h2>",
+	);
+	assert_all(
+		&html,
+		&["Choose a picture", "on this device", "needs an image model"],
+	);
+	assert!(!html.contains("is sent to"), "{html}");
 }
 
 #[test]
-fn a_picture_is_sent_only_as_food_and_to_the_chosen_model() {
+fn a_picture_says_where_it_is_sent() {
 	let html = render(
-		"picture-model",
+		"upload-model",
 		true,
-		|config| {
-			config.voice.image_provider = "openrouter".into();
-			config.voice.image_openrouter_model = "vision".into();
-		},
-		|tracker| tracker.start(Screen::Picture),
-		"<h2>Picture</h2>",
+		with_model,
+		|tracker| tracker.start(Screen::Upload),
+		"<h2>Upload</h2>",
 	);
-	let (package, food) = html.split_once("food-itself").unwrap();
-	assert_all(package, &["not sent anywhere", "Choose a picture"]);
-	assert!(!package.contains("OpenRouter"), "{package}");
-	assert_all(
-		food,
-		&["is sent to OpenRouter, for vision", "Choose a picture"],
+	assert!(html.contains("is sent to OpenRouter, for vision"), "{html}");
+}
+
+pub(super) fn with_model(config: &mut Config) {
+	config.voice.image_provider = "openrouter".into();
+	config.voice.image_openrouter_model = "vision".into();
+}
+
+/// Back from a scanned food is the camera, and from an uploaded one where the
+/// upload began.
+#[test]
+fn what_was_read_opens_over_the_camera_and_in_place_of_an_upload() {
+	after(
+		|tracker| {
+			let found = || Screen::Detail(Box::new(yogurt()));
+			tracker.start(Screen::Picture);
+			tracker.show(found());
+			assert_eq!(
+				tracker.screens.peek().as_slice(),
+				[Screen::Picture, found()]
+			);
+			tracker.done();
+			tracker.start(Screen::Upload);
+			assert!(tracker.captures_now(), "it begins by choosing one");
+			tracker.show(found());
+			assert_eq!(tracker.screens.peek().as_slice(), [found()]);
+			tracker.done();
+			tracker.start(Screen::Picture);
+			assert!(!tracker.captures_now());
+		},
+		|_| true,
 	);
 }
 
@@ -1203,7 +1237,10 @@ fn an_ingredient_is_chosen_without_a_meal() {
 		},
 		"Banana, raw",
 	);
-	assert_all(&html, &["Add ingredient", "Picture", "Describe", "Manual"]);
+	assert_all(
+		&html,
+		&["Add ingredient", "Picture", "Upload", "Describe", "Manual"],
+	);
 	assert!(!html.contains(">Recipes<"), "{html}");
 	let html = render(
 		"manual-ingredient",

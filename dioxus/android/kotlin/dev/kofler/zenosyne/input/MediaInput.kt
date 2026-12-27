@@ -117,9 +117,21 @@ class MediaInputActivity : Activity() {
         camera = saved?.getString("camera")?.let(Uri::parse)
         if (!MediaInput.current(token)) { finish(); return }
         if (saved != null) return
+        val needed = permission
+        if (needed != null && checkSelfPermission(needed) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(needed), 2)
+        else begin()
+    }
+    /** What has to be allowed first. The camera app needs no permission of ours, but Android refuses to
+     *  open it for an app whose manifest names the camera, as the Food Tracker's scanner has it do. */
+    private val permission get() = when (source) {
+        "voice" -> Manifest.permission.RECORD_AUDIO
+        "camera" -> Manifest.permission.CAMERA
+        else -> null
+    }
+    private fun begin() {
         try {
             when (source) {
-                "voice" -> if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2) else record()
+                "voice" -> record()
                 "clipboard" -> Unit // Read only after this activity has window focus.
                 "camera" -> {
                     val file = MediaInput.output(this, token, ".jpg")
@@ -147,8 +159,12 @@ class MediaInputActivity : Activity() {
     private fun record() { try { MediaInput.record(this, token) } catch (error: Exception) { MediaInput.fail(token, error.message ?: "Cannot record") }; finish() }
     override fun onRequestPermissionsResult(request: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(request, permissions, grants)
-        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) record()
-        else { MediaInput.fail(token, "Microphone permission denied. Enable it in Android Settings → Apps → Zenosyne → Permissions."); finish() }
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) begin()
+        else {
+            val what = if (source == "camera") "Camera" else "Microphone"
+            MediaInput.fail(token, "$what permission denied. Enable it in Android Settings → Apps → Zenosyne → Permissions.")
+            finish()
+        }
     }
     private fun paste() {
         try {

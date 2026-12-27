@@ -3,13 +3,24 @@
 //! Food from a picture. After OpenNutriTracker's `scanner` and `meal_photo`
 //! screens, which are one here.
 //!
-//! What the picture is of is the person's choice, because it decides where the
-//! picture goes. That of a package is read on this device. That of the food
-//! itself is sent to the image model they set up.
+//! **Picture** shows the camera in the page and looks for a barcode or QR code
+//! all the while ([`Watch`]). The first one it can read turns the camera off and
+//! opens its product. **Take picture** is for what has no code, and **Upload**
+//! for a picture that was taken before.
+//!
+//! Such a picture is first looked at on this device, for a code or nutrition
+//! facts ([`read_package`]). One without either is of the food itself, and is sent
+//! to the image model the person set up ([`read_food`]).
 
+use std::time::Duration;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
 use dioxus::prelude::*;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use zenosyne_core::food::barcode::{self, Found};
 use zenosyne_core::food::picture::{self, Answer};
-use zenosyne_core::food::{Food, barcode, reader, search};
+use zenosyne_core::food::{Food, reader, search};
 use zenosyne_core::ocr::Models;
 
 use super::reviewing::look_up;
@@ -20,77 +31,14 @@ use crate::media_input::{CAPTURES, Capture};
 /// The models that read nutrition facts; see `build.rs`.
 const MODELS: Option<Models<'static>> = include!(concat!(env!("OUT_DIR"), "/ocr_models.rs"));
 
-/// Takes a photo, or picks one, and hands over its bytes.
-#[component]
-fn PhotoButtons(
-	/// What taking one is called here.
-	take: &'static str,
-	disabled: bool,
-	on_photo: EventHandler<Vec<u8>>,
-) -> Element {
-	let tracker = use_context::<Tracker>();
-	let mut error = tracker.error;
-	let mut busy = use_signal(|| false);
-	let capture = move |source: &'static str| {
-		if busy() {
-			return;
-		}
-		error.set(None);
-		busy.set(true);
-		spawn(async move {
-			let result = async { Capture::start(source)?.bytes().await }.await;
-			busy.set(false);
-			match result {
-				Ok(Some(bytes)) => on_photo.call(bytes),
-				Ok(None) => {}
-				Err(message) => error.set(Some(message)),
-			}
-		});
-	};
-	let mut camera = capture;
-	let mut pictures = capture;
-	rsx! {
-		div { class: "food-photo-buttons",
-			if CAPTURES {
-				button {
-					class: "btn primary",
-					r#type: "button",
-					disabled: disabled || busy(),
-					onclick: move |_| camera("camera"),
-					"{take}"
-				}
-				button {
-					class: "btn",
-					r#type: "button",
-					disabled: disabled || busy(),
-					onclick: move |_| pictures("picture"),
-					"Choose a picture"
-				}
-			} else {
-				label { class: "btn primary food-file", "aria-disabled": disabled,
-					"Choose a picture"
-					input {
-						r#type: "file",
-						accept: "image/jpeg,image/png,image/webp",
-						disabled,
-						onchange: move |event| async move {
-							let Some(file) = event.files().into_iter().next() else {
-								return;
-							};
-							error.set(None);
-							match file.read_bytes().await {
-								Ok(bytes) => on_photo.call(bytes.to_vec()),
-								Err(problem) => error.set(Some(problem.to_string())),
-							}
-						},
-					}
-				}
-			}
-		}
-	}
-}
+/// What to do about food that no model is there to look at.
+const NO_MODEL: &str =
+	"A picture of the food itself needs an image model: Settings → AI → Image input.";
 
-/// What a picture of a package was, when it opened nothing.
+/// How long the camera rests between two looks for a code.
+const REST: Duration = Duration::from_millis(80);
+
+/// What is left to say when a picture or a barcode opened nothing.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Leftover {
 	/// A barcode without a product. Nutrition facts that are read after it
@@ -98,9 +46,47 @@ struct Leftover {
 	code: Option<String>,
 	/// Why there is nothing more.
 	problem: Option<String>,
-	/// The picture, which can still be sent as one of food.
-	picture: Option<Vec<u8>>,
 }
+
+impl Leftover {
+	fn problem(problem: String) -> Self {
+		Self {
+			problem: Some(problem),
+			code: None,
+		}
+	}
+}
+
+/// What is known of a picture before it is read.
+#[derive(Debug, Clone, PartialEq)]
+enum Of {
+	Anything,
+	/// The camera found this barcode in it.
+	Code(String),
+	/// It is to have the nutrition facts of the product with this barcode.
+	Facts(String),
+}
+
+impl Of {
+	fn code(self) -> Option<String> {
+		match self {
+			Self::Anything => None,
+			Self::Code(code) | Self::Facts(code) => Some(code),
+		}
+	}
+}
+
+/// What a picture is, once it was looked at on this device.
+enum Package {
+	/// One of a package. What it says is open now, or this is left of it.
+	Read(Leftover),
+	/// Something else, and what to say if that is the end of it.
+	Not { problem: String, picture: Vec<u8> },
+}
+
+/// What to say when a picture was to show nutrition facts, and does not.
+const NO_FACTS: &str =
+	"No nutrition facts found in the picture. Get closer, with all of them in view.";
 
 /// What to say when a package's picture gave nothing.
 fn nothing(problems: Vec<String>, other_code: bool) -> String {
@@ -110,23 +96,21 @@ fn nothing(problems: Vec<String>, other_code: bool) -> String {
 	if other_code {
 		"The QR code does not say which product it is. Take a picture of the barcode or the nutrition facts."
 	} else {
-		"No barcode or nutrition facts found in the picture. Hold the phone closer, with all of it in view, or type the digits under the barcode."
+		"No barcode or nutrition facts found in the picture. Get closer, with all of it in view."
 	}
 	.into()
 }
 
 /// Reads a package in a picture, all on this device, and opens what it is.
-/// `known` is a barcode from the picture before it.
 async fn read_package(
 	tracker: Tracker,
 	bytes: Vec<u8>,
-	known: Option<String>,
+	of: Of,
 	mut phase: Signal<&'static str>,
-) -> Result<Leftover, String> {
+) -> Result<Package, String> {
 	let mut error = tracker.error;
 	let store = tracker.store.peek().clone();
 	let sources = tracker.sources.peek().clone();
-	phase.set("Looking for a barcode…");
 	let (mut scan, bytes) =
 		worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?;
 	let mut problems: Vec<String> = scan.problem.iter().cloned().collect();
@@ -147,15 +131,12 @@ async fn read_package(
 		problems.push(problem);
 		None
 	});
-	if scan.code.is_none() {
-		scan.code = known;
-		// This picture was to be of its nutrition facts.
-		if scan.code.is_some() && label.is_none() {
-			problems = vec![nothing(problems, other_code)];
-		}
+	if matches!(of, Of::Facts(_)) && label.is_none() && problems.is_empty() {
+		problems.push(NO_FACTS.into());
 	}
+	scan.code = scan.code.or(of.code());
 	match picture::choose(scan, label) {
-		Answer::Product(food) => tracker.open(Screen::Detail(Box::new(food))),
+		Answer::Product(food) => tracker.show(Screen::Detail(Box::new(food))),
 		Answer::Label(food) => {
 			if !food.per_100.is_consistent() || !food.per_100.energy_matches_macros() {
 				problems.push(
@@ -163,27 +144,25 @@ async fn read_package(
 						.into(),
 				);
 			}
-			tracker.open(Screen::Edit(Box::new(food)));
+			tracker.show(Screen::Edit(Box::new(food)));
 			if !problems.is_empty() {
 				error.set(Some(problems.join(" ")));
 			}
 		}
 		Answer::Unknown(code) => {
-			return Ok(Leftover {
+			return Ok(Package::Read(Leftover {
 				code: Some(code),
 				problem: (!problems.is_empty()).then(|| problems.join(" ")),
-				picture: None,
-			});
+			}));
 		}
 		Answer::Nothing => {
-			return Ok(Leftover {
-				problem: Some(nothing(problems, other_code)),
-				picture: Some(bytes),
-				..Leftover::default()
+			return Ok(Package::Not {
+				problem: nothing(problems, other_code),
+				picture: bytes,
 			});
 		}
 	}
-	Ok(Leftover::default())
+	Ok(Package::Read(Leftover::default()))
 }
 
 /// Sends a picture to the image model, and opens the foods it names.
@@ -191,7 +170,7 @@ async fn read_food(
 	tracker: Tracker,
 	bytes: Vec<u8>,
 	mut phase: Signal<&'static str>,
-) -> Result<Leftover, String> {
+) -> Result<(), String> {
 	let ai = tracker.config.peek().voice.clone();
 	phase.set("Looking at the food…");
 	let foods =
@@ -201,196 +180,912 @@ async fn read_food(
 		return Err("No food found in the picture. Try one closer up.".into());
 	}
 	phase.set("Finding the foods…");
-	look_up(tracker, foods).await?;
+	look_up(tracker, foods).await
+}
+
+/// Reads a picture and opens what is in it, or tells what is left to say. One
+/// that shows neither a code nor nutrition facts is of the food itself, unless it
+/// is known to be `of` something else.
+async fn read_picture(
+	tracker: Tracker,
+	bytes: Vec<u8>,
+	of: Of,
+	phase: Signal<&'static str>,
+) -> Result<Leftover, String> {
+	let (problem, picture) = match read_package(tracker, bytes, of, phase).await? {
+		Package::Read(left) => return Ok(left),
+		Package::Not { problem, picture } => (problem, picture),
+	};
+	if !reader::reads_photos(&tracker.config.peek().voice) {
+		return Ok(Leftover::problem(problem));
+	}
+	read_food(tracker, picture, phase).await?;
 	Ok(Leftover::default())
 }
 
-/// The screen for a picture.
-#[component]
-pub fn Picture() -> Element {
-	rsx! {
-		ScreenHead { title: "Picture" }
-		div { class: "food-body", PicturePanel {} }
-	}
+/// What a screen is reading, for its parts.
+#[derive(Clone, Copy)]
+struct Reading {
+	tracker: Tracker,
+	/// What is being done, or nothing.
+	phase: Signal<&'static str>,
+	left: Signal<Leftover>,
 }
 
-/// Food from a picture of its package or of itself, or from the digits under a
-/// barcode.
-#[component]
-pub fn PicturePanel() -> Element {
+fn use_reading() -> Reading {
 	let tracker = use_context::<Tracker>();
-	let (has_model, destination) = {
-		let config = tracker.config.read();
-		(
-			reader::reads_photos(&config.voice),
-			reader::photo_destination(&config.voice),
-		)
-	};
-	let code = use_signal(String::new);
-	let mut phase = use_signal(|| "");
-	let mut left = use_signal(Leftover::default);
-	let mut food_problem = use_signal(|| None::<String>);
-	let mut finish = move |result: Result<Leftover, String>| {
-		phase.set("");
-		left.set(result.unwrap_or_else(|problem| Leftover {
+	let phase = use_signal(|| "");
+	let left = use_signal(Leftover::default);
+	use_context_provider(|| Reading {
+		tracker,
+		phase,
+		left,
+	})
+}
+
+impl Reading {
+	fn is_busy(self) -> bool {
+		!self.phase.peek().is_empty()
+	}
+
+	fn begin(mut self, phase: &'static str) {
+		self.left.set(Leftover::default());
+		self.phase.set(phase);
+	}
+
+	fn finish(mut self, left: Leftover) {
+		self.phase.set("");
+		self.left.set(left);
+	}
+
+	async fn read(self, bytes: Vec<u8>, of: Of) {
+		let result = read_picture(self.tracker, bytes, of.clone(), self.phase).await;
+		self.finish(result.unwrap_or_else(|problem| Leftover {
+			code: of.code(),
 			problem: Some(problem),
-			..Leftover::default()
 		}));
-	};
-	let mut find = move |code: String| {
-		food_problem.set(None);
-		left.set(Leftover::default());
+	}
+
+	/// What the next picture is to be of: the nutrition facts of a barcode that
+	/// has no product, if there is one.
+	fn wanted(self) -> Of {
+		self.left
+			.peek()
+			.code
+			.clone()
+			.map_or(Of::Anything, Of::Facts)
+	}
+
+	/// Opens the product with a barcode that was typed in.
+	fn find(self, code: String) {
+		if self.is_busy() {
+			return;
+		}
 		if !barcode::is_valid(&code) {
-			finish(Err(
+			self.finish(Leftover::problem(
 				"That is not a barcode: it has 8 to 14 digits, and the last one checks the others."
 					.into(),
 			));
 			return;
 		}
+		self.begin("Looking it up…");
+		let tracker = self.tracker;
 		let store = tracker.store.peek().clone();
 		let sources = tracker.sources.peek().clone();
-		phase.set("Looking it up…");
 		spawn(async move {
 			let wanted = code.clone();
 			let found = worker(move || search::by_barcode(&store, &sources, &wanted)).await;
-			finish(found.map(|food| match food {
-				Some(food) => {
-					tracker.open(Screen::Detail(Box::new(food)));
+			self.finish(match found {
+				Ok(Some(food)) => {
+					tracker.show(Screen::Detail(Box::new(food)));
 					Leftover::default()
 				}
-				None => Leftover {
+				Ok(None) => Leftover {
 					code: Some(code),
-					..Leftover::default()
+					problem: None,
 				},
-			}));
+				Err(problem) => Leftover::problem(problem),
+			});
 		});
-	};
-	let scan = move |bytes: Vec<u8>| {
-		food_problem.set(None);
-		let known = left.take().code;
-		spawn(async move {
-			let result = read_package(tracker, bytes, known.clone(), phase).await;
-			finish(result.or_else(|problem| {
-				Ok(Leftover {
-					code: known,
-					problem: Some(problem),
-					picture: None,
-				})
-			}));
-		});
-	};
-	let mut send = move |bytes: Vec<u8>| {
-		food_problem.set(None);
-		left.set(Leftover::default());
-		spawn(async move {
-			let result = read_food(tracker, bytes, phase).await;
-			phase.set("");
-			food_problem.set(result.err());
-		});
-	};
-	let busy = !phase().is_empty();
-	let Leftover {
-		code: unknown,
-		problem,
-		picture,
-	} = left();
-	rsx! {
-		section { class: "food-card food-panel", "aria-labelledby": "food-package",
-			h3 { id: "food-package",
-				{icon(Icon::Barcode, 20)}
-				"Package"
+	}
+}
+
+/// Decides which of the codes in front of the camera to open.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Watch {
+	/// The code seen last.
+	last: Option<String>,
+	/// The code that was opened. It only counts again once it was out of view, or
+	/// going back to the camera would open it right away.
+	opened: Option<String>,
+	/// How many looks in a row found no product.
+	without: u8,
+	/// The code in view does not say which product it is.
+	names_nothing: bool,
+}
+
+impl Watch {
+	/// After this many looks without it, a code is out of view. A single one can
+	/// miss it.
+	const GONE: u8 = 6;
+
+	/// Takes in what one look found, and gives the code to open. That has to be
+	/// seen twice in a row, as a blurred one is sometimes misread.
+	fn see(&mut self, found: Found) -> Option<String> {
+		self.names_nothing = found.other_code;
+		let Some(code) = found.product else {
+			self.without = (self.without + 1).min(Self::GONE);
+			if self.without == Self::GONE {
+				self.last = None;
+				self.opened = None;
 			}
-			p { class: "hint",
-				"Its barcode, QR code or nutrition facts. The picture is read on this device and not sent anywhere."
+			return None;
+		};
+		self.without = 0;
+		let is_sure = self.last.as_ref() == Some(&code);
+		self.last = Some(code.clone());
+		if !is_sure || self.opened.as_ref() == Some(&code) {
+			return None;
+		}
+		self.opened = Some(code.clone());
+		Some(code)
+	}
+}
+
+/// How the camera is.
+#[derive(Debug, Clone, Default, PartialEq)]
+enum Camera {
+	#[default]
+	Opening,
+	Live,
+	/// Why there is no picture.
+	Off(String),
+}
+
+/// What the camera shows, from `camera.js`.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Look {
+	/// Nothing yet.
+	Away,
+	/// It has to be opened, again if it was before.
+	Stopped,
+	/// A JPEG, as Base64.
+	Seen(String),
+}
+
+/// Calls `camera.js`.
+async fn ask<T: DeserializeOwned>(call: &str) -> Result<T, String> {
+	document::eval(&format!("return await window.__foodCamera.{call};"))
+		.join()
+		.await
+		.map_err(|error| {
+			log::warn!("the camera's {call} failed: {error}");
+			"The camera stopped working.".to_owned()
+		})
+}
+
+fn decoded(picture: &str) -> Result<Vec<u8>, String> {
+	STANDARD.decode(picture).map_err(|error| error.to_string())
+}
+
+/// What to say when the web view cannot open the camera, by its error's name.
+fn refusal(name: &str) -> String {
+	match name {
+		"NotAllowedError" | "SecurityError" => {
+			"Zenosyne may not use the camera. Allow it in Android Settings → Apps → Zenosyne → Permissions."
+		}
+		"NotFoundError" | "OverconstrainedError" => "No camera was found on this device.",
+		_ => "The camera could not be opened. Another app may be using it.",
+	}
+	.into()
+}
+
+/// Keeps the camera open while its screen is, and opens the first code in view.
+fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
+	let mut camera = use_signal(Camera::default);
+	let mut watch = reading.tracker.watch;
+	use_drop(|| {
+		let _ = document::eval("window.__foodCamera?.close();");
+	});
+	let looking = use_future(move || async move {
+		camera.set(Camera::Opening);
+		let _ = document::eval(include_str!("camera.js")).await;
+		loop {
+			tokio::time::sleep(REST).await;
+			// The camera is off while a picture is read.
+			if reading.is_busy() {
+				continue;
 			}
-			PhotoButtons { take: "Scan a package", disabled: busy, on_photo: scan }
-			form {
-				class: "food-code",
-				onsubmit: move |event| {
-					event.prevent_default();
-					find(code.peek().trim().to_owned());
-				},
-				TextField { label: "Or type a barcode’s digits", value: code, inputmode: "numeric" }
-				button { class: "btn", r#type: "submit", disabled: busy,
-					{icon(Icon::Barcode, 18)}
-					"Find"
-				}
-			}
-			if let Some(problem) = &problem {
-				p { class: "error-text", role: "alert", "{problem}" }
-			}
-			if let Some(picture) = picture.filter(|_| has_model) {
-				div { class: "food-unknown",
-					p { "Is it a picture of the food itself?" }
-					button {
-						class: "btn",
-						r#type: "button",
-						disabled: busy,
-						onclick: move |_| send(picture.clone()),
-						"Send it to {destination}"
+			let picture = match ask::<Look>("look()").await {
+				Ok(Look::Seen(picture)) => decoded(&picture),
+				Ok(Look::Away) => continue,
+				Ok(Look::Stopped) => {
+					camera.set(Camera::Opening);
+					match ask::<String>("open()").await {
+						Ok(problem) if problem.is_empty() => {
+							camera.set(Camera::Live);
+							continue;
+						}
+						Ok(problem) => Err(refusal(&problem)),
+						Err(problem) => Err(problem),
 					}
 				}
+				Err(problem) => Err(problem),
+			};
+			let picture = match picture {
+				Ok(picture) => picture,
+				Err(problem) => {
+					camera.set(Camera::Off(problem));
+					return;
+				}
+			};
+			let looked = worker(move || {
+				let found = barcode::glance(&picture).unwrap_or_else(|error| {
+					log::debug!("could not look for a code: {error}");
+					Found::default()
+				});
+				Ok((found, picture))
+			})
+			.await;
+			let Ok((found, picture)) = looked else {
+				continue;
+			};
+			// Something was pressed in the meantime, which goes first.
+			if reading.is_busy() {
+				continue;
 			}
-			if let Some(code) = unknown {
-				div { class: "food-unknown", role: "status",
-					p {
-						// Without a connection it may well be known.
-						if problem.is_none() {
-							"No food with the barcode {code} yet. Scan its nutrition facts to add it, or type them in."
-						} else {
-							"The barcode is {code}. Scan its nutrition facts to add it, or type them in."
+			let mut seen = watch.peek().clone();
+			let code = seen.see(found);
+			if *watch.peek() != seen {
+				watch.set(seen);
+			}
+			// One that nothing is known about stays in view with its package.
+			let Some(code) = code.filter(|code| reading.left.peek().code.as_ref() != Some(code))
+			else {
+				continue;
+			};
+			reading.begin("Looking it up…");
+			let _ = ask::<()>("freeze()").await;
+			// Its code goes along, so that this is never taken for a picture of
+			// food, which would be sent.
+			reading.read(picture, Of::Code(code)).await;
+		}
+	});
+	(camera, looking)
+}
+
+/// The screen with the camera, which looks for a code at once.
+#[component]
+pub fn Picture() -> Element {
+	rsx! {
+		ScreenHead { title: "Picture" }
+		if CAPTURES {
+			Scanner {}
+		} else {
+			Files { hint: "The camera works in the Android app. Here you can choose a picture.", Digits {} }
+		}
+	}
+}
+
+#[component]
+fn Scanner() -> Element {
+	let reading = use_reading();
+	let (camera, mut looking) = use_camera(reading);
+	rsx! {
+		Viewfinder {
+			camera: camera(),
+			on_take: move |()| {
+				if reading.is_busy() || *camera.peek() != Camera::Live {
+					return;
+				}
+				let of = reading.wanted();
+				reading.begin("Reading the picture…");
+				spawn(async move {
+					match ask::<String>("take()").await.and_then(|picture| decoded(&picture)) {
+						Ok(picture) => reading.read(picture, of).await,
+						Err(problem) => reading.finish(Leftover::problem(problem)),
+					}
+				});
+			},
+			on_retry: move |()| looking.restart(),
+		}
+	}
+}
+
+/// What the camera sees, with what can be done about it underneath.
+#[component]
+fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<()>) -> Element {
+	let Reading {
+		tracker,
+		phase,
+		mut left,
+	} = use_context::<Reading>();
+	let mut typing = use_signal(|| false);
+	let mut watch = tracker.watch;
+	let busy = !phase.read().is_empty();
+	let is_live = camera == Camera::Live;
+	let is_known = left.read().code.is_some();
+	let say = if busy {
+		phase()
+	} else if !is_live {
+		"Opening the camera…"
+	} else if is_known {
+		"Take a picture of its nutrition facts"
+	} else if watch.read().names_nothing {
+		"This code does not say which product it is"
+	} else {
+		"Point at a barcode or QR code"
+	};
+	let hint = {
+		let config = tracker.config.read();
+		if is_known {
+			"The nutrition facts are read on this device.".to_owned()
+		} else if reader::reads_photos(&config.voice) {
+			format!(
+				"No code? Take a picture. Nutrition facts are read on this device. Any other picture is sent to {}, which names the food in it.",
+				reader::photo_destination(&config.voice)
+			)
+		} else {
+			format!(
+				"No code? Take a picture of the nutrition facts, which are read on this device. {NO_MODEL}"
+			)
+		}
+	};
+	rsx! {
+		div { class: "food-camera", "data-busy": busy.to_string(),
+			if let Camera::Off(problem) = &camera {
+				div { class: "food-camera-off",
+					p { role: "alert", "{problem}" }
+					div { class: "food-photo-buttons",
+						button {
+							class: "btn",
+							r#type: "button",
+							onclick: move |_| on_retry.call(()),
+							"Try again"
+						}
+						button {
+							class: "btn",
+							r#type: "button",
+							onclick: move |_| {
+								tracker.back();
+								tracker.capture(Screen::Upload);
+							},
+							"Upload a picture"
 						}
 					}
+				}
+			} else {
+				p { class: "food-camera-say", role: "status", "{say}" }
+				div { class: "food-camera-frame", "aria-hidden": "true" }
+			}
+			// These two are the script's; see camera.js.
+			video {
+				id: "food-camera-live",
+				hidden: true,
+				muted: true,
+				"playsinline": "true",
+				"aria-label": "What the camera sees",
+			}
+			canvas { id: "food-camera-still", hidden: true, "aria-hidden": "true" }
+		}
+		div { class: "food-foot",
+			Leftovers {
+				if is_known {
 					button {
 						class: "btn",
 						r#type: "button",
 						disabled: busy,
-						onclick: move |_| tracker.open(Screen::Edit(Box::new(Food {
+						onclick: move |_| {
+							left.set(Leftover::default());
+							watch.set(Watch::default());
+						},
+						"Scan again"
+					}
+				}
+			}
+			if typing() {
+				Digits {}
+			}
+			div { class: "food-photo-buttons food-camera-buttons",
+				button {
+					class: "btn",
+					r#type: "button",
+					"aria-expanded": typing().to_string(),
+					onclick: move |_| typing.toggle(),
+					{icon(Icon::Barcode, 20)}
+					"Type digits"
+				}
+				button {
+					class: "btn primary",
+					r#type: "button",
+					disabled: busy || !is_live,
+					onclick: move |_| on_take.call(()),
+					{icon(Icon::Camera, 20)}
+					"Take picture"
+				}
+			}
+			p { class: "hint", "{hint}" }
+		}
+	}
+}
+
+/// The screen for a picture that was taken before. It begins by choosing one.
+#[component]
+pub fn Upload() -> Element {
+	let tracker = use_context::<Tracker>();
+	let config = tracker.config.read();
+	let hint = if reader::reads_photos(&config.voice) {
+		format!(
+			"A barcode, QR code or nutrition facts are read on this device. Any other picture is sent to {}, which names the food in it.",
+			reader::photo_destination(&config.voice)
+		)
+	} else {
+		format!("A barcode, QR code or nutrition facts are read on this device. {NO_MODEL}")
+	};
+	rsx! {
+		ScreenHead { title: "Upload" }
+		Files { hint }
+	}
+}
+
+/// Chooses a picture and reads it.
+#[component]
+fn Files(hint: String, children: Element) -> Element {
+	let reading = use_reading();
+	let Reading {
+		tracker,
+		phase,
+		left,
+	} = reading;
+	let choose = move || {
+		if reading.is_busy() {
+			return;
+		}
+		let (before, of) = (left.peek().clone(), reading.wanted());
+		reading.begin("Opening your pictures…");
+		spawn(async move {
+			let chosen = async { Capture::start("picture")?.bytes().await }.await;
+			match chosen {
+				Ok(Some(picture)) => {
+					reading.begin("Reading the picture…");
+					reading.read(picture, of).await;
+				}
+				// With nothing chosen, there is nothing to stay for.
+				Ok(None) if before == Leftover::default() => tracker.back(),
+				Ok(None) => reading.finish(before),
+				Err(problem) => reading.finish(Leftover::problem(problem)),
+			}
+		});
+	};
+	use_future(move || async move {
+		if tracker.captures_now() && CAPTURES {
+			choose();
+		}
+	});
+	let busy = !phase.read().is_empty();
+	rsx! {
+		div { class: "food-body",
+			section { class: "food-card",
+				p { class: "hint", "{hint}" }
+				div { class: "food-photo-buttons",
+					if CAPTURES {
+						button {
+							class: "btn primary",
+							r#type: "button",
+							disabled: busy,
+							onclick: move |_| choose(),
+							"Choose a picture"
+						}
+					} else {
+						label { class: "btn primary food-file", "aria-disabled": busy,
+							"Choose a picture"
+							input {
+								r#type: "file",
+								accept: "image/jpeg,image/png,image/webp",
+								disabled: busy,
+								onchange: move |event| async move {
+									let Some(file) = event.files().into_iter().next() else {
+										return;
+									};
+									let of = reading.wanted();
+									reading.begin("Reading the picture…");
+									match file.read_bytes().await {
+										Ok(bytes) => reading.read(bytes.to_vec(), of).await,
+										Err(problem) => reading.finish(Leftover::problem(problem.to_string())),
+									}
+								},
+							}
+						}
+					}
+				}
+				{children}
+				Leftovers {}
+			}
+			if busy {
+				p { class: "hint food-phase", role: "status", "{phase}" }
+			}
+		}
+	}
+}
+
+/// The digits under a barcode, for one that cannot be read.
+#[component]
+fn Digits() -> Element {
+	let reading = use_context::<Reading>();
+	let code = use_signal(String::new);
+	rsx! {
+		form {
+			class: "food-code",
+			onsubmit: move |event| {
+				event.prevent_default();
+				reading.find(code.peek().trim().to_owned());
+			},
+			TextField { label: "A barcode’s digits", value: code, inputmode: "numeric" }
+			button { class: "btn", r#type: "submit", disabled: !reading.phase.read().is_empty(), "Find" }
+		}
+	}
+}
+
+/// What is left to say about what was read, with the screen's own buttons for it.
+#[component]
+fn Leftovers(children: Element) -> Element {
+	let Reading { tracker, left, .. } = use_context::<Reading>();
+	let Leftover { code, problem } = left();
+	rsx! {
+		if let Some(problem) = &problem {
+			p { class: "error-text", role: "alert", "{problem}" }
+		}
+		if let Some(code) = code {
+			div { class: "food-unknown", role: "status",
+				p {
+					// Without a connection it may well be known.
+					if problem.is_none() {
+						"No food with the barcode {code} yet. Add a picture of its nutrition facts, or type them in."
+					} else {
+						"The barcode is {code}. Add a picture of its nutrition facts, or type them in."
+					}
+				}
+				div { class: "food-photo-buttons",
+					button {
+						class: "btn",
+						r#type: "button",
+						onclick: move |_| tracker.show(Screen::Edit(Box::new(Food {
 							code: code.clone(),
 							..Default::default()
 						}))),
 						"Create custom food"
 					}
+					{children}
 				}
 			}
-		}
-		section { class: "food-card food-panel", "aria-labelledby": "food-itself",
-			h3 { id: "food-itself",
-				{icon(Icon::Camera, 20)}
-				"Food"
-			}
-			if has_model {
-				p { class: "hint",
-					"The food and drinks themselves, on a plate or in a glass. The picture is sent to {destination}, which names them."
-				}
-				PhotoButtons {
-					take: "Take a photo of food",
-					disabled: busy,
-					on_photo: move |bytes| send(bytes),
-				}
-			} else {
-				p { class: "hint",
-					"The food and drinks themselves need an image model, which you choose. Set one in Settings → AI → Image input."
-				}
-			}
-			if let Some(problem) = food_problem() {
-				p { class: "error-text", role: "alert", "{problem}" }
-			}
-		}
-		if busy {
-			p { class: "hint food-phase", role: "status", "{phase}" }
 		}
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use super::nothing;
+	use super::super::tests::{config, preview, with_model};
+	use super::*;
+	use zenosyne_core::config::Config;
+	use zenosyne_core::food::Store;
+
+	const CODE: &str = "7394376616228";
+	const OTHER: &str = "4006381333931";
 
 	#[test]
 	fn a_picture_that_gave_nothing_says_why() {
 		assert!(nothing(vec![], false).contains("No barcode or nutrition facts"));
 		assert!(nothing(vec![], true).contains("QR code"));
 		assert_eq!(nothing(vec!["Offline.".into()], true), "Offline.");
+	}
+
+	fn product(code: &str) -> Found {
+		Found {
+			product: Some(code.into()),
+			other_code: false,
+		}
+	}
+
+	#[test]
+	fn a_code_counts_once_it_was_seen_twice() {
+		let mut watch = Watch::default();
+		assert_eq!(watch.see(product(CODE)), None);
+		// A blurred look at the same package.
+		assert_eq!(watch.see(product(OTHER)), None);
+		assert_eq!(watch.see(product(CODE)), None);
+		assert_eq!(watch.see(Found::default()), None, "it was only missed");
+		assert_eq!(watch.see(product(CODE)).as_deref(), Some(CODE));
+	}
+
+	#[test]
+	fn going_back_to_the_camera_does_not_open_the_same_package_again() {
+		let mut watch = Watch::default();
+		watch.see(product(CODE));
+		assert!(watch.see(product(CODE)).is_some());
+		for _ in 0..20 {
+			assert_eq!(watch.see(product(CODE)), None);
+		}
+		// Another package is something new.
+		watch.see(product(OTHER));
+		assert_eq!(watch.see(product(OTHER)).as_deref(), Some(OTHER));
+		// And so is the same one, held up again.
+		for _ in 0..Watch::GONE {
+			watch.see(Found::default());
+		}
+		watch.see(product(OTHER));
+		assert!(watch.see(product(OTHER)).is_some());
+	}
+
+	#[test]
+	fn looking_at_nothing_changes_nothing() {
+		let mut watch = Watch::default();
+		for _ in 0..Watch::GONE {
+			watch.see(Found::default());
+		}
+		let before = watch.clone();
+		watch.see(Found::default());
+		assert_eq!(watch, before, "or the page would be drawn at every look");
+	}
+
+	#[test]
+	fn a_code_that_names_no_product_is_mentioned_while_it_is_there() {
+		let mut watch = Watch::default();
+		let advertisement = Found {
+			product: None,
+			other_code: true,
+		};
+		assert_eq!(watch.see(advertisement), None);
+		assert!(watch.names_nothing);
+		watch.see(Found::default());
+		assert!(!watch.names_nothing);
+	}
+
+	#[test]
+	fn what_the_script_says_is_understood() {
+		let look = |json: &str| serde_json::from_str::<Look>(json).unwrap();
+		assert_eq!(look(r#""away""#), Look::Away);
+		assert_eq!(look(r#""stopped""#), Look::Stopped);
+		assert_eq!(look(r#"{"seen":"AAEC"}"#), Look::Seen("AAEC".into()));
+		assert_eq!(decoded("AAEC"), Ok(vec![0, 1, 2]));
+		let script = include_str!("camera.js");
+		for call in [
+			"async open(",
+			"async look(",
+			"async take(",
+			" freeze(",
+			" close(",
+		] {
+			assert!(script.contains(call), "{call}");
+		}
+	}
+
+	#[test]
+	fn a_camera_that_does_not_open_says_what_to_do() {
+		assert!(refusal("NotAllowedError").contains("Permissions"));
+		assert!(refusal("NotFoundError").contains("No camera"));
+		assert!(refusal("NotReadableError").contains("Another app"));
+	}
+
+	/// Reads a picture with nothing on it for this device to read. The image model
+	/// is a server that hangs up, and says whether it was called.
+	fn read_as(of: Of) -> (Result<Leftover, String>, bool) {
+		use std::rc::Rc;
+		use std::sync::Arc;
+		use std::sync::atomic::{AtomicBool, Ordering};
+
+		#[derive(Clone)]
+		struct Task(
+			Of,
+			String,
+			Rc<std::cell::RefCell<Option<Result<Leftover, String>>>>,
+		);
+
+		#[component]
+		fn Root() -> Element {
+			let Task(of, url, result) = use_context::<Task>();
+			let store = use_context::<Store>();
+			let config = use_signal(|| {
+				let mut config = config(|_| {});
+				config.voice.image_ollama_url = url;
+				config.voice.image_ollama_model = "vision".into();
+				config
+			});
+			let tracker = super::super::use_tracker(config, store, search::Sources::default());
+			let phase = use_signal(|| "");
+			use_future(move || {
+				let (of, result) = (of.clone(), result.clone());
+				async move {
+					let picture = include_bytes!("../../../assets/noto-hourglass-done.png");
+					let read = read_picture(tracker, picture.to_vec(), of, phase).await;
+					*result.borrow_mut() = Some(read);
+				}
+			});
+			rsx! {}
+		}
+
+		let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+		let url = format!("http://{}", server.local_addr().unwrap());
+		let called = Arc::new(AtomicBool::new(false));
+		let heard = called.clone();
+		std::thread::spawn(move || {
+			for _ in server.incoming() {
+				heard.store(true, Ordering::SeqCst);
+			}
+		});
+		let directory = tempfile::tempdir().unwrap();
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_time()
+			.build()
+			.unwrap();
+		let task = Task(of, url, Rc::default());
+		let result = task.2.clone();
+		runtime.block_on(async {
+			let mut dom = VirtualDom::new(Root)
+				.with_root_context(task)
+				.with_root_context(Store::at(&directory.path().join("food.sqlite3")));
+			dom.rebuild_in_place();
+			let until = std::time::Instant::now() + Duration::from_secs(20);
+			while result.borrow().is_none() && std::time::Instant::now() < until {
+				let _ = tokio::time::timeout(Duration::from_millis(100), dom.wait_for_work()).await;
+				dom.render_immediate(&mut dioxus::core::NoOpMutations);
+			}
+		});
+		let read = result.borrow_mut().take().expect("it was never read");
+		(read, called.load(Ordering::SeqCst))
+	}
+
+	#[test]
+	fn only_a_picture_of_food_is_sent() {
+		let (_, sent) = read_as(Of::Anything);
+		assert!(sent, "it can only be of food");
+		for of in [Of::Code(CODE.into()), Of::Facts(CODE.into())] {
+			let wants_facts = matches!(of, Of::Facts(_));
+			let (left, sent) = read_as(of.clone());
+			assert!(!sent, "{of:?}");
+			let left = left.unwrap();
+			assert_eq!(left.code.as_deref(), Some(CODE));
+			assert!(left.problem.is_some() || !wants_facts, "it says nothing");
+		}
+	}
+
+	#[derive(Clone)]
+	struct Setup {
+		change: fn(&mut Config),
+		camera: Camera,
+		left: Leftover,
+		phase: &'static str,
+	}
+
+	/// Draws the camera's screen as it would be on a phone.
+	fn drawn(name: &str, setup: Setup) -> String {
+		#[component]
+		fn Root() -> Element {
+			let Setup {
+				change,
+				camera,
+				left,
+				phase,
+			} = use_context::<Setup>();
+			let store = use_context::<Store>();
+			let config = use_signal(|| config(change));
+			super::super::use_tracker(config, store, search::Sources::default());
+			let reading = use_reading();
+			use_hook(move || {
+				let Reading {
+					phase: mut now,
+					left: mut after,
+					..
+				} = reading;
+				now.set(phase);
+				after.set(left);
+			});
+			rsx! {
+				main { class: "food-page",
+					div { class: "food-screen",
+						ScreenHead { title: "Picture" }
+						Viewfinder { camera, on_take: |()| {}, on_retry: |()| {} }
+					}
+				}
+			}
+		}
+		let directory = tempfile::tempdir().unwrap();
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_time()
+			.build()
+			.unwrap();
+		let _entered = runtime.enter();
+		let mut dom = VirtualDom::new(Root)
+			.with_root_context(setup)
+			.with_root_context(Store::at(&directory.path().join("food.sqlite3")));
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		preview(name, &html);
+		html
+	}
+
+	/// Whether "Take picture" can be pressed.
+	fn takes(html: &str) -> bool {
+		let (before, _) = html.split_once("Take picture</button>").unwrap();
+		let button = &before[before.rfind("<button").unwrap()..];
+		!button.contains("disabled")
+	}
+
+	#[test]
+	fn the_camera_looks_for_a_code_and_can_take_a_picture() {
+		let live = Setup {
+			change: with_model,
+			camera: Camera::Live,
+			left: Leftover::default(),
+			phase: "",
+		};
+		let html = drawn("camera", live.clone());
+		assert!(html.contains("Point at a barcode or QR code"), "{html}");
+		assert!(html.contains("food-camera-live"), "{html}");
+		assert!(
+			html.contains("Any other picture is sent to OpenRouter, for vision"),
+			"{html}"
+		);
+		assert!(takes(&html));
+		let html = drawn(
+			"camera-no-model",
+			Setup {
+				change: |_| {},
+				..live.clone()
+			},
+		);
+		assert!(html.contains(NO_MODEL), "{html}");
+		assert!(!html.contains("is sent to"), "{html}");
+		let html = drawn(
+			"camera-busy",
+			Setup {
+				phase: "Looking it up…",
+				..live
+			},
+		);
+		assert!(html.contains("Looking it up…"), "{html}");
+		assert!(!takes(&html));
+	}
+
+	#[test]
+	fn a_barcode_nobody_knows_asks_for_its_nutrition_facts_and_sends_nothing() {
+		let html = drawn(
+			"camera-unknown",
+			Setup {
+				change: with_model,
+				camera: Camera::Live,
+				left: Leftover {
+					code: Some(CODE.into()),
+					problem: None,
+				},
+				phase: "",
+			},
+		);
+		for part in [CODE, "Scan again", "Create custom food", "nutrition facts"] {
+			assert!(html.contains(part), "{part}: {html}");
+		}
+		assert!(!html.contains("is sent to"), "{html}");
+	}
+
+	#[test]
+	fn without_the_camera_there_are_other_ways() {
+		let html = drawn(
+			"camera-off",
+			Setup {
+				change: with_model,
+				camera: Camera::Off(refusal("NotAllowedError")),
+				left: Leftover::default(),
+				phase: "",
+			},
+		);
+		for part in [
+			r#"role="alert""#,
+			"Try again",
+			"Upload a picture",
+			"Type digits",
+		] {
+			assert!(html.contains(part), "{part}: {html}");
+		}
+		assert!(!takes(&html));
 	}
 }

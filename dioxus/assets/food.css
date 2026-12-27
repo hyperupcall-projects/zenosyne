@@ -1240,16 +1240,6 @@
     text-align: center;
 }
 
-:is(.food-page, .food-dialog) .food-tile[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--accent-faint);
-}
-
-.food-tile[aria-pressed="true"] .food-chip-icon {
-    background: var(--accent);
-    color: var(--on-accent);
-}
-
 .food-field {
     display: flex;
     flex-direction: column;
@@ -1483,19 +1473,6 @@
     gap: 8px;
 }
 
-.food-panel h3 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-size: 16px;
-}
-
-.food-panel h3 svg {
-    flex: none;
-    color: var(--accent);
-}
-
 .food-unknown p {
     flex: 1 1 200px;
     margin: 0;
@@ -1511,6 +1488,111 @@
 
 .food-describe {
     resize: vertical;
+}
+
+/* The camera has all the room that its buttons leave. */
+.food-camera {
+    flex: 1;
+    min-height: 120px;
+    position: relative;
+    width: calc(100% - 28px);
+    max-width: 692px;
+    margin: 10px auto 12px;
+    overflow: hidden;
+    /* A picture is as dark in any theme, and what is written on it as light. */
+    background: #111;
+    color: #fff;
+    border-radius: var(--food-radius);
+}
+
+.food-camera > :is(video, canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.food-camera > :is(video, canvas)[hidden] {
+    display: none;
+}
+
+.food-camera-say {
+    position: absolute;
+    z-index: 1;
+    top: 14px;
+    left: 50%;
+    width: max-content;
+    max-width: calc(100% - 28px);
+    margin: 0;
+    padding: 8px 14px;
+    translate: -50%;
+    background: rgb(0 0 0 / 0.62);
+    border-radius: 999px;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* Where to hold the code. A code is found anywhere in view. The corners close in
+   once there is one; style.rs has how. */
+.food-camera-frame {
+    --corner: linear-gradient(#fff, #fff);
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 50%;
+    width: min(76%, 320px);
+    height: min(46%, 220px);
+    translate: -50% -50%;
+    background:
+        var(--corner) 0 0 / 30px 4px, var(--corner) 0 0 / 4px 30px,
+        var(--corner) 100% 0 / 30px 4px, var(--corner) 100% 0 / 4px 30px,
+        var(--corner) 0 100% / 30px 4px, var(--corner) 0 100% / 4px 30px,
+        var(--corner) 100% 100% / 30px 4px, var(--corner) 100% 100% / 4px 30px;
+    background-repeat: no-repeat;
+    border-radius: 6px;
+    filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6));
+    pointer-events: none;
+}
+
+.food-camera[data-busy="true"] .food-camera-frame {
+    scale: 0.8;
+}
+
+.food-camera-off {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    height: 100%;
+    padding: 20px;
+    text-align: center;
+}
+
+.food-camera-off p {
+    max-width: 340px;
+    margin: 0;
+}
+
+.food-camera-off .food-photo-buttons {
+    justify-content: center;
+}
+
+/* The quick menus' buttons rise out of the footer below, over its last line. */
+.food-camera ~ .food-foot {
+    padding-bottom: 24px;
+}
+
+.food-camera-buttons .btn {
+    justify-content: center;
+    min-height: 48px;
+}
+
+.food-camera-buttons .primary {
+    flex: 1;
 }
 
 .food-photo-buttons .btn {

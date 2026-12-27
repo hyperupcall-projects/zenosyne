@@ -101,15 +101,21 @@ pub fn is_valid(code: &str) -> bool {
 
 /// The codes in a JPEG, PNG or WebP picture.
 pub fn read(bytes: &[u8]) -> Result<Found, String> {
-	Ok(chosen(&codes(bytes)?))
+	Ok(chosen(&codes(bytes, true)?))
+}
+
+/// The same for one of many looks through a camera. It is quicker, but misses a
+/// code that is far away, which will be held closer.
+pub fn glance(bytes: &[u8]) -> Result<Found, String> {
+	Ok(chosen(&codes(bytes, false)?))
 }
 
 #[cfg(target_os = "android")]
-fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
+fn codes(bytes: &[u8], thorough: bool) -> Result<Vec<Code>, String> {
 	use serde_json::{Value, json};
 	let answer = crate::android::run_with(
 		"dev.kofler.zenosyne.food.Barcodes",
-		&json!({}),
+		&json!({ "thorough": thorough }),
 		bytes,
 		"barcodes",
 	)
@@ -128,7 +134,7 @@ fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
+fn codes(bytes: &[u8], thorough: bool) -> Result<Vec<Code>, String> {
 	/// The longest sides tried. A large photo is mostly noise between the bars;
 	/// a barcode far away needs more of it.
 	const SIDES: [u32; 3] = [1000, 1800, 600];
@@ -136,7 +142,8 @@ fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
 	let longest = picture.width().max(picture.height());
 	let mut tried = HashSet::new();
 	let mut square = None;
-	for side in SIDES.map(|side| side.min(longest)) {
+	let sides = if thorough { &SIDES[..] } else { &SIDES[..1] };
+	for side in sides.iter().map(|side| *side.min(&longest)) {
 		if !tried.insert(side) {
 			continue;
 		}
@@ -254,6 +261,13 @@ mod tests {
 				}
 			);
 		}
+	}
+
+	#[test]
+	fn a_glance_reads_a_code_held_close() {
+		let picture = encoded(&drawn("7394376616228"), ImageFormat::Jpeg);
+		assert_eq!(glance(&picture), read(&picture));
+		assert!(glance(&picture).unwrap().product.is_some());
 	}
 
 	#[test]

@@ -27,6 +27,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The Food Tracker's scanner shows the camera in the page; see
+         src/food/camera.js. Having this here means that MediaInput.kt must ask
+         for it too before it opens the camera app. -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Fitness Tracker (sources in android/kotlin/dev/kofler/zenosyne/fitness).
          The position is used while a workout is recorded, and from the
@@ -86,6 +90,8 @@
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <application android:hasCode="true" android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

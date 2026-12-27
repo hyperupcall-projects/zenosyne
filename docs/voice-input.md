@@ -270,8 +270,8 @@ Recording can also start from the footer's
 [left button](./tasks.md#the-quick-menu), which begins listening as soon as
 **Record voice** is picked.
 
-**Take picture** opens Android's camera app at full resolution, and **Upload file
-or screenshot** opens the file picker. The picture appears in the sheet while it
+**Take picture** opens Android's camera app at full resolution, after asking for the
+camera permission when first used. **Upload file or screenshot** opens the file picker. The picture appears in the sheet while it
 is read. Pasting a screenshot into the text box reads a copied image URI. PNG, JPEG and WebP images up to 20 MB use the same recognition request,
 provider selection and validation as desktop. Proposals retain edits as you switch
 between them. Add saves the selected event and keeps the remaining proposals open.

@@ -37,12 +37,7 @@ pub(super) async fn look_up(tracker: Tracker, parsed: Parsed) -> Result<(), Stri
 	problems.extend(failed);
 	let mut shown = tracker.matches;
 	shown.set(matches);
-	// In place of the words. A picture's screen stays under this one, to take
-	// another.
-	if tracker.screens.peek().last() == Some(&Screen::Describe) {
-		tracker.back();
-	}
-	tracker.open(Screen::Review);
+	tracker.show(Screen::Review);
 	if !problems.is_empty() {
 		let mut error = tracker.error;
 		error.set(Some(problems.join(" ")));

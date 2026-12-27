@@ -5,14 +5,12 @@
 //! the + has for everything else. After OpenNutriTracker's `features/add_meal`
 //! and `features/scanner`.
 
-use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::search::{self, Filter, Found};
 use zenosyne_core::food::{Food, Unit};
 use zenosyne_core::units::Units;
 
-use super::picture::PicturePanel;
 use super::widgets::{Icon, empty, icon, thumb};
 use super::{Screen, ScreenHead, Tracker, worker};
 
@@ -57,7 +55,6 @@ pub fn Add() -> Element {
 			List::Search(Filter::All)
 		}
 	});
-	let mut picture = use_signal(|| false);
 	// What was searched for last, with every search a new number.
 	let mut asked = use_signal(|| (0u32, String::new()));
 	let mut found = use_signal(|| None::<Found>);
@@ -162,13 +159,16 @@ pub fn Add() -> Element {
 					button {
 						class: "food-tile",
 						r#type: "button",
-						aria_pressed: picture().to_string(),
-						onclick: move |_| {
-							error.set(None);
-							picture.toggle();
-						},
+						onclick: move |_| tracker.open(Screen::Picture),
 						span { class: "food-chip-icon", {icon(Icon::Camera, 24)} }
 						"Picture"
+					}
+					button {
+						class: "food-tile",
+						r#type: "button",
+						onclick: move |_| tracker.capture(Screen::Upload),
+						span { class: "food-chip-icon", {icon(Icon::Upload, 24)} }
+						"Upload"
 					}
 					button {
 						class: "food-tile",
@@ -188,10 +188,6 @@ pub fn Add() -> Element {
 						"Manual"
 					}
 				}
-			}
-			if picture() {
-				Back { undo: move |()| picture.set(false) }
-				PicturePanel {}
 			}
 			div { class: "food-filters", role: "tablist", aria_label: "Show",
 				for item in List::ALL {

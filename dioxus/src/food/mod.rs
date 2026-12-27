@@ -8,8 +8,9 @@
 //! - **Statistics**: energy, macros, water and weight over time.
 //! - **Settings**: the profile the goals come from, recipes and preferences.
 //!
-//! The + between them fans out the ways to add food and water: by voice, from a
-//! picture, a recipe or meal from before, or typed in ([`Navigation`]). Over the
+//! The + between them fans out the ways to add food and water: by voice, with the
+//! camera, a recipe or meal from before, typed in, or from a picture that was
+//! taken before ([`Navigation`]). Over the
 //! tabs open the screens for that, one on top of the other ([`Screen`]), and
 //! small sheets ([`dialogs::Dialog`]).
 
@@ -99,8 +100,10 @@ enum Screen {
 	Add,
 	/// Food and drinks in words, spoken or typed.
 	Describe,
-	/// Whatever a photo shows.
+	/// Whatever is in front of the camera.
 	Picture,
+	/// A picture that was taken before.
+	Upload,
 	/// Food or water typed in by hand.
 	Manual,
 	/// What was read from words or a photo, before it is saved.
@@ -233,8 +236,12 @@ struct Tracker {
 	matches: Signal<Vec<Match>>,
 	/// What is typed in by hand.
 	draft: manual::Draft,
-	/// Whether the screen that opens next begins with the microphone.
+	/// Whether the screen that opens next begins with the microphone, or by
+	/// choosing a picture.
 	captures: Signal<bool>,
+	/// The codes the camera saw. Kept here, as its screen closes over each one it
+	/// opens.
+	watch: Signal<picture::Watch>,
 	/// What the search field holds, kept while a result is open.
 	query: Signal<String>,
 	notice: Signal<Option<Notice>>,
@@ -325,16 +332,36 @@ impl Tracker {
 		self.tab.set(tab);
 	}
 
+	/// Opens what was read. Words and a chosen picture make way for it. The camera
+	/// stays under it, to scan another.
+	fn show(self, screen: Screen) {
+		if matches!(
+			self.screens.peek().last(),
+			Some(Screen::Describe | Screen::Upload)
+		) {
+			self.back();
+		}
+		self.open(screen);
+	}
+
+	/// Opens a screen that begins with the microphone or by choosing a picture.
+	fn capture(mut self, screen: Screen) {
+		self.captures.set(true);
+		self.open(screen);
+	}
+
 	/// Opens a screen to add something to the day in view.
 	fn start(mut self, screen: Screen) {
 		self.target.set(self.shown_day());
 		self.query.set(String::new());
 		self.draft.begin("");
-		self.captures.set(matches!(screen, Screen::Describe));
+		self.watch.set(picture::Watch::default());
+		self.captures
+			.set(matches!(screen, Screen::Describe | Screen::Upload));
 		self.open(screen);
 	}
 
-	/// Whether the screen that just opened should listen right away. Only the first time: not when it is come back to.
+	/// Whether the screen that just opened should begin right away. Only the first time: not when it is come back to.
 	fn captures_now(mut self) -> bool {
 		self.captures.replace(false)
 	}
@@ -468,6 +495,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let matches = use_signal(Vec::new);
 	let draft = manual::use_draft();
 	let captures = use_signal(|| false);
+	let watch = use_signal(picture::Watch::default);
 	let query = use_signal(String::new);
 	let order = use_signal(Order::default);
 	let mut notice = use_signal(|| None);
@@ -506,6 +534,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 		matches,
 		draft,
 		captures,
+		watch,
 		query,
 		notice,
 		error,
@@ -613,6 +642,7 @@ fn Shell() -> Element {
 						Screen::Add => rsx! { add::Add {} },
 						Screen::Describe => rsx! { reviewing::Describe {} },
 						Screen::Picture => rsx! { picture::Picture {} },
+						Screen::Upload => rsx! { picture::Upload {} },
 						Screen::Manual => rsx! { manual::Manual {} },
 						Screen::Review => rsx! { reviewing::Review {} },
 						Screen::Detail(food) => rsx! { detail::Detail { food: *food } },
@@ -662,8 +692,8 @@ fn Tabs(message: Option<Element>) -> Element {
 	}
 }
 
-/// The ways to add food and water. Voice, Picture and Manual have the pictures
-/// that they have in the calendar's quick menu.
+/// The ways to add food and water. All but the recipe have the pictures that they
+/// have in the calendar's quick menu.
 fn ways(tracker: Tracker) -> Vec<Circle> {
 	let recipe = crate::more::moving_icon(
 		"capture-icon",
@@ -680,6 +710,7 @@ fn ways(tracker: Tracker) -> Vec<Circle> {
 			Capture::Manual.colored_icon(),
 			Screen::Manual,
 		),
+		("Upload", Capture::Upload.colored_icon(), Screen::Upload),
 	]
 	.into_iter()
 	.map(|(name, picture, screen)| {
@@ -707,11 +738,13 @@ fn Navigation() -> Element {
 		}
 	};
 	let circles = ways(tracker);
+	// What does not fit around the button goes above the rest.
+	let inner = circles.len().min(quick_menu::RING);
 	let add = fan(
 		"food-add",
 		"Add food or water",
 		("food-nav-fan", "food-nav-add"),
-		&quick_menu::fan(&[circles.len()]),
+		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
 		icon(Icon::Plus, 26),
 	);

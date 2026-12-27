@@ -18,7 +18,7 @@ one off it. **+** and everything on the page are then about the day you picked.
 **Home** in the bar goes back to today.
 
 **+** in the bar works as the [quick menu](./tasks.md#the-quick-menu) does: press it,
-slide to one of the [four ways to add](#adding-food-and-water) and let go. Your
+slide to one of the [five ways to add](#adding-food-and-water) and let go. Your
 weight is logged under **Statistics** or on [Me](./me.md).
 
 - **Calories left**, over a bar as wide as the day's adjusted budget: the daily
@@ -58,18 +58,19 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   then get a list to check before it is saved. It uses the provider chosen under
   [Voice input](./voice-input.md). What was said can also be typed. A plain list is
   read on the device, and anything else goes to the text model.
-- **Picture** asks what it is a picture of, because that decides where it goes:
-  - **Package** is read on the device and never sent. A barcode or QR code opens its
-    product. If there is none, or its product is unknown or lacks values, the
-    nutrition facts are read into a new food, for you to check, name and save. A
-    barcode that nobody knows is kept for the nutrition facts you scan next. Its
-    digits can also be typed.
-  - **Food** sends the picture to the image model you chose under
-    [Voice input](./voice-input.md), which names the food and drinks it can see, as
-    a list to check. There is no model until you choose one.
-
-  A package's picture with nothing to read in it is only sent if you tap **Send it
-  to** below it.
+- **Picture** shows the camera in the app and looks for a barcode or QR code all the
+  while. The first one it can read turns the camera off and opens its product, for you
+  to say how much and add it. **Back** returns to the camera, to scan another.
+  - **Take picture** is for what has no code. Nutrition facts are read on the device
+    into a new food, for you to check, name and save. Any other picture is sent to the
+    image model you chose under [Voice input](./voice-input.md), which names the food
+    and drinks it can see, as a list to check. There is no model until you choose one,
+    and nothing is sent before that. The note under the button says where it goes.
+  - A barcode that nobody knows is kept for the nutrition facts you take a picture of
+    next, which is then never sent. **Scan again** forgets it.
+  - **Type digits** is for a barcode the camera cannot read.
+- **Upload** opens your pictures at once, and reads the one you choose in the same way:
+  first on the device for a code or nutrition facts, and else as food.
 - **Add Recipe** lists your recipes and the meals of the last 90 days. **+** beside
   one adds it as it is. Tapping it first lets you change the amounts, and of a
   meal also leave something out. Foods logged within an hour and a half of each
@@ -103,6 +104,8 @@ Reaching the day's water goal sends a leaf to the Life tree.
 
 ### Reading a package
 
+What the camera sees while it looks for a code never leaves the device, and is not kept.
+
 - **Barcodes and QR codes** are found by [ML Kit](https://developers.google.com/ml-kit/vision/barcode-scanning/android),
   with the model that comes in the app, so without Google Play services. A QR code
   counts when it has the product's number in it, by itself or in a
@@ -132,7 +135,7 @@ is not the same as 0. The star saves it.
 
 **Recipes** add up several foods into one, by weight and by serving. Changing or
 deleting one leaves what was logged from it alone. An ingredient is searched for,
-or added by a picture, words or by hand.
+or added with the camera, a picture, words or by hand.
 
 ## Statistics
 
@@ -209,7 +212,7 @@ the male and female equations, unless another reference is chosen.
 | To | What |
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
-| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or the photo of food, when you choose to send one. Never that of a package, unless you tap **Send it to** |
+| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or a picture you took or chose in which the device found no code or nutrition facts. Never what the camera sees before you tap **Take picture** |
 | Your sync server | What is recorded, like all other shared data |
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an
@@ -229,6 +232,7 @@ export as CSV or JSON, splitting a day into meals, Health Connect, the home scre
 | Formulas, databases, search, reading lists and barcodes, storage | `core/src/food/` |
 | Reading text in pictures, and what a label's text means | `core/src/ocr/`, `core/src/food/label.rs` |
 | ML Kit | `dioxus/android/kotlin/dev/kofler/zenosyne/food/` |
+| The camera | `dioxus/src/food/camera.js`, asked for pictures by `dioxus/src/food/picture.rs` |
 | The page | `dioxus/src/food/`, styled by `dioxus/assets/food.css` |
 
 Its tests use a database in a directory of their own and recorded answers.
