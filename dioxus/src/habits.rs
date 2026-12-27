@@ -2077,22 +2077,32 @@ mod tests {
 		let html = render(ui, vec![habit.clone(), unassigned]);
 		assert!(!html.contains(">Read<"), "{html}");
 
+		habit.distraction = true;
+		let available = Habit::new("read", "Read");
+		let mut archived = Habit::new("old", "Archived distraction");
+		archived.archived = true;
+		archived.distraction = true;
 		let html = render(
 			Ui {
 				tab: Tab::Settings,
 				..Ui::default()
 			},
-			vec![habit],
+			vec![habit, available, archived],
 		);
 		assert_offers(
 			&html,
 			&[
 				"Hide archived habits",
 				"Hide completed on Home",
+				"Distracting habits",
+				"Remove Run from distraction habits",
+				"Add a habit",
+				">Read</option>",
 				"Export all as CSV",
 			],
 		);
 		assert!(!html.contains("Add section"), "{html}");
+		assert!(!html.contains("Archived distraction"), "{html}");
 	}
 
 	#[test]

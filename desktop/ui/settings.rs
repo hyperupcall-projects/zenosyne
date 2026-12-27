@@ -31,7 +31,6 @@ const SLEEP_INFO: &str = "Each row is the night ending on that weekday. Bedtimes
 const GOOGLE_OAUTH_INFO: &str = "Create a Desktop OAuth client in Google Cloud; enable the Calendar API, Tasks API, and the Gmail API. Allow http://127.0.0.1 as a redirect.";
 const TASKS_INFO: &str = "A task cannot leave the Inbox until every required field is filled in.";
 const DEFAULT_DURATION_INFO: &str = "How long a task without an estimated time lasts once you give it a time or put it in a time block. Tasks already scheduled keep their length.";
-const DISTRACTION_INFO: &str = "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.";
 const SLACK_INFO: &str = "Done through the Zenosyne Slack bridge, which must be running. Connect each workspace with the bridge's private link so it may change your status and notifications. Changes end with the time block, and are undone when the routine ends or Zenosyne closes.";
 const GMAIL_INFO: &str = "Use to fetch the title and description of Gmail emails from their URL, and to list contacts under People.";
 
@@ -122,8 +121,6 @@ fn days_shown<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 }
 
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	// There is one settings page rather than one per tab: everything is set
-	// from the same place.
 	let content = column![
 		section("Preferences", preferences(state, metrics), metrics),
 		section(
@@ -138,7 +135,6 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			metrics
 		),
 		section_with_info("Tasks", TASKS_INFO, tasks(state, metrics), metrics),
-		section("Habits", habits(state, metrics), metrics),
 		section(
 			"Database sync",
 			state.sync_server.view(
@@ -1415,63 +1411,6 @@ fn tasks<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	)
 }
 
-/// Habit settings. Distracting habits are the ones a time block's
-/// "Distracted" button asks about.
-fn habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	subsection_with_info(
-		"Distracting habits",
-		DISTRACTION_INFO,
-		distraction_habits(state, metrics),
-		metrics,
-	)
-}
-
-/// The habits a time block's "Distracted" button asks about.
-fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
-	use crate::habits::Action;
-	let library = &state.habits.library;
-	let chosen = library.distraction_habits();
-	let mut section = column![].spacing(metrics.spacing);
-	for habit in &chosen {
-		let remove = button(text("Remove").size(metrics.label()))
-			.style(crate::ui::controls::secondary)
-			.on_press(Message::Habits(Action::SetDistraction(
-				habit.id.clone(),
-				false,
-			)));
-		let name = text(habit.name.as_str()).size(metrics.label());
-		let entry: Element<'a, Message> = if metrics.breakpoint.is_compact() {
-			column![name, remove].spacing(2.0).width(Fill).into()
-		} else {
-			row![name.width(Fill), remove]
-				.spacing(metrics.spacing)
-				.align_y(Center)
-				.into()
-		};
-		section = section.push(entry);
-	}
-	let available: Vec<CalendarOption> = library
-		.habits
-		.iter()
-		.filter(|habit| !habit.distraction && !habit.archived)
-		.map(|habit| CalendarOption {
-			id: habit.id.clone(),
-			name: habit.name.clone(),
-		})
-		.collect();
-	if !available.is_empty() {
-		section = section.push(
-			crate::ui::controls::pick_list(available, None::<CalendarOption>, |option| {
-				Message::Habits(Action::SetDistraction(option.id, true))
-			})
-			.placeholder("Add a habit")
-			.text_size(metrics.label())
-			.width(Fill),
-		);
-	}
-	indent(section.into(), metrics)
-}
-
 /// Services a pasted link can come from, and the accounts each one reads as.
 fn integrations<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let accounts = &state.accounts;
@@ -1886,7 +1825,7 @@ mod tests {
 	}
 
 	#[test]
-	fn settings_sections_keep_calendar_reminders_tasks_and_habits_together() {
+	fn settings_sections_keep_calendar_reminders_and_tasks_together() {
 		use iced_test::{Simulator, core::Settings};
 
 		let state = State::blank();
@@ -1898,15 +1837,13 @@ mod tests {
 			"Google Calendar",
 			"Reminders",
 			"Google Tasks",
-			"Distracting habits",
 			"Database sync",
 		]
 		.into_iter()
 		.map(|label| ui.find(label).unwrap().bounds().y)
 		.collect();
 		assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
-		assert!(ui.find("Habits").is_ok());
-		assert!(ui.find("Distraction habits").is_err());
+		assert!(ui.find("Distracting habits").is_err());
 	}
 
 	#[test]
@@ -1996,52 +1933,6 @@ mod tests {
 				"at {width}px"
 			);
 		}
-	}
-
-	#[test]
-	fn distraction_habits_are_listed_added_and_removed_at_every_width() {
-		use crate::habits::{Action, Habit};
-		use iced_test::{Simulator, core::Settings};
-
-		let mut state = State::blank();
-		let mut phone = Habit::new("phone", "Check phone");
-		phone.distraction = true;
-		let mut old = Habit::new("old", "Archived distraction");
-		old.distraction = true;
-		old.archived = true;
-		state.habits.library.habits = vec![phone, old, Habit::new("read", "Read a book")];
-
-		for width in [200.0, 420.0, 900.0] {
-			let size = iced::Size::new(width, 900.0);
-			let metrics = Metrics::of(size);
-			let mut ui = Simulator::with_size(Settings::default(), size, habits(&state, &metrics));
-			assert!(ui.find("Distracting habits").is_ok(), "{width}");
-			let mut ui = Simulator::with_size(
-				Settings::default(),
-				size,
-				distraction_habits(&state, &metrics),
-			);
-			assert!(ui.find("Check phone").is_ok(), "{width}");
-			assert!(ui.find("Archived distraction").is_err(), "{width}");
-			let remove = ui.find("Remove").unwrap().bounds();
-			assert!(remove.x + remove.width <= width, "cut off at {width}");
-			let _ = ui.click("Remove").unwrap();
-			assert!(ui.into_messages().any(|message| matches!(
-				message,
-				Message::Habits(Action::SetDistraction(id, false)) if id == "phone"
-			)));
-		}
-
-		let _ = crate::habits::update(&mut state, Action::SetDistraction("read".into(), true));
-		let _ = crate::habits::update(&mut state, Action::SetDistraction("phone".into(), false));
-		let names: Vec<_> = state
-			.habits
-			.library
-			.distraction_habits()
-			.iter()
-			.map(|habit| habit.name.as_str())
-			.collect();
-		assert_eq!(names, ["Read a book"]);
 	}
 
 	#[test]

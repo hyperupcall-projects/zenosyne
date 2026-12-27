@@ -266,6 +266,7 @@ fn preferences(ctx: Ctx, library: &Library) -> Element {
 				}
 			}
 		}
+		DistractionHabits { saved: ctx.saved }
 		div { class: "food-card habit-field",
 			h3 { "Habit records" }
 			p { class: "habit-hint", "Export scores, checkmarks, and recorded values for all habits." }
@@ -274,5 +275,97 @@ fn preferences(ctx: Ctx, library: &Library) -> Element {
 				if exporting { "Exporting…" } else { "Export all as CSV" }
 			}
 		}
+	}
+}
+
+fn set_distraction(path: Option<PathBuf>, id: &str, value: bool) -> Result<Saved, String> {
+	let (storage, mut library) = Storage::load(path)?;
+	library
+		.habit_mut(id)
+		.ok_or("This habit no longer exists")?
+		.distraction = value;
+	storage.save(&library)?;
+	Ok(Saved {
+		library,
+		storage,
+		error: None,
+	})
+}
+
+#[component]
+fn DistractionHabits(mut saved: Signal<Saved>) -> Element {
+	let names = try_use_context::<EventNames>();
+	let mut error = use_signal(|| None::<String>);
+	let update = use_callback(move |(id, value): (String, bool)| {
+		let path = saved.peek().storage.path().map(|path| path.to_owned());
+		match set_distraction(path, &id, value) {
+			Ok(updated) => {
+				if let Some(EventNames(mut names)) = names {
+					names.set(updated.library.clone());
+				}
+				saved.set(updated);
+				error.set(None);
+			}
+			Err(message) => error.set(Some(message)),
+		}
+	});
+	let saved = saved.read();
+	let chosen = saved.library.distraction_habits();
+	let available: Vec<_> = saved
+		.library
+		.habits
+		.iter()
+		.filter(|habit| !habit.distraction && !habit.archived)
+		.collect();
+	rsx! {
+		section { class: "food-card habit-field", aria_label: "Distracting habits",
+			h3 { "Distracting habits" }
+			p { class: "habit-hint", "The Distracted button in a time block lists these habits and records the one you choose." }
+			for habit in chosen {
+				div { class: "settings-field", key: "{habit.id}",
+					span { "{habit.name}" }
+					button { class: "btn", r#type: "button", aria_label: "Remove {habit.name} from distraction habits",
+						onclick: { let id = habit.id.clone(); move |_| update.call((id.clone(), false)) },
+						"Remove"
+					}
+				}
+			}
+			if !available.is_empty() {
+				label { class: "habit-field",
+					span { class: "habit-field-label", "Add a habit" }
+					select { class: "client-input", value: "",
+						onchange: move |event: FormEvent| {
+							let id = event.value();
+							if !id.is_empty() { update.call((id, true)); }
+						},
+						option { value: "", selected: true, disabled: true, "Add a habit" }
+						for habit in available { option { key: "{habit.id}", value: "{habit.id}", "{habit.name}" } }
+					}
+				}
+			}
+			if let Some(message) = error() { p { class: "error-text", role: "alert", "{message}" } }
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn distraction_selection_preserves_other_habits_and_can_be_removed() {
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("habits.sqlite3");
+		let (storage, mut library) = Storage::load(Some(path.clone())).unwrap();
+		library.habits.push(Habit::new("phone", "Phone"));
+		library.habits.push(Habit::new("walk", "Walk"));
+		storage.save(&library).unwrap();
+		set_distraction(Some(path.clone()), "phone", true).unwrap();
+		let saved = read(Some(path.clone()));
+		assert_eq!(saved.library.distraction_habits()[0].id, "phone");
+		assert_eq!(saved.library.habits[1], library.habits[1]);
+		set_distraction(Some(path.clone()), "phone", false).unwrap();
+		assert!(read(Some(path)).library.distraction_habits().is_empty());
+		assert!(set_distraction(None, "phone", true).is_err());
 	}
 }

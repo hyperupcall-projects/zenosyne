@@ -638,23 +638,16 @@ pub fn set_counting(phone: &mut DeviceSettings, on: bool) {
 	phone.record_alone &= on;
 }
 
-/// The switch that counts steps, in the app's Settings and in setup.
+/// Introduces automatic step counting during setup.
 #[component]
 pub(crate) fn StepCounting(
 	config: Signal<Config>,
-	/// Settings has a heading with the explanation behind it. Setup has its
-	/// own title, and says it in full.
-	heading: bool,
 	#[props(default = device::has_step_sensor())] has_sensor: bool,
 ) -> Element {
 	let error = use_signal(|| None::<String>);
 	let on = config.read().fitness_device.count_steps;
 	rsx! {
-		if heading {
-			crate::sleep::InfoTitle { title: "Fitness Tracker", info: HOW_STEPS_COUNT }
-		} else {
-			p { "{HOW_STEPS_COUNT}" }
-		}
+		p { "{HOW_STEPS_COUNT}" }
 		if has_sensor {
 			crate::sleep_alarms::Switch {
 				label: COUNT_STEPS,

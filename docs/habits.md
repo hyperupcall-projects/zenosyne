@@ -110,7 +110,7 @@ removes the repetition.
 
 ## Distraction habits
 
-Habits to avoid can be marked as **distraction habits** in Settings → Habits. Focus
+Choose **Distracting habits** in Habits → Settings. Focus
 mode's **Distracted** offers them, and records a slip on the one you
 choose (see [Distractions](./time-blocks.md#distractions)).
 

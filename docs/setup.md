@@ -235,7 +235,7 @@ The [Fitness Tracker](fitness-tracker.md#steps) can count your steps all day wit
 
 If you said no before, Android may not ask again: allow **Physical activity** in Android's **Settings → Apps → Zenosyne → Permissions**.
 
-Setup leaves this page out on a device without a step sensor. Whether steps are counted is set on each phone, and can be changed later under **Settings → Fitness Tracker**.
+Setup leaves this page out on a device without a step sensor. The setting is per phone. Change it under **Fitness Tracker → Settings → Steps**.
 
 ## Power button (optional)
 

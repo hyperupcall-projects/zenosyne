@@ -360,6 +360,7 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 			.spacing(8)
 			.into()
 		),
+		distraction_habits(state, metrics),
 		card(
 			column![
 				text("Habit records").size(metrics.label() + 2.0),
@@ -375,4 +376,108 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 	.spacing(10)
 	.width(Fill)
 	.into()
+}
+
+#[derive(Clone, PartialEq)]
+struct HabitChoice<'a> {
+	id: &'a str,
+	name: &'a str,
+}
+
+impl std::fmt::Display for HabitChoice<'_> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(self.name)
+	}
+}
+
+fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	let library = &state.habits.library;
+	let mut body = column![
+		text("Distracting habits").size(metrics.label() + 2.0),
+		text(
+			"The Distracted button in a time block lists these habits and records the one you choose."
+		)
+		.size(metrics.label())
+		.style(medium),
+	]
+	.spacing(8);
+	for habit in library.distraction_habits() {
+		let remove = control("Remove", metrics)
+			.on_press(msg(Action::SetDistraction(habit.id.clone(), false)));
+		let name = text(habit.name.as_str()).size(metrics.label());
+		let entry: Element<'_, Message> = if metrics.breakpoint.is_compact() {
+			column![name, remove].spacing(2.0).width(Fill).into()
+		} else {
+			row![name.width(Fill), remove]
+				.spacing(metrics.spacing)
+				.align_y(Alignment::Center)
+				.into()
+		};
+		body = body.push(entry);
+	}
+	let available: Vec<_> = library
+		.habits
+		.iter()
+		.filter(|habit| !habit.distraction && !habit.archived)
+		.map(|habit| HabitChoice {
+			id: &habit.id,
+			name: &habit.name,
+		})
+		.collect();
+	if !available.is_empty() {
+		body = body.push(
+			controls::pick_list(available, None::<HabitChoice<'_>>, |habit| {
+				msg(Action::SetDistraction(habit.id.to_owned(), true))
+			})
+			.placeholder("Add a habit")
+			.text_size(metrics.label())
+			.width(Fill),
+		);
+	}
+	card(body.into())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use iced_test::{Simulator, core::Settings};
+
+	#[test]
+	fn distraction_habits_are_listed_added_and_removed_in_habits_settings() {
+		let mut state = State::blank();
+		state.habits.tab = Tab::Settings;
+		let mut phone = model::Habit::new("phone", "Check phone");
+		phone.distraction = true;
+		let mut old = model::Habit::new("old", "Archived distraction");
+		old.distraction = true;
+		old.archived = true;
+		state.habits.library.habits = vec![phone, old, model::Habit::new("read", "Read a book")];
+
+		for width in [200.0, 420.0, 900.0] {
+			let size = iced::Size::new(width, 900.0);
+			let metrics = Metrics::of(size);
+			let mut ui = Simulator::with_size(Settings::default(), size, view(&state, &metrics));
+			assert!(ui.find("Distracting habits").is_ok(), "{width}");
+			assert!(ui.find("Check phone").is_ok(), "{width}");
+			assert!(ui.find("Archived distraction").is_err(), "{width}");
+			let remove = ui.find("Remove").unwrap().bounds();
+			assert!(remove.x + remove.width <= width, "cut off at {width}");
+			let _ = ui.click("Remove").unwrap();
+			assert!(ui.into_messages().any(|message| matches!(
+				message,
+				Message::Habits(Action::SetDistraction(id, false)) if id == "phone"
+			)));
+		}
+
+		let _ = crate::habits::update(&mut state, Action::SetDistraction("read".into(), true));
+		let _ = crate::habits::update(&mut state, Action::SetDistraction("phone".into(), false));
+		let names: Vec<_> = state
+			.habits
+			.library
+			.distraction_habits()
+			.into_iter()
+			.map(|habit| habit.name.as_str())
+			.collect();
+		assert_eq!(names, ["Read a book"]);
+	}
 }
