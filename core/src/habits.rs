@@ -9,8 +9,7 @@
 //! and `StreakList`, so a record scores the same here as in Loop. Added to that:
 //! a times-per-day goal, a goal on chosen weekdays, an "Avoided it" habit that is
 //! a success on every day it is not done, recording how many times a day it was
-//! done, skip days and question marks being set per habit instead of globally,
-//! and habits being grouped into sections.
+//! done, and skip days and question marks being set per habit.
 //!
 //! A habit's [`Kind`] alone decides what counts as success. Any habit can also
 //! record a number each day, with a target ([`Measure`]). That is kept for the
@@ -23,6 +22,7 @@
 pub mod day_mark;
 mod events;
 pub mod store;
+pub mod tracker;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -1389,7 +1389,7 @@ impl SortKey {
 impl std::fmt::Display for SortKey {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str(match self {
-			Self::Manual => "Manually",
+			Self::Manual => "Saved order",
 			Self::Name => "By name",
 			Self::Color => "By color",
 			Self::Score => "By score",
@@ -1398,7 +1398,7 @@ impl std::fmt::Display for SortKey {
 	}
 }
 
-/// A named group in the habit list.
+/// A group from older versions, retained in the stored library.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {
 	pub id: String,
@@ -1587,16 +1587,23 @@ impl Library {
 		computed: &impl Fn(&str) -> Option<&'a Computed>,
 		today: NaiveDate,
 	) -> Vec<&'a Habit> {
-		let status = |habit: &Habit| {
-			computed(&habit.id).map_or(Status::Unknown, |computed| computed.status(today))
-		};
+		self.ordered(computed, today, self.hide_completed)
+	}
+
+	fn ordered<'a>(
+		&'a self,
+		computed: &impl Fn(&str) -> Option<&'a Computed>,
+		today: NaiveDate,
+		hide_completed: bool,
+	) -> Vec<&'a Habit> {
+		let status = |habit: &Habit| tracker::status(computed(&habit.id), today);
 		let score =
 			|habit: &Habit| computed(&habit.id).map_or(0.0, |computed| computed.score(today));
 		let mut habits: Vec<&Habit> = self
 			.habits
 			.iter()
 			.filter(|habit| !(self.hide_archived && habit.archived))
-			.filter(|habit| !(self.hide_completed && status(habit).completed()))
+			.filter(|habit| !(hide_completed && status(habit).completed()))
 			.collect();
 		match self.sort {
 			SortKey::Manual => {}

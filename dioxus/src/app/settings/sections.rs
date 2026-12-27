@@ -1,6 +1,5 @@
-//! Calendar ordering, task destinations and distraction habits share desktop's data.
+//! Calendar ordering and task destinations share desktop's data.
 use super::*;
-use zenosyne_core::habits::store::Storage;
 
 #[derive(Clone)]
 enum Change {
@@ -321,69 +320,6 @@ pub(super) fn Tasks(config: Signal<Config>, calendars: Vec<calendar::Calendar>) 
 	}
 }
 
-fn set_distraction(
-	path: Option<std::path::PathBuf>,
-	id: &str,
-	value: bool,
-) -> Result<zenosyne_core::habits::Library, String> {
-	let (storage, mut library) = Storage::load(path)?;
-	let habit = library
-		.habits
-		.iter_mut()
-		.find(|habit| habit.id == id)
-		.ok_or("This habit no longer exists")?;
-	habit.distraction = value;
-	storage.save(&library)?;
-	Ok(library)
-}
-
-#[component]
-pub(super) fn DistractionHabits() -> Element {
-	let SyncState {
-		mut habit_names, ..
-	} = use_context::<SyncState>();
-	let mut error = use_signal(|| None::<String>);
-	let update = use_callback(move |(id, value): (String, bool)| {
-		match set_distraction(zenosyne_core::task_db::path(), &id, value) {
-			Ok(library) => {
-				habit_names.set(library);
-				error.set(None);
-			}
-			Err(message) => error.set(Some(message)),
-		}
-	});
-	let library = habit_names.read();
-	let chosen = library.distraction_habits();
-	let available: Vec<_> = library
-		.habits
-		.iter()
-		.filter(|habit| !habit.distraction && !habit.archived)
-		.collect();
-	rsx! {
-		section { class: "settings-section", aria_label: "Habits",
-			h3 { class: "settings-heading", "Habits" }
-			sleep::InfoTitle { title: "Distracting habits", info: "\"Distracted\" in a time block asks which of these it was, then records it on that habit. Create habits from the Habits page.", sub: true }
-			for habit in chosen.iter() {
-				div { class: "settings-field", key: "{habit.id}",
-					span { "{habit.name}" }
-					button { class: "btn", r#type: "button", aria_label: "Remove {habit.name} from distraction habits",
-						onclick: { let id = habit.id.clone(); move |_| update.call((id.clone(), false)) }, "Remove"
-					}
-				}
-			}
-			if !available.is_empty() {
-				label { r#for: "settings-add-distraction", "Add a habit" }
-				select { id: "settings-add-distraction", class: "client-input", value: "",
-					onchange: move |event: FormEvent| { let id = event.value(); if !id.is_empty() { update.call((id, true)); } },
-					option { value: "", selected: true, disabled: true, "Add a habit" }
-					for habit in available { option { key: "{habit.id}", value: "{habit.id}", "{habit.name}" } }
-				}
-			}
-			if let Some(message) = error() { p { class: "error-text", role: "alert", "{message}" } }
-		}
-	}
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -472,31 +408,6 @@ mod tests {
 			let saved = Change::Destination(destination, None).save(&path).unwrap();
 			assert_eq!(*destination.value(&saved.calendar), None);
 		}
-	}
-
-	#[test]
-	fn distraction_selection_preserves_other_habits_and_can_be_removed() {
-		use zenosyne_core::habits::{Habit, Library};
-		let directory = tempfile::tempdir().unwrap();
-		let path = directory.path().join("habits.sqlite3");
-		let (storage, _) = Storage::load(Some(path.clone())).unwrap();
-		let mut library = Library::default();
-		library.habits.push(Habit::new("phone", "Phone"));
-		library.habits.push(Habit::new("walk", "Walk"));
-		storage.save(&library).unwrap();
-		set_distraction(Some(path.clone()), "phone", true).unwrap();
-		let (_, saved) = Storage::load(Some(path.clone())).unwrap();
-		assert_eq!(saved.distraction_habits()[0].id, "phone");
-		assert_eq!(saved.habits[1], library.habits[1]);
-		set_distraction(Some(path.clone()), "phone", false).unwrap();
-		assert!(
-			Storage::load(Some(path))
-				.unwrap()
-				.1
-				.distraction_habits()
-				.is_empty()
-		);
-		assert!(set_distraction(None, "phone", true).is_err());
 	}
 
 	#[test]

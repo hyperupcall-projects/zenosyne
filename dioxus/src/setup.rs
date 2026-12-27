@@ -801,9 +801,9 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 			crate::sleep_alarms::Permissions {}
 		},
 		Step::FitnessTracker => rsx! {
-			crate::fitness::StepCounting { config, heading: false }
+			crate::fitness::StepCounting { config }
 			p { class: "hint",
-				"You can turn this on or off later in Settings → Fitness Tracker."
+				"You can turn this on or off later in Fitness Tracker → Settings → Steps."
 			}
 		},
 		Step::PowerButton => rsx! {

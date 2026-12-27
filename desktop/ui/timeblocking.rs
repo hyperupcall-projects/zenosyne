@@ -1121,18 +1121,19 @@ fn location_field<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Elem
 		.location
 		.and_then(|id| state.config.travel.place(id));
 
-	column![
-		field_label("Location", metrics),
-		super::travel::location_control(
+	let mut location = column![field_label("Location", metrics)].spacing(4);
+	if current.is_none() && !task.details.location.is_empty() {
+		location = location.push(text(task.details.location.clone()).size(metrics.label()));
+	}
+	location
+		.push(super::travel::location_control(
 			state,
 			crate::travel::PickTarget::Task(task.id.clone()),
 			current,
 			"Add location",
 			metrics,
-		),
-	]
-	.spacing(4)
-	.into()
+		))
+		.into()
 }
 
 /// Keep task actions in the same order in details and the backlog editor.

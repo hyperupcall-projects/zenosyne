@@ -293,6 +293,10 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 		// Only drawn while another event is edited: there is nothing to open.
 		EventMessage::EventOpened(id) if calendar::edits::is_preview(&id) => Task::none(),
 		EventMessage::EventOpened(id) => {
+			let source_id = calendar::deadline::source_id(&id);
+			if state.converting_item.as_deref() == Some(source_id) {
+				return Task::none();
+			}
 			state.calendar_dragging = false;
 			// A plain click lets go of the selection and is where a
 			// Shift-click range starts.
@@ -300,7 +304,7 @@ pub(super) fn update(state: &mut State, message: EventMessage) -> Task<Message> 
 			state.calendar_selection.anchor = Some(id.clone());
 			state.clock_open = None;
 			state.notes.attach_target = None;
-			let id = calendar::deadline::source_id(&id).to_owned();
+			let id = source_id.to_owned();
 			if let Some(task) = state.calendar.event(&id)
 				&& task.task_ref().is_some()
 				&& let Some(parent) = crate::timeblocking::block_of(

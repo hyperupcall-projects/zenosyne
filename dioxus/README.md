@@ -48,6 +48,10 @@ with editors and other tools opening in sheets:
   stopwatch, countdown timers, alarms and world clocks. The navbar has a clock icon
   only while one of them is running, which lists just those. See
   [Time](../docs/clock.md#on-the-phone).
+- The habit tracker, with the daily agenda, Life Area statistics, recording and
+  editing, and CSV exports shared with the desktop's tracker.
+- **Clock** in the navbar opens the stopwatch, countdown timers, alarms and
+  world clocks. On narrow screens it moves into **More**. See [Time](../docs/clock.md).
 - **Clock → Alarm** lets you add, edit and delete dated alarms with a label and
   sound. **Actions → Set alarm**, or **Pick on timeline** in the clock, opens a
   purple needle on the calendar. Drag it to the exact minute or tap a time,

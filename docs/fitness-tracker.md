@@ -111,8 +111,7 @@ how the height changes.
 
 With **Count steps automatically** on, the phone's own step sensor counts all
 day, with a notification that says how many. [Setup](./setup.md#fitness-tracker-optional)
-asks about it, and it can be changed later in the app's own **Settings → Fitness
-Tracker** or here under **Settings → Steps**.
+asks about it, and it can be changed later here under **Settings → Steps**.
 
 **Home** shows a day's steps, and **Statistics → Steps** those of a week, month
 or year: how many a day, in all, and how often the goal was reached. A minute is

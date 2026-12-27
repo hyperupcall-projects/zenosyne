@@ -104,6 +104,34 @@ pub(super) fn use_is_current() -> impl Fn(Choice) -> bool + Copy {
 /// anything can be added yet. Everything else opens before that.
 #[component]
 pub(super) fn QuickMenus(can_create: bool) -> Element {
+	#[cfg(target_os = "android")]
+	{
+		use dioxus::mobile::wry::WebViewExtAndroid;
+
+		let webview = dioxus::mobile::window().webview.handle();
+		use_future(move || async move {
+			// Touch normally activates the WebView on release. Use the native
+			// view's feedback on opening, including on the first touch.
+			let mut eval = document::eval(concat!(
+				"const quickNavHaptic = () => dioxus.send(null);\n",
+				include_str!("../quick_menu.js"),
+				"\nawait new Promise(resolve => signal.addEventListener('abort', resolve));",
+			));
+			while eval.recv::<()>().await.is_ok() {
+				webview.exec(|env, _, view| {
+					// android.view.HapticFeedbackConstants.CONTEXT_CLICK (API 23).
+					const CONTEXT_CLICK: i32 = 6;
+					let _ = env.call_method(
+						view,
+						"performHapticFeedback",
+						"(I)Z",
+						&[CONTEXT_CLICK.into()],
+					);
+				});
+			}
+		});
+	}
+	#[cfg(not(target_os = "android"))]
 	use_effect(|| {
 		let _ = document::eval(include_str!("../quick_menu.js"));
 	});

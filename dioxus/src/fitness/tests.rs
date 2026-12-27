@@ -738,7 +738,10 @@ fn every_page_of_the_settings_can_be_opened() {
 		|tracker| show(tracker, Tab::Settings),
 		"Your data",
 	);
-	assert_all(&html, &["1 activity of your own", "1 set of your own"]);
+	assert_all(
+		&html,
+		&["1 activity of your own", "1 set of your own", ">Steps<"],
+	);
 	type Opened = (&'static str, fn(Tracker), &'static str);
 	let pages: [Opened; 8] = [
 		(
@@ -840,7 +843,7 @@ fn a_computer_says_why_it_cannot_record() {
 	assert!(!html.contains("Allow location"), "{html}");
 }
 
-/// Counting is turned on in setup or in Settings, not from these tabs.
+/// Counting is turned on in setup or in the Steps settings.
 #[test]
 fn no_tab_offers_to_count_steps() {
 	let home = render("home-empty", false, unchanged, |_| {}, "No workouts yet");
@@ -860,18 +863,16 @@ fn no_tab_offers_to_count_steps() {
 /// What the switch is drawn with, and what is done to it first.
 #[derive(Clone)]
 struct Counting {
-	heading: bool,
 	has_sensor: bool,
 	on: bool,
 	turn: Option<bool>,
 }
 
-/// Draws the switch of Settings and setup until it shows `ready`.
+/// Draws the setup switch until it shows `ready`.
 fn counting(name: &str, props: Counting, ready: &str) -> String {
 	#[component]
 	fn Root() -> Element {
 		let Counting {
-			heading,
 			has_sensor,
 			on,
 			turn,
@@ -889,7 +890,7 @@ fn counting(name: &str, props: Counting, ready: &str) -> String {
 		});
 		rsx! {
 			section { class: "settings-section",
-				StepCounting { config, heading, has_sensor }
+				StepCounting { config, has_sensor }
 				p { {error()} }
 			}
 		}
@@ -917,50 +918,50 @@ fn counting(name: &str, props: Counting, ready: &str) -> String {
 }
 
 #[test]
-fn steps_are_counted_from_a_switch_in_settings_and_setup() {
+fn the_setup_switch_updates_automatic_step_counting() {
 	const OFF: &str = r#"aria-checked="false""#;
 	const ON: &str = r#"aria-checked="true""#;
-	let settings = Counting {
-		heading: true,
+	let setup = Counting {
 		has_sensor: true,
-		on: true,
+		on: false,
 		turn: None,
 	};
-	let html = counting("counting-settings", settings.clone(), ON);
+	let html = counting("counting-setup", setup.clone(), OFF);
 	assert_all(
 		&html,
 		&[
-			r#"<h3 class="settings-heading">Fitness Tracker</h3>"#,
 			"Count steps automatically",
 			r#"role="switch""#,
+			"Android shows a notification",
 		],
 	);
-	let setup = Counting {
-		heading: false,
-		on: false,
-		..settings.clone()
-	};
-	let html = counting("counting-setup", setup.clone(), OFF);
-	assert!(!html.contains("<h3"), "{html}");
-	assert!(html.contains("Android shows a notification"), "{html}");
+	counting(
+		"counting-on",
+		Counting {
+			on: true,
+			..setup.clone()
+		},
+		ON,
+	);
 
 	assert!(zenosyne_core::config::isolated());
 	let off = Counting {
+		on: true,
 		turn: Some(false),
-		..settings.clone()
+		..setup.clone()
 	};
 	counting("counting-off", off, OFF);
 	// Without a phone to ask, it stays off and says why.
 	let refused = Counting {
 		turn: Some(true),
-		..setup
+		..setup.clone()
 	};
 	let html = counting("counting-refused", refused, "Only the Android app");
 	assert!(html.contains(OFF), "{html}");
 
 	let without = Counting {
 		has_sensor: false,
-		..settings
+		..setup
 	};
 	let html = counting("counting-no-sensor", without, "no step sensor");
 	assert!(!html.contains("switch"), "{html}");

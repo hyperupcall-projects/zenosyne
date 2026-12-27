@@ -513,6 +513,7 @@ pub(super) fn DayScreen() -> Element {
 	let Auth { signed_in, .. } = use_context::<Auth>();
 	let DayData {
 		snapshot: snapshot_memo,
+		loaded,
 		..
 	} = use_context::<DayData>();
 	let day_nav = DayNav {
@@ -558,12 +559,20 @@ pub(super) fn DayScreen() -> Element {
 	rsx! {
 			if page() == Page::Habits {
 				habits::HabitsScreen {
-					today,
+					today: zenosyne_core::clock::now().date_naive(),
 					time_format,
 					settings: settings.clone(),
+					projects: config.read().projects.clone(),
 					signed_in: signed_in(),
 					revision,
-					day_events: snapshot.as_ref().map(|snapshot| snapshot.events.clone()).unwrap_or_default(),
+					schedule: habits::DaySchedule {
+						date: current_day(),
+						events: snapshot.map(|snapshot| snapshot.events).unwrap_or_default(),
+						covered: loaded.read().as_ref().is_some_and(|result| {
+							result.as_ref().is_ok_and(|(_, snapshot)| snapshot.day == current_day())
+						}),
+					},
+					on_pick_day: move |day| day_nav.show(day, day == day::today(&config.peek().calendar)),
 					on_open_event: move |event| editing.set(Some(event)),
 					on_show_calendar: move |filter| {
 						agenda_filter.set(Some(filter));

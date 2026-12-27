@@ -386,7 +386,7 @@ const PICKER_CELL_GAP: f32 = 2.0;
 /// The month picker: a grid of the month's days, with arrows to step a month
 /// at a time. Tapping a day jumps whatever `picker` belongs to there, and the
 /// card is only as wide as its seven columns.
-pub(super) fn month_overlay<'a>(
+pub(in crate::ui) fn month_overlay<'a>(
 	state: &'a State,
 	picker: MonthPicker,
 	metrics: &Metrics,
@@ -734,7 +734,7 @@ pub(crate) fn titled<'a>(
 			state.color_menu.as_deref() == Some(event.id.as_str()),
 			Message::EventEdit(EventEditMessage::ColorMenuToggled(event.id.clone())),
 			Message::EventEdit(EventEditMessage::ColorMenuClosed),
-			menu,
+			with_conversion(state, event, menu, metrics),
 			metrics,
 		),
 		None => kind_chip(kind, color, metrics),
@@ -776,6 +776,67 @@ pub(crate) fn titled<'a>(
 		.align_y(Alignment::Start)
 		.width(Fill)
 		.into()
+}
+
+fn with_conversion<'a>(
+	state: &State,
+	event: &Event,
+	colors: Element<'a, Message>,
+	metrics: &Metrics,
+) -> Element<'a, Message> {
+	let Some(kind) = calendar::conversion::Conversion::kind(
+		event,
+		&state.config.calendar,
+		&state.calendar.calendars,
+	) else {
+		return colors;
+	};
+	let size = metrics.label() - 1.0;
+	if let Some((id, conversion)) = &state.conversion_prompt
+		&& id == &event.id
+	{
+		let mut warnings = column![].spacing(7).width(Fill);
+		for warning in &conversion.warnings {
+			warnings = warnings.push(text(warning.clone()).size(size).width(Fill));
+		}
+		return column![
+			text(conversion.kind.action()).size(metrics.label()),
+			container(scrollable(warnings).height(Length::Shrink)).max_height(220),
+			row![
+				button(text("Cancel").size(size))
+					.style(crate::ui::controls::secondary)
+					.on_press(Message::EventEdit(EventEditMessage::ConversionCancelled)),
+				button(text("Convert").size(size))
+					.style(crate::ui::controls::primary)
+					.on_press(Message::EventEdit(EventEditMessage::ConversionConfirmed)),
+			]
+			.spacing(6),
+		]
+		.spacing(7)
+		.into();
+	}
+	let enabled = state.converting_item.is_none()
+		&& !event.details.unconfirmed()
+		&& !state.task_operations.busy.contains_task(&event.id)
+		&& !state
+			.calendar
+			.edit_draft
+			.as_ref()
+			.is_some_and(|draft| draft.id == event.id && (draft.loading || draft.saving));
+	let id = event.id.clone();
+	column![
+		colors,
+		iced::widget::rule::horizontal(1),
+		crate::ui::controls::toggler(false)
+			.label(kind.action())
+			.text_size(size)
+			.spacing(6)
+			.on_toggle_maybe(enabled.then_some(move |_| {
+				Message::EventEdit(EventEditMessage::ConversionRequested(id.clone()))
+			})),
+	]
+	.spacing(8)
+	.into()
 }
 
 /// An item being created, titled as [`titled`] titles one that exists: its

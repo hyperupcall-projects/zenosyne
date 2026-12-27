@@ -1,15 +1,6 @@
-//! The Habits tab, laid out as the desktop's is (`desktop/ui/habits.rs`), which is
-//! the way Loop Habit Tracker lays it out.
-//!
-//! The list is the tab's main screen: a score ring, the name, then today and
-//! the three days before it, each a button that opens that day. Where the
-//! desktop opens a habit beside the list, here it takes the screen over, as
-//! Loop's habit screen does: Overview, Notes, Score, History, Value, Calendar,
-//! Best streaks, Frequency and the calendar events, with Back to the list.
-//!
-//! The rules, the add and edit form and the day dialog are
-//! `zenosyne_core::habits` and `zenosyne_core::habit_edit`, the same as on the
-//! desktop. Habits sync between devices through the database.
+//! Daily habits, statistics, and the shared habit editor and record dialog.
+
+mod tracker;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,20 +10,16 @@ use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::calendar::{self, Event};
-use zenosyne_core::config::CalendarSettings;
-use zenosyne_core::habit_edit::{DayDialog, Form, FormAction, FrequencyKind, Log, SectionEdit};
+use zenosyne_core::config::{CalendarSettings, ProjectsSettings};
+use zenosyne_core::habit_edit::{DayDialog, Form, FormAction, FrequencyKind, Log};
 use zenosyne_core::habits::store::Storage;
 use zenosyne_core::habits::{
-	self as model, Bucket, Computed, Habit, Icons, Kind, Library, Outcome, PALETTE_SIZE, Section,
-	SortKey, Status,
+	self as model, Bucket, Computed, Habit, Icons, Kind, Library, Outcome, PALETTE_SIZE, Status,
 };
 use zenosyne_core::metrics::{Edit, MetricKey};
 
 use crate::editor::worker;
 use crate::habits_charts::{self as charts, FIRST_WEEKDAY, Mark, WEEKDAYS, habit_color};
-
-/// Today and the three days before it.
-const DAY_COLUMNS: i64 = 4;
 
 /// The id of a habit event that is not on Google yet. The event editor
 /// creates it when it is saved.
@@ -280,10 +267,6 @@ pub struct CalendarFilter {
 /// A drop-down menu that is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Menu {
-	/// The list's sort and filter menu.
-	Filter,
-	/// The list's overflow menu.
-	List,
 	/// The open habit's overflow menu.
 	Habit,
 }
@@ -297,30 +280,24 @@ pub enum Page {
 	Form(Box<Form>),
 }
 
-/// A row held down, which moves through the manual order as it is dragged.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Drag {
-	pub id: String,
-	pub moved: bool,
-}
-
 /// What the tab is showing, apart from the saved habits.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ui {
 	pub page: Page,
 	pub menu: Option<Menu>,
 	pub day: Option<DayDialog>,
-	pub section_edit: Option<SectionEdit>,
+	pub tab: model::tracker::Tab,
+	pub area: Option<u64>,
 	/// A deletion waiting for confirmation, by habit id.
 	pub confirm_delete: Option<String>,
 	/// Whether confirming also deletes the habit's calendar events.
 	pub delete_events: bool,
-	pub drag: Option<Drag>,
 	/// A Calendar write is in flight.
 	pub busy: bool,
 	/// What went wrong with the calendar events.
 	pub error: Option<String>,
-	/// Where the last export went.
+	pub exporting: bool,
+	/// How the last export went.
 	pub notice: Option<String>,
 }
 
@@ -354,120 +331,24 @@ struct Ctx {
 	time_format: TimeFormat,
 }
 
-const DRAG_SCRIPT: &str = r#"
-if (window.__habitDrag) window.__habitDrag.abort();
-const control = new AbortController();
-window.__habitDrag = control;
-const signal = control.signal;
-let timer = null, start = null, dragging = null, moved = false, lastOver = null, quietUntil = 0;
-const clear = () => { clearTimeout(timer); timer = null; start = null; };
-document.addEventListener('pointerdown', (event) => {
-    const row = event.target.closest('[data-habit-grab]');
-    if (!row || !row.closest('.habit-list[data-manual="true"]')) return;
-    start = { x: event.clientX, y: event.clientY, id: row.dataset.habitGrab };
-    timer = setTimeout(() => {
-        dragging = start.id; moved = false; lastOver = null; timer = null;
-        if (navigator.vibrate) navigator.vibrate(20);
-        dioxus.send({ kind: 'start', id: dragging });
-    }, 400);
-}, { signal });
-document.addEventListener('pointermove', (event) => {
-    if (!dragging) {
-        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) clear();
-        return;
-    }
-    const under = document.elementFromPoint(event.clientX, event.clientY);
-    const row = under && under.closest('[data-habit-row]');
-    const section = under && under.closest('[data-habit-section]');
-    const over = row ? 'row:' + row.dataset.habitRow
-        : section ? 'section:' + section.dataset.habitSection : null;
-    if (!over || over === lastOver) return;
-    lastOver = over;
-    if (row) {
-        if (row.dataset.habitRow === dragging) return;
-        moved = true;
-        dioxus.send({ kind: 'row', id: row.dataset.habitRow });
-    } else {
-        moved = true;
-        dioxus.send({ kind: 'section', id: section.dataset.habitSection });
-    }
-}, { signal });
-const finish = () => {
-    clear();
-    if (!dragging) return;
-    dragging = null;
-    // The tap that ends a move must not open the row it lands on.
-    if (moved) quietUntil = Date.now() + 500;
-    dioxus.send({ kind: 'end' });
-};
-document.addEventListener('pointerup', finish, { signal });
-document.addEventListener('pointercancel', finish, { signal });
-document.addEventListener('click', (event) => {
-    if (Date.now() < quietUntil) { event.stopPropagation(); event.preventDefault(); }
-}, { capture: true, signal });
-document.addEventListener('touchmove', (event) => {
-    if (dragging) event.preventDefault();
-}, { passive: false, signal });
-document.addEventListener('contextmenu', (event) => {
-    if (dragging || timer) event.preventDefault();
-}, { signal });
-await new Promise(() => {});
-"#;
-
-#[derive(serde::Deserialize)]
-struct DragMessage {
-	kind: String,
-	#[serde(default)]
-	id: String,
+#[derive(Clone, PartialEq)]
+pub struct DaySchedule {
+	pub date: NaiveDate,
+	pub events: Vec<Event>,
+	pub covered: bool,
 }
 
-fn on_drag(ctx: Ctx, message: DragMessage) {
-	let (mut saved, mut ui) = (ctx.saved, ctx.ui);
-	let manual = saved.peek().library.sort == SortKey::Manual;
-	match message.kind.as_str() {
-		"start" => {
-			ui.write().drag = Some(Drag {
-				id: message.id,
-				moved: false,
-			});
-		}
-		"row" | "section" if manual => {
-			let Some(id) = ui.peek().drag.as_ref().map(|drag| drag.id.clone()) else {
-				return;
-			};
-			if message.kind == "row" {
-				if id == message.id {
-					return;
-				}
-				saved.write().library.move_habit(&id, &message.id);
-			} else {
-				saved.write().library.move_to_section(&id, &message.id);
-			}
-			if let Some(drag) = &mut ui.write().drag {
-				drag.moved = true;
-			}
-		}
-		"end" => {
-			let moved = ui.write().drag.take().is_some_and(|drag| drag.moved);
-			if moved {
-				saved.write().save();
-			}
-		}
-		_ => {}
-	}
-}
-
-/// The Habits tab: the list, or a habit's page or form in its place.
 #[component]
 pub fn HabitsScreen(
 	today: NaiveDate,
 	time_format: TimeFormat,
 	settings: CalendarSettings,
+	projects: ProjectsSettings,
 	signed_in: bool,
 	/// Bumped by every calendar write, so a saved event shows here.
 	revision: Signal<u32>,
-	/// The loaded day's events, kept in step when a day is recorded.
-	day_events: Vec<Event>,
+	schedule: DaySchedule,
+	on_pick_day: EventHandler<NaiveDate>,
 	on_open_event: EventHandler<Event>,
 	on_show_calendar: EventHandler<CalendarFilter>,
 ) -> Element {
@@ -490,24 +371,11 @@ pub fn HabitsScreen(
 		let mut saved = saved;
 		loop {
 			tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-			if ui.peek().drag.is_some() {
-				continue;
-			}
 			let loaded = read(zenosyne_core::task_db::path());
 			if loaded.error.is_none() && loaded.library != saved.peek().library {
 				saved.set(loaded);
 			}
 		}
-	});
-
-	use_future(move || async move {
-		let mut eval = document::eval(DRAG_SCRIPT);
-		while let Ok(message) = eval.recv::<DragMessage>().await {
-			on_drag(ctx, message);
-		}
-	});
-	use_drop(|| {
-		let _ = document::eval("if (window.__habitDrag) window.__habitDrag.abort();");
 	});
 
 	let load_settings = settings.clone();
@@ -541,8 +409,10 @@ pub fn HabitsScreen(
 	screen(
 		ctx,
 		settings,
+		projects,
 		signed_in,
-		day_events,
+		schedule,
+		on_pick_day,
 		on_open_event,
 		on_show_calendar,
 	)
@@ -608,8 +478,10 @@ pub fn RecordSheet(
 fn screen(
 	ctx: Ctx,
 	settings: CalendarSettings,
+	projects: ProjectsSettings,
 	signed_in: bool,
-	day_events: Vec<Event>,
+	schedule: DaySchedule,
+	on_pick_day: EventHandler<NaiveDate>,
 	on_open_event: EventHandler<Event>,
 	on_show_calendar: EventHandler<CalendarFilter>,
 ) -> Element {
@@ -620,8 +492,27 @@ fn screen(
 		.map(|habit| (habit.id.clone(), habit.compute(ctx.today)))
 		.collect();
 	let page = ctx.ui.read().page.clone();
+	let away_from_home = ctx.ui.read().tab != model::tracker::Tab::Home;
+	let tabs = || {
+		let mut ui = ctx.ui;
+		let tracker = tracker::tabs(
+			ctx,
+			&library,
+			&computed,
+			&projects,
+			&settings,
+			&schedule,
+			on_pick_day,
+		);
+		rsx! {
+			if away_from_home {
+				Back { undo: move |()| ui.write().tab = model::tracker::Tab::Home }
+			}
+			{tracker}
+		}
+	};
 	let content = match page {
-		Page::List => list_page(ctx, &library, &computed),
+		Page::List => tabs(),
 		Page::Habit(id) => match library.habit(&id) {
 			Some(habit) => habit_page(
 				ctx,
@@ -632,14 +523,14 @@ fn screen(
 				on_open_event,
 				on_show_calendar,
 			),
-			None => list_page(ctx, &library, &computed),
+			None => tabs(),
 		},
 		Page::Form(form) => form_page(ctx, &library, &form),
 	};
 	rsx! {
 		div { class: "habits-screen",
 			{content}
-			{day_dialog(ctx, &library, day_events)}
+			{day_dialog(ctx, &library, schedule.events)}
 			{delete_confirmation(ctx, &library, settings)}
 		}
 	}
@@ -657,10 +548,7 @@ enum Glyph {
 	Back,
 	Pencil,
 	Dots,
-	Filter,
 	Calendar,
-	ChevronDown,
-	ChevronRight,
 }
 
 fn glyph(glyph: Glyph, size: u32) -> Element {
@@ -678,14 +566,7 @@ fn glyph(glyph: Glyph, size: u32) -> Element {
 			(2.5, 13.5),
 		]],
 		Glyph::Dots => &[],
-		Glyph::Filter => &[
-			&[(2.0, 4.0), (14.0, 4.0)],
-			&[(4.5, 8.0), (11.5, 8.0)],
-			&[(6.5, 12.0), (9.5, 12.0)],
-		],
 		Glyph::Calendar => &[&[(5.0, 1.5), (5.0, 3.5)], &[(11.0, 1.5), (11.0, 3.5)]],
-		Glyph::ChevronDown => &[&[(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)]],
-		Glyph::ChevronRight => &[&[(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)]],
 	};
 	let paths: Vec<String> = lines
 		.iter()
@@ -722,248 +603,9 @@ fn glyph(glyph: Glyph, size: u32) -> Element {
 	}
 }
 
-fn icon_button(
-	content: Element,
-	hint: &'static str,
-	onclick: impl FnMut(MouseEvent) + 'static,
-) -> Element {
-	rsx! {
-		button { class: "habit-icon-button", title: "{hint}", aria_label: "{hint}", onclick, {content} }
-	}
-}
-
-// ---------------------------------------------------------------------- list
-
-fn list_page(ctx: Ctx, library: &Library, computed: &HashMap<String, Computed>) -> Element {
-	let mut ui = ctx.ui;
-	let today = ctx.today;
-	let visible = library.visible(&|id| computed.get(id), today);
-	let empty = visible.is_empty();
-	let error = ctx.saved.read().error.clone();
-	let notice = ui.read().notice.clone();
-	let section_edit = ui.read().section_edit.clone();
-	let dragging = ui.read().drag.as_ref().map(|drag| drag.id.clone());
-
-	let mut rows: Vec<Element> = Vec::new();
-	for (section, habits) in library.grouped(visible) {
-		if let Some(section) = section {
-			let editing = section_edit
-				.as_ref()
-				.filter(|edit| edit.id.as_deref() == Some(section.id.as_str()));
-			rows.push(match editing {
-				Some(edit) => section_editor(ctx, edit),
-				None => section_heading(ctx, section, habits.len()),
-			});
-			if section.collapsed {
-				continue;
-			}
-		}
-		for habit in habits {
-			let computed = computed.get(&habit.id).cloned().unwrap_or_default();
-			rows.push(habit_row(
-				ctx,
-				habit,
-				&computed,
-				dragging.as_deref() == Some(habit.id.as_str()),
-			));
-		}
-	}
-	if let Some(edit) = section_edit.as_ref().filter(|edit| edit.id.is_none()) {
-		rows.push(section_editor(ctx, edit));
-	}
-
-	let days = (0..DAY_COLUMNS).map(|back| {
-		let day = today - Duration::days(back);
-		rsx! {
-			div { key: "{day}", class: "habit-day-head",
-				span { "{weekday_name(day).to_uppercase()}" }
-				span { "{day.day()}" }
-			}
-		}
-	});
-	let manual = library.sort == SortKey::Manual;
-	let menu = ui.read().menu;
-
-	rsx! {
-		div { class: "habit-page habit-list-page",
-			div { class: "habit-toolbar",
-				h1 { class: "habit-list-title", "Habits" }
-				{icon_button(rsx! { span { class: "habit-plus", "+" } }, "Add habit", move |_| {
-					let mut ui = ui.write();
-					ui.menu = None;
-					ui.confirm_delete = None;
-					ui.page = Page::Form(Box::default());
-				})}
-				{icon_button(glyph(Glyph::Filter, 16), "Sort and filter", move |_| toggle_menu(ui, Menu::Filter))}
-				{icon_button(glyph(Glyph::Dots, 16), "More", move |_| toggle_menu(ui, Menu::List))}
-			}
-			if let Some(error) = error {
-				p { class: "habit-error", role: "alert", "{error}" }
-			}
-			if let Some(notice) = notice {
-				p { class: "habit-notice", role: "status",
-					"{notice}"
-					button { class: "habit-notice-close", aria_label: "Dismiss", onclick: move |_| ui.write().notice = None, "×" }
-				}
-			}
-			if empty {
-				p { class: "habit-empty",
-					if library.habits.is_empty() {
-						"No habits yet. Press + to add one."
-					} else {
-						"No habits to show. Change the filter to see more."
-					}
-				}
-			} else {
-				div { class: "habit-days-head",
-					div { class: "habit-days-spacer" }
-					{days}
-				}
-			}
-			div { class: "habit-list", "data-manual": "{manual}",
-				{rows.into_iter()}
-			}
-			match menu {
-				Some(Menu::Filter) => menu_overlay(ui, filter_menu(ctx, library)),
-				Some(Menu::List) => menu_overlay(ui, list_menu(ctx, library)),
-				_ => rsx! {},
-			}
-		}
-	}
-}
-
 fn toggle_menu(mut ui: Signal<Ui>, menu: Menu) {
 	let mut ui = ui.write();
 	ui.menu = (ui.menu != Some(menu)).then_some(menu);
-}
-
-/// A section's name, which folds it away, with its count and a way to edit it.
-/// A habit dragged here joins the section.
-fn section_heading(ctx: Ctx, section: &Section, count: usize) -> Element {
-	let mut ui = ctx.ui;
-	let fold_id = section.id.clone();
-	let edit_id = section.id.clone();
-	let edit_name = section.name.clone();
-	let chevron = if section.collapsed {
-		Glyph::ChevronRight
-	} else {
-		Glyph::ChevronDown
-	};
-	rsx! {
-		div { key: "section-{section.id}", class: "habit-section", "data-habit-section": "{section.id}",
-			button {
-				class: "habit-section-fold",
-				aria_expanded: (!section.collapsed).to_string(),
-				onclick: move |_| commit(ctx.saved, |library| {
-					if let Some(section) = library.section_mut(&fold_id) {
-						section.collapsed = !section.collapsed;
-					}
-				}),
-				{glyph(chevron, 16)}
-				span { class: "habit-section-name", "{section.name}" }
-				span { class: "habit-section-count", "{count}" }
-			}
-			{icon_button(glyph(Glyph::Pencil, 16), "Edit section", move |_| {
-				ui.write().section_edit = Some(SectionEdit { id: Some(edit_id.clone()), name: edit_name.clone() });
-			})}
-		}
-	}
-}
-
-/// Names a section in place. One that exists can also be moved or deleted,
-/// which leaves its habits in the list.
-fn section_editor(ctx: Ctx, edit: &SectionEdit) -> Element {
-	let mut ui = ctx.ui;
-	let mut save = move || {
-		let Some(edit) = ui.write().section_edit.take() else {
-			return;
-		};
-		let mut saved = ctx.saved;
-		let mut saved = saved.write();
-		if edit.save(&mut saved.library) {
-			saved.save();
-		}
-	};
-	let id = edit.id.clone();
-	let key = id.clone().unwrap_or_else(|| "new".to_owned());
-	rsx! {
-		form {
-			key: "section-edit-{key}",
-			class: "habit-section-editor",
-			onsubmit: move |event| {
-				event.prevent_default();
-				save();
-			},
-			Back { undo: move |()| ui.write().section_edit = None }
-			input {
-				class: "client-input",
-				r#type: "text",
-				placeholder: "Section name",
-				aria_label: "Section name",
-				autofocus: true,
-				value: "{edit.name}",
-				oninput: move |event| {
-					if let Some(edit) = &mut ui.write().section_edit {
-						edit.name = event.value();
-					}
-				},
-			}
-			div { class: "habit-quiet-row",
-				button { class: "btn small", r#type: "submit", "Save" }
-				button { class: "btn small", r#type: "button", onclick: move |_| ui.write().section_edit = None, "Cancel" }
-				if let Some(id) = id {
-					{
-						let (up, down, delete) = (id.clone(), id.clone(), id);
-						rsx! {
-							button { class: "btn small", r#type: "button",
-								onclick: move |_| commit(ctx.saved, |library| library.shift_section(&up, true)),
-								"Up"
-							}
-							button { class: "btn small", r#type: "button",
-								onclick: move |_| commit(ctx.saved, |library| library.shift_section(&down, false)),
-								"Down"
-							}
-							button { class: "btn small", r#type: "button",
-								onclick: move |_| {
-									ui.write().section_edit = None;
-									commit(ctx.saved, |library| library.remove_section(&delete));
-								},
-								"Delete"
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-fn habit_row(ctx: Ctx, habit: &Habit, computed: &Computed, dragging: bool) -> Element {
-	let mut ui = ctx.ui;
-	let today = ctx.today;
-	let score = computed.score(today);
-	let id = habit.id.clone();
-	let cells = (0..DAY_COLUMNS).map(|back| {
-		let day = today - Duration::days(back);
-		let status = computed.status(day);
-		day_button(ctx, habit, day, status)
-	});
-	rsx! {
-		div {
-			key: "{habit.id}",
-			class: if dragging { "habit-row dragging" } else { "habit-row" },
-			style: "{habit_color(habit.color)}",
-			"data-habit-row": "{habit.id}",
-			button {
-				class: "habit-identity",
-				"data-habit-grab": "{habit.id}",
-				onclick: move |_| ui.write().open(id.clone()),
-				charts::Ring { score, size: 18.0 }
-				span { class: "habit-name", "{habit.name}" }
-			}
-			{cells}
-		}
-	}
 }
 
 fn day_button(ctx: Ctx, habit: &Habit, day: NaiveDate, status: Status) -> Element {
@@ -1026,85 +668,50 @@ fn check_item(label: &'static str, checked: bool, onchange: impl FnMut(bool) + '
 	}
 }
 
-fn filter_menu(ctx: Ctx, library: &Library) -> Element {
-	let mut ui = ctx.ui;
-	let items = SortKey::ALL.map(|key| {
-		let marker = if library.sort != key {
-			""
-		} else if key == SortKey::Manual {
-			" ✓"
-		} else if library.reversed {
-			" ↑"
-		} else {
-			" ↓"
-		};
-		menu_item(format!("{key}{marker}"), move |_| {
-			ui.write().menu = None;
-			commit(ctx.saved, |library| library.choose_sort(key));
-		})
-	});
+fn export_notice(mut ui: Signal<Ui>) -> Element {
+	let notice = ui.read().notice.clone();
 	rsx! {
-		{check_item("Hide archived", library.hide_archived, move |hide| commit(ctx.saved, |library| library.hide_archived = hide))}
-		{check_item("Hide completed", library.hide_completed, move |hide| commit(ctx.saved, |library| library.hide_completed = hide))}
-		span { class: "habit-menu-label", "Sort" }
-		{items.into_iter()}
+		if let Some(notice) = notice {
+			p { class: "habit-notice", role: "status",
+				"{notice}"
+				button { class: "habit-notice-close", aria_label: "Dismiss", onclick: move |_| ui.write().notice = None, "×" }
+			}
+		}
 	}
 }
 
-fn list_menu(ctx: Ctx, library: &Library) -> Element {
-	let mut ui = ctx.ui;
-	let habits = library.habits.clone();
-	let sections = library.sections.clone();
-	let today = ctx.today;
-	rsx! {
-		{menu_item("Add section".to_owned(), move |_| {
-			let mut ui = ui.write();
-			ui.menu = None;
-			ui.section_edit = Some(SectionEdit { id: None, name: String::new() });
-		})}
-		{menu_item("Export as CSV".to_owned(), move |_| {
-			ui.write().menu = None;
-			let habits: Vec<&Habit> = habits.iter().collect();
-			export(ui, &habits, &sections, None, today);
-		})}
+/// Exports Loop's CSV archive using the same file picker as the Fitness Tracker.
+fn export(mut ui: Signal<Ui>, habits: Vec<Habit>, single: Option<&str>, today: NaiveDate) {
+	if ui.peek().exporting || habits.is_empty() {
+		return;
 	}
-}
-
-/// Saves the habits as Loop's CSV files in a ZIP, in the downloads folder.
-fn export(
-	mut ui: Signal<Ui>,
-	habits: &[&Habit],
-	sections: &[Section],
-	single: Option<&str>,
-	today: NaiveDate,
-) {
 	let name = match single {
 		Some(name) => format!("{} {today}.zip", name.replace('/', "-")),
 		None => format!("Zenosyne Habits {today}.zip"),
 	};
-	let bytes = model::export_archive(habits, sections, today);
-	let folder = downloads();
-	let path = folder.join(&name);
-	let written = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&path, bytes));
-	ui.write().notice = Some(match written {
-		Ok(()) => format!("Exported to {}", path.display()),
-		Err(error) => format!("Could not export: {error}"),
+	{
+		let mut ui = ui.write();
+		ui.exporting = true;
+		ui.notice = None;
+	}
+	spawn(async move {
+		let archive = worker(move || {
+			let habits: Vec<_> = habits.iter().collect();
+			Ok(model::export_archive(&habits, &[], today))
+		})
+		.await;
+		let written = match archive {
+			Ok(bytes) => crate::fitness::device::save_file(&name, "application/zip", bytes).await,
+			Err(error) => Err(error),
+		};
+		let mut ui = ui.write();
+		ui.exporting = false;
+		ui.notice = match written {
+			Ok(true) => Some(format!("Saved {name}")),
+			Ok(false) => None,
+			Err(error) => Some(format!("Could not export: {error}")),
+		};
 	});
-}
-
-/// Where exports go: the shared Download folder on Android, which any app may
-/// add files to, and ~/Downloads elsewhere.
-fn downloads() -> PathBuf {
-	#[cfg(target_os = "android")]
-	{
-		PathBuf::from("/storage/emulated/0/Download")
-	}
-	#[cfg(not(target_os = "android"))]
-	{
-		let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from);
-		let downloads = home.join("Downloads");
-		if downloads.is_dir() { downloads } else { home }
-	}
 }
 
 // ------------------------------------------------------------- the habit page
@@ -1256,6 +863,7 @@ fn habit_page(
 				}
 			})}
 			div { class: "habit-page-scroll",
+				{export_notice(ui)}
 				div { class: "habit-summary",
 					if !habit.question.is_empty() {
 						p { class: "habit-question", "{habit.question}" }
@@ -1342,8 +950,7 @@ fn habit_menu(ctx: Ctx, habit: &Habit) -> Element {
 		})}
 		{menu_item("Export as CSV".to_owned(), move |_| {
 			ui.write().menu = None;
-			let sections = ctx.saved.peek().library.sections.clone();
-			export(ui, &[&exported], &sections, Some(&exported.name), today);
+			export(ui, vec![exported.clone()], Some(&exported.name), today);
 		})}
 		{menu_item("Delete".to_owned(), move |_| {
 			let mut ui = ui.write();
@@ -1773,12 +1380,6 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 		Kind::Yes => "Tick it off when you do it. Doing it again that day counts the same.",
 		Kind::No => "Something to avoid. Every day you don't do it counts as a success.",
 	};
-	let sections: Vec<(String, String)> = library
-		.sections
-		.iter()
-		.map(|section| (section.id.clone(), section.name.clone()))
-		.collect();
-	let section = form.section.clone().unwrap_or_default();
 	let samples = [Status::Yes, Status::No, Status::Skip].map(|status| {
 		rsx! { charts::DayMark { mark: Mark::sample(status, form.icons), width: 32.0, height: 32.0 } }
 	});
@@ -1819,22 +1420,7 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 						oninput: move |event| edit(ui, FormAction::Question(event.value())),
 					}
 				})}
-				if !sections.is_empty() {
-					{field("Section", rsx! {
-						select {
-							class: "client-input",
-							aria_label: "Section",
-							onchange: move |event: FormEvent| {
-								let value = event.value();
-								edit(ui, FormAction::Section((!value.is_empty()).then_some(value)));
-							},
-							option { value: "", selected: section.is_empty(), "No section" }
-							for (id, name) in sections {
-								option { key: "{id}", value: "{id}", selected: id == section, "{name}" }
-							}
-						}
-					})}
-				}
+
 				{field("Color", rsx! {
 					div { class: "habit-swatches",
 						for index in 0..PALETTE_SIZE {
@@ -2103,10 +1689,19 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 				if let (Some((was, _)), Some((is, streak))) = (before, after)
 					&& was != is
 				{
-					if is && streak {
-						crate::motion::cue(zenosyne_core::motion::Cue::Streak);
+					use zenosyne_core::motion::Cue;
+					let cue = match (is, streak) {
+						(false, _) => Cue::Undo,
+						(true, true) => Cue::Streak,
+						(true, false) => Cue::Habit,
+					};
+					if ui.peek().page == Page::List {
+						crate::motion::cue_on(
+							cue,
+							&format!("#{}", tracker::row_id(&dialog.habit_id)),
+						);
 					} else {
-						crate::motion::ticked(is, true);
+						crate::motion::cue(cue);
 					}
 				}
 				ui.write().day = None;
@@ -2419,11 +2014,21 @@ mod tests {
 			today: today(),
 			time_format: TimeFormat::TwentyFourHour,
 		};
+		let mut projects = ProjectsSettings::default();
+		projects
+			.areas
+			.push(zenosyne_core::config::LifeArea::new(2, "Health".into()));
 		screen(
 			ctx,
 			CalendarSettings::default(),
+			projects,
 			false,
-			Vec::new(),
+			DaySchedule {
+				date: today(),
+				events: Vec::new(),
+				covered: false,
+			},
+			EventHandler::new(|_| {}),
 			EventHandler::new(|_| {}),
 			EventHandler::new(|_| {}),
 		)
@@ -2449,54 +2054,77 @@ mod tests {
 			&[
 				">Habits<",
 				"Add habit",
-				"Sort and filter",
+				"Choose a day",
+				">Statistics<",
+				">Settings<",
 				"No habits yet. Press + to add one.",
 			],
 		);
 	}
 
 	#[test]
-	fn a_row_shows_the_name_and_today_with_the_three_days_before() {
+	fn home_shows_the_shared_picker_and_one_mark_for_the_selected_day() {
 		let html = render(Ui::default(), vec![run()]);
 		assert_offers(
 			&html,
 			&[
 				">Run<",
-				"WED",
-				"TUE",
-				"MON",
-				"SUN",
+				"Anytime",
+				"Choose a day",
 				"Run on Wed Nov 4",
-				"Run on Sun Nov 1",
+				"day-picker-week",
 			],
 		);
-		assert!(!html.contains("SAT"), "{html}");
+		assert!(!html.contains("Run on Sun Nov 1"), "{html}");
 	}
 
 	#[test]
-	fn the_menus_offer_every_sort_the_filters_sections_and_export() {
-		let ui = Ui {
-			menu: Some(Menu::Filter),
+	fn statistics_uses_life_areas_and_settings_has_the_filters_and_full_export() {
+		use model::tracker::Tab;
+
+		let mut habit = run();
+		habit.area = 2;
+		habit.section = Some("legacy".into());
+		let unassigned = Habit::new("read", "Read");
+		let mut ui = Ui {
+			tab: Tab::Statistics,
 			..Ui::default()
 		};
-		let html = render(ui, vec![run()]);
+		let html = render(ui.clone(), vec![habit.clone(), unassigned.clone()]);
+		assert_offers(
+			&html,
+			&[">Health<", ">Other<", "Run on Sun Nov 1", "Export as CSV"],
+		);
+		ui.area = Some(2);
+		let html = render(ui, vec![habit.clone(), unassigned]);
+		assert!(!html.contains(">Read<"), "{html}");
+
+		habit.distraction = true;
+		let available = Habit::new("read", "Read");
+		let mut archived = Habit::new("old", "Archived distraction");
+		archived.archived = true;
+		archived.distraction = true;
+		let html = render(
+			Ui {
+				tab: Tab::Settings,
+				..Ui::default()
+			},
+			vec![habit, available, archived],
+		);
 		assert_offers(
 			&html,
 			&[
-				"Hide archived",
-				"Hide completed",
-				"Manually ✓",
-				"By name",
-				"By color",
-				"By score",
-				"By status",
+				"Hide archived habits",
+				"Hide completed on Home",
+				"Distracting habits",
+				"Remove Run from distraction habits",
+				"Add a habit",
+				">Read</option>",
+				"Export all as CSV",
 			],
 		);
-		let ui = Ui {
-			menu: Some(Menu::List),
-			..Ui::default()
-		};
-		assert_offers(&render(ui, vec![run()]), &["Add section", "Export as CSV"]);
+		assert!(!html.contains("Add section"), "{html}");
+		assert!(!html.contains("Archived distraction"), "{html}");
 	}
 
 	#[test]
@@ -2637,7 +2265,7 @@ mod tests {
 	}
 
 	#[test]
-	fn editing_keeps_the_kind_and_lists_sections_once_there_are_any() {
+	fn editing_keeps_the_kind_and_hides_legacy_sections() {
 		let ui = Ui {
 			page: Page::Form(Box::new(Form::from_habit(&run()))),
 			..Ui::default()
@@ -2648,6 +2276,7 @@ mod tests {
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
 		assert_offers(&html, &["Edit habit", "disabled"]);
+		assert!(!html.contains("Section"));
 	}
 
 	#[test]

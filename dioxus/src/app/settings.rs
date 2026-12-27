@@ -4,7 +4,7 @@ mod bottom_navigation;
 mod sections;
 mod sync_server;
 mod tilt_menu;
-use sections::{CalendarOrder, DistractionHabits, Tasks};
+use sections::{CalendarOrder, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::footer::BOTTOM_NAVIGATION;
@@ -153,10 +153,6 @@ pub(super) fn SettingsPage() -> Element {
 					reminders::ReminderSection { config }
 				}
 				Tasks { config, calendars }
-				DistractionHabits {}
-				section { class: "settings-section", aria_label: "Fitness Tracker",
-					crate::fitness::StepCounting { config, heading: true }
-				}
 				if crate::assist::SUPPORTED {
 					section { class: "settings-section", aria_label: "Power button",
 						crate::assist::PowerButtonSettings { heading: true,
@@ -711,8 +707,6 @@ mod tests {
 			"Calendar",
 			"Reminders",
 			"Tasks",
-			"Habits",
-			"Fitness Tracker",
 			"Database sync",
 			"Notes",
 			"Sleep",
@@ -745,11 +739,10 @@ mod tests {
 		);
 		assert!(!html.contains("aria-label=\"Google Calendar\""), "{html}");
 		let calendar_section = &html[section_position("Calendar")..section_position("Reminders")];
-		assert!(
-			html[section_position("Habits")..section_position("Database sync")]
-				.contains("<h4 class=\"settings-subheading\">Distracting habits</h4>"),
-			"{html}"
-		);
+		assert!(!html.contains("aria-label=\"Habits\""), "{html}");
+		assert!(!html.contains("aria-label=\"Fitness Tracker\""), "{html}");
+		assert!(!html.contains("Distracting habits"), "{html}");
+		assert!(!html.contains("Count steps automatically"), "{html}");
 		let calendar_positions: Vec<_> = [
 			"<h3 class=\"settings-heading\">Calendar</h3>",
 			"<h4 class=\"settings-subheading\">Google Calendar</h4>",
