@@ -429,7 +429,7 @@ fn home_is_the_only_tab_beside_the_statistics_and_settings() {
 		at(r#"aria-label="Voice""#),
 		at(r#"aria-label="Picture""#),
 		at(r#"aria-label="Add Recipe""#),
-		at(r#"aria-label="Manual: type in food or water""#),
+		at(r#"aria-label="Add manually""#),
 	];
 	assert!(ways.is_sorted(), "{nav}");
 	assert!(!html.contains("Diary"), "{html}");
@@ -613,9 +613,83 @@ fn the_ways_to_add_are_in_color() {
 	] {
 		assert!(circle(name).contains(color), "{name}: {html}");
 	}
-	assert!(circle("Manual").contains("panel-footer-icon manual"));
+	assert_all(
+		&circle("Add manually"),
+		&[
+			"panel-footer-icon manual",
+			"panel-footer-fill",
+			">Add manually<",
+		],
+	);
 	let moves = zenosyne_core::motion::icon::Icon::Recipe.class(2);
 	assert!(circle("Add Recipe").contains(&moves), "{html}");
+}
+
+#[test]
+fn each_add_choice_opens_its_screen_for_the_day_in_view() {
+	use std::cell::Cell;
+	use std::rc::Rc;
+
+	use dioxus::core::{AttributeValue, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData};
+
+	#[derive(Clone)]
+	struct Route(Store, Rc<Cell<Option<Tracker>>>);
+
+	#[component]
+	fn Root() -> Element {
+		let Route(store, handle) = use_context::<Route>();
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		use_hook(|| {
+			yesterday(tracker);
+			handle.set(Some(tracker));
+		});
+		rsx! { Shell {} }
+	}
+
+	dioxus::html::set_event_converter(Box::new(SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let store = Store::at(&directory.path().join("food.sqlite3"));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		for (label, screen, ready) in [
+			("Voice", Screen::Describe, "What you ate and drank"),
+			("Picture", Screen::Picture, "Choose a picture"),
+			("Add Recipe", Screen::Again, "Meals from before"),
+			("Add manually", Screen::Manual, "What to add"),
+		] {
+			let handle = Rc::new(Cell::new(None));
+			let mut dom =
+				VirtualDom::new(Root).with_root_context(Route(store.clone(), handle.clone()));
+			let button = dom
+				.rebuild_to_vec()
+				.edits
+				.into_iter()
+				.find_map(|edit| match edit {
+					Mutation::SetAttribute {
+						name: "aria-label",
+						value: AttributeValue::Text(text),
+						id,
+						..
+					} if text == label => Some(id),
+					_ => None,
+				});
+			send(
+				&mut dom,
+				"click",
+				button.expect(label),
+				PlatformEventData::new(Box::<SerializedMouseData>::default()),
+			);
+			let tracker = handle.get().unwrap();
+			assert_eq!(tracker.screens.peek().as_slice(), [screen]);
+			assert_eq!(*tracker.target.peek(), tracker.today() - Duration::days(1));
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(ready), "{label}: {html}");
+		}
+	});
 }
 
 #[test]
@@ -713,11 +787,11 @@ fn food_is_typed_in_on_a_screen_with_tabs() {
 		unchanged,
 		|tracker| {
 			tracker.start(Screen::Manual);
-			assert!(!tracker.draft.is_started());
+			assert!(!tracker.draft.is_started(tracker));
 			type_in(tracker, "Pizza", "2", "570");
 			let mut measure = tracker.draft.measure;
 			measure.set(zenosyne_core::food::item::Measure::Piece("slice"));
-			assert!(tracker.draft.is_started(), "Back asks");
+			assert!(tracker.draft.is_started(tracker), "Back asks");
 		},
 		"Search instead",
 	);
@@ -735,7 +809,7 @@ fn food_is_typed_in_on_a_screen_with_tabs() {
 			r#"aria-label="Time""#,
 			"Save this food",
 			">Cancel</button>",
-			">Add</button>",
+			">Add food</button>",
 		],
 	);
 	let tab = |name: &str| {
@@ -769,9 +843,89 @@ fn water_is_typed_in_beside_it() {
 			"bottle (500 ml)",
 			"<strong>250 ml</strong>",
 			r#"aria-label="Time""#,
+			">Add water</button>",
 		],
 	);
 	assert!(!html.contains("Calories"), "{html}");
+}
+
+#[test]
+fn water_shows_the_total_for_the_forms_selected_date() {
+	let html = render(
+		"manual-water-previous-day",
+		true,
+		unchanged,
+		|mut tracker| {
+			tracker.start(Screen::Manual);
+			tracker.draft.kind.set(manual::Kind::Water);
+			tracker.target.set(tracker.today() - Duration::days(1));
+		},
+		"<strong>1350</strong>",
+	);
+	assert_all(&html, &[" / 1900 ml", "Undo last"]);
+	assert!(!html.contains("<strong>1050</strong>"), "{html}");
+}
+
+#[test]
+fn back_returns_from_water_without_discarding_the_draft() {
+	use crate::back::Steps;
+
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		use_hook(|| {
+			tracker.start(Screen::Manual);
+			let mut draft = tracker.draft;
+			draft.kind.set(manual::Kind::Water);
+			draft.water_unit.set(Unit::Portion(2));
+		});
+		rsx! { Shell {} }
+	}
+
+	let directory = tempfile::tempdir().unwrap();
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let _entered = runtime.enter();
+	let steps = Steps::default();
+	let mut dom = VirtualDom::new(Root)
+		.with_root_context(steps.clone())
+		.with_root_context(Store::at(&directory.path().join("food.sqlite3")));
+	dom.rebuild_in_place();
+	dom.in_runtime(|| steps.press());
+	dom.render_immediate_to_vec();
+	let html = dioxus_ssr::render(&dom);
+	assert_all(&html, &["Add manually", "Calories"]);
+	assert!(!html.contains("Close without saving?"), "{html}");
+	dom.in_runtime(|| steps.press());
+	dom.render_immediate_to_vec();
+	assert!(dioxus_ssr::render(&dom).contains("Close without saving?"));
+}
+
+#[test]
+fn saving_water_leaves_an_unfinished_food_ready_to_finish() {
+	after(
+		|tracker| {
+			tracker.start(Screen::Manual);
+			type_in(tracker, "Pizza", "2", "570");
+			let mut draft = tracker.draft;
+			draft.kind.set(manual::Kind::Water);
+			draft.water.set("2".into());
+			manual::add(tracker, manual::Kind::Water).unwrap();
+			assert_eq!(tracker.screens.peek().as_slice(), [Screen::Manual]);
+			assert_eq!(*draft.kind.peek(), manual::Kind::Food);
+			assert_eq!(*draft.name.peek(), "Pizza");
+			assert_eq!(*draft.water.peek(), "1");
+			manual::add(tracker, manual::Kind::Food).unwrap();
+			assert!(tracker.screens.peek().is_empty());
+		},
+		|tracker| {
+			let day = written(tracker, tracker.today());
+			day.water_ml() == 1550.0 && day.entries.iter().any(|entry| entry.food.name == "Pizza")
+		},
+	);
 }
 
 #[test]

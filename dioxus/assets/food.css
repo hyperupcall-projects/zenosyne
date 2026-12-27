@@ -206,14 +206,21 @@
     touch-action: none;
 }
 
-/* "Add Recipe" is wider than what other fans hold. */
+/* Keep both words visible on the recipe and manual circles. */
 .food-nav-fan .quick-name {
-    font-size: 10px;
+    max-width: calc(100% - 4px);
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
 }
 
 .food-nav-fan .quick-toggle svg {
     width: 26px;
     height: 26px;
+}
+
+[data-motion="off"] .food-nav-fan :is(.quick-scrim, .quick-action) {
+    transition: none;
 }
 
 .food-head {

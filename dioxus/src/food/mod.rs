@@ -672,29 +672,18 @@ fn ways(tracker: Tracker) -> Vec<Circle> {
 		Some(zenosyne_core::motion::icon::Icon::Recipe),
 	);
 	[
+		("Voice", Capture::Voice.colored_icon(), Screen::Describe),
+		("Picture", Capture::Picture.colored_icon(), Screen::Picture),
+		("Add Recipe", recipe, Screen::Again),
 		(
-			"Voice",
-			"Voice",
-			Capture::Voice.colored_icon(),
-			Screen::Describe,
-		),
-		(
-			"Picture",
-			"Picture",
-			Capture::Picture.colored_icon(),
-			Screen::Picture,
-		),
-		("Add Recipe", "Add Recipe", recipe, Screen::Again),
-		(
-			"Manual",
-			"Manual: type in food or water",
+			"Add manually",
 			Capture::Manual.colored_icon(),
 			Screen::Manual,
 		),
 	]
 	.into_iter()
-	.map(|(name, label, picture, screen)| {
-		Circle::new(name, label, picture, move || tracker.start(screen.clone()))
+	.map(|(name, picture, screen)| {
+		Circle::new(name, name, picture, move || tracker.start(screen.clone()))
 	})
 	.collect()
 }

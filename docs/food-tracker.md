@@ -74,11 +74,12 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   one adds it as it is. Tapping it first lets you change the amounts, and of a
   meal also leave something out. Foods logged within an hour and a half of each
   other are one meal.
-- **Manual** opens a form with two tabs. **Food** has a name, a quantity with its
-  unit, calories and nutrients, all for the whole amount. **Save this food** keeps
-  it for next time. **Water** has a quantity in glasses, bottles, ml or fl oz, and
-  shows how much of the day's goal there is so far. **Undo last** and **Reset** take
-  it back. Both tabs can be set to another day or time.
+- **Add manually** opens a form with two tabs. **Food** has a name, a quantity
+  with its unit, calories and optional nutrients, all for the whole amount.
+  **Save this food** keeps it for next time. **Water** has a quantity in glasses,
+  bottles, ml or fl oz, and shows progress toward the goal for the date you pick.
+  **Undo last** and **Reset** take it back. Both tabs can be set to another day or
+  time. If you fill in both tabs, saving one brings you back to the other draft.
 
 Models only name foods and amounts: no value is ever estimated by one.
 
@@ -90,7 +91,7 @@ Reaching the day's water goal sends a leaf to the Life tree.
 
 ### Searching
 
-**Manual → Search instead** looks for a food by its name.
+**Add manually → Search instead** looks for a food by its name.
 
 - **Search** asks [Open Food Facts](https://world.openfoodfacts.org) for
   products and [USDA FoodData Central](https://fdc.nal.usda.gov) for plain

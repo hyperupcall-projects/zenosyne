@@ -30,6 +30,18 @@ pub enum Kind {
 	Water,
 }
 
+impl Kind {
+	fn other(self) -> Self {
+		match self {
+			Self::Food => Self::Water,
+			Self::Water => Self::Food,
+		}
+	}
+}
+
+const FOOD_UNIT: Measure = Measure::Unit(Unit::Serving);
+const WATER_UNIT: Unit = Unit::Portion(0);
+
 /// The nutrients asked for after the energy. Those past the macros are folded
 /// away.
 const NUTRIENTS: [Nutrient; 7] = [
@@ -66,12 +78,12 @@ pub fn use_draft() -> Draft {
 		kind: use_signal(|| Kind::Food),
 		name: use_signal(String::new),
 		amount: use_signal(|| "1".to_owned()),
-		measure: use_signal(|| Measure::Unit(Unit::Serving)),
+		measure: use_signal(|| FOOD_UNIT),
 		energy: use_signal(String::new),
 		nutrients: use_hook(|| NUTRIENTS.map(|_| Signal::new(String::new()))),
 		keep: use_signal(|| false),
 		water: use_signal(|| "1".to_owned()),
-		water_unit: use_signal(|| Unit::Portion(0)),
+		water_unit: use_signal(|| WATER_UNIT),
 		time: use_signal(|| None),
 	}
 }
@@ -79,30 +91,53 @@ pub fn use_draft() -> Draft {
 impl Draft {
 	/// Empties the form for something new, which may have a name already.
 	pub fn begin(mut self, name: &str) {
+		self.clear(Kind::Food);
+		self.clear(Kind::Water);
 		self.kind.set(Kind::Food);
 		self.name.set(name.trim().to_owned());
-		self.amount.set("1".into());
-		self.measure.set(Measure::Unit(Unit::Serving));
-		self.energy.set(String::new());
-		for mut value in self.nutrients {
-			value.set(String::new());
-		}
-		self.keep.set(false);
-		self.water.set("1".into());
-		self.water_unit.set(Unit::Portion(0));
 		self.time.set(None);
 	}
 
-	/// Whether leaving it would lose something.
-	pub fn is_started(self) -> bool {
+	fn clear(mut self, kind: Kind) {
+		match kind {
+			Kind::Food => {
+				self.name.set(String::new());
+				self.amount.set("1".into());
+				self.measure.set(FOOD_UNIT);
+				self.energy.set(String::new());
+				for mut value in self.nutrients {
+					value.set(String::new());
+				}
+				self.keep.set(false);
+			}
+			Kind::Water => {
+				self.water.set("1".into());
+				self.water_unit.set(WATER_UNIT);
+			}
+		}
+	}
+
+	fn is_edited(self, kind: Kind) -> bool {
 		let typed = |value: Signal<String>| !value.read().trim().is_empty();
-		typed(self.name)
-			|| typed(self.energy)
-			|| self.nutrients.into_iter().any(typed)
-			|| *self.amount.read() != "1"
-			|| *self.water.read() != "1"
-			|| (self.water_unit)() != Unit::Portion(0)
-			|| (self.time)().is_some()
+		match kind {
+			Kind::Food => {
+				typed(self.name)
+					|| typed(self.energy)
+					|| self.nutrients.into_iter().any(typed)
+					|| *self.amount.read() != "1"
+					|| (self.measure)() != FOOD_UNIT
+					|| (self.keep)()
+			}
+			Kind::Water => *self.water.read() != "1" || (self.water_unit)() != WATER_UNIT,
+		}
+	}
+
+	/// Whether closing the form would lose anything typed or chosen.
+	pub fn is_started(self, tracker: Tracker) -> bool {
+		self.is_edited(Kind::Food)
+			|| (tracker.adds_water() && self.is_edited(Kind::Water))
+			|| (!tracker.writes_recipe()
+				&& ((self.time)().is_some() || (tracker.target)() != tracker.shown_day()))
 	}
 
 	/// The food as typed, with its amount, or what is missing.
@@ -140,9 +175,9 @@ impl Draft {
 	}
 }
 
-/// Saves what is typed in and closes the screens, or says what is missing.
+/// Saves the selected tab, or says what is missing.
 pub fn add(tracker: Tracker, kind: Kind) -> Result<(), &'static str> {
-	let draft = tracker.draft;
+	let mut draft = tracker.draft;
 	let date = *tracker.target.peek();
 	let at = (date, draft.time.peek().unwrap_or_else(|| store::now().1));
 	match kind {
@@ -177,7 +212,14 @@ pub fn add(tracker: Tracker, kind: Kind) -> Result<(), &'static str> {
 		let mut day = tracker.day;
 		day.set(date);
 	}
-	tracker.done();
+	// Saving the active tab shouldn't discard what was typed in the other one.
+	let other = kind.other();
+	if tracker.adds_water() && draft.is_edited(other) {
+		draft.clear(kind);
+		draft.kind.set(other);
+	} else {
+		tracker.done();
+	}
 	Ok(())
 }
 
@@ -192,6 +234,15 @@ pub fn Manual() -> Element {
 	let recipe = tracker.writes_recipe();
 	let has_water = tracker.adds_water();
 	let kind = if has_water { chosen() } else { Kind::Food };
+	let add_label = match kind {
+		Kind::Food if recipe => "Add ingredient",
+		Kind::Food => "Add food",
+		Kind::Water => "Add water",
+	};
+	let mut pick = move |kind| {
+		problem.set(None);
+		chosen.set(kind);
+	};
 	let tabs = [
 		(Kind::Food, "Food", TabIcon::Food),
 		(Kind::Water, "Water", TabIcon::Water),
@@ -203,7 +254,7 @@ pub fn Manual() -> Element {
 		dot: false,
 	});
 	rsx! {
-		Back { undo: move |()| tracker.back(), unsaved: draft.is_started() }
+		Back { undo: move |()| tracker.back(), unsaved: draft.is_started(tracker) }
 		form {
 			class: "food-manual",
 			aria_label: "Add manually",
@@ -221,10 +272,7 @@ pub fn Manual() -> Element {
 			}
 			if has_water {
 				div { class: "page-tabs create-tabs",
-					{page_tabs::list("What to add", tabs, kind, false, move |kind| {
-						problem.set(None);
-						chosen.set(kind);
-					})}
+					{page_tabs::list("What to add", tabs, kind, false, pick)}
 				}
 			}
 			div { class: "food-body", key: "{kind:?}",
@@ -233,7 +281,7 @@ pub fn Manual() -> Element {
 				}
 				match kind {
 					Kind::Food => rsx! { FoodFields {} },
-					Kind::Water => rsx! { WaterFields {} },
+					Kind::Water => rsx! { WaterFields { on_back: move |()| pick(Kind::Food) } },
 				}
 				if !recipe {
 					When {}
@@ -241,7 +289,7 @@ pub fn Manual() -> Element {
 			}
 			div { class: "editor-footer create-actions",
 				button { class: "btn", r#type: "button", onclick: move |_| tracker.back(), "Cancel" }
-				button { class: "btn primary create-add", r#type: "submit", "Add" }
+				button { class: "btn primary create-add", r#type: "submit", "{add_label}" }
 			}
 		}
 	}
@@ -327,38 +375,62 @@ fn FoodFields() -> Element {
 	}
 }
 
-/// What was drunk on a day, if that day is in view.
-fn drinks(tracker: Tracker, date: NaiveDate) -> Option<Vec<Drink>> {
-	let data = tracker.data.read();
-	let data = data.as_ref()?;
-	if data.date == date {
-		Some(data.day.drinks.clone())
-	} else {
-		(data.today == date).then(|| data.now.drinks.clone())
-	}
-}
-
 #[component]
-fn WaterFields() -> Element {
+fn WaterFields(on_back: EventHandler<()>) -> Element {
 	let tracker = use_context::<Tracker>();
 	let draft = tracker.draft;
 	let units = tracker.units();
 	let unit = units.water_unit();
 	let goal = tracker.settings().water_goal();
-	let drinks = drinks(tracker, (tracker.target)());
+	let date = (tracker.target)();
+	let shared = try_use_context::<super::Changes>();
+	let drinks = use_resource(move || {
+		let _ = (tracker.reload)();
+		if let Some(super::Changes(changes)) = shared {
+			let _ = changes();
+		}
+		let date = (tracker.target)();
+		let store = tracker.store.peek().clone();
+		async move {
+			(
+				date,
+				super::worker(move || Ok(store.day(date, None)?.drinks)).await,
+			)
+		}
+	});
+	let loaded = drinks.read();
+	// An earlier fetch may still be on screen when the date changes. Never
+	// show its total or offer to remove drinks from that other day.
+	let loaded = loaded.as_ref().filter(|(loaded, _)| *loaded == date);
+	let progress = loaded.and_then(|(_, result)| {
+		let drinks = result.as_ref().ok()?;
+		let total = drinks.iter().map(|drink| drink.ml).sum::<f64>();
+		let ids = drinks
+			.iter()
+			.map(|drink| drink.id.clone())
+			.collect::<Vec<_>>();
+		Some((total, ids))
+	});
 	let remove = move |ids: Vec<String>| {
 		crate::motion::cue(Cue::Undo);
 		tracker.write(None, move |store| store.delete_drinks(&ids));
 	};
 	rsx! {
-		if let Some(drinks) = drinks {
+		Back { undo: on_back }
+		div { class: "food-card food-form",
+			AmountFields { food: water::food(), amount: draft.water, unit: draft.water_unit }
+			if let Some(ml) = draft.ml() {
+				p { class: "food-amount-energy", strong { "{units.water(ml)} {unit}" } }
+			}
+		}
+		if let Some((total, ids)) = progress {
 			div { class: "food-card",
 				p { class: "food-water-total",
-					strong { "{units.water(drinks.iter().map(|drink| drink.ml).sum())}" }
+					strong { "{units.water(total)}" }
 					" / {units.water(goal)} {unit}"
 				}
-				{bar(drinks.iter().map(|drink| drink.ml).sum::<f64>() / goal, "var(--food-protein)")}
-				if let Some(last) = drinks.last().map(|drink| drink.id.clone()) {
+				{bar(total / goal, "var(--food-protein)")}
+				if let Some(last) = ids.last().cloned() {
 					div { class: "food-photo-buttons",
 						button {
 							class: "btn small",
@@ -369,18 +441,14 @@ fn WaterFields() -> Element {
 						button {
 							class: "btn small",
 							r#type: "button",
-							onclick: move |_| remove(drinks.iter().map(|drink| drink.id.clone()).collect()),
+							onclick: move |_| remove(ids.clone()),
 							"Reset"
 						}
 					}
 				}
 			}
-		}
-		div { class: "food-card food-form",
-			AmountFields { food: water::food(), amount: draft.water, unit: draft.water_unit }
-			if let Some(ml) = draft.ml() {
-				p { class: "food-amount-energy", strong { "{units.water(ml)} {unit}" } }
-			}
+		} else if let Some((_, Err(message))) = loaded {
+			p { class: "hint", role: "status", "Could not load water total: {message}" }
 		}
 	}
 }
