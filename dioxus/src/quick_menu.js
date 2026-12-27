@@ -2,9 +2,9 @@
 // are menus of the same kind. Pressing the button fans the circles out at once;
 // sliding toward one and letting go picks it. Sliding back, or on past the last
 // circles, picks nothing, and so does touching beside them with another finger.
-// A tap leaves them open to be tapped instead. Only the look changes here: a
-// pick clicks the circle, so Rust has one way in for a slide, a tap, a key and a
-// screen reader.
+// A tap leaves them open to be tapped instead. A stationary hold on a footer
+// button closes its menu on release. A pick clicks the circle, so Rust has one
+// way in for a slide, a tap, a key and a screen reader.
 window.__quickMenu?.abort();
 const controller = new AbortController(), {signal} = controller;
 // These are the numbers of zenosyne_core::quick_menu, whose aim() is aim() here.
@@ -18,19 +18,27 @@ const STICK = 12;
 // How far past a circle's middle a slide lets go of it, when no other is nearer,
 // and how near it returns to pick it again.
 const LEAVE = 72, RETURN = 60;
+// The same hold duration as the task list.
+const HOLD = 400;
 let press = null, pressedAt = -Infinity;
 // The finger whose slide another one cancelled, until it is lifted.
 let dropped = null;
 
 const opened = () => document.querySelector('.quick-menu[data-open]');
 const toggleOf = menu => menu.querySelector('.quick-toggle');
+const isQuickNav = menu => menu.matches('.quick-left, .quick-right');
 const degrees = (dx, dy) => Math.atan2(-dy, dx) * 180 / Math.PI;
 const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
 
 function open(menu) {
-    if (opened() !== menu) close();
+    if (opened() === menu) return;
+    close();
     menu.setAttribute('data-open', '');
     toggleOf(menu).setAttribute('aria-expanded', 'true');
+    if (isQuickNav(menu)) {
+        if (typeof quickNavHaptic === 'function') quickNavHaptic();
+        else navigator.vibrate?.(15);
+    }
 }
 function close() {
     press = null;
@@ -97,14 +105,15 @@ listen('pointerdown', e => {
     pressedAt = performance.now();
     const menu = button.closest('.quick-menu'), wasOpen = opened() === menu;
     open(menu);
-    press = {menu, id: e.pointerId, x: e.clientX, y: e.clientY, wasOpen, slid: false, circle: null};
+    press = {menu, id: e.pointerId, x: e.clientX, y: e.clientY, started: e.timeStamp,
+        wasOpen, slid: false, circle: null};
     try { button.setPointerCapture(e.pointerId); } catch { /* The pointer is already gone. */ }
 });
 listen('pointermove', e => {
     if (press?.id !== e.pointerId) return;
     const circle = aim(e.clientX, e.clientY);
     if (circle && circle !== press.circle) {
-        navigator.vibrate?.(15);
+        if (!isQuickNav(press.menu)) navigator.vibrate?.(15);
         window.__motion?.picture(circle);
     }
     press.circle = circle;
@@ -113,11 +122,11 @@ listen('pointermove', e => {
 listen('pointerup', e => {
     if (e.pointerId === dropped) { dropped = null; pressedAt = performance.now(); }
     if (press?.id !== e.pointerId) return;
-    const {circle, slid, wasOpen} = press;
+    const {menu, circle, slid, started, wasOpen} = press;
     pressedAt = performance.now();
     press = null;
     if (circle?.isConnected && !circle.disabled) circle.click();
-    else if (slid || wasOpen) close();
+    else if (slid || wasOpen || (isQuickNav(menu) && e.timeStamp - started >= HOLD)) close();
 });
 listen('pointercancel', e => {
     if (e.pointerId === dropped) dropped = null;

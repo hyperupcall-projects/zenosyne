@@ -66,6 +66,8 @@ const FOLDED: f32 = 0.4;
 const POINTED: f32 = 1.18;
 /// Each rung sets off a moment after the one inside it.
 const DELAY: Duration = Duration::from_millis(35);
+/// The same hold duration as in the phone's `quick_menu.js`.
+const HOLD: Duration = Duration::from_millis(400);
 
 /// Whether the desktop has a page. The others record with, or measure, the phone.
 pub(super) fn has(page: Page) -> bool {
@@ -359,6 +361,7 @@ struct QuickMenu<'a> {
 #[derive(Clone, Copy)]
 struct Press {
 	at: Point,
+	started: Instant,
 	was_open: bool,
 	slid: bool,
 	circle: Option<usize>,
@@ -688,6 +691,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 				if let Some(at) = point.filter(|_| over_button) {
 					state.press = Some(Press {
 						at,
+						started: Instant::now(),
 						was_open: self.open,
 						slid: false,
 						circle: None,
@@ -719,7 +723,9 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			| Event::Touch(touch::Event::FingerLifted { .. }) => {
 				if let Some(press) = state.press.take() {
 					state.hovered = None;
-					if !self.choose(press.circle, shell) && (press.slid || press.was_open) {
+					if !self.choose(press.circle, shell)
+						&& (press.slid || press.was_open || press.started.elapsed() >= HOLD)
+					{
 						shell.publish(open(false));
 					}
 					shell.capture_event();
@@ -1176,6 +1182,33 @@ mod tests {
 		let index = fan.choices().position(|other| other == choice).unwrap();
 		let spot = menu::spots(place.side, &fan.counts())[index];
 		slide_through(state, place.side, &[spot.middle()]);
+	}
+
+	#[test]
+	fn releasing_a_stationary_hold_dismisses_the_quick_menu() {
+		let mut state = state();
+		let messages: Vec<_> = {
+			let mut ui = simulator(&state, 400.0);
+			let button = ui.find(Id::new(id(Side::Left))).unwrap().bounds().center();
+			ui.point_at(button);
+			ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+				mouse::Button::Left,
+			))]);
+			std::thread::sleep(HOLD);
+			ui.simulate([Event::Mouse(mouse::Event::ButtonReleased(
+				mouse::Button::Left,
+			))]);
+			ui.into_messages().collect()
+		};
+		assert!(matches!(
+			messages.as_slice(),
+			[
+				Message::Navigation(NavigationMessage::QuickMenu(Side::Left, true)),
+				Message::Navigation(NavigationMessage::QuickMenu(Side::Left, false)),
+			]
+		));
+		apply(&mut state, messages);
+		assert_eq!(state.popup, None);
 	}
 
 	#[test]

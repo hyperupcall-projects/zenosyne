@@ -113,6 +113,7 @@
             press();
             assert(open(), 'open on press');
             same(toggle.getAttribute('aria-expanded'), 'true', 'expanded');
+            same(ticks, [15], 'feedback on opening before any movement');
             await delay(200);
             const boxes = circles.map(circle => circle.getBoundingClientRect());
             assert(boxes.every(box => box.left >= 0 && box.right <= innerWidth), 'on the screen');
@@ -164,11 +165,11 @@
                 release();
             }
         },
-        'the circle under the finger is named and ticks once': () => {
+        'the circle under the finger is named and the opening tick is not repeated': () => {
             press(); slide(93, 60); slide(91, 80); slide(95, 100);
             same([caption.textContent, ticks.length], ['Take picture', 1], 'first');
             slide(57, 100);
-            same([caption.textContent, ticks.length], ['Read text, screenshot, or file', 2], 'second');
+            same([caption.textContent, ticks.length], ['Read text, screenshot, or file', 1], 'second');
             release();
             same([caption.textContent, active()], ['', []], 'cleared');
         },
@@ -177,7 +178,7 @@
             for (const angle of [74, 76, 73, 77]) slide(angle, 110);
             same([active(), ticks.length], [['Picture'], 1], 'kept');
             slide(66, 110);
-            same([active(), ticks.length], [['Text'], 2], 'moved on');
+            same([active(), ticks.length], [['Text'], 1], 'moved on');
             release();
         },
         'sliding back, or down off the fan, cancels': () => {
@@ -247,10 +248,12 @@
             // Were it left to scroll, Android would take the finger away.
             for (const button of [plus, toggle]) same(getComputedStyle(button).touchAction, 'none', 'the script has the slide');
             assert(from.y < button.y - 40, 'clear of the main button');
-            picked.length = 0;
+            picked.length = ticks.length = 0;
             send('down', 0, 0);
             same(state(), [[], true, false], 'only its own circles');
+            same(ticks, [], 'tracker feedback waits for a choice');
             send('move', 60, 90);
+            same(ticks, [15], 'one tick on a tracker choice');
             same(says.textContent, 'Water: 1050 / 1700 ml', 'says how much there was');
             send('up', 60, 90);
             same(state(), [['Water'], false, false], 'picked');
@@ -299,6 +302,41 @@
             assert(open(), "the tap's own click does not close it");
             circles[3].click();
             same([picked, open()], [['Upload'], false], 'tapped');
+        },
+        'holding either footer button and lifting without a slide cancels': async () => {
+            for (const button of [toggle, document.querySelector('#views-menu .quick-toggle')]) {
+                const fan = button.closest('.quick-menu'), from = middle(button);
+                const send = (type, dx = 0) => button.dispatchEvent(new PointerEvent('pointer' + type,
+                    {bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: from.x + dx, clientY: from.y}));
+                picked.length = ticks.length = 0;
+                send('down');
+                same([button.getAttribute('aria-expanded'), ticks], ['true', [15]], 'opens and ticks immediately');
+                await delay(450);
+                send('move', 4);
+                assert(fan.hasAttribute('data-open'), 'stays open while held');
+                send('up', 4);
+                button.click();
+                same([button.getAttribute('aria-expanded'), fan.hasAttribute('data-open'), picked, ticks],
+                    ['false', false, [], [15]], 'dismissed on release with no extra tick');
+            }
+        },
+        'a slide after holding still picks a circle': async () => {
+            press();
+            await delay(450);
+            slide(93, 60); release();
+            same([picked, open(), ticks], [['Picture'], false, [15]], 'picked after holding');
+        },
+        'the native feedback runs once with the menu already open': () => {
+            const seen = [];
+            window.quickNavHaptic = () => seen.push(toggle.getAttribute('aria-expanded'));
+            try {
+                press();
+                same([seen, ticks], [['true'], []], 'uses the native hook on opening');
+                slide(93, 60); release();
+                same([seen, picked], [['true'], ['Picture']], 'no second haptic on the slide');
+            } finally {
+                delete window.quickNavHaptic;
+            }
         },
         'a second tap, a tap outside and Escape close it': () => {
             press(); release(); press(); release();
