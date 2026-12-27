@@ -11,6 +11,16 @@ use std::io;
 /// and returns its answer, both JSON. `what` names the bridge in errors. An
 /// answer with an `error` field is an error.
 pub fn run(class: &str, request: &Value, what: &str) -> io::Result<Value> {
+	call(class, request, None, what)
+}
+
+/// Like [`run`], for a class whose `run(Context, String, ByteArray)` also takes
+/// a file's bytes.
+pub fn run_with(class: &str, request: &Value, bytes: &[u8], what: &str) -> io::Result<Value> {
+	call(class, request, Some(bytes), what)
+}
+
+fn call(class: &str, request: &Value, bytes: Option<&[u8]>, what: &str) -> io::Result<Value> {
 	let context = ndk_context::android_context();
 	let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) };
 	let result = vm.attach_current_thread(|env| -> jni::errors::Result<String> {
@@ -37,14 +47,25 @@ pub fn run(class: &str, request: &Value, what: &str) -> io::Result<Value> {
 			.l()?;
 		let class = JClass::cast_local(env, class)?;
 		let input = env.new_string(request.to_string())?;
-		let output = env
-			.call_static_method(
+		let (context, input) = (JValue::Object(&activity), JValue::Object(&input));
+		let output = match bytes {
+			Some(bytes) => {
+				let bytes = env.byte_array_from_slice(bytes)?;
+				env.call_static_method(
+					class,
+					jni_str!("run"),
+					jni_sig!("(Landroid/content/Context;Ljava/lang/String;[B)Ljava/lang/String;"),
+					&[context, input, JValue::Object(&bytes)],
+				)?
+			}
+			None => env.call_static_method(
 				class,
 				jni_str!("run"),
 				jni_sig!("(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;"),
-				&[JValue::Object(&activity), JValue::Object(&input)],
-			)?
-			.l()?;
+				&[context, input],
+			)?,
+		}
+		.l()?;
 		JString::cast_local(env, output)?.try_to_string(env)
 	});
 	// Thread attachment catches Java exceptions, preserving their message and

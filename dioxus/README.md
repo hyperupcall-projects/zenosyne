@@ -192,6 +192,10 @@ ZENOSYNE_KEYSTORE_PASSWORD=... \
 ./scripts/build-android.sh --install
 ```
 
+The script downloads the models that read
+[nutrition facts](../docs/food-tracker.md#reading-a-package) (31 MB, checked by their
+hash) into `target/ocr-models` the first time.
+
 The APK is copied to `dist/zenosyne-<abi>-<profile>.apk`. Its `versionName` is the
 version in the root `Cargo.toml`, and its `versionCode` is
 `major * 1000000 + minor * 1000 + patch`.

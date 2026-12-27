@@ -58,13 +58,18 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   then get a list to check before it is saved. It uses the provider chosen under
   [Voice input](./voice-input.md). What was said can also be typed. A plain list is
   read on the device, and anything else goes to the text model.
-- **Picture** opens the camera and finds out what the photo shows. A
-  barcode is read on the device and opens its product. If there is none, or its
-  product is unknown or lacks values, the image model chosen under
-  [Voice input](./voice-input.md) looks for nutrition facts and copies them into
-  a new food, for you to check and save. If there are none either, it names the
-  food and drinks it can see, as a list to check. A barcode's digits can also be
-  typed.
+- **Picture** asks what it is a picture of, because that decides where it goes:
+  - **Package** is read on the device and never sent. A barcode or QR code opens its
+    product. If there is none, or its product is unknown or lacks values, the
+    nutrition facts are read into a new food, for you to check, name and save. A
+    barcode that nobody knows is kept for the nutrition facts you scan next. Its
+    digits can also be typed.
+  - **Food** sends the picture to the image model you chose under
+    [Voice input](./voice-input.md), which names the food and drinks it can see, as
+    a list to check. There is no model until you choose one.
+
+  A package's picture with nothing to read in it is only sent if you tap **Send it
+  to** below it.
 - **Add Recipe** lists your recipes and the meals of the last 90 days. **+** beside
   one adds it as it is. Tapping it first lets you change the amounts, and of a
   meal also leave something out. Foods logged within an hour and a half of each
@@ -75,8 +80,7 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   shows how much of the day's goal there is so far. **Undo last** and **Reset** take
   it back. Both tabs can be set to another day or time.
 
-Models only name foods and amounts or copy a label: no value is ever estimated by
-one.
+Models only name foods and amounts: no value is ever estimated by one.
 
 Plain water counts toward the water goal however it was added, except in a recipe.
 A product that may be water, by its name and energy, has **Add as water** beside
@@ -95,6 +99,30 @@ Reaching the day's water goal sends a leaf to the Life tree.
   before are found without a connection.
 - **Recently** and **Saved** log again with one tap, with the last amount.
 - **+** takes a new food's values from its label.
+
+### Reading a package
+
+- **Barcodes and QR codes** are found by [ML Kit](https://developers.google.com/ml-kit/vision/barcode-scanning/android),
+  with the model that comes in the app, so without Google Play services. A QR code
+  counts when it has the product's number in it, by itself or in a
+  [GS1 link](https://www.gs1.org/standards/gs1-digital-link). ML Kit is not made for
+  desktops, where [rxing](https://github.com/rxing-core/rxing) does this.
+- **Nutrition facts** are read by [RapidOCR](https://github.com/RapidAI/RapidOCR)'s
+  models and steps, on [ONNX Runtime](https://onnxruntime.ai). Labels in about fifteen
+  European languages are understood, as a table, a list or a paragraph, upright or
+  not. Values for a serving become values for 100 g. A label with kilojoules but
+  without a heading in view is taken to be for 100 g or 100 ml, which is what the
+  European Union requires to be there.
+- Both would report their use to Google and Microsoft. The parts that do so are left
+  out of the app.
+
+What is misread most is a small "g" after a number, as a 9. If the energy is not
+about what the macros add up to, the app says so. Always compare the values with the
+package.
+
+On a computer, reading nutrition facts needs ONNX Runtime to be installed, or
+`ORT_DYLIB_PATH` to name its library, and `scripts/fetch-ocr-models.sh` to have run
+before the app is built. The Android build does both by itself.
 
 A food shows its values per 100 g and for the amount chosen, in grams, ounces,
 servings or household portions. One typed in as "2 slices" has no weight, so its
@@ -180,7 +208,7 @@ the male and female equations, unless another reference is chosen.
 | To | What |
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
-| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or the photo, only when its barcode was not |
+| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or the photo of food, when you choose to send one. Never that of a package, unless you tap **Send it to** |
 | Your sync server | What is recorded, like all other shared data |
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an
@@ -198,8 +226,21 @@ export as CSV or JSON, splitting a day into meals, Health Connect, the home scre
 | Part | Where |
 | --- | --- |
 | Formulas, databases, search, reading lists and barcodes, storage | `core/src/food/` |
+| Reading text in pictures, and what a label's text means | `core/src/ocr/`, `core/src/food/label.rs` |
+| ML Kit | `dioxus/android/kotlin/dev/kofler/zenosyne/food/` |
 | The page | `dioxus/src/food/`, styled by `dioxus/assets/food.css` |
 
 Its tests use a database in a directory of their own and recorded answers.
 `ZENOSYNE_FOOD_PREVIEW=<dir> cargo test -p zenosyne-dioxus food` also saves every
 screen as an HTML page, light and dark.
+
+`cargo test -p zenosyne-core ocr -- --ignored` reads a label with the real models. It
+needs them and ONNX Runtime; see `core/src/ocr/tests.rs`.
+
+The text recognition models are PP-OCRv6 and PP-OCRv2 by
+[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (© PaddlePaddle Authors),
+converted by [RapidOCR](https://github.com/RapidAI/RapidOCR) (© RapidAI). `core/src/ocr/`
+is translated from RapidOCR. Both are under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). ONNX Runtime
+(© Microsoft) is under the MIT License. ML Kit is not free software; it is under
+[Google's terms](https://developers.google.com/ml-kit/terms).

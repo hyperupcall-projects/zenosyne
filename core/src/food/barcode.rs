@@ -4,21 +4,82 @@
 // `is_valid` is translated from OpenNutriTracker (see `super`):
 // `barcode_validator.dart`.
 
-//! The number under a product's barcode, read from a photo on this device.
+//! The product's number in a photo of its barcode or QR code, read on this
+//! device.
+//!
+//! In the Android app ML Kit looks for them, with the model that comes in the
+//! app, so without Google Play services. It is only made for Android and iOS,
+//! so elsewhere `rxing` does.
 
-use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder, ImageReader};
-use rxing::common::HybridBinarizer;
-use rxing::{
-	BarcodeFormat, BinaryBitmap, DecodeHints, Luma8LuminanceSource, MultiFormatReader, Reader,
-};
+#[cfg(not(target_os = "android"))]
 use std::collections::HashSet;
-use std::io::Cursor;
 
-/// The longest sides tried. A large photo is mostly noise between the bars; a
-/// barcode far away needs more of it.
-const SIDES: [u32; 3] = [1000, 1800, 600];
-const MAX_PIXELS: u64 = 120_000_000;
+/// What the codes in a photo say.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Found {
+	/// The number of the product.
+	pub product: Option<String>,
+	/// There is a QR code, but without such a number: an advertisement.
+	pub other_code: bool,
+}
+
+/// The most certain number: that of a barcode, and else of a QR code.
+fn chosen(codes: &[Code]) -> Found {
+	let number = |qr: bool| {
+		codes
+			.iter()
+			.filter(|code| code.is_square == qr)
+			.find_map(|code| product_number(&code.text))
+	};
+	let product = number(false).or_else(|| number(true));
+	Found {
+		other_code: product.is_none() && codes.iter().any(|code| code.is_square),
+		product,
+	}
+}
+
+/// One code in a photo.
+#[derive(Debug, Clone, PartialEq)]
+struct Code {
+	/// A QR code or a Data Matrix, which can hold any text.
+	is_square: bool,
+	text: String,
+}
+
+/// The number of a product in what a code holds. Codes on packages have it by
+/// itself, as `(01)` with 14 digits, or in a link such as
+/// `https://id.gs1.org/01/07394376616228` (GS1 Digital Link).
+fn product_number(text: &str) -> Option<String> {
+	let text = text.trim();
+	let digits = |text: &str| -> String { text.chars().take_while(char::is_ascii_digit).collect() };
+	let whole = |digits: String| is_valid(&digits).then_some(digits);
+	if text.bytes().all(|byte| byte.is_ascii_digit()) && text.len() <= 14 {
+		return whole(shortened(text));
+	}
+	if let Some((_, address)) = text.split_once("://") {
+		let path = address.split(['?', '#']).next()?;
+		let (_, after) = path
+			.split_once("/01/")
+			.or_else(|| path.split_once("/gtin/"))?;
+		return whole(shortened(&digits(after)));
+	}
+	// A group separator may come first.
+	let text = text.trim_start_matches(|one: char| one.is_control());
+	let after = text
+		.strip_prefix("(01)")
+		.or_else(|| text.strip_prefix("01"))?;
+	let number = digits(after.get(..14)?);
+	(number.len() == 14).then(|| whole(shortened(&number)))?
+}
+
+/// 14 digits have zeros before a number that is shorter on the barcode.
+fn shortened(digits: &str) -> String {
+	let mut digits = digits;
+	while digits.len() == 14 && digits.starts_with('0') {
+		digits = &digits[1..];
+	}
+	digits.to_owned()
+}
 
 /// Whether `code` can be a product's number: 8 to 14 digits, and for the 13
 /// of an EAN, the check digit fits.
@@ -38,54 +99,81 @@ pub fn is_valid(code: &str) -> bool {
 	(10 - sum % 10) % 10 == digits[12]
 }
 
-/// The barcode in a JPEG, PNG or WebP picture, or `None` when there is none
-/// to be found.
-pub fn read(bytes: &[u8]) -> Result<Option<String>, String> {
-	let unreadable = |error: image::ImageError| {
-		log::warn!("could not open a photo of a barcode: {error}");
-		"This picture could not be opened. Try another.".to_owned()
-	};
-	let mut decoder = ImageReader::new(Cursor::new(bytes))
-		.with_guessed_format()
-		.map_err(|error| error.to_string())?
-		.into_decoder()
-		.map_err(unreadable)?;
-	let (width, height) = decoder.dimensions();
-	if u64::from(width) * u64::from(height) > MAX_PIXELS {
-		return Err("This picture is too large.".into());
-	}
-	let orientation = decoder.orientation().map_err(unreadable)?;
-	let mut picture = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
-	picture.apply_orientation(orientation);
+/// The codes in a JPEG, PNG or WebP picture.
+pub fn read(bytes: &[u8]) -> Result<Found, String> {
+	Ok(chosen(&codes(bytes)?))
+}
+
+#[cfg(target_os = "android")]
+fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
+	use serde_json::{Value, json};
+	let answer = crate::android::run_with(
+		"dev.kofler.zenosyne.food.Barcodes",
+		&json!({}),
+		bytes,
+		"barcodes",
+	)
+	.map_err(|error| error.to_string())?;
+	Ok(answer["codes"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|code| {
+			Some(Code {
+				is_square: code["square"].as_bool()?,
+				text: code["text"].as_str().map(str::to_owned)?,
+			})
+		})
+		.collect())
+}
+
+#[cfg(not(target_os = "android"))]
+fn codes(bytes: &[u8]) -> Result<Vec<Code>, String> {
+	/// The longest sides tried. A large photo is mostly noise between the bars;
+	/// a barcode far away needs more of it.
+	const SIDES: [u32; 3] = [1000, 1800, 600];
+	let picture = super::picture::opened(bytes)?;
 	let longest = picture.width().max(picture.height());
 	let mut tried = HashSet::new();
+	let mut square = None;
 	for side in SIDES.map(|side| side.min(longest)) {
 		if !tried.insert(side) {
 			continue;
 		}
 		let scaled = if side < longest {
-			picture.resize(side, side, FilterType::Triangle)
+			picture.resize(side, side, image::imageops::FilterType::Triangle)
 		} else {
 			picture.clone()
 		};
-		if let Some(code) = decode(&scaled).or_else(|| decode(&scaled.rotate90())) {
-			return Ok(Some(code));
+		if let Some(code) = decoded(&scaled, false).or_else(|| decoded(&scaled.rotate90(), false)) {
+			return Ok(vec![code]);
 		}
+		square = square.or_else(|| decoded(&scaled, true));
 	}
-	Ok(None)
+	Ok(square.into_iter().collect())
 }
 
-fn decode(picture: &DynamicImage) -> Option<String> {
+#[cfg(not(target_os = "android"))]
+fn decoded(picture: &image::DynamicImage, is_square: bool) -> Option<Code> {
+	use rxing::common::HybridBinarizer;
+	use rxing::{
+		BarcodeFormat, BinaryBitmap, DecodeHints, Luma8LuminanceSource, MultiFormatReader, Reader,
+	};
 	let gray = picture.to_luma8();
 	let (width, height) = gray.dimensions();
-	let hints = DecodeHints {
-		TryHarder: Some(true),
-		PossibleFormats: Some(HashSet::from([
+	let formats: &[BarcodeFormat] = if is_square {
+		&[BarcodeFormat::QR_CODE]
+	} else {
+		&[
 			BarcodeFormat::EAN_13,
 			BarcodeFormat::EAN_8,
 			BarcodeFormat::UPC_A,
 			BarcodeFormat::UPC_E,
-		])),
+		]
+	};
+	let hints = DecodeHints {
+		TryHarder: Some(true),
+		PossibleFormats: Some(formats.iter().copied().collect()),
 		..Default::default()
 	};
 	let source = Luma8LuminanceSource::new(gray.into_raw(), width, height).ok()?;
@@ -93,14 +181,16 @@ fn decode(picture: &DynamicImage) -> Option<String> {
 	let found = MultiFormatReader::default()
 		.decode_with_hints(&mut bitmap, &hints)
 		.ok()?;
-	let code = found.getText().to_owned();
-	is_valid(&code).then_some(code)
+	let text = found.getText().to_owned();
+	// Bars are sometimes seen where there are none.
+	(is_square || is_valid(&text)).then_some(Code { is_square, text })
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use image::{GrayImage, ImageFormat, Luma};
+	use image::{DynamicImage, GrayImage, ImageFormat, Luma};
+	use std::io::Cursor;
 
 	const LEFT: [&str; 10] = [
 		"0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011",
@@ -158,7 +248,10 @@ mod tests {
 		for picture in [picture.clone(), picture.rotate90()] {
 			assert_eq!(
 				read(&encoded(&picture, ImageFormat::Jpeg)).unwrap(),
-				Some("7394376616228".into())
+				Found {
+					product: Some("7394376616228".into()),
+					other_code: false,
+				}
 			);
 		}
 	}
@@ -166,8 +259,89 @@ mod tests {
 	#[test]
 	fn a_photo_without_one_says_so() {
 		let blank = DynamicImage::ImageLuma8(GrayImage::from_pixel(200, 100, Luma([200])));
-		assert_eq!(read(&encoded(&blank, ImageFormat::Png)).unwrap(), None);
+		assert_eq!(
+			read(&encoded(&blank, ImageFormat::Png)).unwrap(),
+			Found::default()
+		);
 		assert!(read(b"not a picture").is_err());
+	}
+
+	/// Draws a QR code.
+	fn squares(text: &str) -> DynamicImage {
+		use rxing::{BarcodeFormat, EncodeHints, Writer, qrcode::QRCodeWriter};
+		let code = QRCodeWriter
+			.encode_with_hints(
+				text,
+				&BarcodeFormat::QR_CODE,
+				400,
+				400,
+				&EncodeHints::default(),
+			)
+			.unwrap();
+		DynamicImage::ImageLuma8(GrayImage::from_fn(400, 400, |x, y| {
+			Luma([if code.get(x, y) { 20 } else { 240 }])
+		}))
+	}
+
+	#[test]
+	fn a_qr_code_gives_its_products_number_or_is_something_else() {
+		let read = |text| read(&encoded(&squares(text), ImageFormat::Png)).unwrap();
+		assert_eq!(
+			read("https://id.gs1.org/01/07394376616228?17=271231"),
+			Found {
+				product: Some("7394376616228".into()),
+				other_code: false,
+			}
+		);
+		assert_eq!(
+			read("https://example.com/win"),
+			Found {
+				product: None,
+				other_code: true,
+			}
+		);
+	}
+
+	#[test]
+	fn a_number_is_found_in_every_form_a_code_has_it_in() {
+		for text in [
+			"7394376616228",
+			"07394376616228",
+			"(01)07394376616228(17)271231",
+			"\u{1d}010739437661622817271231",
+			"https://brand.example/01/07394376616228/10/AB1",
+			"https://brand.example/gtin/7394376616228",
+		] {
+			assert_eq!(
+				product_number(text).as_deref(),
+				Some("7394376616228"),
+				"{text:?}"
+			);
+		}
+		for text in [
+			"",
+			"7394376616229",
+			"https://example.com/2024/01/news",
+			"https://example.com/?id=7394376616228",
+			"01 is not a number",
+			"01é",
+			"WIFI:S:cafe;;",
+		] {
+			assert_eq!(product_number(text), None, "{text:?}");
+		}
+	}
+
+	#[test]
+	fn a_barcode_goes_before_a_qr_code() {
+		let code = |is_square, text: &str| Code {
+			is_square,
+			text: text.into(),
+		};
+		let found = chosen(&[
+			code(true, "https://a.example/01/00012345678905"),
+			code(false, "7394376616228"),
+		]);
+		assert_eq!(found.product.as_deref(), Some("7394376616228"));
 	}
 
 	#[test]

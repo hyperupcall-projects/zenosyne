@@ -323,6 +323,9 @@ rm -f "$android_main"/res/raw/zenosyne_tone_*.wav
 (cd "$repo_root" && cargo run --quiet --package zenosyne-core --example render_sounds -- \
     "$android_main/res/raw" >/dev/null) || fail "could not render the reminder sounds"
 
+# --- Text recognition ------------------------------------------------------
+"$repo_root/scripts/fetch-ocr-models.sh" || fail "could not get the OCR models"
+
 # --- Build -----------------------------------------------------------------
 cd "$repo_root"
 if [ "$profile" = release ]; then
@@ -358,6 +361,12 @@ for app_dir in "$repo_root"/target/dx/*/"$profile"/android/app; do
         -e "s/^( *versionCode = ).*/\\1$version_code/" \
         -e "s/^( *versionName = ).*/\\1\"$version\"/" \
         "$gradle_file"
+    # Libraries bring their native code for every ABI. The app has one.
+    grep -q 'abiFilters' "$gradle_file" || sed -i -E \
+        "s/^( *)versionCode = .*/&\n\\1ndk { abiFilters += \"$abi_name\" }/" "$gradle_file"
+    sed -i -E "s/(abiFilters \+= ).*/\\1\"$abi_name\" }/" "$gradle_file"
+    grep -q "abiFilters += \"$abi_name\"" "$gradle_file" || fail \
+        "could not set the ABI in $gradle_file"
     grep -q "versionCode = $version_code\$" "$gradle_file" || fail \
         "could not set the version in $gradle_file"
     if [ "$profile" = release ]; then gradle_task=assembleRelease; else gradle_task=assembleDebug; fi

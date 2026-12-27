@@ -40,6 +40,7 @@ pub mod metrics;
 pub mod more_menu;
 pub mod motion;
 pub mod notes;
+pub mod ocr;
 pub mod outage;
 pub mod people;
 pub mod places;

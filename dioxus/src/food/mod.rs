@@ -233,8 +233,7 @@ struct Tracker {
 	matches: Signal<Vec<Match>>,
 	/// What is typed in by hand.
 	draft: manual::Draft,
-	/// Whether the screen that opens next begins with the microphone or the
-	/// camera.
+	/// Whether the screen that opens next begins with the microphone.
 	captures: Signal<bool>,
 	/// What the search field holds, kept while a result is open.
 	query: Signal<String>,
@@ -331,13 +330,11 @@ impl Tracker {
 		self.target.set(self.shown_day());
 		self.query.set(String::new());
 		self.draft.begin("");
-		self.captures
-			.set(matches!(screen, Screen::Describe | Screen::Picture));
+		self.captures.set(matches!(screen, Screen::Describe));
 		self.open(screen);
 	}
 
-	/// Whether the screen that just opened should listen or open the camera
-	/// right away. Only the first time: not when it is come back to.
+	/// Whether the screen that just opened should listen right away. Only the first time: not when it is come back to.
 	fn captures_now(mut self) -> bool {
 		self.captures.replace(false)
 	}

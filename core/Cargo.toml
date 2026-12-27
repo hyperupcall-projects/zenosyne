@@ -28,11 +28,14 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 roxmltree = "0.20.0"
 # Encrypts the shared tokens (see `sealed`). Already built for rustls.
 ring = "0.17.14"
+# Runs the models that read text in photos (see `ocr`). ONNX Runtime itself is
+# loaded when it is first needed: the Android app brings it along.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"] }
 # Measures text in the bundled font (see `fonts`), so layouts are known before drawing.
 rustybuzz = "0.20.1"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
-# Reads the barcodes in them. Only the striped kinds, and no other parts.
-rxing = { version = "0.9.4", default-features = false, features = ["decoders", "oned", "encoding_rs"] }
+# Reads the barcodes and QR codes in them, outside the Android app.
+rxing = { version = "0.9.4", default-features = false, features = ["decoders", "oned", "qrcode", "encoding_rs"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_ignored = "0.1.14"
 serde_json = "1.0.154"
@@ -54,4 +57,6 @@ jni = "0.22.4"
 ndk-context = "0.1"
 
 [dev-dependencies]
+# Draws the codes that the tests read.
+rxing = { version = "0.9.4", default-features = false, features = ["encoders"] }
 zenosyne-sync-server = { path = "../sync-server" }

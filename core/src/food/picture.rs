@@ -1,25 +1,54 @@
-//! One photo of something to eat, whatever it shows: a barcode, a table of
-//! nutrition facts, or the food itself.
+//! A photo of a package: its barcode or QR code, or its nutrition facts.
 //!
-//! The barcode is looked for on this device ([`scan`]). When the product it
-//! names has its values, that is the answer, and the photo goes nowhere. If
-//! not, the image model looks at the photo once, for a label or for foods
-//! ([`super::reader::from_picture`]), and [`choose`] puts the two together.
+//! All of it is read on this device, and the photo goes nowhere. The code comes
+//! first ([`scan`]). When the product it names has its values, that is the
+//! answer. If not, the printed text is read for nutrition facts
+//! ([`read_label`]), and [`choose`] puts the two together.
+//!
+//! A photo of the food itself is something else, which only an image model can
+//! read. It is sent to one only when the person asks for that
+//! ([`super::reader::from_picture`]).
 
 use super::item::Food;
 use super::nutrients::Nutrient;
-use super::parser::Parsed;
-use super::reader::Seen;
 use super::search::{self, Sources};
-use super::{Store, barcode};
+use super::{Store, barcode, label};
+use crate::ocr;
+use image::{DynamicImage, ImageDecoder, ImageReader};
+use std::io::Cursor;
 
-/// What a photo's barcode says.
+const MAX_PIXELS: u64 = 120_000_000;
+
+/// The picture in a JPEG, PNG or WebP file, upright.
+pub(super) fn opened(bytes: &[u8]) -> Result<DynamicImage, String> {
+	let unreadable = |error: image::ImageError| {
+		log::warn!("could not open a photo: {error}");
+		"This picture could not be opened. Try another.".to_owned()
+	};
+	let mut decoder = ImageReader::new(Cursor::new(bytes))
+		.with_guessed_format()
+		.map_err(|error| error.to_string())?
+		.into_decoder()
+		.map_err(unreadable)?;
+	let (width, height) = decoder.dimensions();
+	if u64::from(width) * u64::from(height) > MAX_PIXELS {
+		return Err("This picture is too large.".into());
+	}
+	let orientation = decoder.orientation().map_err(unreadable)?;
+	let mut picture = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+	picture.apply_orientation(orientation);
+	Ok(picture)
+}
+
+/// What a photo's barcode or QR code says.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scan {
 	pub code: Option<String>,
 	pub product: Option<Food>,
 	/// Why the product could not be looked up.
 	pub problem: Option<String>,
+	/// There is a QR code, but it names no product.
+	pub other_code: bool,
 }
 
 impl Scan {
@@ -35,10 +64,14 @@ impl Scan {
 	}
 }
 
-/// Reads the barcode in a photo, if there is one, and looks it up.
+/// Reads the code in a photo, if there is one, and looks its product up.
 pub fn scan(store: &Store, sources: &Sources, bytes: &[u8]) -> Result<Scan, String> {
-	let Some(code) = barcode::read(bytes)? else {
-		return Ok(Scan::default());
+	let found = barcode::read(bytes)?;
+	let Some(code) = found.product else {
+		return Ok(Scan {
+			other_code: found.other_code,
+			..Scan::default()
+		});
 	};
 	let (product, problem) = match search::by_barcode(store, sources, &code) {
 		Ok(product) => (product, None),
@@ -48,27 +81,32 @@ pub fn scan(store: &Store, sources: &Sources, bytes: &[u8]) -> Result<Scan, Stri
 		code: Some(code),
 		product,
 		problem,
+		other_code: false,
 	})
 }
 
-/// What a photo turned out to be.
+/// The food whose nutrition facts are in a photo, or `None` when it shows none.
+pub fn read_label(bytes: &[u8], models: ocr::Models) -> Result<Option<Food>, String> {
+	let picture = opened(bytes)?.into_rgb8();
+	label::read_lines(&ocr::read(&picture, models)?)
+}
+
+/// What a photo of a package turned out to be.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
 	/// A product from a database.
 	Product(Food),
 	/// A food with its values from the label, to check before it is kept.
 	Label(Food),
-	/// What the photo looks like.
-	Foods(Parsed),
 	/// A barcode that nothing is known about.
 	Unknown(String),
 	Nothing,
 }
 
-/// The most certain answer: the product, then the label, and a guess only
-/// without either. A label fills in what the product's record leaves out.
-pub fn choose(scan: Scan, seen: Seen) -> Answer {
-	match (scan.product, seen.label, scan.code) {
+/// The most certain answer: the product, and then the label. A label fills in
+/// what the product's record leaves out.
+pub fn choose(scan: Scan, label: Option<Food>) -> Answer {
+	match (scan.product, label, scan.code) {
 		(Some(mut product), label, _) => {
 			// Values for 100 ml do not fit a product measured in grams.
 			if let Some(label) = label.filter(|label| label.liquid == product.liquid) {
@@ -88,7 +126,6 @@ pub fn choose(scan: Scan, seen: Seen) -> Answer {
 			code: code.unwrap_or_default(),
 			..label
 		}),
-		(None, None, _) if !seen.foods.mentions.is_empty() => Answer::Foods(seen.foods),
 		(None, None, Some(code)) => Answer::Unknown(code),
 		(None, None, None) => Answer::Nothing,
 	}
@@ -97,7 +134,6 @@ pub fn choose(scan: Scan, seen: Seen) -> Answer {
 #[cfg(test)]
 mod tests {
 	use super::super::nutrients::Nutrients;
-	use super::super::parser;
 	use super::*;
 
 	const CODE: &str = "7394376616228";
@@ -118,7 +154,7 @@ mod tests {
 		Scan {
 			code: Some(CODE.into()),
 			product,
-			problem: None,
+			..Scan::default()
 		}
 	}
 
@@ -128,14 +164,9 @@ mod tests {
 			serving: Some(25.0),
 			..food("", Some(999.0), Some(12.0))
 		};
-		let seen = Seen {
-			label: Some(label),
-			foods: parser::parse("2 eggs"),
-			problem: None,
-		};
 		let scan = scanned(Some(food("Oat drink", Some(46.0), None)));
 		assert!(!scan.is_enough());
-		let Answer::Product(product) = choose(scan, seen) else {
+		let Answer::Product(product) = choose(scan, Some(label)) else {
 			panic!("not the product");
 		};
 		assert_eq!(product.name, "Oat drink");
@@ -146,39 +177,28 @@ mod tests {
 
 	#[test]
 	fn a_label_keeps_the_barcode_of_a_product_nobody_knows() {
-		let seen = Seen {
-			label: Some(food("Biscuits", Some(480.0), None)),
-			..Seen::default()
-		};
-		let Answer::Label(label) = choose(scanned(None), seen.clone()) else {
+		let label = Some(food("Biscuits", Some(480.0), None));
+		let Answer::Label(label) = choose(scanned(None), label.clone()) else {
 			panic!("not the label");
 		};
 		assert_eq!(
 			(label.code.as_str(), label.name.as_str()),
 			(CODE, "Biscuits")
 		);
-		let Answer::Label(label) = choose(Scan::default(), seen) else {
+		let Answer::Label(label) = choose(Scan::default(), Some(label)) else {
 			panic!("not the label");
 		};
 		assert_eq!(label.code, "");
 	}
 
 	#[test]
-	fn a_guess_is_made_only_without_a_product_and_a_label() {
-		let foods = parser::parse("2 eggs");
-		let seen = Seen {
-			foods: foods.clone(),
-			..Seen::default()
-		};
-		assert_eq!(
-			choose(Scan::default(), seen.clone()),
-			Answer::Foods(foods.clone())
-		);
-		assert_eq!(choose(scanned(None), seen), Answer::Foods(foods));
-		assert_eq!(
-			choose(scanned(None), Seen::default()),
-			Answer::Unknown(CODE.into())
-		);
-		assert_eq!(choose(Scan::default(), Seen::default()), Answer::Nothing);
+	fn without_values_only_the_code_is_left() {
+		assert_eq!(choose(scanned(None), None), Answer::Unknown(CODE.into()));
+		assert_eq!(choose(Scan::default(), None), Answer::Nothing);
+	}
+
+	#[test]
+	fn what_is_no_picture_is_an_error() {
+		assert!(opened(b"not a picture").is_err());
 	}
 }

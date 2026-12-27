@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Food from a picture, whatever is in it: a barcode, nutrition facts or a
-//! plate. After OpenNutriTracker's `scanner` and `meal_photo` screens, which
-//! are one here.
+//! Food from a picture. After OpenNutriTracker's `scanner` and `meal_photo`
+//! screens, which are one here.
+//!
+//! What the picture is of is the person's choice, because it decides where the
+//! picture goes. That of a package is read on this device. That of the food
+//! itself is sent to the image model they set up.
 
 use dioxus::prelude::*;
-use zenosyne_core::ai_input::Settings;
-use zenosyne_core::food::picture::{self, Answer, Scan};
-use zenosyne_core::food::reader::{self, Seen};
-use zenosyne_core::food::{Food, barcode, search};
+use zenosyne_core::food::picture::{self, Answer};
+use zenosyne_core::food::{Food, barcode, reader, search};
+use zenosyne_core::ocr::Models;
 
 use super::reviewing::look_up;
 use super::widgets::{Icon, TextField, icon};
 use super::{Screen, ScreenHead, Tracker, worker};
 use crate::media_input::{CAPTURES, Capture};
 
+/// The models that read nutrition facts; see `build.rs`.
+const MODELS: Option<Models<'static>> = include!(concat!(env!("OUT_DIR"), "/ocr_models.rs"));
+
 /// Takes a photo, or picks one, and hands over its bytes.
 #[component]
-fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
+fn PhotoButtons(
+	/// What taking one is called here.
+	take: &'static str,
+	disabled: bool,
+	on_photo: EventHandler<Vec<u8>>,
+) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut error = tracker.error;
 	let mut busy = use_signal(|| false);
@@ -39,12 +49,6 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 	};
 	let mut camera = capture;
 	let mut pictures = capture;
-	let mut at_once = capture;
-	use_future(move || async move {
-		if tracker.captures_now() && CAPTURES {
-			at_once("camera");
-		}
-	});
 	rsx! {
 		div { class: "food-photo-buttons",
 			if CAPTURES {
@@ -53,7 +57,7 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 					r#type: "button",
 					disabled: disabled || busy(),
 					onclick: move |_| camera("camera"),
-					"Take a photo"
+					"{take}"
 				}
 				button {
 					class: "btn",
@@ -63,7 +67,7 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 					"Choose a picture"
 				}
 			} else {
-				label { class: "btn primary food-file",
+				label { class: "btn primary food-file", "aria-disabled": disabled,
 					"Choose a picture"
 					input {
 						r#type: "file",
@@ -86,80 +90,72 @@ fn PhotoButtons(disabled: bool, on_photo: EventHandler<Vec<u8>>) -> Element {
 	}
 }
 
-/// Where the picture goes, or what to set up for all of it to be read.
-fn note(settings: &Settings) -> String {
-	if reader::reads_photos(settings) {
-		format!(
-			"Of a barcode, nutrition facts, or the food and drinks themselves. A barcode is read on this device. Without one that is known, the picture is sent to {}.",
-			reader::photo_destination(settings)
-		)
-	} else {
-		"A barcode is read on this device. Nutrition facts, and the food and drinks themselves, need an image model. Set one in Settings → AI → Image input.".into()
-	}
+/// What a picture of a package was, when it opened nothing.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Leftover {
+	/// A barcode without a product. Nutrition facts that are read after it
+	/// belong to it.
+	code: Option<String>,
+	/// Why there is nothing more.
+	problem: Option<String>,
+	/// The picture, which can still be sent as one of food.
+	picture: Option<Vec<u8>>,
 }
 
-/// What to say when a picture gave nothing.
-fn nothing(problems: &[String], has_model: bool) -> String {
+/// What to say when a package's picture gave nothing.
+fn nothing(problems: Vec<String>, other_code: bool) -> String {
 	if !problems.is_empty() {
 		return problems.join(" ");
 	}
-	if has_model {
-		"No barcode, nutrition facts or food found in the picture. Try one closer up, or type the digits under the barcode."
+	if other_code {
+		"The QR code does not say which product it is. Take a picture of the barcode or the nutrition facts."
 	} else {
-		"No barcode found in the picture. Hold the phone closer, with the whole code in view, or type the digits under it."
+		"No barcode or nutrition facts found in the picture. Hold the phone closer, with all of it in view, or type the digits under the barcode."
 	}
 	.into()
 }
 
-/// Reads all there is in a picture and opens what it is. Returns a barcode
-/// that nothing is known about.
-async fn read(
+/// Reads a package in a picture, all on this device, and opens what it is.
+/// `known` is a barcode from the picture before it.
+async fn read_package(
 	tracker: Tracker,
 	bytes: Vec<u8>,
-	ai: Settings,
+	known: Option<String>,
 	mut phase: Signal<&'static str>,
-) -> Result<Option<String>, String> {
+) -> Result<Leftover, String> {
+	let mut error = tracker.error;
 	let store = tracker.store.peek().clone();
 	let sources = tracker.sources.peek().clone();
 	phase.set("Looking for a barcode…");
-	let (scan, bytes) =
+	let (mut scan, bytes) =
 		worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?;
-	let mut problems: Vec<String> = scan.problem.clone().into_iter().collect();
-	let has_model = reader::reads_photos(&ai);
-	let seen = if has_model && !scan.is_enough() {
-		phase.set("Looking for nutrition facts and food…");
-		// What the barcode says still counts when the model does not answer.
-		worker(move || {
-			Ok(
-				reader::from_picture(&bytes, &ai).unwrap_or_else(|error| Seen {
-					problem: Some(format!("{error:#}")),
-					..Seen::default()
-				}),
-			)
-		})
-		.await?
-	} else {
-		Seen::default()
-	};
-	problems.extend(seen.problem.clone());
-	open(tracker, scan, seen, problems, has_model, phase).await
-}
-
-async fn open(
-	tracker: Tracker,
-	scan: Scan,
-	seen: Seen,
-	mut problems: Vec<String>,
-	has_model: bool,
-	mut phase: Signal<&'static str>,
-) -> Result<Option<String>, String> {
-	let mut error = tracker.error;
-	let unknown = scan.code.clone().filter(|_| scan.problem.is_none());
-	match picture::choose(scan, seen) {
-		Answer::Product(food) => {
-			tracker.open(Screen::Detail(Box::new(food)));
-			return Ok(None);
+	let mut problems: Vec<String> = scan.problem.iter().cloned().collect();
+	let other_code = scan.other_code;
+	let (label, bytes) = match MODELS {
+		_ if scan.is_enough() => (Ok(None), bytes),
+		Some(models) => {
+			phase.set("Looking for nutrition facts…");
+			worker(move || Ok((picture::read_label(&bytes, models), bytes))).await?
 		}
+		None => (
+			Err("This build of the app cannot read nutrition facts.".into()),
+			bytes,
+		),
+	};
+	// What the barcode says still counts when the rest cannot be read.
+	let label = label.unwrap_or_else(|problem| {
+		problems.push(problem);
+		None
+	});
+	if scan.code.is_none() {
+		scan.code = known;
+		// This picture was to be of its nutrition facts.
+		if scan.code.is_some() && label.is_none() {
+			problems = vec![nothing(problems, other_code)];
+		}
+	}
+	match picture::choose(scan, label) {
+		Answer::Product(food) => tracker.open(Screen::Detail(Box::new(food))),
 		Answer::Label(food) => {
 			if !food.per_100.is_consistent() || !food.per_100.energy_matches_macros() {
 				problems.push(
@@ -168,27 +164,48 @@ async fn open(
 				);
 			}
 			tracker.open(Screen::Edit(Box::new(food)));
-		}
-		Answer::Foods(foods) => {
-			if let Some(code) = unknown {
-				problems.push(format!(
-					"Nothing is known about the barcode {code}, so this is what the picture looks like."
-				));
+			if !problems.is_empty() {
+				error.set(Some(problems.join(" ")));
 			}
-			phase.set("Finding the foods…");
-			look_up(tracker, foods).await?;
-			problems.extend(error.peek().clone());
 		}
-		Answer::Unknown(code) if problems.is_empty() => return Ok(Some(code)),
-		Answer::Unknown(_) | Answer::Nothing => return Err(nothing(&problems, has_model)),
+		Answer::Unknown(code) => {
+			return Ok(Leftover {
+				code: Some(code),
+				problem: (!problems.is_empty()).then(|| problems.join(" ")),
+				picture: None,
+			});
+		}
+		Answer::Nothing => {
+			return Ok(Leftover {
+				problem: Some(nothing(problems, other_code)),
+				picture: Some(bytes),
+				..Leftover::default()
+			});
+		}
 	}
-	if !problems.is_empty() {
-		error.set(Some(problems.join(" ")));
-	}
-	Ok(None)
+	Ok(Leftover::default())
 }
 
-/// The screen for a picture. In the Android app it opens with the camera.
+/// Sends a picture to the image model, and opens the foods it names.
+async fn read_food(
+	tracker: Tracker,
+	bytes: Vec<u8>,
+	mut phase: Signal<&'static str>,
+) -> Result<Leftover, String> {
+	let ai = tracker.config.peek().voice.clone();
+	phase.set("Looking at the food…");
+	let foods =
+		worker(move || reader::from_picture(&bytes, &ai).map_err(|error| format!("{error:#}")))
+			.await?;
+	if foods.mentions.is_empty() {
+		return Err("No food found in the picture. Try one closer up.".into());
+	}
+	phase.set("Finding the foods…");
+	look_up(tracker, foods).await?;
+	Ok(Leftover::default())
+}
+
+/// The screen for a picture.
 #[component]
 pub fn Picture() -> Element {
 	rsx! {
@@ -197,31 +214,34 @@ pub fn Picture() -> Element {
 	}
 }
 
-/// Food from a picture, or from the digits under a barcode.
+/// Food from a picture of its package or of itself, or from the digits under a
+/// barcode.
 #[component]
 pub fn PicturePanel() -> Element {
 	let tracker = use_context::<Tracker>();
-	let ai = tracker.config.read().voice.clone();
-	let note = note(&ai);
+	let (has_model, destination) = {
+		let config = tracker.config.read();
+		(
+			reader::reads_photos(&config.voice),
+			reader::photo_destination(&config.voice),
+		)
+	};
 	let code = use_signal(String::new);
 	let mut phase = use_signal(|| "");
-	let mut unknown = use_signal(|| None::<String>);
-	let mut problem = use_signal(|| None::<String>);
-	let mut finish = move |result: Result<Option<String>, String>| {
+	let mut left = use_signal(Leftover::default);
+	let mut food_problem = use_signal(|| None::<String>);
+	let mut finish = move |result: Result<Leftover, String>| {
 		phase.set("");
-		match result {
-			Ok(found) => unknown.set(found),
-			Err(message) => problem.set(Some(message)),
-		}
+		left.set(result.unwrap_or_else(|problem| Leftover {
+			problem: Some(problem),
+			..Leftover::default()
+		}));
 	};
-	let mut begin = move || {
-		problem.set(None);
-		unknown.set(None);
-	};
-	let find = move |code: String| {
-		begin();
+	let mut find = move |code: String| {
+		food_problem.set(None);
+		left.set(Leftover::default());
 		if !barcode::is_valid(&code) {
-			problem.set(Some(
+			finish(Err(
 				"That is not a barcode: it has 8 to 14 digits, and the last one checks the others."
 					.into(),
 			));
@@ -236,28 +256,54 @@ pub fn PicturePanel() -> Element {
 			finish(found.map(|food| match food {
 				Some(food) => {
 					tracker.open(Screen::Detail(Box::new(food)));
-					None
+					Leftover::default()
 				}
-				None => Some(code),
+				None => Leftover {
+					code: Some(code),
+					..Leftover::default()
+				},
 			}));
 		});
 	};
-	let mut find = find;
+	let scan = move |bytes: Vec<u8>| {
+		food_problem.set(None);
+		let known = left.take().code;
+		spawn(async move {
+			let result = read_package(tracker, bytes, known.clone(), phase).await;
+			finish(result.or_else(|problem| {
+				Ok(Leftover {
+					code: known,
+					problem: Some(problem),
+					picture: None,
+				})
+			}));
+		});
+	};
+	let mut send = move |bytes: Vec<u8>| {
+		food_problem.set(None);
+		left.set(Leftover::default());
+		spawn(async move {
+			let result = read_food(tracker, bytes, phase).await;
+			phase.set("");
+			food_problem.set(result.err());
+		});
+	};
 	let busy = !phase().is_empty();
+	let Leftover {
+		code: unknown,
+		problem,
+		picture,
+	} = left();
 	rsx! {
-		div { class: "food-card food-panel",
-			PhotoButtons {
-				disabled: busy,
-				on_photo: move |bytes: Vec<u8>| {
-					let ai = ai.clone();
-					begin();
-					spawn(async move {
-						let result = read(tracker, bytes, ai, phase).await;
-						finish(result);
-					});
-				},
+		section { class: "food-card food-panel", "aria-labelledby": "food-package",
+			h3 { id: "food-package",
+				{icon(Icon::Barcode, 20)}
+				"Package"
 			}
-			p { class: "hint", "{note}" }
+			p { class: "hint",
+				"Its barcode, QR code or nutrition facts. The picture is read on this device and not sent anywhere."
+			}
+			PhotoButtons { take: "Scan a package", disabled: busy, on_photo: scan }
 			form {
 				class: "food-code",
 				onsubmit: move |event| {
@@ -270,18 +316,35 @@ pub fn PicturePanel() -> Element {
 					"Find"
 				}
 			}
-			if busy {
-				p { class: "hint", role: "status", "{phase}" }
-			}
-			if let Some(problem) = problem() {
+			if let Some(problem) = &problem {
 				p { class: "error-text", role: "alert", "{problem}" }
 			}
-			if let Some(code) = unknown() {
+			if let Some(picture) = picture.filter(|_| has_model) {
 				div { class: "food-unknown",
-					p { "No food with the barcode {code} yet." }
+					p { "Is it a picture of the food itself?" }
 					button {
 						class: "btn",
 						r#type: "button",
+						disabled: busy,
+						onclick: move |_| send(picture.clone()),
+						"Send it to {destination}"
+					}
+				}
+			}
+			if let Some(code) = unknown {
+				div { class: "food-unknown", role: "status",
+					p {
+						// Without a connection it may well be known.
+						if problem.is_none() {
+							"No food with the barcode {code} yet. Scan its nutrition facts to add it, or type them in."
+						} else {
+							"The barcode is {code}. Scan its nutrition facts to add it, or type them in."
+						}
+					}
+					button {
+						class: "btn",
+						r#type: "button",
+						disabled: busy,
 						onclick: move |_| tracker.open(Screen::Edit(Box::new(Food {
 							code: code.clone(),
 							..Default::default()
@@ -291,5 +354,43 @@ pub fn PicturePanel() -> Element {
 				}
 			}
 		}
+		section { class: "food-card food-panel", "aria-labelledby": "food-itself",
+			h3 { id: "food-itself",
+				{icon(Icon::Camera, 20)}
+				"Food"
+			}
+			if has_model {
+				p { class: "hint",
+					"The food and drinks themselves, on a plate or in a glass. The picture is sent to {destination}, which names them."
+				}
+				PhotoButtons {
+					take: "Take a photo of food",
+					disabled: busy,
+					on_photo: move |bytes| send(bytes),
+				}
+			} else {
+				p { class: "hint",
+					"The food and drinks themselves need an image model, which you choose. Set one in Settings → AI → Image input."
+				}
+			}
+			if let Some(problem) = food_problem() {
+				p { class: "error-text", role: "alert", "{problem}" }
+			}
+		}
+		if busy {
+			p { class: "hint food-phase", role: "status", "{phase}" }
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::nothing;
+
+	#[test]
+	fn a_picture_that_gave_nothing_says_why() {
+		assert!(nothing(vec![], false).contains("No barcode or nutrition facts"));
+		assert!(nothing(vec![], true).contains("QR code"));
+		assert_eq!(nothing(vec!["Offline.".into()], true), "Offline.");
 	}
 }

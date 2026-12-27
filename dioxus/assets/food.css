@@ -1462,6 +1462,9 @@
 }
 
 .food-code .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-height: 44px;
 }
 
@@ -1471,6 +1474,32 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.food-panel h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 16px;
+}
+
+.food-panel h3 svg {
+    flex: none;
+    color: var(--accent);
+}
+
+.food-unknown p {
+    flex: 1 1 200px;
+    margin: 0;
+}
+
+.food-file[aria-disabled="true"] {
+    opacity: 0.5;
+}
+
+.food-phase {
+    text-align: center;
 }
 
 .food-describe {

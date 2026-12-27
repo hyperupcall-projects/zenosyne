@@ -18,11 +18,18 @@ long_description = "Master the day with Zenosyne"
 min_sdk = 24
 target_sdk = 34
 compile_sdk = 34
-proguard_rules = ["android/back.pro", "android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro"]
+proguard_rules = ["android/back.pro", "android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro", "android/food.pro"]
 # Shizuku lets screen time pause (suspend) blocked apps, so they turn gray on
 # the home screen; see android/kotlin/dev/kofler/zenosyne/screentime/Suspender.kt.
+# ML Kit reads barcodes and QR codes with the model that comes in the package,
+# not the one of Google Play services (play-services-mlkit-barcode-scanning);
+# see food/Barcodes.kt.
+# ONNX Runtime runs the models that read nutrition facts; see core/src/ocr. It
+# follows onnxruntime-mobile, which ended with 1.18.
 # mapsforge draws the Fitness Tracker's offline maps; see fitness/OfflineMaps.kt.
 gradle_dependencies = [
+  "com.google.mlkit:barcode-scanning:17.3.0",
+  "com.microsoft.onnxruntime:onnxruntime-android:1.32.0",
   "dev.rikka.shizuku:api:13.1.5",
   "dev.rikka.shizuku:provider:13.1.5",
   "org.mapsforge:mapsforge-map-android:0.25.0",

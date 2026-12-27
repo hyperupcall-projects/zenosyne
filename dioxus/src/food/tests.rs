@@ -918,7 +918,38 @@ fn a_voice_or_a_picture_has_a_screen_of_its_own() {
 		|tracker| tracker.start(Screen::Picture),
 		"<h2>Picture</h2>",
 	);
-	assert_all(&html, &["Choose a picture", "barcode"]);
+	assert_all(
+		&html,
+		&[
+			"Package",
+			"not sent anywhere",
+			"Choose a picture",
+			"barcode",
+			"need an image model, which you choose",
+		],
+	);
+	assert!(!html.contains("The picture is sent to"), "{html}");
+}
+
+#[test]
+fn a_picture_is_sent_only_as_food_and_to_the_chosen_model() {
+	let html = render(
+		"picture-model",
+		true,
+		|config| {
+			config.voice.image_provider = "openrouter".into();
+			config.voice.image_openrouter_model = "vision".into();
+		},
+		|tracker| tracker.start(Screen::Picture),
+		"<h2>Picture</h2>",
+	);
+	let (package, food) = html.split_once("food-itself").unwrap();
+	assert_all(package, &["not sent anywhere", "Choose a picture"]);
+	assert!(!package.contains("OpenRouter"), "{package}");
+	assert_all(
+		food,
+		&["is sent to OpenRouter, for vision", "Choose a picture"],
+	);
 }
 
 /// A check of "1 banana, 2 glasses of water".
