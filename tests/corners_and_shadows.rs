@@ -7,15 +7,14 @@ use zenosyne_core::theme as look;
 
 /// What may keep its own number, and why. Each has to be found, so that one
 /// that is no longer needed goes.
-const EXCEPTIONS: [(&str, &str); 6] = [
+const EXCEPTIONS: [(&str, &str); 5] = [
 	// Not corners: circles drawn on a canvas, by their size.
 	("desktop/ui/habits_charts.rs", "const RADIUS: f32 = 9.5;"),
 	(
 		"desktop/ui/calendar/preview.rs",
 		"const BADGE_RADIUS: f32 = 7.5;",
 	),
-	// Icons, rounded by a share of whatever size they are.
-	("dioxus/assets/fitness.css", "border-radius: 30%;"),
+	// An icon, rounded by a share of whatever size it is.
 	("dioxus/assets/screen_time.css", "border-radius: 22%;"),
 	// These follow the outline of a picture, not a box.
 	(

@@ -29,6 +29,7 @@ mod settings;
 mod share;
 mod statistics;
 mod steps;
+mod today;
 mod upload;
 mod workout;
 
@@ -163,6 +164,7 @@ struct Data {
 	intervals: Vec<IntervalSet>,
 	/// The steps of `date`.
 	steps: StepDay,
+	steps_known: bool,
 	has_steps: bool,
 	weight_kg: Option<f64>,
 }
@@ -170,6 +172,7 @@ struct Data {
 impl Data {
 	fn load(store: &Store, today: NaiveDate, date: NaiveDate) -> Result<Self, String> {
 		let saved = store.steps(today, today)?.pop();
+		let rows_today = saved.is_some();
 		let mut now = saved.unwrap_or_else(|| StepDay::new(today));
 		// The phone may have counted more than it has saved.
 		if let Some(counted) = device::files().and_then(|files| service::steps_now(&files, today))
@@ -177,11 +180,12 @@ impl Data {
 		{
 			now = counted;
 		}
-		let steps = if date == today {
-			now.clone()
+		let (steps, steps_known) = if date == today {
+			(now.clone(), rows_today || now.steps > 0)
 		} else {
 			let saved = store.steps(date, date)?.pop();
-			saved.unwrap_or_else(|| StepDay::new(date))
+			let known = saved.is_some();
+			(saved.unwrap_or_else(|| StepDay::new(date)), known)
 		};
 		Ok(Self {
 			today,
@@ -193,6 +197,7 @@ impl Data {
 			has_steps: store.has_steps()? || now.steps > 0,
 			now,
 			steps,
+			steps_known,
 			weight_kg: store.weight(today)?,
 		})
 	}

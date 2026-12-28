@@ -6,7 +6,7 @@
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 30%;
+    border-radius: var(--radius-row);
     background: var(--activity);
     color: #fff;
 }
@@ -35,6 +35,158 @@
     font-size: 17px;
     font-weight: 700;
 }
+
+/* --------------------------------------------------------------- day view */
+
+.fit-page .day-picker {
+    border-radius: var(--radius-card);
+    box-shadow: none;
+}
+
+.fit-page .day-picker-day {
+    min-height: 44px;
+    border-radius: var(--radius-row);
+}
+
+.fit-day {
+    --axis-space: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.fit-day h3,
+.fit-workout-notes h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.fit-day-totals,
+.fit-glance-well {
+    display: grid;
+    background: color-mix(in srgb, var(--card) 68%, var(--bg));
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: inset var(--shadow-button);
+}
+
+.fit-day-totals {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    margin-bottom: 5px;
+}
+
+.food-page .fit-day-total {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px;
+    background: transparent;
+    color: var(--on-card);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font: inherit;
+    white-space: normal;
+    text-align: start;
+    cursor: pointer;
+}
+
+.food-page .fit-day-total:first-child {
+    border-start-start-radius: calc(var(--radius-card) - 1px);
+    background: linear-gradient(to right, color-mix(in srgb, var(--accent) 20%, transparent) var(--goal-fill, 0%), transparent 0);
+}
+
+.food-page .fit-day-total:nth-child(2) {
+    border-inline-start: 1px solid var(--edge);
+    border-start-end-radius: calc(var(--radius-card) - 1px);
+}
+
+.food-page .fit-day-total[data-total="energy"] {
+    grid-column: 1 / -1;
+    min-height: 40px;
+    border-top: 1px solid var(--edge);
+    border-end-start-radius: calc(var(--radius-card) - 1px);
+    border-end-end-radius: calc(var(--radius-card) - 1px);
+    color: var(--accent);
+}
+
+.fit-day-total strong {
+    font-size: clamp(17px, 6.4vw, 28px);
+    font-weight: 750;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+}
+
+.fit-day-total[data-total="energy"] strong { font-size: 19px; }
+.fit-day-total > .food-icon:last-child { margin-inline-start: auto; }
+.fit-day-total:focus-visible { outline-offset: -2px; }
+
+.fit-day .food-segments {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-control);
+    box-shadow: none;
+}
+
+.fit-day .food-segments button {
+    min-height: 34px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: calc(var(--radius-control) - 3px);
+}
+
+.fit-day .fit-bars {
+    height: 120px;
+    --labels: 16px;
+}
+
+.fit-day .fit-bars-axis { width: calc(var(--axis-space) - 6px); }
+.fit-day .fit-bars-row { min-width: 0; }
+.fit-day .fit-bars .fit-bar { min-width: 0; max-width: none; }
+
+.fit-day-marks {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    margin-inline-start: var(--axis-space);
+    margin-top: -3px;
+}
+
+.food-page .fit-day-mark {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+    box-shadow: none;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fit-day-breakdown {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.fit-logged { gap: 0; border-top: 1px solid var(--hairline); }
+.fit-logged .food-section-head { min-height: 34px; }
+.fit-logged .food-section-head h3 { font-size: 16px; }
+:is(.food-page, .food-dialog) .fit-logged-row { gap: 8px; padding: 6px 2px; }
+.fit-logged-row .fit-entry-value strong { font-size: 15px; }
+.fit-logged-row + .fit-logged-row { border-top: 1px solid var(--hairline); }
+.fit-logged-row > .food-icon { color: var(--muted); }
 
 /* ---------------------------------------------------------------- numbers */
 
@@ -623,6 +775,60 @@
     box-shadow: var(--shadow-card);
 }
 
+.fit-workout { gap: 9px; }
+
+.fit-workout-time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0;
+    padding-block: 2px 7px;
+}
+
+.fit-workout-time .fit-stat dd { font-size: 13px; }
+
+.fit-workout-map {
+    height: clamp(165px, 27vh, 260px);
+    border-radius: var(--radius-card);
+    box-shadow: none;
+}
+
+.fit-no-route {
+    padding: 10px;
+    border: 1px dashed var(--hairline);
+    border-radius: var(--radius-card);
+}
+
+.fit-workout-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.food-page .fit-workout-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 60px;
+    padding: 6px 9px;
+    text-align: start;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-control);
+    box-shadow: none;
+}
+
+.fit-workout-metric span { font-size: 12px; color: var(--muted); }
+.fit-workout-metric strong { font-size: clamp(17px, 6vw, 26px); line-height: 1.1; overflow-wrap: anywhere; }
+.food-page .fit-workout-metric[aria-pressed="true"] { background: var(--accent-faint); border-color: var(--accent); }
+
+.fit-workout-notes,
+.fit-workout-extra { border-top: 1px solid var(--hairline); padding-top: 8px; }
+.fit-workout-extra > * + * { margin-top: 8px; }
+
 .fit-record-map,
 .fit-route {
     flex: 1 1 0;
@@ -688,10 +894,65 @@
     gap: 6px;
 }
 
-.fit-status-phase {
-    margin-inline-start: auto;
-    font-weight: 650;
+.fit-glance {
+    gap: 9px;
+    padding-top: 4px;
 }
+
+.fit-glance-clock {
+    text-align: center;
+    padding: 12px 6px 10px;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.fit-glance .fit-time {
+    display: block;
+    font-size: clamp(36px, 16vw, 76px);
+    letter-spacing: -.055em;
+}
+
+.fit-glance .fit-interval { padding: 5px; }
+.fit-glance .fit-slots { gap: 0; }
+.food-page .fit-glance .fit-slot { background: transparent; border-radius: var(--radius-control); }
+.fit-glance .fit-slot:nth-child(even) { border-inline-start: 1px solid var(--hairline); }
+.fit-glance .fit-slot:nth-child(-n + 2) { border-bottom: 1px solid var(--hairline); }
+.fit-glance .fit-slot span { display: flex; align-items: center; gap: 5px; }
+.fit-glance .fit-slot strong { font-size: clamp(17px, 6.2vw, 28px); }
+.food-page .fit-glance .fit-control { border-radius: var(--radius-control); min-height: 48px; }
+
+.fit-glance > .fit-record-map[data-glance="true"] {
+    position: relative;
+    flex: 1 0 155px;
+    min-height: 155px;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-card);
+}
+
+.fit-map-status {
+    position: absolute;
+    inset-inline-end: 6px;
+    bottom: 6px;
+    display: flex;
+    gap: 4px;
+    pointer-events: none;
+}
+
+.fit-gps-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 5px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-small);
+    font-size: 11px;
+}
+
+.fit-gps-badge[data-good="true"] { color: var(--success); }
+.fit-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .fit-dot {
     flex: none;

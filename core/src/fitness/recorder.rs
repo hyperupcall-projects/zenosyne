@@ -1000,6 +1000,10 @@ impl Recorder {
 			total_ms: now - self.begun,
 			distance_m: self.distance,
 			energy_kcal: burned.max(self.energy),
+			elevation_m: self.fix.and_then(|(_, fix)| {
+				let alt = fix.alt.filter(|meters| meters.is_finite())?;
+				Some(alt - geo::sea_level(fix.lat, fix.lon))
+			}),
 			ascent_m: self.climb.ascent,
 			descent_m: self.climb.descent,
 			speed: self.speed(now),

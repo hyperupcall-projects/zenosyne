@@ -9,6 +9,22 @@ use crate::fitness::intervals::tests::fast_and_slow;
 
 const START: i64 = 1_900_000_000_000;
 
+#[test]
+fn live_elevation_uses_a_gps_height_above_sea_level() {
+	let mut run = Run::new(CYCLING, Options::default());
+	run.now(Event::Begin);
+	assert_eq!(run.recorder.numbers(run.at()).elevation_m, None);
+	let fix = run.fix(4.0);
+	run.now(Event::Fix(fix));
+	assert_eq!(
+		run.recorder.numbers(run.at()).elevation_m,
+		Some(80.0 - geo::sea_level(fix.lat, fix.lon))
+	);
+	let no_height = Fix { alt: None, ..fix };
+	run.now(Event::Fix(no_height));
+	assert_eq!(run.recorder.numbers(run.at()).elevation_m, None);
+}
+
 struct Run {
 	recorder: Recorder,
 	/// Seconds since the start, and meters north of it.

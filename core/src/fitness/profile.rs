@@ -364,6 +364,25 @@ pub struct Settings {
 	pub osm_cut_ends: bool,
 }
 
+impl Settings {
+	const GLANCE: [Info; 4] = [Info::Distance, Info::Elevation, Info::Speed, Info::Energy];
+
+	/// Adopt the current layout for the old factory preset, but keep custom slots.
+	pub fn recording_slots(&self) -> [Info; 4] {
+		const OLD: [Info; 4] = [Info::Distance, Info::Energy, Info::MeanSpeed, Info::Pause];
+		if self.slots == OLD {
+			Self::GLANCE
+		} else {
+			self.slots
+		}
+	}
+
+	pub fn set_recording_slot(&mut self, index: usize, info: Info) {
+		self.slots = self.recording_slots();
+		self.slots[index] = info;
+	}
+}
+
 impl Default for Settings {
 	fn default() -> Self {
 		Self {
@@ -377,7 +396,7 @@ impl Default for Settings {
 			speed_seconds: 15,
 			intervals_in_pauses: true,
 			ask_for_comment: true,
-			slots: [Info::Distance, Info::Energy, Info::MeanSpeed, Info::Pause],
+			slots: Self::GLANCE,
 			voice: Voice::default(),
 			map: MapStyle::Standard,
 			map_theme: MapTheme::Auto,
@@ -441,6 +460,25 @@ mod tests {
 		let device: DeviceSettings = serde_json::from_str("{}").unwrap();
 		assert_eq!(device, DeviceSettings::default());
 		assert!(!device.count_steps && !device.record_alone);
+	}
+
+	#[test]
+	fn the_glance_layout_upgrades_the_old_preset_but_not_custom_slots() {
+		let old = [Info::Distance, Info::Energy, Info::MeanSpeed, Info::Pause];
+		let mut settings = Settings {
+			slots: old,
+			..Settings::default()
+		};
+		assert_eq!(settings.recording_slots(), Settings::GLANCE);
+		settings.set_recording_slot(1, Info::Heart);
+		assert_eq!(
+			settings.recording_slots(),
+			[Info::Distance, Info::Heart, Info::Speed, Info::Energy]
+		);
+		let mut custom = old;
+		custom[3] = Info::Ascent;
+		settings.slots = custom;
+		assert_eq!(settings.recording_slots(), custom);
 	}
 
 	#[test]

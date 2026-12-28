@@ -22,6 +22,8 @@ pub struct Numbers {
 	pub distance_m: f64,
 	pub energy_kcal: f64,
 	pub ascent_m: f64,
+	/// GPS elevation above sea level, when the fix reported it.
+	pub elevation_m: Option<f64>,
 	pub descent_m: f64,
 	/// Meters per second, now.
 	pub speed: f64,
@@ -69,6 +71,7 @@ pub enum Info {
 	Energy,
 	Pause,
 	Ascent,
+	Elevation,
 	Heart,
 	Cadence,
 	MeanCadence,
@@ -76,7 +79,7 @@ pub enum Info {
 }
 
 impl Info {
-	pub const ALL: [Self; 15] = [
+	pub const ALL: [Self; 16] = [
 		Self::Clock,
 		Self::Duration,
 		Self::Distance,
@@ -88,6 +91,7 @@ impl Info {
 		Self::Energy,
 		Self::Pause,
 		Self::Ascent,
+		Self::Elevation,
 		Self::Heart,
 		Self::Cadence,
 		Self::MeanCadence,
@@ -107,6 +111,7 @@ impl Info {
 			Self::Energy => "Energy burned",
 			Self::Pause => "Pause time",
 			Self::Ascent => "Ascent",
+			Self::Elevation => "Elevation",
 			Self::Heart => "Heart rate",
 			Self::Cadence => "Current cadence",
 			Self::MeanCadence => "Average cadence",
@@ -128,6 +133,9 @@ impl Info {
 			Self::Energy => units.energy(now.energy_kcal),
 			Self::Pause => units::clock(now.pause_ms()),
 			Self::Ascent => units.elevation(now.ascent_m),
+			Self::Elevation => now
+				.elevation_m
+				.map_or_else(|| "–".into(), |meters| units.elevation(meters)),
 			Self::Heart => now.heart.map_or("–".into(), |bpm| format!("{bpm} bpm")),
 			Self::Cadence => per_minute(now.cadence),
 			Self::MeanCadence => per_minute(over(now.repetitions as f64, now.active_ms) * 60.0),
@@ -162,6 +170,10 @@ impl Info {
 			),
 			Self::Pause => units::spoken_time(now.pause_ms(), seconds),
 			Self::Ascent => units.elevation_spoken(now.ascent_m),
+			Self::Elevation => match now.elevation_m {
+				Some(meters) => units.elevation_spoken(meters),
+				None => return "Elevation not available.".into(),
+			},
 			Self::Heart => match now.heart {
 				Some(bpm) => format!("{bpm} beats per minute"),
 				None => return "Heart rate not available.".into(),

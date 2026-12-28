@@ -120,7 +120,8 @@
             this.set(set);
         }
 
-        set({ style, closest, dark, route, more, colors, color, marks, position, follow, fit, still }) {
+        set({ style, closest, dark, route, more, colors, color, marks, position, follow, fit, still, directions }) {
+            if (directions !== undefined) this.directions = directions;
             if (style !== undefined) {
                 this.style = style;
                 this.closest = closest;
@@ -441,6 +442,7 @@
                 context.stroke();
             }
             context.setLineDash([]);
+            if (this.directions) this.drawDirections(context, places, thick);
             for (const mark of this.marks) this.drawMark(context, mark, thick);
             if (this.position) {
                 const [x, y] = this.at(this.position.at);
@@ -460,6 +462,34 @@
                 context.strokeStyle = '#fff';
                 context.stroke();
             }
+        }
+
+        // Small chevrons follow the traveled segments, never the dotted gaps.
+        drawDirections(context, places, thick) {
+            const gap = 60 * thick;
+            let next = gap / 2;
+            context.beginPath();
+            for (let index = 1; index < places.length; index++) {
+                if (!this.joined[index]) { next = gap / 2; continue; }
+                const [x, y] = places[index - 1];
+                const [endX, endY] = places[index];
+                const length = Math.hypot(endX - x, endY - y);
+                if (next <= length && length > 0) {
+                    const ux = (endX - x) / length, uy = (endY - y) / length;
+                    // One is enough on a long segment, even at close zoom.
+                    const along = length > 2 * gap ? length / 2 : next;
+                    const mx = x + ux * along, my = y + uy * along;
+                    const d = 2 * thick;
+                    context.moveTo(mx - (ux + uy) * d, my + (ux - uy) * d);
+                    context.lineTo(mx + ux * d, my + uy * d);
+                    context.lineTo(mx - (ux - uy) * d, my - (ux + uy) * d);
+                }
+                next -= length;
+                if (next <= 0) next = (next % gap + gap) || gap;
+            }
+            context.lineWidth = 1.25 * thick;
+            context.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+            context.stroke();
         }
 
         // The start is a green ring, the end a filled red dot, and the rest

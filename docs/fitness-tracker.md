@@ -1,6 +1,6 @@
-# Fitness Tracker
+# Cardio
 
-**Fitness** in the [quick menu](./tasks.md#the-quick-menu) of the Android app
+**Cardio** in the [quick menu](./tasks.md#the-quick-menu) of the Android app
 records workouts outdoors with GPS, keeps the ones you enter, and counts steps. It is a port of
 [FitoTrack](https://codeberg.org/jannis/FitoTrack) by Jannis Scheibe
 (GPL-3.0-or-later) to Rust: its formulas and features are kept, and what it
@@ -10,15 +10,18 @@ recording. The Iced desktop app has no page for it yet.
 
 The page has three tabs, and a **+** between them that records or adds a workout.
 
-## Home
+## Today
 
-Home opens on today. The week under the title shows another day: tap one, swipe
-sideways for the weeks before, or tap the calendar for any date up to today.
-**Home** in the bar goes back to today.
+Today opens on the current day. The week under the title shows another day: tap
+one, swipe sideways for earlier weeks, or tap the calendar for any date up to
+today. **Today** in the bar returns to the current day.
 
-- The day's **steps** against the goal, their distance and active minutes, and a
-  chart of how many were taken in each hour. Tap a bar for its number.
-- The day's **workouts**.
+- **Steps**, logged distance and logged calories. The fill behind the step count
+  shows progress toward the daily goal. Tap a total to see its details.
+- **Day chart** switches between steps, distance and calories. Steps are counted
+  by hour; the distance and calories of a log are grouped by its start hour.
+  Tap a bar for its value or an activity marker for its log.
+- **Logged Activities** shows each activity's start time, distance and calories.
 - **The seven days** up to it, added up.
 - Every **workout before it**, by month.
 
@@ -49,9 +52,12 @@ and your weight. Type it to use what a machine or a watch said instead.
 [interval set](#activities-and-intervals), and connect a
 [heart rate sensor](#heart-rate).
 
-While recording, the screen shows the time and four numbers. Press a number to
-show another in its place, or choose them under **Settings → Recording**. The
-recording is a service of its own, so it goes on with the screen off, in
+While recording, elapsed time and the readouts sit above the map. The default
+readouts are distance, elevation, speed and estimated energy. Tap speed to switch
+between speed and pace. Tap another readout to change it, or choose your readouts
+under **Settings → Recording**. A small icon on the map shows a good GPS fix;
+weak or lost signals are shown in words. The recording is a service of its own,
+so it goes on with the screen off, in
 another app, and when Zenosyne is swiped away. Its notification has the time
 and the distance, and pauses it. If the phone kills the app or runs out of
 battery, the workout is picked up where it was left, or saved as it was.
@@ -86,13 +92,13 @@ chest strap. The last one is connected again by itself.
 
 ## A workout
 
-It opens as soon as it is finished: its times, its whole route on a map, its
-speed with a chart, how long each speed was kept, the energy burned, its lowest
-and highest points with a chart of the height, heart rate and cadence if they
-were measured, and its laps by distance, time, ascent or descent. A part that
-could not be measured says why. Slide a finger over a chart to see that moment in all of them and on
-the map. The map opens in full with a chart beside it, and colors the route by
-what the chart shows.
+It opens as soon as it is finished. Start, end and duration sit above the map;
+arrows along the route show its direction. Tap distance, elevation gain or
+average speed to change the chart. Energy shows the logged total and average
+rate, since no energy readings are saved along the route. **More measurements**
+contains the speed breakdown, heart rate, cadence and laps where available.
+Slide a finger over a chart to see that moment on the map. The map also opens
+in full with its charts, and can color the route by what a chart shows.
 
 **⋮** edits it, cuts off its start or end, saves it as a GPX file, uploads it to
 OpenStreetMap or deletes it. A deletion can be undone for a few seconds. The
@@ -113,7 +119,7 @@ With **Count steps automatically** on, the phone's own step sensor counts all
 day, with a notification that says how many. [Setup](./setup.md#fitness-tracker-optional)
 asks about it, and it can be changed later here under **Settings → Steps**.
 
-**Home** shows a day's steps, and **Statistics → Steps** those of a week, month
+**Today** shows a day's steps, and **Statistics → Steps** those of a week, month
 or year: how many a day, in all, and how often the goal was reached. A minute is
 active when it has at least 100 steps. Reaching the goal grows the Life tree like
 a workout does. When you walk or run for a while without recording, a workout can

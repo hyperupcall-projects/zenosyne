@@ -4,7 +4,7 @@
 //! every workout before it.
 //! After FitoTrack's `ui/home`.
 
-use chrono::Duration;
+use chrono::{Duration, Local};
 use dioxus::prelude::*;
 use zenosyne_core::fitness::activity::{AUTO, OTHER, RUNNING};
 use zenosyne_core::fitness::stats::Sum;
@@ -13,7 +13,7 @@ use zenosyne_core::fitness::{Activities, Activity, Workout};
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu;
 
-use super::{Data, Screen, Subject, Tab, Tracker, device, files, parts, record, steps};
+use super::{Data, Screen, Subject, Tab, Tracker, device, files, parts, record, today};
 use crate::fan::{Circle, fan};
 use crate::food::widgets::{Dialog, Icon, empty, icon};
 
@@ -44,25 +44,23 @@ pub fn Home() -> Element {
 		if !settings.welcomed && data.weight_kg.is_none() {
 			Welcome {}
 		}
-		steps::Day {}
-		if all > 0 {
-			section { class: "food-section", aria_label: "Workouts",
-				div { class: "food-section-head",
-					h3 { "{parts::day_title(data.date, data.today)}" }
-				}
-				if on_day.is_empty() {
-					p { class: "hint", "No workouts" }
-				} else {
-					div { class: "food-card food-list fit-list",
-						for workout in on_day {
-							{entry(workout, data, tracker)}
-						}
-					}
-				}
-			}
-			{week(data, tracker)}
+		for date in [data.date] {
+			today::Day { key: "{date}" }
 		}
-		if all == 0 {
+		section { class: "food-section fit-logged", aria_label: "Logged Activities",
+			div { class: "food-section-head",
+				h3 { "Logged Activities" }
+			}
+			if on_day.is_empty() && all > 0 {
+				p { class: "hint", "No activities logged on this day." }
+			}
+			for workout in on_day {
+				{logged_entry(workout, data, tracker)}
+			}
+		}
+		if all > 0 {
+			{week(data, tracker)}
+		} else {
 			{empty(
 				"No workouts yet",
 				if device::RECORDS {
@@ -110,6 +108,37 @@ fn months<'a>(
 					}
 				}
 			}
+		}
+	}
+}
+
+/// Today's logs use the activity name and keep distance in the same place,
+/// even when an activity did not measure it.
+pub(super) fn logged_entry(workout: &Workout, data: &Data, tracker: Tracker) -> Element {
+	let activity = data.activities.get(&workout.activity);
+	let units = tracker.units();
+	let start = workout.started_at.with_timezone(&Local).format("%H:%M");
+	let distance = (workout.distance_m > 0.0).then(|| units.distance(workout.distance_m));
+	let id = workout.id.clone();
+	rsx! {
+		button {
+			key: "{workout.id}",
+			class: "food-row fit-logged-row",
+			r#type: "button",
+			onclick: move |_| tracker.open(Screen::Workout(id.clone())),
+			{parts::badge(activity, 32)}
+			span { class: "food-row-text",
+				strong { "{activity.name}" }
+				time { class: "hint", datetime: "{workout.started_at.to_rfc3339()}", "{start}" }
+			}
+			span { class: "food-entry-value fit-entry-value",
+				strong {
+					if let Some(distance) = distance { "{distance}" }
+					else { span { aria_label: "No distance", "—" } }
+				}
+				span { class: "hint", "{units.energy(workout.energy_kcal)}" }
+			}
+			{icon(Icon::Next, 16)}
 		}
 	}
 }

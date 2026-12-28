@@ -9,7 +9,7 @@ use zenosyne_core::fitness::stats::Span;
 use zenosyne_core::fitness::steps::{ACTIVE_GOAL, StepDay, Total};
 
 use super::chart::{Bar, Bars};
-use super::{Screen, Subject, Tracker, device, parts, settings};
+use super::{Screen, Tracker, device, parts, settings};
 use crate::editor::worker;
 use crate::food::widgets::{Icon, Ring, empty, icon, segments};
 
@@ -84,35 +84,6 @@ fn bars(days: &[StepDay], span: Span, start: NaiveDate) -> Vec<Bar> {
 				date = Span::Day.end(date);
 			}
 			bars
-		}
-	}
-}
-
-/// The steps of the day that Home shows, by the hour, once any are counted.
-#[component]
-pub fn Day() -> Element {
-	let tracker = use_context::<Tracker>();
-	let data = tracker.data.read();
-	let Some(data) = data.as_ref() else {
-		return rsx! {};
-	};
-	if !tracker.device().count_steps && !data.has_steps {
-		return rsx! {};
-	}
-	let is_today = data.date == data.today;
-	rsx! {
-		section {
-			class: "food-card fit-steps",
-			aria_label: "Steps",
-			"data-today": is_today.to_string(),
-			button {
-				class: "fit-card-title fit-link-title",
-				r#type: "button",
-				onclick: move |_| tracker.compare(Subject::Steps),
-				strong { if is_today { "Steps today" } else { "Steps" } }
-				{icon(Icon::Next, 18)}
-			}
-			Figures { days: vec![data.steps.clone()], span: Span::Day, start: data.date }
 		}
 	}
 }

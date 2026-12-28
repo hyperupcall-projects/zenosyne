@@ -4,7 +4,7 @@
 
 use std::time::{Duration as Wait, Instant};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use zenosyne_core::fitness::activity::{CYCLING, Counts, Picture, RUNNING, WALKING};
 use zenosyne_core::fitness::steps::WINDOWS;
 use zenosyne_core::fitness::workout::{Beat, Count, Mark, Pause, Sample};
@@ -99,6 +99,14 @@ fn fill(store: &Store) {
 		})
 		.unwrap();
 	let activities = store.activities().unwrap();
+	let today = zenosyne_core::clock::now().date_naive();
+	let local_start = |hour, minute| {
+		Local
+			.from_local_datetime(&today.and_hms_opt(hour, minute, 0).unwrap())
+			.earliest()
+			.unwrap()
+			.to_utc()
+	};
 	for index in 0..36i64 {
 		let (activity, meters, seconds) = match index % 5 {
 			0 => (RUNNING, 5200.0 + 90.0 * index as f64, 1830),
@@ -107,7 +115,11 @@ fn fill(store: &Store) {
 			3 => (RUNNING, 8100.0, 2790),
 			_ => ("own", 6300.0, 5400),
 		};
-		let start = now() - Duration::hours(2) - Duration::hours(65 * index);
+		let start = if index == 0 {
+			local_start(17, 12)
+		} else {
+			now() - Duration::hours(2) - Duration::hours(65 * index)
+		};
 		let mut workout = Workout::new(activity, start, Duration::seconds(seconds));
 		workout.id = format!("workout-{index}");
 		workout.origin = Origin::Recorded;
@@ -118,7 +130,16 @@ fn fill(store: &Store) {
 		workout.measure(&track, activities.get(activity), 72.0);
 		store.put(&workout, Some(&track)).unwrap();
 	}
-	let today = zenosyne_core::clock::now().date_naive();
+	for (id, activity, start, distance, kcal) in [
+		("today-ride", CYCLING, local_start(12, 18), 6800.0, 284.0),
+		("today-walk", WALKING, local_start(7, 12), 1600.0, 126.0),
+	] {
+		let mut workout = Workout::new(activity, start, Duration::minutes(36));
+		workout.id = id.into();
+		workout.distance_m = distance;
+		workout.energy_kcal = kcal;
+		store.put(&workout, None).unwrap();
+	}
 	let days: Vec<StepDay> = (0..40)
 		.map(|back| {
 			let mut windows = vec![0; WINDOWS];
@@ -268,24 +289,206 @@ fn the_first_time_asks_for_a_weight() {
 
 #[test]
 fn home_lists_the_week_the_steps_and_the_workouts() {
-	let html = render("home", true, unchanged, |_| {}, "Along the river");
+	let html = render("home", true, unchanged, |_| {}, "Logged Activities");
 	assert_all(
 		&html,
 		&[
-			"Steps today",
-			"Active minutes",
-			"of 10,000",
-			"Steps in each hour",
-			"7:00 to 8:00",
+			"Steps details",
+			"Distance details",
+			"Calories details",
+			"--goal-fill:",
+			"Day chart",
+			"07:00 to 08:00",
+			"Activities by start time",
+			"Logged Activities",
+			">12:18<",
+			">07:12<",
+			">6.80 km<",
+			">1.60 km<",
 			"Last 7 days",
 			"Ski touring",
 			"Cycling",
 			"Today",
 		],
 	);
-	// Longer times are in Statistics.
-	assert!(!html.contains(">Month<"), "{html}");
-	assert!(!html.contains("Before you start"), "{html}");
+	assert_eq!(
+		html.matches("class=\"btn fit-day-total\"").count(),
+		3,
+		"{html}"
+	);
+	for removed in [
+		">Month<",
+		"Before you start",
+		"Active minutes",
+		"Along the river",
+	] {
+		assert!(!html.contains(removed), "{removed}: {html}");
+	}
+}
+
+/// Press a button named by the view, without assuming a particular node id.
+fn press_named(
+	dom: &mut VirtualDom,
+	edits: &[dioxus::core::Mutation],
+	matches: impl Fn(&str) -> bool,
+) -> Vec<dioxus::core::Mutation> {
+	use dioxus::core::{AttributeValue, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedMouseData};
+	let id = edits
+		.iter()
+		.find_map(|edit| match edit {
+			Mutation::SetAttribute {
+				name: "aria-label",
+				value: AttributeValue::Text(label),
+				id,
+				..
+			} if matches(label) => Some(*id),
+			_ => None,
+		})
+		.expect("the expected control was rendered");
+	send(
+		dom,
+		"click",
+		id,
+		PlatformEventData::new(Box::<SerializedMouseData>::default()),
+	)
+}
+
+#[test]
+fn totals_open_details_and_route_metrics_change_the_chart() {
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let mut tracker = use_tracker(use_signal(Config::default), store.clone());
+		use_hook(move || {
+			let today = tracker.today();
+			tracker
+				.data
+				.set(Some(Data::load(&store, today, today).unwrap()));
+		});
+		rsx! {
+			if let Some(id) = tracker.screens.read().last().and_then(|screen| match screen {
+				Screen::Workout(id) => Some(id.clone()), _ => None,
+			}) {
+				workout::Details { id }
+			} else {
+				today::Day {}
+			}
+		}
+	}
+	let scratch = tempfile::tempdir().unwrap();
+	let path = scratch.path().join("cardio.sqlite3");
+	filled(&path);
+	let back = crate::back::Steps::default();
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root)
+			.with_root_context(Store::at(&path))
+			.with_root_context(back.clone());
+		let edits = dom.rebuild_to_vec().edits;
+		press_named(&mut dom, &edits, |label| label.ends_with(". Steps details"));
+		let html = dioxus_ssr::render(&dom);
+		assert_all(&html, &["Daily goal", "10,000 steps", "Step statistics"]);
+		back.press();
+		dom.render_immediate_to_vec();
+		assert!(!dioxus_ssr::render(&dom).contains("Daily goal"));
+		assert!(back.is_empty());
+		let mut updates = press_named(&mut dom, &edits, |label| label == "Running, 17:12");
+		let until = Instant::now() + Wait::from_secs(10);
+		while !dioxus_ssr::render(&dom).contains("Speed over time") {
+			assert!(Instant::now() < until);
+			let _ = tokio::time::timeout(Wait::from_millis(100), dom.wait_for_work()).await;
+			updates.extend(dom.render_immediate_to_vec().edits);
+		}
+		press_named(&mut dom, &updates, |label| {
+			label.starts_with("Elevation gain:")
+		});
+		assert!(dioxus_ssr::render(&dom).contains("Elevation over time"));
+		press_named(&mut dom, &updates, |label| label.starts_with("Distance:"));
+		assert!(dioxus_ssr::render(&dom).contains("Distance over time"));
+		press_named(&mut dom, &updates, |label| {
+			label.starts_with("Energy burned:")
+		});
+		assert!(dioxus_ssr::render(&dom).contains("Only the activity total is logged"));
+	});
+}
+
+#[test]
+fn glance_shows_elevation_and_toggles_speed_and_pace_in_place() {
+	use zenosyne_core::fitness::{
+		Numbers,
+		recorder::{Phase, Signal as Gps, State},
+	};
+	#[component]
+	fn Root() -> Element {
+		let mut tracker = use_tracker(use_signal(Config::default), use_context::<Store>());
+		let live = use_hook(|| {
+			let live = Live {
+				id: "sample-ride".into(),
+				activity: Activities::default().get(CYCLING).clone(),
+				points: 0,
+				resumed: false,
+				intervals: None,
+				state: State {
+					phase: Phase::Running,
+					signal: Gps::Good,
+					numbers: Numbers {
+						active_ms: 768_000,
+						total_ms: 768_000,
+						distance_m: 3500.0,
+						elevation_m: Some(140.0),
+						speed: 5.0,
+						energy_kcal: 110.0,
+						..Numbers::default()
+					},
+					..State::default()
+				},
+			};
+			tracker.live.set(Some(live.clone()));
+			live
+		});
+		rsx! { ScreenHead { title: live.activity.name.clone() } record::Underway { live } }
+	}
+	let scratch = tempfile::tempdir().unwrap();
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root)
+			.with_root_context(Store::at(scratch.path().join("cardio.sqlite3")));
+		let edits = dom.rebuild_to_vec().edits;
+		let html = dioxus_ssr::render(&dom);
+		assert_all(
+			&html,
+			&[
+				"12:48",
+				"Elevation: 140 m",
+				"GPS connected",
+				"Current speed: 18.0 km/h",
+			],
+		);
+		assert!(
+			html.find("Workout readouts").unwrap()
+				< html.find("Map with your route so far").unwrap()
+		);
+		assert!(!html.contains(">Recording<"), "{html}");
+		preview("recording-glance", &html);
+		let edits = press_named(&mut dom, &edits, |label| {
+			label.starts_with("Current speed:")
+		});
+		assert_all(
+			&dioxus_ssr::render(&dom),
+			&["Current pace: 3:20 min/km", "Elevation: 140 m"],
+		);
+		press_named(&mut dom, &edits, |label| label.starts_with("Current pace:"));
+		assert!(dioxus_ssr::render(&dom).contains("Current speed: 18.0 km/h"));
+	});
 }
 
 #[test]
@@ -310,13 +513,13 @@ fn home_shows_the_day_that_is_picked_and_what_was_before() {
 	assert_all(
 		&html,
 		&[
-			&format!("{} of 10000 steps", steps),
-			"<strong>Steps</strong>",
-			&format!("<h3>{}</h3>", day.format("%a %-d %b")),
+			&format!("{} steps. Steps details", super::steps::grouped(steps)),
+			"Logged Activities",
+			&format!("7 days to {}", day.format("%a %-d %b")),
 		],
 	);
-	// This morning's run comes after it.
-	assert!(!html.contains("Along the river"), "{html}");
+	// The ride belongs to today, not the selected day.
+	assert!(!html.contains(">12:18<"), "{html}");
 }
 
 #[test]
@@ -329,9 +532,9 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 			tracker.pick(tracker.today() - Duration::days(4));
 			tracker.go(Tab::Home);
 		},
-		"Along the river",
+		"Logged Activities",
 	);
-	assert_all(&html, &["Steps today", "Last 7 days"]);
+	assert_all(&html, &[">12:18<", "Day chart", "Last 7 days"]);
 	let html = render(
 		"steps-earlier",
 		true,
@@ -354,7 +557,7 @@ fn miles_reach_every_number() {
 		true,
 		|config| config.appearance.distance_unit = zenosyne_core::units::DistanceUnit::Miles,
 		|_| {},
-		"Along the river",
+		"Logged Activities",
 	);
 	assert!(html.contains(" mi<") && !html.contains(" km<"), "{html}");
 }
@@ -375,24 +578,27 @@ fn a_workout_shows_its_numbers_charts_and_laps() {
 			"Windy on the way back",
 			"Distance",
 			"5.07 km",
-			"Pause",
+			"Workout timing",
+			"Paused",
 			"01:30",
-			"Ascent",
+			"Elevation gain",
+			"Energy burned",
 			Fact::HeartMean.label(),
 			"Time at each speed",
-			"Lowest",
-			"Highest",
 			"Speed over time",
-			"Height over time",
-			"kcal/min",
 			"fastest",
 			"slowest",
-			"Pace",
 		],
 	);
-	for chart in zenosyne_core::fitness::series::Chart::ALL {
-		assert!(html.contains(chart.label()), "{}: {html}", chart.label());
-	}
+	let at = |marker| {
+		html.find(marker)
+			.unwrap_or_else(|| panic!("{marker}: {html}"))
+	};
+	assert!(at("Workout timing") < at("fit-workout-map"));
+	assert!(at("fit-workout-map") < at("Activity chart metric"));
+	assert!(at("Activity chart metric") < at("Speed over time"));
+	let workout_chart = &html[at("Activity chart metric")..at("More measurements")];
+	assert!(!workout_chart.contains("on average"), "{workout_chart}");
 }
 
 #[test]
@@ -455,7 +661,7 @@ fn a_workout_can_be_entered_and_edited() {
 /// are not offered at once.
 #[test]
 fn any_activity_can_be_chosen_for_a_workout() {
-	let html = render("add", true, unchanged, |_| {}, "Along the river");
+	let html = render("add", true, unchanged, |_| {}, "Logged Activities");
 	// The button fans out those done lately, and past them the other ways.
 	let (_, fan) = html.split_once(r#"id="fitness-add""#).unwrap();
 	let places: Vec<_> = [
@@ -653,7 +859,7 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 
 #[test]
 fn today_is_the_only_tab_beside_the_statistics_and_settings() {
-	let html = render("tabs", true, unchanged, |_| {}, "Along the river");
+	let html = render("tabs", true, unchanged, |_| {}, "Logged Activities");
 	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let sunrise = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sunrise).class(0);
@@ -1021,7 +1227,7 @@ fn a_short_walk_has_its_route_and_every_chart_too() {
 			"fit-workout-map",
 			"Speed over time",
 			"fit-bar-part",
-			"did not say how high it was",
+			"Elevation gain",
 		],
 	);
 }
@@ -1047,7 +1253,10 @@ fn a_recording_without_a_position_says_why_there_is_no_route() {
 		},
 		"Energy burned",
 	);
-	assert_all(&html, &["found no position", "Cadence over time", "300"]);
+	assert_all(
+		&html,
+		&["found too few positions", "Cadence over time", "300"],
+	);
 	assert!(!html.contains("fit-workout-map"), "{html}");
 	assert!(!html.contains("Time at each speed"), "{html}");
 }

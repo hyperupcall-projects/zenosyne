@@ -307,14 +307,14 @@ fn Recording() -> Element {
 		}
 		section { class: "food-card",
 			strong { "Numbers shown" }
-			p { class: "hint", "Beside the time. You can also press a number while recording to change it." }
-			for index in 0..settings.slots.len() {
+			p { class: "hint", "Tap speed or pace to switch between them. Tap another number to choose what it shows." }
+			for (index, info) in settings.recording_slots().iter().enumerate() {
 				{select(
 					["First", "Second", "Third", "Fourth"][index],
 					"",
 					named(&Info::ALL, |info| info.label().to_owned()),
-					&settings.slots[index],
-					move |info| tracker.save(|settings| settings.slots[index] = info),
+					info,
+					move |info| tracker.save(|settings| settings.set_recording_slot(index, info)),
 				)}
 			}
 			Toggle {

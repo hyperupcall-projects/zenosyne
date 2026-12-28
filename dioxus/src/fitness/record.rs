@@ -175,13 +175,16 @@ pub fn Record() -> Element {
 			on_back: leave,
 		}
 		if let Some(live) = live {
-			LiveMap {}
-			Status { live: live.clone() }
-			match live.state.phase {
-				Phase::Ready => rsx! { Before { live } },
-				Phase::Waiting => rsx! { Waiting { live } },
-				Phase::Stopped => rsx! { p { class: "hint fit-panel", role: "status", "Saving…" } },
-				_ => rsx! { Underway { live } },
+			if live.state.phase.is_underway() {
+				Underway { live }
+			} else {
+				LiveMap {}
+				Status { live: live.clone() }
+				match live.state.phase {
+					Phase::Ready => rsx! { Before { live } },
+					Phase::Waiting => rsx! { Waiting { live } },
+					_ => rsx! { p { class: "hint fit-panel", role: "status", "Saving…" } },
+				}
 			}
 		} else if !begun() {
 			{gate(tracker, &status.read())}
@@ -242,7 +245,7 @@ fn gate(tracker: Tracker, status: &device::Status) -> Element {
 
 /// The map with the route so far, following the position.
 #[component]
-fn LiveMap() -> Element {
+fn LiveMap(#[props(default)] glance: bool) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut sent = use_signal(|| 0usize);
 	let settings = use_memo(move || tracker.config.read().fitness.clone());
@@ -252,6 +255,7 @@ fn LiveMap() -> Element {
 		sent.set(route.len());
 		first["route"] = json!(route);
 		first["follow"] = true.into();
+		first["directions"] = true.into();
 		if let Some(live) = live::look() {
 			first["color"] = live.activity.color.into();
 			first["position"] = position(live.state.place, live.state.accuracy);
@@ -283,8 +287,13 @@ fn LiveMap() -> Element {
 		map::set(MAP, &what);
 	});
 	rsx! {
-		div { class: "fit-record-map",
+		div { class: "fit-record-map", "data-glance": glance.to_string(),
 			map::Map { id: MAP, first, label: "Map with your route so far", follows: true }
+			if glance {
+				if let Some(live) = tracker.live.read().as_ref() {
+					{map_status(&live.state)}
+				}
+			}
 		}
 	}
 }
@@ -296,7 +305,38 @@ fn position(place: Option<(f64, f64)>, accuracy: Option<f64>) -> serde_json::Val
 	)
 }
 
-/// The signal, the heart rate sensor and what the recording is doing.
+/// A quiet badge for a good fix, but keep degraded states readable.
+fn map_status(state: &zenosyne_core::fitness::recorder::State) -> Element {
+	let (text, good) = match state.signal {
+		Gps::Good => ("GPS connected", true),
+		Gps::Searching => ("Looking for GPS", false),
+		Gps::Weak => ("Weak GPS", false),
+		Gps::Lost => ("GPS lost", false),
+	};
+	rsx! {
+		div { class: "fit-map-status",
+			span { class: "fit-gps-badge", "data-good": good.to_string(), title: "{text}", role: "status",
+				{icon(Icon::Target, 15)}
+				if good {
+					{icon(Icon::Check, 12)}
+					span { class: "fit-visually-hidden", "{text}" }
+				} else { "{text}" }
+			}
+			if state.sensor != Sensor::None {
+				span { class: "fit-gps-badge",
+					{icon(Icon::Heart, 14)}
+					{match state.sensor {
+						Sensor::Away => "Sensor away".into(),
+						Sensor::Connecting => "Connecting sensor".into(),
+						_ => state.numbers.heart.map_or_else(|| "Sensor connected".into(), |bpm| format!("{bpm} bpm")),
+					}}
+				}
+			}
+		}
+	}
+}
+
+/// The signal and heart rate sensor before starting.
 #[component]
 fn Status(live: Live) -> Element {
 	let state = &live.state;
@@ -329,9 +369,6 @@ fn Status(live: Live) -> Element {
 			}
 			if let Some(sensor) = sensor {
 				span { class: "fit-status-item", {icon(Icon::Heart, 16)} "{sensor}" }
-			}
-			if state.phase.is_underway() {
-				span { class: "fit-status-phase", "{state.phase.label()}" }
 			}
 		}
 	}
@@ -540,42 +577,77 @@ fn Waiting(live: Live) -> Element {
 	}
 }
 
+fn speed_partner(info: Info) -> Option<Info> {
+	match info {
+		Info::Speed => Some(Info::Pace),
+		Info::Pace => Some(Info::Speed),
+		Info::MeanSpeed => Some(Info::MeanPace),
+		Info::MeanPace => Some(Info::MeanSpeed),
+		_ => None,
+	}
+}
+
+fn glance_info(info: Info, swapped: bool, paused: bool) -> Info {
+	let info = if swapped {
+		speed_partner(info).unwrap_or(info)
+	} else {
+		info
+	};
+	match (info, paused) {
+		(Info::Speed, true) => Info::MeanSpeed,
+		(Info::Pace, true) => Info::MeanPace,
+		_ => info,
+	}
+}
+
 /// The numbers and the buttons while a workout is under way.
 #[component]
-fn Underway(live: Live) -> Element {
+pub(super) fn Underway(live: Live) -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut slot = use_signal(|| None::<usize>);
-	let settings = tracker.settings();
+	let mut swaps = use_signal(|| [false; 4]);
+	let slots = tracker.settings().recording_slots();
 	let units = tracker.units();
 	let state = &live.state;
 	let clock_now = Local::now();
 	// The service pauses by itself, and only a pause by hand is ended by hand.
 	let paused = state.phase == Phase::Paused;
 	rsx! {
-		div { class: "fit-panel",
-			div { class: "fit-time", role: "timer", aria_label: "Duration",
-				"{clock(state.numbers.active_ms)}"
-			}
-			if let Some((name, left)) = &state.interval {
-				p { class: "fit-interval",
-					strong { "{name}" }
-					// Rounded up, so that it reaches 0 as the next one begins.
-					span { "{clock(*left + 999)} left" }
+		div { class: "food-body fit-glance",
+			section { class: "fit-glance-well", aria_label: "Workout readouts",
+				div { class: "fit-glance-clock",
+					strong { class: "fit-time", role: "timer", aria_label: "Duration", "{clock(state.numbers.active_ms)}" }
+					span { class: "hint", if state.phase.is_pause() { "{state.phase.label()}" } else { "Duration" } }
 				}
-			}
-			div { class: "fit-slots",
-				for (index, info) in settings.slots.into_iter().enumerate() {
-					button {
-						key: "{index}",
-						class: "fit-slot",
-						r#type: "button",
-						title: "Show another number here",
-						onclick: move |_| slot.set(Some(index)),
-						span { "{info.label()}" }
-						strong { "{info.shown(&state.numbers, units, clock_now)}" }
+				if let Some((name, left)) = &state.interval {
+					p { class: "fit-interval",
+						strong { "{name}" }
+						// Rounded up, so that it reaches 0 as the next one begins.
+						span { "{clock(*left + 999)} left" }
+					}
+				}
+				div { class: "fit-slots",
+					for (index, configured) in slots.into_iter().enumerate() {
+						{
+							let swapped = swaps()[index];
+							let info = glance_info(configured, swapped, state.phase.is_pause());
+							let next = speed_partner(info);
+							let value = info.shown(&state.numbers, units, clock_now);
+							let hint = next.map_or_else(|| "Show another number here".into(), |next| format!("Show {}", next.label().to_lowercase()));
+							rsx! {
+								button {
+									key: "{index}", class: "fit-slot", r#type: "button",
+									title: "{hint}", aria_label: "{info.label()}: {value}. {hint}",
+									onclick: move |_| if next.is_some() { swaps.write()[index] = !swapped; } else { slot.set(Some(index)); },
+									span { "{info.label()}" if next.is_some() { {icon(Icon::Repeat, 14)} } }
+									strong { "{value}" }
+								}
+							}
+						}
 					}
 				}
 			}
+			LiveMap { glance: true }
 			div { class: "fit-controls",
 				if paused {
 					button {
@@ -585,7 +657,7 @@ fn Underway(live: Live) -> Element {
 							crate::motion::cue(Cue::Start);
 							press(tracker, Event::Resume);
 						},
-						{icon(Icon::Play, 22)} "Go on"
+						{icon(Icon::Play, 22)} "Resume"
 					}
 					Finish {}
 				} else {
@@ -606,9 +678,10 @@ fn Underway(live: Live) -> Element {
 			{parts::options(
 				"Which number?",
 				Info::ALL.map(|info| (info, info.label().to_owned())),
-				settings.slots.get(index).copied(),
+				slots.get(index).copied(),
 				move |info| {
-					tracker.save(|settings| settings.slots[index] = info);
+					tracker.save(|settings| settings.set_recording_slot(index, info));
+					swaps.write()[index] = false;
 					slot.set(None);
 				},
 				move || slot.set(None),

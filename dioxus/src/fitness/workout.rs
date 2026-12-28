@@ -29,12 +29,32 @@ enum Over {
 	Upload,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readout {
+	Distance,
+	Elevation,
+	Energy,
+	Speed,
+}
+
 #[component]
 pub fn Details(id: String) -> Element {
 	let tracker = use_context::<Tracker>();
 	let found = use_opened(&id);
 	let picked = use_signal(|| None::<i64>);
+	let mut readout = use_signal(|| Readout::Speed);
 	let mut over = use_signal(|| None::<Over>);
+	use_effect(move || {
+		let Found::Here(opened) = &*found.read() else {
+			return;
+		};
+		if opened.track.samples.len() > 1 {
+			map::set(
+				"fit-workout-map",
+				&json!({"marks": route_marks(&opened.track, picked(), true)}),
+			);
+		}
+	});
 	// Asked about right after it was recorded.
 	use_effect({
 		let id = id.clone();
@@ -101,6 +121,28 @@ pub fn Details(id: String) -> Element {
 		part(chart.label(), numbers, drawn)
 	};
 	let laps = opened.clone();
+	let more = facts(
+		workout,
+		units,
+		&[Fact::Pace, Fact::SpeedTotal, Fact::TopSpeed],
+	)
+	.into_iter()
+	.chain(
+		beside(Chart::Height, workout, track, &activity, units)
+			.into_iter()
+			.filter(|(label, _)| label != Fact::Ascent.label()),
+	)
+	.collect::<Vec<_>>();
+	let speed = Fact::Speed.of(workout, units).unwrap_or_else(|| "–".into());
+	let distance = Fact::Distance
+		.of(workout, units)
+		.unwrap_or_else(|| "–".into());
+	let elevation = if charts.contains(&Chart::Height) || workout.ascent_m > 0.0 {
+		format!("+{}", units.elevation(workout.ascent_m))
+	} else {
+		"–".into()
+	};
+	let energy_value = units.energy(workout.energy_kcal);
 	rsx! {
 		ScreenHead {
 			title: activity.name.clone(),
@@ -125,18 +167,47 @@ pub fn Details(id: String) -> Element {
 				}
 			},
 		}
-		div { class: "food-body",
-			{heading(workout, &activity, tracker, over)}
-			{time(workout, units)}
+		div { class: "food-body fit-workout",
+			{time(workout, units, tracker.today())}
 			{way(&opened, &activity, &settings, EventHandler::new(open_route))}
-			{measured(Chart::Speed)}
-			{histogram(track, units)}
-			{energy(workout, units)}
-			for chart in [Chart::Height, Chart::Heart, Chart::Cadence] {
-				{measured(chart)}
+			div { class: "fit-workout-metrics", role: "group", aria_label: "Activity chart metric",
+				for (metric, label, value) in [
+					(Readout::Distance, "Distance", &distance),
+					(Readout::Elevation, "Elevation gain", &elevation),
+					(Readout::Energy, "Energy burned", &energy_value),
+					(Readout::Speed, "Average speed", &speed),
+				] {
+					button {
+						key: "{label}", class: "btn fit-workout-metric", r#type: "button",
+						aria_pressed: (readout() == metric).to_string(),
+						aria_label: "{label}: {value}",
+						onclick: move |_| readout.set(metric),
+						span { "{label}" }
+						strong { "{value}" }
+					}
+				}
 			}
-			if has_route {
-				Laps { opened: laps }
+			{primary_chart(readout(), workout, track, charts, units, marks.clone(), picked)}
+			section { class: "fit-workout-notes", aria_label: "Notes",
+				h3 { "Notes" }
+				{comment(workout, over)}
+			}
+			if !more.is_empty() || has_route || charts.contains(&Chart::Heart) || charts.contains(&Chart::Cadence) {
+				details { class: "fit-workout-extra",
+					summary { "More measurements" }
+					if !more.is_empty() {
+						dl { class: "fit-stats",
+							for (label, value) in more { {parts::stat(&label, &value)} }
+						}
+					}
+					{histogram(track, units)}
+					for chart in [Chart::Heart, Chart::Cadence] {
+						{measured(chart)}
+					}
+					if has_route {
+						Laps { opened: laps }
+					}
+				}
 			}
 		}
 		{match over() {
@@ -175,29 +246,8 @@ pub fn Details(id: String) -> Element {
 	}
 }
 
-/// When it was, and what was said about it.
-fn heading(
-	workout: &Workout,
-	activity: &Activity,
-	tracker: Tracker,
-	mut over: Signal<Option<Over>>,
-) -> Element {
-	let origin = match workout.origin {
-		Origin::Recorded => "",
-		Origin::Automatic => "Recorded on its own",
-		Origin::Entered => "Entered by hand",
-		Origin::Imported => "Imported",
-	};
+fn comment(workout: &Workout, mut over: Signal<Option<Over>>) -> Element {
 	rsx! {
-		div { class: "fit-heading",
-			{parts::badge(activity, 48)}
-			div {
-				strong { "{parts::when(workout.started_at, tracker.today())}" }
-				if !origin.is_empty() {
-					span { class: "hint", "{origin}" }
-				}
-			}
-		}
 		button {
 			class: "food-row fit-comment",
 			r#type: "button",
@@ -237,14 +287,27 @@ fn facts(workout: &Workout, units: Units, facts: &[Fact]) -> Vec<(String, String
 		.collect()
 }
 
-fn time(workout: &Workout, units: Units) -> Element {
-	let clock =
-		|at: chrono::DateTime<chrono::Utc>| at.with_timezone(&Local).format("%H:%M").to_string();
-	let mut numbers = facts(workout, units, &[Fact::Duration, Fact::Pause]);
-	numbers.push(("Start".into(), clock(workout.started_at)));
-	numbers.push(("End".into(), clock(workout.ended_at)));
-	numbers.extend(facts(workout, units, &[Fact::Distance, Fact::Pace]));
-	part("Time", numbers, rsx! {})
+fn time(workout: &Workout, units: Units, today: chrono::NaiveDate) -> Element {
+	let start = workout.started_at.with_timezone(&Local);
+	let end = workout.ended_at.with_timezone(&Local);
+	let start_text = parts::when(workout.started_at, today);
+	let end_text = if end.date_naive() == start.date_naive() {
+		end.format("%H:%M").to_string()
+	} else {
+		parts::when(workout.ended_at, today)
+	};
+	let active = Fact::Duration
+		.of(workout, units)
+		.unwrap_or_else(|| "–".into());
+	let pause = (workout.pause_ms() > 0).then(|| clock(workout.pause_ms()));
+	rsx! {
+		dl { class: "fit-workout-time", aria_label: "Workout timing",
+			{parts::stat("Start", &start_text)}
+			{parts::stat("End", &end_text)}
+			{parts::stat("Duration", &active)}
+			if let Some(pause) = pause { {parts::stat("Paused", &pause)} }
+		}
+	}
 }
 
 /// The whole way on the map. A workout that somebody typed in has none.
@@ -254,29 +317,25 @@ fn way(
 	settings: &Settings,
 	on_press: EventHandler<()>,
 ) -> Element {
-	if opened.workout.origin == Origin::Entered && opened.track.samples.is_empty() {
-		return rsx! {};
+	if opened.track.samples.len() < 2 {
+		return rsx! {
+			p { class: "fit-no-route hint",
+				if opened.workout.origin == Origin::Entered { "No route was logged for this activity." }
+				else { "The phone found too few positions for a route." }
+			}
+		};
 	}
-	let drawn = if opened.track.samples.is_empty() {
-		rsx! {
-			p { class: "hint",
-				"The phone found no position while this was recorded, so there is no route, and no chart of the speed or height. It needs a view of the sky, and the permission to use its location."
+	rsx! {
+		div { class: "fit-map-card fit-workout-map",
+			map::Map {
+				id: "fit-workout-map",
+				first: route(&opened.track, activity, settings, settings.route_use == RouteStyleUse::Always),
+				label: "Map of the route",
+				moves: false,
+				on_press,
 			}
 		}
-	} else {
-		rsx! {
-			div { class: "fit-map-card",
-				map::Map {
-					id: "fit-workout-map",
-					first: route(&opened.track, activity, settings, settings.route_use == RouteStyleUse::Always),
-					label: "Map of the route",
-					moves: false,
-					on_press,
-				}
-			}
-		}
-	};
-	part("Route", Vec::new(), drawn)
+	}
 }
 
 /// The numbers beside a chart.
@@ -331,18 +390,61 @@ fn missing(chart: Chart) -> &'static str {
 	}
 }
 
-fn energy(workout: &Workout, units: Units) -> Element {
-	if workout.energy_kcal <= 0.0 {
-		return rsx! {};
-	}
-	let numbers = vec![
-		("In all".to_owned(), units.energy(workout.energy_kcal)),
-		(
-			"A minute".to_owned(),
-			units.energy_rate(workout.kcal_per_minute()),
+fn primary_chart(
+	readout: Readout,
+	workout: &Workout,
+	track: &Track,
+	charts: &[Chart],
+	units: Units,
+	marks: Vec<(i64, String)>,
+	picked: Signal<Option<i64>>,
+) -> Element {
+	let (title, points, unit, from_zero) = match readout {
+		Readout::Distance => (
+			"Distance over time",
+			track
+				.samples
+				.iter()
+				.zip(track.distances())
+				.map(|(sample, meters)| Point {
+					t: sample.t,
+					value: units.long(meters),
+				})
+				.collect(),
+			units.long_unit(),
+			true,
 		),
-	];
-	part(Fact::Energy.label(), numbers, rsx! {})
+		Readout::Speed | Readout::Elevation => {
+			let speed = readout == Readout::Speed;
+			let chart = if speed { Chart::Speed } else { Chart::Height };
+			let title = if speed {
+				"Speed over time"
+			} else {
+				"Elevation over time"
+			};
+			if !charts.contains(&chart) {
+				return rsx! { p { class: "hint", "{missing(chart)}" } };
+			}
+			(
+				title,
+				in_units(track, chart, units),
+				chart.unit(units),
+				speed,
+			)
+		}
+		Readout::Energy => {
+			return rsx! {
+				p { class: "hint", "{units.energy_rate(workout.kcal_per_minute())} on average. Only the activity total is logged." }
+			};
+		}
+	};
+	if points.len() < 2 {
+		return rsx! { p { class: "hint", "No route samples for this chart." } };
+	}
+	rsx! {
+		Line { title, points, unit, length: workout.total_ms(), mean: None,
+			marks, picked, from_zero }
+	}
 }
 
 /// The numbers of a chart in the units they are shown in.
@@ -686,7 +788,8 @@ fn Comment(workout: Workout, on_close: EventHandler<()>) -> Element {
 fn route(track: &Track, activity: &Activity, settings: &Settings, colored: bool) -> Value {
 	let mut first = map::look(settings);
 	first["route"] = map::points(track);
-	first["marks"] = map::marks(track).iter().map(map::mark).collect();
+	first["marks"] = route_marks(track, None, true);
+	first["directions"] = true.into();
 	first["fit"] = true.into();
 	first["color"] = activity.color.clone().into();
 	first["colors"] = json!(
@@ -735,22 +838,9 @@ pub fn Route(id: String) -> Element {
 		let Found::Here(opened) = &*found.read() else {
 			return;
 		};
-		let mut marks = map::marks(&opened.track);
-		if !intervals() {
-			marks.retain(|mark| mark.kind != map::Kind::Named);
-		}
-		if let Some(t) = picked()
-			&& let Some(place) = place(&opened.track, t)
-		{
-			marks.push(map::Mark {
-				kind: map::Kind::Here,
-				place,
-				name: String::new(),
-			});
-		}
 		map::set(
 			MAP,
-			&json!({"marks": marks.iter().map(map::mark).collect::<Vec<_>>()}),
+			&json!({"marks": route_marks(&opened.track, picked(), intervals())}),
 		);
 	});
 	let opened = match &*found.read() {
@@ -828,6 +918,21 @@ pub fn Route(id: String) -> Element {
 			}
 		}
 	}
+}
+
+fn route_marks(track: &Track, picked: Option<i64>, intervals: bool) -> Value {
+	let mut marks = map::marks(track);
+	if !intervals {
+		marks.retain(|mark| mark.kind != map::Kind::Named);
+	}
+	if let Some(place) = picked.and_then(|time| place(track, time)) {
+		marks.push(map::Mark {
+			kind: map::Kind::Here,
+			place,
+			name: String::new(),
+		});
+	}
+	marks.iter().map(map::mark).collect()
 }
 
 /// Where somebody was `t` milliseconds after the start.
