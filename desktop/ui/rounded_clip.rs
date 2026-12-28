@@ -28,6 +28,43 @@ pub fn rounded_clip<'a, Message: 'a>(
 	})
 }
 
+/// `bounds` with its corners rounded, as rectangles side by side: the middle,
+/// what is between the corners above and below it, then each corner's rows.
+fn pieces(bounds: Rectangle, radius: f32) -> Vec<Rectangle> {
+	let Rectangle {
+		x,
+		y,
+		width,
+		height,
+	} = bounds;
+	let piece = |x, y, width, height| Rectangle {
+		x,
+		y,
+		width,
+		height,
+	};
+	let mut pieces = vec![piece(x, y + radius, width, height - 2.0 * radius)];
+	if radius <= 0.0 {
+		return pieces;
+	}
+	for y in [y, y + height - radius] {
+		pieces.push(piece(x + radius, y, width - 2.0 * radius, radius));
+	}
+	let mut offset = 0.0;
+	while offset < radius {
+		let row = (radius - offset).min(1.0);
+		let dy = radius - offset;
+		let inset = radius - (radius * radius - dy * dy).max(0.0).sqrt();
+		for y in [y + offset, y + height - offset - row] {
+			for x in [x + inset, x + width - radius] {
+				pieces.push(piece(x, y, radius - inset, row));
+			}
+		}
+		offset += row;
+	}
+	pieces
+}
+
 struct RoundedClip<'a, Message> {
 	content: Element<'a, Message>,
 	radius: f32,
@@ -49,16 +86,19 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 	) {
 		use iced::advanced::Renderer as _;
 		let bounds = layout.bounds();
-		// The renderer exposes rectangular scissor layers. Only the corner
-		// bands need separate draws; the entire middle is drawn in one pass.
+		// The renderer exposes rectangular scissor layers, so the content is
+		// drawn once for each piece of the rounded shape. A piece costs as much
+		// as what is in it, on the GPU above all, and this happens for every
+		// frame of an animation. So only the corners themselves, where there is
+		// next to nothing, are drawn a row at a time.
 		let radius = self
 			.radius
 			.min(bounds.width / 2.0)
 			.min(bounds.height / 2.0)
 			.max(0.0);
 		let outer = REPEATED.get();
-		let mut draw = |clip: Rectangle| {
-			if let Some(clip) = clip.intersection(viewport) {
+		for piece in pieces(bounds, radius) {
+			if let Some(clip) = piece.intersection(viewport) {
 				renderer.with_layer(clip, |renderer| {
 					self.content.as_widget().draw(
 						&tree.children[0],
@@ -72,29 +112,6 @@ impl<Message> Widget<Message, Theme, Renderer> for RoundedClip<'_, Message> {
 				});
 				REPEATED.set(true);
 			}
-		};
-		draw(Rectangle {
-			y: bounds.y + radius,
-			height: bounds.height - 2.0 * radius,
-			..bounds
-		});
-		let mut offset = 0.0;
-		while offset < radius {
-			let height = (radius - offset).min(1.0);
-			let dy = radius - offset;
-			let inset = radius - (radius * radius - dy * dy).max(0.0).sqrt();
-			for y in [
-				bounds.y + offset,
-				bounds.y + bounds.height - offset - height,
-			] {
-				draw(Rectangle {
-					x: bounds.x + inset,
-					y,
-					width: bounds.width - 2.0 * inset,
-					height,
-				});
-			}
-			offset += height;
 		}
 		REPEATED.set(outer);
 	}
@@ -249,6 +266,36 @@ pub(crate) mod tests {
 					assert_eq!(image.get_pixel(x, y).0, RED);
 				}
 			}
+		}
+	}
+
+	/// Every pass over a strip as wide as the body draws whatever is in the
+	/// navigation or the footer again, for each frame of an animation.
+	#[test]
+	fn a_bigger_radius_never_draws_more_of_the_body_again() {
+		let bounds = Rectangle::new(iced::Point::new(9.0, 9.0), Size::new(340.0, 1200.0));
+		for radius in [1.0, 3.0, 7.5, 12.0, 30.0] {
+			let pieces = pieces(bounds, radius);
+			let wide = pieces.iter().filter(|piece| piece.width > radius).count();
+			assert_eq!(wide, 3, "{radius}");
+			for (index, piece) in pieces.iter().enumerate() {
+				assert!(piece.is_within(&bounds), "{radius}: {piece:?}");
+				for other in &pieces[index + 1..] {
+					// Edges may meet, give or take the rounding of an `f32`.
+					let shared = piece.intersection(other);
+					let shared = shared.filter(|both| both.width > 0.001 && both.height > 0.001);
+					assert_eq!(shared, None, "{radius}: {piece:?} {other:?}");
+				}
+			}
+			// All that is missing is what a quarter circle leaves of each corner,
+			// give or take the steps of its rows.
+			let drawn: f32 = pieces.iter().map(|piece| piece.width * piece.height).sum();
+			let missing = bounds.width * bounds.height - drawn;
+			let corners = (4.0 - std::f32::consts::PI) * radius * radius;
+			assert!(
+				(missing - corners).abs() <= 4.0 * radius,
+				"{radius}: {missing}"
+			);
 		}
 	}
 

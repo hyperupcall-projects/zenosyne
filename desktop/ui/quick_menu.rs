@@ -844,6 +844,11 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 		let count = self.circles.len();
 		let shade = state.out(0, now);
 		let pointed = state.pointed().filter(|_| self.open);
+		// The panel is drawn in pieces, for its rounded corners. These menus
+		// are as big as all of it, so they have to see for themselves what is
+		// in a piece. A layer with shapes on it costs the GPU a whole pass.
+		let seen = |area: Rectangle| area.intersects(&clip);
+		let shadow = look::MENU.blur + look::MENU.y.abs();
 
 		if self.open || shade > 0.0 {
 			renderer.fill_quad(
@@ -863,9 +868,16 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 					(rest, center, out * size)
 				};
 				let first: usize = self.counts[..rung].iter().sum();
-				let indices = first..first + count;
+				let mut indices: Vec<_> = (first..first + count).collect();
+				indices.retain(|&index| {
+					let (rest, center, scale) = place(index);
+					seen(around(center, rest.width * scale).expand(shadow))
+				});
+				if indices.is_empty() {
+					continue;
+				}
 				renderer.with_layer(clip, |renderer| {
-					for index in indices.clone() {
+					for &index in &indices {
 						let circle = &self.circles[index];
 						let (rest, center, scale) = place(index);
 						let lit = pointed == Some(index) && circle.message.is_some();
@@ -887,6 +899,9 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 							..Default::default()
 						};
 						fill_circle(renderer, center, rest.width * scale, quad, fill);
+						if !seen(around(center, rest.width * scale)) {
+							continue;
+						}
 						let played = state
 							.played
 							.filter(|(played, _)| *played == index)
@@ -925,13 +940,22 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			}
 		}
 
+		let over = cursor
+			.position()
+			.is_some_and(|point| self.over_button(bounds, point));
+		let caption = match pointed {
+			Some(index) => Some((count + index, 16.0)),
+			None if over && !self.open => Some((2 * count, controls::RADIUS_CONTROL)),
+			None => None,
+		};
+		let cut = self.button + 2.0 * CUT;
+		if caption.is_none() && !seen(around(button, cut)) {
+			return;
+		}
 		renderer.with_layer(clip, |renderer| {
 			let scale = state.button.value(now);
 			let plain = renderer::Quad::default();
-			fill_circle(renderer, button, self.button + 2.0 * CUT, plain, card.color);
-			let over = cursor
-				.position()
-				.is_some_and(|point| self.over_button(bounds, point));
+			fill_circle(renderer, button, cut, plain, card.color);
 			let color = if self.open || over {
 				palette.primary.strong
 			} else {
@@ -940,19 +964,16 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			fill_circle(renderer, button, self.button * scale, plain, color.color);
 			let picture = PICTURE * self.button / BUTTON;
 			let area = around(button, picture);
-			let mut frame = picture_frame(renderer, picture);
-			paint_button(&mut frame, picture / 24.0, self.side, color.text);
-			let geometry = frame.into_geometry();
-			transformed(renderer, area, scale, Vector::ZERO, |renderer| {
-				renderer.with_translation(Vector::new(area.x, area.y), |renderer| {
-					renderer.draw_geometry(geometry);
+			if seen(area) {
+				let mut frame = picture_frame(renderer, picture);
+				paint_button(&mut frame, picture / 24.0, self.side, color.text);
+				let geometry = frame.into_geometry();
+				transformed(renderer, area, scale, Vector::ZERO, |renderer| {
+					renderer.with_translation(Vector::new(area.x, area.y), |renderer| {
+						renderer.draw_geometry(geometry);
+					});
 				});
-			});
-			let caption = match pointed {
-				Some(index) => Some((count + index, 16.0)),
-				None if over && !self.open => Some((2 * count, controls::RADIUS_CONTROL)),
-				None => None,
-			};
+			}
 			if let Some((index, radius)) = caption {
 				fill_card(renderer, theme, texts[index].bounds(), radius);
 				write(renderer, index, card.text);

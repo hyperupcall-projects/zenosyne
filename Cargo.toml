@@ -139,6 +139,56 @@ opt-level = 3
 [profile.dev.package.fontdb]
 opt-level = 3
 
+# The same for everything between a widget and the screen: iced's renderer, the
+# tessellator that turns icons into triangles, and wgpu.
+# The panel redraws all of them for every frame of an animation.
+[profile.dev.package.iced_core]
+opt-level = 3
+[profile.dev.package.iced_graphics]
+opt-level = 3
+[profile.dev.package.iced_renderer]
+opt-level = 3
+[profile.dev.package.iced_runtime]
+opt-level = 3
+[profile.dev.package.iced_widget]
+opt-level = 3
+[profile.dev.package.iced_wgpu]
+opt-level = 3
+[profile.dev.package.iced_tiny_skia]
+opt-level = 3
+[profile.dev.package.iced_layershell]
+opt-level = 3
+[profile.dev.package.layershellev]
+opt-level = 3
+[profile.dev.package.lyon_path]
+opt-level = 3
+[profile.dev.package.lyon_geom]
+opt-level = 3
+[profile.dev.package.lyon_algorithms]
+opt-level = 3
+[profile.dev.package.lyon_tessellation]
+opt-level = 3
+[profile.dev.package.euclid]
+opt-level = 3
+[profile.dev.package.cryoglyph]
+opt-level = 3
+[profile.dev.package.etagere]
+opt-level = 3
+[profile.dev.package.guillotiere]
+opt-level = 3
+[profile.dev.package.wgpu]
+opt-level = 3
+[profile.dev.package.wgpu-core]
+opt-level = 3
+[profile.dev.package.wgpu-hal]
+opt-level = 3
+[profile.dev.package.wgpu-types]
+opt-level = 3
+[profile.dev.package.glam]
+opt-level = 3
+[profile.dev.package.bytemuck]
+opt-level = 3
+
 [profile.release.package.tiny-skia]
 opt-level = 3
 [profile.release.package.tiny-skia-path]
@@ -154,6 +204,53 @@ opt-level = 3
 [profile.release.package.read-fonts]
 opt-level = 3
 [profile.release.package.fontdb]
+opt-level = 3
+
+[profile.release.package.iced_core]
+opt-level = 3
+[profile.release.package.iced_graphics]
+opt-level = 3
+[profile.release.package.iced_renderer]
+opt-level = 3
+[profile.release.package.iced_runtime]
+opt-level = 3
+[profile.release.package.iced_widget]
+opt-level = 3
+[profile.release.package.iced_wgpu]
+opt-level = 3
+[profile.release.package.iced_tiny_skia]
+opt-level = 3
+[profile.release.package.iced_layershell]
+opt-level = 3
+[profile.release.package.layershellev]
+opt-level = 3
+[profile.release.package.lyon_path]
+opt-level = 3
+[profile.release.package.lyon_geom]
+opt-level = 3
+[profile.release.package.lyon_algorithms]
+opt-level = 3
+[profile.release.package.lyon_tessellation]
+opt-level = 3
+[profile.release.package.euclid]
+opt-level = 3
+[profile.release.package.cryoglyph]
+opt-level = 3
+[profile.release.package.etagere]
+opt-level = 3
+[profile.release.package.guillotiere]
+opt-level = 3
+[profile.release.package.wgpu]
+opt-level = 3
+[profile.release.package.wgpu-core]
+opt-level = 3
+[profile.release.package.wgpu-hal]
+opt-level = 3
+[profile.release.package.wgpu-types]
+opt-level = 3
+[profile.release.package.glam]
+opt-level = 3
+[profile.release.package.bytemuck]
 opt-level = 3
 
 [dev-dependencies]
