@@ -175,7 +175,7 @@ fn meter<'a>(value: u32, limit: u32) -> Element<'a, Message> {
 					.into(),
 				),
 				border: iced::Border {
-					radius: 4.0.into(),
+					radius: crate::ui::controls::RADIUS_SMALL.into(),
 					..Default::default()
 				},
 				..Default::default()
@@ -203,7 +203,7 @@ fn meter<'a>(value: u32, limit: u32) -> Element<'a, Message> {
 					.into(),
 				),
 				border: iced::Border {
-					radius: 4.0.into(),
+					radius: crate::ui::controls::RADIUS_SMALL.into(),
 					..Default::default()
 				},
 				..Default::default()
@@ -227,8 +227,8 @@ fn columns<'a>(values: Vec<(String, u32, String)>, metrics: &Metrics) -> Element
 				background: Some(theme.extended_palette().primary.base.color.into()),
 				border: iced::Border {
 					radius: iced::border::Radius {
-						top_left: 4.0,
-						top_right: 4.0,
+						top_left: controls::RADIUS_SMALL,
+						top_right: controls::RADIUS_SMALL,
 						bottom_right: 0.0,
 						bottom_left: 0.0,
 					},
@@ -304,7 +304,7 @@ fn ranked<'a>(
 				.style(|theme: &Theme| container::Style {
 					background: Some(theme.extended_palette().primary.base.color.into()),
 					border: iced::Border {
-						radius: 3.0.into(),
+						radius: crate::ui::controls::RADIUS_ROUND.into(),
 						..Default::default()
 					},
 					..Default::default()

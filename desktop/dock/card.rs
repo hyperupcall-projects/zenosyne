@@ -22,7 +22,7 @@ pub const PADDING: f32 = 12.0;
 pub const STRIPE: f32 = 4.0;
 /// Where everything inside the card starts, from its left edge.
 pub const INSET: f32 = STRIPE + PADDING;
-const RADIUS: f32 = 10.0;
+const RADIUS: f32 = zenosyne_core::theme::RADIUS_CARD;
 const TITLE: f32 = 15.0;
 const TEXT: f32 = 12.5;
 const SMALL: f32 = 11.0;

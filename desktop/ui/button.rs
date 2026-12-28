@@ -3,7 +3,9 @@
 //! off the page.
 //!
 //! Views import this in place of `iced::widget::button`, whose styles and
-//! statuses it passes on, so that no button is stiff by accident.
+//! statuses it passes on, so that no button is stiff by accident. One that is
+//! given no style is [`primary`](super::controls::primary), where iced's own
+//! would be flat and square.
 
 use std::rc::Rc;
 
@@ -21,6 +23,7 @@ pub fn button<'a, Message>(
 		springs: false,
 		raised: Box::new(|_| false),
 	}
+	.style(super::controls::primary)
 }
 
 pub struct Button<'a, Message> {
@@ -95,5 +98,38 @@ fn casts_shadow(style: &Style) -> bool {
 impl<'a, Message: Clone + 'a> From<Button<'a, Message>> for Element<'a, Message> {
 	fn from(button: Button<'a, Message>) -> Self {
 		motion::springy(button.inner, button.springs, button.raised)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use iced::{Size, Theme};
+	use iced_test::Simulator;
+
+	use super::{Button, button};
+	use crate::ui::controls;
+
+	#[test]
+	fn a_button_without_a_style_looks_like_the_primary_one() {
+		let directory = tempfile::tempdir().unwrap();
+		let drawn = |button: Button<'static, ()>, name: &str| {
+			let content = iced::widget::container(button.on_press(())).padding(12);
+			Simulator::with_size(
+				iced_test::core::Settings::default(),
+				Size::new(120.0, 60.0),
+				content,
+			)
+			.snapshot(&Theme::Light)
+			.unwrap()
+			.matches_image(directory.path().join(name))
+			.unwrap()
+		};
+		// The first picture under a name is saved, and the next compared to it.
+		assert!(drawn(button("Close").style(controls::primary), "primary"));
+		assert!(drawn(button("Close"), "primary"));
+		assert!(!drawn(
+			button("Close").style(iced::widget::button::primary),
+			"primary"
+		));
 	}
 }

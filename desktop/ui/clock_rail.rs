@@ -462,7 +462,7 @@ fn track<'a>(
 						border: iced::Border {
 							color: accent,
 							width: if resizing { 2.0 } else { 1.0 },
-							radius: 5.0.into(),
+							radius: crate::ui::controls::RADIUS_SMALL.into(),
 						},
 						..Default::default()
 					}
@@ -538,7 +538,7 @@ fn picked_gap(theme: &Theme, status: button::Status) -> button::Style {
 		border: iced::Border {
 			color: palette.primary.base.color,
 			width: 1.0,
-			radius: 5.0.into(),
+			radius: crate::ui::controls::RADIUS_SMALL.into(),
 		},
 		..Default::default()
 	}

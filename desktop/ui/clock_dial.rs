@@ -8,7 +8,7 @@
 //! set a timer's length (hours, minutes and seconds, with no Day or Night)
 //! and an alarm's time.
 
-use super::controls::{Action, card_color, edge_color};
+use super::controls::{Action, RADIUS_CONTROL, card_color, edge_color, elevated};
 use crate::app::Message;
 use crate::calendar::time_format::TimeFormat;
 use crate::ui::button;
@@ -214,7 +214,7 @@ pub fn picker<'a>(
 		.style(|theme: &Theme| container::Style {
 			background: Some(soft(theme).into()),
 			border: Border {
-				radius: 999.0.into(),
+				radius: super::controls::RADIUS_ROUND.into(),
 				..Border::default()
 			},
 			..Default::default()
@@ -280,7 +280,7 @@ fn half<'a>(which: Half, chosen: bool, message: Message) -> Element<'a, Message>
 				muted(theme)
 			},
 			border: Border {
-				radius: 999.0.into(),
+				radius: super::controls::RADIUS_ROUND.into(),
 				color: if chosen {
 					edge_color(theme)
 				} else {
@@ -289,11 +289,7 @@ fn half<'a>(which: Half, chosen: bool, message: Message) -> Element<'a, Message>
 				width: 1.0,
 			},
 			shadow: if chosen {
-				Shadow {
-					color: Color::BLACK.scale_alpha(0.08),
-					offset: Vector::new(0.0, 1.0),
-					blur_radius: 3.0,
-				}
+				elevated(theme, zenosyne_core::theme::NAV_ACTIVE)
 			} else {
 				Shadow::default()
 			},
@@ -337,7 +333,7 @@ fn number<'a>(
 			},
 			text_color: if on { accent(theme) } else { muted(theme) },
 			border: Border {
-				radius: 10.0.into(),
+				radius: RADIUS_CONTROL.into(),
 				..Border::default()
 			},
 			..Default::default()
@@ -354,7 +350,7 @@ fn quiet(theme: &Theme, status: button::Status) -> button::Style {
 		background: hovered.then(|| soft(theme).into()),
 		text_color: if hovered { accent(theme) } else { muted(theme) },
 		border: Border {
-			radius: 5.0.into(),
+			radius: super::controls::RADIUS_SMALL.into(),
 			..Border::default()
 		},
 		..Default::default()

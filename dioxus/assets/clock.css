@@ -22,7 +22,7 @@
     height: min(90dvh, 780px);
     max-height: none;
     border-width: 1px 0 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     /* Its color goes on below, for when it springs a little past its place. */
     box-shadow: 0 40px 0 var(--card), var(--shadow-floating);
 }
@@ -159,7 +159,7 @@
 
 .clock-item-main > span, .clock-city span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .clock-reading { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.clock-progress { --left: 0; position: relative; overflow: hidden; height: 4px; border-radius: 4px; background: var(--clock-track); }
+.clock-progress { --left: 0; position: relative; overflow: hidden; height: 4px; border-radius: 999px; background: var(--clock-track); }
 .clock-progress::after { content: ""; display: block; height: 100%; width: calc(var(--left) * 100%); background: var(--tool-color); }
 
 .clock-form, .clock-picker { display: grid; gap: 8px; }
@@ -197,7 +197,7 @@
 .clock-city { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
 .clock-city span { font-size: 12px; }
 .clock-city small { display: block; }
-.clock-band { position: relative; display: flex; height: 6px; overflow: hidden; border-radius: 3px; }
+.clock-band { position: relative; display: flex; height: 6px; overflow: hidden; border-radius: 999px; }
 .clock-band-hour { flex: 1; background: var(--clock-track); }
 .clock-band-hour.awake { background: color-mix(in srgb, var(--tool-color) 25%, var(--clock-track)); }
 .clock-band-hour.working { background: color-mix(in srgb, var(--tool-color) 60%, var(--clock-track)); }

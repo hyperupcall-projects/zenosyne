@@ -931,7 +931,7 @@ fn color_section<'a>(selected: u8) -> Element<'a, Message> {
 								Color::TRANSPARENT
 							},
 							width: 2.0,
-							radius: 11.0.into(),
+							radius: crate::ui::controls::RADIUS_ROUND.into(),
 						},
 						..Default::default()
 					}
@@ -1605,7 +1605,7 @@ fn header_button<'a>(
 				background: matches!(status, button::Status::Hovered | button::Status::Pressed)
 					.then(|| Color::WHITE.scale_alpha(0.15).into()),
 				border: iced::Border {
-					radius: 4.0.into(),
+					radius: crate::ui::controls::RADIUS_SMALL.into(),
 					..Default::default()
 				},
 				..Default::default()

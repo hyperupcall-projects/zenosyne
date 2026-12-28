@@ -99,7 +99,7 @@ pub fn details<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Me
 					background: palette.background.strong.color.into(),
 					bar: palette.primary.base.color.into(),
 					border: iced::Border {
-						radius: 999.0.into(),
+						radius: crate::ui::controls::RADIUS_ROUND.into(),
 						..Default::default()
 					},
 				}
@@ -203,7 +203,7 @@ fn wake_list(theme: &Theme) -> container::Style {
 		border: iced::Border {
 			color: theme.extended_palette().background.strong.color,
 			width: 1.0,
-			radius: 8.0.into(),
+			radius: crate::ui::controls::RADIUS_ROW.into(),
 		},
 		..Default::default()
 	}
@@ -230,7 +230,7 @@ fn target_badge(theme: &Theme) -> container::Style {
 		border: iced::Border {
 			color,
 			width: 1.0,
-			radius: 999.0.into(),
+			radius: crate::ui::controls::RADIUS_ROUND.into(),
 		},
 		..Default::default()
 	}

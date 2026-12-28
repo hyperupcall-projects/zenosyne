@@ -40,7 +40,7 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 					button(row_content(state, event, day, compact, metrics))
 						.padding([9, 12])
 						.width(Fill)
-						.style(button::text)
+						.style(crate::ui::controls::bare)
 						.on_press(Message::Calendar(CalendarMessage::WeekDayAction(
 							day,
 							Box::new(Message::Event(EventMessage::EventOpened(event.id.clone()))),
@@ -93,7 +93,7 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 						background: Some(primary.color.into()),
 						text_color: Some(primary.text),
 						border: iced::Border {
-							radius: 22.0.into(),
+							radius: crate::ui::controls::RADIUS_ROUND.into(),
 							..Default::default()
 						},
 						..Default::default()
@@ -117,7 +117,7 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 		let date = button(date_content)
 			.padding([6, 0])
 			.width(if compact { 78 } else { 150 })
-			.style(button::text)
+			.style(crate::ui::controls::bare)
 			.on_press(Message::Calendar(CalendarMessage::CalendarDayOpened(day)));
 		// A task in the air dropped anywhere else on the day goes on it as a
 		// whole.
@@ -193,7 +193,7 @@ fn row_content<'a>(
 	let dot = container(Space::new().width(10).height(10)).style(move |_| container::Style {
 		background: Some(color.into()),
 		border: iced::Border {
-			radius: 5.0.into(),
+			radius: crate::ui::controls::RADIUS_ROUND.into(),
 			..Default::default()
 		},
 		..Default::default()

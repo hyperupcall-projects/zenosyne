@@ -232,7 +232,8 @@ impl iced::advanced::widget::Widget<Message, Theme, Renderer> for QuickInput<'_>
 					renderer.fill_quad(
 						iced::advanced::renderer::Quad {
 							bounds,
-							border: iced::Border::default().rounded(3),
+							border: iced::Border::default()
+								.rounded(crate::ui::controls::RADIUS_MARK),
 							..Default::default()
 						},
 						theme

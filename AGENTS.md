@@ -71,6 +71,24 @@ rather than writing new ones in a view.
   Ask for new frames only while something is moving. No information may be
   carried by movement or sound alone.
 
+# Corners and shadows
+
+Corners and shadows are the same in both apps and in the browser extension. They
+are in `core/src/theme/mod.rs`, named for what a thing is. Never write a number
+for one in a view or a stylesheet; `tests/corners_and_shadows.rs` fails for it.
+
+- **Corners.** `RADIUS_CONTROL` for a button, field or dropdown, `RADIUS_ROW` for
+  an item in a list, `RADIUS_CARD` for a card, dialog or menu, `RADIUS_SMALL` for
+  a badge or something in a tight spot, `RADIUS_MARK` for a dab of color, and
+  `RADIUS_ROUND` for a pill, dot or swatch. The phone also has `RADIUS_TOUCH` and
+  `RADIUS_SHEET` for its large tiles and sheets. In CSS they are
+  `var(--radius-control)` and so on, with `999px` or `50%` for round.
+- **Nested shapes.** Take the space between the two off the outer corner.
+- **Shadows mean height.** Use `controls::elevated` with a shared `Elevation`, or
+  `var(--shadow-…)`. What lies flat in a card or joins its neighbor has none.
+- **Buttons.** Start from `primary`, `secondary`, `danger`, `ghost`, `bare` or
+  `card_button` in `desktop/ui/controls.rs`, or `.btn` on the phone.
+
 # Back on the phone
 
 Android's Back (a swipe from the edge of the screen, or the button) leaves the

@@ -50,7 +50,7 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 				} else if day == state.calendar.day {
 					crate::ui::controls::secondary
 				} else {
-					button::text
+					crate::ui::controls::bare
 				});
 			let deadlines: Vec<&Event> = markers
 				.iter()
@@ -654,7 +654,7 @@ pub(crate) fn kind_chip<'a>(kind: String, color: Color, metrics: &Metrics) -> El
 		border: iced::Border {
 			color: zenosyne_core::theme::EVENT_EDGE,
 			width: 1.0,
-			radius: 999.0.into(),
+			radius: crate::ui::controls::RADIUS_ROUND.into(),
 		},
 		..container::Style::default()
 	})
@@ -694,7 +694,7 @@ pub(crate) fn color_chip<'a>(
 			background: Some(color.into()),
 			text_color: ink,
 			border: iced::Border {
-				radius: 999.0.into(),
+				radius: crate::ui::controls::RADIUS_ROUND.into(),
 				..event_border(hovered)
 			},
 			..button::Style::default()

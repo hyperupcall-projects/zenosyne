@@ -590,7 +590,7 @@ pub fn overlay<'a>(
 						let mut s = if Some(day) == selected {
 							primary(theme, status)
 						} else {
-							button::text(theme, status)
+							bare(theme, status)
 						};
 						s.border.radius = RADIUS_SMALL.into();
 						if day == today || day == p.focus {
@@ -614,9 +614,7 @@ pub fn overlay<'a>(
 	let mut body = column![
 		row![
 			text("Choose date").size(size + 3.0).width(Fill),
-			button(text("×"))
-				.style(button::text)
-				.on_press(msg(Action::Close))
+			button(text("×")).style(ghost).on_press(msg(Action::Close))
 		]
 		.align_y(iced::Center),
 		header,
@@ -634,7 +632,7 @@ pub fn overlay<'a>(
 				})
 				.size(size),
 			)
-			.style(button::text)
+			.style(ghost)
 			.on_press(msg(Action::ToggleTime)),
 		);
 		if let Some(t) = p.time {
@@ -661,7 +659,7 @@ pub fn overlay<'a>(
 	if p.optional {
 		shortcuts = shortcuts.push(
 			button(text("Clear").size(size))
-				.style(button::text)
+				.style(ghost)
 				.on_press(msg(Action::Clear)),
 		);
 	}
@@ -802,7 +800,9 @@ pub fn page_toolbar<'a>(
 	}
 }
 
-pub use zenosyne_core::theme::{RADIUS_CARD, RADIUS_CONTROL, RADIUS_ROW, RADIUS_SMALL, SCRIM};
+pub use zenosyne_core::theme::{
+	RADIUS_CARD, RADIUS_CONTROL, RADIUS_MARK, RADIUS_ROUND, RADIUS_ROW, RADIUS_SMALL, SCRIM,
+};
 
 /// The shadow of something this far off the page.
 pub(crate) fn elevated(theme: &Theme, elevation: look::Elevation) -> Shadow {
@@ -860,7 +860,7 @@ pub fn tag(theme: &Theme) -> container::Style {
 		border: Border {
 			color: palette.background.neutral.color,
 			width: 1.0,
-			radius: 999.0.into(),
+			radius: RADIUS_ROUND.into(),
 		},
 		..Default::default()
 	}
@@ -1537,7 +1537,7 @@ pub fn scrollable_style(
 			}
 			.into(),
 			border: Border {
-				radius: 999.0.into(),
+				radius: RADIUS_ROUND.into(),
 				..Default::default()
 			},
 		},
@@ -1672,7 +1672,7 @@ pub fn slider_style(
 			),
 			width: 4.0,
 			border: Border {
-				radius: 2.0.into(),
+				radius: RADIUS_ROUND.into(),
 				..Default::default()
 			},
 		},

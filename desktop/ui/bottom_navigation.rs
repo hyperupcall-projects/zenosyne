@@ -529,7 +529,7 @@ fn tile<'a>(
 		container(iced::widget::Space::new().width(6).height(6)).style(|theme: &Theme| {
 			container::Style {
 				background: Some(theme.extended_palette().primary.base.color.into()),
-				border: Border::default().rounded(3),
+				border: Border::default().rounded(controls::RADIUS_ROUND),
 				..Default::default()
 			}
 		})

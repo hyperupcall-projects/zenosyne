@@ -11,7 +11,7 @@ const HUE_HEIGHT: f32 = 14.0;
 /// The space between the plane and the hue strip.
 const GAP: f32 = 10.0;
 /// The corner radius of the plane and the strip.
-const RADIUS: f32 = 6.0;
+const RADIUS: f32 = crate::ui::controls::RADIUS_CONTROL;
 /// The plane is drawn as columns this wide, each a gradient down to black.
 const COLUMN_WIDTH: f32 = 2.0;
 /// Where the picker starts when the item has no color of its own yet.

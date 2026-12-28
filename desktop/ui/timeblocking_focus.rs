@@ -44,7 +44,8 @@ const BOTTOM: f32 = 6.0;
 /// The closest two time labels can be without overlapping.
 const LABEL_SPACING: f32 = 15.0;
 const BAR_HEIGHT: f32 = 32.0;
-const BAR_RADIUS: f32 = 4.0;
+/// The corners of what stands on the timeline.
+const BLOCK_RADIUS: f32 = crate::ui::controls::RADIUS_SMALL;
 const END_MARKER_HEIGHT: f32 = 22.0;
 const NOW_RED: Color = Color::from_rgb(231.0 / 255.0, 66.0 / 255.0, 57.0 / 255.0);
 const SEMIBOLD: iced::Font = iced::Font {
@@ -191,7 +192,7 @@ fn status_bar<'a>(state: &'a State, block: &'a Event, narrow: bool) -> Element<'
 				p.secondary.base.color
 			},
 			border: iced::Border {
-				radius: 3.0.into(),
+				radius: crate::ui::controls::RADIUS_SMALL.into(),
 				..Default::default()
 			},
 			..Default::default()
@@ -308,13 +309,14 @@ fn bar_surface(theme: &Theme) -> container::Style {
 		border: iced::Border {
 			color: crate::ui::controls::edge_color(theme),
 			width: 1.0,
-			radius: BAR_RADIUS.into(),
+			radius: crate::ui::controls::RADIUS_CONTROL.into(),
 		},
+		shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::BUTTON),
 		..Default::default()
 	}
 }
 
-/// A button the height of the status bar, with its smaller corners.
+/// A button the height of the status bar.
 fn bar_button<'a>(
 	content: impl Into<Element<'a, Message>>,
 	on_press: Message,
@@ -323,12 +325,7 @@ fn bar_button<'a>(
 		.height(BAR_HEIGHT)
 		.padding([0, 9])
 		.on_press(on_press)
-		.style(|theme: &Theme, status| {
-			let mut style = crate::ui::controls::secondary(theme, status);
-			style.border.radius = BAR_RADIUS.into();
-			style.shadow = iced::Shadow::default();
-			style
-		})
+		.style(crate::ui::controls::secondary)
 		.into()
 }
 
@@ -339,7 +336,7 @@ fn pomodoro_settings(timer: &crate::pomodoro::Pomodoro) -> Element<'_, Message> 
 			button(text(sign).size(14).center())
 				.width(28)
 				.padding([1, 0])
-				.style(small_corners(crate::ui::controls::secondary))
+				.style(crate::ui::controls::secondary)
 				.on_press(msg(crate::focus::Action::PomodoroMinutes(work, delta)))
 		};
 		row![
@@ -365,7 +362,7 @@ fn pomodoro_settings(timer: &crate::pomodoro::Pomodoro) -> Element<'_, Message> 
 			button(text("Restart work interval").size(12))
 				.padding([2, 6])
 				.on_press(msg(crate::focus::Action::PomodoroReset))
-				.style(small_corners(crate::ui::controls::ghost)),
+				.style(crate::ui::controls::ghost),
 		);
 	}
 	popover(body)
@@ -376,23 +373,8 @@ fn popover<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message>
 	container(content)
 		.padding(10)
 		.width(Fill)
-		.style(|theme: &Theme| {
-			let mut style = crate::ui::controls::surface(theme);
-			style.border.radius = 6.0.into();
-			style
-		})
+		.style(crate::ui::controls::surface)
 		.into()
-}
-
-/// A button style with this page's smaller corners.
-fn small_corners(
-	style: fn(&Theme, button::Status) -> button::Style,
-) -> impl Fn(&Theme, button::Status) -> button::Style {
-	move |theme, status| {
-		let mut style = style(theme, status);
-		style.border.radius = BAR_RADIUS.into();
-		style
-	}
 }
 
 /// Where things go on the timeline, which is fitted to the height it has.
@@ -572,7 +554,7 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 					button(text("Add task").size(12))
 						.padding([1, 8])
 						.on_press(msg(Action::Plan(block.id.clone())))
-						.style(small_corners(crate::ui::controls::secondary)),
+						.style(crate::ui::controls::secondary),
 				);
 			}
 			layers.push(place(
@@ -707,7 +689,7 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 			border: iced::Border {
 				color: p.background.base.text,
 				width: 1.5,
-				radius: (END_MARKER_HEIGHT / 2.0).into(),
+				radius: crate::ui::controls::RADIUS_ROUND.into(),
 			},
 			..Default::default()
 		}
@@ -789,7 +771,7 @@ fn plan_card<'a>(
 					background: matches!(status, button::Status::Hovered | button::Status::Pressed)
 						.then(|| p.background.base.text.scale_alpha(0.05).into()),
 					border: iced::Border {
-						radius: 3.0.into(),
+						radius: crate::ui::controls::RADIUS_SMALL.into(),
 						..Default::default()
 					},
 					..Default::default()
@@ -848,7 +830,7 @@ fn plan_card<'a>(
 					.into(),
 				),
 				border: iced::Border {
-					radius: (BAR_RADIUS - 1.0).into(),
+					radius: (BLOCK_RADIUS - 1.0).into(),
 					..Default::default()
 				},
 				..Default::default()
@@ -880,7 +862,7 @@ fn plan_card<'a>(
 				border: iced::Border {
 					color: edge,
 					width: 1.0,
-					radius: BAR_RADIUS.into(),
+					radius: BLOCK_RADIUS.into(),
 				},
 				..Default::default()
 			}
@@ -907,7 +889,7 @@ fn check<'a>(state: &'a State, task: &'a Event) -> Element<'a, Message> {
 				border: iced::Border {
 					color: if done { p.success.base.color } else { edge },
 					width: 1.5,
-					radius: 9.0.into(),
+					radius: crate::ui::controls::RADIUS_ROUND.into(),
 				},
 				..Default::default()
 			}
@@ -941,18 +923,13 @@ fn control_button<'a>(
 				let mut style = crate::ui::controls::secondary(theme, status);
 				style.text_color = p.danger.base.color;
 				style.border.color = p.danger.base.color.scale_alpha(0.6);
-				style.border.radius = BAR_RADIUS.into();
-				style.shadow = iced::Shadow::default();
 				return style;
 			}
-			let mut style = if current {
+			if current {
 				crate::ui::controls::primary(theme, status)
 			} else {
 				crate::ui::controls::secondary(theme, status)
-			};
-			style.border.radius = BAR_RADIUS.into();
-			style.shadow = iced::Shadow::default();
-			style
+			}
 		});
 	if stop || !state.task_operations.busy.contains_task(&task.id) {
 		action = action.on_press(msg(if stop {
@@ -1059,7 +1036,7 @@ fn following_card<'a>(state: &'a State, event: &'a Event, height: f32) -> Elemen
 			border: iced::Border {
 				color: p.background.strong.color,
 				width: 1.0,
-				radius: BAR_RADIUS.into(),
+				radius: BLOCK_RADIUS.into(),
 			},
 			..Default::default()
 		}
@@ -1120,7 +1097,7 @@ fn session_box<'a>(worked: &model::Worked, height: f32, wide: bool) -> Element<'
 					p.primary.base.color.scale_alpha(0.7)
 				},
 				width: 1.0,
-				radius: 3.0.into(),
+				radius: crate::ui::controls::RADIUS_MARK.into(),
 			},
 			..Default::default()
 		}
@@ -1145,7 +1122,7 @@ fn distraction_menu<'a>(state: &'a State, lost: &model::Lost) -> Element<'a, Mes
 			button(text("Remove").size(12))
 				.padding([2, 8])
 				.on_press(msg(crate::focus::Action::RemoveDistraction(lost.index)))
-				.style(small_corners(crate::ui::controls::secondary)),
+				.style(crate::ui::controls::secondary),
 		]
 		.spacing(6),
 	)
@@ -1174,7 +1151,7 @@ fn end_menu<'a>(
 					(option.fits && !block.details.sending)
 						.then(|| msg(crate::focus::Action::Extend(option.minutes))),
 				)
-				.style(small_corners(crate::ui::controls::secondary)),
+				.style(crate::ui::controls::secondary),
 		);
 	}
 	let note = match following.first() {
@@ -1628,7 +1605,7 @@ impl canvas::Program<Message> for Backdrop {
 					&Path::rounded_rectangle(
 						Point::new(CARD_LEFT + 0.5, top + 0.5),
 						Size::new(geo.plan_right() - CARD_LEFT - 1.0, height - 1.0),
-						BAR_RADIUS.into(),
+						BLOCK_RADIUS.into(),
 					),
 					Stroke {
 						style: canvas::Style::Solid(palette.background.strong.color),

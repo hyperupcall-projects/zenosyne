@@ -1261,7 +1261,7 @@ button.unresolved-bar:focus-visible {
     background: var(--edge);
     background-clip: padding-box;
     border: 3px solid transparent;
-    border-radius: 99px;
+    border-radius: 999px;
 }
 
 .timeline {
@@ -2277,7 +2277,7 @@ select.client-input:enabled {
     min-height: 2px;
     padding: 0;
     border: none;
-    border-radius: 3px;
+    border-radius: var(--radius-mark);
     background: var(--timetable-color);
     cursor: pointer;
 }
@@ -2320,7 +2320,7 @@ select.client-input:enabled {
     max-width: calc(100% - 20px);
     padding: 1px 6px;
     overflow: hidden;
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--timetable-color);
     color: white;
     font-size: 11px;
@@ -2499,7 +2499,7 @@ select.client-input:enabled {
     padding: 2px;
     background: var(--pressed);
     border: 1px solid var(--edge);
-    border-radius: 99px;
+    border-radius: 999px;
 }
 
 .source-knob {
@@ -3046,14 +3046,14 @@ select.client-input:enabled {
     margin: 0 auto;
     padding: 10px;
     border: 1px solid var(--edge);
-    border-radius: 20px;
+    border-radius: var(--radius-sheet);
     background: var(--bg);
     box-sizing: border-box;
 }
 
 .tilt-button {
     min-height: 68px;
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
 }
 
 :is(.fan-circle, .fan-adder, .fan-wide, .fan-choice):focus-visible {
@@ -3334,7 +3334,7 @@ select.client-input:enabled {
     min-width: 0;
     padding: 12px;
     border: 1px solid var(--hairline);
-    border-radius: 8px;
+    border-radius: var(--radius-row);
     background: color-mix(in srgb, currentColor 2.5%, transparent);
 }
 
@@ -3445,7 +3445,7 @@ select.client-input:enabled {
     margin: 4px 0 0;
     padding: 12px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: var(--radius-row);
     background: var(--bg);
     color: var(--text);
     font-size: 13px;
@@ -4215,7 +4215,7 @@ select.client-input:enabled {
 
 .duration-busy {
     inset-block: 3px;
-    border-radius: 4px;
+    border-radius: var(--radius-small);
     background: color-mix(in srgb, var(--success) 30%, var(--card));
 }
 
@@ -4247,7 +4247,7 @@ select.client-input:enabled {
     display: grid;
     place-items: center;
     border: 1px solid currentColor;
-    border-radius: 4px;
+    border-radius: var(--radius-small);
     background: var(--card);
     color: var(--accent);
 }
@@ -4268,7 +4268,7 @@ select.client-input:enabled {
     transform: translateY(-50%);
     max-width: calc(100% - 7px);
     padding: 1px 5px;
-    border-radius: 4px;
+    border-radius: var(--radius-small);
     background: var(--card);
     color: var(--on-card);
     font-size: 14px;
@@ -5417,7 +5417,7 @@ select.client-input:enabled {
     margin: 0;
     padding: 1px 4px;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-small);
     background: transparent;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -5507,7 +5507,7 @@ select.client-input:enabled {
 .voice-waves > span {
     flex: none;
     width: 3px;
-    border-radius: 2px;
+    border-radius: 999px;
     background: var(--accent);
     transition: height 50ms linear;
 }
@@ -5822,7 +5822,7 @@ select.client-input:enabled {
     gap: 2px;
     padding: 10px 12px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius-row);
     text-align: left;
 }
 
@@ -5951,7 +5951,7 @@ select.client-input:enabled {
     flex-direction: column;
     gap: 8px;
     padding: 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-row);
 }
 
 /* An open note's text takes what room the screen has left. */
@@ -6023,7 +6023,7 @@ select.client-input:enabled {
     margin: 0 0 8px;
     padding: 8px;
     overflow-x: auto;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: rgba(0, 0, 0, 0.08);
 }
 
@@ -6057,7 +6057,7 @@ select.client-input:enabled {
 
 .note-run.code {
     padding: 0 3px;
-    border-radius: 3px;
+    border-radius: var(--radius-mark);
     background: rgba(0, 0, 0, 0.08);
     font-family: "Zenosyne Sans Mono", monospace;
 }
@@ -6382,7 +6382,7 @@ select.client-input:enabled {
     color: #fff;
     background: transparent;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     cursor: pointer;
 }
 
@@ -6602,7 +6602,7 @@ select.client-input:enabled {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 3px;
+    border-radius: var(--radius-mark);
 }
 
 .habit-event {
@@ -7184,7 +7184,7 @@ select.client-input:enabled {
     font-size: 10px;
     cursor: pointer;
 }
-.planner-handle { width: 28px; height: 4px; border-radius: 9px; background: var(--edge); }
+.planner-handle { width: 28px; height: 4px; border-radius: 999px; background: var(--edge); }
 .planner-message { padding: 8px; margin: 0; }
 .planner-schedule { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-top: 2px solid var(--edge-strong); }
 .planner-schedule[data-calendar-swipe] { touch-action: pan-y; }
@@ -7240,7 +7240,7 @@ select.client-input:enabled {
     max-height: calc(100% - 4px);
     box-sizing: border-box;
     border: 1.2px solid currentColor;
-    border-radius: 2px;
+    border-radius: var(--radius-mark);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -7349,7 +7349,7 @@ select.client-input:enabled {
 .schedule-date.today { color: var(--accent); }
 .schedule-date.today .schedule-day-number { background: var(--accent); color: var(--on-accent, white); }
 .schedule-rows { min-width: 0; }
-.schedule-row { display: grid; grid-template-columns: 12px 180px minmax(0, 1fr); align-items: center; gap: 20px; width: 100%; padding: 10px 12px; min-height: 40px; background: none; color: inherit; border: 0; border-radius: 20px; text-align: left; cursor: pointer; font: inherit; }
+.schedule-row { display: grid; grid-template-columns: 12px 180px minmax(0, 1fr); align-items: center; gap: 20px; width: 100%; padding: 10px 12px; min-height: 40px; background: none; color: inherit; border: 0; border-radius: var(--radius-row); text-align: left; cursor: pointer; font: inherit; }
 .schedule-row:hover, .schedule-row:focus-visible { background: var(--hover); }
 .schedule-dot { width: 12px; height: 12px; border-radius: 50%; }
 .schedule-title { overflow-wrap: anywhere; }
@@ -7360,7 +7360,7 @@ select.client-input:enabled {
 @media (max-width: 600px) {
   .schedule-day { grid-template-columns: 64px minmax(0,1fr); padding: 12px 4px; }
   .schedule-date { flex-direction: column; gap: 2px; font-size: 10px; padding: 4px 0; }
-  .schedule-row { grid-template-columns: 10px minmax(0,1fr); gap: 4px 12px; padding: 9px 10px; border-radius: 12px; }
+  .schedule-row { grid-template-columns: 10px minmax(0,1fr); gap: 4px 12px; padding: 9px 10px; border-radius: var(--radius-row); }
   .schedule-dot { grid-row: 1 / 3; width: 10px; height: 10px; }
   .schedule-time { grid-column: 2; font-size: 12px; }
   .schedule-title { grid-column: 2; font-size: 14px; }
@@ -7710,7 +7710,7 @@ select.client-input:enabled {
 .setup-dot {
     flex: 1;
     height: 4px;
-    border-radius: 2px;
+    border-radius: 999px;
     background: var(--hairline);
 }
 
@@ -7796,7 +7796,7 @@ select.client-input:enabled {
     position: relative;
     height: 4px;
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: 999px;
     background: var(--hairline);
 }
 
@@ -7805,7 +7805,7 @@ select.client-input:enabled {
     top: 0;
     bottom: 0;
     width: 35%;
-    border-radius: 2px;
+    border-radius: 999px;
     background: var(--accent);
     animation: setup-bar 1.4s ease-in-out infinite;
 }
@@ -7880,7 +7880,7 @@ select.client-input:enabled {
     border: 2px solid var(--accent, #4285f4);
     background: var(--card);
     border-radius: 50%;
-    box-shadow: 0 1px 4px #0004;
+    box-shadow: var(--shadow-button);
 }
 .calendar-resize.start { top: -22px; left: -10px; }
 .calendar-resize.end { bottom: -22px; right: -10px; }
@@ -7888,10 +7888,10 @@ select.client-input:enabled {
     position: absolute;
     left: 0;
     bottom: calc(100% + 16px);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: var(--card);
     color: var(--text);
-    box-shadow: 0 2px 8px #0004;
+    box-shadow: var(--shadow-row);
     padding: 4px 8px;
     font-size: 12px;
     white-space: nowrap;
@@ -7914,10 +7914,10 @@ select.client-input:enabled {
     right: 16px;
     z-index: 100;
     padding: 12px;
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     background: var(--card);
     color: var(--text);
-    box-shadow: 0 4px 16px #0005;
+    box-shadow: var(--shadow-menu);
 }
 .calendar-drag-time.below { bottom: auto; top: calc(100% + 16px); }
 
@@ -7961,7 +7961,7 @@ select.client-input:enabled {
     top: 8px;
     right: 8px;
     padding: 4px 10px;
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--alarm);
     color: white;
     font-size: 12px;
@@ -8003,7 +8003,7 @@ select.client-input:enabled {
     padding: 1px 6px;
     overflow: hidden;
     border: none;
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--alarm);
     color: white;
     font-size: 11px;
@@ -8568,7 +8568,7 @@ html.assist-peek .app {
 .assist-peek-handle {
     width: 40px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: 999px;
     background: rgba(255, 255, 255, 0.8);
 }
 
@@ -8661,7 +8661,7 @@ html.assist-peek .app {
     gap: 4px;
     border: 0;
     border-inline-start: 4px solid var(--rail-accent, #c8a039);
-    border-radius: 5px;
+    border-radius: var(--radius-small);
     background: color-mix(in srgb, var(--card), var(--rail-accent, #c8a039) 17%);
     color: var(--text);
     -webkit-touch-callout: none;
@@ -8796,13 +8796,13 @@ html.assist-peek .app {
 }
 .timeline-primary {
     width: var(--timeline-primary-width);
-    border-radius: 5px 0 0 5px;
+    border-radius: var(--radius-small) 0 0 var(--radius-small);
     /* The measured width budgets 4px per side, including the border. */
     padding: 0 3px;
     gap: 3px;
     white-space: nowrap;
 }
-.timeline-more { width: 22px; padding: 0; border-radius: 5px; }
+.timeline-more { width: 22px; padding: 0; border-radius: var(--radius-small); }
 .timeline-controls :is(.timeline-primary, .timeline-more):enabled:hover {
     background: var(--hover);
 }
@@ -8828,7 +8828,7 @@ html.assist-peek .app {
     color: var(--on-card);
     background: var(--card);
     border: 1px solid var(--edge);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-row);
     box-shadow: var(--shadow-nav);
     overflow: visible;
 }
@@ -8844,7 +8844,7 @@ html.assist-peek .app {
     background: transparent;
     color: inherit;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--radius-small);
     text-align: left;
     font: inherit;
     font-size: 12px;
@@ -8856,7 +8856,7 @@ html.assist-peek .app {
 @container timeline-block (min-width: 128px) {
     .timeline-open { width: calc(100% - var(--timeline-controls-width)); }
     .timeline-action-primary { display: block; }
-    .timeline-action-primary + .timeline-more { border-left: 0; border-radius: 0 5px 5px 0; }
+    .timeline-action-primary + .timeline-more { border-left: 0; border-radius: 0 var(--radius-small) var(--radius-small) 0; }
     .timeline-menu-primary { display: none; }
 }
 

@@ -83,7 +83,7 @@ pub(super) fn swatch<'a>(ink: Ink) -> Element<'a, Message> {
 		.style(move |theme: &Theme| container::Style {
 			background: Some(ink.color(&surface(theme)).into()),
 			border: iced::Border {
-				radius: 3.0.into(),
+				radius: crate::ui::controls::RADIUS_MARK.into(),
 				..Default::default()
 			},
 			..Default::default()

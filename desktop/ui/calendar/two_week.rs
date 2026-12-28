@@ -126,7 +126,7 @@ fn day_cell<'a>(
 		} else if day == state.calendar.day {
 			crate::ui::controls::secondary
 		} else {
-			button::text
+			crate::ui::controls::bare
 		});
 	let mut heading_height = DATE_HEIGHT;
 	let mut body = column![].spacing(ROW_GAP).width(Fill);
@@ -465,7 +465,7 @@ fn more_popup<'a>(state: &'a State, day: NaiveDate, metrics: &Metrics) -> Elemen
 	)
 	.width(Fill)
 	.on_press(Message::Calendar(CalendarMessage::CalendarDayOpened(day)))
-	.style(button::text);
+	.style(crate::ui::controls::bare);
 	let markers = state.calendar.deadline_markers(&state.config.calendar);
 	let items = column(
 		day_items(state, day, &markers, metrics)

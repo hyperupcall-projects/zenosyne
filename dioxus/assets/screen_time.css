@@ -16,7 +16,7 @@
 .screen-time-body .settings-section {
     padding: 14px;
     border-color: var(--hairline);
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
 }
 
 .screen-time-body label {
@@ -209,7 +209,7 @@
     grid-column: 1 / -1;
     display: block;
     height: 8px;
-    border-radius: 4px;
+    border-radius: 999px;
     overflow: hidden;
     background: color-mix(in srgb, var(--meter) 18%, var(--card));
 }
@@ -225,7 +225,7 @@
 .screen-meter-fill {
     display: block;
     height: 100%;
-    border-radius: 4px;
+    border-radius: 999px;
     background: var(--meter);
 }
 
@@ -287,7 +287,7 @@ button.screen-ranked-row:active {
 .screen-status {
     justify-self: start;
     padding: 1px 8px;
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--danger-soft);
     color: var(--on-danger-soft);
     font-weight: 600;
@@ -341,7 +341,7 @@ button.screen-ranked-row:active {
     max-width: 100%;
     padding: 3px 4px 3px 8px;
     border: 1px solid var(--edge);
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--bg);
     font-size: 13px;
 }
@@ -373,7 +373,7 @@ button.screen-ranked-row:active {
     min-height: 32px;
     padding: 4px 12px;
     border: 1px solid var(--edge);
-    border-radius: 99px;
+    border-radius: 999px;
     background: var(--card);
     color: var(--on-card);
     font: inherit;
@@ -519,7 +519,7 @@ button.screen-ranked-row:active {
     align-items: center;
     justify-content: center;
     border: 1px solid var(--edge);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     font-size: 14px;
 }
 

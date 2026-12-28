@@ -1445,7 +1445,7 @@ fn available_habits<'a>(
 					.into(),
 				),
 				border: iced::Border {
-					radius: 4.0.into(),
+					radius: crate::ui::controls::RADIUS_SMALL.into(),
 					..Default::default()
 				},
 				..Default::default()

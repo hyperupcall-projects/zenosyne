@@ -84,11 +84,27 @@ impl Scheme {
 	}
 }
 
-/// Corner radii shared by every surface.
-pub const RADIUS_CARD: f32 = 10.0;
-pub const RADIUS_ROW: f32 = 8.0;
-pub const RADIUS_CONTROL: f32 = 7.0;
-pub const RADIUS_SMALL: f32 = 5.0;
+// Corner radii shared by every surface, chosen by what the thing is. Inside
+// another rounded shape, take the space between the two off the outer one, so
+// that the curves stay parallel. `tests/corners_and_shadows.rs` holds both apps
+// to these.
+
+/// A sheet from the foot of the phone's screen, and the phone's big panels.
+pub const RADIUS_SHEET: f32 = 16.0;
+/// The phone's large tiles and buttons, pressed with a thumb.
+pub const RADIUS_TOUCH: f32 = 12.0;
+/// A card, dialog or menu.
+pub const RADIUS_CARD: f32 = 8.0;
+/// An item in a list, or a tile.
+pub const RADIUS_ROW: f32 = 7.0;
+/// A button, field or dropdown.
+pub const RADIUS_CONTROL: f32 = 6.0;
+/// A badge, or a block or button in a tight spot.
+pub const RADIUS_SMALL: f32 = 4.0;
+/// A dab of color, a highlight or a thin bar.
+pub const RADIUS_MARK: f32 = 3.0;
+/// Fully round: a pill, dot, swatch or checkbox.
+pub const RADIUS_ROUND: f32 = 999.0;
 
 /// A soft black shadow.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -131,31 +147,31 @@ const fn elevation(alpha: f32, y: f32, blur: f32) -> Elevation {
 // it would cover the edges around it.
 
 /// The navigation entry whose page is on show, pressed in beside the others.
-pub const NAV_ACTIVE: Elevation = elevation(0.12, 1.0, 3.0);
+pub const NAV_ACTIVE: Elevation = elevation(0.12, 1.0, 2.5);
 /// A button at rest, under the pointer, and held down.
-pub const BUTTON: Elevation = elevation(0.18, 2.0, 5.0);
-pub const BUTTON_HOVERED: Elevation = elevation(0.24, 4.0, 11.0);
+pub const BUTTON: Elevation = elevation(0.18, 1.5, 4.0);
+pub const BUTTON_HOVERED: Elevation = elevation(0.24, 3.0, 9.0);
 pub const BUTTON_PRESSED: Elevation = elevation(0.12, 0.0, 2.0);
 /// One item inside a card or list, and one that can be pressed while the
 /// pointer is over it.
-pub const ROW: Elevation = elevation(0.18, 2.0, 9.0);
-pub const ROW_HOVERED: Elevation = elevation(0.24, 5.0, 16.0);
+pub const ROW: Elevation = elevation(0.18, 2.0, 7.0);
+pub const ROW_HOVERED: Elevation = elevation(0.24, 4.0, 13.0);
 /// A section or list card.
-pub const CARD: Elevation = elevation(0.2, 4.0, 15.0);
+pub const CARD: Elevation = elevation(0.2, 3.0, 12.0);
 /// The day view's header band, lifted over the grid beneath it. Both apps
 /// draw it as a fade down from the band's lower edge, `y + blur` tall.
-pub const DAY_HEADER: Elevation = elevation(0.14, 2.0, 6.0);
+pub const DAY_HEADER: Elevation = elevation(0.14, 2.0, 5.0);
 /// The bars along the top and the foot of the window, over the page between
 /// them. The one at the foot casts it [`upward`](Elevation::upward).
-pub const BAR: Elevation = elevation(0.16, 2.0, 10.0);
+pub const BAR: Elevation = elevation(0.16, 2.0, 8.0);
 /// A round button standing out of the bar at the foot.
-pub const ROUND: Elevation = elevation(0.32, 3.0, 9.0);
+pub const ROUND: Elevation = elevation(0.32, 2.5, 7.0);
 /// A dropdown's list.
-pub const MENU: Elevation = elevation(0.26, 7.0, 22.0);
+pub const MENU: Elevation = elevation(0.26, 6.0, 18.0);
 /// Floating dialogs: the same card, lifted well off the page.
-pub const FLOATING: Elevation = elevation(0.32, 12.0, 34.0);
+pub const FLOATING: Elevation = elevation(0.32, 10.0, 28.0);
 /// A question lifted over a dimmed page.
-pub const QUESTION: Elevation = elevation(0.44, 14.0, 34.0);
+pub const QUESTION: Elevation = elevation(0.44, 11.0, 28.0);
 
 /// How far a filled button darkens toward black for its border, when
 /// hovered, and when pressed.
@@ -193,7 +209,7 @@ pub const GUTTER: f32 = 40.0;
 
 /// The geometry of an event on a day grid. Colors of the events themselves
 /// are in [`crate::calendar::colors`].
-pub const EVENT_RADIUS: f32 = 6.0;
+pub const EVENT_RADIUS: f32 = 5.0;
 /// The space between events side by side.
 pub const EVENT_GAP: f32 = 2.0;
 /// The space inside a block on the left of its text.
@@ -207,7 +223,7 @@ pub const TIME_BLOCK_LABEL_SHARE: f32 = 0.6;
 /// The margin around a button drawn on an event, shrunk in tight spaces.
 pub const BLOCK_ACTION_INSET: f32 = 3.0;
 /// The corner radius of a button drawn on an event.
-pub const BLOCK_ACTION_RADIUS: f32 = 4.0;
+pub const BLOCK_ACTION_RADIUS: f32 = 3.0;
 /// The widest a habit event's Record button gets. Habit events span their whole
 /// column, where a share of the width would make it far larger than its label.
 pub const HABIT_RECORD_WIDTH: f32 = 56.0;
@@ -237,7 +253,7 @@ pub const TRAVEL_EDGE: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.45);
 /// confirmed nor failed, on either canvas.
 pub const PENDING_BORDER: Color = Color::from_rgb8(0x80, 0x80, 0x80);
 /// An event chip's shadow.
-pub const EVENT_CHIP: Elevation = elevation(0.18, 1.0, 4.0);
+pub const EVENT_CHIP: Elevation = elevation(0.18, 1.0, 3.0);
 /// Faint offset copies stand in for an event's shadow on the desktop's grid.
 pub const EVENT_DROPS: [(f32, f32); 3] = [(1.0, 0.16), (2.0, 0.10), (3.0, 0.05)];
 /// A time block's action buttons, over the block's own color.

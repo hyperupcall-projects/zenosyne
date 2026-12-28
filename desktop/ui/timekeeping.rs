@@ -250,7 +250,7 @@ fn rail_button<'a>(state: &State, tab: Tab, on: bool) -> Element<'a, Message> {
 			container::Style {
 				background: Some(tab_color(tab, is_dark(theme)).into()),
 				border: Border {
-					radius: 3.0.into(),
+					radius: crate::ui::controls::RADIUS_ROUND.into(),
 					..Border::default()
 				},
 				..Default::default()
@@ -290,7 +290,7 @@ fn rail_button<'a>(state: &State, tab: Tab, on: bool) -> Element<'a, Message> {
 						None
 					},
 					border: Border {
-						radius: 9.0.into(),
+						radius: controls::RADIUS_ROW.into(),
 						..Border::default()
 					},
 					..Default::default()
@@ -988,7 +988,7 @@ fn item_card<'a>(
 		container::Style {
 			background: Some(tab_color(tab, is_dark(theme)).into()),
 			border: Border {
-				radius: 2.0.into(),
+				radius: crate::ui::controls::RADIUS_MARK.into(),
 				..Border::default()
 			},
 			..Default::default()
@@ -1066,7 +1066,7 @@ fn chip<'a>(label: String) -> Element<'a, Message> {
 		.style(|theme: &Theme| container::Style {
 			background: Some(theme.extended_palette().background.strong.color.into()),
 			border: Border {
-				radius: 4.0.into(),
+				radius: crate::ui::controls::RADIUS_SMALL.into(),
 				..Border::default()
 			},
 			..Default::default()
@@ -1493,7 +1493,7 @@ fn condensed_line<'a>(line: Line) -> Element<'a, Message> {
 				},
 				text_color: palette.background.base.text,
 				border: Border {
-					radius: 6.0.into(),
+					radius: controls::RADIUS_ROW.into(),
 					..Border::default()
 				},
 				..Default::default()

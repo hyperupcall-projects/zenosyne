@@ -6,7 +6,6 @@
    button between the tabs, and one ring that says what is left of the day.
    The colors, type and edges are the app's own. */
 .food-page {
-    --food-radius: 18px;
     --food-track: color-mix(in srgb, var(--on-card) 10%, var(--card));
     position: relative;
     flex: 1;
@@ -84,7 +83,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
     box-shadow: var(--shadow-card);
 }
 
@@ -160,7 +159,7 @@
     padding: 0;
     background: transparent;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
     color: var(--muted);
     font-size: 12px;
     font-weight: 600;
@@ -181,7 +180,7 @@
     background: var(--accent);
     color: var(--on-accent);
     border: 0;
-    border-radius: 20px;
+    border-radius: var(--radius-sheet);
     /* Cuts it out of the bar. */
     box-shadow: var(--shadow-round), 0 0 0 6px var(--bg);
 }
@@ -411,7 +410,7 @@
     background: transparent;
     color: inherit;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
     font: inherit;
     cursor: pointer;
     touch-action: pan-y;
@@ -515,7 +514,7 @@
     background: var(--accent-soft);
     color: var(--on-accent-soft);
     border: 0;
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
     font-weight: 600;
 }
 
@@ -555,7 +554,7 @@
     height: 24px;
     overflow: hidden;
     background: color-mix(in srgb, var(--success) 20%, var(--card));
-    border-radius: 8px;
+    border-radius: var(--radius-row);
 }
 
 .food-budget[data-over="true"] .food-budget-track {
@@ -576,7 +575,7 @@
     width: 3px;
     margin-left: -1.5px;
     background: var(--on-card);
-    border-radius: 2px;
+    border-radius: var(--radius-mark);
 }
 
 .food-budget-key {
@@ -639,7 +638,7 @@
     font-size: 13px;
     line-height: 1.45;
     background: var(--food-track);
-    border-radius: 8px;
+    border-radius: var(--radius-row);
 }
 
 .food-ring {
@@ -757,7 +756,7 @@
     height: 38px;
     background: var(--accent-faint);
     color: var(--accent);
-    border-radius: 12px;
+    border-radius: var(--radius-touch);
 }
 
 :is(.food-page, .food-dialog) .food-entry {
@@ -782,7 +781,7 @@
     flex: 1;
     background: transparent;
     border: 0;
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
 }
 
 .food-quick {
@@ -800,7 +799,7 @@
     overflow: hidden;
     background: var(--accent-faint);
     color: var(--accent);
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
 }
 
 .food-thumb img {
@@ -852,7 +851,7 @@
     background: color-mix(in srgb, var(--on-card) 5%, var(--bg));
     color: var(--muted);
     border: 0;
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
 }
 
 .food-page .food-add-row:active {
@@ -1027,7 +1026,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
     font: inherit;
     text-align: start;
     box-shadow: var(--shadow-button);
@@ -1051,7 +1050,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
     box-shadow: var(--shadow-row);
 }
 
@@ -1201,7 +1200,7 @@
 /* --------------------------------------------------------------- dialogs */
 
 .food-dialog {
-    border-radius: 18px;
+    border-radius: var(--radius-sheet);
 }
 
 .food-dialog .modal-head .modal-title {
@@ -1241,7 +1240,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--food-radius, 18px);
+    border-radius: var(--radius-sheet);
     font-size: 13px;
     font-weight: 600;
     text-align: center;
@@ -1282,7 +1281,7 @@
 
 :is(.food-page, .food-dialog) .client-input {
     min-height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-touch);
 }
 
 .food-fields {
@@ -1339,7 +1338,7 @@
 .food-wide {
     width: 100%;
     min-height: 46px;
-    border-radius: 14px;
+    border-radius: var(--radius-touch);
     white-space: normal;
 }
 
@@ -1510,7 +1509,7 @@
     /* A picture is as dark in any theme, and what is written on it as light. */
     background: #111;
     color: #fff;
-    border-radius: var(--food-radius);
+    border-radius: var(--radius-sheet);
 }
 
 .food-camera > :is(video, canvas) {
@@ -1558,7 +1557,7 @@
         var(--corner) 0 100% / 30px 4px, var(--corner) 0 100% / 4px 30px,
         var(--corner) 100% 100% / 30px 4px, var(--corner) 100% 100% / 4px 30px;
     background-repeat: no-repeat;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6));
     pointer-events: none;
 }

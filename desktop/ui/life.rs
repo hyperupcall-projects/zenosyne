@@ -193,7 +193,7 @@ fn chip<'a>(caption: impl Into<String>, tone: Tone, size: f32) -> Element<'a, Me
 				background: Some(pair.color.into()),
 				text_color: Some(pair.text),
 				border: Border {
-					radius: 8.0.into(),
+					radius: crate::ui::controls::RADIUS_ROW.into(),
 					..Border::default()
 				},
 				..container::Style::default()
@@ -918,7 +918,7 @@ fn areas_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 					.style(|theme: &Theme| container::Style {
 						background: Some(theme.extended_palette().primary.base.color.into()),
 						border: Border {
-							radius: 2.0.into(),
+							radius: crate::ui::controls::RADIUS_MARK.into(),
 							..Border::default()
 						},
 						..container::Style::default()

@@ -970,7 +970,7 @@ pub fn preview<'a>(
 		row![
 			heading,
 			button(text("×"))
-				.style(button::text)
+				.style(crate::ui::controls::ghost)
 				.on_press(on_month(None)),
 		]
 		.align_y(Alignment::Start),

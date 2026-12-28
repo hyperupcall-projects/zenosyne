@@ -76,7 +76,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.style(|theme: &iced::Theme| container::Style {
 		background: Some(theme.extended_palette().background.weak.color.into()),
 		border: Border {
-			radius: 7.0.into(),
+			radius: crate::ui::controls::RADIUS_CONTROL.into(),
 			..Border::default()
 		},
 		..container::Style::default()

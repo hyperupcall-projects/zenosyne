@@ -67,7 +67,7 @@ fn category_block<'a>(
 		.style(move |_theme| container::Style {
 			background: Some(color.into()),
 			border: iced::Border {
-				radius: 3.0.into(),
+				radius: crate::ui::controls::RADIUS_MARK.into(),
 				..Default::default()
 			},
 			..Default::default()

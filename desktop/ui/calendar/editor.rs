@@ -74,7 +74,7 @@ fn card<'a>(heading: Element<'a, Message>, fields: Element<'a, Message>) -> Elem
 				border: iced::Border {
 					color: palette.background.stronger.color,
 					width: 2.0,
-					radius: 8.0.into(),
+					radius: crate::ui::controls::RADIUS_ROW.into(),
 				},
 				..Default::default()
 			};
@@ -93,7 +93,7 @@ fn card<'a>(heading: Element<'a, Message>, fields: Element<'a, Message>) -> Elem
 					..palette.background.base.text
 				},
 				width: 1.0,
-				radius: 8.0.into(),
+				radius: crate::ui::controls::RADIUS_ROW.into(),
 			},
 			..Default::default()
 		}
@@ -1465,7 +1465,7 @@ pub(crate) fn color_swatch<'a>(
 	.style(move |_, status| button::Style {
 		background: Some(color.into()),
 		border: iced::Border {
-			radius: 999.0.into(),
+			radius: crate::ui::controls::RADIUS_ROUND.into(),
 			..super::event_border(matches!(
 				status,
 				button::Status::Hovered | button::Status::Pressed

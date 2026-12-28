@@ -68,26 +68,7 @@ pub(super) fn toolbar<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 		button(text(label).size(11))
 			.padding([3, 6])
 			.on_press(action)
-			.style(|theme: &Theme, status| {
-				let p = palette(theme);
-				button::Style {
-					background: Some(
-						if matches!(status, button::Status::Hovered) {
-							p.badge
-						} else {
-							p.paper
-						}
-						.into(),
-					),
-					text_color: p.muted,
-					border: iced::Border {
-						color: p.edge,
-						width: 1.0,
-						radius: crate::ui::controls::RADIUS_SMALL.into(),
-					},
-					..Default::default()
-				}
-			})
+			.style(crate::ui::controls::secondary)
 	};
 	let shift = i64::from(state.config.calendar.weekly_step());
 	let mut bar = row![
@@ -275,7 +256,7 @@ fn day_column<'a>(
 				background: palette(theme).edge.into(),
 				bar: theme.extended_palette().primary.base.color.into(),
 				border: iced::Border {
-					radius: 4.0.into(),
+					radius: crate::ui::controls::RADIUS_ROUND.into(),
 					..Default::default()
 				}
 			}),
@@ -496,7 +477,7 @@ fn card<'a>(state: &'a State, event: &CalendarEvent, preview: bool) -> Element<'
 					border: iced::Border {
 						color: p.muted.scale_alpha(0.55),
 						width: 1.0,
-						radius: 9.0.into(),
+						radius: crate::ui::controls::RADIUS_ROUND.into(),
 					},
 					..Default::default()
 				}

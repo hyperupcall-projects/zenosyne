@@ -426,10 +426,13 @@ fn fixed_variables() -> String {
 	// Each More tile replaces these with its own color.
 	let mut css = String::from(":root{--tile:var(--accent);--tile-ink:var(--on-accent);");
 	for (name, value) in [
+		("radius-sheet", look::RADIUS_SHEET),
+		("radius-touch", look::RADIUS_TOUCH),
 		("radius-card", look::RADIUS_CARD),
 		("radius-row", look::RADIUS_ROW),
 		("radius-control", look::RADIUS_CONTROL),
 		("radius-small", look::RADIUS_SMALL),
+		("radius-mark", look::RADIUS_MARK),
 		("event-radius", look::EVENT_RADIUS),
 		("event-pad-left", look::BLOCK_PADDING),
 		("event-pad-right", look::BLOCK_PADDING_RIGHT),

@@ -3535,8 +3535,8 @@ pub(super) fn timeline_controls(
 /// A block menu's rows sit inside a little padding, like the webview's.
 const MENU_PADDING: f32 = 3.0;
 const MENU_ROW: f32 = 28.0;
-const MENU_RADIUS: f32 = 6.0;
-const MENU_ROW_RADIUS: f32 = 4.0;
+const MENU_RADIUS: f32 = crate::ui::controls::RADIUS_ROW;
+const MENU_ROW_RADIUS: f32 = crate::ui::controls::RADIUS_SMALL;
 
 pub(super) fn menu_row(bounds: Rectangle, index: usize) -> Rectangle {
 	Rectangle {
