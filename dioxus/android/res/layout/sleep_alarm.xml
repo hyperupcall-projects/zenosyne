@@ -54,7 +54,6 @@
             android:accessibilityLiveRegion="polite"
             android:fontFamily="@font/zenosyne_sans"
             android:gravity="center"
-            android:text="@string/sleep_alarm_hint"
             android:textColor="#A6ADC8"
             android:textSize="15sp" />
     </LinearLayout>

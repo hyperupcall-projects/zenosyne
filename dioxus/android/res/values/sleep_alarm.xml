@@ -2,7 +2,6 @@
 <resources>
     <string name="sleep_alarm_title">Sleep alarm</string>
     <string name="sleep_alarm_dismiss">Dismiss alarm</string>
-    <string name="sleep_alarm_hint">Dismissing records your wake-up time.</string>
     <string name="sleep_alarm_test_hint">This is a test. Dismissing records nothing.</string>
     <string name="sleep_alarm_back_hint">The alarm is still ringing. Tap Dismiss alarm to stop it.</string>
 
