@@ -713,6 +713,14 @@ textarea {
 
 /* ---------------------------------------------------------------- month picker */
 
+/* As wide as the widest date it can show, with its padding and border, so the
+   buttons after it stay put as the date changes. `date_button_width` sets
+   the text's width on each button. */
+.compact-controls .date-button {
+    --date-width: 7em;
+    width: calc(var(--date-width) + 18px);
+}
+
 .month-anchor {
     position: relative;
 }

@@ -7,6 +7,7 @@ pub mod calendar_tasks;
 pub mod client;
 pub mod colors;
 pub mod conversion;
+pub mod date_button;
 pub mod deadline;
 pub mod edits;
 mod event_color;

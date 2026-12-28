@@ -82,6 +82,7 @@ use crate::calendar::{self, Event};
 
 use super::layout::Metrics;
 
+use zenosyne_core::calendar::date_button::DateButton;
 use zenosyne_core::theme::GUTTER;
 const COMPACT_GUTTER: f32 = 28.0;
 
