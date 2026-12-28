@@ -6,9 +6,7 @@
 use crate::ui::button;
 use chrono::NaiveDate;
 use iced::font::Weight;
-use iced::widget::{
-	PickList, Space, canvas, column, container, mouse_area, progress_bar, row, stack, text,
-};
+use iced::widget::{Space, canvas, column, container, mouse_area, progress_bar, row, stack, text};
 use iced::{Alignment, Border, Color, Element, Fill, Font, Length, Theme, mouse};
 use zenosyne_core::life::Structure;
 use zenosyne_core::life::due_label;
@@ -464,7 +462,7 @@ fn objective_card<'a>(
 		.on_press(open_msg(Selection::Objective(objective.id)))
 		.padding([10, 12])
 		.width(Fill)
-		.style(controls::secondary)
+		.style(controls::card_button)
 		.into()
 }
 
@@ -737,7 +735,7 @@ fn dropdown<'a, T: Copy + PartialEq + 'a>(
 	caption: impl Fn(T) -> &'static str,
 	on_select: impl Fn(T) -> Message + 'a,
 	size: f32,
-) -> PickList<'a, Choice<T>, Vec<Choice<T>>, Choice<T>, Message> {
+) -> controls::PickList<'a, Choice<T>, Vec<Choice<T>>, Choice<T>, Message> {
 	let choice = |id| Choice {
 		id,
 		name: caption(id).to_owned(),
@@ -832,11 +830,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	};
 
 	let inset = metrics.padding;
-	let scrolled = |body| {
-		controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
-			.width(Fill)
-			.height(Fill)
-	};
+	let scrolled = |body| controls::card_pane(body, controls::page_room(metrics), None);
 	let body: Element<'a, Message> = match (page, area_open) {
 		(_, Some(open)) => column![
 			controls::inset_right(area_bar(state, open, metrics), inset),
@@ -1005,7 +999,7 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 			} else {
 				button::Status::Active
 			};
-			let mut style = controls::secondary(theme, status);
+			let mut style = controls::card_button(theme, status);
 			if lifted && !pressing {
 				style.border.color = theme.extended_palette().primary.base.color;
 				style.border.width = 1.5;
@@ -1019,7 +1013,7 @@ fn area_card<'a>(state: &'a State, area: &'a LifeArea, metrics: &Metrics) -> Ele
 	if area.id == OTHER_AREA {
 		return card.on_press(open_msg(Selection::Area(area.id))).into();
 	}
-	mouse_area(card)
+	mouse_area(card.springs(drag.is_none() || pressing))
 		.on_press(msg(Action::AreaPressed(area.id)))
 		.on_release(msg(Action::AreaReleased(area.id)))
 		.on_enter(msg(Action::AreaEntered(area.id)))
@@ -1420,9 +1414,7 @@ fn open_panel<'a>(state: &'a State, open: &'a Open, metrics: &Metrics) -> Elemen
 	container(
 		column![
 			controls::inset_right(top, inset),
-			controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
-				.width(Fill)
-				.height(Fill),
+			controls::card_pane(body, controls::page_room(metrics), None),
 		]
 		.spacing(metrics.spacing)
 		.width(Fill)
@@ -2600,7 +2592,7 @@ fn objective_dates<'a>(
 	)
 	.text_size(size)
 	.padding([4, 6])
-	.style(controls::quiet_pick_list_style);
+	.quiet();
 
 	row![start, label("to", metrics), due]
 		.spacing(4)
@@ -2645,7 +2637,7 @@ fn objective_panel<'a>(
 	})
 	.text_size(size)
 	.padding([4, 6])
-	.style(controls::quiet_pick_list_style);
+	.quiet();
 	let status_picker = dropdown(
 		&Status::ALL,
 		objective.status,
@@ -2654,7 +2646,7 @@ fn objective_panel<'a>(
 		size + 1.0,
 	)
 	.padding([4, 6])
-	.style(controls::quiet_pick_list_style);
+	.quiet();
 	let structure = objective.measure.structure();
 	let kind = structure_picker(
 		structure,
@@ -2683,7 +2675,7 @@ fn objective_panel<'a>(
 		size + 1.0,
 	)
 	.padding([4, 6])
-	.style(controls::quiet_pick_list_style);
+	.quiet();
 
 	// Only an active objective can be in focus.
 	let focused = objective.focus;
@@ -3448,7 +3440,7 @@ fn add_picker<'a, T: Clone + PartialEq + 'a>(
 	.text_size(metrics.label() - 1.0)
 	.padding([5, 10])
 	.width(Fill)
-	.style(controls::quiet_pick_list_style)
+	.quiet()
 	.into()
 }
 

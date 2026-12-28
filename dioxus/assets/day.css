@@ -65,7 +65,7 @@ textarea {
     background: var(--card);
     color: var(--on-card);
     border-bottom: 1px solid var(--edge);
-    box-shadow: var(--shadow-nav);
+    box-shadow: var(--shadow-bar);
 }
 
 :root[data-theme$="high-contrast"] .nav-card {
@@ -262,6 +262,7 @@ textarea {
     border: 1px solid var(--nav-edge);
     border-radius: var(--radius-control);
     overflow: hidden;
+    box-shadow: var(--shadow-button);
 }
 
 /* Lit like the other tabs, so Plan reads as one of them. */
@@ -452,6 +453,12 @@ textarea {
     border-color: var(--nav-edge);
 }
 
+/* The boxes in the bar stand off it, and the one whose page is on show is
+   pressed in. */
+.nav-row > .nav-tab:not([aria-pressed="true"], [data-active="true"], :active) {
+    box-shadow: var(--shadow-button);
+}
+
 .nav-tab:focus-visible,
 .btn:focus-visible,
 .source-row:focus-visible {
@@ -507,6 +514,8 @@ textarea {
     display: flex;
     flex: none;
     align-items: center;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
 }
 
 .step-group > .step {
@@ -955,6 +964,7 @@ textarea {
     border-radius: var(--radius-control);
     background: var(--card);
     overflow: hidden;
+    box-shadow: var(--shadow-button);
 }
 
 [data-urgency="inbox"] { --urgency: var(--accent); }
@@ -1803,6 +1813,11 @@ button.unresolved-bar:focus-visible {
     border-radius: var(--radius-control);
 }
 
+/* What opens a list is a button, and what is typed into is not. */
+select.client-input:enabled {
+    box-shadow: var(--shadow-button);
+}
+
 .client-input:focus {
     outline: none;
     border-color: var(--accent);
@@ -2395,6 +2410,7 @@ button.unresolved-bar:focus-visible {
     color: inherit;
     font-size: 18px;
     line-height: 1;
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 
@@ -2925,7 +2941,7 @@ button.unresolved-bar:focus-visible {
 .fan-button.shown {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 0 0 3px var(--card);
+    box-shadow: var(--shadow-round), 0 0 0 3px var(--card);
 }
 
 .fan-button svg {
@@ -2935,7 +2951,7 @@ button.unresolved-bar:focus-visible {
 
 .fan-circle {
     z-index: 1;
-    box-shadow: var(--shadow-menu);
+    box-shadow: var(--shadow-round);
 }
 
 .fan-circle[aria-pressed="true"] {
@@ -3654,6 +3670,7 @@ button.unresolved-bar:focus-visible {
     overflow: hidden;
     background: var(--card);
     min-height: 40px;
+    box-shadow: var(--shadow-button);
 }
 
 .editor-split.primary {
@@ -3799,6 +3816,7 @@ button.unresolved-bar:focus-visible {
     background: var(--card);
     border: 1px solid var(--edge);
     border-radius: var(--radius-row);
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 
@@ -3958,6 +3976,7 @@ button.unresolved-bar:focus-visible {
     overflow: hidden;
     border: 1px solid var(--edge);
     border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
 }
 
 .choice-row {
@@ -4290,6 +4309,11 @@ button.unresolved-bar:focus-visible {
     color: var(--on-card);
 }
 
+.span-length,
+.repeat-number {
+    box-shadow: var(--shadow-button);
+}
+
 .span-length {
     width: 154px;
 }
@@ -4561,6 +4585,7 @@ button.unresolved-bar:focus-visible {
     border: 1px solid var(--edge);
     border-radius: var(--radius-control);
     background: var(--card);
+    box-shadow: var(--shadow-row);
 }
 
 .repeat-month-title {
@@ -4848,6 +4873,7 @@ button.unresolved-bar:focus-visible {
     padding: 10px 12px;
     background: var(--card);
     border-top: 1px solid var(--hairline);
+    box-shadow: var(--shadow-bar-up);
 }
 
 .people-footer.editor-confirm {
@@ -4901,6 +4927,7 @@ button.unresolved-bar:focus-visible {
     background: var(--card);
     border-top: 1px solid var(--edge);
     container-type: inline-size;
+    box-shadow: var(--shadow-bar-up);
 }
 
 /* The buttons' middles are at a third and two thirds of the bar, so the parts
@@ -5170,7 +5197,7 @@ button.unresolved-bar:focus-visible {
     background: var(--accent);
     color: var(--on-accent);
     /* Cuts it out of the bar. */
-    box-shadow: 0 0 0 4px var(--card);
+    box-shadow: var(--shadow-round), 0 0 0 4px var(--card);
     cursor: pointer;
     /* The whole slide belongs to the script; none of it scrolls. */
     touch-action: none;
@@ -6873,6 +6900,7 @@ button.unresolved-bar:focus-visible {
     border: 1px solid var(--edge);
     border-radius: var(--radius-card);
     background: var(--card);
+    box-shadow: var(--shadow-row);
 }
 
 .brain-dump-card p {
@@ -8255,9 +8283,10 @@ button.unresolved-bar:focus-visible {
     color: var(--on-card);
     font: inherit;
     text-align: start;
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
-.preview-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.preview-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-button); }
 .preview-item .preview-badge { background: var(--ev-fill); color: var(--ev-ink); border: 1px solid var(--ev-edge); }
 .preview-item-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .preview-item-text small { color: var(--muted); }

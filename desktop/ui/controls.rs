@@ -804,21 +804,10 @@ pub fn page_toolbar<'a>(
 
 pub use zenosyne_core::theme::{RADIUS_CARD, RADIUS_CONTROL, RADIUS_ROW, RADIUS_SMALL, SCRIM};
 
-/// A soft black shadow, deepened on dark themes where it would otherwise vanish.
-pub fn shadow(theme: &Theme, alpha: f32, y: f32, blur_radius: f32) -> Shadow {
-	elevated(
-		theme,
-		look::Elevation {
-			alpha,
-			y,
-			blur: blur_radius,
-		},
-	)
-}
-
-fn elevated(theme: &Theme, elevation: look::Elevation) -> Shadow {
+/// The shadow of something this far off the page.
+pub(crate) fn elevated(theme: &Theme, elevation: look::Elevation) -> Shadow {
 	Shadow {
-		color: elevation.color(theme.extended_palette().is_dark),
+		color: elevation.linear_color(theme.extended_palette().is_dark),
 		offset: Vector::new(0.0, elevation.y),
 		blur_radius: elevation.blur,
 	}
@@ -1005,8 +994,8 @@ pub fn surface(theme: &Theme) -> container::Style {
 	}
 }
 
-fn raised(mut s: button::Style, theme: &Theme, status: button::Status) -> button::Style {
-	let elevation = match status {
+fn button_elevation(status: button::Status) -> look::Elevation {
+	match status {
 		button::Status::Disabled => look::Elevation {
 			alpha: 0.0,
 			y: 0.0,
@@ -1015,7 +1004,11 @@ fn raised(mut s: button::Style, theme: &Theme, status: button::Status) -> button
 		button::Status::Pressed => look::BUTTON_PRESSED,
 		button::Status::Hovered => look::BUTTON_HOVERED,
 		button::Status::Active => look::BUTTON,
-	};
+	}
+}
+
+fn raised(mut s: button::Style, theme: &Theme, status: button::Status) -> button::Style {
+	let elevation = button_elevation(status);
 	s.border.radius = RADIUS_CONTROL.into();
 	s.border.width = 1.0;
 	s.shadow = elevated(theme, elevation);
@@ -1208,11 +1201,25 @@ pub fn split_shell(filled: bool) -> impl Fn(&Theme) -> container::Style {
 	}
 }
 
+/// A card that is a button: as high off the page as the cards that are not,
+/// and higher under the pointer.
+pub fn card_button(t: &Theme, s: button::Status) -> button::Style {
+	let mut style = secondary(t, s);
+	style.border.radius = RADIUS_ROW.into();
+	match s {
+		button::Status::Active => style.shadow = elevated(t, look::ROW),
+		button::Status::Hovered => style.shadow = elevated(t, look::ROW_HOVERED),
+		button::Status::Pressed | button::Status::Disabled => {}
+	}
+	style
+}
+
 /// The secondary button with square corners, for buttons flush against the
-/// panel's edges.
+/// panel's edges, which leave no room for a shadow.
 pub fn square(t: &Theme, s: button::Status) -> button::Style {
 	let mut style = secondary(t, s);
 	style.border.radius = 0.0.into();
+	style.shadow = Shadow::default();
 	style
 }
 
@@ -1357,6 +1364,19 @@ pub(super) fn top_nav(active: bool) -> impl Fn(&Theme, button::Status) -> button
 	}
 }
 
+/// The same for a box in the bar itself, which stands off it. The one whose
+/// page is on show is pressed in.
+pub(super) fn nav_box(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+	let nav = top_nav(active);
+	move |theme, status| {
+		let mut style = nav(theme, status);
+		if !active {
+			style.shadow = elevated(theme, button_elevation(status));
+		}
+		style
+	}
+}
+
 fn field_border(theme: &Theme, emphasis: bool) -> Border {
 	Border {
 		color: if emphasis {
@@ -1472,7 +1492,7 @@ pub fn pick_list_style(
 }
 
 /// A dropdown that reads as its value until it is pointed at or open.
-pub fn quiet_pick_list_style(
+fn quiet_pick_list_style(
 	theme: &Theme,
 	status: iced::widget::pick_list::Status,
 ) -> iced::widget::pick_list::Style {
@@ -1853,16 +1873,105 @@ pub fn pick_list<'a, T, L, V, M>(
 	options: L,
 	selected: Option<V>,
 	on_selected: impl Fn(T) -> M + 'a,
-) -> iced::widget::pick_list::PickList<'a, T, L, V, M, Theme, iced::Renderer>
+) -> PickList<'a, T, L, V, M>
 where
 	T: ToString + PartialEq + Clone + 'a,
 	L: std::borrow::Borrow<[T]> + 'a,
 	V: std::borrow::Borrow<T> + 'a,
 	M: Clone + 'a,
 {
-	iced::widget::pick_list(options, selected, on_selected)
-		.style(pick_list_style)
-		.menu_style(menu_style)
+	PickList {
+		inner: iced::widget::pick_list(options, selected, on_selected)
+			.style(pick_list_style)
+			.menu_style(menu_style),
+		raised: true,
+	}
+}
+
+/// A dropdown, as high off the page as the buttons beside it. Iced's own casts
+/// no shadow.
+pub struct PickList<'a, T, L, V, M>
+where
+	T: ToString + PartialEq + Clone,
+	L: std::borrow::Borrow<[T]> + 'a,
+	V: std::borrow::Borrow<T> + 'a,
+{
+	inner: iced::widget::PickList<'a, T, L, V, M, Theme, Renderer>,
+	raised: bool,
+}
+
+impl<'a, T, L, V, M> PickList<'a, T, L, V, M>
+where
+	T: ToString + PartialEq + Clone + 'a,
+	L: std::borrow::Borrow<[T]> + 'a,
+	V: std::borrow::Borrow<T> + 'a,
+	M: Clone + 'a,
+{
+	fn with(
+		self,
+		change: impl FnOnce(
+			iced::widget::PickList<'a, T, L, V, M, Theme, Renderer>,
+		) -> iced::widget::PickList<'a, T, L, V, M, Theme, Renderer>,
+	) -> Self {
+		Self {
+			inner: change(self.inner),
+			..self
+		}
+	}
+
+	pub fn placeholder(self, placeholder: impl Into<String>) -> Self {
+		self.with(|inner| inner.placeholder(placeholder))
+	}
+
+	pub fn width(self, width: impl Into<iced::Length>) -> Self {
+		self.with(|inner| inner.width(width))
+	}
+
+	pub fn padding(self, padding: impl Into<iced::Padding>) -> Self {
+		self.with(|inner| inner.padding(padding))
+	}
+
+	pub fn text_size(self, size: impl Into<iced::Pixels>) -> Self {
+		self.with(|inner| inner.text_size(size))
+	}
+
+	pub fn text_line_height(self, height: impl Into<text::LineHeight>) -> Self {
+		self.with(|inner| inner.text_line_height(height))
+	}
+
+	/// Reads as its value, flat on the page, until it is pointed at or open.
+	pub fn quiet(self) -> Self {
+		Self {
+			raised: false,
+			..self.with(|inner| inner.style(quiet_pick_list_style))
+		}
+	}
+}
+
+impl<'a, T, L, V, M> From<PickList<'a, T, L, V, M>> for Element<'a, M>
+where
+	T: ToString + PartialEq + Clone + 'a,
+	L: std::borrow::Borrow<[T]> + 'a,
+	V: std::borrow::Borrow<T> + 'a,
+	M: Clone + 'a,
+{
+	fn from(list: PickList<'a, T, L, V, M>) -> Self {
+		if list.raised {
+			container(list.inner).style(beneath_button).into()
+		} else {
+			list.inner.into()
+		}
+	}
+}
+
+/// The shadow of a button, for what stands on a page as one does but has no
+/// shadow of its own.
+pub fn beneath_button(theme: &Theme) -> container::Style {
+	container::Style {
+		border: Border::default().rounded(RADIUS_CONTROL),
+		shadow: elevated(theme, look::BUTTON),
+		..Default::default()
+	}
 }
 
 /// How wide a scrollbar is drawn.
@@ -1992,6 +2101,37 @@ pub fn reveal(row: iced::widget::Id, scroller: iced::widget::Id) -> iced::Task<M
 /// parts, through [`inset_right`], each pad themselves.
 pub fn edge_padding(padding: f32) -> iced::Padding {
 	iced::Padding::new(padding).right(0.0)
+}
+
+/// The free space around the last part of a page padded with [`edge_padding`]:
+/// the page's own padding, and the gap to what is above.
+pub fn page_room(metrics: &Metrics) -> iced::Padding {
+	iced::Padding::new(metrics.padding).top(metrics.spacing)
+}
+
+/// A [`scroll_pane`] of cards in a page padded with [`edge_padding`]. Once
+/// there is something to scroll, a scroller cuts off whatever is past its
+/// edges, shadows included, so this one reaches out over the `room` around it
+/// and keeps its content where it was.
+pub fn card_pane<'a, M: 'a>(
+	content: impl Into<Element<'a, M>>,
+	room: iced::Padding,
+	id: impl Into<Option<iced::widget::Id>>,
+) -> container::Container<'a, M, Theme, Renderer> {
+	let mut pane = scroll_pane(content, room).width(Fill).height(Fill);
+	if let Some(id) = id.into() {
+		pane = pane.id(id);
+	}
+	// The right side is the scroller's already.
+	container(pane)
+		.padding(iced::Padding {
+			top: -room.top,
+			right: 0.0,
+			bottom: -room.bottom,
+			left: -room.left,
+		})
+		.width(Fill)
+		.height(Fill)
 }
 
 /// A part of a pane padded with [`edge_padding`], kept as far from the pane's
@@ -2659,6 +2799,28 @@ mod tests {
 				"with {padding} padding"
 			);
 		}
+	}
+
+	/// The cards stay where the page puts them, and the scroller's own edges,
+	/// where it cuts off their shadows, are out where the page ends.
+	#[test]
+	fn a_card_pane_reaches_past_its_cards_by_the_room_around_them() {
+		let room = iced::Padding {
+			top: 4.0,
+			right: 12.0,
+			bottom: 10.0,
+			left: 8.0,
+		};
+		let page = lay_out(card_pane(rows(600.0), room, None).into());
+		assert_eq!(page.size(), iced::Size::new(200.0, 100.0));
+
+		let scroller = &page.children()[0];
+		assert_eq!(scroller.bounds().position(), iced::Point::new(-8.0, -4.0));
+		assert_eq!(scroller.size(), iced::Size::new(208.0, 114.0));
+
+		let cards = &scroller.children()[0].children()[0];
+		let at = scroller.bounds().position() + (cards.bounds().position() - iced::Point::ORIGIN);
+		assert_eq!(at, iced::Point::ORIGIN);
 	}
 
 	#[test]

@@ -24,7 +24,12 @@
     // ------------------------------------------------------------- presses
 
     // A wide row gives by no more than a few pixels, as a button does.
-    const give = width => Math.max(TIMES.pressScale, 1 - 2 * TIMES.pressInset / Math.max(width, 1));
+    const most = width => 2 * TIMES.pressInset / Math.max(width, 1);
+    const give = width => Math.max(TIMES.pressScale, 1 - most(width));
+    // What is that wide has something right beside it. Only what stands off the
+    // page may come out past its own size, over that; the rest settles into it.
+    const wide = width => 1 - most(width) > TIMES.pressScale;
+    const flat = element => getComputedStyle(element).boxShadow === 'none';
 
     function pressed(event) {
         const target = event.target;
@@ -47,7 +52,10 @@
         const from = getComputedStyle(element).scale;
         animation.cancel();
         if (!element.isConnected || from === 'none') return;
-        element.animate({ scale: [from, 1] }, { duration: TIMES.press, easing: TIMES.spring });
+        const settles = wide(element.offsetWidth) && flat(element);
+        element.animate({ scale: [from, 1] }, {
+            duration: TIMES.press, easing: settles ? TIMES.easeOut : TIMES.spring,
+        });
     }
 
     // A scroll or a drag is not a press.
@@ -101,17 +109,20 @@
         // What was just added is on the page a moment later.
         if (!row && on && tries) requestAnimationFrame(() => squash([x, y], length, on, tries - 1));
         if (!row) return;
-        // As with a press, a wide row does not grow out over its neighbours.
-        const share = (frames, size) => {
-            const most = Math.max(...frames.map(frame => Math.abs(frame - 1)));
-            const limit = 2 * TIMES.pressInset / Math.max(size, 1);
-            return frames.map(frame => 1 + (frame - 1) * Math.min(1, limit / most));
-        };
         const box = row.getBoundingClientRect();
-        const wide = share(x, box.width);
-        const tall = share(y, box.height);
+        // As with a press, a wide row does not grow out over its neighbours.
+        const within = wide(box.width) && flat(row);
+        const share = (frames, size) => {
+            const furthest = Math.max(...frames.map(frame => Math.abs(frame - 1)));
+            return frames.map(frame => {
+                const scale = 1 + (frame - 1) * Math.min(1, most(size) / furthest);
+                return within ? Math.min(scale, 1) : scale;
+            });
+        };
+        const across = share(x, box.width);
+        const down = share(y, box.height);
         row.animate(
-            wide.map((value, index) => ({ scale: `${value} ${tall[index]}`, offset: TIMES.squash[index] })),
+            across.map((value, index) => ({ scale: `${value} ${down[index]}`, offset: TIMES.squash[index] })),
             { duration: length, easing: 'ease-in-out' },
         );
     }

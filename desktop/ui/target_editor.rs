@@ -51,7 +51,7 @@ pub(super) fn choose<'a, T: Clone + PartialEq + 'a>(
 	})
 	.text_size(metrics.label())
 	.padding([4, 6])
-	.style(controls::quiet_pick_list_style)
+	.quiet()
 	.into()
 }
 

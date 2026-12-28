@@ -645,6 +645,7 @@
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--edge);
+    box-shadow: var(--shadow-bar-up);
 }
 
 .fit-panel p {
@@ -998,6 +999,7 @@
     background: var(--card);
     border: 1px solid var(--hairline);
     border-radius: 14px;
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 

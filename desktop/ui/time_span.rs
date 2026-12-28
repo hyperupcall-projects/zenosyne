@@ -205,7 +205,7 @@ fn segment_style(theme: &Theme, status: button::Status, chosen: bool) -> button:
 				radius,
 				..Default::default()
 			},
-			shadow: super::controls::shadow(theme, 0.12, 1.0, 3.0),
+			shadow: super::controls::elevated(theme, zenosyne_core::theme::BUTTON),
 			..Default::default()
 		};
 	}

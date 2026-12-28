@@ -218,7 +218,7 @@ pub fn weekly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 							width: 1.0,
 							radius: crate::ui::controls::RADIUS_CARD.into(),
 						},
-						shadow: crate::ui::controls::shadow(theme, 0.2, 8.0, 26.0),
+						shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::MENU),
 						..container::Style::default()
 					}),
 			]

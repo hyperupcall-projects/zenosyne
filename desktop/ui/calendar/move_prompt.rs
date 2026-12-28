@@ -122,12 +122,9 @@ pub(crate) fn move_confirmation<'a>(state: &'a State, metrics: &Metrics) -> Elem
 		card: container(body)
 			.padding(metrics.padding)
 			.width(Fill)
-			.style(|theme: &Theme| {
-				let shadow = look::QUESTION;
-				container::Style {
-					shadow: crate::ui::controls::shadow(theme, shadow.alpha, shadow.y, shadow.blur),
-					..crate::ui::controls::card_surface(theme)
-				}
+			.style(|theme: &Theme| container::Style {
+				shadow: crate::ui::controls::elevated(theme, look::QUESTION),
+				..crate::ui::controls::card_surface(theme)
 			})
 			.into(),
 		cancel: Message::Event(EventMessage::EventMoveCancelled),

@@ -1400,11 +1400,7 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 					color: palette.background.strong.color,
 					width: 1.0,
 				},
-				shadow: iced::Shadow {
-					color: Color::BLACK.scale_alpha(0.4),
-					offset: iced::Vector::new(0.0, 10.0),
-					blur_radius: 30.0,
-				},
+				shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::FLOATING),
 				..Default::default()
 			}
 		});

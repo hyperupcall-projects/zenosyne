@@ -147,8 +147,7 @@ fn list_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			let cards = row(columns.into_iter().map(Element::from))
 				.spacing(metrics.spacing)
 				.width(Fill);
-			crate::ui::controls::scroll_pane(cards, iced::Padding::ZERO.right(inset))
-				.height(Fill)
+			crate::ui::controls::card_pane(cards, crate::ui::controls::page_room(&metrics), None)
 				.into()
 		})
 		.height(Fill),

@@ -1245,9 +1245,11 @@ pub(super) fn sleep_editor<'a>(
 	});
 	let inset = metrics.padding;
 	container(
-		column![
-			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
-		]
+		column![crate::ui::controls::card_pane(
+			body,
+			iced::Padding::new(inset).bottom(metrics.spacing),
+			None
+		),]
 		.push(
 			go_to_bed.map(|button| Element::from(crate::ui::controls::inset_right(button, inset))),
 		)

@@ -79,6 +79,7 @@ use crate::motion::Nav;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
 use zenosyne_core::quick_menu::{Choice, Slot, Wide};
+use zenosyne_core::theme as look;
 use zenosyne_core::theme::plan_layout::{PlanLayout, SWITCH_INTERVAL_LABEL};
 
 use layout::Metrics;
@@ -1060,6 +1061,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.width(Fill)
 		.style(|theme: &iced::Theme| container::Style {
 			border: iced::Border::default(),
+			shadow: controls::elevated(theme, look::BAR),
 			..controls::card_surface(theme)
 		});
 	let navigation = column![
@@ -1158,7 +1160,7 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 		.height(tab_height(metrics))
 		.padding(0)
 		.on_press(Message::Navigation(NavigationMessage::AgendaTasksPressed))
-		.style(controls::top_nav(state.current_agenda_or_tasks().is_some()));
+		.style(controls::nav_box(state.current_agenda_or_tasks().is_some()));
 	nav_target(switch, label, "nav-agenda-tasks", true)
 }
 
@@ -1307,7 +1309,7 @@ fn icon_tab<'a>(
 		.height(NAV_TAB_HEIGHT)
 		.padding(0)
 		.on_press(message)
-		.style(controls::top_nav(active));
+		.style(controls::nav_box(active));
 	nav_target(button, label, id, true)
 }
 
@@ -1345,7 +1347,14 @@ fn view_button_style(active: bool) -> impl Fn(&iced::Theme) -> container::Style 
 				width: 1.0,
 				radius: controls::RADIUS_CONTROL.into(),
 			},
-			shadow: controls::shadow(theme, 0.1, 1.0, 3.0),
+			shadow: controls::elevated(
+				theme,
+				if active {
+					look::NAV_ACTIVE
+				} else {
+					look::BUTTON
+				},
+			),
 			..Default::default()
 		}
 	}
@@ -1756,7 +1765,7 @@ fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> El
 	.height(Fill)
 	.align_y(Alignment::Center);
 
-	container(
+	let footer = container(
 		column![
 			iced::widget::rule::horizontal(1).style(footer_divider),
 			buttons,
@@ -1768,6 +1777,16 @@ fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> El
 	.id("panel-footer")
 	.width(width)
 	.height(PANEL_ACTION_HEIGHT)
+	.style(|theme: &iced::Theme| container::Style {
+		shadow: controls::elevated(theme, look::BAR.upward()),
+		..Default::default()
+	});
+	// A stack draws what is not at its bottom over everything before it. The
+	// page scrolls in a layer of its own, which would cover the shadow.
+	iced::widget::stack![
+		Space::new().width(width).height(PANEL_ACTION_HEIGHT),
+		footer
+	]
 	.into()
 }
 

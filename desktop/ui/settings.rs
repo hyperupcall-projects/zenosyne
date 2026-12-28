@@ -93,7 +93,7 @@ fn number_dropdown<'a>(
 /// choices. It is kept to half the window so a long option still leaves its
 /// caption room. Stacked under its caption, it spans the row like the rest.
 fn fitted<'a, T, L, V>(
-	select: iced::widget::PickList<'a, T, L, V, Message, iced::Theme, iced::Renderer>,
+	select: super::controls::PickList<'a, T, L, V, Message>,
 	metrics: &Metrics,
 ) -> Element<'a, Message>
 where
@@ -183,12 +183,6 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		section("Application", application(state, metrics), metrics),
 	]
 	.spacing(metrics.spacing)
-	.padding(iced::Padding {
-		top: 2.0,
-		left: 3.0,
-		right: 3.0,
-		bottom: 8.0,
-	})
 	.width(Fill);
 
 	column![
@@ -204,9 +198,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			),
 			metrics.padding
 		),
-		crate::ui::controls::scroll_pane(content, iced::Padding::ZERO.right(metrics.padding))
-			.height(Fill)
-			.width(Fill),
+		super::controls::card_pane(content, super::controls::page_room(metrics), None),
 	]
 	.spacing(metrics.spacing)
 	.padding(super::controls::edge_padding(metrics.padding))

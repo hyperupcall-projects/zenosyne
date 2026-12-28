@@ -2030,7 +2030,7 @@ impl DayCanvas {
 			let (fill, ink) = block.paint(theme, self.tuning);
 			let high = crate::theme::is_high_contrast(theme);
 			let edge = zenosyne_core::theme::calendar::edge(fill, ink, high);
-			// Canvas fills have no shadow of their own, so two faint offset
+			// Canvas fills have no shadow of their own, so faint offset
 			// copies of the block stand in for one.
 			for (drop, alpha) in EVENT_DROPS {
 				frame.fill(

@@ -100,20 +100,38 @@ pub(super) fn transformed(
 	);
 }
 
-/// Makes a control give when it is pressed and rise under the pointer.
+/// Makes a control give when it is pressed, and rise under the pointer if it is
+/// `raised` off what is around it.
 pub fn springy<'a, Message: 'a>(
 	content: impl Into<Element<'a, Message>>,
 	enabled: bool,
+	raised: Box<dyn Fn(&Theme) -> bool + 'a>,
 ) -> Element<'a, Message> {
 	Element::new(Springy {
 		content: content.into(),
 		enabled,
+		raised,
 	})
 }
 
 struct Springy<'a, Message> {
 	content: Element<'a, Message>,
 	enabled: bool,
+	raised: Box<dyn Fn(&Theme) -> bool + 'a>,
+}
+
+/// How a control this wide is drawn: its size, and how far up it is.
+///
+/// A flat one stays where it is, and a flat row does not swell past its size
+/// either, as both would cover the edges it lies between. The way up is taken
+/// in whole pixels, or the edges and the words of a control would be rounded
+/// apart and seem to change its size.
+fn sprung(scale: f32, lift: f32, width: f32, raised: bool) -> (f32, f32) {
+	if raised {
+		return (scale, lift.round());
+	}
+	let row = look::press_scale(width) > look::PRESS_SCALE;
+	(if row { scale.min(1.0) } else { scale }, 0.0)
 }
 
 struct SpringyState {
@@ -211,11 +229,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Springy<'_, Message> {
 	) {
 		let state = tree.state.downcast_ref::<SpringyState>();
 		let now = Instant::now();
+		let bounds = layout.bounds();
+		let (scale, lift) = sprung(
+			state.scale.value(now),
+			state.lift.value(now),
+			bounds.width,
+			(self.raised)(theme),
+		);
 		transformed(
 			renderer,
-			layout.bounds(),
-			state.scale.value(now),
-			Vector::new(0.0, -state.lift.value(now)),
+			bounds,
+			scale,
+			Vector::new(0.0, -lift),
 			|renderer| {
 				self.content.as_widget().draw(
 					&tree.children[0],
@@ -263,12 +288,18 @@ pub fn squashing(mark: Option<Mark>, now: Instant) -> Option<(f32, f32)> {
 /// The size something `width` wide has part way through its squash.
 pub fn squashed(mark: Mark, width: f32, now: Instant) -> Option<f32> {
 	let (k, t) = squashing(Some(mark), now)?;
-	Some(look::bounce(gentle(k, width), t))
+	Some(gentle_bounce(k, width, t))
 }
 
-/// As a press does, a wide row gives by no more than a few pixels.
-fn gentle(k: f32, width: f32) -> f32 {
-	k.min(2.0 * look::PRESS_INSET / (0.6 * width.max(1.0)))
+/// As a press does, a wide row gives by no more than a few pixels, and does not
+/// swell out over what is beside it.
+fn gentle_bounce(k: f32, width: f32, t: f32) -> f32 {
+	let most = 2.0 * look::PRESS_INSET / (0.6 * width.max(1.0));
+	if k <= most {
+		look::bounce(k, t)
+	} else {
+		look::bounce(most, t).min(1.0)
+	}
 }
 
 impl<Message> Widget<Message, Theme, Renderer> for Squash<'_, Message> {
@@ -772,4 +803,42 @@ pub fn partly_drawn(points: &[(f32, f32)], share: f32) -> Vec<(f32, f32)> {
 		}
 	}
 	drawn
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn only_what_stands_off_the_page_rises() {
+		let up = look::HOVER_LIFT;
+		assert_eq!(sprung(1.0, up, 300.0, true), (1.0, up));
+		assert_eq!(sprung(1.0, up, 300.0, false), (1.0, 0.0));
+		assert_eq!(sprung(1.0, up, 30.0, false), (1.0, 0.0));
+	}
+
+	#[test]
+	fn a_control_rises_in_whole_pixels() {
+		for step in 0..=20 {
+			let (_, lift) = sprung(1.0, look::HOVER_LIFT * step as f32 / 15.0, 80.0, true);
+			assert_eq!(lift.fract(), 0.0);
+		}
+		assert_eq!(look::HOVER_LIFT.fract(), 0.0, "it comes to rest on one");
+	}
+
+	#[test]
+	fn a_flat_row_stays_within_its_edges_and_a_small_button_springs_past_them() {
+		assert_eq!(sprung(1.02, 0.0, 300.0, false).0, 1.0);
+		assert_eq!(sprung(0.98, 0.0, 300.0, false).0, 0.98);
+		assert_eq!(sprung(1.02, 0.0, 30.0, false).0, 1.02);
+		assert_eq!(sprung(1.02, 0.0, 300.0, true).0, 1.02);
+	}
+
+	#[test]
+	fn a_wide_row_squashes_without_swelling_over_its_neighbours() {
+		let sizes = |width: f32| (0..=50).map(move |t| gentle_bounce(0.14, width, t as f32 / 50.0));
+		assert!(sizes(400.0).all(|size| size <= 1.0));
+		assert!(sizes(400.0).any(|size| size < 0.98), "it still gives");
+		assert!(sizes(24.0).any(|size| size > 1.0));
+	}
 }

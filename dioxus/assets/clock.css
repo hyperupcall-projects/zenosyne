@@ -88,12 +88,14 @@
     border: 1px solid var(--edge);
     border-radius: var(--radius-control);
     background: var(--card);
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 
 .clock-tab[aria-pressed="true"] {
     border-color: color-mix(in srgb, var(--tool-color) 62%, var(--edge));
     background: color-mix(in srgb, var(--tool-color) 24%, var(--card));
+    box-shadow: var(--shadow-nav);
 }
 
 .clock-tab-label { color: var(--muted); font-size: 10.5px; line-height: 1.1; white-space: nowrap; }

@@ -378,6 +378,7 @@ button.screen-ranked-row:active {
     color: var(--on-card);
     font: inherit;
     font-size: 13px;
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 

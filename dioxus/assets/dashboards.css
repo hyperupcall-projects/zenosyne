@@ -619,6 +619,7 @@
     color: var(--on-card);
     border: 1px solid var(--edge);
     border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
 }
 
 .dash-segments button {

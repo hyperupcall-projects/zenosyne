@@ -394,7 +394,7 @@ fn circle<'a>(
 				width: if selected { 3.0 } else { 1.0 },
 				radius: (size / 2.0).into(),
 			};
-			style.shadow = controls::shadow(theme, look::MENU.alpha, 2.0, 8.0);
+			style.shadow = controls::elevated(theme, look::ROUND);
 			style
 		})
 		.on_press(message(Action::Pick(Part::Circle(place))));

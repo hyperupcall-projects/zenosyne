@@ -78,11 +78,15 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		}
 	}
 	let inset = metrics.padding;
-	container(controls::scroll_pane(page, iced::Padding::ZERO.right(inset)).height(Fill))
-		.padding(controls::edge_padding(inset))
-		.width(Fill)
-		.height(Fill)
-		.into()
+	container(controls::card_pane(
+		page,
+		controls::page_room(metrics).top(inset),
+		None,
+	))
+	.padding(controls::edge_padding(inset))
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 fn quiet<'a>(caption: impl text::IntoFragment<'a>, metrics: &Metrics) -> text::Text<'a> {

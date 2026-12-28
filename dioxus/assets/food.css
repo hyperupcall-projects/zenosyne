@@ -147,6 +147,7 @@
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--hairline);
+    box-shadow: var(--shadow-bar-up);
 }
 
 :is(.food-page, .food-dialog) .food-nav-item {
@@ -182,7 +183,7 @@
     border: 0;
     border-radius: 20px;
     /* Cuts it out of the bar. */
-    box-shadow: 0 0 0 6px var(--bg);
+    box-shadow: var(--shadow-round), 0 0 0 6px var(--bg);
 }
 
 .food-nav-add:active {
@@ -253,6 +254,7 @@
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--edge);
+    box-shadow: var(--shadow-bar-up);
 }
 
 /* Food or water typed in, laid out as the calendar's Add sheet. */
@@ -495,6 +497,7 @@
     border-radius: 999px;
     font-weight: 600;
     white-space: nowrap;
+    box-shadow: var(--shadow-button);
 }
 
 :is(.food-page, .food-dialog) .food-chip[aria-pressed="true"] {
@@ -976,6 +979,7 @@
     border: 1px solid var(--edge);
     border-radius: 999px;
     scrollbar-width: none;
+    box-shadow: var(--shadow-button);
 }
 
 .food-segments button {
@@ -1026,6 +1030,7 @@
     border-radius: 14px;
     font: inherit;
     text-align: start;
+    box-shadow: var(--shadow-button);
     cursor: pointer;
 }
 
@@ -1047,11 +1052,12 @@
     color: var(--on-card);
     border: 1px solid var(--hairline);
     border-radius: 14px;
+    box-shadow: var(--shadow-row);
 }
 
 .food-method[data-on="true"] {
     border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-row);
 }
 
 .food-method > button,
@@ -1061,6 +1067,7 @@
     background: none;
     color: inherit;
     border: 0;
+    box-shadow: none;
 }
 
 .food-method > button:disabled {
@@ -1238,6 +1245,7 @@
     font-size: 13px;
     font-weight: 600;
     text-align: center;
+    box-shadow: var(--shadow-row);
 }
 
 .food-field {

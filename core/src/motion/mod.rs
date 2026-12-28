@@ -18,8 +18,9 @@ pub const PRESS_SCALE: f32 = 0.9;
 /// The most a pressed control's edge moves in, in pixels, so a wide row gives
 /// as little as a button does.
 pub const PRESS_INSET: f32 = 5.0;
-/// How far a control rises under the pointer, in pixels.
-pub const HOVER_LIFT: f32 = 1.5;
+/// How far a control that casts a shadow rises under the pointer, in pixels.
+/// One that lies flat stays where it is.
+pub const HOVER_LIFT: f32 = 2.0;
 /// How long a control takes to settle after a press or a hover.
 pub const PRESS: Duration = Duration::from_millis(220);
 /// How long a row squashes for.

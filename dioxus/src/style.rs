@@ -235,6 +235,9 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 		("shadow-button-hover", look::BUTTON_HOVERED),
 		("shadow-button-press", look::BUTTON_PRESSED),
 		("shadow-nav", look::NAV_ACTIVE),
+		("shadow-bar", look::BAR),
+		("shadow-bar-up", look::BAR.upward()),
+		("shadow-round", look::ROUND),
 	];
 
 	let mut css = format!("color-scheme: {};", if dark { "dark" } else { "light" });
@@ -325,7 +328,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 
 /// What the day grid lays over its card, already blended the way the
 /// desktop draws it (see [`look::over`]): the hour lines, the outer half of an
-/// event's edge, and the two offset copies that stand in for its shadow.
+/// event's edge, and its shadow.
 fn grid_variables(card: Color, dark: bool) -> String {
 	format!(
 		"--hour-line:{};--shadow-event:{};",

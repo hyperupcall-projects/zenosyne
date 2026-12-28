@@ -310,7 +310,7 @@ fn day_column<'a>(
 				width: 1.0,
 				radius: crate::ui::controls::RADIUS_SMALL.into(),
 			},
-			shadow: crate::ui::controls::shadow(theme, 0.1, 1.0, 3.0),
+			shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::EVENT_CHIP),
 			..Default::default()
 		}
 	});

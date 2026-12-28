@@ -1,8 +1,11 @@
 //! The app's button: iced's, but springy. It gives when pressed, springs back
-//! past its size when let go, and rises a little under the pointer.
+//! past its size when let go, and rises a little under the pointer if it stands
+//! off the page.
 //!
 //! Views import this in place of `iced::widget::button`, whose styles and
 //! statuses it passes on, so that no button is stiff by accident.
+
+use std::rc::Rc;
 
 pub use iced::widget::button::*;
 
@@ -15,13 +18,18 @@ pub fn button<'a, Message>(
 ) -> Button<'a, Message> {
 	Button {
 		inner: iced::widget::button(content),
-		enabled: false,
+		springs: false,
+		raised: Box::new(|_| false),
 	}
 }
 
 pub struct Button<'a, Message> {
 	inner: iced::widget::Button<'a, Message, Theme, Renderer>,
-	enabled: bool,
+	springs: bool,
+	/// Whether it casts a shadow under the pointer. One that does not lies flat
+	/// in what is around it, such as a row in a card, and would cover the edge
+	/// above it if it rose.
+	raised: Box<dyn Fn(&Theme) -> bool + 'a>,
 }
 
 impl<'a, Message> Button<'a, Message> {
@@ -47,31 +55,45 @@ impl<'a, Message> Button<'a, Message> {
 
 	pub fn on_press(mut self, message: Message) -> Self {
 		self.inner = self.inner.on_press(message);
-		self.enabled = true;
+		self.springs = true;
 		self
 	}
 
 	pub fn on_press_with(mut self, message: impl Fn() -> Message + 'a) -> Self {
 		self.inner = self.inner.on_press_with(message);
-		self.enabled = true;
+		self.springs = true;
 		self
 	}
 
 	pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
-		self.enabled = message.is_some();
+		self.springs = message.is_some();
 		self.inner = self.inner.on_press_maybe(message);
+		self
+	}
+
+	/// Whether it moves although it has no message of its own: what is around
+	/// it, such as a card that can also be dragged, answers the press.
+	pub fn springs(mut self, springs: bool) -> Self {
+		self.springs = springs;
 		self
 	}
 
 	#[must_use]
 	pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self {
-		self.inner = self.inner.style(style);
+		let style = Rc::new(style);
+		let pointed = Rc::clone(&style);
+		self.raised = Box::new(move |theme| casts_shadow(&pointed(theme, Status::Hovered)));
+		self.inner = self.inner.style(move |theme, status| style(theme, status));
 		self
 	}
 }
 
+fn casts_shadow(style: &Style) -> bool {
+	style.shadow.color.a > 0.0
+}
+
 impl<'a, Message: Clone + 'a> From<Button<'a, Message>> for Element<'a, Message> {
 	fn from(button: Button<'a, Message>) -> Self {
-		motion::springy(button.inner, button.enabled)
+		motion::springy(button.inner, button.springs, button.raised)
 	}
 }

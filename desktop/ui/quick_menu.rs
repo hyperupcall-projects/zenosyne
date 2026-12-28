@@ -563,7 +563,7 @@ fn fill_card(renderer: &mut Renderer, theme: &Theme, text: Rectangle, radius: f3
 }
 
 fn menu_shadow(theme: &Theme) -> iced::Shadow {
-	controls::shadow(theme, look::MENU.alpha, look::MENU.y, look::MENU.blur)
+	controls::elevated(theme, look::MENU)
 }
 
 impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
@@ -949,7 +949,8 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			None => None,
 		};
 		let cut = self.button + 2.0 * CUT;
-		if caption.is_none() && !seen(around(button, cut)) {
+		let reach = self.button + 2.0 * (look::ROUND.blur + look::ROUND.y);
+		if caption.is_none() && !seen(around(button, cut.max(reach))) {
 			return;
 		}
 		renderer.with_layer(clip, |renderer| {
@@ -961,7 +962,11 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			} else {
 				accent
 			};
-			fill_circle(renderer, button, self.button * scale, plain, color.color);
+			let raised = renderer::Quad {
+				shadow: controls::elevated(theme, look::ROUND),
+				..plain
+			};
+			fill_circle(renderer, button, self.button * scale, raised, color.color);
 			let picture = PICTURE * self.button / BUTTON;
 			let area = around(button, picture);
 			if seen(area) {

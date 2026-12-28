@@ -52,11 +52,15 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		page = page.push(text("Loading…").size(size).style(text::secondary));
 	}
 	let inset = metrics.padding;
-	container(controls::scroll_pane(page, iced::Padding::ZERO.right(inset)).height(Fill))
-		.padding(controls::edge_padding(inset))
-		.width(Fill)
-		.height(Fill)
-		.into()
+	container(controls::card_pane(
+		page,
+		controls::page_room(metrics).top(inset),
+		None,
+	))
+	.padding(controls::edge_padding(inset))
+	.width(Fill)
+	.height(Fill)
+	.into()
 }
 
 fn fields<'a>(state: &State, form: &'a Form, metrics: &Metrics) -> Element<'a, Message> {

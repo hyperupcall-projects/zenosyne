@@ -123,11 +123,7 @@ pub(crate) fn chip<'a>(state: &State, task: &Event, size: f32) -> Element<'a, Me
 	.style(move |theme: &Theme| container::Style {
 		background: Some(color.into()),
 		border: outline(theme),
-		shadow: iced::Shadow {
-			color: iced::Color::BLACK.scale_alpha(0.25),
-			offset: iced::Vector::new(0.0, 2.0),
-			blur_radius: 6.0,
-		},
+		shadow: super::controls::elevated(theme, zenosyne_core::theme::ROW_HOVERED),
 		..container::Style::default()
 	})
 	.into()

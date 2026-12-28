@@ -182,7 +182,7 @@ pub(super) fn drag_ghost<'a>(
 					width: 2.0,
 					radius: crate::ui::controls::RADIUS_ROW.into(),
 				},
-				shadow: crate::ui::controls::shadow(theme, 0.26, 8.0, 22.0),
+				shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::MENU),
 				..container::Style::default()
 			}
 		})

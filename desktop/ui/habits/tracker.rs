@@ -40,9 +40,8 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		Tab::Statistics => statistics(state, metrics),
 		Tab::Settings => preferences(state, metrics),
 	};
-	let scroll = controls::scroll_pane(content, iced::Padding::ZERO.right(inset))
-		.width(Fill)
-		.height(Fill);
+	let room = controls::page_room(metrics).bottom(metrics.spacing);
+	let scroll = controls::card_pane(content, room, None);
 	let tabs = Tab::ALL.map(|item| page_tabs::Tab {
 		label: item.label(),
 		icon: item.icon(),

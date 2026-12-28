@@ -46,9 +46,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 				page_tabs::view("Travel", tabs, page_tabs::Trailing::Nothing, metrics),
 				inset
 			),
-			super::controls::scroll_pane(body, iced::Padding::ZERO.right(inset))
-				.width(Fill)
-				.height(Fill),
+			super::controls::card_pane(body, super::controls::page_room(metrics), None),
 		]
 		.spacing(metrics.spacing)
 		.height(Fill),
@@ -632,7 +630,11 @@ pub fn leg_pane<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message>
 	container(
 		column![
 			crate::ui::controls::inset_right(header, inset),
-			crate::ui::controls::scroll_pane(body, iced::Padding::ZERO.right(inset)).height(Fill),
+			crate::ui::controls::card_pane(
+				body,
+				crate::ui::controls::page_room(metrics).bottom(metrics.spacing),
+				None
+			),
 			crate::ui::controls::inset_right(close, inset),
 		]
 		.spacing(metrics.spacing)

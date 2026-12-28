@@ -104,31 +104,58 @@ impl Elevation {
 		let depth = if is_dark { 3.0 } else { 1.0 };
 		Color::BLACK.scale_alpha((self.alpha * depth).min(0.6))
 	}
+
+	/// The same shadow for a renderer that blends in linear light, as the
+	/// desktop's does. Black laid over a surface that way darkens it far less
+	/// than the web view's blending would, so it takes more of it to look alike.
+	pub fn linear_color(self, is_dark: bool) -> Color {
+		let color = self.color(is_dark);
+		Color {
+			a: 1.0 - (1.0 - color.a).powf(2.2),
+			..color
+		}
+	}
+
+	/// Cast up rather than down, as by a bar at the foot of the screen.
+	pub const fn upward(self) -> Self {
+		Self { y: -self.y, ..self }
+	}
 }
 
 const fn elevation(alpha: f32, y: f32, blur: f32) -> Elevation {
 	Elevation { alpha, y, blur }
 }
 
-/// A section or list card.
-pub const CARD: Elevation = elevation(0.16, 3.0, 12.0);
-/// One item inside a card or list.
-pub const ROW: Elevation = elevation(0.14, 2.0, 8.0);
-/// Floating dialogs: the same card, lifted well off the page.
-pub const FLOATING: Elevation = elevation(0.26, 10.0, 30.0);
-/// A question lifted over a dimmed page.
-pub const QUESTION: Elevation = elevation(0.42, 14.0, 28.0);
-/// A dropdown's list.
-pub const MENU: Elevation = elevation(0.2, 6.0, 18.0);
+// How far things stand off the page, from the lowest up. What casts a shadow
+// may rise under the pointer. What lies flat in a card fills in where it is, or
+// it would cover the edges around it.
+
+/// The navigation entry whose page is on show, pressed in beside the others.
+pub const NAV_ACTIVE: Elevation = elevation(0.12, 1.0, 3.0);
 /// A button at rest, under the pointer, and held down.
-pub const BUTTON: Elevation = elevation(0.14, 1.0, 4.0);
-pub const BUTTON_HOVERED: Elevation = elevation(0.2, 3.0, 9.0);
-pub const BUTTON_PRESSED: Elevation = elevation(0.08, 0.0, 2.0);
-/// The navigation entry whose page is on show.
-pub const NAV_ACTIVE: Elevation = elevation(0.08, 1.0, 3.0);
+pub const BUTTON: Elevation = elevation(0.18, 2.0, 5.0);
+pub const BUTTON_HOVERED: Elevation = elevation(0.24, 4.0, 11.0);
+pub const BUTTON_PRESSED: Elevation = elevation(0.12, 0.0, 2.0);
+/// One item inside a card or list, and one that can be pressed while the
+/// pointer is over it.
+pub const ROW: Elevation = elevation(0.18, 2.0, 9.0);
+pub const ROW_HOVERED: Elevation = elevation(0.24, 5.0, 16.0);
+/// A section or list card.
+pub const CARD: Elevation = elevation(0.2, 4.0, 15.0);
 /// The day view's header band, lifted over the grid beneath it. Both apps
 /// draw it as a fade down from the band's lower edge, `y + blur` tall.
 pub const DAY_HEADER: Elevation = elevation(0.14, 2.0, 6.0);
+/// The bars along the top and the foot of the window, over the page between
+/// them. The one at the foot casts it [`upward`](Elevation::upward).
+pub const BAR: Elevation = elevation(0.16, 2.0, 10.0);
+/// A round button standing out of the bar at the foot.
+pub const ROUND: Elevation = elevation(0.32, 3.0, 9.0);
+/// A dropdown's list.
+pub const MENU: Elevation = elevation(0.26, 7.0, 22.0);
+/// Floating dialogs: the same card, lifted well off the page.
+pub const FLOATING: Elevation = elevation(0.32, 12.0, 34.0);
+/// A question lifted over a dimmed page.
+pub const QUESTION: Elevation = elevation(0.44, 14.0, 34.0);
 
 /// How far a filled button darkens toward black for its border, when
 /// hovered, and when pressed.
@@ -210,9 +237,9 @@ pub const TRAVEL_EDGE: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.45);
 /// confirmed nor failed, on either canvas.
 pub const PENDING_BORDER: Color = Color::from_rgb8(0x80, 0x80, 0x80);
 /// An event chip's shadow.
-pub const EVENT_CHIP: Elevation = elevation(0.12, 1.0, 3.0);
-/// Two faint offset copies stand in for an event's shadow on the grid.
-pub const EVENT_DROPS: [(f32, f32); 2] = [(1.0, 0.10), (2.5, 0.05)];
+pub const EVENT_CHIP: Elevation = elevation(0.18, 1.0, 4.0);
+/// Faint offset copies stand in for an event's shadow on the desktop's grid.
+pub const EVENT_DROPS: [(f32, f32); 3] = [(1.0, 0.16), (2.0, 0.10), (3.0, 0.05)];
 /// A time block's action buttons, over the block's own color.
 pub const BLOCK_ACTION: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.27);
 
@@ -263,9 +290,36 @@ mod tests {
 
 	#[test]
 	fn a_shadow_deepens_on_dark_themes_up_to_a_limit() {
-		assert_eq!(CARD.color(false).a, 0.16);
-		assert!((CARD.color(true).a - 0.48).abs() < 1e-6);
+		assert_eq!(CARD.color(false).a, 0.2);
+		assert!((CARD.color(true).a - 0.6).abs() < 1e-6);
 		assert_eq!(elevation(0.5, 0.0, 0.0).color(true).a, 0.6);
+	}
+
+	#[test]
+	fn a_shadow_darkens_a_surface_as_much_on_the_desktop_as_on_the_phone() {
+		for scheme in Scheme::ALL {
+			let surface = scheme.extended().background.base.color;
+			let is_dark = scheme.extended().is_dark;
+			for shadow in [BUTTON, ROW, CARD, MENU, FLOATING] {
+				let phone = surface.g * (1.0 - shadow.color(is_dark).a);
+				let desktop = over(surface, shadow.linear_color(is_dark)).g;
+				assert!(
+					(phone - desktop).abs() < 0.03,
+					"{} {shadow:?}: {phone} is not {desktop}",
+					scheme.name()
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn what_is_higher_up_casts_a_wider_shadow() {
+		let rising = [BUTTON_PRESSED, BUTTON, ROW, CARD, MENU, FLOATING];
+		for pair in rising.windows(2) {
+			assert!(pair[0].blur < pair[1].blur && pair[0].y <= pair[1].y);
+		}
+		assert!(BUTTON.blur < BUTTON_HOVERED.blur && ROW.blur < ROW_HOVERED.blur);
+		assert_eq!(BAR.upward().y, -BAR.y);
 	}
 
 	#[test]

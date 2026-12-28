@@ -93,6 +93,7 @@
     border-radius: 4px;
     background: var(--card);
     overflow: hidden;
+    box-shadow: var(--shadow-button);
 }
 
 .focus-phase {
@@ -156,6 +157,7 @@
     font: inherit;
     font-size: 14px;
     white-space: nowrap;
+    box-shadow: var(--shadow-button);
 }
 
 .focus-bar-button:active {
@@ -411,6 +413,7 @@
     background: var(--card);
     color: var(--on-card);
     overflow: hidden;
+    box-shadow: var(--shadow-event);
 }
 
 .focus-card[data-sending="true"] {
@@ -532,6 +535,7 @@
     font: inherit;
     font-size: 13px;
     font-weight: 500;
+    box-shadow: var(--shadow-button);
 }
 
 .focus-card.sm .focus-act {
@@ -579,6 +583,7 @@
     color: var(--on-card);
     font: inherit;
     font-size: 12.5px;
+    box-shadow: var(--shadow-button);
 }
 
 /* What comes after the block. */

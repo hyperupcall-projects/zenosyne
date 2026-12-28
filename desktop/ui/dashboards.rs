@@ -99,10 +99,11 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			grid(state, metrics)
 		}
 	};
-	let list = controls::scroll_pane(content, Padding::ZERO.right(inset))
-		.id(iced::widget::Id::new(SCROLLER))
-		.width(Fill)
-		.height(Fill);
+	let list = controls::card_pane(
+		content,
+		controls::page_room(metrics),
+		iced::widget::Id::new(SCROLLER),
+	);
 	// Dropping a widget counts wherever on the page it happens; leaving the
 	// page puts it back.
 	body = body.push(

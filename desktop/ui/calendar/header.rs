@@ -130,7 +130,7 @@ pub(super) fn under_day_band<'a>(content: Element<'a, Message>) -> Element<'a, M
 		.width(Fill)
 		.height(elevation.y + elevation.blur)
 		.style(move |theme: &Theme| {
-			let color = elevation.color(theme.extended_palette().is_dark);
+			let color = elevation.linear_color(theme.extended_palette().is_dark);
 			container::Style {
 				background: Some(
 					iced::gradient::Linear::new(iced::Radians::PI)
@@ -337,12 +337,16 @@ pub(super) fn step_buttons<'a>(metrics: &Metrics) -> Element<'a, Message> {
 			},
 		)
 	};
-	row![
-		step(Step::Backwards, CalendarMessage::CalendarStep(-1)),
-		step(Step::Today, CalendarMessage::CalendarToday),
-		step(Step::Forward, CalendarMessage::CalendarStep(1)),
-	]
-	.align_y(Alignment::Center)
+	// The three are one box, so they cast one shadow.
+	container(
+		row![
+			step(Step::Backwards, CalendarMessage::CalendarStep(-1)),
+			step(Step::Today, CalendarMessage::CalendarToday),
+			step(Step::Forward, CalendarMessage::CalendarStep(1)),
+		]
+		.align_y(Alignment::Center),
+	)
+	.style(crate::ui::controls::beneath_button)
 	.into()
 }
 
@@ -573,7 +577,7 @@ pub(super) fn unresolved_bar<'a>(
 					width: 1.0,
 					radius: crate::ui::controls::RADIUS_CONTROL.into(),
 				},
-				..container::Style::default()
+				..crate::ui::controls::beneath_button(theme)
 			}
 		})
 		.into()
@@ -880,7 +884,6 @@ pub(super) fn event_chip_style(
 	} else {
 		zenosyne_core::theme::calendar::edge(color, ink, crate::theme::is_high_contrast(theme))
 	};
-	let shadow = zenosyne_core::theme::EVENT_CHIP;
 	button::Style {
 		background: Some(color.into()),
 		text_color: ink,
@@ -889,11 +892,7 @@ pub(super) fn event_chip_style(
 			width: if active { 2.0 } else { 1.0 },
 			radius: EVENT_RADIUS.into(),
 		},
-		shadow: iced::Shadow {
-			color: shadow.color(theme.extended_palette().is_dark),
-			offset: iced::Vector::new(0.0, shadow.y),
-			blur_radius: shadow.blur,
-		},
+		shadow: crate::ui::controls::elevated(theme, zenosyne_core::theme::EVENT_CHIP),
 		..button::Style::default()
 	}
 }
