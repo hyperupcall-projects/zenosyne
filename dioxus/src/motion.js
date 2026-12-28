@@ -91,7 +91,7 @@
         if (still()) return;
         requestAnimationFrame(() => {
             for (const element of document.querySelector('.app')?.children ?? []) {
-                if (element.matches('.nav-card, .panel-footer, .alarm-ringing-banner')) continue;
+                if (element.matches('.nav-card, .panel-footer, .quick-menu, .alarm-ringing-banner')) continue;
                 if (getComputedStyle(element).position === 'fixed') continue;
                 element.animate(
                     { translate: [`${side * TIMES.pageSlide}px`, '0px'], opacity: [1 - TIMES.pageFade, 1] },

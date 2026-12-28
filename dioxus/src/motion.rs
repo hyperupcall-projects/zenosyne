@@ -333,6 +333,21 @@ mod tests {
 	}
 
 	#[test]
+	fn the_page_slide_leaves_the_bars_and_quick_menus_still() {
+		let script = script();
+		let slide = script.split("function slide(").nth(1).unwrap();
+		let slide = slide.split("// ---").next().unwrap();
+		for still in [
+			".nav-card",
+			".panel-footer",
+			".quick-menu",
+			".alarm-ringing-banner",
+		] {
+			assert!(slide.contains(still), "{still}");
+		}
+	}
+
+	#[test]
 	fn a_tick_sends_one_leaf_to_the_tree_and_a_timer_none() {
 		let tick = moment(Cue::Tick);
 		assert_eq!(tick["leaves"].as_array().unwrap().len(), 1);
