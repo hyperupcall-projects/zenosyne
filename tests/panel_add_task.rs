@@ -138,7 +138,7 @@ fn panel_add_task_stays_at_the_bottom_and_keeps_its_size_when_panes_open() {
 				state.main_size,
 				zenosyne::ui::view(&state),
 			);
-			let original = ui.find(Id::new("panel-add-task")).unwrap().bounds();
+			let original = ui.find(Id::new("nav-more")).unwrap().bounds();
 			let body = ui.find(Id::new("sidebar-body")).unwrap().bounds();
 			assert!((original.y + original.height - (body.y + body.height)).abs() <= 2.0);
 			drop(ui);
@@ -154,10 +154,7 @@ fn panel_add_task_stays_at_the_bottom_and_keeps_its_size_when_panes_open() {
 					state.main_size,
 					zenosyne::ui::view(&state),
 				);
-				assert_eq!(
-					ui.find(Id::new("panel-add-task")).unwrap().bounds(),
-					original
-				);
+				assert_eq!(ui.find(Id::new("nav-more")).unwrap().bounds(), original);
 			}
 		}
 	}
@@ -166,6 +163,13 @@ fn panel_add_task_stays_at_the_bottom_and_keeps_its_size_when_panes_open() {
 #[test]
 fn panel_plus_opens_the_inbox_task_form() {
 	let mut state = state(panel::Side::Left, 260.0);
+	state
+		.config
+		.mobile
+		.edit(zenosyne_core::quick_menu::Edit::ChooseWide(
+			zenosyne_core::quick_menu::Slot::Right,
+			zenosyne_core::quick_menu::Wide::Add,
+		));
 	let mut ui = Simulator::with_size(
 		Settings::default(),
 		state.main_size,
@@ -258,9 +262,9 @@ fn panel_footer_shows_logs_beside_the_plus_and_opens_the_log() {
 		zenosyne::ui::view(&state),
 	);
 	let status = ui.find(Id::new("activity-status")).unwrap().bounds();
-	let add = ui.find(Id::new("panel-add-task")).unwrap().bounds();
-	assert!(status.x + status.width <= add.x, "{status:?} {add:?}");
-	assert!((status.y - add.y).abs() < 1.0);
+	let more = ui.find(Id::new("nav-more")).unwrap().bounds();
+	assert!(status.x + status.width <= more.x, "{status:?} {more:?}");
+	assert!((status.y - more.y).abs() < 1.0);
 	ui.click(Id::new("activity-status")).unwrap();
 	for message in ui.into_messages() {
 		let _ = app::update(&mut state, message);

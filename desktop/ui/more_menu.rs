@@ -73,16 +73,18 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		.style(controls::surface);
 
 	let aligned = column![
-		Space::new().height(top),
+		Space::new().height(Fill),
 		container(row![Space::new().width(Fill), iced::widget::opaque(card)])
 			.padding(Padding {
+				top,
 				right: metrics.padding,
-				bottom: metrics.padding,
+				bottom: super::PANEL_ACTION_HEIGHT + metrics.padding,
 				..Default::default()
 			})
 			.width(Fill),
 	]
 	.width(Fill)
+	.height(Fill)
 	.align_x(Alignment::Start);
 
 	stack![dismiss, aligned].into()
@@ -90,7 +92,8 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 
 fn tile_height(top: f32, rows: usize, metrics: &Metrics) -> f32 {
 	let rows = rows as f32;
-	let chrome = top + metrics.padding + CARD_PADDING * 2.0 + TILE_GAP * (rows - 1.0);
+	let bottom = super::PANEL_ACTION_HEIGHT + metrics.padding;
+	let chrome = top + bottom + CARD_PADDING * 2.0 + TILE_GAP * (rows - 1.0);
 	((metrics.size.height - chrome) / rows).clamp(TILE_MIN_HEIGHT, TILE_MAX_HEIGHT)
 }
 

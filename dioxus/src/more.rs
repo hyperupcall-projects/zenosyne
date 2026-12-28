@@ -229,22 +229,14 @@ mod tests {
 	fn the_tiles_come_in_the_menus_order_each_with_a_picture() {
 		let html = render(Vec::new());
 		let mut from = 0;
-		for label in [
-			"Tree",
-			"Notepad",
-			"Dashboards",
-			"Travel",
-			"Brain dump",
-			"Measurements",
-			"About",
-		] {
+		for label in ["Tree", "Travel", "Brain dump", "Measurements", "About"] {
 			let wanted = format!(">{label}<");
 			let found = html[from..]
 				.find(&wanted)
 				.unwrap_or_else(|| panic!("{label}: {html}"));
 			from += found + wanted.len();
 		}
-		assert_eq!(html.matches("more-badge").count(), 7, "{html}");
+		assert_eq!(html.matches("more-badge").count(), 5, "{html}");
 		assert_eq!(html.matches("more-tile-wide").count(), 1, "{html}");
 		// These are in the quick menus.
 		for page in zenosyne_core::quick_menu::Page::ONLY_HERE {

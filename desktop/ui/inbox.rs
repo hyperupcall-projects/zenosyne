@@ -1119,6 +1119,13 @@ mod tests {
 			(CalendarView::Month, crate::app::Screen::Inbox),
 		] {
 			let mut state = state_with_task("");
+			state
+				.config
+				.mobile
+				.edit(zenosyne_core::quick_menu::Edit::ChooseWide(
+					zenosyne_core::quick_menu::Slot::Right,
+					zenosyne_core::quick_menu::Wide::Add,
+				));
 			state.screen = screen;
 			state.sidebar = Some(Sidebar {
 				width: 400.0,

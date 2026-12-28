@@ -542,11 +542,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		if state.sidebar.is_some() {
 			base = base.push(panel_footer(
 				state,
+				&nav_metrics,
 				Length::Fixed(footer_width),
 				footer_width,
 			));
 		} else {
-			base = base.push(panel_footer(state, Fill, size.width));
+			base = base.push(panel_footer(state, &nav_metrics, Fill, size.width));
 		}
 		// Adding/removing a wrapper resets the state of all its descendants.
 		// Keep one stack with the calendar first, and append active dialogs.
@@ -802,15 +803,7 @@ fn planning_layout(view: CalendarView) -> PlanLayout {
 pub const TASKS_LABELS: [&str; 4] = ["Unfinished", "Inbox", "Today", "Backlog"];
 
 /// The destinations kept inside the More menu.
-pub const MORE_LABELS: [&str; 7] = [
-	"Notepad",
-	"Dashboards",
-	"Measurements",
-	"Travel",
-	"Brain dump",
-	"Routines",
-	"About",
-];
+pub const MORE_LABELS: [&str; 5] = ["Measurements", "Travel", "Brain dump", "Routines", "About"];
 
 /// A little breathing room between the menu and the top of the window.
 const TAB_TOP_MARGIN: f32 = 4.0;
@@ -873,7 +866,7 @@ struct NavFit {
 fn nav_fit(metrics: &Metrics) -> NavFit {
 	let side = tab_height(metrics);
 	let gap = icon_gap(metrics);
-	let right = 4.0 * side + 3.0 * gap;
+	let right = 3.0 * side + 2.0 * gap;
 	let chrome = TAB_GROUP_GAP + 2.0 * TAB_SIDE_MARGIN;
 	let standard = CalendarNavSize::STANDARD;
 	let room = metrics.size.width - (standard.icon_row_width() + chrome + right);
@@ -882,8 +875,8 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 		.into_iter()
 		.fold(side, f32::max)
 		- side;
-	let room_with_two_tools = metrics.size.width - (chrome + 2.0 * side + gap);
-	let calendar_size = if room_with_two_tools < standard.icon_row_width() {
+	let room_with_one_tool = metrics.size.width - (chrome + side);
+	let calendar_size = if room_with_one_tool < standard.icon_row_width() {
 		CalendarNavSize::TIGHT
 	} else {
 		standard
@@ -892,7 +885,7 @@ fn nav_fit(metrics: &Metrics) -> NavFit {
 		plan_label: room >= plan_width,
 		clock_in_more: room < 0.0,
 		life_in_more: room < -(side + gap),
-		folded: room_with_two_tools < calendar_size.icon_row_width(),
+		folded: room_with_one_tool < calendar_size.icon_row_width(),
 		calendar_size,
 	}
 }
@@ -979,19 +972,6 @@ const TASKS_TITLE: &str = "Tasks";
 /// The task lists show their title and tabs beneath the main row.
 pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let fit = nav_fit(metrics);
-	let more_active = state.popup == Some(Popup::MoreMenu)
-		|| (fit.clock_in_more && state.popup == Some(Popup::Clock))
-		|| (fit.life_in_more && state.screen == Screen::Life)
-		|| matches!(
-			state.screen,
-			Screen::Notepad
-				| Screen::Travel
-				| Screen::Dashboards
-				| Screen::Measurements
-				| Screen::BrainDump
-				| Screen::Routines
-				| Screen::About
-		);
 
 	let left = row![
 		agenda_tasks_switch(state, metrics),
@@ -999,16 +979,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	]
 	.spacing(fit.calendar_size.gap)
 	.align_y(Center);
-	let more = icon_tab(
-		nav_icon::Icon::Masonry,
-		"More",
-		"nav-more",
-		state.motion.pressed(Nav::More),
-		more_active,
-		Message::Navigation(NavigationMessage::MoreMenuToggled),
-		tab_height(metrics),
-	);
-	let mut tools = row![more].spacing(icon_gap(metrics));
+	let mut tools = row![].spacing(icon_gap(metrics));
 	if !fit.clock_in_more {
 		tools = tools.push(icon_tab(
 			nav_icon::Icon::Clock(timekeeping::sweep(state)),
@@ -1633,14 +1604,67 @@ impl WideRoom {
 }
 
 /// One of the footer's wide buttons, which does what Settings chose for it.
-fn wide_button<'a>(state: &'a State, slot: Slot, width: f32) -> Element<'a, Message> {
+fn wide_button<'a>(
+	state: &'a State,
+	nav_metrics: &Metrics,
+	slot: Slot,
+	width: f32,
+) -> Element<'a, Message> {
 	let room = WideRoom::new(width);
 	match state.config.mobile.wide(slot) {
 		Wide::Logs => activity_button(state, room),
 		Wide::Toggle => footer_switch(state),
+		Wide::More => more_button(state, nav_metrics, room),
 		Wide::Add => add_button(room),
 		Wide::Circle(choice) => choice_button(state, slot, choice, room),
 	}
+}
+
+fn more_active(state: &State, metrics: &Metrics) -> bool {
+	let fit = nav_fit(metrics);
+	state.popup == Some(Popup::MoreMenu)
+		|| (fit.clock_in_more && state.popup == Some(Popup::Clock))
+		|| (fit.life_in_more && state.screen == Screen::Life)
+		|| matches!(
+			state.screen,
+			Screen::Travel
+				| Screen::Measurements
+				| Screen::BrainDump
+				| Screen::Routines
+				| Screen::About
+		)
+}
+
+/// Opens the More drawer of the remaining places in the app.
+fn more_button<'a>(state: &'a State, metrics: &Metrics, room: WideRoom) -> Element<'a, Message> {
+	let active = more_active(state, metrics);
+	let open = state.popup == Some(Popup::MoreMenu);
+	let label = room
+		.labels
+		.then(|| text("More").size(NAV_LABEL).wrapping(text::Wrapping::None));
+	let icon = nav_icon::pressed_view(
+		nav_icon::Icon::Masonry,
+		FOOTER_ICON,
+		active,
+		state.motion.pressed(Nav::More),
+	);
+	let content = row![icon]
+		.push(label)
+		.spacing(room.gap)
+		.align_y(Alignment::Center);
+	let button = wide_face(content, room)
+		.style(move |theme: &iced::Theme, status| {
+			let status = footer_status(status, open);
+			let mut style = controls::footer_neutral(theme, status);
+			if active && !open && status == button::Status::Active {
+				let weak = theme.extended_palette().primary.weak;
+				style.background = Some(weak.color.into());
+				style.text_color = weak.text;
+			}
+			style
+		})
+		.on_press(Message::Navigation(NavigationMessage::MoreMenuToggled));
+	wide_tip(button, "More".to_owned()).id("nav-more").into()
 }
 
 /// Opens the add form.
@@ -1732,10 +1756,15 @@ fn wide_tip<'a>(
 
 /// The bottom action bar, laid out as the phone's is, in thirds: three wide
 /// buttons, usually background activity / Logs, the switch between the task lists
-/// and the timeline, and Add, which opens the add form. A [quick menu](quick_menu)'s
+/// and the timeline, and More. A [quick menu](quick_menu)'s
 /// button stands where each two meet. Its words are the size of the navigation's,
 /// and its pictures nearly fill the bar's height.
-fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> Element<'a, Message> {
+fn panel_footer<'a>(
+	state: &'a State,
+	nav_metrics: &Metrics,
+	width: Length,
+	available_width: f32,
+) -> Element<'a, Message> {
 	let space = quick_menu::space(available_width);
 	// What is left of an outer third beside half a button, and of the middle one
 	// between two halves.
@@ -1745,7 +1774,7 @@ fn panel_footer<'a>(state: &'a State, width: Length, available_width: f32) -> El
 			Slot::Middle => third - space / 2.0,
 			Slot::Left | Slot::Right => third,
 		};
-		wide_button(state, slot, room)
+		wide_button(state, nav_metrics, slot, room)
 	});
 	// Where a quick menu's button stands.
 	let standing = || {

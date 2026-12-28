@@ -470,9 +470,9 @@ fn the_tabs_are_one_row_in_two_groups() {
 		for (width, plan, clock, life) in [
 			(900.0, true, true, true),
 			(355.0, true, true, true),
-			(270.0, false, true, true),
-			(230.0, false, false, true),
-			(180.0, false, false, false),
+			(240.0, false, true, true),
+			(195.0, false, false, true),
+			(165.0, false, false, false),
 		] {
 			let mut state = state();
 			state.plan_view = view;
@@ -495,12 +495,7 @@ fn the_tabs_are_one_row_in_two_groups() {
 				life,
 				"{width}px"
 			);
-			let mut bounds = vec![
-				agenda_bounds,
-				plan_bounds,
-				nav(&mut ui, "plan-menu-toggle"),
-				nav(&mut ui, "nav-more"),
-			];
+			let mut bounds = vec![agenda_bounds, plan_bounds, nav(&mut ui, "plan-menu-toggle")];
 			if clock {
 				bounds.push(nav(&mut ui, "nav-clock"));
 			}
@@ -552,7 +547,7 @@ fn the_tab_text_keeps_its_size() {
 #[test]
 fn the_agenda_tasks_switch_stays_reachable_beside_the_compact_plan_menu() -> Result<(), Error> {
 	use zenosyne::app::CalendarView;
-	let size = Size::new(160.0, 500.0);
+	let size = Size::new(125.0, 500.0);
 	let mut state = state();
 	let mut ui = render(&state, size);
 	let switch = nav(&mut ui, "nav-agenda-tasks");
@@ -617,8 +612,11 @@ fn the_planning_submenus_wrap_instead_of_shrinking() -> Result<(), Error> {
 
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, 500.0));
-		let notepad = ui.find("Notepad")?.bounds();
-		assert!(notepad.y > bottom, "More covers the submenus at {width}px");
+		let measurements = ui.find("Measurements")?.bounds();
+		assert!(
+			measurements.y > bottom,
+			"More covers the submenus at {width}px"
+		);
 		drop(ui);
 		state.popup = None;
 	}
@@ -1071,16 +1069,19 @@ fn resync_calendar_and_tasks_data_is_offered_once_signed_in() -> Result<(), Erro
 	Ok(())
 }
 
-/// Notepad is the first regular More row at every width. Notes, Me and People
-/// stay in the quick menus.
+/// Measurements is the first regular More row at every width. Notes, Quick Note,
+/// Dashboards, Me and People stay in the quick menus.
 #[test]
-fn more_places_notepad_above_dashboards() {
+fn more_places_measurements_above_travel() {
 	for width in WIDTHS {
 		let mut state = state();
 
 		let mut ui = render(&state, Size::new(width, HEIGHT));
 		assert!(ui.find("Note").is_err(), "Note is still a tab at {width}px");
-		assert!(ui.find("Notepad").is_err(), "Notepad is a tab at {width}px");
+		assert!(
+			ui.find("Quick Note").is_err(),
+			"Quick Note is a tab at {width}px"
+		);
 
 		assert!(
 			ui.find(iced::widget::Id::new("nav-agenda-tasks")).is_ok(),
@@ -1090,14 +1091,24 @@ fn more_places_notepad_above_dashboards() {
 
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, HEIGHT));
-		let notepad = ui.find("Notepad").expect("Notepad in More").bounds();
-		for label in ["Notes", "Me", "People", "Habits"] {
+		let measurements = ui
+			.find("Measurements")
+			.expect("Measurements in More")
+			.bounds();
+		for label in [
+			"Notes",
+			"Quick Note",
+			"Dashboards",
+			"Me",
+			"People",
+			"Habits",
+		] {
 			assert!(ui.find(label).is_err(), "{label} is in More at {width}px");
 		}
-		let dashboards = ui.find("Dashboards").expect("Dashboards in More").bounds();
+		let travel = ui.find("Travel").expect("Travel in More").bounds();
 		assert!(
-			notepad.y + notepad.height <= dashboards.y,
-			"Dashboards at {width}px"
+			measurements.y + measurements.height <= travel.y,
+			"Travel at {width}px"
 		);
 	}
 }
@@ -1105,27 +1116,27 @@ fn more_places_notepad_above_dashboards() {
 #[test]
 fn more_prepends_clock_and_tree_and_keeps_their_actions() -> Result<(), Error> {
 	for (width, clock, tree) in [
-		(295.0, false, false),
-		(230.0, true, false),
-		(180.0, true, true),
+		(240.0, false, false),
+		(195.0, true, false),
+		(165.0, true, true),
 	] {
 		let mut state = state();
 		state.popup = Some(Popup::MoreMenu);
 		let size = Size::new(width, 500.0);
 		let mut ui = render(&state, size);
-		let notepad = ui.find("Notepad")?.bounds();
-		let right_column = ui.find("Measurements")?.bounds().center_x();
+		let measurements = ui.find("Measurements")?.bounds();
+		let right_column = ui.find("Brain dump")?.bounds().center_x();
 		assert_eq!(ui.find("Clock").is_ok(), clock, "{width}px");
 		assert_eq!(ui.find("Tree").is_ok(), tree, "{width}px");
 		if tree {
 			let tree = ui.find("Tree")?.bounds();
-			assert!(tree.y < notepad.y);
+			assert!(tree.y < measurements.y);
 		}
 		if clock {
 			let following = if tree {
 				ui.find("Tree")?.bounds()
 			} else {
-				notepad
+				measurements
 			};
 			let clock = ui.find("Clock")?.bounds();
 			assert!(clock.y < following.y);
@@ -1164,8 +1175,7 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 		let mut ui = render(&state, Size::new(width, 480.0));
 		let mut at = |label: &str| ui.find(label).expect(label).bounds();
 		let rows = [
-			vec![at("Notepad")],
-			vec![at("Dashboards"), at("Measurements")],
+			vec![at("Measurements")],
 			vec![at("Travel"), at("Brain dump")],
 			vec![at("Routines"), at("About")],
 		];
@@ -1193,25 +1203,33 @@ fn more_leaves_notes_to_the_quick_menu() {
 	state.popup = Some(Popup::MoreMenu);
 	let mut ui = render(&state, Size::new(420.0, 600.0));
 	assert!(ui.find("Notes").is_err(), "Notes is still in More");
+	assert!(
+		ui.find("Quick Note").is_err(),
+		"Quick Note is still in More"
+	);
+	assert!(
+		ui.find("Dashboards").is_err(),
+		"Dashboards is still in More"
+	);
 	assert!(ui.find("Me").is_err(), "Me is still in More");
 	assert!(ui.find("People").is_err(), "People is still in More");
 }
 
-/// The Notepad item opens the notepad and closes More at every width.
+/// Clicking a More tile opens its screen and closes More at every width.
 #[test]
-fn the_notepad_item_opens_the_notepad() -> Result<(), Error> {
+fn the_measurements_item_opens_measurements() -> Result<(), Error> {
 	for width in WIDTHS {
 		let mut state = state();
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, HEIGHT));
-		ui.click("Notepad")?;
-		let message = ui.into_messages().next().expect("Notepad navigation");
+		ui.click("Measurements")?;
+		let message = ui.into_messages().next().expect("Measurements navigation");
 		assert!(matches!(
 			message,
-			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notepad))
+			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Measurements))
 		));
 		let _ = app::update(&mut state, message);
-		assert_eq!(state.screen, Screen::Notepad);
+		assert_eq!(state.screen, Screen::Measurements);
 		assert_ne!(state.popup, Some(Popup::MoreMenu));
 	}
 	Ok(())

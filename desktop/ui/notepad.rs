@@ -65,7 +65,7 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.style(crate::ui::controls::nav(false));
 
 	let title = container(
-		text("Notepad")
+		text("Quick Note")
 			.size(metrics.label() + 4.0)
 			.font(iced::Font {
 				weight: iced::font::Weight::Bold,

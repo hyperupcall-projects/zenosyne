@@ -1303,13 +1303,12 @@ mod tests {
 			let mut ui = simulator(&state, width + state.screen_margin_width());
 			let mut bounds = |id| ui.find(Id::new(id)).unwrap().bounds();
 			let footer = bounds("panel-footer");
-			let parts =
-				["activity-status", "panel-agenda-tasks", "panel-add-task"].map(&mut bounds);
+			let parts = ["activity-status", "panel-agenda-tasks", "nav-more"].map(&mut bounds);
 			let buttons = Side::ALL.map(|side| bounds(id(side)));
-			let [logs, middle, add] = parts;
-			assert!((logs.width - add.width).abs() < 1.5, "{logs:?} {add:?}");
+			let [logs, middle, more] = parts;
+			assert!((logs.width - more.width).abs() < 1.5, "{logs:?} {more:?}");
 			assert!((logs.x - footer.x).abs() < 1.0);
-			assert!((add.x + add.width - footer.x - footer.width).abs() < 1.5);
+			assert!((more.x + more.width - footer.x - footer.width).abs() < 1.5);
 			assert!((middle.center_x() - footer.center_x()).abs() < 1.5);
 			assert!(middle.width >= MIDDLE - 1.0, "{width}: {middle:?}");
 			for (side, button) in Side::ALL.into_iter().zip(buttons) {
@@ -1321,7 +1320,7 @@ mod tests {
 				assert!((button.y + button.height - footer.y - footer.height).abs() < 1.5);
 			}
 			let [left, right] = buttons;
-			for (before, after) in [(logs, left), (left, middle), (middle, right), (right, add)] {
+			for (before, after) in [(logs, left), (left, middle), (middle, right), (right, more)] {
 				assert!(before.x + before.width <= after.x + 0.5, "{width}");
 			}
 		}
@@ -1404,6 +1403,7 @@ mod tests {
 				let id = match wide {
 					Wide::Logs => "activity-status".to_owned(),
 					Wide::Toggle => "panel-agenda-tasks".to_owned(),
+					Wide::More => "nav-more".to_owned(),
 					Wide::Add => "panel-add-task".to_owned(),
 					Wide::Circle(_) => format!("panel-wide-{}", slot.slug()),
 				};
@@ -1475,7 +1475,9 @@ mod tests {
 					"Month",
 					"People",
 					"Notes",
+					"Quick Note",
 					"Agenda",
+					"Boards",
 				],
 				"Record voice",
 			),

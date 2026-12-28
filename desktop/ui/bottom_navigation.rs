@@ -365,6 +365,7 @@ fn wide_picture<'a>(state: &State, wide: Wide, size: f32) -> Element<'a, Message
 				.height(size)
 				.into()
 		}
+		Wide::More => super::layered_icon(footer::more, size),
 		Wide::Add => super::footer_icon(super::FooterIcon::Manual, size),
 		Wide::Circle(choice) => iced::widget::canvas(Face::of(choice, &state.config.calendar))
 			.width(size)
@@ -736,11 +737,11 @@ mod tests {
 		click(&mut state, "choose-Month");
 		let month = Wide::Circle(Choice::Open(menu::Page::Month));
 		let wide = |state: &State| state.config.mobile.wide;
-		assert_eq!(wide(&state), [month, Wide::Toggle, Wide::Add]);
+		assert_eq!(wide(&state), [month, Wide::Toggle, Wide::More]);
 		// Two can do the same.
 		click(&mut state, "wide-left");
-		click(&mut state, "choose-Add");
-		assert_eq!(wide(&state), [Wide::Add, Wide::Toggle, Wide::Add]);
+		click(&mut state, "choose-More");
+		assert_eq!(wide(&state), [Wide::More, Wide::Toggle, Wide::More]);
 		click_text(&mut state, "Reset to default");
 		assert!(state.config.mobile.is_default());
 	}

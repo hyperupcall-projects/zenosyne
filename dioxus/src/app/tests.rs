@@ -146,13 +146,12 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 			let icons = switch_icons(&html);
 			let tasks = icons.find(crate::TASKS_SVG.as_str()).unwrap();
 			assert!(tasks < icons.find("nav-agenda-tasks-corner").unwrap());
-			let more = html.find("title=\"More\"").unwrap();
-			// The clock is in the quick menu, and only here while it runs.
+			// More is in the footer now, and the clock is in the quick menu until it runs.
+			assert!(!html.contains("title=\"More\""));
 			assert!(!html.contains("nav-clock"));
 			let life = html.find("title=\"Life\"").unwrap();
 			let settings = html.find("title=\"Settings\"").unwrap();
-			assert!(more < life && life < settings);
-			assert_eq!(html[more..life].matches("<rect").count(), 4);
+			assert!(life < settings);
 			let settings_end = settings + html[settings..].find("</button>").unwrap();
 			assert_eq!(html[settings..settings_end].matches("<line").count(), 4);
 			assert_eq!(html[settings..settings_end].matches("<circle").count(), 2);

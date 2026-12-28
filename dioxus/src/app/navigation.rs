@@ -281,12 +281,8 @@ pub(super) fn Topbar() -> Element {
 		..
 	} = navigation;
 	let Panels {
-		show_scratch,
 		mut show_more,
 		mut show_clock,
-		show_travel,
-		show_log,
-		show_about,
 		..
 	} = use_context::<Panels>();
 	let mut open_settings = move || {
@@ -298,12 +294,6 @@ pub(super) fn Topbar() -> Element {
 	let plan_nav = navigation.plan_nav();
 	let layout = plan_view().layout();
 	let plan_active = plan_menu_open() || page() == Page::Plan;
-	let more_active = show_more()
-		|| matches!(page(), Page::Dashboards | Page::Measurements)
-		|| show_travel()
-		|| show_log()
-		|| show_about()
-		|| show_scratch().is_some();
 	let place = use_memo(move || {
 		let page = page();
 		let within = match page {
@@ -404,19 +394,6 @@ pub(super) fn Topbar() -> Element {
 					{plan_menu}
 				}
 				div { class: "spacer" }
-				button {
-					class: if page() == Page::Life { "nav-tab nav-icon nav-more life-selected" } else { "nav-tab nav-icon nav-more" },
-					title: "More",
-					aria_label: "More",
-					aria_pressed: more_active.to_string(),
-					aria_expanded: show_more().to_string(),
-					onclick: move |_| {
-						show_clock.set(None);
-						plan_menu_open.set(false);
-						show_more.set(true);
-					},
-					{nav_icon(NavIcon::Masonry)}
-				}
 				timekeeping::NavbarButton {
 					view: show_clock,
 					on_open: move |()| plan_menu_open.set(false),

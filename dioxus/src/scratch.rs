@@ -31,7 +31,7 @@ pub enum Page {
 impl Page {
 	fn title(self) -> &'static str {
 		match self {
-			Page::Notepad => "Notepad",
+			Page::Notepad => "Quick Note",
 			Page::BrainDump => "Brain dump",
 		}
 	}
@@ -181,7 +181,7 @@ fn Notepad(config: Signal<Config>) -> Element {
 	let surface = crate::notes::pastel_css(Pastel::default());
 	rsx! {
 		div { class: "notepad-header",
-			div { class: "notepad-title-chip", "Notepad" }
+			div { class: "notepad-title-chip", "Quick Note" }
 			button {
 				class: "notepad-mode-action",
 				onclick: move |_| viewing.set(!viewing()),

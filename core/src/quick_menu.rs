@@ -347,9 +347,11 @@ impl Page {
 
 	/// The pages that the phone's quick menus alone lead to. More has one of
 	/// them only while no circle does.
-	pub const ONLY_HERE: [Self; 10] = [
+	pub const ONLY_HERE: [Self; 12] = [
 		Self::Timer,
 		Self::Notes,
+		Self::Notepad,
+		Self::Dashboards,
 		Self::People,
 		Self::Me,
 		Self::Habits,
@@ -697,6 +699,8 @@ pub enum Wide {
 	Logs,
 	/// Between the calendar and the task lists.
 	Toggle,
+	/// The drawer of the rest of the places in the app.
+	More,
 	/// The form that adds something.
 	Add,
 	/// What a circle can do.
@@ -706,7 +710,7 @@ pub enum Wide {
 
 impl Wide {
 	/// What the three do until someone chooses otherwise.
-	pub const USUAL: [Self; 3] = [Self::Logs, Self::Toggle, Self::Add];
+	pub const USUAL: [Self; 3] = [Self::Logs, Self::Toggle, Self::More];
 
 	/// Everything a wide button can do. What it has a way of its own to do is there
 	/// once, as that.
@@ -714,10 +718,14 @@ impl Wide {
 		let own = [
 			Choice::Open(Page::Logs),
 			Choice::Open(Page::Toggle),
+			Choice::Open(Page::More),
 			Choice::Add(QuickAction::Manual),
 		];
 		let circles = Choice::all().filter(move |choice| !own.contains(choice));
-		Self::USUAL.into_iter().chain(circles.map(Self::Circle))
+		Self::USUAL
+			.into_iter()
+			.chain([Self::Add])
+			.chain(circles.map(Self::Circle))
 	}
 
 	/// The word on the button.
@@ -725,6 +733,7 @@ impl Wide {
 		match self {
 			Self::Logs => footer::LOGS_LABEL,
 			Self::Toggle => Page::Toggle.name(),
+			Self::More => Page::More.name(),
 			Self::Add => footer::ADD_LABEL,
 			Self::Circle(choice) => choice.name(),
 		}
@@ -734,6 +743,7 @@ impl Wide {
 		match self {
 			Self::Logs => footer::LOGS_LABEL,
 			Self::Toggle => Page::Toggle.label(),
+			Self::More => Page::More.label(),
 			Self::Add => footer::ADD_LABEL,
 			Self::Circle(choice) => choice.label(),
 		}
@@ -798,7 +808,7 @@ impl Fan {
 
 	/// What a button fans out until someone chooses otherwise.
 	pub fn usual(side: Side) -> Self {
-		use Page::{Agenda, Life, Me, Month, MultiDay, Notes, People, Timer};
+		use Page::{Agenda, Dashboards, Life, Me, Month, MultiDay, Notepad, Notes, People, Timer};
 		match side {
 			Side::Left => Self::adding([
 				QuickAction::Voice,
@@ -806,13 +816,13 @@ impl Fan {
 				QuickAction::Text,
 				QuickAction::Upload,
 			]),
-			// The views go up from the nearest days out, the last of them beside
-			// Notes.
+			// The views go up from the nearest days out, with Notes and Quick
+			// Note beside Agenda and Dashboards to its right.
 			Side::Right => Self(
 				[
 					&[Timer, MultiDay, Me][..],
 					&[Life, Month, People],
-					&[Notes, Agenda],
+					&[Notes, Notepad, Agenda, Dashboards],
 				]
 				.map(|rung| rung.iter().copied().map(Choice::Open).collect())
 				.into(),
@@ -991,6 +1001,7 @@ impl MobileSettings {
 		let wide = self.wide.iter().map(|wide| match wide {
 			Wide::Logs => Choice::Open(Page::Logs),
 			Wide::Toggle => Choice::Open(Page::Toggle),
+			Wide::More => Choice::Open(Page::More),
 			Wide::Add => Choice::Add(QuickAction::Manual),
 			Wide::Circle(choice) => *choice,
 		});
@@ -1111,13 +1122,16 @@ mod tests {
 		let (people, me) = (middle(Page::People), middle(Page::Me));
 		assert!(me.0 > 0.0 && (people.0 - me.0).abs() < CIRCLE / 2.0);
 		assert!(me.1 < people.1);
-		// Notes is at the top left.
+		// Notes and Quick Note sit left of Agenda on the top rung, Dashboards right.
 		let notes = middle(Page::Notes);
-		assert!(notes.0 < 0.0);
+		let notepad = middle(Page::Notepad);
+		let agenda = middle(Page::Agenda);
+		let dashboards = middle(Page::Dashboards);
+		assert!(notes.0 < notepad.0 && notepad.0 < agenda.0 && agenda.0 < dashboards.0);
 		assert!(
 			circles
 				.iter()
-				.all(|(_, spot)| spot.middle().1 <= notes.1 + 0.001)
+				.all(|(_, spot)| spot.middle().1 <= agenda.1 + 0.001)
 		);
 	}
 
@@ -1202,17 +1216,17 @@ mod tests {
 		let month = Wide::Circle(Choice::Open(Page::Month));
 		let picked = settings.edit(Edit::ChooseWide(Slot::Middle, month));
 		assert_eq!(picked, Some(Part::Wide(Slot::Middle)));
-		assert_eq!(settings.wide, [Wide::Logs, month, Wide::Add]);
+		assert_eq!(settings.wide, [Wide::Logs, month, Wide::More]);
 		// Its circle stays.
 		assert!(settings.place(Choice::Open(Page::Month)).is_some());
-		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Add));
-		assert_eq!(settings.wide, [Wide::Add, month, Wide::Add]);
+		settings.edit(Edit::ChooseWide(Slot::Left, Wide::More));
+		assert_eq!(settings.wide, [Wide::More, month, Wide::More]);
 		assert!(!settings.is_usual(Side::Left) && !settings.is_usual(Side::Right));
 		settings.edit(Edit::Reset(Side::Left));
 		assert!(settings.is_default());
 
 		let all: Vec<_> = Wide::all().collect();
-		// Logs, the toggle and adding by hand are there once each.
+		// Logs, the toggle, More and adding by hand are there once each.
 		assert_eq!(all.len(), Choice::all().count());
 		for (index, wide) in all.iter().enumerate() {
 			let label = wide.label().to_lowercase();
@@ -1269,7 +1283,7 @@ mod tests {
 		}
 		// Each has a name of its own, short enough for its circle.
 		for (index, choice) in Choice::all().enumerate() {
-			assert!(choice.name().chars().count() <= 9, "{choice}");
+			assert!(choice.name().chars().count() <= 10, "{choice}");
 			let same = |other: &Choice| other.name() == choice.name();
 			assert_eq!(Choice::all().position(|other| same(&other)), Some(index));
 		}
@@ -1278,7 +1292,11 @@ mod tests {
 	/// They are kept by the same words, and a wide button has its own way to.
 	#[test]
 	fn the_logs_and_the_toggle_are_the_same_on_a_wide_button_as_on_a_circle() {
-		for (page, wide) in [(Page::Logs, Wide::Logs), (Page::Toggle, Wide::Toggle)] {
+		for (page, wide) in [
+			(Page::Logs, Wide::Logs),
+			(Page::Toggle, Wide::Toggle),
+			(Page::More, Wide::More),
+		] {
 			let kept = serde_json::to_value(Wide::Circle(Choice::Open(page))).unwrap();
 			assert_eq!(serde_json::from_value::<Wide>(kept).unwrap(), wide);
 		}
@@ -1457,10 +1475,9 @@ mod tests {
 			assert_eq!(slide(angle, 247.0, None), circle, "{angle}°");
 			assert_eq!(slide(angle, 600.0, None), None, "{angle}°");
 		}
-		// The last rung has only its middle circle, so beside it the one before
+		// The last rung has only its middle circles, so beside them the one before
 		// is the last there is.
-		let counts = Fan::usual(Side::Right).counts();
-		let spots = spots(Side::Right, &counts);
+		let spots = spots(Side::Right, &[3, 3, 2]);
 		let slide = |angle: f32, distance: f32| {
 			let (y, x) = angle.to_radians().sin_cos();
 			aim(&spots, x * distance, y * distance, Some(3))

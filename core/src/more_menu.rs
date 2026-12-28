@@ -35,22 +35,21 @@ pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
 /// Its logs are in the footer instead, while a button there has them, and its
-/// alarms are in the clock beside this menu. Notes, People and Me are in the
-/// quick menus, and join these only while
+/// alarms are in the clock beside this menu. Notes, Quick Note, Dashboards,
+/// People and Me are in the quick menus, and join these only while
 /// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
-pub const ROWS: [&[Item]; 4] = [
-	&[Item::Notepad],
-	&[Item::Dashboards, Item::Measurements],
+pub const ROWS: [&[Item]; 3] = [
+	&[Item::Measurements],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Routines, Item::About],
 ];
 
 /// The phone's tiles. Its clock, which has the alarms too, and its notes,
-/// people, Me, habits, Food Tracker, screen time and Fitness Tracker are in the
+/// Quick Note, dashboards, people, Me, habits, Food Tracker, screen time,
+/// Cardio, Strength and Flow are in the
 /// [quick menus](crate::quick_menu::Page::ONLY_HERE), and only join these while
 /// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
-pub const PHONE_ROWS: [&[Item]; 3] = [
-	&[Item::Notepad, Item::Dashboards],
+pub const PHONE_ROWS: [&[Item]; 2] = [
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Measurements, Item::About],
 ];
@@ -104,7 +103,7 @@ impl Item {
 		match self {
 			Self::Clock => "Clock",
 			Self::Tree => "Tree",
-			Self::Notepad => "Notepad",
+			Self::Notepad => "Quick Note",
 			Self::Habits => "Habits",
 			Self::Notes => "Notes",
 			Self::Dashboards => "Dashboards",
@@ -560,8 +559,6 @@ mod tests {
 		assert_eq!(
 			items,
 			[
-				Item::Notepad,
-				Item::Dashboards,
 				Item::Travel,
 				Item::BrainDump,
 				Item::Measurements,
@@ -584,13 +581,18 @@ mod tests {
 		assert_eq!(
 			ROWS,
 			[
-				&[Item::Notepad][..],
-				&[Item::Dashboards, Item::Measurements],
+				&[Item::Measurements][..],
 				&[Item::Travel, Item::BrainDump],
 				&[Item::Routines, Item::About],
 			],
 		);
-		for item in [Item::Notes, Item::Me, Item::People] {
+		for item in [
+			Item::Notes,
+			Item::Notepad,
+			Item::Dashboards,
+			Item::Me,
+			Item::People,
+		] {
 			assert!(!ROWS.iter().any(|row| row.contains(&item)), "{item:?}");
 		}
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Routines)));

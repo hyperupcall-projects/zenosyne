@@ -141,8 +141,9 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				Page::Alarms => return open_clock(state, Some(Tab::Alarm)),
 				Page::Clock => return open_clock(state, None),
 				Page::More => {
-					state.popup = Some(Popup::MoreMenu);
-					state.activity.open = false;
+					if state.toggle_popup(Popup::MoreMenu) {
+						state.activity.open = false;
+					}
 					return Task::none();
 				}
 				Page::Logs => {

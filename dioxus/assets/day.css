@@ -4956,6 +4956,7 @@ select.client-input:enabled {
     }
 
     .panel-activity > span,
+    .panel-more > span,
     .panel-add > span,
     .panel-wide > .panel-wide-name {
         display: none;
@@ -4964,6 +4965,7 @@ select.client-input:enabled {
 
 .panel-activity,
 .panel-switch,
+.panel-more,
 .panel-add,
 .panel-wide {
     appearance: none;
@@ -5035,6 +5037,22 @@ select.client-input:enabled {
 }
 
 .panel-wide:enabled:active {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-more svg {
+    flex: none;
+    width: 23px;
+    height: 23px;
+}
+
+.panel-more[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+.panel-more:active {
     background: var(--footer-pressed);
     transition: none;
 }
@@ -7093,10 +7111,9 @@ select.client-input:enabled {
         display: flex;
     }
 
-    .nav-card .nav-more.life-selected {
+    .panel-footer .nav-more.life-selected {
         background: var(--accent-soft);
         color: var(--on-accent-soft);
-        box-shadow: var(--shadow-nav);
     }
 }
 

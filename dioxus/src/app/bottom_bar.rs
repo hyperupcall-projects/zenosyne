@@ -16,15 +16,30 @@ pub(super) struct Activity {
 #[component]
 pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 	let Session { config, .. } = use_context::<Session>();
+	let Navigation {
+		page,
+		mut plan_menu_open,
+		..
+	} = use_context::<Navigation>();
 	let Panels {
 		mut show_create,
 		mut create_capture,
+		show_scratch,
+		mut show_more,
+		mut show_clock,
+		show_travel,
 		mut show_log,
+		show_about,
 		..
 	} = use_context::<Panels>();
 	let choose = quick_menu::use_choose();
 	let is_current = quick_menu::use_is_current();
 	let settings = config.read();
+	let more_active = show_more()
+		|| page() == Page::Measurements
+		|| show_travel()
+		|| show_about()
+		|| show_scratch().is_some_and(|p| p == scratch::Page::BrainDump);
 	let buttons = Slot::ALL.map(|slot| {
 		// The one in the middle is narrower.
 		let middle = slot == Slot::Middle;
@@ -55,6 +70,29 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 					"panel-switch"
 				};
 				rsx! { navigation::AgendaTasks { class } }
+			}
+			Wide::More => {
+				let base = if page() == Page::Life {
+					"panel-more nav-more life-selected"
+				} else {
+					"panel-more nav-more"
+				};
+				rsx! {
+					button {
+						class: class(base),
+						title: "More",
+						aria_label: "More",
+						aria_pressed: more_active.to_string(),
+						aria_expanded: show_more().to_string(),
+						onclick: move |_| {
+							show_clock.set(None);
+							plan_menu_open.set(false);
+							show_more.set(true);
+						},
+						{nav_icon(NavIcon::Masonry)}
+						span { "More" }
+					}
+				}
 			}
 			Wide::Add => rsx! {
 				button {
@@ -160,14 +198,19 @@ mod tests {
 	}
 
 	#[test]
-	fn the_usual_buttons_are_logs_the_toggle_and_add() {
+	fn the_usual_buttons_are_logs_the_toggle_and_more() {
 		let html = drawn(MobileSettings::default(), true);
 		let bar = bar(&html);
-		let places = ["panel-activity", "panel-switch panel-middle", "panel-add"]
-			.map(|class| bar.find(&format!("class=\"{class}\"")).expect(class));
+		let places = [
+			"panel-activity",
+			"panel-switch panel-middle",
+			"panel-more nav-more",
+		]
+		.map(|class| bar.find(&format!("class=\"{class}\"")).expect(class));
 		assert!(places.is_sorted(), "{bar}");
 		assert_eq!(bar.matches("panel-quick-space").count(), 2);
 		assert!(!bar.contains("panel-wide"));
+		assert_eq!(bar[places[2]..].matches("<rect").count(), 4);
 	}
 
 	#[test]

@@ -54,6 +54,7 @@ fn wide_picture(wide: Wide, calendar: &CalendarSettings) -> Element {
 			crate::NavIcon::Calendar,
 			crate::NavIcon::Tasks,
 		),
+		Wide::More => crate::more::layered_icon("panel-footer-icon", "more", footer::more(false)),
 		Wide::Add => crate::app::footer_picture("manual", footer::MANUAL),
 		Wide::Circle(choice) => picture(choice, calendar),
 	}
@@ -457,11 +458,13 @@ pub(super) mod tests {
 			("Multi-day. Rung 1, circle 2", true),
 			("Month. Rung 2, circle 2", true),
 			("Notes. Rung 3, circle 1", true),
-			("Agenda. Rung 3, circle 2", true),
+			("Quick Note. Rung 3, circle 2", true),
+			("Agenda. Rung 3, circle 3", true),
+			("Dashboards. Rung 3, circle 4", true),
 			("Me. Rung 1, circle 3", true),
 			("Add a circle to rung 1", true),
 			("Add a circle to rung 2", true),
-			("Add a circle to rung 3", true),
+			("Add a circle to rung 3", false),
 			("Add a rung", false),
 			("Record voice", false),
 		] {
@@ -479,7 +482,7 @@ pub(super) mod tests {
 		let places = [
 			"Logs. Left wide button",
 			"Toggle timeline and tasks. Middle wide button",
-			"Add. Right wide button",
+			"More. Right wide button",
 		]
 		.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
 		assert!(places.is_sorted());
