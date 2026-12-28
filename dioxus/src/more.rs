@@ -131,6 +131,8 @@ pub(crate) fn moving_icon(
 						path {
 							class: part(index),
 							d: svg_path(layer.shape),
+							// For lines that are drawn in: see `motion::icon::css`.
+							"pathLength": "1",
 							fill: "none", stroke: "var(--footer-{name}-{index})", stroke_width: "{width}",
 						}
 					},

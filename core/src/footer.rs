@@ -5,9 +5,10 @@
 //! The desktop and the phone both draw their footers from here, in the same
 //! strokes as the More menu's pictures, so the two cannot drift apart.
 
-use crate::more_menu::Shape;
+use crate::more_menu::{MASONRY_TILE_RADIUS, MASONRY_TILES, Shape};
 use crate::theme::plan_layout::{self, PlanLayout};
-use crate::theme::{clock_icon, life_tree};
+use crate::theme::settings_sliders::{self, Slider};
+use crate::theme::{calendar_page, clock_icon, life_tree};
 use iced_core::Color;
 
 /// What the footer's Add button says beside its hand, and the heading of the
@@ -30,9 +31,13 @@ pub const RETRYING_LABEL: &str = "Retrying...";
 /// Something failed and its log entry has not been looked at yet.
 pub const ERROR_LABEL: &str = "Error";
 
-/// The part of Settings that says what the footer's buttons do, first among the
-/// preferences of each app.
+/// The section of Settings about getting around, which is the same in both apps.
+/// Database sync shares what is chosen there.
+pub const NAVIGATION_PREFERENCES: &str = "Navigation preferences";
+/// The part of it that says what the footer's buttons do.
 pub const BOTTOM_NAVIGATION: &str = "Bottom Navigation";
+/// Puts back what the drawing of the footer shows.
+pub const RESET_NAVIGATION: &str = "Reset to default";
 
 /// What each button says when the pointer rests on it.
 pub const LOGS_TIP: &str = "View logs";
@@ -661,6 +666,14 @@ pub fn month(dark: bool) -> Vec<Layer> {
 	plan(PlanLayout::Month, dark)
 }
 
+pub fn week(dark: bool) -> Vec<Layer> {
+	plan(PlanLayout::Week, dark)
+}
+
+pub fn two_weeks(dark: bool) -> Vec<Layer> {
+	plan(PlanLayout::TwoWeeks, dark)
+}
+
 pub fn agenda(dark: bool) -> Vec<Layer> {
 	plan(PlanLayout::AgendaList, dark)
 }
@@ -829,12 +842,352 @@ pub fn me(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// A rounded rectangle, from its (x, y, width, height).
+fn block([x, y, width, height]: [f32; 4], radius: f32) -> Shape {
+	Shape::RoundedRect {
+		x,
+		y,
+		width,
+		height,
+		radius,
+	}
+}
+
+fn painted(shape: Shape, color: Color) -> Layer {
+	Layer {
+		shape,
+		paint: Paint::Fill(color),
+	}
+}
+
+/// The menu bar's calendar page: its header, its two rings, then its days. Each
+/// length is multiplied by `scale`.
+fn calendar(dark: bool, scale: f32) -> Vec<Layer> {
+	let ink = rgb(if dark { 0xF7_FA_FC } else { 0x1A_20_2C });
+	let plain = Color {
+		a: calendar_page::PLAIN_DAY_ALPHA,
+		..ink
+	};
+	let part = |bounds: [f32; 4], radius: f32, color| {
+		painted(block(bounds.map(|at| at * scale), radius * scale), color)
+	};
+	let [header, ..] = calendar_page::colors(dark);
+	let mut layers = vec![part(
+		calendar_page::HEADER,
+		calendar_page::HEADER_RADIUS,
+		header,
+	)];
+	let rings = calendar_page::RINGS.into_iter();
+	layers.extend(rings.map(|ring| part(ring, calendar_page::RING_RADIUS, ink)));
+	let days = calendar_page::DAYS.into_iter();
+	layers.extend(days.map(|(day, accent)| {
+		let color = accent.map_or(plain, |accent| accent.color(dark));
+		part(day, calendar_page::DAY_RADIUS, color)
+	}));
+	layers
+}
+
+/// Timeline: the menu bar's calendar page.
+pub fn timeline(dark: bool) -> Vec<Layer> {
+	calendar(dark, 1.0)
+}
+
+/// Tasks: the menu bar's green tile, then its check.
+pub fn tasks(dark: bool) -> Vec<Layer> {
+	let tile = block([1.8, 1.8, 20.4, 20.4], 5.8);
+	vec![
+		fill(tile, if dark { 0x1A_A2_5B } else { 0x12_81_4A }),
+		stroke(
+			Shape::Lines(&[(7.1, 12.0), (10.7, 15.6), (17.3, 8.5)]),
+			0xFF_FF_FF,
+			2.7,
+		),
+	]
+}
+
+/// The switch between the two: the calendar, with the tasks in its corner. The
+/// last three layers are the tasks, and the first of those sets them apart.
+pub fn toggle(dark: bool) -> Vec<Layer> {
+	let mut layers = calendar(dark, 0.78);
+	layers.extend([
+		fill(
+			block([10.3, 10.3, 13.4, 13.4], 4.2),
+			if dark { 0x2D_37_48 } else { 0xFF_FF_FF },
+		),
+		fill(
+			block([11.5, 11.5, 11.0, 11.0], 3.1),
+			if dark { 0x1A_A2_5B } else { 0x12_81_4A },
+		),
+		stroke(
+			Shape::Lines(&[(14.4, 17.0), (16.3, 18.9), (19.8, 15.1)]),
+			0xFF_FF_FF,
+			1.7,
+		),
+	]);
+	layers
+}
+
+/// More: the menu bar's four tiles.
+pub fn more(dark: bool) -> Vec<Layer> {
+	let tiles = MASONRY_TILES.into_iter();
+	tiles
+		.map(|(item, tile)| painted(block(tile, MASONRY_TILE_RADIUS), item.color(dark)))
+		.collect()
+}
+
+/// For each slider of the menu bar's picture: its active track, then the rest of
+/// it.
+const TRACKS: [&[(f32, f32)]; 4] = {
+	use settings_sliders::SLIDERS;
+	const TOP: Slider = SLIDERS[0];
+	const BOTTOM: Slider = SLIDERS[1];
+	[
+		&[(TOP.active_track().0, TOP.y), (TOP.active_track().1, TOP.y)],
+		&[(TOP.rest_track().0, TOP.y), (TOP.rest_track().1, TOP.y)],
+		&[
+			(BOTTOM.active_track().0, BOTTOM.y),
+			(BOTTOM.active_track().1, BOTTOM.y),
+		],
+		&[
+			(BOTTOM.rest_track().0, BOTTOM.y),
+			(BOTTOM.rest_track().1, BOTTOM.y),
+		],
+	]
+};
+
+/// Settings: the menu bar's two sliders, each of them its active track, the rest
+/// of it, and its knob.
+pub fn settings(dark: bool) -> Vec<Layer> {
+	let ink = rgb(if dark { 0xF7_FA_FC } else { 0x1A_20_2C });
+	let line = |shape, color| Layer {
+		shape,
+		paint: Paint::Stroke {
+			color,
+			width: settings_sliders::STROKE_WIDTH,
+		},
+	};
+	let accents = settings_sliders::colors(dark);
+	let sliders = settings_sliders::SLIDERS.into_iter().zip(accents);
+	sliders
+		.enumerate()
+		.flat_map(|(index, (slider, accent))| {
+			let knob = Shape::Circle {
+				x: slider.knob_x,
+				y: slider.y,
+				radius: settings_sliders::KNOB_RADIUS,
+			};
+			[
+				line(Shape::Lines(TRACKS[2 * index]), accent),
+				line(Shape::Lines(TRACKS[2 * index + 1]), ink),
+				line(knob, accent),
+			]
+		})
+		.collect()
+}
+
+/// Clock: a clock for the wall. Its two hands are the third and fourth layers,
+/// the hour first.
+pub fn clock(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let circle = |radius| Shape::Circle {
+		x: 12.0,
+		y: 12.0,
+		radius,
+	};
+	let ink = pick(0x2D_37_48, 0xED_F2_F7);
+	vec![
+		fill(circle(9.6), pick(0xF3_EC_FC, 0x3C_2A_5E)),
+		stroke(circle(9.6), pick(0x75_44_A5, 0xC7_A8_ED), 2.2),
+		stroke(Shape::Lines(&[(12.0, 12.0), (15.6, 14.1)]), ink, 2.1),
+		stroke(Shape::Lines(&[(12.0, 12.0), (12.0, 5.9)]), ink, 1.7),
+		fill(circle(1.4), pick(0xD6_8A_12, 0xF2_C1_4E)),
+	]
+}
+
+/// Alarms: a red alarm clock with two brass bells.
+pub fn alarms(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let circle = |x, y, radius| Shape::Circle { x, y, radius };
+	let foot = pick(0x4A_55_68, 0xCB_D5_E0);
+	let brass = pick(0xD6_8A_12, 0xF2_C1_4E);
+	vec![
+		stroke(Shape::Lines(&[(7.0, 19.0), (5.2, 21.6)]), foot, 2.0),
+		stroke(Shape::Lines(&[(17.0, 19.0), (18.8, 21.6)]), foot, 2.0),
+		fill(circle(5.7, 5.6, 3.3), brass),
+		fill(circle(18.3, 5.6, 3.3), brass),
+		fill(circle(12.0, 13.0, 8.6), pick(0xD6_3A_3A, 0xF5_7A_7A)),
+		fill(circle(12.0, 13.0, 6.2), 0xFF_FF_FF),
+		stroke(
+			Shape::Lines(&[(12.0, 9.2), (12.0, 13.0), (14.7, 14.6)]),
+			0x2D_37_48,
+			1.7,
+		),
+	]
+}
+
+/// Notepad: a yellow pad bound at the top. The third layer is its first sheet and
+/// the two after it what is written there. The last two are the rings.
+pub fn notepad(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let pad = block([4.0, 3.8, 16.0, 18.2], 2.2);
+	let ring = |x| Shape::RoundedRect {
+		x,
+		y: 1.8,
+		width: 2.0,
+		height: 4.6,
+		radius: 1.0,
+	};
+	let steel = pick(0x4A_55_68, 0xCB_D5_E0);
+	vec![
+		fill(pad, pick(0xE0_9A_1B, 0xD9_9A_2B)),
+		stroke(pad, pick(0x9A_62_08, 0xB0_7A_1C), 1.2),
+		fill(
+			block([5.4, 5.4, 13.2, 15.0], 1.2),
+			pick(0xFF_E9_A8, 0xFF_E3_94),
+		),
+		stroke(Shape::Lines(&[(8.0, 11.2), (16.0, 11.2)]), 0x8A_6A_1E, 1.5),
+		stroke(Shape::Lines(&[(8.0, 15.4), (13.0, 15.4)]), 0x8A_6A_1E, 1.5),
+		fill(ring(7.6), steel),
+		fill(ring(14.4), steel),
+	]
+}
+
+/// Brain dump: a thought cloud, then the two bubbles that lead to it, the nearer
+/// one first.
+pub fn brain_dump(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let cloud = Shape::Curve {
+		from: (6.6, 15.6),
+		through: &[
+			[(3.8, 15.6), (2.0, 13.8), (2.0, 11.5)],
+			[(2.0, 9.3), (3.6, 7.6), (5.8, 7.4)],
+			[(6.4, 4.6), (8.8, 2.6), (11.8, 2.6)],
+			[(14.9, 2.6), (17.4, 4.5), (18.0, 7.3)],
+			[(20.4, 7.5), (22.0, 9.3), (22.0, 11.5)],
+			[(22.0, 13.8), (20.2, 15.6), (17.6, 15.6)],
+			[(13.9, 15.6), (10.3, 15.6), (6.6, 15.6)],
+		],
+	};
+	let bubble = |x, y, radius| Shape::Circle { x, y, radius };
+	let edge = pick(0x6B_46_C1, 0xA9_84_EC);
+	vec![
+		fill(cloud, pick(0xD3_C3_F7, 0xD9_CB_FA)),
+		stroke(cloud, edge, 1.6),
+		fill(bubble(8.2, 18.9, 1.8), edge),
+		fill(bubble(5.2, 21.7, 1.2), edge),
+	]
+}
+
+/// Dashboards: a panel, then the three bars of its chart.
+pub fn dashboards(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let bar = |x, height| block([x, 18.0 - height, 3.0, height], 0.9);
+	vec![
+		fill(FRAME, pick(0xF7_FA_FC, 0x2D_37_48)),
+		stroke(FRAME, pick(0x71_80_96, 0xCB_D5_E0), FRAME_WIDTH),
+		fill(bar(6.3, 5.4), pick(0x2B_6C_B0, 0x63_B3_ED)),
+		fill(bar(10.5, 11.2), pick(0xE6_76_17, 0xF6_99_3F)),
+		fill(bar(14.7, 8.0), pick(0x2F_85_5A, 0x68_D3_91)),
+	]
+}
+
+/// Measurements: a yellow ruler, then its marks from left to right.
+pub fn measurements(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let ruler = block([1.4, 7.0, 21.2, 10.0], 1.8);
+	let ink = 0x5C_45_06;
+	vec![
+		fill(ruler, pick(0xF6_C9_45, 0xFF_D8_6B)),
+		stroke(ruler, pick(0x9A_6F_08, 0xB9_8A_1E), 1.4),
+		stroke(Shape::Lines(&[(5.4, 7.6), (5.4, 10.6)]), ink, 1.4),
+		stroke(Shape::Lines(&[(9.8, 7.6), (9.8, 12.6)]), ink, 1.4),
+		stroke(Shape::Lines(&[(14.2, 7.6), (14.2, 10.6)]), ink, 1.4),
+		stroke(Shape::Lines(&[(18.6, 7.6), (18.6, 12.6)]), ink, 1.4),
+	]
+}
+
+/// Travel: a red map pin, over the spot on the ground that it marks.
+pub fn travel(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let pin = Shape::Curve {
+		from: (12.0, 21.2),
+		through: &[
+			[(8.2, 16.8), (5.0, 13.4), (5.0, 9.2)],
+			[(5.0, 5.2), (8.1, 2.2), (12.0, 2.2)],
+			[(15.9, 2.2), (19.0, 5.2), (19.0, 9.2)],
+			[(19.0, 13.4), (15.8, 16.8), (12.0, 21.2)],
+		],
+	};
+	vec![
+		stroke(
+			Shape::Lines(&[(8.0, 21.6), (16.0, 21.6)]),
+			pick(0x0F_76_6E, 0x4F_D1_C5),
+			2.0,
+		),
+		fill(pin, pick(0xE5_48_4D, 0xF2_66_6A)),
+		stroke(pin, pick(0xA8_24_2C, 0xB9_3A_40), 1.2),
+		fill(
+			Shape::Circle {
+				x: 12.0,
+				y: 9.2,
+				radius: 2.8,
+			},
+			0xFF_FF_FF,
+		),
+	]
+}
+
+/// Routines: a sun, and the arrow that comes back around it, whose head is the
+/// last layer.
+pub fn routines(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let arrow = pick(0x43_38_CA, 0x81_8C_F8);
+	vec![
+		fill(
+			Shape::Circle {
+				x: 12.0,
+				y: 12.0,
+				radius: 3.9,
+			},
+			pick(0xF5_A6_23, 0xFF_C8_57),
+		),
+		stroke(
+			Shape::Arc {
+				x: 12.0,
+				y: 12.0,
+				radius: 8.4,
+				from: 40.0,
+				to: 318.0,
+			},
+			arrow,
+			2.6,
+		),
+		fill(
+			Shape::Polygon(&[(21.6, 2.6), (21.6, 9.8), (14.4, 9.8)]),
+			arrow,
+		),
+	]
+}
+
+/// About: a lowercase i in an orange circle, with its dot last.
+pub fn about(dark: bool) -> Vec<Layer> {
+	let circle = |y, radius| Shape::Circle { x: 12.0, y, radius };
+	vec![
+		fill(
+			circle(12.0, 10.0),
+			if dark { 0xED_8A_3C } else { 0xD0_61_1F },
+		),
+		stroke(Shape::Lines(&[(12.0, 11.4), (12.0, 17.0)]), 0xFF_FF_FF, 2.4),
+		fill(circle(7.3, 1.5), 0xFF_FF_FF),
+	]
+}
+
 /// Draws a picture's layers for a dark or light theme.
 pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 19] = [
+pub const LAYERED: [(&str, Picture); 35] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -854,6 +1207,22 @@ pub const LAYERED: [(&str, Picture); 19] = [
 	("notes", notes),
 	("people", people),
 	("me", me),
+	("week", week),
+	("two-weeks", two_weeks),
+	("timeline", timeline),
+	("tasks", tasks),
+	("toggle", toggle),
+	("more", more),
+	("settings", settings),
+	("clock", clock),
+	("alarms", alarms),
+	("notepad", notepad),
+	("brain-dump", brain_dump),
+	("dashboards", dashboards),
+	("measurements", measurements),
+	("travel", travel),
+	("routines", routines),
+	("about", about),
 ];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in

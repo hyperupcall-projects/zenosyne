@@ -2595,6 +2595,12 @@ pub(crate) fn key_message(
 	if state.screen == Screen::Settings && state.sleep_alarm_editor.is_some() {
 		return escape(Message::SleepAlarms(crate::sleep_alarms::Action::Close));
 	}
+	if state.screen == Screen::Settings && state.bottom_navigation.selected.is_some() {
+		use crate::ui::bottom_navigation::Action;
+		return escape(Message::Settings(SettingsMessage::BottomNavigation(
+			Action::Close,
+		)));
+	}
 	if state.open_sleep_details().is_some() {
 		return escape(Message::Settings(SettingsMessage::SleepDetailsClosed));
 	}

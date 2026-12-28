@@ -69,16 +69,13 @@ const DELAY: Duration = Duration::from_millis(35);
 /// The same hold duration as in the phone's `quick_menu.js`.
 const HOLD: Duration = Duration::from_millis(400);
 
-/// Whether the desktop has a page. The others record with, or measure, the phone.
-pub(super) fn has(page: Page) -> bool {
-	!matches!(page, Page::Food | Page::ScreenTime | Page::Fitness)
-}
-
 /// What a circle or a wide button does, unless only the phone can.
 pub(super) fn message(choice: Choice) -> Option<NavigationMessage> {
 	match choice {
 		Choice::Add(action) => Some(NavigationMessage::QuickAction(action)),
-		Choice::Open(page) => has(page).then_some(NavigationMessage::QuickPage(page)),
+		Choice::Open(page) => page
+			.on_desktop()
+			.then_some(NavigationMessage::QuickPage(page)),
 	}
 }
 
@@ -100,13 +97,32 @@ fn showing(state: &State, page: Page) -> bool {
 	let screen = match page {
 		Page::MultiDay => return state.view == CalendarView::Day && super::plan_active(state),
 		Page::Month => return state.view == CalendarView::Month,
+		Page::Week => return state.view == CalendarView::Week,
+		Page::TwoWeeks => return state.view == CalendarView::TwoWeek,
 		Page::Agenda => return state.view == CalendarView::Schedule,
+		Page::Tasks => {
+			let current = state.current_agenda_or_tasks();
+			return current.is_some_and(Screen::is_task_list);
+		}
+		Page::Timeline => Screen::Calendar,
 		Page::Life => Screen::Life,
 		Page::Notes => Screen::Notes,
 		Page::People => Screen::People,
 		Page::Me => Screen::Me,
 		Page::Habits => Screen::Habits,
-		Page::Timer | Page::Food | Page::ScreenTime | Page::Fitness => return false,
+		Page::Routines => Screen::Routines,
+		Page::Notepad => Screen::Notepad,
+		Page::BrainDump => Screen::BrainDump,
+		Page::Dashboards => Screen::Dashboards,
+		Page::Measurements => Screen::Measurements,
+		Page::Travel => Screen::Travel,
+		Page::Settings => Screen::Settings,
+		Page::About => Screen::About,
+		// These open over the page, or lead away from it.
+		Page::Toggle | Page::Timer | Page::Clock | Page::Alarms | Page::More | Page::Logs => {
+			return false;
+		}
+		Page::Food | Page::ScreenTime | Page::Fitness => return false,
 	};
 	!state.range_view_active() && state.screen == screen
 }
@@ -1374,23 +1390,35 @@ mod tests {
 
 	#[test]
 	fn a_wide_button_of_any_page_fits_any_panel() {
+		let check = |width: f32, slots: &[Slot], wide: Wide| {
+			let mut state = state();
+			state.sidebar.as_mut().unwrap().width = width;
+			for slot in slots {
+				state.config.mobile.edit(Edit::ChooseWide(*slot, wide));
+			}
+			let mut ui = simulator(&state, width + state.screen_margin_width());
+			let footer = ui.find(Id::new("panel-footer")).unwrap().bounds();
+			for slot in slots {
+				let id = match wide {
+					Wide::Logs => "activity-status".to_owned(),
+					Wide::Toggle => "panel-agenda-tasks".to_owned(),
+					Wide::Add => "panel-add-task".to_owned(),
+					Wide::Circle(_) => format!("panel-wide-{}", slot.slug()),
+				};
+				let button = ui.find(Id::from(id)).unwrap().bounds();
+				assert!(footer.x <= button.x + 0.5, "{wide}");
+				assert!(button.x + button.width <= footer.x + footer.width + 0.5);
+			}
+		};
 		for width in [180.0, 260.0, 400.0] {
 			for wide in Wide::all() {
-				for slot in Slot::ALL {
-					let mut state = state();
-					state.sidebar.as_mut().unwrap().width = width;
-					state.config.mobile.edit(Edit::ChooseWide(slot, wide));
-					let mut ui = simulator(&state, width + state.screen_margin_width());
-					let footer = ui.find(Id::new("panel-footer")).unwrap().bounds();
-					let id = match wide {
-						Wide::Logs => "activity-status".to_owned(),
-						Wide::Toggle => "panel-agenda-tasks".to_owned(),
-						Wide::Add => "panel-add-task".to_owned(),
-						Wide::Circle(_) => format!("panel-wide-{}", slot.slug()),
-					};
-					let button = ui.find(Id::from(id)).unwrap().bounds();
-					assert!(footer.x <= button.x + 0.5, "{wide}");
-					assert!(button.x + button.width <= footer.x + footer.width + 0.5);
+				// Those with an id for each slot are looked at together.
+				if matches!(wide, Wide::Circle(_)) {
+					check(width, &Slot::ALL, wide);
+				} else {
+					Slot::ALL
+						.iter()
+						.for_each(|slot| check(width, &[*slot], wide));
 				}
 			}
 		}
@@ -1513,6 +1541,54 @@ mod tests {
 				assert!(!showing(&state, other), "{other:?}");
 			}
 		}
+	}
+
+	/// Every place a circle can go to leads there from any page.
+	#[test]
+	fn every_page_the_desktop_has_opens() {
+		use zenosyne_core::timekeeping::Tab;
+		for page in Page::ALL.into_iter().filter(|page| page.on_desktop()) {
+			let mut state = state();
+			state.screen = Screen::Life;
+			if page == Page::Life {
+				state.screen = Screen::Notes;
+			}
+			let open = message(Choice::Open(page)).unwrap();
+			apply(&mut state, vec![Message::Navigation(open)]);
+			match page {
+				Page::Timer | Page::Alarms | Page::Clock => {
+					assert_eq!(state.popup, Some(Popup::Clock), "{page:?}");
+					let tab = match page {
+						Page::Timer => Tab::Timer,
+						Page::Alarms => Tab::Alarm,
+						_ => Tab::default(),
+					};
+					assert_eq!(state.timekeeping.tab, tab);
+				}
+				Page::More => assert_eq!(state.popup, Some(Popup::MoreMenu)),
+				Page::Logs => assert!(state.activity.open),
+				Page::Toggle => assert!(state.current_agenda_or_tasks().is_some()),
+				_ => assert!(showing(&state, page), "{page:?}"),
+			}
+		}
+	}
+
+	#[test]
+	fn the_toggle_goes_back_and_forth_from_a_circle_too() {
+		let mut state = state();
+		let toggle = Choice::Open(Page::Toggle);
+		let place = Place {
+			side: Side::Left,
+			rung: 0,
+			circle: 0,
+		};
+		state.config.mobile.edit(Edit::Choose(place, toggle));
+		let mut seen = Vec::new();
+		for _ in 0..3 {
+			slide(&mut state, toggle);
+			seen.push(state.current_agenda_or_tasks().unwrap().is_task_list());
+		}
+		assert!(seen[0] != seen[1] && seen[0] == seen[2], "{seen:?}");
 	}
 
 	#[test]

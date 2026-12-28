@@ -85,9 +85,12 @@ impl Nav {
 	/// The button that moves when the footer opens `page`.
 	pub fn of(page: Page) -> Self {
 		match page {
-			Page::MultiDay | Page::Month | Page::Agenda => Self::Plan,
-			Page::Timer => Self::Clock,
+			Page::MultiDay | Page::Week | Page::TwoWeeks | Page::Month | Page::Agenda => Self::Plan,
+			Page::Timeline | Page::Tasks | Page::Toggle => Self::AgendaTasks,
+			Page::Timer | Page::Clock | Page::Alarms => Self::Clock,
 			Page::Life => Self::Life,
+			Page::More => Self::More,
+			Page::Settings => Self::Settings,
 			_ => Self::Page(page),
 		}
 	}
@@ -864,6 +867,9 @@ mod tests {
 			(NavigationMessage::QuickPage(Page::Month), Nav::Plan),
 			(NavigationMessage::QuickPage(Page::Timer), Nav::Clock),
 			(NavigationMessage::QuickPage(Page::Life), Nav::Life),
+			(NavigationMessage::QuickPage(Page::Toggle), Nav::AgendaTasks),
+			(NavigationMessage::QuickPage(Page::Settings), Nav::Settings),
+			(NavigationMessage::QuickPage(Page::More), Nav::More),
 			(NavigationMessage::ViewMenuToggled, Nav::Plan),
 			(NavigationMessage::MoreMenuToggled, Nav::More),
 			(NavigationMessage::ScreenSelected(Screen::Life), Nav::Life),

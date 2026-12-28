@@ -1,9 +1,11 @@
-//! Settings → Mobile preferences → Bottom Navigation: the footer, with one of its
-//! two menus drawn as it fans out. Tap a wide button or a circle, then what it
-//! should do. A + on a rung adds a circle to it, and one over the last rung adds
-//! another rung. The desktop's settings have the same drawing in the same place.
+//! Settings → Navigation preferences → Bottom Navigation: the footer, with one of
+//! its two menus drawn as it fans out. Tap a wide button or a circle, then what it
+//! should do in the sheet that opens. A + on a rung adds a circle to it, and one
+//! over the last rung adds another rung. The desktop's settings have the same
+//! drawing in the same place.
 use super::*;
-use crate::app::quick_menu::{button_picture, picture};
+use crate::app::quick_menu::{button_picture, caption, picture};
+use crate::back::Back;
 use zenosyne_core::footer;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu::{
@@ -58,35 +60,53 @@ fn wide_picture(wide: Wide, calendar: &CalendarSettings) -> Element {
 }
 
 /// One of the things that something could do.
-struct Tile<T> {
-	value: T,
-	name: &'static str,
-	label: &'static str,
-	picture: Element,
-	/// Another one does it.
-	used: bool,
+pub(super) struct Tile<T> {
+	pub value: T,
+	pub name: &'static str,
+	/// What it does, to be read out.
+	pub label: String,
+	pub picture: Element,
+	/// Another one does it, and would trade.
+	pub used: bool,
+	/// Only the desktop has it.
+	pub away: bool,
 }
 
-/// Everything a circle or button, as `what` calls it, could do. `used` says
-/// what another one does.
-pub(super) fn choices(
-	what: &'static str,
-	chosen: Choice,
-	used: impl Fn(Choice) -> bool,
-	calendar: &CalendarSettings,
-	on_choose: impl Fn(Choice) + Copy + 'static,
-) -> Element {
-	let all = Choice::all().map(|choice| Tile {
-		value: choice,
-		name: choice.name(),
-		label: choice.label(),
-		picture: picture(choice, calendar),
-		used: used(choice),
-	});
-	tiles(what, chosen, all, on_choose)
+impl Tile<Choice> {
+	pub(super) fn of(choice: Choice, calendar: &CalendarSettings) -> Self {
+		Self {
+			value: choice,
+			name: choice.name(),
+			label: caption(choice),
+			picture: picture(choice, calendar),
+			used: false,
+			away: matches!(choice, Choice::Open(page) if !page.on_phone()),
+		}
+	}
 }
 
-fn tiles<T: Copy + PartialEq + 'static>(
+impl Tile<Wide> {
+	fn of_wide(wide: Wide, calendar: &CalendarSettings) -> Self {
+		let (label, away) = match wide {
+			Wide::Circle(choice) => {
+				let tile = Tile::of(choice, calendar);
+				(tile.label, tile.away)
+			}
+			_ => (wide.label().to_owned(), false),
+		};
+		Self {
+			value: wide,
+			name: wide.name(),
+			label,
+			picture: wide_picture(wide, calendar),
+			used: false,
+			away,
+		}
+	}
+}
+
+/// Everything a circle or button, as `what` calls it, could do.
+pub(super) fn tiles<T: Copy + PartialEq + 'static>(
 	what: &'static str,
 	chosen: T,
 	all: impl Iterator<Item = Tile<T>>,
@@ -94,23 +114,89 @@ fn tiles<T: Copy + PartialEq + 'static>(
 ) -> Element {
 	rsx! {
 		div { class: "fan-choices", role: "group", aria_label: "What the {what} does",
-			for Tile { value, name, label, picture, used } in all {
+			for Tile { value, name, label, picture, used, away } in all {
 				button {
 					key: "{label}", r#type: "button", class: "fan-choice",
-					aria_label: if used {
-						format!("{label}. Trades with the {what} that has it")
-					} else {
-						label.to_owned()
-					},
+					aria_label: "{label}",
 					aria_pressed: (value == chosen).to_string(),
-					"data-used": used.to_string(),
+					"data-used": used.then_some("true"),
+					"data-away": away.then_some("true"),
 					onclick: move |_| on_choose(value),
 					{picture}
 					span { class: "quick-name", "{name}" }
 				}
 			}
 		}
-		p { class: "hint", "A dot marks what another {what} has. Choosing it trades the two." }
+	}
+}
+
+/// The sheet with everything that `part` could do.
+#[component]
+fn Choices(
+	config: Signal<Config>,
+	part: Part,
+	on_edit: Callback<Edit>,
+	on_close: Callback<()>,
+) -> Element {
+	let config = config.read();
+	let (settings, calendar) = (&config.mobile, &config.calendar);
+	let (title, removed, choices) = match part {
+		Part::Wide(slot) => (
+			slot.title().to_owned(),
+			None,
+			tiles(
+				"wide button",
+				settings.wide(slot),
+				Wide::all().map(|wide| Tile::of_wide(wide, calendar)),
+				move |wide| on_edit.call(Edit::ChooseWide(slot, wide)),
+			),
+		),
+		Part::Circle(place) => {
+			let Some(chosen) = settings.choice(place) else {
+				return rsx! {};
+			};
+			(
+				format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
+				Some(place),
+				tiles(
+					"circle",
+					chosen,
+					Choice::all().map(|choice| Tile::of(choice, calendar)),
+					move |choice| on_edit.call(Edit::Choose(place, choice)),
+				),
+			)
+		}
+	};
+	rsx! {
+		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+			Back { undo: on_close }
+			div {
+				class: "modal", role: "dialog", aria_modal: "true", aria_label: "{title}",
+				onclick: move |event| event.stop_propagation(),
+				onkeydown: move |event| {
+					if event.key() == Key::Escape {
+						on_close.call(());
+					}
+				},
+				div { class: "modal-head",
+					h2 { class: "modal-title fan-title", "{title}" }
+					if let Some(place) = removed {
+						button {
+							r#type: "button", class: "btn", disabled: !settings.can_remove(place.side),
+							onclick: move |_| on_edit.call(Edit::Remove(place)),
+							"Remove"
+						}
+					}
+					button {
+						r#type: "button", class: "modal-close", title: "Close", aria_label: "Close {title}",
+						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
+						onclick: move |_| on_close.call(()),
+						"×"
+					}
+				}
+				div { class: "modal-body", {choices} }
+			}
+		}
 	}
 }
 
@@ -118,32 +204,27 @@ fn tiles<T: Copy + PartialEq + 'static>(
 pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	let (save, error) = use_preferences(config);
 	let mut side = use_signal(|| Side::Left);
+	// What the sheet is choosing for, while it is open.
 	let mut selected = use_signal(|| None::<Part>);
+	// What was last given something to do.
+	let mut changed = use_signal(|| None::<Part>);
 	let edit = use_callback(move |edit: Edit| {
 		// Where the circle ends up is worked out on a copy; what is saved is the
 		// same change to whatever is stored by now.
 		let part = config.peek().mobile.clone().edit(edit);
 		save.call(PreferenceChange::BottomNavigation(edit));
-		selected.set(part);
+		// A new circle is asked about at once.
+		let new = matches!(edit, Edit::Add(..));
+		selected.set(part.filter(|_| new));
+		changed.set(part);
 		if part.is_some() {
-			crate::motion::cue_on(Cue::Arrange, ".fan-stage [aria-pressed=\"true\"]");
+			crate::motion::cue_on(Cue::Arrange, ".fan-stage [data-changed=\"true\"]");
 		}
 	});
 	let settings = config.read().mobile.clone();
 	let calendar = config.read().calendar.clone();
 	let shown = side();
-	let picked = match selected() {
-		Some(Part::Circle(place)) => settings.choice(place).map(|chosen| (place, chosen)),
-		_ => None,
-	};
-	let wide = match selected() {
-		Some(Part::Wide(slot)) => Some(slot),
-		_ => None,
-	};
-	let mut pick = move |part: Part| {
-		let again = selected() == Some(part);
-		selected.set((!again).then_some(part));
-	};
+	let marked = move |part: Part| (changed() == Some(part)).then_some("true");
 	let fan = settings.fan(shown);
 	let counts = fan.counts();
 	let circles = fan.rungs().iter().enumerate().flat_map(|(rung, circles)| {
@@ -177,14 +258,10 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	let mut show = move |next: Side| {
 		if side() != next {
 			side.set(next);
-			selected.set(None);
+			changed.set(None);
 		}
 	};
-	let usual = *fan == menu::Fan::usual(shown);
 	rsx! {
-		if picked.is_some() || wide.is_some() {
-			crate::back::Back { undo: move |()| selected.set(None) }
-		}
 		div { class: "fan-sides", role: "group", aria_label: "Which quick menu",
 			for option in Side::ALL {
 				button {
@@ -208,8 +285,10 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 						button {
 							key: "wide-{slot.slug()}", r#type: "button", class: "fan-wide",
 							aria_label: "{settings.wide(slot)}. {slot.title()}",
-							aria_pressed: (selected() == Some(Part::Wide(slot))).to_string(),
-							onclick: move |_| pick(Part::Wide(slot)),
+							aria_expanded: (selected() == Some(Part::Wide(slot))).to_string(),
+							aria_haspopup: "dialog",
+							"data-changed": marked(Part::Wide(slot)),
+							onclick: move |_| selected.set(Some(Part::Wide(slot))),
 							{wide_picture(settings.wide(slot), &calendar)}
 							span { class: "quick-name", "{settings.wide(slot).name()}" }
 						}
@@ -231,8 +310,10 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 						r#type: "button", class: "fan-circle",
 						style: at(shown, spot, menu::CIRCLE),
 						aria_label: described(&settings, place),
-						aria_pressed: (selected() == Some(Part::Circle(place))).to_string(),
-						onclick: move |_| pick(Part::Circle(place)),
+						aria_expanded: (selected() == Some(Part::Circle(place))).to_string(),
+						aria_haspopup: "dialog",
+						"data-changed": marked(Part::Circle(place)),
+						onclick: move |_| selected.set(Some(Part::Circle(place))),
 						if let Some(choice) = settings.choice(place) {
 							{picture(choice, &calendar)}
 							span { class: "quick-name", "{choice.name()}" }
@@ -253,64 +334,21 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 				}
 			}
 		}
-		if let Some((place, chosen)) = picked {
-			div { class: "fan-picker",
-				div { class: "fan-picker-head",
-					span { "Rung {place.rung + 1}, circle {place.circle + 1}: " strong { "{chosen.label()}" } }
-					button {
-						r#type: "button", class: "btn", disabled: !settings.can_remove(shown),
-						onclick: move |_| edit.call(Edit::Remove(place)),
-						"Remove"
-					}
-				}
-				{choices(
-					"circle",
-					chosen,
-					|choice| settings.place(choice).is_some_and(|other| other != place),
-					&calendar,
-					move |choice| edit.call(Edit::Choose(place, choice)),
-				)}
-			}
-		} else if let Some(slot) = wide {
-			div { class: "fan-picker",
-				div { class: "fan-picker-head",
-					span { "{slot.title()}: " strong { "{settings.wide(slot)}" } }
-				}
-				{tiles(
-					"wide button",
-					settings.wide(slot),
-					Wide::all().map(|wide| Tile {
-						value: wide,
-						name: wide.name(),
-						label: wide.label(),
-						picture: wide_picture(wide, &calendar),
-						used: settings.slot(wide).is_some_and(|other| other != slot),
-					}),
-					move |wide| edit.call(Edit::ChooseWide(slot, wide)),
-				)}
-			}
-		} else {
-			p { class: "hint", "Tap a wide button or a circle to choose what it does, or a + to add a circle." }
-		}
-		if settings.slot(Wide::Logs).is_none() {
-			p { class: "hint", {menu::WITHOUT_LOGS} }
-		}
-		if !usual {
+		if !settings.is_usual(shown) {
 			button {
 				r#type: "button", class: "btn fan-reset",
 				onclick: move |_| edit.call(Edit::Reset(shown)),
-				"Put the usual circles back"
-			}
-		}
-		if settings.wide != Wide::USUAL {
-			button {
-				r#type: "button", class: "btn fan-reset",
-				onclick: move |_| edit.call(Edit::ResetWide),
-				"Put the usual wide buttons back"
+				{footer::RESET_NAVIGATION}
 			}
 		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
+		}
+		if let Some(part) = selected() {
+			Choices {
+				config, part, on_edit: edit,
+				on_close: move |()| selected.set(None),
+			}
 		}
 	}
 }
@@ -386,7 +424,7 @@ pub(super) mod tests {
 		] {
 			assert_eq!(html.contains(label), there, "{label}: {html}");
 		}
-		assert!(!html.contains("Put the usual circles back"));
+		assert!(!html.contains(footer::RESET_NAVIGATION));
 		assert!(
 			!html.contains("fan-choice"),
 			"nothing is picked out: {html}"
@@ -402,7 +440,7 @@ pub(super) mod tests {
 		}));
 		let mut dom = VirtualDom::new_with_props(app, right);
 		dom.rebuild_in_place();
-		assert!(dioxus_ssr::render(&dom).contains("Put the usual circles back"));
+		assert!(dioxus_ssr::render(&dom).contains(footer::RESET_NAVIGATION));
 	}
 
 	#[test]
@@ -437,24 +475,20 @@ pub(super) mod tests {
 		let html = dioxus_ssr::render(&dom);
 		let places = [
 			"Logs. Left wide button",
-			"Toggle calendar and tasks. Middle wide button",
+			"Toggle timeline and tasks. Middle wide button",
 			"Add. Right wide button",
 		]
 		.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
 		assert!(places.is_sorted());
 		click(&mut dom, button(&edits, "Logs. Left wide button"));
 		let html = dioxus_ssr::render(&dom);
-		assert!(
-			html.contains("Left wide button: <strong>Logs</strong>"),
-			"{html}"
-		);
+		assert!(html.contains("role=\"dialog\""), "{html}");
+		assert!(html.contains("Left wide button</h2>"), "{html}");
+		assert!(!html.contains(">Remove<"), "it cannot be taken away");
 		assert_eq!(
 			html.matches("class=\"fan-choice\"").count(),
 			Wide::all().count()
 		);
-		// The other two wide buttons have these.
-		assert_eq!(html.matches("data-used=\"true\"").count(), 2);
-		assert!(!html.contains(menu::WITHOUT_LOGS));
 		write("wide-picked", &html);
 
 		let mut chosen = MobileSettings::default();
@@ -462,9 +496,7 @@ pub(super) mod tests {
 		let mut dom = VirtualDom::new_with_props(app, chosen);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains(menu::WITHOUT_LOGS), "{html}");
-		assert!(html.contains("Put the usual wide buttons back"));
-		assert!(!html.contains("Put the usual circles back"));
+		assert_eq!(html.matches(footer::RESET_NAVIGATION).count(), 1, "{html}");
 		write("wide-changed", &html);
 	}
 
@@ -480,13 +512,44 @@ pub(super) mod tests {
 			Choice::all().count(),
 			"{html}"
 		);
-		assert!(html.contains("<strong>Take picture</strong>"), "{html}");
-		// The usual circles use all but these four.
-		assert_eq!(html.matches("data-used=\"false\"").count(), 5, "{html}");
+		assert!(html.contains("Rung 1, circle 2</h2>"), "{html}");
+		// Nothing says which others do the same, and nothing is explained.
+		assert!(!html.contains("data-used") && !html.contains("class=\"hint\""));
+		for label in ["Settings", "More", "Logs", "Toggle timeline and tasks"] {
+			assert!(html.contains(&format!("aria-label=\"{label}\"")), "{label}");
+		}
+		assert!(html.contains("Routines is only on the desktop"), "{html}");
 		write("fan-picked", &html);
+	}
 
-		// A second tap puts the choices away.
-		click(&mut dom, button(&edits, "Take picture. Rung 1, circle 2"));
-		assert!(!dioxus_ssr::render(&dom).contains("fan-choice"));
+	#[test]
+	fn the_sheet_closes_by_its_button_and_with_back() {
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		fn app(steps: crate::back::Steps) -> Element {
+			let config = use_signal(Config::default);
+			use_context_provider(|| steps);
+			rsx! { BottomNavigation { config } }
+		}
+		let steps = crate::back::Steps::default();
+		let mut dom = VirtualDom::new_with_props(app, steps.clone());
+		let edits = dom.rebuild_to_vec();
+		let circle = button(&edits, "Take picture. Rung 1, circle 2");
+		assert!(steps.is_empty());
+		click(&mut dom, circle);
+		assert!(dioxus_ssr::render(&dom).contains("role=\"dialog\""));
+		assert!(!steps.is_empty());
+		dom.in_runtime(|| steps.press());
+		dom.render_immediate_to_vec();
+		assert!(!dioxus_ssr::render(&dom).contains("role=\"dialog\""));
+		assert!(steps.is_empty());
+
+		let event = dioxus::core::Event::new(
+			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
+			true,
+		);
+		dom.runtime().handle_event("click", event, circle);
+		let edits = dom.render_immediate_to_vec();
+		click(&mut dom, button(&edits, "Close "));
+		assert!(!dioxus_ssr::render(&dom).contains("role=\"dialog\""));
 	}
 }

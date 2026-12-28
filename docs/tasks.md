@@ -158,25 +158,28 @@ have no priority until you triage them.
 
 ### Bottom Navigation
 
-Change what the bottom bar does in **Settings → Mobile preferences → Bottom
-Navigation** on the phone, or **Settings → Desktop preferences → Bottom Navigation**
-on the desktop. Both draw the bar with one of its menus fanned out. Database sync
-shares the choices between your devices.
+Change what the bottom bar does in **Settings → Navigation preferences → Bottom
+Navigation**, on the phone or the desktop. Both draw the bar with one of its menus
+fanned out. Database sync shares the choices between your devices.
 
-- **The three wide buttons.** Choose one in the drawing, then what it should do:
-  Logs, the calendar and tasks switch, Add, or anything a circle can do. Choosing
-  what another wide button has trades the two. A circle can do the same thing as a
-  wide button. Where a name does not fit, only the picture is shown.
+- **The three wide buttons.** Choose one in the drawing, and a popup lists what it
+  can do: Logs, the timeline and tasks switch, Add, or anything a circle can do.
+  Where a name does not fit, only the picture is shown.
 - **The two round buttons.** Choose a circle to pick what it does, or a **+** to add
   a circle to a rung or another rung over the last. Each button can have up to three
-  rungs of up to four circles. Nothing is on two circles at once: choosing what
-  another circle has trades the two.
+  rungs of up to four circles. **Remove** in the popup takes a circle away.
+
+They can open every page and view, **More**, **Settings** and **Logs**, switch
+between the timeline and tasks, or add something. Several can do the same thing.
+What only the phone or only the desktop has can be chosen on either, and does
+nothing on the other. **Reset to default** puts back the menu in the drawing and the
+wide buttons.
 
 A page that neither a wide button nor a circle opens, and that is nowhere else, is
 in **More** instead, such as Habits. On the phone that goes for Notes, People, Me
 and the clock too, which the desktop always has elsewhere. **Logs** moves there as
-well when no wide button has it. Only the Logs button shows when something is being
-saved or has failed, so without it you will not see that in the bar.
+well when nothing in the bar opens it. Only a wide Logs button shows when something
+is being saved or has failed, so without it you will not see that in the bar.
 
 ### Quick-add keywords
 

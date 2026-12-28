@@ -64,6 +64,12 @@ rather than writing new ones in a view.
   the thing it shows would do: sliders slide, a stopwatch's hand goes round.
   A new one gets its own movement in `core/src/motion/icon.rs`, which both apps
   draw from. Main pages slide in by a few pixels, quickly.
+- **New views and screens.** When you add one to either app, consider letting
+  people put it in the bottom navigation: add it to `Page` in
+  `core/src/quick_menu.rs` with a name, a picture in `core/src/footer.rs` and a
+  movement, and open it from `desktop/app/on_navigation.rs` and
+  `dioxus/src/app/quick_menu.rs`. Settings → Navigation preferences then offers it
+  in both apps. If only one app has it, say so in `on_desktop` or `on_phone`.
 - **Sounds** are soft: a breeze and low round notes, with nothing scratchy or
   shrill. They never cut off a ringing alarm.
 - **Quiet when asked.** Everything follows the Animations and Interface sounds

@@ -44,6 +44,17 @@ impl Navigation {
 		}
 		self.page.set(page);
 	}
+
+	/// Between the day's timeline and the task lists, or back to the one last on
+	/// show from anywhere else.
+	pub(super) fn toggle_agenda_tasks(self) {
+		let target = match *self.page.peek() {
+			Page::Do => Page::Tasks,
+			Page::Tasks => Page::Do,
+			_ => *self.last_agenda_or_tasks.peek(),
+		};
+		self.select_page(target);
+	}
 }
 #[derive(Clone, Copy)]
 pub(super) struct Panels {
@@ -480,12 +491,7 @@ pub(super) fn AgendaTasks(class: &'static str) -> Element {
 			onclick: move |_| {
 				show_clock.set(None);
 				plan_menu_open.set(false);
-				let target = match *page.peek() {
-					Page::Do => Page::Tasks,
-					Page::Tasks => Page::Do,
-					_ => *last_agenda_or_tasks.peek(),
-				};
-				navigation.select_page(target);
+				navigation.toggle_agenda_tasks();
 			},
 			{agenda_tasks_picture(main_icon, corner_icon)}
 		}

@@ -7,7 +7,7 @@ mod tilt_menu;
 use sections::{CalendarOrder, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
-use zenosyne_core::footer::BOTTOM_NAVIGATION;
+use zenosyne_core::footer::{BOTTOM_NAVIGATION, NAVIGATION_PREFERENCES};
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 use zenosyne_core::tilt_menu::Edit as TiltEdit;
@@ -92,7 +92,7 @@ pub(super) fn SettingsPage() -> Element {
 			h2 { class: "settings-page-title", "Settings" }
 			div { class: "settings-body",
 				Preferences { config }
-				MobilePreferences { config }
+				NavigationPreferences { config }
 				section {
 					class: "settings-section",
 					aria_label: "Calendar",
@@ -302,14 +302,15 @@ fn use_preferences(
 	(save, error)
 }
 
+/// The desktop has the same section, and shares what is chosen in it.
 #[component]
-fn MobilePreferences(config: Signal<Config>) -> Element {
+fn NavigationPreferences(config: Signal<Config>) -> Element {
 	rsx! {
-		section { class: "settings-section", aria_label: "Mobile preferences",
-			h3 { class: "settings-heading", "Mobile preferences" }
+		section { class: "settings-section", aria_label: NAVIGATION_PREFERENCES,
+			h3 { class: "settings-heading", {NAVIGATION_PREFERENCES} }
 			sleep::InfoTitle {
 				title: BOTTOM_NAVIGATION,
-				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. A page that no button or circle opens is in More instead. The desktop has the same buttons, and Database sync keeps the two alike.",
+				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. A page that no button or circle opens is in More instead. Only a wide Logs button shows when something is being saved, or has failed. The desktop has the same buttons, and Database sync keeps the two alike.",
 				sub: true,
 			}
 			bottom_navigation::BottomNavigation { config }
@@ -703,7 +704,7 @@ mod tests {
 		let mut previous = 0;
 		for title in [
 			"Preferences",
-			"Mobile preferences",
+			"Navigation preferences",
 			"Calendar",
 			"Reminders",
 			"Tasks",
@@ -719,10 +720,14 @@ mod tests {
 			assert!(position > previous, "{title} out of order in {html}");
 			previous = position;
 		}
-		let mobile = &html[section_position("Mobile preferences")..section_position("Calendar")];
-		assert!(mobile.contains(">Bottom Navigation</h4>"), "{mobile}");
+		let navigation =
+			&html[section_position("Navigation preferences")..section_position("Calendar")];
+		assert!(
+			navigation.contains(">Bottom Navigation</h4>"),
+			"{navigation}"
+		);
 		let preferences =
-			&html[section_position("Preferences")..section_position("Mobile preferences")];
+			&html[section_position("Preferences")..section_position("Navigation preferences")];
 		assert!(!preferences.contains(">Borders</h4>"), "{preferences}");
 		assert!(!preferences.contains("Border depth"), "{preferences}");
 		let password = html.find("id=\"settings-encryption-password\"").unwrap();

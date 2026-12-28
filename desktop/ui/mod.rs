@@ -569,6 +569,10 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		if state.editor_window.is_none() || state.inbox.draft.is_some() {
 			push_dialogs(&mut layers, state, &metrics);
 		}
+		// Settings is in this panel, whatever is open beside it.
+		if state.screen == Screen::Settings {
+			layers.extend(bottom_navigation::popup(state, &metrics));
+		}
 		if move_asked_in_panel(state) {
 			layers.push(calendar::move_confirmation(state, &metrics));
 		}

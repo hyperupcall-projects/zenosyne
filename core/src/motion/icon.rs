@@ -40,8 +40,8 @@ pub enum Icon {
 	Tab(TabIcon),
 	/// The layers of the Food Tracker's cookbook, for adding a recipe.
 	Recipe,
-	/// The layers of a page's picture in the quick menus. The views of the
-	/// calendar there move as [`Self::Plan`].
+	/// The layers of a page's picture in the quick menus. Those that the menu bar
+	/// has too move as they do there: see [`Page::moves`].
 	Page(Page),
 }
 
@@ -229,6 +229,23 @@ impl Icon {
 			Self::Page(Page::MultiDay) => "page-multi-day",
 			Self::Page(Page::Month) => "page-month",
 			Self::Page(Page::Agenda) => "page-agenda",
+			Self::Page(Page::Week) => "page-week",
+			Self::Page(Page::TwoWeeks) => "page-two-weeks",
+			Self::Page(Page::Timeline) => "page-timeline",
+			Self::Page(Page::Tasks) => "page-tasks",
+			Self::Page(Page::Toggle) => "page-toggle",
+			Self::Page(Page::Routines) => "page-routines",
+			Self::Page(Page::Clock) => "page-clock",
+			Self::Page(Page::Alarms) => "page-alarms",
+			Self::Page(Page::Notepad) => "page-notepad",
+			Self::Page(Page::BrainDump) => "page-brain-dump",
+			Self::Page(Page::Dashboards) => "page-dashboards",
+			Self::Page(Page::Measurements) => "page-measurements",
+			Self::Page(Page::Travel) => "page-travel",
+			Self::Page(Page::More) => "page-more",
+			Self::Page(Page::Settings) => "page-settings",
+			Self::Page(Page::Logs) => "page-logs",
+			Self::Page(Page::About) => "page-about",
 			Self::Tab(TabIcon::Limits) => "tab-limits",
 			Self::Tab(TabIcon::Food) => "tab-food",
 			Self::Tab(TabIcon::Water) => "tab-water",
@@ -253,6 +270,13 @@ impl Icon {
 			Self::Page(Page::Notes) => &[0, 4, 5, 6],
 			Self::Page(Page::People) => &[0, 4],
 			Self::Page(Page::Me) => &[0, 3, 5],
+			Self::Page(Page::Toggle) => &[0, 9],
+			Self::Page(Page::Clock) => &[0, 2, 3, 4],
+			Self::Page(Page::Alarms) => &[0],
+			Self::Page(Page::Notepad) => &[0, 2, 5],
+			Self::Page(Page::BrainDump) => &[0, 2, 3],
+			Self::Page(Page::Travel) => &[0, 1],
+			Self::Page(Page::Routines) => &[0, 1],
 			Self::Recipe => &[0, 2, 6],
 			_ => return index,
 		};
@@ -276,7 +300,7 @@ impl Icon {
 		.chain(
 			Page::ALL
 				.into_iter()
-				.filter(|page| page.view().is_none())
+				.filter(|page| page.moves() == Self::Page(*page))
 				.map(Self::Page),
 		)
 	}
@@ -352,9 +376,9 @@ impl Icon {
 				),
 				_ => Part::REST,
 			},
-			Self::Page(page) => match page.view() {
-				Some(layout) => plan(layout, index, t),
-				None => page_part(page, index, t),
+			Self::Page(page) => match page.moves() {
+				Self::Page(page) => page_part(page, index, t),
+				moves => moves.part(index, t),
 			},
 		}
 	}
@@ -603,7 +627,100 @@ fn page_part(page: Page, index: usize, t: f32) -> Part {
 			3 | 4 => Part::turned((12.0, 17.0), sway(t, 13_f32.to_radians())),
 			_ => Part::REST,
 		},
-		Page::MultiDay | Page::Month | Page::Agenda => Part::REST,
+		// The calendar and the tasks change places, and change back.
+		Page::Toggle => {
+			let across = keyframes(
+				&[
+					(0.0, 0.0),
+					(0.4, 1.12),
+					(0.52, 1.0),
+					(0.88, -0.12),
+					(1.0, 0.0),
+				],
+				t,
+			);
+			let away = if index < 9 { 5.0 } else { -7.0 };
+			Part::moved(away * across, away * across)
+		}
+		// The minute hand goes round once.
+		Page::Clock => match index {
+			3 => Part::turned(
+				MIDDLE,
+				TAU * keyframes(&[(0.0, 0.0), (0.78, 1.04), (1.0, 1.0)], t),
+			),
+			_ => Part::REST,
+		},
+		// It rings, rocking on its feet.
+		Page::Alarms => Part::turned((12.0, 21.0), sway(t, 15_f32.to_radians())),
+		// The sheet is lifted from its rings, and falls back.
+		Page::Notepad => match index {
+			2..=4 => Part::scaled(
+				(12.0, 5.4),
+				(
+					1.0,
+					keyframes(&[(0.0, 1.0), (0.4, 0.2), (0.75, 1.06), (1.0, 1.0)], t),
+				),
+			),
+			_ => Part::REST,
+		},
+		// One bubble after the other rises to the cloud.
+		Page::BrainDump => {
+			let (turn, origin) = match index {
+				3 => (0, (5.2, 21.7)),
+				2 => (1, (8.2, 18.9)),
+				_ => (2, (12.0, 9.0)),
+			};
+			let scale = pop(
+				staggered(t, turn, 3, 0.6),
+				if turn == 2 { 0.86 } else { 0.3 },
+			);
+			Part::scaled(origin, (scale, scale))
+		}
+		// The bars rise again, one after another.
+		Page::Dashboards => match index {
+			0 | 1 => Part::REST,
+			_ => Part::scaled(
+				(12.0, 18.0),
+				(1.0, pop(staggered(t, index - 2, 3, 0.65), 0.25)),
+			),
+		},
+		// Its marks are drawn from one end to the other.
+		Page::Measurements => match index {
+			0 | 1 => Part::REST,
+			_ => Part::drawn(redrawn(staggered(t, index - 2, 4, 0.55))),
+		},
+		// The pin hops, and lands on its spot.
+		Page::Travel => match index {
+			0 => Part::REST,
+			_ => Part::moved(0.0, hop(t, 3.0)),
+		},
+		// The arrow comes back around.
+		Page::Routines => match index {
+			0 => Part::REST,
+			_ => Part::turned(
+				MIDDLE,
+				TAU * keyframes(&[(0.0, 0.0), (0.75, 1.05), (1.0, 1.0)], t),
+			),
+		},
+		// The prompt is typed again, then what follows it.
+		Page::Logs => match index {
+			5 | 6 => Part::drawn(redrawn(staggered(t, index - 5, 2, 0.65))),
+			_ => Part::REST,
+		},
+		// The i bounces its dot.
+		Page::About => match index {
+			2 => Part::moved(0.0, hop(t, 2.2)),
+			_ => Part::REST,
+		},
+		Page::MultiDay
+		| Page::Week
+		| Page::TwoWeeks
+		| Page::Month
+		| Page::Agenda
+		| Page::Timeline
+		| Page::Tasks
+		| Page::More
+		| Page::Settings => page.moves().part(index, t),
 	}
 }
 
@@ -842,6 +959,6 @@ mod tests {
 			let steps = rule.split_once(' ').unwrap().0;
 			assert!(css.contains(&format!("@keyframes {steps}{{")), "{steps}");
 		}
-		assert!(css.len() < 64_000, "{}", css.len());
+		assert!(css.len() < 80_000, "{}", css.len());
 	}
 }

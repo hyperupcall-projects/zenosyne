@@ -15,6 +15,7 @@ use crate::integrations::accounts;
 use super::controls::with_info;
 use super::layout::{Breakpoint, Metrics};
 pub(super) use zenosyne_core::alarms::repeat_label;
+use zenosyne_core::footer;
 
 const SHORTCUTS_INFO: &str = "Global shortcuts. Each action can have several, and any of them triggers it. Combine Ctrl, Alt, Shift or Super with a letter, number or named key (e.g. Space or F2).";
 const NOTES_INFO: &str = "To see the same notes on mobile, sync this folder and choose its copy there. Colors, connections and tags use database sync.";
@@ -123,6 +124,11 @@ fn days_shown<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let content = column![
 		section("Preferences", preferences(state, metrics), metrics),
+		section(
+			footer::NAVIGATION_PREFERENCES,
+			navigation_preferences(state, metrics),
+			metrics
+		),
 		section(
 			"Desktop preferences",
 			desktop_preferences(state, metrics),
@@ -491,14 +497,18 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 	.into()
 }
 
+/// The phone has the same section, and shares what is chosen in it.
+fn navigation_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
+	subsection_with_info(
+		footer::BOTTOM_NAVIGATION,
+		super::bottom_navigation::INFO,
+		super::bottom_navigation::view(state, metrics),
+		metrics,
+	)
+}
+
 fn desktop_preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	column![
-		subsection_with_info(
-			zenosyne_core::footer::BOTTOM_NAVIGATION,
-			super::bottom_navigation::INFO,
-			super::bottom_navigation::view(state, metrics),
-			metrics
-		),
 		subsection("Reserve space", reserve_space(state, metrics), metrics),
 		subsection_with_info(
 			"Desktop transition",
@@ -1826,6 +1836,8 @@ mod tests {
 		let metrics = Metrics::of(size);
 		let mut ui = Simulator::with_size(Settings::default(), size, view(&state, &metrics));
 		let positions: Vec<_> = [
+			"Navigation preferences",
+			"Bottom Navigation",
 			"Desktop preferences",
 			"Google Calendar",
 			"Reminders",
@@ -2275,7 +2287,6 @@ mod tests {
 		);
 
 		let positions: Vec<_> = [
-			"Bottom Navigation",
 			"Reserve space",
 			"Desktop transition",
 			"Borders",

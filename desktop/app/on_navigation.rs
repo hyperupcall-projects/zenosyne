@@ -120,6 +120,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 		}
 		NavigationMessage::QuickPage(page) => {
 			use zenosyne_core::quick_menu::Page;
+			use zenosyne_core::timekeeping::Tab;
 			state.close_quick_menus();
 			let screen = match page {
 				Page::MultiDay => return dispatch(state, ui::plan_view_message(CalendarView::Day)),
@@ -127,13 +128,36 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				Page::Agenda => {
 					return dispatch(state, ui::plan_view_message(CalendarView::Schedule));
 				}
-				Page::Timer => {
-					let tab = zenosyne_core::timekeeping::Tab::Timer;
-					let tab = crate::timekeeping::Action::Tab(tab);
-					state.popup = Some(Popup::Clock);
-					state.activity.open = false;
-					return dispatch(state, Message::Timekeeping(tab));
+				Page::Week => return dispatch(state, ui::plan_view_message(CalendarView::Week)),
+				Page::TwoWeeks => {
+					return dispatch(state, ui::plan_view_message(CalendarView::TwoWeek));
 				}
+				Page::Toggle => {
+					let press = NavigationMessage::AgendaTasksPressed;
+					return dispatch(state, Message::Navigation(press));
+				}
+				Page::Tasks => return open_task_lists(state, state.last_task_list),
+				Page::Timer => return open_clock(state, Some(Tab::Timer)),
+				Page::Alarms => return open_clock(state, Some(Tab::Alarm)),
+				Page::Clock => return open_clock(state, None),
+				Page::More => {
+					state.popup = Some(Popup::MoreMenu);
+					state.activity.open = false;
+					return Task::none();
+				}
+				Page::Logs => {
+					let log = NavigationMessage::ActivityLogToggled;
+					return dispatch(state, Message::Navigation(log));
+				}
+				Page::Timeline => Screen::Calendar,
+				Page::Routines => Screen::Routines,
+				Page::Notepad => Screen::Notepad,
+				Page::BrainDump => Screen::BrainDump,
+				Page::Dashboards => Screen::Dashboards,
+				Page::Measurements => Screen::Measurements,
+				Page::Travel => Screen::Travel,
+				Page::Settings => Screen::Settings,
+				Page::About => Screen::About,
 				Page::Life => Screen::Life,
 				Page::Notes => Screen::Notes,
 				Page::People => Screen::People,
@@ -210,6 +234,18 @@ fn open_task_lists(state: &mut State, screen: Screen) -> Task<Message> {
 	select_top_level_screen(state, screen)
 }
 
+/// The clock's popup, on one of its tabs or the one it was last on.
+fn open_clock(state: &mut State, tab: Option<zenosyne_core::timekeeping::Tab>) -> Task<Message> {
+	state.popup = Some(Popup::Clock);
+	state.activity.open = false;
+	tab.map_or_else(Task::none, |tab| {
+		dispatch(
+			state,
+			Message::Timekeeping(crate::timekeeping::Action::Tab(tab)),
+		)
+	})
+}
+
 fn select_top_level_screen(state: &mut State, screen: Screen) -> Task<Message> {
 	let was_planning = state.range_view_active();
 	state.view = CalendarView::Day;
@@ -221,6 +257,7 @@ fn select_top_level_screen(state: &mut State, screen: Screen) -> Task<Message> {
 pub(super) fn select_screen(state: &mut State, screen: Screen) -> Task<Message> {
 	state.notes.attach_target = None;
 	state.view_layout_input = None;
+	state.bottom_navigation.selected = None;
 	// Choosing a destination puts any popup away.
 	state.popup = None;
 	state.activity.open = false;

@@ -1,12 +1,15 @@
-//! Settings → Desktop preferences → Bottom Navigation: the footer, with one of its
-//! two menus drawn as it fans out. Click a wide button or a circle, then what it
-//! should do. A + on a rung adds a circle to it, and one over the last rung adds
-//! another rung. The phone's settings have the same drawing in the same place.
+//! Settings → Navigation preferences → Bottom Navigation: the footer, with one of
+//! its two menus drawn as it fans out. Click a wide button or a circle, then what
+//! it should do in the popup that opens. A + on a rung adds a circle to it, and one
+//! over the last rung adds another rung. The phone's settings have the same drawing
+//! in the same place.
 
 use crate::ui::button;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
 use iced::widget::{column, container, pin, responsive, row, stack, text, tooltip};
-use iced::{Border, Center, Element, Fill, Point, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{
+	Border, Center, Element, Fill, Padding, Point, Rectangle, Renderer, Size, Theme, mouse,
+};
 use zenosyne_core::footer;
 use zenosyne_core::quick_menu::{
 	self as menu, Choice, Edit, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
@@ -16,7 +19,7 @@ use zenosyne_core::theme as look;
 use super::controls;
 use super::layout::Metrics;
 use super::nav_icon;
-use super::quick_menu::{BOLD, ButtonFace, Face, has};
+use super::quick_menu::{BOLD, ButtonFace, Face, caption};
 use crate::app::{Message, SettingsMessage, State};
 
 /// The part of a panel's foot that the drawing shows, in the pixels the menus are
@@ -27,11 +30,12 @@ const FOOT: f32 = 26.0;
 /// How tall the drawn footer is.
 const BAR: f32 = 42.0;
 const BUTTON: f32 = 48.0;
-/// A choice in the picker.
+/// A choice in the picker, and the space between two.
 const TILE: Size = Size::new(66.0, 54.0);
+const TILE_GAP: f32 = 6.0;
 
 /// What the info symbol beside the heading says.
-pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. The phone has the same buttons, and Database sync keeps the two alike.";
+pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
 
 /// The mark that squashes the button or circle that was just changed.
 pub const CHANGED: &str = "bottom-navigation-changed";
@@ -40,7 +44,10 @@ pub const CHANGED: &str = "bottom-navigation-changed";
 #[derive(Debug)]
 pub struct Editor {
 	pub side: Side,
+	/// What the popup is choosing for, while it is open.
 	pub selected: Option<Part>,
+	/// What was last given something to do.
+	changed: Option<Part>,
 }
 
 impl Default for Editor {
@@ -48,6 +55,7 @@ impl Default for Editor {
 		Self {
 			side: Side::Left,
 			selected: None,
+			changed: None,
 		}
 	}
 }
@@ -55,8 +63,10 @@ impl Default for Editor {
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
 	Show(Side),
-	/// A wide button or a circle was clicked: it is picked out, or no longer.
+	/// A wide button or a circle was clicked, which opens the popup for it.
 	Pick(Part),
+	/// Puts the popup away.
+	Close,
 	Change(Edit),
 }
 
@@ -68,18 +78,25 @@ impl Editor {
 				if self.side != side {
 					*self = Self {
 						side,
-						selected: None,
+						..Self::default()
 					};
 				}
 				false
 			}
 			Action::Pick(part) => {
-				self.selected = (self.selected != Some(part)).then_some(part);
+				self.selected = Some(part);
+				false
+			}
+			Action::Close => {
+				self.selected = None;
 				false
 			}
 			Action::Change(edit) => {
 				let before = settings.clone();
-				self.selected = settings.edit(edit);
+				self.changed = settings.edit(edit);
+				// A new circle is asked about at once.
+				let new = matches!(edit, Edit::Add(..));
+				self.selected = self.changed.filter(|_| new);
 				*settings != before
 			}
 		}
@@ -107,40 +124,28 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		let scale = (size.width / STAGE.width).min(1.0);
 		container(stage(state, scale)).center_x(Fill).into()
 	});
-	let mut page = column![
+	column![
 		iced::widget::Row::with_children(sides).spacing(metrics.spacing),
 		container(drawing).width(Fill).height(STAGE.height),
 	]
-	.spacing(metrics.spacing)
-	.width(Fill);
-
-	let note = |note: &'static str| text(note).size(label).style(text::secondary);
-	let picker = match state.bottom_navigation.selected {
-		Some(Part::Wide(slot)) => Some(wide_picker(state, slot, metrics)),
-		Some(Part::Circle(place)) => settings
-			.choice(place)
-			.map(|choice| picker(state, place, choice, metrics)),
-		None => None,
-	};
-	page = page.push(picker.unwrap_or_else(|| {
-		note("Click a wide button or a circle to choose what it does, or a + to add a circle.")
-			.into()
-	}));
-	if settings.slot(Wide::Logs).is_none() {
-		page = page.push(note(menu::WITHOUT_LOGS));
-	}
-	let usual = *settings.fan(side) == menu::Fan::usual(side);
-	page.push((!usual).then(|| {
-		button(text("Put the usual circles back").size(label))
+	.push((!settings.is_usual(side)).then(|| {
+		button(text(footer::RESET_NAVIGATION).size(label))
 			.style(controls::secondary)
 			.on_press(message(Action::Change(Edit::Reset(side))))
 	}))
-	.push((settings.wide != Wide::USUAL).then(|| {
-		button(text("Put the usual wide buttons back").size(label))
-			.style(controls::secondary)
-			.on_press(message(Action::Change(Edit::ResetWide)))
-	}))
+	.spacing(metrics.spacing)
+	.width(Fill)
 	.into()
+}
+
+/// The popup over the panel with everything that what was clicked could do.
+pub(super) fn popup<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'a, Message>> {
+	let settings = &state.config.mobile;
+	let content = match state.bottom_navigation.selected? {
+		Part::Wide(slot) => wide_picker(state, slot, metrics),
+		Part::Circle(place) => picker(state, place, settings.choice(place)?, metrics),
+	};
+	Some(controls::modal(content, message(Action::Close)))
 }
 
 /// A button that stays filled while it is the one chosen.
@@ -275,6 +280,12 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 		.into()
 }
 
+/// What squashes a part that was just given something to do.
+fn mark(state: &State, part: Part) -> Option<crate::motion::Mark> {
+	let changed = state.bottom_navigation.changed == Some(part);
+	changed.then(|| state.motion.mark(CHANGED)).flatten()
+}
+
 /// Where a wide button is in the drawing, between the round ones.
 fn wide_bounds(slot: Slot) -> Rectangle {
 	let round = BUTTON + 6.0;
@@ -324,7 +335,7 @@ fn wide_button<'a>(state: &'a State, slot: Slot, scale: f32) -> Element<'a, Mess
 			style
 		})
 		.on_press(message(Action::Pick(Part::Wide(slot))));
-	let mark = selected.then(|| state.motion.mark(CHANGED)).flatten();
+	let mark = mark(state, Part::Wide(slot));
 	container(super::motion::squash(button, mark))
 		.id(format!("wide-{}", slot.slug()))
 		.into()
@@ -398,7 +409,7 @@ fn circle<'a>(
 			style
 		})
 		.on_press(message(Action::Pick(Part::Circle(place))));
-	let mark = selected.then(|| state.motion.mark(CHANGED)).flatten();
+	let mark = mark(state, Part::Circle(place));
 	container(super::motion::squash(circle, mark))
 		.id(format!("circle-{}-{}", place.rung + 1, place.circle + 1))
 		.into()
@@ -412,144 +423,113 @@ fn picker<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let settings = &state.config.mobile;
-	let label = metrics.label();
-	let place_name = format!("Rung {}, circle {}: ", place.rung + 1, place.circle + 1);
-	let remove = settings
-		.can_remove(place.side)
-		.then(|| message(Action::Change(Edit::Remove(place))));
-	let head = row![
-		row![
-			text(place_name).size(label),
-			text(chosen.label()).size(label).font(BOLD)
-		]
-		.width(Fill)
-		.wrap(),
-		container(
-			button(text("Remove").size(label))
-				.style(controls::secondary)
-				.on_press_maybe(remove),
-		)
-		.id("remove-circle"),
-	]
-	.spacing(metrics.spacing)
-	.align_y(Center);
-
+	let remove = button(text("Remove").size(metrics.label()))
+		.style(controls::secondary)
+		.on_press_maybe(
+			settings
+				.can_remove(place.side)
+				.then(|| message(Action::Change(Edit::Remove(place)))),
+		);
 	let tiles = Choice::all().map(|choice| {
-		let elsewhere = settings.place(choice).is_some_and(|other| other != place);
 		tile(
-			wide_picture(state, Wide::Circle(choice), 24.0),
-			(choice.name(), choice.label()),
+			state,
+			Wide::Circle(choice),
 			choice == chosen,
-			elsewhere,
 			Edit::Choose(place, choice),
 		)
 	});
-	choices(head, tiles, "circle", chosen, metrics)
+	choices(
+		format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
+		Some(container(remove).id("remove-circle").into()),
+		tiles,
+		metrics,
+	)
 }
 
 /// Everything the wide button in `slot` could do.
 fn wide_picker<'a>(state: &'a State, slot: Slot, metrics: &Metrics) -> Element<'a, Message> {
-	let settings = &state.config.mobile;
-	let label = metrics.label();
-	let chosen = settings.wide(slot);
-	let head = row![
-		text(format!("{}: ", slot.title())).size(label),
-		text(chosen.label()).size(label).font(BOLD)
-	]
-	.width(Fill)
-	.wrap();
-	let tiles = Wide::all().map(|wide| {
-		let elsewhere = settings.slot(wide).is_some_and(|other| other != slot);
-		tile(
-			wide_picture(state, wide, 24.0),
-			(wide.name(), wide.label()),
-			wide == chosen,
-			elsewhere,
-			Edit::ChooseWide(slot, wide),
-		)
-	});
-	let page = match chosen {
-		Wide::Circle(choice) => choice,
-		_ => return choices(head, tiles, "wide button", None, metrics),
-	};
-	choices(head, tiles, "wide button", Some(page), metrics)
+	let chosen = state.config.mobile.wide(slot);
+	let tiles =
+		Wide::all().map(|wide| tile(state, wide, wide == chosen, Edit::ChooseWide(slot, wide)));
+	choices(slot.title().to_owned(), None, tiles, metrics)
 }
 
-/// The tiles of a picker under its heading. `what` is being chosen for, and
-/// `chosen` is what it does, if a circle can do that.
+/// The tiles of a picker under its title, which scroll where they do not fit.
 fn choices<'a>(
-	head: impl Into<Element<'a, Message>>,
+	title: String,
+	remove: Option<Element<'a, Message>>,
 	tiles: impl Iterator<Item = Element<'a, Message>>,
-	what: &str,
-	chosen: impl Into<Option<Choice>>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let note = |note: String| text(note).size(metrics.label()).style(text::secondary);
-	let only_on_phone = chosen
-		.into()
-		.filter(|chosen| matches!(chosen, Choice::Open(page) if !has(*page)));
-	column![
-		head.into(),
-		iced::widget::Row::with_children(tiles)
-			.spacing(6)
-			.wrap()
-			.vertical_spacing(6),
-		note(format!(
-			"A dot marks what another {what} has. Choosing it trades the two."
-		)),
+	let close = button(text("×").size(metrics.label() + 2.0).line_height(1.0))
+		.style(controls::secondary)
+		.on_press(message(Action::Close));
+	let head = row![
+		text(title)
+			.size(metrics.label() + 1.0)
+			.font(BOLD)
+			.width(Fill),
 	]
-	.push(only_on_phone.map(|chosen| {
-		note(format!(
-			"{chosen} is only on the phone. Here its {what} is grayed out."
-		))
-	}))
+	.push(remove)
+	.push(container(close).id("close-choices"))
 	.spacing(metrics.spacing)
-	.width(Fill)
-	.into()
+	.align_y(Center);
+	let tiles = iced::widget::Row::with_children(tiles)
+		.spacing(TILE_GAP)
+		.wrap()
+		.vertical_spacing(TILE_GAP);
+	// Room for the tiles' shadows, and for the bar where they scroll.
+	let tiles = controls::scroll_pane(
+		tiles,
+		Padding {
+			top: 2.0,
+			right: controls::SCROLLBAR_GUTTER,
+			bottom: 4.0,
+			left: 2.0,
+		},
+	);
+	column![head, tiles]
+		.spacing(metrics.spacing)
+		.width(Fill)
+		.into()
 }
 
-/// One of the things that something could do. `edit` makes it do that.
-fn tile<'a>(
-	picture: Element<'a, Message>,
-	(name, label): (&'static str, &'static str),
-	is: bool,
-	elsewhere: bool,
-	edit: Edit,
-) -> Element<'a, Message> {
+/// One of the things that something could do. `edit` makes it do that. The name of
+/// what only the phone has is faint, and it can still be chosen for the phone.
+fn tile<'a>(state: &'a State, wide: Wide, is: bool, edit: Edit) -> Element<'a, Message> {
+	let (here, tip) = match wide {
+		Wide::Circle(choice) => (
+			super::quick_menu::message(choice).is_some(),
+			caption(choice),
+		),
+		_ => (true, wide.label().to_owned()),
+	};
 	let content = column![
-		picture,
-		text(name)
+		wide_picture(state, wide, 24.0),
+		text(wide.name())
 			.size(11)
 			.line_height(1.1)
 			.wrapping(text::Wrapping::None),
 	]
 	.spacing(3)
 	.align_x(Center);
-	let dot = elsewhere.then(|| {
-		container(iced::widget::Space::new().width(6).height(6)).style(|theme: &Theme| {
-			container::Style {
-				background: Some(theme.extended_palette().primary.base.color.into()),
-				border: Border::default().rounded(controls::RADIUS_ROUND),
-				..Default::default()
-			}
-		})
-	});
-	let face = stack![
-		container(content).center(Fill),
-		container(row![].push(dot))
-			.width(Fill)
-			.align_right(Fill)
-			.padding(5),
-	];
-	let button = button(face)
+	let button = button(container(content).center(Fill))
 		.width(TILE.width)
 		.height(TILE.height)
 		.padding(0)
-		.style(move |theme: &Theme, status| self::chosen(theme, status, is))
+		.style(move |theme: &Theme, status| {
+			let mut style = self::chosen(theme, status, is);
+			if !here {
+				style.text_color = style.text_color.scale_alpha(0.55);
+			}
+			style
+		})
 		.on_press(message(Action::Change(edit)));
 	let button =
-		tooltip(button, text(label).size(12), tooltip::Position::Top).style(controls::surface);
-	container(button).id(format!("choose-{}", name)).into()
+		tooltip(button, text(tip).size(12), tooltip::Position::Top).style(controls::surface);
+	container(button)
+		.id(format!("choose-{}", wide.name()))
+		.into()
 }
 
 fn dashed(color: iced::Color, width: f32) -> Stroke<'static> {
@@ -642,11 +622,25 @@ mod tests {
 
 	fn simulator(state: &State, width: f32) -> Simulator<'_, Message> {
 		let size = Size::new(width, 900.0);
+		let metrics = Metrics::of(size);
+		let page = container(view(state, &metrics)).width(Fill).height(Fill);
+		let layers = std::iter::once(page.into()).chain(popup(state, &metrics));
 		Simulator::with_size(
 			iced::Settings::default(),
 			size,
-			view(state, &Metrics::of(size)),
+			stack(layers.collect::<Vec<Element<'_, Message>>>()),
 		)
+	}
+
+	fn click_text(state: &mut State, words: &'static str) {
+		let messages: Vec<_> = {
+			let mut ui = simulator(state, 380.0);
+			ui.click(words).expect(words);
+			ui.into_messages().collect()
+		};
+		for message in messages {
+			let _ = update(state, message);
+		}
 	}
 
 	fn click(state: &mut State, id: &str) {
@@ -668,51 +662,86 @@ mod tests {
 	fn a_circle_is_clicked_and_then_given_something_else_to_do() {
 		let mut state = State::blank();
 		show(&mut state, Side::Right);
+		assert!(simulator(&state, 380.0).find(Id::new("choose-Me")).is_err());
 		click(&mut state, "circle-2-1");
-		assert!(simulator(&state, 380.0).find("Rung 2, circle 1: ").is_ok());
-		// Life trades places with Notes, which has a circle already.
+		assert!(simulator(&state, 380.0).find("Rung 2, circle 1").is_ok());
 		click(&mut state, "choose-Notes");
 		let place = |rung, circle| Place {
 			side: Side::Right,
 			rung,
 			circle,
 		};
-		let page = |page| Some(Choice::Open(page));
+		// Notes had a circle already, and keeps it.
+		let notes = Some(Choice::Open(menu::Page::Notes));
 		let settings = &state.config.mobile;
-		assert_eq!(settings.choice(place(1, 0)), page(menu::Page::Notes));
-		assert_eq!(settings.choice(place(2, 0)), page(menu::Page::Life));
-		// The circle stays picked out until it is clicked again.
-		assert_eq!(
-			state.bottom_navigation.selected,
-			Some(Part::Circle(place(1, 0)))
-		);
-		click(&mut state, "circle-2-1");
+		assert_eq!(settings.choice(place(1, 0)), notes);
+		assert_eq!(settings.choice(place(2, 0)), notes);
+		// The popup is gone, and the circle squashes.
 		assert_eq!(state.bottom_navigation.selected, None);
+		let changed = Part::Circle(place(1, 0));
+		assert!(mark(&state, changed).is_some());
+		assert!(mark(&state, Part::Circle(place(2, 0))).is_none());
+	}
+
+	#[test]
+	fn the_popup_is_over_the_settings_page_and_no_other() {
+		let mut state = State::blank();
+		state.sidebar = Some(crate::app::Sidebar {
+			width: 400.0,
+			side: crate::panel::Side::Left,
+		});
+		state.bottom_navigation.selected = Some(Part::Wide(Slot::Middle));
+		for (screen, there) in [
+			(crate::app::Screen::Settings, true),
+			(crate::app::Screen::About, false),
+		] {
+			state.screen = screen;
+			let mut ui = Simulator::with_size(
+				iced::Settings::default(),
+				Size::new(400.0 + state.screen_margin_width(), 700.0),
+				crate::ui::view(&state),
+			);
+			let close = ui.find(Id::new("close-choices"));
+			assert_eq!(close.is_ok(), there, "{screen:?}");
+		}
+	}
+
+	#[test]
+	fn the_popup_closes_without_changing_anything() {
+		let mut state = State::blank();
+		state.screen = crate::app::Screen::Settings;
+		click(&mut state, "circle-1-1");
+		assert!(state.bottom_navigation.selected.is_some());
+		click(&mut state, "close-choices");
+		assert_eq!(state.bottom_navigation.selected, None);
+		click(&mut state, "wide-left");
+		let escape = iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape);
+		let escape = crate::app::key_message(&state, escape, Default::default());
+		let _ = update(&mut state, escape.unwrap());
+		assert_eq!(state.bottom_navigation.selected, None);
+		assert_eq!(state.screen, crate::app::Screen::Settings);
+		// It does not wait for the page to be opened again.
+		click(&mut state, "wide-left");
+		let about = crate::app::NavigationMessage::ScreenSelected(crate::app::Screen::About);
+		let _ = update(&mut state, Message::Navigation(about));
+		assert_eq!(state.bottom_navigation.selected, None);
+		assert!(state.config.mobile.is_default());
 	}
 
 	#[test]
 	fn a_wide_button_is_clicked_and_then_given_something_else_to_do() {
 		let mut state = State::blank();
 		click(&mut state, "wide-left");
-		assert!(simulator(&state, 380.0).find("Left wide button: ").is_ok());
+		assert!(simulator(&state, 380.0).find("Left wide button").is_ok());
 		click(&mut state, "choose-Month");
 		let month = Wide::Circle(Choice::Open(menu::Page::Month));
 		let wide = |state: &State| state.config.mobile.wide;
 		assert_eq!(wide(&state), [month, Wide::Toggle, Wide::Add]);
-		assert!(simulator(&state, 380.0).find(menu::WITHOUT_LOGS).is_ok());
-		// It stays picked out, and trades with one that does it already.
-		click(&mut state, "choose-Add");
-		assert_eq!(wide(&state), [Wide::Add, Wide::Toggle, month]);
+		// Two can do the same.
 		click(&mut state, "wide-left");
-		assert_eq!(state.bottom_navigation.selected, None);
-		let messages: Vec<_> = {
-			let mut ui = simulator(&state, 380.0);
-			ui.click("Put the usual wide buttons back").unwrap();
-			ui.into_messages().collect()
-		};
-		for message in messages {
-			let _ = update(&mut state, message);
-		}
+		click(&mut state, "choose-Add");
+		assert_eq!(wide(&state), [Wide::Add, Wide::Toggle, Wide::Add]);
+		click_text(&mut state, "Reset to default");
 		assert!(state.config.mobile.is_default());
 	}
 
@@ -727,40 +756,41 @@ mod tests {
 				.is_err(),
 			"a full rung has no room"
 		);
+		// Each new one asks what it should do.
 		click(&mut state, "add-to-rung-3");
 		assert_eq!(counts(&state), [4, 4, 1]);
+		assert!(simulator(&state, 380.0).find("Rung 3, circle 1").is_ok());
+		click(&mut state, "choose-Settings");
 		click(&mut state, "add-to-rung-3");
 		assert_eq!(counts(&state), [4, 4, 2]);
 		click(&mut state, "remove-circle");
 		assert_eq!(counts(&state), [4, 4, 1]);
-		let messages: Vec<_> = {
-			let mut ui = simulator(&state, 380.0);
-			ui.click("Put the usual circles back").unwrap();
-			ui.into_messages().collect()
-		};
-		for message in messages {
-			let _ = update(&mut state, message);
-		}
+		assert_eq!(state.bottom_navigation.selected, None);
+		let last = state.config.mobile.left.choices().last();
+		assert_eq!(last, Some(Choice::Open(menu::Page::Settings)));
+		click_text(&mut state, "Reset to default");
 		assert!(state.config.mobile.is_default());
-		assert!(
-			simulator(&state, 380.0)
-				.find("Put the usual circles back")
-				.is_err()
-		);
+		assert!(simulator(&state, 380.0).find("Reset to default").is_err());
+	}
+
+	#[test]
+	fn everything_can_be_chosen_in_a_narrow_panel_too() {
+		for width in [180.0, 380.0] {
+			let mut state = State::blank();
+			click(&mut state, "circle-1-1");
+			let mut ui = simulator(&state, width);
+			for choice in Choice::all() {
+				let id = Id::from(format!("choose-{}", choice.name()));
+				let tile = ui.find(id).expect(choice.label()).bounds();
+				assert!(tile.x >= 0.0 && tile.x + tile.width <= width, "{choice}");
+			}
+		}
 	}
 
 	#[test]
 	fn the_other_menu_is_shown_by_its_name_with_nothing_picked_out() {
 		let mut state = State::blank();
-		click(&mut state, "circle-1-1");
-		let messages: Vec<_> = {
-			let mut ui = simulator(&state, 380.0);
-			ui.click("Right round button").unwrap();
-			ui.into_messages().collect()
-		};
-		for message in messages {
-			let _ = update(&mut state, message);
-		}
+		click_text(&mut state, "Right round button");
 		let editor = &state.bottom_navigation;
 		assert_eq!((editor.side, editor.selected), (Side::Right, None));
 		let mut ui = simulator(&state, 380.0);

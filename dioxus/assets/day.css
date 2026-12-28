@@ -2876,7 +2876,7 @@ select.client-input:enabled {
     font-size: 10px;
 }
 
-.fan-wide[aria-pressed="true"] {
+.fan-wide[aria-expanded="true"] {
     background: var(--accent-soft);
     color: var(--on-accent-soft);
     box-shadow: inset 0 0 0 3px var(--accent);
@@ -2954,7 +2954,7 @@ select.client-input:enabled {
     box-shadow: var(--shadow-round);
 }
 
-.fan-circle[aria-pressed="true"] {
+.fan-circle[aria-expanded="true"] {
     background: var(--accent-soft);
     border: 3px solid var(--accent);
     color: var(--on-accent-soft);
@@ -3030,6 +3030,15 @@ select.client-input:enabled {
     height: 6px;
     border-radius: 50%;
     background: var(--accent);
+}
+
+/* Only the desktop has it. It can still be chosen for there. */
+.fan-choice[data-away="true"] .quick-name {
+    color: var(--muted);
+}
+
+.modal-head .fan-title {
+    font-size: 17px;
 }
 
 .fan-reset {

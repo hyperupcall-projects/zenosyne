@@ -2,8 +2,29 @@
 //! appears. Tap a button, then what it should do.
 use super::*;
 use crate::app::quick_menu::picture;
+use bottom_navigation::Tile;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::tilt_menu::{self as menu, Tilt, Wait};
+
+/// Everything the button at `index` could do. The menu is only on the phone, so
+/// what only the desktop has is left out.
+fn choices(
+	settings: &menu::TiltMenu,
+	index: usize,
+	calendar: &CalendarSettings,
+) -> impl Iterator<Item = Tile<Choice>> {
+	let tiles = Choice::all().map(|choice| Tile::of(choice, calendar));
+	tiles.filter(|tile| !tile.away).map(move |mut tile| {
+		if settings
+			.place(tile.value)
+			.is_some_and(|other| other != index)
+		{
+			tile.used = true;
+			tile.label += ". Trades with the button that has it";
+		}
+		tile
+	})
+}
 
 #[component]
 pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
@@ -51,16 +72,16 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 					div { class: "fan-picker-head",
 						span { "{menu::position(index)}: " strong { "{settings.buttons[index]}" } }
 					}
-					{bottom_navigation::choices(
+					{bottom_navigation::tiles(
 						"button",
 						settings.buttons[index],
-						|choice| settings.place(choice).is_some_and(|other| other != index),
-						&calendar,
+						choices(&settings, index, &calendar),
 						move |choice| {
 							edit.call(TiltEdit::Choose(index, choice));
 							crate::motion::cue_on(Cue::Arrange, ".tilt-button[aria-pressed=\"true\"]");
 						},
 					)}
+					p { class: "hint", "A dot marks what another button has. Choosing it trades the two." }
 				}
 			} else {
 				p { class: "hint", "Tap a button to choose what it does." }
@@ -149,7 +170,8 @@ mod tests {
 		click(&mut dom, voice);
 		let html = dioxus_ssr::render(&dom);
 		let count = html.matches("class=\"fan-choice\"").count();
-		assert_eq!(count, Choice::all().count(), "{html}");
+		let on_phone = |choice: &Choice| !matches!(choice, Choice::Open(page) if !page.on_phone());
+		assert_eq!(count, Choice::all().filter(on_phone).count(), "{html}");
 		assert_eq!(html.matches("data-used=\"true\"").count(), 7, "{html}");
 		assert!(html.contains("<strong>Record voice</strong>"), "{html}");
 		assert!(html.contains("Trades with the button that has it"));

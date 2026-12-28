@@ -264,38 +264,78 @@ pub fn aim(spots: &[Spot], right: f32, up: f32, held: Option<usize>) -> Option<u
 	(distance < spot.reach + far && along >= PAST.to_radians().cos()).then_some(index)
 }
 
-/// Somewhere a circle can go: a page of its own, or a view of the calendar.
+/// Somewhere a circle can go: a page of its own, a view of the calendar, or
+/// something that opens over the page. A new page or view in either app belongs
+/// here too, so that a button can be made to open it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Page {
 	MultiDay,
+	Week,
+	TwoWeeks,
 	Month,
 	Agenda,
+	/// The day on its own.
+	Timeline,
+	/// The task lists on their own.
+	Tasks,
+	/// Between those two.
+	Toggle,
 	Life,
+	Habits,
+	Routines,
 	Timer,
+	Clock,
+	Alarms,
 	Notes,
+	Notepad,
+	BrainDump,
 	People,
 	Me,
-	Habits,
+	Dashboards,
+	Measurements,
+	Travel,
 	Food,
 	ScreenTime,
 	Fitness,
+	More,
+	Settings,
+	/// The log of what happens in the background.
+	Logs,
+	About,
 }
 
 impl Page {
-	pub const ALL: [Self; 12] = [
+	pub const ALL: [Self; 29] = [
 		Self::MultiDay,
+		Self::Week,
+		Self::TwoWeeks,
 		Self::Month,
 		Self::Agenda,
+		Self::Timeline,
+		Self::Tasks,
+		Self::Toggle,
 		Self::Life,
+		Self::Habits,
+		Self::Routines,
 		Self::Timer,
+		Self::Clock,
+		Self::Alarms,
 		Self::Notes,
+		Self::Notepad,
+		Self::BrainDump,
 		Self::People,
 		Self::Me,
-		Self::Habits,
+		Self::Dashboards,
+		Self::Measurements,
+		Self::Travel,
 		Self::Food,
 		Self::ScreenTime,
 		Self::Fitness,
+		Self::More,
+		Self::Settings,
+		Self::Logs,
+		Self::About,
 	];
 
 	/// The trackers, which the left button's second rung usually has.
@@ -314,22 +354,52 @@ impl Page {
 		Self::Fitness,
 	];
 
+	/// Whether the desktop has it. The others record with, or measure, the phone.
+	pub fn on_desktop(self) -> bool {
+		!matches!(self, Self::Food | Self::ScreenTime | Self::Fitness)
+	}
+
+	/// Whether the phone has it.
+	pub fn on_phone(self) -> bool {
+		!matches!(self, Self::Week | Self::TwoWeeks | Self::Routines)
+	}
+
 	/// The view of the calendar it is, unless it is a page.
 	pub fn view(self) -> Option<PlanLayout> {
 		match self {
 			Self::MultiDay => Some(PlanLayout::MultiDay),
+			Self::Week => Some(PlanLayout::Week),
+			Self::TwoWeeks => Some(PlanLayout::TwoWeeks),
 			Self::Month => Some(PlanLayout::Month),
 			Self::Agenda => Some(PlanLayout::AgendaList),
 			_ => None,
 		}
 	}
 
-	/// Its destination in the More menu, unless it is a view of the calendar.
+	/// Its destination in the More menu, unless that never has it.
 	pub fn item(self) -> Option<Item> {
 		Some(match self {
-			Self::MultiDay | Self::Month | Self::Agenda => return None,
+			Self::MultiDay
+			| Self::Week
+			| Self::TwoWeeks
+			| Self::Month
+			| Self::Agenda
+			| Self::Timeline
+			| Self::Tasks
+			| Self::Toggle
+			| Self::More
+			| Self::Settings => return None,
 			Self::Life => Item::Tree,
-			Self::Timer => Item::Clock,
+			Self::Timer | Self::Clock => Item::Clock,
+			Self::Alarms => Item::Alarms,
+			Self::Routines => Item::Routines,
+			Self::Notepad => Item::Notepad,
+			Self::BrainDump => Item::BrainDump,
+			Self::Dashboards => Item::Dashboards,
+			Self::Measurements => Item::Measurements,
+			Self::Travel => Item::Travel,
+			Self::Logs => Item::Logs,
+			Self::About => Item::About,
 			Self::Notes => Item::Notes,
 			Self::People => Item::People,
 			Self::Me => Item::Me,
@@ -346,6 +416,10 @@ impl Page {
 			Self::Food => "Food",
 			Self::ScreenTime => "Screen",
 			Self::Fitness => "Fitness",
+			Self::Toggle => "Toggle",
+			Self::BrainDump => "Brain",
+			Self::Dashboards => "Boards",
+			Self::Measurements => "Measure",
 			_ => self.label(),
 		}
 	}
@@ -353,10 +427,27 @@ impl Page {
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::MultiDay => PlanLayout::MultiDay.label(),
+			Self::Week => PlanLayout::Week.label(),
+			Self::TwoWeeks => PlanLayout::TwoWeeks.label(),
 			Self::Month => PlanLayout::Month.label(),
 			Self::Agenda => PlanLayout::AgendaList.label(),
+			Self::Timeline => "Timeline",
+			Self::Tasks => "Tasks",
+			Self::Toggle => "Toggle timeline and tasks",
 			Self::Life => "Life",
 			Self::Timer => "Timer",
+			Self::Clock => Item::Clock.label(),
+			Self::Alarms => Item::Alarms.label(),
+			Self::Routines => Item::Routines.label(),
+			Self::Notepad => Item::Notepad.label(),
+			Self::BrainDump => Item::BrainDump.label(),
+			Self::Dashboards => Item::Dashboards.label(),
+			Self::Measurements => Item::Measurements.label(),
+			Self::Travel => Item::Travel.label(),
+			Self::More => "More",
+			Self::Settings => "Settings",
+			Self::Logs => footer::LOGS_LABEL,
+			Self::About => Item::About.label(),
 			Self::Notes => Item::Notes.label(),
 			Self::People => Item::People.label(),
 			Self::Me => Item::Me.label(),
@@ -371,6 +462,23 @@ impl Page {
 	pub fn slug(self) -> &'static str {
 		match self {
 			Self::MultiDay => "multi-day",
+			Self::Week => "week",
+			Self::TwoWeeks => "two-weeks",
+			Self::Timeline => "timeline",
+			Self::Tasks => "tasks",
+			Self::Toggle => "toggle",
+			Self::Routines => "routines",
+			Self::Clock => "clock",
+			Self::Alarms => "alarms",
+			Self::Notepad => "notepad",
+			Self::BrainDump => "brain-dump",
+			Self::Dashboards => "dashboards",
+			Self::Measurements => "measurements",
+			Self::Travel => "travel",
+			Self::More => "more",
+			Self::Settings => "settings",
+			Self::Logs => "logs",
+			Self::About => "about",
 			Self::Month => "month",
 			Self::Agenda => "agenda",
 			Self::Life => "life",
@@ -389,6 +497,23 @@ impl Page {
 	pub fn picture(self) -> Picture {
 		match self {
 			Self::MultiDay => footer::multi_day,
+			Self::Week => footer::week,
+			Self::TwoWeeks => footer::two_weeks,
+			Self::Timeline => footer::timeline,
+			Self::Tasks => footer::tasks,
+			Self::Toggle => footer::toggle,
+			Self::Routines => footer::routines,
+			Self::Clock => footer::clock,
+			Self::Alarms => footer::alarms,
+			Self::Notepad => footer::notepad,
+			Self::BrainDump => footer::brain_dump,
+			Self::Dashboards => footer::dashboards,
+			Self::Measurements => footer::measurements,
+			Self::Travel => footer::travel,
+			Self::More => footer::more,
+			Self::Settings => footer::settings,
+			Self::Logs => footer::logs,
+			Self::About => footer::about,
 			Self::Month => footer::month,
 			Self::Agenda => footer::agenda,
 			Self::Life => footer::life,
@@ -403,9 +528,15 @@ impl Page {
 		}
 	}
 
-	/// How its picture moves. A view's moves as it does in the menu bar.
+	/// How its picture moves. One that the menu bar has too moves as it does there.
 	pub fn moves(self) -> Icon {
-		self.view().map_or(Icon::Page(self), Icon::Plan)
+		match self {
+			Self::Timeline => Icon::Agenda,
+			Self::Tasks => Icon::Tasks,
+			Self::More => Icon::More,
+			Self::Settings => Icon::Settings,
+			_ => self.view().map_or(Icon::Page(self), Icon::Plan),
+		}
 	}
 }
 
@@ -564,10 +695,15 @@ impl Wide {
 	/// What the three do until someone chooses otherwise.
 	pub const USUAL: [Self; 3] = [Self::Logs, Self::Toggle, Self::Add];
 
-	/// Everything a wide button can do. Adding by hand is there once, as
-	/// [`Self::Add`].
+	/// Everything a wide button can do. What it has a way of its own to do is there
+	/// once, as that.
 	pub fn all() -> impl Iterator<Item = Self> {
-		let circles = Choice::all().filter(|choice| *choice != Choice::Add(QuickAction::Manual));
+		let own = [
+			Choice::Open(Page::Logs),
+			Choice::Open(Page::Toggle),
+			Choice::Add(QuickAction::Manual),
+		];
+		let circles = Choice::all().filter(move |choice| !own.contains(choice));
 		Self::USUAL.into_iter().chain(circles.map(Self::Circle))
 	}
 
@@ -575,7 +711,7 @@ impl Wide {
 	pub fn name(self) -> &'static str {
 		match self {
 			Self::Logs => footer::LOGS_LABEL,
-			Self::Toggle => "Toggle",
+			Self::Toggle => Page::Toggle.name(),
 			Self::Add => footer::ADD_LABEL,
 			Self::Circle(choice) => choice.name(),
 		}
@@ -584,7 +720,7 @@ impl Wide {
 	pub fn label(self) -> &'static str {
 		match self {
 			Self::Logs => footer::LOGS_LABEL,
-			Self::Toggle => "Toggle calendar and tasks",
+			Self::Toggle => Page::Toggle.label(),
 			Self::Add => footer::ADD_LABEL,
 			Self::Circle(choice) => choice.label(),
 		}
@@ -693,9 +829,6 @@ pub struct Place {
 	pub circle: usize,
 }
 
-/// What Settings says while no wide button has the logs.
-pub const WITHOUT_LOGS: &str = "Logs is in More while no wide button has it. Only that button shows when something is being saved, or has failed.";
-
 /// Something in the footer that can be given something else to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -706,21 +839,17 @@ pub enum Part {
 /// A change made to the footer in Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
-	/// Give a circle something else to do. If another circle does it already,
-	/// the two trade, so nothing is ever on two circles.
+	/// Give a circle something else to do. Others may do the same.
 	Choose(Place, Choice),
 	/// Another circle at the end of a rung, or on a new one past the last.
 	Add(Side, usize),
 	/// Take a circle away, and its rung with it if it was the last there.
 	Remove(Place),
-	/// The usual circles again. What only one of them can have goes back to it
-	/// from the other menu.
+	/// The usual circles of one menu again, and the usual wide buttons, which are
+	/// what Settings draws together. The other menu stays as it is.
 	Reset(Side),
-	/// Give a wide button something else to do. It trades with another wide
-	/// button that does it already. A circle may do the same as one of them.
+	/// Give a wide button something else to do. Others may do the same.
 	ChooseWide(Slot, Wide),
-	/// The usual three wide buttons again.
-	ResetWide,
 }
 
 /// What the footer's buttons and the power button's menu do, on every device.
@@ -799,20 +928,32 @@ impl MobileSettings {
 		})
 	}
 
-	/// The first thing that no circle does yet.
-	fn unused(&self) -> Option<Choice> {
-		Choice::all().find(|choice| self.place(*choice).is_none())
+	/// What a new circle does: the first thing that no other does yet, out of what
+	/// both apps have.
+	fn unused(&self) -> Choice {
+		let everywhere = |choice: &Choice| match choice {
+			Choice::Add(_) => true,
+			Choice::Open(page) => page.on_desktop() && page.on_phone(),
+		};
+		Choice::all()
+			.filter(everywhere)
+			.find(|choice| self.place(*choice).is_none())
+			.unwrap_or(Choice::Open(Page::Toggle))
 	}
 
 	/// Whether a rung has room for another circle, or the fan for another rung
-	/// when `rung` is one past its last, and there is something left to put there.
+	/// when `rung` is one past its last.
 	pub fn can_add(&self, side: Side, rung: usize) -> bool {
 		let rungs = &self.fan(side).0;
-		let room = match rungs.get(rung) {
+		match rungs.get(rung) {
 			Some(circles) => circles.len() < RING,
 			None => rung == rungs.len() && rung < RUNGS,
-		};
-		room && self.unused().is_some()
+		}
+	}
+
+	/// Whether one menu and the wide buttons are as [`Edit::Reset`] leaves them.
+	pub fn is_usual(&self, side: Side) -> bool {
+		*self.fan(side) == Fan::usual(side) && self.wide == Wide::USUAL
 	}
 
 	/// Every button keeps at least one circle.
@@ -825,22 +966,30 @@ impl MobileSettings {
 	pub fn left_out(&self) -> impl Iterator<Item = Item> + '_ {
 		Page::ONLY_HERE
 			.into_iter()
-			.filter(|page| {
-				let choice = Choice::Open(*page);
-				self.place(choice).is_none() && self.slot(Wide::Circle(choice)).is_none()
-			})
+			.chain([Page::Logs])
 			.filter_map(Page::item)
-			.chain(self.slot(Wide::Logs).is_none().then_some(Item::Logs))
+			.filter(|item| !self.opens().any(|page| page.item() == Some(*item)))
 	}
 
-	/// Makes a change, and says what to have picked out after it.
+	/// Every page that a circle or a wide button leads to.
+	fn opens(&self) -> impl Iterator<Item = Page> + '_ {
+		let circles = self.left.choices().chain(self.right.choices());
+		let wide = self.wide.iter().map(|wide| match wide {
+			Wide::Logs => Choice::Open(Page::Logs),
+			Wide::Toggle => Choice::Open(Page::Toggle),
+			Wide::Add => Choice::Add(QuickAction::Manual),
+			Wide::Circle(choice) => *choice,
+		});
+		circles.chain(wide).filter_map(|choice| match choice {
+			Choice::Open(page) => Some(page),
+			Choice::Add(_) => None,
+		})
+	}
+
+	/// Makes a change, and says which button or circle it gave something to do.
 	pub fn edit(&mut self, edit: Edit) -> Option<Part> {
 		match edit {
 			Edit::Choose(place, choice) => {
-				let before = self.choice(place)?;
-				if let Some(other) = self.place(choice).and_then(|other| self.circle_mut(other)) {
-					*other = before;
-				}
 				*self.circle_mut(place)? = choice;
 				Some(Part::Circle(place))
 			}
@@ -848,7 +997,7 @@ impl MobileSettings {
 				if !self.can_add(side, rung) {
 					return None;
 				}
-				let choice = self.unused()?;
+				let choice = self.unused();
 				let rungs = &mut self.fan_mut(side).0;
 				if rung == rungs.len() {
 					rungs.push(Vec::new());
@@ -867,32 +1016,13 @@ impl MobileSettings {
 				None
 			}
 			Edit::Reset(side) => {
-				let usual = Fan::usual(side);
-				let other = match side {
-					Side::Left => Side::Right,
-					Side::Right => Side::Left,
-				};
-				*self.fan_mut(side) = usual.clone();
-				let rungs = &mut self.fan_mut(other).0;
-				for rung in rungs.iter_mut() {
-					rung.retain(|choice| !usual.choices().any(|taken| taken == *choice));
-				}
-				rungs.retain(|rung| !rung.is_empty());
-				if rungs.is_empty() {
-					*self.fan_mut(other) = Fan::usual(other);
-				}
+				*self.fan_mut(side) = Fan::usual(side);
+				self.wide = Wide::USUAL;
 				None
 			}
 			Edit::ChooseWide(slot, wide) => {
-				if let Some(other) = self.slot(wide) {
-					self.wide[other as usize] = self.wide(slot);
-				}
 				self.wide[slot as usize] = wide;
 				Some(Part::Wide(slot))
-			}
-			Edit::ResetWide => {
-				self.wide = Wide::USUAL;
-				None
 			}
 		}
 	}
@@ -978,7 +1108,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_choice_moves_between_circles_instead_of_being_doubled() {
+	fn a_circle_can_be_given_what_another_has_and_both_keep_it() {
 		let mut settings = MobileSettings::default();
 		let mut choose = |circle, action| {
 			let place = at(Side::Left, 0, circle);
@@ -987,17 +1117,17 @@ mod tests {
 			first_rung(&settings)
 		};
 		assert_eq!(choose(3, Event), adds([Voice, Picture, Text, Event]));
-		assert_eq!(choose(0, Event), adds([Event, Picture, Text, Voice]));
-		assert_eq!(choose(0, Event), adds([Event, Picture, Text, Voice]));
-		assert_eq!(choose(4, Upload), adds([Event, Picture, Text, Voice]));
+		assert_eq!(choose(0, Event), adds([Event, Picture, Text, Event]));
+		assert_eq!(choose(0, Event), adds([Event, Picture, Text, Event]));
+		assert_eq!(choose(4, Upload), adds([Event, Picture, Text, Event]));
 
-		// The other button's circles trade too.
+		// The other button's circles stay as they are too.
 		let agenda = at(Side::Right, 2, 1);
 		settings.edit(Edit::Choose(agenda, Choice::Open(Page::Habits)));
 		assert_eq!(settings.choice(agenda), Some(Choice::Open(Page::Habits)));
 		assert_eq!(
 			settings.choice(at(Side::Left, 1, 0)),
-			Some(Choice::Open(Page::Agenda))
+			Some(Choice::Open(Page::Habits))
 		);
 	}
 
@@ -1020,22 +1150,21 @@ mod tests {
 			assert!(!choices[..index].contains(choice), "{choice}");
 		}
 
-		// It stops when there is nothing left to add.
-		while [
-			(Side::Left, 2),
-			(Side::Right, 0),
-			(Side::Right, 1),
-			(Side::Right, 2),
-		]
-		.into_iter()
-		.any(|(side, rung)| settings.edit(Edit::Add(side, rung)).is_some())
-		{}
-		let used = settings
-			.left
-			.choices()
-			.chain(settings.right.choices())
-			.count();
-		assert_eq!(used, Choice::all().count());
+		// Both can be filled.
+		for side in Side::ALL {
+			for rung in 0..RUNGS {
+				while settings.edit(Edit::Add(side, rung)).is_some() {}
+			}
+			assert_eq!(settings.fan(side).counts(), [RING; RUNGS]);
+			// Both apps have everything that was put there.
+			for choice in settings.fan(side).choices() {
+				if let Choice::Open(page) = choice
+					&& !Fan::usual(side).choices().any(|usual| usual == choice)
+				{
+					assert!(page.on_phone() && page.on_desktop(), "{choice}");
+				}
+			}
+		}
 
 		for side in Side::ALL {
 			while settings.can_remove(side) {
@@ -1054,7 +1183,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_wide_button_does_anything_a_circle_can_and_trades_with_the_other_two() {
+	fn a_wide_button_does_anything_a_circle_can_and_what_another_one_does() {
 		let mut settings = MobileSettings::default();
 		let month = Wide::Circle(Choice::Open(Page::Month));
 		let picked = settings.edit(Edit::ChooseWide(Slot::Middle, month));
@@ -1063,14 +1192,14 @@ mod tests {
 		// Its circle stays.
 		assert!(settings.place(Choice::Open(Page::Month)).is_some());
 		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Add));
-		assert_eq!(settings.wide, [Wide::Add, month, Wide::Logs]);
-		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Add));
-		assert_eq!(settings.wide, [Wide::Add, month, Wide::Logs]);
-		settings.edit(Edit::ResetWide);
+		assert_eq!(settings.wide, [Wide::Add, month, Wide::Add]);
+		assert!(!settings.is_usual(Side::Left) && !settings.is_usual(Side::Right));
+		settings.edit(Edit::Reset(Side::Left));
 		assert!(settings.is_default());
 
 		let all: Vec<_> = Wide::all().collect();
-		assert_eq!(all.len(), Choice::all().count() + 2);
+		// Logs, the toggle and adding by hand are there once each.
+		assert_eq!(all.len(), Choice::all().count());
 		for (index, wide) in all.iter().enumerate() {
 			let label = wide.label().to_lowercase();
 			assert!(label.contains(&wide.name().to_lowercase()), "{wide}");
@@ -1090,17 +1219,68 @@ mod tests {
 		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Habits]);
 		settings.edit(Edit::ChooseWide(Slot::Left, Wide::Circle(habits)));
 		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Logs]);
+		// A circle can have the logs too.
+		let logs = Edit::Choose(at(Side::Left, 0, 0), Choice::Open(Page::Logs));
+		settings.edit(logs);
+		assert_eq!(settings.left_out().count(), 0);
+		// The clock is the clock, whichever part of it opens.
+		let timer = settings.place(Choice::Open(Page::Timer)).unwrap();
+		settings.edit(Edit::Remove(timer));
+		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Clock]);
+		settings.edit(Edit::Add(Side::Left, 2));
+		let added = at(Side::Left, 2, 0);
+		settings.edit(Edit::Choose(added, Choice::Open(Page::Clock)));
+		assert_eq!(settings.left_out().count(), 0);
 	}
 
 	#[test]
-	fn resetting_one_button_takes_back_what_the_other_had_of_it() {
+	fn every_place_in_the_navigation_can_be_chosen() {
+		for page in [Page::Toggle, Page::Settings, Page::More, Page::Logs] {
+			assert!(Choice::all().any(|choice| choice == Choice::Open(page)));
+			assert!(page.on_phone() && page.on_desktop(), "{page:?}");
+		}
+		// Whatever More leads to can have a button of its own.
+		use crate::more_menu::{OVERFLOW, PHONE_ROWS, ROWS};
+		let rows = ROWS.iter().chain(&PHONE_ROWS).copied().flatten();
+		for item in OVERFLOW.iter().chain(rows) {
+			let there = Page::ALL.into_iter().any(|page| page.item() == Some(*item));
+			assert!(there, "{item:?}");
+		}
+		for layout in PlanLayout::ALL {
+			let there = Page::ALL
+				.into_iter()
+				.any(|page| page.view() == Some(layout));
+			assert!(there, "{layout:?}");
+		}
+		// Each has a name of its own, short enough for its circle.
+		for (index, choice) in Choice::all().enumerate() {
+			assert!(choice.name().chars().count() <= 9, "{choice}");
+			let same = |other: &Choice| other.name() == choice.name();
+			assert_eq!(Choice::all().position(|other| same(&other)), Some(index));
+		}
+	}
+
+	/// They are kept by the same words, and a wide button has its own way to.
+	#[test]
+	fn the_logs_and_the_toggle_are_the_same_on_a_wide_button_as_on_a_circle() {
+		for (page, wide) in [(Page::Logs, Wide::Logs), (Page::Toggle, Wide::Toggle)] {
+			let kept = serde_json::to_value(Wide::Circle(Choice::Open(page))).unwrap();
+			assert_eq!(serde_json::from_value::<Wide>(kept).unwrap(), wide);
+		}
+	}
+
+	#[test]
+	fn resetting_one_menu_leaves_the_other_as_it_is() {
 		let mut settings = MobileSettings::default();
 		let voice = Choice::Add(Voice);
-		settings.edit(Edit::Choose(at(Side::Right, 2, 0), voice));
+		let notes = at(Side::Right, 2, 0);
+		settings.edit(Edit::Choose(notes, voice));
+		settings.edit(Edit::Remove(at(Side::Left, 0, 0)));
 		settings.edit(Edit::Reset(Side::Left));
-		assert_eq!(settings.left, Fan::usual(Side::Left));
-		assert_eq!(settings.place(voice), Some(at(Side::Left, 0, 0)));
-		assert_eq!(settings.right.counts(), [3, 3, 1]);
+		assert!(settings.is_usual(Side::Left) && !settings.is_usual(Side::Right));
+		assert_eq!(settings.choice(notes), Some(voice));
+		settings.edit(Edit::Reset(Side::Right));
+		assert!(settings.is_default());
 	}
 
 	/// `distance` pixels away, `angle` degrees above the right, about a button in

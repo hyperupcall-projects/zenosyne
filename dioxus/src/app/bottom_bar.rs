@@ -1,9 +1,9 @@
 //! The bar at the foot of every page: three wide buttons, which do what
-//! Settings → Mobile preferences → Bottom Navigation chooses, with a [quick
+//! Settings → Navigation preferences → Bottom Navigation chooses, with a [quick
 //! menu](quick_menu)'s button standing between each two.
 use super::*;
 use zenosyne_core::footer;
-use zenosyne_core::quick_menu::{Choice, Slot, Wide};
+use zenosyne_core::quick_menu::{Slot, Wide};
 
 /// What is happening in the background, for the button that opens the log.
 #[derive(Clone, PartialEq)]
@@ -74,10 +74,10 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 				rsx! {
 					button {
 						class: class("panel-wide"),
-						title: choice.label(),
-						aria_label: choice.label(),
+						title: quick_menu::caption(choice),
+						aria_label: quick_menu::caption(choice),
 						aria_current: current.then_some("page"),
-						disabled: matches!(choice, Choice::Add(_)) && !can_create,
+						disabled: quick_menu::is_disabled(choice, can_create),
 						onclick: move |_| choose.call(choice),
 						span { class: "panel-wide-picture",
 							{quick_menu::picture(choice, &settings.calendar)}
@@ -111,7 +111,7 @@ mod tests {
 	};
 	use std::{any::Any, cell::Cell, rc::Rc};
 	use zenosyne_core::config::Config;
-	use zenosyne_core::quick_menu::{self as menu, Edit, MobileSettings, QuickAction};
+	use zenosyne_core::quick_menu::{self as menu, Choice, Edit, MobileSettings, QuickAction};
 
 	type Handle = Rc<Cell<Option<(Panels, Navigation)>>>;
 
@@ -194,6 +194,10 @@ mod tests {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		for wide in Wide::all() {
 			let Wide::Circle(choice) = wide else { continue };
+			// The desktop has the rest.
+			if matches!(choice, Choice::Open(page) if !page.on_phone()) {
+				continue;
+			}
 			let mut settings = MobileSettings::default();
 			settings.edit(Edit::ChooseWide(Slot::Left, wide));
 			// So that the label is only on the wide button.
@@ -214,17 +218,27 @@ mod tests {
 			});
 			let data = PlatformEventData::new(Box::<SerializedMouseData>::default());
 			let event = dioxus::core::Event::new(Rc::new(data) as Rc<dyn Any>, true);
-			dom.runtime()
-				.handle_event("click", event, button.expect(choice.label()));
+			dom.runtime().handle_event(
+				"click",
+				event,
+				button.unwrap_or_else(|| panic!("{choice}")),
+			);
 			let (panels, navigation) = handle.get().unwrap();
 			match choice {
 				Choice::Add(action) => {
 					assert!(*panels.show_create.peek(), "{choice}");
 					assert_eq!(*panels.create_capture.peek(), action.capture());
 				}
+				Choice::Open(menu::Page::Timeline) => {
+					assert!(*navigation.page.peek() == Page::Do);
+				}
 				Choice::Open(_) => {
 					let opened = *navigation.page.peek() != Page::Do
 						|| *panels.show_me.peek()
+						|| *panels.show_more.peek()
+						|| *panels.show_travel.peek()
+						|| *panels.show_about.peek()
+						|| panels.show_scratch.peek().is_some()
 						|| panels.show_clock.peek().is_some();
 					assert!(opened, "{choice}");
 				}

@@ -1,6 +1,6 @@
 //! The two buttons in the footer that each fan out rungs of circles: press one,
 //! slide toward a circle and let go, or tap it and then tap one. A circle adds
-//! something or opens a page or a view of the calendar, as Settings → Mobile
+//! something or opens a page or a view of the calendar, as Settings → Navigation
 //! preferences chooses. `quick_menu.js` follows the finger.
 use super::*;
 use crate::ai_input::{Capture, CaptureIcons};
@@ -24,9 +24,24 @@ fn kind(action: QuickAction) -> Option<create::Kind> {
 enum Opens {
 	Page(Page),
 	Plan(PlanView),
-	Clock,
-	/// The sheet over the page in view.
+	/// The clock, on one of its tabs or the one it was last on.
+	Clock(Option<ClockTab>),
+	/// Between the timeline and the task lists.
+	Toggle,
+	/// A sheet over the page in view.
+	Over(Sheet),
+	/// Only the desktop has it.
+	Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Sheet {
 	Me,
+	More,
+	Logs,
+	Travel,
+	About,
+	Scratch(scratch::Page),
 }
 
 fn opened(page: menu::Page) -> Opens {
@@ -35,14 +50,46 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::Month => Opens::Plan(PlanView::Month),
 		menu::Page::Agenda => Opens::Plan(PlanView::Schedule),
 		menu::Page::Life => Opens::Page(Page::Life),
-		menu::Page::Timer => Opens::Clock,
+		menu::Page::Timeline => Opens::Page(Page::Do),
+		menu::Page::Tasks => Opens::Page(Page::Tasks),
+		menu::Page::Toggle => Opens::Toggle,
+		menu::Page::Timer => Opens::Clock(Some(ClockTab::Timer)),
+		menu::Page::Alarms => Opens::Clock(Some(ClockTab::Alarm)),
+		menu::Page::Clock => Opens::Clock(None),
 		menu::Page::Notes => Opens::Page(Page::Notes),
 		menu::Page::People => Opens::Page(Page::People),
-		menu::Page::Me => Opens::Me,
+		menu::Page::Me => Opens::Over(Sheet::Me),
+		menu::Page::More => Opens::Over(Sheet::More),
+		menu::Page::Logs => Opens::Over(Sheet::Logs),
+		menu::Page::Travel => Opens::Over(Sheet::Travel),
+		menu::Page::About => Opens::Over(Sheet::About),
+		menu::Page::Notepad => Opens::Over(Sheet::Scratch(scratch::Page::Notepad)),
+		menu::Page::BrainDump => Opens::Over(Sheet::Scratch(scratch::Page::BrainDump)),
+		menu::Page::Dashboards => Opens::Page(Page::Dashboards),
+		menu::Page::Measurements => Opens::Page(Page::Measurements),
+		menu::Page::Settings => Opens::Page(Page::Settings),
+		menu::Page::Week | menu::Page::TwoWeeks | menu::Page::Routines => Opens::Nothing,
 		menu::Page::Habits => Opens::Page(Page::Habits),
 		menu::Page::Food => Opens::Page(Page::Food),
 		menu::Page::ScreenTime => Opens::Page(Page::ScreenTime),
 		menu::Page::Fitness => Opens::Page(Page::Fitness),
+	}
+}
+
+/// Whether it does nothing here for now. Nothing can be added before `can_create`,
+/// and some pages are only on the desktop.
+pub(super) fn is_disabled(choice: Choice, can_create: bool) -> bool {
+	match choice {
+		Choice::Add(_) => !can_create,
+		Choice::Open(page) => !page.on_phone(),
+	}
+}
+
+/// What it says when a finger is on it, and what is read out.
+pub(super) fn caption(choice: Choice) -> String {
+	match choice {
+		Choice::Open(page) if !page.on_phone() => format!("{choice} is only on the desktop"),
+		_ => choice.label().to_owned(),
 	}
 }
 
@@ -55,6 +102,11 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		mut create_started,
 		mut show_clock,
 		mut show_me,
+		mut show_more,
+		mut show_log,
+		mut show_travel,
+		mut show_about,
+		mut show_scratch,
 		..
 	} = use_context::<Panels>();
 	let clock = timekeeping::use_tab();
@@ -73,13 +125,22 @@ pub(super) fn use_choose() -> Callback<Choice> {
 			match opened(page) {
 				Opens::Page(page) => navigation.select_page(page),
 				Opens::Plan(view) => navigation.select_plan(view),
-				Opens::Clock => {
-					if let Some(mut tab) = clock {
-						tab.set(ClockTab::Timer);
+				Opens::Clock(on) => {
+					if let Some((mut tab, on)) = clock.zip(on) {
+						tab.set(on);
 					}
 					show_clock.set(Some(timekeeping::View::Full));
 				}
-				Opens::Me => show_me.set(true),
+				Opens::Toggle => navigation.toggle_agenda_tasks(),
+				Opens::Over(sheet) => match sheet {
+					Sheet::Me => show_me.set(true),
+					Sheet::More => show_more.set(true),
+					Sheet::Logs => show_log.set(true),
+					Sheet::Travel => show_travel.set(true),
+					Sheet::About => show_about.set(true),
+					Sheet::Scratch(page) => show_scratch.set(Some(page)),
+				},
+				Opens::Nothing => {}
 			}
 		}
 	})
@@ -95,7 +156,7 @@ pub(super) fn use_is_current() -> impl Fn(Choice) -> bool + Copy {
 		Choice::Open(target) => match opened(target) {
 			Opens::Page(target) => page() == target,
 			Opens::Plan(view) => page() == Page::Plan && plan_view() == view,
-			Opens::Clock | Opens::Me => false,
+			Opens::Clock(_) | Opens::Toggle | Opens::Over(_) | Opens::Nothing => false,
 		},
 	}
 }
@@ -155,9 +216,9 @@ fn QuickMenu(side: Side, can_create: bool) -> Element {
 	let circles = chosen.choices().map(|choice| {
 		let picture = picture(choice, &config.read().calendar);
 		Circle {
-			disabled: matches!(choice, Choice::Add(_)) && !can_create,
+			disabled: is_disabled(choice, can_create),
 			current: is_current(choice),
-			..Circle::new(choice.name(), choice.label(), picture, move || {
+			..Circle::new(choice.name(), caption(choice), picture, move || {
 				choose.call(choice);
 			})
 		}
@@ -292,7 +353,7 @@ mod tests {
 		settings
 	}
 
-	/// Clicks the circle that says `label`, as a slide, a tap and a key all do.
+	/// Clicks the first circle that says `label`, as a slide, a tap and a key all do.
 	fn click(dom: &mut VirtualDom, label: &str) {
 		let edits = dom.rebuild_to_vec().edits;
 		let listeners = edits.iter().filter(
@@ -369,30 +430,63 @@ mod tests {
 	#[test]
 	fn each_circle_that_goes_somewhere_does_even_before_the_calendar_has_loaded() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
-		for target in menu::Page::ALL {
+		let there = menu::Page::ALL.into_iter().filter(|page| page.on_phone());
+		for target in there {
 			let handle = Handle::default();
-			let props = (MobileSettings::default(), false, handle.clone());
+			let chosen = starting_with(Choice::Open(target));
+			let props = (chosen, false, handle.clone());
 			let mut dom = VirtualDom::new_with_props(harness, props);
 			click(&mut dom, target.label());
 			let (panels, navigation) = handle.get().unwrap();
-			let shown = (*navigation.page.peek(), panels.show_clock.peek().is_some());
 			let expected = match opened(target) {
-				Opens::Page(page) => (page, false),
+				Opens::Page(page) => page,
 				Opens::Plan(view) => {
 					assert!(*navigation.plan_view.peek() == view, "{target:?}");
-					(Page::Plan, false)
+					Page::Plan
 				}
-				Opens::Clock => (Page::Do, true),
-				Opens::Me => (Page::Do, false),
+				// The app starts on the timeline.
+				Opens::Toggle => Page::Tasks,
+				Opens::Clock(_) | Opens::Over(_) => Page::Do,
+				Opens::Nothing => panic!("{target:?} does nothing"),
 			};
-			assert!(shown == expected, "{target:?}");
-			let me = opened(target) == Opens::Me;
-			assert_eq!(*panels.show_me.peek(), me, "{target:?}");
+			assert!(*navigation.page.peek() == expected, "{target:?}");
+			let clock = matches!(opened(target), Opens::Clock(_));
+			assert_eq!(panels.show_clock.peek().is_some(), clock, "{target:?}");
+			let over = match opened(target) {
+				Opens::Over(sheet) => Some(sheet),
+				_ => None,
+			};
+			for (sheet, shown) in [
+				(Sheet::Me, *panels.show_me.peek()),
+				(Sheet::More, *panels.show_more.peek()),
+				(Sheet::Logs, *panels.show_log.peek()),
+				(Sheet::Travel, *panels.show_travel.peek()),
+				(Sheet::About, *panels.show_about.peek()),
+			] {
+				assert_eq!(shown, over == Some(sheet), "{target:?}");
+			}
+			let scratch = (*panels.show_scratch.peek()).map(Sheet::Scratch);
+			let wanted = over.filter(|sheet| matches!(sheet, Sheet::Scratch(_)));
+			assert!(scratch == wanted, "{target:?}");
 			assert!(!*panels.show_create.peek(), "{target:?}");
 			let html = dioxus_ssr::render(&dom);
 			// Nothing can be added yet, and everything else can be opened.
-			assert_eq!(html.matches("disabled").count(), 4, "{html}");
+			assert_eq!(html.matches("disabled").count(), 3, "{html}");
 		}
+	}
+
+	#[test]
+	fn what_only_the_desktop_has_says_so_and_does_nothing() {
+		let chosen = starting_with(Choice::Open(menu::Page::Routines));
+		let props = (chosen, true, Handle::default());
+		let mut dom = VirtualDom::new_with_props(harness, props);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		assert!(
+			html.contains("aria-label=\"Routines is only on the desktop\""),
+			"{html}"
+		);
+		assert_eq!(html.matches("disabled").count(), 1, "{html}");
 	}
 
 	#[test]
@@ -403,6 +497,10 @@ mod tests {
 		let html = dioxus_ssr::render(&dom);
 		let css = crate::style::preview_css();
 		for page in menu::Page::ALL {
+			let props = (starting_with(Choice::Open(page)), true, Handle::default());
+			let mut dom = VirtualDom::new_with_props(harness, props);
+			dom.rebuild_in_place();
+			let html = dioxus_ssr::render(&dom);
 			for index in 0..page.picture()(false).len() {
 				let color = format!("--footer-{}-{index}", page.slug());
 				assert!(html.contains(&format!("var({color})")), "{color}");
