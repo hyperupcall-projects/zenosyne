@@ -132,7 +132,7 @@ impl Step {
 			Step::Mapbox => "Mapbox",
 			Step::OpenRouter => "OpenRouter",
 			Step::Notifications => "Notifications",
-			Step::FitnessTracker => "Fitness Tracker",
+			Step::FitnessTracker => "Cardio",
 			Step::PowerButton => "Power button",
 			Step::Done => "Done!",
 		}
@@ -163,7 +163,7 @@ impl Step {
 			Step::Mapbox => ("Mapbox", "mapbox-optional"),
 			Step::OpenRouter => ("OpenRouter", "openrouter-optional"),
 			Step::Notifications => ("notifications", "notifications-optional"),
-			Step::FitnessTracker => ("the Fitness Tracker", "fitness-tracker-optional"),
+			Step::FitnessTracker => ("Cardio", "fitness-tracker-optional"),
 			Step::PowerButton => ("the power button", "power-button-optional"),
 		};
 		Some((label, format!("{DOCS}#{anchor}")))
@@ -803,7 +803,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::FitnessTracker => rsx! {
 			crate::fitness::StepCounting { config }
 			p { class: "hint",
-				"You can turn this on or off later in Fitness Tracker → Settings → Steps."
+				"You can turn this on or off later in Cardio → Settings → Steps."
 			}
 		},
 		Step::PowerButton => rsx! {

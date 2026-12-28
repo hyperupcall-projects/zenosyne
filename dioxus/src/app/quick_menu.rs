@@ -73,6 +73,8 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::Food => Opens::Page(Page::Food),
 		menu::Page::ScreenTime => Opens::Page(Page::ScreenTime),
 		menu::Page::Fitness => Opens::Page(Page::Fitness),
+		menu::Page::Strength => Opens::Page(Page::Strength),
+		menu::Page::Flow => Opens::Page(Page::Flow),
 	}
 }
 

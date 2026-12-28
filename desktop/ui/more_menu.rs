@@ -113,6 +113,8 @@ fn screen(item: Item) -> Option<Screen> {
 		Item::Alarms => None,
 		Item::About => Some(Screen::About),
 		Item::Habits => Some(Screen::Habits),
+		Item::Strength => Some(Screen::Strength),
+		Item::Flow => Some(Screen::Flow),
 		Item::Logs => None,
 	}
 }

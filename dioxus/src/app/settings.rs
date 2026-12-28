@@ -745,7 +745,7 @@ mod tests {
 		assert!(!html.contains("aria-label=\"Google Calendar\""), "{html}");
 		let calendar_section = &html[section_position("Calendar")..section_position("Reminders")];
 		assert!(!html.contains("aria-label=\"Habits\""), "{html}");
-		assert!(!html.contains("aria-label=\"Fitness Tracker\""), "{html}");
+		assert!(!html.contains("aria-label=\"Cardio\""), "{html}");
 		assert!(!html.contains("Distracting habits"), "{html}");
 		assert!(!html.contains("Count steps automatically"), "{html}");
 		let calendar_positions: Vec<_> = [

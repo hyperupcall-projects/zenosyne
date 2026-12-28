@@ -94,7 +94,7 @@ class FitnessService : Service() {
 
     /** Shows the notification, with the kinds of work that go on. Returns whether Android let it. */
     private fun foreground(position: Boolean): Boolean {
-        val notification = recording?.notification() ?: if (position) Notices.recording(this, "Fitness Tracker", "Getting ready", "")
+        val notification = recording?.notification() ?: if (position) Notices.recording(this, "Cardio", "Getting ready", "")
             else Notices.steps(this, steps.first, steps.second, steps.third)
         val location = position && Access.location(this)
         val health = Build.VERSION.SDK_INT >= 34 && Access.steps(this)
@@ -147,7 +147,7 @@ class FitnessService : Service() {
         private var pressure: Float? = null
         private var counted = -1L
         private var open = true
-        private var shown = Triple("Fitness Tracker", "Getting ready", "")
+        private var shown = Triple("Cardio", "Getting ready", "")
         private var satellites = -1
 
         private val heart = HeartSensor(applicationContext,

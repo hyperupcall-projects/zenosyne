@@ -141,7 +141,7 @@ impl Group {
 			Self::Habits => "Habits",
 			Self::Work => "Work",
 			Self::Sleep => "Sleep",
-			Self::Fitness => "Fitness",
+			Self::Fitness => "Cardio",
 			Self::Custom => "Your own",
 		}
 	}

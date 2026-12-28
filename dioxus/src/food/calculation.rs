@@ -145,7 +145,7 @@ pub fn Calculation() -> Element {
 				)}
 			}
 			h3 { class: "food-group", "3. Workouts" }
-			p { class: "hint food-aside", "What the workouts in the Fitness Tracker add to your budget." }
+			p { class: "hint food-aside", "What the workouts in Cardio add to your budget." }
 			div { class: "food-choices", role: "radiogroup", aria_label: "What workouts add",
 				for workouts in Workouts::ALL {
 					{workouts_choice(tracker, example, &settings, units, workouts)}

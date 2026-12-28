@@ -414,13 +414,16 @@ pub(super) mod tests {
 		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
-		assert_eq!(html.matches("class=\"fan-circle\"").count(), 8, "{html}");
+		assert_eq!(html.matches("class=\"fan-circle\"").count(), 10, "{html}");
 		for (label, there) in [
 			("Record voice. Rung 1, circle 1", true),
-			("Fitness Tracker. Rung 2, circle 4", true),
-			// Both of its rungs are full.
-			("Add a circle to rung", false),
-			("Add a rung", true),
+			("Cardio. Rung 2, circle 4", true),
+			("Strength. Rung 3, circle 1", true),
+			("Flow. Rung 3, circle 2", true),
+			("Add a circle to rung 1", false),
+			("Add a circle to rung 2", false),
+			("Add a circle to rung 3", true),
+			("Add a rung", false),
 		] {
 			assert_eq!(html.contains(label), there, "{label}: {html}");
 		}

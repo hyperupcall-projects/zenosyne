@@ -151,7 +151,7 @@ pub fn Statistics() -> Element {
 		return empty(
 			"No steps yet",
 			if device::has_step_sensor() {
-				"The phone can count them all day. Turn on Count steps automatically in Fitness Tracker → Settings → Steps."
+				"The phone can count them all day. Turn on Count steps automatically in Cardio → Settings → Steps."
 			} else {
 				"Steps are counted on a phone with a step sensor, and are shown here once they are synced."
 			},

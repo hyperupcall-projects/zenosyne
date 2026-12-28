@@ -592,7 +592,7 @@ pub fn screen_time(dark: bool) -> Vec<Layer> {
 	]
 }
 
-/// The Fitness Tracker: an orange running shoe with a yellow heel and white
+/// Cardio: an orange running shoe with a yellow heel and white
 /// laces, on a white sole.
 pub fn fitness(dark: bool) -> Vec<Layer> {
 	let pick = |light: u32, night: u32| if dark { night } else { light };
@@ -639,6 +639,63 @@ pub fn fitness(dark: bool) -> Vec<Layer> {
 		),
 		fill(sole, 0xFF_FF_FF),
 		stroke(sole, pick(0x4A_55_68, 0xA0_AE_C0), 1.2),
+	]
+}
+
+/// Strength: a steel dumbbell with blue iron plates.
+pub fn strength(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let edge = pick(0x23_35_66, 0x3D_57_99);
+	let outer = pick(0x3B_5B_A9, 0x6B_8F_E6);
+	let inner = pick(0x4A_70_C8, 0x82_A5_F5);
+	let bar = block([6.5, 10.4, 11.0, 3.2], 1.0);
+	let left_outer = block([1.6, 7.8, 2.8, 8.4], 1.1);
+	let left_inner = block([4.4, 5.2, 3.4, 13.6], 1.3);
+	let right_inner = block([16.2, 5.2, 3.4, 13.6], 1.3);
+	let right_outer = block([19.6, 7.8, 2.8, 8.4], 1.1);
+	vec![
+		fill(bar, pick(0xA0_AE_C0, 0xCB_D5_E0)),
+		stroke(bar, pick(0x4A_55_68, 0x71_80_96), 1.1),
+		fill(left_outer, outer),
+		stroke(left_outer, edge, 1.2),
+		fill(left_inner, inner),
+		stroke(left_inner, edge, 1.2),
+		fill(right_inner, inner),
+		stroke(right_inner, edge, 1.2),
+		fill(right_outer, outer),
+		stroke(right_outer, edge, 1.2),
+		stroke(Shape::Lines(&[(10.2, 12.0), (13.8, 12.0)]), 0x4A_55_68, 1.2),
+	]
+}
+
+/// Flow: three teal-to-aqua flowing waves.
+pub fn flow(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let top = Shape::Curve {
+		from: (2.5, 7.5),
+		through: &[
+			[(6.5, 4.0), (9.5, 4.0), (12.0, 7.5)],
+			[(14.5, 11.0), (17.5, 11.0), (21.5, 7.5)],
+		],
+	};
+	let middle = Shape::Curve {
+		from: (2.5, 12.5),
+		through: &[
+			[(6.5, 9.0), (9.5, 9.0), (12.0, 12.5)],
+			[(14.5, 16.0), (17.5, 16.0), (21.5, 12.5)],
+		],
+	};
+	let bottom = Shape::Curve {
+		from: (2.5, 17.5),
+		through: &[
+			[(6.5, 14.0), (9.5, 14.0), (12.0, 17.5)],
+			[(14.5, 21.0), (17.5, 21.0), (21.5, 17.5)],
+		],
+	};
+	vec![
+		stroke(top, pick(0x14_B8_A6, 0x5E_EA_D4), 2.6),
+		stroke(middle, pick(0x0D_94_88, 0x2D_D4_BF), 2.6),
+		stroke(bottom, pick(0x0F_76_6E, 0x14_B8_A6), 2.6),
 	]
 }
 
@@ -1187,7 +1244,7 @@ pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 35] = [
+pub const LAYERED: [(&str, Picture); 37] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -1199,6 +1256,8 @@ pub const LAYERED: [(&str, Picture); 35] = [
 	("recipe", recipe),
 	("screen-time", screen_time),
 	("fitness", fitness),
+	("strength", strength),
+	("flow", flow),
 	("multi-day", multi_day),
 	("month", month),
 	("agenda", agenda),

@@ -298,6 +298,8 @@ pub enum Page {
 	Food,
 	ScreenTime,
 	Fitness,
+	Strength,
+	Flow,
 	More,
 	Settings,
 	/// The log of what happens in the background.
@@ -306,7 +308,7 @@ pub enum Page {
 }
 
 impl Page {
-	pub const ALL: [Self; 29] = [
+	pub const ALL: [Self; 31] = [
 		Self::MultiDay,
 		Self::Week,
 		Self::TwoWeeks,
@@ -332,6 +334,8 @@ impl Page {
 		Self::Food,
 		Self::ScreenTime,
 		Self::Fitness,
+		Self::Strength,
+		Self::Flow,
 		Self::More,
 		Self::Settings,
 		Self::Logs,
@@ -343,7 +347,7 @@ impl Page {
 
 	/// The pages that the phone's quick menus alone lead to. More has one of
 	/// them only while no circle does.
-	pub const ONLY_HERE: [Self; 8] = [
+	pub const ONLY_HERE: [Self; 10] = [
 		Self::Timer,
 		Self::Notes,
 		Self::People,
@@ -352,6 +356,8 @@ impl Page {
 		Self::Food,
 		Self::ScreenTime,
 		Self::Fitness,
+		Self::Strength,
+		Self::Flow,
 	];
 
 	/// Whether the desktop has it. The others record with, or measure, the phone.
@@ -407,6 +413,8 @@ impl Page {
 			Self::Food => Item::Food,
 			Self::ScreenTime => Item::ScreenTime,
 			Self::Fitness => Item::Fitness,
+			Self::Strength => Item::Strength,
+			Self::Flow => Item::Flow,
 		})
 	}
 
@@ -415,7 +423,6 @@ impl Page {
 		match self {
 			Self::Food => "Food",
 			Self::ScreenTime => "Screen",
-			Self::Fitness => "Fitness",
 			Self::Toggle => "Toggle",
 			Self::BrainDump => "Brain",
 			Self::Dashboards => "Boards",
@@ -455,6 +462,8 @@ impl Page {
 			Self::Food => Item::Food.label(),
 			Self::ScreenTime => Item::ScreenTime.label(),
 			Self::Fitness => Item::Fitness.label(),
+			Self::Strength => Item::Strength.label(),
+			Self::Flow => Item::Flow.label(),
 		}
 	}
 
@@ -490,6 +499,8 @@ impl Page {
 			Self::Food => "food",
 			Self::ScreenTime => "screen-time",
 			Self::Fitness => "fitness",
+			Self::Strength => "strength",
+			Self::Flow => "flow",
 		}
 	}
 
@@ -525,6 +536,8 @@ impl Page {
 			Self::Food => footer::food,
 			Self::ScreenTime => footer::screen_time,
 			Self::Fitness => footer::fitness,
+			Self::Strength => footer::strength,
+			Self::Flow => footer::flow,
 		}
 	}
 
@@ -779,6 +792,7 @@ impl Fan {
 		Self(vec![
 			actions.map(Choice::Add).to_vec(),
 			Page::TRACKERS.map(Choice::Open).to_vec(),
+			vec![Choice::Open(Page::Strength), Choice::Open(Page::Flow)],
 		])
 	}
 
@@ -1065,7 +1079,7 @@ mod tests {
 		let right = Fan::usual(Side::Right);
 		assert_eq!(
 			(right.rungs().len(), Fan::usual(Side::Left).rungs().len()),
-			(3, 2)
+			(3, 3)
 		);
 		let circles: Vec<_> = right
 			.choices()
@@ -1134,11 +1148,11 @@ mod tests {
 	#[test]
 	fn circles_and_rungs_are_added_up_to_three_of_four_and_removed_down_to_one() {
 		let mut settings = MobileSettings::default();
-		// The left button's two rungs are full, but it can have a third.
+		// The left button's first two rungs are full, and the third has room for more.
 		assert!(!settings.can_add(Side::Left, 0) && !settings.can_add(Side::Left, 3));
 		let added = settings.edit(Edit::Add(Side::Left, 2)).unwrap();
-		assert_eq!(added, Part::Circle(at(Side::Left, 2, 0)));
-		assert_eq!(settings.left.counts(), [4, 4, 1]);
+		assert_eq!(added, Part::Circle(at(Side::Left, 2, 2)));
+		assert_eq!(settings.left.counts(), [4, 4, 3]);
 		assert!(settings.can_add(Side::Left, 2) && !settings.can_add(Side::Left, 3));
 		// What it does was on no other circle.
 		let choices: Vec<_> = settings
@@ -1227,8 +1241,9 @@ mod tests {
 		let timer = settings.place(Choice::Open(Page::Timer)).unwrap();
 		settings.edit(Edit::Remove(timer));
 		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Clock]);
-		settings.edit(Edit::Add(Side::Left, 2));
-		let added = at(Side::Left, 2, 0);
+		let Some(Part::Circle(added)) = settings.edit(Edit::Add(Side::Left, 2)) else {
+			panic!("expected room on rung 3");
+		};
 		settings.edit(Edit::Choose(added, Choice::Open(Page::Clock)));
 		assert_eq!(settings.left_out().count(), 0);
 	}

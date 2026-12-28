@@ -163,6 +163,8 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				Page::People => Screen::People,
 				Page::Me => Screen::Me,
 				Page::Habits => Screen::Habits,
+				Page::Strength => Screen::Strength,
+				Page::Flow => Screen::Flow,
 				// Only the phone has these.
 				Page::Food | Page::ScreenTime | Page::Fitness => return Task::none(),
 			};

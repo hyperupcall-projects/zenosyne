@@ -419,7 +419,7 @@ fn configure(mut config: Signal<Config>, change: impl FnOnce(&mut Config)) -> Re
 		change(config);
 		config.clone()
 	})
-	.map_err(|error| format!("Could not save the Fitness Tracker's settings: {error}"))?;
+	.map_err(|error| format!("Could not save Cardio's settings: {error}"))?;
 	config.set(saved);
 	Ok(())
 }
@@ -635,7 +635,7 @@ pub(crate) fn FitnessPage(config: Signal<Config>) -> Element {
 	match store {
 		Ok(store) => rsx! { Pages { config, store } },
 		Err(message) => rsx! {
-			main { class: "food-page", aria_label: "Fitness Tracker",
+			main { class: "food-page", aria_label: "Cardio",
 				p { class: "error-text", role: "alert", "{message}" }
 			}
 		},
@@ -680,7 +680,7 @@ fn Shell() -> Element {
 		}
 	});
 	rsx! {
-		main { class: "food-page fit-page", aria_label: "Fitness Tracker",
+		main { class: "food-page fit-page", aria_label: "Cardio",
 			if let Some(screen) = screen {
 				// Its own key, so that a screen starts at its top.
 				div { class: "food-screen", key: "{depth}",
@@ -731,7 +731,7 @@ fn Tabs(message: Option<Element>) -> Element {
 			h2 { class: "food-title",
 				if tab == Tab::Home {
 					{shapes(Item::Fitness.picture(), 24)}
-					"Fitness Tracker"
+					"Cardio"
 				} else {
 					{shapes(tab.icon().picture(), 24)}
 					"{tab.label()}"
@@ -784,7 +784,7 @@ fn Navigation() -> Element {
 		if tab() != Tab::Home {
 			Back { undo: move |()| tracker.go(Tab::Home) }
 		}
-		nav { class: "food-nav", aria_label: "Fitness Tracker",
+		nav { class: "food-nav", aria_label: "Cardio",
 			{Tab::ALL[..1].iter().map(|item| button(*item))}
 			{home::add(tracker)}
 			{Tab::ALL[1..].iter().map(|item| button(*item))}

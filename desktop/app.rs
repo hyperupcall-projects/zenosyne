@@ -146,6 +146,10 @@ pub enum Screen {
 	Travel,
 	/// Recurring events on the Zenosyne calendar: habits and their rules.
 	Habits,
+	/// Strength training placeholder screen.
+	Strength,
+	/// Flow and mobility placeholder screen.
+	Flow,
 	/// Pages of charts put together from any numbers the app records.
 	Dashboards,
 	/// The series of numbers objectives, habits and dashboards go by.

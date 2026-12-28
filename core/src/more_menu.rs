@@ -21,6 +21,8 @@ pub enum Item {
 	ScreenTime,
 	Food,
 	Fitness,
+	Strength,
+	Flow,
 	Routines,
 	Alarms,
 	Logs,
@@ -113,7 +115,9 @@ impl Item {
 			Self::BrainDump => "Brain dump",
 			Self::ScreenTime => "Screen time",
 			Self::Food => "Food Tracker",
-			Self::Fitness => "Fitness Tracker",
+			Self::Fitness => "Cardio",
+			Self::Strength => "Strength",
+			Self::Flow => "Flow",
 			Self::Routines => "Routines",
 			Self::Alarms => "Alarms",
 			Self::Logs => "Logs",
@@ -138,6 +142,8 @@ impl Item {
 			Self::ScreenTime => "screen-time",
 			Self::Food => "food",
 			Self::Fitness => "fitness",
+			Self::Strength => "strength",
+			Self::Flow => "flow",
 			Self::Routines => "routines",
 			Self::Alarms => "alarms",
 			Self::Logs => "logs",
@@ -162,6 +168,8 @@ impl Item {
 			Self::ScreenTime => (0x0E_6E_8C, 0x5C_C8_E6),
 			Self::Food => (0x5B_77_12, 0xB5_D3_5B),
 			Self::Fitness => (0xC4_3D_1B, 0xFF_A0_82),
+			Self::Strength => (0x36_53_9E, 0x8A_A8_F8),
+			Self::Flow => (0x0D_8A_8A, 0x5E_EA_D4),
 			Self::Routines => (0x43_38_CA, 0x81_8C_F8),
 			Self::Alarms => (0xC5_30_30, 0xFC_81_81),
 			Self::Logs => (0x4A_55_68, 0xA0_AE_C0),
@@ -188,6 +196,8 @@ impl Item {
 			Self::ScreenTime => SCREEN_TIME,
 			Self::Food => FOOD,
 			Self::Fitness => crate::theme::tab_icons::RUNNER,
+			Self::Strength => STRENGTH,
+			Self::Flow => FLOW,
 			Self::Routines => ROUTINES,
 			Self::Alarms => ALARMS,
 			Self::Logs => LOGS,
@@ -466,6 +476,64 @@ pub(crate) const LOGS: &[Shape] = &[
 	},
 	Shape::Lines(&[(7.5, 9.0), (10.5, 12.0), (7.5, 15.0)]),
 	Shape::Lines(&[(13.0, 15.0), (16.5, 15.0)]),
+];
+
+/// A dumbbell.
+const STRENGTH: &[Shape] = &[
+	Shape::Lines(&[(7.3, 12.0), (16.7, 12.0)]),
+	Shape::RoundedRect {
+		x: 4.5,
+		y: 6.0,
+		width: 2.8,
+		height: 12.0,
+		radius: 1.1,
+	},
+	Shape::RoundedRect {
+		x: 2.0,
+		y: 8.2,
+		width: 2.5,
+		height: 7.6,
+		radius: 1.0,
+	},
+	Shape::RoundedRect {
+		x: 16.7,
+		y: 6.0,
+		width: 2.8,
+		height: 12.0,
+		radius: 1.1,
+	},
+	Shape::RoundedRect {
+		x: 19.5,
+		y: 8.2,
+		width: 2.5,
+		height: 7.6,
+		radius: 1.0,
+	},
+];
+
+/// Three flowing waves.
+const FLOW: &[Shape] = &[
+	Shape::Curve {
+		from: (2.5, 7.5),
+		through: &[
+			[(6.5, 4.0), (9.5, 4.0), (12.0, 7.5)],
+			[(14.5, 11.0), (17.5, 11.0), (21.5, 7.5)],
+		],
+	},
+	Shape::Curve {
+		from: (2.5, 12.5),
+		through: &[
+			[(6.5, 9.0), (9.5, 9.0), (12.0, 12.5)],
+			[(14.5, 16.0), (17.5, 16.0), (21.5, 12.5)],
+		],
+	},
+	Shape::Curve {
+		from: (2.5, 17.5),
+		through: &[
+			[(6.5, 14.0), (9.5, 14.0), (12.0, 17.5)],
+			[(14.5, 21.0), (17.5, 21.0), (21.5, 17.5)],
+		],
+	},
 ];
 
 /// A lowercase i in a circle.

@@ -293,6 +293,8 @@ pub(super) fn AuxiliarySheets() -> Element {
 						Item::ScreenTime => page.set(Page::ScreenTime),
 						Item::Food => page.set(Page::Food),
 						Item::Fitness => page.set(Page::Fitness),
+						Item::Strength => page.set(Page::Strength),
+						Item::Flow => page.set(Page::Flow),
 						Item::Dashboards => page.set(Page::Dashboards),
 						Item::Measurements => page.set(Page::Measurements),
 						Item::Logs => show_log.set(true),

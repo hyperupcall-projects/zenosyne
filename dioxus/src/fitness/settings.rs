@@ -655,7 +655,7 @@ pub(crate) fn StepCounting(
 				on_toggle: move |()| count_steps(config, error, !on),
 			}
 		} else {
-			p { class: "hint", "This device has no step sensor. Steps your phone counts are shown in the Fitness Tracker here too." }
+			p { class: "hint", "This device has no step sensor. Steps your phone counts are shown in Cardio here too." }
 		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
@@ -1029,7 +1029,7 @@ fn About() -> Element {
 	let tracker = use_context::<Tracker>();
 	rsx! {
 		section { class: "food-card",
-			p { "The Fitness Tracker is made after FitoTrack by Jannis Scheibe and everybody who helped with it. What it records, how it measures and what it says are FitoTrack's. Like FitoTrack, Zenosyne is free software under the GPL, version 3." }
+			p { "Cardio is made after FitoTrack by Jannis Scheibe and everybody who helped with it. What it records, how it measures and what it says are FitoTrack's. Like FitoTrack, Zenosyne is free software under the GPL, version 3." }
 			p { {link(tracker, FITOTRACK, "FitoTrack on Codeberg")} }
 		}
 		section { class: "food-card",

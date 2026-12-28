@@ -749,7 +749,7 @@ mod tests {
 	fn circles_and_rungs_are_added_and_taken_away() {
 		let mut state = State::blank();
 		let counts = |state: &State| state.config.mobile.fan(Side::Left).counts();
-		assert_eq!(counts(&state), [4, 4]);
+		assert_eq!(counts(&state), [4, 4, 2]);
 		assert!(
 			simulator(&state, 380.0)
 				.find(Id::new("add-to-rung-1"))
@@ -758,13 +758,13 @@ mod tests {
 		);
 		// Each new one asks what it should do.
 		click(&mut state, "add-to-rung-3");
-		assert_eq!(counts(&state), [4, 4, 1]);
-		assert!(simulator(&state, 380.0).find("Rung 3, circle 1").is_ok());
+		assert_eq!(counts(&state), [4, 4, 3]);
+		assert!(simulator(&state, 380.0).find("Rung 3, circle 3").is_ok());
 		click(&mut state, "choose-Settings");
 		click(&mut state, "add-to-rung-3");
-		assert_eq!(counts(&state), [4, 4, 2]);
+		assert_eq!(counts(&state), [4, 4, 4]);
 		click(&mut state, "remove-circle");
-		assert_eq!(counts(&state), [4, 4, 1]);
+		assert_eq!(counts(&state), [4, 4, 3]);
 		assert_eq!(state.bottom_navigation.selected, None);
 		let last = state.config.mobile.left.choices().last();
 		assert_eq!(last, Some(Choice::Open(menu::Page::Settings)));

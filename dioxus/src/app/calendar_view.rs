@@ -53,6 +53,10 @@ pub(super) fn PageContent() -> Element {
 			crate::food::FoodPage { config }
 		} else if page() == Page::Fitness {
 			crate::fitness::FitnessPage { config }
+		} else if page() == Page::Strength {
+			PlaceholderPage { label: "Strength" }
+		} else if page() == Page::Flow {
+			PlaceholderPage { label: "Flow" }
 		} else if page() == Page::Dashboards {
 			crate::dashboards::DashboardsPage {}
 		} else if page() == Page::Measurements {
@@ -63,6 +67,16 @@ pub(super) fn PageContent() -> Element {
 			PeopleScreen {}
 		} else {
 			DayScreen {}
+		}
+	}
+}
+
+/// A screen that does not have its own page yet.
+#[component]
+fn PlaceholderPage(label: &'static str) -> Element {
+	rsx! {
+		main { key: "{label}", class: "placeholder-page", aria_label: label,
+			p { "placeholder" }
 		}
 	}
 }
@@ -775,6 +789,22 @@ mod tests {
 			"Loading..."
 		);
 		assert_eq!(activity_label(true, false, false, false, true), "Saving...");
+	}
+
+	#[test]
+	fn placeholder_page_centers_placeholder_text() {
+		use dioxus::prelude::*;
+		fn app(label: &'static str) -> Element {
+			rsx! { super::PlaceholderPage { label } }
+		}
+		for label in ["Strength", "Flow"] {
+			let mut dom = VirtualDom::new_with_props(app, label);
+			dom.rebuild_in_place();
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(&format!("aria-label=\"{label}\"")), "{html}");
+			assert!(html.contains("class=\"placeholder-page\""), "{html}");
+			assert!(html.contains(">placeholder<"), "{html}");
+		}
 	}
 
 	fn failed(sequence: u64) -> LogEntry {

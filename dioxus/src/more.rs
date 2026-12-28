@@ -267,10 +267,16 @@ mod tests {
 			settings.edit(Edit::Remove(place));
 		}
 		let html = render(settings.left_out().collect());
-		for label in ["Habits", "Food Tracker", "Screen time"] {
+		for label in [
+			"Habits",
+			"Food Tracker",
+			"Screen time",
+			"Cardio",
+			"Strength",
+		] {
 			assert!(html.contains(&format!(">{label}<")), "{label}: {html}");
 		}
-		assert!(!html.contains(">Fitness Tracker<"));
+		assert!(!html.contains(">Flow<"));
 	}
 
 	#[test]

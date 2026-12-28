@@ -221,6 +221,8 @@ impl Icon {
 			Self::Page(Page::Food) => "page-food",
 			Self::Page(Page::ScreenTime) => "page-screen-time",
 			Self::Page(Page::Fitness) => "page-fitness",
+			Self::Page(Page::Strength) => "page-strength",
+			Self::Page(Page::Flow) => "page-flow",
 			Self::Page(Page::Life) => "page-life",
 			Self::Page(Page::Timer) => "page-timer",
 			Self::Page(Page::Notes) => "page-notes",
@@ -266,6 +268,7 @@ impl Icon {
 			Self::Page(Page::Food) => &[0, 4],
 			Self::Page(Page::ScreenTime) => &[0, 3],
 			Self::Page(Page::Fitness) => &[0],
+			Self::Page(Page::Strength) => &[0],
 			Self::Page(Page::Life) => &[0, 3],
 			Self::Page(Page::Timer) => &[0, 1, 5, 6],
 			Self::Page(Page::Notes) => &[0, 4, 5, 6],
@@ -597,6 +600,28 @@ fn page_part(page: Page, index: usize, t: f32) -> Part {
 			dy: hop(t, 2.4),
 			..Part::turned((20.0, 19.0), -hop(t, 0.24))
 		},
+		// Pressed overhead and set back down.
+		Page::Strength => Part::moved(
+			0.0,
+			keyframes(
+				&[
+					(0.0, 0.0),
+					(0.35, -3.2),
+					(0.55, -3.2),
+					(0.85, 0.5),
+					(1.0, 0.0),
+				],
+				t,
+			),
+		),
+		// Three waves rippling one after another.
+		Page::Flow => {
+			let phase = staggered(t, index, 3, 0.7);
+			Part::moved(
+				keyframes(&[(0.0, 0.0), (0.35, 2.2), (0.75, -1.2), (1.0, 0.0)], phase),
+				keyframes(&[(0.0, 0.0), (0.5, -1.0), (1.0, 0.0)], phase),
+			)
+		}
 		// As in the menu bar: the tree sways, and the stopwatch is pressed and
 		// its time goes round.
 		Page::Life => Icon::Life.part(usize::from(index >= 3), t),

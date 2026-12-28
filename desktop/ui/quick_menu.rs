@@ -110,6 +110,8 @@ fn showing(state: &State, page: Page) -> bool {
 		Page::People => Screen::People,
 		Page::Me => Screen::Me,
 		Page::Habits => Screen::Habits,
+		Page::Strength => Screen::Strength,
+		Page::Flow => Screen::Flow,
 		Page::Routines => Screen::Routines,
 		Page::Notepad => Screen::Notepad,
 		Page::BrainDump => Screen::BrainDump,
@@ -1458,7 +1460,8 @@ mod tests {
 			(
 				Side::Left,
 				&[
-					"Voice", "Picture", "Text", "Upload", "Habits", "Food", "Screen", "Fitness",
+					"Voice", "Picture", "Text", "Upload", "Habits", "Food", "Screen", "Cardio",
+					"Strength", "Flow",
 				][..],
 				"multi-day",
 			),
@@ -1502,6 +1505,8 @@ mod tests {
 	fn a_slide_or_two_clicks_open_a_page() {
 		for (page, screen) in [
 			(Page::Habits, Screen::Habits),
+			(Page::Strength, Screen::Strength),
+			(Page::Flow, Screen::Flow),
 			(Page::Life, Screen::Life),
 			(Page::Notes, Screen::Notes),
 			(Page::People, Screen::People),

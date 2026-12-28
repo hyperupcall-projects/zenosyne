@@ -145,7 +145,7 @@ mod tests {
 		let places: Vec<_> = [
 			"Food Tracker. Row 1, left",
 			"Habits. Row 1, right",
-			"Fitness Tracker. Row 2, left",
+			"Cardio. Row 2, left",
 			"Screen time. Row 4, right",
 		]
 		.map(|label| {

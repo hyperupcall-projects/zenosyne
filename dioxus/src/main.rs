@@ -511,8 +511,12 @@ enum Page {
 	ScreenTime,
 	/// Quick menu → Food Tracker.
 	Food,
-	/// Quick menu → Fitness Tracker.
+	/// Quick menu → Cardio.
 	Fitness,
+	/// Quick menu → Strength.
+	Strength,
+	/// Quick menu → Flow.
+	Flow,
 	/// Quick menu → Notes.
 	Notes,
 	/// Quick menu → People.
@@ -536,6 +540,8 @@ impl Page {
 			| Self::ScreenTime
 			| Self::Food
 			| Self::Fitness
+			| Self::Strength
+			| Self::Flow
 			| Self::Notes
 			| Self::People
 			| Self::Dashboards

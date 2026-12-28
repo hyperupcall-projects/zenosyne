@@ -9573,3 +9573,11 @@ html.assist-peek .app {
     .task-leaving { animation-duration: 1ms; }
     .task-card.returning { transition: none; }
 }
+
+.placeholder-page {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+}
+

@@ -504,6 +504,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			(Screen::Life, _) => life::view(state, &metrics),
 			(Screen::Travel, _) => travel::view(state, &main_metrics),
 			(Screen::Habits, _) => habits::view(state, &main_metrics),
+			(Screen::Strength | Screen::Flow, _) => container(text("placeholder"))
+				.width(Fill)
+				.height(Fill)
+				.center_x(Fill)
+				.center_y(Fill)
+				.into(),
 			(Screen::Dashboards, _) => dashboards::view(state, &main_metrics),
 			(Screen::Measurements, _) => measurements::view(state, &metrics),
 			(Screen::Calendar, _) => {
