@@ -1688,6 +1688,28 @@ mod tests {
 	}
 
 	#[test]
+	fn notes_me_and_people_join_more_when_no_circle_opens_them() {
+		for (page, screen, label) in [
+			(Page::Notes, Screen::Notes, "Notes"),
+			(Page::Me, Screen::Me, "Me"),
+			(Page::People, Screen::People, "People"),
+		] {
+			let mut state = state();
+			state.popup = Some(Popup::MoreMenu);
+			assert!(simulator(&state, 400.0).find(label).is_err(), "{label}");
+			let place = state.config.mobile.place(Choice::Open(page)).unwrap();
+			state.config.mobile.edit(Edit::Remove(place));
+			let messages: Vec<_> = {
+				let mut ui = simulator(&state, 400.0);
+				ui.click(label).unwrap();
+				ui.into_messages().collect()
+			};
+			apply(&mut state, messages);
+			assert_eq!((state.screen, state.popup), (screen, None), "{label}");
+		}
+	}
+
+	#[test]
 	fn a_full_fan_fits_a_narrow_panel() {
 		for side in Side::ALL {
 			for counts in [[4, 4, 4], [3, 3, 1], [1, 2, 3]] {

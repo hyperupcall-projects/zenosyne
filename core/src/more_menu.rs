@@ -33,11 +33,12 @@ pub const OVERFLOW: [Item; 2] = [Item::Clock, Item::Tree];
 
 /// The desktop's tiles, top to bottom. A row of one fills the menu's width.
 /// Its logs are in the footer instead, while a button there has them, and its
-/// alarms are in the clock beside this menu.
-pub const ROWS: [&[Item]; 5] = [
-	&[Item::Notepad, Item::Notes],
+/// alarms are in the clock beside this menu. Notes, People and Me are in the
+/// quick menus, and join these only while
+/// [no circle](crate::quick_menu::MobileSettings::left_out) opens them.
+pub const ROWS: [&[Item]; 4] = [
+	&[Item::Notepad],
 	&[Item::Dashboards, Item::Measurements],
-	&[Item::Me, Item::People],
 	&[Item::Travel, Item::BrainDump],
 	&[Item::Routines, Item::About],
 ];
@@ -515,13 +516,15 @@ mod tests {
 		assert_eq!(
 			ROWS,
 			[
-				&[Item::Notepad, Item::Notes][..],
+				&[Item::Notepad][..],
 				&[Item::Dashboards, Item::Measurements],
-				&[Item::Me, Item::People],
 				&[Item::Travel, Item::BrainDump],
 				&[Item::Routines, Item::About],
 			],
 		);
+		for item in [Item::Notes, Item::Me, Item::People] {
+			assert!(!ROWS.iter().any(|row| row.contains(&item)), "{item:?}");
+		}
 		assert!(!PHONE_ROWS.iter().any(|row| row.contains(&Item::Routines)));
 	}
 

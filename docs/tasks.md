@@ -176,9 +176,9 @@ nothing on the other. **Reset to default** puts back the menu in the drawing and
 wide buttons.
 
 A page that neither a wide button nor a circle opens, and that is nowhere else, is
-in **More** instead, such as Habits. On the phone that goes for Notes, People, Me
-and the clock too, which the desktop always has elsewhere. **Logs** moves there as
-well when nothing in the bar opens it. Only a wide Logs button shows when something
+in **More** instead, such as Habits, Notes, People and Me. On the phone the clock
+goes there too; the desktop always has it elsewhere. **Logs** moves there as well
+when nothing in the bar opens it. Only a wide Logs button shows when something
 is being saved or has failed, so without it you will not see that in the bar.
 
 ### Quick-add keywords

@@ -685,7 +685,7 @@ fn plan_day_has_task_tabs_and_more_opens_a_menu() -> Result<(), Error> {
 	// Choosing a destination closes the menu.
 	let _ = app::update(
 		&mut state,
-		Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notes)),
+		Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notepad)),
 	);
 	assert_ne!(state.popup, Some(Popup::MoreMenu));
 
@@ -1071,9 +1071,10 @@ fn resync_calendar_and_tasks_data_is_offered_once_signed_in() -> Result<(), Erro
 	Ok(())
 }
 
-/// Notepad and Notes share the first regular More row at every width.
+/// Notepad is the first regular More row at every width. Notes, Me and People
+/// stay in the quick menus.
 #[test]
-fn more_places_notepad_and_notes_above_dashboards() {
+fn more_places_notepad_above_dashboards() {
 	for width in WIDTHS {
 		let mut state = state();
 
@@ -1090,10 +1091,9 @@ fn more_places_notepad_and_notes_above_dashboards() {
 		state.popup = Some(Popup::MoreMenu);
 		let mut ui = render(&state, Size::new(width, HEIGHT));
 		let notepad = ui.find("Notepad").expect("Notepad in More").bounds();
-		let notes = ui.find("Notes").expect("Notes in More").bounds();
-		assert!(ui.find("Habits").is_err(), "Habits is in More at {width}px");
-		assert!((notepad.y - notes.y).abs() < 0.5, "Notes at {width}px");
-		assert!(notepad.x + notepad.width <= notes.x, "Notes at {width}px");
+		for label in ["Notes", "Me", "People", "Habits"] {
+			assert!(ui.find(label).is_err(), "{label} is in More at {width}px");
+		}
 		let dashboards = ui.find("Dashboards").expect("Dashboards in More").bounds();
 		assert!(
 			notepad.y + notepad.height <= dashboards.y,
@@ -1164,9 +1164,8 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 		let mut ui = render(&state, Size::new(width, 480.0));
 		let mut at = |label: &str| ui.find(label).expect(label).bounds();
 		let rows = [
-			vec![at("Notepad"), at("Notes")],
+			vec![at("Notepad")],
 			vec![at("Dashboards"), at("Measurements")],
-			vec![at("Me"), at("People")],
 			vec![at("Travel"), at("Brain dump")],
 			vec![at("Routines"), at("About")],
 		];
@@ -1189,24 +1188,13 @@ fn the_more_menu_is_laid_out_in_rows_of_tiles() {
 }
 
 #[test]
-fn the_notes_item_in_more_opens_notes() -> Result<(), Error> {
+fn more_leaves_notes_to_the_quick_menu() {
 	let mut state = state();
 	state.popup = Some(Popup::MoreMenu);
 	let mut ui = render(&state, Size::new(420.0, 600.0));
-
-	let _ = ui.click("Notes")?;
-
-	let messages: Vec<Message> = ui.into_messages().collect();
-
-	assert!(
-		messages.iter().any(|message| matches!(
-			message,
-			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notes))
-		)),
-		"clicking the item produced {messages:?}"
-	);
-
-	Ok(())
+	assert!(ui.find("Notes").is_err(), "Notes is still in More");
+	assert!(ui.find("Me").is_err(), "Me is still in More");
+	assert!(ui.find("People").is_err(), "People is still in More");
 }
 
 /// The Notepad item opens the notepad and closes More at every width.
@@ -2978,14 +2966,14 @@ fn google_sync_keeps_completed_block_tasks_and_stops_their_running_session() {
 fn notes_navigation_and_toolbar_fit_every_width() -> Result<(), Error> {
 	for width in WIDTHS {
 		let mut state = state();
-		state.popup = Some(Popup::MoreMenu);
+		state.screen = Screen::Notes;
 		let mut ui = render(&state, Size::new(width, HEIGHT));
-		ui.click("Notes")?;
-		assert!(ui.into_messages().any(|m| matches!(
-			m,
-			Message::Navigation(NavigationMessage::ScreenSelected(Screen::Notes))
-		)));
-		state.popup = None;
+		let notes = ui.find("Notes")?.bounds();
+		assert!(
+			notes.x >= 0.0 && notes.x + notes.width <= width,
+			"Notes leaves the window at {width}px"
+		);
+		drop(ui);
 		state.screen = Screen::Inbox;
 		let mut ui = render(&state, Size::new(width, HEIGHT));
 		ui.click("Backlog")?;

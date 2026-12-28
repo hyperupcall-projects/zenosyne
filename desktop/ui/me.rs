@@ -1,4 +1,4 @@
-//! More → Me: the user's weight, height, birthday and gender.
+//! The Me screen: the user's weight, height, birthday and gender.
 
 use iced::widget::{column, container, row, text};
 use iced::{Alignment, Element, Fill};
