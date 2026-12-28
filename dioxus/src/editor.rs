@@ -112,6 +112,19 @@ fn chevron_up_icon() -> Element {
 	}
 }
 
+fn chevron_down_icon() -> Element {
+	rsx! {
+		svg {
+			class: "editor-footer-icon",
+			view_box: "0 0 24 24",
+			fill: "none", stroke: "currentColor", stroke_width: "2.5",
+			stroke_linecap: "round", stroke_linejoin: "round",
+			"aria-hidden": "true", "focusable": "false",
+			path { d: "M4.5 8.5L12 16l7.5-7.5" }
+		}
+	}
+}
+
 fn open_external_icon() -> Element {
 	rsx! {
 		svg {
@@ -1943,21 +1956,11 @@ fn EventEditor(
 			}
 			FormSection { title: "Details",
 				if !move_targets.is_empty() {
-					Field { label: "Calendar",
-						select {
-							class: "client-input",
-							aria_label: "Calendar",
-							disabled: is_busy,
-							onchange: move |event| draft.write().calendar_id = event.value(),
-							for cal in move_targets {
-								option {
-									key: "{cal.id}",
-									value: "{cal.id}",
-									selected: cal.id == values.calendar_id,
-									"{cal.name}"
-								}
-							}
-						}
+					CalendarField {
+						calendars: move_targets,
+						selected: values.calendar_id.clone(),
+						busy: is_busy,
+						on_pick: move |id| draft.write().calendar_id = id,
 					}
 				}
 				DescriptionField {
@@ -2090,7 +2093,7 @@ fn EventEditor(
 /// Full Meeting section for the mobile editor: Organizer (with ownership transfer),
 /// join/reply actions, Video call, and two-column Guests + Guest permissions.
 #[component]
-fn MeetingEditor(
+pub(crate) fn MeetingEditor(
 	form: meeting::Form,
 	event: Option<Event>,
 	block: bool,
@@ -2259,6 +2262,8 @@ fn MeetingEditor(
 				form {
 					onsubmit: move |e| {
 						e.prevent_default();
+						// It may sit inside another form, such as the add sheet's.
+						e.stop_propagation();
 						on_action.call(guest_submit.clone());
 					},
 					input {
@@ -2414,6 +2419,7 @@ fn MeetingEditor(
 				form {
 					onsubmit: move |e| {
 						e.prevent_default();
+						e.stop_propagation();
 						on_action.call(org_submit.clone());
 					},
 					input {
@@ -3659,6 +3665,63 @@ pub(crate) fn Field(
 	}
 }
 
+/// The calendar an event goes on, with each one's color beside its name.
+/// Android draws a `select`'s list itself, without the colors, so this opens
+/// a list of its own.
+#[component]
+pub(crate) fn CalendarField(
+	calendars: Vec<calendar::Calendar>,
+	selected: String,
+	busy: bool,
+	on_pick: EventHandler<String>,
+) -> Element {
+	let mut open = use_signal(|| false);
+	let current = calendars.iter().find(|calendar| calendar.id == selected);
+	let name = current.map_or("Choose a calendar", |calendar| &calendar.name);
+	let shown = open() && !busy;
+	rsx! {
+		Field { label: "Calendar",
+			div { class: "calendar-choice",
+				button {
+					class: "client-input calendar-choice-button",
+					r#type: "button",
+					aria_label: "Calendar: {name}",
+					aria_haspopup: "menu",
+					aria_expanded: shown.to_string(),
+					disabled: busy || calendars.is_empty(),
+					onclick: move |_| open.toggle(),
+					if let Some(calendar) = current {
+						span { class: "day-dot", style: "background: {css_color(calendar.color)};" }
+					}
+					span { class: "editor-item-name", "{name}" }
+					span { class: "calendar-choice-arrow", aria_hidden: "true", {chevron_down_icon()} }
+				}
+				if shown {
+					Back { undo: move |()| open.set(false) }
+					div { class: "menu-dismiss", onclick: move |_| open.set(false) }
+					div { class: "calendar-choice-menu", role: "menu", aria_label: "Calendars",
+						for calendar in calendars.iter().cloned() {
+							button {
+								key: "{calendar.id}",
+								class: "calendar-choice-option",
+								r#type: "button",
+								role: "menuitemradio",
+								aria_checked: (calendar.id == selected).to_string(),
+								onclick: move |_| {
+									open.set(false);
+									on_pick.call(calendar.id.clone());
+								},
+								span { class: "day-dot", style: "background: {css_color(calendar.color)};" }
+								span { class: "editor-item-name", "{calendar.name}" }
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 /// The add/search/remove flow for an item's projects.
 #[component]
 pub(crate) fn ProjectsField(
@@ -4266,7 +4329,7 @@ pub(crate) fn LocationField(
 
 /// The default reminder switch followed by additional notification rows.
 #[component]
-fn NotificationsEditor(
+pub(crate) fn NotificationsEditor(
 	options: EventOptions,
 	busy: bool,
 	on_action: EventHandler<OptionAction>,
@@ -4311,6 +4374,7 @@ fn NotificationsEditor(
 						}
 						button {
 							class: "modal-close",
+							r#type: "button",
 							aria_label: "Remove notification",
 							disabled: busy,
 							onclick: move |_| on_action.call(OptionAction::Remove(index)),
@@ -4351,6 +4415,7 @@ fn NotificationsEditor(
 			}
 			button {
 				class: "btn editor-wide",
+				r#type: "button",
 				disabled: busy || !can_add,
 				onclick: move |_| on_action.call(OptionAction::Add),
 				"Add notification"
@@ -4371,6 +4436,7 @@ fn ReminderDefault(
 		div { class: "editor-reminder-default",
 			button {
 				class: "source-row",
+				r#type: "button",
 				role: "switch",
 				aria_checked: checked.to_string(),
 				disabled: busy,
@@ -4387,7 +4453,7 @@ fn ReminderDefault(
 }
 
 #[component]
-fn PresenceEditor(
+pub(crate) fn PresenceEditor(
 	options: EventOptions,
 	busy: bool,
 	on_action: EventHandler<OptionAction>,
@@ -4601,6 +4667,85 @@ mod tests {
 			assert!(html.contains(value), "{html}");
 			assert_eq!(html.contains(">See more<"), see_more, "{html}");
 		}
+	}
+
+	#[test]
+	fn a_calendar_is_picked_from_a_list_with_their_colors_which_back_closes() {
+		use dioxus::core::{Event as DomEvent, Mutation, Mutations};
+		use dioxus::html::{
+			PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+			set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
+
+		fn field() -> Element {
+			let mut selected = use_signal(|| "work".to_owned());
+			let work = context().calendars.remove(0);
+			let home = Calendar {
+				id: "home".into(),
+				name: "Home".into(),
+				color: colors::TASK,
+				..work.clone()
+			};
+			rsx! {
+				CalendarField {
+					calendars: vec![work, home],
+					selected: selected(),
+					busy: false,
+					on_pick: move |id| selected.set(id),
+				}
+			}
+		}
+		fn clicks(edits: Mutations) -> Vec<dioxus::core::ElementId> {
+			let edits = edits.edits.into_iter();
+			edits
+				.filter_map(|edit| match edit {
+					Mutation::NewEventListener { name, id } if name == "click" => Some(id),
+					_ => None,
+				})
+				.collect()
+		}
+		fn click(dom: &mut VirtualDom, id: dioxus::core::ElementId) -> Mutations {
+			let data = PlatformEventData::new(Box::<SerializedMouseData>::default());
+			let event = DomEvent::new(Rc::new(data) as Rc<dyn Any>, true);
+			dom.runtime().handle_event("click", event, id);
+			dom.render_immediate_to_vec()
+		}
+
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let steps = crate::back::Steps::default();
+		let mut dom = VirtualDom::new(field);
+		dom.provide_root_context(steps.clone());
+		let button = clicks(dom.rebuild_to_vec())[0];
+		let dot = |color| format!("background: {};", css_color(color));
+		let (work, home) = (dot(colors::DEFAULT_EVENT), dot(colors::TASK));
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.find(&work).unwrap() < html.find(">Work<").unwrap());
+		assert!(!html.contains("Home"));
+
+		// Back closes the list and leaves the calendar as it was.
+		click(&mut dom, button);
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.find(&home).unwrap() < html.find(">Home<").unwrap());
+		dom.in_runtime(|| steps.press());
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains(">Work<") && !html.contains("Home"));
+		assert!(steps.is_empty());
+
+		// One of the list's listeners picks Home.
+		let count = clicks(click(&mut dom, button)).len();
+		assert_eq!(count, 3, "outside the list, Work and Home");
+		dom.in_runtime(|| steps.press());
+		dom.render_immediate_to_vec();
+		let picked = (0..count).filter(|index| {
+			let id = clicks(click(&mut dom, button))[*index];
+			click(&mut dom, id);
+			let html = dioxus_ssr::render(&dom);
+			assert!(!html.contains("calendar-choice-menu"));
+			html.contains("Calendar: Home")
+		});
+		assert!(picked.count() >= 1);
 	}
 
 	#[test]

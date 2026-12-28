@@ -25,6 +25,7 @@ fn typed(title: &str, date: &str, start: &str, end: &str) -> NewEvent {
 		all_day: false,
 		combined: false,
 		color_input: String::new(),
+		extras: Extras::default(),
 	}
 }
 

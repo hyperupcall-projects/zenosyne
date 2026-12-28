@@ -214,6 +214,26 @@ pub struct NewEvent {
 	/// "All-day combined": an all-day event over the same days is added
 	/// beside the timed one. Never with `all_day`.
 	pub combined: bool,
+	pub extras: Extras,
+}
+
+/// What a new event, time block or habit has besides its text and times.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extras {
+	/// `None` until one is chosen: an event or time block then happens once,
+	/// and a habit repeats weekly.
+	pub rule: Option<zenosyne_core::recurrence::Rule>,
+	pub projects: Vec<u64>,
+	pub labels: Vec<String>,
+	/// The habit picked for a habit event. `None` matches the title.
+	pub habit: Option<String>,
+	/// Availability, visibility and notifications.
+	pub options: calendar::event_options::EventOptions,
+	/// An event's video call and guests.
+	pub meeting: calendar::meeting::Form,
+	/// Google's ID for an event it has to confirm, kept so that adding it
+	/// again after an error cannot add it twice.
+	pub creation_id: Option<String>,
 }
 
 impl NewEvent {
@@ -254,30 +274,6 @@ impl NewEvent {
 		}
 		Ok((start, end))
 	}
-}
-
-/// Blocking: callers run this on a worker thread.
-pub fn create_event(new: &NewEvent, calendar_id: &str) -> Result<(), String> {
-	let color = calendar::colors::selection(&new.color_input)?;
-	let (start, end) = new.range()?;
-	let event = Event {
-		all_day: new.all_day,
-		details: calendar::Details {
-			description: new.description.clone(),
-			color_id: color,
-			..Default::default()
-		},
-		..Event::new(
-			String::new(),
-			calendar_id.to_owned(),
-			new.title.trim().to_owned(),
-			start,
-			end,
-		)
-	};
-	let mut draft = calendar::EditDraft::from_event(&event);
-	draft.combined = new.combined && !new.all_day;
-	calendar::all_day::create(calendar_id, &draft, &new.description, None).map(|_| ())
 }
 
 /// One entry of the agenda.
@@ -1666,6 +1662,7 @@ mod tests {
 			end: end.to_owned(),
 			all_day: false,
 			combined: false,
+			extras: Extras::default(),
 		};
 		assert!(new(" ", "09:00", "10:00").range().is_err());
 		assert!(new("Call", "10:00", "10:00").range().is_err());
@@ -1688,6 +1685,7 @@ mod tests {
 			end: "17:00".to_owned(),
 			all_day,
 			combined: false,
+			extras: Extras::default(),
 		};
 		let day = |d: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
 		// One day: Google's end is the following midnight.
