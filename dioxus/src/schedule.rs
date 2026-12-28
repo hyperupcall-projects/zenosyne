@@ -2,6 +2,7 @@
 use crate::back::Back;
 use chrono::{Datelike, Duration, Months, NaiveDate};
 use dioxus::prelude::*;
+use zenosyne_core::calendar::date_button::DateButton;
 use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::search::Search;
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
@@ -246,15 +247,16 @@ pub fn Planner(
 				div { class: "day-controls compact-controls planner-controls",
 					if full_month || agenda_mode {
 						button {
-							class: "btn planner-heading",
+							class: "btn date-button planner-heading",
 							aria_label: if agenda_mode { "Jump to date" } else { "Show full month" },
 							aria_expanded: agenda_mode.then(|| expanded().to_string()),
 							onclick: move |_| { if agenda_mode { expanded.set(!expanded()); } else { view.set(PlanView::Month); } },
-							"{calendar::month_heading(selected)} ▾"
+							style: crate::date_button_width(DateButton::Month),
+							{DateButton::Month.label(selected, selected)}
 						}
 					} else {
 						{crate::month_picker(
-							calendar::weekday_month_day_label(selected),
+							DateButton::Day.label(selected, selected),
 							selected,
 							dates.clone(),
 							dates.contains(&today),

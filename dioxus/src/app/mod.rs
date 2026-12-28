@@ -23,6 +23,7 @@ pub(crate) mod timetables;
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
+use zenosyne_core::calendar::date_button::DateButton;
 use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::search::Search;
 use zenosyne_core::calendar::{self, Event};

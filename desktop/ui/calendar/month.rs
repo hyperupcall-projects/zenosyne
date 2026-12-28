@@ -238,7 +238,8 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 	let grid = zoom_wheel_layer(grid.into(), state.grid_scroll.0);
 	let heading = range_heading(
 		state,
-		state.week_anchor.format("%B %Y ▾").to_string(),
+		DateButton::Month,
+		DateButton::Month.label(state.week_anchor, state.week_anchor),
 		metrics,
 	);
 	let mut content = column![
@@ -273,10 +274,12 @@ pub fn monthly_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mess
 /// Date navigation and pane controls above a month-shaped grid or schedule.
 pub(super) fn range_heading<'a>(
 	state: &'a State,
+	kind: DateButton,
 	label: String,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let title = header_button(label, metrics)
+	let (lines, room) = range_heading_lines(kind, metrics);
+	let title = date_button(kind, label, room, metrics)
 		.on_press(Message::Calendar(CalendarMessage::CalendarMonthToggled(
 			MonthPicker::Overview,
 		)))
@@ -284,7 +287,7 @@ pub(super) fn range_heading<'a>(
 	let steps = step_buttons(metrics);
 	let view = view_button(state, metrics, true);
 	let close = close_view(metrics);
-	if header_lines(metrics, false) == 2 {
+	if lines == 2 {
 		column![
 			row![title, steps, Space::new().width(Fill)]
 				.spacing(metrics.spacing)

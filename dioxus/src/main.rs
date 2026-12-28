@@ -70,6 +70,7 @@ use dioxus::prelude::*;
 // Dioxus's prelude re-exports an older JNI; use our direct dependency.
 #[cfg(target_os = "android")]
 use ::jni;
+use zenosyne_core::calendar::date_button::DateButton;
 use zenosyne_core::calendar::first_day::FirstDayOfWeek;
 use zenosyne_core::calendar::holidays;
 use zenosyne_core::calendar::search::Search;
@@ -670,6 +671,12 @@ impl Pick {
 	}
 }
 
+/// The width of a date button's widest text, for the stylesheet to add its
+/// padding to, so the buttons after it stay put as the date changes.
+pub(crate) fn date_button_width(kind: DateButton) -> String {
+	format!("--date-width:{:.2}em", kind.width_in_ems())
+}
+
 /// The picker button, labelled with what is in view, and the month it opens:
 /// the desktop's way between days and ranges. The month is named on the left,
 /// with a month back, today and a month forward on the right; `preview`
@@ -806,7 +813,7 @@ pub(crate) fn month_picker(
 	rsx! {
 		div { class: "month-anchor",
 			button {
-				class: if shows_today { "btn today" } else if open() { "btn primary" } else { "btn" },
+				class: if shows_today { "btn date-button today" } else if open() { "btn date-button primary" } else { "btn date-button" },
 				aria_expanded: open().to_string(),
 				onclick: move |_| {
 					if !open() {
@@ -814,7 +821,8 @@ pub(crate) fn month_picker(
 					}
 					open.set(!open());
 				},
-				"{label} ▾"
+				style: date_button_width(DateButton::Day),
+				"{label}"
 			}
 			{picker}
 		}

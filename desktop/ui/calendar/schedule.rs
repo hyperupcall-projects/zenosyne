@@ -138,7 +138,8 @@ pub fn schedule_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 	}
 	let heading = range_heading(
 		state,
-		format!("{} ▾", state.week_anchor.format("%b %-d, %Y")),
+		DateButton::Date,
+		DateButton::Date.label(state.week_anchor, state.week_anchor),
 		metrics,
 	);
 	let list = crate::ui::controls::scroll_pane(days, iced::Padding::ZERO.right(metrics.padding))

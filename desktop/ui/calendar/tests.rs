@@ -15,7 +15,7 @@ fn calendar_toolbar_buttons_share_a_height() {
 		for (toolbar, date_label, menu) in [
 			(header(&state, &metrics, false), day_label.as_str(), None),
 			(
-				range_heading(&state, range_label.into(), &metrics),
+				range_heading(&state, DateButton::TwoWeeks, range_label.into(), &metrics),
 				range_label,
 				Some(iced::widget::Id::new("calendar-pane-actions")),
 			),
@@ -38,6 +38,51 @@ fn calendar_toolbar_buttons_share_a_height() {
 				assert_eq!(bounds.y, date.y);
 			}
 		}
+	}
+}
+
+#[test]
+fn the_date_button_keeps_its_width_as_the_date_changes() {
+	let mut state = State::blank();
+	let date = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).unwrap();
+	let step = || iced::widget::Id::new(crate::ui::step_icon::Step::Backwards.id());
+	// Short and long names, and a fortnight across two years.
+	let days = [date(2027, 7, 2), date(2026, 9, 30), date(2026, 12, 28)];
+	for width in [240.0, 360.0, 420.0, 520.0] {
+		let size = Size::new(width, 120.0);
+		let metrics = Metrics::of(size);
+		let mut places = Vec::new();
+		for day in days {
+			state.calendar.day = day;
+			state.week_anchor = day;
+			let range = |kind: DateButton, last| {
+				range_heading(&state, kind, kind.label(day, last), &metrics)
+			};
+			let mut toolbars = vec![
+				header(&state, &metrics, false),
+				header(&state, &metrics, true),
+				range(DateButton::Month, day),
+				range(DateButton::Date, day),
+			];
+			// Narrower than this, two whole dates with their years never fit.
+			if width >= 360.0 {
+				let last = day + chrono::Duration::days(13);
+				toolbars.push(range(DateButton::TwoWeeks, last));
+			}
+			places.push(
+				toolbars
+					.into_iter()
+					.map(|toolbar| {
+						iced_test::Simulator::with_size(Default::default(), size, toolbar)
+							.find(step())
+							.unwrap()
+							.bounds()
+					})
+					.collect::<Vec<_>>(),
+			);
+		}
+		assert_eq!(places[0], places[1], "at {width}");
+		assert_eq!(places[0], places[2], "at {width}");
 	}
 }
 

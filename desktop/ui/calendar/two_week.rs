@@ -60,20 +60,12 @@ pub fn two_week_view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Mes
 
 	let days = calendar::two_week_dates(state.week_anchor, first_day);
 	let (first, last) = (days[0], days[13]);
-	let label = if first.year() == last.year() {
-		format!(
-			"{} – {} ▾",
-			first.format("%b %-d"),
-			last.format("%b %-d, %Y")
-		)
-	} else {
-		format!(
-			"{} – {} ▾",
-			first.format("%b %-d, %Y"),
-			last.format("%b %-d, %Y")
-		)
-	};
-	let heading = range_heading(state, label, &metrics);
+	let heading = range_heading(
+		state,
+		DateButton::TwoWeeks,
+		DateButton::TwoWeeks.label(first, last),
+		&metrics,
+	);
 	let mut content = column![
 		heading,
 		text("Select a date to open its timeline, or an empty space to add an event.")

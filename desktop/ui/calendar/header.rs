@@ -1,6 +1,7 @@
 //! The strip above the day and week grids, and the all-day row.
 
 use super::*;
+use crate::app::CalendarView;
 use crate::ui::section_icon::ActionIcon;
 use iced::widget::column;
 use zenosyne_core::unresolved::{Kind as UnresolvedKind, Unresolved};
@@ -13,35 +14,43 @@ pub(super) fn header<'a>(
 	weekly: bool,
 ) -> Element<'a, Message> {
 	let today = calendar::day_at(crate::clock::now(), state.config.calendar.day_start_hour());
-	let (label, shows_today) = if weekly {
-		let days = state.config.calendar.week_dates(state.week_anchor);
-		let first = *days.first().unwrap();
-		let last = *days.last().unwrap();
-		let label = if metrics.breakpoint.is_compact() {
-			format!("{} – {}", first.format("%-m/%-d"), last.format("%-m/%-d"))
+	let (kind, days) = if weekly {
+		let kind = if metrics.breakpoint.is_compact() {
+			DateButton::ShortWeek
 		} else {
-			format!(
-				"{} – {}",
-				calendar::month_day_label(first),
-				calendar::month_day_label(last)
-			)
+			DateButton::Week
 		};
-		(label, days.contains(&today))
+		(kind, state.config.calendar.week_dates(state.week_anchor))
 	} else {
 		// Several days are labelled by the first, as on the phone.
-		let days = state.day_dates();
-		(
-			calendar::weekday_month_day_label(days[0]),
-			days.contains(&today),
-		)
+		(DateButton::Day, state.day_dates())
 	};
+	let label = kind.label(days[0], *days.last().unwrap());
+	let shows_today = days.contains(&today);
 
 	let month_open = if weekly {
 		state.overview_month_open
 	} else {
 		state.calendar.month_open
 	};
-	let month = header_button(format!("{label} ▾"), metrics)
+	let lines = if weekly {
+		header_lines(metrics, true)
+	} else {
+		day_header_lines(state, metrics)
+	};
+	// The day view's band sits a little tighter than the week view's header.
+	let (gap, side) = if weekly {
+		(metrics.spacing, metrics.padding)
+	} else {
+		(band_gap(metrics), band_side(metrics))
+	};
+	// One line is only used where everything on it fits.
+	let room = if lines == 1 {
+		f32::INFINITY
+	} else {
+		metrics.size.width - side * 2.0 - step_buttons_width(metrics) - gap
+	};
+	let month = date_button(kind, label, room, metrics)
 		.on_press(Message::Calendar(CalendarMessage::CalendarMonthToggled(
 			if weekly {
 				MonthPicker::Overview
@@ -66,17 +75,6 @@ pub(super) fn header<'a>(
 	// set in Settings.
 	let days = (!weekly).then(|| day_columns_picker(state, metrics));
 
-	let lines = if weekly {
-		header_lines(metrics, true)
-	} else {
-		day_header_lines(state, metrics)
-	};
-	// The day view's band sits a little tighter than the week view's header.
-	let gap = if weekly {
-		metrics.spacing
-	} else {
-		band_gap(metrics)
-	};
 	if lines == 1 {
 		row![month, steps, view]
 			.push(days)
@@ -214,6 +212,32 @@ pub(super) fn header_lines(metrics: &Metrics, weekly: bool) -> u8 {
 	if metrics.size.width >= single { 1 } else { 2 }
 }
 
+/// The room for the date button on one line of [`range_heading`], between
+/// the edges, the steps, View, Close and the gaps around them.
+fn range_heading_room(metrics: &Metrics) -> f32 {
+	// View is a square button here, and the filler has a gap of its own.
+	let view = header_button_height(metrics);
+	metrics.size.width
+		- metrics.padding * 2.0
+		- step_buttons_width(metrics)
+		- view
+		- header_button_width("Close view", metrics)
+		- metrics.spacing * 4.0
+}
+
+/// How many lines [`range_heading`] takes, and the room its date button has.
+/// It wraps by the widest date, so stepping never changes how many there are.
+pub(super) fn range_heading_lines(kind: DateButton, metrics: &Metrics) -> (u8, f32) {
+	let room = range_heading_room(metrics);
+	let fits = header_button_width(&kind.widest_label(), metrics) <= room;
+	if header_lines(metrics, false) == 1 && fits {
+		(1, room)
+	} else {
+		let line = metrics.size.width - metrics.padding * 2.0;
+		(2, line - step_buttons_width(metrics) - metrics.spacing)
+	}
+}
+
 /// How many lines the day view's header takes: one for as long as all of
 /// it fits, measured, and two only once it no longer does.
 fn day_header_lines(state: &State, metrics: &Metrics) -> u8 {
@@ -231,12 +255,9 @@ fn day_header_lines(state: &State, metrics: &Metrics) -> u8 {
 fn day_header_width(state: &State, metrics: &Metrics) -> f32 {
 	let size = metrics.label();
 	let measure = |label: &str| text_width_of(label, size).ceil();
-	// Header buttons are padded 10px each side.
-	let button = |label: &str| measure(label) + 20.0;
-	let date = calendar::weekday_month_day_label(state.day_dates()[0]);
-	let month = button(&format!("{date} ▾"));
-	let steps = header_button_height(metrics) * 3.0 + 2.0 * 2.0;
-	let view = button("View");
+	let month = header_button_width(&DateButton::Day.widest_label(), metrics);
+	let steps = step_buttons_width(metrics) + 2.0 * 2.0;
+	let view = header_button_width("View", metrics);
 	// A pick list is its widest option, a handle as wide as the text is
 	// tall, and its padding: 8px each side and 8px more before the handle.
 	let days = (1..=crate::config::CalendarSettings::MAX_DAY_COLUMNS)
@@ -246,7 +267,7 @@ fn day_header_width(state: &State, metrics: &Metrics) -> f32 {
 		+ 8.0 * 3.0;
 	// Four gaps: between the five children, the filler at the end included.
 	let pane_controls = if state.day_plan_active() {
-		measure("Close view") + 20.0 + band_gap(metrics)
+		header_button_width("Close view", metrics) + band_gap(metrics)
 	} else {
 		0.0
 	};
@@ -273,7 +294,40 @@ pub(super) fn header_button<'a>(
 	let height = header_button_height(metrics);
 	button(text(label).size(metrics.label()).height(height).center())
 		.height(height)
-		.padding([0, 10])
+		.padding([0.0, HEADER_BUTTON_PADDING])
+}
+
+/// The room on each side of a header button's text.
+const HEADER_BUTTON_PADDING: f32 = 10.0;
+
+/// The width a [`header_button`] takes for `label`.
+pub(super) fn header_button_width(label: &str, metrics: &Metrics) -> f32 {
+	text_width_of(label, metrics.label()).ceil() + HEADER_BUTTON_PADDING * 2.0
+}
+
+/// The button naming the dates on screen, as wide as the widest it can show,
+/// so what follows it stays put as the date changes. Where `room` is too
+/// tight for that it takes all of `room`, or what this date needs.
+pub(super) fn date_button<'a>(
+	kind: DateButton,
+	label: String,
+	room: f32,
+	metrics: &Metrics,
+) -> button::Button<'a, Message> {
+	let height = header_button_height(metrics);
+	let width = header_button_width(&kind.widest_label(), metrics)
+		.min(room)
+		.max(header_button_width(&label, metrics));
+	button(
+		text(label)
+			.size(metrics.label())
+			.width(Fill)
+			.height(height)
+			.center(),
+	)
+	.width(width)
+	.height(height)
+	.padding([0.0, HEADER_BUTTON_PADDING])
 }
 
 /// A square button for stepping back, to today or forward, `size` across.
@@ -312,6 +366,11 @@ fn step_button_styled<'a>(
 		iced::widget::tooltip::Position::Bottom,
 	)
 	.into()
+}
+
+/// The width of [`step_buttons`].
+pub(super) fn step_buttons_width(metrics: &Metrics) -> f32 {
+	header_button_height(metrics) * 3.0
 }
 
 /// Back, today and forward beside the picker. They step by whatever the view
@@ -354,7 +413,12 @@ pub(super) fn step_buttons<'a>(metrics: &Metrics) -> Element<'a, Message> {
 /// it rather than over it.
 pub(super) fn header_offset(state: &State, metrics: &Metrics) -> f32 {
 	if state.range_view_active() {
-		let lines = f32::from(header_lines(metrics, state.weekly()));
+		let lines = f32::from(match state.view {
+			CalendarView::TwoWeek => range_heading_lines(DateButton::TwoWeeks, metrics).0,
+			CalendarView::Month => range_heading_lines(DateButton::Month, metrics).0,
+			CalendarView::Schedule => range_heading_lines(DateButton::Date, metrics).0,
+			CalendarView::Week | CalendarView::Day => header_lines(metrics, true),
+		});
 		metrics.padding + (header_button_height(metrics) + metrics.spacing) * lines
 	} else {
 		let lines = f32::from(day_header_lines(state, metrics));
