@@ -53,7 +53,7 @@ impl Tab {
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Home => "Home",
+			Self::Home => "Today",
 			Self::Limits => "Limits",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
@@ -62,7 +62,7 @@ impl Tab {
 
 	fn icon(self) -> TabIcon {
 		match self {
-			Self::Home => TabIcon::Home,
+			Self::Home => TabIcon::Sunrise,
 			Self::Limits => TabIcon::Limits,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
@@ -78,7 +78,7 @@ pub(crate) struct ScreenTime {
 	pub tab: Signal<Tab>,
 	/// The app whose own page is open.
 	pub app: Signal<Option<String>>,
-	/// The day picked on Home; today when none is.
+	/// The day picked in Today; today when none is.
 	pub day: Signal<Option<NaiveDate>>,
 	/// The days around a picked one that is older than the report's.
 	past: Signal<Option<Past>>,

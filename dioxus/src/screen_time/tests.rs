@@ -546,7 +546,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		let (_, nav) = rest.split_once("<nav class=\"food-nav").unwrap();
 		let mut from = 0;
 		for (label, picture) in [
-			("Home", TabIcon::Home),
+			("Today", TabIcon::Sunrise),
 			("Limits", TabIcon::Limits),
 			("Statistics", TabIcon::Statistics),
 			("Settings", TabIcon::Sliders),

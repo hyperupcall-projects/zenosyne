@@ -86,7 +86,7 @@ impl Tab {
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Home => "Home",
+			Self::Home => "Today",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
@@ -94,7 +94,7 @@ impl Tab {
 
 	fn icon(self) -> TabIcon {
 		match self {
-			Self::Home => TabIcon::Home,
+			Self::Home => TabIcon::Sunrise,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
 		}
@@ -214,7 +214,7 @@ struct Tracker {
 	store: CopyValue<Store>,
 	data: Signal<Option<Data>>,
 	tab: Signal<Tab>,
-	/// The day picked on Home; today when none is.
+	/// The day picked in Today; today when none is.
 	day: Signal<Option<NaiveDate>>,
 	/// The screens over the tab, the one in view last.
 	screens: Signal<Vec<Screen>>,

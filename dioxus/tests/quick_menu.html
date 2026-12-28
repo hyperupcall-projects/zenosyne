@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="../assets/day.css">
 <link rel="stylesheet" href="../assets/food.css">
 <style>
-    :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --accent: #26c; --accent-hover: #14a;
+    :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --hairline: #ccc; --accent: #26c; --accent-hover: #14a;
         --on-accent: #fff; --scrim: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px;
         --quick-circle: 64px; }
     .food-page { flex: none; }
@@ -20,7 +20,10 @@
     <pre id="result" data-status="running">Running…</pre>
     <main class="food-page">
         <nav class="food-nav">
-            <button class="food-nav-item">Home</button>
+            <button class="food-nav-item" aria-current="page">
+                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M7 15.5a5 5 0 0 1 10 0M12 3.5v2.5M5 7l1.7 1.7M19 7l-1.7 1.7M3 15.5h18M6.5 19.8H10m4 0h3.5"/></svg>
+                <span>Today</span>
+            </button>
             <div class="quick-menu food-nav-fan" id="tracker-menu" style="--quick-outer:112px;">
                 <div class="quick-scrim"></div>
                 <div class="quick-actions" role="menu" aria-label="Add">
@@ -30,8 +33,14 @@
                 </div>
                 <button class="quick-toggle food-nav-add" aria-label="Add" aria-expanded="false"></button>
             </div>
-            <button class="food-nav-item">Statistics</button>
-            <button class="food-nav-item">Settings</button>
+            <button class="food-nav-item">
+                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 20v-7M12 20V4m6 16V9"/></svg>
+                <span>Statistics</span>
+            </button>
+            <button class="food-nav-item">
+                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7.5h8.4m5.2 0H20M4 16.5h2.4m5.2 0H20"/><circle cx="15" cy="7.5" r="2.6"/><circle cx="9" cy="16.5" r="2.6"/></svg>
+                <span>Settings</span>
+            </button>
         </nav>
     </main>
     <footer class="panel-footer">
@@ -238,6 +247,17 @@
             // A lift that never came does not keep the next press out.
             press(); slide(93, 100); press(); slide(57, 100); release();
             same([picked, open()], [['Text'], false], 'a new press');
+        },
+        'the compact tracker bar keeps its labels clear of the footer buttons': () => {
+            const nav = document.querySelector('.food-nav');
+            const footerButtons = [toggle, document.querySelector('#views-menu .quick-toggle')];
+            assert(nav.getBoundingClientRect().height < 75, 'shorter than the previous bar');
+            for (const tab of nav.querySelectorAll('.food-nav-item')) {
+                assert(tab.getBoundingClientRect().height >= 48, 'still big enough to tap');
+                const label = tab.querySelector('span').getBoundingClientRect();
+                assert(footerButtons.every(button => label.bottom + 2 <= button.getBoundingClientRect().top),
+                    `${tab.innerText} clears the quick menus`);
+            }
         },
         "a tracker's + is a menu of its own, with one row": () => {
             const fan = document.querySelector('#tracker-menu'), plus = fan.querySelector('.quick-toggle');

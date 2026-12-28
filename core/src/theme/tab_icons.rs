@@ -17,8 +17,8 @@ pub enum TabIcon {
 	Backlog,
 	Task,
 	Habit,
-	/// The first tab of the Food and Fitness Trackers and of Screen time.
-	Home,
+	/// The Today tab of Habits, Food, Screen Time, and Fitness.
+	Sunrise,
 	Statistics,
 	Sliders,
 	/// Screen time's.
@@ -72,7 +72,7 @@ impl TabIcon {
 		Self::Backlog,
 		Self::Task,
 		Self::Habit,
-		Self::Home,
+		Self::Sunrise,
 		Self::Statistics,
 		Self::Sliders,
 		Self::Limits,
@@ -200,11 +200,21 @@ impl TabIcon {
 				}
 			}
 			Self::Habit => crate::more_menu::Item::Habits.picture(),
-			// A house: its roof, its walls, then its door.
-			Self::Home => &[
-				Shape::Lines(&[(3.0, 11.5), (12.0, 4.0), (21.0, 11.5)]),
-				Shape::Lines(&[(5.5, 9.5), (5.5, 20.0), (18.5, 20.0), (18.5, 9.5)]),
-				Shape::Lines(&[(9.6, 20.0), (9.6, 13.8), (14.4, 13.8), (14.4, 20.0)]),
+			// The sun and its rays rise over a still horizon.
+			Self::Sunrise => &[
+				Shape::Arc {
+					x: 12.0,
+					y: 15.5,
+					radius: 5.0,
+					from: 180.0,
+					to: 360.0,
+				},
+				Shape::Lines(&[(12.0, 3.5), (12.0, 6.0)]),
+				Shape::Lines(&[(5.0, 7.0), (6.7, 8.7)]),
+				Shape::Lines(&[(19.0, 7.0), (17.3, 8.7)]),
+				Shape::Lines(&[(3.0, 15.5), (21.0, 15.5)]),
+				Shape::Lines(&[(6.5, 19.8), (10.0, 19.8)]),
+				Shape::Lines(&[(14.0, 19.8), (17.5, 19.8)]),
 			],
 			Self::Statistics => &[
 				Shape::Lines(&[(6.0, 20.0), (6.0, 13.0)]),

@@ -242,7 +242,7 @@ fn preferences(ctx: Ctx, library: &Library) -> Element {
 		div { class: "food-card habit-field",
 			h3 { "Display" }
 			{check_item("Hide archived habits", library.hide_archived, move |hide| commit(ctx.saved, |library| library.hide_archived = hide))}
-			{check_item("Hide completed on Home", library.hide_completed, move |hide| commit(ctx.saved, |library| library.hide_completed = hide))}
+			{check_item("Hide completed in Today", library.hide_completed, move |hide| commit(ctx.saved, |library| library.hide_completed = hide))}
 			div { class: "habits-stats-tools",
 				label { class: "habit-field",
 					span { class: "habit-field-label", "Order within groups" }

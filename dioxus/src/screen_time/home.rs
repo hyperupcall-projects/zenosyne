@@ -1,4 +1,4 @@
-//! The Home tab, and the page of one app.
+//! The Today tab, and the page of one app.
 
 use crate::back::Back;
 use chrono::{Duration, Local, NaiveDate, TimeZone};

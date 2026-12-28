@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Home tab: a day's steps and workouts, the seven days up to it, and
+//! The Today tab: a day's steps and workouts, the seven days up to it, and
 //! every workout before it.
 //! After FitoTrack's `ui/home`.
 

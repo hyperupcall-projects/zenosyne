@@ -652,12 +652,14 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 }
 
 #[test]
-fn home_is_the_only_tab_beside_the_statistics_and_settings() {
+fn today_is_the_only_tab_beside_the_statistics_and_settings() {
 	let html = render("tabs", true, unchanged, |_| {}, "Along the river");
 	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
+	let sunrise = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sunrise).class(0);
 	let places = [
-		at("<span>Home</span>"),
+		at(&sunrise),
+		at("<span>Today</span>"),
 		at("food-nav-add"),
 		at("<span>Statistics</span>"),
 		at("<span>Settings</span>"),

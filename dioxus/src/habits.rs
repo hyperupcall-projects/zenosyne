@@ -2055,11 +2055,21 @@ mod tests {
 				">Habits<",
 				"Add habit",
 				"Choose a day",
-				">Statistics<",
-				">Settings<",
 				"No habits yet. Press + to add one.",
 			],
 		);
+		let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+		use zenosyne_core::{motion::icon::Icon, theme::tab_icons::TabIcon};
+		let sunrise = Icon::Tab(TabIcon::Sunrise).class(0);
+		let places = [
+			&sunrise,
+			"<span>Today</span>",
+			"food-nav-add",
+			"<span>Statistics</span>",
+			"<span>Settings</span>",
+		]
+		.map(|item| nav.find(item).unwrap_or_else(|| panic!("{item}: {nav}")));
+		assert!(places.is_sorted(), "{nav}");
 	}
 
 	#[test]
@@ -2115,7 +2125,7 @@ mod tests {
 			&html,
 			&[
 				"Hide archived habits",
-				"Hide completed on Home",
+				"Hide completed in Today",
 				"Distracting habits",
 				"Remove Run from distraction habits",
 				"Add a habit",

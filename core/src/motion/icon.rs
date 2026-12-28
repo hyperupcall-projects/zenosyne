@@ -214,7 +214,7 @@ impl Icon {
 			Self::Tab(TabIcon::Backlog) => "tab-backlog",
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
-			Self::Tab(TabIcon::Home) => "tab-home",
+			Self::Tab(TabIcon::Sunrise) => "tab-sunrise",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
 			Self::Page(Page::Habits) => "page-habits",
@@ -261,6 +261,7 @@ impl Icon {
 	/// The first of the parts that the one at `index` moves as one with.
 	fn leader(self, index: usize) -> usize {
 		let starts: &[usize] = match self {
+			Self::Tab(TabIcon::Sunrise) => &[0, 4],
 			Self::Page(Page::Habits) => &[0, 1, 2],
 			Self::Page(Page::Food) => &[0, 4],
 			Self::Page(Page::ScreenTime) => &[0, 3],
@@ -521,16 +522,8 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			// Its check bounces: done once, and then again.
 			_ => Part::moved(0.0, hop(t, 2.0)),
 		},
-		// The door swings open on its hinge as the roof lifts a little.
-		TabIcon::Home => match index {
-			0 => Part::moved(0.0, hop(t, 1.6)),
-			2 => Part::scaled(
-				(9.6, 20.0),
-				(
-					keyframes(&[(0.0, 1.0), (0.35, 0.15), (0.75, 1.12), (1.0, 1.0)], t),
-					1.0,
-				),
-			),
+		TabIcon::Sunrise => match index {
+			0..=3 => Part::moved(0.0, hop(t, 1.8)),
 			_ => Part::REST,
 		},
 		TabIcon::Statistics => {

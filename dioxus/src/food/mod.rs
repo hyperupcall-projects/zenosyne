@@ -62,7 +62,7 @@ use widgets::{Icon, icon};
 #[derive(Clone, Copy)]
 pub(crate) struct Changes(pub Signal<u64>);
 
-/// The day to open Home on, set by whoever opens the page.
+/// The day to open Today on, set by whoever opens the page.
 #[derive(Clone, Copy)]
 pub(crate) struct Opening(pub Signal<Option<NaiveDate>>);
 
@@ -78,7 +78,7 @@ impl Tab {
 
 	fn label(self) -> &'static str {
 		match self {
-			Self::Home => "Home",
+			Self::Home => "Today",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
@@ -86,7 +86,7 @@ impl Tab {
 
 	fn picture(self) -> Element {
 		match self {
-			Self::Home => moving(TabIcon::Home, 24),
+			Self::Home => moving(TabIcon::Sunrise, 24),
 			Self::Statistics => moving(TabIcon::Statistics, 24),
 			Self::Settings => moving(TabIcon::Sliders, 24),
 		}

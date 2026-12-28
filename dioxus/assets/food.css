@@ -136,13 +136,12 @@
     flex: none;
     position: relative;
     display: grid;
-    /* Home alone on the left, and the button in the middle. */
+    /* Today alone on the left, and the button in the middle. */
     grid-template-columns: 2fr 76px 1fr 1fr;
     align-items: center;
-    min-height: 60px;
-    /* The quick menus' buttons rise out of the footer below, and would stand on
-       these names. */
-    padding: 4px max(8px, calc(50% - 280px)) 18px;
+    --food-add-rise: -26px;
+    /* Leave room for the quick menu buttons rising out of the footer below. */
+    padding: 4px max(8px, calc(50% - 280px)) 14px;
     background: var(--card);
     color: var(--on-card);
     border-top: 1px solid var(--hairline);
@@ -153,8 +152,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    min-height: 52px;
+    gap: 1px;
+    min-height: 48px;
     justify-content: center;
     padding: 0;
     background: transparent;
@@ -163,6 +162,12 @@
     color: var(--muted);
     font-size: 12px;
     font-weight: 600;
+    line-height: 1.2;
+}
+
+.food-nav-item > .food-icon {
+    width: 22px;
+    height: 22px;
 }
 
 .food-page .food-nav-item[aria-current="page"] {
@@ -175,7 +180,7 @@
     place-items: center;
     width: 58px;
     height: 58px;
-    margin-top: var(--food-add-rise, -30px);
+    margin-top: var(--food-add-rise);
     padding: 0;
     background: var(--accent);
     color: var(--on-accent);
@@ -193,16 +198,15 @@
 .food-nav-fan {
     --quick-button: 58px;
     --quick-foot: 0px;
-    --food-add-rise: 0;
     justify-self: center;
     width: 58px;
     height: 58px;
-    margin-top: -30px;
+    margin-top: var(--food-add-rise);
 }
 
-/* The slide belongs to the script: were it left to scroll, the system would take
-   the finger away. */
 .food-page .food-nav-fan .food-nav-add {
+    margin-top: 0; /* The fan itself is raised. */
+    /* The slide belongs to the script; the system must not take the finger away. */
     touch-action: none;
 }
 

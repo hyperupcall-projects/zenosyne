@@ -411,12 +411,12 @@ fn hidden_parts_stay_hidden() {
 }
 
 #[test]
-fn home_is_the_only_tab_beside_the_statistics_and_settings() {
+fn today_is_the_only_tab_beside_the_statistics_and_settings() {
 	let html = render("tabs", true, unchanged, |_| {}, "Calories left");
 	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let places = [
-		at("<span>Home</span>"),
+		at("<span>Today</span>"),
 		at("food-nav-add"),
 		at("<span>Statistics</span>"),
 		at("<span>Settings</span>"),
@@ -571,7 +571,7 @@ fn settings_show_the_body_the_goal_and_the_profile() {
 	assert!(!html.contains(">You<"), "{html}");
 	// The tabs other pages have too look the same here, and move.
 	for (label, picture) in [
-		("Home", TabIcon::Home),
+		("Today", TabIcon::Sunrise),
 		("Statistics", TabIcon::Statistics),
 		("Settings", TabIcon::Sliders),
 	] {

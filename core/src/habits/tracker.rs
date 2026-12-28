@@ -21,7 +21,7 @@ impl Tab {
 
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Home => "Home",
+			Self::Home => "Today",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
@@ -30,7 +30,7 @@ impl Tab {
 	pub fn icon(self) -> crate::theme::tab_icons::TabIcon {
 		use crate::theme::tab_icons::TabIcon;
 		match self {
-			Self::Home => TabIcon::Home,
+			Self::Home => TabIcon::Sunrise,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
 		}

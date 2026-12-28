@@ -328,7 +328,7 @@ fn preferences<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 					.text_size(metrics.label())
 					.on_toggle(|hide| msg(Action::HideArchived(hide))),
 				controls::checkbox(library.hide_completed)
-					.label("Hide completed on Home")
+					.label("Hide completed in Today")
 					.text_size(metrics.label())
 					.on_toggle(|hide| msg(Action::HideCompleted(hide))),
 				text("Order within groups")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! Steps against the goal: a day's by the hour, on Home, and those of longer
+//! Steps against the goal: a day's by the hour, in Today, and those of longer
 //! times by the day or month, in Statistics. After FitoTrack's `ui/steps`.
 
 use chrono::{Datelike, NaiveDate};
