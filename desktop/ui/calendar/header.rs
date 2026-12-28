@@ -765,9 +765,11 @@ pub(crate) fn weekly_task_chip<'a>(
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let hidden = state.calendar.search.hides_details(task);
+	// The checkbox and the title reach the chip's edges, so an outline of their
+	// own under the pointer would be drawn over the chip's.
 	let style = |theme: &Theme, status| button::Style {
 		background: None,
-		..crate::ui::controls::ghost(theme, status)
+		..crate::ui::controls::bare(theme, status)
 	};
 	let mut check = button(
 		text(if task.completed && !hidden {

@@ -4095,6 +4095,35 @@ fn a_hidden_task_chip_shows_neither_its_title_nor_a_way_to_complete_it() {
 	);
 }
 
+#[test]
+fn a_hovered_task_chip_keeps_its_whole_outline() {
+	let (state, metrics) = detail_state();
+	let mut task = state.calendar.event("standup").unwrap().clone();
+	task.id = "task:hovered".into();
+	task.calendar_id = "tasks:list".into();
+	task.title = "Submit hours".into();
+	let hovered = |position: Option<Point>| {
+		let chip = iced::widget::container(weekly_task_chip(&state, &task, &metrics)).padding(8);
+		let size = Size::new(240.0, 48.0);
+		let mut ui = iced_test::Simulator::with_size(Default::default(), size, chip);
+		let check = ui.find("○").unwrap().bounds();
+		// The checkbox and the title are padded by 2, with 2 more between them,
+		// where only the chip itself is under the pointer.
+		let position =
+			position.unwrap_or(Point::new(check.x + check.width + 3.0, check.center_y()));
+		ui.point_at(position);
+		let _ = ui.snapshot(&Theme::Light).unwrap();
+		std::thread::sleep(zenosyne_core::motion::PRESS * 2);
+		let pixels = crate::ui::rounded_clip::tests::pixels(&mut ui);
+		(pixels, check)
+	};
+	let (chip, check) = hovered(None);
+	let (over_check, _) = hovered(Some(check.center()));
+	let (over_title, _) = hovered(Some(Point::new(check.x + 60.0, check.center_y())));
+	assert!(chip == over_check, "the checkbox draws over the outline");
+	assert!(chip == over_title, "the title draws over the outline");
+}
+
 /// What pressing the mouse at `position` produces.
 fn messages_after_click(
 	overlay: Element<'_, Message>,
