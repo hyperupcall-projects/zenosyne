@@ -271,9 +271,9 @@
             picked.length = ticks.length = 0;
             send('down', 0, 0);
             same(state(), [[], true, false], 'only its own circles');
-            same(ticks, [], 'tracker feedback waits for a choice');
-            send('move', 60, 90);
-            same(ticks, [15], 'one tick on a tracker choice');
+            same(ticks, [15], 'feedback on opening');
+            send('move', 60, 90); send('move', -60, 90); send('move', 60, 90);
+            same(ticks, [15], 'and none on a choice');
             same(says.textContent, 'Water: 1050 / 1700 ml', 'says how much there was');
             send('up', 60, 90);
             same(state(), [['Water'], false, false], 'picked');
@@ -290,6 +290,40 @@
             send('down', 0, 0); send('up', 0, 0); press();
             same(state(), [[], false, true], 'only the main one');
             release();
+        },
+        'a touch on a middle button never becomes a long press, and still taps': () => {
+            // As habits/tracker.rs has it: a button that opens no menu.
+            const add = document.createElement('button');
+            add.className = 'food-nav-add';
+            add.style.cssText = 'position:fixed;left:0;top:200px;width:58px;height:58px;z-index:50';
+            document.querySelector('.food-page').append(add);
+            let clicks = 0;
+            add.onclick = () => clicks++;
+            const send = (type, on, x, y) => {
+                const event = new TouchEvent('touch' + type, {bubbles: true, cancelable: true,
+                    changedTouches: [new Touch({identifier: 1, target: on, clientX: x, clientY: y})]});
+                on.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            try {
+                for (const on of [toggle, document.querySelector('#tracker-menu .quick-toggle'), add])
+                    assert(send('start', on, 0, 0), 'the touch is taken');
+                assert(!send('start', result, 0, 0), 'and no other');
+                ticks.length = 0;
+                const at = middle(add);
+                add.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerId: 12, pointerType: 'touch', isPrimary: true, button: 0}));
+                same([ticks, clicks], [[15], 0], 'ticks on the press');
+                send('end', add, at.x, at.y);
+                same([ticks, clicks], [[15], 1], 'opens on the lift');
+                send('end', add, at.x + 200, at.y);
+                same(clicks, 1, 'but not from beside it');
+                press(); release(); send('end', toggle, button.x, button.y);
+                assert(open(), "a menu's tap leaves it open");
+                press(); release(); send('end', toggle, button.x, button.y);
+                assert(!open(), 'and a second one closes it');
+            } finally {
+                add.remove();
+            }
         },
         "the other button's three rungs go up through the middle": () => {
             const fan = document.querySelector('#views-menu'), on = fan.querySelector('.quick-toggle'), from = middle(on);

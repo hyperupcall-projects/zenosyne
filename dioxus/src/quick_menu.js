@@ -26,20 +26,25 @@ let dropped = null;
 
 const opened = () => document.querySelector('.quick-menu[data-open]');
 const toggleOf = menu => menu.querySelector('.quick-toggle');
+// The footer's two buttons and the one in the middle of each tracker's bar. That
+// of Habits opens a form instead of a menu.
+const middleButton = target => target.closest?.('.quick-toggle, .food-nav-add');
 const isQuickNav = menu => menu.matches('.quick-left, .quick-right');
 const degrees = (dx, dy) => Math.atan2(-dy, dx) * 180 / Math.PI;
 const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
 
+// The one soft tick that a press of these buttons gives.
+function tick() {
+    if (typeof quickNavHaptic === 'function') quickNavHaptic();
+    else navigator.vibrate?.(15);
+}
 function open(menu) {
     if (opened() === menu) return;
     close();
     menu.setAttribute('data-open', '');
     toggleOf(menu).setAttribute('aria-expanded', 'true');
     told();
-    if (isQuickNav(menu)) {
-        if (typeof quickNavHaptic === 'function') quickNavHaptic();
-        else navigator.vibrate?.(15);
-    }
+    tick();
 }
 // Android's Back closes it too; see back.rs.
 const told = () => document.dispatchEvent(new Event('scriptedmenu'));
@@ -104,8 +109,9 @@ listen('pointerdown', e => {
         return;
     }
     if (e.isPrimary) dropped = null;
-    const button = e.target.closest?.('.quick-toggle');
+    const button = middleButton(e.target);
     if (!button || button.disabled || !e.isPrimary || e.button !== 0) return;
+    if (!button.matches('.quick-toggle')) return tick();
     pressedAt = performance.now();
     const menu = button.closest('.quick-menu'), wasOpen = opened() === menu;
     open(menu);
@@ -116,10 +122,7 @@ listen('pointerdown', e => {
 listen('pointermove', e => {
     if (press?.id !== e.pointerId) return;
     const circle = aim(e.clientX, e.clientY);
-    if (circle && circle !== press.circle) {
-        if (!isQuickNav(press.menu)) navigator.vibrate?.(15);
-        window.__motion?.picture(circle);
-    }
+    if (circle && circle !== press.circle) window.__motion?.picture(circle);
     press.circle = circle;
     if (press.slid) show(press.menu, circle, !circle);
 });
@@ -135,6 +138,16 @@ listen('pointerup', e => {
 listen('pointercancel', e => {
     if (e.pointerId === dropped) dropped = null;
     if (press?.id === e.pointerId) close();
+});
+// Android answers a long press with a harder buzz of its own, half a second after
+// the tick. Taking the touch keeps it from becoming one, and from becoming a tap
+// too, so what a tap does is done here.
+listen('touchstart', e => { if (middleButton(e.target)) e.preventDefault(); }, {passive: false});
+listen('touchend', e => {
+    const button = middleButton(e.target), touch = e.changedTouches[0];
+    if (!button || !button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) return;
+    document.activeElement?.blur();
+    button.click();
 });
 // The finger that cancelled a slide touches nothing under the menu with it.
 listen('click', e => {
