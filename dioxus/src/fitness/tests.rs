@@ -573,6 +573,7 @@ fn home_shows_the_day_that_is_picked() {
 		&[
 			&format!("{} steps. Steps by hour", super::steps::grouped(steps)),
 			">Log<",
+			"</svg>Cardio</h2>",
 		],
 	);
 	// The ride belongs to today, not the selected day.
@@ -591,7 +592,14 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 		},
 		">Log<",
 	);
-	assert_all(&html, &[">12:18<"]);
+	assert_all(
+		&html,
+		&[
+			">12:18<",
+			"</svg>Today&#39;s Cardio</h2>",
+			"var(--footer-fitness-0)",
+		],
+	);
 	let html = render(
 		"steps-earlier",
 		true,
@@ -603,7 +611,13 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 		"Steps on each day",
 	);
 	let day = zenosyne_core::clock::now().date_naive() - Duration::days(4);
-	assert_all(&html, &[&format!("{}: ", day.format("%a %-d %b"))]);
+	assert_all(
+		&html,
+		&[
+			&format!("{}: ", day.format("%a %-d %b")),
+			"</svg>Cardio Statistics</h2>",
+		],
+	);
 	assert!(!html.contains("day-picker"), "{html}");
 }
 
@@ -1025,6 +1039,7 @@ fn an_empty_history_points_to_the_add_button() {
 		&html,
 		&[
 			r#"aria-label="Workouts" aria-current="page""#,
+			"</svg>Cardio Workouts</h2>",
 			"Record or add a workout",
 		],
 	);

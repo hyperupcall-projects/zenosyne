@@ -9,28 +9,11 @@ use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::fitness::activity::{AUTO, OTHER, Picture};
 use zenosyne_core::fitness::compendium::{self, Kind, Listed};
 use zenosyne_core::fitness::{Activities, Activity, Workout};
-use zenosyne_core::more_menu::Shape;
 use zenosyne_core::motion::icon::Icon as Moving;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use super::pictures;
 use crate::food::widgets::{Dialog, Icon, empty, icon};
-
-/// A picture of strokes, as the tabs and the More menu have them.
-pub fn shapes(picture: &'static [Shape], size: u32) -> Element {
-	rsx! {
-		svg {
-			class: "food-icon",
-			width: "{size}", height: "{size}", view_box: "0 0 24 24",
-			fill: "none", stroke: "currentColor", stroke_width: "1.9",
-			stroke_linecap: "round", stroke_linejoin: "round",
-			"aria-hidden": "true", "focusable": "false",
-			for shape in picture {
-				path { d: crate::more::svg_path(*shape) }
-			}
-		}
-	}
-}
 
 /// A tab's picture, which moves when its button is pressed.
 pub fn moving(tab: TabIcon, size: u32) -> Element {

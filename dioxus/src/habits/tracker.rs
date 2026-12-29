@@ -2,7 +2,9 @@ use super::*;
 use crate::day_picker::DayPicker;
 use crate::fitness::moving;
 use crate::food::widgets::{Icon, icon};
+use crate::page_title;
 use model::tracker::{self, Tab};
+use zenosyne_core::quick_menu;
 
 pub(super) fn row_id(habit: &str) -> String {
 	use base64::Engine;
@@ -42,13 +44,13 @@ pub(super) fn tabs(
 		main { class: "food-page habits-tracker", aria_label: "Habits",
 			if tab == Tab::Home {
 				div { class: "habits-day-header",
-					h2 { class: "food-title", "Habits" }
+					{page_title::view(quick_menu::Page::Habits, quick_menu::Page::Habits.day_title(day, picker_today))}
 					DayPicker { day, today: picker_today, first_weekday: settings.first_day_of_week, on_pick: on_pick_day }
 				}
 			}
 			div { class: "food-body", key: "{scroll_key}",
 				if tab != Tab::Home {
-					h2 { class: "food-title", {moving(tab.icon(), 24)} "{tab.label()}" }
+					{page_title::view(quick_menu::Page::Habits, quick_menu::Page::Habits.tab_title(tab.label()))}
 				}
 				if let Some(error) = error {
 					p { class: "habit-error", role: "alert", "{error}" }

@@ -1997,6 +1997,7 @@ mod tests {
 	struct HarnessProps {
 		ui: Ui,
 		habits: Vec<Habit>,
+		date: NaiveDate,
 	}
 
 	#[allow(non_snake_case)]
@@ -2024,7 +2025,7 @@ mod tests {
 			projects,
 			false,
 			DaySchedule {
-				date: today(),
+				date: props.date,
 				events: Vec::new(),
 				covered: false,
 			},
@@ -2035,7 +2036,11 @@ mod tests {
 	}
 
 	fn render(ui: Ui, habits: Vec<Habit>) -> String {
-		let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { ui, habits });
+		render_on(today(), ui, habits)
+	}
+
+	fn render_on(date: NaiveDate, ui: Ui, habits: Vec<Habit>) -> String {
+		let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { ui, habits, date });
 		dom.rebuild_in_place();
 		dioxus_ssr::render(&dom)
 	}
@@ -2064,12 +2069,31 @@ mod tests {
 	}
 
 	#[test]
+	fn the_title_says_which_tab_it_is_and_whether_the_day_is_today() {
+		use model::tracker::Tab;
+		let now = crate::day::today(&CalendarSettings::default());
+		for (tab, date, title) in [
+			(Tab::Home, now, "Today&#39;s Habits"),
+			(Tab::Home, now - Duration::days(1), "Habits"),
+			(Tab::Statistics, now, "Habits Statistics"),
+			(Tab::Settings, now, "Habits Settings"),
+		] {
+			let ui = Ui {
+				tab,
+				..Ui::default()
+			};
+			let html = render_on(date, ui, vec![run()]);
+			let title = format!("</svg>{title}</h2>");
+			assert_offers(&html, &[&title, "var(--footer-habits-0)"]);
+		}
+	}
+
+	#[test]
 	fn an_empty_tab_offers_to_add_a_habit_without_needing_google() {
 		let html = render(Ui::default(), Vec::new());
 		assert_offers(
 			&html,
 			&[
-				">Habits<",
 				"Add habit",
 				"Choose a day",
 				"No habits yet. Press + to add one.",
@@ -2219,7 +2243,11 @@ mod tests {
 			let habits = vec![run()];
 			crate::back::tests::asks(VirtualDom::new_with_props(
 				Harness,
-				HarnessProps { ui, habits },
+				HarnessProps {
+					ui,
+					habits,
+					date: today(),
+				},
 			))
 		};
 		for mut form in [Form::default(), Form::from_habit(&run())] {
@@ -2304,7 +2332,14 @@ mod tests {
 		};
 		let mut habits = vec![run()];
 		habits[0].section = Some("s".to_owned());
-		let mut dom = VirtualDom::new_with_props(Harness, HarnessProps { ui, habits });
+		let mut dom = VirtualDom::new_with_props(
+			Harness,
+			HarnessProps {
+				ui,
+				habits,
+				date: today(),
+			},
+		);
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
 		assert_offers(&html, &["Edit habit", "disabled"]);

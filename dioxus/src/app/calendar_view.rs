@@ -5,6 +5,7 @@ use super::*;
 use crate::back::Back;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Shape;
+use zenosyne_core::quick_menu as menu;
 
 #[component]
 pub(super) fn Workspace() -> Element {
@@ -54,9 +55,9 @@ pub(super) fn PageContent() -> Element {
 		} else if page() == Page::Fitness {
 			crate::fitness::FitnessPage { config }
 		} else if page() == Page::Strength {
-			PlaceholderPage { label: "Strength" }
+			PlaceholderPage { page: menu::Page::Strength }
 		} else if page() == Page::Flow {
-			PlaceholderPage { label: "Flow" }
+			PlaceholderPage { page: menu::Page::Flow }
 		} else if page() == Page::Dashboards {
 			crate::dashboards::DashboardsPage {}
 		} else if page() == Page::Measurements {
@@ -73,9 +74,12 @@ pub(super) fn PageContent() -> Element {
 
 /// A screen that does not have its own page yet.
 #[component]
-fn PlaceholderPage(label: &'static str) -> Element {
+fn PlaceholderPage(page: menu::Page) -> Element {
+	// It has no days yet, so what it shows is always today's.
+	let today = zenosyne_core::clock::now().date_naive();
 	rsx! {
-		main { key: "{label}", class: "placeholder-page", aria_label: label,
+		main { key: "{page.slug()}", class: "placeholder-page", aria_label: page.label(),
+			{crate::page_title::view(page, page.day_title(today, today))}
 			p { "placeholder" }
 		}
 	}
@@ -794,15 +798,20 @@ mod tests {
 	#[test]
 	fn placeholder_page_centers_placeholder_text() {
 		use dioxus::prelude::*;
-		fn app(label: &'static str) -> Element {
-			rsx! { super::PlaceholderPage { label } }
+		use zenosyne_core::quick_menu::Page;
+		fn app(page: Page) -> Element {
+			rsx! { super::PlaceholderPage { page } }
 		}
-		for label in ["Strength", "Flow"] {
-			let mut dom = VirtualDom::new_with_props(app, label);
+		for (page, label) in [(Page::Strength, "Strength"), (Page::Flow, "Flow")] {
+			let mut dom = VirtualDom::new_with_props(app, page);
 			dom.rebuild_in_place();
 			let html = dioxus_ssr::render(&dom);
 			assert!(html.contains(&format!("aria-label=\"{label}\"")), "{html}");
 			assert!(html.contains("class=\"placeholder-page\""), "{html}");
+			assert!(
+				html.contains(&format!("</svg>Today&#39;s {label}</h2>")),
+				"{html}"
+			);
 			assert!(html.contains(">placeholder<"), "{html}");
 		}
 	}

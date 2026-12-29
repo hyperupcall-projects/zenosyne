@@ -42,6 +42,7 @@ mod more;
 mod motion;
 mod notes;
 mod page_tabs;
+mod page_title;
 mod people;
 mod plan;
 mod reminders;

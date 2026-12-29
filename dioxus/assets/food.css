@@ -64,8 +64,10 @@
     font-size: 22px;
 }
 
-.food-title .food-icon {
-    color: var(--accent);
+.page-title-icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
 }
 
 .food-group {

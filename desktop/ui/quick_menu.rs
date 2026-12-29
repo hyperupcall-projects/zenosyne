@@ -129,6 +129,32 @@ fn showing(state: &State, page: Page) -> bool {
 	!state.range_view_active() && state.screen == screen
 }
 
+/// A page's title, after the picture that leads there from the menus. `title`
+/// comes from [`Page::day_title`] or [`Page::tab_title`].
+pub(super) fn title<'a>(
+	page: Page,
+	title: String,
+	metrics: &super::layout::Metrics,
+) -> Element<'a, Message> {
+	let size = metrics.label() + 8.0;
+	let face = Face {
+		choice: Choice::Open(page),
+		disc: colors::DEFAULT_EVENT,
+		pressed: None,
+	};
+	let picture = iced::widget::canvas(face)
+		.width(size * 1.3)
+		.height(size * 1.3);
+	let title = text(title).size(size).font(Font {
+		weight: iced::font::Weight::Bold,
+		..Font::DEFAULT
+	});
+	iced::widget::row![picture, title]
+		.spacing(8)
+		.align_y(iced::Alignment::Center)
+		.into()
+}
+
 struct Circle {
 	face: Face,
 	/// What it does, unless only the phone can.

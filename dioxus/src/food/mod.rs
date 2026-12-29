@@ -45,6 +45,7 @@ use zenosyne_core::food::{
 	self, Day, Drink, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
 };
 use zenosyne_core::motion::Cue;
+use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::tab_icons::TabIcon;
 use zenosyne_core::units::Units;
 use zenosyne_core::{footer, quick_menu};
@@ -669,12 +670,14 @@ fn Shell() -> Element {
 fn Tabs(message: Option<Element>) -> Element {
 	let tracker = use_context::<Tracker>();
 	let tab = (tracker.tab)();
+	let title = if tab == Tab::Home {
+		Page::Food.day_title((tracker.day)(), tracker.today())
+	} else {
+		Page::Food.tab_title(tab.label())
+	};
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
-			h2 { class: "food-title",
-				{if tab == Tab::Home { icon(Icon::Dinner, 24) } else { tab.picture() }}
-				if tab == Tab::Home { "Food Tracker" } else { "{tab.label()}" }
-			}
+			{crate::page_title::view(Page::Food, title)}
 			if tab == Tab::Home {
 				home::Days {}
 			}

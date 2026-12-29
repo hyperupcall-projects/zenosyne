@@ -533,15 +533,16 @@ fn every_nudge_has_its_switch() {
 fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 	use zenosyne_core::motion::icon::Icon;
 	for (part, title) in [
-		(Part::Home, "Screen Time"),
-		(Part::Limits, "Limits"),
-		(Part::Statistics, "Statistics"),
-		(Part::Settings, "Settings"),
+		(Part::Home, "Today&#39;s Screen Time"),
+		(Part::Limits, "Screen Time Limits"),
+		(Part::Statistics, "Screen Time Statistics"),
+		(Part::Settings, "Screen Time Settings"),
 	] {
 		let html = render(part);
 		let (_, rest) = html.split_once("<h2 class=\"food-title\">").unwrap();
 		let (head, rest) = rest.split_once("</h2>").unwrap();
-		assert!(head.starts_with("<svg") && head.ends_with(title), "{head}");
+		assert!(head.ends_with(&format!("</svg>{title}")), "{head}");
+		assert!(head.contains("var(--footer-screen-time-0)"), "{head}");
 		// The tabs come after everything else on the page.
 		let (_, nav) = rest.split_once("<nav class=\"food-nav").unwrap();
 		let mut from = 0;

@@ -6,6 +6,7 @@
 //! The desktop and the phone lay the circles out and aim at them by the same
 //! numbers. The phone's `quick_menu.js` aims as [`aim`] does.
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::ai_input::Capture;
@@ -467,6 +468,30 @@ impl Page {
 			Self::Strength => Item::Strength.label(),
 			Self::Flow => Item::Flow.label(),
 		}
+	}
+
+	/// What its own titles call it.
+	fn titled(self) -> &'static str {
+		match self {
+			Self::Food => "Food",
+			Self::ScreenTime => "Screen Time",
+			_ => self.label(),
+		}
+	}
+
+	/// The title over a day of it. Only today's says so: the picker under the
+	/// title has any other.
+	pub fn day_title(self, day: NaiveDate, today: NaiveDate) -> String {
+		if day == today {
+			format!("Today's {}", self.titled())
+		} else {
+			self.titled().to_owned()
+		}
+	}
+
+	/// The title over one of its tabs, such as "Cardio Statistics".
+	pub fn tab_title(self, tab: &str) -> String {
+		format!("{} {tab}", self.titled())
 	}
 
 	/// The name of its picture in [`footer::LAYERED`], and of its circle.
@@ -1060,6 +1085,24 @@ mod tests {
 
 	fn at(side: Side, rung: usize, circle: usize) -> Place {
 		Place { side, rung, circle }
+	}
+
+	#[test]
+	fn titles_say_which_tab_it_is_and_only_today_is_todays() {
+		let today = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+		let yesterday = today.pred_opt().unwrap();
+		for (page, name) in [
+			(Page::Fitness, "Cardio"),
+			(Page::Food, "Food"),
+			(Page::ScreenTime, "Screen Time"),
+			(Page::Habits, "Habits"),
+			(Page::Strength, "Strength"),
+			(Page::Flow, "Flow"),
+		] {
+			assert_eq!(page.day_title(today, today), format!("Today's {name}"));
+			assert_eq!(page.day_title(yesterday, today), name);
+			assert_eq!(page.tab_title("Settings"), format!("{name} Settings"));
+		}
 	}
 
 	fn first_rung(settings: &MobileSettings) -> Vec<Choice> {

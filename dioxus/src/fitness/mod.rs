@@ -48,14 +48,15 @@ use zenosyne_core::fitness::{
 	Activities, Activity, DeviceSettings, IntervalSet, Settings, Store, Track, Units, Workout,
 	service,
 };
-use zenosyne_core::more_menu::Item;
 use zenosyne_core::motion::Cue;
+use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::day_picker::DayPicker;
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
-pub(crate) use parts::{moving, shapes};
+use crate::page_title;
+pub(crate) use parts::moving;
 pub(crate) use settings::StepCounting;
 
 /// Counts the changes to workouts and steps in the database, whoever made
@@ -733,17 +734,14 @@ fn over(screen: Screen) -> Element {
 fn Tabs(message: Option<Element>) -> Element {
 	let tracker = use_context::<Tracker>();
 	let tab = (tracker.tab)();
+	let title = if tab == Tab::Home {
+		Page::Fitness.day_title(tracker.shown_day(), tracker.today())
+	} else {
+		Page::Fitness.tab_title(tab.label())
+	};
 	rsx! {
 		div { class: "food-body", key: "{tab.label()}",
-			h2 { class: "food-title",
-				if tab == Tab::Home {
-					{shapes(Item::Fitness.picture(), 24)}
-					"Cardio"
-				} else {
-					{shapes(tab.icon().picture(), 24)}
-					"{tab.label()}"
-				}
-			}
+			{page_title::view(Page::Fitness, title)}
 			if tab == Tab::Home {
 				DayPicker {
 					day: tracker.shown_day(),

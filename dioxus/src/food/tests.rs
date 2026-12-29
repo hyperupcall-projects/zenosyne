@@ -342,6 +342,8 @@ fn home_opens_on_today_whatever_was_picked() {
 	);
 	assert!(!html.contains("Pasta"), "{html}");
 	// The picker is on Home, where the title is, and nowhere else.
+	assert!(html.contains("</svg>Today&#39;s Food</h2>"), "{html}");
+	assert!(html.contains("var(--footer-food-0)"), "{html}");
 	let title = html.find("food-title").unwrap();
 	let picker = html.find("day-picker-head").unwrap();
 	assert!(title < picker && picker < html.find("food-dashboard").unwrap());
@@ -352,6 +354,7 @@ fn home_opens_on_today_whatever_was_picked() {
 		|tracker| tracker.go(Tab::Statistics),
 		"Calories",
 	);
+	assert!(html.contains("</svg>Food Statistics</h2>"), "{html}");
 	assert!(!html.contains("day-picker"), "{html}");
 }
 

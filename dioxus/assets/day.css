@@ -9689,6 +9689,10 @@ html.assist-peek .app {
     flex: 1;
     min-height: 0;
     display: grid;
+    grid-template-rows: auto 1fr;
     place-items: center;
+    padding: 12px max(14px, calc(50% - 346px)) 0;
 }
+
+.placeholder-page .food-title { justify-self: start; }
 

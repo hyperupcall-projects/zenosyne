@@ -78,7 +78,7 @@ use crate::app::{Message, Popup, Screen, State};
 use crate::motion::Nav;
 use zenosyne_core::footer;
 use zenosyne_core::more_menu::Item;
-use zenosyne_core::quick_menu::{Choice, Slot, Wide};
+use zenosyne_core::quick_menu::{Choice, Page, Slot, Wide};
 use zenosyne_core::theme as look;
 use zenosyne_core::theme::plan_layout::{PlanLayout, SWITCH_INTERVAL_LABEL};
 
@@ -504,12 +504,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			(Screen::Life, _) => life::view(state, &metrics),
 			(Screen::Travel, _) => travel::view(state, &main_metrics),
 			(Screen::Habits, _) => habits::view(state, &main_metrics),
-			(Screen::Strength | Screen::Flow, _) => container(text("placeholder"))
-				.width(Fill)
-				.height(Fill)
-				.center_x(Fill)
-				.center_y(Fill)
-				.into(),
+			(Screen::Strength, _) => unfinished(Page::Strength, &main_metrics),
+			(Screen::Flow, _) => unfinished(Page::Flow, &main_metrics),
 			(Screen::Dashboards, _) => dashboards::view(state, &main_metrics),
 			(Screen::Measurements, _) => measurements::view(state, &metrics),
 			(Screen::Calendar, _) => {
@@ -1684,6 +1680,18 @@ fn add_button<'a>(room: WideRoom) -> Element<'a, Message> {
 	wide_tip(button, footer::ADD_LABEL.to_owned())
 		.id("panel-add-task")
 		.into()
+}
+
+/// A page that has nothing on it yet but its title.
+fn unfinished<'a>(page: Page, metrics: &Metrics) -> Element<'a, Message> {
+	// It has no days yet, so what it shows is always today's.
+	let today = crate::clock::now().date_naive();
+	column![
+		quick_menu::title(page, page.day_title(today, today), metrics),
+		container(text("placeholder")).center(Fill),
+	]
+	.padding(metrics.padding)
+	.into()
 }
 
 /// Does what a circle of the quick menus could. A page that is only on the phone

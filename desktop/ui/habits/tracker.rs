@@ -1,29 +1,27 @@
-use chrono::{Datelike, Duration};
+use chrono::{Datelike, Duration, NaiveDate};
 use iced::widget::{Space, column, container, row, stack, text};
-use iced::{Alignment, Element, Fill, Font, font};
+use iced::{Alignment, Element, Fill};
 
 use super::{card, charts, colored, day_button, icon_button, medium, msg};
 use crate::app::{CalendarMessage, Message, MonthPicker, State};
 use crate::habits::Action;
 use crate::ui::layout::Metrics;
-use crate::ui::{button, controls, motion, page_tabs};
+use crate::ui::{button, controls, motion, page_tabs, quick_menu};
 use zenosyne_core::calendar::{self, time_format};
 use zenosyne_core::habits::{
 	self as model,
 	tracker::{self, Tab},
 };
+use zenosyne_core::quick_menu::Page;
 
 pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let tab = state.habits.tab;
 	let title = if tab == Tab::Home {
-		"Habits"
+		Page::Habits.day_title(state.calendar.day, today(state))
 	} else {
-		tab.label()
+		Page::Habits.tab_title(tab.label())
 	};
-	let title = text(title).size(metrics.label() + 8.0).font(Font {
-		weight: font::Weight::Bold,
-		..Font::DEFAULT
-	});
+	let title = quick_menu::title(Page::Habits, title, metrics);
 	let inset = metrics.padding;
 	let mut page = column![controls::inset_right(title, inset)]
 		.spacing(metrics.spacing)
@@ -81,9 +79,13 @@ fn control<'a>(label: impl Into<String>, metrics: &Metrics) -> button::Button<'a
 	button(text(label.into()).size(metrics.label())).style(controls::secondary)
 }
 
+fn today(state: &State) -> NaiveDate {
+	calendar::day_at(crate::clock::now(), state.config.calendar.day_start_hour())
+}
+
 fn days<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let day = state.calendar.day;
-	let today = calendar::day_at(crate::clock::now(), state.config.calendar.day_start_hour());
+	let today = today(state);
 	let first = state.config.calendar.first_day_of_week;
 	let start = first.week_start(day);
 	let choose = |day| Message::Calendar(CalendarMessage::CalendarDaySelected(day));
@@ -442,6 +444,29 @@ fn distraction_habits<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 mod tests {
 	use super::*;
 	use iced_test::{Simulator, core::Settings};
+
+	#[test]
+	fn the_title_says_which_tab_it_is_and_whether_the_day_is_today() {
+		let mut state = State::blank();
+		let now = today(&state);
+		for (tab, day, title) in [
+			(Tab::Home, now, "Today's Habits"),
+			(Tab::Home, now - Duration::days(1), "Habits"),
+			(Tab::Statistics, now, "Habits Statistics"),
+			(Tab::Settings, now, "Habits Settings"),
+		] {
+			state.habits.tab = tab;
+			state.calendar.day = day;
+			for width in [200.0, 420.0] {
+				let size = iced::Size::new(width, 900.0);
+				let metrics = Metrics::of(size);
+				let mut ui =
+					Simulator::with_size(Settings::default(), size, view(&state, &metrics));
+				let shown = ui.find(title).expect(title).bounds();
+				assert!(shown.x + shown.width <= width, "{title} at {width}");
+			}
+		}
+	}
 
 	#[test]
 	fn distraction_habits_are_listed_added_and_removed_in_habits_settings() {

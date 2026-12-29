@@ -29,14 +29,15 @@ use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::config::Config;
-use zenosyne_core::more_menu::Item;
+use zenosyne_core::quick_menu::Page;
 use zenosyne_core::screen_time::Settings;
 use zenosyne_core::screen_time::report::{Day, Report, Shizuku};
 use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::day_picker::DayPicker;
 use crate::editor::worker;
-use crate::fitness::{moving, shapes};
+use crate::fitness::moving;
+use crate::page_title;
 
 pub(crate) use device::Access;
 
@@ -228,21 +229,18 @@ fn Shell() -> Element {
 	let tab = tab();
 	// An app's own page has the app's name at its top instead.
 	let opened = tab == Tab::Home && app.read().is_some();
+	let title = if tab == Tab::Home {
+		Page::ScreenTime.day_title(state.shown_day(), state.today())
+	} else {
+		Page::ScreenTime.tab_title(tab.label())
+	};
 	rsx! {
 		main { class: "food-page screen-time-page", aria_label: "Screen Time",
 			div { class: "food-body screen-time-body", key: "{tab.label()}-{opened}",
 				if opened {
 					home::AppHead {}
 				} else {
-					h2 { class: "food-title",
-						if tab == Tab::Home {
-							{shapes(Item::ScreenTime.picture(), 24)}
-							"Screen Time"
-						} else {
-							{shapes(tab.icon().picture(), 24)}
-							"{tab.label()}"
-						}
-					}
+					{page_title::view(Page::ScreenTime, title)}
 				}
 				if tab == Tab::Home && !opened {
 					DayPicker {
