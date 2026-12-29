@@ -311,7 +311,6 @@ fn home_lists_the_week_the_steps_and_the_workouts() {
 			">07:12<",
 			">6.80 km<",
 			">1.60 km<",
-			"Ski touring",
 			"Cycling",
 			"Today",
 		],
@@ -329,6 +328,7 @@ fn home_lists_the_week_the_steps_and_the_workouts() {
 		"Before you start",
 		"Active minutes",
 		"Along the river",
+		"fit-list",
 	] {
 		assert!(!html.contains(removed), "{removed}: {html}");
 	}
@@ -550,7 +550,7 @@ fn glance_shows_elevation_and_toggles_speed_and_pace_in_place() {
 }
 
 #[test]
-fn home_shows_the_day_that_is_picked_and_what_was_before() {
+fn home_shows_the_day_that_is_picked() {
 	let html = render(
 		"home-earlier",
 		true,
@@ -942,20 +942,93 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 }
 
 #[test]
-fn today_is_the_only_tab_beside_the_statistics_and_settings() {
+fn four_labelled_tabs_flank_the_add_button() {
 	let html = render("tabs", true, unchanged, |_| {}, ">Log<");
-	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let (_, nav) = html.split_once(r#"<nav class="fit-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
-	let sunrise = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sunrise).class(0);
+	let picture = |tab| zenosyne_core::motion::icon::Icon::Tab(tab).class(0);
 	let places = [
-		at(&sunrise),
+		at(r#"aria-label="Today" aria-current="page""#),
+		at(&picture(TabIcon::Sunrise)),
 		at("<span>Today</span>"),
-		at("food-nav-add"),
+		at(&picture(TabIcon::Workouts)),
+		at("<span>Workouts</span>"),
+		at("fit-nav-add"),
 		at("<span>Statistics</span>"),
 		at("<span>Settings</span>"),
 	];
 	assert!(places.is_sorted(), "{nav}");
-	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	assert_eq!(nav.matches("fit-nav-item").count(), 4, "{nav}");
+}
+
+#[test]
+fn workouts_shows_today_and_older_workouts_and_back_returns_to_today() {
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let mut tracker = use_tracker(use_signal(Config::default), store.clone());
+		use_hook(move || {
+			let today = tracker.today();
+			tracker
+				.data
+				.set(Some(Data::load(&store, today, today).unwrap()));
+		});
+		rsx! { Shell {} }
+	}
+	let scratch = tempfile::tempdir().unwrap();
+	let path = scratch.path().join("cardio.sqlite3");
+	filled(&path);
+	let back = crate::back::Steps::default();
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root)
+			.with_root_context(Store::at(&path))
+			.with_root_context(back.clone());
+		let edits = dom.rebuild_to_vec().edits;
+		assert!(back.is_empty());
+		press_named(&mut dom, &edits, |label| label == "Workouts");
+		let html = dioxus_ssr::render(&dom);
+		let (body, _) = html.split_once(r#"<nav class="fit-nav""#).unwrap();
+		assert_all(
+			body,
+			&["Along the river", "6.80 km", "Ski touring", "Show more"],
+		);
+		assert!(!body.contains("Steps by hour"), "{body}");
+		assert_all(&html, &[r#"aria-label="Workouts" aria-current="page""#]);
+		preview("workout-history", &html);
+		assert!(!back.is_empty());
+		dom.in_runtime(|| back.press());
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert_all(
+			&html,
+			&[r#"aria-label="Today" aria-current="page""#, "Steps by hour"],
+		);
+		assert!(back.is_empty());
+	});
+}
+
+#[test]
+fn an_empty_history_points_to_the_add_button() {
+	let html = render(
+		"workout-history-empty",
+		false,
+		unchanged,
+		|tracker| show(tracker, Tab::Workouts),
+		"No workouts yet",
+	);
+	assert_all(
+		&html,
+		&[
+			r#"aria-label="Workouts" aria-current="page""#,
+			"Record or add a workout",
+		],
+	);
+	assert!(!html.contains("Show more"));
 }
 
 #[test]

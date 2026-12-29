@@ -215,6 +215,7 @@ impl Icon {
 			Self::Tab(TabIcon::Task) => "tab-task",
 			Self::Tab(TabIcon::Habit) => "tab-habit",
 			Self::Tab(TabIcon::Sunrise) => "tab-sunrise",
+			Self::Tab(TabIcon::Workouts) => "tab-workouts",
 			Self::Tab(TabIcon::Statistics) => "tab-statistics",
 			Self::Tab(TabIcon::Sliders) => "tab-sliders",
 			Self::Page(Page::Habits) => "page-habits",
@@ -529,6 +530,8 @@ fn tab_part(tab: TabIcon, index: usize, t: f32) -> Part {
 			0..=3 => Part::moved(0.0, hop(t, 1.8)),
 			_ => Part::REST,
 		},
+		// Lift the whole dumbbell together, then set it back down.
+		TabIcon::Workouts => Part::moved(0.0, hop(t, 2.5)),
 		TabIcon::Statistics => {
 			let scale = pop(in_turn(0.6), 0.3);
 			Part::scaled((12.0, 20.0), (1.0, scale))

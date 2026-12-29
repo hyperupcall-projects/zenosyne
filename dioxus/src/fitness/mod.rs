@@ -4,8 +4,8 @@
 //! with the phone's GPS, and the steps of every day. The screens follow
 //! FitoTrack's (see [`zenosyne_core::fitness`]), in this app's colors and type.
 //!
-//! - **Home**: a day's steps by the hour and its workouts, and every workout
-//!   before.
+//! - **Today**: a day's steps by the hour and its workouts.
+//! - **Workouts**: workout history, most recent first.
 //! - **Statistics**: any number of the workouts over time and by activity, and
 //!   a week, month or year of steps against the goal.
 //! - **Settings**: units, recording, announcements, maps, sensors and files.
@@ -79,16 +79,18 @@ pub(crate) struct Opening(pub Signal<Option<Start>>);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
 	Home,
+	Workouts,
 	Statistics,
 	Settings,
 }
 
 impl Tab {
-	const ALL: [Self; 3] = [Self::Home, Self::Statistics, Self::Settings];
+	const ALL: [Self; 4] = [Self::Home, Self::Workouts, Self::Statistics, Self::Settings];
 
 	fn label(self) -> &'static str {
 		match self {
 			Self::Home => "Today",
+			Self::Workouts => "Workouts",
 			Self::Statistics => "Statistics",
 			Self::Settings => "Settings",
 		}
@@ -97,6 +99,7 @@ impl Tab {
 	fn icon(self) -> TabIcon {
 		match self {
 			Self::Home => TabIcon::Sunrise,
+			Self::Workouts => TabIcon::Workouts,
 			Self::Statistics => TabIcon::Statistics,
 			Self::Settings => TabIcon::Sliders,
 		}
@@ -755,6 +758,7 @@ fn Tabs(message: Option<Element>) -> Element {
 			if tracker.data.read().is_some() {
 				match tab {
 					Tab::Home => rsx! { home::Home {} },
+					Tab::Workouts => rsx! { home::Workouts {} },
 					Tab::Statistics => rsx! { statistics::Statistics {} },
 					Tab::Settings => rsx! { settings::Settings {} },
 				}
@@ -775,11 +779,12 @@ fn Navigation() -> Element {
 		rsx! {
 			button {
 				key: "{item.label()}",
-				class: "food-nav-item",
+				class: "btn fit-nav-item",
 				r#type: "button",
+				aria_label: item.label(),
 				aria_current: (tab() == item).then_some("page"),
 				onclick: move |_| tracker.go(item),
-				{parts::moving(item.icon(), 24)}
+				{parts::moving(item.icon(), 20)}
 				span { "{item.label()}" }
 			}
 		}
@@ -788,10 +793,10 @@ fn Navigation() -> Element {
 		if tab() != Tab::Home {
 			Back { undo: move |()| tracker.go(Tab::Home) }
 		}
-		nav { class: "food-nav", aria_label: "Cardio",
-			{Tab::ALL[..1].iter().map(|item| button(*item))}
+		nav { class: "fit-nav", aria_label: "Cardio",
+			{Tab::ALL[..2].iter().map(|item| button(*item))}
 			{home::add(tracker)}
-			{Tab::ALL[1..].iter().map(|item| button(*item))}
+			{Tab::ALL[2..].iter().map(|item| button(*item))}
 		}
 	}
 }

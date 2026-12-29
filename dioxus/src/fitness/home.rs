@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Today tab: a day's steps and workouts, and every workout before it.
+//! Today’s steps and workouts, and the Workouts tab’s full history.
 //! After FitoTrack's `ui/home`.
 
 use chrono::{Duration, Local};
@@ -26,18 +26,11 @@ pub fn Home() -> Element {
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
-	let mut shown = use_signal(|| PAGE);
 	let settings = tracker.settings();
-	let all = data.workouts.len();
 	let on_day: Vec<&Workout> = data
 		.workouts
 		.iter()
 		.filter(|workout| workout.date == data.date)
-		.collect();
-	let earlier: Vec<&Workout> = data
-		.workouts
-		.iter()
-		.filter(|workout| workout.date < data.date)
 		.collect();
 	rsx! {
 		if !settings.welcomed && data.weight_kg.is_none() {
@@ -50,33 +43,53 @@ pub fn Home() -> Element {
 			div { class: "food-section-head",
 				h3 { "Log" }
 			}
-			if on_day.is_empty() && all > 0 {
+			if on_day.is_empty() && !data.workouts.is_empty() {
 				p { class: "hint", "No activities logged on this day." }
 			}
 			for workout in on_day {
 				{logged_entry(workout, data, tracker)}
 			}
 		}
-		if all == 0 {
-			{empty(
-				"No workouts yet",
-				if device::RECORDS {
-					"Press + to record your first one, or to bring in GPX files."
-				} else {
-					"Workouts are recorded on the phone. Here you can enter them and bring in GPX files."
-				},
-			)}
+		if data.workouts.is_empty() {
+			{no_workouts()}
 		}
-		{months(earlier.iter().copied().take(shown()), data, tracker)}
-		if earlier.len() > shown() {
+	}
+}
+
+/// The full history is independent of the day selected on Today.
+#[component]
+pub fn Workouts() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut shown = use_signal(|| PAGE);
+	let data = tracker.data.read();
+	let Some(data) = data.as_ref() else {
+		return rsx! {};
+	};
+	rsx! {
+		if data.workouts.is_empty() {
+			{no_workouts()}
+		}
+		{months(data.workouts.iter().take(shown()), data, tracker)}
+		if data.workouts.len() > shown() {
 			button {
 				class: "btn food-wide",
 				r#type: "button",
-				onclick: move |_| shown += PAGE * 2,
+				onclick: move |_| shown += PAGE,
 				"Show more"
 			}
 		}
 	}
+}
+
+fn no_workouts() -> Element {
+	empty(
+		"No workouts yet",
+		if device::RECORDS {
+			"Press + to record your first one, or to bring in GPX files."
+		} else {
+			"Workouts are recorded on the phone. Here you can enter them and bring in GPX files."
+		},
+	)
 }
 
 /// Workouts by month, the newest first.
@@ -271,7 +284,7 @@ pub fn add(tracker: Tracker) -> Element {
 	fan(
 		"fitness-add",
 		"Record or add a workout",
-		("food-nav-fan", "food-nav-add"),
+		("fit-nav-fan", "fit-nav-add"),
 		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
 		icon(Icon::Plus, 26),
