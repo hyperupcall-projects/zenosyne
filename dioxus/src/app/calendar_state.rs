@@ -166,11 +166,11 @@ pub(super) fn CalendarEffects() -> Element {
 		}
 	});
 
-	// Follow a note's connection or an agenda row once its day is here. Only a
+	// Follow a link to a calendar item once its day is here. Only a
 	// finished fetch of that day can say it is gone: a cached copy may simply
 	// be older than the event.
 	use_effect(move || {
-		let Some(id) = pending_open() else {
+		let Some(target) = pending_open() else {
 			return;
 		};
 		let day = current_day();
@@ -186,16 +186,17 @@ pub(super) fn CalendarEffects() -> Element {
 				.filter(|(dates, _)| dates == &[day])
 				.map(|(_, snapshot)| snapshot.clone())
 		});
-		// A note connects to a task by its task ID rather than its event's.
-		let found = known.and_then(|snapshot| linked_event(snapshot, &id));
+		let found = known.and_then(|snapshot| target.find(snapshot));
 		if let Some(event) = found {
 			pending_open.set(None);
 			editing.set(Some(event));
 		} else if fetched.is_some() && !fetching {
 			pending_open.set(None);
-			let mut message = notes_store.error;
-			message.set(Some("That is no longer on its day.".to_owned()));
-			navigation.select_page(Page::Notes);
+			if matches!(target, PendingOpen::Linked(_)) {
+				let mut message = notes_store.error;
+				message.set(Some("That is no longer on its day.".to_owned()));
+				navigation.select_page(Page::Notes);
+			}
 		}
 	});
 
@@ -230,16 +231,13 @@ fn use_platform_publication() {
 	use_effect(move || {
 		if let (Some(model), Some(snapshot)) = (day_model(), snapshot_memo()) {
 			let travel = day_travel();
-			let settings = config.read().calendar.clone();
-			let today = day::today(&settings);
+			let config = config.read().clone();
+			let settings = &config.calendar;
+			let today = day::today(settings);
 			// Looked up here, where the notes and habits are loaded, so a
 			// change to either publishes the day again.
 			let marked: std::collections::HashMap<String, (bool, bool)> = {
-				let (notes, habits, config) = (
-					notes_store.library.read(),
-					habit_names.read(),
-					config.read(),
-				);
+				let (notes, habits) = (notes_store.library.read(), habit_names.read());
 				let marks = crate::Marks {
 					notes: &notes,
 					habits: &habits,
@@ -250,7 +248,7 @@ fn use_platform_publication() {
 					.timed
 					.iter()
 					.map(|timed| {
-						let marked = marks.of(&timed.event, &settings, &search).shown();
+						let marked = marks.of(&timed.event, settings, &search).shown();
 						(timed.event.id.clone(), marked)
 					})
 					.collect()
@@ -261,7 +259,7 @@ fn use_platform_publication() {
 						&model,
 						&travel,
 						today,
-						&settings,
+						&config,
 						snapshot.fetched_at,
 						|event| marked.get(&event.id).copied().unwrap_or_default(),
 					);

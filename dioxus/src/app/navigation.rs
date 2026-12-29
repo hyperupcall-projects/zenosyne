@@ -19,7 +19,7 @@ pub(super) struct Navigation {
 	/// The planner's period whose timeline has been put in place.
 	pub plan_scrolled: Signal<Option<schedule::Period>>,
 	pub follow_today: Signal<bool>,
-	pub pending_open: Signal<Option<String>>,
+	pub pending_open: Signal<Option<PendingOpen>>,
 }
 
 impl Navigation {
@@ -109,7 +109,7 @@ pub(super) fn use_navigation(config: Signal<zenosyne_core::config::Config>) -> N
 	let scrolled = use_signal(|| false);
 	let plan_scrolled = use_signal(|| None);
 	let follow_today = use_signal(|| true);
-	let pending_open = use_signal(|| None::<String>);
+	let pending_open = use_signal(|| None);
 	Navigation {
 		current_day,
 		page,

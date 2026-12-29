@@ -88,7 +88,7 @@ pub fn preview_css() -> String {
 	format!("{}\n{}", *FONT_FACE, *STYLESHEET)
 }
 
-const EVENT_SCHEMES: [(Scheme, &str); 4] = [
+pub(crate) const EVENT_SCHEMES: [(Scheme, &str); 4] = [
 	(Scheme::Light, "light"),
 	(Scheme::LightHighContrast, "light-high-contrast"),
 	(Scheme::Dark, "dark"),
@@ -112,6 +112,17 @@ impl EventPalette {
 		}
 	}
 
+	pub(crate) fn paints(&self, source: Color) -> [[Color; 3]; EVENT_SCHEMES.len()] {
+		std::array::from_fn(|index| {
+			let (scheme, _) = EVENT_SCHEMES[index];
+			let (surface, text) = self.surfaces[index];
+			let dark = matches!(scheme, Scheme::Dark | Scheme::DarkHighContrast);
+			let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
+			let (fill, ink) = calendar::event_paint(source, surface, text, dark, high, self.tuning);
+			[fill, ink, calendar::edge(fill, ink, high)]
+		})
+	}
+
 	/// Emit concrete colors so system theme changes only have to select a scheme.
 	///
 	/// Only custom properties go inline; `day.css` paints with them. Android's
@@ -120,19 +131,13 @@ impl EventPalette {
 	/// still painted their buttons from the stylesheet.
 	pub(crate) fn style(&self, source: Color) -> String {
 		let mut css = String::new();
-		for ((scheme, name), (surface, surface_text)) in
-			EVENT_SCHEMES.into_iter().zip(self.surfaces)
-		{
-			let dark = matches!(scheme, Scheme::Dark | Scheme::DarkHighContrast);
-			let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
-			let (fill, ink) =
-				calendar::event_paint(source, surface, surface_text, dark, high, self.tuning);
+		for ((_, name), [fill, ink, edge]) in EVENT_SCHEMES.into_iter().zip(self.paints(source)) {
 			let _ = write!(
 				css,
 				"--ev-fill-{name}:{};--ev-ink-{name}:{};--ev-edge-{name}:{};",
 				css_color(fill),
 				css_color(ink),
-				css_color(calendar::edge(fill, ink, high)),
+				css_color(edge),
 			);
 		}
 		css

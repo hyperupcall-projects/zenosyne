@@ -468,6 +468,24 @@ fn linked_event(snapshot: calendar::Snapshot, id: &str) -> Option<Event> {
 	})
 }
 
+#[derive(Clone)]
+enum PendingOpen {
+	Linked(String),
+	Widget { id: String, calendar: String },
+}
+
+impl PendingOpen {
+	fn find(&self, snapshot: calendar::Snapshot) -> Option<Event> {
+		match self {
+			Self::Linked(id) => linked_event(snapshot, id),
+			Self::Widget { id, calendar } => snapshot
+				.events
+				.into_iter()
+				.find(|event| &event.id == id && &event.calendar_id == calendar),
+		}
+	}
+}
+
 /// Moves the view to another day.
 #[derive(Clone, Copy)]
 struct DayNav {
@@ -476,7 +494,7 @@ struct DayNav {
 	scrolled: Signal<bool>,
 	follow_today: Signal<bool>,
 	/// Going somewhere else drops whatever was waiting to open.
-	pending_open: Signal<Option<String>>,
+	pending_open: Signal<Option<PendingOpen>>,
 }
 
 impl DayNav {
@@ -1165,12 +1183,16 @@ fn timeline(
 	}
 }
 
+fn day_heading(date: NaiveDate) -> String {
+	date.format("%a %b %-d").to_string()
+}
+
 fn day_strip_date(date: NaiveDate, today: NaiveDate) -> Element {
 	rsx! {
 		span {
 			class: "day-strip-date",
 			aria_current: (date == today).then_some("date"),
-			"{date.format(\"%a %b %-d\")}"
+			"{day_heading(date)}"
 		}
 	}
 }

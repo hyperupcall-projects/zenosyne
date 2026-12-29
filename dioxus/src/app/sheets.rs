@@ -213,7 +213,7 @@ pub(super) fn CalendarSheets() -> Element {
 					agenda_filter.set(None);
 					navigation.select_page(Page::Do);
 					day_nav.go_to(day, day == day::today(&config.peek().calendar));
-					pending_open.set(Some(event.id));
+					pending_open.set(Some(PendingOpen::Linked(event.id)));
 				},
 				on_close: move |()| {
 					show_agenda.set(false);

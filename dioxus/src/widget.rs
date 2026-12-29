@@ -12,26 +12,24 @@ use serde::Serialize;
 use zenosyne_core::Color;
 use zenosyne_core::calendar::layout::{self, Span};
 use zenosyne_core::calendar::{self, Event, time_format};
-use zenosyne_core::config::CalendarSettings;
+use zenosyne_core::config::{AppearanceSettings, Config};
 use zenosyne_core::marks::{self, Mark};
+use zenosyne_core::theme::{self as look, Scheme, calendar as calendar_look};
 
-use crate::day::{self, DayModel, TimedEvent, TravelBox};
+use crate::style::{EVENT_SCHEMES, EventPalette};
 
-/// The shortest an item is drawn, so a 15-minute task still fits a line of text.
-/// Overlaps are packed at this height because that is what shares the screen.
-const MIN_DISPLAY_MINUTES: i32 = 30;
-
-const FORMAT: time_format::TimeFormat = time_format::TimeFormat::Compact;
+use crate::day::{self, DayModel, TravelBox};
 
 #[derive(Debug, Serialize)]
 struct WidgetDay {
 	/// Calendar day as `YYYY-MM-DD`.
 	day: String,
+	heading: String,
 	/// Minutes after midnight at which the displayed day starts.
 	day_start_minutes: i32,
 	updated: String,
 	hours: Vec<String>,
-	all_day: Vec<WidgetAllDay>,
+	all_day: Vec<WidgetEntry>,
 	items: Vec<WidgetItem>,
 	/// The outline of each icon an item can show, by name, as SVG path data
 	/// on a 24-unit grid. The app owns the shapes, so the widget draws the
@@ -40,20 +38,28 @@ struct WidgetDay {
 }
 
 #[derive(Debug, Serialize)]
-struct WidgetAllDay {
+struct WidgetEntry {
+	id: String,
+	calendar_id: String,
 	title: String,
-	color: String,
+	color: zenosyne_core::hex::HexColor,
+	invitation: bool,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	checked: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
 struct WidgetItem {
-	title: String,
+	#[serde(flatten)]
+	entry: WidgetEntry,
 	time: String,
-	color: String,
 	start: i32,
 	end: i32,
-	column: usize,
-	columns: usize,
+	/// The horizontal geometry is a fraction of the grid plus a number of rail lanes.
+	left: (f32, f32),
+	width: (f32, f32),
+	rail_limit: (f32, f32),
+	rail: bool,
 	/// The trip that leads to this item, drawn just above it.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	travel: Option<WidgetTravel>,
@@ -66,7 +72,7 @@ struct WidgetItem {
 #[derive(Debug, Serialize)]
 struct WidgetTravel {
 	label: String,
-	color: String,
+	paint: [String; 3],
 	/// How long the trip takes, or 0 when the desktop has not worked it out.
 	minutes: u32,
 	/// Half as wide as the item, as over a time block in the app.
@@ -83,77 +89,167 @@ fn hex(color: Color) -> String {
 	)
 }
 
-/// Tasks stay in the app. A scheduled task's calendar copy is one too.
-fn is_todo(event: &Event) -> bool {
-	event.is_task() || event.is_calendar_task()
+/// The native renderer reads the same theme colors and dimensions as the WebView.
+fn widget_style(appearance: &AppearanceSettings) -> serde_json::Value {
+	let colors: std::collections::BTreeMap<_, _> = EVENT_SCHEMES
+		.into_iter()
+		.map(|(scheme, name)| {
+			let palette = appearance.hue.extended(scheme);
+			let base = palette.background.base;
+			let today = calendar_look::day_strip_today(&palette);
+			let high = matches!(scheme, Scheme::LightHighContrast | Scheme::DarkHighContrast);
+			let shadow = look::EVENT_CHIP.color(palette.is_dark);
+			let shade = look::DAY_HEADER.color(palette.is_dark);
+			let alpha = |color: Color| (color.a * 255.0).round() as u8;
+			(
+				name,
+				serde_json::json!({
+					"surface": hex(base.color),
+					"text": hex(base.text),
+					"muted": hex(calendar_look::ink(base.color, palette.secondary.base.color, high)),
+					"edge": hex(palette.background.strong.color),
+					"edge_strong": hex(palette.background.stronger.color),
+					"line": hex(look::over(base.color, look::HOUR_LINE)),
+					"today": hex(today),
+					"on_today": hex(calendar_look::ink(today, base.text, high)),
+					"now": hex(calendar::colors::NEEDLE),
+					"accent": hex(palette.primary.base.color),
+					"on_accent": hex(palette.primary.base.text),
+					"accent_soft": hex(palette.primary.weak.color),
+					"on_accent_soft": hex(palette.primary.weak.text),
+					"shadow": alpha(shadow),
+					"header_shade": alpha(shade),
+				}),
+			)
+		})
+		.collect();
+	serde_json::json!({
+		"colors": colors,
+		"event_radius": look::EVENT_RADIUS,
+		"check_radius": look::RADIUS_MARK,
+		"event_gap": look::EVENT_GAP,
+		"event_pad_left": look::BLOCK_PADDING,
+		"event_pad_right": look::BLOCK_PADDING_RIGHT,
+		"event_top": look::BLOCK_TOP,
+		"gutter": look::GUTTER,
+		"needle_radius": look::NEEDLE_RADIUS,
+		"shadow_y": look::EVENT_CHIP.y,
+		"shadow_blur": look::EVENT_CHIP.blur,
+		"travel_min": look::TRAVEL_MIN_HEIGHT,
+		"travel_label_height": look::TRAVEL_LABEL_HEIGHT,
+	})
 }
 
 /// `marked` says whether an event has notes and a location, for its icons.
 fn widget_day(
 	model: &DayModel,
 	travel: &[TravelBox],
-	settings: &CalendarSettings,
+	config: &Config,
 	updated: chrono::DateTime<chrono::Local>,
 	marked: impl Fn(&Event) -> (bool, bool),
 ) -> WidgetDay {
-	let timed: Vec<&TimedEvent> = model
+	let settings = &config.calendar;
+	let format = config.appearance.time_format;
+	let entry = |event: &Event, title: String, color, checked: Option<bool>| WidgetEntry {
+		id: calendar::deadline::source_id(&event.id).to_owned(),
+		calendar_id: event.calendar_id.clone(),
+		title,
+		color: zenosyne_core::hex::HexColor(color),
+		invitation: checked.is_none() && event.details.attendance.awaits_reply(),
+		checked,
+	};
+	let spans: Vec<Span> = model
 		.timed
-		.iter()
-		.filter(|timed| !is_todo(&timed.event))
-		.collect();
-	let spans: Vec<Span> = timed
 		.iter()
 		.map(|timed| Span {
 			start_min: timed.start_min,
-			end_min: timed.end_min.max(timed.start_min + MIN_DISPLAY_MINUTES),
+			end_min: timed
+				.end_min
+				.max(timed.start_min + crate::EVENT_MIN_HEIGHT as i32),
 		})
 		.collect();
-	// The app's columns already rank the sources left to right.
-	let ranks: Vec<usize> = timed.iter().map(|timed| timed.column).collect();
-	let packed = layout::pack_prioritized(&spans, &ranks);
-
-	let items = timed
+	let packed_spans = layout::spans_with_travel(
+		&spans,
+		travel
+			.iter()
+			.map(|trip| (trip.block, trip.drawn_span(crate::HOUR_HEIGHT / 60.0))),
+	);
+	let rails: Vec<_> = model.timed.iter().map(|timed| timed.rail).collect();
+	let use_priority = packed_spans != spans || rails.contains(&true);
+	let ranks: Vec<_> = model
+		.timed
 		.iter()
-		.zip(&spans)
+		.map(|timed| {
+			if use_priority {
+				timed.priority
+			} else {
+				timed.column
+			}
+		})
+		.collect();
+	let packed = layout::pack_with_rails(&packed_spans, &ranks, &rails, false, |_, _| None);
+	let travel_color = settings.travel_color();
+	let travel_paint = [
+		hex(travel_color),
+		hex(calendar::colors::on_color(travel_color)),
+		hex(look::over(travel_color, look::TRAVEL_EDGE)),
+	];
+	let items = model
+		.timed
+		.iter()
+		.zip(spans)
 		.zip(packed)
-		.map(|((timed, span), slot)| WidgetItem {
-			title: timed.title.clone(),
-			time: time_format::event(&timed.event, FORMAT),
-			color: hex(timed.color),
-			start: span.start_min,
-			end: span.end_min,
-			column: slot.column,
-			columns: slot.columns,
-			travel: travel
-				.iter()
-				.find(|trip| trip.event_id == timed.event.id)
-				.map(|trip| WidgetTravel {
-					label: trip.label.clone(),
-					color: hex(settings.travel_color()),
-					minutes: trip.minutes,
-					half_width: trip.time_block,
-				}),
-			marks: {
-				let (note, location) = marked(&timed.event);
-				marks::marks(note, location).map(Mark::name).collect()
-			},
+		.map(|((timed, span), slot)| {
+			let (left, width) = slot.rail.fractions(slot.slot);
+			WidgetItem {
+				entry: entry(&timed.event, timed.title.clone(), timed.color, None),
+				time: crate::event_when(&timed.event, format),
+				start: span.start_min,
+				end: span.end_min,
+				left,
+				width,
+				rail_limit: slot.rail.lane_limit(),
+				rail: slot.rail.is_rail(),
+				travel: travel
+					.iter()
+					.find(|trip| trip.event_id == timed.event.id)
+					.map(|trip| WidgetTravel {
+						label: trip.label.clone(),
+						paint: travel_paint.clone(),
+						minutes: trip.minutes,
+						half_width: trip.time_block,
+					}),
+				marks: {
+					let (note, location) = marked(&timed.event);
+					marks::marks(note, location).map(Mark::name).collect()
+				},
+			}
 		})
 		.collect();
 
 	WidgetDay {
-		day: model.day.format("%Y-%m-%d").to_string(),
+		day: model.day.to_string(),
+		heading: crate::day_heading(model.day),
 		day_start_minutes: settings.day_end_minutes(),
-		updated: time_format::clock(updated, FORMAT),
+		updated: time_format::clock(updated, format),
 		hours: (0..24)
-			.map(|row| time_format::hour(day::hour_at(model.hour_start, row), FORMAT))
+			.map(|row| time_format::hour(day::hour_at(model.hour_start, row), format))
 			.collect(),
 		all_day: model
 			.all_day
 			.iter()
-			.filter(|event| !event.is_task() || calendar::deadline::is_marker(event))
-			.map(|event| WidgetAllDay {
-				title: event.title.clone(),
-				color: hex(event.display_color(settings, &model.calendars)),
+			.map(|event| {
+				let title = if event.completed {
+					format!("✓ {}", event.title)
+				} else {
+					event.title.clone()
+				};
+				entry(
+					event,
+					title,
+					event.display_color(settings, &model.calendars),
+					crate::shows_completion(event, &Default::default()).then_some(event.completed),
+				)
 			})
 			.collect(),
 		items,
@@ -177,6 +273,7 @@ fn path() -> Option<std::path::PathBuf> {
 fn write_snapshot(
 	path: &std::path::Path,
 	day: Option<&WidgetDay>,
+	appearance: &AppearanceSettings,
 	load_theme: impl FnOnce() -> day::Theme,
 ) -> std::io::Result<bool> {
 	use zenosyne_core::fsutil::{Kind, write_atomic};
@@ -195,6 +292,24 @@ fn write_snapshot(
 				.unwrap_or_else(|| serde_json::json!({})),
 		};
 		snapshot["theme"] = load_theme().name().into();
+		snapshot["style"] = widget_style(appearance);
+		let palette = EventPalette::new(appearance);
+		for lane in ["items", "all_day"] {
+			if let Some(entries) = snapshot
+				.get_mut(lane)
+				.and_then(serde_json::Value::as_array_mut)
+			{
+				for entry in entries {
+					if let Some(color) = entry["color"]
+						.as_str()
+						.and_then(|color| zenosyne_core::hex::parse(color).ok())
+					{
+						entry["paints"] =
+							serde_json::json!(palette.paints(color).map(|paint| paint.map(hex)));
+					}
+				}
+			}
+		}
 		let json = serde_json::to_vec(&snapshot)?;
 		if current.as_deref() == Some(json.as_slice()) {
 			return Ok(false);
@@ -205,11 +320,11 @@ fn write_snapshot(
 }
 
 #[cfg(target_os = "android")]
-fn write(day: Option<&WidgetDay>) -> bool {
+fn write(day: Option<&WidgetDay>, appearance: &AppearanceSettings) -> bool {
 	let Some(path) = path() else {
 		return false;
 	};
-	match write_snapshot(&path, day, day::Theme::load) {
+	match write_snapshot(&path, day, appearance, day::Theme::load) {
 		Ok(changed) => changed,
 		Err(error) => {
 			log::warn!("Could not write widget snapshot: {error}");
@@ -220,8 +335,8 @@ fn write(day: Option<&WidgetDay>) -> bool {
 
 /// Publishes the saved preference even when no calendar day is available.
 #[cfg(target_os = "android")]
-pub fn publish_theme() {
-	if write(None) {
+pub fn publish_theme(appearance: &AppearanceSettings) {
+	if write(None, appearance) {
 		notify();
 	}
 }
@@ -233,11 +348,15 @@ pub fn publish(
 	model: &DayModel,
 	travel: &[TravelBox],
 	today: NaiveDate,
-	settings: &CalendarSettings,
+	config: &Config,
 	updated: chrono::DateTime<chrono::Local>,
 	marked: impl Fn(&Event) -> (bool, bool),
 ) {
-	if model.day == today && write(Some(&widget_day(model, travel, settings, updated, marked))) {
+	if model.day == today
+		&& write(
+			Some(&widget_day(model, travel, config, updated, marked)),
+			&config.appearance,
+		) {
 		notify();
 	}
 }
@@ -258,7 +377,7 @@ fn refresh() -> bool {
 	let recorded = crate::sleep_alarms::record_wakeups(&config)
 		.inspect_err(|error| log::warn!("Could not record alarm wake-up: {error}"))
 		.is_ok();
-	publish_theme();
+	publish_theme(&config.appearance);
 	// Standalone alarms do not depend on Google sign-in or calendar reminders.
 	crate::reminders::publish(&config);
 	// Nor does counting steps, nor copies of workouts, which this process makes
@@ -297,13 +416,16 @@ fn refresh() -> bool {
 	let search = zenosyne_core::calendar::search::Search::default();
 	// Redraw here rather than on success: a stuck receipt fails the job after
 	// the day was written.
-	if write(Some(&widget_day(
-		&model,
-		&travel,
-		&config.calendar,
-		snapshot.fetched_at,
-		|event| marks.of(event, &config.calendar, &search).shown(),
-	))) {
+	if write(
+		Some(&widget_day(
+			&model,
+			&travel,
+			&config,
+			snapshot.fetched_at,
+			|event| marks.of(event, &config.calendar, &search).shown(),
+		)),
+		&config.appearance,
+	) {
 		notify();
 	}
 	if config.reminders.any_enabled()
@@ -372,6 +494,7 @@ mod tests {
 	use super::*;
 	use chrono::{DateTime, Local, TimeZone};
 	use zenosyne_core::calendar::{Calendar, Snapshot};
+	use zenosyne_core::config::CalendarSettings;
 	use zenosyne_core::places::{Place, PlaceSettings, SavedRoute, TravelMode};
 
 	fn date() -> NaiveDate {
@@ -425,25 +548,59 @@ mod tests {
 			notice: None,
 		};
 		let model = day::build_model(&snapshot, &settings);
+		let config = Config {
+			calendar: settings,
+			appearance: AppearanceSettings {
+				time_format: time_format::TimeFormat::Compact,
+				..Default::default()
+			},
+			..Default::default()
+		};
 		let travel = day::travel_boxes(&model, travel);
-		widget_day(&model, &travel, &settings, snapshot.fetched_at, |event| {
+		widget_day(&model, &travel, &config, snapshot.fetched_at, |event| {
 			(event.title == "Standup", event.title == "Standup")
 		})
 	}
 
 	#[test]
 	fn short_items_that_would_collide_on_screen_share_columns() {
-		// These do not overlap in time, but 15 minutes draws as 30.
+		// These do not overlap in time, but the first draws as 22 minutes.
 		let day = build(vec![
 			event("A", "work", at(9, 0), at(9, 15)),
 			event("B", "work", at(9, 15), at(9, 30)),
 			event("C", "work", at(11, 0), at(12, 0)),
 		]);
 
-		assert_eq!(day.items[0].end, 9 * 60 + 30);
-		assert_eq!((day.items[0].columns, day.items[1].columns), (2, 2));
-		assert_ne!(day.items[0].column, day.items[1].column);
-		assert_eq!(day.items[2].columns, 1);
+		assert_eq!(day.items[0].end, 9 * 60 + 22);
+		assert_eq!(day.items[0].width.0, 0.5);
+		assert_eq!(day.items[1].width.0, 0.5);
+		assert_ne!(day.items[0].left, day.items[1].left);
+		assert_eq!(day.items[2].width.0, 1.0);
+	}
+
+	#[test]
+	fn long_events_share_the_left_rail_and_all_day_tasks_keep_their_open_target() {
+		let mut task = event("File the receipt", "tasks:work", at(0, 0), at(0, 0));
+		task.all_day = true;
+		task.completed = true;
+		let widget = build(vec![
+			task,
+			event(
+				"Conference",
+				"work",
+				at(8, 0) - chrono::Duration::days(1),
+				at(17, 0),
+			),
+			event("Lunch", "work", at(12, 0), at(13, 0)),
+		]);
+		assert_eq!(widget.heading, "Mon Oct 26");
+		assert!(widget.items[0].rail);
+		assert_eq!(widget.items[0].width, (0.0, 1.0));
+		assert_eq!(widget.items[1].left, (0.0, 1.0));
+		assert_eq!(widget.all_day[0].title, "✓ File the receipt");
+		assert_eq!(widget.all_day[0].id, "File the receipt");
+		assert_eq!(widget.all_day[0].calendar_id, "tasks:work");
+		assert_eq!(widget.all_day[0].checked, Some(true));
 	}
 
 	fn campus_trip() -> PlaceSettings {
@@ -497,7 +654,7 @@ mod tests {
 		assert!(json["items"][0].get("travel").is_none());
 		assert_eq!(json["items"][1]["travel"]["minutes"], 20);
 		assert!(
-			json["items"][1]["travel"]["color"]
+			json["items"][1]["travel"]["paint"][0]
 				.as_str()
 				.unwrap()
 				.starts_with('#')
@@ -518,7 +675,10 @@ mod tests {
 		let day = build(vec![event("Standup", "work", at(9, 0), at(10, 0))]);
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("widget-day.json");
-		write_snapshot(&path, Some(&day), || day::Theme::DarkHighContrast).unwrap();
+		write_snapshot(&path, Some(&day), &AppearanceSettings::default(), || {
+			day::Theme::DarkHighContrast
+		})
+		.unwrap();
 		let json: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
 
@@ -528,7 +688,12 @@ mod tests {
 		assert_eq!(json["updated"], "10a");
 		assert_eq!(json["items"][0]["start"], 540);
 		assert_eq!(json["items"][0]["end"], 600);
-		assert!(json["items"][0]["color"].as_str().unwrap().starts_with('#'));
+		assert!(
+			json["items"][0]["paints"][0][0]
+				.as_str()
+				.unwrap()
+				.starts_with('#')
+		);
 		assert_eq!(
 			json["items"][0]["marks"],
 			serde_json::json!(["note", "location"])
@@ -551,28 +716,59 @@ mod tests {
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("widget-day.json");
 		let day = build(vec![event("Standup", "work", at(9, 0), at(10, 0))]);
-		write_snapshot(&path, Some(&day), || day::Theme::Light).unwrap();
-		assert!(write_snapshot(&path, None, || day::Theme::SystemHighContrast).unwrap());
+		write_snapshot(&path, Some(&day), &AppearanceSettings::default(), || {
+			day::Theme::Light
+		})
+		.unwrap();
+		assert!(
+			write_snapshot(&path, None, &AppearanceSettings::default(), || {
+				day::Theme::SystemHighContrast
+			})
+			.unwrap()
+		);
 		let mut json: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
 		assert_eq!(
 			json.as_object_mut().unwrap().remove("theme").unwrap(),
 			"system-high-contrast"
 		);
+		assert_eq!(
+			json.as_object_mut().unwrap().remove("style").unwrap(),
+			widget_style(&AppearanceSettings::default())
+		);
+		let items = json["items"].as_array_mut().unwrap();
+		for item in items {
+			item.as_object_mut().unwrap().remove("paints");
+		}
 		assert_eq!(json, serde_json::to_value(&day).unwrap());
-		assert!(!write_snapshot(&path, None, || day::Theme::SystemHighContrast).unwrap());
+		assert!(
+			!write_snapshot(&path, None, &AppearanceSettings::default(), || {
+				day::Theme::SystemHighContrast
+			})
+			.unwrap()
+		);
 	}
 
 	#[test]
 	fn theme_is_available_before_the_first_day_and_survives_the_first_calendar_update() {
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("widget-day.json");
-		assert!(write_snapshot(&path, None, || day::Theme::Dark).unwrap());
+		assert!(
+			write_snapshot(&path, None, &AppearanceSettings::default(), || {
+				day::Theme::Dark
+			})
+			.unwrap()
+		);
 		let json: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-		assert_eq!(json, serde_json::json!({"theme": "dark"}));
+		assert_eq!(json["theme"], "dark");
+		assert!(json["style"]["colors"]["dark"].is_object());
+		assert!(json.get("day").is_none());
 		let day = build(vec![]);
-		write_snapshot(&path, Some(&day), || day::Theme::Dark).unwrap();
+		write_snapshot(&path, Some(&day), &AppearanceSettings::default(), || {
+			day::Theme::Dark
+		})
+		.unwrap();
 		let json: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
 		assert_eq!(json["theme"], "dark");

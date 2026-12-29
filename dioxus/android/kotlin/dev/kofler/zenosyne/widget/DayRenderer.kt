@@ -1,47 +1,25 @@
 package dev.kofler.zenosyne.widget
 
-import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import kotlin.math.floor
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 
-/** Keep in sync with `day_widget_hour_height` in day_widget.xml. */
-const val HOUR_HEIGHT_DP = 60f
-
-/** Keep in sync with `day_widget_all_day_height` in day_widget.xml. */
-const val ALL_DAY_ROW_DP = 30f
-
-private const val GUTTER_DP = 34f
-private const val END_PADDING_DP = 8f
-/** The space between items side by side. Above and below they meet, as in the app. */
-private const val COLUMN_GAP_DP = 2f
-private const val RADIUS_DP = 6f
-
-/** An item's edge, as `EVENT_EDGE` in `zenosyne_core::theme`, so back-to-back
- * items of one color still read as two. It straddles the outline. */
-private const val EDGE_DP = 1f
-private const val EDGE_COLOR = 0x47000000
-
-/** A trip's edge, as `TRAVEL_EDGE` in `zenosyne_core::theme`. */
-private const val TRAVEL_EDGE_DP = 0.75f
-private const val TRAVEL_EDGE_COLOR = 0x73000000
-
-/** The shortest a travel box is drawn, so its words fit in it. */
-private const val TRAVEL_MIN_DP = 16f
-
-/** Below this a column cannot show a useful word, so the rest collapse into "+N". */
-private const val MIN_COLUMN_DP = 58f
+/** Keep in sync with the row dimensions in day_widget.xml. */
+internal const val HOUR_HEIGHT_DP = 60f
+internal const val ALL_DAY_ROW_DP = 41f
 
 /** An item's icons, as in `zenosyne_core::marks`: their side, the space
  * between two, below them, and kept above them clear of the text. */
@@ -142,55 +120,8 @@ internal fun joinedCorners(boxes: List<FloatArray>, tolerance: Float): List<Corn
     }
 }
 
-class WidgetColors(
-    val dark: Boolean,
-    val surface: Int,
-    val text: Int,
-    val muted: Int,
-    val line: Int,
-    val now: Int,
-    val accent: Int,
-    val onAccent: Int,
-    val overflow: Int,
-) {
-    companion object {
-        fun of(context: Context, preference: String): WidgetColors {
-            val night = context.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            // The high contrast choices share these prefixes.
-            val dark = when {
-                preference.startsWith("light") -> false
-                preference.startsWith("dark") -> true
-                else -> night
-            }
-            return if (dark) {
-                WidgetColors(
-                    dark = true,
-                    surface = 0xFF15171E.toInt(),
-                    text = 0xFFE8EAF0.toInt(),
-                    muted = 0xFF8D93A3.toInt(),
-                    line = 0xFF2A2D37.toInt(),
-                    now = 0xFFFF5A52.toInt(),
-                    accent = 0xFF7C9CF5.toInt(),
-                    onAccent = 0xFF10131A.toInt(),
-                    overflow = 0xFF343845.toInt(),
-                )
-            } else {
-                WidgetColors(
-                    dark = false,
-                    surface = 0xFFFCFCFD.toInt(),
-                    text = 0xFF22252D.toInt(),
-                    muted = 0xFF6F7583.toInt(),
-                    line = 0xFFE8E9ED.toInt(),
-                    now = 0xFFE5392F.toInt(),
-                    accent = 0xFF4F7BEF.toInt(),
-                    onAccent = 0xFFFFFFFF.toInt(),
-                    overflow = 0xFFE2E4EA.toInt(),
-                )
-            }
-        }
-    }
-}
+internal class Hit(val box: Rect, val entry: WidgetEntry, val label: String)
+internal class WidgetRow(val bitmap: Bitmap, val hits: List<Hit>)
 
 /**
  * Draws the day. A widget's list can only hold whole views of a fixed set of
@@ -198,21 +129,19 @@ class WidgetColors(
  * one tall picture and handed to the list an hour at a time. Each row only
  * differs in where the canvas is translated, which keeps the seams invisible.
  */
-class DayRenderer(
+internal class DayRenderer(
     private val data: WidgetDay,
-    private val colors: WidgetColors,
+    private val style: WidgetStyle,
     private val widthPx: Int,
     private val density: Float,
     private val fontScale: Float,
-    /** The app's typeface, as `Fonts.sans` gives it, for titles and the rest. */
     private val bold: Typeface,
     private val regular: Typeface,
 ) {
-    private val hourHeight = HOUR_HEIGHT_DP * density
-    private val gutter = dp(GUTTER_DP)
-    private val laneStart = gutter + dp(4f)
-    private val laneWidth = widthPx - laneStart - dp(END_PADDING_DP)
-    private val maxColumns = max(1, floor(laneWidth / dp(MIN_COLUMN_DP)).toInt())
+    private val colors = style.colors
+    private val hourHeight = dp(HOUR_HEIGHT_DP).roundToInt().toFloat()
+    private val gutter = dp(style.gutter)
+    private val laneWidth = max(1f, widthPx - gutter - dp(1f))
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -226,75 +155,98 @@ class DayRenderer(
     private fun dp(value: Float) = value * density
     private fun sp(value: Float) = value * density * fontScale
 
-    /** The chips, wrapped into rows that fit the width. */
-    val allDayRows: List<List<AllDayEvent>> = run {
-        val rows = mutableListOf<MutableList<AllDayEvent>>()
-        var used = Float.MAX_VALUE
-        val available = widthPx - dp(16f)
-        data.allDay.forEach { chip ->
-            val width = chipWidth(chip, available)
-            if (used + width + dp(4f) > available) {
-                rows += mutableListOf<AllDayEvent>()
-                used = 0f
-            }
-            rows.last() += chip
-            used += width + dp(4f)
-        }
-        rows
-    }
+    // A launcher can crop a row to its viewport. Keep the bitmap and the
+    // native tap targets on the same pixel grid even in a narrower viewport.
+    private fun rowBitmap(height: Int): Bitmap =
+        Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888).apply { density = Bitmap.DENSITY_NONE }
 
-    private fun chipWidth(chip: AllDayEvent, available: Float): Float {
-        text.typeface = regular
-        text.textSize = sp(12f)
-        return min(text.measureText(chip.title) + dp(16f), available)
-    }
+    val allDayCount: Int get() = max(1, data.allDay.size)
 
-    fun drawAllDayRow(row: List<AllDayEvent>): Bitmap {
-        val height = (ALL_DAY_ROW_DP * density).toInt()
-        val bitmap = Bitmap.createBitmap(widthPx, height, Bitmap.Config.RGB_565)
+    fun drawAllDayRow(index: Int, label: String): WidgetRow {
+        val height = dp(ALL_DAY_ROW_DP).roundToInt()
+        val bitmap = rowBitmap(height)
         val canvas = Canvas(bitmap)
         canvas.drawColor(colors.surface)
-        val available = widthPx - dp(16f)
-        var x = dp(8f)
-        row.forEach { chip ->
-            val width = chipWidth(chip, available)
-            val box = RectF(x, dp(3f), x + width, height - dp(3f))
-            fill.color = chip.color
-            canvas.drawRoundRect(box, dp(RADIUS_DP), dp(RADIUS_DP), fill)
-            val textStart = x + dp(8f)
-            drawLine(canvas, chip.title, textStart, box.centerY(), box.right - dp(8f) - textStart, inkOn(chip.color), 12f, regular)
-            x += width + dp(4f)
+        drawLaneEdges(canvas, 0f, height.toFloat())
+        if (index == 0) {
+            drawLine(canvas, label, dp(2f), dp(13f), gutter - dp(4f), colors.muted, 10f, regular)
         }
-        return bitmap
+        val entry = data.allDay.getOrNull(index)
+        val hits = if (entry == null) emptyList() else {
+            val box = RectF(gutter + dp(6f), dp(4f), widthPx - dp(7f), height - dp(5f))
+            val paint = paint(entry)
+            drawPiece(canvas, Piece(box), paint, invitation = entry.invitation)
+            val left = box.left + dp(8f)
+            val trailing = if (entry.checked == null) dp(8f) else dp(36f)
+            drawLine(canvas, entry.title, left, box.centerY(), box.right - trailing - left, paint.ink, 14f, regular)
+            entry.checked?.let { drawCompletion(canvas, box.right - trailing / 2f, box.centerY(), paint.ink, it) }
+            listOfNotNull(hit(box, entry, entry.title, 0f, height.toFloat()))
+        }
+        if (index == allDayCount - 1) {
+            fill.color = colors.edge
+            canvas.drawRect(0f, height - dp(1f), widthPx.toFloat(), height.toFloat(), fill)
+        }
+        return WidgetRow(bitmap, hits)
     }
 
-    fun drawHour(hour: Int): Bitmap {
-        val top = (hour * hourHeight)
-        val height = hourHeight.toInt()
-        val bitmap = Bitmap.createBitmap(widthPx, height, Bitmap.Config.RGB_565)
+    private fun drawCompletion(canvas: Canvas, x: Float, y: Float, ink: Int, checked: Boolean) {
+        val side = dp(14f) - dp(1.2f)
+        val bounds = RectF(x - side / 2f, y - side / 2f, x + side / 2f, y + side / 2f)
+        stroke.color = ink
+        stroke.strokeWidth = dp(1.2f)
+        canvas.drawRoundRect(bounds, dp(style.checkRadius), dp(style.checkRadius), stroke)
+        if (checked) {
+            val tick = Path().apply {
+                moveTo(x - dp(3f), y)
+                lineTo(x - dp(1f), y + dp(2f))
+                lineTo(x + dp(3f), y - dp(2f))
+            }
+            canvas.drawPath(tick, stroke)
+        }
+    }
+
+    fun drawHour(hour: Int): WidgetRow {
+        val top = hour * hourHeight
+        val bottom = top + hourHeight
+        val bitmap = rowBitmap(hourHeight.toInt())
         val canvas = Canvas(bitmap)
         canvas.drawColor(colors.surface)
         canvas.translate(0f, -top)
-
-        val rowTop = top
-        val rowBottom = top + height
+        drawLaneEdges(canvas, top, bottom)
         drawGrid(canvas, hour)
-        // The next hour's label straddles the seam, so half of it lands here.
         drawGrid(canvas, hour + 1)
 
-        // Edges straddle a box's outline, so one ending on the seam reaches past it.
-        val reach = dp(EDGE_DP)
-        val inRow = { box: RectF -> box.bottom + reach > rowTop && box.top - reach < rowBottom }
-        val placed = placement
-        placed.visible.forEach { place -> if (inRow(place.box)) drawItem(canvas, place) }
-        placed.overflow.forEach { group -> if (inRow(group.box)) drawOverflow(canvas, group) }
-        // Over the items, since a trip can run back across the one before it.
-        placed.trips.forEach { trip -> if (inRow(trip.box)) drawTravel(canvas, trip) }
+        val reach = dp(style.shadowBlur + style.shadowY)
+        val inRow = { box: RectF -> box.bottom + reach > top && box.top - reach < bottom }
+        placement.first.forEach { if (inRow(it.box)) drawItem(canvas, it) }
+        // Trips are decorative, so the item under a trip still gets the tap.
+        placement.second.forEach { if (inRow(it.box)) drawTravel(canvas, it) }
         data.nowMinutes()?.let { minutes ->
             val y = minutes * hourHeight / 60f
-            if (y + dp(5f) > rowTop && y - dp(5f) < rowBottom) drawNow(canvas, y)
+            val radius = dp(style.needleRadius + 1f)
+            if (y + radius > top && y - radius < bottom) drawNow(canvas, y)
         }
-        return bitmap
+        val hits = placement.first.mapNotNull { place ->
+            val item = place.item
+            val label = listOf(item.entry.title, item.time).filter(String::isNotBlank).joinToString(", ")
+            hit(place.box, item.entry, label, top, bottom)
+        }
+        return WidgetRow(bitmap, hits)
+    }
+
+    private fun hit(box: RectF, entry: WidgetEntry, label: String, top: Float, bottom: Float): Hit? {
+        val rect = RectF(box)
+        if (!rect.intersect(0f, top, widthPx.toFloat(), bottom)) return null
+        rect.offset(0f, -top)
+        val pixels = Rect()
+        rect.round(pixels)
+        return if (pixels.isEmpty) null else Hit(pixels, entry, label)
+    }
+
+    private fun drawLaneEdges(canvas: Canvas, top: Float, bottom: Float) {
+        fill.color = colors.edge
+        canvas.drawRect(gutter, top, gutter + dp(1f), bottom, fill)
+        canvas.drawRect(widthPx - dp(1f), top, widthPx.toFloat(), bottom, fill)
     }
 
     /** The hour worth showing right now: the current one, or 8am on another day. */
@@ -304,8 +256,8 @@ class DayRenderer(
     private fun drawGrid(canvas: Canvas, hour: Int) {
         val y = hour * hourHeight
         stroke.color = colors.line
-        stroke.strokeWidth = max(1f, dp(0.75f))
-        canvas.drawLine(laneStart - dp(2f), y, widthPx.toFloat(), y, stroke)
+        stroke.strokeWidth = dp(1f)
+        canvas.drawLine(gutter, y, widthPx.toFloat(), y, stroke)
         val label = data.hours.getOrNull(hour) ?: return
         text.typeface = regular
         text.textSize = sp(11f)
@@ -313,127 +265,180 @@ class DayRenderer(
         text.textAlign = Paint.Align.RIGHT
         // The first label would be cut by the top of the list.
         val baseline = if (hour == 0) y + text.textSize + dp(1f) else y + text.textSize * 0.36f
-        canvas.drawText(label, gutter - dp(2f), baseline, text)
+        canvas.drawText(label, gutter - dp(6f), baseline, text)
         text.textAlign = Paint.Align.LEFT
     }
 
     private fun drawNow(canvas: Canvas, y: Float) {
         stroke.color = colors.now
-        stroke.strokeWidth = dp(1.5f)
-        canvas.drawLine(laneStart, y, widthPx.toFloat(), y, stroke)
+        stroke.strokeWidth = dp(2f)
+        canvas.drawLine(gutter, y, widthPx.toFloat(), y, stroke)
         fill.color = colors.now
-        canvas.drawCircle(laneStart, y, dp(4f), fill)
+        canvas.drawCircle(gutter, y, dp(style.needleRadius), fill)
     }
 
-    /** Anything drawn as a box on the timeline, whose corners can join others'. */
-    private abstract class Piece(val box: RectF) {
+    private open class Piece(val box: RectF) {
         var corners = Corners()
     }
 
     private class Place(val item: WidgetItem, box: RectF) : Piece(box)
 
-    private class Overflow(box: RectF, val count: Int) : Piece(box)
-
     private class Trip(val travel: WidgetTravel, box: RectF) : Piece(box)
 
-    private class Placed(
-        val visible: List<Place>,
-        val overflow: List<Overflow>,
-        val trips: List<Trip>,
-    )
-
-    private val placement: Placed by lazy {
-        val visible = mutableListOf<Place>()
-        val hidden = mutableListOf<WidgetItem>()
-        data.items.forEach { item ->
-            val columns = min(item.columns, maxColumns)
-            // With too many at once, the last column that fits holds the count.
-            if (item.columns > maxColumns && item.column >= maxColumns - 1) {
-                hidden += item
-            } else {
-                visible += Place(item, boxFor(item.start, item.end, item.column, columns))
-            }
+    private val placement by lazy {
+        val items = data.items.map { item ->
+            val lane = min(dp(item.railLimit.first), laneWidth * item.railLimit.second)
+            val left = gutter + item.left.first * laneWidth + item.left.second * lane
+            val width = item.width.first * laneWidth + item.width.second * lane
+            val gap = min(dp(style.gap), width / 2f)
+            Place(item, RectF(
+                left + gap / 2f, item.start * hourHeight / 60f,
+                left + width - gap / 2f, item.end * hourHeight / 60f,
+            ))
         }
-
-        val overflow = mutableListOf<Overflow>()
-        var start = 0
-        var end = 0
-        var count = 0
-        hidden.sortedBy { it.start }.forEach { item ->
-            if (count > 0 && item.start >= end) {
-                overflow += Overflow(boxFor(start, end, maxColumns - 1, maxColumns), count)
-                count = 0
-            }
-            if (count == 0) {
-                start = item.start
-                end = item.end
-            }
-            end = max(end, item.end)
-            count++
+        val trips = items.mapNotNull { place ->
+            val travel = place.item.travel ?: return@mapNotNull null
+            val item = place.box
+            if (item.top <= 0f) return@mapNotNull null
+            val height = if (travel.minutes == 0) dp(style.travelLabelHeight)
+                else max(travel.minutes * hourHeight / 60f, dp(style.travelMin))
+            val width = if (travel.halfWidth) item.width() / 2f else item.width()
+            Trip(travel, RectF(item.left, max(0f, item.top - height), item.left + width, item.top))
         }
-        if (count > 0) overflow += Overflow(boxFor(start, end, maxColumns - 1, maxColumns), count)
-        // A trip to an item folded into "+N" has nothing on screen to hang off.
-        val trips = visible.mapNotNull { place -> place.item.travel?.let { tripFor(it, place.box) } }
-        val pieces = visible + overflow + trips
-        // Both sides of a seam come from the same minute, so they meet exactly
-        // but for rounding; a minute apart is a whole dp.
+        val pieces = items + trips
         val joined = joinedCorners(
             pieces.map { floatArrayOf(it.box.left, it.box.top, it.box.right, it.box.bottom) },
             tolerance = dp(0.25f),
         )
         pieces.zip(joined).forEach { (piece, corners) -> piece.corners = corners }
-        Placed(visible, overflow, trips)
+        items to trips
     }
 
-    /** Ends where the item starts and lasts as long as the trip takes. */
-    private fun tripFor(travel: WidgetTravel, item: RectF): Trip {
-        val height = max(travel.minutes * hourHeight / 60f, dp(TRAVEL_MIN_DP))
-        val top = max(0f, item.top - height)
-        val width = if (travel.halfWidth) item.width() / 2 else item.width()
-        return Trip(travel, RectF(item.left, top, item.left + width, top + height))
-    }
+    private fun paint(entry: WidgetEntry): EventPaint =
+        if (entry.invitation) colors.invitation else entry.paints[style.schemeIndex]
 
-    /** Spans its minutes exactly, so one ending as the next starts meets it. */
-    private fun boxFor(start: Int, end: Int, column: Int, columns: Int): RectF {
-        val width = laneWidth / columns
-        val left = laneStart + column * width
-        val gap = dp(COLUMN_GAP_DP)
-        return RectF(
-            left + gap / 2,
-            start * hourHeight / 60f,
-            left + width - gap / 2,
-            end * hourHeight / 60f,
-        )
-    }
-
-    /** Fills a piece, square where it joins another, and draws its edge. */
-    private fun drawPiece(canvas: Canvas, piece: Piece, color: Int, edge: Int, edgeWidth: Float) {
+    /** Fills a piece, square where it joins another, and draws its edge inside the box. */
+    private fun drawPiece(
+        canvas: Canvas,
+        piece: Piece,
+        paint: EventPaint,
+        shadow: Boolean = true,
+        invitation: Boolean = false,
+    ) {
         val outline = Path()
-        outline.addRoundRect(piece.box, piece.corners.radii(dp(RADIUS_DP)), Path.Direction.CW)
-        fill.color = color
+        outline.addRoundRect(piece.box, piece.corners.radii(dp(style.radius)), Path.Direction.CW)
+        if (shadow) fill.setShadowLayer(dp(style.shadowBlur), 0f, dp(style.shadowY), colors.shadow)
+        fill.color = paint.fill
         canvas.drawPath(outline, fill)
-        stroke.color = edge
-        stroke.strokeWidth = edgeWidth
+        fill.clearShadowLayer()
+
+        stroke.color = paint.edge
+        stroke.strokeWidth = dp(if (invitation) 4f else 2f)
+        if (invitation) stroke.pathEffect = DashPathEffect(floatArrayOf(dp(2f), dp(2f)), 0f)
+        canvas.save()
+        canvas.clipPath(outline)
         canvas.drawPath(outline, stroke)
+        canvas.restore()
+        stroke.pathEffect = null
     }
 
     private fun drawItem(canvas: Canvas, place: Place) {
         val item = place.item
-        val ink = inkOn(item.color)
-        drawPiece(canvas, place, item.color, EDGE_COLOR, dp(EDGE_DP))
-
+        val box = place.box
+        val paint = paint(item.entry)
+        drawPiece(canvas, place, paint, invitation = item.entry.invitation)
         canvas.save()
-        canvas.clipRect(place.box)
-        val left = place.box.left + dp(6f)
-        val textWidth = place.box.right - dp(4f) - left
-        var textBottom =
-            drawLine(canvas, item.title, left, place.box.top + dp(14f), textWidth, ink, 13f, bold)
-        if (place.box.height() >= dp(42f) && item.time.isNotEmpty()) {
-            textBottom =
-                drawLine(canvas, item.time, left, place.box.top + dp(31f), textWidth, ink, 11f, regular)
+        canvas.clipRect(box)
+        if (item.rail) {
+            drawRail(canvas, item, box, paint.ink)
+        } else {
+            val left = box.left + dp(style.padLeft)
+            val width = box.right - dp(style.padRight) - left
+            if (width >= 1f) {
+                val textBottom = drawEventText(canvas, item, box, left, width, paint.ink)
+                drawMarks(canvas, item, box, left, textBottom, paint.ink)
+            }
         }
-        drawMarks(canvas, item, place.box, left, textBottom, ink)
         canvas.restore()
+    }
+
+    private fun drawEventText(
+        canvas: Canvas,
+        item: WidgetItem,
+        box: RectF,
+        left: Float,
+        width: Float,
+        ink: Int,
+    ): Float {
+        // Match the timeline's title and time line heights, with room for the
+        // user's Android font scale.
+        val titleHeight = sp(16f)
+        val timeHeight = sp(15f)
+        val top = (box.height() - titleHeight).coerceIn(0f, dp(style.eventTop))
+        val room = box.height() - top
+        val times = item.time.lineSequence().filter(String::isNotEmpty)
+            .take(((room - titleHeight) / timeHeight).toInt().coerceAtLeast(0)).toList()
+        val titleLines = ((room - times.size * timeHeight) / titleHeight).toInt().coerceAtLeast(1)
+        val title = item.entry.title.replace('\n', ' ')
+        text.color = ink
+        text.typeface = bold
+        text.textSize = sp(13f)
+        val titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, text, width.toInt())
+            .setIncludePad(false)
+            .setLineSpacing(titleHeight - text.fontSpacing, 1f)
+            .setMaxLines(titleLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        val titleWidth = text.measureText(title)
+        val titleBaseline = titleLayout.getLineBaseline(0)
+        canvas.save()
+        canvas.translate(left, box.top + top)
+        titleLayout.draw(canvas)
+        if (times.isEmpty() && titleLayout.lineCount == 1 && titleWidth < width) {
+            text.typeface = regular
+            val whenText = item.time.lineSequence().firstOrNull().orEmpty()
+            if (whenText.isNotEmpty()) {
+                val full = " · $whenText"
+                val label = if (text.measureText(full) <= width - titleWidth) full
+                    else " · ${whenText.substringBefore(" – ")}"
+                if (text.measureText(label) <= width - titleWidth) {
+                    canvas.drawText(label, titleWidth, titleBaseline.toFloat(), text)
+                }
+            }
+        }
+        canvas.restore()
+        var bottom = box.top + top + titleLayout.lineCount * titleHeight
+        for (time in times) {
+            drawLine(canvas, time, left, bottom + timeHeight / 2f, width, ink, 12f, regular)
+            bottom += timeHeight
+        }
+        return bottom
+    }
+
+    private fun drawRail(canvas: Canvas, item: WidgetItem, box: RectF, ink: Int) {
+        val marks = item.marks.mapNotNull(markPaths::get)
+        val labelTop = box.top + dp(style.eventTop)
+        val labelEnd = box.bottom - dp(4f + marks.size * 16f)
+        val height = max(0f, labelEnd - labelTop)
+        text.typeface = bold
+        text.textSize = sp(13f)
+        val title = item.entry.title.replace(Regex("\\s+"), " ")
+        val needed = (text.measureText(title) + dp(12f)).coerceIn(dp(64f), dp(192f))
+        val count = min(ceil(height / dp(200f)).toInt(), (height / needed).toInt()).coerceAtLeast(1)
+        val slot = height / count
+        for (index in 0 until count) {
+            val width = max(0f, slot - dp(10f))
+            val label = TextUtils.ellipsize(title, text, width, TextUtils.TruncateAt.END)
+            canvas.save()
+            canvas.translate(box.centerX(), labelTop + (index + 0.5f) * slot)
+            canvas.rotate(90f)
+            drawLine(canvas, label.toString(), -text.measureText(label, 0, label.length) / 2f,
+                0f, width, ink, 13f, bold)
+            canvas.restore()
+        }
+        marks.forEachIndexed { index, path ->
+            drawMark(canvas, path, box.centerX() - dp(MARK_DP / 2f), labelEnd + dp(16f * index), ink)
+        }
     }
 
     /**
@@ -451,50 +456,37 @@ class DayRenderer(
         val size = dp(MARK_DP)
         val top = box.bottom - dp(MARK_BOTTOM_DP) - size
         if (top < textBottom + dp(MARK_CLEARANCE_DP) || top < box.top) return
-        markStroke.color = ink
-        markStroke.alpha = (Color.alpha(ink) * 0.85f).toInt()
-        markStroke.strokeWidth = max(1f, MARK_STROKE * size / MARK_GRID)
-        val matrix = Matrix()
         var x = left
         for (name in item.marks) {
             val outline = markPaths[name] ?: continue
-            if (x + size > box.right - dp(4f)) break
-            matrix.setScale(size / MARK_GRID, size / MARK_GRID)
-            matrix.postTranslate(x, top)
-            val placed = Path(outline)
-            placed.transform(matrix)
-            canvas.drawPath(placed, markStroke)
+            if (x + size > box.right - dp(style.padRight)) break
+            drawMark(canvas, outline, x, top, ink)
             x += size + dp(MARK_GAP_DP)
         }
     }
 
-    private fun drawTravel(canvas: Canvas, trip: Trip) {
-        drawPiece(canvas, trip, trip.travel.color, TRAVEL_EDGE_COLOR, max(1f, dp(TRAVEL_EDGE_DP)))
-
-        canvas.save()
-        canvas.clipRect(trip.box)
-        val left = trip.box.left + dp(6f)
-        drawLine(
-            canvas,
-            trip.travel.label,
-            left,
-            trip.box.top + dp(TRAVEL_MIN_DP) / 2,
-            trip.box.right - dp(4f) - left,
-            inkOn(trip.travel.color),
-            11f,
-            regular,
-        )
-        canvas.restore()
+    private fun drawMark(canvas: Canvas, outline: Path, x: Float, y: Float, ink: Int) {
+        val size = dp(MARK_DP)
+        markStroke.color = ink
+        markStroke.strokeWidth = max(1f, MARK_STROKE * size / MARK_GRID)
+        val matrix = Matrix().apply {
+            setScale(size / MARK_GRID, size / MARK_GRID)
+            postTranslate(x, y)
+        }
+        val path = Path(outline)
+        path.transform(matrix)
+        canvas.drawPath(path, markStroke)
     }
 
-    private fun drawOverflow(canvas: Canvas, group: Overflow) {
-        drawPiece(canvas, group, colors.overflow, EDGE_COLOR, dp(EDGE_DP))
-        text.typeface = bold
-        text.textSize = sp(12f)
-        text.color = colors.text
-        text.textAlign = Paint.Align.CENTER
-        canvas.drawText("+${group.count}", group.box.centerX(), group.box.top + dp(18f), text)
-        text.textAlign = Paint.Align.LEFT
+    private fun drawTravel(canvas: Canvas, trip: Trip) {
+        drawPiece(canvas, trip, trip.travel.paint, shadow = false)
+        if (trip.box.height() + 0.01f < dp(style.travelLabelHeight)) return
+        canvas.save()
+        canvas.clipRect(trip.box)
+        val left = trip.box.left + dp(style.padLeft)
+        drawLine(canvas, trip.travel.label, left, trip.box.top + dp(style.travelLabelHeight) / 2f,
+            trip.box.right - dp(style.padRight) - left, trip.travel.paint.ink, 11f, regular)
+        canvas.restore()
     }
 
     /** One ellipsized line, vertically centred on [centre]. Returns where it ends below. */
@@ -520,14 +512,4 @@ class DayRenderer(
         return bottom
     }
 
-    private fun inkOn(color: Int): Int {
-        val channel = { value: Int ->
-            val c = value / 255.0
-            if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
-        }
-        val luminance = 0.2126 * channel(Color.red(color)) +
-            0.7152 * channel(Color.green(color)) +
-            0.0722 * channel(Color.blue(color))
-        return if (luminance > 0.4) 0xFF1B1D23.toInt() else Color.WHITE
-    }
 }

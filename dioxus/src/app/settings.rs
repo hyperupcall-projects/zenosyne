@@ -44,9 +44,10 @@ pub(super) fn ThemePreference() -> Element {
 	#[cfg(target_os = "android")]
 	use_effect(move || {
 		theme();
+		let appearance = config.with(|config| config.appearance.clone());
 		spawn(async move {
-			let _ = editor::worker(|| {
-				widget::publish_theme();
+			let _ = editor::worker(move || {
+				widget::publish_theme(&appearance);
 				Ok(())
 			})
 			.await;

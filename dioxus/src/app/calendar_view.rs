@@ -565,7 +565,7 @@ pub(super) fn DayScreen() -> Element {
 				on_open: move |event: Event| {
 					let day = day::event_day(&event, &config.peek().calendar);
 					day_nav.show(day, day == day::today(&config.peek().calendar));
-					pending_open.set(Some(event.id));
+					pending_open.set(Some(PendingOpen::Linked(event.id)));
 				},
 			}
 		}

@@ -18,25 +18,66 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <LinearLayout
+        <ImageView
+            android:id="@+id/day_widget_header_edge"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:importantForAccessibility="no" />
+
+        <FrameLayout
             android:id="@+id/day_widget_header"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            android:layout_height="32dp"
+            android:layoutDirection="ltr">
 
-            <TextView
-                android:id="@+id/day_widget_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="@font/zenosyne_sans_medium"
-                android:maxLines="1"
-                android:textSize="16sp" />
-        </LinearLayout>
+            <FrameLayout
+                android:id="@+id/day_widget_date_column"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:id="@+id/day_widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/zenosyne_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <ImageView
+                android:id="@+id/day_widget_header_shade"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/day_widget_header_shade" />
+
+            <ImageView
+                android:id="@+id/day_widget_date_edge"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_gravity="bottom"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/day_widget_all_day_lane"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/day_widget_all_day_height"
+            android:visibility="gone">
+
+            <ListView
+                android:id="@+id/day_widget_all_day_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:listSelector="@android:color/transparent"
+                android:scrollbars="none" />
+        </FrameLayout>
 
         <FrameLayout
             android:layout_width="match_parent"

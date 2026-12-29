@@ -16,9 +16,8 @@ import java.io.File
 class ShortcutActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val kind = intent.getStringExtra(EXTRA_KIND)
-        if (savedInstanceState == null && kind in KINDS) {
-            runCatching { record(kind!!) }
+        if (savedInstanceState == null) {
+            request()?.let { request -> runCatching { record(request) } }
             packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                 // The launcher's own intent, so this resumes the task the app is in.
                 startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -29,8 +28,17 @@ class ShortcutActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    private fun record(kind: String) {
+    private fun request(): JSONObject? {
+        val kind = intent.getStringExtra(EXTRA_KIND) ?: return null
+        if (kind !in KINDS) return null
         val request = JSONObject().put("kind", kind).put("at", System.currentTimeMillis())
+        for (key in listOf("day", "id", "calendar")) {
+            intent.getStringExtra(key)?.let { request.put(key, it) }
+        }
+        return request
+    }
+
+    private fun record(request: JSONObject) {
         val pending = File(filesDir, "$REQUEST_FILE.pending")
         pending.writeText(request.toString())
         // Publish only after writing the whole file for the Rust reader.
@@ -41,6 +49,6 @@ class ShortcutActivity : Activity() {
         const val EXTRA_KIND = "kind"
         /** Read and deleted by Rust. */
         const val REQUEST_FILE = "create-shortcut"
-        private val KINDS = setOf("event", "task", "block", "workout", "fitness")
+        private val KINDS = setOf("event", "task", "block", "workout", "fitness", "widget-day", "widget-event")
     }
 }
