@@ -4,7 +4,7 @@ use super::*;
 use crate::app::quick_menu::picture;
 use bottom_navigation::Tile;
 use zenosyne_core::motion::Cue;
-use zenosyne_core::tilt_menu::{self as menu, Tilt, Wait};
+use zenosyne_core::tilt_menu as menu;
 
 /// Everything the button at `index` could do. The menu is only on the phone, so
 /// what only the desktop has is left out.
@@ -40,7 +40,7 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 		}
 		sleep::InfoTitle {
 			title: "Tilt menu",
-			info: "Hold the power button and eight buttons appear. Tilt the phone so that the side and end nearest to one go down, and it opens at once. Or tap it. Keep the phone still to open Zenosyne as usual. Android does not tell apps when you let go of the power button, so keeping still is what counts.",
+			info: "Hold the power button to show eight shortcuts. Tilt toward a shortcut to highlight it, then tap a shortcut to open it. Higher rotation sensitivity takes less tilt.",
 			sub: true,
 		}
 		label { class: "settings-field",
@@ -96,20 +96,6 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 					"Put the usual buttons back"
 				}
 			}
-			{preference_choice(
-				"settings-tilt-far",
-				"How far to tilt",
-				Tilt::ALL,
-				settings.tilt,
-				move |tilt| edit.call(TiltEdit::Tilt(tilt)),
-			)}
-			{preference_choice(
-				"settings-tilt-wait",
-				"Keep still for",
-				Wait::ALL,
-				settings.wait,
-				move |wait| edit.call(TiltEdit::Wait(wait)),
-			)}
 		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
@@ -190,6 +176,6 @@ mod tests {
 		dom.rebuild_in_place();
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("Show the tilt menu"));
-		assert!(!html.contains("tilt-button") && !html.contains("Keep still for"));
+		assert!(!html.contains("tilt-button"));
 	}
 }

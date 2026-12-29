@@ -3063,14 +3063,26 @@ select.client-input:enabled {
     margin: 0 auto;
     padding: 10px;
     border: 1px solid var(--edge);
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-card);
     background: var(--bg);
+    box-shadow: var(--shadow-menu);
     box-sizing: border-box;
 }
 
 .tilt-button {
-    min-height: 68px;
-    border-radius: var(--radius-touch);
+    min-height: 90px;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
+}
+
+.tilt-button > svg {
+    width: 44px;
+    height: 44px;
+}
+
+.tilt-button .quick-name {
+    font-size: 18px;
+    white-space: normal;
 }
 
 :is(.fan-circle, .fan-adder, .fan-wide, .fan-choice):focus-visible {

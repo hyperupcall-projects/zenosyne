@@ -27,8 +27,6 @@ pub struct Status {
 	pub enabled: bool,
 	/// The user has picked it as the digital assistant.
 	pub held: bool,
-	/// The phone can tell how it is tilted, as the menu needs.
-	pub tilts: bool,
 }
 
 /// Whether this build can offer the shortcut at all.
@@ -181,7 +179,7 @@ pub fn Peek() -> Element {
 }
 
 /// The switch in Settings and in setup. What is inside is shown while the
-/// power button opens the app, on a phone that can tell how it is tilted.
+/// power button opens the app.
 #[component]
 pub fn PowerButtonSettings(heading: bool, children: Element) -> Element {
 	let mut status = use_signal(status);
@@ -212,7 +210,7 @@ await new Promise(() => {});
 		Err(message) => error.set(Some(message)),
 	};
 	let current = status();
-	const HOW_IT_WORKS: &str = "Press and hold the power button to open Zenosyne. When your phone is locked, it shows today's schedule without unlocking.";
+	const HOW_IT_WORKS: &str = "Press and hold the power button to open Zenosyne’s shortcuts. With the tilt menu off, it opens Zenosyne directly or shows today’s schedule on the lock screen.";
 	rsx! {
 		if heading {
 			crate::sleep::InfoTitle { title: "Power button", info: HOW_IT_WORKS }
@@ -254,7 +252,7 @@ await new Promise(() => {});
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
 		}
-		if current.enabled && current.tilts {
+		if current.enabled {
 			{children}
 		}
 	}

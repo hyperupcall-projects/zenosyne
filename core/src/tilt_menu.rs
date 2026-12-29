@@ -1,5 +1,5 @@
 //! The menu that holding the power button shows on the phone: eight buttons,
-//! two across and four down, chosen by tilting the phone toward one.
+//! two across and four down, highlighted by tilting the phone toward one.
 //!
 //! Android draws it itself, as it has to be there before the app is.
 //! [`snapshot`] is everything that takes: `dioxus/src/app/tilt_menu.rs` writes
@@ -13,65 +13,34 @@ use crate::config::CalendarSettings;
 use crate::footer::{self, Paint};
 use crate::more_menu::{Item, Shape};
 use crate::quick_menu::{Choice, Page, QuickAction};
+use crate::theme::{self, Elevation};
 use iced_core::Color;
 
 pub const COLUMNS: usize = 2;
 pub const ROWS: usize = 4;
 pub const BUTTONS: usize = COLUMNS * ROWS;
 
-/// How long the phone has to be kept still before the menu gives way to the
-/// app. Android does not say when the power button is let go of, so this is
-/// what tells the two apart.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Wait {
-	Short,
-	#[default]
-	Medium,
-	Long,
-}
-
-impl Wait {
-	pub const ALL: [Self; 3] = [Self::Short, Self::Medium, Self::Long];
-
-	pub fn millis(self) -> u32 {
-		match self {
-			Self::Short => 500,
-			Self::Medium => 800,
-			Self::Long => 1_400,
-		}
-	}
-}
-
-impl std::fmt::Display for Wait {
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.write_str(match self {
-			Self::Short => "Half a second",
-			Self::Medium => "0.8 seconds",
-			Self::Long => "1.4 seconds",
-		})
-	}
-}
-
 /// How far the phone has to be tilted to reach a button.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tilt {
-	Slight,
+	#[serde(rename = "far")]
+	Low,
 	#[default]
 	Medium,
-	Far,
+	#[serde(rename = "slight")]
+	High,
 }
 
 impl Tilt {
-	pub const ALL: [Self; 3] = [Self::Slight, Self::Medium, Self::Far];
+	pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
 
 	/// What the usual angles are multiplied by.
 	pub fn scale(self) -> f32 {
 		match self {
-			Self::Slight => 0.65,
+			Self::Low => 1.5,
 			Self::Medium => 1.0,
-			Self::Far => 1.5,
+			Self::High => 0.65,
 		}
 	}
 }
@@ -79,9 +48,9 @@ impl Tilt {
 impl std::fmt::Display for Tilt {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str(match self {
-			Self::Slight => "A little",
+			Self::Low => "Low",
 			Self::Medium => "Medium",
-			Self::Far => "A lot",
+			Self::High => "High",
 		})
 	}
 }
@@ -91,7 +60,6 @@ impl std::fmt::Display for Tilt {
 #[serde(default)]
 pub struct TiltMenu {
 	pub on: bool,
-	pub wait: Wait,
 	pub tilt: Tilt,
 	/// What each button opens or adds, row by row from the top left.
 	pub buttons: [Choice; BUTTONS],
@@ -113,7 +81,6 @@ impl Default for TiltMenu {
 	fn default() -> Self {
 		Self {
 			on: true,
-			wait: Wait::default(),
 			tilt: Tilt::default(),
 			buttons: USUAL,
 		}
@@ -124,7 +91,6 @@ impl Default for TiltMenu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
 	On(bool),
-	Wait(Wait),
 	Tilt(Tilt),
 	/// Give a button something else to do. If another one does it already, the
 	/// two trade.
@@ -137,7 +103,6 @@ impl TiltMenu {
 	pub fn edit(&mut self, edit: Edit) {
 		match edit {
 			Edit::On(on) => self.on = on,
-			Edit::Wait(wait) => self.wait = wait,
 			Edit::Tilt(tilt) => self.tilt = tilt,
 			Edit::Choose(index, choice) => {
 				let Some(before) = self.buttons.get(index).copied() else {
@@ -172,12 +137,33 @@ pub fn position(index: usize) -> String {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Snapshot {
 	on: bool,
-	/// Milliseconds of keeping still.
-	wait: u32,
 	tilt: f32,
 	/// Whether the button tilted toward may grow.
 	animate: bool,
+	panel: Surface,
+	button: Surface,
 	buttons: Vec<Button>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Surface {
+	radius: f32,
+	shadow_y: f32,
+	shadow_blur: f32,
+	shadow_light: f32,
+	shadow_dark: f32,
+}
+
+impl Surface {
+	fn new(radius: f32, shadow: Elevation) -> Self {
+		Self {
+			radius,
+			shadow_y: shadow.y,
+			shadow_blur: shadow.blur,
+			shadow_light: shadow.color(false).a,
+			shadow_dark: shadow.color(true).a,
+		}
+	}
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -207,9 +193,10 @@ struct Layer {
 pub fn snapshot(menu: &TiltMenu, calendar: &CalendarSettings, animate: bool) -> Snapshot {
 	Snapshot {
 		on: menu.on,
-		wait: menu.wait.millis(),
 		tilt: menu.tilt.scale(),
 		animate,
+		panel: Surface::new(theme::RADIUS_CARD, theme::MENU),
+		button: Surface::new(theme::RADIUS_CONTROL, theme::BUTTON),
 		buttons: menu
 			.buttons
 			.iter()
@@ -475,14 +462,30 @@ mod tests {
 	}
 
 	#[test]
+	fn old_tilt_settings_keep_their_sensitivity() {
+		for (stored, sensitivity) in [
+			("far", Tilt::Low),
+			("medium", Tilt::Medium),
+			("slight", Tilt::High),
+		] {
+			let old = serde_json::json!({"tilt": stored, "wait": "long"});
+			let menu: TiltMenu = serde_json::from_value(old).unwrap();
+			assert_eq!(menu.tilt, sensitivity);
+			assert_eq!(
+				snapshot(&menu, &CalendarSettings::default(), true).tilt,
+				sensitivity.scale()
+			);
+		}
+	}
+
+	#[test]
 	fn the_menu_is_kept_in_the_database() {
 		let directory = tempfile::tempdir().unwrap();
 		let path = directory.path().join("test.db");
 		let mut menu = TiltMenu::default();
 		for edit in [
 			Edit::On(false),
-			Edit::Wait(Wait::Long),
-			Edit::Tilt(Tilt::Slight),
+			Edit::Tilt(Tilt::High),
 			Edit::Choose(0, Choice::Add(QuickAction::Event)),
 		] {
 			menu.edit(edit);

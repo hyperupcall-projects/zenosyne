@@ -50,7 +50,6 @@ object Assist {
             }
             result.put("enabled", isEnabled(context))
             result.put("held", isAssistant(context))
-            result.put("tilts", TiltMenu.sensor(context) != null)
         } catch (error: Exception) {
             result.put("error", error.message ?: error.toString())
         }

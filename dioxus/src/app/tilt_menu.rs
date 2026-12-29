@@ -182,9 +182,14 @@ mod tests {
 		let text = std::fs::read(directory.path().join(MENU_FILE)).unwrap();
 		let json: serde_json::Value = serde_json::from_slice(&text).unwrap();
 		assert_eq!(json["on"], true);
-		assert_eq!(json["wait"], 800);
+		assert!(json.get("wait").is_none());
 		assert_eq!(json["tilt"], 1.0);
 		assert_eq!(json["animate"], true);
+		assert_eq!(json["panel"]["radius"], zenosyne_core::theme::RADIUS_CARD);
+		assert_eq!(
+			json["button"]["radius"],
+			zenosyne_core::theme::RADIUS_CONTROL
+		);
 		let buttons = json["buttons"].as_array().unwrap();
 		assert_eq!(buttons.len(), tilt_menu::BUTTONS);
 		let food = &buttons[0];

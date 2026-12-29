@@ -10,7 +10,7 @@ use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::footer::{BOTTOM_NAVIGATION, NAVIGATION_PREFERENCES};
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
-use zenosyne_core::tilt_menu::Edit as TiltEdit;
+use zenosyne_core::tilt_menu::{Edit as TiltEdit, Tilt};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 #[component]
@@ -430,6 +430,15 @@ fn Preferences(config: Signal<Config>) -> Element {
 					settings.appearance.speed_unit,
 					move |value| save.call(PreferenceChange::SpeedUnit(value)),
 				)
+			}
+			if crate::assist::SUPPORTED {
+				{preference_choice(
+					"settings-tilt-sensitivity",
+					"Power button rotation sensitivity",
+					Tilt::ALL,
+					settings.mobile.power_menu.tilt,
+					move |value| save.call(PreferenceChange::PowerMenu(TiltEdit::Tilt(value))),
+				)}
 			}
 			fieldset { class: "settings-theme",
 				legend { "Theme" }

@@ -31,11 +31,10 @@ import java.util.Date
  * What Android starts when the power button is held, once the user has made
  * Zenosyne the digital assistant (see [Assist]).
  *
- * First comes the menu that is chosen from by tilting the phone ([TiltMenu]),
- * unless it is off. Android never says whether the power button is still held,
- * so keeping the phone still is what goes on past the menu.
+ * First comes the shortcut menu ([TiltMenu]), unless it is off. Android keeps
+ * the power-button release event, so opening a shortcut takes a tap.
  *
- * Unlocked, that is to the app, which opens as a quick look that is easy to
+ * With the menu off, the app opens as a quick look that is easy to
  * dismiss. Locked, it is to today's schedule read-only, drawn from the same
  * snapshot and with the same renderer as the home-screen widget, so nothing
  * more than the widget already shows is visible without unlocking.
@@ -65,11 +64,12 @@ class AssistActivity : Activity() {
         val keyguard = getSystemService(KeyguardManager::class.java)
         val locked = keyguard?.isKeyguardLocked == true
         if (locked) showOverLockScreen()
-        val still = {
+        val menu = TiltMenu.load(this)
+        if (menu == null) {
             menuView = null
             if (locked) setContentView(lockedView()) else open(peek = true)
+            return
         }
-        val menu = TiltMenu.load(this) ?: return still()
         val view = TiltMenuView(
             this,
             menu,
@@ -78,7 +78,6 @@ class AssistActivity : Activity() {
             onChoose = { choice ->
                 if (locked) unlockAndOpen(choice) else open(peek = false, choice)
             },
-            onOpen = still,
             onDismiss = ::leave,
         )
         menuView = view
