@@ -1146,7 +1146,6 @@ pub struct TaskFields {
 	pub color_input: String,
 	pub title: String,
 	pub description: String,
-	pub estimate: String,
 	pub date: String,
 	pub start: String,
 	pub end: String,
@@ -1164,7 +1163,6 @@ impl TaskFields {
 				.unwrap_or_default(),
 			title: task.title.clone(),
 			description: task.details.description.clone(),
-			estimate: tb::metadata(task).minutes.to_string(),
 			date: if task.start.date_naive() == tb::UNDATED {
 				String::new()
 			} else {
@@ -1196,22 +1194,19 @@ impl TaskFields {
 		calendar::deadline::parse_date(self.date.trim()).map(Change::Day)
 	}
 
-	/// The change that saves the due date with a time. A task with an estimate
-	/// lasts exactly that long, whatever the end field holds, because sync would
-	/// put it back to that length anyway.
-	pub fn time_change(&self, estimate: u32) -> Result<Change, String> {
-		if estimate > 0 {
-			let (start, _) = task_edit::schedule_range(&self.date, &self.start, &self.start)?;
-			return Ok(Change::Time(
-				start,
-				start + Duration::minutes(i64::from(estimate)),
-			));
-		}
+	/// The change that saves the due date and time range, including its duration.
+	pub fn time_change(&self) -> Result<Change, String> {
 		let (start, end) = task_edit::schedule_range(&self.date, &self.start, &self.end)?;
 		if end <= start {
 			return Err("The task must end after it starts".to_owned());
 		}
 		Ok(Change::Time(start, end))
+	}
+
+	/// Place the task at its start time for the given duration.
+	pub fn time_change_with_length(&self, minutes: i64) -> Result<Change, String> {
+		let (start, _) = task_edit::schedule_range(&self.date, &self.start, &self.start)?;
+		Ok(Change::Time(start, start + Duration::minutes(minutes)))
 	}
 
 	/// The change that saves the deadline, with its time when `timed`. A blank
@@ -1227,21 +1222,6 @@ impl TaskFields {
 			day.to_owned()
 		};
 		calendar::deadline::parse_input(&input).map(|deadline| Change::Deadline(Some(deadline)))
-	}
-
-	pub fn estimate_change(&self) -> Result<u32, String> {
-		let minutes = self
-			.estimate
-			.trim()
-			.parse::<u32>()
-			.map_err(|_| "Enter an estimate in whole minutes".to_owned())?;
-		if minutes == 0 {
-			return Err("An estimate is required".to_owned());
-		}
-		if minutes > 10080 {
-			return Err("Estimate must be at most 10080 minutes".to_owned());
-		}
-		Ok(minutes)
 	}
 
 	pub fn title_change(&self) -> Result<String, String> {
@@ -2477,7 +2457,6 @@ mod tests {
 			Some(zenosyne_core::calendar::deadline::parse_input("2026-11-05 17:30").unwrap());
 		let mut fields = TaskFields::new(&timed, &CalendarSettings::default());
 		assert_eq!(fields.description, "Notes");
-		assert_eq!(fields.estimate, "45");
 		assert_eq!(fields.date, "2026-10-26");
 		assert_eq!(
 			(fields.start.as_str(), fields.end.as_str()),
@@ -2488,18 +2467,17 @@ mod tests {
 
 		assert!(matches!(fields.day_change(), Ok(Change::Day(day)) if day == day_of(&timed)));
 		assert!(matches!(
-			fields.time_change(45),
+			fields.time_change(),
 			Ok(Change::Time(start, end)) if start == at(9, 0) && end == at(9, 45)
 		));
-		// The estimate decides the length; the end field only counts without one.
 		fields.end = "11:00".into();
 		assert!(matches!(
-			fields.time_change(45),
-			Ok(Change::Time(_, end)) if end == at(9, 45)
+			fields.time_change(),
+			Ok(Change::Time(_, end)) if end == at(11, 0)
 		));
 		assert!(matches!(
-			fields.time_change(0),
-			Ok(Change::Time(_, end)) if end == at(11, 0)
+			fields.time_change_with_length(90),
+			Ok(Change::Time(_, end)) if end == at(10, 30)
 		));
 		// A day-only save drops the time; a timed one keeps it.
 		let Ok(Change::Deadline(Some(deadline))) = fields.deadline_change(false) else {
@@ -2530,12 +2508,6 @@ mod tests {
 			&task("a", "Write", None, 1, 45, false),
 			&CalendarSettings::default(),
 		);
-		fields.estimate = "soon".into();
-		assert!(fields.estimate_change().is_err());
-		fields.estimate = "10081".into();
-		assert!(fields.estimate_change().is_err());
-		fields.estimate = " 90 ".into();
-		assert_eq!(fields.estimate_change(), Ok(90));
 		fields.title = "   ".into();
 		assert!(fields.title_change().is_err());
 		fields.title = " Write ".into();

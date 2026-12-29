@@ -1376,9 +1376,6 @@ mod tests {
 		use tb::Action as T;
 		for action in [
 			T::ProjectAdd(DRAFT_ID.into(), project),
-			T::EditEstimate(DRAFT_ID.into()),
-			T::Estimate("45".into()),
-			T::SaveEstimate(DRAFT_ID.into()),
 			T::AddLabel(DRAFT_ID.into(), "study".into()),
 			T::Priority(DRAFT_ID.into(), Some(tb::Priority::P1)),
 			T::Location(DRAFT_ID.into(), Some(7)),
@@ -1401,7 +1398,7 @@ mod tests {
 		let task = state.inbox.draft.as_ref().unwrap().event.as_ref().unwrap();
 		let metadata = tb::metadata(task);
 		assert_eq!(metadata.projects, vec![project]);
-		assert_eq!(metadata.minutes, 45);
+		assert_eq!(metadata.minutes, 60);
 		assert_eq!(metadata.labels, vec!["study"]);
 		assert_eq!(metadata.priority, Some(tb::Priority::P1));
 		assert_eq!(metadata.location, Some(7));

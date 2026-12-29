@@ -1415,9 +1415,10 @@ mod tests {
 	}
 
 	#[test]
-	fn only_an_event_is_created_with_a_meeting() {
+	fn task_and_block_creation_use_duration_in_occurrence() {
 		let mut state = sidebar_state();
 		for (kind, meets) in [
+			(calendar::DraftKind::Task, false),
 			(calendar::DraftKind::Event, true),
 			(calendar::DraftKind::TimeBlock, false),
 			(calendar::DraftKind::Habit, false),
@@ -1426,6 +1427,17 @@ mod tests {
 			let mut ui = simulator_of(&state, Size::new(400.0, 1600.0));
 			assert!(ui.find("Organization").is_ok(), "{kind:?}");
 			assert_eq!(ui.find("Meeting").is_ok(), meets, "{kind:?}");
+			assert!(ui.find("Estimate").is_err(), "{kind:?}");
+			if kind == calendar::DraftKind::Task {
+				let duration = ui.find("Duration").unwrap().bounds();
+				let organization = ui.find("Organization").unwrap().bounds();
+				assert!(duration.y < organization.y);
+			} else if kind == calendar::DraftKind::TimeBlock {
+				assert!(
+					ui.find(iced::widget::Id::new("event-duration-track"))
+						.is_ok()
+				);
+			}
 		}
 	}
 

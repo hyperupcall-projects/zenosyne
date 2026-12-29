@@ -20,6 +20,8 @@ pub enum Action {
 	DueStart(String, String),
 	/// This task's end time field changed.
 	DueEnd(String, String),
+	/// The duration of a task without clock times changed.
+	DueLength(String, u32),
 	/// This task's deadline field changed. Empty clears it.
 	Deadline(String, String),
 	SaveDeadline(String),
@@ -163,6 +165,19 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 				return Task::none();
 			};
 			(id, change)
+		}
+		Action::DueLength(id, minutes) => {
+			if schedule_locked(state, &id) || !due_task(state, &id).is_some_and(|task| task.all_day)
+			{
+				return Task::none();
+			}
+			if id == crate::inbox::DRAFT_ID {
+				// If it is given clock times again, use the newly chosen length.
+				state.task_editor_mut().end_time.clear();
+			} else {
+				state.task_editor_mut().keep_open = Some(id.clone());
+			}
+			(id, Change::Estimate(minutes))
 		}
 		Action::EditTitle => {
 			if state
@@ -704,19 +719,15 @@ pub(crate) fn edit_draft(state: &mut State, change: Change) -> Task<Message> {
 			task.all_day = true;
 			data.metadata.all_day_combined = false;
 		}
-		Change::Timed {
-			start,
-			end,
-			all_day_combined,
-		} => {
-			data.metadata.all_day_combined = all_day_combined;
-			task.start = start;
-			task.end = end;
-			task.all_day = false;
-			draft.editor.start_time = calendar::clock_label(start);
-			draft.editor.end_time = calendar::clock_label(end);
-		}
-		Change::Time(start, end) => {
+		Change::Time(start, end) | Change::Timed { start, end, .. } => {
+			if let Change::Timed {
+				all_day_combined, ..
+			} = change
+			{
+				data.metadata.all_day_combined = all_day_combined;
+			}
+			let max = i64::from(zenosyne_core::task_bulk::MAX_ESTIMATE_MINUTES);
+			data.metadata.minutes = (end - start).num_minutes().clamp(0, max) as u32;
 			task.start = start;
 			task.end = end;
 			task.all_day = false;

@@ -606,22 +606,9 @@ fn organization_fields<'a>(
 	task: &'a Event,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let busy = state.task_operations.busy.contains_task(&task.id)
-		|| (task.id == crate::inbox::DRAFT_ID
-			&& state.inbox.draft.as_ref().is_some_and(|d| d.saving));
-	let mut estimate =
-		button(text(format!("{}m", tb::metadata(task).minutes)).size(metrics.label()))
-			.style(super::controls::secondary)
-			.width(Fill);
-	if !busy {
-		estimate = estimate.on_press(msg(crate::task_editor::Action::EditEstimate(
-			task.id.clone(),
-		)));
-	}
 	let mut content = column![
 		project_field(state, task, metrics),
 		labels_field(state, task, metrics),
-		column![field_label("Estimate", metrics), estimate].spacing(6),
 		priority_field(state, task, metrics),
 	]
 	.spacing(12);
@@ -697,6 +684,27 @@ fn due_fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 				},
 			)
 		});
+	let unscheduled_length = (!timed).then(|| {
+		let minutes = state
+			.config
+			.calendar
+			.task_minutes(tb::metadata(task).minutes);
+		let id = task.id.clone();
+		column![
+			field_label("Duration", metrics),
+			super::time_span::length(
+				i64::from(minutes),
+				Some(i64::from(zenosyne_core::task_bulk::MAX_ESTIMATE_MINUTES)),
+				!busy,
+				size,
+				move |length| msg(crate::task_editor::Action::DueLength(
+					id.clone(),
+					length as u32
+				)),
+			),
+		]
+		.spacing(6)
+	});
 	column![
 		field_label("Due Date", metrics),
 		super::time_span::view(
@@ -728,6 +736,7 @@ fn due_fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 			metrics,
 		),
 	]
+	.push(unscheduled_length)
 	.spacing(6)
 	.width(Fill)
 	.into()
@@ -2599,9 +2608,11 @@ mod tests {
 			Size::new(450.0, 900.0),
 			due_fields(&state, task, &metrics),
 		);
-		// Only its day is left.
+		// It still has a duration without any start or end clock times.
 		assert!(ui.find("Start").is_ok());
-		for gone in ["End", "09:00", "09:30", "30 min"] {
+		assert!(ui.find("Duration").is_ok());
+		assert!(ui.find("30 min").is_ok());
+		for gone in ["End", "09:00", "09:30"] {
 			assert!(ui.find(gone).is_err(), "{gone}");
 		}
 		drop(ui);
@@ -2616,6 +2627,11 @@ mod tests {
 		);
 		assert!(ui.find("Intraday").is_err());
 		assert!(ui.find("Choose date").is_ok());
+		ui.click("+").unwrap();
+		assert!(ui.into_messages().any(|m| matches!(
+			m,
+			Message::TaskEditor(crate::task_editor::Action::DueLength(id, 45)) if id == "task:deep"
+		)));
 	}
 
 	#[test]

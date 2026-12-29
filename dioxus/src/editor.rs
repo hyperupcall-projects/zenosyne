@@ -848,14 +848,11 @@ fn TaskEditor(
 	let dated = !values.date.trim().is_empty();
 	// Without a day, or for all of it, a task has no clock times.
 	let timed = dated && !current.all_day;
-	let clock_minutes = |text: &str| {
-		calendar::parse_clock(text).map(|(hour, minute)| i64::from(hour * 60 + minute))
+	let duration = if timed {
+		(current.end - current.start).num_minutes().max(1)
+	} else {
+		i64::from(context.settings.task_minutes(metadata.minutes))
 	};
-	// Where the task starts in its day, and how long it lasts.
-	let due_length = clock_minutes(&values.start)
-		.zip(clock_minutes(&values.end))
-		.filter(|(start, end)| timed && end > start)
-		.map(|(start, end)| (start, end - start));
 	let status = tb::task_status(&current);
 	// An occurrence of a repeating task, or the series itself, is deleted
 	// with a choice of which occurrences go, as an event is.
@@ -946,14 +943,13 @@ fn TaskEditor(
 									},
 									disabled: is_busy,
 									on_select: move |mode: Mode| {
-										let estimate = tb::metadata(&task.peek()).minutes;
 										let was = task.peek().all_day_combined();
 										let fields = fields.peek();
 										submit(if mode == Mode::Only {
 											fields.day_change()
 										} else {
 											fields
-												.time_change(estimate)
+												.time_change_with_length(duration)
 												.map(|change| change.with_all_day_combined(mode == Mode::Combined, was))
 										});
 									},
@@ -967,9 +963,8 @@ fn TaskEditor(
 									disabled: is_busy,
 									on_change: move |value: String| {
 										fields.write().date = value;
-										let estimate = tb::metadata(&task.peek()).minutes;
 										let fields = fields.peek();
-										submit(if timed && !fields.date.is_empty() { fields.time_change(estimate) } else { fields.day_change() });
+										submit(if timed && !fields.date.is_empty() { fields.time_change_with_length(duration) } else { fields.day_change() });
 									},
 								}
 								if timed {
@@ -979,35 +974,20 @@ fn TaskEditor(
 										format: context.time_format,
 										disabled: is_busy,
 										on_change: move |value: String| {
-											{
-												let mut fields = fields.write();
-												if let Some(end) = task_edit::end_keeping_length(&fields.start, &fields.end, &value) {
-													fields.end = end;
-												}
-												fields.start = value;
-											}
-											let estimate = tb::metadata(&task.peek()).minutes;
-											submit(fields.peek().time_change(estimate));
+											fields.write().start = value;
+											submit(fields.peek().time_change_with_length(duration));
 										},
 									}
 								}
 							},
-							length: due_length.map(|(start, length)| if metadata.minutes > 0 {
-								// The estimate sets how long it lasts.
-								rsx! { p { class: "hint", "Lasts {day::duration_label(metadata.minutes)}, its estimate." } }
-							} else {
-								rsx! {
-									Length {
-										minutes: length,
-										// A task starts and ends on its one day.
-										longest: Some(24 * 60 - 1 - start),
-										disabled: is_busy,
-										on_change: move |length: i64| {
-											let end = start + length;
-											fields.write().end = format!("{:02}:{:02}", end / 60, end % 60);
-											submit(fields.peek().time_change(0));
-										},
-									}
+							length: timed.then(|| rsx! {
+								Length {
+									minutes: duration,
+									longest: Some(i64::from(zenosyne_core::task_bulk::MAX_ESTIMATE_MINUTES)),
+									disabled: is_busy,
+									on_change: move |length: i64| {
+										submit(fields.peek().time_change_with_length(length));
+									},
 								}
 							}),
 							end_label: timed.then_some("End"),
@@ -1016,13 +996,23 @@ fn TaskEditor(
 									value: values.end.clone(),
 									label: "End time",
 									format: context.time_format,
-									disabled: is_busy || metadata.minutes > 0,
+									disabled: is_busy,
 									on_change: move |value: String| {
 										fields.write().end = value;
-										submit(fields.peek().time_change(0));
+										submit(fields.peek().time_change());
 									},
 								}
 							}),
+						}
+					}
+					if !timed {
+						Field { label: "Duration",
+							Length {
+								minutes: duration,
+								longest: Some(i64::from(zenosyne_core::task_bulk::MAX_ESTIMATE_MINUTES)),
+								disabled: is_busy,
+								on_change: move |minutes: i64| apply.call(Change::Estimate(minutes as u32)),
+							}
 						}
 					}
 					// A task in a time block repeats with the block if at all.
@@ -1151,27 +1141,6 @@ fn TaskEditor(
 						labels.retain(|existing| !existing.eq_ignore_ascii_case(&label));
 						apply.call(Change::Labels(labels));
 					},
-				}
-				Field { label: "Estimate (minutes)",
-					input {
-						class: "client-input",
-						r#type: "number",
-						inputmode: "numeric",
-						min: "0",
-						max: "10080",
-						disabled: is_busy,
-						value: "{values.estimate}",
-						oninput: move |event| fields.write().estimate = event.value(),
-						onchange: move |_| {
-							match fields.peek().estimate_change() {
-								Ok(minutes) if minutes != tb::metadata(&task.peek()).minutes => {
-									apply.call(Change::Estimate(minutes));
-								}
-								Ok(_) => {}
-								Err(message) => error.set(Some(message)),
-							}
-						},
-					}
 				}
 				Field { label: "Priority",
 					div { class: "editor-row",
@@ -5133,28 +5102,24 @@ mod tests {
 			],
 		);
 
-		// A timed one with an estimate lasts as long as its estimate.
+		// A saved estimate still lets the timing controls change the duration.
 		let mut timed = task();
 		timed.all_day = false;
 		timed.end = timed.start + Duration::minutes(45);
-		let html = render(timed.clone());
+		let html = render(timed);
 		assert_offers(
 			&html,
 			&[
 				"aria-label=\"Start time\"",
-				"Lasts 45m, its estimate.",
-				"aria-label=\"End time\" disabled=true",
+				"aria-label=\"Length\"",
+				">45 min<",
+				"aria-label=\"End time\"",
 			],
 		);
-		assert!(!html.contains("aria-label=\"Length\""));
-
-		// Without one, its length is stepped.
-		timed.details.task_data.as_mut().unwrap().metadata.minutes = 0;
-		let html = render(timed);
-		assert_offers(&html, &["aria-label=\"Length\"", ">45 min<"]);
 		assert!(!html.contains("aria-label=\"End time\" disabled"));
+		assert!(!html.contains("Estimate (minutes)"));
 
-		// An undated task has only its day to choose.
+		// An undated task can have a duration without choosing a date.
 		let mut undated = task();
 		undated.start = tb::UNDATED
 			.and_hms_opt(0, 0, 0)
@@ -5163,7 +5128,7 @@ mod tests {
 			.unwrap();
 		undated.end = undated.start + Duration::days(1);
 		let html = render(undated);
-		assert_offers(&html, &[">Choose date<"]);
+		assert_offers(&html, &[">Choose date<", "aria-label=\"Length\""]);
 		assert!(!html.contains("class=\"all-day\""));
 	}
 
@@ -5218,16 +5183,13 @@ mod tests {
 	#[test]
 	fn a_task_renders_its_metadata() {
 		let html = render(task());
-		assert_offers(
-			&html,
-			&[
-				"Write report",
-				"Other/Work",
-				"value=\"45\"",
-				"deep work",
-				"P2",
-			],
-		);
+		assert_offers(&html, &["Write report", "Other/Work", "deep work", "P2"]);
+		let occurrence = html
+			.split_once("aria-label=\"Occurrence\"")
+			.and_then(|(_, section)| section.split_once("</section>"))
+			.map(|(section, _)| section)
+			.unwrap();
+		assert_offers(occurrence, &["aria-label=\"Length\"", ">45 min<"]);
 	}
 
 	#[test]
@@ -5730,6 +5692,7 @@ mod tests {
 		);
 		// A time block is always timed.
 		assert!(!html.contains("class=\"all-day\""));
+		assert!(!html.contains("Estimate (minutes)"));
 	}
 
 	#[test]

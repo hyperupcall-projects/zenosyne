@@ -1423,6 +1423,16 @@ fn TaskDetails(
 					p { class: "hint", "Without a day, it goes to the Inbox, unless the title names one." }
 				}
 			}
+			if !timed {
+				Field { label: "Duration",
+					Length {
+						minutes: length,
+						longest: Some(i64::from(zenosyne_core::task_bulk::MAX_ESTIMATE_MINUTES)),
+						disabled,
+						on_change: set_minutes,
+					}
+				}
+			}
 			RepeatEditor {
 				rule,
 				anchor: repeat_anchor,
@@ -1511,25 +1521,6 @@ fn TaskDetails(
 				busy: disabled,
 				on_add: move |label: String| add_label(&mut draft.write().metadata.labels, &label),
 				on_remove: move |label: String| draft.write().metadata.labels.retain(|existing| existing != &label),
-			}
-			Field { label: "Estimate (minutes)",
-				input {
-					class: "client-input",
-					r#type: "number",
-					inputmode: "numeric",
-					min: "0",
-					max: "10080",
-					disabled,
-					value: if metadata.minutes == 0 { String::new() } else { metadata.minutes.to_string() },
-					oninput: move |event| {
-						let value = event.value();
-						if value.trim().is_empty() {
-							draft.write().metadata.minutes = 0;
-						} else if let Ok(minutes) = value.trim().parse::<u32>() {
-							draft.write().metadata.minutes = minutes.min(10080);
-						}
-					},
-				}
 			}
 			Field { label: "Priority",
 				div { class: "editor-row",
@@ -1810,6 +1801,7 @@ mod media_tests {
 		let details = html.find("aria-label=\"Details\"").unwrap();
 		let organization = html.find("aria-label=\"Organization\"").unwrap();
 		assert!(html[occurrence..details].contains(">Repeat</span>"));
+		assert!(html[occurrence..details].contains("aria-label=\"Length\""));
 		assert!(html[details..organization].contains(">Add location</button>"));
 		for shown in [
 			"aria-label=\"Occurrence\"",
@@ -1819,7 +1811,6 @@ mod media_tests {
 			"aria-label=\"Deadline\"",
 			"Add project",
 			"Add label",
-			"Estimate (minutes)",
 			">P1<",
 			"goes to the Inbox",
 		] {
@@ -1827,6 +1818,7 @@ mod media_tests {
 		}
 		for gone in [
 			"Task details",
+			"Estimate (minutes)",
 			"YYYY-MM-DD",
 			"Clear due date",
 			"Deadline time",
