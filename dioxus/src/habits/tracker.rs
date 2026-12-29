@@ -1,8 +1,7 @@
 use super::*;
 use crate::day_picker::DayPicker;
-use crate::fitness::moving;
 use crate::food::widgets::{Icon, icon};
-use crate::page_title;
+use crate::{page_title, tracker_nav};
 use model::tracker::{self, Tab};
 use zenosyne_core::quick_menu;
 
@@ -40,6 +39,21 @@ pub(super) fn tabs(
 	let picker_today = crate::day::today(settings);
 	let timeline = (tab == Tab::Home)
 		.then(|| home(ctx, library, computed, schedule, settings.day_start_hour()));
+	let bar = Tab::ALL.map(|tab| tracker_nav::Tab {
+		page: tab,
+		label: tab.label(),
+		icon: tab.icon(),
+	});
+	let add = rsx! {
+		button { class: tracker_nav::ADD, r#type: "button", aria_label: "Add habit", title: "Add habit",
+			onclick: move |_| {
+				let mut ui = ui.write();
+				ui.confirm_delete = None;
+				ui.page = Page::Form(Box::default());
+			},
+			{icon(Icon::Plus, tracker_nav::PLUS)}
+		}
+	};
 	rsx! {
 		main { class: "food-page habits-tracker", aria_label: "Habits",
 			if tab == Tab::Home {
@@ -62,32 +76,7 @@ pub(super) fn tabs(
 					Tab::Settings => preferences(ctx, library),
 				}
 			}
-			nav { class: "food-nav", aria_label: "Habits",
-				{tab_button(ui, tab, Tab::Home)}
-				button { class: "food-nav-add", r#type: "button", aria_label: "Add habit", title: "Add habit",
-					onclick: move |_| {
-						let mut ui = ui.write();
-						ui.confirm_delete = None;
-						ui.page = Page::Form(Box::default());
-					},
-					{icon(Icon::Plus, 26)}
-				}
-				{tab_button(ui, tab, Tab::Statistics)}
-				{tab_button(ui, tab, Tab::Settings)}
-			}
-		}
-	}
-}
-
-fn tab_button(mut ui: Signal<Ui>, current: Tab, tab: Tab) -> Element {
-	rsx! {
-		button {
-			class: "food-nav-item",
-			r#type: "button",
-			aria_current: (current == tab).then_some("page"),
-			onclick: move |_| ui.write().tab = tab,
-			{moving(tab.icon(), 24)}
-			span { "{tab.label()}" }
+			{tracker_nav::view("Habits", bar, tab, Some(add), move |tab| ui.write().tab = tab)}
 		}
 	}
 }

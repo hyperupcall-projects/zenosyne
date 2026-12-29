@@ -2099,13 +2099,13 @@ mod tests {
 				"No habits yet. Press + to add one.",
 			],
 		);
-		let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+		let (_, nav) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 		use zenosyne_core::{motion::icon::Icon, theme::tab_icons::TabIcon};
 		let sunrise = Icon::Tab(TabIcon::Sunrise).class(0);
 		let places = [
 			&sunrise,
 			"<span>Today</span>",
-			"food-nav-add",
+			"tracker-nav-add",
 			"<span>Statistics</span>",
 			"<span>Settings</span>",
 		]

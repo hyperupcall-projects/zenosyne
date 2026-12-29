@@ -2,16 +2,6 @@
 
 /* On top of the Food Tracker's page, title and tabs (food.css). */
 
-/* The middle column stays free, so that the tabs are where the trackers with
-   a button between them have theirs. */
-.food-nav.screen-time-nav {
-    grid-template-columns: 1fr 1fr 76px 1fr 1fr;
-}
-
-.screen-time-nav > :nth-child(3) {
-    grid-column: 4;
-}
-
 /* The cards are the trackers' too. */
 .screen-time-body .settings-section {
     padding: 14px;

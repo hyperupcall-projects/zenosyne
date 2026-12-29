@@ -544,7 +544,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		assert!(head.ends_with(&format!("</svg>{title}")), "{head}");
 		assert!(head.contains("var(--footer-screen-time-0)"), "{head}");
 		// The tabs come after everything else on the page.
-		let (_, nav) = rest.split_once("<nav class=\"food-nav").unwrap();
+		let (_, nav) = rest.split_once("<nav class=\"tracker-nav").unwrap();
 		let mut from = 0;
 		for (label, picture) in [
 			("Today", TabIcon::Sunrise),

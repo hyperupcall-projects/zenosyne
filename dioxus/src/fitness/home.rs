@@ -15,6 +15,7 @@ use zenosyne_core::quick_menu;
 use super::{Data, Screen, Tab, Tracker, device, files, parts, record, today};
 use crate::fan::{Circle, fan};
 use crate::food::widgets::{Dialog, Icon, icon};
+use crate::tracker_nav;
 
 /// How many workouts are listed until more are asked for.
 const PAGE: usize = 30;
@@ -267,11 +268,11 @@ pub fn add(tracker: Tracker) -> Element {
 	fan(
 		"fitness-add",
 		"Record or add a workout",
-		("fit-nav-fan", "fit-nav-add"),
+		tracker_nav::FAN,
 		std::time::Duration::ZERO,
 		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
-		icon(Icon::Plus, 26),
+		icon(Icon::Plus, tracker_nav::PLUS),
 	)
 }
 

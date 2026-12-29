@@ -53,7 +53,7 @@ use zenosyne_core::{footer, quick_menu};
 use crate::ai_input::CaptureIcons;
 use crate::editor::worker;
 use crate::fan::{Circle, fan};
-use crate::fitness::moving;
+use crate::tracker_nav;
 use dialogs::Dialog;
 pub(crate) use today::DayFood;
 use widgets::{Icon, icon};
@@ -85,11 +85,11 @@ impl Tab {
 		}
 	}
 
-	fn picture(self) -> Element {
+	fn icon(self) -> TabIcon {
 		match self {
-			Self::Home => moving(TabIcon::Sunrise, 24),
-			Self::Statistics => moving(TabIcon::Statistics, 24),
-			Self::Settings => moving(TabIcon::Sliders, 24),
+			Self::Home => TabIcon::Sunrise,
+			Self::Statistics => TabIcon::Statistics,
+			Self::Settings => TabIcon::Sliders,
 		}
 	}
 }
@@ -727,40 +727,28 @@ fn ways(tracker: Tracker) -> Vec<Circle> {
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
 	let tab = tracker.tab;
-	let button = |item: Tab| {
-		rsx! {
-			button {
-				key: "{item.label()}",
-				class: "food-nav-item",
-				r#type: "button",
-				aria_current: (tab() == item).then_some("page"),
-				onclick: move |_| tracker.go(item),
-				{item.picture()}
-				span { "{item.label()}" }
-			}
-		}
-	};
+	let tabs = Tab::ALL.map(|tab| tracker_nav::Tab {
+		page: tab,
+		label: tab.label(),
+		icon: tab.icon(),
+	});
 	let circles = ways(tracker);
 	// What does not fit around the button goes above the rest.
 	let inner = circles.len().min(quick_menu::RING);
 	let add = fan(
 		"food-add",
 		"Add food or water",
-		("food-nav-fan", "food-nav-add"),
+		tracker_nav::FAN,
 		std::time::Duration::ZERO,
 		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
-		icon(Icon::Plus, 26),
+		icon(Icon::Plus, tracker_nav::PLUS),
 	);
 	rsx! {
 		if tab() != Tab::Home {
 			Back { undo: move |()| tracker.go(Tab::Home) }
 		}
-		nav { class: "food-nav", aria_label: "Food Tracker",
-			{Tab::ALL[..1].iter().map(|item| button(*item))}
-			{add}
-			{Tab::ALL[1..].iter().map(|item| button(*item))}
-		}
+		{tracker_nav::view("Food Tracker", tabs, tab(), Some(add), move |tab| tracker.go(tab))}
 	}
 }
 

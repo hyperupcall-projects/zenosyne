@@ -29,7 +29,7 @@ const opened = () => document.querySelector('.quick-menu[data-open]');
 const toggleOf = menu => menu.querySelector('.quick-toggle');
 // The footer's two buttons and the one in the middle of each tracker's bar. That
 // of Habits opens a form instead of a menu.
-const middleButton = target => target.closest?.('.quick-toggle, .food-nav-add');
+const middleButton = target => target.closest?.('.quick-toggle, .tracker-nav-add');
 const isQuickNav = menu => menu.matches('.quick-left, .quick-right');
 const degrees = (dx, dy) => Math.atan2(-dy, dx) * 180 / Math.PI;
 const apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);

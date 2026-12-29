@@ -2,9 +2,9 @@
    SPDX-FileCopyrightText: OpenNutriTracker contributors */
 /* ------------------------------------------------------------ food tracker */
 
-/* OpenNutriTracker's layout: cards with room to breathe, a raised
-   button between the tabs, and one ring that says what is left of the day.
-   The colors, type and edges are the app's own. */
+/* OpenNutriTracker's layout: cards with room to breathe, a button
+   between the tabs, and one ring that says what is left of the day. The colors,
+   type and edges are the app's own. */
 .food-page {
     --food-track: color-mix(in srgb, var(--on-card) 10%, var(--card));
     position: relative;
@@ -90,7 +90,7 @@
 }
 
 /* The buttons that are cards, rows or tiles. */
-:is(.food-page, .food-dialog) :is(.food-chip, .food-entry, .food-row, .food-tile, .food-add-row, .food-round, .food-fold, .food-fast-banner, .food-nav-item, .food-nav-add, .food-day),
+:is(.food-page, .food-dialog) :is(.food-chip, .food-entry, .food-row, .food-tile, .food-add-row, .food-round, .food-fold, .food-fast-banner, .tracker-nav-add, .food-day),
 .day-food {
     appearance: none;
     font: inherit;
@@ -134,99 +134,120 @@
 
 /* ------------------------------------------------------------ navigation */
 
-.food-nav {
+/* The bar of tabs under every tracker; see tracker_nav.rs. */
+.tracker-nav {
     flex: none;
-    position: relative;
     display: grid;
-    /* Today alone on the left, and the button in the middle. */
-    grid-template-columns: 2fr 76px 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(48px, 1fr);
     align-items: center;
-    --food-add-rise: -26px;
-    /* Leave room for the quick menu buttons rising out of the footer below. */
-    padding: 4px max(8px, calc(50% - 280px)) 14px;
-    background: var(--card);
-    color: var(--on-card);
-    border-top: 1px solid var(--hairline);
-    box-shadow: var(--shadow-bar-up);
+    min-height: 54px;
+    padding-inline: max(5px, calc(50% - 280px));
+    background: var(--accent-faint);
+    border-top: 1px solid var(--edge);
+    box-shadow: inset var(--shadow-button);
 }
 
-:is(.food-page, .food-dialog) .food-nav-item {
+.btn.tracker-nav-item {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    min-height: 48px;
     justify-content: center;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 48px;
     padding: 0;
+    border: 1px solid transparent;
     background: transparent;
-    border: 0;
-    border-radius: var(--radius-control);
-    color: var(--muted);
-    font-size: 12px;
+    color: var(--on-card);
+    box-shadow: none;
+    font-size: 11px;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1.12;
 }
 
-.food-nav-item > .food-icon {
-    width: 22px;
-    height: 22px;
+/* The only tab on its side, which keeps the button in the middle. */
+.tracker-nav-wide {
+    grid-column: span 2;
 }
 
-.food-page .food-nav-item[aria-current="page"] {
+.btn.tracker-nav-item:hover {
+    background: var(--accent-faint-hover);
+}
+
+.btn.tracker-nav-item[aria-current="page"] {
+    background: var(--card);
     color: var(--accent);
+    border-color: var(--hairline);
+    box-shadow: var(--shadow-nav);
+    font-weight: 750;
 }
 
-.food-page .food-nav-add {
+.food-page .tracker-nav-item:focus-visible {
+    outline-offset: -2px;
+}
+
+/* As tall as the tabs beside it, and so inside the bar. */
+.food-page .tracker-nav-add {
     justify-self: center;
     display: grid;
     place-items: center;
-    width: 58px;
-    height: 58px;
-    margin-top: var(--food-add-rise);
+    width: 48px;
+    height: 48px;
     padding: 0;
     background: var(--accent);
     color: var(--on-accent);
-    border: 0;
-    border-radius: var(--radius-card);
-    /* Cuts it out of the bar. */
-    box-shadow: var(--shadow-round), 0 0 0 6px var(--bg);
+    border: 1px solid var(--accent-edge);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
 }
 
-.food-nav-add:active {
+.food-page .tracker-nav-add:active,
+.food-page .tracker-nav-fan[data-open] .tracker-nav-add {
     background: var(--accent-hover);
 }
 
-/* What the button fans out stands around it as the quick menu's circles do. */
-.food-nav-fan {
-    --quick-button: 58px;
-    --quick-foot: 0px;
-    justify-self: center;
-    width: 58px;
-    height: 58px;
-    margin-top: var(--food-add-rise);
+.food-page .tracker-nav-add svg {
+    width: 24px;
+    height: 24px;
 }
 
-.food-page .food-nav-fan .food-nav-add {
-    margin-top: 0; /* The fan itself is raised. */
-    /* The slide belongs to the script; the system must not take the finger away. */
+/* What the button fans out stands around it as the quick menu's circles do. */
+.tracker-nav-fan {
+    --quick-button: 48px;
+    --quick-foot: 0px;
+    height: 48px;
+}
+
+/* The slide belongs to the script; the system must not take the finger away. */
+.food-page .tracker-nav-fan .tracker-nav-add {
     touch-action: none;
 }
 
 /* Keep both words visible on the recipe and manual circles. */
-.food-nav-fan .quick-name {
+.tracker-nav-fan .quick-name {
     max-width: calc(100% - 4px);
     white-space: normal;
     text-align: center;
     text-wrap: balance;
 }
 
-.food-nav-fan .quick-toggle svg {
-    width: 26px;
-    height: 26px;
+[data-motion="off"] .tracker-nav-fan :is(.quick-scrim, .quick-action) {
+    transition: none;
 }
 
-[data-motion="off"] .food-nav-fan :is(.quick-scrim, .quick-action) {
-    transition: none;
+/* A taller footer under the bar, for its round buttons to stay clear of the
+   tabs' names. What opens over the footer goes by its height too. */
+.app:has(.tracker-nav) {
+    --footer-height: 40px;
+}
+
+.app:has(.tracker-nav) .panel-footer {
+    box-shadow: none;
+}
+
+.app:has(.tracker-nav) :is(.quick-left, .quick-right) .quick-toggle {
+    box-shadow: var(--shadow-button);
 }
 
 .food-head {

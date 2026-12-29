@@ -15,30 +15,30 @@
     body { margin: 0; }
     #result { flex: 1; margin: 0; overflow: auto; }
 </style>
-<!-- As fan.rs, app/calendar_view.rs and food/mod.rs lay it out. -->
+<!-- As fan.rs, app/calendar_view.rs and tracker_nav.rs lay it out. -->
 <div class="app">
     <pre id="result" data-status="running">Running…</pre>
     <main class="food-page">
-        <nav class="food-nav">
-            <button class="food-nav-item" aria-current="page">
-                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M7 15.5a5 5 0 0 1 10 0M12 3.5v2.5M5 7l1.7 1.7M19 7l-1.7 1.7M3 15.5h18M6.5 19.8H10m4 0h3.5"/></svg>
+        <nav class="tracker-nav">
+            <button class="btn tracker-nav-item tracker-nav-wide" aria-current="page">
+                <svg class="food-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M7 15.5a5 5 0 0 1 10 0M12 3.5v2.5M5 7l1.7 1.7M19 7l-1.7 1.7M3 15.5h18M6.5 19.8H10m4 0h3.5"/></svg>
                 <span>Today</span>
             </button>
-            <div class="quick-menu food-nav-fan" id="tracker-menu" style="--quick-outer:112px;">
+            <div class="quick-menu tracker-nav-fan" id="tracker-menu" style="--quick-outer:112px;">
                 <div class="quick-scrim"></div>
                 <div class="quick-actions" role="menu" aria-label="Add">
                     <button class="quick-action" style="--reach:112px;--x:-0.5736;--y:0.8192;" role="menuitem" aria-label="Food"><span class="quick-name">Food</span></button>
                     <button class="quick-action" style="--reach:112px;--x:0.5736;--y:0.8192;" role="menuitem" aria-label="Water: 1050 / 1700 ml"><span class="quick-name">Water</span></button>
                     <div class="quick-caption" aria-hidden="true"></div>
                 </div>
-                <button class="quick-toggle food-nav-add" aria-label="Add" aria-expanded="false"></button>
+                <button class="quick-toggle tracker-nav-add" aria-label="Add" aria-expanded="false"></button>
             </div>
-            <button class="food-nav-item">
-                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 20v-7M12 20V4m6 16V9"/></svg>
+            <button class="btn tracker-nav-item">
+                <svg class="food-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 20v-7M12 20V4m6 16V9"/></svg>
                 <span>Statistics</span>
             </button>
-            <button class="food-nav-item">
-                <svg class="food-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7.5h8.4m5.2 0H20M4 16.5h2.4m5.2 0H20"/><circle cx="15" cy="7.5" r="2.6"/><circle cx="9" cy="16.5" r="2.6"/></svg>
+            <button class="btn tracker-nav-item">
+                <svg class="food-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7.5h8.4m5.2 0H20M4 16.5h2.4m5.2 0H20"/><circle cx="15" cy="7.5" r="2.6"/><circle cx="9" cy="16.5" r="2.6"/></svg>
                 <span>Settings</span>
             </button>
         </nav>
@@ -249,14 +249,26 @@
             same([picked, open()], [['Text'], false], 'a new press');
         },
         'the compact tracker bar keeps its labels clear of the footer buttons': () => {
-            const nav = document.querySelector('.food-nav');
+            const nav = document.querySelector('.tracker-nav');
             const footerButtons = [toggle, document.querySelector('#views-menu .quick-toggle')];
             assert(nav.getBoundingClientRect().height < 75, 'shorter than the previous bar');
-            for (const tab of nav.querySelectorAll('.food-nav-item')) {
+            for (const tab of nav.querySelectorAll('.tracker-nav-item')) {
                 assert(tab.getBoundingClientRect().height >= 48, 'still big enough to tap');
                 const label = tab.querySelector('span').getBoundingClientRect();
                 assert(footerButtons.every(button => label.bottom + 2 <= button.getBoundingClientRect().top),
                     `${tab.innerText} clears the quick menus`);
+            }
+        },
+        "a tracker's + is a square inside its bar": () => {
+            const bar = document.querySelector('.tracker-nav').getBoundingClientRect();
+            const plus = document.querySelector('#tracker-menu .quick-toggle'), box = plus.getBoundingClientRect();
+            same([box.width, box.height], [48, 48], 'as tall as the tabs');
+            assert(box.top >= bar.top && box.bottom <= bar.bottom, 'inside the bar');
+            assert(Math.abs(middle(plus).x - innerWidth / 2) < 1, 'in the middle');
+            assert(getComputedStyle(plus).borderRadius !== '50%', 'not round');
+            for (const other of document.querySelectorAll('.quick-left > .quick-toggle, .quick-right > .quick-toggle')) {
+                const round = other.getBoundingClientRect();
+                assert(round.right <= box.left || round.left >= box.right || round.top >= box.bottom, 'clear of the footer');
             }
         },
         "a tracker's + is a menu of its own, with one row": () => {
@@ -294,8 +306,8 @@
         'a touch on a middle button never becomes a long press, and still taps': () => {
             // As habits/tracker.rs has it: a button that opens no menu.
             const add = document.createElement('button');
-            add.className = 'food-nav-add';
-            add.style.cssText = 'position:fixed;left:0;top:200px;width:58px;height:58px;z-index:50';
+            add.className = 'tracker-nav-add';
+            add.style.cssText = 'position:fixed;left:0;top:200px;z-index:50';
             document.querySelector('.food-page').append(add);
             let clicks = 0;
             add.onclick = () => clicks++;

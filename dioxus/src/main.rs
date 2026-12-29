@@ -61,6 +61,7 @@ mod summary;
 mod task_bulk;
 mod task_list;
 mod time_span;
+mod tracker_nav;
 mod travel;
 mod warnings;
 #[cfg(any(target_os = "android", test))]

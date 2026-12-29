@@ -958,7 +958,7 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 #[test]
 fn four_labelled_tabs_flank_the_add_button() {
 	let html = render("tabs", true, unchanged, |_| {}, ">Log<");
-	let (_, nav) = html.split_once(r#"<nav class="fit-nav""#).unwrap();
+	let (_, nav) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let picture = |tab| zenosyne_core::motion::icon::Icon::Tab(tab).class(0);
 	let places = [
@@ -967,12 +967,12 @@ fn four_labelled_tabs_flank_the_add_button() {
 		at("<span>Today</span>"),
 		at(&picture(TabIcon::Workouts)),
 		at("<span>Workouts</span>"),
-		at("fit-nav-add"),
+		at("tracker-nav-add"),
 		at("<span>Statistics</span>"),
 		at("<span>Settings</span>"),
 	];
 	assert!(places.is_sorted(), "{nav}");
-	assert_eq!(nav.matches("fit-nav-item").count(), 4, "{nav}");
+	assert_eq!(nav.matches("tracker-nav-item").count(), 4, "{nav}");
 }
 
 #[test]
@@ -1006,7 +1006,7 @@ fn workouts_shows_today_and_older_workouts_and_back_returns_to_today() {
 		assert!(back.is_empty());
 		press_named(&mut dom, &edits, |label| label == "Workouts");
 		let html = dioxus_ssr::render(&dom);
-		let (body, _) = html.split_once(r#"<nav class="fit-nav""#).unwrap();
+		let (body, _) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 		assert_all(
 			body,
 			&["Along the river", "6.80 km", "Ski touring", "Show more"],

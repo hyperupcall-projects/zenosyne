@@ -55,7 +55,7 @@ use zenosyne_core::theme::tab_icons::TabIcon;
 use crate::day_picker::DayPicker;
 use crate::editor::worker;
 use crate::food::widgets::{Icon, icon};
-use crate::page_title;
+use crate::{page_title, tracker_nav};
 pub(crate) use parts::moving;
 pub(crate) use settings::StepCounting;
 
@@ -767,35 +767,22 @@ fn Tabs(message: Option<Element>) -> Element {
 	}
 }
 
-/// The tabs along the bottom, with the button that adds between them. Each
-/// picture moves when pressed.
+/// The tabs along the bottom, with the button that adds between them.
 #[component]
 fn Navigation() -> Element {
 	let tracker = use_context::<Tracker>();
 	let tab = tracker.tab;
-	let button = |item: Tab| {
-		rsx! {
-			button {
-				key: "{item.label()}",
-				class: "btn fit-nav-item",
-				r#type: "button",
-				aria_label: item.label(),
-				aria_current: (tab() == item).then_some("page"),
-				onclick: move |_| tracker.go(item),
-				{parts::moving(item.icon(), 20)}
-				span { "{item.label()}" }
-			}
-		}
-	};
+	let tabs = Tab::ALL.map(|tab| tracker_nav::Tab {
+		page: tab,
+		label: tab.label(),
+		icon: tab.icon(),
+	});
+	let add = home::add(tracker);
 	rsx! {
 		if tab() != Tab::Home {
 			Back { undo: move |()| tracker.go(Tab::Home) }
 		}
-		nav { class: "fit-nav", aria_label: "Cardio",
-			{Tab::ALL[..2].iter().map(|item| button(*item))}
-			{home::add(tracker)}
-			{Tab::ALL[2..].iter().map(|item| button(*item))}
-		}
+		{tracker_nav::view("Cardio", tabs, tab(), Some(add), move |tab| tracker.go(tab))}
 	}
 }
 

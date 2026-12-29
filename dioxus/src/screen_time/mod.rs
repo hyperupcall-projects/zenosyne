@@ -36,8 +36,8 @@ use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::day_picker::DayPicker;
 use crate::editor::worker;
-use crate::fitness::moving;
 use crate::page_title;
+use crate::tracker_nav;
 
 pub(crate) use device::Access;
 
@@ -268,28 +268,21 @@ fn Shell() -> Element {
 	}
 }
 
-/// The tabs along the bottom. Nothing is added here, so the middle is left
-/// free for the quick menu's button, which rises out of the footer below.
+/// The tabs along the bottom. Nothing is added here, so they have the whole bar.
 #[component]
 fn Navigation() -> Element {
 	let state = use_context::<ScreenTime>();
+	let shown = (state.tab)();
+	let tabs = Tab::ALL.map(|tab| tracker_nav::Tab {
+		page: tab,
+		label: tab.label(),
+		icon: tab.icon(),
+	});
 	rsx! {
-		if (state.tab)() != Tab::Home {
+		if shown != Tab::Home {
 			Back { undo: move |()| state.go(Tab::Home) }
 		}
-		nav { class: "food-nav screen-time-nav", aria_label: "Screen Time",
-			for item in Tab::ALL {
-				button {
-					key: "{item.label()}",
-					class: "food-nav-item",
-					r#type: "button",
-					aria_current: ((state.tab)() == item).then_some("page"),
-					onclick: move |_| state.go(item),
-					{moving(item.icon(), 24)}
-					span { "{item.label()}" }
-				}
-			}
-		}
+		{tracker_nav::view("Screen Time", tabs, shown, None, move |tab| state.go(tab))}
 	}
 }
 

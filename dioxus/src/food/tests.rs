@@ -287,7 +287,7 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	// In the order it was eaten.
 	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
 	// The day is not split into meals, and nothing over it can be changed.
-	let (page, _) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let (page, _) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 	assert!(!page.contains("Add food"), "one button adds: {page}");
 	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " ml"] {
 		assert!(!page.contains(gone), "{gone}: {page}");
@@ -416,16 +416,16 @@ fn hidden_parts_stay_hidden() {
 #[test]
 fn today_is_the_only_tab_beside_the_statistics_and_settings() {
 	let html = render("tabs", true, unchanged, |_| {}, "Calories left");
-	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
+	let (_, nav) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let places = [
 		at("<span>Today</span>"),
-		at("food-nav-add"),
+		at("tracker-nav-add"),
 		at("<span>Statistics</span>"),
 		at("<span>Settings</span>"),
 	];
 	assert!(places.is_sorted(), "{nav}");
-	assert_eq!(nav.matches("food-nav-item").count(), 3, "{nav}");
+	assert_eq!(nav.matches("tracker-nav-item").count(), 3, "{nav}");
 	// The button fans out the ways to add, and nothing else.
 	assert_eq!(nav.matches(r#"role="menuitem""#).count(), 5, "{nav}");
 	let ways = [
@@ -1350,7 +1350,7 @@ fn a_label_that_was_read_is_checked_as_a_new_food() {
 
 #[test]
 fn a_day_without_food_has_no_section_for_it() {
-	let html = render("home-empty", false, unchanged, |_| {}, "food-nav");
+	let html = render("home-empty", false, unchanged, |_| {}, "tracker-nav");
 	assert!(!html.contains("<h3>Food</h3>"), "{html}");
 }
 
