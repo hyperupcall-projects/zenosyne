@@ -10,8 +10,10 @@
     // The press that has just ended was no tap, whatever the browser makes of it.
     let taken = false;
 
-    // The numbers of zenosyne_core::hold_menu, from the stylesheet.
-    const measure = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--hold-${name}`));
+    // The numbers of zenosyne_core::hold_menu, from the stylesheet, and from the
+    // menu's own markup how long its button is held.
+    const measure = (name, of = document.documentElement) =>
+        parseFloat(getComputedStyle(of).getPropertyValue(`--hold-${name}`));
     const opened = () => document.querySelector('.hold-menu[data-open]');
     const buttonOf = menu => document.querySelector(`[data-hold="${menu.id}"]`);
     const rowsOf = menu => [...menu.querySelectorAll('.hold-row')];
@@ -76,7 +78,7 @@
             const pressed = press;
             button.setAttribute('data-pressed', '');
             menu.setAttribute('data-pressing', '');
-            press.timer = setTimeout(() => { pressed.opened = true; open(menu); }, measure('time'));
+            press.timer = setTimeout(() => { pressed.opened = true; open(menu); }, measure('time', menu));
         }
         try { button.setPointerCapture(e.pointerId); } catch { /* The pointer is already gone. */ }
     });

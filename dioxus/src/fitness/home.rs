@@ -285,6 +285,7 @@ pub fn add(tracker: Tracker) -> Element {
 		"fitness-add",
 		"Record or add a workout",
 		("fit-nav-fan", "fit-nav-add"),
+		std::time::Duration::ZERO,
 		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
 		icon(Icon::Plus, 26),

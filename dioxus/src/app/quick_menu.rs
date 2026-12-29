@@ -238,6 +238,7 @@ fn QuickMenu(side: Side, can_create: bool) -> Element {
 		id,
 		side.label(),
 		(class, ""),
+		config.read().mobile.hold(menu::Buttons::Round),
 		&menu::spots(side, &chosen.counts()),
 		circles.collect(),
 		button_picture(side),

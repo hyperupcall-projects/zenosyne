@@ -212,6 +212,7 @@ fn quick_menu<'a>(state: &State, side: Side, size: Size, width: f32) -> QuickMen
 	QuickMenu {
 		side,
 		open: state.popup == Some(Popup::QuickMenu(side)),
+		hold: state.config.mobile.hold(menu::Buttons::Round),
 		width,
 		button: button_size(width),
 		scale,
@@ -401,6 +402,8 @@ impl Widget<Message, Theme, Renderer> for QuickMenus<'_> {
 struct QuickMenu<'a> {
 	side: Side,
 	open: bool,
+	/// How long it is held before it opens.
+	hold: Duration,
 	/// The footer's width, and the button's.
 	width: f32,
 	button: f32,
@@ -421,6 +424,8 @@ struct Press {
 	at: Point,
 	started: Instant,
 	was_open: bool,
+	/// It has been held long enough, or slid, and the circles are out.
+	opened: bool,
 	slid: bool,
 	circle: Option<usize>,
 }
@@ -751,10 +756,11 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 						at,
 						started: Instant::now(),
 						was_open: self.open,
+						opened: self.open || self.hold.is_zero(),
 						slid: false,
 						circle: None,
 					});
-					if !self.open {
+					if !self.open && self.hold.is_zero() {
 						shell.publish(open(true));
 					}
 					shell.capture_event();
@@ -770,7 +776,14 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			Event::Mouse(mouse::Event::CursorMoved { .. })
 			| Event::Touch(touch::Event::FingerMoved { .. }) => {
 				if let (Some(press), Some(point)) = (&mut state.press, point) {
-					self.slide(bounds, press, point);
+					// A slide opens it without waiting.
+					if !press.opened && press.at.distance(point) >= menu::PICK * self.scale {
+						press.opened = true;
+						shell.publish(open(true));
+					}
+					if press.opened {
+						self.slide(bounds, press, point);
+					}
 					shell.capture_event();
 				}
 				state.hovered = point
@@ -781,8 +794,13 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			| Event::Touch(touch::Event::FingerLifted { .. }) => {
 				if let Some(press) = state.press.take() {
 					state.hovered = None;
-					if !self.choose(press.circle, shell)
-						&& (press.slid || press.was_open || press.started.elapsed() >= HOLD)
+					if !press.opened {
+						// It was a click, which leaves them open.
+						shell.publish(open(true));
+					} else if !self.choose(press.circle, shell)
+						&& (press.slid
+							|| press.was_open
+							|| press.started.elapsed() >= self.hold + HOLD)
 					{
 						shell.publish(open(false));
 					}
@@ -795,7 +813,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 				}
 			}
 			Event::Touch(touch::Event::FingerLost { .. }) => {
-				if state.press.take().is_some() {
+				if state.press.take().is_some_and(|press| press.opened) {
 					shell.publish(open(false));
 				}
 				state.clicked = None;
@@ -809,6 +827,15 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			_ => {}
 		}
 		let now = Instant::now();
+		if let Some(press) = state.press.as_mut().filter(|press| !press.opened) {
+			let opens = press.started + self.hold;
+			if now >= opens {
+				press.opened = true;
+				shell.publish(open(true));
+			} else {
+				shell.request_redraw_at(opens);
+			}
+		}
 		if !self.open {
 			state.hovered = None;
 			state.clicked = None;
@@ -1323,6 +1350,54 @@ mod tests {
 		));
 		apply(&mut state, messages);
 		assert_eq!(state.popup, None);
+	}
+
+	#[test]
+	fn a_slower_button_waits_for_a_hold_but_not_for_a_click_or_a_slide() {
+		use zenosyne_core::quick_menu::{Buttons, Pace};
+		let opens = |messages: &[Message]| {
+			let open = |message: &&Message| {
+				matches!(
+					message,
+					Message::Navigation(NavigationMessage::QuickMenu(Side::Right, true))
+				)
+			};
+			messages.iter().filter(open).count()
+		};
+		let slow = || {
+			let mut state = state();
+			let edit = Edit::Pace(Buttons::Round, Pace::Slow);
+			state.config.mobile.edit(edit);
+			state
+		};
+		let hold = Pace::Slow.hold(Buttons::Round);
+		// Presses, waits, and then goes on or lets go.
+		let press = |state: &State, wait: Duration, release: bool| -> Vec<Message> {
+			let mut ui = simulator(state, 400.0);
+			let button = ui.find(Id::new(id(Side::Right))).unwrap().bounds();
+			ui.point_at(button.center());
+			let left = mouse::Button::Left;
+			ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(left))]);
+			std::thread::sleep(wait);
+			let frame = iced::window::Event::RedrawRequested(Instant::now());
+			ui.simulate([Event::Window(frame)]);
+			if release {
+				ui.simulate([Event::Mouse(mouse::Event::ButtonReleased(left))]);
+			}
+			ui.into_messages().collect()
+		};
+		let state = slow();
+		assert_eq!(opens(&press(&state, Duration::ZERO, false)), 0, "not yet");
+		assert_eq!(opens(&press(&state, hold, false)), 1, "once it was held");
+		let mut clicked = slow();
+		let messages = press(&clicked, Duration::ZERO, true);
+		apply(&mut clicked, messages);
+		assert_eq!(clicked.popup, Some(Popup::QuickMenu(Side::Right)));
+		let mut slid = slow();
+		slide(&mut slid, Choice::Open(Page::Life));
+		assert_eq!((slid.screen, slid.popup), (Screen::Life, None));
+		// The wide buttons have a pace of their own.
+		assert_eq!(slid.config.mobile.pace(Buttons::Wide), Pace::Normal);
 	}
 
 	#[test]

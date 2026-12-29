@@ -7,6 +7,9 @@
 //! The desktop and the phone lay the circles out and aim at them by the same
 //! numbers. The phone's `quick_menu.js` aims as [`aim`] does.
 
+use std::fmt;
+use std::time::Duration;
+
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
@@ -889,6 +892,65 @@ pub enum Part {
 	Box(Slot, usize),
 }
 
+/// The two kinds of buttons in the footer that open something when held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Buttons {
+	/// The two that fan out circles.
+	Round,
+	/// The three with [boxes](Stack).
+	Wide,
+}
+
+impl Buttons {
+	pub const ALL: [Self; 2] = [Self::Round, Self::Wide];
+
+	/// What Settings calls the choice of their [`Pace`].
+	pub fn pace_title(self) -> &'static str {
+		match self {
+			Self::Round => "How fast round buttons open",
+			Self::Wide => "How fast wide buttons open",
+		}
+	}
+}
+
+/// How soon a button in the footer opens while it is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Pace {
+	Slow,
+	Normal,
+	Fast,
+}
+
+impl Pace {
+	pub const ALL: [Self; 3] = [Self::Slow, Self::Normal, Self::Fast];
+
+	/// How long the button is held before it opens. A slide toward what is in it
+	/// opens it sooner, and so does a tap on a round one.
+	pub const fn hold(self, buttons: Buttons) -> Duration {
+		let normal = crate::hold_menu::HOLD.as_millis() as u64;
+		Duration::from_millis(match (buttons, self) {
+			(Buttons::Round, Self::Slow) => 300,
+			(Buttons::Round, Self::Normal) => 150,
+			// As it is pressed.
+			(Buttons::Round, Self::Fast) => 0,
+			(Buttons::Wide, Self::Slow) => 650,
+			(Buttons::Wide, Self::Normal) => normal,
+			(Buttons::Wide, Self::Fast) => 250,
+		})
+	}
+}
+
+impl fmt::Display for Pace {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.write_str(match self {
+			Self::Slow => "Slow",
+			Self::Normal => "Normal",
+			Self::Fast => "Fast",
+		})
+	}
+}
+
 /// What Settings draws over the footer, one at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Menu {
@@ -938,7 +1000,8 @@ pub enum Edit {
 	/// Take a circle away, and its rung with it if it was the last there.
 	Remove(Place),
 	/// The usual circles or boxes of one menu again, and the usual wide buttons,
-	/// which are what Settings draws together. The other menus stay as they are.
+	/// which are what Settings draws together. The other menus stay as they are, and
+	/// so does how fast they open.
 	Reset(Menu),
 	/// Give a wide button something else to do. Others may do the same.
 	ChooseWide(Slot, Wide),
@@ -948,6 +1011,8 @@ pub enum Edit {
 	AddBox(Slot),
 	/// Take a box away. Without any, holding the button does nothing.
 	RemoveBox(Slot, usize),
+	/// How soon one kind of button opens.
+	Pace(Buttons, Pace),
 }
 
 /// What the footer's buttons and the power button's menu do, on every device.
@@ -964,6 +1029,10 @@ pub struct MobileSettings {
 	/// What holding each of them opens.
 	#[serde(rename = "hold_menus")]
 	pub held: [Stack; 3],
+	#[serde(rename = "quick_menu_pace")]
+	pub round_pace: Pace,
+	#[serde(rename = "hold_menu_pace")]
+	pub wide_pace: Pace,
 	/// What holding the power button shows.
 	pub power_menu: crate::tilt_menu::TiltMenu,
 }
@@ -975,6 +1044,8 @@ impl Default for MobileSettings {
 			right: Fan::usual(Side::Right),
 			wide: Wide::USUAL,
 			held: Slot::ALL.map(Stack::usual),
+			round_pace: Pace::Fast,
+			wide_pace: Pace::Normal,
 			power_menu: Default::default(),
 		}
 	}
@@ -1006,6 +1077,18 @@ impl MobileSettings {
 	/// The boxes that holding a wide button opens.
 	pub fn held(&self, slot: Slot) -> &Stack {
 		&self.held[slot as usize]
+	}
+
+	/// How soon one kind of button opens while it is held.
+	pub fn pace(&self, buttons: Buttons) -> Pace {
+		match buttons {
+			Buttons::Round => self.round_pace,
+			Buttons::Wide => self.wide_pace,
+		}
+	}
+
+	pub fn hold(&self, buttons: Buttons) -> Duration {
+		self.pace(buttons).hold(buttons)
 	}
 
 	/// The first wide button that does this.
@@ -1157,6 +1240,13 @@ impl MobileSettings {
 			}
 			Edit::RemoveBox(slot, index) => {
 				self.held[slot as usize].remove(index);
+				None
+			}
+			Edit::Pace(buttons, pace) => {
+				match buttons {
+					Buttons::Round => self.round_pace = pace,
+					Buttons::Wide => self.wide_pace = pace,
+				}
 				None
 			}
 		}
@@ -1756,6 +1846,38 @@ mod tests {
 			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
 			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
 		}
+	}
+
+	#[test]
+	fn each_kind_of_button_has_its_own_pace() {
+		let mut settings = MobileSettings::default();
+		// Until someone chooses, a round button opens as it is pressed.
+		assert_eq!(settings.hold(Buttons::Round), Duration::ZERO);
+		assert_eq!(settings.hold(Buttons::Wide), crate::hold_menu::HOLD);
+		for buttons in Buttons::ALL {
+			let [slow, normal, fast] = Pace::ALL.map(|pace| pace.hold(buttons));
+			assert!(slow > normal && normal > fast, "{buttons:?}");
+		}
+		settings.edit(Edit::Pace(Buttons::Round, Pace::Slow));
+		assert_eq!(settings.pace(Buttons::Wide), Pace::Normal);
+		settings.edit(Edit::Pace(Buttons::Wide, Pace::Fast));
+		assert_eq!(settings.pace(Buttons::Round), Pace::Slow);
+		for menu in Menu::ALL {
+			settings.edit(Edit::Reset(menu));
+			assert!(settings.is_usual(menu));
+		}
+		assert_eq!(settings.pace(Buttons::Round), Pace::Slow, "it stays");
+
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("test.db");
+		store(
+			&path,
+			serde_json::json!({"quick_menu_pace": "slow", "hold_menu_pace": "warp"}),
+		);
+		let loaded = load(&path);
+		assert_eq!(loaded.value.mobile.round_pace, Pace::Slow);
+		assert_eq!(loaded.value.mobile.wide_pace, Pace::Normal);
+		assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
 	}
 
 	#[test]

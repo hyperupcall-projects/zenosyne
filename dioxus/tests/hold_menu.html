@@ -158,6 +158,19 @@
             rows[1].click();
             same([picked, open(), told], [['Month'], null, [true, false]], 'picked');
         },
+        'how long it is held comes with the menu': async () => {
+            for (const [time, early, late] of [['250ms', 180, 120], ['650ms', 550, 150]]) {
+                menu.style.setProperty('--hold-time', time);
+                press();
+                await delay(early);
+                same(open(), null, `not yet, ${time}`);
+                await delay(late);
+                same(open(), 'hold-middle', time);
+                release();
+                window.__holdMenu.close();
+            }
+            menu.style.removeProperty('--hold-time');
+        },
         'sliding up opens them without waiting': () => {
             press();
             slide(0, 8);
@@ -294,6 +307,8 @@
             style.textContent = '.hold-shadow::before{transition:transform 140ms linear}'
                 + ' .hold-menu[data-pressing] .hold-shadow::before{transition:transform 310ms linear 90ms}';
             document.head.append(style);
+            // What the test before this left going.
+            at(1000);
             same(risen(), 0, 'nothing is held');
             press();
             at(60);

@@ -747,6 +747,7 @@ fn Navigation() -> Element {
 		"food-add",
 		"Add food or water",
 		("food-nav-fan", "food-nav-add"),
+		std::time::Duration::ZERO,
 		&quick_menu::fan(&[inner, circles.len() - inner]),
 		circles,
 		icon(Icon::Plus, 26),

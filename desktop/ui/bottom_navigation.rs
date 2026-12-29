@@ -14,7 +14,8 @@ use iced::{
 use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
 use zenosyne_core::quick_menu::{
-	self as menu, Choice, Edit, Menu, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
+	self as menu, Buttons, Choice, Edit, Menu, MobileSettings, Pace, Part, Place, Side, Slot, Spot,
+	Wide,
 };
 use zenosyne_core::theme as look;
 
@@ -39,7 +40,7 @@ const TILE: Size = Size::new(66.0, 54.0);
 const TILE_GAP: f32 = 6.0;
 
 /// What the info symbol beside the heading says.
-pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, slide up from it or right-click it to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
+pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, slide up from it or right-click it to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. The two choices under the drawing are how long a button is held before it opens: Fast opens a round one as it is pressed. Clicking a round one, or sliding from any of them, never waits. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
 
 /// The mark that squashes the button, circle or box that was just changed.
 pub const CHANGED: &str = "bottom-navigation-changed";
@@ -143,6 +144,15 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		button(text(footer::RESET_NAVIGATION).size(label))
 			.style(controls::secondary)
 			.on_press(message(Action::Change(Edit::Reset(shown))))
+	}))
+	.extend(Buttons::ALL.map(|buttons| {
+		super::settings::choice(
+			buttons.pace_title(),
+			Pace::ALL.to_vec(),
+			Some(settings.pace(buttons)),
+			move |pace| message(Action::Change(Edit::Pace(buttons, pace))),
+			metrics,
+		)
 	}))
 	.spacing(metrics.spacing)
 	.width(Fill)

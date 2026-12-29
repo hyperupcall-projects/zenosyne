@@ -1,5 +1,6 @@
 // The touch handling of the footer's two quick menus, and of the trackers' own + buttons, which
-// are menus of the same kind. Pressing the button fans the circles out at once;
+// are menus of the same kind. Pressing the button fans the circles out, at once or
+// after as long as its markup says, which neither a tap nor a slide waits for;
 // sliding toward one and letting go picks it. Sliding back, or on past the last
 // circles, picks nothing, and so does touching beside them with another finger.
 // A tap leaves them open to be tapped instead. A stationary hold on a footer
@@ -48,7 +49,16 @@ function open(menu) {
 }
 // Android's Back closes it too; see back.rs.
 const told = () => document.dispatchEvent(new Event('scriptedmenu'));
+// The circles come out under a finger that is still down.
+function unfold() {
+    const held = press;
+    clearTimeout(held.timer);
+    held.opened = true;
+    open(held.menu);
+    press = held;
+}
 function close() {
+    clearTimeout(press?.timer);
     press = null;
     const menu = opened();
     if (!menu) return;
@@ -114,13 +124,19 @@ listen('pointerdown', e => {
     if (!button.matches('.quick-toggle')) return tick();
     pressedAt = performance.now();
     const menu = button.closest('.quick-menu'), wasOpen = opened() === menu;
-    open(menu);
+    const wait = parseFloat(getComputedStyle(menu).getPropertyValue('--quick-hold')) || 0;
     press = {menu, id: e.pointerId, x: e.clientX, y: e.clientY, started: e.timeStamp,
-        wasOpen, slid: false, circle: null};
+        wait, wasOpen, opened: wasOpen, slid: false, circle: null};
+    if (!wasOpen && wait) press.timer = setTimeout(unfold, wait);
+    else if (!wasOpen) unfold();
     try { button.setPointerCapture(e.pointerId); } catch { /* The pointer is already gone. */ }
 });
 listen('pointermove', e => {
     if (press?.id !== e.pointerId) return;
+    if (!press.opened) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < PICK) return;
+        unfold();
+    }
     const circle = aim(e.clientX, e.clientY);
     if (circle && circle !== press.circle) window.__motion?.picture(circle);
     press.circle = circle;
@@ -129,11 +145,13 @@ listen('pointermove', e => {
 listen('pointerup', e => {
     if (e.pointerId === dropped) { dropped = null; pressedAt = performance.now(); }
     if (press?.id !== e.pointerId) return;
-    const {menu, circle, slid, started, wasOpen} = press;
+    // A tap leaves them open, however short it was.
+    if (!press.opened) unfold();
+    const {menu, circle, slid, started, wait, wasOpen} = press;
     pressedAt = performance.now();
     press = null;
     if (circle?.isConnected && !circle.disabled) circle.click();
-    else if (slid || wasOpen || (isQuickNav(menu) && e.timeStamp - started >= HOLD)) close();
+    else if (slid || wasOpen || (isQuickNav(menu) && e.timeStamp - started >= wait + HOLD)) close();
 });
 listen('pointercancel', e => {
     if (e.pointerId === dropped) dropped = null;

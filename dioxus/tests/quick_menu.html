@@ -349,6 +349,38 @@
                 same([picked.splice(0), fan.hasAttribute('data-open')], [[], false], `nothing picked at ${angle}°`);
             }
         },
+        'a slower button waits for a hold, but not for a tap or a slide': async () => {
+            menu.style.setProperty('--quick-hold', '300ms');
+            press();
+            same([open(), ticks], [false, []], 'not yet');
+            await delay(200);
+            same(open(), false, 'nor now');
+            await delay(150);
+            same([open(), ticks], [true, [15]], 'once it was held');
+            slide(93, 100);
+            release();
+            same([picked, open()], [['Picture'], false], 'and a slide goes on from there');
+            press();
+            slide(93, 10);
+            same(open(), false, 'a finger that rolls a little is no slide');
+            slide(93, 80);
+            same([open(), active()], [true, ['Picture']], 'a slide');
+            release();
+            same([picked, open()], [['Picture'], false], 'picks');
+            press();
+            release();
+            same([open(), ticks], [true, [15]], 'a tap');
+            await delay(350);
+            same([open(), ticks], [true, [15]], 'opens them once');
+            press();
+            release();
+            same(open(), false, 'and another puts them away');
+            press();
+            touch('cancel', start.x, start.y);
+            await delay(350);
+            same(open(), false, 'a touch that is taken away opens nothing');
+            menu.style.removeProperty('--quick-hold');
+        },
         'a tap leaves the circles open to tap': () => {
             press(); slide(80, 6); release();
             assert(open(), 'open');

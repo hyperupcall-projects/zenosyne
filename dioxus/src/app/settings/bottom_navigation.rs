@@ -11,7 +11,7 @@ use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu::{
-	self as menu, Menu, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
+	self as menu, Buttons, Menu, MobileSettings, Pace, Part, Place, Side, Slot, Spot, Wide,
 };
 
 /// How wide the phone is that the drawing shows the foot of, and how tall the
@@ -446,6 +446,17 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 				{footer::RESET_NAVIGATION}
 			}
 		}
+		for (buttons, id) in Buttons::ALL.into_iter().zip(["settings-round-pace", "settings-wide-pace"]) {
+			{
+				preference_choice(
+					id,
+					buttons.pace_title(),
+					Pace::ALL,
+					settings.pace(buttons),
+					move |pace| edit.call(Edit::Pace(buttons, pace)),
+				)
+			}
+		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
 		}
@@ -621,6 +632,33 @@ pub(super) mod tests {
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("Hold right, box 2</h2>"), "{html}");
 		assert!(html.contains(">Remove<"));
+	}
+
+	#[test]
+	fn each_kind_of_button_has_its_own_choice_of_how_fast_it_opens() {
+		let mut chosen = MobileSettings::default();
+		chosen.edit(Edit::Pace(Buttons::Wide, Pace::Slow));
+		let mut dom = VirtualDom::new_with_props(app, chosen);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		for (buttons, id, pace) in [
+			(Buttons::Round, "settings-round-pace", "Fast"),
+			(Buttons::Wide, "settings-wide-pace", "Slow"),
+		] {
+			assert!(html.contains(buttons.pace_title()), "{html}");
+			let select = html.split_once(&format!("id=\"{id}\"")).unwrap().1;
+			let select = select.split_once("</select>").unwrap().0;
+			assert_eq!(select.matches("<option").count(), 3, "{select}");
+			let option = select
+				.split("<option")
+				.find(|option| option.contains("selected"));
+			assert!(option.unwrap().contains(&format!(">{pace}<")), "{select}");
+		}
+		assert!(
+			!html.contains(footer::RESET_NAVIGATION),
+			"that is about the menus"
+		);
+		write("pace", &html);
 	}
 
 	/// The whole of the label that ends with `end`.

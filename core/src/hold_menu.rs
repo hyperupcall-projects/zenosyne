@@ -29,7 +29,8 @@ pub const NECK: f32 = 26.0;
 /// The least between the boxes and the sides of the screen.
 pub const EDGE: f32 = 6.0;
 
-/// How long a press is held before the boxes open. The task list has the same.
+/// How long a press is held before the boxes open, unless Settings says otherwise
+/// with another [`Pace`](crate::quick_menu::Pace). The task list has the same.
 pub const HOLD: Duration = Duration::from_millis(400);
 /// How long before the shadow sets off, so that a tap does not flash it.
 pub const WAIT: Duration = Duration::from_millis(90);
@@ -54,9 +55,10 @@ pub fn name(choice: Choice) -> &'static str {
 	}
 }
 
-/// How much of the way up its button the shadow is, `held` after a press began.
-pub fn risen(held: Duration) -> f32 {
-	let share = held.saturating_sub(WAIT).as_secs_f32() / (HOLD - WAIT).as_secs_f32();
+/// How much of the way up its button the shadow is, `held` after a press began
+/// that opens the boxes after `hold`.
+pub fn risen(held: Duration, hold: Duration) -> f32 {
+	let share = held.saturating_sub(WAIT).as_secs_f32() / (hold - WAIT).as_secs_f32();
 	share.min(1.0)
 }
 
@@ -189,7 +191,7 @@ pub fn aim(count: usize, row: f32, boxes: Span, x: f32, up: f32) -> Option<usize
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::quick_menu::Side;
+	use crate::quick_menu::{Buttons, Pace, Side};
 
 	#[test]
 	fn the_middle_button_has_the_views_from_the_nearest_days_up() {
@@ -201,12 +203,15 @@ mod tests {
 
 	#[test]
 	fn the_shadow_waits_out_a_tap_and_is_up_as_the_boxes_open() {
-		assert_eq!(risen(Duration::ZERO), 0.0);
-		assert_eq!(risen(WAIT), 0.0);
-		let half = risen(WAIT + (HOLD - WAIT) / 2);
-		assert!((half - 0.5).abs() < 0.001, "{half}");
-		assert_eq!(risen(HOLD), 1.0);
-		assert_eq!(risen(2 * HOLD), 1.0);
+		for pace in Pace::ALL {
+			let hold = pace.hold(Buttons::Wide);
+			assert_eq!(risen(Duration::ZERO, hold), 0.0);
+			assert_eq!(risen(WAIT, hold), 0.0);
+			let half = risen(WAIT + (hold - WAIT) / 2, hold);
+			assert!((half - 0.5).abs() < 0.001, "{pace}: {half}");
+			assert_eq!(risen(hold, hold), 1.0);
+			assert_eq!(risen(2 * hold, hold), 1.0);
+		}
 	}
 
 	#[test]

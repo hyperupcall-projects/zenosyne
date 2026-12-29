@@ -4,6 +4,7 @@
 //! the footer loads for all of them, follows the finger.
 use dioxus::prelude::*;
 use std::rc::Rc;
+use std::time::Duration;
 use zenosyne_core::quick_menu::{REACH, Spot};
 
 /// One circle, and what it does.
@@ -43,11 +44,13 @@ fn place(Spot { reach, x, y }: Spot) -> String {
 }
 
 /// The button, which shows `picture`, and its circles, each at its place in
-/// `spots`. `id` tells it apart from others on the page.
+/// `spots`. `id` tells it apart from others on the page, and `hold` is how long a
+/// press waits before it opens.
 pub fn fan(
 	id: &'static str,
 	label: &str,
 	(menu_class, button_class): (&str, &str),
+	hold: Duration,
 	spots: &[Spot],
 	circles: Vec<Circle>,
 	picture: Element,
@@ -55,7 +58,7 @@ pub fn fan(
 	// The caption stands over the last ring there is.
 	let last = spots.iter().map(|spot| spot.reach).fold(0.0, f32::max);
 	rsx! {
-		div { class: "quick-menu {menu_class}", style: "--quick-outer:{last}px;",
+		div { class: "quick-menu {menu_class}", style: "--quick-outer:{last}px;--quick-hold:{hold.as_millis()}ms;",
 			div { class: "quick-scrim" }
 			div {
 				id,

@@ -181,11 +181,16 @@ open. Database sync shares the choices between your devices.
   **+** on top to add one, up to six. **Remove** takes a box away. Without any,
   holding the button does nothing.
 
+**How fast round buttons open** and **How fast wide buttons open** are each **Slow**,
+**Normal** or **Fast**, for how long you hold a button before it opens. The round
+ones start as Fast, which opens them as you press, and the wide ones as Normal.
+Tapping a round button, or sliding from any of them, never waits.
+
 They can open every page and view, **More**, **Settings** and **Logs**, switch
 between the timeline and tasks, or add something. Several can do the same thing.
 What only the phone or only the desktop has can be chosen on either, and does
 nothing on the other. **Reset to default** puts back the menu in the drawing and the
-wide buttons.
+wide buttons, and leaves how fast they open alone.
 
 A page that no wide button, circle or box opens, and that is nowhere else, is
 in **More** instead, such as Habits, Notes, People and Me. On the phone the clock

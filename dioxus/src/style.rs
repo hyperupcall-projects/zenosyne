@@ -49,7 +49,7 @@ fn motion_rules() -> String {
 .clock-running{{animation:clock-running-in {press}ms {spring}}}
 .nav-clock{{animation:nav-clock-in {press}ms {spring}}}
 .hold-shadow::before{{transition:transform {back}ms linear}}
-.hold-menu[data-pressing] .hold-shadow::before{{transition:transform {hold_rise}ms linear {wait}ms}}
+.hold-menu[data-pressing] .hold-shadow::before{{transition:transform calc(var(--hold-time) - {wait}ms) linear {wait}ms}}
 .hold-boxes{{transition:scale {back}ms {ease_out},opacity {back}ms {ease_out},visibility 0s {back}ms}}
 .hold-menu[data-open] .hold-boxes{{transition:scale {press}ms {spring},opacity 60ms}}
 @keyframes dialog-in{{from{{scale:{small};opacity:{faded}}}}}
@@ -63,7 +63,6 @@ fn motion_rules() -> String {
 		alpha = growth::BUD_ALPHA,
 		back = hold::BACK.as_millis(),
 		wait = hold::WAIT.as_millis(),
-		hold_rise = (hold::HOLD - hold::WAIT).as_millis(),
 		slide = 3.0 * motion::PAGE_SLIDE,
 		rise = 8.0 * motion::PAGE_SLIDE,
 		small = motion::PRESS_SCALE,
@@ -492,7 +491,6 @@ fn fixed_variables() -> String {
 	] {
 		let _ = write!(css, "--hold-{name}:{value}px;");
 	}
-	let _ = write!(css, "--hold-time:{}ms;", hold::HOLD.as_millis());
 	// A press or an open popup shades the footer button toward its text color.
 	css.push_str("--footer-pressed:color-mix(in srgb, var(--on-card) 12%, var(--card));");
 	// The width a checkable event's check button takes from its right edge.

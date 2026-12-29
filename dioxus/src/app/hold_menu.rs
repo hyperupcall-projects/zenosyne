@@ -7,7 +7,7 @@
 use super::quick_menu::{caption, is_disabled, picture, use_choose, use_is_current};
 use super::*;
 use zenosyne_core::hold_menu as hold;
-use zenosyne_core::quick_menu::{Choice, Slot};
+use zenosyne_core::quick_menu::{Buttons, Choice, Slot};
 
 /// What a button that has boxes says of them to a screen reader.
 pub(super) const HINT: &str = "Hold for more";
@@ -42,11 +42,13 @@ fn HoldMenu(slot: Slot, can_create: bool) -> Element {
 	if stack.is_empty() {
 		return rsx! {};
 	}
-	let calendar = &config.read().calendar;
+	let config = config.read();
+	let calendar = &config.calendar;
+	let hold = config.mobile.hold(Buttons::Wide).as_millis();
 	rsx! {
 		div {
 			id: id(slot), class: "hold-menu",
-			style: "--count:{stack.choices().len()};",
+			style: "--count:{stack.choices().len()};--hold-time:{hold}ms;",
 			// The held button shows through it.
 			div { class: "hold-shade" }
 			div { class: "hold-shadow" }
@@ -88,7 +90,7 @@ mod tests {
 	};
 	use std::{any::Any, cell::Cell, rc::Rc};
 	use zenosyne_core::config::Config;
-	use zenosyne_core::quick_menu::{Edit, MobileSettings, Page as Target, QuickAction};
+	use zenosyne_core::quick_menu::{Edit, MobileSettings, Pace, Page as Target, QuickAction};
 
 	type Handle = Rc<Cell<Option<(Panels, Navigation)>>>;
 
@@ -176,6 +178,19 @@ mod tests {
 		}
 		let none = drawn(with(Slot::Middle, &[]), true);
 		assert!(!none.contains("hold-menu") && !none.contains("data-hold"));
+	}
+
+	#[test]
+	fn each_kind_of_button_says_how_long_it_is_held() {
+		let mut settings = MobileSettings::default();
+		let html = drawn(settings.clone(), true);
+		assert_eq!(html.matches("--quick-hold:0ms;").count(), 2, "{html}");
+		assert!(html.contains("--hold-time:400ms;"), "{html}");
+		settings.edit(Edit::Pace(Buttons::Round, Pace::Slow));
+		settings.edit(Edit::Pace(Buttons::Wide, Pace::Fast));
+		let html = drawn(settings, true);
+		assert_eq!(html.matches("--quick-hold:300ms;").count(), 2, "{html}");
+		assert!(html.contains("--hold-time:250ms;"), "{html}");
 	}
 
 	#[test]

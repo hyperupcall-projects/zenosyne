@@ -6,7 +6,7 @@
 //! Settings; where they are and which one a slide points at is in
 //! [`zenosyne_core::hold_menu`].
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::widget::{Id, Operation, Tree, tree};
@@ -18,7 +18,7 @@ use iced::{
 	gradient, mouse, touch, window,
 };
 use zenosyne_core::hold_menu::{self as hold, Span};
-use zenosyne_core::quick_menu::{Choice, Slot};
+use zenosyne_core::quick_menu::{Buttons, Choice, Slot};
 use zenosyne_core::theme as look;
 
 use super::controls;
@@ -96,6 +96,7 @@ pub(super) fn view<'a>(state: &State, size: Size, width: f32, bar: f32) -> Eleme
 		.collect();
 	Element::new(HoldMenus {
 		open,
+		hold: state.config.mobile.hold(Buttons::Wide),
 		width,
 		bar,
 		stacks,
@@ -123,6 +124,8 @@ impl Stack {
 
 struct HoldMenus<'a> {
 	open: Option<Slot>,
+	/// How long a button is held before its boxes open.
+	hold: Duration,
 	width: f32,
 	/// How tall the footer is.
 	bar: f32,
@@ -138,6 +141,8 @@ struct Press {
 	with: mouse::Button,
 	at: Point,
 	started: Instant,
+	/// How long it takes to open them.
+	hold: Duration,
 	/// It has opened the boxes, and is not a tap any more.
 	opened: bool,
 	slid: bool,
@@ -198,7 +203,7 @@ impl MenuState {
 			Some(press) if press.opened => None,
 			Some(press) => (press.with == mouse::Button::Left && crate::motion::enabled())
 				.then(|| now.saturating_duration_since(press.started))
-				.map(|held| (press.slot, hold::risen(held))),
+				.map(|held| (press.slot, hold::risen(held, press.hold))),
 			None => self.shadow.map(|shadow| (shadow.slot, shadow.value(now))),
 		}
 		.filter(|(_, risen)| *risen > 0.0)
@@ -566,6 +571,7 @@ impl Widget<Message, Theme, Renderer> for HoldMenus<'_> {
 						with,
 						at,
 						started: now,
+						hold: self.hold,
 						opened,
 						slid: false,
 						item: None,
@@ -631,7 +637,7 @@ impl Widget<Message, Theme, Renderer> for HoldMenus<'_> {
 		if let Some(press) = state.press.as_mut().filter(|press| !press.opened) {
 			// A press that has left the button is not a hold.
 			let still = press.at.distance(point.unwrap_or(press.at)) <= hold::SLIDE;
-			let opens = press.started + hold::HOLD;
+			let opens = press.started + press.hold;
 			if !still {
 				state.drop_press(now);
 			} else if now >= opens {
@@ -905,8 +911,7 @@ mod tests {
 	use crate::app::CalendarView;
 	use crate::app::{Screen, Sidebar, update};
 	use iced_test::Simulator;
-	use std::time::Duration;
-	use zenosyne_core::quick_menu::{Edit, Page, Side};
+	use zenosyne_core::quick_menu::{Edit, Pace, Page, Side};
 
 	const TOGGLE: &str = "panel-agenda-tasks";
 	const LEFT: mouse::Button = mouse::Button::Left;
@@ -1029,6 +1034,22 @@ mod tests {
 		}
 		click(&mut state, "hold-month");
 		assert_eq!((state.view, state.popup), (CalendarView::Month, None));
+	}
+
+	#[test]
+	fn how_long_they_take_to_open_is_chosen_in_settings() {
+		for (pace, wait, opens) in [
+			(Pace::Fast, Pace::Fast.hold(Buttons::Wide), true),
+			(Pace::Normal, Pace::Fast.hold(Buttons::Wide), false),
+			(Pace::Slow, Pace::Normal.hold(Buttons::Wide), false),
+			(Pace::Slow, Pace::Slow.hold(Buttons::Wide), true),
+		] {
+			let mut state = state();
+			state.config.mobile.edit(Edit::Pace(Buttons::Wide, pace));
+			press(&mut state, TOGGLE, LEFT, &[Step::Hold(wait)]);
+			let open = opens.then_some(Popup::HoldMenu(Slot::Middle));
+			assert_eq!(state.popup, open, "{pace} after {wait:?}");
+		}
 	}
 
 	#[test]
@@ -1166,6 +1187,7 @@ mod tests {
 			with: LEFT,
 			at: Point::ORIGIN,
 			started,
+			hold: hold::HOLD,
 			opened: false,
 			slid: false,
 			item: None,
