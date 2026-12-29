@@ -17,12 +17,14 @@ one, swipe sideways for earlier weeks, or tap the calendar for any date up to
 today. **Today** in the bar returns to the current day.
 
 - **Steps**, logged distance and logged calories. The fill behind the step count
-  shows progress toward the daily goal. Tap a total to see its details.
-- **Day chart** switches between steps, distance and calories. Steps are counted
-  by hour; the distance and calories of a log are grouped by its start hour.
-  Tap a bar for its value or an activity marker for its log.
-- **Logged Activities** shows each activity's start time, distance and calories.
-- **The seven days** up to it, added up.
+  shows progress toward the daily goal. Tap a total to see it by hour in the
+  chart below. Steps are counted by hour; the distance and calories of a log are
+  grouped by its start hour. Tap a bar for its value or an activity marker for
+  its log.
+- **See breakdown** shows the total in the chart, the goal if there is one, and
+  how much each activity added to it. **Other steps** are those that no activity
+  counted.
+- **Log** shows each activity's start time, distance and calories.
 - Every **workout before it**, by month.
 
 ## Adding a workout
@@ -92,7 +94,7 @@ chest strap. The last one is connected again by itself.
 
 ## A workout
 
-It opens as soon as it is finished. Start, end and duration sit above the map;
+It opens as soon as it is finished. Its date, time and duration sit above the map;
 arrows along the route show its direction. Tap distance, elevation gain or
 average speed to change the chart. Energy shows the logged total and average
 rate, since no energy readings are saved along the route. **More measurements**

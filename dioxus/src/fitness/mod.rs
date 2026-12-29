@@ -4,8 +4,8 @@
 //! with the phone's GPS, and the steps of every day. The screens follow
 //! FitoTrack's (see [`zenosyne_core::fitness`]), in this app's colors and type.
 //!
-//! - **Home**: a day's steps by the hour and its workouts, the seven days up
-//!   to it and every workout before.
+//! - **Home**: a day's steps by the hour and its workouts, and every workout
+//!   before.
 //! - **Statistics**: any number of the workouts over time and by activity, and
 //!   a week, month or year of steps against the goal.
 //! - **Settings**: units, recording, announcements, maps, sensors and files.
@@ -39,6 +39,7 @@ use std::time::Duration;
 use crate::back::Back;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
+use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::config::Config;
 use zenosyne_core::fitness::live::{self, Live};
 use zenosyne_core::fitness::recorder::Phase;
@@ -255,6 +256,10 @@ impl Tracker {
 		self.config.read().appearance.units()
 	}
 
+	fn time_format(self) -> TimeFormat {
+		self.config.read().appearance.time_format
+	}
+
 	/// Changes the settings. The [`Publisher`] hands them to the phone.
 	fn save(self, change: impl FnOnce(&mut Settings)) {
 		self.configure(|config| change(&mut config.fitness));
@@ -289,12 +294,6 @@ impl Tracker {
 			self.day.set(None);
 		}
 		self.tab.set(tab);
-	}
-
-	/// Turns to the statistics of something.
-	fn compare(mut self, subject: Subject) {
-		self.subject.set(Some(subject));
-		self.go(Tab::Statistics);
 	}
 
 	fn tell(mut self, text: impl Into<String>) {

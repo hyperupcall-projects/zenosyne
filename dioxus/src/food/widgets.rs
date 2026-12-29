@@ -247,9 +247,12 @@ pub fn Dialog(
 	/// Whether closing it loses something that Back should ask about.
 	#[props(default)]
 	unsaved: bool,
+	/// In the middle of the screen and not at its bottom.
+	#[props(default)]
+	centered: bool,
 ) -> Element {
 	rsx! {
-		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
+		div { class: if centered { "modal-backdrop centered" } else { "modal-backdrop" }, onclick: move |_| on_close.call(()),
 			Back { undo: on_close, unsaved }
 			div {
 				class: "modal food-dialog",

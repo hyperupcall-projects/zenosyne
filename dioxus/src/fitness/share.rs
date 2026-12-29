@@ -59,7 +59,7 @@ pub fn Share(id: String) -> Element {
 		.iter()
 		.filter_map(|fact| Some((fact.label().to_owned(), fact.of(workout, units)?)))
 		.collect();
-	let when = parts::when(workout.started_at, tracker.today());
+	let when = parts::when(workout.started_at, tracker.today(), tracker.time_format());
 	let date = workout.date.format("%-d %B %Y").to_string();
 	let mut first = map::look(&settings);
 	first["route"] = map::points(&opened.track);

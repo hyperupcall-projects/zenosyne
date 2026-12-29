@@ -269,6 +269,11 @@ fn show(tracker: Tracker, tab: Tab) {
 	shown.set(tab);
 }
 
+fn steps_statistics(mut tracker: Tracker) {
+	tracker.subject.set(Some(Subject::Steps));
+	tracker.go(Tab::Statistics);
+}
+
 fn assert_all(html: &str, labels: &[&str]) {
 	for label in labels {
 		assert!(html.contains(label), "{label}: {html}");
@@ -289,23 +294,23 @@ fn the_first_time_asks_for_a_weight() {
 
 #[test]
 fn home_lists_the_week_the_steps_and_the_workouts() {
-	let html = render("home", true, unchanged, |_| {}, "Logged Activities");
+	let html = render("home", true, unchanged, |_| {}, ">Log<");
 	assert_all(
 		&html,
 		&[
-			"Steps details",
-			"Distance details",
-			"Calories details",
+			"Steps by hour",
+			"Distance by hour",
+			"Calories by hour",
+			"See breakdown",
 			"--goal-fill:",
-			"Day chart",
 			"07:00 to 08:00",
+			">06:00<",
 			"Activities by start time",
-			"Logged Activities",
+			">Log<",
 			">12:18<",
 			">07:12<",
 			">6.80 km<",
 			">1.60 km<",
-			"Last 7 days",
 			"Ski touring",
 			"Cycling",
 			"Today",
@@ -317,6 +322,9 @@ fn home_lists_the_week_the_steps_and_the_workouts() {
 		"{html}"
 	);
 	for removed in [
+		"Last 7 days",
+		"Day chart",
+		"aria-haspopup=\"dialog\" aria-label",
 		">Month<",
 		"Before you start",
 		"Active minutes",
@@ -355,7 +363,7 @@ fn press_named(
 }
 
 #[test]
-fn totals_open_details_and_route_metrics_change_the_chart() {
+fn totals_and_route_metrics_change_their_charts_and_a_breakdown_opens() {
 	#[component]
 	fn Root() -> Element {
 		let store = use_context::<Store>();
@@ -390,13 +398,63 @@ fn totals_open_details_and_route_metrics_change_the_chart() {
 			.with_root_context(Store::at(&path))
 			.with_root_context(back.clone());
 		let edits = dom.rebuild_to_vec().edits;
-		press_named(&mut dom, &edits, |label| label.ends_with(". Steps details"));
-		let html = dioxus_ssr::render(&dom);
-		assert_all(&html, &["Daily goal", "10,000 steps", "Step statistics"]);
+		// The only listener on an element without a name of its own.
+		let open = |dom: &mut VirtualDom| {
+			let named: Vec<_> = edits
+				.iter()
+				.filter_map(|edit| match edit {
+					dioxus::core::Mutation::SetAttribute { id, .. } => Some(*id),
+					_ => None,
+				})
+				.collect();
+			let button = listeners(&edits, "click")
+				.into_iter()
+				.find(|id| !named.contains(id))
+				.expect("See breakdown");
+			let click = dioxus::html::PlatformEventData::new(Box::<
+				dioxus::html::SerializedMouseData,
+			>::default());
+			send(dom, "click", button, click);
+			dioxus_ssr::render(dom)
+		};
+		assert!(dioxus_ssr::render(&dom).contains("Steps by hour\" aria-pressed=\"true\""));
+		let html = open(&mut dom);
+		preview("breakdown-steps", &html);
+		assert_all(
+			&html,
+			&[
+				"modal-backdrop centered",
+				"Goal: 10,000 steps",
+				"to go",
+				"Other steps",
+				"food-ring",
+			],
+		);
 		back.press();
 		dom.render_immediate_to_vec();
-		assert!(!dioxus_ssr::render(&dom).contains("Daily goal"));
+		assert!(!dioxus_ssr::render(&dom).contains("modal-backdrop"));
 		assert!(back.is_empty());
+		// A total turns the chart to itself, and opens nothing.
+		press_named(&mut dom, &edits, |label| {
+			label.ends_with(". Distance by hour")
+		});
+		let html = dioxus_ssr::render(&dom);
+		assert!(
+			html.contains("Distance by hour\" aria-pressed=\"true\""),
+			"{html}"
+		);
+		assert!(html.contains("07:00 to 08:00: 1.6 km"), "{html}");
+		assert!(!html.contains("modal-backdrop"), "{html}");
+		let html = open(&mut dom);
+		preview("breakdown-distance", &html);
+		let (_, popup) = html.split_once("modal-backdrop").unwrap();
+		assert_all(
+			popup,
+			&["Cycling", "6.8 km", "Walking", "1.6 km", "Running"],
+		);
+		assert!(!popup.contains("Goal"), "{popup}");
+		back.press();
+		dom.render_immediate_to_vec();
 		let mut updates = press_named(&mut dom, &edits, |label| label == "Running, 17:12");
 		let until = Instant::now() + Wait::from_secs(10);
 		while !dioxus_ssr::render(&dom).contains("Speed over time") {
@@ -498,7 +556,7 @@ fn home_shows_the_day_that_is_picked_and_what_was_before() {
 		true,
 		unchanged,
 		|tracker| tracker.pick(tracker.today() - Duration::days(4)),
-		"7 days to",
+		">Log<",
 	);
 	let day = zenosyne_core::clock::now().date_naive() - Duration::days(4);
 	let (_, picked) = html.split_once(r#"aria-pressed="true""#).unwrap();
@@ -513,9 +571,8 @@ fn home_shows_the_day_that_is_picked_and_what_was_before() {
 	assert_all(
 		&html,
 		&[
-			&format!("{} steps. Steps details", super::steps::grouped(steps)),
-			"Logged Activities",
-			&format!("7 days to {}", day.format("%a %-d %b")),
+			&format!("{} steps. Steps by hour", super::steps::grouped(steps)),
+			">Log<",
 		],
 	);
 	// The ride belongs to today, not the selected day.
@@ -532,16 +589,16 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 			tracker.pick(tracker.today() - Duration::days(4));
 			tracker.go(Tab::Home);
 		},
-		"Logged Activities",
+		">Log<",
 	);
-	assert_all(&html, &[">12:18<", "Day chart", "Last 7 days"]);
+	assert_all(&html, &[">12:18<"]);
 	let html = render(
 		"steps-earlier",
 		true,
 		unchanged,
 		|tracker| {
 			tracker.pick(tracker.today() - Duration::days(4));
-			tracker.compare(Subject::Steps);
+			steps_statistics(tracker);
 		},
 		"Steps on each day",
 	);
@@ -551,13 +608,38 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 }
 
 #[test]
+fn times_follow_the_format_that_was_chosen() {
+	use zenosyne_core::calendar::time_format::TimeFormat;
+	let html = render(
+		"home-twelve-hours",
+		true,
+		|config| config.appearance.time_format = TimeFormat::TwelveHour,
+		|_| {},
+		">Log<",
+	);
+	assert_all(
+		&html,
+		&[">12 AM<", ">6 PM<", ">11 PM<", "7 AM to 8 AM", ">12:18PM<"],
+	);
+	assert!(!html.contains(">17:12<"), "{html}");
+	let html = render(
+		"workout-compact",
+		true,
+		|config| config.appearance.time_format = TimeFormat::Compact,
+		|tracker| tracker.open(Screen::Workout("workout-0".into())),
+		"Laps",
+	);
+	assert_all(&html, &["<dt>Time</dt><dd>5:12 – 5:42p</dd>"]);
+}
+
+#[test]
 fn miles_reach_every_number() {
 	let html = render(
 		"home-miles",
 		true,
 		|config| config.appearance.distance_unit = zenosyne_core::units::DistanceUnit::Miles,
 		|_| {},
-		"Logged Activities",
+		">Log<",
 	);
 	assert!(html.contains(" mi<") && !html.contains(" km<"), "{html}");
 }
@@ -579,8 +661,10 @@ fn a_workout_shows_its_numbers_charts_and_laps() {
 			"Distance",
 			"5.07 km",
 			"Workout timing",
-			"Paused",
-			"01:30",
+			"<dt>Date</dt><dd>Today</dd>",
+			"<dt>Time</dt><dd>17:12 – 17:42</dd>",
+			"<dt>Duration</dt><dd>29 min</dd>",
+			"<dt>Paused</dt><dd>2 min</dd>",
 			"Elevation gain",
 			"Energy burned",
 			Fact::HeartMean.label(),
@@ -661,7 +745,7 @@ fn a_workout_can_be_entered_and_edited() {
 /// are not offered at once.
 #[test]
 fn any_activity_can_be_chosen_for_a_workout() {
-	let html = render("add", true, unchanged, |_| {}, "Logged Activities");
+	let html = render("add", true, unchanged, |_| {}, ">Log<");
 	// The button fans out those done lately, and past them the other ways.
 	let (_, fan) = html.split_once(r#"id="fitness-add""#).unwrap();
 	let places: Vec<_> = [
@@ -859,7 +943,7 @@ fn the_ends_of_a_route_can_be_cut_and_it_can_be_shared() {
 
 #[test]
 fn today_is_the_only_tab_beside_the_statistics_and_settings() {
-	let html = render("tabs", true, unchanged, |_| {}, "Logged Activities");
+	let html = render("tabs", true, unchanged, |_| {}, ">Log<");
 	let (_, nav) = html.split_once(r#"<nav class="food-nav""#).unwrap();
 	let at = |name: &str| nav.find(name).unwrap_or_else(|| panic!("{name}: {nav}"));
 	let sunrise = zenosyne_core::motion::icon::Icon::Tab(TabIcon::Sunrise).class(0);
@@ -880,7 +964,7 @@ fn the_steps_of_longer_times_are_in_the_statistics() {
 		"statistics-steps",
 		true,
 		unchanged,
-		|tracker| tracker.compare(Subject::Steps),
+		steps_statistics,
 		"Steps on each day",
 	);
 	assert_all(
@@ -1059,7 +1143,7 @@ fn no_tab_offers_to_count_steps() {
 		"steps-empty",
 		false,
 		unchanged,
-		|tracker| tracker.compare(Subject::Steps),
+		steps_statistics,
 		"No steps yet",
 	);
 	for html in [home, steps] {

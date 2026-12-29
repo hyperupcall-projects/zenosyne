@@ -3,8 +3,9 @@
 //! The pieces the Fitness Tracker's screens share, beside those it has from
 //! the Food Tracker ([`crate::food::widgets`]).
 
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, Utc};
 use dioxus::prelude::*;
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::fitness::activity::{AUTO, OTHER, Picture};
 use zenosyne_core::fitness::compendium::{self, Kind, Listed};
 use zenosyne_core::fitness::{Activities, Activity, Workout};
@@ -88,16 +89,23 @@ pub fn stat(label: &str, value: &str) -> Element {
 }
 
 /// "Sat 5 Dec, 14:05" in the phone's time, with the year if it is another.
-pub fn when(at: DateTime<Utc>, today: NaiveDate) -> String {
-	use chrono::Datelike;
+pub fn when(at: DateTime<Utc>, today: NaiveDate, format: TimeFormat) -> String {
 	let at = at.with_timezone(&Local);
-	let day = day_title(at.date_naive(), today);
-	let year = if at.year() == today.year() || at.date_naive() == today {
-		String::new()
+	format!(
+		"{}, {}",
+		day_and_year(at.date_naive(), today),
+		time_format::clock(at, format)
+	)
+}
+
+/// [`day_title`], with the year if it is another.
+pub fn day_and_year(date: NaiveDate, today: NaiveDate) -> String {
+	let day = day_title(date, today);
+	if date.year() == today.year() || date == today {
+		day
 	} else {
-		format!(" {}", at.year())
-	};
-	format!("{day}{year}, {}", at.format("%H:%M"))
+		format!("{day} {}", date.year())
+	}
 }
 
 /// "Today", "Yesterday" or "Sat 5 Dec".
@@ -378,7 +386,13 @@ mod tests {
 			.with_ymd_and_hms(2029, 3, 4, 7, 5, 0)
 			.unwrap()
 			.with_timezone(&Utc);
-		assert_eq!(when(old, today), "Sun 4 Mar 2029, 07:05");
+		for (format, expected) in [
+			(TimeFormat::TwentyFourHour, "Sun 4 Mar 2029, 07:05"),
+			(TimeFormat::TwelveHour, "Sun 4 Mar 2029, 7:05AM"),
+			(TimeFormat::Compact, "Sun 4 Mar 2029, 7:05a"),
+		] {
+			assert_eq!(when(old, today, format), expected);
+		}
 	}
 
 	#[test]

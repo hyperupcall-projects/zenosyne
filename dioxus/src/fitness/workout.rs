@@ -8,11 +8,12 @@ use std::sync::Arc;
 use chrono::Local;
 use dioxus::prelude::*;
 use serde_json::{Value, json};
+use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::fitness::activity::Counts;
 use zenosyne_core::fitness::profile::RouteStyleUse;
 use zenosyne_core::fitness::sections::{self, By};
 use zenosyne_core::fitness::series::{self, Chart, Point};
-use zenosyne_core::fitness::units::{clock, trimmed};
+use zenosyne_core::fitness::units::{clock, duration, trimmed};
 use zenosyne_core::fitness::{Activity, Fact, Origin, Settings, Track, Units, Workout, gpx};
 
 use super::chart::{Bar, Bars, Line, Scale};
@@ -168,7 +169,7 @@ pub fn Details(id: String) -> Element {
 			},
 		}
 		div { class: "food-body fit-workout",
-			{time(workout, units, tracker.today())}
+			{time(workout, tracker.today(), tracker.time_format())}
 			{way(&opened, &activity, &settings, EventHandler::new(open_route))}
 			div { class: "fit-workout-metrics", role: "group", aria_label: "Activity chart metric",
 				for (metric, label, value) in [
@@ -287,26 +288,31 @@ fn facts(workout: &Workout, units: Units, facts: &[Fact]) -> Vec<(String, String
 		.collect()
 }
 
-fn time(workout: &Workout, units: Units, today: chrono::NaiveDate) -> Element {
-	let start = workout.started_at.with_timezone(&Local);
-	let end = workout.ended_at.with_timezone(&Local);
-	let start_text = parts::when(workout.started_at, today);
-	let end_text = if end.date_naive() == start.date_naive() {
-		end.format("%H:%M").to_string()
-	} else {
-		parts::when(workout.ended_at, today)
-	};
-	let active = Fact::Duration
-		.of(workout, units)
-		.unwrap_or_else(|| "–".into());
-	let pause = (workout.pause_ms() > 0).then(|| clock(workout.pause_ms()));
+/// The day it began, from when to when, and how long it took.
+fn time(workout: &Workout, today: chrono::NaiveDate, format: TimeFormat) -> Element {
+	let pause = (workout.pause_ms() > 0).then(|| duration(workout.pause_ms()));
 	rsx! {
 		dl { class: "fit-workout-time", aria_label: "Workout timing",
-			{parts::stat("Start", &start_text)}
-			{parts::stat("End", &end_text)}
-			{parts::stat("Duration", &active)}
+			{parts::stat("Date", &parts::day_and_year(workout.started_at.with_timezone(&Local).date_naive(), today))}
+			{parts::stat("Time", &span(workout, today, format))}
+			{parts::stat("Duration", &duration(workout.active_ms))}
 			if let Some(pause) = pause { {parts::stat("Paused", &pause)} }
 		}
+	}
+}
+
+/// "4:00 – 5:04PM". An end a day or more later says which day it is.
+fn span(workout: &Workout, today: chrono::NaiveDate, format: TimeFormat) -> String {
+	let start = workout.started_at.with_timezone(&Local);
+	let end = workout.ended_at.with_timezone(&Local);
+	if end - start < chrono::Duration::days(1) {
+		time_format::range(start, end, format)
+	} else {
+		format!(
+			"{} – {}",
+			time_format::clock(start, format),
+			parts::when(workout.ended_at, today, format)
+		)
 	}
 }
 

@@ -358,9 +358,85 @@ pub fn Bars(
 	}
 }
 
+/// A part of a total.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Slice {
+	pub color: String,
+	pub value: f64,
+}
+
+/// How far around the ring each slice starts and how long it is, both from 0
+/// to 1. The ring is as much as `whole`, or as the slices where they are more.
+fn arcs(slices: &[Slice], whole: f64) -> Vec<(f64, f64)> {
+	let sum: f64 = slices.iter().map(|slice| slice.value).sum();
+	let whole = sum.max(whole).max(f64::MIN_POSITIVE);
+	let mut from = 0.0;
+	slices
+		.iter()
+		.map(|slice| {
+			let part = slice.value / whole;
+			let start = from;
+			from += part;
+			(start, part)
+		})
+		.collect()
+}
+
+/// What a total is made of, around it as a ring. What is left of `whole`
+/// stays empty.
+#[component]
+pub fn Slices(slices: Vec<Slice>, whole: f64, label: String, children: Element) -> Element {
+	const SIZE: f64 = 172.0;
+	const STROKE: f64 = 16.0;
+	/// Between two slices, so that alike colors are told apart.
+	const GAP: f64 = 2.0;
+	let middle = SIZE / 2.0;
+	let radius = (SIZE - STROKE) / 2.0;
+	let around = std::f64::consts::TAU * radius;
+	let gap = if slices.len() > 1 { GAP } else { 0.0 };
+	let arcs = arcs(&slices, whole);
+	rsx! {
+		div {
+			class: "food-ring",
+			style: "width:{SIZE}px;height:{SIZE}px;",
+			role: "img",
+			aria_label: label,
+			svg {
+				width: "{SIZE}", height: "{SIZE}", view_box: "0 0 {SIZE} {SIZE}",
+				"aria-hidden": "true",
+				circle {
+					class: "food-ring-track",
+					cx: "{middle}", cy: "{middle}", r: "{radius}", stroke_width: "{STROKE}",
+				}
+				for (index, (slice, (from, part))) in slices.iter().zip(arcs).enumerate() {
+					circle {
+						key: "{index}",
+						cx: "{middle}", cy: "{middle}", r: "{radius}", stroke_width: "{STROKE}",
+						style: "stroke:{slice.color}",
+						stroke_dasharray: "{(around * part - gap).max(1.0):.2} {around:.2}",
+						transform: "rotate({360.0 * from - 90.0:.2} {middle} {middle})",
+					}
+				}
+			}
+			div { class: "food-ring-middle", {children} }
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn slices_go_around_as_far_as_the_goal_or_all_the_way() {
+		let slices = [30.0, 10.0].map(|value| Slice {
+			color: String::new(),
+			value,
+		});
+		assert_eq!(arcs(&slices, 80.0), [(0.0, 0.375), (0.375, 0.125)]);
+		assert_eq!(arcs(&slices, 20.0), [(0.0, 0.75), (0.75, 0.25)]);
+		assert_eq!(arcs(&slices, 0.0), [(0.0, 0.75), (0.75, 0.25)]);
+	}
 
 	#[test]
 	fn axes_have_round_steps_around_what_they_show() {

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! The Today tab: a day's steps and workouts, the seven days up to it, and
-//! every workout before it.
+//! The Today tab: a day's steps and workouts, and every workout before it.
 //! After FitoTrack's `ui/home`.
 
 use chrono::{Duration, Local};
 use dioxus::prelude::*;
+use zenosyne_core::calendar::time_format;
 use zenosyne_core::fitness::activity::{AUTO, OTHER, RUNNING};
-use zenosyne_core::fitness::stats::Sum;
 use zenosyne_core::fitness::units::duration;
 use zenosyne_core::fitness::{Activities, Activity, Workout};
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu;
 
-use super::{Data, Screen, Subject, Tab, Tracker, device, files, parts, record, today};
+use super::{Data, Screen, Tab, Tracker, device, files, parts, record, today};
 use crate::fan::{Circle, fan};
 use crate::food::widgets::{Dialog, Icon, empty, icon};
 
@@ -47,9 +46,9 @@ pub fn Home() -> Element {
 		for date in [data.date] {
 			today::Day { key: "{date}" }
 		}
-		section { class: "food-section fit-logged", aria_label: "Logged Activities",
+		section { class: "food-section fit-logged", aria_label: "Log",
 			div { class: "food-section-head",
-				h3 { "Logged Activities" }
+				h3 { "Log" }
 			}
 			if on_day.is_empty() && all > 0 {
 				p { class: "hint", "No activities logged on this day." }
@@ -58,9 +57,7 @@ pub fn Home() -> Element {
 				{logged_entry(workout, data, tracker)}
 			}
 		}
-		if all > 0 {
-			{week(data, tracker)}
-		} else {
+		if all == 0 {
 			{empty(
 				"No workouts yet",
 				if device::RECORDS {
@@ -117,7 +114,10 @@ fn months<'a>(
 pub(super) fn logged_entry(workout: &Workout, data: &Data, tracker: Tracker) -> Element {
 	let activity = data.activities.get(&workout.activity);
 	let units = tracker.units();
-	let start = workout.started_at.with_timezone(&Local).format("%H:%M");
+	let start = time_format::clock(
+		workout.started_at.with_timezone(&Local),
+		tracker.time_format(),
+	);
 	let distance = (workout.distance_m > 0.0).then(|| units.distance(workout.distance_m));
 	let id = workout.id.clone();
 	rsx! {
@@ -164,49 +164,12 @@ pub fn entry(workout: &Workout, data: &Data, tracker: Tracker) -> Element {
 			{parts::badge(activity, 40)}
 			span { class: "food-row-text",
 				strong { "{title}" }
-				span { class: "hint", "{parts::when(workout.started_at, data.today)}" }
+				span { class: "hint", "{parts::when(workout.started_at, data.today, tracker.time_format())}" }
 			}
 			span { class: "food-entry-value fit-entry-value",
 				strong { "{value}" }
 				if !note.is_empty() {
 					span { class: "hint", "{note}" }
-				}
-			}
-		}
-	}
-}
-
-/// What was done in the seven days up to the one in view.
-fn week(data: &Data, tracker: Tracker) -> Element {
-	let first = data.date - Duration::days(6);
-	let title = if data.date == data.today {
-		"Last 7 days".to_owned()
-	} else {
-		format!("7 days to {}", data.date.format("%a %-d %b"))
-	};
-	let sum = Sum::of(
-		data.workouts
-			.iter()
-			.filter(|workout| workout.date >= first && workout.date <= data.date),
-	);
-	let units = tracker.units();
-	rsx! {
-		button {
-			class: "food-card food-entry fit-card-button",
-			r#type: "button",
-			onclick: move |_| tracker.compare(Subject::Workouts),
-			span { class: "fit-card-title",
-				strong { "{title}" }
-				{icon(Icon::Next, 18)}
-			}
-			if sum.count == 0 {
-				span { class: "hint", "No workouts" }
-			} else {
-				dl { class: "fit-stats",
-					{parts::stat("Workouts", &sum.count.to_string())}
-					{parts::stat("Distance", &units.distance(sum.distance_m))}
-					{parts::stat("Duration", &duration(sum.active_ms))}
-					{parts::stat("Energy", &units.energy(sum.energy_kcal))}
 				}
 			}
 		}

@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
+use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::fitness::calories::USUAL_WEIGHT_KG;
 use zenosyne_core::fitness::export::{EVERY_DAYS, Place, State, Target, What, check_address};
 use zenosyne_core::fitness::store::{Everything, Restored};
@@ -210,7 +211,7 @@ pub fn Files() -> Element {
 								}
 								span { class: "food-row-text",
 									strong { "{target.name()}" }
-									span { class: "hint", "{describe(&target, &state, tracker.today())}" }
+									span { class: "hint", "{describe(&target, &state, tracker.today(), tracker.time_format())}" }
 									if let Some(error) = &state.error {
 										span { class: "error-text", "{error}" }
 									}
@@ -266,13 +267,18 @@ fn every(days: u32) -> String {
 }
 
 /// "Every new workout · last on Sat 5 Dec, 14:05 · 2 waiting"
-fn describe(target: &Target, state: &State, today: chrono::NaiveDate) -> String {
+fn describe(
+	target: &Target,
+	state: &State,
+	today: chrono::NaiveDate,
+	format: TimeFormat,
+) -> String {
 	let mut text = match target.what {
 		What::Workouts => "Every new workout".to_owned(),
 		What::Backups => format!("Backup, {}", every(target.every_days).to_lowercase()),
 	};
 	if let Some(last) = state.last {
-		text += &format!(" · last {}", parts::when(last, today));
+		text += &format!(" · last {}", parts::when(last, today, format));
 	}
 	if !state.waiting.is_empty() {
 		text += &format!(" · {} waiting", state.waiting.len());
@@ -447,7 +453,12 @@ mod tests {
 		let mut target = Target::new(What::Backups, nowhere());
 		let today = chrono::NaiveDate::from_ymd_opt(2030, 5, 4).unwrap();
 		assert_eq!(
-			describe(&target, &State::default(), today),
+			describe(
+				&target,
+				&State::default(),
+				today,
+				TimeFormat::TwentyFourHour
+			),
 			"Backup, every week"
 		);
 		target.what = What::Workouts;
@@ -456,7 +467,7 @@ mod tests {
 			..State::default()
 		};
 		assert_eq!(
-			describe(&target, &state, today),
+			describe(&target, &state, today, TimeFormat::TwentyFourHour),
 			"Every new workout · 2 waiting"
 		);
 	}

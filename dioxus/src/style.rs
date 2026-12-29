@@ -47,14 +47,17 @@ fn motion_rules() -> String {
 .clock-sheet{{animation:clock-sheet-in {press}ms {spring}}}
 .clock-running{{animation:clock-running-in {press}ms {spring}}}
 .nav-clock{{animation:nav-clock-in {press}ms {spring}}}
+@keyframes dialog-in{{from{{scale:{small};opacity:{faded}}}}}
+.modal-backdrop.centered>.modal{{animation:dialog-in {press}ms {spring}}}
 .food-camera-frame{{transition:scale {press}ms {spring}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame{{transition:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock){{animation:none}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame{{transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal){{animation:none}}
 [data-motion=\"off\"] :is(.life-leaf,.food-camera-frame),[data-motion=\"off\"] .day-picker-day::before{{transition:none}}
 ",
 		alpha = growth::BUD_ALPHA,
 		slide = 3.0 * motion::PAGE_SLIDE,
 		rise = 8.0 * motion::PAGE_SLIDE,
+		small = motion::PRESS_SCALE,
 		faded = 1.0 - motion::PAGE_FADE,
 		press = motion::PRESS.as_millis(),
 		spring = motion::css(motion::SPRING),
