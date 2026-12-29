@@ -14,7 +14,7 @@ use zenosyne_core::food::{Entry, Weight};
 use super::detail::{AmountFields, energy_line};
 use super::energy::DayEnergy;
 use super::widgets::{Dialog as Sheet, NumberField, choices, parse};
-use super::{Screen, Tracker, you};
+use super::{Screen, Tracker, picture, you};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
@@ -25,6 +25,8 @@ pub enum Dialog {
 	Foods(NaiveDate),
 	/// Everything that went into a day's energy.
 	Energy(NaiveDate),
+	/// What the camera can read.
+	Readable,
 	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
@@ -39,6 +41,7 @@ pub fn Dialogs() -> Element {
 		Some(Dialog::Entry(entry)) => rsx! { EntryEdit { entry: *entry } },
 		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
 		Some(Dialog::Energy(date)) => rsx! { DayEnergy { date } },
+		Some(Dialog::Readable) => rsx! { picture::Readable {} },
 		Some(Dialog::Profile(field)) => rsx! { you::ProfileField { field } },
 	}
 }

@@ -22,7 +22,6 @@ pub enum Icon {
 	Timer,
 	More,
 	Dinner,
-	Barcode,
 	Camera,
 	Spark,
 	Search,
@@ -76,9 +75,6 @@ impl Icon {
 			Self::More => "M12 5.5v.01M12 12v.01M12 18.5v.01",
 			Self::Dinner => {
 				"M7 10v11M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 3v7M17 21V3c-2.5 1.5-3.5 4-3.5 7.5V14H17"
-			}
-			Self::Barcode => {
-				"M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7.5 8v8M10.5 8v8M13.5 8v8M16.5 8v8"
 			}
 			Self::Camera => "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
 			Self::Spark => {

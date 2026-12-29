@@ -1109,6 +1109,28 @@ fn a_picture_says_where_it_is_sent() {
 	assert!(html.contains("is sent to OpenRouter, for vision"), "{html}");
 }
 
+#[test]
+fn the_camera_says_what_it_can_read_and_where_a_picture_goes() {
+	let explain = |tracker: Tracker| {
+		let mut dialog = tracker.dialog;
+		tracker.start(Screen::Picture);
+		dialog.set(Some(Dialog::Readable));
+	};
+	let html = render("readable", true, with_model, explain, "Data Matrix");
+	assert_all(
+		&html,
+		&[
+			"EAN-13, EAN-8, UPC-A or UPC-E",
+			"QR code",
+			"read on this device",
+			"is sent to OpenRouter, for vision",
+		],
+	);
+	let html = render("readable-no-model", true, unchanged, explain, "Data Matrix");
+	assert!(html.contains("needs an image model"), "{html}");
+	assert!(!html.contains("is sent to"), "{html}");
+}
+
 pub(super) fn with_model(config: &mut Config) {
 	config.voice.image_provider = "openrouter".into();
 	config.voice.image_openrouter_model = "vision".into();

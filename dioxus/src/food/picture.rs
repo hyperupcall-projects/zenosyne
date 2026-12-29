@@ -23,8 +23,9 @@ use zenosyne_core::food::picture::{self, Answer};
 use zenosyne_core::food::{Food, reader, search};
 use zenosyne_core::ocr::Models;
 
+use super::dialogs::Dialog;
 use super::reviewing::look_up;
-use super::widgets::{Icon, TextField, icon};
+use super::widgets::{Dialog as Sheet, Icon, TextField, icon};
 use super::{Screen, ScreenHead, Tracker, worker};
 use crate::media_input::{CAPTURES, Capture};
 
@@ -393,8 +394,9 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 		let _ = document::eval(include_str!("camera.js")).await;
 		loop {
 			tokio::time::sleep(REST).await;
-			// The camera is off while a picture is read.
-			if reading.is_busy() {
+			// The camera is off while a picture is read, and nothing opens from
+			// under a sheet.
+			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
 				continue;
 			}
 			let picture = match ask::<Look>("look()").await {
@@ -432,7 +434,7 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 				continue;
 			};
 			// Something was pressed in the meantime, which goes first.
-			if reading.is_busy() {
+			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
 				continue;
 			}
 			let mut seen = watch.peek().clone();
@@ -459,11 +461,76 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 #[component]
 pub fn Picture() -> Element {
 	rsx! {
-		ScreenHead { title: "Picture" }
 		if CAPTURES {
+			Head {}
 			Scanner {}
 		} else {
+			ScreenHead { title: "Picture" }
 			Files { hint: "The camera works in the Android app. Here you can choose a picture.", Digits {} }
+		}
+	}
+}
+
+/// The camera's title, with what it can read behind an ⓘ.
+#[component]
+fn Head() -> Element {
+	let mut dialog = use_context::<Tracker>().dialog;
+	rsx! {
+		ScreenHead {
+			title: "Picture",
+			actions: rsx! {
+				button {
+					class: "food-round food-about",
+					r#type: "button",
+					title: "What the camera can read",
+					aria_label: "What the camera can read",
+					aria_haspopup: "dialog",
+					onclick: move |_| dialog.set(Some(Dialog::Readable)),
+					{icon(Icon::Info, 20)}
+				}
+			},
+		}
+	}
+}
+
+/// What the camera can read, and where a picture goes. The formats are those in
+/// `Barcodes.kt`.
+#[component]
+pub fn Readable() -> Element {
+	let tracker = use_context::<Tracker>();
+	let mut dialog = tracker.dialog;
+	let config = tracker.config.read();
+	let food = if reader::reads_photos(&config.voice) {
+		format!(
+			"Take a picture. It is sent to {}, which names the food in it.",
+			reader::photo_destination(&config.voice)
+		)
+	} else {
+		NO_MODEL.to_owned()
+	};
+	let kinds = [
+		(
+			"Barcode",
+			"EAN-13, EAN-8, UPC-A or UPC-E. Found as soon as it is in view.",
+		),
+		(
+			"QR code or Data Matrix",
+			"One with a product number in it. Also found as soon as it is in view.",
+		),
+		(
+			"Nutrition facts",
+			"Take a picture of the table on the package. It is read on this device.",
+		),
+		("Food without a package", food.as_str()),
+	];
+	rsx! {
+		Sheet { title: "What the camera can read", on_close: move |()| dialog.set(None),
+			for (kind, about) in kinds {
+				div { key: "{kind}",
+					strong { "{kind}" }
+					p { class: "hint", "{about}" }
+				}
+			}
 		}
 	}
 }
@@ -501,36 +568,20 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 		phase,
 		mut left,
 	} = use_context::<Reading>();
-	let mut typing = use_signal(|| false);
 	let mut watch = tracker.watch;
 	let busy = !phase.read().is_empty();
 	let is_live = camera == Camera::Live;
 	let is_known = left.read().code.is_some();
 	let say = if busy {
-		phase()
+		Some(phase())
 	} else if !is_live {
-		"Opening the camera…"
+		Some("Opening the camera…")
 	} else if is_known {
-		"Take a picture of its nutrition facts"
+		Some("Take a picture of its nutrition facts")
 	} else if watch.read().names_nothing {
-		"This code does not say which product it is"
+		Some("This code does not say which product it is")
 	} else {
-		"Point at a barcode or QR code"
-	};
-	let hint = {
-		let config = tracker.config.read();
-		if is_known {
-			"The nutrition facts are read on this device.".to_owned()
-		} else if reader::reads_photos(&config.voice) {
-			format!(
-				"No code? Take a picture. Nutrition facts are read on this device. Any other picture is sent to {}, which names the food in it.",
-				reader::photo_destination(&config.voice)
-			)
-		} else {
-			format!(
-				"No code? Take a picture of the nutrition facts, which are read on this device. {NO_MODEL}"
-			)
-		}
+		None
 	};
 	rsx! {
 		div { class: "food-camera", "data-busy": busy.to_string(),
@@ -556,7 +607,9 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 					}
 				}
 			} else {
-				p { class: "food-camera-say", role: "status", "{say}" }
+				if let Some(say) = say {
+					p { class: "food-camera-say", role: "status", "{say}" }
+				}
 				div { class: "food-camera-frame", "aria-hidden": "true" }
 			}
 			// These two are the script's; see camera.js.
@@ -584,18 +637,7 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 					}
 				}
 			}
-			if typing() {
-				Digits {}
-			}
 			div { class: "food-photo-buttons food-camera-buttons",
-				button {
-					class: "btn",
-					r#type: "button",
-					"aria-expanded": typing().to_string(),
-					onclick: move |_| typing.toggle(),
-					{icon(Icon::Barcode, 20)}
-					"Type digits"
-				}
 				button {
 					class: "btn primary",
 					r#type: "button",
@@ -605,7 +647,6 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 					"Take picture"
 				}
 			}
-			p { class: "hint", "{hint}" }
 		}
 	}
 }
@@ -709,7 +750,7 @@ fn Files(hint: String, children: Element) -> Element {
 	}
 }
 
-/// The digits under a barcode, for one that cannot be read.
+/// The digits under a barcode, for where there is no camera to read them.
 #[component]
 fn Digits() -> Element {
 	let reading = use_context::<Reading>();
@@ -983,7 +1024,7 @@ mod tests {
 			rsx! {
 				main { class: "food-page",
 					div { class: "food-screen",
-						ScreenHead { title: "Picture" }
+						Head {}
 						Viewfinder { camera, on_take: |()| {}, on_retry: |()| {} }
 					}
 				}
@@ -1020,22 +1061,15 @@ mod tests {
 			phase: "",
 		};
 		let html = drawn("camera", live.clone());
-		assert!(html.contains("Point at a barcode or QR code"), "{html}");
-		assert!(html.contains("food-camera-live"), "{html}");
 		assert!(
-			html.contains("Any other picture is sent to OpenRouter, for vision"),
+			html.contains(r#"aria-label="What the camera can read""#),
 			"{html}"
 		);
+		for gone in ["food-camera-say", "Type digits", r#"class="hint""#] {
+			assert!(!html.contains(gone), "{gone}: {html}");
+		}
+		assert!(html.contains("food-camera-live"), "{html}");
 		assert!(takes(&html));
-		let html = drawn(
-			"camera-no-model",
-			Setup {
-				change: |_| {},
-				..live.clone()
-			},
-		);
-		assert!(html.contains(NO_MODEL), "{html}");
-		assert!(!html.contains("is sent to"), "{html}");
 		let html = drawn(
 			"camera-busy",
 			Setup {
@@ -1078,12 +1112,7 @@ mod tests {
 				phase: "",
 			},
 		);
-		for part in [
-			r#"role="alert""#,
-			"Try again",
-			"Upload a picture",
-			"Type digits",
-		] {
+		for part in [r#"role="alert""#, "Try again", "Upload a picture"] {
 			assert!(html.contains(part), "{part}: {html}");
 		}
 		assert!(!takes(&html));

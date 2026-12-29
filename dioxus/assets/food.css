@@ -248,6 +248,11 @@
     white-space: nowrap;
 }
 
+/* The ⓘ stands right beside the title it is about. */
+.food-head h2:has(+ .food-about) {
+    flex: 0 1 auto;
+}
+
 .food-foot {
     flex: none;
     display: flex;

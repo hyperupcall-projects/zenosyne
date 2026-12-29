@@ -65,10 +65,11 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
     into a new food, for you to check, name and save. Any other picture is sent to the
     image model you chose under [Voice input](./voice-input.md), which names the food
     and drinks it can see, as a list to check. There is no model until you choose one,
-    and nothing is sent before that. The note under the button says where it goes.
+    and nothing is sent before that.
   - A barcode that nobody knows is kept for the nutrition facts you take a picture of
     next, which is then never sent. **Scan again** forgets it.
-  - **Type digits** is for a barcode the camera cannot read.
+  - **ⓘ** beside the title lists what can be read, and says where a picture of food
+    is sent.
 - **Upload** opens your pictures at once, and reads the one you choose in the same way:
   first on the device for a code or nutrition facts, and else as food.
 - **Add Recipe** lists your recipes and the meals of the last 90 days. **+** beside
