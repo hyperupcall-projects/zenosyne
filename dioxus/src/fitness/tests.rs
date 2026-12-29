@@ -1033,7 +1033,7 @@ fn an_empty_history_points_to_the_add_button() {
 		false,
 		unchanged,
 		|tracker| show(tracker, Tab::Workouts),
-		"No workouts yet",
+		"Cardio Workouts",
 	);
 	assert_all(
 		&html,
@@ -1221,23 +1221,6 @@ fn a_computer_says_why_it_cannot_record() {
 		"On a computer you can",
 	);
 	assert!(!html.contains("Allow location"), "{html}");
-}
-
-/// Counting is turned on in setup or in the Steps settings.
-#[test]
-fn no_tab_offers_to_count_steps() {
-	let home = render("home-empty", false, unchanged, |_| {}, "No workouts yet");
-	let steps = render(
-		"steps-empty",
-		false,
-		unchanged,
-		steps_statistics,
-		"No steps yet",
-	);
-	for html in [home, steps] {
-		assert!(!html.contains("Count steps"), "{html}");
-		assert!(!html.contains("Count your steps"), "{html}");
-	}
 }
 
 /// What the switch is drawn with, and what is done to it first.

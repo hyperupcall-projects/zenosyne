@@ -14,7 +14,7 @@ use zenosyne_core::quick_menu;
 
 use super::{Data, Screen, Tab, Tracker, device, files, parts, record, today};
 use crate::fan::{Circle, fan};
-use crate::food::widgets::{Dialog, Icon, empty, icon};
+use crate::food::widgets::{Dialog, Icon, icon};
 
 /// How many workouts are listed until more are asked for.
 const PAGE: usize = 30;
@@ -50,9 +50,6 @@ pub fn Home() -> Element {
 				{logged_entry(workout, data, tracker)}
 			}
 		}
-		if data.workouts.is_empty() {
-			{no_workouts()}
-		}
 	}
 }
 
@@ -66,9 +63,6 @@ pub fn Workouts() -> Element {
 		return rsx! {};
 	};
 	rsx! {
-		if data.workouts.is_empty() {
-			{no_workouts()}
-		}
 		{months(data.workouts.iter().take(shown()), data, tracker)}
 		if data.workouts.len() > shown() {
 			button {
@@ -79,17 +73,6 @@ pub fn Workouts() -> Element {
 			}
 		}
 	}
-}
-
-fn no_workouts() -> Element {
-	empty(
-		"No workouts yet",
-		if device::RECORDS {
-			"Press + to record your first one, or to bring in GPX files."
-		} else {
-			"Workouts are recorded on the phone. Here you can enter them and bring in GPX files."
-		},
-	)
 }
 
 /// Workouts by month, the newest first.
