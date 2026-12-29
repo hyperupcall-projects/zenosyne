@@ -15,6 +15,7 @@ import java.util.Locale
 internal class WidgetSnapshot(
     val day: WidgetDay? = null,
     val style: WidgetStyle? = null,
+    val dark: Boolean? = null,
 ) {
     companion object {
         fun load(context: Context): WidgetSnapshot = runCatching {
@@ -32,7 +33,7 @@ internal class WidgetSnapshot(
             val style = json.optJSONObject("style")?.let {
                 WidgetStyle(it, if (high) "$scheme-high-contrast" else scheme)
             }
-            WidgetSnapshot(runCatching { WidgetDay.parse(json) }.getOrNull(), style)
+            WidgetSnapshot(runCatching { WidgetDay.parse(json) }.getOrNull(), style, dark)
         }.getOrDefault(WidgetSnapshot())
     }
 }

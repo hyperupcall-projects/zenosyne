@@ -3,6 +3,7 @@ package dev.kofler.zenosyne.assist
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -19,10 +20,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.kofler.zenosyne.Fonts
+import dev.kofler.zenosyne.R
 import dev.kofler.zenosyne.widget.DayRenderer
-import dev.kofler.zenosyne.widget.WidgetColors
 import dev.kofler.zenosyne.widget.WidgetDay
 import dev.kofler.zenosyne.widget.WidgetSnapshot
+import dev.kofler.zenosyne.widget.WidgetStyle
 import java.util.Date
 
 /**
@@ -39,6 +41,9 @@ import java.util.Date
  * more than the widget already shows is visible without unlocking.
  */
 class AssistActivity : Activity() {
+    private var entering = true
+    private var menuView: TiltMenuView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         show()
@@ -50,26 +55,34 @@ class AssistActivity : Activity() {
         show()
     }
 
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        entering = false
+        menuView?.reveal()
+    }
+
     private fun show() {
         val keyguard = getSystemService(KeyguardManager::class.java)
         val locked = keyguard?.isKeyguardLocked == true
         if (locked) showOverLockScreen()
         val still = {
+            menuView = null
             if (locked) setContentView(lockedView()) else open(peek = true)
         }
         val menu = TiltMenu.load(this) ?: return still()
-        setContentView(
-            TiltMenuView(
-                this,
-                menu,
-                WidgetColors.of(this, WidgetSnapshot.load(this).theme),
-                onChoose = { choice ->
-                    if (locked) unlockAndOpen(choice) else open(peek = false, choice)
-                },
-                onOpen = still,
-                onDismiss = ::leave,
-            ),
+        val view = TiltMenuView(
+            this,
+            menu,
+            AssistColors(this, WidgetSnapshot.load(this)),
+            waitForWindow = entering,
+            onChoose = { choice ->
+                if (locked) unlockAndOpen(choice) else open(peek = false, choice)
+            },
+            onOpen = still,
+            onDismiss = ::leave,
         )
+        menuView = view
+        setContentView(view)
     }
 
     private fun open(peek: Boolean, choice: String? = null) {
@@ -102,8 +115,9 @@ class AssistActivity : Activity() {
 
     private fun lockedView(): View {
         val snapshot = WidgetSnapshot.load(this)
-        val colors = WidgetColors.of(this, snapshot.theme)
+        val colors = AssistColors(this, snapshot)
         val day = snapshot.day
+        val style = snapshot.style
         val metrics = resources.displayMetrics
         val margin = dp(12f)
         val padding = dp(12f)
@@ -140,7 +154,7 @@ class AssistActivity : Activity() {
         }
         header.addView(
             TextView(this).apply {
-                text = day?.heading() ?: WidgetDay.heading(Date())
+                text = day?.heading ?: WidgetDay.heading(Date())
                 setTextColor(colors.text)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 typeface = Fonts.sans(this@AssistActivity, 600)
@@ -159,7 +173,7 @@ class AssistActivity : Activity() {
         }
         card.addView(header)
 
-        if (day == null) {
+        if (day == null || style == null) {
             card.addView(
                 TextView(this).apply {
                     text = "Open Zenosyne once while unlocked to show today's schedule here."
@@ -172,7 +186,7 @@ class AssistActivity : Activity() {
             )
         } else {
             card.addView(
-                schedule(day, colors, metrics.widthPixels - 2 * (margin + padding)),
+                schedule(day, style, metrics.widthPixels - 2 * (margin + padding)),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
             )
         }
@@ -197,11 +211,11 @@ class AssistActivity : Activity() {
     }
 
     /** The widget's rows, stacked in a scroller that starts near the current hour. */
-    private fun schedule(day: WidgetDay, colors: WidgetColors, widthPx: Int): View {
+    private fun schedule(day: WidgetDay, style: WidgetStyle, widthPx: Int): View {
         val metrics = resources.displayMetrics
         val renderer = DayRenderer(
             day,
-            colors,
+            style,
             widthPx.coerceAtLeast(1),
             metrics.density,
             resources.configuration.fontScale,
@@ -209,12 +223,13 @@ class AssistActivity : Activity() {
             Fonts.sans(this),
         )
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val bitmaps = renderer.allDayRows.map { renderer.drawAllDayRow(it) } +
+        val label = getString(R.string.day_widget_all_day)
+        val scheduleRows = (0 until renderer.allDayCount).map { renderer.drawAllDayRow(it, label) } +
             (0 until 24).map { renderer.drawHour(it) }
-        for (bitmap in bitmaps) {
+        for (row in scheduleRows) {
             rows.addView(
                 ImageView(this).apply {
-                    setImageBitmap(bitmap)
+                    setImageBitmap(row.bitmap)
                     scaleType = ImageView.ScaleType.FIT_START
                     adjustViewBounds = true
                 },
@@ -230,7 +245,7 @@ class AssistActivity : Activity() {
             addView(rows)
         }
         // Leave an hour of context above the one that is happening now.
-        val target = renderer.allDayRows.size + (renderer.scrollHour() - 1).coerceAtLeast(0)
+        val target = renderer.allDayCount + (renderer.scrollHour() - 1).coerceAtLeast(0)
         scroller.post {
             rows.getChildAt(target.coerceAtMost(rows.childCount - 1))?.let {
                 scroller.scrollTo(0, it.top)
@@ -262,4 +277,17 @@ class AssistActivity : Activity() {
             finish()
         }
     }
+}
+
+/** The widget palette, with the assistant's default colors until a style is published. */
+internal class AssistColors(activity: Activity, snapshot: WidgetSnapshot) {
+    private val colors = snapshot.style?.colors
+    val dark = snapshot.dark ?: (activity.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    val surface = colors?.surface ?: if (dark) 0xFF15171E.toInt() else 0xFFFCFCFD.toInt()
+    val text = colors?.text ?: if (dark) 0xFFE8EAF0.toInt() else 0xFF22252D.toInt()
+    val muted = colors?.muted ?: if (dark) 0xFF8D93A3.toInt() else 0xFF6F7583.toInt()
+    val line = colors?.line ?: if (dark) 0xFF2A2D37.toInt() else 0xFFE8E9ED.toInt()
+    val accent = colors?.accent ?: if (dark) 0xFF7C9CF5.toInt() else 0xFF4F7BEF.toInt()
+    val onAccent = colors?.onAccent ?: if (dark) 0xFF10131A.toInt() else Color.WHITE
 }

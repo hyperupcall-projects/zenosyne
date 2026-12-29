@@ -1,5 +1,6 @@
 package dev.kofler.zenosyne.assist
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,11 +25,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.kofler.zenosyne.Fonts
-import dev.kofler.zenosyne.widget.WidgetColors
 import dev.kofler.zenosyne.widget.parsePath
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+
+// As PRESS_SCALE, PRESS and SPRING in core/src/motion/mod.rs.
+private const val PRESS_SCALE = 0.9f
+private const val PRESS = 220L
+private val SPRING = PathInterpolator(0.3f, 1.9f, 0.5f, 1f)
 
 /**
  * The power button's menu as `core/src/tilt_menu.rs` describes it. The app
@@ -114,19 +119,21 @@ class TiltMenu private constructor(
 internal class TiltMenuView(
     context: Context,
     private val menu: TiltMenu,
-    private val colors: WidgetColors,
+    private val colors: AssistColors,
+    private val waitForWindow: Boolean,
     private val onChoose: (String) -> Unit,
     private val onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) : FrameLayout(context), SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val buttons: List<ChoiceButton>
+    private val panel: View
+    private val revealAfterLaunch = Runnable(::reveal)
     private var grid: TiltGrid? = null
     private var heard = false
     private var done = false
 
     init {
-        setBackgroundColor(0x99000000.toInt())
         setOnClickListener { onDismiss() }
         buttons = menu.buttons.map { choice ->
             ChoiceButton(context, choice, colors, menu.animate).apply {
@@ -134,8 +141,9 @@ internal class TiltMenuView(
             }
         }
         val metrics = resources.displayMetrics
+        panel = buildPanel().apply { visibility = View.INVISIBLE }
         addView(
-            panel(),
+            panel,
             LayoutParams(
                 (metrics.widthPixels - 2 * dp(16f)).coerceAtMost(dp(360f)),
                 (metrics.heightPixels - 2 * dp(24f)).coerceAtMost(dp(TALL)),
@@ -146,7 +154,7 @@ internal class TiltMenuView(
 
     private fun dp(value: Float): Int = context.dp(value)
 
-    private fun panel(): View {
+    private fun buildPanel(): View {
         val padding = dp(10f)
         val gap = dp(4f)
         val panel = LinearLayout(context).apply {
@@ -197,6 +205,27 @@ internal class TiltMenuView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (waitForWindow) {
+            // Android may omit its completion callback when there is no transition.
+            postDelayed(revealAfterLaunch, WINDOW_LAUNCH_TIMEOUT)
+        } else {
+            reveal()
+        }
+    }
+
+    /** Show the panel once Android's assistant window has finished sliding in. */
+    fun reveal() {
+        if (done || panel.visibility == View.VISIBLE) return
+        removeCallbacks(revealAfterLaunch)
+        setBackgroundColor(0x99000000.toInt())
+        val systemAnimates = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+        if (menu.animate && systemAnimates) {
+            panel.scaleX = OPEN_SCALE
+            panel.scaleY = OPEN_SCALE
+            panel.animate().scaleX(1f).scaleY(1f).setDuration(PRESS).setInterpolator(SPRING)
+        }
+        panel.visibility = View.VISIBLE
+
         // Someone who has the buttons read out needs the phone to be moved, and
         // time. They choose by touch.
         val reader = context.getSystemService(AccessibilityManager::class.java)
@@ -207,6 +236,8 @@ internal class TiltMenuView(
 
     override fun onDetachedFromWindow() {
         done = true
+        removeCallbacks(revealAfterLaunch)
+        panel.animate().cancel()
         sensors?.unregisterListener(this)
         super.onDetachedFromWindow()
     }
@@ -259,6 +290,8 @@ internal class TiltMenuView(
     private companion object {
         /** How tall it is where there is room, in dp. */
         const val TALL = 430f
+        const val OPEN_SCALE = 0.95f
+        const val WINDOW_LAUNCH_TIMEOUT = 400L
     }
 }
 
@@ -269,7 +302,7 @@ private fun Context.dp(value: Float): Int =
 private class ChoiceButton(
     context: Context,
     choice: TiltMenu.Choice,
-    private val colors: WidgetColors,
+    private val colors: AssistColors,
     private val animate: Boolean,
 ) : LinearLayout(context) {
     private val face = GradientDrawable().apply { cornerRadius = context.dp(16f).toFloat() }
@@ -328,17 +361,13 @@ private class ChoiceButton(
     /** Gives when pressed and grows when lit, springing a little past both. */
     private fun settle() {
         if (!animate) return
-        val next = if (isPressed) PRESSED else if (lit) LIT else 1f
+        val next = if (isPressed) PRESS_SCALE else if (lit) LIT else 1f
         if (next == size) return
         size = next
         animate().scaleX(next).scaleY(next).setDuration(PRESS).setInterpolator(SPRING)
     }
 
     private companion object {
-        // As PRESS_SCALE, PRESS and SPRING in core/src/motion/mod.rs.
-        const val PRESSED = 0.9f
-        const val PRESS = 220L
-        val SPRING = PathInterpolator(0.3f, 1.9f, 0.5f, 1f)
         const val LIT = 1.05f
 
         fun mixed(over: Int, under: Int, share: Float): Int {
