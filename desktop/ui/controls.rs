@@ -839,6 +839,14 @@ pub fn card_surface(theme: &Theme) -> container::Style {
 	}
 }
 
+/// A card on a tracker's page, as on the phone: the same card, closer to it.
+pub fn tracker_surface(theme: &Theme) -> container::Style {
+	container::Style {
+		shadow: elevated(theme, look::TRACKER_CARD),
+		..card_surface(theme)
+	}
+}
+
 /// One item inside a card or list.
 pub fn row_surface(theme: &Theme) -> container::Style {
 	container::Style {

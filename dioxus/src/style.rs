@@ -236,6 +236,7 @@ fn scheme_variables(scheme: Scheme, hue: Hue) -> String {
 	];
 	let shadows = [
 		("shadow-card", look::CARD),
+		("shadow-tracker", look::TRACKER_CARD),
 		("shadow-row", look::ROW),
 		("shadow-floating", look::FLOATING),
 		("shadow-menu", look::MENU),
@@ -435,7 +436,6 @@ fn fixed_variables() -> String {
 	let mut css = String::from(":root{--tile:var(--accent);--tile-ink:var(--on-accent);");
 	for (name, value) in [
 		("radius-sheet", look::RADIUS_SHEET),
-		("radius-touch", look::RADIUS_TOUCH),
 		("radius-card", look::RADIUS_CARD),
 		("radius-row", look::RADIUS_ROW),
 		("radius-control", look::RADIUS_CONTROL),

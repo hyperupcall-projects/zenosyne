@@ -2040,6 +2040,23 @@ mod tests {
 		dioxus_ssr::render(&dom)
 	}
 
+	/// `ZENOSYNE_HABITS_PREVIEW=<dir>` saves each screen as a page to look at.
+	fn preview(name: &str, html: &str) {
+		let Ok(directory) = std::env::var("ZENOSYNE_HABITS_PREVIEW") else {
+			return;
+		};
+		for theme in ["light", "dark"] {
+			std::fs::write(
+				std::path::Path::new(&directory).join(format!("{name}-{theme}.html")),
+				format!(
+					"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body><div class=\"app\">{html}</div></body></html>",
+					crate::style::preview_css()
+				),
+			)
+			.unwrap();
+		}
+	}
+
 	fn assert_offers(html: &str, wanted: &[&str]) {
 		for text in wanted {
 			assert!(html.contains(text), "{text} is missing from {html}");
@@ -2075,6 +2092,7 @@ mod tests {
 	#[test]
 	fn home_shows_the_shared_picker_and_one_mark_for_the_selected_day() {
 		let html = render(Ui::default(), vec![run()]);
+		preview("home", &html);
 		assert_offers(
 			&html,
 			&[
@@ -2101,6 +2119,7 @@ mod tests {
 			..Ui::default()
 		};
 		let html = render(ui.clone(), vec![habit.clone(), unassigned.clone()]);
+		preview("statistics", &html);
 		assert_offers(
 			&html,
 			&[">Health<", ">Other<", "Run on Sun Nov 1", "Export as CSV"],
@@ -2121,6 +2140,7 @@ mod tests {
 			},
 			vec![habit, available, archived],
 		);
+		preview("settings", &html);
 		assert_offers(
 			&html,
 			&[
@@ -2184,6 +2204,7 @@ mod tests {
 			..Ui::default()
 		};
 		let html = render(ui, vec![habit]);
+		preview("habit", &html);
 		assert_offers(&html, &[">Value<", "Target 2"]);
 		assert!(!html.contains(">Calendar events<"), "{html}");
 	}
@@ -2215,6 +2236,7 @@ mod tests {
 			..Ui::default()
 		};
 		let html = render(ui, Vec::new());
+		preview("form", &html);
 		assert_offers(
 			&html,
 			&[

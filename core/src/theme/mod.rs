@@ -89,10 +89,8 @@ impl Scheme {
 // that the curves stay parallel. `tests/corners_and_shadows.rs` holds both apps
 // to these.
 
-/// A sheet from the foot of the phone's screen, and the phone's big panels.
+/// A sheet from the foot of the phone's screen.
 pub const RADIUS_SHEET: f32 = 16.0;
-/// The phone's large tiles and buttons, pressed with a thumb.
-pub const RADIUS_TOUCH: f32 = 12.0;
 /// A card, dialog or menu.
 pub const RADIUS_CARD: f32 = 8.0;
 /// An item in a list, or a tile.
@@ -158,6 +156,9 @@ pub const ROW: Elevation = elevation(0.18, 2.0, 7.0);
 pub const ROW_HOVERED: Elevation = elevation(0.24, 4.0, 13.0);
 /// A section or list card.
 pub const CARD: Elevation = elevation(0.2, 3.0, 12.0);
+/// A card on a tracker's page (Habits, Food, Cardio, Screen Time). These pages
+/// are full of cards, so each keeps a dark, tight shadow close to its edge.
+pub const TRACKER_CARD: Elevation = elevation(0.24, 1.5, 5.0);
 /// The day view's header band, lifted over the grid beneath it. Both apps
 /// draw it as a fade down from the band's lower edge, `y + blur` tall.
 pub const DAY_HEADER: Elevation = elevation(0.14, 2.0, 5.0);
@@ -334,6 +335,9 @@ mod tests {
 		for pair in rising.windows(2) {
 			assert!(pair[0].blur < pair[1].blur && pair[0].y <= pair[1].y);
 		}
+		// A tracker's card stays close to the page, under a darker shadow.
+		assert!(BUTTON.blur < TRACKER_CARD.blur && TRACKER_CARD.blur < CARD.blur);
+		assert!(TRACKER_CARD.alpha > CARD.alpha);
 		assert!(BUTTON.blur < BUTTON_HOVERED.blur && ROW.blur < ROW_HOVERED.blur);
 		assert_eq!(BAR.upward().y, -BAR.y);
 	}

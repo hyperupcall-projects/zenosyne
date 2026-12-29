@@ -111,7 +111,7 @@ fn strays_in_css(declaration: &str) -> bool {
 	value.contains("drop-shadow(") && !value.contains("var(--")
 }
 
-fn declarations(css: &str) -> Vec<String> {
+fn without_comments(css: &str) -> String {
 	let mut plain = String::new();
 	let mut rest = css;
 	while let Some((before, comment)) = rest.split_once("/*") {
@@ -120,6 +120,23 @@ fn declarations(css: &str) -> Vec<String> {
 	}
 	plain.push_str(rest);
 	plain
+}
+
+/// Each rule's selector and what is in it, those inside a media query too.
+fn rules(css: &str) -> Vec<(String, String)> {
+	without_comments(css)
+		.split('}')
+		.filter_map(|rule| rule.rsplit_once('{'))
+		.map(|(selector, body)| {
+			let selector = selector.rsplit('{').next().unwrap();
+			let selector = selector.split_whitespace().collect::<Vec<_>>().join(" ");
+			(selector, body.to_owned())
+		})
+		.collect()
+}
+
+fn declarations(css: &str) -> Vec<String> {
+	without_comments(css)
 		.split(['{', '}', ';'])
 		.map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
 		.filter(|part| part.contains(':'))
@@ -162,6 +179,61 @@ fn corners_and_shadows_are_the_shared_ones() {
 		strays.is_empty(),
 		"take these from `core/src/theme/mod.rs`: {strays:#?}"
 	);
+}
+
+/// Habits, Food, Cardio and Screen Time are tight throughout. What is still
+/// round there is a dot, a thin bar or a circle, and is listed here.
+#[test]
+fn the_trackers_keep_tight_corners_and_shadows() {
+	const ROUND: [(&str, &str); 12] = [
+		("food.css", ".food-budget-key i"),
+		("food.css", ".food-macro-name i, .food-amount-energy i"),
+		("food.css", ".food-bar"),
+		("food.css", ".food-bar-part"),
+		("food.css", ".food-day i"),
+		("food.css", ".food-bmi"),
+		("fitness.css", ".fit-bar-mean"),
+		("fitness.css", ".fit-dot"),
+		("fitness.css", ".fit-ramp"),
+		("screen_time.css", ".screen-meter"),
+		("screen_time.css", ".screen-meter-fill"),
+		("screen_time.css", ".screen-urge-wave"),
+	];
+	let mut loose = Vec::new();
+	for sheet in ["food.css", "fitness.css", "screen_time.css"] {
+		let css = std::fs::read_to_string(root().join("dioxus/assets").join(sheet)).unwrap();
+		for (selector, body) in rules(&css) {
+			let round = body.contains("radius: 999px") || body.contains("radius: 50%");
+			let wide = body.contains("var(--radius-sheet)") || body.contains("var(--shadow-card)");
+			if wide || (round && !ROUND.contains(&(sheet, selector.as_str()))) {
+				loose.push(format!("{sheet}: {selector}"));
+			}
+		}
+	}
+	assert!(loose.is_empty(), "tighten these: {loose:#?}");
+}
+
+#[test]
+fn what_android_draws_for_screen_time_has_the_same_corners() {
+	let android = root().join("dioxus/android");
+	let overlays =
+		std::fs::read_to_string(android.join("kotlin/dev/kofler/zenosyne/screentime/Overlays.kt"))
+			.unwrap();
+	for (name, radius) in [
+		("RADIUS_CARD", look::RADIUS_CARD),
+		("RADIUS_CONTROL", look::RADIUS_CONTROL),
+	] {
+		let line = format!("const val {name} = {radius}f\n");
+		assert!(overlays.contains(&line), "{line}");
+	}
+	assert_eq!(
+		overlays.matches("cornerRadius = ").count(),
+		overlays.matches("cornerRadius = dp(RADIUS_").count()
+	);
+	let button =
+		std::fs::read_to_string(android.join("res/drawable/screen_time_widget_button.xml"))
+			.unwrap();
+	assert!(button.contains(&format!("android:radius=\"{}dp\"", look::RADIUS_CONTROL)));
 }
 
 #[test]

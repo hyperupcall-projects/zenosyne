@@ -2,7 +2,7 @@
    SPDX-FileCopyrightText: OpenNutriTracker contributors */
 /* ------------------------------------------------------------ food tracker */
 
-/* OpenNutriTracker's layout: rounded cards with room to breathe, a raised
+/* OpenNutriTracker's layout: cards with room to breathe, a raised
    button between the tabs, and one ring that says what is left of the day.
    The colors, type and edges are the app's own. */
 .food-page {
@@ -83,8 +83,8 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--radius-sheet);
-    box-shadow: var(--shadow-card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-tracker);
 }
 
 /* The buttons that are cards, rows or tiles. */
@@ -113,7 +113,7 @@
     padding: 0;
     background: transparent;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-control);
 }
 
 .food-round:active {
@@ -158,7 +158,7 @@
     padding: 0;
     background: transparent;
     border: 0;
-    border-radius: var(--radius-touch);
+    border-radius: var(--radius-control);
     color: var(--muted);
     font-size: 12px;
     font-weight: 600;
@@ -185,7 +185,7 @@
     background: var(--accent);
     color: var(--on-accent);
     border: 0;
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-card);
     /* Cuts it out of the bar. */
     box-shadow: var(--shadow-round), 0 0 0 6px var(--bg);
 }
@@ -343,7 +343,7 @@
     padding: 10px 16px;
     background: var(--on-card);
     color: var(--card);
-    border-radius: 999px;
+    border-radius: var(--radius-card);
     box-shadow: var(--shadow-floating);
 }
 
@@ -414,7 +414,7 @@
     background: transparent;
     color: inherit;
     border: 0;
-    border-radius: var(--radius-touch);
+    border-radius: var(--radius-row);
     font: inherit;
     cursor: pointer;
     touch-action: pan-y;
@@ -497,7 +497,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     font-weight: 600;
     white-space: nowrap;
     box-shadow: var(--shadow-button);
@@ -518,7 +518,8 @@
     background: var(--accent-soft);
     color: var(--on-accent-soft);
     border: 0;
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-button);
     font-weight: 600;
 }
 
@@ -760,7 +761,7 @@
     height: 38px;
     background: var(--accent-faint);
     color: var(--accent);
-    border-radius: var(--radius-touch);
+    border-radius: var(--radius-control);
 }
 
 :is(.food-page, .food-dialog) .food-entry {
@@ -785,7 +786,7 @@
     flex: 1;
     background: transparent;
     border: 0;
-    border-radius: var(--radius-sheet);
+    border-radius: inherit;
 }
 
 .food-quick {
@@ -803,7 +804,7 @@
     overflow: hidden;
     background: var(--accent-faint);
     color: var(--accent);
-    border-radius: var(--radius-touch);
+    border-radius: var(--radius-control);
 }
 
 .food-thumb img {
@@ -855,7 +856,7 @@
     background: color-mix(in srgb, var(--on-card) 5%, var(--bg));
     color: var(--muted);
     border: 0;
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-card);
 }
 
 .food-page .food-add-row:active {
@@ -899,7 +900,7 @@
     place-items: center;
     width: 34px;
     height: 34px;
-    border-radius: 50%;
+    border-radius: var(--radius-control);
 }
 
 .food-day[data-outside="true"] {
@@ -980,7 +981,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--edge);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     scrollbar-width: none;
     box-shadow: var(--shadow-button);
 }
@@ -1011,7 +1012,7 @@
 
 .food-segments button:focus-visible {
     outline-offset: -3px;
-    border-radius: 999px;
+    border-radius: var(--radius-control);
 }
 
 .food-choices {
@@ -1030,7 +1031,7 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--radius-touch);
+    border-radius: var(--radius-control);
     font: inherit;
     text-align: start;
     box-shadow: var(--shadow-button);
@@ -1054,13 +1055,13 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--radius-touch);
-    box-shadow: var(--shadow-row);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-button);
 }
 
 .food-method[data-on="true"] {
     border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-row);
+    box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-button);
 }
 
 .food-method > button,
@@ -1203,10 +1204,6 @@
 
 /* --------------------------------------------------------------- dialogs */
 
-.food-dialog {
-    border-radius: var(--radius-sheet);
-}
-
 .food-dialog .modal-head .modal-title {
     font-size: 20px;
 }
@@ -1244,11 +1241,11 @@
     background: var(--card);
     color: var(--on-card);
     border: 1px solid var(--hairline);
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-row);
     font-size: 13px;
     font-weight: 600;
     text-align: center;
-    box-shadow: var(--shadow-row);
+    box-shadow: var(--shadow-button);
 }
 
 .food-field {
@@ -1285,7 +1282,6 @@
 
 :is(.food-page, .food-dialog) .client-input {
     min-height: 44px;
-    border-radius: var(--radius-touch);
 }
 
 .food-fields {
@@ -1342,7 +1338,6 @@
 .food-wide {
     width: 100%;
     min-height: 46px;
-    border-radius: var(--radius-touch);
     white-space: normal;
 }
 
@@ -1437,12 +1432,10 @@
     min-width: 0;
     min-height: 46px;
     padding-inline-start: 42px;
-    border-radius: 999px;
 }
 
 .food-search .btn {
     min-height: 46px;
-    border-radius: 999px;
 }
 
 .food-file {
@@ -1513,7 +1506,7 @@
     /* A picture is as dark in any theme, and what is written on it as light. */
     background: #111;
     color: #fff;
-    border-radius: var(--radius-sheet);
+    border-radius: var(--radius-card);
 }
 
 .food-camera > :is(video, canvas) {
@@ -1539,7 +1532,7 @@
     padding: 8px 14px;
     translate: -50%;
     background: rgb(0 0 0 / 0.62);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     font-weight: 600;
     text-align: center;
 }
@@ -1661,7 +1654,7 @@
 .food-streak-icon {
     width: 52px;
     height: 52px;
-    border-radius: 50%;
+    border-radius: var(--radius-card);
 }
 
 .food-streak-text {

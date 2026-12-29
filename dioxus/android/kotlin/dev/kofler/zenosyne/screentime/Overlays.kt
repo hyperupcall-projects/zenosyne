@@ -69,7 +69,7 @@ internal class Overlays(private val service: AccessibilityService) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setTextColor(if (action.primary) onAccent else ink)
         background = GradientDrawable().apply {
-            cornerRadius = dp(14f).toFloat()
+            cornerRadius = dp(RADIUS_CONTROL).toFloat()
             setColor(if (action.primary) accent else cardColor)
             if (!action.primary) setStroke(dp(1f), if (dark) 0x33FFFFFF else 0x22000000)
         }
@@ -290,7 +290,7 @@ internal class Overlays(private val service: AccessibilityService) {
         setPill(null, top)
         val view = text(value, 13f, 550, Color.WHITE).apply {
             background = GradientDrawable().apply {
-                cornerRadius = dp(18f).toFloat()
+                cornerRadius = dp(RADIUS_CONTROL).toFloat()
                 setColor(0xD9202329.toInt())
             }
             setPadding(dp(14f), dp(7f), dp(14f), dp(7f))
@@ -318,7 +318,7 @@ internal class Overlays(private val service: AccessibilityService) {
         toast?.let { view -> runCatching { windows.removeView(view) } }
         val view = text(value, 15f, 600, Color.WHITE).apply {
             background = GradientDrawable().apply {
-                cornerRadius = dp(20f).toFloat()
+                cornerRadius = dp(RADIUS_CARD).toFloat()
                 setColor(0xE6202329.toInt())
             }
             setPadding(dp(18f), dp(12f), dp(18f), dp(12f))
@@ -349,6 +349,10 @@ internal class Overlays(private val service: AccessibilityService) {
     }
 
     companion object {
+        // The apps' own corners, from `core/src/theme/mod.rs`.
+        private const val RADIUS_CARD = 8f
+        private const val RADIUS_CONTROL = 6f
+
         private val PROMPTS = listOf(
             "Notice the urge. Where do you feel it in your body?",
             "Don't fight it. Let it rise, like a wave.",

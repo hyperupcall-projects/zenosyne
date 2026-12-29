@@ -6353,7 +6353,7 @@ select.client-input:enabled {
     color: var(--on-card);
     border: 1px solid var(--edge);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-tracker);
 }
 
 .habit-identity {
@@ -6576,7 +6576,7 @@ select.client-input:enabled {
     color: var(--on-card);
     border: 1px solid var(--edge);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-tracker);
 }
 
 .habit-card-head {

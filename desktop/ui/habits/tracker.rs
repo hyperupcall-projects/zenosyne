@@ -185,7 +185,7 @@ fn home<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		let record = controls::locked(
 			container(row![open, mark].align_y(Alignment::Center))
 				.width(Fill)
-				.style(controls::card_surface),
+				.style(controls::tracker_surface),
 			store.writing.contains(&habit.id),
 		);
 		let record = motion::squash(record, state.motion.mark(&habit.id));
@@ -304,7 +304,9 @@ fn statistics<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 				row![name, marks].align_y(Alignment::Center).into()
 			};
 			let history = controls::locked(
-				container(history).width(Fill).style(controls::card_surface),
+				container(history)
+					.width(Fill)
+					.style(controls::tracker_surface),
 				store.writing.contains(&habit.id),
 			);
 			body = body.push(motion::squash(history, state.motion.mark(&habit.id)));

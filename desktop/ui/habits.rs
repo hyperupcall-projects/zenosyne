@@ -140,7 +140,7 @@ fn card<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 	container(content)
 		.padding([12, 14])
 		.width(Fill)
-		.style(crate::ui::controls::card_surface)
+		.style(crate::ui::controls::tracker_surface)
 		.into()
 }
 

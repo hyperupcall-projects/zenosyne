@@ -16,7 +16,7 @@
 .screen-time-body .settings-section {
     padding: 14px;
     border-color: var(--hairline);
-    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-tracker);
 }
 
 .screen-time-body label {
@@ -287,7 +287,7 @@ button.screen-ranked-row:active {
 .screen-status {
     justify-self: start;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-small);
     background: var(--danger-soft);
     color: var(--on-danger-soft);
     font-weight: 600;
@@ -341,7 +341,7 @@ button.screen-ranked-row:active {
     max-width: 100%;
     padding: 3px 4px 3px 8px;
     border: 1px solid var(--edge);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     background: var(--bg);
     font-size: 13px;
 }
@@ -357,7 +357,7 @@ button.screen-ranked-row:active {
     width: 22px;
     height: 22px;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-small);
     background: transparent;
     color: var(--muted);
     font-size: 16px;
@@ -373,7 +373,7 @@ button.screen-ranked-row:active {
     min-height: 32px;
     padding: 4px 12px;
     border: 1px solid var(--edge);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     background: var(--card);
     color: var(--on-card);
     font: inherit;
