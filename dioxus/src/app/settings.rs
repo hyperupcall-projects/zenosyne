@@ -311,7 +311,7 @@ fn NavigationPreferences(config: Signal<Config>) -> Element {
 			h3 { class: "settings-heading", {NAVIGATION_PREFERENCES} }
 			sleep::InfoTitle {
 				title: BOTTOM_NAVIGATION,
-				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. A page that no button or circle opens is in More instead. Only a wide Logs button shows when something is being saved, or has failed. The desktop has the same buttons, and Database sync keeps the two alike.",
+				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, or slide up from it, to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. A page that nothing here opens is in More instead. Only a wide Logs button shows when something is being saved, or has failed. The desktop has the same buttons, and Database sync keeps the two alike.",
 				sub: true,
 			}
 			bottom_navigation::BottomNavigation { config }

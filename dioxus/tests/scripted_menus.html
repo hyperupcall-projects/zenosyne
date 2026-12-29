@@ -14,6 +14,8 @@
     window.dioxus = {send: open => told.push(open)};
 </script>
 <script type="module" src="../src/quick_menu.js"></script>
+<!-- As the script of a wide button's boxes would have them. -->
+<div class="hold-menu"></div>
 <script type="module">
     // The scripts below wait for ever, as those of the app do.
     const script = document.createElement('script');
@@ -50,6 +52,14 @@
         await delay(50);
         same(actions.matches(':popover-open'), false, 'and they are gone');
         same(told.at(-1), false, 'and say so');
+
+        const boxes = document.querySelector('.hold-menu');
+        window.__holdMenu = {close: () => boxes.removeAttribute('data-open')};
+        boxes.setAttribute('data-open', '');
+        document.dispatchEvent(new Event('scriptedmenu'));
+        same(told.at(-1), true, "a wide button's boxes say so");
+        same(menus.close(), true, 'Back closes them');
+        same(boxes.hasAttribute('data-open'), false, 'and they are gone');
 
         // An event picked by holding it.
         let let_go = 0;

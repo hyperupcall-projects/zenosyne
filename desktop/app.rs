@@ -342,6 +342,8 @@ pub enum Popup {
 	MoreMenu,
 	/// The circles that fan out from one of the footer's two buttons.
 	QuickMenu(zenosyne_core::quick_menu::Side),
+	/// The boxes over one of the footer's wide buttons.
+	HoldMenu(zenosyne_core::quick_menu::Slot),
 	/// The ways to add that the dock's plus opens, before any form.
 	NewMenu,
 	/// The ways to add from voice, text or a picture, rising from the From
@@ -670,6 +672,8 @@ pub enum NavigationMessage {
 	MoreMenuToggled,
 	/// One of the footer's two buttons opened or closed its circles.
 	QuickMenu(zenosyne_core::quick_menu::Side, bool),
+	/// One of its wide buttons opened or closed its boxes.
+	HoldMenu(zenosyne_core::quick_menu::Slot, bool),
 	/// A circle that adds something was chosen.
 	QuickAction(zenosyne_core::quick_menu::QuickAction),
 	/// A circle that opens a page or a view of the calendar was chosen.
@@ -1411,9 +1415,9 @@ impl State {
 		}
 	}
 
-	/// Closes whichever of the footer's quick menus is showing.
+	/// Closes whichever menu of the footer's round or wide buttons is showing.
 	pub fn close_quick_menus(&mut self) {
-		if matches!(self.popup, Some(Popup::QuickMenu(_))) {
+		if matches!(self.popup, Some(Popup::QuickMenu(_) | Popup::HoldMenu(_))) {
 			self.popup = None;
 		}
 	}

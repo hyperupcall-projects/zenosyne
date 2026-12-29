@@ -145,6 +145,14 @@ finger cancels too.
   the first rung, **Life** and **People** on the second, and [**Notes**](./notes.md)
   at the top left.
 
+Each **wide button** can have a menu of its own. Hold the button, slide up from it,
+or on the desktop right-click it. A shadow rises inside the button, and then the
+page darkens and boxes open over the button. Slide to one and let go, or let go and
+then tap one. Slide back to the button or past the boxes to pick nothing. A tap
+still does what the button always does. The one in the middle starts with **Multi-day**, **Month**
+and **Agenda**, from the bottom up. The other two have no boxes until you [add
+some](#bottom-navigation).
+
 **View in calendar** previews the new items on the day or week before they
 are saved, on the desktop and on the phone. They have a dashed outline and a
 number, and what is on the calendar already is faded. On the phone, when several
@@ -160,7 +168,7 @@ have no priority until you triage them.
 
 Change what the bottom bar does in **Settings → Navigation preferences → Bottom
 Navigation**, on the phone or the desktop. Both draw the bar with one of its menus
-fanned out. Database sync shares the choices between your devices.
+open. Database sync shares the choices between your devices.
 
 - **The three wide buttons.** Choose one in the drawing, and a popup lists what it
   can do: Logs, the timeline and tasks switch, Add, or anything a circle can do.
@@ -168,6 +176,10 @@ fanned out. Database sync shares the choices between your devices.
 - **The two round buttons.** Choose a circle to pick what it does, or a **+** to add
   a circle to a rung or another rung over the last. Each button can have up to three
   rungs of up to four circles. **Remove** in the popup takes a circle away.
+- **Holding a wide button.** Choose **Hold left**, **Hold middle** or **Hold right**
+  to see the boxes that button opens. Choose a box to pick what it does, or the
+  **+** on top to add one, up to six. **Remove** takes a box away. Without any,
+  holding the button does nothing.
 
 They can open every page and view, **More**, **Settings** and **Logs**, switch
 between the timeline and tasks, or add something. Several can do the same thing.
@@ -175,7 +187,7 @@ What only the phone or only the desktop has can be chosen on either, and does
 nothing on the other. **Reset to default** puts back the menu in the drawing and the
 wide buttons.
 
-A page that neither a wide button nor a circle opens, and that is nowhere else, is
+A page that no wide button, circle or box opens, and that is nowhere else, is
 in **More** instead, such as Habits, Notes, People and Me. On the phone the clock
 goes there too; the desktop always has it elsewhere. **Logs** moves there as well
 when nothing in the bar opens it. Only a wide Logs button shows when something

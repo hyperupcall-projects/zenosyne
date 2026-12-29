@@ -2804,10 +2804,21 @@ select.client-input:enabled {
 
 /* The quick menus, drawn as they fan out of the foot of a phone. Everything in
    the drawing is placed in that phone's pixels, of which `--px` is one. */
+/* The two round buttons' menus, and those of the three wide ones under them. */
 .fan-sides {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, 1fr);
     gap: 6px;
+}
+
+.fan-side {
+    grid-column: span 2;
+    min-width: 0;
+    padding-inline: 4px;
+}
+
+.fan-side:nth-child(-n + 2) {
+    grid-column: span 3;
 }
 
 .fan-side[aria-pressed="true"] {
@@ -3003,6 +3014,106 @@ select.client-input:enabled {
     height: 18px;
 }
 
+/* The boxes over a wide button, with their neck, and what adds one on top. The
+   markup says where they are. */
+.fan-boxes {
+    --boxes: 0;
+    --boxes-wide: 0;
+    --neck-from: 0;
+    --neck-wide: 0;
+    --row: 0;
+    --neck: 0;
+    position: absolute;
+    left: calc(var(--boxes) * var(--px));
+    bottom: calc(42 * var(--px));
+    width: calc(var(--boxes-wide) * var(--px));
+    display: flex;
+    flex-direction: column-reverse;
+    padding-bottom: calc(var(--neck) * var(--px));
+}
+
+.fan-card {
+    display: flex;
+    flex-direction: column-reverse;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    overflow: hidden;
+}
+
+.fan-boxes-left .fan-card {
+    border-bottom-left-radius: 0;
+}
+
+.fan-boxes-right .fan-card {
+    border-bottom-right-radius: 0;
+}
+
+.fan-neck {
+    --curve: var(--radius-control);
+    position: absolute;
+    left: calc(var(--neck-from) * var(--px));
+    /* From the line at the foot of the boxes to over the bar's. */
+    bottom: -1px;
+    width: calc(var(--neck-wide) * var(--px));
+    height: calc(var(--neck) * var(--px) + 2px);
+    box-sizing: border-box;
+    border: 0 solid var(--edge);
+    border-width: 0 1px;
+    background: var(--card);
+}
+
+.fan-box,
+.fan-box-adder {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: calc(var(--row) * var(--px));
+    padding: 0 12px;
+    border: 0;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fan-box:not(:first-child) {
+    border-bottom: 1px solid var(--hairline);
+}
+
+.fan-box svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+}
+
+.fan-box[aria-expanded="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.fan-box-adder {
+    justify-content: center;
+    height: calc((var(--row) - 6) * var(--px));
+    margin: 3px;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--accent);
+}
+
+.fan-box-adder svg {
+    width: 18px;
+    height: 18px;
+}
+
 .fan-picker {
     display: grid;
     gap: 8px;
@@ -3090,7 +3201,7 @@ select.client-input:enabled {
     white-space: normal;
 }
 
-:is(.fan-circle, .fan-adder, .fan-wide, .fan-choice):focus-visible {
+:is(.fan-circle, .fan-adder, .fan-box, .fan-box-adder, .fan-wide, .fan-choice):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -5018,12 +5129,16 @@ select.client-input:enabled {
 /* The desktop's panel footer, in thirds: usually what is happening in the
    background (or Logs), the switch between Tasks and the timeline, and the Add
    button. A quick menu's button stands between each. */
+.panel-footer,
+.hold-menu {
+    /* A quick menu's button and what it is cut out of. */
+    --quick-space: 58px;
+}
+
 .panel-footer {
     flex: none;
     position: relative;
     display: flex;
-    /* A quick menu's button and what it is cut out of. */
-    --quick-space: 58px;
     height: var(--footer-height);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     box-sizing: content-box;
@@ -5249,6 +5364,313 @@ select.client-input:enabled {
 .panel-wide:disabled svg {
     filter: grayscale(1);
     opacity: 0.6;
+}
+
+/* A wide button that a script takes the touches of shows a press as the others
+   do, and one whose boxes are open is as plain as they are. */
+.panel-footer [data-hold] {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.panel-footer [data-pressed] {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-footer [data-hold][data-held] {
+    background: var(--card);
+    transition: none;
+}
+
+/* What holding a wide button opens, laid out as zenosyne_core::hold_menu says.
+   Like the quick menus, it stands on the foot of the screen without taking any
+   height. Everything in it is placed by its width, 100cqw. */
+.hold-menu {
+    --third: calc(100cqw / 3 - var(--quick-space) / 2);
+    --wide: min(var(--hold-width), calc(100cqw - 2 * var(--hold-edge)));
+    /* The footer below its rule. */
+    --bar: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
+    /* Where the button is, and where the boxes begin. */
+    --from: 0px;
+    --to: var(--third);
+    --boxes: var(--hold-edge);
+    /* The markup says how many there are. */
+    --count: 1;
+    /* The neck is as wide as the button, but not wider than the boxes. */
+    --neck-from: max(var(--from), var(--boxes));
+    --neck-to: min(var(--to), calc(var(--boxes) + var(--wide)));
+    flex: none;
+    position: relative;
+    z-index: 44;
+    height: 0;
+    container-type: inline-size;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* The dark behind open boxes comes at once, as behind the quick menus. The button
+   is cut out of it, to stay lit and to be pressed again. */
+.hold-shade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--scrim-question);
+    opacity: 0;
+    visibility: hidden;
+    touch-action: none;
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+    clip-path: polygon(evenodd,
+        0 0, 100cqw 0, 100cqw 100%, 0 100%, 0 0,
+        var(--from) calc(100% - var(--bar)), var(--from) 100%, var(--to) 100%,
+        var(--to) calc(100% - var(--bar)), var(--from) calc(100% - var(--bar)));
+}
+
+.hold-menu[data-open] .hold-shade {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+/* What rises inside the button while it is held, with a soft upper edge. It is
+   gone as the boxes come out. */
+.hold-shadow {
+    position: absolute;
+    left: var(--from);
+    bottom: 0;
+    width: calc(var(--to) - var(--from));
+    height: var(--bar);
+    overflow: hidden;
+}
+
+.hold-shadow::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--hold-soft)) 0 0;
+    background: linear-gradient(transparent, var(--scrim-question) var(--hold-soft));
+    transform: translateY(100%);
+}
+
+.hold-menu[data-pressing] .hold-shadow::before {
+    transform: none;
+}
+
+.hold-menu[data-open] .hold-shadow {
+    display: none;
+}
+
+.hold-menu[data-open] :is(.hold-shade, .hold-boxes) {
+    pointer-events: auto;
+}
+
+/* The boxes and their neck come out of the top of the button. */
+.hold-boxes {
+    position: absolute;
+    left: var(--boxes);
+    bottom: var(--bar);
+    width: var(--wide);
+    /* The neck goes on over the footer's rule. */
+    padding-bottom: calc(var(--hold-neck) + 1px);
+    box-sizing: border-box;
+    transform-origin: calc((var(--neck-from) + var(--neck-to)) / 2 - var(--boxes)) 100%;
+    scale: 0.4;
+    opacity: 0;
+    visibility: hidden;
+    touch-action: none;
+}
+
+.hold-menu[data-open] .hold-boxes {
+    scale: 1;
+    opacity: 1;
+    visibility: visible;
+}
+
+.hold-card {
+    display: flex;
+    flex-direction: column-reverse;
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    color: var(--on-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.hold-neck {
+    --curve: var(--radius-control);
+    position: absolute;
+    left: calc(var(--neck-from) - var(--boxes));
+    bottom: 0;
+    width: calc(var(--neck-to) - var(--neck-from));
+    /* Over the line at the foot of the boxes. */
+    height: calc(var(--hold-neck) + 2px);
+    box-sizing: border-box;
+    border: 0 solid var(--edge);
+    border-width: 0 1px;
+    background: var(--card);
+}
+
+/* The curves from the neck to the boxes. */
+:is(.hold-neck, .fan-neck)::before,
+:is(.hold-neck, .fan-neck)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: var(--curve);
+    height: var(--curve);
+    background: radial-gradient(circle at var(--side) 100%,
+        transparent calc(var(--curve) - 1.5px),
+        var(--edge) calc(var(--curve) - 1px) calc(var(--curve) - 0.5px),
+        var(--card) var(--curve));
+}
+
+:is(.hold-neck, .fan-neck)::before {
+    --side: 0%;
+    right: 100%;
+}
+
+:is(.hold-neck, .fan-neck)::after {
+    --side: 100%;
+    left: 100%;
+}
+
+#hold-middle {
+    --from: calc(var(--third) + var(--quick-space));
+    --to: calc(100cqw - var(--third) - var(--quick-space));
+    --boxes: calc((100cqw - var(--wide)) / 2);
+}
+
+#hold-right {
+    --from: calc(100cqw - var(--third));
+    --to: 100cqw;
+    --boxes: calc(100cqw - var(--hold-edge) - var(--wide));
+}
+
+/* Over a button at the side, the neck goes straight on from the boxes. */
+#hold-left .hold-card {
+    border-bottom-left-radius: 0;
+}
+
+#hold-right .hold-card {
+    border-bottom-right-radius: 0;
+}
+
+#hold-left .hold-neck::before,
+#hold-right .hold-neck::after,
+.fan-boxes-left .fan-neck::before,
+.fan-boxes-right .fan-neck::after {
+    display: none;
+}
+
+/* On a very wide screen it is as wide as the boxes. */
+@container (min-width: 780px) {
+    .hold-card,
+    #hold-left .hold-card,
+    #hold-right .hold-card {
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    .hold-neck::before,
+    .hold-neck::after {
+        display: none;
+    }
+}
+
+/* Less tall where the screen has no room for all of them. */
+.hold-row {
+    appearance: none;
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: min(var(--hold-row), calc((100dvh - var(--bar) - var(--hold-neck) - 12px) / var(--count)));
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.hold-row:not(:first-child) {
+    box-sizing: content-box;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.hold-picture {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-small);
+}
+
+.hold-picture svg {
+    width: 22px;
+    height: 22px;
+}
+
+.hold-name {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The page on show, said by a dot as well as by its color. */
+.hold-row[aria-current] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+.hold-row[aria-current]::after {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.hold-row:enabled:is([data-active], :active) {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+/* The pictures keep their colors, on what they usually have behind them. */
+.hold-row:enabled:is([data-active], :active) .hold-picture {
+    background: var(--card);
+}
+
+.hold-row:disabled {
+    color: var(--muted);
+    font-size: 13px;
+    cursor: default;
+}
+
+.hold-row:disabled svg {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+.hold-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
 }
 
 /* The quick menus stand on the foot of the screen without taking any height.

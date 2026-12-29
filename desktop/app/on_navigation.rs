@@ -118,6 +118,15 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			}
 			Task::none()
 		}
+		NavigationMessage::HoldMenu(slot, open) => {
+			if open {
+				state.popup = Some(Popup::HoldMenu(slot));
+				state.activity.open = false;
+			} else {
+				state.close_popup(Popup::HoldMenu(slot));
+			}
+			Task::none()
+		}
 		NavigationMessage::QuickPage(page) => {
 			use zenosyne_core::quick_menu::Page;
 			use zenosyne_core::timekeeping::Tab;

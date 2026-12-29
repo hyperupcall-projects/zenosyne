@@ -1,15 +1,17 @@
 //! Settings → Navigation preferences → Bottom Navigation: the footer, with one of
-//! its two menus drawn as it fans out. Tap a wide button or a circle, then what it
-//! should do in the sheet that opens. A + on a rung adds a circle to it, and one
-//! over the last rung adds another rung. The desktop's settings have the same
-//! drawing in the same place.
+//! its menus drawn as it opens: the circles of a round button, or the boxes that
+//! holding a wide one opens. Tap a wide button, a circle or a box, then what it
+//! should do in the sheet that opens. A + on a rung adds a circle to it, one over
+//! the last rung adds another rung, and one over the boxes adds a box. The desktop's
+//! settings have the same drawing in the same place.
 use super::*;
 use crate::app::quick_menu::{button_picture, caption, picture};
 use crate::back::Back;
 use zenosyne_core::footer;
+use zenosyne_core::hold_menu as hold;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu::{
-	self as menu, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
+	self as menu, Menu, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
 };
 
 /// How wide the phone is that the drawing shows the foot of, and how tall the
@@ -19,6 +21,8 @@ const TALL: f32 = 346.0;
 /// How far up the button's middle is.
 const FOOT: f32 = 26.0;
 const BUTTON: f32 = 48.0;
+/// What the wide buttons leave for a round one, as `--round` in the stylesheet.
+const ROUND: f32 = 54.0;
 
 /// Where something `size` wide goes in the drawing, about a button's middle.
 fn at(side: Side, spot: Spot, size: f32) -> String {
@@ -158,12 +162,27 @@ fn Choices(
 			};
 			(
 				format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
-				Some(place),
+				Some((settings.can_remove(place.side), Edit::Remove(place))),
 				tiles(
 					"circle",
 					chosen,
 					Choice::all().map(|choice| Tile::of(choice, calendar)),
 					move |choice| on_edit.call(Edit::Choose(place, choice)),
+				),
+			)
+		}
+		Part::Box(slot, index) => {
+			let Some(chosen) = settings.held(slot).choices().get(index).copied() else {
+				return rsx! {};
+			};
+			(
+				format!("{}, box {}", Menu::Held(slot).title(), index + 1),
+				Some((true, Edit::RemoveBox(slot, index))),
+				tiles(
+					"box",
+					chosen,
+					Choice::all().map(|choice| Tile::of(choice, calendar)),
+					move |choice| on_edit.call(Edit::ChooseBox(slot, index, choice)),
 				),
 			)
 		}
@@ -181,10 +200,10 @@ fn Choices(
 				},
 				div { class: "modal-head",
 					h2 { class: "modal-title fan-title", "{title}" }
-					if let Some(place) = removed {
+					if let Some((can, remove)) = removed {
 						button {
-							r#type: "button", class: "btn", disabled: !settings.can_remove(place.side),
-							onclick: move |_| on_edit.call(Edit::Remove(place)),
+							r#type: "button", class: "btn", disabled: !can,
+							onclick: move |_| on_edit.call(remove),
 							"Remove"
 						}
 					}
@@ -201,10 +220,144 @@ fn Choices(
 	}
 }
 
+/// A dashed line along each rung.
+#[component]
+fn Arcs(side: Side, rungs: usize) -> Element {
+	rsx! {
+		for (index, reach) in menu::REACH.iter().take(rungs).enumerate() {
+			div { key: "arc-{index}", class: "fan-arc", style: on_button(side, 2.0 * reach) }
+		}
+	}
+}
+
+/// Marks what was just given something to do, which squashes.
+fn mark(changed: Option<Part>, part: Part) -> Option<&'static str> {
+	(changed == Some(part)).then_some("true")
+}
+
+fn plus() -> Element {
+	rsx! {
+		svg {
+			view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2.6",
+			stroke_linecap: "round", "aria-hidden": "true", "focusable": "false",
+			path { d: "M12 5v14M5 12h14" }
+		}
+	}
+}
+
+/// The circles of a round button, and what adds more.
+#[component]
+fn Circles(
+	config: Signal<Config>,
+	side: Side,
+	selected: Signal<Option<Part>>,
+	changed: Option<Part>,
+	on_edit: Callback<Edit>,
+) -> Element {
+	let config = config.read();
+	let (settings, calendar) = (&config.mobile, &config.calendar);
+	let fan = settings.fan(side);
+	let counts = fan.counts();
+	let circles = fan.rungs().iter().enumerate().flat_map(|(rung, circles)| {
+		(0..circles.len()).map(move |circle| Place { side, rung, circle })
+	});
+	let circles: Vec<_> = circles.zip(menu::spots(side, &counts)).collect();
+	let adders: Vec<_> = (0..=counts.len())
+		.filter(|rung| settings.can_add(side, *rung))
+		.map(|rung| {
+			let count = counts.get(rung).copied().unwrap_or(0);
+			let (size, label) = if count == 0 {
+				(menu::CIRCLE, "Add a rung".to_owned())
+			} else {
+				(menu::ADDER, format!("Add a circle to rung {}", rung + 1))
+			};
+			(rung, at(side, menu::adder(side, rung, count), size), label)
+		})
+		.collect();
+	rsx! {
+		for (place, spot) in circles {
+			button {
+				key: "circle-{side.slug()}-{place.rung}-{place.circle}",
+				r#type: "button", class: "fan-circle",
+				style: at(side, spot, menu::CIRCLE),
+				aria_label: described(settings, place),
+				aria_expanded: (selected() == Some(Part::Circle(place))).to_string(),
+				aria_haspopup: "dialog",
+				"data-changed": mark(changed, Part::Circle(place)),
+				onclick: move |_| selected.set(Some(Part::Circle(place))),
+				if let Some(choice) = settings.choice(place) {
+					{picture(choice, calendar)}
+					span { class: "quick-name", "{choice.name()}" }
+				}
+			}
+		}
+		for (rung, style, label) in adders {
+			button {
+				key: "add-{side.slug()}-{rung}", r#type: "button", class: "fan-adder", style,
+				title: "{label}", aria_label: "{label}",
+				onclick: move |_| on_edit.call(Edit::Add(side, rung)),
+				{plus()}
+			}
+		}
+	}
+}
+
+/// The boxes that holding a wide button opens, and what adds one on top.
+#[component]
+fn Boxes(
+	config: Signal<Config>,
+	slot: Slot,
+	selected: Signal<Option<Part>>,
+	changed: Option<Part>,
+	on_edit: Callback<Edit>,
+) -> Element {
+	let config = config.read();
+	let stack = config.mobile.held(slot);
+	let (boxes, neck) = hold::place(slot, WIDE, ROUND);
+	let style = format!(
+		"--boxes:{:.2};--boxes-wide:{:.2};--neck-from:{:.2};--neck-wide:{:.2};--row:{};--neck:{};",
+		boxes.left,
+		boxes.width(),
+		neck.left - boxes.left,
+		neck.width(),
+		hold::ROW,
+		hold::NECK,
+	);
+	rsx! {
+		div { class: "fan-boxes fan-boxes-{slot.slug()}", style,
+			if !stack.is_empty() {
+				div { class: "fan-card",
+					for (index, choice) in stack.choices().iter().copied().enumerate() {
+						button {
+							key: "box-{slot.slug()}-{index}", r#type: "button", class: "fan-box",
+							aria_label: "{choice.label()}. Box {index + 1}",
+							aria_expanded: (selected() == Some(Part::Box(slot, index))).to_string(),
+							aria_haspopup: "dialog",
+							"data-changed": mark(changed, Part::Box(slot, index)),
+							onclick: move |_| selected.set(Some(Part::Box(slot, index))),
+							{picture(choice, &config.calendar)}
+							span { {hold::name(choice)} }
+						}
+					}
+				}
+				div { class: "fan-neck" }
+			}
+			if stack.has_room() {
+				button {
+					r#type: "button", class: "fan-box-adder",
+					title: "Add a box", aria_label: "Add a box",
+					onclick: move |_| on_edit.call(Edit::AddBox(slot)),
+					{plus()}
+				}
+			}
+		}
+	}
+}
+
 #[component]
 pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	let (save, error) = use_preferences(config);
-	let mut side = use_signal(|| Side::Left);
+	let mut menu = use_signal(|| Menu::Round(Side::Left));
 	// What the sheet is choosing for, while it is open.
 	let mut selected = use_signal(|| None::<Part>);
 	// What was last given something to do.
@@ -214,8 +367,8 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 		// same change to whatever is stored by now.
 		let part = config.peek().mobile.clone().edit(edit);
 		save.call(PreferenceChange::BottomNavigation(edit));
-		// A new circle is asked about at once.
-		let new = matches!(edit, Edit::Add(..));
+		// A new circle or box is asked about at once.
+		let new = matches!(edit, Edit::Add(..) | Edit::AddBox(_));
 		selected.set(part.filter(|_| new));
 		changed.set(part);
 		if part.is_some() {
@@ -224,47 +377,18 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	});
 	let settings = config.read().mobile.clone();
 	let calendar = config.read().calendar.clone();
-	let shown = side();
+	let shown = menu();
 	let marked = move |part: Part| (changed() == Some(part)).then_some("true");
-	let fan = settings.fan(shown);
-	let counts = fan.counts();
-	let circles = fan.rungs().iter().enumerate().flat_map(|(rung, circles)| {
-		(0..circles.len()).map(move |circle| Place {
-			side: shown,
-			rung,
-			circle,
-		})
-	});
-	let circles: Vec<_> = circles.zip(menu::spots(shown, &counts)).collect();
-	let adders: Vec<_> = (0..=counts.len())
-		.filter(|rung| settings.can_add(shown, *rung))
-		.map(|rung| {
-			let count = counts.get(rung).copied().unwrap_or(0);
-			let (size, label) = if count == 0 {
-				(menu::CIRCLE, "Add a rung".to_owned())
-			} else {
-				(menu::ADDER, format!("Add a circle to rung {}", rung + 1))
-			};
-			(
-				rung,
-				at(shown, menu::adder(shown, rung, count), size),
-				label,
-			)
-		})
-		.collect();
-	let arcs = menu::REACH
-		.iter()
-		.take(counts.len())
-		.map(|reach| 2.0 * reach);
-	let mut show = move |next: Side| {
-		if side() != next {
-			side.set(next);
+	let mut show = move |next: Menu| {
+		if menu() != next {
+			menu.set(next);
 			changed.set(None);
 		}
 	};
 	rsx! {
-		div { class: "fan-sides", role: "group", aria_label: "Which quick menu",
-			for option in Side::ALL {
+		// The round buttons' menus, and the wide ones' under them.
+		div { class: "fan-sides", role: "group", aria_label: "Which menu",
+			for option in Menu::ALL {
 				button {
 					key: "{option.slug()}", r#type: "button", class: "btn fan-side",
 					aria_label: option.title(),
@@ -276,10 +400,10 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 		}
 		div { class: "fan-frame",
 			div {
-				class: "fan-stage", role: "group", aria_label: "{shown.title()}'s circles",
+				class: "fan-stage", role: "group", aria_label: "{shown.title()}",
 				style: "--wide:{WIDE};--tall:{TALL};",
-				for (index, size) in arcs.enumerate() {
-					div { key: "arc-{index}", class: "fan-arc", style: on_button(shown, size) }
+				if let Menu::Round(side) = shown {
+					Arcs { side, rungs: settings.fan(side).counts().len() }
 				}
 				div { class: "fan-foot", role: "group", aria_label: "Wide buttons",
 					for slot in Slot::ALL {
@@ -298,40 +422,20 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 				for option in Side::ALL {
 					button {
 						key: "button-{option.slug()}", r#type: "button",
-						class: if option == shown { "fan-button shown" } else { "fan-button" },
+						class: if Menu::Round(option) == shown { "fan-button shown" } else { "fan-button" },
 						style: on_button(option, BUTTON),
 						tabindex: "-1", aria_hidden: "true",
-						onclick: move |_| show(option),
+						onclick: move |_| show(Menu::Round(option)),
 						{button_picture(option)}
 					}
 				}
-				for (place, spot) in circles {
-					button {
-						key: "circle-{shown.slug()}-{place.rung}-{place.circle}",
-						r#type: "button", class: "fan-circle",
-						style: at(shown, spot, menu::CIRCLE),
-						aria_label: described(&settings, place),
-						aria_expanded: (selected() == Some(Part::Circle(place))).to_string(),
-						aria_haspopup: "dialog",
-						"data-changed": marked(Part::Circle(place)),
-						onclick: move |_| selected.set(Some(Part::Circle(place))),
-						if let Some(choice) = settings.choice(place) {
-							{picture(choice, &calendar)}
-							span { class: "quick-name", "{choice.name()}" }
-						}
-					}
-				}
-				for (rung, style, label) in adders {
-					button {
-						key: "add-{shown.slug()}-{rung}", r#type: "button", class: "fan-adder", style,
-						title: "{label}", aria_label: "{label}",
-						onclick: move |_| edit.call(Edit::Add(shown, rung)),
-						svg {
-							view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2.6",
-							stroke_linecap: "round", "aria-hidden": "true", "focusable": "false",
-							path { d: "M12 5v14M5 12h14" }
-						}
-					}
+				match shown {
+					Menu::Round(side) => rsx! {
+						Circles { config, side, selected, changed: changed(), on_edit: edit }
+					},
+					Menu::Held(slot) => rsx! {
+						Boxes { config, slot, selected, changed: changed(), on_edit: edit }
+					},
 				}
 			}
 		}
@@ -471,6 +575,59 @@ pub(super) mod tests {
 			assert_eq!(html.contains(label), there, "{label}: {html}");
 		}
 		write("fan-right", &html);
+	}
+
+	#[test]
+	fn holding_a_wide_button_has_boxes_that_can_be_changed() {
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
+		let edits = dom.rebuild_to_vec();
+		click(&mut dom, button(&edits, "Hold middle"));
+		let html = dioxus_ssr::render(&dom);
+		let places = ["Multi-day. Box 1", "Month. Box 2", "Agenda. Box 3"]
+			.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
+		assert!(places.is_sorted(), "{html}");
+		assert!(html.contains("Add a box") && !html.contains("fan-circle"));
+		assert!(!html.contains(footer::RESET_NAVIGATION));
+		write("hold-middle", &html);
+
+		// The others have none until they are given some.
+		click(&mut dom, button(&edits, "Hold left"));
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Add a box") && !html.contains("fan-neck"));
+		write("hold-left", &html);
+
+		let mut full = MobileSettings::default();
+		while full.edit(Edit::AddBox(Slot::Right)).is_some() {}
+		let mut dom = VirtualDom::new_with_props(app, full);
+		let edits = dom.rebuild_to_vec();
+		let hold = button(&edits, "Hold right");
+		let event = dioxus::core::Event::new(
+			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
+			true,
+		);
+		dom.runtime().handle_event("click", event, hold);
+		let edits = dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert_eq!(html.matches("class=\"fan-box\"").count(), hold::MOST);
+		assert!(
+			!html.contains("Add a box"),
+			"there is no room for a seventh"
+		);
+		assert!(html.contains(footer::RESET_NAVIGATION));
+		write("hold-right", &html);
+		let second = settings_label(&html, "Box 2");
+		click(&mut dom, button(&edits, &second));
+		let html = dioxus_ssr::render(&dom);
+		assert!(html.contains("Hold right, box 2</h2>"), "{html}");
+		assert!(html.contains(">Remove<"));
+	}
+
+	/// The whole of the label that ends with `end`.
+	fn settings_label(html: &str, end: &str) -> String {
+		let before = html.split_once(&format!("{end}\"")).expect(end).0;
+		let start = before.rsplit_once('"').unwrap().1;
+		format!("{start}{end}")
 	}
 
 	#[test]

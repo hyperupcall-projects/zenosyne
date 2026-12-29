@@ -11,6 +11,7 @@ use zenosyne_core::calendar::colors;
 use zenosyne_core::config::AppearanceSettings;
 use zenosyne_core::dashboards::chart::Surface;
 use zenosyne_core::footer;
+use zenosyne_core::hold_menu as hold;
 use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS};
 use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
@@ -47,14 +48,22 @@ fn motion_rules() -> String {
 .clock-sheet{{animation:clock-sheet-in {press}ms {spring}}}
 .clock-running{{animation:clock-running-in {press}ms {spring}}}
 .nav-clock{{animation:nav-clock-in {press}ms {spring}}}
+.hold-shadow::before{{transition:transform {back}ms linear}}
+.hold-menu[data-pressing] .hold-shadow::before{{transition:transform {hold_rise}ms linear {wait}ms}}
+.hold-boxes{{transition:scale {back}ms {ease_out},opacity {back}ms {ease_out},visibility 0s {back}ms}}
+.hold-menu[data-open] .hold-boxes{{transition:scale {press}ms {spring},opacity 60ms}}
 @keyframes dialog-in{{from{{scale:{small};opacity:{faded}}}}}
 .modal-backdrop.centered>.modal{{animation:dialog-in {press}ms {spring}}}
 .food-camera-frame{{transition:scale {press}ms {spring}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame{{transition:none}}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}}}
 [data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal){{animation:none}}
-[data-motion=\"off\"] :is(.life-leaf,.food-camera-frame),[data-motion=\"off\"] .day-picker-day::before{{transition:none}}
+[data-motion=\"off\"] :is(.life-leaf,.food-camera-frame),[data-motion=\"off\"] .day-picker-day::before,[data-motion=\"off\"] .hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}
+[data-motion=\"off\"] .hold-shadow{{display:none}}
 ",
 		alpha = growth::BUD_ALPHA,
+		back = hold::BACK.as_millis(),
+		wait = hold::WAIT.as_millis(),
+		hold_rise = (hold::HOLD - hold::WAIT).as_millis(),
 		slide = 3.0 * motion::PAGE_SLIDE,
 		rise = 8.0 * motion::PAGE_SLIDE,
 		small = motion::PRESS_SCALE,
@@ -469,6 +478,21 @@ fn fixed_variables() -> String {
 		"--quick-circle:{}px;",
 		zenosyne_core::quick_menu::CIRCLE
 	);
+	// The boxes that holding a wide button opens, and for `hold_menu.js` how it
+	// follows a finger to them.
+	for (name, value) in [
+		("width", hold::WIDTH),
+		("row", hold::ROW),
+		("neck", hold::NECK),
+		("edge", hold::EDGE),
+		("soft", hold::SOFT),
+		("slide", hold::SLIDE),
+		("above", hold::PAST.0),
+		("beside", hold::PAST.1),
+	] {
+		let _ = write!(css, "--hold-{name}:{value}px;");
+	}
+	let _ = write!(css, "--hold-time:{}ms;", hold::HOLD.as_millis());
 	// A press or an open popup shades the footer button toward its text color.
 	css.push_str("--footer-pressed:color-mix(in srgb, var(--on-card) 12%, var(--card));");
 	// The width a checkable event's check button takes from its right edge.

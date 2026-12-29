@@ -199,7 +199,7 @@ pub fn tint(surface: Color, accent: Color, by: f32) -> Color {
 pub const SCRIM: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.3);
 
 /// The deeper dim behind a question that has to be answered before anything
-/// else, as the share of the page's brightness it takes. A dark page needs
+/// else, and behind the boxes of a held button, as the share of the page's brightness it takes. A dark page needs
 /// more of it: black over nearly black hardly shows.
 pub fn question_scrim(is_dark: bool) -> Color {
 	Color::BLACK.scale_alpha(if is_dark { 0.55 } else { 0.3 })

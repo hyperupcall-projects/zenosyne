@@ -1,0 +1,351 @@
+<!doctype html>
+<!-- Run as quick_menu.html says. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestures of the boxes over the footer's wide buttons</title>
+<link rel="stylesheet" href="../assets/day.css">
+<style>
+    /* The numbers of zenosyne_core::hold_menu, as style.rs writes them. */
+    :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --hairline: #ccc; --accent: #26c;
+        --on-accent: #fff; --scrim-question: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px;
+        --radius-card: 12px; --radius-control: 8px; --quick-circle: 64px;
+        --hold-width: 216px; --hold-row: 44px; --hold-neck: 26px; --hold-edge: 6px; --hold-soft: 10px;
+        --hold-slide: 10px; --hold-above: 34px; --hold-beside: 44px; --hold-time: 400ms; }
+    body { margin: 0; }
+    #result { flex: 1; margin: 0; overflow: auto; }
+</style>
+<!-- As app/bottom_bar.rs, app/hold_menu.rs and fan.rs lay it out. -->
+<div class="app">
+    <pre id="result" data-status="running">Running…</pre>
+    <footer class="panel-footer">
+        <button class="panel-activity" data-hold="hold-left"><span>Logs</span></button>
+        <span class="panel-quick-space"></span>
+        <button class="panel-switch panel-middle" data-hold="hold-middle"><span>Switch</span></button>
+        <span class="panel-quick-space"></span>
+        <button class="panel-more"><span>More</span></button>
+    </footer>
+    <div class="hold-menu" id="hold-left" style="--count:2;">
+        <div class="hold-shade"></div>
+        <div class="hold-shadow"></div>
+        <div class="hold-boxes">
+            <div class="hold-card" role="menu">
+                <button class="hold-row" role="menuitem"><span class="hold-name">Notes</span></button>
+                <button class="hold-row" role="menuitem" disabled><span class="hold-name">Routines</span></button>
+            </div>
+            <div class="hold-neck"></div>
+        </div>
+    </div>
+    <div class="hold-menu" id="hold-middle" style="--count:3;">
+        <div class="hold-shade"></div>
+        <div class="hold-shadow"></div>
+        <div class="hold-boxes">
+            <div class="hold-card" role="menu">
+                <button class="hold-row" role="menuitem"><span class="hold-name">Multi-day</span></button>
+                <button class="hold-row" role="menuitem"><span class="hold-name">Month</span></button>
+                <button class="hold-row" role="menuitem"><span class="hold-name">Agenda</span></button>
+            </div>
+            <div class="hold-neck"></div>
+        </div>
+    </div>
+    <div class="quick-menu quick-left" style="--quick-outer:112px;">
+        <div class="quick-scrim"></div>
+        <div class="quick-actions" role="menu"><button class="quick-action" style="--reach:112px;--x:0;--y:1;" role="menuitem"><span class="quick-name">Food</span></button><div class="quick-caption"></div></div>
+        <button class="quick-toggle" aria-expanded="false"></button>
+    </div>
+    <div class="quick-menu quick-right" style="--quick-outer:112px;">
+        <div class="quick-scrim"></div>
+        <div class="quick-actions" role="menu"><button class="quick-action" style="--reach:112px;--x:0;--y:1;" role="menuitem"><span class="quick-name">Me</span></button><div class="quick-caption"></div></div>
+        <button class="quick-toggle" aria-expanded="false"></button>
+    </div>
+</div>
+<script>
+    const picked = [], ticks = [], told = [];
+    navigator.vibrate = length => ticks.push(length);
+    for (const button of document.querySelectorAll('.hold-row, .panel-footer button'))
+        button.addEventListener('click', () => picked.push(button.innerText));
+    document.addEventListener('scriptedmenu', () => told.push(Boolean(document.querySelector('.hold-menu[data-open]'))));
+</script>
+<script type="module">
+    const result = document.querySelector('#result');
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const assert = (value, message) => { if (!value) throw new Error(message); };
+    const same = (actual, expected, message) =>
+        assert(JSON.stringify(actual) === JSON.stringify(expected), `${message}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+    const menu = document.querySelector('#hold-middle'), toggle = document.querySelector('.panel-switch');
+    const rows = [...menu.querySelectorAll('.hold-row')];
+    const open = () => document.querySelector('.hold-menu[data-open]')?.id ?? null;
+    const active = () => rows.filter(row => row.hasAttribute('data-active')).map(row => row.innerText);
+    const middle = element => {
+        const rect = element.getBoundingClientRect();
+        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    };
+    // One finger after another, and what the page makes of them.
+    let finger = null;
+    function touch(type, x, y, pointerId = 7, target = finger.button) {
+        target.dispatchEvent(new PointerEvent('pointer' + type, {bubbles: true, cancelable: true,
+            pointerId, pointerType: 'touch', isPrimary: pointerId === 7, button: 0, clientX: x, clientY: y}));
+    }
+    function touched(type, x, y) {
+        const {button} = finger, at = new Touch({identifier: 7, target: button, clientX: x, clientY: y});
+        const event = new TouchEvent(type, {bubbles: true, cancelable: true, changedTouches: [at]});
+        button.dispatchEvent(event);
+        return event.defaultPrevented;
+    }
+    function press(button = toggle) {
+        picked.length = ticks.length = told.length = 0;
+        const {x, y} = middle(button);
+        finger = {button, x, y, atX: x, atY: y};
+        touch('down', finger.x, finger.y);
+        return touched('touchstart', finger.x, finger.y);
+    }
+    const slide = (dx, up) => { finger.atX = finger.x + dx; finger.atY = finger.y - up; touch('move', finger.atX, finger.atY); };
+    function release() {
+        touch('up', finger.atX, finger.atY);
+        touched('touchend', finger.atX, finger.atY);
+    }
+    // From the middle of the button to the middle of a box.
+    const up = index => 15 + 1 + 26 + 44 * (index + 0.5);
+    const pressing = () => menu.hasAttribute('data-pressing');
+    // How much of the button is dark, and how dark the rest of the screen is.
+    const shadow = menu.querySelector('.hold-shadow'), shade = menu.querySelector('.hold-shade');
+    const risen = () => {
+        const {transform, height} = getComputedStyle(shadow, '::before');
+        return shadow.offsetWidth ? 1 - new DOMMatrix(transform).f / parseFloat(height) : 0;
+    };
+    // The browser's own clock stands still for transitions under --virtual-time-budget.
+    const at = time => { for (const move of menu.getAnimations({subtree: true})) move.currentTime = time; };
+    const dark = () => parseFloat(getComputedStyle(shade).opacity);
+
+    const tests = {
+        'a tap does what the button does and nothing opens': async () => {
+            assert(press(), 'the touch is taken, so Android does not answer it');
+            assert(pressing(), 'the shadow is on its way');
+            release();
+            same([picked, open(), pressing(), ticks], [['Switch'], null, false, []], 'tapped');
+            await delay(450);
+            same(open(), null, 'nor does it later');
+        },
+        'a hold opens the boxes, and one is then tapped': async () => {
+            press();
+            const button0 = toggle.getBoundingClientRect(), inside = shadow.getBoundingClientRect();
+            for (const side of ['left', 'right', 'bottom'])
+                assert(Math.abs(inside[side] - button0[side]) < 1.5, `the shadow keeps to the button: ${side}`);
+            assert(inside.top >= button0.top - 1.5, 'and does not rise out of it');
+            await delay(300);
+            same([open(), dark()], [null, 0], 'not yet, and nothing around it is darker');
+            await delay(150);
+            same(risen(), 0, 'the shadow is gone');
+            same([open(), ticks, told], ['hold-middle', [15], [true]], 'open');
+            release();
+            same([open(), picked], ['hold-middle', []], 'lifting leaves them open and is no tap');
+            await delay(300);
+            at(130);
+            same(dark(), 1, 'the rest of the screen is dark within a moment');
+            at(1000);
+            const boxes = rows.map(row => row.getBoundingClientRect());
+            assert(boxes[0].top > boxes[1].top && boxes[1].top > boxes[2].top, 'from the lowest up');
+            assert(boxes.every(box => box.height >= 44 && box.left >= 6 && box.right <= innerWidth - 6), 'big enough and on the screen');
+            const round = [...document.querySelectorAll('.quick-toggle')].map(e => e.getBoundingClientRect());
+            const card = menu.querySelector('.hold-card').getBoundingClientRect();
+            assert(round.every(box => box.top - 4 >= card.bottom), 'clear of the round buttons');
+            const neck = menu.querySelector('.hold-neck').getBoundingClientRect(), button = toggle.getBoundingClientRect();
+            assert(Math.abs(neck.width - Math.min(button.width, card.width)) < 1, 'the neck is as wide as the button, or as the boxes');
+            assert(neck.left >= round[0].right + 4 && neck.right <= round[1].left - 4, 'and between the round ones');
+            assert(Math.abs(neck.bottom - button.top) < 1, 'and stands on it');
+            const {x, y} = middle(toggle);
+            assert(toggle.contains(document.elementFromPoint(x, y)), 'the button shows through the shade');
+            assert(document.elementFromPoint(innerWidth - 5, y).closest('.hold-shade'), 'and the others do not');
+            rows[1].click();
+            same([picked, open(), told], [['Month'], null, [true, false]], 'picked');
+        },
+        'sliding up opens them without waiting': () => {
+            press();
+            slide(0, 8);
+            same(open(), null, 'too little');
+            slide(2, 14);
+            same(open(), 'hold-middle', 'open');
+            for (const [index, name] of ['Multi-day', 'Month', 'Agenda'].entries()) {
+                slide(20, up(index));
+                same(active(), [name], name);
+            }
+            slide(-40, up(1));
+            release();
+            same([picked, open()], [['Month'], null], 'the one it was let go over');
+        },
+        'sliding after a hold picks too': async () => {
+            press();
+            await delay(450);
+            slide(0, up(2));
+            release();
+            same([picked, open()], [['Agenda'], null], 'picked');
+        },
+        'back on the button, past the end and beside them pick nothing': () => {
+            for (const [dx, y] of [[0, 0], [0, up(2) + 22 + 40], [160, up(1)]]) {
+                press();
+                slide(0, up(1));
+                same(active(), ['Month'], 'on one');
+                slide(dx, y);
+                same(active(), [], 'off it');
+                release();
+                same([picked, open()], [[], null], `${dx} ${y}`);
+            }
+        },
+        'going off sideways is no hold': async () => {
+            press();
+            slide(30, 3);
+            same(pressing(), false, 'the shadow goes back');
+            await delay(450);
+            same(open(), null, 'nothing opens');
+            slide(200, 3);
+            release();
+            same(picked, [], 'and nothing is tapped');
+        },
+        'a second finger calls it off': async () => {
+            press();
+            await delay(450);
+            touch('down', 20, 20, 8, document.body);
+            same(open(), null, 'closed');
+            release();
+            same(picked, [], 'nothing is picked');
+            press();
+            touch('down', 20, 20, 8, document.body);
+            await delay(450);
+            same(open(), null, 'nor does it open later');
+            release();
+        },
+        'a touch that is taken away closes them': async () => {
+            press();
+            await delay(450);
+            touch('cancel', finger.x, finger.y);
+            same(open(), null, 'closed');
+        },
+        'the button puts its open boxes away': async () => {
+            press();
+            await delay(450);
+            release();
+            press();
+            release();
+            same([open(), picked], [null, []], 'closed, and not switched');
+            press();
+            release();
+            same(picked, ['Switch'], 'and is a button again');
+        },
+        'the shade closes them': async () => {
+            press();
+            await delay(450);
+            release();
+            menu.querySelector('.hold-shade').click();
+            same([open(), picked], [null, []], 'closed');
+        },
+        'a right click and the menu key open them': () => {
+            const ask = button => {
+                const event = new MouseEvent('contextmenu', {bubbles: true, cancelable: true, button});
+                toggle.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            assert(ask(2), "the browser's own menu stays away");
+            same(open(), 'hold-middle', 'open');
+            window.__holdMenu.close();
+            ask(0);
+            same(document.activeElement, rows[0], 'the keyboard goes to the lowest');
+            const key = name => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}));
+            key('ArrowUp'); key('ArrowUp'); key('ArrowDown');
+            same(document.activeElement.innerText, 'Month', 'up twice and down once');
+            key('Escape');
+            same([open(), document.activeElement === toggle], [null, true], 'and back');
+        },
+        "a mouse's own click after a hold is not a tap": async () => {
+            press();
+            await delay(450);
+            touch('up', finger.x, finger.y);
+            const click = detail => toggle.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail}));
+            click(1);
+            same(picked, [], 'swallowed');
+            window.__holdMenu.close();
+            click(1);
+            same(picked, ['Switch'], 'once');
+        },
+        'a button at the side has its own, and one without any is only a button': async () => {
+            const [left, , right] = ['.panel-activity', '.panel-switch', '.panel-more'].map(name => document.querySelector(name));
+            press(left);
+            await delay(450);
+            same(open(), 'hold-left', 'open');
+            await delay(300);
+            const card = document.querySelector('#hold-left .hold-card').getBoundingClientRect();
+            const neck = document.querySelector('#hold-left .hold-neck').getBoundingClientRect();
+            assert(Math.abs(card.left - 6) < 0.5 && Math.abs(neck.left - 6) < 0.5, 'straight up from the edge');
+            slide(0, up(1));
+            release();
+            same([picked, open()], [[], null], 'one that is only on the desktop does nothing');
+            press(right);
+            await delay(450);
+            same(open(), null, 'nothing to open');
+            touch('up', finger.x, finger.y);
+        },
+        'the page losing the screen closes them': async () => {
+            press();
+            await delay(450);
+            window.dispatchEvent(new Event('blur'));
+            same(open(), null, 'closed');
+        },
+        'the shadow rises with the hold and goes back after a tap': async () => {
+            // As style.rs has it.
+            const style = document.createElement('style');
+            style.textContent = '.hold-shadow::before{transition:transform 140ms linear}'
+                + ' .hold-menu[data-pressing] .hold-shadow::before{transition:transform 310ms linear 90ms}';
+            document.head.append(style);
+            same(risen(), 0, 'nothing is held');
+            press();
+            at(60);
+            same(risen(), 0, 'a tap does not flash it');
+            at(90 + 155);
+            assert(Math.abs(risen() - 0.5) < 0.05, `half of the way: ${risen()}`);
+            same(dark(), 0, 'and only in the button');
+            release();
+            at(200);
+            same([risen(), dark()], [0, 0], 'and back');
+            style.remove();
+        },
+        'with animations off only the boxes and the dark show': async () => {
+            const style = document.createElement('style');
+            style.textContent = '.hold-shadow{display:none} .hold-shade{transition:none}';
+            document.head.append(style);
+            press();
+            await delay(200);
+            same([risen(), dark()], [0, 0], 'nothing yet');
+            await delay(250);
+            same([open(), dark()], ['hold-middle', 1], 'then all of it');
+            release();
+            window.__holdMenu.close();
+            style.remove();
+        },
+    };
+    try {
+        // The app runs the two as one script.
+        const sources = await Promise.all(['quick_menu.js', 'hold_menu.js'].map(name => new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('GET', '../src/' + name);
+            request.onload = () => resolve(request.responseText);
+            request.onerror = () => reject(new Error(`${name} cannot be read`));
+            request.send();
+        })));
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.textContent = sources.join('');
+        document.head.append(script);
+        for (let i = 0; i < 50 && !window.__holdMenu; i++) await delay(20);
+        // What the stylesheet set going when it arrived.
+        for (const move of document.getAnimations()) move.finish();
+        const lines = [];
+        for (const [name, test] of Object.entries(tests)) {
+            try { await test(); lines.push('ok   ' + name); }
+            catch (error) { lines.push(`FAIL ${name}: ${error.message}`); window.__holdMenu?.close(); }
+        }
+        const failed = lines.some(line => line.startsWith('FAIL'));
+        result.dataset.status = failed ? 'failed' : 'passed';
+        result.textContent = lines.join('\n');
+    } catch (error) {
+        result.dataset.status = 'failed';
+        result.textContent = 'FAIL: ' + error.stack;
+    }
+</script>

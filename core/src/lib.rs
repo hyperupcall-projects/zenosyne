@@ -30,6 +30,7 @@ pub mod fsutil;
 pub mod habit_edit;
 pub mod habits;
 pub mod hex;
+pub mod hold_menu;
 mod legacy_name;
 pub mod life;
 pub mod local_changes;

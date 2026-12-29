@@ -4,6 +4,7 @@ mod bottom_bar;
 mod calendar_state;
 mod calendar_view;
 mod google_calendars;
+mod hold_menu;
 pub(crate) use calendar_view::footer_picture;
 mod navigation;
 mod polling;

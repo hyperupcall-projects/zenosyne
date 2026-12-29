@@ -1,6 +1,7 @@
 //! The bar at the foot of every page: three wide buttons, which do what
 //! Settings → Navigation preferences → Bottom Navigation chooses, with a [quick
-//! menu](quick_menu)'s button standing between each two.
+//! menu](quick_menu)'s button standing between each two. Holding a wide button
+//! opens its [boxes](hold_menu), if it has any.
 use super::*;
 use zenosyne_core::footer;
 use zenosyne_core::quick_menu::{Slot, Wide};
@@ -43,6 +44,8 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 	let buttons = Slot::ALL.map(|slot| {
 		// The one in the middle is narrower.
 		let middle = slot == Slot::Middle;
+		let hold = (!settings.mobile.held(slot).is_empty()).then(|| hold_menu::id(slot));
+		let hint = hold.map(|_| hold_menu::HINT);
 		let class = |class: &str| {
 			if middle {
 				format!("{class} panel-middle")
@@ -54,6 +57,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 			Wide::Logs => rsx! {
 				button {
 					class: class(activity.class),
+					"data-hold": hold, "aria-description": hint,
 					title: footer::LOGS_TIP,
 					aria_label: "{activity.label}. {footer::LOGS_TIP}",
 					aria_haspopup: "dialog",
@@ -69,7 +73,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 				} else {
 					"panel-switch"
 				};
-				rsx! { navigation::AgendaTasks { class } }
+				rsx! { navigation::AgendaTasks { class, hold } }
 			}
 			Wide::More => {
 				let base = if page() == Page::Life {
@@ -80,6 +84,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 				rsx! {
 					button {
 						class: class(base),
+						"data-hold": hold, "aria-description": hint,
 						title: "More",
 						aria_label: "More",
 						aria_pressed: more_active.to_string(),
@@ -97,6 +102,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 			Wide::Add => rsx! {
 				button {
 					class: class("panel-add"),
+					"data-hold": hold, "aria-description": hint,
 					title: footer::ADD_LABEL,
 					disabled: !can_create,
 					onclick: move |_| {
@@ -112,6 +118,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 				rsx! {
 					button {
 						class: class("panel-wide"),
+						"data-hold": hold, "aria-description": hint,
 						title: quick_menu::caption(choice),
 						aria_label: quick_menu::caption(choice),
 						aria_current: current.then_some("page"),
@@ -137,6 +144,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 			span { class: "panel-quick-space" }
 			{right}
 		}
+		hold_menu::HoldMenus { can_create }
 	}
 }
 

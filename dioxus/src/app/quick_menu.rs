@@ -1,7 +1,8 @@
 //! The two buttons in the footer that each fan out rungs of circles: press one,
 //! slide toward a circle and let go, or tap it and then tap one. A circle adds
 //! something or opens a page or a view of the calendar, as Settings → Navigation
-//! preferences chooses. `quick_menu.js` follows the finger.
+//! preferences chooses. `quick_menu.js` follows the finger, and `hold_menu.js`,
+//! which runs after it in the same script, one that holds a wide button.
 use super::*;
 use crate::ai_input::{Capture, CaptureIcons};
 use crate::fan::{Circle, fan};
@@ -178,6 +179,7 @@ pub(super) fn QuickMenus(can_create: bool) -> Element {
 			let mut eval = document::eval(concat!(
 				"const quickNavHaptic = () => dioxus.send(null);\n",
 				include_str!("../quick_menu.js"),
+				include_str!("../hold_menu.js"),
 				"\nawait new Promise(resolve => signal.addEventListener('abort', resolve));",
 			));
 			while eval.recv::<()>().await.is_ok() {
@@ -196,7 +198,10 @@ pub(super) fn QuickMenus(can_create: bool) -> Element {
 	}
 	#[cfg(not(target_os = "android"))]
 	use_effect(|| {
-		let _ = document::eval(include_str!("../quick_menu.js"));
+		let _ = document::eval(concat!(
+			include_str!("../quick_menu.js"),
+			include_str!("../hold_menu.js"),
+		));
 	});
 	use_drop(|| {
 		let _ = document::eval("window.__quickMenu?.abort();");

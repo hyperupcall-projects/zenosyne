@@ -24,6 +24,7 @@ pub(crate) mod error_dialog;
 pub mod flash;
 pub mod habits;
 mod habits_charts;
+mod hold_menu;
 pub mod inbox;
 pub mod layout;
 pub mod life;
@@ -547,8 +548,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
 		}
 		// Adding/removing a wrapper resets the state of all its descendants.
 		// Keep one stack with the calendar first, and append active dialogs.
-		// The quick menus are always there, so a press that opens one goes on.
-		let mut layers = vec![base.into(), quick_menu::view(state, size, footer_width)];
+		// The footer's menus are always there, so a press that opens one goes on.
+		let mut layers = vec![
+			base.into(),
+			quick_menu::view(state, size, footer_width),
+			hold_menu::view(state, size, footer_width, PANEL_ACTION_HEIGHT),
+		];
 		match state.popup {
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
@@ -1136,7 +1141,7 @@ fn agenda_tasks_switch<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, M
 }
 
 /// The same switch as a wide button of the footer.
-fn footer_switch<'a>(state: &'a State) -> Element<'a, Message> {
+fn footer_switch<'a>(state: &'a State, room: WideRoom) -> Element<'a, Message> {
 	let active = state.current_agenda_or_tasks().is_some();
 	let padding = Padding {
 		top: 1.0,
@@ -1157,7 +1162,7 @@ fn footer_switch<'a>(state: &'a State) -> Element<'a, Message> {
 				style.background = Some(weak.color.into());
 				style.text_color = weak.text;
 			}
-			style
+			room.style(theme, style)
 		});
 	container(
 		tooltip(switch, text(label).size(12), tooltip::Position::Top).style(controls::surface),
@@ -1579,6 +1584,8 @@ struct WideRoom {
 	labels: bool,
 	gap: f32,
 	pad: f32,
+	/// Its [boxes](hold_menu) are open.
+	held: bool,
 }
 
 impl WideRoom {
@@ -1589,6 +1596,17 @@ impl WideRoom {
 			labels: width >= 62.0,
 			gap: if compact { 4.0 } else { 6.0 },
 			pad: if compact { 4.0 } else { 6.0 },
+			held: false,
+		}
+	}
+
+	/// How the button looks. While its boxes stand on it, it is as plain as they
+	/// are.
+	fn style(self, theme: &iced::Theme, style: button::Style) -> button::Style {
+		if self.held {
+			controls::footer_neutral(theme, button::Status::Active)
+		} else {
+			style
 		}
 	}
 
@@ -1606,10 +1624,13 @@ fn wide_button<'a>(
 	slot: Slot,
 	width: f32,
 ) -> Element<'a, Message> {
-	let room = WideRoom::new(width);
+	let room = WideRoom {
+		held: state.popup == Some(Popup::HoldMenu(slot)),
+		..WideRoom::new(width)
+	};
 	match state.config.mobile.wide(slot) {
 		Wide::Logs => activity_button(state, room),
-		Wide::Toggle => footer_switch(state),
+		Wide::Toggle => footer_switch(state, room),
 		Wide::More => more_button(state, nav_metrics, room),
 		Wide::Add => add_button(room),
 		Wide::Circle(choice) => choice_button(state, slot, choice, room),
@@ -1657,7 +1678,7 @@ fn more_button<'a>(state: &'a State, metrics: &Metrics, room: WideRoom) -> Eleme
 				style.background = Some(weak.color.into());
 				style.text_color = weak.text;
 			}
-			style
+			room.style(theme, style)
 		})
 		.on_press(Message::Navigation(NavigationMessage::MoreMenuToggled));
 	wide_tip(button, "More".to_owned()).id("nav-more").into()
@@ -1675,7 +1696,9 @@ fn add_button<'a>(room: WideRoom) -> Element<'a, Message> {
 		.spacing(room.gap)
 		.align_y(Alignment::Center);
 	let button = wide_face(content, room)
-		.style(controls::footer_neutral)
+		.style(move |theme: &iced::Theme, status| {
+			room.style(theme, controls::footer_neutral(theme, status))
+		})
 		.on_press(Message::Inbox(crate::inbox::Action::NewTask));
 	wide_tip(button, footer::ADD_LABEL.to_owned())
 		.id("panel-add-task")
@@ -1728,7 +1751,7 @@ fn choice_button<'a>(
 				style.background = Some(weak.color.into());
 				style.text_color = weak.text;
 			}
-			style
+			room.style(theme, style)
 		})
 		.on_press_maybe(quick_menu::message(choice).map(Message::Navigation));
 	wide_tip(button, quick_menu::caption(choice))
@@ -1865,11 +1888,12 @@ fn activity_button<'a>(state: &State, room: WideRoom) -> Element<'a, Message> {
 	let button = wide_face(content, room)
 		.style(move |theme: &iced::Theme, status| {
 			let status = footer_status(status, open);
-			if unseen {
-				crate::ui::controls::footer_alert(theme, status)
+			let style = if unseen {
+				controls::footer_alert(theme, status)
 			} else {
-				crate::ui::controls::footer_neutral(theme, status)
-			}
+				controls::footer_neutral(theme, status)
+			};
+			room.style(theme, style)
 		})
 		.on_press(Message::Navigation(NavigationMessage::ActivityLogToggled));
 	wide_tip(button, footer::LOGS_TIP.to_owned())

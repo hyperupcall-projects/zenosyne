@@ -433,7 +433,11 @@ pub(super) fn Topbar() -> Element {
 /// the one last on show from anywhere else. It is at the top left and, for a
 /// thumb, usually in the middle of the footer.
 #[component]
-pub(super) fn AgendaTasks(class: &'static str) -> Element {
+pub(super) fn AgendaTasks(
+	class: &'static str,
+	/// The [boxes](hold_menu) that holding it opens, if it has any.
+	hold: Option<&'static str>,
+) -> Element {
 	let navigation = use_context::<Navigation>();
 	let Navigation {
 		page,
@@ -464,6 +468,8 @@ pub(super) fn AgendaTasks(class: &'static str) -> Element {
 			class,
 			title: label,
 			aria_label: label,
+			"data-hold": hold,
+			"aria-description": hold.map(|_| hold_menu::HINT),
 			"data-active": active.to_string(),
 			onclick: move |_| {
 				show_clock.set(None);

@@ -1,7 +1,8 @@
 //! The quick menus: two buttons in the footer that each fan out rungs of circles.
 //! A circle adds something, or opens a page or a view of the calendar. The person
 //! chooses what every circle does, and how many there are. The three [wide
-//! buttons](Wide) between and beside the two can do the same things.
+//! buttons](Wide) between and beside the two can do the same things, and holding
+//! one opens [more of them](crate::hold_menu).
 //!
 //! The desktop and the phone lay the circles out and aim at them by the same
 //! numbers. The phone's `quick_menu.js` aims as [`aim`] does.
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ai_input::Capture;
 use crate::footer::{self, Picture};
+use crate::hold_menu::Stack;
 use crate::more_menu::{Item, Shape};
 use crate::motion::icon::Icon;
 use crate::theme::plan_layout::PlanLayout;
@@ -883,6 +885,47 @@ pub struct Place {
 pub enum Part {
 	Wide(Slot),
 	Circle(Place),
+	/// A box that holding a wide button opens, counted from the lowest.
+	Box(Slot, usize),
+}
+
+/// What Settings draws over the footer, one at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Menu {
+	/// The circles of a round button.
+	Round(Side),
+	/// The boxes of a wide one.
+	Held(Slot),
+}
+
+impl Menu {
+	pub const ALL: [Self; 5] = [
+		Self::Round(Side::Left),
+		Self::Round(Side::Right),
+		Self::Held(Slot::Left),
+		Self::Held(Slot::Middle),
+		Self::Held(Slot::Right),
+	];
+
+	/// What tells the five apart in Settings.
+	pub fn title(self) -> &'static str {
+		match self {
+			Self::Round(side) => side.title(),
+			Self::Held(Slot::Left) => "Hold left",
+			Self::Held(Slot::Middle) => "Hold middle",
+			Self::Held(Slot::Right) => "Hold right",
+		}
+	}
+
+	/// A name for it in stylesheets and tests.
+	pub fn slug(self) -> &'static str {
+		match self {
+			Self::Round(side) => side.slug(),
+			Self::Held(Slot::Left) => "hold-left",
+			Self::Held(Slot::Middle) => "hold-middle",
+			Self::Held(Slot::Right) => "hold-right",
+		}
+	}
 }
 
 /// A change made to the footer in Settings.
@@ -894,11 +937,17 @@ pub enum Edit {
 	Add(Side, usize),
 	/// Take a circle away, and its rung with it if it was the last there.
 	Remove(Place),
-	/// The usual circles of one menu again, and the usual wide buttons, which are
-	/// what Settings draws together. The other menu stays as it is.
-	Reset(Side),
+	/// The usual circles or boxes of one menu again, and the usual wide buttons,
+	/// which are what Settings draws together. The other menus stay as they are.
+	Reset(Menu),
 	/// Give a wide button something else to do. Others may do the same.
 	ChooseWide(Slot, Wide),
+	/// Give a wide button's box something else to do.
+	ChooseBox(Slot, usize, Choice),
+	/// Another box on top of a wide button's.
+	AddBox(Slot),
+	/// Take a box away. Without any, holding the button does nothing.
+	RemoveBox(Slot, usize),
 }
 
 /// What the footer's buttons and the power button's menu do, on every device.
@@ -912,6 +961,9 @@ pub struct MobileSettings {
 	/// What the wide buttons do, from left to right.
 	#[serde(rename = "wide_buttons")]
 	pub wide: [Wide; 3],
+	/// What holding each of them opens.
+	#[serde(rename = "hold_menus")]
+	pub held: [Stack; 3],
 	/// What holding the power button shows.
 	pub power_menu: crate::tilt_menu::TiltMenu,
 }
@@ -922,6 +974,7 @@ impl Default for MobileSettings {
 			left: Fan::usual(Side::Left),
 			right: Fan::usual(Side::Right),
 			wide: Wide::USUAL,
+			held: Slot::ALL.map(Stack::usual),
 			power_menu: Default::default(),
 		}
 	}
@@ -948,6 +1001,11 @@ impl MobileSettings {
 
 	pub fn wide(&self, slot: Slot) -> Wide {
 		self.wide[slot as usize]
+	}
+
+	/// The boxes that holding a wide button opens.
+	pub fn held(&self, slot: Slot) -> &Stack {
+		&self.held[slot as usize]
 	}
 
 	/// The first wide button that does this.
@@ -977,8 +1035,8 @@ impl MobileSettings {
 		})
 	}
 
-	/// What a new circle does: the first thing that no other does yet, out of what
-	/// both apps have.
+	/// What a new circle or box does: the first thing that no other does yet, out of
+	/// what both apps have.
 	fn unused(&self) -> Choice {
 		let everywhere = |choice: &Choice| match choice {
 			Choice::Add(_) => true,
@@ -986,7 +1044,10 @@ impl MobileSettings {
 		};
 		Choice::all()
 			.filter(everywhere)
-			.find(|choice| self.place(*choice).is_none())
+			.find(|choice| {
+				let boxed = |stack: &Stack| stack.choices().contains(choice);
+				self.place(*choice).is_none() && !self.held.iter().any(boxed)
+			})
 			.unwrap_or(Choice::Open(Page::Toggle))
 	}
 
@@ -1001,8 +1062,12 @@ impl MobileSettings {
 	}
 
 	/// Whether one menu and the wide buttons are as [`Edit::Reset`] leaves them.
-	pub fn is_usual(&self, side: Side) -> bool {
-		*self.fan(side) == Fan::usual(side) && self.wide == Wide::USUAL
+	pub fn is_usual(&self, menu: Menu) -> bool {
+		let usual = match menu {
+			Menu::Round(side) => *self.fan(side) == Fan::usual(side),
+			Menu::Held(slot) => *self.held(slot) == Stack::usual(slot),
+		};
+		usual && self.wide == Wide::USUAL
 	}
 
 	/// Every button keeps at least one circle.
@@ -1010,8 +1075,8 @@ impl MobileSettings {
 		self.fan(side).choices().nth(1).is_some()
 	}
 
-	/// What nothing else leads to while no circle or wide button does, for More to
-	/// have instead.
+	/// What nothing else leads to while no circle, wide button or box does, for More
+	/// to have instead.
 	pub fn left_out(&self) -> impl Iterator<Item = Item> + '_ {
 		Page::ONLY_HERE
 			.into_iter()
@@ -1020,7 +1085,7 @@ impl MobileSettings {
 			.filter(|item| !self.opens().any(|page| page.item() == Some(*item)))
 	}
 
-	/// Every page that a circle or a wide button leads to.
+	/// Every page that a circle, a wide button or a box leads to.
 	fn opens(&self) -> impl Iterator<Item = Page> + '_ {
 		let circles = self.left.choices().chain(self.right.choices());
 		let wide = self.wide.iter().map(|wide| match wide {
@@ -1030,13 +1095,17 @@ impl MobileSettings {
 			Wide::Add => Choice::Add(QuickAction::Manual),
 			Wide::Circle(choice) => *choice,
 		});
-		circles.chain(wide).filter_map(|choice| match choice {
-			Choice::Open(page) => Some(page),
-			Choice::Add(_) => None,
-		})
+		let boxes = self.held.iter().flat_map(Stack::choices).copied();
+		circles
+			.chain(wide)
+			.chain(boxes)
+			.filter_map(|choice| match choice {
+				Choice::Open(page) => Some(page),
+				Choice::Add(_) => None,
+			})
 	}
 
-	/// Makes a change, and says which button or circle it gave something to do.
+	/// Makes a change, and says which button, circle or box it gave something to do.
 	pub fn edit(&mut self, edit: Edit) -> Option<Part> {
 		match edit {
 			Edit::Choose(place, choice) => {
@@ -1065,14 +1134,30 @@ impl MobileSettings {
 				}
 				None
 			}
-			Edit::Reset(side) => {
-				*self.fan_mut(side) = Fan::usual(side);
+			Edit::Reset(menu) => {
+				match menu {
+					Menu::Round(side) => *self.fan_mut(side) = Fan::usual(side),
+					Menu::Held(slot) => self.held[slot as usize] = Stack::usual(slot),
+				}
 				self.wide = Wide::USUAL;
 				None
 			}
 			Edit::ChooseWide(slot, wide) => {
 				self.wide[slot as usize] = wide;
 				Some(Part::Wide(slot))
+			}
+			Edit::ChooseBox(slot, index, choice) => {
+				*self.held[slot as usize].get_mut(index)? = choice;
+				Some(Part::Box(slot, index))
+			}
+			Edit::AddBox(slot) => {
+				let choice = self.unused();
+				let index = self.held[slot as usize].push(choice)?;
+				Some(Part::Box(slot, index))
+			}
+			Edit::RemoveBox(slot, index) => {
+				self.held[slot as usize].remove(index);
+				None
 			}
 		}
 	}
@@ -1247,7 +1332,7 @@ mod tests {
 		assert!(settings.left_out().count() >= 2);
 
 		for side in Side::ALL {
-			settings.edit(Edit::Reset(side));
+			settings.edit(Edit::Reset(Menu::Round(side)));
 		}
 		assert!(settings.is_default());
 		assert_eq!(settings.left_out().count(), 0);
@@ -1264,8 +1349,11 @@ mod tests {
 		assert!(settings.place(Choice::Open(Page::Month)).is_some());
 		settings.edit(Edit::ChooseWide(Slot::Left, Wide::More));
 		assert_eq!(settings.wide, [Wide::More, month, Wide::More]);
-		assert!(!settings.is_usual(Side::Left) && !settings.is_usual(Side::Right));
-		settings.edit(Edit::Reset(Side::Left));
+		assert!(
+			!settings.is_usual(Menu::Round(Side::Left))
+				&& !settings.is_usual(Menu::Round(Side::Right))
+		);
+		settings.edit(Edit::Reset(Menu::Round(Side::Left)));
 		assert!(settings.is_default());
 
 		let all: Vec<_> = Wide::all().collect();
@@ -1302,6 +1390,56 @@ mod tests {
 			panic!("expected room on rung 3");
 		};
 		settings.edit(Edit::Choose(added, Choice::Open(Page::Clock)));
+		assert_eq!(settings.left_out().count(), 0);
+	}
+
+	#[test]
+	fn a_wide_button_has_up_to_six_boxes_and_as_few_as_none() {
+		let mut settings = MobileSettings::default();
+		let views = Stack::usual(Slot::Middle);
+		assert_eq!(settings.held(Slot::Middle), &views);
+		// The buttons at the sides have none until someone adds them.
+		for slot in [Slot::Left, Slot::Right] {
+			assert!(settings.held(slot).is_empty());
+			let added = settings.edit(Edit::AddBox(slot));
+			assert_eq!(added, Some(Part::Box(slot, 0)));
+		}
+		let [logs, more] = [Slot::Left, Slot::Right].map(|slot| settings.held(slot).choices()[0]);
+		assert_ne!(logs, more, "a new one does what no other does");
+
+		let voice = Choice::Add(Voice);
+		let picked = settings.edit(Edit::ChooseBox(Slot::Left, 0, voice));
+		assert_eq!(picked, Some(Part::Box(Slot::Left, 0)));
+		assert_eq!(settings.held(Slot::Left).choices(), [voice]);
+		assert_eq!(settings.edit(Edit::ChooseBox(Slot::Left, 1, voice)), None);
+
+		while settings.edit(Edit::AddBox(Slot::Middle)).is_some() {}
+		let boxes = settings.held(Slot::Middle).choices();
+		assert_eq!(boxes.len(), crate::hold_menu::MOST);
+		assert_eq!(boxes[..3], *views.choices());
+
+		// Resetting one leaves the others as they are.
+		assert!(!settings.is_usual(Menu::Held(Slot::Middle)));
+		settings.edit(Edit::Reset(Menu::Held(Slot::Middle)));
+		assert!(settings.is_usual(Menu::Held(Slot::Middle)));
+		assert!(settings.is_usual(Menu::Round(Side::Left)));
+		assert_eq!(settings.held(Slot::Left).choices(), [voice]);
+
+		for slot in Slot::ALL {
+			for _ in 0..4 {
+				settings.edit(Edit::RemoveBox(slot, 0));
+			}
+			assert!(settings.held(slot).is_empty(), "{slot:?}");
+		}
+	}
+
+	#[test]
+	fn a_page_only_a_box_leads_to_is_not_in_more() {
+		let mut settings = MobileSettings::default();
+		let habits = Choice::Open(Page::Habits);
+		settings.edit(Edit::Remove(settings.place(habits).unwrap()));
+		assert_eq!(settings.left_out().collect::<Vec<_>>(), [Item::Habits]);
+		settings.edit(Edit::ChooseBox(Slot::Middle, 1, habits));
 		assert_eq!(settings.left_out().count(), 0);
 	}
 
@@ -1352,10 +1490,13 @@ mod tests {
 		let notes = at(Side::Right, 2, 0);
 		settings.edit(Edit::Choose(notes, voice));
 		settings.edit(Edit::Remove(at(Side::Left, 0, 0)));
-		settings.edit(Edit::Reset(Side::Left));
-		assert!(settings.is_usual(Side::Left) && !settings.is_usual(Side::Right));
+		settings.edit(Edit::Reset(Menu::Round(Side::Left)));
+		assert!(
+			settings.is_usual(Menu::Round(Side::Left))
+				&& !settings.is_usual(Menu::Round(Side::Right))
+		);
 		assert_eq!(settings.choice(notes), Some(voice));
-		settings.edit(Edit::Reset(Side::Right));
+		settings.edit(Edit::Reset(Menu::Round(Side::Right)));
 		assert!(settings.is_default());
 	}
 
@@ -1570,6 +1711,8 @@ mod tests {
 			Slot::Right,
 			Wide::Circle(Choice::Add(Voice)),
 		));
+		chosen.edit(Edit::AddBox(Slot::Left));
+		chosen.edit(Edit::RemoveBox(Slot::Middle, 1));
 		crate::settings::update(&path, |config: &mut crate::config::Config| {
 			assert_eq!(config.mobile, MobileSettings::default());
 			config.mobile = chosen.clone();
@@ -1610,6 +1753,28 @@ mod tests {
 			);
 			let loaded = load(&path);
 			assert_eq!(loaded.value.mobile.wide, Wide::USUAL, "{bad}");
+			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
+			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+		}
+	}
+
+	#[test]
+	fn boxes_that_make_no_sense_go_back_and_nothing_else_does() {
+		for bad in [
+			serde_json::json!([[], ["hologram"], []]),
+			serde_json::json!([[], []]),
+			serde_json::json!([vec!["life"; crate::hold_menu::MOST + 1], [], []]),
+			serde_json::json!("month"),
+		] {
+			let directory = tempfile::tempdir().unwrap();
+			let path = directory.path().join("test.db");
+			store(
+				&path,
+				serde_json::json!({"hold_menus": bad, "quick_menu_right": [["life"]]}),
+			);
+			let loaded = load(&path);
+			let usual = MobileSettings::default().held;
+			assert_eq!(loaded.value.mobile.held, usual, "{bad}");
 			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
 			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
 		}

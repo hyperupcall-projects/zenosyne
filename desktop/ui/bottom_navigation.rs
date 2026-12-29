@@ -1,8 +1,9 @@
 //! Settings → Navigation preferences → Bottom Navigation: the footer, with one of
-//! its two menus drawn as it fans out. Click a wide button or a circle, then what
-//! it should do in the popup that opens. A + on a rung adds a circle to it, and one
-//! over the last rung adds another rung. The phone's settings have the same drawing
-//! in the same place.
+//! its menus drawn as it opens: the circles of a round button, or the boxes that
+//! holding a wide one opens. Click a wide button, a circle or a box, then what it
+//! should do in the popup that opens. A + on a rung adds a circle to it, one over
+//! the last rung adds another rung, and one over the boxes adds a box. The phone's
+//! settings have the same drawing in the same place.
 
 use crate::ui::button;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
@@ -11,8 +12,9 @@ use iced::{
 	Border, Center, Element, Fill, Padding, Point, Rectangle, Renderer, Size, Theme, mouse,
 };
 use zenosyne_core::footer;
+use zenosyne_core::hold_menu as hold;
 use zenosyne_core::quick_menu::{
-	self as menu, Choice, Edit, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
+	self as menu, Choice, Edit, Menu, MobileSettings, Part, Place, Side, Slot, Spot, Wide,
 };
 use zenosyne_core::theme as look;
 
@@ -30,20 +32,22 @@ const FOOT: f32 = 26.0;
 /// How tall the drawn footer is.
 const BAR: f32 = 42.0;
 const BUTTON: f32 = 48.0;
+/// What the wide buttons leave for a round one.
+const ROUND: f32 = BUTTON + 6.0;
 /// A choice in the picker, and the space between two.
 const TILE: Size = Size::new(66.0, 54.0);
 const TILE_GAP: f32 = 6.0;
 
 /// What the info symbol beside the heading says.
-pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
+pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, slide up from it or right-click it to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
 
-/// The mark that squashes the button or circle that was just changed.
+/// The mark that squashes the button, circle or box that was just changed.
 pub const CHANGED: &str = "bottom-navigation-changed";
 
 /// Which menu the drawing shows, and what is picked out in it.
 #[derive(Debug)]
 pub struct Editor {
-	pub side: Side,
+	pub menu: Menu,
 	/// What the popup is choosing for, while it is open.
 	pub selected: Option<Part>,
 	/// What was last given something to do.
@@ -53,7 +57,7 @@ pub struct Editor {
 impl Default for Editor {
 	fn default() -> Self {
 		Self {
-			side: Side::Left,
+			menu: Menu::Round(Side::Left),
 			selected: None,
 			changed: None,
 		}
@@ -62,8 +66,8 @@ impl Default for Editor {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
-	Show(Side),
-	/// A wide button or a circle was clicked, which opens the popup for it.
+	Show(Menu),
+	/// A wide button, a circle or a box was clicked, which opens the popup for it.
 	Pick(Part),
 	/// Puts the popup away.
 	Close,
@@ -74,10 +78,10 @@ impl Editor {
 	/// Acts on `action`, and says whether that changed what the footer does.
 	pub fn update(&mut self, settings: &mut MobileSettings, action: Action) -> bool {
 		match action {
-			Action::Show(side) => {
-				if self.side != side {
+			Action::Show(menu) => {
+				if self.menu != menu {
 					*self = Self {
-						side,
+						menu,
 						..Self::default()
 					};
 				}
@@ -94,8 +98,8 @@ impl Editor {
 			Action::Change(edit) => {
 				let before = settings.clone();
 				self.changed = settings.edit(edit);
-				// A new circle is asked about at once.
-				let new = matches!(edit, Edit::Add(..));
+				// A new circle or box is asked about at once.
+				let new = matches!(edit, Edit::Add(..) | Edit::AddBox(_));
 				self.selected = self.changed.filter(|_| new);
 				*settings != before
 			}
@@ -109,15 +113,22 @@ fn message(action: Action) -> Message {
 
 pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let settings = &state.config.mobile;
-	let side = state.bottom_navigation.side;
+	let shown = state.bottom_navigation.menu;
 	let label = metrics.label();
 
-	let sides = Side::ALL.map(|option| {
-		button(text(option.title()).size(label).width(Fill).center())
-			.width(Fill)
-			.padding([6, 8])
-			.style(move |theme: &Theme, status| chosen(theme, status, option == side))
-			.on_press(message(Action::Show(option)))
+	// The round buttons' menus, and the wide ones' under them.
+	let (round, held) = Menu::ALL.split_at(Side::ALL.len());
+	let menus = [round, held].map(|menus| {
+		let menus = menus.iter().map(|&option| {
+			button(text(option.title()).size(label).width(Fill).center())
+				.width(Fill)
+				.padding([6, 8])
+				.style(move |theme: &Theme, status| chosen(theme, status, option == shown))
+				.on_press(message(Action::Show(option)))
+				.into()
+		});
+		iced::widget::Row::with_children(menus)
+			.spacing(metrics.spacing)
 			.into()
 	});
 	let drawing = responsive(move |size| {
@@ -125,13 +136,13 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 		container(stage(state, scale)).center_x(Fill).into()
 	});
 	column![
-		iced::widget::Row::with_children(sides).spacing(metrics.spacing),
+		iced::widget::Column::with_children(menus).spacing(metrics.spacing),
 		container(drawing).width(Fill).height(STAGE.height),
 	]
-	.push((!settings.is_usual(side)).then(|| {
+	.push((!settings.is_usual(shown)).then(|| {
 		button(text(footer::RESET_NAVIGATION).size(label))
 			.style(controls::secondary)
-			.on_press(message(Action::Change(Edit::Reset(side))))
+			.on_press(message(Action::Change(Edit::Reset(shown))))
 	}))
 	.spacing(metrics.spacing)
 	.width(Fill)
@@ -143,7 +154,24 @@ pub(super) fn popup<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'
 	let settings = &state.config.mobile;
 	let content = match state.bottom_navigation.selected? {
 		Part::Wide(slot) => wide_picker(state, slot, metrics),
-		Part::Circle(place) => picker(state, place, settings.choice(place)?, metrics),
+		Part::Circle(place) => picker(
+			state,
+			format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
+			settings.choice(place)?,
+			|choice| Edit::Choose(place, choice),
+			settings
+				.can_remove(place.side)
+				.then_some(Edit::Remove(place)),
+			metrics,
+		),
+		Part::Box(slot, index) => picker(
+			state,
+			format!("{}, box {}", Menu::Held(slot).title(), index + 1),
+			*settings.held(slot).choices().get(index)?,
+			|choice| Edit::ChooseBox(slot, index, choice),
+			Some(Edit::RemoveBox(slot, index)),
+			metrics,
+		),
 	};
 	Some(controls::modal(content, message(Action::Close)))
 }
@@ -177,14 +205,15 @@ const ON_BUTTON: Spot = Spot {
 
 fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 	let settings = &state.config.mobile;
-	let side = state.bottom_navigation.side;
-	let fan = settings.fan(side);
-	let counts = fan.counts();
+	let shown = state.bottom_navigation.menu;
 	let size = STAGE * scale;
 	let mut layers: Vec<Element<'a, Message>> = vec![
 		iced::widget::canvas(Backdrop {
-			side,
-			rungs: counts.len(),
+			menu: shown,
+			parts: match shown {
+				Menu::Round(side) => settings.fan(side).counts().len(),
+				Menu::Held(slot) => settings.held(slot).choices().len(),
+			},
 			scale,
 		})
 		.width(size.width)
@@ -194,12 +223,19 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 	let mut put = |content: Element<'a, Message>, at: Point| {
 		layers.push(pin(content).x(at.x).y(at.y).into());
 	};
+	let side = match shown {
+		Menu::Round(side) => Some(side),
+		Menu::Held(slot) => {
+			boxes(state, slot, scale, &mut put);
+			None
+		}
+	};
 	for slot in Slot::ALL {
 		let (bounds, wide) = (wide_bounds(slot), wide_button(state, slot, scale));
 		put(wide, Point::new(bounds.x * scale, bounds.y * scale));
 	}
 	for option in Side::ALL {
-		let shown = option == side;
+		let shown = side == Some(option);
 		let picture = iced::widget::canvas(ButtonFace {
 			side: option,
 			ink: if shown {
@@ -224,10 +260,35 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 				style.border = style.border.rounded(BUTTON * scale / 2.0);
 				style
 			})
-			.on_press(message(Action::Show(option)));
+			.on_press(message(Action::Show(Menu::Round(option))));
 		put(toggle.into(), at(option, ON_BUTTON, BUTTON, scale));
 	}
+	if let Some(side) = side {
+		circles(state, side, scale, &mut put);
+	}
+	container(stack(layers).width(size.width).height(size.height))
+		.style(|theme: &Theme| container::Style {
+			background: Some(theme.palette().background.into()),
+			border: Border {
+				color: controls::edge_color(theme),
+				width: 1.0,
+				radius: controls::RADIUS_ROW.into(),
+			},
+			..Default::default()
+		})
+		.clip(true)
+		.into()
+}
 
+/// The circles of a round button, and what adds more.
+fn circles<'a>(
+	state: &'a State,
+	side: Side,
+	scale: f32,
+	put: &mut impl FnMut(Element<'a, Message>, Point),
+) {
+	let settings = &state.config.mobile;
+	let counts = settings.fan(side).counts();
 	let places = counts
 		.iter()
 		.enumerate()
@@ -266,18 +327,85 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 			at(side, menu::adder(side, rung, count), size, scale),
 		);
 	}
-	container(stack(layers).width(size.width).height(size.height))
-		.style(|theme: &Theme| container::Style {
-			background: Some(theme.palette().background.into()),
-			border: Border {
-				color: controls::edge_color(theme),
-				width: 1.0,
-				radius: controls::RADIUS_ROW.into(),
-			},
-			..Default::default()
-		})
-		.clip(true)
-		.into()
+}
+
+/// How far in a box's button is from the lines around it.
+const INSET: f32 = 3.0;
+
+/// Where the box at `index` of a wide button is in the drawing, from the lowest up.
+fn box_bounds(slot: Slot, index: usize) -> Rectangle {
+	let (boxes, _) = hold::place(slot, STAGE.width, ROUND);
+	let bottom = STAGE.height - BAR - hold::NECK - index as f32 * hold::ROW;
+	Rectangle::new(
+		Point::new(boxes.left, bottom - hold::ROW),
+		Size::new(boxes.width(), hold::ROW),
+	)
+	.shrink(INSET)
+}
+
+/// The boxes that holding a wide button opens, and what adds one on top.
+fn boxes<'a>(
+	state: &'a State,
+	slot: Slot,
+	scale: f32,
+	put: &mut impl FnMut(Element<'a, Message>, Point),
+) {
+	let stack = state.config.mobile.held(slot);
+	let corner = (controls::RADIUS_CARD - INSET) * scale;
+	for (index, choice) in stack.choices().iter().enumerate() {
+		let part = Part::Box(slot, index);
+		let selected = state.bottom_navigation.selected == Some(part);
+		let bounds = box_bounds(slot, index) * scale;
+		let content = row![
+			iced::widget::canvas(Face::of(*choice, &state.config.calendar))
+				.width(22.0 * scale)
+				.height(22.0 * scale),
+			text(hold::name(*choice))
+				.size(14.0 * scale)
+				.font(BOLD)
+				.line_height(1.1)
+				.wrapping(text::Wrapping::None),
+		]
+		.spacing(9.0 * scale)
+		.align_y(Center);
+		let button = button(container(content).center_y(Fill))
+			.width(bounds.width)
+			.height(bounds.height)
+			.padding([0.0, 9.0 * scale])
+			.style(move |theme: &Theme, status| {
+				let mut style = controls::footer_neutral(theme, status);
+				style.border = Border {
+					color: theme.extended_palette().primary.base.color,
+					width: if selected { 3.0 } else { 0.0 },
+					radius: corner.into(),
+				};
+				style
+			})
+			.on_press(message(Action::Pick(part)));
+		let button = container(super::motion::squash(button, mark(state, part)))
+			.id(format!("box-{}", index + 1));
+		put(button.into(), bounds.position());
+	}
+	if stack.has_room() {
+		let bounds = box_bounds(slot, stack.choices().len()) * scale;
+		let plus = iced::widget::canvas(BoxPlus { corner })
+			.width(Fill)
+			.height(Fill);
+		let plus = button(plus)
+			.width(bounds.width)
+			.height(bounds.height)
+			.padding(0)
+			.style(move |theme: &Theme, status| {
+				let mut style = controls::secondary(theme, status);
+				style.shadow = iced::Shadow::default();
+				style.border = Border::default().rounded(corner);
+				style
+			})
+			.on_press(message(Action::Change(Edit::AddBox(slot))));
+		let plus = tooltip(plus, text("Add a box").size(12), tooltip::Position::Top)
+			.style(controls::surface);
+		put(container(plus).id("add-a-box").into(), bounds.position());
+	}
 }
 
 /// What squashes a part that was just given something to do.
@@ -288,7 +416,7 @@ fn mark(state: &State, part: Part) -> Option<crate::motion::Mark> {
 
 /// Where a wide button is in the drawing, between the round ones.
 fn wide_bounds(slot: Slot) -> Rectangle {
-	let round = BUTTON + 6.0;
+	let round = ROUND;
 	let third = STAGE.width / 3.0;
 	let (x, width) = match slot {
 		// Inside the frame's line.
@@ -416,32 +544,24 @@ fn circle<'a>(
 		.into()
 }
 
-/// Everything the circle at `place` could do.
+/// Everything a circle or a box could do. `edit` gives it that, and `remove` takes
+/// it away where it can be.
 fn picker<'a>(
 	state: &'a State,
-	place: Place,
+	title: String,
 	chosen: Choice,
+	edit: impl Fn(Choice) -> Edit,
+	remove: Option<Edit>,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
-	let settings = &state.config.mobile;
 	let remove = button(text("Remove").size(metrics.label()))
 		.style(controls::secondary)
-		.on_press_maybe(
-			settings
-				.can_remove(place.side)
-				.then(|| message(Action::Change(Edit::Remove(place)))),
-		);
-	let tiles = Choice::all().map(|choice| {
-		tile(
-			state,
-			Wide::Circle(choice),
-			choice == chosen,
-			Edit::Choose(place, choice),
-		)
-	});
+		.on_press_maybe(remove.map(|edit| message(Action::Change(edit))));
+	let tiles = Choice::all()
+		.map(|choice| tile(state, Wide::Circle(choice), choice == chosen, edit(choice)));
 	choices(
-		format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
-		Some(container(remove).id("remove-circle").into()),
+		title,
+		Some(container(remove).id("remove-part").into()),
 		tiles,
 		metrics,
 	)
@@ -562,22 +682,55 @@ impl canvas::Program<Message> for Plus {
 		let middle = frame.center();
 		let outline = Path::circle(middle, bounds.width / 2.0 - 1.0);
 		frame.stroke(&outline, dashed(ink, 1.5));
-		let arm = bounds.width * 0.1 + 2.5;
-		for (x, y) in [(arm, 0.0), (0.0, arm)] {
-			let line = Path::line(
-				Point::new(middle.x - x, middle.y - y),
-				Point::new(middle.x + x, middle.y + y),
-			);
-			frame.stroke(&line, Stroke::default().with_color(ink).with_width(2.0));
-		}
+		plus(&mut frame, bounds.width * 0.1 + 2.5, ink);
 		vec![frame.into_geometry()]
 	}
 }
 
-/// The footer, and a dashed line along each rung.
+/// The same for a box that is not there yet.
+struct BoxPlus {
+	corner: f32,
+}
+
+impl canvas::Program<Message> for BoxPlus {
+	type State = ();
+
+	fn draw(
+		&self,
+		_state: &(),
+		renderer: &Renderer,
+		theme: &Theme,
+		bounds: Rectangle,
+		_cursor: mouse::Cursor,
+	) -> Vec<canvas::Geometry> {
+		let mut frame = Frame::new(renderer, bounds.size());
+		let ink = theme.extended_palette().primary.strong.color;
+		let size = Size::new(bounds.width - 2.0, bounds.height - 2.0);
+		let outline = Path::rounded_rectangle(Point::new(1.0, 1.0), size, self.corner.into());
+		frame.stroke(&outline, dashed(ink, 1.5));
+		plus(&mut frame, bounds.height * 0.1 + 2.5, ink);
+		vec![frame.into_geometry()]
+	}
+}
+
+/// A plus in the middle, whose arms are `arm` long.
+fn plus(frame: &mut Frame, arm: f32, ink: iced::Color) {
+	let middle = frame.center();
+	for (x, y) in [(arm, 0.0), (0.0, arm)] {
+		let line = Path::line(
+			Point::new(middle.x - x, middle.y - y),
+			Point::new(middle.x + x, middle.y + y),
+		);
+		frame.stroke(&line, Stroke::default().with_color(ink).with_width(2.0));
+	}
+}
+
+/// The footer, and behind a menu's parts a dashed line along each rung, or the
+/// outline of the boxes with their neck.
 struct Backdrop {
-	side: Side,
-	rungs: usize,
+	menu: Menu,
+	/// How many rungs or boxes there are.
+	parts: usize,
 	scale: f32,
 }
 
@@ -594,9 +747,11 @@ impl canvas::Program<Message> for Backdrop {
 	) -> Vec<canvas::Geometry> {
 		let mut frame = Frame::new(renderer, bounds.size());
 		let edge = controls::edge_color(theme);
-		let middle = at(self.side, ON_BUTTON, 0.0, self.scale);
-		for reach in menu::REACH.iter().take(self.rungs) {
-			frame.stroke(&Path::circle(middle, reach * self.scale), dashed(edge, 1.0));
+		if let Menu::Round(side) = self.menu {
+			let middle = at(side, ON_BUTTON, 0.0, self.scale);
+			for reach in menu::REACH.iter().take(self.parts) {
+				frame.stroke(&Path::circle(middle, reach * self.scale), dashed(edge, 1.0));
+			}
 		}
 		let top = bounds.height - BAR * self.scale;
 		// Inside the frame's line, and round where it is.
@@ -610,7 +765,37 @@ impl canvas::Program<Message> for Backdrop {
 			&Path::line(Point::new(0.0, top), Point::new(bounds.width, top)),
 			Stroke::default().with_color(edge),
 		);
+		if let Menu::Held(slot) = self.menu
+			&& self.parts > 0
+		{
+			self.boxes(&mut frame, slot, theme);
+		}
 		vec![frame.into_geometry()]
+	}
+}
+
+impl Backdrop {
+	fn boxes(&self, frame: &mut Frame, slot: Slot, theme: &Theme) {
+		let (boxes, neck) = hold::place(slot, STAGE.width, ROUND);
+		let middle = (neck.left + neck.right) / 2.0;
+		let line = |color| Stroke::default().with_color(color).with_width(self.scale);
+		frame.with_save(|frame| {
+			frame.scale(self.scale);
+			frame.translate(iced::Vector::new(middle, STAGE.height - BAR));
+			let height = self.parts as f32 * hold::ROW;
+			let outline = super::hold_menu::outline(boxes, neck, height, middle);
+			frame.fill(&outline, controls::card_color(theme).color);
+			frame.stroke(&outline, line(controls::edge_color(theme)));
+			for index in 1..self.parts {
+				let up = -hold::NECK - index as f32 * hold::ROW;
+				let between = Path::line(
+					Point::new(boxes.left - middle + 1.0, up),
+					Point::new(boxes.right - middle - 1.0, up),
+				);
+				let faint = theme.extended_palette().background.weak.color;
+				frame.stroke(&between, line(faint));
+			}
+		});
 	}
 }
 
@@ -655,14 +840,14 @@ mod tests {
 		}
 	}
 
-	fn show(state: &mut State, side: Side) {
-		let _ = update(state, message(Action::Show(side)));
+	fn show(state: &mut State, menu: Menu) {
+		let _ = update(state, message(Action::Show(menu)));
 	}
 
 	#[test]
 	fn a_circle_is_clicked_and_then_given_something_else_to_do() {
 		let mut state = State::blank();
-		show(&mut state, Side::Right);
+		show(&mut state, Menu::Round(Side::Right));
 		assert!(simulator(&state, 380.0).find(Id::new("choose-Me")).is_err());
 		click(&mut state, "circle-2-1");
 		assert!(simulator(&state, 380.0).find("Rung 2, circle 1").is_ok());
@@ -764,7 +949,7 @@ mod tests {
 		click(&mut state, "choose-Settings");
 		click(&mut state, "add-to-rung-3");
 		assert_eq!(counts(&state), [4, 4, 4]);
-		click(&mut state, "remove-circle");
+		click(&mut state, "remove-part");
 		assert_eq!(counts(&state), [4, 4, 3]);
 		assert_eq!(state.bottom_navigation.selected, None);
 		let last = state.config.mobile.left.choices().last();
@@ -772,6 +957,43 @@ mod tests {
 		click_text(&mut state, "Reset to default");
 		assert!(state.config.mobile.is_default());
 		assert!(simulator(&state, 380.0).find("Reset to default").is_err());
+	}
+
+	#[test]
+	fn boxes_are_added_changed_and_taken_away_for_every_wide_button() {
+		let mut state = State::blank();
+		let boxes = |state: &State, slot: Slot| state.config.mobile.held(slot).choices().to_vec();
+		let page = Choice::Open;
+		click_text(&mut state, "Hold left");
+		assert!(simulator(&state, 380.0).find(Id::new("box-1")).is_err());
+		// A new one asks what it should do.
+		click(&mut state, "add-a-box");
+		assert!(simulator(&state, 380.0).find("Hold left, box 1").is_ok());
+		click(&mut state, "choose-Food");
+		assert_eq!(boxes(&state, Slot::Left), [page(menu::Page::Food)]);
+		click(&mut state, "box-1");
+		click(&mut state, "remove-part");
+		assert!(boxes(&state, Slot::Left).is_empty());
+
+		click_text(&mut state, "Hold right");
+		for _ in 0..hold::MOST {
+			click(&mut state, "add-a-box");
+			click(&mut state, "close-choices");
+		}
+		assert_eq!(boxes(&state, Slot::Right).len(), hold::MOST);
+		assert!(simulator(&state, 380.0).find(Id::new("add-a-box")).is_err());
+		click_text(&mut state, "Reset to default");
+		assert!(boxes(&state, Slot::Right).is_empty());
+
+		click_text(&mut state, "Hold middle");
+		let usual = [menu::Page::MultiDay, menu::Page::Month, menu::Page::Agenda].map(page);
+		assert_eq!(boxes(&state, Slot::Middle), usual);
+		click(&mut state, "box-2");
+		click(&mut state, "choose-Notes");
+		assert_eq!(boxes(&state, Slot::Middle)[1], page(menu::Page::Notes));
+		assert!(mark(&state, Part::Box(Slot::Middle, 1)).is_some());
+		click_text(&mut state, "Reset to default");
+		assert!(state.config.mobile.is_default());
 	}
 
 	#[test]
@@ -793,7 +1015,8 @@ mod tests {
 		let mut state = State::blank();
 		click_text(&mut state, "Right round button");
 		let editor = &state.bottom_navigation;
-		assert_eq!((editor.side, editor.selected), (Side::Right, None));
+		let right = Menu::Round(Side::Right);
+		assert_eq!((editor.menu, editor.selected), (right, None));
 		let mut ui = simulator(&state, 380.0);
 		for name in [
 			"Multi-day",
@@ -813,11 +1036,16 @@ mod tests {
 	fn the_drawing_shrinks_to_a_narrow_panel() {
 		for width in [160.0, 240.0, 380.0] {
 			let mut state = State::blank();
-			for side in Side::ALL {
-				show(&mut state, side);
+			for menu in Menu::ALL {
+				show(&mut state, menu);
+				let id = match menu {
+					Menu::Round(_) => "circle-1-1",
+					Menu::Held(Slot::Middle) => "box-3",
+					Menu::Held(_) => "add-a-box",
+				};
 				let mut ui = simulator(&state, width);
-				let circle = ui.find(Id::new("circle-1-1")).unwrap().bounds();
-				assert!(circle.x >= 0.0 && circle.x + circle.width <= width);
+				let part = ui.find(Id::new(id)).expect(id).bounds();
+				assert!(part.x >= 0.0 && part.x + part.width <= width, "{menu:?}");
 			}
 		}
 	}
@@ -829,15 +1057,19 @@ mod tests {
 			return;
 		};
 		crate::fonts::install();
-		for (name, side, picked) in [
-			("left", Side::Left, None),
-			("right", Side::Right, None),
-			("picked", Side::Right, Some("circle-1-1")),
-			("wide", Side::Left, Some("wide-middle")),
+		let (left, right) = (Menu::Round(Side::Left), Menu::Round(Side::Right));
+		for (name, menu, picked) in [
+			("left", left, None),
+			("right", right, None),
+			("picked", right, Some("circle-1-1")),
+			("wide", left, Some("wide-middle")),
+			("hold-left", Menu::Held(Slot::Left), None),
+			("hold-middle", Menu::Held(Slot::Middle), None),
+			("hold-picked", Menu::Held(Slot::Middle), Some("box-2")),
 		] {
 			for scheme in ["Light", "Dark"] {
 				let mut state = State::blank();
-				show(&mut state, side);
+				show(&mut state, menu);
 				if let Some(picked) = picked {
 					click(&mut state, picked);
 				}

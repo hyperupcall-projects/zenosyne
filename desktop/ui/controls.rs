@@ -804,6 +804,15 @@ pub use zenosyne_core::theme::{
 	RADIUS_CARD, RADIUS_CONTROL, RADIUS_MARK, RADIUS_ROUND, RADIUS_ROW, RADIUS_SMALL, SCRIM,
 };
 
+/// The dim behind a question, or the boxes of a held button, as this renderer has
+/// to be handed it. Blending in linear light leaves black far weaker than its alpha
+/// says, so it takes more to look as dark as on the phone.
+pub(crate) fn dim_color(is_dark: bool) -> Color {
+	let share = look::question_scrim(is_dark).a;
+	let left = Color::from_rgb(1.0 - share, 1.0 - share, 1.0 - share).into_linear()[0];
+	Color::BLACK.scale_alpha(1.0 - left)
+}
+
 /// The shadow of something this far off the page.
 pub(crate) fn elevated(theme: &Theme, elevation: look::Elevation) -> Shadow {
 	Shadow {

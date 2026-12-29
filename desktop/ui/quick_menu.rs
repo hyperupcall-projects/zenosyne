@@ -1032,7 +1032,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 }
 
 /// A frame for a picture this size, with room for it to move about in.
-fn picture_frame(renderer: &Renderer, size: f32) -> Frame {
+pub(super) fn picture_frame(renderer: &Renderer, size: f32) -> Frame {
 	let bounds = Rectangle::with_size(Size::new(size, size));
 	Frame::with_bounds(renderer, bounds.expand(size / 4.0))
 }
@@ -1154,12 +1154,16 @@ impl Face {
 		}
 	}
 
+	pub(super) fn choice(&self) -> Choice {
+		self.choice
+	}
+
 	pub(super) fn pressed(self, pressed: Option<Instant>) -> Self {
 		Self { pressed, ..self }
 	}
 
 	/// The picture, `played` of the way through its movement.
-	fn paint(&self, frame: &mut Frame, size: f32, dark: bool, played: Option<f32>) {
+	pub(super) fn paint(&self, frame: &mut Frame, size: f32, dark: bool, played: Option<f32>) {
 		let scale = size / 24.0;
 		let picture = match self.choice {
 			Choice::Open(page) => {
