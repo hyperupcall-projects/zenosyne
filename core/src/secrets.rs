@@ -24,6 +24,8 @@ pub mod keys {
 	pub const SYNC_SERVER_PASSWORD: &str = "sync_server_password";
 	/// This device's key for USDA FoodData Central.
 	pub const USDA_KEY: &str = "usda_key";
+	/// This device's sign-in at Open Food Facts: a session, never the password.
+	pub const OPEN_FOOD_FACTS_SESSION: &str = "open_food_facts_session";
 	/// This device's sign-in at OpenStreetMap.
 	pub const OSM_TOKEN: &str = "osm_token";
 	/// The tokens workouts are sent to other servers with, by target.

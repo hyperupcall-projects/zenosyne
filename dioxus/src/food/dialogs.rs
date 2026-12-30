@@ -9,12 +9,12 @@ use dioxus::prelude::*;
 use zenosyne_core::food::diary::Order;
 use zenosyne_core::food::nutrients::trimmed;
 use zenosyne_core::food::profile::WEIGHT_KG;
-use zenosyne_core::food::{Entry, Weight};
+use zenosyne_core::food::{Entry, Food, Weight};
 
 use super::detail::{AmountFields, energy_line};
 use super::energy::DayEnergy;
 use super::widgets::{Dialog as Sheet, NumberField, choices, parse};
-use super::{Screen, Tracker, picture, you};
+use super::{Screen, Tracker, picture, sharing, you};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
@@ -27,6 +27,10 @@ pub enum Dialog {
 	Energy(NaiveDate),
 	/// What the camera can read.
 	Readable,
+	/// Giving a food's nutrition facts to Open Food Facts.
+	Share(Box<Food>),
+	/// The account for that.
+	Account,
 	/// Something about the person, on the Settings tab.
 	Profile(you::Field),
 }
@@ -42,6 +46,8 @@ pub fn Dialogs() -> Element {
 		Some(Dialog::Foods(date)) => rsx! { FoodsMenu { date } },
 		Some(Dialog::Energy(date)) => rsx! { DayEnergy { date } },
 		Some(Dialog::Readable) => rsx! { picture::Readable {} },
+		Some(Dialog::Share(food)) => rsx! { sharing::Share { food: *food } },
+		Some(Dialog::Account) => rsx! { sharing::Account {} },
 		Some(Dialog::Profile(field)) => rsx! { you::ProfileField { field } },
 	}
 }

@@ -13,7 +13,7 @@ use zenosyne_core::food::{
 use zenosyne_core::units::Units;
 
 use super::widgets::{Icon, NumberField, TextField, Toggle, icon, macro_color, parse, thumb};
-use super::{Screen, ScreenHead, Tracker, worker};
+use super::{Screen, ScreenHead, Tracker, sharing, worker};
 
 /// How much of a food: a number, its unit and the usual amounts.
 #[component]
@@ -198,6 +198,8 @@ pub fn Detail(food: Food) -> Element {
 					}
 				}
 			}
+			sharing::Missing { food: current.clone() }
+			sharing::Offer { food: current.clone() }
 			{nutrition(&current, count.unwrap_or(0.0), unit(), units)}
 			if !current.url.is_empty() {
 				button {
@@ -443,8 +445,7 @@ pub fn Edit(food: Food) -> Element {
 			}
 			store.save(&Saved::Food(kept))
 		});
-		tracker.back();
-		tracker.open(Screen::Detail(Box::new(food)));
+		tracker.edited(&original.code, food);
 	};
 	let deleted = food.code.clone();
 	// What was read from a label would be lost too.

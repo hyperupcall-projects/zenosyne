@@ -1,6 +1,7 @@
 //! A photo of a package: its barcode or QR code, or its nutrition facts.
 //!
-//! All of it is read on this device, and the photo goes nowhere. The code comes
+//! All of it is read on this device, and the photo goes nowhere unless the
+//! person shares it ([`super::contribute`]). The code comes
 //! first ([`scan`]). When the product it names has its values, that is the
 //! answer. If not, the printed text is read for nutrition facts
 //! ([`read_label`]), and [`choose`] puts the two together.
@@ -55,12 +56,9 @@ impl Scan {
 	/// Whether nothing more has to be read: the product is known, with its
 	/// energy and macros.
 	pub fn is_enough(&self) -> bool {
-		self.product.as_ref().is_some_and(|product| {
-			product.per_100.kcal.is_some()
-				&& Nutrient::MACROS
-					.iter()
-					.all(|one| product.per_100.get(*one).is_some())
-		})
+		self.product
+			.as_ref()
+			.is_some_and(|product| product.per_100.has_facts())
 	}
 }
 

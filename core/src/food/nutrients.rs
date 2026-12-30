@@ -52,7 +52,7 @@ macro_rules! nutrients {
 			}
 			/// Its name in Open Food Facts, and what turns that database's
 			/// grams into [`Self::unit`].
-			fn open_food_facts(self) -> (&'static str, f64) {
+			pub(super) fn open_food_facts(self) -> (&'static str, f64) {
 				match self { $(Self::$kind => ($off, $scale)),+ }
 			}
 			/// Its IDs in USDA FoodData Central, the preferred one first.
@@ -178,6 +178,11 @@ impl Nutrients {
 			result.set(*nutrient, self.get(*nutrient).map(|value| value * factor));
 		}
 		result
+	}
+
+	/// Whether the energy and all macros are known.
+	pub fn has_facts(&self) -> bool {
+		self.kcal.is_some() && Nutrient::MACROS.iter().all(|one| self.get(*one).is_some())
 	}
 
 	pub fn has_micronutrients(&self) -> bool {

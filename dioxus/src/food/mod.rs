@@ -26,6 +26,7 @@ mod nutrients;
 mod picture;
 mod recipes;
 mod reviewing;
+mod sharing;
 #[cfg(test)]
 mod tests;
 mod today;
@@ -105,6 +106,12 @@ enum Screen {
 	Picture,
 	/// A picture that was taken before.
 	Upload,
+	/// The nutrition facts of a product that has none yet, by the camera or from a
+	/// picture that was taken before.
+	Facts {
+		food: Box<Food>,
+		upload: bool,
+	},
 	/// Food or water typed in by hand.
 	Manual,
 	/// What was read from words or a photo, before it is saved.
@@ -243,6 +250,8 @@ struct Tracker {
 	/// The codes the camera saw. Kept here, as its screen closes over each one it
 	/// opens.
 	watch: Signal<picture::Watch>,
+	/// The last picture of nutrition facts, which can be shared.
+	taken: Signal<Option<sharing::Taken>>,
 	/// What the search field holds, kept while a result is open.
 	query: Signal<String>,
 	notice: Signal<Option<Notice>>,
@@ -333,16 +342,35 @@ impl Tracker {
 		self.tab.set(tab);
 	}
 
-	/// Opens what was read. Words and a chosen picture make way for it. The camera
+	/// Opens what was read. Words, a chosen picture and one of nutrition facts make
+	/// way for it. The camera
 	/// stays under it, to scan another.
 	fn show(self, screen: Screen) {
 		if matches!(
 			self.screens.peek().last(),
-			Some(Screen::Describe | Screen::Upload)
+			Some(Screen::Describe | Screen::Upload | Screen::Facts { .. })
 		) {
 			self.back();
 		}
 		self.open(screen);
+	}
+
+	/// Shows a food that was just saved in place of its form. `before` is the
+	/// barcode the form began with.
+	fn edited(mut self, before: &str, food: Food) {
+		// The picture its values came from goes along when that is corrected.
+		if let Some(taken) = self.taken.write().as_mut()
+			&& taken.code == before
+		{
+			taken.code.clone_from(&food.code);
+		}
+		self.back();
+		// A product without values makes way for the food they were added to.
+		let is_same = |screen: &Screen| matches!(screen, Screen::Detail(old) if old.code == before);
+		if !before.is_empty() && self.screens.peek().last().is_some_and(is_same) {
+			self.back();
+		}
+		self.open(Screen::Detail(Box::new(food)));
 	}
 
 	/// Opens a screen that begins with the microphone or by choosing a picture.
@@ -497,6 +525,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let draft = manual::use_draft();
 	let captures = use_signal(|| false);
 	let watch = use_signal(picture::Watch::default);
+	let taken = use_signal(|| None);
 	let query = use_signal(String::new);
 	let order = use_signal(Order::default);
 	let mut notice = use_signal(|| None);
@@ -536,6 +565,7 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 		draft,
 		captures,
 		watch,
+		taken,
 		query,
 		notice,
 		error,
@@ -644,6 +674,7 @@ fn Shell() -> Element {
 						Screen::Describe => rsx! { reviewing::Describe {} },
 						Screen::Picture => rsx! { picture::Picture {} },
 						Screen::Upload => rsx! { picture::Upload {} },
+						Screen::Facts { food, upload } => rsx! { picture::Facts { food: *food, upload } },
 						Screen::Manual => rsx! { manual::Manual {} },
 						Screen::Review => rsx! { reviewing::Review {} },
 						Screen::Detail(food) => rsx! { detail::Detail { food: *food } },

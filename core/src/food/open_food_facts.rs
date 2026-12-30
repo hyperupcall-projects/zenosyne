@@ -237,21 +237,33 @@ pub fn search(servers: &Servers, query: &str) -> Result<Vec<Food>, Failure> {
 
 /// The product with this barcode, or `None` when nobody has added it.
 pub fn product(servers: &Servers, barcode: &str) -> Result<Option<Food>, Failure> {
-	PRODUCTS.take()?;
-	let url = format!(
-		"{}/api/v2/product/{}?fields={}",
-		servers.products,
-		urlencoding::encode(barcode),
-		fields(PRODUCT_FIELDS)
-	);
-	match get(&url, &[]) {
-		Ok(answer) if answer["status"].as_i64() == Some(0) => Ok(None),
-		Ok(answer) => Ok(food(&answer["product"], false).map(|mut food| {
+	let record = record(servers, barcode, &fields(PRODUCT_FIELDS))?;
+	Ok(record
+		.and_then(|record| food(&record, false))
+		.map(|mut food| {
 			if food.code.is_empty() {
 				food.code = barcode.to_owned();
 			}
 			food
-		})),
+		}))
+}
+
+/// These fields of a product as the database has them, or `None` when nobody
+/// has added it.
+pub(super) fn record(
+	servers: &Servers,
+	barcode: &str,
+	fields: &str,
+) -> Result<Option<Value>, Failure> {
+	PRODUCTS.take()?;
+	let url = format!(
+		"{}/api/v2/product/{}?fields={fields}",
+		servers.products,
+		urlencoding::encode(barcode),
+	);
+	match get(&url, &[]) {
+		Ok(answer) if answer["status"].as_i64() == Some(0) => Ok(None),
+		Ok(mut answer) => Ok(Some(answer["product"].take())),
 		Err(Failure::Status(404)) => Ok(None),
 		Err(failure) => Err(failure),
 	}

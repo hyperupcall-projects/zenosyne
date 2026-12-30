@@ -72,6 +72,76 @@ pub fn get(url: &str, headers: &[(&str, &str)]) -> Result<Value, Failure> {
 	})
 }
 
+/// What a server said to something that was sent to it.
+pub struct Answer {
+	pub status: u16,
+	/// The cookies it set, each as `name=value`.
+	pub cookies: Vec<String>,
+	pub body: Vec<u8>,
+}
+
+impl Answer {
+	pub fn json(&self) -> Option<Value> {
+		serde_json::from_slice(&self.body).ok()
+	}
+}
+
+/// Sends something that may hold a password or a sign-in. It only goes to the
+/// address given, encrypted: a redirect is not followed, and is an answer like
+/// any other. Nothing of it is logged but the server's name.
+pub fn post(
+	url: &str,
+	content_type: &str,
+	cookie: Option<&str>,
+	body: Vec<u8>,
+) -> Result<Answer, Failure> {
+	let host = url.split('/').nth(2).unwrap_or_default();
+	// This device itself, for tests.
+	if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1:") {
+		log::warn!("{host} was not sent anything, as the connection is not encrypted");
+		return Err(Failure::Unreachable);
+	}
+	let agent: ureq::Agent = ureq::Agent::config_builder()
+		.user_agent(USER_AGENT)
+		.timeout_connect(Some(Duration::from_secs(8)))
+		.timeout_global(Some(Duration::from_secs(90)))
+		.http_status_as_error(false)
+		.max_redirects(0)
+		.build()
+		.into();
+	let mut request = agent.post(url).header("Content-Type", content_type);
+	if let Some(cookie) = cookie {
+		request = request.header("Cookie", cookie);
+	}
+	let unreachable = |kind: String| {
+		log::warn!("{host}: {kind}");
+		Failure::Unreachable
+	};
+	let response = request
+		.send(body)
+		.map_err(|error| unreachable(crate::places::transport_kind(&error).to_string()))?;
+	let status = response.status().as_u16();
+	let cookies = response
+		.headers()
+		.get_all("set-cookie")
+		.iter()
+		.filter_map(|cookie| cookie.to_str().ok()?.split(';').next())
+		.map(|cookie| cookie.trim().to_owned())
+		.collect();
+	let mut body = Vec::new();
+	response
+		.into_body()
+		.into_reader()
+		.take(MAX_BYTES)
+		.read_to_end(&mut body)
+		.map_err(|error| unreachable(error.kind().to_string()))?;
+	Ok(Answer {
+		status,
+		cookies,
+		body,
+	})
+}
+
 /// Keeps this device within the number of requests a database allows.
 pub struct Limit {
 	count: usize,
@@ -116,30 +186,56 @@ impl Limit {
 }
 
 /// A server on this machine that gives each request the next answer and
-/// returns the request lines it got.
+/// returns the requests it got, each with its body.
 #[cfg(test)]
 pub(super) fn serve(answers: Vec<(u16, Value)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+	serve_with(
+		answers
+			.into_iter()
+			.map(|(status, body)| (status, "", body))
+			.collect(),
+	)
+}
+
+/// The same with a header line in each answer, or none.
+#[cfg(test)]
+pub(super) fn serve_with(
+	answers: Vec<(u16, &'static str, Value)>,
+) -> (String, std::thread::JoinHandle<Vec<String>>) {
 	use std::io::{BufRead, BufReader, Write};
 	let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
 	let url = format!("http://{}", listener.local_addr().unwrap());
 	let server = std::thread::spawn(move || {
 		answers
 			.into_iter()
-			.map(|(status, body)| {
+			.map(|(status, header, body)| {
 				let (stream, _) = listener.accept().unwrap();
 				let mut reader = BufReader::new(stream);
-				let mut head = String::new();
-				while !head.ends_with("\r\n\r\n") {
-					assert_ne!(reader.read_line(&mut head).unwrap(), 0);
+				let mut request = String::new();
+				while !request.ends_with("\r\n\r\n") {
+					assert_ne!(reader.read_line(&mut request).unwrap(), 0);
 				}
+				let length = request
+					.lines()
+					.filter_map(|line| line.split_once(':'))
+					.find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+					.map_or(0, |(_, value)| value.trim().parse().unwrap());
+				let mut sent = vec![0; length];
+				reader.read_exact(&mut sent).unwrap();
+				request.push_str(&String::from_utf8_lossy(&sent));
 				let body = body.to_string();
+				let header = if header.is_empty() {
+					String::new()
+				} else {
+					format!("{header}\r\n")
+				};
 				write!(
 					reader.get_mut(),
-					"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+					"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
 					body.len()
 				)
 				.unwrap();
-				head
+				request
 			})
 			.collect()
 	});
@@ -161,6 +257,25 @@ mod tests {
 		assert!(first.contains(&format!("user-agent: {}\r\n", USER_AGENT.to_lowercase())));
 		assert!(!first.contains('@'));
 		assert!(requests[1].to_lowercase().contains("x-api-key: k"));
+	}
+
+	#[test]
+	fn what_is_secret_only_goes_where_it_was_sent() {
+		assert!(matches!(
+			post(
+				"http://food.example/login",
+				"text/plain",
+				None,
+				b"secret".to_vec()
+			),
+			Err(Failure::Unreachable)
+		));
+		let (elsewhere, _never_asked) = serve(vec![(200, json!({}))]);
+		let header: &'static str = Box::leak(format!("Location: {elsewhere}/").into_boxed_str());
+		let (url, server) = serve_with(vec![(307, header, json!({}))]);
+		let answer = post(&url, "text/plain", Some("session=s1"), b"secret".to_vec()).unwrap();
+		assert_eq!(answer.status, 307, "it was followed");
+		assert!(server.join().unwrap()[0].ends_with("secret"));
 	}
 
 	#[test]

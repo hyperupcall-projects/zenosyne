@@ -322,6 +322,9 @@ pub fn TextField(
 	value: Signal<String>,
 	#[props(default)] placeholder: String,
 	#[props(default)] inputmode: Option<&'static str>,
+	/// What a password manager fills in here: a name, which is typed as it is.
+	#[props(default)]
+	autocomplete: Option<&'static str>,
 ) -> Element {
 	rsx! {
 		label { class: "food-field",
@@ -329,7 +332,9 @@ pub fn TextField(
 			input {
 				class: "client-input",
 				r#type: "text",
-				autocomplete: "off",
+				autocomplete: autocomplete.unwrap_or("off"),
+				autocapitalize: autocomplete.map(|_| "none"),
+				spellcheck: autocomplete.map(|_| "false"),
 				inputmode,
 				placeholder,
 				value: "{value}",

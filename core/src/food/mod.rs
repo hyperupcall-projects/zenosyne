@@ -18,6 +18,7 @@
 //! * [`barcode`]: the product's number in a barcode or QR code
 //! * [`label`]: nutrition facts, from the text in a photo
 //! * [`picture`]: what a photo of a package says, by its barcode or label
+//! * [`contribute`]: giving nutrition facts to Open Food Facts, with an account there
 //! * [`water`]: telling plain water from food
 //!
 //! A diary entry keeps its own copy of the food, so the past never changes
@@ -27,6 +28,7 @@
 //! or the person.
 
 pub mod barcode;
+pub mod contribute;
 pub mod diary;
 pub mod emoji;
 mod http;

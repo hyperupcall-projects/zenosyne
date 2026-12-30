@@ -38,7 +38,7 @@ flowchart TB
 | **Google Tasks** | Undated tasks (inbox, triaged, backlog) | Google |
 | **Google People** | Contacts, contact groups, Workspace directory | Google |
 | **SQLite** `zenosyne.sqlite3` | Habits, alarms, food, water, weight and activity, workouts and steps, other measurements, screen time, dashboards, notepad, brain dump, projects and life areas, work sessions, note colors, connections and tags, [settings](#settings) (calendar choices, colors, places and travel, reminders, sleep schedule, …); caches of everything Google owns; local copies of edits being sent to Google | The sync server, for normalized rows, four documents, settings and note metadata |
-| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key, the sign-in to OpenStreetMap, the tokens of servers that workouts are copied to | Not shared |
+| **`secrets.json`** | Google tokens, connected Gmail accounts, the password for the sealed tokens, the password of the Zenosyne sync server, a USDA FoodData Central key, the sign-ins to Open Food Facts and OpenStreetMap, the tokens of servers that workouts are copied to | Not shared |
 | **Notes directory** | Markdown notes, one file each | Whatever syncs the folder (Syncthing, say) |
 
 Google is authoritative for everything it stores. SQLite holds a cache of that
@@ -1166,6 +1166,7 @@ reading it is an error, so nothing can overwrite it.
 | `gmail_accounts` | Extra Google accounts connected for Gmail and People |
 | `token_password` | The password the [sealed tokens](#sealed-tokens) and the shared Google sign-in are encrypted with |
 | `google_signed_out` | Set when Google was disconnected on this device, so it does not take up the shared sign-in |
+| `open_food_facts_session` | The username and session cookie for sharing nutrition facts with Open Food Facts. The password is never kept |
 
 ### Sealed tokens
 

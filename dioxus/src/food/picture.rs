@@ -11,7 +11,12 @@
 //! Such a picture is first looked at on this device, for a code or nutrition
 //! facts ([`read_package`]). One without either is of the food itself, and is sent
 //! to the image model the person set up ([`read_food`]).
+//!
+//! [`Facts`] is the same for a product whose nutrition facts nobody has: it only
+//! takes a picture of those. Such a picture is kept to be shared, if the person
+//! wants that ([`super::sharing`]).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -19,12 +24,13 @@ use dioxus::prelude::*;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use zenosyne_core::food::barcode::{self, Found};
-use zenosyne_core::food::picture::{self, Answer};
+use zenosyne_core::food::picture::{self, Answer, Scan};
 use zenosyne_core::food::{Food, reader, search};
 use zenosyne_core::ocr::Models;
 
 use super::dialogs::Dialog;
 use super::reviewing::look_up;
+use super::sharing::{Taken, has_picture};
 use super::widgets::{Dialog as Sheet, Icon, TextField, icon};
 use super::{Screen, ScreenHead, Tracker, worker};
 use crate::media_input::{CAPTURES, Capture};
@@ -38,6 +44,8 @@ const NO_MODEL: &str =
 
 /// How long the camera rests between two looks for a code.
 const REST: Duration = Duration::from_millis(80);
+/// The same when it is not looking for one, and only has to stay open.
+const IDLE: Duration = Duration::from_millis(500);
 
 /// What is left to say when a picture or a barcode opened nothing.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -66,13 +74,20 @@ enum Of {
 	Code(String),
 	/// It is to have the nutrition facts of the product with this barcode.
 	Facts(String),
+	/// The same for a product that is known, but without them.
+	Product(Box<Food>),
 }
 
 impl Of {
+	fn wants_facts(&self) -> bool {
+		matches!(self, Self::Facts(_) | Self::Product(_))
+	}
+
 	fn code(self) -> Option<String> {
 		match self {
 			Self::Anything => None,
 			Self::Code(code) | Self::Facts(code) => Some(code),
+			Self::Product(food) => Some(food.code),
 		}
 	}
 }
@@ -109,15 +124,25 @@ async fn read_package(
 	of: Of,
 	mut phase: Signal<&'static str>,
 ) -> Result<Package, String> {
-	let mut error = tracker.error;
-	let store = tracker.store.peek().clone();
-	let sources = tracker.sources.peek().clone();
-	let (mut scan, bytes) =
-		worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?;
+	let (mut error, mut taken) = (tracker.error, tracker.taken);
+	let (mut scan, bytes) = if let Of::Product(food) = &of {
+		// Which product it is was decided before.
+		let scan = Scan {
+			code: Some(food.code.clone()),
+			product: Some((**food).clone()),
+			..Scan::default()
+		};
+		(scan, bytes)
+	} else {
+		let store = tracker.store.peek().clone();
+		let sources = tracker.sources.peek().clone();
+		worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?
+	};
+	let is_enough = scan.is_enough();
 	let mut problems: Vec<String> = scan.problem.iter().cloned().collect();
 	let other_code = scan.other_code;
 	let (label, bytes) = match MODELS {
-		_ if scan.is_enough() => (Ok(None), bytes),
+		_ if is_enough => (Ok(None), bytes),
 		Some(models) => {
 			phase.set("Looking for nutrition facts…");
 			worker(move || Ok((picture::read_label(&bytes, models), bytes))).await?
@@ -132,13 +157,33 @@ async fn read_package(
 		problems.push(problem);
 		None
 	});
-	if matches!(of, Of::Facts(_)) && label.is_none() && problems.is_empty() {
-		problems.push(NO_FACTS.into());
-	}
+	let wants_facts = of.wants_facts() && !is_enough;
+	let was_read = label.is_some();
 	scan.code = scan.code.or(of.code());
+	if let Some(code) = scan.code.clone().filter(|_| wants_facts || was_read) {
+		taken.set(Some(Taken {
+			code,
+			picture: Arc::new(bytes.clone()),
+		}));
+	}
+	if wants_facts && !was_read {
+		if problems.is_empty() {
+			problems.push(NO_FACTS.into());
+		}
+		return Ok(Package::Read(Leftover {
+			code: scan.code,
+			problem: Some(problems.join(" ")),
+		}));
+	}
 	match picture::choose(scan, label) {
-		Answer::Product(food) => tracker.show(Screen::Detail(Box::new(food))),
-		Answer::Label(food) => {
+		Answer::Product(food) if !was_read => tracker.show(Screen::Detail(Box::new(food))),
+		// What was read is checked before it counts, also for a known product.
+		Answer::Product(food) | Answer::Label(food) => {
+			// The values are no longer those of its page.
+			let food = Food {
+				url: String::new(),
+				..food
+			};
 			if !food.per_100.is_consistent() || !food.per_100.energy_matches_macros() {
 				problems.push(
 					"The values that were read do not add up. Compare them with the package."
@@ -211,16 +256,20 @@ struct Reading {
 	/// What is being done, or nothing.
 	phase: Signal<&'static str>,
 	left: Signal<Leftover>,
+	/// The product whose nutrition facts are wanted, and nothing else.
+	about: Signal<Option<Food>>,
 }
 
-fn use_reading() -> Reading {
+fn use_reading(about: Option<Food>) -> Reading {
 	let tracker = use_context::<Tracker>();
 	let phase = use_signal(|| "");
 	let left = use_signal(Leftover::default);
+	let about = use_signal(|| about);
 	use_context_provider(|| Reading {
 		tracker,
 		phase,
 		left,
+		about,
 	})
 }
 
@@ -247,9 +296,12 @@ impl Reading {
 		}));
 	}
 
-	/// What the next picture is to be of: the nutrition facts of a barcode that
-	/// has no product, if there is one.
+	/// What the next picture is to be of: the nutrition facts of a product that
+	/// has none, or of a barcode that has no product, if there is one.
 	fn wanted(self) -> Of {
+		if let Some(food) = self.about.peek().clone() {
+			return Of::Product(Box::new(food));
+		}
 		self.left
 			.peek()
 			.code
@@ -393,13 +445,15 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 		camera.set(Camera::Opening);
 		let _ = document::eval(include_str!("camera.js")).await;
 		loop {
-			tokio::time::sleep(REST).await;
+			let is_looking = reading.about.peek().is_none();
+			tokio::time::sleep(if is_looking { REST } else { IDLE }).await;
 			// The camera is off while a picture is read, and nothing opens from
 			// under a sheet.
 			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
 				continue;
 			}
 			let picture = match ask::<Look>("look()").await {
+				Ok(Look::Seen(_)) if !is_looking => continue,
 				Ok(Look::Seen(picture)) => decoded(&picture),
 				Ok(Look::Away) => continue,
 				Ok(Look::Stopped) => {
@@ -463,10 +517,26 @@ pub fn Picture() -> Element {
 	rsx! {
 		if CAPTURES {
 			Head {}
-			Scanner {}
+			Scanner { about: None }
 		} else {
 			ScreenHead { title: "Picture" }
 			Files { hint: "The camera works in the Android app. Here you can choose a picture.", Digits {} }
+		}
+	}
+}
+
+/// The screen for the nutrition facts of a product that has none.
+#[component]
+pub fn Facts(food: Food, upload: bool) -> Element {
+	rsx! {
+		ScreenHead { title: "Nutrition facts" }
+		if CAPTURES && !upload {
+			Scanner { about: food }
+		} else {
+			Files {
+				hint: "Choose a picture you took of the nutrition facts of {food.name}. They are read on this device.",
+				about: food,
+			}
 		}
 	}
 }
@@ -536,8 +606,8 @@ pub fn Readable() -> Element {
 }
 
 #[component]
-fn Scanner() -> Element {
-	let reading = use_reading();
+fn Scanner(about: Option<Food>) -> Element {
+	let reading = use_reading(about);
 	let (camera, mut looking) = use_camera(reading);
 	rsx! {
 		Viewfinder {
@@ -567,16 +637,18 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 		tracker,
 		phase,
 		mut left,
+		about,
 	} = use_context::<Reading>();
 	let mut watch = tracker.watch;
 	let busy = !phase.read().is_empty();
 	let is_live = camera == Camera::Live;
 	let is_known = left.read().code.is_some();
+	let is_about = about.read().is_some();
 	let say = if busy {
 		Some(phase())
 	} else if !is_live {
 		Some("Opening the camera…")
-	} else if is_known {
+	} else if is_known || is_about {
 		Some("Take a picture of its nutrition facts")
 	} else if watch.read().names_nothing {
 		Some("This code does not say which product it is")
@@ -600,7 +672,10 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 							r#type: "button",
 							onclick: move |_| {
 								tracker.back();
-								tracker.capture(Screen::Upload);
+								tracker.capture(match about.peek().clone() {
+									Some(food) => Screen::Facts { food: Box::new(food), upload: true },
+									None => Screen::Upload,
+								});
 							},
 							"Upload a picture"
 						}
@@ -624,7 +699,7 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 		}
 		div { class: "food-foot",
 			Leftovers {
-				if is_known {
+				if is_known && !is_about {
 					button {
 						class: "btn",
 						r#type: "button",
@@ -672,12 +747,13 @@ pub fn Upload() -> Element {
 
 /// Chooses a picture and reads it.
 #[component]
-fn Files(hint: String, children: Element) -> Element {
-	let reading = use_reading();
+fn Files(hint: String, #[props(default)] about: Option<Food>, children: Element) -> Element {
+	let reading = use_reading(about);
 	let Reading {
 		tracker,
 		phase,
 		left,
+		..
 	} = reading;
 	let choose = move || {
 		if reading.is_busy() {
@@ -771,31 +847,57 @@ fn Digits() -> Element {
 /// What is left to say about what was read, with the screen's own buttons for it.
 #[component]
 fn Leftovers(children: Element) -> Element {
-	let Reading { tracker, left, .. } = use_context::<Reading>();
+	let Reading {
+		tracker,
+		left,
+		about,
+		..
+	} = use_context::<Reading>();
+	let mut dialog = tracker.dialog;
 	let Leftover { code, problem } = left();
+	let food = code.map(|code| {
+		about().unwrap_or_else(|| Food {
+			code,
+			..Food::default()
+		})
+	});
 	rsx! {
 		if let Some(problem) = &problem {
 			p { class: "error-text", role: "alert", "{problem}" }
 		}
-		if let Some(code) = code {
+		if let Some(food) = food {
 			div { class: "food-unknown", role: "status",
 				p {
 					// Without a connection it may well be known.
-					if problem.is_none() {
-						"No food with the barcode {code} yet. Add a picture of its nutrition facts, or type them in."
+					if about.read().is_some() {
+						"Take another picture of them, or type them in."
+					} else if problem.is_none() {
+						"No food with the barcode {food.code} yet. Add a picture of its nutrition facts, or type them in."
 					} else {
-						"The barcode is {code}. Add a picture of its nutrition facts, or type them in."
+						"The barcode is {food.code}. Add a picture of its nutrition facts, or type them in."
 					}
 				}
 				div { class: "food-photo-buttons",
+					if has_picture(tracker, &food.code) {
+						button {
+							class: "btn",
+							r#type: "button",
+							aria_haspopup: "dialog",
+							onclick: {
+								let food = food.clone();
+								move |_| dialog.set(Some(Dialog::Share(Box::new(food.clone()))))
+							},
+							"Share the picture…"
+						}
+					}
 					button {
 						class: "btn",
 						r#type: "button",
 						onclick: move |_| tracker.show(Screen::Edit(Box::new(Food {
-							code: code.clone(),
-							..Default::default()
+							url: String::new(),
+							..food.clone()
 						}))),
-						"Create custom food"
+						if about.read().is_some() { "Type them in" } else { "Create custom food" }
 					}
 					{children}
 				}
@@ -980,8 +1082,12 @@ mod tests {
 	fn only_a_picture_of_food_is_sent() {
 		let (_, sent) = read_as(Of::Anything);
 		assert!(sent, "it can only be of food");
-		for of in [Of::Code(CODE.into()), Of::Facts(CODE.into())] {
-			let wants_facts = matches!(of, Of::Facts(_));
+		let nameless = Of::Product(Box::new(Food {
+			code: CODE.into(),
+			..Food::default()
+		}));
+		for of in [Of::Code(CODE.into()), Of::Facts(CODE.into()), nameless] {
+			let wants_facts = of.wants_facts();
 			let (left, sent) = read_as(of.clone());
 			assert!(!sent, "{of:?}");
 			let left = left.unwrap();
@@ -1011,7 +1117,7 @@ mod tests {
 			let store = use_context::<Store>();
 			let config = use_signal(|| config(change));
 			super::super::use_tracker(config, store, search::Sources::default());
-			let reading = use_reading();
+			let reading = use_reading(None);
 			use_hook(move || {
 				let Reading {
 					phase: mut now,

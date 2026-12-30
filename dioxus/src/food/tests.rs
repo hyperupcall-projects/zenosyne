@@ -158,7 +158,12 @@ fn Harness(
 	prepare: Callback<Tracker>,
 ) -> Element {
 	let config = use_signal(|| config.call(()));
-	let tracker = use_tracker(config, store.peek().clone(), Sources::default());
+	// The sign-in is this test's own too.
+	let sources = Sources {
+		account: account(&store.peek()),
+		..Sources::default()
+	};
+	let tracker = use_tracker(config, store.peek().clone(), sources);
 	use_loading(tracker);
 	use_hook(|| prepare.call(tracker));
 	rsx! { Shell {} }
@@ -1163,6 +1168,325 @@ fn what_was_read_opens_over_the_camera_and_in_place_of_an_upload() {
 		},
 		|_| true,
 	);
+}
+
+const CODE: &str = "7394376616228";
+
+/// Where a test keeps its sign-in at Open Food Facts: beside its database.
+fn secrets_file(store: &Store) -> std::path::PathBuf {
+	store.path().with_file_name("secrets.json")
+}
+
+fn account(store: &Store) -> food::contribute::Account {
+	food::contribute::Account::at(secrets_file(store))
+}
+
+fn signed_in(tracker: Tracker) {
+	zenosyne_core::secrets::write(
+		&secrets_file(&tracker.store.peek()),
+		zenosyne_core::secrets::keys::OPEN_FOOD_FACTS_SESSION,
+		&std::collections::BTreeMap::from([("user", "ada"), ("cookie", "session=s1")]),
+	)
+	.unwrap();
+}
+
+/// A product that Open Food Facts has without its nutrition facts.
+fn bare_product() -> Food {
+	Food {
+		code: CODE.into(),
+		per_100: Nutrients::default(),
+		..yogurt()
+	}
+}
+
+/// The same, once its values were read from a picture and saved.
+fn completed() -> Food {
+	Food {
+		code: CODE.into(),
+		source: Source::Custom,
+		..yogurt()
+	}
+}
+
+fn took_picture(tracker: Tracker) {
+	let mut taken = tracker.taken;
+	taken.set(Some(sharing::Taken {
+		code: CODE.into(),
+		picture: std::sync::Arc::new(
+			include_bytes!("../../../core/tests/images/label.jpg").to_vec(),
+		),
+	}));
+}
+
+#[test]
+fn a_product_without_nutrition_facts_asks_for_a_picture_of_them() {
+	let html = render(
+		"detail-missing",
+		true,
+		unchanged,
+		|tracker| tracker.open(Screen::Detail(Box::new(bare_product()))),
+		"Nutrition facts are missing",
+	);
+	assert_all(&html, &["Take a picture", "Open Food Facts"]);
+	assert!(!html.contains("Share these"), "{html}");
+	for (name, open) in [
+		("detail-complete", (|| yogurt()) as fn() -> Food),
+		// It is still being fetched.
+		("detail-partial", || Food {
+			partial: true,
+			..bare_product()
+		}),
+		// The person's own food can do without.
+		("detail-own", || Food {
+			source: Source::Custom,
+			..bare_product()
+		}),
+	] {
+		let food = open();
+		let html = drawn_once(name, move |tracker| {
+			tracker.open(Screen::Detail(Box::new(food.clone())));
+		});
+		assert!(
+			!html.contains("Nutrition facts are missing"),
+			"{name}: {html}"
+		);
+	}
+	let html = render(
+		"facts",
+		true,
+		unchanged,
+		|tracker| {
+			tracker.open(Screen::Facts {
+				food: Box::new(bare_product()),
+				upload: false,
+			});
+		},
+		"Choose a picture",
+	);
+	assert_all(
+		&html,
+		&["Nutrition facts", "Greek yogurt", "read on this device"],
+	);
+}
+
+/// The first drawing of the page, before anything was read.
+fn drawn_once(name: &str, prepare: impl Fn(Tracker) + 'static) -> String {
+	#[derive(Clone)]
+	struct Setup(Store, std::rc::Rc<dyn Fn(Tracker)>);
+	#[component]
+	fn Root() -> Element {
+		let Setup(store, prepare) = use_context::<Setup>();
+		let store = use_hook(|| CopyValue::new(store));
+		let config = use_callback(move |()| config(unchanged));
+		let prepare = use_callback(move |tracker| prepare(tracker));
+		rsx! { Harness { config, store, prepare } }
+	}
+	let directory = tempfile::tempdir().unwrap();
+	let store = Store::at(&directory.path().join("food.sqlite3"));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let _entered = runtime.enter();
+	let mut dom = VirtualDom::new(Root).with_root_context(Setup(store, std::rc::Rc::new(prepare)));
+	dom.rebuild_in_place();
+	let html = dioxus_ssr::render(&dom);
+	preview(name, &html);
+	html
+}
+
+#[test]
+fn a_picture_is_only_offered_with_the_food_it_is_of() {
+	let html = drawn_once("detail-offer", |tracker| {
+		took_picture(tracker);
+		tracker.open(Screen::Detail(Box::new(completed())));
+	});
+	assert_all(
+		&html,
+		&["Share these nutrition facts?", "Share…", "Not now"],
+	);
+	let html = drawn_once("detail-other", |tracker| {
+		took_picture(tracker);
+		tracker.open(Screen::Detail(Box::new(Food {
+			code: "4006381333931".into(),
+			..completed()
+		})));
+	});
+	assert!(!html.contains("Share these"), "{html}");
+}
+
+#[test]
+fn a_saved_label_takes_the_place_of_the_product_without_values() {
+	after(
+		|tracker| {
+			took_picture(tracker);
+			tracker.start(Screen::Picture);
+			tracker.show(Screen::Detail(Box::new(bare_product())));
+			tracker.open(Screen::Facts {
+				food: Box::new(bare_product()),
+				upload: false,
+			});
+			tracker.show(Screen::Edit(Box::new(completed())));
+			let corrected = Food {
+				code: "4006381333931".into(),
+				..completed()
+			};
+			tracker.edited(CODE, corrected.clone());
+			assert_eq!(
+				tracker.screens.peek().as_slice(),
+				[Screen::Picture, Screen::Detail(Box::new(corrected))]
+			);
+			let taken = tracker.taken.peek().clone().unwrap();
+			assert_eq!(taken.code, "4006381333931", "its picture went along");
+		},
+		|_| true,
+	);
+}
+
+fn shares(tracker: Tracker) {
+	took_picture(tracker);
+	let mut dialog = tracker.dialog;
+	dialog.set(Some(Dialog::Share(Box::new(completed()))));
+}
+
+#[test]
+fn sharing_begins_with_an_account() {
+	let html = render("share-sign-in", true, unchanged, shares, "Password");
+	assert_all(
+		&html,
+		&[
+			r#"type="password""#,
+			r#"autocomplete="current-password""#,
+			r#"autocomplete="username""#,
+			"is not kept",
+			"Create an account",
+		],
+	);
+	assert!(!html.contains("Share publicly"), "{html}");
+}
+
+#[test]
+fn back_asks_before_a_typed_sign_in_is_lost() {
+	use crate::back::Steps;
+	use dioxus::core::{AttributeValue, Mutation};
+	use dioxus::html::{PlatformEventData, SerializedFormData, SerializedHtmlEventConverter};
+
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let sources = Sources {
+			account: account(&store),
+			..Sources::default()
+		};
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
+		use_hook(|| {
+			let mut dialog = tracker.dialog;
+			dialog.set(Some(Dialog::Account));
+		});
+		rsx! { Shell {} }
+	}
+
+	dioxus::html::set_event_converter(Box::new(SerializedHtmlEventConverter));
+	let directory = tempfile::tempdir().unwrap();
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let steps = Steps::default();
+		let mut dom = VirtualDom::new(Root)
+			.with_root_context(steps.clone())
+			.with_root_context(Store::at(&directory.path().join("food.sqlite3")));
+		dom.rebuild_in_place();
+		let until = Instant::now() + Wait::from_secs(20);
+		let field = loop {
+			let _ = tokio::time::timeout(Wait::from_millis(100), dom.wait_for_work()).await;
+			let edits = dom.render_immediate_to_vec().edits;
+			let field = edits.into_iter().find_map(|edit| match edit {
+				Mutation::SetAttribute {
+					name: "autocomplete",
+					value: AttributeValue::Text(text),
+					id,
+					..
+				} if text == "username" => Some(id),
+				_ => None,
+			});
+			if let Some(field) = field {
+				break field;
+			}
+			assert!(Instant::now() < until, "it never asked for a name");
+		};
+		send(
+			&mut dom,
+			"input",
+			field,
+			PlatformEventData::new(Box::new(SerializedFormData::new("ada".into(), Vec::new()))),
+		);
+		dom.in_runtime(|| steps.press());
+		dom.render_immediate_to_vec();
+		let html = dioxus_ssr::render(&dom);
+		assert_all(&html, &["Close without saving?", r#"value="ada""#]);
+	});
+}
+
+#[test]
+fn what_is_shared_is_shown_with_its_terms_first() {
+	let html = render(
+		"share",
+		true,
+		unchanged,
+		|tracker| {
+			signed_in(tracker);
+			shares(tracker);
+		},
+		"data:image/jpeg;base64,",
+	);
+	assert_all(
+		&html,
+		&[
+			"Share publicly",
+			"Cancel",
+			"Language on the package",
+			"Also share the values",
+			"under your username there, ada",
+			"cannot be taken back",
+			"Terms of Open Food Facts",
+		],
+	);
+	assert!(!html.contains(r#"type="password""#), "{html}");
+	// Without values that were checked, only the picture can go.
+	let html = render(
+		"share-picture",
+		true,
+		unchanged,
+		|tracker| {
+			signed_in(tracker);
+			took_picture(tracker);
+			let mut dialog = tracker.dialog;
+			dialog.set(Some(Dialog::Share(Box::new(Food {
+				code: CODE.into(),
+				..Food::default()
+			}))));
+		},
+		"data:image/jpeg;base64,",
+	);
+	assert!(!html.contains("Also share the values"), "{html}");
+}
+
+#[test]
+fn the_account_can_be_signed_out_of() {
+	let html = render(
+		"account",
+		true,
+		unchanged,
+		|tracker| {
+			signed_in(tracker);
+			let mut dialog = tracker.dialog;
+			dialog.set(Some(Dialog::Account));
+		},
+		"Sign out",
+	);
+	assert_all(&html, &["signed in as", "<strong>ada</strong>"]);
 }
 
 /// A check of "1 banana, 2 glasses of water".

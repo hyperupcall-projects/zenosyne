@@ -67,7 +67,10 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
     and drinks it can see, as a list to check. There is no model until you choose one,
     and nothing is sent before that.
   - A barcode that nobody knows is kept for the nutrition facts you take a picture of
-    next, which is then never sent. **Scan again** forgets it.
+    next, which is then only sent if you [share it](#sharing-nutrition-facts).
+    **Scan again** forgets it.
+  - A product that Open Food Facts knows, but without all its nutrition facts, has
+    **Take a picture** for them on its page.
   - **ⓘ** beside the title lists what can be read, and says where a picture of food
     is sent.
 - **Upload** opens your pictures at once, and reads the one you choose in the same way:
@@ -128,6 +131,35 @@ package.
 On a computer, reading nutrition facts needs ONNX Runtime to be installed, or
 `ORT_DYLIB_PATH` to name its library, and `scripts/fetch-ocr-models.sh` to have run
 before the app is built. The Android build does both by itself.
+
+### Sharing nutrition facts
+
+[Open Food Facts](https://world.openfoodfacts.org) is made by volunteers. When it lacks
+a product's nutrition facts, the picture you took of them can be given to it, so that
+the next person who scans the product finds them:
+
+1. Take the picture. The values are read on the device into a new food, which you check
+   and save. If they cannot be read, type them in, or share only the picture.
+2. **Share…** on the food's page shows what will be sent. Choose the language on the
+   package, and whether the values you checked go along.
+3. **Share publicly** sends it.
+
+Nothing is sent before that. **Not now** drops the picture, and so does closing the Food
+Tracker.
+
+- **An account** at Open Food Facts is needed, which is free. You sign in the first time
+  you share, or under **Settings → More settings → Open Food Facts account**, where you
+  can also sign out. Your password is sent to Open Food Facts once, over an encrypted
+  connection, and is not kept. The device keeps the session it gets for it, in
+  `secrets.json`. It is not synced, and signing out also ends it at Open Food Facts.
+- **The picture** is saved anew before it is sent, without the place, time and device
+  that cameras write into their files.
+- **The values** only fill gaps. Whatever somebody else entered stays. Values that cannot
+  all be true, or are for an amount without a weight, are not offered.
+- **It is public for good**, under your username there: pictures under the
+  [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/) license and values under
+  the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Only share
+  pictures you took yourself. See its [terms](https://world.openfoodfacts.org/terms-of-use).
 
 A food shows its values per 100 g and for the amount chosen, in grams, ounces,
 servings or household portions. One typed in as "2 slices" has no weight, so its
@@ -213,6 +245,7 @@ the male and female equations, unless another reference is chosen.
 | To | What |
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
+| Open Food Facts, only when you [share](#sharing-nutrition-facts) | The picture of the nutrition facts, its language, the barcode, the values if you leave them on, and your sign-in there |
 | The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or a picture you took or chose in which the device found no code or nutrition facts. Never what the camera sees before you tap **Take picture** |
 | Your sync server | What is recorded, like all other shared data |
 
@@ -232,6 +265,7 @@ export as CSV or JSON, splitting a day into meals, Health Connect, the home scre
 | --- | --- |
 | Formulas, databases, search, reading lists and barcodes, storage | `core/src/food/` |
 | Reading text in pictures, and what a label's text means | `core/src/ocr/`, `core/src/food/label.rs` |
+| Giving nutrition facts to Open Food Facts, and the account for it | `core/src/food/contribute.rs`, `dioxus/src/food/sharing.rs` |
 | ML Kit | `dioxus/android/kotlin/dev/kofler/zenosyne/food/` |
 | The camera | `dioxus/src/food/camera.js`, asked for pictures by `dioxus/src/food/picture.rs` |
 | The page | `dioxus/src/food/`, styled by `dioxus/assets/food.css` |

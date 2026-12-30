@@ -7,6 +7,7 @@
 //! Finding foods: first among the person's own and those seen before, then in
 //! the databases.
 
+use super::contribute::Account;
 use super::item::{Food, Source, Unit};
 use super::open_food_facts::{self, Servers};
 use super::parser::Mention;
@@ -25,6 +26,8 @@ const CANDIDATES: usize = 8;
 pub struct Sources {
 	pub products: Servers,
 	pub foods: Server,
+	/// Who gives something to the products.
+	pub account: Account,
 }
 
 /// Which databases a search asks.
@@ -400,6 +403,7 @@ mod tests {
 				url: nowhere,
 				key: "test".into(),
 			},
+			account: Account::at("/nowhere/secrets.json"),
 		}
 	}
 	fn food(name: &str, source: Source) -> Food {

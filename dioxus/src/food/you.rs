@@ -220,6 +220,12 @@ pub fn You() -> Element {
 					"For more searches an hour, on this device",
 					move || edit(Field::UsdaKey),
 				)}
+				{row(
+					Icon::Upload,
+					"Open Food Facts account",
+					"For sharing nutrition facts it does not have",
+					move || dialog.set(Some(Dialog::Account)),
+				)}
 			}
 		}
 		div { class: "food-credits",

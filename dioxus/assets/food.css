@@ -1250,6 +1250,22 @@
     border-top: 1px solid var(--hairline);
 }
 
+.food-sign-in {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* All of it is in view, as it is what gets sent. */
+.food-share-picture {
+    display: block;
+    width: 100%;
+    max-height: 46vh;
+    object-fit: contain;
+    background: var(--edge);
+    border-radius: var(--radius-row);
+}
+
 .food-dialog-actions .danger {
     margin-inline-end: auto;
 }
