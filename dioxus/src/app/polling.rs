@@ -43,7 +43,6 @@ pub(super) fn use_sync_state() -> SyncState {
 	let google_outage = use_signal(zenosyne_core::outage::Outage::default);
 	use_context_provider(|| calendar_data::Changes(local_edits));
 	use_context_provider(|| crate::food::Changes(Signal::new(0)));
-	use_context_provider(|| crate::food::Opening(Signal::new(None)));
 	use_context_provider(|| crate::fitness::Changes(Signal::new(0)));
 	use_context_provider(|| crate::fitness::Opening(Signal::new(None)));
 	use_context_provider(|| calendar_data::GoogleOutage(google_outage));

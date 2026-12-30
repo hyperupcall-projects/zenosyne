@@ -241,8 +241,6 @@ the male and female equations, unless another reference is chosen.
 
 ## With the rest of the app
 
-- **Do** shows a line above each day that has food logged, with what was eaten of the goal. Tapping it
-  opens that day here. **Show on the calendar** under **Settings → More settings** turns it off.
 - The day turns over at the [calendar's day end](./calendar.md), so a snack after
   midnight still counts for the evening before.
 - The profile, diary, recipes and saved foods sync to your other devices. What

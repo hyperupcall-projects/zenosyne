@@ -90,8 +90,7 @@
 }
 
 /* The buttons that are cards, rows or tiles. */
-:is(.food-page, .food-dialog) :is(.food-chip, .food-entry, .food-row, .food-tile, .food-add-row, .food-round, .food-fold, .food-fast-banner, .tracker-nav-add, .food-day),
-.day-food {
+:is(.food-page, .food-dialog) :is(.food-chip, .food-entry, .food-row, .food-tile, .food-add-row, .food-round, .food-fold, .food-fast-banner, .tracker-nav-add, .food-day) {
     appearance: none;
     font: inherit;
     color: inherit;
@@ -100,8 +99,7 @@
     touch-action: manipulation;
 }
 
-:is(.food-page, .food-dialog) :is(button, summary, .food-file):focus-visible,
-.day-food:focus-visible {
+:is(.food-page, .food-dialog) :is(button, summary, .food-file):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -1899,38 +1897,4 @@
     flex-direction: column;
     gap: 8px;
     padding: 8px 4px 0;
-}
-
-/* ------------------------------------------------- on the calendar's day */
-
-.day-food {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    margin: 0;
-    padding: 0 10px 0 8px;
-    background: var(--card);
-    color: var(--on-card);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-button);
-    font-variant-numeric: tabular-nums;
-}
-
-.day-food:active {
-    background: var(--pressed);
-}
-
-.day-food .hint {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.day-food > .food-icon {
-    color: var(--muted);
 }

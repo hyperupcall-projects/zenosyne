@@ -12,7 +12,7 @@ use zenosyne_core::food::profile::{Activity, Gender, Goal};
 use zenosyne_core::food::recipe::Ingredient;
 use zenosyne_core::food::store::now;
 use zenosyne_core::food::{Drink, Nutrients, Source, Unit, new_id};
-use zenosyne_core::units::{DistanceUnit, EnergyUnit, Units, WeightUnit};
+use zenosyne_core::units::{DistanceUnit, EnergyUnit, WeightUnit};
 
 use super::*;
 use crate::day_picker::tests::{send, unlabelled};
@@ -2075,28 +2075,4 @@ fn eating_more_than_the_budget_is_said_and_shown() {
 		"Calories over",
 	);
 	assert!(html.contains(r#"data-over="true""#), "{html}");
-}
-
-#[test]
-fn the_calendar_line_sums_up_a_day() {
-	let units = Units::default();
-	let empty = Day::default();
-	// Nothing to say about a day without food.
-	assert_eq!(today::summary(&empty, units), None);
-	let entry = Entry::new(now(), banana(), 200.0, Unit::Gram);
-	let mut day = Day {
-		entries: vec![entry],
-		..Day::default()
-	};
-	assert_eq!(
-		today::summary(&day, units),
-		Some((0.0, "178 kcal".into(), "1 item".into()))
-	);
-	day.goals = config(unchanged).food.goals(80.0, now().0);
-	let (part, energy, _) = today::summary(&day, units).unwrap();
-	assert!(part > 0.05 && part < 0.12, "{part}");
-	assert!(energy.starts_with("178 / "), "{energy}");
-	// A day with nothing logged has no line, even with a goal to follow.
-	day.entries.clear();
-	assert_eq!(today::summary(&day, units), None);
 }

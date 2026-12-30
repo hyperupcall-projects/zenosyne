@@ -29,7 +29,6 @@ mod reviewing;
 mod sharing;
 #[cfg(test)]
 mod tests;
-mod today;
 mod trends;
 pub(crate) mod widgets;
 mod you;
@@ -56,17 +55,12 @@ use crate::editor::worker;
 use crate::fan::{Circle, fan};
 use crate::tracker_nav;
 use dialogs::Dialog;
-pub(crate) use today::DayFood;
 use widgets::{Icon, icon};
 
 /// Counts the changes to food in the database, whoever made them, so that
 /// the page shows what another device recorded.
 #[derive(Clone, Copy)]
 pub(crate) struct Changes(pub Signal<u64>);
-
-/// The day to open Today on, set by whoever opens the page.
-#[derive(Clone, Copy)]
-pub(crate) struct Opening(pub Signal<Option<NaiveDate>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
@@ -628,20 +622,6 @@ pub(crate) fn FoodPage(config: Signal<Config>) -> Element {
 fn Pages(config: Signal<Config>, store: CopyValue<Store>) -> Element {
 	let tracker = use_tracker(config, store.peek().clone(), Sources::default());
 	use_loading(tracker);
-	let Tracker {
-		mut tab, mut day, ..
-	} = tracker;
-	let opening = try_use_context::<Opening>();
-	use_effect(move || {
-		if let Some(Opening(mut opening)) = opening
-			&& let Some(date) = opening()
-		{
-			opening.set(None);
-			day.set(date);
-			tracker.done();
-			tab.set(Tab::Home);
-		}
-	});
 	rsx! { Shell {} }
 }
 

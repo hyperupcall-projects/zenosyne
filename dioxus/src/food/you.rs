@@ -208,12 +208,6 @@ pub fn You() -> Element {
 					on: !settings.hide_weight,
 					on_change: move |on: bool| tracker.save(|settings| settings.hide_weight = !on),
 				}
-				Toggle {
-					label: "Show on the calendar",
-					note: "What was eaten, above each day on Do",
-					on: !settings.hide_on_calendar,
-					on_change: move |on: bool| tracker.save(|settings| settings.hide_on_calendar = !on),
-				}
 				{row(
 					Icon::Search,
 					"USDA FoodData Central key",

@@ -195,8 +195,6 @@ pub struct Settings {
 	pub hide_activity: bool,
 	pub hide_water: bool,
 	pub hide_weight: bool,
-	/// Leave the day's energy off the calendar.
-	pub hide_on_calendar: bool,
 	/// The note about disordered eating was read, so the timer opens.
 	pub fasting_acknowledged: bool,
 }
