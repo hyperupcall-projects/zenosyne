@@ -344,11 +344,9 @@
             request.onerror = () => reject(new Error(`${name} cannot be read`));
             request.send();
         })));
-        const script = document.createElement('script');
-        script.type = 'module';
-        script.textContent = sources.join('');
-        document.head.append(script);
-        for (let i = 0; i < 50 && !window.__holdMenu; i++) await delay(20);
+        // A function's body, as there, and not a module, which would be strict.
+        const AsyncFunction = (async () => {}).constructor;
+        await new AsyncFunction(sources.join(''))();
         // What the stylesheet set going when it arrived.
         for (const move of document.getAnimations()) move.finish();
         const lines = [];

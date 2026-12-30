@@ -86,7 +86,18 @@
     for (const circle of document.querySelectorAll('.quick-action'))
         circle.addEventListener('click', () => picked.push(circle.innerText));
 </script>
-<script type="module" src="../src/quick_menu.js"></script>
+<script type="module">
+    // As app/quick_menu.rs runs them: joined, and as the body of a function. Unlike a
+    // module that is not strict, so what one of them declares can end up in the other.
+    const read = file => {
+        const request = new XMLHttpRequest();
+        request.open('GET', `../src/${file}`, false);
+        request.send();
+        return request.responseText;
+    };
+    const AsyncFunction = (async () => {}).constructor;
+    await new AsyncFunction(read('quick_menu.js') + read('hold_menu.js'))();
+</script>
 <script type="module">
     const result = document.querySelector('#result');
     const menu = document.querySelector('#footer-menu'), toggle = menu.querySelector('.quick-toggle');
@@ -123,7 +134,8 @@
             assert(open(), 'open on press');
             same(toggle.getAttribute('aria-expanded'), 'true', 'expanded');
             same(ticks, [15], 'feedback on opening before any movement');
-            await delay(200);
+            // They may not have set off yet on a page that has just loaded.
+            for (const move of document.getAnimations()) move.finish();
             const boxes = circles.map(circle => circle.getBoundingClientRect());
             assert(boxes.every(box => box.left >= 0 && box.right <= innerWidth), 'on the screen');
             assert(boxes.every(box => box.width >= 48), 'big enough to tap');

@@ -386,6 +386,26 @@ mod tests {
 		dom.runtime().handle_event("click", event, button.unwrap());
 	}
 
+	/// `tests/quick_menu.html` tries the gestures in a browser. This keeps out what
+	/// once broke all of them.
+	#[test]
+	fn the_two_scripts_keep_their_functions_apart() {
+		let [round, wide] = [
+			include_str!("../quick_menu.js"),
+			include_str!("../hold_menu.js"),
+		];
+		let outside = |script: &'static str| {
+			let lines = script.lines();
+			lines.filter(|line| !line.is_empty() && !line.starts_with("//"))
+		};
+		assert!(outside(round).any(|line| line.starts_with("function close(")));
+		// In a script that is not strict, a function in a mere block replaces one of
+		// the same name outside it.
+		assert!(outside(round).chain(outside(wide)).all(|line| line != "{"));
+		assert_eq!(outside(wide).next(), Some("(() => {"));
+		assert_eq!(outside(wide).last(), Some("})();"));
+	}
+
 	#[test]
 	fn each_button_shows_its_chosen_circles_in_order() {
 		let mut settings = starting_with(Choice::Add(QuickAction::Habit));

@@ -5,7 +5,11 @@
 // from it, opens the boxes; so do a right click and the menu key. Slide to a box
 // and let go to pick it, or lift and then tap one. A pick clicks the box, so Rust
 // has one way in for a slide, a tap, a key and a screen reader.
-{
+//
+// This is a function and not only a block: the script is not strict, where a
+// function in a block also takes the place of one with its name outside, and
+// quick_menu.js has an open() and a close() of its own.
+(() => {
     let press = null;
     // The press that has just ended was no tap, whatever the browser makes of it.
     let taken = false;
@@ -164,4 +168,4 @@
     window.addEventListener('blur', close, {signal});
     signal.addEventListener('abort', close);
     window.__holdMenu = {close};
-}
+})();
