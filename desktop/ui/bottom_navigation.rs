@@ -2,8 +2,9 @@
 //! its menus drawn as it opens: the circles of a round button, or the boxes that
 //! holding a wide one opens. Click a wide button, a circle or a box, then what it
 //! should do in the popup that opens. A + on a rung adds a circle to it, one over
-//! the last rung adds another rung, and one over the boxes adds a box. The phone's
-//! settings have the same drawing in the same place.
+//! the last rung adds another rung, and one over the boxes adds a box. A pencil
+//! under each button draws its menu. The phone's settings have the same drawing in
+//! the same place.
 
 use crate::ui::button;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
@@ -23,6 +24,7 @@ use super::controls;
 use super::layout::Metrics;
 use super::nav_icon;
 use super::quick_menu::{BOLD, ButtonFace, Face, caption};
+use super::section_icon::{ActionIcon, action};
 use crate::app::{Message, SettingsMessage, State};
 
 /// The part of a panel's foot that the drawing shows, in the pixels the menus are
@@ -35,12 +37,16 @@ const BAR: f32 = 42.0;
 const BUTTON: f32 = 48.0;
 /// What the wide buttons leave for a round one.
 const ROUND: f32 = BUTTON + 6.0;
+/// A pencil under a button, and how far under the drawing it is. It only gets
+/// narrower with the drawing.
+const EDIT: Size = Size::new(46.0, 30.0);
+const EDIT_GAP: f32 = 6.0;
 /// A choice in the picker, and the space between two.
 const TILE: Size = Size::new(66.0, 54.0);
 const TILE_GAP: f32 = 6.0;
 
 /// What the info symbol beside the heading says.
-pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, slide up from it or right-click it to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. The two choices under the drawing are how long a button is held before it opens: Fast opens a round one as it is pressed. Clicking a round one, or sliding from any of them, never waits. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
+pub(super) const INFO: &str = "What the five buttons at the bottom of the panel do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or click it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, slide up from it or right-click it to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. The pencil under each button draws what that one opens. The two choices under the drawing are how long a button is held before it opens: Fast opens a round one as it is pressed. Clicking a round one, or sliding from any of them, never waits. Only a wide Logs button shows when something is being saved, or has failed. The phone has the same buttons, and Database sync keeps the two alike.";
 
 /// The mark that squashes the button, circle or box that was just changed.
 pub const CHANGED: &str = "bottom-navigation-changed";
@@ -116,29 +122,15 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	let settings = &state.config.mobile;
 	let shown = state.bottom_navigation.menu;
 	let label = metrics.label();
-
-	// The round buttons' menus, and the wide ones' under them.
-	let (round, held) = Menu::ALL.split_at(Side::ALL.len());
-	let menus = [round, held].map(|menus| {
-		let menus = menus.iter().map(|&option| {
-			button(text(option.title()).size(label).width(Fill).center())
-				.width(Fill)
-				.padding([6, 8])
-				.style(move |theme: &Theme, status| chosen(theme, status, option == shown))
-				.on_press(message(Action::Show(option)))
-				.into()
-		});
-		iced::widget::Row::with_children(menus)
-			.spacing(metrics.spacing)
-			.into()
-	});
 	let drawing = responsive(move |size| {
 		let scale = (size.width / STAGE.width).min(1.0);
-		container(stage(state, scale)).center_x(Fill).into()
+		let drawing = column![stage(state, scale), edits(shown, scale)].spacing(EDIT_GAP);
+		container(drawing).center_x(Fill).into()
 	});
 	column![
-		iced::widget::Column::with_children(menus).spacing(metrics.spacing),
-		container(drawing).width(Fill).height(STAGE.height),
+		container(drawing)
+			.width(Fill)
+			.height(STAGE.height + EDIT_GAP + EDIT.height),
 	]
 	.push((!settings.is_usual(shown)).then(|| {
 		button(text(footer::RESET_NAVIGATION).size(label))
@@ -184,6 +176,50 @@ pub(super) fn popup<'a>(state: &'a State, metrics: &Metrics) -> Option<Element<'
 		),
 	};
 	Some(controls::modal(content, message(Action::Close)))
+}
+
+/// A pencil under the middle of each button, which draws what that one opens.
+fn edits<'a>(shown: Menu, scale: f32) -> Element<'a, Message> {
+	let layers = Menu::ALL.map(|option| {
+		let is = option == shown;
+		let pencil = action(ActionIcon::Pencil, 18.0, move |theme| {
+			let palette = theme.extended_palette();
+			if is {
+				palette.primary.base.text
+			} else {
+				controls::secondary(theme, button::Status::Active).text_color
+			}
+		});
+		let pencil = button(container(pencil).center(Fill))
+			.width(EDIT.width * scale)
+			.height(EDIT.height)
+			.padding(0)
+			.style(move |theme: &Theme, status| {
+				let mut style = controls::secondary(theme, status);
+				if is {
+					// As the round button is whose menu is drawn.
+					let base = theme.extended_palette().primary.base;
+					style.background = Some(base.color.into());
+					style.border.color = base.color;
+				}
+				style
+			})
+			.on_press(message(Action::Show(option)));
+		let pencil = tooltip(
+			pencil,
+			text(option.edit_label()).size(12),
+			tooltip::Position::Top,
+		)
+		.style(controls::surface);
+		let left = option.middle(STAGE.width, ROUND) - EDIT.width / 2.0;
+		pin(container(pencil).id(format!("edit-{}", option.slug())))
+			.x(left * scale)
+			.into()
+	});
+	stack(layers)
+		.width(STAGE.width * scale)
+		.height(EDIT.height)
+		.into()
 }
 
 /// A button that stays filled while it is the one chosen.
@@ -974,7 +1010,7 @@ mod tests {
 		let mut state = State::blank();
 		let boxes = |state: &State, slot: Slot| state.config.mobile.held(slot).choices().to_vec();
 		let page = Choice::Open;
-		click_text(&mut state, "Hold left");
+		click(&mut state, "edit-hold-left");
 		assert!(simulator(&state, 380.0).find(Id::new("box-1")).is_err());
 		// A new one asks what it should do.
 		click(&mut state, "add-a-box");
@@ -985,7 +1021,7 @@ mod tests {
 		click(&mut state, "remove-part");
 		assert!(boxes(&state, Slot::Left).is_empty());
 
-		click_text(&mut state, "Hold right");
+		click(&mut state, "edit-hold-right");
 		for _ in 0..hold::MOST {
 			click(&mut state, "add-a-box");
 			click(&mut state, "close-choices");
@@ -995,7 +1031,7 @@ mod tests {
 		click_text(&mut state, "Reset to default");
 		assert!(boxes(&state, Slot::Right).is_empty());
 
-		click_text(&mut state, "Hold middle");
+		click(&mut state, "edit-hold-middle");
 		let usual = [menu::Page::MultiDay, menu::Page::Month, menu::Page::Agenda].map(page);
 		assert_eq!(boxes(&state, Slot::Middle), usual);
 		click(&mut state, "box-2");
@@ -1021,9 +1057,9 @@ mod tests {
 	}
 
 	#[test]
-	fn the_other_menu_is_shown_by_its_name_with_nothing_picked_out() {
+	fn the_other_menu_is_shown_by_its_pencil_with_nothing_picked_out() {
 		let mut state = State::blank();
-		click_text(&mut state, "Right round button");
+		click(&mut state, "edit-right");
 		let editor = &state.bottom_navigation;
 		let right = Menu::Round(Side::Right);
 		assert_eq!((editor.menu, editor.selected), (right, None));
@@ -1040,6 +1076,37 @@ mod tests {
 			assert!(ui.find(name).is_ok(), "{name}");
 		}
 		assert!(state.config.mobile.is_default(), "looking changes nothing");
+	}
+
+	#[test]
+	fn a_pencil_is_under_each_button_and_over_the_reset() {
+		for width in [160.0, 240.0, 380.0] {
+			let mut state = State::blank();
+			state.config.mobile.wide[0] = Wide::More;
+			let mut ui = simulator(&state, width);
+			let mut bounds = |id: &str| ui.find(Id::from(id.to_owned())).expect(id).bounds();
+			let mut last = 0.0;
+			for (wide, pencil) in [
+				(Some("wide-left"), "edit-hold-left"),
+				(None, "edit-left"),
+				(Some("wide-middle"), "edit-hold-middle"),
+				(None, "edit-right"),
+				(Some("wide-right"), "edit-hold-right"),
+			] {
+				let pencil = bounds(pencil);
+				assert!(pencil.x > last, "{width}: they do not touch");
+				last = pencil.x + pencil.width;
+				if let Some(wide) = wide {
+					let wide = bounds(wide);
+					assert!((wide.center_x() - pencil.center_x()).abs() < 1.5);
+					assert!(wide.y + wide.height <= pencil.y);
+				}
+			}
+			let pencil = bounds("edit-left");
+			let reset = ui.find("Reset to default").unwrap().bounds();
+			assert!(pencil.y + pencil.height <= reset.y);
+			assert!(ui.find("Hold left").is_err() && ui.find("Left round button").is_err());
+		}
 	}
 
 	#[test]

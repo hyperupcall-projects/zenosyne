@@ -1170,6 +1170,7 @@ impl canvas::Program<Message> for Face {
 impl Face {
 	pub(super) fn of(choice: Choice, settings: &zenosyne_core::config::CalendarSettings) -> Self {
 		let disc = match choice {
+			Choice::Add(QuickAction::Task) => settings.task_event_color(),
 			Choice::Add(QuickAction::TimeBlock) => settings.time_block_color(),
 			Choice::Add(QuickAction::Habit) => settings.habit_color(),
 			_ => colors::DEFAULT_EVENT,
@@ -1199,6 +1200,7 @@ impl Face {
 				return super::paint_layers(frame, scale, page.picture()(dark), part);
 			}
 			Choice::Add(action) => match action {
+				QuickAction::Task => return self.paint_kind(frame, scale, TASK),
 				QuickAction::Event => return self.paint_kind(frame, scale, EVENT),
 				QuickAction::TimeBlock => return self.paint_kind(frame, scale, TIME_BLOCK),
 				QuickAction::Habit => {
@@ -1231,6 +1233,16 @@ impl Face {
 		});
 	}
 }
+
+/// A check in a circle.
+const TASK: &[Shape] = &[
+	Shape::Circle {
+		x: 12.0,
+		y: 12.0,
+		radius: 9.0,
+	},
+	Shape::Lines(&[(8.0, 12.3), (11.0, 15.2), (16.2, 9.4)]),
+];
 
 /// A calendar page.
 const EVENT: &[Shape] = &[
@@ -1734,6 +1746,8 @@ mod tests {
 		for (action, kind) in [
 			(QuickAction::Manual, None),
 			(QuickAction::Text, None),
+			// The form is on a task until another kind is chosen.
+			(QuickAction::Task, None),
 			(QuickAction::Event, Some(DraftKind::Event)),
 			(QuickAction::TimeBlock, Some(DraftKind::TimeBlock)),
 			(QuickAction::Habit, Some(DraftKind::Habit)),

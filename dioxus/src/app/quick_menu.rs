@@ -13,6 +13,7 @@ use zenosyne_core::timekeeping::Tab as ClockTab;
 /// The tab the creation sheet opens on, for an action that names one.
 fn kind(action: QuickAction) -> Option<create::Kind> {
 	match action {
+		QuickAction::Task => Some(create::Kind::Task),
 		QuickAction::Event => Some(create::Kind::Event),
 		QuickAction::TimeBlock => Some(create::Kind::Block),
 		QuickAction::Habit => Some(create::Kind::Habit),
@@ -289,6 +290,10 @@ pub(super) fn picture(choice: Choice, settings: &CalendarSettings) -> Element {
 fn action_picture(action: QuickAction, settings: &CalendarSettings) -> Element {
 	// The launcher shortcuts' glyphs, from Material Icons, and the habits tile's.
 	let (color, glyph) = match action {
+		QuickAction::Task => (
+			settings.task_event_color(),
+			rsx! { path { fill: "currentColor", d: "M22,5.18L10.59,16.6l-4.24,-4.24 1.41,-1.41 2.83,2.83 10,-10L22,5.18zM19.79,10.22C19.92,10.79 20,11.39 20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8c0,-4.42 3.58,-8 8,-8c1.58,0 3.04,0.46 4.28,1.25l1.44,-1.44C16.1,2.67 14.13,2 12,2C6.48,2 2,6.48 2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10c0,-1.19 -0.22,-2.33 -0.6,-3.39L19.79,10.22z" } },
+		),
 		QuickAction::Event => (
 			colors::DEFAULT_EVENT,
 			rsx! { path { fill: "currentColor", d: "M19,3h-1V1h-2v2H8V1H6v2H5C3.89,3 3.01,3.9 3.01,5L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5C21,3.9 20.1,3 19,3zM19,19H5V8h14V19zM7,10h5v5H7z" } },

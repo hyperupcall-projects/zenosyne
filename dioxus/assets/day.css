@@ -2805,42 +2805,24 @@ select.client-input:enabled {
 /* The quick menus, drawn as they fan out of the foot of a phone. Everything in
    the drawing is placed in that phone's pixels, of which `--px` is one. */
 /* The two round buttons' menus, and those of the three wide ones under them. */
-.fan-sides {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
-}
-
-.fan-side {
-    grid-column: span 2;
-    min-width: 0;
-    padding-inline: 4px;
-}
-
-.fan-side:nth-child(-n + 2) {
-    grid-column: span 3;
-}
-
-.fan-side[aria-pressed="true"] {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--on-accent-soft);
-}
-
 .fan-frame {
+    /* The markup says how much of the phone is drawn. */
+    --wide: 320;
+    --tall: 346;
     container-type: inline-size;
     width: 100%;
     max-width: 360px;
     margin: 0 auto;
 }
 
+.fan-stage,
+.fan-edits {
+    --px: calc(100cqw / var(--wide));
+}
+
 .fan-stage {
-    /* The markup says how much of the phone is drawn. */
-    --wide: 320;
-    --tall: 346;
     /* A round button and what it is cut out of. */
     --round: 54;
-    --px: calc(100cqw / var(--wide));
     position: relative;
     height: calc(var(--tall) * var(--px));
     overflow: hidden;
@@ -2848,6 +2830,33 @@ select.client-input:enabled {
     border-radius: var(--radius-control);
     background: var(--bg);
     box-sizing: border-box;
+}
+
+/* A pencil under the middle of each button. */
+.fan-edits {
+    position: relative;
+    height: 44px;
+    margin-top: 6px;
+}
+
+.fan-edit {
+    --at-x: 0;
+    position: absolute;
+    left: calc((var(--at-x) - 23) * var(--px));
+    display: grid;
+    place-items: center;
+    width: calc(46 * var(--px));
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+}
+
+/* As the round button is whose menu is drawn. */
+.fan-edit[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
 }
 
 .fan-arc,

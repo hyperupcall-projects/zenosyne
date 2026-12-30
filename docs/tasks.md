@@ -173,12 +173,13 @@ open. Database sync shares the choices between your devices.
 - **The three wide buttons.** Choose one in the drawing, and a popup lists what it
   can do: Logs, the timeline and tasks switch, Add, or anything a circle can do.
   Where a name does not fit, only the picture is shown.
+- **The pencil under each button.** It draws what that button opens: the circles of a
+  round one, or the boxes that holding a wide one opens.
 - **The two round buttons.** Choose a circle to pick what it does, or a **+** to add
   a circle to a rung or another rung over the last. Each button can have up to three
   rungs of up to four circles. **Remove** in the popup takes a circle away.
-- **Holding a wide button.** Choose **Hold left**, **Hold middle** or **Hold right**
-  to see the boxes that button opens. Choose a box to pick what it does, or the
-  **+** on top to add one, up to six. **Remove** takes a box away. Without any,
+- **Holding a wide button.** Choose the pencil under it to see its boxes. Choose a box
+  to pick what it does, or the **+** on top to add one, up to six. **Remove** takes a box away. Without any,
   holding the button does nothing.
 
 **How fast round buttons open** and **How fast wide buttons open** are each **Slow**,
@@ -187,7 +188,8 @@ ones start as Fast, which opens them as you press, and the wide ones as Normal.
 Tapping a round button, or sliding from any of them, never waits.
 
 They can open every page and view, **More**, **Settings** and **Logs**, switch
-between the timeline and tasks, or add something. Several can do the same thing.
+between the timeline and tasks, or add something: a **Task**, an **Event**, a time
+**Block** or a **Habit**, or one of these by voice, picture, text or file. Several can do the same thing.
 What only the phone or only the desktop has can be chosen on either, and does
 nothing on the other. **Reset to default** puts back the menu in the drawing and the
 wide buttons, and leaves how fast they open alone.

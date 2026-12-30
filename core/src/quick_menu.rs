@@ -587,7 +587,9 @@ impl Page {
 
 /// What a circle that adds something adds.
 ///
-/// There is no separate "New task": the add form starts on a task.
+/// The add form starts on a task, so [`Self::Task`] opens it as [`Self::Manual`]
+/// does. It stands beside the other kinds, where
+/// it is looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuickAction {
@@ -596,18 +598,20 @@ pub enum QuickAction {
 	Text,
 	Upload,
 	Manual,
+	Task,
 	Event,
 	TimeBlock,
 	Habit,
 }
 
 impl QuickAction {
-	pub const ALL: [Self; 8] = [
+	pub const ALL: [Self; 9] = [
 		Self::Voice,
 		Self::Picture,
 		Self::Text,
 		Self::Upload,
 		Self::Manual,
+		Self::Task,
 		Self::Event,
 		Self::TimeBlock,
 		Self::Habit,
@@ -620,7 +624,9 @@ impl QuickAction {
 			Self::Picture => Capture::Picture,
 			Self::Text => Capture::Text,
 			Self::Upload => Capture::Upload,
-			Self::Manual | Self::Event | Self::TimeBlock | Self::Habit => Capture::Manual,
+			Self::Manual | Self::Task | Self::Event | Self::TimeBlock | Self::Habit => {
+				Capture::Manual
+			}
 		}
 	}
 
@@ -633,6 +639,7 @@ impl QuickAction {
 			Self::Text => "Text",
 			Self::Upload => "Upload",
 			Self::Manual => "Add",
+			Self::Task => "Task",
 			Self::Event => "Event",
 			Self::TimeBlock => "Block",
 			Self::Habit => "Habit",
@@ -641,6 +648,7 @@ impl QuickAction {
 
 	pub fn label(self) -> &'static str {
 		match self {
+			Self::Task => "New task",
 			Self::Event => "New event",
 			Self::TimeBlock => "New time block",
 			Self::Habit => "New habit",
@@ -969,13 +977,36 @@ impl Menu {
 		Self::Held(Slot::Right),
 	];
 
-	/// What tells the five apart in Settings.
+	/// Which of the five it is, over what is chosen for it in Settings.
 	pub fn title(self) -> &'static str {
 		match self {
 			Self::Round(side) => side.title(),
 			Self::Held(Slot::Left) => "Hold left",
 			Self::Held(Slot::Middle) => "Hold middle",
 			Self::Held(Slot::Right) => "Hold right",
+		}
+	}
+
+	/// What the pencil under its button in Settings does, which draws it.
+	pub fn edit_label(self) -> &'static str {
+		match self {
+			Self::Round(Side::Left) => "Edit the left round button",
+			Self::Round(Side::Right) => "Edit the right round button",
+			Self::Held(Slot::Left) => "Edit what holding the left button opens",
+			Self::Held(Slot::Middle) => "Edit what holding the middle button opens",
+			Self::Held(Slot::Right) => "Edit what holding the right button opens",
+		}
+	}
+
+	/// Where the middle of its button is, in a footer `width` wide that leaves
+	/// `space` for each of the round ones.
+	pub fn middle(self, width: f32, space: f32) -> f32 {
+		match self {
+			Self::Round(side) => width * side.across(),
+			Self::Held(slot) => {
+				let button = crate::hold_menu::button(slot, width, space);
+				(button.left + button.right) / 2.0
+			}
 		}
 	}
 
@@ -1845,6 +1876,27 @@ mod tests {
 			assert_eq!(loaded.value.mobile.wide, Wide::USUAL, "{bad}");
 			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
 			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+		}
+	}
+
+	#[test]
+	fn each_menu_is_edited_from_under_its_own_button() {
+		let (width, space) = (320.0, 54.0);
+		let mut menus = Menu::ALL.to_vec();
+		menus.sort_by(|a, b| a.middle(width, space).total_cmp(&b.middle(width, space)));
+		assert_eq!(
+			menus,
+			[
+				Menu::Held(Slot::Left),
+				Menu::Round(Side::Left),
+				Menu::Held(Slot::Middle),
+				Menu::Round(Side::Right),
+				Menu::Held(Slot::Right),
+			]
+		);
+		for pair in menus.windows(2) {
+			let apart = pair[1].middle(width, space) - pair[0].middle(width, space);
+			assert!(apart > 48.0, "{pair:?}: {apart}");
 		}
 	}
 

@@ -212,6 +212,7 @@ pub fn chosen(text: &str) -> Option<Choice> {
 
 fn button(choice: Choice, calendar: &CalendarSettings) -> Button {
 	let kind = match choice {
+		Choice::Add(QuickAction::Task) => Some((calendar.task_event_color(), TASK)),
 		Choice::Add(QuickAction::Event) => Some((colors::DEFAULT_EVENT, EVENT)),
 		Choice::Add(QuickAction::TimeBlock) => Some((calendar.time_block_color(), TIME_BLOCK)),
 		Choice::Add(QuickAction::Habit) => Some((calendar.habit_color(), Item::Habits.picture())),
@@ -236,6 +237,16 @@ fn button(choice: Choice, calendar: &CalendarSettings) -> Button {
 const GRID: f32 = 24.0;
 /// The corner and side of the one around a disc, which goes past that.
 const DISC: (f32, f32) = (-6.0, 36.0);
+
+/// A check in a circle, for a new task.
+const TASK: &[Shape] = &[
+	Shape::Circle {
+		x: 12.0,
+		y: 12.0,
+		radius: 9.0,
+	},
+	Shape::Lines(&[(8.0, 12.3), (11.0, 15.2), (16.2, 9.4)]),
+];
 
 /// A calendar's page, for a new event.
 const EVENT: &[Shape] = &[

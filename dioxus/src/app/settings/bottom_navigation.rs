@@ -2,11 +2,13 @@
 //! its menus drawn as it opens: the circles of a round button, or the boxes that
 //! holding a wide one opens. Tap a wide button, a circle or a box, then what it
 //! should do in the sheet that opens. A + on a rung adds a circle to it, one over
-//! the last rung adds another rung, and one over the boxes adds a box. The desktop's
-//! settings have the same drawing in the same place.
+//! the last rung adds another rung, and one over the boxes adds a box. A pencil
+//! under each button draws its menu. The desktop's settings have the same drawing in
+//! the same place.
 use super::*;
 use crate::app::quick_menu::{button_picture, caption, picture};
 use crate::back::Back;
+use crate::food::widgets::{Icon, icon};
 use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
 use zenosyne_core::motion::Cue;
@@ -378,6 +380,9 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	let settings = config.read().mobile.clone();
 	let calendar = config.read().calendar.clone();
 	let shown = menu();
+	// As their buttons are, from the left.
+	let mut menus = Menu::ALL;
+	menus.sort_by(|a, b| a.middle(WIDE, ROUND).total_cmp(&b.middle(WIDE, ROUND)));
 	let marked = move |part: Part| (changed() == Some(part)).then_some("true");
 	let mut show = move |next: Menu| {
 		if menu() != next {
@@ -386,22 +391,9 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 		}
 	};
 	rsx! {
-		// The round buttons' menus, and the wide ones' under them.
-		div { class: "fan-sides", role: "group", aria_label: "Which menu",
-			for option in Menu::ALL {
-				button {
-					key: "{option.slug()}", r#type: "button", class: "btn fan-side",
-					aria_label: option.title(),
-					aria_pressed: (option == shown).to_string(),
-					onclick: move |_| show(option),
-					"{option.title()}"
-				}
-			}
-		}
-		div { class: "fan-frame",
+		div { class: "fan-frame", style: "--wide:{WIDE};--tall:{TALL};",
 			div {
 				class: "fan-stage", role: "group", aria_label: "{shown.title()}",
-				style: "--wide:{WIDE};--tall:{TALL};",
 				if let Menu::Round(side) = shown {
 					Arcs { side, rungs: settings.fan(side).counts().len() }
 				}
@@ -436,6 +428,19 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 					Menu::Held(slot) => rsx! {
 						Boxes { config, slot, selected, changed: changed(), on_edit: edit }
 					},
+				}
+			}
+			// A pencil under each button, which draws what that one opens.
+			div { class: "fan-edits", role: "group", aria_label: "Which menu to edit",
+				for option in menus {
+					button {
+						key: "{option.slug()}", r#type: "button", class: "btn fan-edit",
+						style: "--at-x:{option.middle(WIDE, ROUND):.2};",
+						title: option.edit_label(), aria_label: option.edit_label(),
+						aria_pressed: (option == shown).to_string(),
+						onclick: move |_| show(option),
+						{icon(Icon::Pencil, 20)}
+					}
 				}
 			}
 		}
@@ -563,11 +568,45 @@ pub(super) mod tests {
 	}
 
 	#[test]
+	fn a_pencil_under_each_button_opens_what_it_does() {
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
+		let edits = dom.rebuild_to_vec();
+		let pressed = |html: &str| -> Vec<bool> {
+			let row = html.split_once("class=\"fan-edits\"").unwrap().1;
+			row.split("class=\"btn fan-edit\"")
+				.skip(1)
+				.map(|button| button.split_once('>').unwrap().0)
+				.map(|button| button.contains("aria-pressed=\"true\""))
+				.collect()
+		};
+		let html = dioxus_ssr::render(&dom);
+		assert_eq!(pressed(&html), [false, true, false, false, false]);
+		// They are after the drawing, in the order of the buttons over them, and have
+		// a picture in place of words.
+		let places = [
+			"class=\"fan-stage\"",
+			"aria-label=\"Edit what holding the left button opens\"",
+			"aria-label=\"Edit the left round button\"",
+			"aria-label=\"Edit what holding the middle button opens\"",
+			"aria-label=\"Edit the right round button\"",
+			"aria-label=\"Edit what holding the right button opens\"",
+		]
+		.map(|label| html.find(label).expect(label));
+		assert!(places.is_sorted(), "{places:?}");
+		assert!(!html.contains(">Hold left<") && !html.contains(">Left round button<"));
+		click(&mut dom, button(&edits, "Edit what holding the right"));
+		let html = dioxus_ssr::render(&dom);
+		assert_eq!(pressed(&html), [false, false, false, false, true]);
+		assert!(html.contains("Add a box"), "{html}");
+	}
+
+	#[test]
 	fn the_other_button_shows_its_three_rungs() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
 		let edits = dom.rebuild_to_vec();
-		click(&mut dom, button(&edits, "Right round button"));
+		click(&mut dom, button(&edits, "Edit the right round button"));
 		let html = dioxus_ssr::render(&dom);
 		for (label, there) in [
 			("Multi-day. Rung 1, circle 2", true),
@@ -593,7 +632,10 @@ pub(super) mod tests {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
 		let edits = dom.rebuild_to_vec();
-		click(&mut dom, button(&edits, "Hold middle"));
+		click(
+			&mut dom,
+			button(&edits, "Edit what holding the middle button opens"),
+		);
 		let html = dioxus_ssr::render(&dom);
 		let places = ["Multi-day. Box 1", "Month. Box 2", "Agenda. Box 3"]
 			.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
@@ -603,7 +645,10 @@ pub(super) mod tests {
 		write("hold-middle", &html);
 
 		// The others have none until they are given some.
-		click(&mut dom, button(&edits, "Hold left"));
+		click(
+			&mut dom,
+			button(&edits, "Edit what holding the left button opens"),
+		);
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("Add a box") && !html.contains("fan-neck"));
 		write("hold-left", &html);
@@ -612,7 +657,7 @@ pub(super) mod tests {
 		while full.edit(Edit::AddBox(Slot::Right)).is_some() {}
 		let mut dom = VirtualDom::new_with_props(app, full);
 		let edits = dom.rebuild_to_vec();
-		let hold = button(&edits, "Hold right");
+		let hold = button(&edits, "Edit what holding the right button opens");
 		let event = dioxus::core::Event::new(
 			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
 			true,

@@ -187,6 +187,7 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			use zenosyne_core::quick_menu::QuickAction;
 			state.close_quick_menus();
 			let kind = match action {
+				QuickAction::Task => Some(DraftKind::Task),
 				QuickAction::Event => Some(DraftKind::Event),
 				QuickAction::TimeBlock => Some(DraftKind::TimeBlock),
 				QuickAction::Habit => Some(DraftKind::Habit),
