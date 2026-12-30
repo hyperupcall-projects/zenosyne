@@ -1,7 +1,10 @@
 //! The map under a route. It is drawn by `map.js` on two canvases, which this
 //! tells what to show; the squares it is made of come from here, so that their
 //! copies are kept with the app's other files (see
-//! [`zenosyne_core::fitness::tiles`]).
+//! [`zenosyne_core::fitness::tiles`]). One that has to be fetched or drawn is
+//! answered later (see [`squares`](super::squares)).
+
+use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -13,6 +16,7 @@ use zenosyne_core::fitness::tiles::{self, Tile};
 use zenosyne_core::fitness::{Settings, Track};
 use zenosyne_core::sealed::{self, Reveal};
 
+use super::squares::{Found, Squares};
 use super::{Tracker, device};
 use crate::food::open_page;
 use crate::food::widgets::{Icon, icon};
@@ -25,6 +29,8 @@ use dioxus::mobile as platform;
 const SCRIPT: &str = include_str!("map.js");
 /// The first part of the squares' addresses. `map.js` has it too.
 const TILES: &str = "fitness-tiles";
+/// Says that a square is on its way. `map.js` then waits to be told.
+const NOT_YET: u16 = 202;
 
 /// What a square's address asks for: `/fitness-tiles/standard/15/17600/10746`.
 fn wanted(path: &str) -> Option<(MapStyle, Tile)> {
@@ -43,12 +49,7 @@ fn wanted(path: &str) -> Option<(MapStyle, Tile)> {
 }
 
 /// The square, drawn on the phone or from a server or its copy.
-fn square(
-	style: MapStyle,
-	tile: Tile,
-	folder: &str,
-	token: &str,
-) -> Result<Option<Vec<u8>>, String> {
+fn square(style: MapStyle, tile: Tile, folder: &str, token: &str) -> Found {
 	match style {
 		MapStyle::Blank => Ok(None),
 		MapStyle::Offline => device::offline_tile(folder, tile.z, tile.x, tile.y),
@@ -64,28 +65,68 @@ fn square(
 	}
 }
 
+/// The answer to a request for a square, which never waits for a server.
+fn answer(
+	squares: &Squares,
+	directory: Option<&Path>,
+	(style, tile): (MapStyle, Tile),
+	get: impl FnOnce() -> Found + Send + 'static,
+) -> (u16, Vec<u8>) {
+	let name = serde_json::to_value(style).unwrap_or_default();
+	let Tile { z, x, y } = tile;
+	let key = format!("{}/{z}/{x}/{y}", name.as_str().unwrap_or_default());
+	match squares.take(&key) {
+		Some(Ok(Some(bytes))) => return (200, bytes),
+		Some(Ok(None)) => return (404, Vec::new()),
+		Some(Err(error)) => {
+			log::debug!("a square of the map is missing: {error}");
+			return (503, Vec::new());
+		}
+		None => {}
+	}
+	if let Some(bytes) = directory.and_then(|directory| tiles::kept(directory, style, tile)) {
+		return (200, bytes);
+	}
+	squares.ask(key, get);
+	(NOT_YET, Vec::new())
+}
+
 /// Answers the map's requests for squares while the page is open.
 pub fn use_tiles(config: Signal<Config>) {
 	// A test draws the page without a window.
 	let window = use_hook(try_consume_context::<platform::DesktopContext>);
 	let registered = window.clone();
+	let squares = use_hook(|| {
+		let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+		spawn(async move {
+			while let Some(key) = told.recv().await {
+				let mut keys = vec![key];
+				while let Ok(key) = told.try_recv() {
+					keys.push(key);
+				}
+				let _ = document::eval(&format!("window.__fitnessMaps?.come({});", json!(keys)));
+			}
+		});
+		Squares::new(tell)
+	});
 	use_hook(move || {
 		let Some(window) = registered else { return };
 		window.register_asset_handler(TILES.into(), move |request, responder| {
 			let wanted = wanted(request.uri().path());
+			let squares = squares.clone();
 			let (folder, token) = config.with_peek(|config| {
 				let folder = config.fitness_device.map_folder.clone();
 				(folder, config.travel.api_key.clone())
 			});
 			tokio::task::spawn_blocking(move || {
-				let found = wanted.map(|(style, tile)| square(style, tile, &folder, &token));
-				let (status, body) = match found {
-					Some(Ok(Some(bytes))) => (200, bytes),
-					Some(Ok(None)) | None => (404, Vec::new()),
-					Some(Err(error)) => {
-						log::debug!("a square of the map is missing: {error}");
-						(503, Vec::new())
-					}
+				let (status, body) = match wanted {
+					None => (404, Vec::new()),
+					Some((style, tile)) => answer(
+						&squares,
+						tiles::directory().as_deref(),
+						(style, tile),
+						move || square(style, tile, &folder, &token),
+					),
 				};
 				responder.respond(response(status, body));
 			});
@@ -94,6 +135,8 @@ pub fn use_tiles(config: Signal<Config>) {
 	use_drop(move || {
 		if let Some(window) = window {
 			window.remove_asset_handler(TILES);
+			// Nobody is told any more, so nothing may go on waiting for it.
+			let _ = document::eval("window.__fitnessMaps?.stop();");
 		}
 	});
 }
@@ -403,6 +446,43 @@ mod tests {
 		] {
 			assert_eq!(wanted(wrong), None, "{wrong}");
 		}
+	}
+
+	#[test]
+	fn a_square_is_answered_at_once_and_handed_over_when_it_has_come() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		runtime.block_on(async {
+			let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+			let squares = Squares::new(tell);
+			let directory = tempfile::tempdir().unwrap();
+			let here = Some(directory.path());
+			let one = (MapStyle::Humanitarian, Tile { z: 3, x: 1, y: 2 });
+			let (server, answers) = std::sync::mpsc::channel::<Found>();
+			let slow = move || answers.recv().unwrap();
+			assert_eq!(answer(&squares, here, one, slow), (NOT_YET, Vec::new()));
+			let twice = || panic!("asked for twice");
+			assert_eq!(answer(&squares, here, one, twice), (NOT_YET, Vec::new()));
+			server.send(Ok(Some(vec![7]))).unwrap();
+			// The script asks by the same name that it is told.
+			assert_eq!(told.recv().await.unwrap(), "humanitarian/3/1/2");
+			let again = || panic!("it is there");
+			assert_eq!(answer(&squares, here, one, again), (200, vec![7]));
+
+			// A copy needs no server.
+			let path = directory.path().join("humanitarian/3/1/2.png");
+			std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+			std::fs::write(&path, [8]).unwrap();
+			assert_eq!(answer(&squares, here, one, again), (200, vec![8]));
+
+			let other = (MapStyle::Offline, Tile { z: 3, x: 1, y: 2 });
+			for (found, status) in [(Ok(None), 404), (Err("no".to_owned()), 503)] {
+				assert_eq!(answer(&squares, here, other, move || found).0, NOT_YET);
+				told.recv().await.unwrap();
+				assert_eq!(answer(&squares, here, other, again).0, status);
+			}
+		});
 	}
 
 	#[test]

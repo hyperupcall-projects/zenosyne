@@ -59,6 +59,26 @@
         return found;
     }
 
+    // Squares that the app is still getting. It answers "not yet" and tells when one
+    // has come, as nothing else gets through on a phone while a request is waiting.
+    const coming = new Map();
+    const come = new Set();
+    // Counts how often the page was closed.
+    let closed = 0;
+
+    function arrival(key) {
+        if (come.delete(key)) return true;
+        return new Promise(done => {
+            const late = setTimeout(() => tell(false), 60000);
+            const tell = there => {
+                clearTimeout(late);
+                coming.delete(key);
+                done(there);
+            };
+            coming.set(key, tell);
+        });
+    }
+
     async function next() {
         if (loading >= 6 || !waiting.length) return;
         // The latest asked for is the one being looked at.
@@ -67,9 +87,15 @@
         if (!entry) return next();
         loading += 1;
         try {
-            const answer = await fetch(`/fitness-tiles/${key}`);
-            if (!answer.ok) throw new Error(answer.status);
-            entry.image = await createImageBitmap(await answer.blob());
+            const ask = () => fetch(`/fitness-tiles/${key}`, { cache: 'no-store' });
+            const page = closed;
+            let answer = await ask();
+            while (answer.status === 202 && page === closed && await arrival(key)) answer = await ask();
+            if (answer.status !== 200) throw new Error(answer.status);
+            const image = await createImageBitmap(await answer.blob());
+            // It may have made room for others meanwhile.
+            if (squares.get(key) === entry) entry.image = image;
+            else image.close();
         } catch {
             entry.failed = performance.now();
         }
@@ -561,6 +587,20 @@
             const map = maps.get(id);
             if (map) map.set(set);
             else early.set(id, [...early.get(id) ?? [], set]);
+        },
+        // These squares have come, and can be asked for again.
+        come(keys) {
+            for (const key of keys) {
+                if (coming.has(key)) coming.get(key)(true);
+                else come.add(key);
+            }
+        },
+        // The page is closed, so what has not come yet is asked for anew next time.
+        stop() {
+            closed += 1;
+            for (const key of [...waiting.splice(0), ...coming.keys()]) squares.delete(key);
+            for (const tell of [...coming.values()]) tell(false);
+            come.clear();
         },
         get(id) {
             return maps.get(id);

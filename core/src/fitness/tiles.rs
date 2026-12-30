@@ -12,7 +12,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::http;
@@ -163,7 +163,23 @@ impl Drop for Turn {
 	}
 }
 
-/// The square as a PNG or JPEG picture. `token` is only for Mapbox.
+/// Where the copy of a square is.
+fn copy_path(directory: &Path, style: MapStyle, Tile { z, x, y }: Tile) -> PathBuf {
+	directory
+		.join(style.folder())
+		.join(format!("{z}/{x}/{y}.png"))
+}
+
+/// The copy of a square, if that is still as good as new. This asks no server.
+pub fn kept(directory: &Path, style: MapStyle, tile: Tile) -> Option<Vec<u8>> {
+	style.server()?;
+	let path = copy_path(directory, style, tile);
+	let modified = fs::metadata(&path).and_then(|metadata| metadata.modified());
+	let age = SystemTime::now().duration_since(modified.ok()?).ok()?;
+	(age < style.fresh()).then(|| fs::read(&path).ok())?
+}
+
+/// The square as a PNG or JPEG picture. This waits for the server. `token` is only for Mapbox.
 pub fn get(directory: &Path, style: MapStyle, tile: Tile, token: &str) -> Result<Vec<u8>, String> {
 	let server = style.server().ok_or("This map is not on a server.")?;
 	get_from(server, directory, style, tile, token)
@@ -179,21 +195,10 @@ fn get_from(
 	if !tile.is_on_the_map(style) {
 		return Err("There is no such place.".into());
 	}
-	let Tile { z, x, y } = tile;
-	let path = directory
-		.join(style.folder())
-		.join(format!("{z}/{x}/{y}.png"));
-	let copy = fs::metadata(&path)
-		.and_then(|metadata| metadata.modified())
-		.ok()
-		.and_then(|modified| Some((modified, fs::read(&path).ok()?)));
-	if let Some((modified, bytes)) = &copy
-		&& SystemTime::now()
-			.duration_since(*modified)
-			.is_ok_and(|age| age < style.fresh())
-	{
-		return Ok(bytes.clone());
+	if let Some(bytes) = kept(directory, style, tile) {
+		return Ok(bytes);
 	}
+	let path = copy_path(directory, style, tile);
 	match fetch(&style.address(server, tile, token)?) {
 		Ok(bytes) => {
 			if let Some(folder) = path.parent()
@@ -213,16 +218,18 @@ fn get_from(
 			Ok(bytes)
 		}
 		// An old map is better than none, but Mapbox's are not kept that long.
-		Err(error) => copy
-			.filter(|_| style != MapStyle::Mapbox)
-			.map(|(_, bytes)| bytes)
+		Err(error) => (style != MapStyle::Mapbox)
+			.then(|| fs::read(&path).ok())
+			.flatten()
 			.ok_or(error),
 	}
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
+	// One for all of them, so that a server is not greeted anew for each square.
+	static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| http::agent(20));
 	let _turn = Turn::take()?;
-	let response = http::agent(20).get(url).call().map_err(|error| {
+	let response = AGENT.get(url).call().map_err(|error| {
 		log::warn!(
 			"{}: {}",
 			http::host(url),
@@ -354,6 +361,8 @@ mod tests {
 			.unwrap()
 			.set_modified(old)
 			.unwrap();
+		let first = Tile { z: 3, x: 1, y: 2 };
+		assert_eq!(kept(directory.path(), MapStyle::Standard, first), None);
 		assert_eq!(get(1).unwrap(), picture);
 		assert!(get(4).unwrap_err().contains("cannot be reached"));
 		FETCHING.lock().unwrap().1 = None;

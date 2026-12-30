@@ -27,6 +27,7 @@ pub(crate) mod pictures;
 mod record;
 mod settings;
 mod share;
+mod squares;
 mod statistics;
 mod steps;
 mod today;
