@@ -9,7 +9,7 @@ use zenosyne_core::fitness::stats::Span;
 use zenosyne_core::fitness::steps::{ACTIVE_GOAL, StepDay, Total};
 
 use super::chart::{Bar, Bars};
-use super::{Screen, Tracker, device, parts, settings};
+use super::{Tracker, device, parts};
 use crate::editor::worker;
 use crate::food::widgets::{Icon, Ring, empty, icon, segments};
 
@@ -175,12 +175,6 @@ pub fn Statistics() -> Element {
 			p { class: "error-text", role: "alert", "{error}" }
 		}
 		p { class: "hint", "A minute is active when you take at least 100 steps in it. {ACTIVE_GOAL} a day is a good aim." }
-		button {
-			class: "btn food-wide",
-			r#type: "button",
-			onclick: move |_| tracker.open(Screen::Settings(settings::Page::Steps)),
-			"Step settings"
-		}
 	}
 }
 

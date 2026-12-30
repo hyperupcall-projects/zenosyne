@@ -1066,9 +1066,10 @@ fn the_steps_of_longer_times_are_in_the_statistics() {
 			"a day, of 10,000",
 			"All steps",
 			"Goal reached",
-			"Step settings",
 		],
 	);
+	// They are in the Settings tab, with the others.
+	assert!(!html.contains("Step settings"), "{html}");
 	// A day's are on Home.
 	assert!(!html.contains(">Day<"), "{html}");
 }
