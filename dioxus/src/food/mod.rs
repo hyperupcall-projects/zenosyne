@@ -247,9 +247,6 @@ struct Tracker {
 	/// Whether the screen that opens next begins with the microphone, or by
 	/// choosing a picture.
 	captures: Signal<bool>,
-	/// The codes the camera saw. Kept here, as its screen closes over each one it
-	/// opens.
-	watch: Signal<picture::Watch>,
 	/// The last picture of nutrition facts, which can be shared.
 	taken: Signal<Option<sharing::Taken>>,
 	/// What the search field holds, kept while a result is open.
@@ -384,7 +381,6 @@ impl Tracker {
 		self.target.set(self.shown_day());
 		self.query.set(String::new());
 		self.draft.begin("");
-		self.watch.set(picture::Watch::default());
 		self.captures
 			.set(matches!(screen, Screen::Describe | Screen::Upload));
 		self.open(screen);
@@ -524,7 +520,6 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 	let matches = use_signal(Vec::new);
 	let draft = manual::use_draft();
 	let captures = use_signal(|| false);
-	let watch = use_signal(picture::Watch::default);
 	let taken = use_signal(|| None);
 	let query = use_signal(String::new);
 	let order = use_signal(Order::default);
@@ -564,7 +559,6 @@ fn use_tracker(config: Signal<Config>, store: Store, sources: Sources) -> Tracke
 		matches,
 		draft,
 		captures,
-		watch,
 		taken,
 		query,
 		notice,

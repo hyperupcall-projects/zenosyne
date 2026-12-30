@@ -58,14 +58,19 @@ dashboard; see [Measurements, goals and rules](./metrics.md).
   then get a list to check before it is saved. It uses the provider chosen under
   [Voice input](./voice-input.md). What was said can also be typed. A plain list is
   read on the device, and anything else goes to the text model.
-- **Picture** shows the camera in the app and looks for a barcode or QR code all the
-  while. The first one it can read turns the camera off and opens its product, for you
-  to say how much and add it. **Back** returns to the camera, to scan another.
-  - **Take picture** is for what has no code. Nutrition facts are read on the device
-    into a new food, for you to check, name and save. Any other picture is sent to the
-    image model you chose under [Voice input](./voice-input.md), which names the food
-    and drinks it can see, as a list to check. There is no model until you choose one,
-    and nothing is sent before that.
+- **Picture** shows the camera in the app and looks for barcodes, QR codes and nutrition
+  facts all the while. It draws a box around each one it sees, and the button under it
+  changes to what it adds. That one has a solid box, and anything else a dashed one.
+  - **Add barcode** or **Add QR code** opens the product, for you to say how much and add
+    it. **Back** returns to the camera, to scan another. A code without a product's number
+    gets a box too, but there is nothing to add from it.
+  - **Add nutrition facts** reads them on the device into a new food, for you to check,
+    name and save.
+  - **Add picture** is for anything else. A picture that turns out to have no code or
+    nutrition facts is sent to the image model you chose under
+    [Voice input](./voice-input.md), which names the food and drinks it can see, as a
+    list to check. There is no model until you choose one, and nothing is sent before
+    that.
   - A barcode that nobody knows is kept for the nutrition facts you take a picture of
     next, which is then only sent if you [share it](#sharing-nutrition-facts).
     **Scan again** forgets it.
@@ -108,7 +113,7 @@ Reaching the day's water goal sends a leaf to the Life tree.
 
 ### Reading a package
 
-What the camera sees while it looks for a code never leaves the device, and is not kept.
+What the camera sees while it looks for these never leaves the device, and is not kept.
 
 - **Barcodes and QR codes** are found by [ML Kit](https://developers.google.com/ml-kit/vision/barcode-scanning/android),
   with the model that comes in the app, so without Google Play services. A QR code
@@ -121,6 +126,9 @@ What the camera sees while it looks for a code never leaves the device, and is n
   not. Values for a serving become values for 100 g. A label with kilojoules but
   without a heading in view is taken to be for 100 g or 100 ml, which is what the
   European Union requires to be there.
+- **The boxes** come from the same two. Codes are looked for several times a second. Text
+  is more work, so it is looked for less often and in a smaller picture. Three nutrients
+  with their amounts make nutrition facts.
 - Both would report their use to Google and Microsoft. The parts that do so are left
   out of the app.
 
@@ -246,7 +254,7 @@ the male and female equations, unless another reference is chosen.
 | --- | --- |
 | Open Food Facts, USDA | The words searched for or the barcode's number, with the name `Zenosyne` and its version. Pictures of products load from Open Food Facts |
 | Open Food Facts, only when you [share](#sharing-nutrition-facts) | The picture of the nutrition facts, its language, the barcode, the values if you leave them on, and your sign-in there |
-| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or a picture you took or chose in which the device found no code or nutrition facts. Never what the camera sees before you tap **Take picture** |
+| The AI provider you chose | The recording, the sentence, only when a plain list was not enough, or a picture you took or chose in which the device found no code or nutrition facts. Never what the camera sees before you tap the button |
 | Your sync server | What is recorded, like all other shared data |
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an

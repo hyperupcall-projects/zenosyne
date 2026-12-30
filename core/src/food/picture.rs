@@ -71,16 +71,45 @@ pub fn scan(store: &Store, sources: &Sources, bytes: &[u8]) -> Result<Scan, Stri
 			..Scan::default()
 		});
 	};
+	Ok(known(store, sources, code))
+}
+
+/// The product with a code that was read before, looked up as in [`scan`].
+pub fn known(store: &Store, sources: &Sources, code: String) -> Scan {
 	let (product, problem) = match search::by_barcode(store, sources, &code) {
 		Ok(product) => (product, None),
 		Err(problem) => (None, Some(problem)),
 	};
-	Ok(Scan {
+	Scan {
 		code: Some(code),
 		product,
 		problem,
 		other_code: false,
-	})
+	}
+}
+
+/// Finds nutrition facts in front of the camera, without reading their values.
+pub struct FactsFinder(ocr::Glancer);
+
+impl FactsFinder {
+	/// Loads the models, which takes a moment.
+	pub fn new(models: ocr::Models) -> Result<Self, String> {
+		ocr::Glancer::new(models).map(Self)
+	}
+
+	/// Where they are in a picture.
+	pub fn find(&mut self, bytes: &[u8]) -> Result<Option<barcode::Corners>, String> {
+		let picture = opened(bytes)?.into_rgb8();
+		let (lines, (width, height)) = self.0.read(&picture, label::LEAST_NAMES)?;
+		Ok(label::outline(&lines).map(|corners| {
+			corners.map(|(x, y)| {
+				(
+					(x / width as f32).clamp(0.0, 1.0),
+					(y / height as f32).clamp(0.0, 1.0),
+				)
+			})
+		}))
+	}
 }
 
 /// The food whose nutrition facts are in a photo, or `None` when it shows none.

@@ -54,10 +54,15 @@ fn motion_rules() -> String {
 .hold-menu[data-open] .hold-boxes{{transition:scale {press}ms {spring},opacity 60ms}}
 @keyframes dialog-in{{from{{scale:{small};opacity:{faded}}}}}
 .modal-backdrop.centered>.modal{{animation:dialog-in {press}ms {spring}}}
-.food-camera-frame{{transition:scale {press}ms {spring}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.modal-backdrop.centered>.modal){{animation:none}}
-[data-motion=\"off\"] :is(.life-leaf,.food-camera-frame),[data-motion=\"off\"] .day-picker-day::before,[data-motion=\"off\"] .hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}
+.food-camera-frame{{transition:scale {press}ms {spring},opacity {back}ms {ease_out}}}
+@keyframes food-camera-box-in{{from{{scale:{grown};opacity:0}}}}
+@keyframes food-camera-target-in{{from{{scale:{small};opacity:{faded}}}}}
+.food-camera-box{{animation:food-camera-box-in {press}ms {spring}}}
+.food-camera-box path{{transition:d {back}ms {ease_out}}}
+.food-camera-target{{animation:food-camera-target-in {press}ms {spring}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.food-camera-box path,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal){{animation:none}}
+[data-motion=\"off\"] :is(.life-leaf,.food-camera-frame,.food-camera-box path),[data-motion=\"off\"] .day-picker-day::before,[data-motion=\"off\"] .hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}
 [data-motion=\"off\"] .hold-shadow{{display:none}}
 ",
 		alpha = growth::BUD_ALPHA,
@@ -66,6 +71,7 @@ fn motion_rules() -> String {
 		slide = 3.0 * motion::PAGE_SLIDE,
 		rise = 8.0 * motion::PAGE_SLIDE,
 		small = motion::PRESS_SCALE,
+		grown = 2.0 - motion::PRESS_SCALE,
 		faded = 1.0 - motion::PAGE_FADE,
 		press = motion::PRESS.as_millis(),
 		spring = motion::css(motion::SPRING),

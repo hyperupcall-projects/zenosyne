@@ -3,10 +3,10 @@
 //! Food from a picture. After OpenNutriTracker's `scanner` and `meal_photo`
 //! screens, which are one here.
 //!
-//! **Picture** shows the camera in the page and looks for a barcode or QR code
-//! all the while ([`Watch`]). The first one it can read turns the camera off and
-//! opens its product. **Take picture** is for what has no code, and **Upload**
-//! for a picture that was taken before.
+//! **Picture** shows the camera in the page and looks for barcodes, QR codes and
+//! nutrition facts all the while ([`Watch`]). It draws a box around each, and its
+//! button says which of them it adds ([`Target`]), or adds a picture of anything
+//! else. **Upload** is for a picture that was taken before.
 //!
 //! Such a picture is first looked at on this device, for a code or nutrition
 //! facts ([`read_package`]). One without either is of the food itself, and is sent
@@ -16,15 +16,15 @@
 //! takes a picture of those. Such a picture is kept to be shared, if the person
 //! wants that ([`super::sharing`]).
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use dioxus::prelude::*;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use zenosyne_core::food::barcode::{self, Found};
-use zenosyne_core::food::picture::{self, Answer, Scan};
+use zenosyne_core::food::barcode::{self, Corners, Sight};
+use zenosyne_core::food::picture::{self, Answer, FactsFinder, Scan};
 use zenosyne_core::food::{Food, reader, search};
 use zenosyne_core::ocr::Models;
 
@@ -44,8 +44,9 @@ const NO_MODEL: &str =
 
 /// How long the camera rests between two looks for a code.
 const REST: Duration = Duration::from_millis(80);
-/// The same when it is not looking for one, and only has to stay open.
-const IDLE: Duration = Duration::from_millis(500);
+/// How long it rests between two looks for nutrition facts, which are much more
+/// work.
+const FACTS_REST: Duration = Duration::from_millis(400);
 
 /// What is left to say when a picture or a barcode opened nothing.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -72,6 +73,8 @@ enum Of {
 	Anything,
 	/// The camera found this barcode in it.
 	Code(String),
+	/// The camera found nutrition facts in it.
+	Label,
 	/// It is to have the nutrition facts of the product with this barcode.
 	Facts(String),
 	/// The same for a product that is known, but without them.
@@ -80,12 +83,12 @@ enum Of {
 
 impl Of {
 	fn wants_facts(&self) -> bool {
-		matches!(self, Self::Facts(_) | Self::Product(_))
+		matches!(self, Self::Label | Self::Facts(_) | Self::Product(_))
 	}
 
 	fn code(self) -> Option<String> {
 		match self {
-			Self::Anything => None,
+			Self::Anything | Self::Label => None,
 			Self::Code(code) | Self::Facts(code) => Some(code),
 			Self::Product(food) => Some(food.code),
 		}
@@ -125,18 +128,24 @@ async fn read_package(
 	mut phase: Signal<&'static str>,
 ) -> Result<Package, String> {
 	let (mut error, mut taken) = (tracker.error, tracker.taken);
-	let (mut scan, bytes) = if let Of::Product(food) = &of {
+	let store = tracker.store.peek().clone();
+	let sources = tracker.sources.peek().clone();
+	let (mut scan, bytes) = match &of {
 		// Which product it is was decided before.
-		let scan = Scan {
-			code: Some(food.code.clone()),
-			product: Some((**food).clone()),
-			..Scan::default()
-		};
-		(scan, bytes)
-	} else {
-		let store = tracker.store.peek().clone();
-		let sources = tracker.sources.peek().clone();
-		worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?
+		Of::Product(food) => {
+			let scan = Scan {
+				code: Some(food.code.clone()),
+				product: Some((**food).clone()),
+				..Scan::default()
+			};
+			(scan, bytes)
+		}
+		Of::Code(code) => {
+			let code = code.clone();
+			let scan = worker(move || Ok(picture::known(&store, &sources, code))).await?;
+			(scan, bytes)
+		}
+		_ => worker(move || Ok((picture::scan(&store, &sources, &bytes)?, bytes))).await?,
 	};
 	let is_enough = scan.is_enough();
 	let mut problems: Vec<String> = scan.problem.iter().cloned().collect();
@@ -258,6 +267,7 @@ struct Reading {
 	left: Signal<Leftover>,
 	/// The product whose nutrition facts are wanted, and nothing else.
 	about: Signal<Option<Food>>,
+	watch: Signal<Watch>,
 }
 
 fn use_reading(about: Option<Food>) -> Reading {
@@ -265,11 +275,13 @@ fn use_reading(about: Option<Food>) -> Reading {
 	let phase = use_signal(|| "");
 	let left = use_signal(Leftover::default);
 	let about = use_signal(|| about);
+	let watch = use_signal(Watch::default);
 	use_context_provider(|| Reading {
 		tracker,
 		phase,
 		left,
 		about,
+		watch,
 	})
 }
 
@@ -294,6 +306,15 @@ impl Reading {
 			code: of.code(),
 			problem: Some(problem),
 		}));
+	}
+
+	/// Changes what is in view, and draws the page again only if that is new.
+	fn note(mut self, change: impl FnOnce(&mut Watch)) {
+		let mut seen = self.watch.peek().clone();
+		change(&mut seen);
+		if *self.watch.peek() != seen {
+			self.watch.set(seen);
+		}
 	}
 
 	/// What the next picture is to be of: the nutrition facts of a product that
@@ -343,45 +364,153 @@ impl Reading {
 	}
 }
 
-/// Decides which of the codes in front of the camera to open.
+/// What the button under the camera adds: the most useful thing in view.
+#[derive(Debug, Clone, PartialEq)]
+enum Target {
+	/// The product with the number in a barcode or a QR code.
+	Code { code: String, is_square: bool },
+	/// Nutrition facts.
+	Facts,
+	/// A picture of whatever is there.
+	Picture,
+}
+
+impl Target {
+	fn label(&self) -> &'static str {
+		match self {
+			Self::Code {
+				is_square: false, ..
+			} => "Add barcode",
+			Self::Code { .. } => "Add QR code",
+			Self::Facts => "Add nutrition facts",
+			Self::Picture => "Add picture",
+		}
+	}
+
+	fn icon(&self) -> Icon {
+		match self {
+			Self::Code {
+				is_square: false, ..
+			} => Icon::Barcode,
+			Self::Code { .. } => Icon::QrCode,
+			Self::Facts => Icon::Facts,
+			Self::Picture => Icon::Camera,
+		}
+	}
+}
+
+/// A box over what the camera sees.
+#[derive(Debug, Clone, PartialEq)]
+struct Outline {
+	/// The same for as long as the same thing is in view.
+	key: String,
+	corners: Corners,
+	/// Whether it is what the button adds.
+	is_target: bool,
+}
+
+/// What is in front of the camera, from many looks at it. Codes and nutrition
+/// facts are looked for apart, as the latter take longer.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct Watch {
-	/// The code seen last.
-	last: Option<String>,
-	/// The code that was opened. It only counts again once it was out of view, or
-	/// going back to the camera would open it right away.
-	opened: Option<String>,
-	/// How many looks in a row found no product.
-	without: u8,
-	/// The code in view does not say which product it is.
-	names_nothing: bool,
+struct Watch {
+	codes: Vec<Sight>,
+	/// The number in view, once it was seen twice in a row: a blurred one is
+	/// sometimes misread.
+	sure: Option<(String, bool)>,
+	/// How many looks in a row found no code, and no nutrition facts.
+	without: (u8, u8),
+	facts: Option<Corners>,
 }
 
 impl Watch {
 	/// After this many looks without it, a code is out of view. A single one can
-	/// miss it.
-	const GONE: u8 = 6;
+	/// miss it, and its box would flicker.
+	const CODE_GONE: u8 = 4;
+	/// The same for nutrition facts.
+	const FACTS_GONE: u8 = 2;
 
-	/// Takes in what one look found, and gives the code to open. That has to be
-	/// seen twice in a row, as a blurred one is sometimes misread.
-	fn see(&mut self, found: Found) -> Option<String> {
-		self.names_nothing = found.other_code;
-		let Some(code) = found.product else {
-			self.without = (self.without + 1).min(Self::GONE);
-			if self.without == Self::GONE {
-				self.last = None;
-				self.opened = None;
+	/// Takes in what one look for codes found, the most certain first.
+	fn see(&mut self, codes: Vec<Sight>) {
+		if codes.is_empty() {
+			self.without.0 = (self.without.0 + 1).min(Self::CODE_GONE);
+			if self.without.0 == Self::CODE_GONE {
+				self.codes.clear();
+				self.sure = None;
 			}
-			return None;
-		};
-		self.without = 0;
-		let is_sure = self.last.as_ref() == Some(&code);
-		self.last = Some(code.clone());
-		if !is_sure || self.opened.as_ref() == Some(&code) {
-			return None;
+			return;
 		}
-		self.opened = Some(code.clone());
-		Some(code)
+		self.without.0 = 0;
+		let number = |codes: &[Sight]| {
+			let first = codes.first()?;
+			Some((first.product.clone()?, first.is_square))
+		};
+		let now = number(&codes);
+		if now.is_none() || now == number(&self.codes) {
+			self.sure = now;
+		}
+		self.codes = codes;
+	}
+
+	/// Takes in where one look found nutrition facts.
+	fn see_facts(&mut self, facts: Option<Corners>) {
+		if facts.is_some() {
+			self.without.1 = 0;
+			self.facts = facts;
+			return;
+		}
+		self.without.1 = (self.without.1 + 1).min(Self::FACTS_GONE);
+		if self.without.1 == Self::FACTS_GONE {
+			self.facts = None;
+		}
+	}
+
+	/// What the button adds. While the nutrition facts of a product are `wanted`,
+	/// its own barcode is nothing new.
+	fn target(&self, wanted: &Of) -> Target {
+		let own = match wanted {
+			Of::Facts(code) => Some(code),
+			Of::Product(_) => return Target::Facts,
+			_ => None,
+		};
+		if let Some((code, is_square)) = &self.sure
+			&& own != Some(code)
+		{
+			return Target::Code {
+				code: code.clone(),
+				is_square: *is_square,
+			};
+		}
+		if self.facts.is_some() || wanted.wants_facts() {
+			Target::Facts
+		} else {
+			Target::Picture
+		}
+	}
+
+	/// The boxes to draw around it all.
+	fn outlines(&self, target: &Target) -> Vec<Outline> {
+		let codes = self.codes.iter().enumerate().filter_map(|(index, sight)| {
+			let is_target = matches!(target, Target::Code { code, is_square }
+				if sight.product.as_ref() == Some(code) && sight.is_square == *is_square);
+			Some(Outline {
+				key: format!("{}-{index}", sight.product.as_deref().unwrap_or("other")),
+				corners: sight.corners?,
+				is_target,
+			})
+		});
+		let facts = self.facts.map(|corners| Outline {
+			key: "facts".to_owned(),
+			corners,
+			is_target: *target == Target::Facts,
+		});
+		codes.chain(facts).collect()
+	}
+
+	/// Whether there is only a code that does not say which product it is.
+	fn names_nothing(&self) -> bool {
+		self.codes
+			.first()
+			.is_some_and(|sight| sight.product.is_none())
 	}
 }
 
@@ -403,8 +532,60 @@ enum Look {
 	Away,
 	/// It has to be opened, again if it was before.
 	Stopped,
-	/// A JPEG, as Base64.
+	/// A JPEG of all that is on screen, as Base64.
 	Seen(String),
+}
+
+/// Looks for nutrition facts beside the look for codes, one picture at a time.
+#[derive(Clone, Copy)]
+struct FactsLook {
+	finder: CopyValue<Arc<Mutex<Option<FactsFinder>>>>,
+	/// When the next look may begin. `None` while there is one, or when this
+	/// device cannot do it.
+	next: CopyValue<Option<Instant>>,
+}
+
+fn use_facts_look() -> FactsLook {
+	FactsLook {
+		finder: use_hook(|| CopyValue::new(Arc::default())),
+		next: use_hook(|| CopyValue::new(MODELS.is_some().then(Instant::now))),
+	}
+}
+
+impl FactsLook {
+	fn begin(mut self, reading: Reading, picture: Arc<Vec<u8>>) {
+		let (Some(models), Some(next)) = (MODELS, *self.next.peek()) else {
+			return;
+		};
+		if next > Instant::now() {
+			return;
+		}
+		self.next.set(None);
+		let finder = self.finder.peek().clone();
+		spawn(async move {
+			let found = worker(move || {
+				let mut finder = finder
+					.lock()
+					.unwrap_or_else(std::sync::PoisonError::into_inner);
+				let finder = match &mut *finder {
+					Some(finder) => finder,
+					none => none.insert(FactsFinder::new(models)?),
+				};
+				finder.find(&picture)
+			})
+			.await;
+			match found {
+				Ok(facts) => {
+					// What was pressed in the meantime has the box it had.
+					if !reading.is_busy() {
+						reading.note(|watch| watch.see_facts(facts));
+					}
+					self.next.set(Some(Instant::now() + FACTS_REST));
+				}
+				Err(error) => log::warn!("nutrition facts are not outlined: {error}"),
+			}
+		});
+	}
 }
 
 /// Calls `camera.js`.
@@ -434,10 +615,10 @@ fn refusal(name: &str) -> String {
 	.into()
 }
 
-/// Keeps the camera open while its screen is, and opens the first code in view.
+/// Keeps the camera open while its screen is, and looks at what is in view.
 fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 	let mut camera = use_signal(Camera::default);
-	let mut watch = reading.tracker.watch;
+	let facts = use_facts_look();
 	use_drop(|| {
 		let _ = document::eval("window.__foodCamera?.close();");
 	});
@@ -445,19 +626,18 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 		camera.set(Camera::Opening);
 		let _ = document::eval(include_str!("camera.js")).await;
 		loop {
-			let is_looking = reading.about.peek().is_none();
-			tokio::time::sleep(if is_looking { REST } else { IDLE }).await;
-			// The camera is off while a picture is read, and nothing opens from
-			// under a sheet.
+			tokio::time::sleep(REST).await;
+			// The camera is off while a picture is read, and nobody sees it under a
+			// sheet.
 			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
 				continue;
 			}
 			let picture = match ask::<Look>("look()").await {
-				Ok(Look::Seen(_)) if !is_looking => continue,
 				Ok(Look::Seen(picture)) => decoded(&picture),
 				Ok(Look::Away) => continue,
 				Ok(Look::Stopped) => {
 					camera.set(Camera::Opening);
+					reading.note(|watch| *watch = Watch::default());
 					match ask::<String>("open()").await {
 						Ok(problem) if problem.is_empty() => {
 							camera.set(Camera::Live);
@@ -476,42 +656,26 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 					return;
 				}
 			};
-			let looked = worker(move || {
-				let found = barcode::glance(&picture).unwrap_or_else(|error| {
-					log::debug!("could not look for a code: {error}");
-					Found::default()
-				});
-				Ok((found, picture))
-			})
-			.await;
-			let Ok((found, picture)) = looked else {
-				continue;
-			};
-			// Something was pressed in the meantime, which goes first.
-			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
+			let picture = Arc::new(picture);
+			facts.begin(reading, picture.clone());
+			// Which product it is has been decided there.
+			if reading.about.peek().is_some() {
 				continue;
 			}
-			let mut seen = watch.peek().clone();
-			let code = seen.see(found);
-			if *watch.peek() != seen {
-				watch.set(seen);
+			let looked = worker(move || barcode::glance(&picture)).await;
+			let codes = looked.unwrap_or_else(|error| {
+				log::debug!("could not look for a code: {error}");
+				Vec::new()
+			});
+			if !reading.is_busy() {
+				reading.note(|watch| watch.see(codes));
 			}
-			// One that nothing is known about stays in view with its package.
-			let Some(code) = code.filter(|code| reading.left.peek().code.as_ref() != Some(code))
-			else {
-				continue;
-			};
-			reading.begin("Looking it up…");
-			let _ = ask::<()>("freeze()").await;
-			// Its code goes along, so that this is never taken for a picture of
-			// food, which would be sent.
-			reading.read(picture, Of::Code(code)).await;
 		}
 	});
 	(camera, looking)
 }
 
-/// The screen with the camera, which looks for a code at once.
+/// The screen with the camera, which looks at what is there at once.
 #[component]
 pub fn Picture() -> Element {
 	rsx! {
@@ -581,15 +745,15 @@ pub fn Readable() -> Element {
 	let kinds = [
 		(
 			"Barcode",
-			"EAN-13, EAN-8, UPC-A or UPC-E. Found as soon as it is in view.",
+			"EAN-13, EAN-8, UPC-A or UPC-E. Gets a box as soon as it is in view.",
 		),
 		(
 			"QR code or Data Matrix",
-			"One with a product number in it. Also found as soon as it is in view.",
+			"One with a product number in it. Also gets a box as soon as it is in view.",
 		),
 		(
 			"Nutrition facts",
-			"Take a picture of the table on the package. It is read on this device.",
+			"The table on the package. It gets a box too, and is read on this device.",
 		),
 		("Food without a package", food.as_str()),
 	];
@@ -612,12 +776,25 @@ fn Scanner(about: Option<Food>) -> Element {
 	rsx! {
 		Viewfinder {
 			camera: camera(),
-			on_take: move |()| {
+			on_take: move |target| {
 				if reading.is_busy() || *camera.peek() != Camera::Live {
 					return;
 				}
-				let of = reading.wanted();
-				reading.begin("Reading the picture…");
+				let of = match target {
+					// Known by its number, so this is never taken for a picture of food,
+					// which would be sent.
+					Target::Code { code, .. } => Of::Code(code),
+					Target::Facts => match reading.wanted() {
+						Of::Anything => Of::Label,
+						wanted => wanted,
+					},
+					Target::Picture => reading.wanted(),
+				};
+				reading.begin(if matches!(of, Of::Code(_)) {
+					"Looking it up…"
+				} else {
+					"Reading the picture…"
+				});
 				spawn(async move {
 					match ask::<String>("take()").await.and_then(|picture| decoded(&picture)) {
 						Ok(picture) => reading.read(picture, of).await,
@@ -632,25 +809,40 @@ fn Scanner(about: Option<Food>) -> Element {
 
 /// What the camera sees, with what can be done about it underneath.
 #[component]
-fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<()>) -> Element {
+fn Viewfinder(
+	camera: Camera,
+	on_take: EventHandler<Target>,
+	on_retry: EventHandler<()>,
+) -> Element {
+	let reading = use_context::<Reading>();
 	let Reading {
 		tracker,
 		phase,
 		mut left,
 		about,
-	} = use_context::<Reading>();
-	let mut watch = tracker.watch;
+		watch,
+	} = reading;
 	let busy = !phase.read().is_empty();
 	let is_live = camera == Camera::Live;
 	let is_known = left.read().code.is_some();
 	let is_about = about.read().is_some();
+	let target = {
+		// These two change what is wanted.
+		let _ = (left.read(), about.read());
+		watch.read().target(&reading.wanted())
+	};
+	let outlines = watch.read().outlines(&target);
+	let has_found = !outlines.is_empty();
+	let shown = target.clone();
 	let say = if busy {
 		Some(phase())
 	} else if !is_live {
 		Some("Opening the camera…")
+	} else if matches!(target, Target::Code { .. }) {
+		None
 	} else if is_known || is_about {
 		Some("Take a picture of its nutrition facts")
-	} else if watch.read().names_nothing {
+	} else if watch.read().names_nothing() {
 		Some("This code does not say which product it is")
 	} else {
 		None
@@ -685,7 +877,12 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 				if let Some(say) = say {
 					p { class: "food-camera-say", role: "status", "{say}" }
 				}
-				div { class: "food-camera-frame", "aria-hidden": "true" }
+				div {
+					class: "food-camera-frame",
+					"data-found": has_found.to_string(),
+					"aria-hidden": "true",
+				}
+				{boxes(outlines)}
 			}
 			// These two are the script's; see camera.js.
 			video {
@@ -706,7 +903,6 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 						disabled: busy,
 						onclick: move |_| {
 							left.set(Leftover::default());
-							watch.set(Watch::default());
 						},
 						"Scan again"
 					}
@@ -717,13 +913,54 @@ fn Viewfinder(camera: Camera, on_take: EventHandler<()>, on_retry: EventHandler<
 					class: "btn primary",
 					r#type: "button",
 					disabled: busy || !is_live,
-					onclick: move |_| on_take.call(()),
-					{icon(Icon::Camera, 20)}
-					"Take picture"
+					onclick: {
+						let target = target.clone();
+						move |_| on_take.call(target.clone())
+					},
+					// Keys only count in a list. With its own, each picture springs in.
+					for target in [shown] {
+						span { key: "{target.label()}", class: "food-camera-target",
+							{icon(target.icon(), 20)}
+							"{target.label()}"
+						}
+					}
 				}
 			}
 		}
 	}
+}
+
+/// Draws a box around each thing in view. The picture they were found in is just
+/// what is on screen, so shares of the one are shares of the other. What they
+/// say is also on the button.
+fn boxes(outlines: Vec<Outline>) -> Element {
+	rsx! {
+		svg {
+			class: "food-camera-boxes",
+			view_box: "0 0 100 100",
+			"preserveAspectRatio": "none",
+			"aria-hidden": "true",
+			for Outline { key, corners, is_target } in outlines {
+				g {
+					key: "{key}",
+					class: "food-camera-box",
+					"data-target": is_target.to_string(),
+					for _ in 0..2 {
+						path {
+							d: path(corners),
+							// As a style, it glides from one look to the next.
+							style: "d:path('{path(corners)}')",
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+fn path(corners: Corners) -> String {
+	let [a, b, c, d] = corners.map(|(x, y)| format!("{:.1} {:.1}", x * 100.0, y * 100.0));
+	format!("M{a}L{b}L{c}L{d}Z")
 }
 
 /// The screen for a picture that was taken before. It begins by choosing one.
@@ -908,7 +1145,7 @@ fn Leftovers(children: Element) -> Element {
 
 #[cfg(test)]
 mod tests {
-	use super::super::tests::{config, preview, with_model};
+	use super::super::tests::{config, offline, preview, with_model};
 	use super::*;
 	use zenosyne_core::config::Config;
 	use zenosyne_core::food::Store;
@@ -923,65 +1160,137 @@ mod tests {
 		assert_eq!(nothing(vec!["Offline.".into()], true), "Offline.");
 	}
 
-	fn product(code: &str) -> Found {
-		Found {
+	/// A box in the middle, moved right by `by`.
+	fn at(by: f32) -> Corners {
+		[(0.2, 0.3), (0.6, 0.3), (0.6, 0.5), (0.2, 0.5)].map(|(x, y)| (x + by, y))
+	}
+
+	fn barcode(code: &str) -> Sight {
+		Sight {
+			is_square: false,
 			product: Some(code.into()),
-			other_code: false,
+			corners: Some(at(0.0)),
 		}
+	}
+
+	fn qr_code(code: Option<&str>) -> Sight {
+		Sight {
+			is_square: true,
+			product: code.map(str::to_owned),
+			corners: Some(at(0.2)),
+		}
+	}
+
+	/// What two looks at the same things leave.
+	fn seeing(codes: Vec<Sight>, facts: bool) -> Watch {
+		let mut watch = Watch::default();
+		watch.see(codes.clone());
+		watch.see(codes);
+		watch.see_facts(facts.then(|| at(0.1)));
+		watch
+	}
+
+	fn label(watch: &Watch, wanted: &Of) -> &'static str {
+		watch.target(wanted).label()
+	}
+
+	#[test]
+	fn the_button_says_what_is_in_view() {
+		let anything = Of::Anything;
+		let see = |codes, facts| label(&seeing(codes, facts), &Of::Anything);
+		assert_eq!(see(vec![], false), "Add picture");
+		assert_eq!(see(vec![barcode(CODE)], false), "Add barcode");
+		assert_eq!(see(vec![qr_code(Some(CODE))], false), "Add QR code");
+		assert_eq!(see(vec![], true), "Add nutrition facts");
+		// The number says more than the table, whose values are read with it.
+		assert_eq!(see(vec![barcode(CODE)], true), "Add barcode");
+		// An advertisement is nothing to add.
+		assert_eq!(see(vec![qr_code(None)], false), "Add picture");
+		assert_eq!(see(vec![qr_code(None)], true), "Add nutrition facts");
+		assert_eq!(
+			seeing(vec![barcode(CODE)], false).target(&anything),
+			Target::Code {
+				code: CODE.into(),
+				is_square: false
+			}
+		);
+	}
+
+	#[test]
+	fn a_known_product_only_wants_its_nutrition_facts() {
+		let facts = Of::Facts(CODE.into());
+		let nothing = Watch::default();
+		assert_eq!(label(&nothing, &facts), "Add nutrition facts");
+		let own = seeing(vec![barcode(CODE)], false);
+		assert_eq!(label(&own, &facts), "Add nutrition facts");
+		let other = seeing(vec![barcode(OTHER)], true);
+		assert_eq!(label(&other, &facts), "Add barcode", "another package");
+		let product = Of::Product(Box::default());
+		assert_eq!(label(&other, &product), "Add nutrition facts");
 	}
 
 	#[test]
 	fn a_code_counts_once_it_was_seen_twice() {
 		let mut watch = Watch::default();
-		assert_eq!(watch.see(product(CODE)), None);
+		let mut see = |code: Option<&str>| {
+			watch.see(code.map(barcode).into_iter().collect());
+			label(&watch, &Of::Anything)
+		};
+		assert_eq!(see(Some(CODE)), "Add picture");
 		// A blurred look at the same package.
-		assert_eq!(watch.see(product(OTHER)), None);
-		assert_eq!(watch.see(product(CODE)), None);
-		assert_eq!(watch.see(Found::default()), None, "it was only missed");
-		assert_eq!(watch.see(product(CODE)).as_deref(), Some(CODE));
+		assert_eq!(see(Some(OTHER)), "Add picture");
+		assert_eq!(see(Some(CODE)), "Add picture");
+		assert_eq!(see(None), "Add picture", "it was only missed");
+		assert_eq!(see(Some(CODE)), "Add barcode");
 	}
 
 	#[test]
-	fn going_back_to_the_camera_does_not_open_the_same_package_again() {
-		let mut watch = Watch::default();
-		watch.see(product(CODE));
-		assert!(watch.see(product(CODE)).is_some());
-		for _ in 0..20 {
-			assert_eq!(watch.see(product(CODE)), None);
+	fn what_is_only_missed_for_a_moment_keeps_its_box() {
+		let mut watch = seeing(vec![barcode(CODE)], true);
+		for _ in 1..Watch::CODE_GONE {
+			watch.see(Vec::new());
 		}
-		// Another package is something new.
-		watch.see(product(OTHER));
-		assert_eq!(watch.see(product(OTHER)).as_deref(), Some(OTHER));
-		// And so is the same one, held up again.
-		for _ in 0..Watch::GONE {
-			watch.see(Found::default());
-		}
-		watch.see(product(OTHER));
-		assert!(watch.see(product(OTHER)).is_some());
+		watch.see_facts(None);
+		assert_eq!(watch.outlines(&Target::Picture).len(), 2);
+		watch.see(Vec::new());
+		watch.see_facts(None);
+		assert_eq!(watch.outlines(&Target::Picture), []);
+		assert_eq!(label(&watch, &Of::Anything), "Add picture");
+	}
+
+	#[test]
+	fn everything_in_view_has_a_box_and_one_is_added() {
+		let watch = seeing(
+			vec![barcode(CODE), qr_code(Some(CODE)), qr_code(None)],
+			true,
+		);
+		let outlines = watch.outlines(&watch.target(&Of::Anything));
+		let targets: Vec<bool> = outlines.iter().map(|one| one.is_target).collect();
+		assert_eq!(targets, [true, false, false, false]);
+		let mut keys: Vec<&str> = outlines.iter().map(|one| one.key.as_str()).collect();
+		keys.dedup();
+		assert_eq!(keys.len(), 4, "{keys:?}");
+		assert_eq!(path(at(0.0)), "M20.0 30.0L60.0 30.0L60.0 50.0L20.0 50.0Z");
 	}
 
 	#[test]
 	fn looking_at_nothing_changes_nothing() {
 		let mut watch = Watch::default();
-		for _ in 0..Watch::GONE {
-			watch.see(Found::default());
+		for _ in 0..Watch::CODE_GONE {
+			watch.see(Vec::new());
+			watch.see_facts(None);
 		}
 		let before = watch.clone();
-		watch.see(Found::default());
+		watch.see(Vec::new());
+		watch.see_facts(None);
 		assert_eq!(watch, before, "or the page would be drawn at every look");
 	}
 
 	#[test]
 	fn a_code_that_names_no_product_is_mentioned_while_it_is_there() {
-		let mut watch = Watch::default();
-		let advertisement = Found {
-			product: None,
-			other_code: true,
-		};
-		assert_eq!(watch.see(advertisement), None);
-		assert!(watch.names_nothing);
-		watch.see(Found::default());
-		assert!(!watch.names_nothing);
+		assert!(seeing(vec![qr_code(None)], false).names_nothing());
+		assert!(!seeing(vec![barcode(CODE), qr_code(None)], false).names_nothing());
+		assert!(!Watch::default().names_nothing());
 	}
 
 	#[test]
@@ -1034,7 +1343,8 @@ mod tests {
 				config.voice.image_ollama_model = "vision".into();
 				config
 			});
-			let tracker = super::super::use_tracker(config, store, search::Sources::default());
+			let sources = offline(&store);
+			let tracker = super::super::use_tracker(config, store, sources);
 			let phase = use_signal(|| "");
 			use_future(move || {
 				let (of, result) = (of.clone(), result.clone());
@@ -1086,12 +1396,17 @@ mod tests {
 			code: CODE.into(),
 			..Food::default()
 		}));
-		for of in [Of::Code(CODE.into()), Of::Facts(CODE.into()), nameless] {
+		for of in [
+			Of::Code(CODE.into()),
+			Of::Label,
+			Of::Facts(CODE.into()),
+			nameless,
+		] {
 			let wants_facts = of.wants_facts();
 			let (left, sent) = read_as(of.clone());
 			assert!(!sent, "{of:?}");
 			let left = left.unwrap();
-			assert_eq!(left.code.as_deref(), Some(CODE));
+			assert_eq!(left.code, of.clone().code());
 			assert!(left.problem.is_some() || !wants_facts, "it says nothing");
 		}
 	}
@@ -1102,6 +1417,7 @@ mod tests {
 		camera: Camera,
 		left: Leftover,
 		phase: &'static str,
+		watch: Watch,
 	}
 
 	/// Draws the camera's screen as it would be on a phone.
@@ -1113,25 +1429,29 @@ mod tests {
 				camera,
 				left,
 				phase,
+				watch,
 			} = use_context::<Setup>();
 			let store = use_context::<Store>();
 			let config = use_signal(|| config(change));
-			super::super::use_tracker(config, store, search::Sources::default());
+			let sources = offline(&store);
+			super::super::use_tracker(config, store, sources);
 			let reading = use_reading(None);
 			use_hook(move || {
 				let Reading {
 					phase: mut now,
 					left: mut after,
+					watch: mut seen,
 					..
 				} = reading;
 				now.set(phase);
 				after.set(left);
+				seen.set(watch);
 			});
 			rsx! {
 				main { class: "food-page",
 					div { class: "food-screen",
 						Head {}
-						Viewfinder { camera, on_take: |()| {}, on_retry: |()| {} }
+						Viewfinder { camera, on_take: |_| {}, on_retry: |()| {} }
 					}
 				}
 			}
@@ -1151,9 +1471,9 @@ mod tests {
 		html
 	}
 
-	/// Whether "Take picture" can be pressed.
+	/// Whether the button under the camera can be pressed.
 	fn takes(html: &str) -> bool {
-		let (before, _) = html.split_once("Take picture</button>").unwrap();
+		let (before, _) = html.split_once("food-camera-target").unwrap();
 		let button = &before[before.rfind("<button").unwrap()..];
 		!button.contains("disabled")
 	}
@@ -1165,6 +1485,7 @@ mod tests {
 			camera: Camera::Live,
 			left: Leftover::default(),
 			phase: "",
+			watch: Watch::default(),
 		};
 		let html = drawn("camera", live.clone());
 		assert!(
@@ -1188,6 +1509,56 @@ mod tests {
 	}
 
 	#[test]
+	fn boxes_are_drawn_over_what_the_button_adds() {
+		let draw = |name: &str, watch| {
+			drawn(
+				name,
+				Setup {
+					change: with_model,
+					camera: Camera::Live,
+					left: Leftover::default(),
+					phase: "",
+					watch,
+				},
+			)
+		};
+		for (name, watch, says, boxes) in [
+			("camera-nothing", Watch::default(), "Add picture", 0),
+			(
+				"camera-barcode",
+				seeing(vec![barcode(CODE)], false),
+				"Add barcode",
+				1,
+			),
+			(
+				"camera-qr",
+				seeing(vec![qr_code(Some(CODE))], false),
+				"Add QR code",
+				1,
+			),
+			(
+				"camera-facts",
+				seeing(vec![], true),
+				"Add nutrition facts",
+				1,
+			),
+			(
+				"camera-both",
+				seeing(vec![barcode(CODE), qr_code(None)], true),
+				"Add barcode",
+				3,
+			),
+		] {
+			let html = draw(name, watch);
+			assert!(html.contains(says), "{name}: {html}");
+			assert_eq!(html.matches("food-camera-box\"").count(), boxes, "{name}");
+			let targets = html.matches(r#"data-target="true""#).count();
+			assert_eq!(targets, boxes.min(1), "{name}: {html}");
+			assert!(takes(&html));
+		}
+	}
+
+	#[test]
 	fn a_barcode_nobody_knows_asks_for_its_nutrition_facts_and_sends_nothing() {
 		let html = drawn(
 			"camera-unknown",
@@ -1199,6 +1570,7 @@ mod tests {
 					problem: None,
 				},
 				phase: "",
+				watch: Watch::default(),
 			},
 		);
 		for part in [CODE, "Scan again", "Create custom food", "nutrition facts"] {
@@ -1216,6 +1588,7 @@ mod tests {
 				camera: Camera::Off(refusal("NotAllowedError")),
 				left: Leftover::default(),
 				phase: "",
+				watch: Watch::default(),
 			},
 		);
 		for part in [r#"role="alert""#, "Try again", "Upload a picture"] {

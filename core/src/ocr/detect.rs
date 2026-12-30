@@ -6,7 +6,7 @@ use image::RgbImage;
 use ort::session::Session;
 
 /// A smaller picture is made larger, until its short side is this long.
-const SIDE: u32 = 736;
+pub const SIDE: u32 = 736;
 /// From how likely on a pixel belongs to a line.
 const LIKELY: f32 = 0.3;
 /// The least a line has to have on average.
@@ -214,10 +214,15 @@ fn ordered(mut corners: [Point; 4]) -> [Point; 4] {
 	[a, b, c, d]
 }
 
-/// The corners of each line of text in a picture, from the top down.
-pub fn lines(picture: &RgbImage, session: &mut Session) -> Result<Vec<[Point; 4]>, String> {
+/// The corners of each line of text in a picture, from the top down. Its short
+/// side is made at least `side` long.
+pub fn lines(
+	picture: &RgbImage,
+	session: &mut Session,
+	side: u32,
+) -> Result<Vec<[Point; 4]>, String> {
 	let (width, height) = picture.dimensions();
-	let ratio = (SIDE as f32 / width.min(height) as f32).max(1.0);
+	let ratio = (side as f32 / width.min(height) as f32).max(1.0);
 	let (scaled_width, scaled_height) = pixels::by_32(width, height, ratio);
 	let scaled = pixels::resized(picture, scaled_width, scaled_height);
 	let (columns, rows) = (scaled_width as usize, scaled_height as usize);

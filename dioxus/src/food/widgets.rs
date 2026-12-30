@@ -54,6 +54,10 @@ pub enum Icon {
 	Repeat,
 	Speaker,
 	Info,
+	Barcode,
+	QrCode,
+	/// The table on a package.
+	Facts,
 }
 
 impl Icon {
@@ -128,6 +132,11 @@ impl Icon {
 				"M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"
 			}
 			Self::Info => "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5.5M12 7.8v.01",
+			Self::Barcode => "M4 5.5v13M7.2 5.5v13M10.4 5.5v13M13.6 5.5v13M16.8 5.5v13M20 5.5v13",
+			Self::QrCode => {
+				"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3M20 14v.01M14 20v.01M17 20h3v-3"
+			}
+			Self::Facts => "M5 3.5h14v17H5zM5 8.5h14M8 12.5h4.5M16 12.5v.01M8 16.5h4.5M16 16.5v.01",
 		}
 	}
 }

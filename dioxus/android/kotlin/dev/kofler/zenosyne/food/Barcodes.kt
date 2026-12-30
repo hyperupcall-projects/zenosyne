@@ -46,9 +46,11 @@ object Barcodes {
         val picture = open(photo) ?: error("This picture could not be opened. Try another.")
         val turn = turn(photo)
         var found = look(picture, turn)
+        var seen = picture.width to picture.height
         if (found.isEmpty() && JSONObject(input).getBoolean("thorough") && maxOf(picture.width, picture.height) <= SMALL) {
             val larger = Bitmap.createScaledBitmap(picture, picture.width * 2, picture.height * 2, true)
             found = look(larger, turn)
+            seen = larger.width to larger.height
             larger.recycle()
         }
         picture.recycle()
@@ -56,7 +58,7 @@ object Barcodes {
         for (code in found) {
             val text = code.rawValue ?: continue
             val square = code.format == Barcode.FORMAT_QR_CODE || code.format == Barcode.FORMAT_DATA_MATRIX
-            codes.put(JSONObject().put("square", square).put("text", text))
+            codes.put(JSONObject().put("square", square).put("text", text).put("corners", corners(code, seen, turn)))
         }
         JSONObject().put("codes", codes).toString()
     } catch (error: Throwable) {
@@ -66,6 +68,18 @@ object Barcodes {
 
     private fun look(picture: Bitmap, turn: Int): List<Barcode> =
         Tasks.await(scanner.process(InputImage.fromBitmap(picture, turn)), 30, TimeUnit.SECONDS)
+
+    /** Where a code is, as shares of the upright picture, or null. */
+    private fun corners(code: Barcode, seen: Pair<Int, Int>, turn: Int): JSONArray? {
+        val points = code.cornerPoints?.takeIf { it.size == 4 } ?: return null
+        // ML Kit says where it is once the picture is turned.
+        val (width, height) = if (turn % 180 == 0) seen else seen.second to seen.first
+        val corners = JSONArray()
+        for (point in points) {
+            corners.put(JSONArray().put(point.x.toDouble() / width).put(point.y.toDouble() / height))
+        }
+        return corners
+    }
 
     private fun open(photo: ByteArray): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -657,9 +657,13 @@ fn parts(text: &str, at: impl Fn(f32) -> f32) -> Vec<Part> {
 	parts
 }
 
+type Corners = [(f32, f32); 4];
+
 /// A line of text, turned so that the label is upright.
 struct Placed<'a> {
 	text: &'a str,
+	/// Where it is in the picture.
+	corners: Corners,
 	left: f32,
 	right: f32,
 	middle: f32,
@@ -714,6 +718,7 @@ fn placed(lines: &[Line]) -> Vec<Placed<'_>> {
 			}
 			Some(Placed {
 				text: &line.text,
+				corners: line.corners,
 				left: center.0 - along.0 / 2.0,
 				right: center.0 + along.0 / 2.0,
 				middle: center.1,
@@ -935,6 +940,67 @@ fn off(kcal: f64, macros: Option<f64>) -> f64 {
 	macros.map_or(0.0, |macros| (kcal - macros).abs() / macros.max(20.0))
 }
 
+/// How many nutrients with an amount make nutrition facts. A list of ingredients
+/// also names some, but seldom says how much there is of them.
+pub const LEAST_NAMES: usize = 3;
+/// How many rows without one may be between two nutrients of one table.
+const GAP: usize = 3;
+
+/// The corners of the nutrition facts in these lines, from the start of their
+/// text and clockwise, or `None` when there are none.
+pub fn outline(lines: &[Line]) -> Option<Corners> {
+	let rows = rows(placed(lines));
+	let read = read(&rows);
+	let mut found: Vec<(usize, Name)> = read
+		.hits
+		.iter()
+		.filter(|hit| matches!(hit.name, Of(_) | Salt) && !hit.values.is_empty())
+		.map(|hit| (hit.row, hit.name))
+		.chain(
+			read.energy
+				.iter()
+				.map(|(row, _)| (*row, Of(Nutrient::Energy))),
+		)
+		.collect();
+	found.sort_by_key(|(row, _)| *row);
+	// What is named elsewhere on the package is not in the table.
+	let table = found
+		.chunk_by(|(above, _), (below, _)| below - above <= GAP)
+		.map(|table| {
+			let mut names: Vec<Name> = Vec::new();
+			for (_, name) in table {
+				if !names.contains(name) {
+					names.push(*name);
+				}
+			}
+			(names.len(), table)
+		})
+		.max_by_key(|(names, _)| *names)
+		.filter(|(names, _)| *names >= LEAST_NAMES)?
+		.1;
+	let (first, last) = (table.first()?.0, table.last()?.0);
+	let lines: Vec<&Placed> = rows[first..=last].iter().flatten().collect();
+
+	let along = lines.iter().fold((0.0, 0.0), |(x, y), line| {
+		let [a, b, ..] = line.corners;
+		(x + b.0 - a.0, y + b.1 - a.1)
+	});
+	let size = along.0.hypot(along.1).max(f32::EPSILON);
+	let (cos, sin) = (along.0 / size, along.1 / size);
+	let room = lines.iter().map(|line| line.height).sum::<f32>() / lines.len() as f32 / 2.0;
+	let (mut low, mut high) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+	for (x, y) in lines.iter().flat_map(|line| line.corners) {
+		let (x, y) = (x * cos + y * sin, y * cos - x * sin);
+		low = (low.0.min(x), low.1.min(y));
+		high = (high.0.max(x), high.1.max(y));
+	}
+	let (low, high) = ((low.0 - room, low.1 - room), (high.0 + room, high.1 + room));
+	Some(
+		[low, (high.0, low.1), high, (low.0, high.1)]
+			.map(|(x, y)| (x * cos - y * sin, x * sin + y * cos)),
+	)
+}
+
 /// The food whose nutrition facts are in these lines, with its values for
 /// 100 g or 100 ml. `None` when there are none, and an error when they are of
 /// no use.
@@ -1137,8 +1203,11 @@ mod tests {
 	/// A label whose rows hold texts at so many letters from the left, turned
 	/// by `slope`.
 	fn label(slope: f32, rows: &[&[(f32, &str)]]) -> Result<Option<Food>, String> {
-		let lines: Vec<Line> = rows
-			.iter()
+		read_lines(&printed(slope, rows))
+	}
+
+	fn printed(slope: f32, rows: &[&[(f32, &str)]]) -> Vec<Line> {
+		rows.iter()
 			.enumerate()
 			.flat_map(|(row, texts)| {
 				texts.iter().map(move |(left, text)| {
@@ -1157,8 +1226,49 @@ mod tests {
 					}
 				})
 			})
-			.collect();
-		read_lines(&lines)
+			.collect()
+	}
+
+	#[test]
+	fn nutrition_facts_are_outlined_where_they_are() {
+		let rows: &[&[(f32, &str)]] = &[
+			&[(0.0, "Oat biscuits")],
+			&[(0.0, "Ingredients: oats, sugar, salt, milk protein")],
+			&[(0.0, "Keep in a dry place")],
+			&[(0.0, "Made in Austria")],
+			&[(0.0, "Best before: see the lid")],
+			&[(0.0, "Energy"), (30.0, "1912 kJ")],
+			&[(0.0, "Fat"), (30.0, "16 g")],
+			&[(0.0, "Carbohydrate"), (30.0, "66 g")],
+			&[(0.0, "Protein"), (30.0, "8.2 g")],
+		];
+		let [a, b, c, d] = outline(&printed(0.0, rows)).unwrap();
+		// From the fifth row to the end, with some room around it.
+		assert!((230.0..250.0).contains(&a.1), "{a:?}");
+		assert!((360.0..375.0).contains(&d.1), "{d:?}");
+		assert!((485.0..500.0).contains(&a.0) && b.0 > 865.0);
+		assert_eq!((a.1, b.0), (b.1, c.0), "it is upright");
+
+		// It is as tilted as the label.
+		let [a, b, ..] = outline(&printed(0.1, rows)).unwrap();
+		let slope = (b.1 - a.1) / (b.0 - a.0);
+		assert!((slope - 0.1).abs() < 0.01, "{slope}");
+	}
+
+	#[test]
+	fn other_text_is_no_nutrition_facts() {
+		assert_eq!(outline(&[]), None);
+		let ingredients = printed(
+			0.0,
+			&[
+				&[(0.0, "Ingredients: wheat flour, sugar, palm fat")],
+				&[(0.0, "salt, skimmed milk protein, fiber")],
+				&[(0.0, "Net weight 250 g")],
+			],
+		);
+		assert_eq!(outline(&ingredients), None);
+		let two = printed(0.0, &[&[(0.0, "Fat 3 g")], &[(0.0, "Protein 12 g")]]);
+		assert_eq!(outline(&two), None);
 	}
 
 	fn food(rows: &[&[(f32, &str)]]) -> Food {

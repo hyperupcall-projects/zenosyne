@@ -23,6 +23,21 @@ pub struct Found {
 	pub other_code: bool,
 }
 
+/// Where something is in a picture: its corners in order around it, as shares
+/// of the picture's width and height.
+pub type Corners = [(f32, f32); 4];
+
+/// A code in front of the camera.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sight {
+	/// A QR code or a Data Matrix, and not a barcode.
+	pub is_square: bool,
+	/// The number of the product, if it says.
+	pub product: Option<String>,
+	/// Unknown where `rxing` looks for them, which no camera does.
+	pub corners: Option<Corners>,
+}
+
 /// The most certain number: that of a barcode, and else of a QR code.
 fn chosen(codes: &[Code]) -> Found {
 	let number = |qr: bool| {
@@ -44,6 +59,7 @@ struct Code {
 	/// A QR code or a Data Matrix, which can hold any text.
 	is_square: bool,
 	text: String,
+	corners: Option<Corners>,
 }
 
 /// The number of a product in what a code holds. Codes on packages have it by
@@ -104,23 +120,34 @@ pub fn read(bytes: &[u8]) -> Result<Found, String> {
 	Ok(chosen(&codes(bytes, true)?))
 }
 
-/// The same for one of many looks through a camera. It is quicker, but misses a
-/// code that is far away, which will be held closer.
-pub fn glance(bytes: &[u8]) -> Result<Found, String> {
-	Ok(chosen(&codes(bytes, false)?))
+/// All codes in one of many looks through a camera, the most certain number
+/// first. It is quicker, but misses a code that is far away, which will be held
+/// closer.
+pub fn glance(bytes: &[u8]) -> Result<Vec<Sight>, String> {
+	Ok(sights(codes(bytes, false)?))
 }
 
-#[cfg(target_os = "android")]
-fn codes(bytes: &[u8], thorough: bool) -> Result<Vec<Code>, String> {
-	use serde_json::{Value, json};
-	let answer = crate::android::run_with(
-		"dev.kofler.zenosyne.food.Barcodes",
-		&json!({ "thorough": thorough }),
-		bytes,
-		"barcodes",
-	)
-	.map_err(|error| error.to_string())?;
-	Ok(answer["codes"]
+fn sights(codes: Vec<Code>) -> Vec<Sight> {
+	let mut sights: Vec<Sight> = codes
+		.into_iter()
+		.map(|code| Sight {
+			is_square: code.is_square,
+			product: product_number(&code.text),
+			corners: code.corners,
+		})
+		.collect();
+	sights.sort_by_key(|sight| (sight.product.is_none(), sight.is_square));
+	sights
+}
+
+/// What `Barcodes.kt` found.
+#[cfg(any(target_os = "android", test))]
+fn answered(answer: &serde_json::Value) -> Vec<Code> {
+	let corners = |code: &serde_json::Value| {
+		let corners: Vec<(f32, f32)> = serde_json::from_value(code["corners"].clone()).ok()?;
+		corners.try_into().ok()
+	};
+	answer["codes"]
 		.as_array()
 		.into_iter()
 		.flatten()
@@ -128,9 +155,22 @@ fn codes(bytes: &[u8], thorough: bool) -> Result<Vec<Code>, String> {
 			Some(Code {
 				is_square: code["square"].as_bool()?,
 				text: code["text"].as_str().map(str::to_owned)?,
+				corners: corners(code),
 			})
 		})
-		.collect())
+		.collect()
+}
+
+#[cfg(target_os = "android")]
+fn codes(bytes: &[u8], thorough: bool) -> Result<Vec<Code>, String> {
+	let answer = crate::android::run_with(
+		"dev.kofler.zenosyne.food.Barcodes",
+		&serde_json::json!({ "thorough": thorough }),
+		bytes,
+		"barcodes",
+	)
+	.map_err(|error| error.to_string())?;
+	Ok(answered(&answer))
 }
 
 #[cfg(not(target_os = "android"))]
@@ -190,7 +230,11 @@ fn decoded(picture: &image::DynamicImage, is_square: bool) -> Option<Code> {
 		.ok()?;
 	let text = found.getText().to_owned();
 	// Bars are sometimes seen where there are none.
-	(is_square || is_valid(&text)).then_some(Code { is_square, text })
+	(is_square || is_valid(&text)).then_some(Code {
+		is_square,
+		text,
+		corners: None,
+	})
 }
 
 #[cfg(test)]
@@ -266,8 +310,27 @@ mod tests {
 	#[test]
 	fn a_glance_reads_a_code_held_close() {
 		let picture = encoded(&drawn("7394376616228"), ImageFormat::Jpeg);
-		assert_eq!(glance(&picture), read(&picture));
-		assert!(glance(&picture).unwrap().product.is_some());
+		let seen = glance(&picture).unwrap();
+		assert_eq!(seen[0].product, read(&picture).unwrap().product);
+		assert!(seen[0].product.is_some() && !seen[0].is_square);
+	}
+
+	#[test]
+	fn every_code_in_view_has_its_place() {
+		let place = serde_json::json!([[0.1, 0.2], [0.5, 0.2], [0.5, 0.4], [0.1, 0.4]]);
+		let codes = answered(&serde_json::json!({"codes": [
+			{"square": true, "text": "https://example.com/win", "corners": place},
+			{"square": true, "text": "(01)07394376616228", "corners": [[0.1, 0.2]]},
+			{"square": false, "text": "7394376616228", "corners": place},
+		]}));
+		let seen = sights(codes);
+		let kinds: Vec<_> = seen
+			.iter()
+			.map(|sight| (sight.is_square, sight.product.is_some()))
+			.collect();
+		assert_eq!(kinds, [(false, true), (true, true), (true, false)]);
+		assert_eq!(seen[0].corners.unwrap()[2], (0.5, 0.4));
+		assert_eq!(seen[1].corners, None, "it has no four corners");
 	}
 
 	#[test]
@@ -350,6 +413,7 @@ mod tests {
 		let code = |is_square, text: &str| Code {
 			is_square,
 			text: text.into(),
+			corners: None,
 		};
 		let found = chosen(&[
 			code(true, "https://a.example/01/00012345678905"),

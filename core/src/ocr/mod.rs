@@ -88,11 +88,11 @@ fn failed(error: impl std::fmt::Display) -> String {
 	"The text in the picture could not be read.".to_owned()
 }
 
-fn session(model: &[u8]) -> Result<Session, String> {
+fn session(model: &[u8], most_threads: usize) -> Result<Session, String> {
 	let threads = std::thread::available_parallelism().map_or(1, usize::from);
 	Session::builder(runtime()?)
 		.map_err(failed)?
-		.with_intra_threads(threads.min(MOST_THREADS))
+		.with_intra_threads(threads.min(most_threads))
 		.map_err(failed)?
 		.commit_from_memory(model)
 		.map_err(failed)
@@ -117,15 +117,19 @@ pub fn read(picture: &RgbImage, models: Models) -> Result<Vec<Line>, String> {
 	let (width, height) = picture.dimensions();
 	let scaled = pixels::within(picture, SHORTEST, LONGEST);
 	let picture = scaled.as_ref().unwrap_or(picture);
-	let boxes = detect::lines(picture, &mut session(models.detect)?)?;
+	let boxes = detect::lines(
+		picture,
+		&mut session(models.detect, MOST_THREADS)?,
+		detect::SIDE,
+	)?;
 	if boxes.is_empty() {
 		return Ok(Vec::new());
 	}
 	let lines = recognize::read(
 		picture,
 		boxes,
-		&mut session(models.turn)?,
-		&mut session(models.recognize)?,
+		&mut session(models.turn, MOST_THREADS)?,
+		&mut session(models.recognize, MOST_THREADS)?,
 	)?;
 	let (across, down) = (
 		width as f32 / picture.width() as f32,
@@ -139,6 +143,62 @@ pub fn read(picture: &RgbImage, models: Models) -> Result<Vec<Line>, String> {
 			..line
 		})
 		.collect())
+}
+
+/// Reads many small pictures one after the other, such as those of a camera. It
+/// keeps the models loaded, which takes longer than a look, and leaves out what
+/// a closer look would need.
+pub struct Glancer {
+	detect: Session,
+	turn: Session,
+	recognize: Session,
+}
+
+impl Glancer {
+	/// The longest side of what is looked at.
+	const LONGEST: u32 = 960;
+	/// The rest of the phone's cores are for the camera and the page.
+	const THREADS: usize = 2;
+	/// The most lines that are read. Around a table, there can be a whole package
+	/// of small print.
+	const LINES: usize = 40;
+
+	pub fn new(models: Models) -> Result<Self, String> {
+		let session = |model| session(model, Self::THREADS);
+		Ok(Self {
+			detect: session(models.detect)?,
+			turn: session(models.turn)?,
+			recognize: session(models.recognize)?,
+		})
+	}
+
+	/// The text in a picture. Nothing is read when there are fewer than `least`
+	/// lines. The size is that of the picture the corners are in.
+	pub fn read(
+		&mut self,
+		picture: &RgbImage,
+		least: usize,
+	) -> Result<(Vec<Line>, (u32, u32)), String> {
+		let scaled = pixels::within(picture, SHORTEST, Self::LONGEST);
+		let picture = scaled.as_ref().unwrap_or(picture);
+		let mut boxes = detect::lines(picture, &mut self.detect, SHORTEST)?;
+		if boxes.len() < least {
+			return Ok((Vec::new(), picture.dimensions()));
+		}
+		// The largest are what the camera is held to.
+		boxes.sort_by(|a, b| height(b).total_cmp(&height(a)));
+		boxes.truncate(Self::LINES);
+		let lines = recognize::read(picture, boxes, &mut self.turn, &mut self.recognize)?;
+		let lines = lines
+			.into_iter()
+			.filter(|line| line.score >= LEAST_SCORE && !line.text.trim().is_empty())
+			.collect();
+		Ok((lines, picture.dimensions()))
+	}
+}
+
+fn height([a, _, _, d]: &[(f32, f32); 4]) -> f32 {
+	(a.0 - d.0).hypot(a.1 - d.1)
 }
 
 #[cfg(test)]

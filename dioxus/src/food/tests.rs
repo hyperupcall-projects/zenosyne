@@ -151,6 +151,24 @@ fn burn(store: &Store, date: NaiveDate, kcal: f64) {
 		.unwrap();
 }
 
+/// Sources that reach no server but this machine's discard port, where nothing
+/// listens, with a sign-in that is this test's own.
+pub fn offline(store: &Store) -> Sources {
+	use zenosyne_core::food::{open_food_facts, usda};
+	let nowhere = || "http://127.0.0.1:9".to_owned();
+	Sources {
+		products: open_food_facts::Servers {
+			search: nowhere(),
+			products: nowhere(),
+		},
+		foods: usda::Server {
+			url: nowhere(),
+			key: "test".into(),
+		},
+		account: account(store),
+	}
+}
+
 #[component]
 fn Harness(
 	config: Callback<(), Config>,
@@ -158,11 +176,7 @@ fn Harness(
 	prepare: Callback<Tracker>,
 ) -> Element {
 	let config = use_signal(|| config.call(()));
-	// The sign-in is this test's own too.
-	let sources = Sources {
-		account: account(&store.peek()),
-		..Sources::default()
-	};
+	let sources = offline(&store.peek());
 	let tracker = use_tracker(config, store.peek().clone(), sources);
 	use_loading(tracker);
 	use_hook(|| prepare.call(tracker));
@@ -468,7 +482,8 @@ fn the_calendar_marks_how_the_days_went() {
 	#[component]
 	fn Root() -> Element {
 		let store = use_context::<Store>();
-		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		let sources = offline(&store);
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
 		use_loading(tracker);
 		rsx! {
 			main { class: "food-page",
@@ -648,7 +663,8 @@ fn each_add_choice_opens_its_screen_for_the_day_in_view() {
 	#[component]
 	fn Root() -> Element {
 		let Route(store, handle) = use_context::<Route>();
-		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		let sources = offline(&store);
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
 		use_hook(|| {
 			yesterday(tracker);
 			handle.set(Some(tracker));
@@ -744,7 +760,8 @@ fn after(work: fn(Tracker), check: fn(Tracker) -> bool) {
 	#[component]
 	fn Root() -> Element {
 		let Setup(store, work, check, content) = use_context::<Setup>();
-		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		let sources = offline(&store);
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
 		use_loading(tracker);
 		use_future(move || {
 			let content = content.clone();
@@ -883,7 +900,8 @@ fn back_returns_from_water_without_discarding_the_draft() {
 	#[component]
 	fn Root() -> Element {
 		let store = use_context::<Store>();
-		let tracker = use_tracker(use_signal(|| config(unchanged)), store, Sources::default());
+		let sources = offline(&store);
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
 		use_hook(|| {
 			tracker.start(Screen::Manual);
 			let mut draft = tracker.draft;
@@ -1374,10 +1392,7 @@ fn back_asks_before_a_typed_sign_in_is_lost() {
 	#[component]
 	fn Root() -> Element {
 		let store = use_context::<Store>();
-		let sources = Sources {
-			account: account(&store),
-			..Sources::default()
-		};
+		let sources = offline(&store);
 		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
 		use_hook(|| {
 			let mut dialog = tracker.dialog;
