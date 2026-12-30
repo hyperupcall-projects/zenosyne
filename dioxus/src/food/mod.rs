@@ -54,6 +54,7 @@ use crate::ai_input::CaptureIcons;
 use crate::editor::worker;
 use crate::fan::{Circle, fan};
 use crate::tracker_nav;
+pub(crate) use detail::open_page;
 use dialogs::Dialog;
 use widgets::{Icon, icon};
 

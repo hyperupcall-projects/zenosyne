@@ -153,8 +153,14 @@ for 2 minutes and "Walk" for 1. It starts over when it is through.
 | --- | --- |
 | OpenStreetMap | From its servers, as most know it |
 | Humanitarian | From the Humanitarian OpenStreetMap Team's servers |
+| Mapbox | Mapbox Outdoors, with paths, hills and contours. Needs a token |
 | Offline maps | From map files on the phone, with no connection |
 | No map | Only the route |
+
+**Mapbox** uses the same [access token](./setup.md#mapbox-optional) as place search and
+travel times. It can be entered under **Settings → Map and route** too. Mapbox counts
+each square of the map it sends, and charges your account for what goes over its free
+monthly amount.
 
 For **Offline maps**, download the files of your region for
 [mapsforge](https://github.com/mapsforge/mapsforge/blob/master/docs/Mapsforge-Maps.md)
@@ -163,7 +169,8 @@ and route**. A theme (`.xml`, or a `.zip` of one) in the
 same folder is used to draw them.
 
 What was seen of an online map is kept for two weeks in up to 150 MB, and older
-copies are still shown without a connection.
+copies are still shown without a connection. Those from Mapbox are kept for 12 hours,
+as its server asks, and not shown after that.
 
 ## Files and backups
 
@@ -210,7 +217,7 @@ you live.
 
 | To | What |
 | --- | --- |
-| The servers of the map you chose | Which part of the map is on the screen, with the name `Zenosyne` and its version. **Offline maps** and **No map** ask nobody |
+| The servers of the map you chose | Which part of the map is on the screen, with the name `Zenosyne` and its version. Mapbox also gets your token. **Offline maps** and **No map** ask nobody |
 | OpenStreetMap | A route you give to it |
 | A server you entered under Files and backups | The workouts or backups you chose |
 | Your sync server | What is recorded, like all other shared data |

@@ -7,7 +7,7 @@ use base64::Engine as _;
 use dioxus::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
-use zenosyne_core::fitness::profile::RouteStyleUse;
+use zenosyne_core::fitness::profile::{MapStyle, RouteStyleUse};
 use zenosyne_core::fitness::series::{self, Chart};
 use zenosyne_core::fitness::{Fact, gpx};
 
@@ -83,6 +83,7 @@ pub fn Share(id: String) -> Element {
 		"when": date,
 		"facts": facts,
 		"credit": settings.map.credit(),
+		"logo": (settings.map == MapStyle::Mapbox).then(map::mapbox_logo),
 	});
 	let name = {
 		let data = tracker.data.read();

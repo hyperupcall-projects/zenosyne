@@ -115,6 +115,8 @@ pub enum MapStyle {
 	#[default]
 	Standard,
 	Humanitarian,
+	/// Mapbox Outdoors, with the token that searches for places too.
+	Mapbox,
 	/// Drawn on the phone from files in its map folder.
 	Offline,
 	/// The route alone, asking no server for anything.
@@ -122,9 +124,10 @@ pub enum MapStyle {
 }
 
 impl MapStyle {
-	pub const ALL: [Self; 4] = [
+	pub const ALL: [Self; 5] = [
 		Self::Standard,
 		Self::Humanitarian,
+		Self::Mapbox,
 		Self::Offline,
 		Self::Blank,
 	];
@@ -133,6 +136,7 @@ impl MapStyle {
 		match self {
 			Self::Standard => "OpenStreetMap",
 			Self::Humanitarian => "Humanitarian",
+			Self::Mapbox => "Mapbox",
 			Self::Offline => "Offline maps",
 			Self::Blank => "No map",
 		}

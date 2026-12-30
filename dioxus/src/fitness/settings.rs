@@ -17,6 +17,7 @@ use zenosyne_core::fitness::profile::{
 use zenosyne_core::fitness::steps::Threshold;
 use zenosyne_core::fitness::units::trimmed;
 use zenosyne_core::fitness::{DeviceSettings, Settings as Shared, osm, tiles};
+use zenosyne_core::sealed::Token;
 
 use super::{Screen as Over, ScreenHead, Tracker, configure, device, files};
 use crate::editor::worker;
@@ -24,6 +25,8 @@ use crate::food::widgets::{Icon, Toggle, choices, icon, parse, row, segments};
 
 /// Where maps for the whole world can be had for nothing.
 const MAPS: &str = "https://ftp-stud.hs-esslingen.de/pub/Mirrors/download.mapsforge.org/maps/v5/";
+const MAPBOX_TOKENS: &str = "https://account.mapbox.com/access-tokens/";
+const MAPBOX_PRICES: &str = "https://www.mapbox.com/pricing";
 const FITOTRACK: &str = "https://codeberg.org/jannis/FitoTrack";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -818,6 +821,7 @@ fn Maps() -> Element {
 	let note = |style: MapStyle| match style {
 		MapStyle::Standard => "The map everybody knows, over the internet",
 		MapStyle::Humanitarian => "Larger names and paths, over the internet",
+		MapStyle::Mapbox => "Paths, hills and contours, over the internet with your own token",
 		MapStyle::Offline => "From files on this phone, without internet",
 		MapStyle::Blank => "Only the route. No map server learns where you are.",
 	};
@@ -835,6 +839,28 @@ fn Maps() -> Element {
 				Some(settings.map_theme),
 				set(tracker, |settings, theme| settings.map_theme = theme),
 			)}
+		}
+		if settings.map == MapStyle::Mapbox {
+			section { class: "food-card",
+				crate::sealed_token::SealedTokenField {
+					config: tracker.config,
+					token: Token::Mapbox,
+					id: "fitness-mapbox-token",
+					label: "Mapbox access token",
+					placeholder: "pk.…",
+					info: "Use a public token. It is the one that searches for places and works out trips, so a change here is a change there. Set the encryption password in the app's settings, under Application, to save or unlock it. It saves as you type; clear it to remove it.",
+					on_saved: move |()| {
+						let mut config = tracker.config;
+						config.set(crate::day::load_config());
+					},
+				}
+				p { class: "hint",
+					"Mapbox counts each square of the map it sends, and charges your account for what goes over its free monthly amount. "
+					{link(tracker, MAPBOX_TOKENS, "Get a token")}
+					" · "
+					{link(tracker, MAPBOX_PRICES, "Prices")}
+				}
+			}
 		}
 		if settings.map == MapStyle::Offline {
 			section { class: "food-card",

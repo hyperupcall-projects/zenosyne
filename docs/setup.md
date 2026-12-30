@@ -9,7 +9,7 @@ Zenosyne talks to a few services you set up yourself. This guide explains each o
 | [Google Cloud OAuth client](#google-cloud-oauth-client) | Calendar, Tasks, Gmail and contacts | Yes |
 | [Google sign-in](#google-sign-in) | Using that client with your account | Yes |
 | [Notes folder](#notes-folder) | Markdown notes | Yes |
-| [Mapbox](#mapbox-optional) | Place search and travel time | No |
+| [Mapbox](#mapbox-optional) | Place search, travel time and a map for workouts | No |
 | [OpenRouter](#openrouter-optional) | AI for voice, images and extraction | No |
 | [Notifications](#notifications-optional) | Reminders and alarms on Android | No |
 | [Fitness Tracker](#fitness-tracker-optional) | Counting your steps on Android | No |
@@ -191,7 +191,7 @@ Notes are plain Markdown files, one per note, in a folder you choose on each dev
 
 ## Mapbox (optional)
 
-A [Mapbox](https://mapbox.com) access token lets you search for places when giving an event or task a location, and work out travel time between events. Without one, locations are plain text and there is no travel time. Mapbox's free tier is plenty for one person.
+A [Mapbox](https://mapbox.com) access token lets you search for places when giving an event or task a location, and work out travel time between events. The [Fitness Tracker](./fitness-tracker.md#maps) can also show its map with it. Without one, locations are plain text and there is no travel time. Mapbox's free tier is plenty for one person.
 
 1. Create a Mapbox account and sign in.
 2. Open [Access tokens](https://account.mapbox.com/access-tokens/).

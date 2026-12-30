@@ -34,6 +34,8 @@
 
     // The squares outlive the maps, so that going back to one is instant.
     const squares = new Map();
+    // Mapbox's have sixteen times the pixels, so fewer of them are kept.
+    const most = key => key.startsWith('mapbox/') ? 64 : 260;
     let loading = 0;
     const waiting = [];
 
@@ -48,7 +50,7 @@
         found = { image: null, failed: false, at: performance.now() };
         squares.set(key, found);
         waiting.push(key);
-        while (squares.size > 260) {
+        while (squares.size > most(key)) {
             const [old, value] = squares.entries().next().value;
             value.image?.close?.();
             squares.delete(old);
@@ -87,6 +89,7 @@
             this.placed = false;
             this.style = 'standard';
             this.closest = 19;
+            this.square = SQUARE;
             this.points = [];
             this.joined = [];
             this.colors = null;
@@ -120,11 +123,12 @@
             this.set(set);
         }
 
-        set({ style, closest, dark, route, more, colors, color, marks, position, follow, fit, still, directions }) {
+        set({ style, closest, square, dark, route, more, colors, color, marks, position, follow, fit, still, directions }) {
             if (directions !== undefined) this.directions = directions;
             if (style !== undefined) {
                 this.style = style;
                 this.closest = closest;
+                this.square = square ?? SQUARE;
             }
             if (dark !== undefined) this.dark = dark;
             if (route) {
@@ -344,8 +348,11 @@
         drawGround(context, ratio) {
             this.element.dataset.dark = this.dark === 'auto' ? isDark(this.element) : this.dark;
             if (this.style === 'blank' || !this.placed) return true;
-            // On a fine screen, closer squares make up for how small it is.
-            const zoom = Math.max(0, Math.min(Math.round(this.zoom + (ratio > 1.5 ? 0.5 : 0)), this.closest));
+            // On a fine screen, closer squares make up for how small it is. Those that
+            // are meant to be wider are fine already, and are from further out.
+            const wider = Math.log2(this.square / SQUARE);
+            const finer = !wider && ratio > 1.5 ? 0.5 : 0;
+            const zoom = Math.max(0, Math.min(Math.round(this.zoom - wider + finer), this.closest));
             const size = SQUARE * 2 ** (this.zoom - zoom);
             const count = 2 ** zoom;
             const left = this.x * count * size - this.width / 2;

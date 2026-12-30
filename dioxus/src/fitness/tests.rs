@@ -6,6 +6,7 @@ use std::time::{Duration as Wait, Instant};
 
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use zenosyne_core::fitness::activity::{CYCLING, Counts, Picture, RUNNING, WALKING};
+use zenosyne_core::fitness::profile::MapStyle;
 use zenosyne_core::fitness::steps::WINDOWS;
 use zenosyne_core::fitness::workout::{Beat, Count, Mark, Pause, Sample};
 use zenosyne_core::fitness::{Fact, Interval, Origin};
@@ -1169,6 +1170,43 @@ fn every_page_of_the_settings_can_be_opened() {
 	for (name, open, ready) in pages {
 		render(name, true, unchanged, open, ready);
 	}
+}
+
+#[test]
+fn mapbox_is_asked_for_a_token_and_credited_with_its_logo_and_links() {
+	fn mapbox(config: &mut Config) {
+		config.fitness.map = MapStyle::Mapbox;
+	}
+	fn with_token(config: &mut Config) {
+		mapbox(config);
+		config.travel.api_key = "pk.test".into();
+	}
+	let open = |tracker: Tracker| tracker.open(Screen::Settings(settings::Page::Map));
+	let html = render("map-mapbox", true, mapbox, open, "Mapbox access token");
+	assert_all(&html, &["free monthly amount", ">Get a token<", ">Prices<"]);
+	let html = render("map-standard", true, unchanged, open, "Purple rain");
+	assert!(!html.contains("Mapbox access token"), "{html}");
+
+	let share = |tracker: Tracker| tracker.open(Screen::Share("workout-1".into()));
+	let html = render("share-mapbox", true, with_token, share, "Numbers on it");
+	assert_all(
+		&html,
+		&[
+			r#"alt="Mapbox""#,
+			">© Mapbox<",
+			">© OpenStreetMap<",
+			">Improve this map<",
+		],
+	);
+	assert!(!html.contains("Add a Mapbox access token"), "{html}");
+	assert!(!html.contains("pk.test"), "the token stays out of the page");
+	let route = |tracker: Tracker| tracker.open(Screen::Route("workout-3".into()));
+	let html = render("route-mapbox", true, with_token, route, "Improve this map");
+	assert!(html.contains(r#"class="fit-map-logo""#), "{html}");
+	let html = render("share-no-token", true, mapbox, share, "Numbers on it");
+	assert!(html.contains("Add a Mapbox access token"), "{html}");
+	let html = render("share-standard", true, unchanged, share, "Numbers on it");
+	assert!(!html.contains("Improve this map"), "{html}");
 }
 
 #[test]

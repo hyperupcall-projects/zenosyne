@@ -85,6 +85,15 @@ async function picture(map) {
     context.fillStyle = 'rgba(255, 255, 255, 0.72)';
     context.font = font(400, 2.3);
     context.fillText('Zenosyne', 5 * unit, height - 3.6 * unit);
+    if (SHARED.logo) {
+        // Mapbox wants its logo on every picture of its map.
+        const logo = new Image();
+        logo.src = SHARED.logo;
+        await logo.decode();
+        const tall = 4 * unit, wide = tall * logo.width / logo.height;
+        const beside = 8 * unit + context.measureText('Zenosyne').width;
+        context.drawImage(logo, beside, height - 6.2 * unit, wide, tall);
+    }
     context.textAlign = 'right';
     context.fillText(SHARED.credit, 95 * unit, height - 3.6 * unit, 70 * unit);
     return canvas.toDataURL('image/png').split(',')[1];

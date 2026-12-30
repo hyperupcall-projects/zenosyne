@@ -759,6 +759,44 @@
     pointer-events: none;
 }
 
+/* Mapbox's, over the button that opens a still map. */
+.fit-map-links {
+    z-index: 1;
+    display: flex;
+    pointer-events: auto;
+}
+
+:is(.food-page, .food-dialog) .fit-map-links button {
+    appearance: none;
+    padding: 4px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.fit-map-logo {
+    position: absolute;
+    left: 8px;
+    bottom: 28px;
+    pointer-events: none;
+}
+
+.fit-map-missing {
+    position: absolute;
+    /* Beside the buttons. */
+    inset: auto 68px 50% 16px;
+    margin: 0;
+    padding: 8px 12px;
+    text-align: center;
+    background: var(--card);
+    color: var(--on-card);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-tracker);
+    pointer-events: none;
+}
+
 .fit-map-buttons {
     position: absolute;
     top: 12px;
@@ -1165,6 +1203,7 @@
 /* As `share.js` draws it. */
 .fit-share {
     position: relative;
+    isolation: isolate;
     width: min(100%, 420px);
     aspect-ratio: 4 / 5;
     margin: 0 auto;
@@ -1172,6 +1211,11 @@
     color: #fff;
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-tracker);
+}
+
+/* Who made the map is said over the shade that the numbers are on. */
+.fit-share .fit-map {
+    isolation: auto;
 }
 
 .fit-share .fit-map-buttons {
@@ -1183,6 +1227,11 @@
     right: 0;
     color: rgb(255 255 255 / 0.72);
     background: transparent;
+    z-index: 1;
+}
+
+.fit-share .fit-map-logo {
+    bottom: 4px;
     z-index: 1;
 }
 

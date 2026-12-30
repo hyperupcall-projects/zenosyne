@@ -3,14 +3,18 @@
 //! copies are kept with the app's other files (see
 //! [`zenosyne_core::fitness::tiles`]).
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 use zenosyne_core::config::Config;
 use zenosyne_core::fitness::profile::{MapStyle, MapTheme};
 use zenosyne_core::fitness::tiles::{self, Tile};
 use zenosyne_core::fitness::{Settings, Track};
+use zenosyne_core::sealed::{self, Reveal};
 
 use super::{Tracker, device};
+use crate::food::open_page;
 use crate::food::widgets::{Icon, icon};
 
 #[cfg(not(target_os = "android"))]
@@ -39,13 +43,23 @@ fn wanted(path: &str) -> Option<(MapStyle, Tile)> {
 }
 
 /// The square, drawn on the phone or from a server or its copy.
-fn square(style: MapStyle, tile: Tile, folder: &str) -> Result<Option<Vec<u8>>, String> {
+fn square(
+	style: MapStyle,
+	tile: Tile,
+	folder: &str,
+	token: &str,
+) -> Result<Option<Vec<u8>>, String> {
 	match style {
 		MapStyle::Blank => Ok(None),
 		MapStyle::Offline => device::offline_tile(folder, tile.z, tile.x, tile.y),
-		MapStyle::Standard | MapStyle::Humanitarian => {
+		MapStyle::Standard | MapStyle::Humanitarian | MapStyle::Mapbox => {
 			let directory = tiles::directory().ok_or("there is no folder for copies of the map")?;
-			tiles::get(&directory, style, tile).map(Some)
+			// Only read for the one that needs it.
+			let token = match style {
+				MapStyle::Mapbox => sealed::reveal(token).token().unwrap_or_default(),
+				_ => String::new(),
+			};
+			tiles::get(&directory, style, tile, &token).map(Some)
 		}
 	}
 }
@@ -59,9 +73,12 @@ pub fn use_tiles(config: Signal<Config>) {
 		let Some(window) = registered else { return };
 		window.register_asset_handler(TILES.into(), move |request, responder| {
 			let wanted = wanted(request.uri().path());
-			let folder = config.peek().fitness_device.map_folder.clone();
+			let (folder, token) = config.with_peek(|config| {
+				let folder = config.fitness_device.map_folder.clone();
+				(folder, config.travel.api_key.clone())
+			});
 			tokio::task::spawn_blocking(move || {
-				let found = wanted.map(|(style, tile)| square(style, tile, &folder));
+				let found = wanted.map(|(style, tile)| square(style, tile, &folder, &token));
 				let (status, body) = match found {
 					Some(Ok(Some(bytes))) => (200, bytes),
 					Some(Ok(None)) | None => (404, Vec::new()),
@@ -170,6 +187,7 @@ pub fn look(settings: &Settings) -> Value {
 	json!({
 		"style": settings.map,
 		"closest": settings.map.max_zoom(),
+		"square": settings.map.square(),
 		"dark": match settings.map_theme {
 			MapTheme::Light => json!(false),
 			MapTheme::Dark => json!(true),
@@ -186,6 +204,78 @@ pub fn set(id: &str, what: &Value) {
 		"window.__fitnessMaps ? window.__fitnessMaps.set({id}, {what}) : (window.__fitnessEarly ??= []).push([{id}, {what}]);",
 		id = json!(id),
 	));
+}
+
+/// Mapbox's logo as it gives it out, for the page and for shared pictures.
+pub fn mapbox_logo() -> String {
+	const LOGO: &str = include_str!("../../assets/mapbox-logo.svg");
+	format!("data:image/svg+xml;base64,{}", STANDARD.encode(LOGO))
+}
+
+const ABOUT_MAPBOX: &str = "https://www.mapbox.com/about/maps";
+const ABOUT_OSM: &str = "https://www.openstreetmap.org/copyright";
+const FEEDBACK: &str = "https://apps.mapbox.com/feedback/";
+
+/// Mapbox's page for mistakes in the map, at what `map.js` says is in the middle.
+/// Mapbox counts its zoom in squares twice as wide.
+fn feedback(middle: &Value) -> String {
+	let number = |name: &str| middle[name].as_f64();
+	match (number("lon"), number("lat"), number("zoom")) {
+		(Some(lon), Some(lat), Some(zoom)) => {
+			format!("{FEEDBACK}#/{lon:.5}/{lat:.5}/{:.1}", (zoom - 1.0).max(0.0))
+		}
+		_ => FEEDBACK.to_owned(),
+	}
+}
+
+/// Mapbox's logo and the three links it asks for on every map of its own.
+#[component]
+fn MapboxCredit(map: String) -> Element {
+	let improve = move |event: MouseEvent| {
+		event.stop_propagation();
+		let map = json!(map);
+		spawn(async move {
+			// The page for mistakes opens where the map is.
+			let mut middle = document::eval(&format!(
+				"dioxus.send(window.__fitnessMaps?.center({map}) ?? null);"
+			));
+			let middle = middle.recv::<Value>().await.unwrap_or_default();
+			open_page(feedback(&middle));
+		});
+	};
+	let link = |label: &'static str, url: &'static str| {
+		rsx! {
+			button {
+				key: "{label}",
+				r#type: "button",
+				onclick: move |event| {
+					event.stop_propagation();
+					open_page(url.to_owned());
+				},
+				"{label}"
+			}
+		}
+	};
+	rsx! {
+		img { class: "fit-map-logo", src: mapbox_logo(), alt: "Mapbox", width: "88", height: "23" }
+		span { class: "fit-map-credit fit-map-links",
+			{link("© Mapbox", ABOUT_MAPBOX)}
+			{link("© OpenStreetMap", ABOUT_OSM)}
+			button { r#type: "button", onclick: improve, "Improve this map" }
+		}
+	}
+}
+
+/// Why the map cannot be shown, when it is Mapbox's and there is no token for it.
+fn missing_token(config: &Config) -> Option<&'static str> {
+	if config.fitness.map != MapStyle::Mapbox {
+		return None;
+	}
+	match sealed::reveal(&config.travel.api_key) {
+		Reveal::Open(_) => None,
+		Reveal::Empty => Some("Add a Mapbox access token in Cardio → Settings → Map and route."),
+		Reveal::Locked => Some(sealed::LOCKED),
+	}
 }
 
 /// The map. What it shows is in `first` when it is made; [`set`] changes it.
@@ -205,6 +295,7 @@ pub fn Map(
 ) -> Element {
 	let tracker = use_context::<Tracker>();
 	let style = tracker.config.read().fitness.map;
+	let missing = use_memo(move || missing_token(&tracker.config.read()));
 	let name = use_hook(|| CopyValue::new(id.clone()));
 	use_drop(move || {
 		let _ = document::eval(&format!(
@@ -251,7 +342,12 @@ pub fn Map(
 				aria_label: "{label}",
 				tabindex: if moves { "0" } else { "-1" },
 			}
-			if !style.credit().is_empty() {
+			if let Some(missing) = missing() {
+				p { class: "fit-map-missing", role: "status", "{missing}" }
+			}
+			if style == MapStyle::Mapbox {
+				MapboxCredit { map: id.clone() }
+			} else if !style.credit().is_empty() {
 				span { class: "fit-map-credit", "{style.credit()}" }
 			}
 			if moves {
@@ -293,6 +389,10 @@ mod tests {
 			wanted("fitness-tiles/offline/2/1/3"),
 			Some((MapStyle::Offline, tile(2, 1, 3)))
 		);
+		assert_eq!(
+			wanted("/fitness-tiles/mapbox/14/8800/5373"),
+			Some((MapStyle::Mapbox, tile(14, 8800, 5373)))
+		);
 		for wrong in [
 			"/fitness-tiles/standard/2/4/0",
 			"/fitness-tiles/standard/2/-1/0",
@@ -303,6 +403,26 @@ mod tests {
 		] {
 			assert_eq!(wanted(wrong), None, "{wrong}");
 		}
+	}
+
+	#[test]
+	fn a_mistake_in_the_map_is_told_where_it_is() {
+		let middle = json!({ "lat": 52.52, "lon": 13.405, "zoom": 15.25 });
+		assert_eq!(
+			feedback(&middle),
+			"https://apps.mapbox.com/feedback/#/13.40500/52.52000/14.2"
+		);
+		assert_eq!(feedback(&Value::Null), FEEDBACK);
+	}
+
+	#[test]
+	fn only_mapbox_needs_a_token() {
+		let mut config = Config::default();
+		assert_eq!(missing_token(&config), None);
+		config.fitness.map = MapStyle::Mapbox;
+		assert!(missing_token(&config).unwrap().contains("Map and route"));
+		config.travel.api_key = "pk.test".into();
+		assert_eq!(missing_token(&config), None);
 	}
 
 	#[test]
