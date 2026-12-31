@@ -5140,16 +5140,17 @@ select.client-input:enabled {
    button. A quick menu's button stands between each. */
 .panel-footer,
 .hold-menu {
-    /* A quick menu's button and what it is cut out of. */
+    /* What a quick menu's button and the air beside it take of the bar. */
     --quick-space: 58px;
+    /* Half of such a button. */
+    --round: 24px;
 }
 
 .panel-footer {
     flex: none;
     position: relative;
     display: flex;
-    height: var(--footer-height);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    height: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
     box-sizing: content-box;
     background: var(--card);
     border-top: 1px solid var(--edge);
@@ -5157,8 +5158,26 @@ select.client-input:enabled {
     box-shadow: var(--shadow-bar-up);
 }
 
-/* The buttons' middles are at a third and two thirds of the bar, so the parts
-   at its ends are wider than the one between. "Retrying..." and its picture need
+/* The bar goes on around the round buttons where they rise out of it. Within the
+   bar there is no such ring, so that a pressed button is shaded right up to them. */
+.panel-footer::before {
+    --ring: calc(var(--round) + 4px);
+    --ring-at: calc(100% + var(--footer-height) - var(--round));
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: var(--round);
+    background:
+        radial-gradient(circle at calc(100% / 3) var(--ring-at), var(--card) calc(var(--ring) - 0.5px), transparent var(--ring)),
+        radial-gradient(circle at calc(200% / 3) var(--ring-at), var(--card) calc(var(--ring) - 0.5px), transparent var(--ring));
+    pointer-events: none;
+}
+
+/* The round buttons' middles are at a third and two thirds of the bar. The wide
+   ones meet there, underneath them, and so a background ends at a round button's
+   own edge; their contents keep clear of it. "Retrying..." and its picture need
    about 104px, so on a phone the picture makes way while something is happening,
    and on a bar too narrow for any label only the pictures are left. The buttons
    keep their names in aria-label. */
@@ -5191,13 +5210,15 @@ select.client-input:enabled {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    flex: 0 0 calc(100% / 3 - var(--quick-space) / 2);
+    flex: 0 0 calc(100% / 3);
     min-width: 0;
     height: 100%;
     margin: 0;
     padding: 0 4px;
     overflow: hidden;
-    border: none;
+    /* The background goes on down to the foot of the screen. */
+    border: 0 solid transparent;
+    border-bottom-width: env(safe-area-inset-bottom, 0px);
     border-radius: 0;
     background: var(--card);
     color: var(--on-card);
@@ -5215,15 +5236,23 @@ select.client-input:enabled {
     padding: 0;
 }
 
-/* The middle one has less room between the round buttons. */
-.panel-middle {
+.panel-footer > :first-child {
+    padding-right: calc(var(--quick-space) / 2 + 4px);
+}
+
+.panel-footer > :last-child {
+    padding-left: calc(var(--quick-space) / 2 + 4px);
+}
+
+/* The middle one has less room, between two round buttons. */
+.panel-footer > .panel-middle {
     flex: 1;
     gap: 4px;
-    padding: 0;
+    padding: 0 calc(var(--quick-space) / 2);
     font-size: 14px;
 }
 
-.panel-middle.panel-activity.busy {
+.panel-footer > .panel-middle.panel-activity.busy {
     font-size: 12px;
 }
 
@@ -5254,7 +5283,7 @@ select.client-input:enabled {
     color: var(--on-accent-soft);
 }
 
-.panel-wide:enabled:active {
+.panel-wide:enabled:active:not([data-hold]) {
     background: var(--footer-pressed);
     transition: none;
 }
@@ -5270,14 +5299,9 @@ select.client-input:enabled {
     color: var(--on-accent-soft);
 }
 
-.panel-more:active {
+.panel-more:active:not([data-hold]) {
     background: var(--footer-pressed);
     transition: none;
-}
-
-.panel-quick-space {
-    flex: none;
-    width: var(--quick-space);
 }
 
 /* The switch at the top left, in a bar a little less tall. */
@@ -5315,7 +5339,7 @@ select.client-input:enabled {
     background: var(--accent-soft);
 }
 
-.panel-switch:active {
+.panel-switch:active:not([data-hold]) {
     background: var(--footer-pressed);
     transition: none;
 }
@@ -5341,7 +5365,7 @@ select.client-input:enabled {
     fill: var(--footer-manual-fill);
 }
 
-.panel-activity:active,
+.panel-activity:active:not([data-hold]),
 .panel-activity[aria-expanded="true"] {
     background: var(--footer-pressed);
     transition: none;
@@ -5352,12 +5376,13 @@ select.client-input:enabled {
     background: color-mix(in srgb, var(--danger) 25%, var(--card));
 }
 
-.panel-activity.error:active,
+.panel-activity.error:active:not([data-hold]),
+.panel-footer .panel-activity.error[data-tapped],
 .panel-activity.error[aria-expanded="true"] {
     background: color-mix(in srgb, var(--danger) 25%, var(--footer-pressed));
 }
 
-.panel-add:enabled:active {
+.panel-add:enabled:active:not([data-hold]) {
     background: var(--footer-pressed);
     transition: none;
 }
@@ -5375,8 +5400,9 @@ select.client-input:enabled {
     opacity: 0.6;
 }
 
-/* A wide button that a script takes the touches of shows a press as the others
-   do, and one whose boxes are open is as plain as they are. */
+/* A wide button that can be held is not shaded as it is pressed, as nobody can tell
+   yet what the press will be. A hold is shown by the shadow alone, a tap by the
+   shade alone as it ends. One whose boxes are open is as plain as they are. */
 .panel-footer [data-hold] {
     touch-action: none;
     user-select: none;
@@ -5384,7 +5410,7 @@ select.client-input:enabled {
     -webkit-touch-callout: none;
 }
 
-.panel-footer [data-pressed] {
+.panel-footer [data-tapped] {
     background: var(--footer-pressed);
     transition: none;
 }
@@ -5398,22 +5424,29 @@ select.client-input:enabled {
    Like the quick menus, it stands on the foot of the screen without taking any
    height. Everything in it is placed by its width, 100cqw. */
 .hold-menu {
-    --third: calc(100cqw / 3 - var(--quick-space) / 2);
     --wide: min(var(--hold-width), calc(100cqw - 2 * var(--hold-edge)));
     /* The footer below its rule. */
     --bar: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
-    /* Where the button is, and where the boxes begin. */
+    --foot: env(safe-area-inset-bottom, 0px);
+    /* Where the button is, whether a round button covers its ends (1 or 0), and
+       where the boxes begin. */
     --from: 0px;
-    --to: var(--third);
+    --to: calc(100cqw / 3);
+    --round-from: 0;
+    --round-to: 1;
     --boxes: var(--hold-edge);
     /* The markup says how many there are. */
     --count: 1;
-    /* The neck is as wide as the button, but not wider than the boxes. */
-    --neck-from: max(var(--from), var(--boxes));
-    --neck-to: min(var(--to), calc(var(--boxes) + var(--wide)));
+    /* The neck has the room that the round buttons leave over the button, but is not
+       wider than the boxes. */
+    --neck-from: max(var(--from) + var(--round-from) * var(--quick-space) / 2, var(--boxes));
+    --neck-to: min(var(--to) - var(--round-to) * var(--quick-space) / 2, var(--boxes) + var(--wide));
     flex: none;
     position: relative;
-    z-index: 44;
+    /* The shadow in a held button is under the round ones. Open boxes are over
+       everything but the sheets, until the dark behind them has gone. */
+    z-index: 18;
+    transition: z-index 0s 120ms;
     height: 0;
     container-type: inline-size;
     pointer-events: none;
@@ -5423,8 +5456,15 @@ select.client-input:enabled {
     -webkit-tap-highlight-color: transparent;
 }
 
+.hold-menu[data-open] {
+    z-index: 44;
+    transition: none;
+}
+
 /* The dark behind open boxes comes at once, as behind the quick menus. The button
-   is cut out of it, to stay lit and to be pressed again. */
+   is cut out of it, to stay lit and to be pressed again. The cut follows the lower
+   part of the round buttons at its ends, a point for every 15 degrees,
+   just outside them so that no light is left along their edges. */
 .hold-shade {
     position: absolute;
     left: 0;
@@ -5439,8 +5479,24 @@ select.client-input:enabled {
     transition: opacity 120ms ease-out, visibility 0s 120ms;
     clip-path: polygon(evenodd,
         0 0, 100cqw 0, 100cqw 100%, 0 100%, 0 0,
-        var(--from) calc(100% - var(--bar)), var(--from) 100%, var(--to) 100%,
-        var(--to) calc(100% - var(--bar)), var(--from) calc(100% - var(--bar)));
+        var(--from) 100%,
+        var(--from) calc(100% - var(--foot)),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.263) calc(100% - var(--foot) - var(--round) * 0.034),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.507) calc(100% - var(--foot) - var(--round) * 0.134),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.718) calc(100% - var(--foot) - var(--round) * 0.293),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.879) calc(100% - var(--foot) - var(--round) * 0.5),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.98) calc(100% - var(--foot) - var(--round) * 0.741),
+        calc(var(--from) + var(--round-from) * var(--round) * 1.015) calc(100% - var(--foot) - var(--round) * 1),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.983) calc(100% - var(--bar)),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.983) calc(100% - var(--bar)),
+        calc(var(--to) - var(--round-to) * var(--round) * 1.015) calc(100% - var(--foot) - var(--round) * 1),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.98) calc(100% - var(--foot) - var(--round) * 0.741),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.879) calc(100% - var(--foot) - var(--round) * 0.5),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.718) calc(100% - var(--foot) - var(--round) * 0.293),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.507) calc(100% - var(--foot) - var(--round) * 0.134),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.263) calc(100% - var(--foot) - var(--round) * 0.034),
+        var(--to) calc(100% - var(--foot)),
+        var(--to) 100%, var(--from) 100%);
 }
 
 .hold-menu[data-open] .hold-shade {
@@ -5472,7 +5528,7 @@ select.client-input:enabled {
     transform: none;
 }
 
-.hold-menu[data-open] .hold-shadow {
+.hold-menu:is([data-open], [data-tapped]) .hold-shadow {
     display: none;
 }
 
@@ -5552,14 +5608,17 @@ select.client-input:enabled {
 }
 
 #hold-middle {
-    --from: calc(var(--third) + var(--quick-space));
-    --to: calc(100cqw - var(--third) - var(--quick-space));
+    --from: calc(100cqw / 3);
+    --to: calc(200cqw / 3);
+    --round-from: 1;
     --boxes: calc((100cqw - var(--wide)) / 2);
 }
 
 #hold-right {
-    --from: calc(100cqw - var(--third));
+    --from: calc(200cqw / 3);
     --to: 100cqw;
+    --round-from: 1;
+    --round-to: 0;
     --boxes: calc(100cqw - var(--hold-edge) - var(--wide));
 }
 
@@ -5748,14 +5807,15 @@ select.client-input:enabled {
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
-    /* Cuts it out of the bar. */
-    box-shadow: var(--shadow-round), 0 0 0 4px var(--card);
+    box-shadow: var(--shadow-round);
     cursor: pointer;
     /* The whole slide belongs to the script; none of it scrolls. */
     touch-action: none;
 }
 
 .quick-menu[data-open] .quick-toggle {
+    /* The ring that the bar has around it, over the dark. */
+    box-shadow: var(--shadow-round), 0 0 0 4px var(--card);
     background: var(--accent-hover);
 }
 

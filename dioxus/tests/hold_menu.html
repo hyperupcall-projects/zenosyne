@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../assets/day.css">
 <style>
     /* The numbers of zenosyne_core::hold_menu, as style.rs writes them. */
-    :root { --footer-height: 30px; --card: #fff; --on-card: #222; --edge: #ccc; --hairline: #ccc; --accent: #26c;
+    :root { --footer-height: 30px; --footer-pressed: #ddd; --card: #fff; --on-card: #222; --edge: #ccc; --hairline: #ccc; --accent: #26c;
         --on-accent: #fff; --scrim-question: #0006; --shadow-menu: 0 2px 8px #0004; --app-border-width: 0px;
         --radius-card: 12px; --radius-control: 8px; --quick-circle: 64px;
         --hold-width: 216px; --hold-row: 44px; --hold-neck: 26px; --hold-edge: 6px; --hold-soft: 10px;
@@ -19,9 +19,7 @@
     <pre id="result" data-status="running">Running…</pre>
     <footer class="panel-footer">
         <button class="panel-activity" data-hold="hold-left"><span>Logs</span></button>
-        <span class="panel-quick-space"></span>
         <button class="panel-switch panel-middle" data-hold="hold-middle"><span>Switch</span></button>
-        <span class="panel-quick-space"></span>
         <button class="panel-more"><span>More</span></button>
     </footer>
     <div class="hold-menu" id="hold-left" style="--count:2;">
@@ -125,6 +123,28 @@
             await delay(450);
             same(open(), null, 'nor does it later');
         },
+        'a tap has its shade and a hold its shadow, never both': async () => {
+            const card = getComputedStyle(document.querySelector('.panel-more')).backgroundColor;
+            const shaded = () => { for (const move of toggle.getAnimations()) move.finish(); return getComputedStyle(toggle).backgroundColor !== card; };
+            press();
+            same([shaded(), pressing()], [false, true], 'nobody can tell yet');
+            await delay(200);
+            same([shaded(), pressing()], [false, true], 'held, it is only the shadow');
+            release();
+            same([shaded(), shadow.offsetWidth], [true, 0], 'let go, only the shade');
+            await delay(150);
+            same([shaded(), shadow.offsetWidth > 0, risen()], [false, true, 0], 'and then neither');
+            press();
+            await delay(450);
+            same([shaded(), open()], [false, 'hold-middle'], 'nor as the boxes open');
+            release();
+            same(shaded(), false, 'and not on lifting');
+            window.__holdMenu.close();
+            press();
+            slide(30, 3);
+            release();
+            same(shaded(), false, 'and going off sideways is no tap');
+        },
         'a hold opens the boxes, and one is then tapped': async () => {
             press();
             const button0 = toggle.getBoundingClientRect(), inside = shadow.getBoundingClientRect();
@@ -149,12 +169,19 @@
             const card = menu.querySelector('.hold-card').getBoundingClientRect();
             assert(round.every(box => box.top - 4 >= card.bottom), 'clear of the round buttons');
             const neck = menu.querySelector('.hold-neck').getBoundingClientRect(), button = toggle.getBoundingClientRect();
-            assert(Math.abs(neck.width - Math.min(button.width, card.width)) < 1, 'the neck is as wide as the button, or as the boxes');
+            assert(Math.abs(neck.width - Math.min(button.width - 58, card.width)) < 1, 'the neck has the room between the round ones, or is as wide as the boxes');
             assert(neck.left >= round[0].right + 4 && neck.right <= round[1].left - 4, 'and between the round ones');
             assert(Math.abs(neck.bottom - button.top) < 1, 'and stands on it');
             const {x, y} = middle(toggle);
             assert(toggle.contains(document.elementFromPoint(x, y)), 'the button shows through the shade');
             assert(document.elementFromPoint(innerWidth - 5, y).closest('.hold-shade'), 'and the others do not');
+            for (const [x, y] of [[2, 2], [innerWidth - 3, 2], [2, innerHeight - 40], [innerWidth - 3, innerHeight - 40], [2, innerHeight - 3]])
+                assert(document.elementFromPoint(x, y).closest('.hold-shade'), `nothing else is left out of the dark: ${x} ${y}`);
+            for (const [box, side] of [[round[0], 1], [round[1], -1]]) {
+                const edge = side > 0 ? box.right : box.left;
+                assert(toggle.contains(document.elementFromPoint(edge + side, y)), 'right up to the round button');
+                assert(document.elementFromPoint(edge - 3 * side, y).closest('.hold-shade'), 'which is dark itself');
+            }
             rows[1].click();
             same([picked, open(), told], [['Month'], null, [true, false]], 'picked');
         },

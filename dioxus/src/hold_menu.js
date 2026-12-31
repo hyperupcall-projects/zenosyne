@@ -11,6 +11,8 @@
 // quick_menu.js has an open() and a close() of its own.
 (() => {
     let press = null;
+    // The button that was just tapped and its boxes, while the tap is shown.
+    let tapped = null;
     // The press that has just ended was no tap, whatever the browser makes of it.
     let taken = false;
 
@@ -26,7 +28,9 @@
         menu.removeAttribute('data-pressing');
         menu.setAttribute('data-open', '');
         // It becomes as plain as the boxes that stand on it.
-        buttonOf(menu)?.setAttribute('data-held', '');
+        const button = buttonOf(menu);
+        button?.removeAttribute('data-pressed');
+        button?.setAttribute('data-held', '');
         told();
         tick();
     }
@@ -37,6 +41,19 @@
         press.menu.removeAttribute('data-pressing');
         press.button.removeAttribute('data-pressed');
         press = null;
+    }
+    // Shades the button for a tap, in place of what the shadow had risen. Without its
+    // mark it fades again.
+    function shade({menu, button}) {
+        unshade();
+        const parts = [menu, button];
+        for (const part of parts) part.setAttribute('data-tapped', '');
+        tapped = {parts, timer: setTimeout(unshade, 90)};
+    }
+    function unshade() {
+        clearTimeout(tapped?.timer);
+        for (const part of tapped?.parts ?? []) part.removeAttribute('data-tapped');
+        tapped = null;
     }
     function close() {
         drop();
@@ -74,12 +91,14 @@
         const menu = document.getElementById(button.dataset.hold);
         if (!menu) return;
         drop();
+        unshade();
         // Pressing the button of open boxes slides again, or puts them away.
         const again = opened() === menu;
         press = {menu, button, id: e.pointerId, x: e.clientX, y: e.clientY,
             again, opened: again, slid: false, row: null, timer: 0};
         if (!again) {
             const pressed = press;
+            // Only shown where there are no animations, and so no shadow.
             button.setAttribute('data-pressed', '');
             menu.setAttribute('data-pressing', '');
             press.timer = setTimeout(() => { pressed.opened = true; open(menu); }, measure('time', menu));
@@ -106,9 +125,10 @@
     });
     listen('pointerup', e => {
         if (press?.id !== e.pointerId) return;
-        const {opened, again, slid, row} = press;
+        const {menu, button, opened, again, slid, row} = press;
         taken = opened;
         drop();
+        if (!opened) shade({menu, button});
         if (row?.isConnected && !row.disabled) row.click();
         else if (slid || again) close();
     });

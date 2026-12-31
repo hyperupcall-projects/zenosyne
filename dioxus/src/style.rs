@@ -60,10 +60,11 @@ fn motion_rules() -> String {
 .food-camera-box{{animation:food-camera-box-in {press}ms {spring}}}
 .food-camera-box path{{transition:d {back}ms {ease_out}}}
 .food-camera-target{{animation:food-camera-target-in {press}ms {spring}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.food-camera-box path,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.food-camera-box path,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}.panel-footer [data-pressed]{{background:var(--footer-pressed);transition:none}}}}
 [data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal){{animation:none}}
 [data-motion=\"off\"] :is(.life-leaf,.food-camera-frame,.food-camera-box path),[data-motion=\"off\"] .day-picker-day::before,[data-motion=\"off\"] .hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}
 [data-motion=\"off\"] .hold-shadow{{display:none}}
+[data-motion=\"off\"] .panel-footer [data-pressed]{{background:var(--footer-pressed);transition:none}}
 ",
 		alpha = growth::BUD_ALPHA,
 		back = hold::BACK.as_millis(),

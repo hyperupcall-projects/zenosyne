@@ -557,9 +557,7 @@ mod tests {
 								{more::layered_icon("panel-footer-icon", "logs", zenosyne_core::footer::logs(false))}
 								span { "Logs" }
 							}
-							span { class: "panel-quick-space" }
-							navigation::AgendaTasks { class: "panel-switch" }
-							span { class: "panel-quick-space" }
+							navigation::AgendaTasks { class: "panel-switch panel-middle" }
 							button { class: "panel-add",
 								{calendar_view::footer_picture("manual", zenosyne_core::footer::MANUAL)}
 								span { "Add" }

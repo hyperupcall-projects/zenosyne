@@ -137,11 +137,9 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 	let [left, middle, right] = buttons;
 	rsx! {
 		footer { id: "panel-footer", class: "panel-footer",
+			// They meet under the quick menus' buttons.
 			{left}
-			// Where the quick menus' buttons stand, either side of the middle.
-			span { class: "panel-quick-space" }
 			{middle}
-			span { class: "panel-quick-space" }
 			{right}
 		}
 		hold_menu::HoldMenus { can_create }
@@ -216,7 +214,7 @@ mod tests {
 		]
 		.map(|class| bar.find(&format!("class=\"{class}\"")).expect(class));
 		assert!(places.is_sorted(), "{bar}");
-		assert_eq!(bar.matches("panel-quick-space").count(), 2);
+		assert_eq!(bar.matches("<button").count(), 3);
 		assert!(!bar.contains("panel-wide"));
 		assert_eq!(bar[places[2]..].matches("<rect").count(), 4);
 	}

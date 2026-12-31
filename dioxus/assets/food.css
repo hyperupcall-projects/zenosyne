@@ -241,6 +241,10 @@
     box-shadow: none;
 }
 
+.app:has(.tracker-nav) .panel-footer::before {
+    display: none;
+}
+
 .app:has(.tracker-nav) :is(.quick-left, .quick-right) .quick-toggle {
     box-shadow: var(--shadow-button);
 }

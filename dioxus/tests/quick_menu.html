@@ -45,9 +45,7 @@
     </main>
     <footer class="panel-footer">
         <button class="panel-activity"><span>Logs</span></button>
-        <span class="panel-quick-space"></span>
         <button class="panel-switch panel-middle" aria-label="Switch to Tasks"></button>
-        <span class="panel-quick-space"></span>
         <button class="panel-add"><span>New</span></button>
     </footer>
     <div class="quick-menu quick-left" id="footer-menu" style="--quick-outer:188px;">
@@ -149,8 +147,15 @@
             const [logs, change, add] = ['.panel-activity', '.panel-switch', '.panel-add'].map(name => document.querySelector(name).getBoundingClientRect());
             const right = document.querySelector('#views-menu .quick-toggle').getBoundingClientRect(), left = toggle.getBoundingClientRect();
             assert(Math.abs(right.left + right.width / 2 - innerWidth * 2 / 3) < 1, 'and the other two thirds');
-            assert(logs.right <= left.left - 4 && left.right + 4 <= change.left && change.right <= right.left - 4 && right.right + 4 <= add.left, 'between the parts of the footer');
-            assert(Math.abs(logs.width - add.width) < 1 && change.width >= 40, 'which have room');
+            const center = round => round.left + round.width / 2, meet = (a, b, round) => Math.abs(a.right - center(round)) < 1 && Math.abs(b.left - center(round)) < 1;
+            assert(meet(logs, change, left) && meet(change, add, right), 'the wide buttons meet under the round ones');
+            const inside = name => {
+                const style = getComputedStyle(document.querySelector(name)), box = document.querySelector(name).getBoundingClientRect();
+                return [box.left + parseFloat(style.paddingLeft), box.right - parseFloat(style.paddingRight)];
+            };
+            const [a, b, c] = ['.panel-activity', '.panel-switch', '.panel-add'].map(inside);
+            assert(a[1] <= left.left - 4 && left.right + 4 <= b[0] && b[1] <= right.left - 4 && right.right + 4 <= c[0], 'and what they say is clear of them');
+            assert(Math.abs(logs.width - add.width) < 1 && b[1] - b[0] >= 40, 'with room for it');
             release();
             touch('down', button.x, button.y); release();
         },
