@@ -678,6 +678,38 @@ impl Choice {
 		pages.chain(QuickAction::ALL.into_iter().map(Self::Add))
 	}
 
+	/// What it is found under in Settings.
+	pub fn category(self) -> Category {
+		let page = match self {
+			Self::Add(_) => return Category::Add,
+			Self::Open(page) => page,
+		};
+		match page {
+			Page::MultiDay
+			| Page::Week
+			| Page::TwoWeeks
+			| Page::Month
+			| Page::Agenda
+			| Page::Timeline
+			| Page::Tasks
+			| Page::Toggle => Category::Calendar,
+			Page::Life
+			| Page::Habits
+			| Page::Routines
+			| Page::Dashboards
+			| Page::Measurements
+			| Page::Food
+			| Page::ScreenTime
+			| Page::Fitness
+			| Page::Strength
+			| Page::Flow => Category::Health,
+			Page::Timer | Page::Clock | Page::Alarms => Category::Clock,
+			Page::Notes | Page::Notepad | Page::BrainDump => Category::Notes,
+			Page::People | Page::Me | Page::Travel => Category::People,
+			Page::More | Page::Settings | Page::Logs | Page::About => Category::App,
+		}
+	}
+
 	pub fn name(self) -> &'static str {
 		match self {
 			Self::Add(action) => action.name(),
@@ -696,6 +728,42 @@ impl Choice {
 impl std::fmt::Display for Choice {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str(self.label())
+	}
+}
+
+/// What Settings sorts everything a button can do into, each under its title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Category {
+	Calendar,
+	Add,
+	Health,
+	Clock,
+	Notes,
+	People,
+	App,
+}
+
+impl Category {
+	pub const ALL: [Self; 7] = [
+		Self::Calendar,
+		Self::Add,
+		Self::Health,
+		Self::Clock,
+		Self::Notes,
+		Self::People,
+		Self::App,
+	];
+
+	pub fn title(self) -> &'static str {
+		match self {
+			Self::Calendar => "Calendar and tasks",
+			Self::Add => "Add something",
+			Self::Health => "Life and health",
+			Self::Clock => "Clock",
+			Self::Notes => "Notes",
+			Self::People => "People and travel",
+			Self::App => "App",
+		}
 	}
 }
 
@@ -753,17 +821,24 @@ impl Wide {
 	/// Everything a wide button can do. What it has a way of its own to do is there
 	/// once, as that.
 	pub fn all() -> impl Iterator<Item = Self> {
-		let own = [
-			Choice::Open(Page::Logs),
-			Choice::Open(Page::Toggle),
-			Choice::Open(Page::More),
-			Choice::Add(QuickAction::Manual),
-		];
-		let circles = Choice::all().filter(move |choice| !own.contains(choice));
-		Self::USUAL
-			.into_iter()
-			.chain([Self::Add])
-			.chain(circles.map(Self::Circle))
+		Choice::all().map(|choice| match choice {
+			Choice::Open(Page::Logs) => Self::Logs,
+			Choice::Open(Page::Toggle) => Self::Toggle,
+			Choice::Open(Page::More) => Self::More,
+			Choice::Add(QuickAction::Manual) => Self::Add,
+			_ => Self::Circle(choice),
+		})
+	}
+
+	/// What a circle that does the same has.
+	pub fn choice(self) -> Choice {
+		match self {
+			Self::Logs => Choice::Open(Page::Logs),
+			Self::Toggle => Choice::Open(Page::Toggle),
+			Self::More => Choice::Open(Page::More),
+			Self::Add => Choice::Add(QuickAction::Manual),
+			Self::Circle(choice) => choice,
+		}
 	}
 
 	/// The word on the button.
@@ -987,36 +1062,14 @@ impl Menu {
 		}
 	}
 
-	/// What the pencil under its button in Settings does, which draws it.
+	/// What choosing its button in Settings does, which draws it.
 	pub fn edit_label(self) -> &'static str {
 		match self {
 			Self::Round(Side::Left) => "Edit the left round button",
 			Self::Round(Side::Right) => "Edit the right round button",
-			Self::Held(Slot::Left) => "Edit what holding the left button opens",
-			Self::Held(Slot::Middle) => "Edit what holding the middle button opens",
-			Self::Held(Slot::Right) => "Edit what holding the right button opens",
-		}
-	}
-
-	/// Where the middle of its button is, in a footer `width` wide that leaves
-	/// `space` for each of the round ones.
-	pub fn middle(self, width: f32, space: f32) -> f32 {
-		match self {
-			Self::Round(side) => width * side.across(),
-			Self::Held(slot) => {
-				let button = crate::hold_menu::button(slot, width, space);
-				(button.left + button.right) / 2.0
-			}
-		}
-	}
-
-	/// A name for it in stylesheets and tests.
-	pub fn slug(self) -> &'static str {
-		match self {
-			Self::Round(side) => side.slug(),
-			Self::Held(Slot::Left) => "hold-left",
-			Self::Held(Slot::Middle) => "hold-middle",
-			Self::Held(Slot::Right) => "hold-right",
+			Self::Held(Slot::Left) => "Edit the left wide button",
+			Self::Held(Slot::Middle) => "Edit the middle wide button",
+			Self::Held(Slot::Right) => "Edit the right wide button",
 		}
 	}
 }
@@ -1202,13 +1255,7 @@ impl MobileSettings {
 	/// Every page that a circle, a wide button or a box leads to.
 	fn opens(&self) -> impl Iterator<Item = Page> + '_ {
 		let circles = self.left.choices().chain(self.right.choices());
-		let wide = self.wide.iter().map(|wide| match wide {
-			Wide::Logs => Choice::Open(Page::Logs),
-			Wide::Toggle => Choice::Open(Page::Toggle),
-			Wide::More => Choice::Open(Page::More),
-			Wide::Add => Choice::Add(QuickAction::Manual),
-			Wide::Circle(choice) => *choice,
-		});
+		let wide = self.wide.iter().map(|wide| wide.choice());
 		let boxes = self.held.iter().flat_map(Stack::choices).copied();
 		circles
 			.chain(wide)
@@ -1489,6 +1536,19 @@ mod tests {
 					.any(|other| other.label() == wide.label())
 			);
 		}
+	}
+
+	#[test]
+	fn everything_a_button_does_is_under_one_heading_and_none_is_empty() {
+		for category in Category::ALL {
+			let under = |choice: &Choice| choice.category() == category;
+			assert!(Choice::all().filter(under).count() > 2, "{category:?}");
+			// A wide button has the same under each, in the same order.
+			let wide = Wide::all().map(Wide::choice).filter(under);
+			assert!(wide.eq(Choice::all().filter(under)), "{category:?}");
+		}
+		let sorted = |choice: Choice| Category::ALL.contains(&choice.category());
+		assert!(Choice::all().all(sorted));
 	}
 
 	#[test]
@@ -1876,27 +1936,6 @@ mod tests {
 			assert_eq!(loaded.value.mobile.wide, Wide::USUAL, "{bad}");
 			assert_eq!(loaded.value.mobile.right.counts(), [1], "{bad}");
 			assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
-		}
-	}
-
-	#[test]
-	fn each_menu_is_edited_from_under_its_own_button() {
-		let (width, space) = (320.0, 54.0);
-		let mut menus = Menu::ALL.to_vec();
-		menus.sort_by(|a, b| a.middle(width, space).total_cmp(&b.middle(width, space)));
-		assert_eq!(
-			menus,
-			[
-				Menu::Held(Slot::Left),
-				Menu::Round(Side::Left),
-				Menu::Held(Slot::Middle),
-				Menu::Round(Side::Right),
-				Menu::Held(Slot::Right),
-			]
-		);
-		for pair in menus.windows(2) {
-			let apart = pair[1].middle(width, space) - pair[0].middle(width, space);
-			assert!(apart > 48.0, "{pair:?}: {apart}");
 		}
 	}
 

@@ -7,7 +7,7 @@ mod tilt_menu;
 use sections::{CalendarOrder, Tasks};
 use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::config::{Config, WeekRange};
-use zenosyne_core::footer::{BOTTOM_NAVIGATION, NAVIGATION_PREFERENCES};
+use zenosyne_core::footer::NAVIGATION_PREFERENCES;
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
 use zenosyne_core::tilt_menu::{Edit as TiltEdit, Tilt};
@@ -308,11 +308,9 @@ fn use_preferences(
 fn NavigationPreferences(config: Signal<Config>) -> Element {
 	rsx! {
 		section { class: "settings-section", aria_label: NAVIGATION_PREFERENCES,
-			h3 { class: "settings-heading", {NAVIGATION_PREFERENCES} }
 			sleep::InfoTitle {
-				title: BOTTOM_NAVIGATION,
-				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, or slide up from it, to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. The pencil under each button draws what that one opens. The two choices under the drawing are how long a button is held before it opens: Fast opens a round one as it is pressed. Tapping a round one, or sliding from any of them, never waits. A page that nothing here opens is in More instead. Only a wide Logs button shows when something is being saved, or has failed. The desktop has the same buttons, and Database sync keeps the two alike.",
-				sub: true,
+				title: NAVIGATION_PREFERENCES,
+				info: "What the five buttons at the bottom of the screen do. The three wide ones each do one thing. Press a round one, slide toward a circle and let go, or tap it and then a circle. Slide back, or on past the last circle, to pick nothing. Each round button has up to three rungs of up to four circles. Hold a wide button, or slide up from it, to open the boxes over it, of which it can have up to six. Without any, holding it does nothing. Tap any of the five in the drawing to change what it does and what it opens. The two choices at the end are how long a button is held before it opens: Fast opens a round one as it is pressed. Tapping a round one, or sliding from any of them, never waits. A page that nothing here opens is in More instead. Only a wide Logs button shows when something is being saved, or has failed. The desktop has the same buttons, and Database sync keeps the two alike.",
 			}
 			bottom_navigation::BottomNavigation { config }
 		}
@@ -733,7 +731,7 @@ mod tests {
 		let navigation =
 			&html[section_position("Navigation preferences")..section_position("Calendar")];
 		assert!(
-			navigation.contains(">Bottom Navigation</h4>"),
+			navigation.contains("fan-stage") && !navigation.contains("Bottom Navigation"),
 			"{navigation}"
 		);
 		let preferences =

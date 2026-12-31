@@ -1,10 +1,10 @@
-//! Settings → Navigation preferences → Bottom Navigation: the footer, with one of
-//! its menus drawn as it opens: the circles of a round button, or the boxes that
-//! holding a wide one opens. Tap a wide button, a circle or a box, then what it
-//! should do in the sheet that opens. A + on a rung adds a circle to it, one over
-//! the last rung adds another rung, and one over the boxes adds a box. A pencil
-//! under each button draws its menu. The desktop's settings have the same drawing in
-//! the same place.
+//! Settings → Navigation preferences: the footer, with one of its menus drawn as it
+//! opens: the circles of a round button, or the boxes that holding a wide one opens.
+//! Tap any of the five buttons to draw its menu, and under the drawing what a tap on
+//! a wide one does. Tap that, a circle or a box, then what it should do in the sheet
+//! that opens. A + on a rung adds a circle to it, one over the last rung adds
+//! another rung, and one over the boxes adds a box. The desktop's settings have the
+//! same drawing in the same place.
 use super::*;
 use crate::app::quick_menu::{button_picture, caption, picture};
 use crate::back::Back;
@@ -13,7 +13,8 @@ use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::quick_menu::{
-	self as menu, Buttons, Menu, MobileSettings, Pace, Part, Place, Side, Slot, Spot, Wide,
+	self as menu, Buttons, Category, Menu, MobileSettings, Pace, Part, Place, Side, Slot, Spot,
+	Wide,
 };
 
 /// How wide the phone is that the drawing shows the foot of, and how tall the
@@ -73,6 +74,8 @@ pub(super) struct Tile<T> {
 	/// What it does, to be read out.
 	pub label: String,
 	pub picture: Element,
+	/// What it is found under.
+	pub category: Category,
 	/// Another one does it, and would trade.
 	pub used: bool,
 	/// Only the desktop has it.
@@ -86,6 +89,7 @@ impl Tile<Choice> {
 			name: choice.name(),
 			label: caption(choice),
 			picture: picture(choice, calendar),
+			category: choice.category(),
 			used: false,
 			away: matches!(choice, Choice::Open(page) if !page.on_phone()),
 		}
@@ -106,36 +110,53 @@ impl Tile<Wide> {
 			name: wide.name(),
 			label,
 			picture: wide_picture(wide, calendar),
+			category: wide.choice().category(),
 			used: false,
 			away,
 		}
 	}
 }
 
-/// Everything a circle or button, as `what` calls it, could do.
+/// Everything a circle or button, as `what` calls it, could do, in one list with a
+/// title over each category.
 pub(super) fn tiles<T: Copy + PartialEq + 'static>(
 	what: &'static str,
 	chosen: T,
 	all: impl Iterator<Item = Tile<T>>,
 	on_choose: impl Fn(T) + Copy + 'static,
 ) -> Element {
+	let mut all: Vec<_> = all.collect();
+	let categories = Category::ALL.map(|category| {
+		let under = all.extract_if(.., |tile| tile.category == category);
+		(category.title(), under.collect::<Vec<_>>())
+	});
 	rsx! {
 		div { class: "fan-choices", role: "group", aria_label: "What the {what} does",
-			for Tile { value, name, label, picture, used, away } in all {
-				button {
-					key: "{label}", r#type: "button", class: "fan-choice",
-					aria_label: "{label}",
-					aria_pressed: (value == chosen).to_string(),
-					"data-used": used.then_some("true"),
-					"data-away": away.then_some("true"),
-					onclick: move |_| on_choose(value),
-					{picture}
-					span { class: "quick-name", "{name}" }
+			for (title, tiles) in categories.into_iter().filter(|(_, tiles)| !tiles.is_empty()) {
+				div { key: "{title}", class: "fan-category", role: "group", aria_label: title,
+					h3 { class: "fan-category-title", {title} }
+					div { class: "fan-tiles",
+						for Tile { value, name, label, picture, used, away, .. } in tiles {
+							button {
+								key: "{label}", r#type: "button", class: "fan-choice",
+								aria_label: "{label}",
+								aria_pressed: (value == chosen).to_string(),
+								"data-used": used.then_some("true"),
+								"data-away": away.then_some("true"),
+								onclick: move |_| on_choose(value),
+								{picture}
+								span { class: "quick-name", "{name}" }
+							}
+						}
+					}
 				}
 			}
 		}
 	}
 }
+
+/// The title of the sheet, whatever it is choosing for.
+const CHOOSE: &str = "Choose button";
 
 /// The sheet with everything that `part` could do.
 #[component]
@@ -147,9 +168,8 @@ fn Choices(
 ) -> Element {
 	let config = config.read();
 	let (settings, calendar) = (&config.mobile, &config.calendar);
-	let (title, removed, choices) = match part {
+	let (removed, choices) = match part {
 		Part::Wide(slot) => (
-			slot.title().to_owned(),
 			None,
 			tiles(
 				"wide button",
@@ -163,7 +183,6 @@ fn Choices(
 				return rsx! {};
 			};
 			(
-				format!("Rung {}, circle {}", place.rung + 1, place.circle + 1),
 				Some((settings.can_remove(place.side), Edit::Remove(place))),
 				tiles(
 					"circle",
@@ -178,7 +197,6 @@ fn Choices(
 				return rsx! {};
 			};
 			(
-				format!("{}, box {}", Menu::Held(slot).title(), index + 1),
 				Some((true, Edit::RemoveBox(slot, index))),
 				tiles(
 					"box",
@@ -193,7 +211,7 @@ fn Choices(
 		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
 			Back { undo: on_close }
 			div {
-				class: "modal", role: "dialog", aria_modal: "true", aria_label: "{title}",
+				class: "modal", role: "dialog", aria_modal: "true", aria_label: CHOOSE,
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| {
 					if event.key() == Key::Escape {
@@ -201,7 +219,7 @@ fn Choices(
 					}
 				},
 				div { class: "modal-head",
-					h2 { class: "modal-title fan-title", "{title}" }
+					h2 { class: "modal-title fan-title", {CHOOSE} }
 					if let Some((can, remove)) = removed {
 						button {
 							r#type: "button", class: "btn", disabled: !can,
@@ -210,7 +228,7 @@ fn Choices(
 						}
 					}
 					button {
-						r#type: "button", class: "modal-close", title: "Close", aria_label: "Close {title}",
+						r#type: "button", class: "modal-close", title: "Close", aria_label: "Close",
 						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
 						onclick: move |_| on_close.call(()),
 						"×"
@@ -380,10 +398,6 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 	let settings = config.read().mobile.clone();
 	let calendar = config.read().calendar.clone();
 	let shown = menu();
-	// As their buttons are, from the left.
-	let mut menus = Menu::ALL;
-	menus.sort_by(|a, b| a.middle(WIDE, ROUND).total_cmp(&b.middle(WIDE, ROUND)));
-	let marked = move |part: Part| (changed() == Some(part)).then_some("true");
 	let mut show = move |next: Menu| {
 		if menu() != next {
 			menu.set(next);
@@ -397,15 +411,14 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 				if let Menu::Round(side) = shown {
 					Arcs { side, rungs: settings.fan(side).counts().len() }
 				}
-				div { class: "fan-foot", role: "group", aria_label: "Wide buttons",
+				div { class: "fan-foot",
 					for slot in Slot::ALL {
 						button {
 							key: "wide-{slot.slug()}", r#type: "button", class: "fan-wide",
-							aria_label: "{settings.wide(slot)}. {slot.title()}",
-							aria_expanded: (selected() == Some(Part::Wide(slot))).to_string(),
-							aria_haspopup: "dialog",
-							"data-changed": marked(Part::Wide(slot)),
-							onclick: move |_| selected.set(Some(Part::Wide(slot))),
+							aria_label: "{Menu::Held(slot).edit_label()}: {settings.wide(slot)}",
+							aria_pressed: (Menu::Held(slot) == shown).to_string(),
+							"data-changed": mark(changed(), Part::Wide(slot)),
+							onclick: move |_| show(Menu::Held(slot)),
 							{wide_picture(settings.wide(slot), &calendar)}
 							span { class: "quick-name", "{settings.wide(slot).name()}" }
 						}
@@ -416,7 +429,8 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 						key: "button-{option.slug()}", r#type: "button",
 						class: if Menu::Round(option) == shown { "fan-button shown" } else { "fan-button" },
 						style: on_button(option, BUTTON),
-						tabindex: "-1", aria_hidden: "true",
+						aria_label: Menu::Round(option).edit_label(),
+						aria_pressed: (Menu::Round(option) == shown).to_string(),
 						onclick: move |_| show(Menu::Round(option)),
 						{button_picture(option)}
 					}
@@ -430,17 +444,20 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 					},
 				}
 			}
-			// A pencil under each button, which draws what that one opens.
-			div { class: "fan-edits", role: "group", aria_label: "Which menu to edit",
-				for option in menus {
-					button {
-						key: "{option.slug()}", r#type: "button", class: "btn fan-edit",
-						style: "--at-x:{option.middle(WIDE, ROUND):.2};",
-						title: option.edit_label(), aria_label: option.edit_label(),
-						aria_pressed: (option == shown).to_string(),
-						onclick: move |_| show(option),
-						{icon(Icon::Pencil, 20)}
-					}
+		}
+		// The drawing has what holding a wide button opens.
+		if let Menu::Held(slot) = shown {
+			div { class: "settings-field",
+				span { "When tapped" }
+				button {
+					r#type: "button", class: "btn fan-tap",
+					aria_label: "When tapped: {settings.wide(slot)}",
+					aria_haspopup: "dialog",
+					aria_expanded: (selected() == Some(Part::Wide(slot))).to_string(),
+					onclick: move |_| selected.set(Some(Part::Wide(slot))),
+					{wide_picture(settings.wide(slot), &calendar)}
+					span { {settings.wide(slot).label()} }
+					{icon(Icon::Next, 18)}
 				}
 			}
 		}
@@ -508,12 +525,17 @@ pub(super) mod tests {
 	}
 
 	pub(crate) fn click(dom: &mut VirtualDom, button: dioxus::core::ElementId) {
+		press(dom, button);
+	}
+
+	/// The same, and what it changed on the page.
+	fn press(dom: &mut VirtualDom, button: dioxus::core::ElementId) -> Mutations {
 		let event = dioxus::core::Event::new(
 			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
 			true,
 		);
 		dom.runtime().handle_event("click", event, button);
-		dom.render_immediate_to_vec();
+		dom.render_immediate_to_vec()
 	}
 
 	pub(crate) fn write(name: &str, html: &str) {
@@ -568,37 +590,39 @@ pub(super) mod tests {
 	}
 
 	#[test]
-	fn a_pencil_under_each_button_opens_what_it_does() {
+	fn each_of_the_five_buttons_opens_all_that_can_be_changed_about_it() {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
 		let edits = dom.rebuild_to_vec();
-		let pressed = |html: &str| -> Vec<bool> {
-			let row = html.split_once("class=\"fan-edits\"").unwrap().1;
-			row.split("class=\"btn fan-edit\"")
-				.skip(1)
-				.map(|button| button.split_once('>').unwrap().0)
-				.map(|button| button.contains("aria-pressed=\"true\""))
-				.collect()
-		};
 		let html = dioxus_ssr::render(&dom);
-		assert_eq!(pressed(&html), [false, true, false, false, false]);
-		// They are after the drawing, in the order of the buttons over them, and have
-		// a picture in place of words.
-		let places = [
-			"class=\"fan-stage\"",
-			"aria-label=\"Edit what holding the left button opens\"",
-			"aria-label=\"Edit the left round button\"",
-			"aria-label=\"Edit what holding the middle button opens\"",
-			"aria-label=\"Edit the right round button\"",
-			"aria-label=\"Edit what holding the right button opens\"",
-		]
-		.map(|label| html.find(label).expect(label));
-		assert!(places.is_sorted(), "{places:?}");
-		assert!(!html.contains(">Hold left<") && !html.contains(">Left round button<"));
-		click(&mut dom, button(&edits, "Edit what holding the right"));
-		let html = dioxus_ssr::render(&dom);
-		assert_eq!(pressed(&html), [false, false, false, false, true]);
-		assert!(html.contains("Add a box"), "{html}");
+		assert!(!html.contains("When tapped"), "that is about a wide one");
+		for (label, opens, tap) in [
+			("Edit the left wide button", "Add a box", Some("Logs")),
+			("Edit the right round button", "Timer. Rung 1", None),
+			(
+				"Edit the middle wide button",
+				"Month. Box 2",
+				Some("Toggle timeline and tasks"),
+			),
+			("Edit the left round button", "Record voice. Rung 1", None),
+			("Edit the right wide button", "Add a box", Some("More")),
+		] {
+			click(&mut dom, button(&edits, label));
+			let html = dioxus_ssr::render(&dom);
+			assert!(html.contains(opens), "{label}: {html}");
+			let tapped = tap.map(|tap| format!("aria-label=\"When tapped: {tap}\""));
+			assert_eq!(html.contains("When tapped"), tap.is_some(), "{label}");
+			assert!(tapped.is_none_or(|tapped| html.contains(&tapped)), "{html}");
+			// Only that one is marked, and nothing is asked yet.
+			let stage = html.split_once("class=\"settings-field\"").unwrap().0;
+			assert_eq!(stage.matches("aria-pressed=\"true\"").count(), 1, "{label}");
+			let marked = stage.split("<button").find(|button| {
+				let tag = button.split_once('>').unwrap().0;
+				tag.contains(label) && tag.contains("aria-pressed=\"true\"")
+			});
+			assert!(marked.is_some(), "{label}: {stage}");
+			assert!(!html.contains("role=\"dialog\""));
+		}
 	}
 
 	#[test]
@@ -632,10 +656,7 @@ pub(super) mod tests {
 		set_event_converter(Box::new(SerializedHtmlEventConverter));
 		let mut dom = VirtualDom::new_with_props(app, MobileSettings::default());
 		let edits = dom.rebuild_to_vec();
-		click(
-			&mut dom,
-			button(&edits, "Edit what holding the middle button opens"),
-		);
+		click(&mut dom, button(&edits, "Edit the middle wide button"));
 		let html = dioxus_ssr::render(&dom);
 		let places = ["Multi-day. Box 1", "Month. Box 2", "Agenda. Box 3"]
 			.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
@@ -645,10 +666,7 @@ pub(super) mod tests {
 		write("hold-middle", &html);
 
 		// The others have none until they are given some.
-		click(
-			&mut dom,
-			button(&edits, "Edit what holding the left button opens"),
-		);
+		click(&mut dom, button(&edits, "Edit the left wide button"));
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("Add a box") && !html.contains("fan-neck"));
 		write("hold-left", &html);
@@ -657,7 +675,7 @@ pub(super) mod tests {
 		while full.edit(Edit::AddBox(Slot::Right)).is_some() {}
 		let mut dom = VirtualDom::new_with_props(app, full);
 		let edits = dom.rebuild_to_vec();
-		let hold = button(&edits, "Edit what holding the right button opens");
+		let hold = button(&edits, "Edit the right wide button");
 		let event = dioxus::core::Event::new(
 			Rc::new(PlatformEventData::new(Box::<SerializedMouseData>::default())) as Rc<dyn Any>,
 			true,
@@ -675,7 +693,7 @@ pub(super) mod tests {
 		let second = settings_label(&html, "Box 2");
 		click(&mut dom, button(&edits, &second));
 		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains("Hold right, box 2</h2>"), "{html}");
+		assert!(html.contains("Choose button</h2>"), "{html}");
 		assert!(html.contains(">Remove<"));
 	}
 
@@ -720,16 +738,18 @@ pub(super) mod tests {
 		let edits = dom.rebuild_to_vec();
 		let html = dioxus_ssr::render(&dom);
 		let places = [
-			"Logs. Left wide button",
-			"Toggle timeline and tasks. Middle wide button",
-			"More. Right wide button",
+			"Edit the left wide button: Logs",
+			"Edit the middle wide button: Toggle timeline and tasks",
+			"Edit the right wide button: More",
 		]
 		.map(|label| html.find(&format!("aria-label=\"{label}\"")).expect(label));
 		assert!(places.is_sorted());
-		click(&mut dom, button(&edits, "Logs. Left wide button"));
+		let edits = press(&mut dom, button(&edits, "Edit the left wide button"));
+		write("wide-shown", &dioxus_ssr::render(&dom));
+		click(&mut dom, button(&edits, "When tapped: Logs"));
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("role=\"dialog\""), "{html}");
-		assert!(html.contains("Left wide button</h2>"), "{html}");
+		assert!(html.contains("Choose button</h2>"), "{html}");
 		assert!(!html.contains(">Remove<"), "it cannot be taken away");
 		assert_eq!(
 			html.matches("class=\"fan-choice\"").count(),
@@ -758,7 +778,15 @@ pub(super) mod tests {
 			Choice::all().count(),
 			"{html}"
 		);
-		assert!(html.contains("Rung 1, circle 2</h2>"), "{html}");
+		assert!(html.contains("Choose button</h2>"), "{html}");
+		// One list, with a title over each category.
+		let places = Category::ALL.map(|category| {
+			let title = format!("class=\"fan-category-title\">{}<", category.title());
+			html.find(&title).expect(category.title())
+		});
+		assert!(places.is_sorted(), "{places:?}");
+		let voice = html.rfind("aria-label=\"Record voice\"").unwrap();
+		assert!(places[1] < voice && voice < places[2]);
 		// Nothing says which others do the same, and nothing is explained.
 		assert!(!html.contains("data-used") && !html.contains("class=\"hint\""));
 		for label in ["Settings", "More", "Logs", "Toggle timeline and tasks"] {
@@ -795,7 +823,12 @@ pub(super) mod tests {
 		);
 		dom.runtime().handle_event("click", event, circle);
 		let edits = dom.render_immediate_to_vec();
-		click(&mut dom, button(&edits, "Close "));
+		// It is the only one that takes the keyboard as it appears.
+		let close = edits.edits.iter().find_map(|edit| match edit {
+			Mutation::NewEventListener { name, id } if name == "mounted" => Some(*id),
+			_ => None,
+		});
+		click(&mut dom, close.unwrap());
 		assert!(!dioxus_ssr::render(&dom).contains("role=\"dialog\""));
 	}
 }

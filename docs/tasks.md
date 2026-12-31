@@ -166,21 +166,20 @@ have no priority until you triage them.
 
 ### Bottom Navigation
 
-Change what the bottom bar does in **Settings → Navigation preferences → Bottom
-Navigation**, on the phone or the desktop. Both draw the bar with one of its menus
-open. Database sync shares the choices between your devices.
+Change what the bottom bar does in **Settings → Navigation preferences**, on the
+phone or the desktop. Both draw the bar with one of its menus open. Choose any of
+the five buttons in the drawing to see everything you can change about it. Database
+sync shares the choices between your devices.
 
-- **The three wide buttons.** Choose one in the drawing, and a popup lists what it
-  can do: Logs, the timeline and tasks switch, Add, or anything a circle can do.
-  Where a name does not fit, only the picture is shown.
-- **The pencil under each button.** It draws what that button opens: the circles of a
-  round one, or the boxes that holding a wide one opens.
 - **The two round buttons.** Choose a circle to pick what it does, or a **+** to add
   a circle to a rung or another rung over the last. Each button can have up to three
   rungs of up to four circles. **Remove** in the popup takes a circle away.
-- **Holding a wide button.** Choose the pencil under it to see its boxes. Choose a box
-  to pick what it does, or the **+** on top to add one, up to six. **Remove** takes a box away. Without any,
-  holding the button does nothing.
+- **The three wide buttons.** **When tapped** (**When clicked** on the desktop) under
+  the drawing is what the button does: Logs, the timeline and tasks switch, Add, or
+  anything a circle can do. Where a name does not fit, only the picture is shown. The
+  boxes in the drawing are what holding the button opens. Choose a box to pick what it
+  does, or the **+** on top to add one, up to six. **Remove** takes a box away. Without
+  any, holding the button does nothing.
 
 **How fast round buttons open** and **How fast wide buttons open** are each **Slow**,
 **Normal** or **Fast**, for how long you hold a button before it opens. The round

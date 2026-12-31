@@ -2804,7 +2804,6 @@ select.client-input:enabled {
 
 /* The quick menus, drawn as they fan out of the foot of a phone. Everything in
    the drawing is placed in that phone's pixels, of which `--px` is one. */
-/* The two round buttons' menus, and those of the three wide ones under them. */
 .fan-frame {
     /* The markup says how much of the phone is drawn. */
     --wide: 320;
@@ -2815,12 +2814,8 @@ select.client-input:enabled {
     margin: 0 auto;
 }
 
-.fan-stage,
-.fan-edits {
-    --px: calc(100cqw / var(--wide));
-}
-
 .fan-stage {
+    --px: calc(100cqw / var(--wide));
     /* A round button and what it is cut out of. */
     --round: 54;
     position: relative;
@@ -2830,33 +2825,6 @@ select.client-input:enabled {
     border-radius: var(--radius-control);
     background: var(--bg);
     box-sizing: border-box;
-}
-
-/* A pencil under the middle of each button. */
-.fan-edits {
-    position: relative;
-    height: 44px;
-    margin-top: 6px;
-}
-
-.fan-edit {
-    --at-x: 0;
-    position: absolute;
-    left: calc((var(--at-x) - 23) * var(--px));
-    display: grid;
-    place-items: center;
-    width: calc(46 * var(--px));
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-}
-
-/* As the round button is whose menu is drawn. */
-.fan-edit[aria-pressed="true"] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
 }
 
 .fan-arc,
@@ -2879,13 +2847,13 @@ select.client-input:enabled {
     border: 1px dashed var(--edge);
 }
 
-/* The wide buttons, with a round one standing between each two. */
+/* The wide buttons, which meet under the round ones as in the bar itself. */
 .fan-foot {
+    --beside: calc(var(--round) / 2 * var(--px));
     position: absolute;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: 1fr calc((var(--wide) / 3 - var(--round)) * var(--px)) 1fr;
-    column-gap: calc(var(--round) * var(--px));
+    grid-template-columns: repeat(3, 1fr);
     height: calc(42 * var(--px));
     background: var(--card);
     border-top: 1px solid var(--edge);
@@ -2898,7 +2866,11 @@ select.client-input:enabled {
 
 .fan-foot .fan-wide {
     border: 0;
+    padding: 0 var(--beside);
 }
+
+.fan-foot .fan-wide:first-child { padding-left: 0; }
+.fan-foot .fan-wide:last-child { padding-right: 0; }
 
 .fan-wide svg {
     width: 20px;
@@ -2909,38 +2881,74 @@ select.client-input:enabled {
     font-size: 10px;
 }
 
-.fan-wide[aria-expanded="true"] {
-    background: var(--accent-soft);
-    color: var(--on-accent-soft);
-    box-shadow: inset 0 0 0 3px var(--accent);
+/* The one whose boxes are drawn is filled as a round one is. Its picture keeps its
+   colors, on what it usually has behind it. */
+.fan-wide[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.fan-wide[aria-pressed="true"] > :first-child {
+    border-radius: var(--radius-small);
+    background: var(--card);
+    box-shadow: 0 0 0 2px var(--card);
+}
+
+/* What a tap on that one does. */
+.fan-tap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+}
+
+.fan-tap > :first-child {
+    flex: none;
+}
+
+.fan-tap > :first-child:is(svg) {
+    width: 22px;
+    height: 22px;
+}
+
+.fan-tap > span:not(:first-child) {
+    flex: 1;
+    min-width: 0;
+}
+
+.fan-tap > :last-child {
+    flex: none;
+    color: var(--muted);
 }
 
 /* The toggle's two pictures, the size of one. */
-:is(.fan-wide, .fan-choice) .nav-agenda-tasks-icons {
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-icons {
     display: block;
     position: relative;
     width: 30px;
     height: 22px;
 }
 
-:is(.fan-wide, .fan-choice) .nav-agenda-tasks-main {
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-main {
     top: 0;
     left: 1px;
 }
 
-:is(.fan-wide, .fan-choice) .nav-agenda-tasks-main svg {
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-main svg {
     width: 20px;
     height: 20px;
 }
 
-:is(.fan-wide, .fan-choice) .nav-agenda-tasks-corner {
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-corner {
     right: 0;
     bottom: 0;
     width: 13px;
     height: 13px;
 }
 
-:is(.fan-wide, .fan-choice) .nav-agenda-tasks-corner svg {
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-corner svg {
     width: 10px;
     height: 10px;
 }
@@ -3137,6 +3145,24 @@ select.client-input:enabled {
 
 .fan-choices {
     display: grid;
+    gap: 16px;
+}
+
+.fan-category {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.fan-category-title {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.fan-tiles {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
     gap: 6px;
 }
@@ -3210,7 +3236,7 @@ select.client-input:enabled {
     white-space: normal;
 }
 
-:is(.fan-circle, .fan-adder, .fan-box, .fan-box-adder, .fan-wide, .fan-choice):focus-visible {
+:is(.fan-circle, .fan-button, .fan-adder, .fan-box, .fan-box-adder, .fan-wide, .fan-choice):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }

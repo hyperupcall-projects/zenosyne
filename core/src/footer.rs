@@ -35,7 +35,6 @@ pub const ERROR_LABEL: &str = "Error";
 /// Database sync shares what is chosen there.
 pub const NAVIGATION_PREFERENCES: &str = "Navigation preferences";
 /// The part of it that says what the footer's buttons do.
-pub const BOTTOM_NAVIGATION: &str = "Bottom Navigation";
 /// Puts back what the drawing of the footer shows.
 pub const RESET_NAVIGATION: &str = "Reset to default";
 
