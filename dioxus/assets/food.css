@@ -139,8 +139,11 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(48px, 1fr);
     align-items: center;
-    min-height: 54px;
+    min-height: 64px;
     padding-inline: max(5px, calc(50% - 280px));
+    /* The quick menus' buttons rise out of the footer below. This keeps them clear
+       of the tabs' names, with the footer as tall as on every other page. */
+    padding-bottom: 10px;
     background: var(--accent-faint);
     border-top: 1px solid var(--edge);
     box-shadow: inset var(--shadow-button);
@@ -232,12 +235,6 @@
 
 [data-motion="off"] .tracker-nav-fan :is(.quick-scrim, .quick-action) {
     transition: none;
-}
-
-/* A taller footer under the bar, for its round buttons to stay clear of the
-   tabs' names. What opens over the footer goes by its height too. */
-.app:has(.tracker-nav) {
-    --footer-height: 40px;
 }
 
 .app:has(.tracker-nav) .panel-footer {

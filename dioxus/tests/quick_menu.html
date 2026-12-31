@@ -46,7 +46,7 @@
     <footer class="panel-footer">
         <button class="panel-activity"><span>Logs</span></button>
         <span class="panel-quick-space"></span>
-        <button class="panel-switch" aria-label="Switch to Tasks"></button>
+        <button class="panel-switch panel-middle" aria-label="Switch to Tasks"></button>
         <span class="panel-quick-space"></span>
         <button class="panel-add"><span>New</span></button>
     </footer>
@@ -259,6 +259,14 @@
             // A lift that never came does not keep the next press out.
             press(); slide(93, 100); press(); slide(57, 100); release();
             same([picked, open()], [['Text'], false], 'a new press');
+        },
+        'the footer is as tall under a tracker as on any other page': () => {
+            const nav = document.querySelector('.tracker-nav'), footer = document.querySelector('.panel-footer');
+            const under = footer.getBoundingClientRect().height, page = nav.parentElement;
+            nav.remove();
+            const alone = footer.getBoundingClientRect().height;
+            page.append(nav);
+            same(under, alone, 'its height');
         },
         'the compact tracker bar keeps its labels clear of the footer buttons': () => {
             const nav = document.querySelector('.tracker-nav');
