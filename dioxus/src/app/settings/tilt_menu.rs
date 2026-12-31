@@ -40,7 +40,7 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 		}
 		sleep::InfoTitle {
 			title: "Tilt menu",
-			info: "Hold the power button to show eight shortcuts. Tilt toward a shortcut to highlight it, then tap a shortcut to open it. Higher rotation sensitivity takes less tilt.",
+			info: "Hold the power button to show eight shortcuts. Keep the phone tilted toward one until the ring around it is full, and it opens. You can also tap one. How far to tilt and how soon it opens are under Preferences.",
 			sub: true,
 		}
 		label { class: "settings-field",

@@ -10,7 +10,7 @@ use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::footer::NAVIGATION_PREFERENCES;
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
-use zenosyne_core::tilt_menu::{Edit as TiltEdit, Tilt};
+use zenosyne_core::tilt_menu::{Edit as TiltEdit, Speed, Tilt};
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 #[component]
@@ -436,6 +436,13 @@ fn Preferences(config: Signal<Config>) -> Element {
 					Tilt::ALL,
 					settings.mobile.power_menu.tilt,
 					move |value| save.call(PreferenceChange::PowerMenu(TiltEdit::Tilt(value))),
+				)}
+				{preference_choice(
+					"settings-tilt-speed",
+					"Power button opening speed",
+					Speed::ALL,
+					settings.mobile.power_menu.speed,
+					move |value| save.call(PreferenceChange::PowerMenu(TiltEdit::Speed(value))),
 				)}
 			}
 			fieldset { class: "settings-theme",

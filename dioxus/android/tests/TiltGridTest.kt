@@ -27,11 +27,13 @@ private fun Quaternion.tilted(right: Float, up: Float): Quaternion {
     return this * about(-up / degrees, right / degrees, 0f, degrees)
 }
 
+private const val HOLD = 700L
+
 private class Phone(
     scale: Float = 1f,
     turns: Int = 0,
 ) {
-    private val grid = TiltGrid(scale, turns)
+    val grid = TiltGrid(scale, turns, HOLD)
     private var now = 5_000L
 
     /** Holds it like this for [millis] and returns the highlighted button. */
@@ -78,7 +80,30 @@ fun main() {
         check("turned $turns up and right", 1, phone.hold(FLAT.tilted(right, up), 0))
     }
 
-    // Waiting never changes the highlighted shortcut or gives way to the app.
+    // Keeping it tilted toward one fills its ring, and nothing else does.
+    val kept = Phone()
+    val toward = IN_HAND.tilted(10f, 7f)
+    kept.hold(IN_HAND, 10_000)
+    check("still fills nothing", 0f, kept.grid.filled)
+    kept.hold(toward, 0)
+    check("starts empty", 0f, kept.grid.filled)
+    kept.hold(toward, HOLD / 2)
+    check("half way", true, kept.grid.filled in 0.45f..0.55f)
+    kept.hold(IN_HAND.tilted(10f, 18f), 0)
+    check("another starts over", 0f, kept.grid.filled)
+    kept.hold(IN_HAND.tilted(10f, 18f), HOLD - 50)
+    check("not chosen yet", true, kept.grid.filled < 1f)
+    kept.hold(IN_HAND, 0)
+    check("tilting back stops it", 0f, kept.grid.filled)
+    kept.hold(toward, HOLD - 50)
+    kept.grid.restart()
+    kept.hold(toward, HOLD - 50)
+    check("a touch starts it over", true, kept.grid.filled < 1f)
+    kept.hold(toward, 100)
+    check("chosen", 1f, kept.grid.filled)
+    check("the one it was toward", 3, kept.grid.lit)
+
+    // Waiting never changes the highlighted shortcut.
     val still = Phone()
     check("still", null, still.hold(IN_HAND, 10_000))
     check("held on a shortcut", 3, still.hold(IN_HAND.tilted(10f, 7f), 10_000))

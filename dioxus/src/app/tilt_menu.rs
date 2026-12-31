@@ -184,6 +184,7 @@ mod tests {
 		assert_eq!(json["on"], true);
 		assert!(json.get("wait").is_none());
 		assert_eq!(json["tilt"], 1.0);
+		assert_eq!(json["hold"], 700);
 		assert_eq!(json["animate"], true);
 		assert_eq!(json["panel"]["radius"], zenosyne_core::theme::RADIUS_CARD);
 		assert_eq!(

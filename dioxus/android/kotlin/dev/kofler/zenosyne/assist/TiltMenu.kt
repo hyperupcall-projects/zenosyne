@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
@@ -20,6 +21,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
@@ -34,6 +36,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // As PRESS_SCALE, PRESS and SPRING in core/src/motion/mod.rs.
@@ -48,6 +51,8 @@ private val SPRING = PathInterpolator(0.3f, 1.9f, 0.5f, 1f)
  */
 class TiltMenu private constructor(
     val scale: Float,
+    /** For how many milliseconds a button is tilted toward before it opens. */
+    val hold: Long,
     val animate: Boolean,
     internal val panel: SurfaceStyle,
     internal val button: SurfaceStyle,
@@ -107,6 +112,8 @@ class TiltMenu private constructor(
             check(buttons.size == TiltGrid.COLUMNS * TiltGrid.ROWS)
             return TiltMenu(
                 scale = json.getDouble("tilt").toFloat(),
+                // A menu cached before there was a choice has none.
+                hold = json.optLong("hold", 700L).coerceAtLeast(1L),
                 animate = json.getBoolean("animate"),
                 panel = SurfaceStyle.read(json.optJSONObject("panel"), SurfaceStyle.PANEL),
                 button = SurfaceStyle.read(json.optJSONObject("button"), SurfaceStyle.BUTTON),
@@ -144,7 +151,8 @@ internal data class SurfaceStyle(
 }
 
 /**
- * Tilting highlights a shortcut. A tap opens it or dismisses the menu.
+ * Tilting toward a shortcut highlights it, and keeping the phone there opens it.
+ * So does a tap, and one beside them dismisses the menu.
  */
 internal class TiltMenuView(
     context: Context,
@@ -159,6 +167,7 @@ internal class TiltMenuView(
     private val panel: View
     private val revealAfterLaunch = Runnable(::reveal)
     private var grid: TiltGrid? = null
+    private var touched = false
     private var done = false
 
     init {
@@ -260,8 +269,17 @@ internal class TiltMenuView(
         if (done) return
         val sensor = TiltMenu.sensor(context) ?: return
         @Suppress("DEPRECATION")
-        grid = TiltGrid(menu.scale, display?.rotation ?: 0)
+        grid = TiltGrid(menu.scale, display?.rotation ?: 0, menu.hold)
         sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    /** A finger on the screen is about to choose, so tilting does not meanwhile. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        touched = when (event.actionMasked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> false
+            else -> true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -279,6 +297,13 @@ internal class TiltMenuView(
         if (lit != before) {
             buttons.forEachIndexed { index, button -> button.lit = index == lit }
             if (lit != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        if (touched) grid.restart()
+        if (lit == null) return
+        buttons[lit].filled = grid.filled
+        if (grid.filled >= 1f) {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            finish { onChoose(menu.buttons[lit].id) }
         }
     }
 
@@ -358,9 +383,31 @@ private class ChoiceButton(
     var lit = false
         set(value) {
             field = value
+            filled = 0f
             paint()
             settle()
         }
+
+    /**
+     * How much of the ring around it is drawn. It opens when the ring is full.
+     * Without animations the ring grows a quarter at a time.
+     */
+    var filled = 0f
+        set(value) {
+            val next = if (animate) value else floor(value * 4f) / 4f
+            if (field == next) return
+            field = next
+            invalidate()
+        }
+
+    private val corner = style.radius * resources.displayMetrics.density
+    private val edge = PathMeasure()
+    private val ring = Path()
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colors.accent
+        this.style = Paint.Style.STROKE
+        strokeWidth = context.dp(4f).toFloat()
+    }
 
     init {
         orientation = VERTICAL
@@ -394,9 +441,34 @@ private class ChoiceButton(
     private fun paint() {
         face.setColor(if (lit) mixed(colors.accent, colors.surface, 0.22f) else colors.surface)
         face.setStroke(
-            context.dp(if (lit) 3f else 1f).coerceAtLeast(1),
-            if (lit) colors.accent else colors.line,
+            context.dp(if (lit) 2f else 1f).coerceAtLeast(1),
+            if (lit) mixed(colors.accent, colors.surface, 0.5f) else colors.line,
         )
+    }
+
+    /** The way round its edge, clockwise from the middle of its top. */
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        val inset = ringPaint.strokeWidth / 2
+        val (right, bottom) = width - inset to height - inset
+        val turn = 2 * (corner - inset).coerceAtLeast(0f)
+        val path = Path().apply {
+            moveTo(width / 2f, inset)
+            arcTo(right - turn, inset, right, inset + turn, -90f, 90f, false)
+            arcTo(right - turn, bottom - turn, right, bottom, 0f, 90f, false)
+            arcTo(inset, bottom - turn, inset + turn, bottom, 90f, 90f, false)
+            arcTo(inset, inset, inset + turn, inset + turn, 180f, 90f, false)
+            close()
+        }
+        edge.setPath(path, false)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (filled <= 0f) return
+        ring.reset()
+        edge.getSegment(0f, edge.length * filled, ring, true)
+        canvas.drawPath(ring, ringPaint)
     }
 
     override fun drawableStateChanged() {

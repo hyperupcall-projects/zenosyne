@@ -1,5 +1,5 @@
 //! The menu that holding the power button shows on the phone: eight buttons,
-//! two across and four down, highlighted by tilting the phone toward one.
+//! two across and four down. Keeping the phone tilted toward one opens it.
 //!
 //! Android draws it itself, as it has to be there before the app is.
 //! [`snapshot`] is everything that takes: `dioxus/src/app/tilt_menu.rs` writes
@@ -55,12 +55,45 @@ impl std::fmt::Display for Tilt {
 	}
 }
 
+/// How soon a button opens while the phone is kept tilted toward it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+	Slow,
+	#[default]
+	Medium,
+	Fast,
+}
+
+impl Speed {
+	pub const ALL: [Self; 3] = [Self::Slow, Self::Medium, Self::Fast];
+
+	pub fn millis(self) -> u32 {
+		match self {
+			Self::Slow => 1200,
+			Self::Medium => 700,
+			Self::Fast => 400,
+		}
+	}
+}
+
+impl std::fmt::Display for Speed {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(match self {
+			Self::Slow => "Slow",
+			Self::Medium => "Medium",
+			Self::Fast => "Fast",
+		})
+	}
+}
+
 /// The menu as it is kept, for every phone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TiltMenu {
 	pub on: bool,
 	pub tilt: Tilt,
+	pub speed: Speed,
 	/// What each button opens or adds, row by row from the top left.
 	pub buttons: [Choice; BUTTONS],
 }
@@ -82,6 +115,7 @@ impl Default for TiltMenu {
 		Self {
 			on: true,
 			tilt: Tilt::default(),
+			speed: Speed::default(),
 			buttons: USUAL,
 		}
 	}
@@ -92,6 +126,7 @@ impl Default for TiltMenu {
 pub enum Edit {
 	On(bool),
 	Tilt(Tilt),
+	Speed(Speed),
 	/// Give a button something else to do. If another one does it already, the
 	/// two trade.
 	Choose(usize, Choice),
@@ -104,6 +139,7 @@ impl TiltMenu {
 		match edit {
 			Edit::On(on) => self.on = on,
 			Edit::Tilt(tilt) => self.tilt = tilt,
+			Edit::Speed(speed) => self.speed = speed,
 			Edit::Choose(index, choice) => {
 				let Some(before) = self.buttons.get(index).copied() else {
 					return;
@@ -138,6 +174,8 @@ pub fn position(index: usize) -> String {
 pub struct Snapshot {
 	on: bool,
 	tilt: f32,
+	/// For how many milliseconds a button is tilted toward before it opens.
+	hold: u32,
 	/// Whether the button tilted toward may grow.
 	animate: bool,
 	panel: Surface,
@@ -194,6 +232,7 @@ pub fn snapshot(menu: &TiltMenu, calendar: &CalendarSettings, animate: bool) -> 
 	Snapshot {
 		on: menu.on,
 		tilt: menu.tilt.scale(),
+		hold: menu.speed.millis(),
 		animate,
 		panel: Surface::new(theme::RADIUS_CARD, theme::MENU),
 		button: Surface::new(theme::RADIUS_CONTROL, theme::BUTTON),
@@ -482,11 +521,23 @@ mod tests {
 			let old = serde_json::json!({"tilt": stored, "wait": "long"});
 			let menu: TiltMenu = serde_json::from_value(old).unwrap();
 			assert_eq!(menu.tilt, sensitivity);
+			assert_eq!(menu.speed, Speed::Medium, "from before there was one");
 			assert_eq!(
 				snapshot(&menu, &CalendarSettings::default(), true).tilt,
 				sensitivity.scale()
 			);
 		}
+	}
+
+	#[test]
+	fn a_faster_menu_opens_a_button_sooner() {
+		let hold = |speed| {
+			let mut menu = TiltMenu::default();
+			menu.edit(Edit::Speed(speed));
+			snapshot(&menu, &CalendarSettings::default(), true).hold
+		};
+		let [slow, medium, fast] = Speed::ALL.map(hold);
+		assert!(slow > medium && medium > fast);
 	}
 
 	#[test]
@@ -497,6 +548,7 @@ mod tests {
 		for edit in [
 			Edit::On(false),
 			Edit::Tilt(Tilt::High),
+			Edit::Speed(Speed::Fast),
 			Edit::Choose(0, Choice::Add(QuickAction::Event)),
 		] {
 			menu.edit(edit);

@@ -20,10 +20,19 @@ class TiltGrid(
     private val scale: Float,
     /** How the screen is turned, as `Display.getRotation` says it. */
     private val quarterTurns: Int = 0,
+    /** For how many milliseconds a button is tilted toward before it is chosen. */
+    private val hold: Long,
 ) {
     /** The button it is tilted toward. */
     var lit: Int? = null
         private set
+
+    /** How much of [hold] the lit button has been lit for, up to 1, when it is chosen. */
+    var filled = 0f
+        private set
+
+    /** Since when, or null until the next reading. */
+    private var since: Long? = null
 
     private var held: Quaternion? = null
     private var began = 0L
@@ -39,8 +48,18 @@ class TiltGrid(
             return null
         }
         val (right, up) = turned(before, reading)
-        lit = aim(right / scale, up / scale, lit)
+        val next = aim(right / scale, up / scale, lit)
+        if (next != lit) since = null
+        lit = next
+        val start = since ?: now.also { since = it }
+        filled = if (next == null) 0f else ((now - start).toFloat() / hold).coerceIn(0f, 1f)
         return lit
+    }
+
+    /** Starts the wait for the lit button over, as while the screen is touched. */
+    fun restart() {
+        since = null
+        filled = 0f
     }
 
     /** How far the screen has turned from [from] to [to], in degrees to the right and up. */

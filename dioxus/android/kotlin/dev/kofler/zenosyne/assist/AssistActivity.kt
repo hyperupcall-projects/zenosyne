@@ -31,8 +31,9 @@ import java.util.Date
  * What Android starts when the power button is held, once the user has made
  * Zenosyne the digital assistant (see [Assist]).
  *
- * First comes the shortcut menu ([TiltMenu]), unless it is off. Android keeps
- * the power-button release event, so opening a shortcut takes a tap.
+ * First comes the shortcut menu ([TiltMenu]), unless it is off. Android never
+ * says when the power button is let go of, so what opens a shortcut is keeping
+ * the phone tilted toward it, or a tap.
  *
  * With the menu off, the app opens as a quick look that is easy to
  * dismiss. Locked, it is to today's schedule read-only, drawn from the same

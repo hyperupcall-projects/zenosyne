@@ -239,9 +239,9 @@ Setup leaves this page out on a device without a step sensor. The setting is per
 
 ## Power button (optional)
 
-On Android, pressing and holding the power button opens the **tilt menu** instead of Google's assistant. Tap one of the eight shortcuts to open it. Tilting toward a shortcut highlights it, and turning clockwise or anticlockwise moves toward the right or left. Tap outside the menu or use Back to dismiss it. On a locked phone, choosing a shortcut asks you to unlock first.
+On Android, pressing and holding the power button opens the **tilt menu** instead of Google's assistant. Keep the phone tilted toward one of the eight shortcuts until the ring around it is full, and it opens. Tilting away before that stops it, and turning clockwise or anticlockwise moves toward the right or left. You can also tap a shortcut. Tap outside the menu or use Back to dismiss it. On a locked phone, choosing a shortcut asks you to unlock first.
 
-Android keeps the power-button release event. The menu waits for a tap. Choose Low, Medium or High under **Settings → Preferences → Power button rotation sensitivity**. Higher sensitivity needs less movement. To change the shortcuts or turn the menu off, open **Settings → Power button**.
+Android does not tell apps when the power button is let go of, so letting go does nothing by itself. Under **Settings → Preferences**, **Power button opening speed** is how soon a shortcut opens: Slow (1.2 seconds), Medium (0.7) or Fast (0.4). **Power button rotation sensitivity** is how far to tilt: higher sensitivity needs less movement. To change the shortcuts or turn the menu off, open **Settings → Power button**.
 
 With the tilt menu off, holding the power button opens Zenosyne directly.
 
@@ -254,7 +254,7 @@ Android only lets the digital assistant use that gesture, so Zenosyne becomes yo
 2. Choose **Zenosyne** as the **Digital assistant app**.
 3. If holding the power button still opens the power menu, set **Settings → System → Gestures → Press and hold power button** to **Digital assistant**. On Samsung phones, the side key is set under **Settings → Advanced features → Side button**.
 
-How a tilt highlights a button is in `TiltGrid.kt`. `scripts/test-tilt-grid.sh` checks it, and needs only `kotlinc`.
+How a tilt highlights and opens a button is in `TiltGrid.kt`. `scripts/test-tilt-grid.sh` checks it, and needs only `kotlinc`.
 
 To go back to another assistant, turn the switch off under **Settings → Power button** and choose it on the page that opens.
 

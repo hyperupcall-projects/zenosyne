@@ -42,7 +42,7 @@ Of course, there's also week, 2-week, and month views:
 	- Configure dock or panel to either show above existing apps or take up space.
 	- Configure widths of dock, panel, and side overlays.
 	- _Register on Android as digital assistant._
-	- _Hold the power button on Android to show eight shortcuts. Tilt to highlight one and tap to open it._
+	- _Hold the power button on Android to show eight shortcuts. Keep the phone tilted toward one to open it, or tap it._
 - **View your time:**
 	- By day, week, 2 weeks, or month.
 	- Allow zoom in and zoom out on day/week views.
