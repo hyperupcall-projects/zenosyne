@@ -4,9 +4,10 @@
 //! against the day's goals. What was burned comes from the Fitness Tracker. The screens follow OpenNutriTracker's (see
 //! [`zenosyne_core::food`]), in this app's colors and type.
 //!
-//! - **Home**: what is left of today or another day, the macros and what was eaten.
+//! - **Home**: what is left of today or another day, the macros, water and what
+//!   was eaten.
 //! - **Statistics**: energy, macros, water and weight over time.
-//! - **Settings**: the profile the goals come from, recipes and preferences.
+//! - **Settings**: the goals, and what the page shows.
 //!
 //! The + between them fans out the ways to add food and water: by voice, with the
 //! camera, a recipe or meal from before, typed in, or from a picture that was
@@ -122,7 +123,7 @@ enum Screen {
 	Fasting,
 	/// The questions the goals come from.
 	Setup,
-	/// The ways to work out what a day may bring, side by side.
+	/// The daily goal: everything it comes from, and the ways to work it out.
 	Calculation,
 }
 
@@ -132,6 +133,18 @@ struct Notice {
 	text: String,
 	/// Entries that Undo puts back.
 	undo: Vec<Entry>,
+	/// The drink that Undo takes out again.
+	drink: Option<String>,
+}
+
+impl Notice {
+	fn new(text: String) -> Self {
+		Self {
+			text,
+			undo: Vec::new(),
+			drink: None,
+		}
+	}
 }
 
 /// Everything the tabs show, read in one go.
@@ -402,19 +415,36 @@ impl Tracker {
 	/// Records what was eaten and drunk. A leaf flies to the Life tree when
 	/// that reaches today's water goal.
 	fn log(self, entries: Vec<Entry>, drinks: Vec<Drink>, text: String) {
+		self.record(entries, drinks, Notice::new(text));
+	}
+
+	/// Adds a glass of water to a day with one press, which can be undone for
+	/// a moment.
+	fn drink_glass(self, date: NaiveDate) {
+		let (date, time) = self.at(date);
+		let drink = Drink {
+			id: food::new_id(),
+			date,
+			time,
+			ml: food::water::GLASS_ML,
+		};
+		let notice = Notice {
+			drink: Some(drink.id.clone()),
+			..Notice::new("Added a glass of water".into())
+		};
+		self.record(Vec::new(), vec![drink], notice);
+	}
+
+	fn record(self, entries: Vec<Entry>, drinks: Vec<Drink>, notice: Notice) {
 		let goals = self.data.peek().as_ref().and_then(|data| data.goals);
 		crate::motion::cue(if self.reaches_water_goal(&drinks) {
 			Cue::Habit
 		} else {
 			Cue::Add
 		});
-		self.write(
-			Some(Notice {
-				text,
-				undo: Vec::new(),
-			}),
-			move |store| store.put_log(&entries, &drinks, goals),
-		);
+		self.write(Some(notice), move |store| {
+			store.put_log(&entries, &drinks, goals)
+		});
 	}
 
 	/// Whether these drinks are what was missing from today's goal.
@@ -473,8 +503,8 @@ impl Tracker {
 		let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
 		self.write(
 			Some(Notice {
-				text,
 				undo: entries,
+				..Notice::new(text)
 			}),
 			move |store| store.delete_entries(&ids),
 		);
@@ -772,19 +802,26 @@ fn NoticeBar() -> Element {
 			}
 		}
 	});
-	let Some(Notice { text, undo }) = notice() else {
+	let Some(Notice { text, undo, drink }) = notice() else {
 		return rsx! {};
 	};
 	rsx! {
 		div { class: "food-notice", role: "status",
 			span { "{text}" }
-			if !undo.is_empty() {
+			if !undo.is_empty() || drink.is_some() {
 				button {
 					r#type: "button",
 					onclick: move |_| {
 						let entries = undo.clone();
+						let drinks: Vec<String> = drink.clone().into_iter().collect();
 						notice.set(None);
-						tracker.write(None, move |store| store.put_entries(&entries, None));
+						if !drinks.is_empty() {
+							crate::motion::cue(Cue::Undo);
+						}
+						tracker.write(None, move |store| {
+							store.delete_drinks(&drinks)?;
+							store.put_entries(&entries, None)
+						});
 					},
 					"Undo"
 				}

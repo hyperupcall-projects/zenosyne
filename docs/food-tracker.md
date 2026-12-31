@@ -21,28 +21,36 @@ one off it. **+** and everything on the page are then about the day you picked.
 slide to one of the [five ways to add](#adding-food-and-water) and let go. Your
 weight is logged under **Statistics** or on [Me](./me.md).
 
-- **Calories left**, over a bar as wide as the day's adjusted budget: the daily
-  goal and what was burned. The filled part is what was eaten, and the line
-  across the bar is the goal before workouts. What was burned comes from the
-  workouts in the [Fitness Tracker](./fitness-tracker.md).
-- **Maintenance calories and total daily energy** under the bar, each with its
-  calculation. Maintenance is what keeps your weight steady on a usual day. By the
-  2023 equations it is also called the Estimated Energy Requirement (EER). Total
-  daily energy expenditure (TDEE) is that and what the day's workouts add.
+At the top is the day in one card:
+
+- **Calories left**, over a bar as wide as what the day allows: the daily goal and
+  what was burned. The filled part is what was eaten, and the line across the bar is
+  the goal before workouts. What was burned comes from the workouts in the
+  [Fitness Tracker](./fitness-tracker.md).
+- **Carbs, fat and protein** against their goals.
+- **Water** against its goal. **+ Glass** adds 250 ml to the day in view, which can be
+  undone for a few seconds. Tap the rest of the row to add another amount or take one
+  back.
 - **See this day's breakdown** opens everything that went into the day in view:
   how its goal comes about, each food and workout, and each step of the
-  [calculation](#how-calories-are-calculated). A past day keeps the goal it had,
-  and the breakdown says so when your profile or the calculation has changed since.
+  [calculation](#how-calories-are-calculated). It also explains maintenance calories,
+  which keep your weight steady on a usual day, and total daily energy expenditure
+  (TDEE), which is that and what the day's workouts add. By the 2023 equations,
+  maintenance is also called the Estimated Energy Requirement (EER). A past day keeps
+  the goal it had, and the breakdown says so when your profile or the calculation has
+  changed since.
 
 Below that are:
 
-- **Carbs, fat and protein** against their goals.
 - **Food**, in the order it was eaten. Tapping an item
   changes its amount or time, copies it to today or deletes it, and **⋮** sorts
   the day, copies it to today or deletes all of it. A deletion can be undone for
   a few seconds.
 - **The day's nutrients** under the food open to every vitamin and mineral with
   its recommended intake, for the day or as the average of the week up to it.
+- **Fasting timer**, on today: counts from a start to a length you choose. While it
+  runs, it is at the top of the page. It keeps no streaks, and shows a warning and
+  where to find help before it is first used.
 
 **Set your daily goal** asks how active you are and what you aim for. The goal
 also needs your weight, height, birthday and gender, which are under
@@ -156,7 +164,7 @@ Nothing is sent before that. **Not now** drops the picture, and so does closing 
 Tracker.
 
 - **An account** at Open Food Facts is needed, which is free. You sign in the first time
-  you share, or under **Settings → More settings → Open Food Facts account**, where you
+  you share, or under **Settings → Open Food Facts account**, where you
   can also sign out. Your password is sent to Open Food Facts once, over an encrypted
   connection, and is not kept. The device keeps the session it gets for it, in
   `secrets.json`. It is not synced, and signing out also ends it at Open Food Facts.
@@ -176,29 +184,31 @@ is not the same as 0. The star saves it.
 
 **Recipes** add up several foods into one, by weight and by serving. Changing or
 deleting one leaves what was logged from it alone. An ingredient is searched for,
-or added with the camera, a picture, words or by hand.
+or added with the camera, a picture, words or by hand. **+ → Add Recipe → Edit** changes
+or deletes your recipes.
 
 ## Statistics
 
 Days on track in a row, then energy, macros, water and weight over 7, 30 or 90
 days or all of them, each against its goal. Weight also shows its 7-day average
-and how long the target weight will take at the present pace. Every chart has
-its numbers **As a table**.
+and how long the target weight will take at the present pace. Under it are your body
+mass index, with what the WHO's bands say about it, and every weight you logged. Every
+chart has its numbers **As a table**.
 
 ## Settings
 
-- **Body mass index**, with what the WHO's bands say about it.
-- **Daily goal** shows how the number comes about: the energy a day takes,
-  changed for losing or gaining weight, an adjustment of your own, and today's
-  workouts.
-- **Calculation** chooses how the energy of a day is worked out; see
-  [below](#how-calories-are-calculated).
-- **Goal**, activity level, weekly rate and target weight. With **Ease off near
-  the target**, the goal returns to keeping your weight over the last 5 kg.
-- **Fasting timer**: counts from a start to a length you choose. It keeps no
-  streaks, and shows a warning and where to find help before it is first used.
-- **More settings**: the macro split and which parts to hide. The units are the ones in
-  [Settings → Preferences](./me.md#units).
+- **Daily goal** has everything the goal goes by on one screen: what is under
+  [**Me**](./me.md), your activity level, whether you want to lose or gain weight and
+  how fast, your target weight, an adjustment of your own, what workouts add, and the
+  split into carbs, fat and protein. With **Ease off near the target**, the goal
+  returns to keeping your weight over the last 5 kg. **Calculation** chooses how the
+  energy of a day is worked out; see [below](#how-calories-are-calculated).
+- **Water goal**.
+- **What to show** hides the energy burned, water or weight.
+- **Food databases** has your Open Food Facts account and a key for USDA FoodData
+  Central.
+
+The units are the ones in [Settings → Preferences](./me.md#units).
 
 This is not a medical application. The goals are estimates for adults: under
 19, check them with a doctor or dietitian.
@@ -206,7 +216,7 @@ This is not a medical application. The goals are estimates for adults: under
 ## How calories are calculated
 
 A day's budget is three parts added together: a usual day, your weight goal, and
-what workouts add. **Settings → Calculation** shows each part, lets you choose how
+what workouts add. **Settings → Daily goal** shows each part, lets you choose how
 the first and the last are worked out, and compares every choice for any day you
 pick. A choice counts from today. Earlier days keep the goal they had.
 
@@ -257,7 +267,7 @@ the male and female equations, unless another reference is chosen.
 
 USDA answers without a key of your own through its `DEMO_KEY`, a few searches an
 hour. A [free key](https://fdc.nal.usda.gov/api-key-signup) lifts that. Paste it
-under **Settings → More settings → USDA FoodData Central key**. It stays on the device, in
+under **Settings → USDA FoodData Central key**. It stays on the device, in
 `secrets.json`.
 
 ## Not carried over

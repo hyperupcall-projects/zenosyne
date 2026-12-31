@@ -76,6 +76,14 @@
     color: var(--muted);
 }
 
+/* A heading with a button at its end. */
+.food-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
 .food-card {
     display: flex;
     flex-direction: column;
@@ -562,7 +570,7 @@
     border-color: var(--warning);
 }
 
-/* The ring in the middle, with what came in and what went out beside it. */
+/* The day in one card. */
 .food-dashboard {
     gap: 14px;
     padding: 18px 16px 16px;
@@ -617,8 +625,7 @@
     font-size: 15px;
 }
 
-.food-budget-key span,
-.food-budget-goal {
+.food-budget-key span {
     color: var(--muted);
 }
 
@@ -635,34 +642,17 @@
     background: color-mix(in srgb, var(--success) 50%, var(--card));
 }
 
-.food-budget-key strong,
-.food-budget-goal strong {
+/* The line across the bar. */
+.food-budget-key [data-goal] i {
+    width: 3px;
+    height: 13px;
+    vertical-align: -2px;
+    background: var(--on-card);
+    border-radius: var(--radius-mark);
+}
+
+.food-budget-key strong {
     color: var(--on-card);
-}
-
-/* What a day takes, and how that is worked out. */
-.food-info {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--hairline);
-}
-
-.food-info-part {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.food-info-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.food-info-head strong:last-child {
-    flex: none;
 }
 
 .food-sum {
@@ -709,12 +699,14 @@
 .food-macros {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    gap: 16px;
 }
 
 .food-macro {
-    gap: 8px;
-    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
 }
 
 .food-macro strong {
@@ -734,6 +726,68 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
+}
+
+/* What was drunk, with a button for one more glass. */
+.food-water {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline);
+}
+
+.food-page .food-water-open {
+    appearance: none;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.food-water-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
+    font-size: 13px;
+}
+
+.food-water-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.food-water-name .food-icon {
+    color: var(--food-protein);
+}
+
+.food-glass {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.food-page .food-breakdown {
+    min-height: 40px;
+    margin-bottom: -8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    font-size: 14px;
 }
 
 .food-bar {
@@ -1133,8 +1187,46 @@
     gap: 6px;
 }
 
-.food-aside {
+.food-page .food-aside {
     margin: 0 4px;
+}
+
+/* Choices that are folded away under the one that is in use. */
+.food-more {
+    display: block;
+}
+
+.food-more > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    cursor: pointer;
+}
+
+.food-more > summary::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-inline-end: 4px;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.food-more[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+.food-more > summary .hint {
+    flex: 1;
+    text-align: end;
+}
+
+.food-more > summary + * {
+    margin-top: 10px;
 }
 
 .food-day-step {
@@ -1775,6 +1867,12 @@
     font-size: 15px;
 }
 
+.food-trend .food-row {
+    margin-top: -4px;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--hairline);
+}
+
 .food-trend-head {
     display: flex;
     align-items: center;
@@ -1856,42 +1954,6 @@
 }
 
 /* ------------------------------------------------------------------- you */
-
-.food-body-index {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 0;
-    text-align: center;
-}
-
-.food-body-index > strong {
-    font-size: 17px;
-}
-
-.food-bmi {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 128px;
-    height: 128px;
-    margin-bottom: 6px;
-    background: color-mix(in srgb, var(--warning) 16%, var(--card));
-    border: 2px solid var(--warning);
-    border-radius: 50%;
-}
-
-.food-bmi[data-healthy="true"] {
-    background: color-mix(in srgb, var(--success) 16%, var(--card));
-    border-color: var(--success);
-}
-
-.food-bmi strong {
-    font-size: 34px;
-    line-height: 1.1;
-}
 
 .food-credits {
     display: flex;

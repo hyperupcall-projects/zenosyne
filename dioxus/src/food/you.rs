@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! The person: what the goals are worked out from, recipes and settings.
+//! The settings, and what the goals are worked out from.
 //! After OpenNutriTracker's `features/profile`, `features/onboarding` and
 //! `features/settings`.
 
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 use zenosyne_core::food::profile::{
-	ADULT_AGE, Activity, Gender, Goal, Macros, Reference, WATER_ML, WEIGHT_KG, bmi, bmi_band,
+	ADULT_AGE, Activity, Goal, Macros, Reference, WATER_ML, WEIGHT_KG, bmi, bmi_band,
 	healthy_weights,
 };
 use zenosyne_core::food::{Settings, Weight, open_food_facts, usda};
@@ -15,7 +15,6 @@ use zenosyne_core::units::Units;
 
 use super::detail::open_page;
 use super::dialogs::{Dialog, pick};
-use super::energy::DayEnergy;
 use super::widgets::{
 	Dialog as Sheet, Icon, NumberField, TextField, Toggle, icon, parse, row, segments,
 };
@@ -33,8 +32,6 @@ pub enum Field {
 	Reference,
 	Adjustment,
 	Macros,
-	/// How the goal comes about.
-	Explained,
 	UsdaKey,
 }
 
@@ -42,39 +39,22 @@ pub enum Field {
 pub fn You() -> Element {
 	let tracker = use_context::<Tracker>();
 	let mut dialog = tracker.dialog;
-	let mut settings_open = use_signal(|| false);
 	let data = tracker.data.read();
 	let Some(data) = data.as_ref() else {
 		return rsx! {};
 	};
 	let settings = tracker.settings();
 	let units = tracker.units();
-	let weight = data.weight_kg();
 	let mut edit = move |field| dialog.set(Some(Dialog::Profile(field)));
-	let kg = |kg: f64| format!("{} {}", units.weight(kg), units.weight_unit());
-	let rate = match (settings.goal, settings.weekly_rate_kg) {
-		(Goal::Maintain, _) => None,
-		(goal, rate) => {
-			let sign = if goal == Goal::Lose { "−" } else { "+" };
-			Some(rate.map_or("Standard".to_owned(), |rate| {
-				format!("{sign}{}/week", kg(rate))
-			}))
-		}
-	};
-	let target = settings.target_weight_kg.map(|target| {
-		let left = weight.map(|weight| (target - weight).abs());
-		match left.filter(|left| *left >= 0.05) {
-			Some(left) => format!("{} · {} to go", kg(target), kg(left)),
-			None => kg(target),
-		}
+	let goal = data.goals.map_or("Not set up yet".to_owned(), |goals| {
+		format!(
+			"{} a day · {}",
+			units.energy(goals.kcal),
+			settings.goal.label()
+		)
 	});
-	let goal_energy = data.goals.map_or("Not set up yet".to_owned(), |goals| {
-		format!("{} a day", units.energy(goals.kcal))
-	});
-	let macros = settings.macros;
 	rsx! {
-		{body(settings.height_cm, weight, units)}
-		if !settings.is_set_up() || weight.is_none() {
+		if !settings.is_set_up() || data.weight_kg().is_none() {
 			div { class: "food-card food-setup",
 				strong { "Set your daily goal" }
 				p { class: "hint", "A few questions about you give the energy and macros a day should bring." }
@@ -86,141 +66,53 @@ pub fn You() -> Element {
 				}
 			}
 		}
-		h3 { class: "food-group", "Goal" }
+		h3 { class: "food-group", "Goals" }
 		div { class: "food-card food-list",
-			{me_row(&settings, weight, data.today, units)}
-			{row(Icon::Target, "Daily goal", &goal_energy, move || edit(Field::Explained))}
-			{row(
-				Icon::Sliders,
-				"Calculation",
-				settings.method.label(),
-				move || tracker.open(Screen::Calculation),
-			)}
-			{row(Icon::Run, "Activity", settings.activity.label(), move || edit(Field::Activity))}
-			{row(Icon::Flag, "Goal", settings.goal.label(), move || edit(Field::Goal))}
-			if let Some(rate) = &rate {
-				{row(Icon::Trends, "Weekly rate", rate, move || edit(Field::Rate))}
-			}
-			if settings.gender == Some(Gender::NonBinary) {
+			{row(Icon::Target, "Daily goal", &goal, move || tracker.open(Screen::Calculation))}
+			if !settings.hide_water {
 				{row(
-					Icon::Sliders,
-					"Calorie reference",
-					settings.reference.label(),
-					move || edit(Field::Reference),
+					Icon::Drop,
+					"Water goal",
+					&format!("{} {}", units.water(settings.water_goal()), units.water_unit()),
+					move || edit(Field::Water),
 				)}
 			}
 		}
-		if !settings.hide_weight {
-			h3 { class: "food-group", "Weight" }
-			div { class: "food-card food-list",
-				{row(
-					Icon::Flag,
-					"Target weight",
-					target.as_deref().unwrap_or("Not set"),
-					move || edit(Field::TargetWeight),
-				)}
-				if !data.weights.is_empty() {
-					{row(
-						Icon::Calendar,
-						"Weight history",
-						&count(data.weights.len(), "entry", "entries"),
-						move || edit(Field::Weights),
-					)}
-				}
+		h3 { class: "food-group", "What to show" }
+		div { class: "food-card food-form",
+			Toggle {
+				label: "Energy burned",
+				note: "Beside the day's goal",
+				on: !settings.hide_activity,
+				on_change: move |on: bool| tracker.save(|settings| settings.hide_activity = !on),
+			}
+			Toggle {
+				label: "Water",
+				note: "On Today and in Statistics",
+				on: !settings.hide_water,
+				on_change: move |on: bool| tracker.save(|settings| settings.hide_water = !on),
+			}
+			Toggle {
+				label: "Weight",
+				note: "In Statistics, with your BMI",
+				on: !settings.hide_weight,
+				on_change: move |on: bool| tracker.save(|settings| settings.hide_weight = !on),
 			}
 		}
-		h3 { class: "food-group", "Water and fasting" }
+		h3 { class: "food-group", "Food databases" }
 		div { class: "food-card food-list",
 			{row(
-				Icon::Drop,
-				"Water goal",
-				&format!("{} {}", units.water(settings.water_goal()), units.water_unit()),
-				move || edit(Field::Water),
+				Icon::Upload,
+				"Open Food Facts account",
+				"For sharing nutrition facts it does not have",
+				move || dialog.set(Some(Dialog::Account)),
 			)}
 			{row(
-				Icon::Timer,
-				"Fasting timer",
-				&data.fast.as_ref().map_or(String::new(), super::home::fast_left),
-				move || tracker.open(Screen::Fasting),
+				Icon::Search,
+				"USDA FoodData Central key",
+				"For more searches an hour, on this device",
+				move || edit(Field::UsdaKey),
 			)}
-		}
-		h3 { class: "food-group", "Your food" }
-		div { class: "food-card food-list",
-			{row(
-				Icon::Recipe,
-				"Recipes",
-				&count(
-					data.library
-						.iter()
-						.filter(|saved| matches!(saved, zenosyne_core::food::Saved::Recipe(_)))
-						.count(),
-					"recipe",
-					"recipes",
-				),
-				move || tracker.start(Screen::Recipes),
-			)}
-			{row(
-				Icon::Plus,
-				"New food",
-				"With the values from its label",
-				move || tracker.start(Screen::Edit(Box::default())),
-			)}
-		}
-		div { class: "food-card food-nutrients",
-			button {
-				class: "food-fold",
-				r#type: "button",
-				aria_expanded: settings_open().to_string(),
-				onclick: move |_| settings_open.toggle(),
-				strong { "More settings" }
-				{icon(Icon::Expand, 20)}
-			}
-			if settings_open() {
-				{row(
-					Icon::Sliders,
-					"Macros",
-					&format!("{}% carbs, {}% fat, {}% protein", macros.carbs, macros.fat, macros.protein),
-					move || edit(Field::Macros),
-				)}
-				{row(
-					Icon::Flame,
-					"Daily adjustment",
-					&format!(
-						"{}{}",
-						if settings.kcal_adjustment > 0.0 { "+" } else { "" },
-						units.energy(settings.kcal_adjustment),
-					),
-					move || edit(Field::Adjustment),
-				)}
-				Toggle {
-					label: "Energy burned",
-					note: "Shown beside the day's goal",
-					on: !settings.hide_activity,
-					on_change: move |on: bool| tracker.save(|settings| settings.hide_activity = !on),
-				}
-				Toggle {
-					label: "Water",
-					on: !settings.hide_water,
-					on_change: move |on: bool| tracker.save(|settings| settings.hide_water = !on),
-				}
-				Toggle {
-					label: "Weight",
-					on: !settings.hide_weight,
-					on_change: move |on: bool| tracker.save(|settings| settings.hide_weight = !on),
-				}
-				{row(
-					Icon::Search,
-					"USDA FoodData Central key",
-					"For more searches an hour, on this device",
-					move || edit(Field::UsdaKey),
-				)}
-				{row(
-					Icon::Upload,
-					"Open Food Facts account",
-					"For sharing nutrition facts it does not have",
-					move || dialog.set(Some(Dialog::Account)),
-				)}
-			}
 		}
 		div { class: "food-credits",
 			p { class: "hint", "{open_food_facts::ATTRIBUTION}" }
@@ -238,12 +130,37 @@ pub fn You() -> Element {
 	}
 }
 
-fn count(number: usize, one: &str, many: &str) -> String {
-	format!("{number} {}", if number == 1 { one } else { many })
+/// The weekly rate, unless the weight is to stay as it is.
+pub fn rate(settings: &Settings, units: Units) -> Option<String> {
+	let sign = match settings.goal {
+		Goal::Maintain => return None,
+		Goal::Lose => "−",
+		Goal::Gain => "+",
+	};
+	Some(
+		settings
+			.weekly_rate_kg
+			.map_or("Standard".to_owned(), |rate| {
+				format!("{sign}{} {}/week", units.weight(rate), units.weight_unit())
+			}),
+	)
+}
+
+/// The target weight and how far away it is.
+pub fn target(settings: &Settings, weight: Option<f64>, units: Units) -> String {
+	let Some(target) = settings.target_weight_kg else {
+		return "Not set".to_owned();
+	};
+	let kg = |kg: f64| format!("{} {}", units.weight(kg), units.weight_unit());
+	let left = weight.map(|weight| (target - weight).abs());
+	match left.filter(|left| *left >= 0.05) {
+		Some(left) => format!("{} · {} to go", kg(target), kg(left)),
+		None => kg(target),
+	}
 }
 
 /// The body mass index, once there is a height and a weight.
-fn body(height_cm: Option<f64>, weight: Option<f64>, units: Units) -> Element {
+pub fn body(height_cm: Option<f64>, weight: Option<f64>, units: Units) -> Element {
 	let (Some(kg), Some(cm)) = (weight, height_cm) else {
 		return rsx! {};
 	};
@@ -252,25 +169,17 @@ fn body(height_cm: Option<f64>, weight: Option<f64>, units: Units) -> Element {
 	let (low, high) = healthy_weights(cm);
 	let unit = units.weight_unit();
 	rsx! {
-		div { class: "food-body-index",
-			div { class: "food-bmi", "data-healthy": band.healthy.to_string(),
-				strong { "{value:.1}" }
-				span { "BMI" }
-			}
-			strong { "{band.label}" }
-			span { class: "hint", "Risk of comorbidities: {band.risk}" }
-			details { class: "food-micros",
-				summary { "What this says" }
-				p { class: "hint",
-					"Body mass index is a rough measure for adults: it does not tell muscle from fat, and does not suit children, pregnancy or athletes. For {units.body_height(cm)}, the WHO's normal range is {units.weight(low)}–{units.weight(high)} {unit}."
-				}
+		details { class: "food-micros",
+			summary { "BMI {value:.1} · {band.label}" }
+			p { class: "hint",
+				"Risk of comorbidities: {band.risk}. Body mass index is a rough measure for adults: it does not tell muscle from fat, and does not suit children, pregnancy or athletes. For {units.body_height(cm)}, the WHO's normal range is {units.weight(low)}–{units.weight(high)} {unit}."
 			}
 		}
 	}
 }
 
 /// What the goals go by that is entered on the Me page, which it opens.
-fn me_row(settings: &Settings, weight: Option<f64>, today: NaiveDate, units: Units) -> Element {
+pub fn me_row(settings: &Settings, weight: Option<f64>, today: NaiveDate, units: Units) -> Element {
 	let known: Vec<String> = [
 		weight.map(|kg| format!("{} {}", units.weight(kg), units.weight_unit())),
 		settings.height_cm.map(|cm| units.body_height(cm)),
@@ -347,7 +256,7 @@ pub fn Setup() -> Element {
 				"Calculate my goal"
 			}
 			p { class: "hint",
-				"The goal is a starting point, not medical advice. How it is calculated can be chosen on the Settings tab, under Calculation."
+				"The goal is a starting point, not medical advice. How it is calculated can be chosen under Settings → Daily goal."
 			}
 		}
 	}
@@ -386,7 +295,6 @@ pub fn ProfileField(field: Field) -> Element {
 		Field::Water => rsx! { WaterGoal {} },
 		Field::Adjustment => rsx! { Adjustment {} },
 		Field::Macros => rsx! { MacroSplit {} },
-		Field::Explained => rsx! { DayEnergy { date: tracker.today() } },
 		Field::UsdaKey => rsx! { UsdaKey {} },
 	}
 }

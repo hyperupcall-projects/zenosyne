@@ -31,7 +31,7 @@ pub enum Dialog {
 	Share(Box<Food>),
 	/// The account for that.
 	Account,
-	/// Something about the person, on the Settings tab.
+	/// Something the goals go by, or the weights there are.
 	Profile(you::Field),
 }
 

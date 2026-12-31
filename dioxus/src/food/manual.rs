@@ -60,6 +60,8 @@ const MACROS: usize = 3;
 #[derive(Clone, Copy, PartialEq)]
 pub struct Draft {
 	pub kind: Signal<Kind>,
+	/// The tab the form opened on, from which Back leaves it.
+	first: Signal<Kind>,
 	pub name: Signal<String>,
 	pub amount: Signal<String>,
 	pub measure: Signal<Measure>,
@@ -76,6 +78,7 @@ pub struct Draft {
 pub fn use_draft() -> Draft {
 	Draft {
 		kind: use_signal(|| Kind::Food),
+		first: use_signal(|| Kind::Food),
 		name: use_signal(String::new),
 		amount: use_signal(|| "1".to_owned()),
 		measure: use_signal(|| FOOD_UNIT),
@@ -94,8 +97,15 @@ impl Draft {
 		self.clear(Kind::Food);
 		self.clear(Kind::Water);
 		self.kind.set(Kind::Food);
+		self.first.set(Kind::Food);
 		self.name.set(name.trim().to_owned());
 		self.time.set(None);
+	}
+
+	/// Turns an empty form to water.
+	pub fn begin_water(mut self) {
+		self.kind.set(Kind::Water);
+		self.first.set(Kind::Water);
 	}
 
 	fn clear(mut self, kind: Kind) {
@@ -416,7 +426,9 @@ fn WaterFields(on_back: EventHandler<()>) -> Element {
 		tracker.write(None, move |store| store.delete_drinks(&ids));
 	};
 	rsx! {
-		Back { undo: on_back }
+		if (draft.first)() == Kind::Food {
+			Back { undo: on_back }
+		}
 		div { class: "food-card food-form",
 			AmountFields { food: water::food(), amount: draft.water, unit: draft.water_unit }
 			if let Some(ml) = draft.ml() {

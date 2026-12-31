@@ -308,10 +308,7 @@ pub fn Share(food: Food) -> Element {
 				Ok(Ok(())) => {
 					taken.set(None);
 					dialog.set(None);
-					notice.set(Some(Notice {
-						text: format!("Shared with {NAME}. Thank you!"),
-						undo: Vec::new(),
-					}));
+					notice.set(Some(Notice::new(format!("Shared with {NAME}. Thank you!"))));
 				}
 				Ok(Err(Problem::SignedOut)) => {
 					problem.set(Some(format!("{NAME} has signed you out. Sign in again.")));

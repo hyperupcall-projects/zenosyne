@@ -15,8 +15,8 @@ use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::home::grams;
-use super::widgets::{Icon, bar, empty, icon, macro_color, segments};
-use super::{Tracker, worker};
+use super::widgets::{Icon, bar, empty, icon, macro_color, row, segments};
+use super::{Tracker, worker, you};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Range {
@@ -117,6 +117,19 @@ pub fn Trends() -> Element {
 					}
 				}
 				{weight(&data.weights, start, settings.target_weight_kg, units)}
+				{you::body(settings.height_cm, data.weight_kg(), units)}
+				if !data.weights.is_empty() {
+					{row(
+						Icon::Calendar,
+						"Weight history",
+						&format!(
+							"{} {}",
+							data.weights.len(),
+							if data.weights.len() == 1 { "entry" } else { "entries" },
+						),
+						move || dialog.set(Some(Dialog::Profile(you::Field::Weights))),
+					)}
+				}
 			}
 		}
 	}

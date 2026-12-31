@@ -129,7 +129,18 @@ pub fn Again() -> Element {
 			if recipes.len() + all.len() > MANY {
 				{search_field(query, "Search recipes and meals")}
 			}
-			h3 { class: "food-group", "Recipes" }
+			div { class: "food-group-head",
+				h3 { class: "food-group", "Recipes" }
+				if !recipes.is_empty() {
+					button {
+						class: "btn small",
+						r#type: "button",
+						aria_label: "Edit recipes",
+						onclick: move |_| tracker.open(Screen::Recipes),
+						"Edit"
+					}
+				}
+			}
 			for recipe in &shown {
 				{recipe_row(tracker, recipe, units, true)}
 			}

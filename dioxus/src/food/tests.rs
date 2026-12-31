@@ -288,14 +288,13 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 		&[
 			" eaten",
 			" burned",
-			"Daily goal marker",
-			"Adjusted budget",
-			"Estimated Energy Requirement (EER)",
-			"Total daily energy expenditure (TDEE)",
-			"See this day’s breakdown",
+			" goal",
 			"Carbs",
 			"Fat",
 			"Protein",
+			"<strong>1050</strong> / 1900 ml",
+			r#"aria-label="Add a glass of water, 250 ml""#,
+			"See this day’s breakdown",
 			"<h3>Food</h3>",
 			"Porridge with banana",
 			"07:15 · 1 serving",
@@ -305,10 +304,18 @@ fn home_shows_what_is_left_the_macros_and_the_food() {
 	assert!(!html.contains("Set your daily goal"), "{html}");
 	// In the order it was eaten.
 	assert!(html.find("Porridge") < html.find("Chickpea"), "{html}");
-	// The day is not split into meals, and nothing over it can be changed.
+	// How the goal comes about is in the breakdown, not over the food.
+	for gone in ["food-sum", "TDEE", "Maintenance"] {
+		assert!(!html.contains(gone), "{gone}: {html}");
+	}
+	// The food is right under the day's card, and the timer after everything.
+	let at = |text: &str| html.find(text).unwrap();
+	assert!(at("food-breakdown") < at("<h3>Food</h3>"), "{html}");
+	assert!(at("Chickpea") < at("Fasting timer"), "{html}");
+	// The day is not split into meals.
 	let (page, _) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
 	assert!(!page.contains("Add food"), "one button adds: {page}");
-	for gone in ["Breakfast", "Lunch", "Dinner", "Snack", " ml"] {
+	for gone in ["Breakfast", "Lunch", "Dinner", "Snack"] {
 		assert!(!page.contains(gone), "{gone}: {page}");
 	}
 }
@@ -331,7 +338,15 @@ fn home_shows_any_day_that_is_picked() {
 		picked.starts_with(&format!(r#" aria-label="{name}""#)),
 		"{picked}"
 	);
-	assert_all(&html, &["Calories left", "Chickpea curry"]);
+	assert_all(
+		&html,
+		&[
+			"Calories left",
+			"Chickpea curry",
+			"<strong>1350</strong> / ",
+		],
+	);
+	assert!(!html.contains("Fasting timer"), "it counts now: {html}");
 	// What is added next goes to the same day.
 	assert!(
 		!html.contains("<strong>310</strong>"),
@@ -403,6 +418,8 @@ fn home_asks_for_the_profile_before_there_is_a_goal() {
 	);
 	assert!(!html.contains("Calories left"), "{html}");
 	assert!(!html.contains("NaN"), "{html}");
+	// Water has a goal without one for food.
+	assert!(html.contains("<strong>0</strong> / 1700 ml"), "{html}");
 }
 
 #[test]
@@ -546,8 +563,21 @@ fn trends_chart_energy_water_and_weight() {
 			"As a table",
 			"7-day average",
 			"food-chart-line",
+			"BMI 24.7 · Normal weight",
+			"Weight history",
+			"35 entries",
 		],
 	);
+	let html = render(
+		"trends-no-weight",
+		true,
+		|config| config.food.hide_weight = true,
+		|tracker| show(tracker, Tab::Statistics),
+		"Daily average",
+	);
+	for gone in ["BMI", "Weight history"] {
+		assert!(!html.contains(gone), "{gone}: {html}");
+	}
 }
 
 #[test]
@@ -563,35 +593,42 @@ fn trends_without_any_data_say_so() {
 }
 
 #[test]
-fn settings_show_the_body_the_goal_and_the_profile() {
+fn settings_have_the_goals_and_what_to_show() {
 	let html = render(
 		"you",
 		true,
 		unchanged,
 		|tracker| show(tracker, Tab::Settings),
-		"BMI",
+		"Water goal",
 	);
 	assert_all(
 		&html,
 		&[
-			"Normal",
 			"Daily goal",
-			"Lose",
-			"Target weight",
-			"to go",
-			"Water goal",
-			"180 cm",
-			"Recipes",
-			"1 recipe",
+			"a day · Lose weight",
+			"1900 ml",
+			"What to show",
+			"Energy burned",
+			"USDA FoodData Central key",
+			"Open Food Facts account",
 			"not a medical application",
-			"Open Food Facts",
 			"OpenNutriTracker",
-			// The tab, and what is folded away at its end.
 			"<span>Settings</span>",
-			"<strong>More settings</strong>",
 		],
 	);
-	assert!(!html.contains(">You<"), "{html}");
+	// What is not a setting is where it is used, and the goal is in one place.
+	let (page, _) = html.split_once(r#"<nav class="tracker-nav""#).unwrap();
+	for gone in [
+		"BMI 2",
+		"Weight history",
+		"Fasting timer",
+		"Recipes",
+		"Activity",
+		"Weekly rate",
+		"More settings",
+	] {
+		assert!(!page.contains(gone), "{gone}: {page}");
+	}
 	// The tabs other pages have too look the same here, and move.
 	for (label, picture) in [
 		("Today", TabIcon::Sunrise),
@@ -606,19 +643,75 @@ fn settings_show_the_body_the_goal_and_the_profile() {
 
 #[test]
 fn imperial_units_and_kilojoules_reach_every_number() {
+	fn imperial(config: &mut Config) {
+		config.appearance.distance_unit = DistanceUnit::Miles;
+		config.appearance.weight_unit = WeightUnit::Pounds;
+		config.appearance.energy_unit = EnergyUnit::Kilojoules;
+	}
+	for (name, tab, ready, shown) in [
+		(
+			"home-imperial",
+			Tab::Home,
+			"Kilojoules left",
+			&["fl oz", " kJ"][..],
+		),
+		(
+			"trends-imperial",
+			Tab::Statistics,
+			"BMI",
+			&[" lb", " kJ", "fl oz", "5 ft 11 in"],
+		),
+		(
+			"you-imperial",
+			Tab::Settings,
+			"Water goal",
+			&[" kJ", "fl oz"],
+		),
+	] {
+		let prepare: fn(Tracker) = match tab {
+			Tab::Home => |_| {},
+			Tab::Statistics => |tracker| show(tracker, Tab::Statistics),
+			Tab::Settings => |tracker| show(tracker, Tab::Settings),
+		};
+		let html = render(name, true, imperial, prepare, ready);
+		assert_all(&html, shown);
+		assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
+	}
+	// The equations themselves are in kilograms.
 	let html = render(
-		"you-imperial",
+		"calculation-imperial",
 		true,
-		|config| {
-			config.appearance.distance_unit = DistanceUnit::Miles;
-			config.appearance.weight_unit = WeightUnit::Pounds;
-			config.appearance.energy_unit = EnergyUnit::Kilojoules;
-		},
-		|tracker| show(tracker, Tab::Settings),
-		"BMI",
+		imperial,
+		|tracker| tracker.open(Screen::Calculation),
+		"Target weight",
 	);
-	assert_all(&html, &[" lb", " kJ", "fl oz", "5 ft 11 in"]);
-	assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
+	assert_all(&html, &[" lb", " kJ", "5 ft 11 in"]);
+}
+
+/// Everything the daily goal goes by is on its one screen.
+#[test]
+fn the_daily_goal_has_everything_it_goes_by() {
+	let html = render(
+		"goal",
+		true,
+		|config| config.food.gender = Some(Gender::NonBinary),
+		|tracker| tracker.open(Screen::Calculation),
+		"to go",
+	);
+	let mut last = 0;
+	for part in [
+		"180 cm",
+		"Calorie reference",
+		"Activity level",
+		"Lose weight</span>",
+		"Weekly rate",
+		"4 kg to go",
+		"Daily adjustment",
+		"% protein",
+	] {
+		let at = html[last..].find(part);
+		last += at.unwrap_or_else(|| panic!("{part} in its place: {html}"));
+	}
 }
 
 /// Every circle has a picture in color: the calendar's own for all but a recipe.
@@ -954,6 +1047,62 @@ fn saving_water_leaves_an_unfinished_food_ready_to_finish() {
 			day.water_ml() == 1550.0 && day.entries.iter().any(|entry| entry.food.name == "Pizza")
 		},
 	);
+}
+
+#[test]
+fn a_glass_of_water_is_one_press_and_can_be_undone() {
+	after(
+		|tracker| tracker.drink_glass(tracker.today()),
+		|tracker| {
+			let notice = tracker.notice.peek().clone();
+			written(tracker, tracker.today()).water_ml() == 1300.0
+				&& notice.is_some_and(|notice| notice.drink.is_some())
+		},
+	);
+	// It goes to the day in view.
+	after(
+		|tracker| tracker.drink_glass(tracker.today() - Duration::days(1)),
+		|tracker| {
+			let yesterday = tracker.today() - Duration::days(1);
+			written(tracker, yesterday).water_ml() == 1600.0
+				&& written(tracker, tracker.today()).water_ml() == 1050.0
+		},
+	);
+}
+
+/// From Home's water, Back returns to Home and not to the other tab.
+#[test]
+fn back_leaves_a_form_that_opened_on_water() {
+	use crate::back::Steps;
+
+	#[component]
+	fn Root() -> Element {
+		let store = use_context::<Store>();
+		let sources = offline(&store);
+		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
+		use_hook(|| {
+			tracker.start(Screen::Manual);
+			tracker.draft.begin_water();
+		});
+		rsx! { Shell {} }
+	}
+
+	let directory = tempfile::tempdir().unwrap();
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	let _entered = runtime.enter();
+	let steps = Steps::default();
+	let mut dom = VirtualDom::new(Root)
+		.with_root_context(steps.clone())
+		.with_root_context(Store::at(&directory.path().join("food.sqlite3")));
+	dom.rebuild_in_place();
+	assert!(dioxus_ssr::render(&dom).contains(">Add water</button>"));
+	dom.in_runtime(|| steps.press());
+	dom.render_immediate_to_vec();
+	let html = dioxus_ssr::render(&dom);
+	assert!(html.contains("Today&#39;s Food"), "{html}");
 }
 
 #[test]
@@ -1865,8 +2014,8 @@ fn every_sheet_can_be_drawn() {
 	sheet!("macros", "Together 100%", |_| Dialog::Profile(
 		Field::Macros
 	));
-	let explained = sheet!("explained", "step by step", |_| Dialog::Profile(
-		Field::Explained
+	let explained = sheet!("explained", "step by step", |tracker| Dialog::Energy(
+		tracker.today()
 	));
 	assert_all(
 		&explained,
@@ -1890,7 +2039,8 @@ fn every_sheet_can_be_drawn() {
 			"Chickpea curry",
 			"Running, 30 min",
 			"310 kcal",
-			"TDEE",
+			"Estimated Energy Requirement (EER)",
+			"Total daily energy expenditure (TDEE)",
 		],
 	);
 }

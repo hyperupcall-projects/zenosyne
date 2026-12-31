@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: OpenNutriTracker contributors
-//! Home: what is left of a day's goal, the macros, what was eaten and
+//! Home: what is left of a day's goal, the macros, water, what was eaten and
 //! every other nutrient.
 //! After OpenNutriTracker's `features/home`.
 
@@ -10,12 +10,13 @@ use zenosyne_core::calendar::time_format::{self, TimeFormat};
 use zenosyne_core::clock;
 use zenosyne_core::food::diary::{Fast, Rating};
 use zenosyne_core::food::trends::Summary;
+use zenosyne_core::food::water::GLASS_ML;
 use zenosyne_core::food::{Day, Entry, Nutrient};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::nutrients::Nutrients;
-use super::widgets::{Icon, bar, icon, macro_color, thumb};
+use super::widgets::{Icon, bar, icon, macro_color, row, thumb};
 use super::{Screen, Tracker, energy};
 use crate::day_picker::{DayPicker, Mark};
 use crate::editor::worker;
@@ -98,8 +99,11 @@ pub fn Home() -> Element {
 			{energy::card(tracker, data, &settings)}
 		} else {
 			{setup(tracker, day, is_today)}
+			section { class: "food-card food-dashboard", aria_label: "Macros and water",
+				{macros(day)}
+				{water(tracker, date, day)}
+			}
 		}
-		{macros(day)}
 		if low {
 			div { class: "food-card food-warning", role: "note",
 				strong { "This daily target is on the low side" }
@@ -111,6 +115,12 @@ pub fn Home() -> Element {
 		{food_section(tracker, date, day)}
 		if !day.entries.is_empty() {
 			Nutrients {}
+		}
+		// One that is running is at the top.
+		if is_today && data.fast.is_none() {
+			div { class: "food-card food-list",
+				{row(Icon::Timer, "Fasting timer", "", move || tracker.open(Screen::Fasting))}
+			}
 		}
 	}
 }
@@ -182,14 +192,14 @@ pub fn grams(eaten: f64, goal: Option<f64>) -> String {
 	}
 }
 
-fn macros(day: &Day) -> Element {
+pub fn macros(day: &Day) -> Element {
 	rsx! {
 		div { class: "food-macros",
 			for nutrient in Nutrient::MACROS {
 				{
 					let (eaten, goal) = day.macro_progress(nutrient);
 					rsx! {
-						div { key: "{nutrient.key()}", class: "food-card food-macro",
+						div { key: "{nutrient.key()}", class: "food-macro",
 							span { class: "food-macro-name",
 								i { style: "background:{macro_color(nutrient)};" }
 								"{nutrient.label()}"
@@ -199,6 +209,49 @@ fn macros(day: &Day) -> Element {
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+/// What was drunk on a day, with a button for one more glass. The rest of it
+/// opens the form for any other amount.
+pub fn water(tracker: Tracker, date: NaiveDate, day: &Day) -> Element {
+	let settings = tracker.settings();
+	if settings.hide_water {
+		return rsx! {};
+	}
+	let units = tracker.units();
+	let unit = units.water_unit();
+	let (drunk, goal) = (day.water_ml(), settings.water_goal());
+	let glass = format!("{} {unit}", units.water(GLASS_ML));
+	rsx! {
+		div { class: "food-water",
+			button {
+				class: "food-water-open",
+				r#type: "button",
+				title: "Add another amount, or take one back",
+				onclick: move |_| {
+					tracker.start(Screen::Manual);
+					tracker.draft.begin_water();
+				},
+				span { class: "food-water-text",
+					span { class: "food-water-name", {icon(Icon::Drop, 18)} "Water" }
+					span {
+						strong { "{units.water(drunk)}" }
+						" / {units.water(goal)} {unit}"
+					}
+				}
+				{bar(drunk / goal, "var(--food-protein)")}
+			}
+			button {
+				class: "btn small food-glass",
+				r#type: "button",
+				title: "Add a glass of water, {glass}",
+				aria_label: "Add a glass of water, {glass}",
+				onclick: move |_| tracker.drink_glass(date),
+				{icon(Icon::Plus, 16)}
+				"Glass"
 			}
 		}
 	}

@@ -19,6 +19,9 @@ const VESSELS: [(&str, f64); 5] = [
 	("pint", 473.0),
 ];
 
+/// A glass, which one press adds.
+pub const GLASS_ML: f64 = VESSELS[0].1;
+
 /// Water, as people and models name it.
 const NAMES: [&str; 14] = [
 	"water",

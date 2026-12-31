@@ -11,7 +11,8 @@ use zenosyne_core::food::{Day, Entry, Goals, Settings};
 use zenosyne_core::units::{EnergyUnit, Units, trimmed};
 
 use super::dialogs::Dialog;
-use super::widgets::Dialog as Sheet;
+use super::home::{macros, water};
+use super::widgets::{Dialog as Sheet, Icon, icon};
 use super::{Data, Screen, Tracker};
 use crate::fitness::parts::day_title;
 
@@ -191,7 +192,8 @@ fn maintenance_name(method: Method) -> &'static str {
 	}
 }
 
-/// What is left of the day, and at the bottom what a day takes.
+/// The day in one card: what is left of its energy, the macros and water. How
+/// its goal comes about is one press away.
 pub fn card(tracker: Tracker, data: &Data, settings: &Settings) -> Element {
 	let mut dialog = tracker.dialog;
 	let units = tracker.units();
@@ -211,6 +213,7 @@ pub fn card(tracker: Tracker, data: &Data, settings: &Settings) -> Element {
 		marker,
 	} = parts(eaten, goals.kcal, budget);
 	let shows_workouts = !settings.hide_activity;
+	let goal = if shows_workouts { goals.kcal } else { budget };
 	rsx! {
 		section { class: "food-card food-dashboard", aria_label: "Energy",
 			div {
@@ -243,57 +246,29 @@ pub fn card(tracker: Tracker, data: &Data, settings: &Settings) -> Element {
 						" burned"
 					}
 				}
-			}
-			p { class: "food-budget-goal",
-				if shows_workouts {
-					if marker.is_some() { "Daily goal marker " } else { "Daily goal " }
-					strong { "{count(goals.kcal, units)}" }
-					if goals.added(burned) > 0.0 {
-						" · Adjusted budget "
-						strong { "{count(budget, units)}" }
-					} else if burned > 0.0 {
-						" · workouts are in it already"
+				span { "data-goal": "true",
+					if marker.is_some() && shows_workouts {
+						i { "aria-hidden": "true" }
 					}
-				} else {
-					"Daily budget "
-					strong { "{count(budget, units)}" }
+					strong { "{count(goal, units)}" }
+					" goal"
 				}
 			}
-			div { class: "food-info",
-				if let Some(origin) = origin(settings, data, date, day) {
-					{maintenance(&origin.estimate, settings, units)}
-					if shows_workouts {
-						{used(origin.estimate.kcal(), &origin.goals, burned, date == data.today, units)}
-					}
-				}
-				button {
-					class: "btn food-wide",
-					r#type: "button",
-					onclick: move |_| dialog.set(Some(Dialog::Energy(date))),
-					"See this day’s breakdown"
-				}
+			{macros(day)}
+			{water(tracker, date, day)}
+			button {
+				class: "food-fold food-breakdown",
+				r#type: "button",
+				onclick: move |_| dialog.set(Some(Dialog::Energy(date))),
+				strong { "See this day’s breakdown" }
+				{icon(Icon::Next, 18)}
 			}
 		}
 	}
 }
 
-/// One number of the info box: what it is and how it is worked out.
-fn explained(name: &str, value: String, text: &str, sums: Vec<String>) -> Element {
-	rsx! {
-		div { class: "food-info-part",
-			div { class: "food-info-head",
-				strong { "{name}" }
-				strong { "{value}" }
-			}
-			p { class: "hint", "{text}" }
-			for sum in sums {
-				p { key: "{sum}", class: "food-sum", "{sum}" }
-			}
-		}
-	}
-}
-
-fn maintenance(estimate: &Estimate, settings: &Settings, units: Units) -> Element {
+/// What maintenance calories are, and whether the chosen method gives them.
+fn maintenance(estimate: &Estimate, settings: &Settings) -> String {
 	let what = match estimate.method {
 		Method::Dri => {
 			"Your Estimated Energy Requirement (EER): what keeps your weight steady on a usual day"
@@ -304,20 +279,16 @@ fn maintenance(estimate: &Estimate, settings: &Settings, units: Units) -> Elemen
 		Workouts::Add => "without workouts",
 		Workouts::Extra | Workouts::Included => "with your usual activity in it",
 	};
-	let mut text = format!("{what}, {workouts}. Method: {}.", estimate.method.label());
+	let mut text = format!("{what}, {workouts}.");
 	if estimate.method != settings.method {
 		text += &format!(" “{}” cannot be used yet.", settings.method.label());
 	}
-	explained(
-		"Maintenance calories",
-		amount(estimate.kcal(), units),
-		&text,
-		sums(estimate, units),
-	)
+	text
 }
 
-fn used(maintenance: f64, goals: &Goals, burned: f64, is_today: bool, units: Units) -> Element {
-	let text = match (goals.workouts, is_today) {
+/// What the total daily energy is.
+fn used(goals: &Goals, is_today: bool) -> &'static str {
+	match (goals.workouts, is_today) {
 		(Workouts::Included, _) => {
 			"Total daily energy expenditure (TDEE): all the energy a day takes. Your maintenance calories have your usual workouts in them, so nothing is added."
 		}
@@ -327,35 +298,7 @@ fn used(maintenance: f64, goals: &Goals, burned: f64, is_today: bool, units: Uni
 		(_, false) => {
 			"Total daily energy expenditure (TDEE): all the energy this day took, with its workouts."
 		}
-	};
-	let added = goals.added(burned);
-	let mut sums = Vec::new();
-	if goals.workouts == Workouts::Extra && burned > 0.0 {
-		sums.push(format!(
-			"{} burned, of which {} is in your maintenance already",
-			count(burned, units),
-			count(burned - added, units)
-		));
 	}
-	if goals.workouts != Workouts::Included {
-		sums.push(format!(
-			"{} maintenance + {} {} = {}",
-			count(maintenance, units),
-			count(added, units),
-			if goals.workouts == Workouts::Add {
-				"burned"
-			} else {
-				"extra"
-			},
-			amount(maintenance + added, units)
-		));
-	}
-	explained(
-		"Total daily energy",
-		amount(maintenance + added, units),
-		text,
-		sums,
-	)
 }
 
 pub fn line(name: &str, value: &str, is_sum: bool) -> Element {
@@ -470,6 +413,7 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 			}
 			if let Some(Origin { estimate, goals, .. }) = &origin {
 				h3 { class: "food-group", "{maintenance_name(estimate.method)}, step by step" }
+				p { class: "hint", "{maintenance(estimate, &settings)}" }
 				if estimate.method == Method::Records {
 					p { class: "hint", "Method: {estimate.method.label()}, from the {RECORD_DAYS} days before." }
 					{record_steps(estimate, units)}
@@ -483,6 +427,7 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 					p { class: "food-sum", "The mean of both = {grouped(estimate.kcal().round() as i64)} kcal" }
 				}
 				h3 { class: "food-group", "Total daily energy (TDEE)" }
+				p { class: "hint", "{used(goals, date == data.today)}" }
 				table { class: "food-table",
 					tbody {
 						{line(maintenance_name(estimate.method), &amount(estimate.kcal(), units), false)}

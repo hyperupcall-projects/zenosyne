@@ -1,19 +1,19 @@
-//! How the calories of a day are calculated: the three parts they are made
-//! of, the ways to work out each, and what every way gives for one day.
+//! The daily goal: the three parts it is made of, what each goes by, the ways to
+//! work it out, and what every way gives for one day.
 
 use chrono::{Duration, NaiveDate};
 use dioxus::prelude::*;
 use zenosyne_core::food::methods::{
 	Body, MIN_LOGGED_DAYS, MIN_WEIGHINGS, Method, Missing, RECORD_DAYS, Workouts,
 };
-use zenosyne_core::food::profile::Goal;
+use zenosyne_core::food::profile::Gender;
 use zenosyne_core::food::{Day, Settings};
 use zenosyne_core::units::Units;
 
 use super::dialogs::Dialog;
 use super::energy::{amount, change, count, line, sums};
 use super::widgets::{Icon, icon, row};
-use super::{Screen, ScreenHead, Tracker, you};
+use super::{Data, Screen, ScreenHead, Tracker, you};
 use crate::editor::worker;
 use crate::fitness::parts::day_title;
 
@@ -65,22 +65,24 @@ pub fn Calculation() -> Element {
 	let units = tracker.units();
 	let example = example.read();
 	let example = match example.as_ref() {
-		None => return rsx! { ScreenHead { title: "Calculation" } },
+		None => return rsx! { ScreenHead { title: "Daily goal" } },
 		Some(Err(error)) => {
 			return rsx! {
-				ScreenHead { title: "Calculation" }
+				ScreenHead { title: "Daily goal" }
 				p { class: "error-text", role: "alert", "{error}" }
 			};
 		}
 		Some(Ok(example)) => example,
 	};
 	let title = day_title(example.date, today);
+	let weight = tracker.data.read().as_ref().and_then(Data::weight_kg);
+	let macros = settings.macros;
 	rsx! {
-		ScreenHead { title: "Calculation" }
+		ScreenHead { title: "Daily goal" }
 		div { class: "food-body",
 			div { class: "food-card",
 				p { class: "hint",
-					"What you can eat in a day is three parts added together. You can choose how the first and the last are worked out. Every number here is for the day below."
+					"What you can eat in a day is three parts added together. Every number here is for the day below."
 				}
 				div { class: "food-day-step",
 					button {
@@ -106,6 +108,15 @@ pub fn Calculation() -> Element {
 			h3 { class: "food-group", "1. A usual day" }
 			p { class: "hint food-aside", "What keeps your weight steady, before your goal and extra workouts." }
 			div { class: "food-card food-list",
+				{you::me_row(&settings, weight, today, units)}
+				if settings.gender == Some(Gender::NonBinary) {
+					{row(
+						Icon::Sliders,
+						"Calorie reference",
+						settings.reference.label(),
+						move || open(tracker, you::Field::Reference),
+					)}
+				}
 				{row(
 					Icon::Run,
 					"Activity level",
@@ -113,9 +124,15 @@ pub fn Calculation() -> Element {
 					move || open(tracker, you::Field::Activity),
 				)}
 			}
-			div { class: "food-choices", role: "radiogroup", aria_label: "How a usual day is worked out",
-				for method in Method::ALL {
-					{method_choice(tracker, example, &settings, units, method)}
+			details { class: "food-card food-more",
+				summary {
+					strong { "Calculation" }
+					span { class: "hint", "{settings.method.label()}" }
+				}
+				div { class: "food-choices", role: "radiogroup", aria_label: "How a usual day is worked out",
+					for method in Method::ALL {
+						{method_choice(tracker, example, &settings, units, method)}
+					}
 				}
 			}
 			h3 { class: "food-group", "2. Your weight goal" }
@@ -127,14 +144,15 @@ pub fn Calculation() -> Element {
 					settings.goal.label(),
 					move || open(tracker, you::Field::Goal),
 				)}
-				if settings.goal != Goal::Maintain {
+				if let Some(rate) = you::rate(&settings, units) {
+					{row(Icon::Trends, "Weekly rate", &rate, move || open(tracker, you::Field::Rate))}
+				}
+				if !settings.hide_weight {
 					{row(
-						Icon::Trends,
-						"Weekly rate",
-						&settings.weekly_rate_kg.map_or("Standard".to_owned(), |rate| {
-							format!("{} {}/week", units.weight(rate), units.weight_unit())
-						}),
-						move || open(tracker, you::Field::Rate),
+						Icon::Target,
+						"Target weight",
+						&you::target(&settings, weight, units),
+						move || open(tracker, you::Field::TargetWeight),
 					)}
 				}
 				{row(
@@ -146,14 +164,34 @@ pub fn Calculation() -> Element {
 			}
 			h3 { class: "food-group", "3. Workouts" }
 			p { class: "hint food-aside", "What the workouts in Cardio add to your budget." }
-			div { class: "food-choices", role: "radiogroup", aria_label: "What workouts add",
-				for workouts in Workouts::ALL {
-					{workouts_choice(tracker, example, &settings, units, workouts)}
+			details { class: "food-card food-more",
+				summary {
+					strong { "What workouts add" }
+					span { class: "hint", "{settings.workouts.label()}" }
+				}
+				div { class: "food-choices", role: "radiogroup", aria_label: "What workouts add",
+					for workouts in Workouts::ALL {
+						{workouts_choice(tracker, example, &settings, units, workouts)}
+					}
 				}
 			}
+			h3 { class: "food-group", "Carbs, fat and protein" }
+			div { class: "food-card food-list",
+				{row(
+					Icon::Dinner,
+					"Macros",
+					&format!("{}% carbs, {}% fat, {}% protein", macros.carbs, macros.fat, macros.protein),
+					move || open(tracker, you::Field::Macros),
+				)}
+			}
 			if settings.is_set_up() && example.body.is_some() {
-				h3 { class: "food-group", "Compare: budget, {title}" }
-				{comparison(example, &settings, units)}
+				details { class: "food-card food-more",
+					summary {
+						strong { "Compare" }
+						span { class: "hint", "The budget by every calculation, {title}" }
+					}
+					{comparison(example, &settings, units)}
+				}
 			}
 			p { class: "hint food-aside",
 				"No method is right for everybody. If your weight does not change as planned after a few weeks, choose another, change your activity level or use the daily adjustment. This is not medical advice."
@@ -345,7 +383,7 @@ fn workouts_choice(
 /// The day's budget by every method and with every way to count workouts.
 fn comparison(example: &Example, settings: &Settings, units: Units) -> Element {
 	rsx! {
-		div { class: "food-card",
+		div { class: "food-comparison",
 			table { class: "food-table food-compare",
 				thead {
 					tr {
