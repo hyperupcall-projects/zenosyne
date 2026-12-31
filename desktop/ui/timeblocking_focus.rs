@@ -1322,11 +1322,18 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 		row![
 			column![
 				text("Start").size(12).style(text::secondary),
-				clock(
-					"start",
-					&state.work_tracking.session_start,
-					crate::focus::Action::SessionStart,
-				),
+				row![
+					clock(
+						"start",
+						&state.work_tracking.session_start,
+						crate::focus::Action::SessionStart,
+					),
+					super::clock_dial::now_button(true, metrics.label(), |value| {
+						msg(crate::focus::Action::SessionStart(value))
+					}),
+				]
+				.spacing(6)
+				.align_y(iced::Alignment::Center),
 			]
 			.spacing(3)
 			.width(Fill),

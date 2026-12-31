@@ -25,6 +25,7 @@ use zenosyne_core::timeblocking::{self as tb, TaskStatus};
 
 use crate::day::{EditContext, TimeBlock};
 use crate::editor::worker;
+use crate::time_span::NowButton;
 
 /// Pixels per minute of the timeline, within these heights.
 const PER_MINUTE: f32 = 3.2;
@@ -952,8 +953,11 @@ fn SessionEditor(
 		Popup { title: "Work session", menu,
 			p { class: "focus-pop-note", "{title}" }
 			div { class: "focus-session-times",
-				label { "Start"
-					input { class: "client-input", r#type: "time", value: "{start_text}", oninput: move |event| start_text.set(event.value()) }
+				div { class: "focus-session-start",
+					label { "Start"
+						input { class: "client-input", r#type: "time", value: "{start_text}", oninput: move |event| start_text.set(event.value()) }
+					}
+					NowButton { disabled: false, on_change: move |value| start_text.set(value) }
 				}
 				label { "End"
 					input { class: "client-input", r#type: "time", value: "{end_text}", oninput: move |event| end_text.set(event.value()) }

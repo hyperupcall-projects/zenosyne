@@ -4385,6 +4385,24 @@ select.client-input:enabled {
     box-shadow: none;
 }
 
+/* Beside a start time: sets it to the current one. */
+.span-now {
+    appearance: none;
+    flex: none;
+    justify-content: center;
+    width: 38px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.span-now:disabled {
+    cursor: default;
+}
+
+.span-now:focus:not(:focus-visible) {
+    outline: none;
+}
+
 .span-native {
     position: absolute;
     inset: 0;

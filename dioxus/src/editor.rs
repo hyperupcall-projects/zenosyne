@@ -29,7 +29,9 @@ use crate::choice_sheet::ChoiceSheet;
 use crate::css_color;
 use crate::day::{self, AssignedTask, EditContext, TaskFields, TimeBlock};
 use crate::repeat::RepeatEditor;
-use crate::time_span::{self, AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
+use crate::time_span::{
+	self, AllDay, DateChip, DurationSlider, Length, NowButton, TimeChip, TimeSpan,
+};
 use zenosyne_core::calendar::colors::on_color;
 
 const NO_PROJECT_COLOR: &str = "#9a9a9e";
@@ -978,6 +980,13 @@ fn TaskEditor(
 											submit(fields.peek().time_change_with_length(duration));
 										},
 									}
+									NowButton {
+										disabled: is_busy,
+										on_change: move |value: String| {
+											fields.write().start = value;
+											submit(fields.peek().time_change_with_length(duration));
+										},
+									}
 								}
 							},
 							length: timed.then(|| rsx! {
@@ -1868,6 +1877,10 @@ fn EventEditor(
 									draft.set_start_text(value);
 									draft.all_day = false;
 								},
+							}
+							NowButton {
+								disabled: is_busy || assigned,
+								on_change: move |value| draft.write().start_at(value),
 							}
 						}
 					},

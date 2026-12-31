@@ -25,7 +25,7 @@ use crate::editor::{
 };
 use crate::page_tabs::{self, Tab};
 use crate::repeat::RepeatEditor;
-use crate::time_span::{AllDay, DateChip, DurationSlider, Length, TimeChip, TimeSpan};
+use crate::time_span::{AllDay, DateChip, DurationSlider, Length, NowButton, TimeChip, TimeSpan};
 use preview::CalendarPreview;
 use serde_json::json;
 use zenosyne_core::calendar::preview::Preview;
@@ -748,6 +748,21 @@ pub fn CreateSheet(
 											disabled: busy(),
 											on_change: move |value| start.set(value),
 										}
+										NowButton {
+											disabled: busy(),
+											on_change: move |value: String| {
+												// An end the start has gone past follows it.
+												let from = date_time(&date(), &value).map(calendar::local_time);
+												if let Some(((was, to), from)) = timed_span.zip(from)
+													&& from >= to
+												{
+													let to = from + (to - was);
+													end_date.set(to.date_naive().to_string());
+													end.set(to.format("%H:%M").to_string());
+												}
+												start.set(value);
+											},
+										}
 									}
 								},
 								length: timed_span.filter(|_| timed).map(|(from, to)| rsx! {
@@ -1381,6 +1396,7 @@ fn TaskDetails(
 								disabled,
 								on_change: move |value| draft.write().due_time = value,
 							}
+							NowButton { disabled, on_change: move |value| draft.write().due_time = value }
 						}
 						if dated {
 							button {
@@ -1921,6 +1937,58 @@ mod media_tests {
 				on_close: |_| {},
 			}
 		}
+	}
+
+	#[test]
+	fn the_button_beside_the_start_sets_it_to_the_current_time() {
+		use dioxus::core::{AttributeValue, Mutation};
+		use dioxus::html::{
+			PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+			set_event_converter,
+		};
+		use std::{any::Any, rc::Rc};
+		use zenosyne_core::{calendar::at_clock, clock};
+
+		let at = |hour, minute| {
+			let day = NaiveDate::from_ymd_opt(2026, 11, 17).unwrap();
+			clock::freeze(at_clock(day, hour, minute).to_utc())
+		};
+		set_event_converter(Box::new(SerializedHtmlEventConverter));
+		let _morning = at(9, 0);
+		let mut dom = VirtualDom::new_with_props(ItemSheet, ItemSheetProps { kind: Kind::Event });
+		let edits = dom.rebuild_to_vec();
+		let now = edits.edits.iter().find_map(|edit| match edit {
+			Mutation::SetAttribute {
+				name: "aria-label",
+				value: AttributeValue::Text(label),
+				id,
+				..
+			} if label == calendar::span::SET_NOW => Some(*id),
+			_ => None,
+		});
+		let press = |dom: &mut VirtualDom| {
+			let data = Rc::new(PlatformEventData::new(Box::new(
+				SerializedMouseData::default(),
+			))) as Rc<dyn Any>;
+			dom.runtime()
+				.handle_event("click", dioxus::core::Event::new(data, true), now.unwrap());
+			dom.render_immediate(&mut dioxus::core::NoOpMutations);
+			let html = dioxus_ssr::render(dom);
+			["Start time", "End time"].map(|label| {
+				let input = html
+					.split(&format!("aria-label=\"{label}\""))
+					.nth(1)
+					.unwrap();
+				let value = input.split("value=\"").nth(1).unwrap();
+				value.split('"').next().unwrap().to_owned()
+			})
+		};
+		// The start goes past the end, which follows it an hour later.
+		let _evening = at(20, 45);
+		assert_eq!(press(&mut dom), ["20:45", "21:45"]);
+		// While it still ends later, the end stays.
+		let _later = at(21, 5);
+		assert_eq!(press(&mut dom), ["21:05", "21:45"]);
 	}
 
 	#[test]

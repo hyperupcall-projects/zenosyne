@@ -1160,6 +1160,9 @@ pub enum EventEditMessage {
 	EventEditDateChanged(String),
 	/// The edited event's start field was edited, as `HH:MM`.
 	EventEditStartChanged(String),
+	/// The edited event was set to start at the current time, as `HH:MM`. An
+	/// end the start has gone past follows it.
+	EventEditStartNow(String),
 	/// The edited event's end field was edited, as `HH:MM`.
 	EventEditEndChanged(String),
 	/// The edited event's length was stepped, in minutes; the end follows.

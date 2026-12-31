@@ -929,6 +929,17 @@ impl EditDraft {
 		self.infer_sleep_bedtime_date();
 	}
 
+	/// Starts at the clock time in `text`, as [`Self::set_start_text`] does. The
+	/// end stays where it is, unless the start has gone past it: then the end
+	/// follows, so the event keeps its length.
+	pub fn start_at(&mut self, text: String) {
+		let length = (self.end - self.start).num_minutes();
+		self.set_start_text(text);
+		if self.start >= self.end {
+			self.set_duration(length);
+		}
+	}
+
 	/// Applies the end field's text, with the same forgiving parse as the start.
 	pub fn set_end_text(&mut self, text: String) {
 		if let Some((hour, minute)) = parse_clock(&text) {
@@ -4950,6 +4961,21 @@ mod tests {
 		draft.set_date_text("2026-11-12".into());
 		assert_eq!(draft.start, at_clock(day(12), 14, 0));
 		assert_eq!(draft.end, at_clock(day(14), 13, 0));
+	}
+
+	#[test]
+	fn starting_now_moves_the_end_only_once_the_start_has_gone_past_it() {
+		let day = |d: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
+		let mut draft = timed_draft(at_clock(day(6), 9, 0), at_clock(day(6), 9, 45));
+		draft.start_at("09:20".into());
+		assert_eq!(draft.start, at_clock(day(6), 9, 20));
+		assert_eq!(draft.end, at_clock(day(6), 9, 45));
+		draft.start_at("23:50".into());
+		assert_eq!(draft.start, at_clock(day(6), 23, 50));
+		assert_eq!(draft.end, at_clock(day(7), 0, 15));
+		assert_eq!(draft.start_text, "23:50");
+		assert_eq!(draft.end_text, "00:15");
+		assert_eq!(draft.end_date_text, "2026-11-07");
 	}
 
 	#[test]

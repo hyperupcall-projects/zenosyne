@@ -240,6 +240,11 @@ fn block_view<'a>(
 					})
 				},
 			)),
+			now: (!end).then(|| {
+				crate::ui::clock_dial::now_button(true, size, move |value| {
+					msg(Action::Start(index, value))
+				})
+			}),
 		}
 	};
 	let minutes = i64::from(block.length());

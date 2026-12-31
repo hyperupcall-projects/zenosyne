@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use zenosyne_core::calendar::{self, Event, time_format::TimeFormat};
 use zenosyne_core::timeblocking::{self as tb, planner as plan};
 
-use crate::time_span::{DateChip, Length, TimeChip, TimeSpan};
+use crate::time_span::{DateChip, Length, NowButton, TimeChip, TimeSpan};
 
 pub type Gap = (u8, i64, i64);
 
@@ -329,6 +329,7 @@ fn ItemEditor(
 							on_change: move |text| change(plan::Field::StartDate(text)) }
 						TimeChip { value: value.start_text.clone(), label: "Start time", format, disabled: busy,
 							on_change: move |text| change(plan::Field::StartTime(text)) }
+						NowButton { disabled: busy, on_change: move |text| change(plan::Field::StartTime(text)) }
 					},
 					length: rsx! { Length { minutes: (value.end - value.start).num_minutes(), disabled: busy,
 						on_change: move |minutes| change(plan::Field::Length(minutes)) } },

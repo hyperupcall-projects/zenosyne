@@ -159,6 +159,38 @@ pub fn TimeChip(
 	}
 }
 
+/// Sets the time beside it to the current one, which `on_change` gets as
+/// `HH:MM`. The day stays as it is, as with the clock's own button.
+#[component]
+pub fn NowButton(disabled: bool, on_change: EventHandler<String>) -> Element {
+	rsx! {
+		button {
+			class: if disabled { "span-chip span-now disabled" } else { "span-chip span-now" },
+			r#type: "button",
+			aria_label: span::SET_NOW,
+			title: span::SET_NOW,
+			disabled,
+			onclick: move |_| {
+				on_change.call(zenosyne_core::clock::now().format("%H:%M").to_string());
+			},
+			NowIcon {}
+		}
+	}
+}
+
+/// A page with the calendar's line for the current time across it.
+#[component]
+pub fn NowIcon() -> Element {
+	rsx! {
+		svg { width: "16", height: "16", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
+			rect { x: "5", y: "2", width: "9", height: "12", rx: "2", fill: "none", stroke: "var(--muted)" }
+			line { x1: "2.75", y1: "6", x2: "14.5", y2: "6", stroke: "#b56d71",
+				stroke_width: "1.5", stroke_linecap: "round" }
+			circle { cx: "2.75", cy: "6", r: "1.6", fill: "#b56d71" }
+		}
+	}
+}
+
 /// The `− 40 min +` stepper. `on_change` gets the new length in minutes,
 /// which never goes past `longest`.
 #[component]

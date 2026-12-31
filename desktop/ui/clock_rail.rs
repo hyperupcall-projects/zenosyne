@@ -229,6 +229,11 @@ fn item_editor<'a>(
 				size,
 				move |value| msg(Action::Field(time_field(value))),
 			)),
+			now: (!is_end).then(|| {
+				super::clock_dial::now_button(enabled, size, move |value| {
+					msg(Action::Field(time_field(value)))
+				})
+			}),
 		}
 	};
 	let times = super::time_span::view(

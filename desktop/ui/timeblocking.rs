@@ -721,6 +721,12 @@ fn due_fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 						crate::task_editor::Action::DueStart,
 					)
 				}),
+				now: timed.then(|| {
+					let id = task.id.clone();
+					super::clock_dial::now_button(!busy, size, move |value| {
+						msg(crate::task_editor::Action::DueStart(id.clone(), value))
+					})
+				}),
 			},
 			length,
 			timed.then(|| super::time_span::Endpoint {
@@ -731,6 +737,7 @@ fn due_fields<'a>(state: &'a State, task: &'a Event, metrics: &Metrics) -> Eleme
 					&schedule.end_time,
 					crate::task_editor::Action::DueEnd,
 				)),
+				now: None,
 			}),
 			all_day,
 			metrics,
@@ -2588,6 +2595,8 @@ mod tests {
 			due_fields(&state, task, &metrics),
 		);
 		assert!(ui.find("30 min").is_ok(), "30 min");
+		use super::super::clock_dial::now_id;
+		assert!(ui.find(now_id()).is_ok());
 		use crate::calendar::all_day::Mode;
 		assert!(ui.find("Intraday").is_ok());
 		for mode in Mode::ALL {
@@ -2615,6 +2624,7 @@ mod tests {
 		for gone in ["End", "09:00", "09:30"] {
 			assert!(ui.find(gone).is_err(), "{gone}");
 		}
+		assert!(ui.find(now_id()).is_err());
 		drop(ui);
 
 		// Nor does one without a day.

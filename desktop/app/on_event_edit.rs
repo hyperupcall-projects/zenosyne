@@ -291,6 +291,17 @@ pub(super) fn update(state: &mut State, message: EventEditMessage) -> Task<Messa
 			}
 			Task::none()
 		}
+		EventEditMessage::EventEditStartNow(text) => {
+			if let Some(draft) = state
+				.calendar
+				.edit_draft
+				.as_mut()
+				.filter(|draft| !draft.saving)
+			{
+				draft.start_at(text);
+			}
+			Task::none()
+		}
 		EventEditMessage::EventEditAllDayMode(mode) => {
 			if let Some(draft) = state
 				.calendar

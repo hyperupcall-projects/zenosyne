@@ -10,7 +10,7 @@
 
 use super::controls::{Action, RADIUS_CONTROL, card_color, edge_color, elevated};
 use crate::app::Message;
-use crate::calendar::time_format::TimeFormat;
+use crate::calendar::{span::SET_NOW, time_format::TimeFormat};
 use crate::ui::button;
 use chrono::{NaiveTime, Timelike};
 use iced::widget::canvas::{self, Frame, LineCap, Path, Stroke};
@@ -145,7 +145,7 @@ pub fn picker<'a>(
 					let now = crate::clock::now();
 					change(now.hour(), now.minute(), 0)
 				}),
-			"Set to current time",
+			SET_NOW,
 			tooltip::Position::Bottom,
 		)
 	} else {
@@ -225,6 +225,31 @@ pub fn picker<'a>(
 }
 
 const STEPS_WIDTH: f32 = 24.0;
+
+/// Sets the time beside it to the current one, which `change` gets as
+/// `HH:MM`. The day stays as it is, as with the button inside the clock. It
+/// sits in a container whose ID is [`now_id`].
+pub fn now_button<'a>(
+	enabled: bool,
+	size: f32,
+	change: impl Fn(String) -> Message + 'a,
+) -> Element<'a, Message> {
+	// As tall as the time beside it.
+	let height = (size * 1.3).max(16.0);
+	let icon = container(canvas(NowIcon).width(16).height(16)).center_y(height);
+	let mut now = button(icon)
+		.padding([7, 9])
+		.style(super::controls::secondary);
+	if enabled {
+		now = now.on_press_with(move || change(crate::calendar::clock_label(crate::clock::now())));
+	}
+	picker_tooltip(container(now).id(now_id()), SET_NOW, tooltip::Position::Top)
+}
+
+/// The ID of [`now_button`], which shows no words to find it by.
+pub fn now_id() -> iced::widget::Id {
+	iced::widget::Id::new("set-start-to-now")
+}
 
 fn picker_tooltip<'a>(
 	button: impl Into<Element<'a, Message>>,

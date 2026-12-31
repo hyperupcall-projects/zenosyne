@@ -1,6 +1,8 @@
 //! The desktop clock's faces and the touch controls for setting a time.
 use super::*;
+use crate::time_span::NowIcon;
 use std::fmt::Write;
+use zenosyne_core::calendar::span::SET_NOW;
 use zenosyne_core::theme::clock_icon;
 
 pub(super) fn class(tab: Tab) -> &'static str {
@@ -345,17 +347,12 @@ pub(super) fn Picker(
 				div { class: "clock-picker-numbers",
 					if alarm {
 						button { class: "clock-picker-now", r#type: "button",
-							aria_label: "Set to current time", title: "Set to current time",
+							aria_label: SET_NOW, title: SET_NOW,
 							onclick: move |_| {
 								let now = zenosyne_core::clock::now();
 								on_change.call([now.hour(), now.minute(), 0]);
 							},
-							svg { width: "16", height: "16", view_box: "0 0 16 16", "aria-hidden": "true",
-								rect { x: "5", y: "2", width: "9", height: "12", rx: "2", fill: "none", stroke: "var(--muted)" }
-								line { x1: "2.75", y1: "6", x2: "14.5", y2: "6", stroke: "#b56d71",
-									stroke_width: "1.5", stroke_linecap: "round" }
-								circle { cx: "2.75", cy: "6", r: "1.6", fill: "#b56d71" }
-							}
+							NowIcon {}
 						}
 					}
 					for index in 0..units {

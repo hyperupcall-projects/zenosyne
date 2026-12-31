@@ -23,6 +23,9 @@ pub struct Endpoint<'a> {
 	pub date: Option<Element<'a, Message>>,
 	/// Its clock time, from [`super::controls::clock`].
 	pub time: Option<Element<'a, Message>>,
+	/// Sets the time to the current one, from
+	/// [`super::clock_dial::now_button`]. Only a start has it.
+	pub now: Option<Element<'a, Message>>,
 }
 
 /// The pane width from which each end fits on one line.
@@ -74,6 +77,7 @@ pub fn view<'a>(
 		let fields = row![]
 			.push(end.date)
 			.push(end.time)
+			.push(end.now)
 			.spacing(8)
 			.align_y(Alignment::Center);
 		if inline {

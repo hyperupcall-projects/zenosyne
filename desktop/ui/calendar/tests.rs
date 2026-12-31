@@ -1217,6 +1217,67 @@ fn saving_an_all_day_event_makes_its_linked_task_available_before_refresh() {
 }
 
 #[test]
+fn the_button_beside_the_start_sets_it_to_the_current_time() {
+	use crate::ui::clock_dial::now_id;
+	crate::fonts::install();
+	let mut state = State::blank();
+	state.calendar = calendar::Store::with_snapshot(calendar::sample_snapshot());
+	state.calendar.open_event = Some("standup".into());
+	// The editor, not the read-only summary an item opens with.
+	state.calendar.editing = state.calendar.open_event.clone();
+	let event = state.calendar.event("standup").unwrap();
+	state.calendar.edit_draft = Some(calendar::EditDraft::from_event(event));
+	let times = |state: &State| {
+		let draft = state.calendar.edit_draft.as_ref().unwrap();
+		(draft.start, draft.end)
+	};
+	let (start, end) = times(&state);
+	let day = start.date_naive();
+	for width in [240.0, 300.0, 420.0] {
+		let size = Size::new(width, 800.0);
+		let mut ui = iced_test::Simulator::with_size(
+			Default::default(),
+			size,
+			details_pane(&state, &Metrics::of(size)),
+		);
+		let now = ui.find(now_id()).unwrap().bounds();
+		assert!(now.x + now.width <= width, "{width}: {now:?}");
+		if let Some(folder) = std::env::var_os("ZENOSYNE_NOW_PREVIEW") {
+			for scheme in ["Light", "Dark"] {
+				let catalog = crate::theme::Catalog::built_in();
+				let theme = catalog.resolve(scheme).theme.clone();
+				let path = std::path::Path::new(&folder).join(format!("{width}-{scheme}"));
+				ui.snapshot(&theme).unwrap().matches_image(path).unwrap();
+			}
+		}
+	}
+	let press = |state: &mut State, hour, minute| {
+		let _clock = crate::clock::freeze(calendar::at_clock(day, hour, minute).to_utc());
+		let size = Size::new(300.0, 800.0);
+		let messages: Vec<_> = {
+			let mut ui = iced_test::Simulator::with_size(
+				Default::default(),
+				size,
+				details_pane(state, &Metrics::of(size)),
+			);
+			ui.click(now_id()).unwrap();
+			ui.into_messages().collect()
+		};
+		for message in messages {
+			let _ = crate::app::update(state, message);
+		}
+	};
+	// The start goes past the end, which follows it.
+	press(&mut state, 20, 45);
+	let evening = calendar::at_clock(day, 20, 45);
+	assert_eq!(times(&state), (evening, evening + (end - start)));
+	// While it still ends later, the end stays.
+	press(&mut state, 20, 50);
+	let later = calendar::at_clock(day, 20, 50);
+	assert_eq!(times(&state), (later, evening + (end - start)));
+}
+
+#[test]
 fn an_open_event_is_edited_in_the_pane_without_an_edit_popup() {
 	let mut state = State::blank();
 	let mut snapshot = calendar::sample_snapshot();

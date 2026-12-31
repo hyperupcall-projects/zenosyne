@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::back::Back;
-use crate::time_span::{DurationSlider, TimeChip, TimeSpan};
+use crate::time_span::{DurationSlider, NowButton, TimeChip, TimeSpan};
 use zenosyne_core::calendar::span::Occupied;
 use zenosyne_core::calendar::time_format::TimeFormat;
 use zenosyne_core::timetables::{self as model, Block, Timetable, WEEKDAYS};
@@ -488,6 +488,16 @@ pub(crate) fn Editor(
 												value: clock_value(block.start),
 												label: "Start time",
 												format,
+												disabled: false,
+												on_change: move |value: String| {
+													if let Some(start) = minutes_of(&value) {
+														change(&|draft| if let Some(block) = draft.blocks().get_mut(index) {
+															*block = block.starting(start);
+														});
+													}
+												},
+											}
+											NowButton {
 												disabled: false,
 												on_change: move |value: String| {
 													if let Some(start) = minutes_of(&value) {

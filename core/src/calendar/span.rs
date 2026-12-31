@@ -6,6 +6,9 @@ use super::{Calendar, Event, event_enabled};
 use crate::config::CalendarSettings;
 use crate::timeblocking::membership::in_block;
 
+/// What the button beside a start time says it does.
+pub const SET_NOW: &str = "Set to current time";
+
 /// How far one press of the stepper moves the length.
 pub const STEP_MINUTES: i64 = 15;
 

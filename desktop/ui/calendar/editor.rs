@@ -257,6 +257,11 @@ pub fn event_editor<'a>(
 			&draft.start_text,
 			EventEditMessage::EventEditStartChanged,
 		),
+		now: (!draft.all_day).then(|| {
+			crate::ui::clock_dial::now_button(!draft.saving, size, |v| {
+				Message::EventEdit(EventEditMessage::EventEditStartNow(v))
+			})
+		}),
 	};
 	// An all-day end date is the last day covered, not Google's exclusive end.
 	let end = crate::ui::time_span::Endpoint {
@@ -272,6 +277,7 @@ pub fn event_editor<'a>(
 			&draft.end_text,
 			EventEditMessage::EventEditEndChanged,
 		),
+		now: None,
 	};
 	let length = (!draft.all_day)
 		.then(|| crate::ui::time_span::resize::view(state, event, draft, None, size));
@@ -1178,6 +1184,7 @@ pub(super) fn sleep_editor<'a>(
 				size,
 				move |v| Message::EventEdit(change(v)),
 			)),
+			now: None,
 		}
 	};
 	let times = crate::ui::time_span::view(
