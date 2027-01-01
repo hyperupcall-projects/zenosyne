@@ -108,7 +108,8 @@ fn list_page<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	.vertical_spacing(metrics.spacing);
 
 	let body = column![
-		super::controls::page_heading(
+		super::controls::place_heading(
+			zenosyne_core::quick_menu::Page::Notes,
 			"Notes",
 			"Markdown notes synced across your devices",
 			Some(notes.len()),

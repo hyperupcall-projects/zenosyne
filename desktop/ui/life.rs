@@ -133,7 +133,16 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 
 	let view = container(
 		column![
-			controls::inset_right(page_tabs::view("Life", tabs, add, metrics), inset),
+			controls::inset_right(
+				page_tabs::view(
+					zenosyne_core::quick_menu::Page::Life,
+					"Life",
+					tabs,
+					add,
+					metrics
+				),
+				inset
+			),
 			super::motion::page(body, key, order),
 		]
 		.spacing(metrics.spacing)

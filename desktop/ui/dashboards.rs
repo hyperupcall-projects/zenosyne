@@ -123,7 +123,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 fn header<'a>(page: &'a Page, metrics: &Metrics) -> Element<'a, Message> {
 	let size = controls::popup_title_size(metrics);
 	let Some(dashboard) = page.dashboard() else {
-		return controls::page_title("Dashboards", None, metrics).into();
+		return controls::place_title(
+			zenosyne_core::quick_menu::Page::Dashboards,
+			"Dashboards",
+			None,
+			metrics,
+		)
+		.into();
 	};
 	let title = button(
 		row![
@@ -139,6 +145,7 @@ fn header<'a>(page: &'a Page, metrics: &Metrics) -> Element<'a, Message> {
 			.max_width(
 				(metrics.size.width
 					- metrics.padding * 2.0
+					- controls::place_picture_size(metrics)
 					- if page.editing { 200.0 } else { 150.0 })
 				.max(80.0)
 			)
@@ -155,6 +162,10 @@ fn header<'a>(page: &'a Page, metrics: &Metrics) -> Element<'a, Message> {
 	} else {
 		Act::ShowDashboards.into()
 	});
+	let picture = super::quick_menu::picture(
+		zenosyne_core::quick_menu::Page::Dashboards,
+		controls::place_picture_size(metrics),
+	);
 	let title = anchored_menu::anchored_popover(
 		title,
 		dashboards_menu(page, metrics),
@@ -178,6 +189,7 @@ fn header<'a>(page: &'a Page, metrics: &Metrics) -> Element<'a, Message> {
 		MENU_WIDTH,
 	);
 	let mut bar = row![
+		picture,
 		container(title).width(Fill),
 		icon_button(
 			ActionIcon::Plus,

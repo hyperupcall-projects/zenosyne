@@ -513,7 +513,8 @@ fn overview<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	if anchor != today {
 		navigation = navigation.push(chip("Today", Some(msg(Action::Shift(0))), false, metrics));
 	}
-	page = page.push(controls::page_heading(
+	page = page.push(controls::place_heading(
+		zenosyne_core::quick_menu::Page::Routines,
 		"Routines",
 		"Plan, refresh and reflect, one step at a time",
 		None,

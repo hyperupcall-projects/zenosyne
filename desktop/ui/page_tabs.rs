@@ -13,6 +13,7 @@ use iced::widget::{Space, column, container, row, stack, text, tooltip};
 use iced::{Border, Center, Color, Element, Fill, Font, Point, Rectangle, Renderer, Theme, mouse};
 use zenosyne_core::more_menu::Shape;
 use zenosyne_core::motion::icon::{self as moves, Part};
+use zenosyne_core::quick_menu::Page;
 pub(super) use zenosyne_core::theme::tab_icons::TabIcon as Icon;
 
 use super::calendar::bold_text_width_of;
@@ -106,7 +107,10 @@ fn trailing_width(trailing: &Trailing<'_>, short: bool) -> f32 {
 
 fn fit(title: &str, tabs: &[Tab], trailing: &Trailing<'_>, metrics: &Metrics) -> Fit {
 	let available = metrics.size.width - 2.0 * metrics.padding;
-	let title = bold_text_width_of(title, controls::popup_title_size(metrics)).ceil() + PART_GAP;
+	let title = controls::place_picture_size(metrics)
+		+ controls::PLACE_GAP
+		+ bold_text_width_of(title, controls::popup_title_size(metrics)).ceil()
+		+ PART_GAP;
 	for (icons, short) in [(true, false), (true, true), (false, true)] {
 		if title + row_width(tabs, icons) + trailing_width(trailing, short) <= available {
 			return Fit {
@@ -159,6 +163,7 @@ pub(super) fn height(title: &str, tabs: &[Tab], trailing: &Trailing<'_>, metrics
 
 /// The header of a page as wide as the window, less the padding of its sides.
 pub(super) fn view<'a>(
+	place: Page,
 	title: &'static str,
 	tabs: Vec<Tab>,
 	trailing: Trailing<'a>,
@@ -169,6 +174,10 @@ pub(super) fn view<'a>(
 		.size(controls::popup_title_size(metrics))
 		.font(BOLD)
 		.wrapping(text::Wrapping::None);
+	let picture = super::quick_menu::picture(place, controls::place_picture_size(metrics));
+	let title = row![picture, title]
+		.spacing(controls::PLACE_GAP)
+		.align_y(Center);
 	let end = trailing_view(trailing, fit.short);
 	let mut rows = tab_rows(tabs, fit.icons, &fit.rows);
 

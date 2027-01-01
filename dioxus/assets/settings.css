@@ -27,12 +27,6 @@
     padding: 12px 12px 4px;
 }
 
-.full-page-head h1 {
-    flex: 1;
-    margin: 0;
-    font-size: 20px;
-}
-
 /* Centered by its padding, so that the whole width scrolls. */
 .full-page-body {
     padding-inline: max(12px, calc(50% - 346px));
@@ -43,11 +37,9 @@
     flex: none;
 }
 
-.settings-page-title {
+.settings-page > .page-title {
     flex: none;
-    margin: 0;
     padding: 12px 12px 4px;
-    font-size: 20px;
 }
 
 .settings-form {

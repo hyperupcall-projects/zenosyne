@@ -22,9 +22,15 @@ fn edit(edit: Edit) -> Message {
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let store = &state.me;
 	let size = metrics.label();
-	let mut page = column![controls::page_heading("Me", DESCRIPTION, None, metrics)]
-		.spacing(metrics.spacing)
-		.width(Fill);
+	let mut page = column![controls::place_heading(
+		zenosyne_core::quick_menu::Page::Me,
+		"Me",
+		DESCRIPTION,
+		None,
+		metrics
+	)]
+	.spacing(metrics.spacing)
+	.width(Fill);
 	if let Some(form) = &store.form {
 		page = page.push(
 			container(fields(state, form, metrics))

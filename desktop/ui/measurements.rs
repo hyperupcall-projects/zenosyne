@@ -44,7 +44,8 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		)));
 	let mut page = column![
 		row![
-			container(controls::page_heading(
+			container(controls::place_heading(
+				zenosyne_core::quick_menu::Page::Measurements,
 				"Measurements",
 				DESCRIPTION,
 				None,

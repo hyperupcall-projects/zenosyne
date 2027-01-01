@@ -11,6 +11,7 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use zenosyne_core::config::{self, Config};
 use zenosyne_core::notes::Pastel;
+use zenosyne_core::quick_menu;
 
 /// How long typing must pause before the file is written.
 const SAVE_AFTER: Duration = Duration::from_millis(800);
@@ -44,17 +45,16 @@ pub fn ScratchSheet(
 	on_close: EventHandler<()>,
 ) -> Element {
 	let title = page.title();
+	let place = match page {
+		Page::Notepad => quick_menu::Page::Notepad,
+		Page::BrainDump => quick_menu::Page::BrainDump,
+	};
 	rsx! {
 		div { class: "modal-backdrop editor-backdrop",
 			Back { undo: on_close }
 			div { class: "modal editor", role: "dialog", aria_label: "{title}",
 				div { class: "modal-head",
-				{match page {
-					Page::Notepad => rsx! {},
-					Page::BrainDump => rsx! {
-						div { class: "modal-titles", h2 { class: "modal-title", "{title}" } }
-					},
-				}}
+					h2 { class: "modal-title", {crate::page_title::picture(place)} "{title}" }
 					button {
 						class: "modal-close",
 						title: "Close",
@@ -181,7 +181,6 @@ fn Notepad(config: Signal<Config>) -> Element {
 	let surface = crate::notes::pastel_css(Pastel::default());
 	rsx! {
 		div { class: "notepad-header",
-			div { class: "notepad-title-chip", "Quick Note" }
 			button {
 				class: "notepad-mode-action",
 				onclick: move |_| viewing.set(!viewing()),

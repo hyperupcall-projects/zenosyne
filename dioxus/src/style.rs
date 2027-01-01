@@ -33,6 +33,7 @@ const LAYOUT: &str = concat!(
 	include_str!("../assets/day_grid.css"),
 	include_str!("../assets/tasks.css"),
 	include_str!("../assets/states.css"),
+	include_str!("../assets/titles.css"),
 	include_str!("../assets/dialogs.css"),
 	include_str!("../assets/calendars.css"),
 	include_str!("../assets/timetables.css"),
@@ -564,6 +565,7 @@ fn fixed_variables() -> String {
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
+	let _ = write!(css, "--title-size:{}px;", look::TITLE_SIZE);
 	let _ = write!(
 		css,
 		"--ring-lane:{}px;",
@@ -733,6 +735,23 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn every_title_is_the_same_size() {
+		let titles = [".page-title", ".modal-title", ".screen-title"];
+		let sized: Vec<_> = STYLESHEET
+			.split('}')
+			.filter_map(|rule| rule.rsplit_once('{'))
+			.filter(|(names, body)| {
+				body.contains("font-size:")
+					&& names
+						.split([',', '\n'])
+						.any(|name| titles.iter().any(|title| name.trim_end().ends_with(title)))
+			})
+			.collect();
+		assert_eq!(sized.len(), 1, "{sized:?}");
+		assert!(sized[0].1.contains("font-size: var(--title-size);"));
 	}
 
 	#[test]

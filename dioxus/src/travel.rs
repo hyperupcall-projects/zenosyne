@@ -354,7 +354,7 @@ pub fn TravelSheet(
 		icon,
 		dot: false,
 	});
-	let title = rsx! { h2 { "Travel" } };
+	let title = crate::page_title::view(zenosyne_core::quick_menu::Page::Travel, "Travel");
 	let close = rsx! {
 		button {
 			class: "modal-close",
@@ -573,7 +573,7 @@ fn trip_card(
 				aria_label: "Trip",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", "Travel" }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Travel)} "Travel" }
 					button {
 						class: "modal-close",
 						title: "Close",

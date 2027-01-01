@@ -8,7 +8,7 @@ use super::{card, charts, colored, day_button, icon_button, medium, msg};
 use crate::app::{CalendarMessage, Message, MonthPicker, State};
 use crate::habits::Action;
 use crate::ui::layout::Metrics;
-use crate::ui::{button, controls, motion, page_tabs, quick_menu};
+use crate::ui::{button, controls, motion, page_tabs};
 use zenosyne_core::calendar::{self, time_format};
 use zenosyne_core::habits::{
 	self as model,
@@ -23,7 +23,7 @@ pub(super) fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	} else {
 		Page::Habits.tab_title(tab.label())
 	};
-	let title = quick_menu::title(Page::Habits, title, metrics);
+	let title = controls::place_title(Page::Habits, title, None, metrics);
 	let inset = metrics.padding;
 	let mut page = column![controls::inset_right(title, inset)]
 		.spacing(metrics.spacing)

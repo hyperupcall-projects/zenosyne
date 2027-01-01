@@ -35,12 +35,12 @@ pub(crate) fn MeSheet(config: Signal<Config>, on_close: EventHandler<()>) -> Ele
 	match weight {
 		Some(Ok(weight_kg)) => rsx! { Person { config, weight_kg, on_close } },
 		Some(Err(message)) => rsx! {
-			Dialog { title: "Me", on_close,
+			Dialog { title: "Me", place: zenosyne_core::quick_menu::Page::Me, on_close,
 				p { class: "error-text", role: "alert", "{message}" }
 			}
 		},
 		None => rsx! {
-			Dialog { title: "Me", on_close,
+			Dialog { title: "Me", place: zenosyne_core::quick_menu::Page::Me, on_close,
 				p { class: "hint", role: "status", "Loading…" }
 			}
 		},
@@ -91,6 +91,7 @@ fn Person(config: Signal<Config>, weight_kg: Option<f64>, on_close: EventHandler
 	rsx! {
 		Dialog {
 			title: "Me",
+			place: zenosyne_core::quick_menu::Page::Me,
 			on_close,
 			unsaved: form.read().is_changed(),
 			footer: rsx! {

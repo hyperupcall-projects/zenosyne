@@ -333,7 +333,7 @@ pub(super) fn Topbar() -> Element {
 				}
 			}
 		};
-		let title = rsx! { h1 { "Tasks" } };
+		let title = crate::page_title::view(zenosyne_core::quick_menu::Page::Tasks, "Tasks");
 		rsx! {
 			header { class: "page-tabs task-tabs",
 				{page_tabs::view(title, "Task lists", tabs, shown, pick, info)}

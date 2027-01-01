@@ -142,7 +142,7 @@ pub(crate) fn Sheet(
 					}
 				},
 				div { class: "modal-head",
-					h2 { class: "modal-title fan-title", {CHOOSE} }
+					h2 { class: "modal-title", {CHOOSE} }
 					if let Some(remove) = on_remove {
 						button {
 							r#type: "button", class: "btn", disabled: only,

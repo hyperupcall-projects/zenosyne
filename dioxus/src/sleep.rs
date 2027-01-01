@@ -240,7 +240,7 @@ pub fn SleepSheet(event: Event, time_format: TimeFormat, on_close: EventHandler<
 				},
 				div { class: "modal-head",
 					div { class: "modal-titles",
-						h2 { id: "sleep-sheet-title", class: "modal-title", "Sleeping" }
+						h2 { id: "sleep-sheet-title", class: "modal-title", {crate::page_title::sleep_picture()} "Sleeping" }
 						p { class: "modal-sub", "{since}" }
 					}
 					button {

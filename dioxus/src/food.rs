@@ -870,18 +870,6 @@ fn ScreenHead(
 ) -> Element {
 	let tracker = use_context::<Tracker>();
 	rsx! {
-		Back { undo: move |()| tracker.back(), unsaved }
-		header { class: "food-head",
-			button {
-				class: "food-round",
-				r#type: "button",
-				title: "Back",
-				aria_label: "Back",
-				onclick: move |_| tracker.back(),
-				{icon(Icon::Back, 22)}
-			}
-			h2 { "{title}" }
-			{actions}
-		}
+		crate::page_title::ScreenHead { title, actions, unsaved, on_back: move |()| tracker.back() }
 	}
 }

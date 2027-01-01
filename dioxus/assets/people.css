@@ -208,10 +208,6 @@
     gap: 10px;
 }
 
-.people-back {
-    flex: none;
-}
-
 .people-pair {
     display: flex;
     flex-wrap: wrap;

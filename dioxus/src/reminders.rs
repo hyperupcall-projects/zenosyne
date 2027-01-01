@@ -679,7 +679,7 @@ fn ReminderAlarmEditor(
 					}
 				},
 				div { class: "modal-head",
-					h2 { id: "reminder-alarm-title", class: "modal-title", "{category.label()} alarm" }
+					h2 { id: "reminder-alarm-title", class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Alarms)} "{category.label()} alarm" }
 					button { class: "modal-close", r#type: "button", aria_label: "Close reminder alarm",
 						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
 						onclick: move |_| on_close.call(()), "×"

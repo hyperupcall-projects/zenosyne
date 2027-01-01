@@ -413,7 +413,7 @@ fn RepeatPreview(
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
 					div { class: "modal-titles",
-						h2 { class: "modal-title repeat-preview-title", "Preview" }
+						h2 { class: "modal-title", "Preview" }
 					}
 					button {
 						r#type: "button",

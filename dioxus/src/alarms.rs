@@ -464,7 +464,7 @@ fn EditorSheet(alarm: Alarm, config: Signal<Config>) -> Element {
 			div { class: "modal alarm-editor", role: "dialog", aria_label: "Alarm",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", "Alarm" }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Alarms)} "Alarm" }
 					button { class: "modal-close", title: "Close", aria_label: "Close",
 						onclick: move |_| {
 							save.call(());

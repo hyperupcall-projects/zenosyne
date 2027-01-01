@@ -235,10 +235,6 @@
     width: min(420px, 100%);
 }
 
-.focus-sheet .modal-title {
-    font-size: 20px;
-}
-
 .focus-pop-note {
     margin: 0;
     font-size: 13px;

@@ -43,7 +43,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	container(
 		column![
 			super::controls::inset_right(
-				page_tabs::view("Travel", tabs, page_tabs::Trailing::Nothing, metrics),
+				page_tabs::view(
+					zenosyne_core::quick_menu::Page::Travel,
+					"Travel",
+					tabs,
+					page_tabs::Trailing::Nothing,
+					metrics
+				),
 				inset
 			),
 			super::controls::card_pane(body, super::controls::page_room(metrics), None),

@@ -132,14 +132,6 @@
     flex: none;
 }
 
-.notepad-title-chip {
-    padding: 6px 9px;
-    border-radius: var(--radius-control);
-    background: var(--hover);
-    font-size: 16px;
-    font-weight: 700;
-}
-
 .notepad-mode-action {
     appearance: none;
     height: 30px;

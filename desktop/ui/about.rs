@@ -34,7 +34,13 @@ pub fn view<'a>(metrics: &Metrics) -> Element<'a, Message> {
 	.width(Fill);
 
 	column![
-		super::controls::page_heading("About", about::DESCRIPTION, None, metrics),
+		super::controls::place_heading(
+			zenosyne_core::quick_menu::Page::About,
+			"About",
+			about::DESCRIPTION,
+			None,
+			metrics
+		),
 		container(details)
 			.padding(8)
 			.width(Fill)

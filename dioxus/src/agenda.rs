@@ -207,7 +207,7 @@ pub fn AgendaSheet(
 			div { class: "modal editor", role: "dialog", aria_label: "Agenda",
 				div { class: "modal-head",
 					div { class: "modal-titles",
-						h2 { class: "modal-title", "Agenda" }
+						h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Agenda)} "Agenda" }
 						if let Some(filter) = &filter {
 							div { class: "modal-sub", "Events of {filter.name}" }
 						}

@@ -432,10 +432,6 @@
     color: var(--muted);
 }
 
-.modal-head .fan-title {
-    font-size: 17px;
-}
-
 .fan-reset {
     justify-self: start;
 }

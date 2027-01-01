@@ -42,7 +42,8 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		);
 	let mut head = column![
 		crate::ui::controls::page_toolbar(
-			crate::ui::controls::page_heading(
+			crate::ui::controls::place_heading(
+				zenosyne_core::quick_menu::Page::People,
 				"People",
 				"Contacts from your Google accounts",
 				Some(total),

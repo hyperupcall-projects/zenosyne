@@ -299,24 +299,6 @@ button.screen-ranked-row:active {
     font-weight: 600;
 }
 
-.screen-app-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    /* Its button's arrow is in line with the cards. */
-    margin-left: -9px;
-}
-
-.screen-app-head h2 {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: 19px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 /* Chips: chosen apps and websites, and choices that toggle. */
 .screen-chips {
     display: flex;

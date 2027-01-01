@@ -1,7 +1,6 @@
 //! Making a widget, or changing one. What it will look like stays on top
 //! while its settings scroll underneath.
 
-use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::dashboards::chart::Ink;
 use zenosyne_core::dashboards::{Act, COLUMNS, Height, Range, WidgetEdit, WidgetForm, WidgetKind};
@@ -35,22 +34,19 @@ pub(super) fn Editor() -> Element {
 	let parts = form.parts();
 	let height = parts.height.pixels();
 	rsx! {
-		Back { undo: move |()| board.send(Act::Close), unsaved }
-		header { class: "dash-head",
-			h2 { if new { "Add a widget" } else { "Change widget" } }
-			button {
-				class: "btn small",
-				r#type: "button",
-				onclick: move |_| board.send(Act::Close),
-				"Cancel"
-			}
-			button {
-				class: "btn primary small",
-				r#type: "button",
-				disabled: ready.is_err(),
-				onclick: move |_| board.send(Act::SaveWidget),
-				if new { "Add" } else { "Save" }
-			}
+		crate::page_title::ScreenHead {
+			title: if new { "Add a widget" } else { "Change widget" },
+			on_back: move |()| board.send(Act::Close),
+			unsaved,
+			actions: rsx! {
+				button {
+					class: "btn primary small",
+					r#type: "button",
+					disabled: ready.is_err(),
+					onclick: move |_| board.send(Act::SaveWidget),
+					if new { "Add" } else { "Save" }
+				}
+			},
 		}
 		div { class: "dash-sample",
 			div { class: "dash-card", style: "height:min({height}px, 32vh)",

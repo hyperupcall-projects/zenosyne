@@ -39,13 +39,6 @@
     z-index: 4;
 }
 
-.editor .modal-title-row .modal-title,
-.people-detail-head .modal-title {
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1.15;
-}
-
 .editor-title-button {
     appearance: none;
     display: block;

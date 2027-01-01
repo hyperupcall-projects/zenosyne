@@ -248,6 +248,9 @@ pub fn Dialog(
 	title: String,
 	on_close: EventHandler<()>,
 	#[props(default)] footer: Option<Element>,
+	/// The place in the app that it is, whose picture stands before the title.
+	#[props(default)]
+	place: Option<zenosyne_core::quick_menu::Page>,
 	children: Element,
 	/// Whether closing it loses something that Back should ask about.
 	#[props(default)]
@@ -262,7 +265,10 @@ pub fn Dialog(
 				aria_label: "{title}",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", "{title}" }
+					h2 { class: "modal-title",
+						{place.map(crate::page_title::picture)}
+						"{title}"
+					}
 					button {
 						class: "modal-close",
 						r#type: "button",

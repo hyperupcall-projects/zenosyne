@@ -360,12 +360,13 @@ fn Header() -> Element {
 	let page = board.page.read();
 	let Some(dashboard) = page.dashboard() else {
 		return rsx! {
-			header { class: "dash-head", h2 { "Dashboards" } }
+			header { class: "dash-head", {crate::page_title::view(zenosyne_core::quick_menu::Page::Dashboards, "Dashboards")} }
 		};
 	};
 	rsx! {
 		header { class: "dash-head",
-			h2 {
+			h2 { class: "page-title",
+				{crate::page_title::picture(zenosyne_core::quick_menu::Page::Dashboards)}
 				button {
 					class: "dash-switch",
 					r#type: "button",

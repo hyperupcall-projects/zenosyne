@@ -1278,7 +1278,7 @@ pub fn PeoplePage(
 	rsx! {
 		main { class: "full-page people-page", aria_label: "People", "data-open": "{has_open}",
 			header { class: "full-page-head",
-				h1 { "People" }
+				{crate::page_title::view(zenosyne_core::quick_menu::Page::People, "People")}
 				button {
 					class: "btn small",
 					disabled: busy,
@@ -1743,7 +1743,6 @@ fn ContactPanel(
 		return rsx! {};
 	};
 	let edit = &open.edit;
-	let saving = open.saving;
 	let place = if edit.read_only {
 		format!("In the directory of {}", open.account())
 	} else {
@@ -1757,27 +1756,21 @@ fn ContactPanel(
 		.cloned()
 		.unwrap_or_else(|| edit.contact.clone());
 	rsx! {
-		Back { undo: move |()| store.write().go(Next::Close) }
-		div { class: "people-detail-head",
-			button {
-				class: "btn small people-back",
-				disabled: saving,
-				onclick: move |_| store.write().go(Next::Close),
-				"‹ People"
-			}
-			Avatar { contact: current.clone(), large: true }
-			div { class: "modal-titles people-grow",
-				h3 { class: "modal-title", "{edit.contact.name}" }
-				p { class: "modal-sub", "{place}" }
-			}
-			if !edit.read_only {
+		crate::page_title::ScreenHead {
+			title: edit.contact.name.clone(),
+			on_back: move |()| store.write().go(Next::Close),
+			actions: (!edit.read_only).then(|| rsx! {
 				Star {
 					store,
 					settings: settings.clone(),
 					account: open.account().to_owned(),
-					contact: current,
+					contact: current.clone(),
 				}
-			}
+			}),
+		}
+		div { class: "people-detail-head",
+			Avatar { contact: current.clone(), large: true }
+			p { class: "modal-sub people-grow", "{place}" }
 		}
 		if let Some(problem) = open.problem.clone() {
 			ProblemLine { problem, on_reconnect }

@@ -378,7 +378,7 @@ fn home_opens_on_today_whatever_was_picked() {
 	// The picker is on Home, where the title is, and nowhere else.
 	assert!(html.contains("</svg>Today&#39;s Food</h2>"), "{html}");
 	assert!(html.contains("var(--footer-food-0)"), "{html}");
-	let title = html.find("food-title").unwrap();
+	let title = html.find("page-title").unwrap();
 	let picker = html.find("day-picker-head").unwrap();
 	assert!(title < picker && picker < html.find("food-dashboard").unwrap());
 	let html = render(
@@ -1298,14 +1298,14 @@ fn a_voice_or_a_picture_has_a_screen_of_its_own() {
 		|tracker| tracker.start(Screen::Describe),
 		"What you ate and drank",
 	);
-	assert_all(&html, &["<h2>Voice</h2>", "Find foods", "a glass of water"]);
+	assert_all(&html, &[">Voice</h2>", "Find foods", "a glass of water"]);
 	// Away from a phone there is no camera, but the rest works.
 	let html = render(
 		"picture",
 		true,
 		unchanged,
 		|tracker| tracker.start(Screen::Picture),
-		"<h2>Picture</h2>",
+		">Picture</h2>",
 	);
 	assert_all(
 		&html,
@@ -1320,7 +1320,7 @@ fn a_voice_or_a_picture_has_a_screen_of_its_own() {
 		true,
 		unchanged,
 		|tracker| tracker.start(Screen::Upload),
-		"<h2>Upload</h2>",
+		">Upload</h2>",
 	);
 	assert_all(
 		&html,
@@ -1336,7 +1336,7 @@ fn a_picture_says_where_it_is_sent() {
 		true,
 		with_model,
 		|tracker| tracker.start(Screen::Upload),
-		"<h2>Upload</h2>",
+		">Upload</h2>",
 	);
 	assert!(html.contains("is sent to OpenRouter, for vision"), "{html}");
 }

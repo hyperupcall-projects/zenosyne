@@ -205,10 +205,6 @@
     width: min(420px, 100%);
 }
 
-.repeat-preview-title {
-    font-size: 20px;
-}
-
 /* Previous and Next share the row half and half. */
 .repeat-preview-steps {
     display: flex;

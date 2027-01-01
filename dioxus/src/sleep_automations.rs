@@ -140,7 +140,7 @@ fn AutomationEditor(
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| { if event.key() == Key::Escape { on_close.call(()); } },
 				div { class: "modal-head",
-					h2 { id: "sleep-automation-title", class: "modal-title", "Sleep automation · {rule.anchor.label()}" }
+					h2 { id: "sleep-automation-title", class: "modal-title", {crate::page_title::sleep_picture()} "Sleep automation · {rule.anchor.label()}" }
 					button { class: "modal-close", r#type: "button", aria_label: "Close sleep automation", title: "Close",
 						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
 						onclick: move |_| on_close.call(()), "×"

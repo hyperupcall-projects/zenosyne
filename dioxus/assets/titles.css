@@ -1,0 +1,52 @@
+/* ------------------------------------------------------------------ titles */
+
+/* Every page, popup and screen has its name in this size. A picture stands before
+   the name of a page and of a popup for a place in the app (see page_title.rs). */
+.page-title,
+.modal-title,
+.screen-title {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--title-size);
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.page-title,
+.modal-title:has(> :is(.title-icon, .panel-footer-icon)) {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.modal-title,
+.screen-title,
+header > .page-title {
+    flex: 1;
+}
+
+.title-icon,
+:is(.page-title, .modal-title) > .panel-footer-icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+}
+
+/* The top of a screen opened from another, with the way back. */
+.screen-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 8px 10px 0;
+}
+
+.screen-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

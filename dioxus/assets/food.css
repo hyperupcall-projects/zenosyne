@@ -56,20 +56,6 @@
     display: block;
 }
 
-.food-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    font-size: 22px;
-}
-
-.page-title-icon {
-    flex: none;
-    width: 28px;
-    height: 28px;
-}
-
 .food-group {
     margin: 8px 4px -4px;
     font-size: 14px;
@@ -257,29 +243,8 @@
     box-shadow: var(--shadow-button);
 }
 
-.food-head {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 8px 10px 0;
-}
-
-.food-head h2 {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: 19px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 /* The ⓘ stands right beside the title it is about. */
-.food-head h2:has(+ .food-about) {
+.screen-title:has(+ .food-about) {
     flex: 0 1 auto;
 }
 
@@ -1322,10 +1287,6 @@
 }
 
 /* --------------------------------------------------------------- dialogs */
-
-.food-dialog .modal-head .modal-title {
-    font-size: 20px;
-}
 
 .food-dialog-actions,
 .food-photo-buttons {

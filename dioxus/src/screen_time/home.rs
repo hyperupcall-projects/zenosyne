@@ -1,6 +1,5 @@
 //! The Today tab, and the page of one app.
 
-use crate::back::Back;
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 use dioxus::prelude::*;
 use zenosyne_core::screen_time::plan;
@@ -10,7 +9,6 @@ use zenosyne_core::screen_time::{Group, Settings, ShortVideoApp, duration_label,
 use super::ScreenTime;
 use super::charts::{Column, Columns, Level, Meter, StatTile, Unit};
 use super::pickers::{Amount, AppIcon, Choice, Switch};
-use crate::food::widgets::{Icon, icon};
 
 /// Days a chart can span.
 const RANGES: [(usize, &str); 2] = [(7, "7 days"), (30, "30 days")];
@@ -480,7 +478,7 @@ fn toggle_app(apps: &mut Vec<String>, package: &str) {
 	}
 }
 
-/// The top of an app's own page: the way back, its picture and its name.
+/// The top of an app's own page: the way back and its name.
 #[component]
 pub fn AppHead() -> Element {
 	let state = use_context::<ScreenTime>();
@@ -490,19 +488,7 @@ pub fn AppHead() -> Element {
 	};
 	let label = state.label(&package);
 	rsx! {
-		div { class: "screen-app-head",
-			Back { undo: move |()| app.set(None) }
-			button {
-				class: "food-round",
-				r#type: "button",
-				title: "Back",
-				aria_label: "Back",
-				onclick: move |_| app.set(None),
-				{icon(Icon::Back, 22)}
-			}
-			AppIcon { package, label: label.clone(), size: 32 }
-			h2 { "{label}" }
-		}
+		crate::page_title::ScreenHead { title: label, on_back: move |()| app.set(None) }
 	}
 }
 
@@ -571,6 +557,7 @@ pub fn AppPage() -> Element {
 	};
 	rsx! {
 		section { class: "settings-section screen-hero",
+			AppIcon { package: package.clone(), label: label.clone(), size: 40 }
 			span { class: "screen-hero-label", if selected == today { "Today" } else { "{day_name(selected)}" } }
 			span { class: "screen-hero-value", "{duration_label(usage.ms)}" }
 			div { class: "screen-stats",

@@ -647,5 +647,5 @@
     padding: 12px max(14px, calc(50% - 346px)) 0;
 }
 
-.placeholder-page .food-title { justify-self: start; }
+.placeholder-page .page-title { justify-self: start; }
 

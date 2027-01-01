@@ -191,7 +191,7 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 			assert!(html.contains("Automatically generated for uncategorized things."));
 			assert!(html.contains(">Work</li>"));
 			assert!(html.contains(">Stretch daily</li>"));
-			assert!(html.contains("<h1>Life</h1>"));
+			assert!(html.contains("</svg>Life</h2>"));
 			dom.in_runtime(|| {
 				navigation
 					.life_page
@@ -234,7 +234,7 @@ fn topbar_orders_the_icons_and_opens_life_and_settings() {
 			.split_once("</header>")
 			.unwrap()
 			.0;
-		assert!(tabs.contains("<h1>Tasks</h1>"), "{tabs}");
+		assert!(tabs.contains("</svg>Tasks</h2>"), "{tabs}");
 		assert_eq!(tabs.matches("role=\"tab\"").count(), 4, "{tabs}");
 		let chosen = tabs.split_once("aria-selected=\"true\"").unwrap().1;
 		assert!(

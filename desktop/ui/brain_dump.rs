@@ -26,7 +26,8 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 		.on_press(msg(Action::Open(today)))
 		.style(crate::ui::controls::primary);
 	let entries = state.config.brain_dump.search(&state.brain_dump.query);
-	let title = super::controls::page_heading(
+	let title = super::controls::place_heading(
+		zenosyne_core::quick_menu::Page::BrainDump,
 		"Brain dump",
 		"One page for every day",
 		Some(entries.len()),

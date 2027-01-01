@@ -596,7 +596,7 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 		(Part::Settings, "Screen Time Settings"),
 	] {
 		let html = render(part);
-		let (_, rest) = html.split_once("<h2 class=\"food-title\">").unwrap();
+		let (_, rest) = html.split_once("<h2 class=\"page-title\">").unwrap();
 		let (head, rest) = rest.split_once("</h2>").unwrap();
 		assert!(head.ends_with(&format!("</svg>{title}")), "{head}");
 		assert!(head.contains("var(--footer-screen-time-0)"), "{head}");
@@ -620,8 +620,8 @@ fn the_tabs_are_along_the_bottom_under_a_title_with_a_picture() {
 	}
 	// An app's own page is under Home, with the app's name at its top.
 	let html = render(Part::App);
-	assert!(!html.contains("food-title"), "{html}");
-	assert!(html.contains("<h2>Instagram</h2>"), "{html}");
+	assert!(!html.contains("page-title"), "{html}");
+	assert!(html.contains(">Instagram</h2>"), "{html}");
 	assert!(html.contains("aria-label=\"Back\""), "{html}");
 }
 

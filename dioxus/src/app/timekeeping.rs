@@ -214,7 +214,7 @@ pub(super) fn Sheet(on_close: Callback<()>) -> Element {
 					}
 				},
 				div { class: "modal-head",
-					h2 { class: "modal-title", "Clock" }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Clock)} "Clock" }
 					button { class: "modal-close", r#type: "button", title: "Close", onclick: move |_| on_close.call(()), "×" }
 				}
 				div { class: "clock-body",

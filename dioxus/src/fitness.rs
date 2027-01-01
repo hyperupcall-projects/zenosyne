@@ -55,7 +55,6 @@ use zenosyne_core::theme::tab_icons::TabIcon;
 
 use crate::day_picker::DayPicker;
 use crate::editor::worker;
-use crate::food::widgets::{Icon, icon};
 use crate::{page_title, tracker_nav};
 pub(crate) use parts::moving;
 pub(crate) use settings::StepCounting;
@@ -840,19 +839,7 @@ fn ScreenHead(
 		None => tracker.back(),
 	};
 	rsx! {
-		Back { undo: move |()| back(), unsaved }
-		header { class: "food-head",
-			button {
-				class: "food-round",
-				r#type: "button",
-				title: "Back",
-				aria_label: "Back",
-				onclick: move |_| back(),
-				{icon(Icon::Back, 22)}
-			}
-			h2 { "{title}" }
-			{actions}
-		}
+		crate::page_title::ScreenHead { title, actions, unsaved, on_back: move |()| back() }
 	}
 }
 

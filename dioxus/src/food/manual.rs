@@ -273,7 +273,7 @@ pub fn Manual() -> Element {
 				problem.set(add(tracker, kind).err());
 			},
 			header { class: "food-manual-head",
-				h2 { class: "capture-heading",
+				h2 { class: "page-title",
 					{Capture::Manual.colored_icon()}
 					span { class: "capture-label",
 						if recipe { "Add ingredient" } else { "Add manually" }

@@ -68,7 +68,7 @@ pub(crate) fn MeasurementsPage() -> Element {
 	rsx! {
 		main { class: "life-page", aria_label: "Measurements",
 			header { class: "measure-head",
-				h1 { "Measurements" }
+				{crate::page_title::view(zenosyne_core::quick_menu::Page::Measurements, "Measurements")}
 				button {
 					class: "btn small",
 					r#type: "button",
@@ -110,7 +110,7 @@ pub(crate) fn MeasurementsPage() -> Element {
 						aria_label: "New measurement",
 						onclick: move |event| event.stop_propagation(),
 						div { class: "modal-head",
-							h2 { class: "modal-title", "New measurement" }
+							h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Measurements)} "New measurement" }
 							div { class: "spacer" }
 							button {
 								class: "modal-close",

@@ -318,7 +318,7 @@ pub(super) fn unfinished<'a>(page: Page, metrics: &Metrics) -> Element<'a, Messa
 	// It has no days yet, so what it shows is always today's.
 	let today = crate::clock::now().date_naive();
 	column![
-		quick_menu::title(page, page.day_title(today, today), metrics),
+		super::controls::place_title(page, page.day_title(today, today), None, metrics),
 		container(text("placeholder")).center(Fill),
 	]
 	.padding(metrics.padding)

@@ -249,7 +249,7 @@ fn the_sheet_has_a_tab_for_places_and_one_for_connections() {
 
 	for html in [&locations, &connections] {
 		assert!(!html.contains("class=\"modal-sub\""), "{html}");
-		assert!(html.contains("<h2>Travel</h2>"), "{html}");
+		assert!(html.contains("</svg>Travel</h2>"), "{html}");
 		assert_eq!(html.matches("role=\"tab\"").count(), 2, "{html}");
 	}
 	for text in ["500 Market St", "Rename"] {

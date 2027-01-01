@@ -592,7 +592,7 @@ pub fn CreateSheet(
 			}
 			form { class: "modal editor create-sheet", role: "dialog", aria_label: "Add", onsubmit: move |event: FormEvent| { event.prevent_default(); save.call(false); },
 				div { class: "modal-head create-head",
-					span { class: "capture-heading",
+					h2 { class: "modal-title",
 						{Capture::Manual.colored_icon()}
 						span { class: "capture-label", {Capture::Manual.label()} }
 					}

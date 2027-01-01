@@ -40,12 +40,6 @@
     padding: 6px 8px 2px 12px;
 }
 
-.dash-head h2 {
-    flex: 1;
-    min-width: 0;
-    font-size: 22px;
-}
-
 /* The name of the dashboard is what switches to another. */
 .dash-switch {
     appearance: none;

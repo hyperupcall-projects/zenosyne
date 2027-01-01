@@ -196,14 +196,11 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 
 	column![
 		super::controls::inset_right(
-			super::controls::section_heading(
+			super::controls::place_title(
+				zenosyne_core::quick_menu::Page::Settings,
 				"Settings",
 				None,
-				if metrics.breakpoint.is_compact() {
-					16.0
-				} else {
-					21.0
-				}
+				metrics
 			),
 			metrics.padding
 		),

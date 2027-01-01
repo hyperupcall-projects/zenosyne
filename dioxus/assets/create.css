@@ -1,8 +1,4 @@
 /* Media entry follows the desktop draft: compact controls and a review queue. */
-/* The add sheet's heading. Its words are a popup title's, the size of About's, beside their picture. */
-.capture-heading { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; min-height: 40px; font-size: 30px; line-height: 1.15; font-weight: 700; }
-.capture-heading .capture-icon,
-.capture-heading .panel-footer-icon { flex: none; width: 32px; height: 32px; }
 .capture-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .capture-option:hover { background: var(--hover); }
 .capture-icon-slot { display: inline-flex; width: 20px; height: 20px; flex: none; }

@@ -211,6 +211,9 @@ pub const GUTTER: f32 = 40.0;
 pub const EVENT_RADIUS: f32 = 5.0;
 /// The space between events side by side.
 pub const EVENT_GAP: f32 = 2.0;
+/// The name of every page, popup and screen, in both apps.
+pub const TITLE_SIZE: f32 = 21.0;
+
 /// The space inside a block on the left of its text.
 pub const BLOCK_PADDING: f32 = 6.0;
 /// The space inside a block on the right of its text.

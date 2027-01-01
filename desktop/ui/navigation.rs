@@ -284,6 +284,7 @@ pub(crate) fn tabs<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Messa
 	navigation
 		.push(
 			container(page_tabs::view(
+				zenosyne_core::quick_menu::Page::Tasks,
 				TASKS_TITLE,
 				tabs,
 				task_tabs_info(state),

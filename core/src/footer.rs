@@ -1238,12 +1238,35 @@ pub fn about(dark: bool) -> Vec<Layer> {
 	]
 }
 
+/// Sleep: a crescent moon with two stars in its hollow.
+pub fn sleep(dark: bool) -> Vec<Layer> {
+	let pick = |light: u32, night: u32| if dark { night } else { light };
+	let moon = Shape::Curve {
+		from: (20.97, 12.8),
+		through: &[
+			[(20.6, 17.4), (16.7, 21.0), (12.0, 21.0)],
+			[(7.03, 21.0), (3.0, 16.97), (3.0, 12.0)],
+			[(3.0, 7.3), (6.6, 3.4), (11.21, 3.03)],
+			[(8.98, 5.79), (9.19, 9.79), (11.7, 12.3)],
+			[(14.21, 14.81), (18.21, 15.03), (20.97, 12.8)],
+		],
+	};
+	let star = |x, y, radius| Shape::Circle { x, y, radius };
+	let stars = pick(0x5A_67_D8, 0x9F_B4_FF);
+	vec![
+		fill(moon, pick(0xFB_D0_5A, 0xF6_D0_6A)),
+		stroke(moon, pick(0x9A_62_08, 0xB0_7A_1C), 1.3),
+		fill(star(16.4, 7.4, 1.5), stars),
+		fill(star(20.4, 4.6, 1.0), stars),
+	]
+}
+
 /// Draws a picture's layers for a dark or light theme.
 pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 37] = [
+pub const LAYERED: [(&str, Picture); 38] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -1281,6 +1304,7 @@ pub const LAYERED: [(&str, Picture); 37] = [
 	("travel", travel),
 	("routines", routines),
 	("about", about),
+	("sleep", sleep),
 ];
 
 /// The hand is filled in an emoji's yellow on either theme, and outlined in

@@ -10,6 +10,7 @@ use iced::advanced::{Layout, Widget, layout, renderer};
 use iced::widget::{Space, column, container, mouse_area, row, rule, stack, text};
 use iced::{Border, Color, Element, Fill, Renderer, Shadow, Theme, Vector, mouse};
 use std::sync::Arc;
+use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme as look;
 use zenosyne_core::timeblocking::Priority;
 
@@ -739,8 +740,51 @@ pub fn popup_title_size(metrics: &Metrics) -> f32 {
 	if metrics.breakpoint.is_compact() {
 		16.0
 	} else {
-		21.0
+		look::TITLE_SIZE
 	}
+}
+
+/// The space between a page's picture and its name.
+pub const PLACE_GAP: f32 = 8.0;
+
+/// How big the picture before a page's name is.
+pub fn place_picture_size(metrics: &Metrics) -> f32 {
+	(popup_title_size(metrics) * 1.25).round()
+}
+
+/// The title of a place in the app: its picture from the menus, then its name.
+/// Every page has one. A popup that asks something, or is about one thing, has
+/// a [`page_title`], which is the words alone.
+pub fn place_title<'a>(
+	place: Page,
+	title: impl Into<String>,
+	count: Option<usize>,
+	metrics: &Metrics,
+) -> iced::widget::Row<'a, Message> {
+	row![
+		super::quick_menu::picture(place, place_picture_size(metrics)),
+		page_title(title, count, metrics),
+	]
+	.spacing(PLACE_GAP)
+	.align_y(iced::Center)
+}
+
+/// The same over a line that explains it.
+pub fn place_heading<'a>(
+	place: Page,
+	title: impl Into<String>,
+	subtitle: impl Into<String>,
+	count: Option<usize>,
+	metrics: &Metrics,
+) -> iced::widget::Column<'a, Message> {
+	column![
+		place_title(place, title, count, metrics),
+		text(subtitle.into())
+			.size(metrics.label())
+			.style(text::secondary)
+	]
+	.spacing(1)
+	.width(Fill)
 }
 
 pub fn page_heading<'a>(

@@ -126,7 +126,7 @@ pub fn MetricSheet(
 				aria_label: "Choose a measurement",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", if making() { "A measurement of your own" } else { "Measurements" } }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Measurements)} if making() { "A measurement of your own" } else { "Measurements" } }
 					div { class: "spacer" }
 					button {
 						class: "modal-close",

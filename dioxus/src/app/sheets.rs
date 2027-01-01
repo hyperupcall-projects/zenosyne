@@ -514,7 +514,7 @@ pub(super) fn ViewForm() -> Element {
 				aria_label: "View",
 				onclick: move |event| event.stop_propagation(),
 				div { class: "modal-head",
-					h2 { class: "modal-title", "View" }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Timeline)} "View" }
 					div { class: "spacer" }
 					button {
 						class: "modal-close",
@@ -668,7 +668,7 @@ pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 				Back { undo: move |()| show_log.set(false) }
 				div { class: "modal", role: "dialog", aria_label: "Logs", onclick: move |event| event.stop_propagation(),
 					div { class: "modal-head",
-						h2 { class: "modal-title", "Logs" }
+						h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Logs)} "Logs" }
 						button { class: "modal-close", r#type: "button", title: "Close", onclick: move |_| show_log.set(false), "×" }
 					}
 					div { class: "modal-body log-body",

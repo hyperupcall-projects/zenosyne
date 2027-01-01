@@ -43,10 +43,9 @@
     border-bottom: 1px solid var(--edge);
 }
 
-.page-tabs :is(h1, h2) {
-    margin: 0;
-    font-size: 20px;
-    line-height: 44px;
+.page-tabs > .page-title {
+    flex: none;
+    min-height: 44px;
 }
 
 .page-tab-list {
@@ -127,8 +126,25 @@
 }
 
 .modal-head.page-tabs {
-    gap: 0 10px;
+    gap: 0 8px;
     padding-block: 0;
+}
+
+@container page-tabs (max-width: 340px) {
+    .modal-head .page-tab-list {
+        gap: 8px;
+    }
+}
+
+@container page-tabs (max-width: 300px) {
+    .modal-head .page-tab-list {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .modal-head > .page-title {
+        flex: 1;
+    }
 }
 
 .modal-head.page-tabs .modal-close {
@@ -154,21 +170,16 @@
         padding-inline: 8px;
     }
 
-    .task-tabs h1 {
-        font-size: 18px;
+    .task-tabs > .page-title {
+        gap: 6px;
     }
 
     .task-tabs .page-tab-list {
         gap: 7px;
     }
 
-    .task-tabs .page-tab {
-        gap: 4px;
-    }
-
     .task-tabs .page-tab svg {
-        width: 14px;
-        height: 14px;
+        display: none;
     }
 
     .task-tabs .settings-info summary {
@@ -180,13 +191,7 @@
     }
 }
 
-@media (max-width: 390px) {
-    .task-tabs .page-tab svg {
-        display: none;
-    }
-}
-
-@media (min-width: 341px) and (max-width: 390px) {
+@media (min-width: 381px) and (max-width: 460px) {
     .task-tabs .page-tab-list {
         gap: 13px;
     }

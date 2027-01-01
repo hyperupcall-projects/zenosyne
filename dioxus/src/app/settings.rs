@@ -91,7 +91,7 @@ pub(super) fn SettingsPage() -> Element {
 	});
 	rsx! {
 		main { class: "settings-page", aria_label: "Settings",
-			h2 { class: "settings-page-title", "Settings" }
+			{crate::page_title::view(zenosyne_core::quick_menu::Page::Settings, "Settings")}
 			div { class: "settings-body",
 				Preferences { config }
 				if HAS_PHONE_PREFERENCES {

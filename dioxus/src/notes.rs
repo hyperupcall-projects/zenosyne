@@ -456,7 +456,7 @@ pub fn NotesPage(store: NotesStore) -> Element {
 	rsx! {
 		main { class: "full-page notes-page", aria_label: "Notes",
 			header { class: "full-page-head",
-				h1 { "Notes" }
+				{crate::page_title::view(zenosyne_core::quick_menu::Page::Notes, "Notes")}
 				button {
 					class: "btn small",
 					onclick: move |_| store.refresh(),
@@ -1038,7 +1038,7 @@ fn AttachNoteDialog(
 					"#);
 				},
 				div { class: "modal-head",
-					h2 { class: "modal-title", "Attach note" }
+					h2 { class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Notes)} "Attach note" }
 					button {
 						class: "modal-close", aria_label: "Close attach note",
 						onclick: move |_| on_close.call(()), "×"

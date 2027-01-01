@@ -589,7 +589,7 @@ fn AlarmEditor(
 				onclick: move |event| event.stop_propagation(),
 				onkeydown: move |event| { if event.key() == Key::Escape { on_close.call(()); } },
 				div { class: "modal-head",
-					h2 { id: "sleep-alarm-title", class: "modal-title", "Sleep alarm" }
+					h2 { id: "sleep-alarm-title", class: "modal-title", {crate::page_title::picture(zenosyne_core::quick_menu::Page::Alarms)} "Sleep alarm" }
 					button { class: "modal-close", r#type: "button", aria_label: "Close sleep alarm", title: "Close",
 						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
 						onclick: move |_| on_close.call(()), "×"

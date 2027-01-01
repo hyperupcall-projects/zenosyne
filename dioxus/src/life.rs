@@ -51,7 +51,7 @@ pub(crate) fn LifePage(config: Signal<Config>, page: Signal<Page>) -> Element {
 		},
 		dot: config.projects.needs_attention(page, today, week),
 	});
-	let title = rsx! { h1 { "Life" } };
+	let title = crate::page_title::view(zenosyne_core::quick_menu::Page::Life, "Life");
 	let mut page = page;
 	rsx! {
 		main { class: "life-page",
