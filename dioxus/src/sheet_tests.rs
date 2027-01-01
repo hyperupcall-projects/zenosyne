@@ -582,7 +582,7 @@ fn all_timeline_blocks_share_the_action_menu() {
 	assert_eq!(html.matches(">Executed<").count(), 2, "{html}");
 	assert_eq!(
 		html.matches(calendar::timeline_actions::CHECK_PATH).count(),
-		4,
+		3,
 		"{html}"
 	);
 	assert_eq!(
@@ -593,14 +593,15 @@ fn all_timeline_blocks_share_the_action_menu() {
 	assert_eq!(html.matches(">Plan<").count(), 1, "{html}");
 	assert_eq!(html.matches(">Focus<").count(), 2, "{html}");
 	assert_eq!(html.matches(">Record<").count(), 2, "{html}");
-	assert_eq!(html.matches(">Done<").count(), 2, "{html}");
+	assert_eq!(html.matches(">Done<").count(), 1, "{html}");
 	assert_eq!(html.matches(">Edit<").count(), 6, "{html}");
 	assert_eq!(
 		html.matches("class=\"timeline-controls\"").count(),
 		6,
 		"{html}"
 	);
-	assert!(!html.contains("event-check"), "{html}");
+	// The task is ticked off with its ring, as on the Tasks page.
+	assert_eq!(html.matches("class=\"event-check\"").count(), 1, "{html}");
 	let block = html
 		.split_once("class=\"grid-event timeline-block\"")
 		.unwrap()
@@ -704,7 +705,7 @@ fn an_event_starting_late_in_another_is_drawn_over_its_end() {
 		"{html}"
 	);
 	assert!(!html.contains("data-glyph="), "{html}");
-	assert!(html.contains("timeline-primary task-primary"), "{html}");
+	assert!(html.contains("class=\"event-check\""), "{html}");
 }
 
 #[test]
@@ -868,7 +869,7 @@ fn tasks_on_the_calendar_have_a_done_action() {
 	assert_eq!(
 		html.matches("class=\"timeline-primary task-primary\"")
 			.count(),
-		4,
+		2,
 		"{html}"
 	);
 	assert_eq!(html.matches("Mark complete").count(), 4, "{html}");

@@ -247,10 +247,11 @@ button.unresolved-bar:focus-visible {
 }
 
 .day-strip-items {
+    --day-items-gap: 4px;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--day-items-gap);
     padding: 4px 6px 5px;
     border-inline-start: 1px solid var(--edge);
 }

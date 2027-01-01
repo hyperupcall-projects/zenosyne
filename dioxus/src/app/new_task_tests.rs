@@ -398,7 +398,7 @@ fn plan_view(navigation: Navigation, view: PlanView) {
 }
 
 const IN_A_LIST: &str = r#"<div class="tasks-title">TITLE<"#;
-const ALL_DAY: &str = r#"title="TITLE"><button class="event-open""#;
+const ALL_DAY: &str = r#"title="TITLE"><button class="event-check""#;
 const ON_A_TIMELINE: &str = "title=\"TITLE\n10:00";
 
 #[test]

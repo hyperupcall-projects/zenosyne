@@ -33,6 +33,12 @@ const EDGE: f32 = 0.5;
 /// How wide the glyph before a title is.
 const GLYPH_SIZE: f32 = 12.0;
 
+/// The room a task's ring takes before its words, as on the Tasks page.
+pub(crate) const RING_LANE: f32 = 24.0;
+/// A task narrower than this has no ring, and is finished from its menu. The
+/// stylesheet writes the same width.
+const RING_MIN_WIDTH: f32 = 90.0;
+
 /// How much of the event underneath shows left of one drawn over it, when
 /// none of its words are covered.
 const STACK_PEEK: f32 = 14.0;
@@ -169,7 +175,7 @@ pub(crate) enum EventKind {
 	},
 	/// A night with Record.
 	Night,
-	/// A task with Done.
+	/// A task with its ring.
 	Check {
 		completed: bool,
 	},
@@ -209,11 +215,25 @@ impl EventKind {
 		}
 	}
 
+	/// Where the words start, from the event's left edge.
+	fn text_left(self, width: f32) -> f32 {
+		if self.actions().is_task() && width >= RING_MIN_WIDTH {
+			EDGE + RING_LANE
+		} else {
+			EDGE + look::BLOCK_PADDING
+		}
+	}
+
 	fn text_width(self, width: f32) -> f32 {
+		use calendar::timeline_actions::Kind;
+		let actions = match self.actions() {
+			Kind::Task { .. } => Kind::Event,
+			actions => actions,
+		};
 		width
-			- 2.0 * EDGE
-			- self.actions().controls_width(width)
-			- look::BLOCK_PADDING
+			- self.text_left(width)
+			- EDGE
+			- actions.controls_width(width)
 			- look::BLOCK_PADDING_RIGHT
 	}
 }
@@ -466,7 +486,7 @@ fn overlay_offset(
 		return None;
 	}
 
-	let left = EDGE + look::BLOCK_PADDING;
+	let left = kind.text_left(under_width);
 	let text_width = kind.text_width(under_width);
 	let times = text.times.iter().enumerate().filter_map(|(index, line)| {
 		let line_top = title_bottom + index as f32 * TIME_LINE;
@@ -623,7 +643,9 @@ mod tests {
 		let plain = EventKind::Plain.text_width(200.0);
 		assert!((plain - (199.0 - 10.0 - 26.0)).abs() < 0.01);
 		let task = EventKind::Check { completed: false };
-		assert!((task.text_width(200.0) - (plain - task.actions().primary_width())).abs() < 0.01);
+		let ring = RING_LANE - look::BLOCK_PADDING;
+		assert!((task.text_width(200.0) - (plain - ring)).abs() < 0.01);
+		assert_eq!(task.text_width(80.0), EventKind::Plain.text_width(80.0));
 		assert_eq!(
 			task.text_width(200.0),
 			EventKind::Check { completed: true }.text_width(200.0)

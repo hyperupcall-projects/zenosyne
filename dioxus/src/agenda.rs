@@ -130,21 +130,21 @@ pub fn AgendaDays(
 										div {
 											key: "{event.id}",
 											class: "editor-item editor-pick agenda-line",
+											style: "--ring-color: {dot};",
 											"data-sending": event.details.sending,
 											"data-unsynced": event.details.unsynced,
+											{crate::completion_control(&task)}
 											button {
 												class: "agenda-open",
 												r#type: "button",
 												disabled: event.details.sending,
 												onclick: move |_| on_open.call(opened.clone()),
-												span { class: "day-dot", style: "background: {dot};" }
 												span { class: "{name}",
 													"{event.title}"
 													{note}
 													span { class: "hint editor-item-sub", "{row.time}" }
 												}
 											}
-											{crate::completion_control(&task)}
 										}
 									} else {
 										button {

@@ -492,36 +492,13 @@ fn schedule_grid(
 								{crate::day_strip_date(model.day, today)}
 								div { class: "day-strip-items",
 									for event in &model.all_day {
-										{
-											let opened = event.clone();
-											let color = day::display_color(event, settings, &model.calendars, search);
-											let style = event_palette.style(color);
-											let title = day::display_title(event, search);
-											let completable = crate::shows_completion(event, search);
-											let (invitation, replying) = crate::calendar_data::reply_look(event);
-											let sending = event.details.sending || replying;
-											let chip_class = if invitation && !search.hides_details(event) { "all-day-chip invitation" } else { "all-day-chip" };
-											let task = event.clone();
-											let open_task = opened.clone();
-											rsx! {
-												if completable {
-													div { class: "all-day-chip has-check", "data-sending": sending, "data-unsynced": event.details.unsynced, style: "{style}",
-														button { class: "event-open", r#type: "button", disabled: sending,
-															onclick: move |_| on_open.call(open_task.clone()),
-															"{title}"
-															{crate::unconfirmed_note(event)}
-														}
-														{crate::completion_control(&task)}
-													}
-												} else {
-													button { class: chip_class, "data-sending": sending, "data-unsynced": event.details.unsynced, disabled: sending, style: "{style}",
-														onclick: move |_| on_open.call(opened.clone()),
-														"{title}"
-														{crate::unconfirmed_note(event)}
-													}
-												}
-											}
-										}
+										{crate::all_day_chip(
+											event,
+											event_palette.style(day::display_color(event, settings, &model.calendars, search)),
+											search,
+											false,
+											on_open,
+										)}
 									}
 								}
 							}
@@ -726,15 +703,14 @@ fn schedule_day(
 							div { key: "{entry_id}", class: "schedule-entry", "data-sending": sending, "data-unsynced": unsynced,
 								if needle == Some(index) { div { class: "schedule-now", role: "separator", aria_label: "Current time" } }
 								if completable {
-									div { class: "schedule-line",
+									div { class: "schedule-line", style: "--ring-color:{dot}",
+										{crate::completion_control(&task)}
 										button {
 											class: if past { "schedule-row past" } else { "schedule-row" },
 											onclick: move |_| on_open.call(opened.clone()),
-											span { class: "schedule-dot", style: "background:{dot}" }
 											span { class: "schedule-time", "{label}" }
 											span { class: "schedule-title", "{title}" {note} }
 										}
-										{crate::completion_control(&task)}
 									}
 								} else {
 									button {

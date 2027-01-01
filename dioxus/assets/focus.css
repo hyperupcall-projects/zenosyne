@@ -445,7 +445,8 @@
     width: 26px;
     min-height: 26px;
     flex: none;
-    color: var(--accent);
+    --ring-color: var(--accent);
+    --ring-size: 18px;
 }
 
 .focus-card-words {

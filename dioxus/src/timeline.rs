@@ -51,7 +51,8 @@ pub(crate) fn spoken_name(event: &Event, name: &str) -> String {
 	}
 }
 
-/// The checkbox for one task or habit, on the right of its row.
+/// The ring that ticks off one task or habit, on the left of its row, as on the
+/// Tasks page. It takes `--ring-color` from the row, or the color of an event.
 pub(crate) fn completion_control(event: &Event) -> Element {
 	let event = event.clone();
 	rsx! { EventCheck { key: "{event.id}:{event.completed}", event } }
@@ -82,12 +83,14 @@ fn EventCheck(
 	} else {
 		"Mark complete"
 	};
+	let priority = tb::metadata(&event).priority.map(tb::Priority::key);
 	let changes = try_use_context::<calendar_data::Changes>();
 	let saved = event.clone();
 	rsx! {
 		button {
 			class: if words { "timeline-primary task-primary" } else { "event-check" },
 			r#type: "button",
+			"data-priority": priority.filter(|_| !words),
 			title: "{label}",
 			aria_label: "{label}",
 			aria_pressed: "{checked}",
@@ -158,26 +161,21 @@ fn EventCheck(
 	}
 }
 
-/// An all-day event: a full-width bar in the event's own color.
-fn all_day_chip(
+/// An all-day event, on the day and multi-day views: a full-width bar in the
+/// event's own color, or for a task or habit, a row as on the Tasks page.
+pub(crate) fn all_day_chip(
 	event: &Event,
-	settings: &CalendarSettings,
-	event_palette: &style::EventPalette,
-	calendars: &[calendar::Calendar],
-	editing: Signal<Option<Event>>,
+	style: String,
 	search: &Search,
+	selected: bool,
+	on_open: EventHandler<Event>,
 ) -> Element {
-	let mut editing = editing;
 	let opened = event.clone();
-	let selected = editing.with(|open| open.as_ref().is_some_and(|open| open.id == event.id));
-	let color = day::display_color(event, settings, calendars, search);
-	let style = event_palette.style(color);
-	let title = if event.completed && !search.hides_details(event) {
-		format!("✓ {}", event.title)
-	} else {
-		day::display_title(event, search)
-	};
 	let completable = shows_completion(event, search);
+	let mut title = day::display_title(event, search);
+	if event.completed && !completable && !search.hides_details(event) {
+		title = format!("✓ {title}");
+	}
 	let (invitation, replying) = calendar_data::reply_look(event);
 	let sending = event.details.sending || replying;
 	let chip_class = if invitation && !search.hides_details(event) {
@@ -185,26 +183,24 @@ fn all_day_chip(
 	} else {
 		"all-day-chip"
 	};
-	let task = event.clone();
-	let open_task = opened.clone();
 	rsx! {
 		if completable {
 			div {
-				class: "all-day-chip has-check",
+				class: "all-day-chip all-day-task",
 				"data-sending": sending,
 				"data-unsynced": event.details.unsynced,
 				"data-event-selected": selected,
 				style: "{style}",
 				title: "{title}",
+				{completion_control(event)}
 				button {
 					class: "event-open",
 					r#type: "button",
 					disabled: sending,
-					onclick: move |_| editing.set(Some(open_task.clone())),
+					onclick: move |_| on_open.call(opened.clone()),
 					"{title}"
 					{unconfirmed_note(event)}
 				}
-				{completion_control(&task)}
 			}
 		} else {
 			button {
@@ -215,7 +211,7 @@ fn all_day_chip(
 				disabled: sending,
 				style: "{style}",
 				title: "{title}",
-				onclick: move |_| editing.set(Some(opened.clone())),
+				onclick: move |_| on_open.call(opened.clone()),
 				"{title}"
 				{unconfirmed_note(event)}
 			}
@@ -344,7 +340,13 @@ pub(crate) fn timeline(
 					span { class: "day-strip-label", "All day" }
 					div { class: "day-strip-items",
 						for event in &model.all_day {
-							{all_day_chip(event, settings, event_palette, &model.calendars, editing, search)}
+							{all_day_chip(
+								event,
+								event_palette.style(day::display_color(event, settings, &model.calendars, search)),
+								search,
+								editing.with(|open| open.as_ref().is_some_and(|open| open.id == event.id)),
+								EventHandler::new(move |event| { let mut editing = editing; editing.set(Some(event)); }),
+							)}
 						}
 					}
 				}
@@ -615,7 +617,12 @@ pub(crate) fn TimedGridBlock(
 		}
 	};
 	let busy = primary_busy || (can_start_sleep && sleep.is_some_and(|timer| timer.busy));
-	let primary_width = kind.primary_width();
+	// A task has its ring on the left instead of a button on the right.
+	let (class, primary_width) = if kind.is_task() {
+		(format!("{class} timeline-task"), 0.0)
+	} else {
+		(class, kind.primary_width())
+	};
 	let controls_width = primary_width + calendar::timeline_actions::MENU_WIDTH + 4.0;
 	rsx! {
 		div {
@@ -679,19 +686,18 @@ fn TimelineActions(
 	let checked = use_signal(move || incoming);
 	let saving = use_signal(|| false);
 	rsx! {
+		if kind.is_task() {
+			EventCheck { key: "{event.id}:{event.completed}", event: event.clone(), shared_state: (checked, saving) }
+		}
 		div { class: "timeline-controls",
-			if let Some(label) = kind.primary() {
+			if let Some(label) = kind.primary().filter(|_| !kind.is_task()) {
 				div { class: "timeline-action-primary",
-					if kind.is_task() {
-						EventCheck { key: "{event.id}:{event.completed}", event: event.clone(), words: true, shared_state: (checked, saving) }
-					} else {
-						button { class: "timeline-primary", r#type: "button", disabled: disabled || primary_busy,
-							onclick: move |click| { click.stop_propagation(); on_primary.call(()); },
-							if kind.shows_check() {
-								{timeline_action_glyph(CHECK_PATH)}
-							}
-							"{label}"
+					button { class: "timeline-primary", r#type: "button", disabled: disabled || primary_busy,
+						onclick: move |click| { click.stop_propagation(); on_primary.call(()); },
+						if kind.shows_check() {
+							{timeline_action_glyph(CHECK_PATH)}
 						}
+						"{label}"
 					}
 				}
 			}

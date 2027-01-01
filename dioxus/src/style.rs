@@ -549,8 +549,6 @@ fn fixed_variables() -> String {
 	}
 	// A press or an open popup shades the footer button toward its text color.
 	css.push_str("--footer-pressed:color-mix(in srgb, var(--on-card) 12%, var(--card));");
-	// The width a checkable event's check button takes from its right edge.
-	css.push_str("--check-lane:min(32px, 40%);");
 	// What a time block, habit or night leaves to its label beside its button.
 	let _ = write!(
 		css,
@@ -566,6 +564,7 @@ fn fixed_variables() -> String {
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
+	let _ = write!(css, "--ring-lane:{}px;", crate::day_layout::RING_LANE);
 	css.push_str("--ev-time:currentColor;--action-width:var(--action-share);");
 	// A habit's own color and the ink on it, which each habit sets for itself,
 	// and a streak's length against the longest, which each bar sets.
