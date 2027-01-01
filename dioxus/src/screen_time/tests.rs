@@ -126,17 +126,24 @@ enum Part {
 	Limits,
 	Statistics,
 	Settings,
+	Browsing,
+	BrowsingStatistics,
 }
 
 #[component]
 fn Harness(part: Part, ago: Option<i64>) -> Element {
 	let config = use_signal(config);
-	let report = use_signal(|| Some(report()));
+	let report = use_signal(|| {
+		Some(match part {
+			Part::Browsing | Part::BrowsingStatistics => browsing(),
+			_ => report(),
+		})
+	});
 	let app = use_signal(|| (part == Part::App).then(|| "com.instagram.android".to_owned()));
 	let tab = use_signal(|| match part {
-		Part::Home | Part::App => Tab::Home,
+		Part::Home | Part::App | Part::Browsing => Tab::Home,
 		Part::Limits => Tab::Limits,
-		Part::Statistics => Tab::Statistics,
+		Part::Statistics | Part::BrowsingStatistics => Tab::Statistics,
 		Part::Settings => Tab::Settings,
 	});
 	let state = use_screen_time(config, report, tab, app);
@@ -198,6 +205,8 @@ fn render_on(part: Part, ago: Option<i64>) -> String {
 			Part::Limits => "limits",
 			Part::Statistics => "statistics",
 			Part::Settings => "settings",
+			Part::Browsing => "browsing",
+			Part::BrowsingStatistics => "browsing-statistics",
 		};
 		let name = ago.map_or(name.to_owned(), |ago| format!("{name}-{ago}"));
 		for theme in ["light", "dark"] {
@@ -351,6 +360,54 @@ fn limits_list_the_groups_with_their_rules() {
 	assert!(html.contains("Blocked during Work"), "{html}");
 	assert!(html.contains("Pause blocked apps"), "{html}");
 	assert!(html.contains("New group"), "{html}");
+}
+
+/// A report of a day with two hours in Brave, over more websites than are listed
+/// and with some of it on none.
+fn browsing() -> Report {
+	let mut report = report();
+	report.apps.push(AppInfo {
+		package: "com.brave.browser".into(),
+		label: "Brave".into(),
+		browser: true,
+		..AppInfo::default()
+	});
+	let day = report.days.last_mut().unwrap();
+	day.counted = true;
+	day.sites = (1..=12)
+		.map(|nr| (format!("site{nr}.com"), nr * MINUTE))
+		.collect();
+	let brave = AppDay {
+		ms: 120 * MINUTE,
+		opens: 5,
+		hours: vec![],
+	};
+	day.apps.insert("com.brave.browser".into(), brave);
+	report
+}
+
+#[test]
+fn websites_add_up_to_the_time_in_browsers() {
+	// 78 minutes on websites of the 120 in Brave.
+	let home = render(Part::Browsing);
+	assert!(home.contains(">site12.com<"), "{home}");
+	assert!(home.contains(">site3.com<"), "{home}");
+	assert!(!home.contains(">site2.com<"), "{home}");
+	assert!(
+		home.contains(">2 other websites</span><span class=\"screen-ranked-value\">3m<"),
+		"{home}"
+	);
+	let unseen = ">No website seen</span><span class=\"screen-ranked-value\">42m<";
+	assert!(home.contains(unseen), "{home}");
+	// Statistics lists fewer: the other days' reddit.com and the four largest.
+	let statistics = render(Part::BrowsingStatistics);
+	assert!(
+		statistics.contains(">8 other websites</span><span class=\"screen-ranked-value\">36m<"),
+		"{statistics}"
+	);
+	assert!(statistics.contains(unseen), "{statistics}");
+	// Nothing is missing where no browser was used.
+	assert!(!render(Part::Home).contains("No website seen"));
 }
 
 #[test]

@@ -32,7 +32,8 @@ class ScreenTimeService : AccessibilityService() {
     private val labels = HashMap<String, String>()
 
     private var foreground: String? = null
-    private var site: Pair<String, String>? = null
+    private val watch = SiteWatch()
+    private val site get() = watch.site
     /** The groups the open app or site is in, to count each opening once. */
     private var currentGroups: Set<Long> = emptySet()
     /** Groups whose open-limit let this opening through. */
@@ -43,7 +44,6 @@ class ScreenTimeService : AccessibilityService() {
     private var lastTick = 0L
     private var lastSlow = 0L
     private var lastSeed = 0L
-    private var lastUrl = 0L
     private var lastBack = 0L
     private var sessionStart = 0L
     private var sessionNudges = 0
@@ -146,8 +146,28 @@ class ScreenTimeService : AccessibilityService() {
             seed()
             Background.reconcile(this)
         }
+        try {
+            pickUp(now)
+        } catch (error: Exception) {
+            AppLog.w(this, TAG, "Could not tell which app is open", error)
+        }
         handler.post(tick)
         AppLog.i(this, TAG, "Screen time service connected")
+    }
+
+    /** Starts with the app that is open already, which is not opened again. */
+    private fun pickUp(now: Long) {
+        val pkg = rootInActiveWindow?.packageName?.toString() ?: return
+        if (foreground != null || ignored(pkg, null)) return
+        foreground = pkg
+        applyGrayscale(pkg)
+        if (pkg in launchers) return
+        if (pkg in browsers) {
+            watch.enter(pkg, null, now)
+            readUrl(pkg, now, evaluateAfter = false)
+        }
+        currentGroups = groupsHere(pkg).map { it.id }.toSet()
+        allowedGroups.addAll(currentGroups)
     }
 
     private fun register(receiver: BroadcastReceiver, filter: IntentFilter) {
@@ -190,13 +210,17 @@ class ScreenTimeService : AccessibilityService() {
             when (event.eventType) {
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                     if (ignored(pkg, event.className?.toString())) return
-                    if (pkg != foreground) onForeground(pkg, now)
-                    else if (pkg in browsers) readUrl(pkg, now)
+                    val window = event.className?.toString()
+                    if (pkg != foreground) onForeground(pkg, window, now)
+                    else if (pkg in browsers) {
+                        watch.enter(pkg, window, now)
+                        readUrl(pkg, now)
+                    }
                     if (ShortVideoTracker.appOf(pkg) != null) onVideoEvent(event, pkg, now)
                 }
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                     if (pkg != foreground) return
-                    if (pkg in browsers && now - lastUrl > 400) readUrl(pkg, now)
+                    if (pkg in browsers && now - watch.looked > 400) readUrl(pkg, now)
                     if (ShortVideoTracker.appOf(pkg) != null) onVideoEvent(event, pkg, now)
                 }
                 AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
@@ -215,10 +239,10 @@ class ScreenTimeService : AccessibilityService() {
         return pkg in Usage.notCounted(this) && pkg !in launchers
     }
 
-    private fun onForeground(pkg: String, now: Long) {
+    private fun onForeground(pkg: String, window: String?, now: Long) {
         onTick()
         foreground = pkg
-        site = null
+        watch.leave()
         videos.leave()
         sessionStart = now
         sessionNudges = 0
@@ -232,7 +256,10 @@ class ScreenTimeService : AccessibilityService() {
             overlays.setPill(null, true)
             return
         }
-        if (pkg in browsers) readUrl(pkg, now, evaluateAfter = false)
+        if (pkg in browsers) {
+            watch.enter(pkg, window, now)
+            readUrl(pkg, now, evaluateAfter = false)
+        }
         if (!Usage.essential(this, pkg)) {
             Store.edit { state -> state.day(today).apps.getOrPut(pkg) { LongArray(2) }[1]++ }
             noteOpen(pkg, now)
@@ -242,20 +269,22 @@ class ScreenTimeService : AccessibilityService() {
     }
 
     private fun readUrl(pkg: String, now: Long, evaluateAfter: Boolean = true) {
-        lastUrl = now
-        val read = Browsers.read(this, pkg) ?: return
-        if (read == site) return
-        site = read
+        if (!watch.saw(Browsers.read(this, pkg), now)) return
         countedBlock = null
-        enterGroups(now)
+        // Away from every website, its groups are not left until the next one.
+        if (site != null) enterGroups(now)
         if (evaluateAfter) evaluate(now, opened = false)
     }
+
+    /** The groups that the open app, or the site it shows, is in. */
+    private fun groupsHere(pkg: String) =
+        Store.rules.groupsOf(pkg, Usage.meta(this, pkg), site?.host, site?.path.orEmpty())
 
     /** Counts an opening of each group the app or site has newly entered. */
     private fun enterGroups(now: Long) {
         val pkg = foreground ?: return
         val rules = Store.rules
-        val groups = rules.groupsOf(pkg, Usage.meta(this, pkg), site?.first, site?.second.orEmpty())
+        val groups = groupsHere(pkg)
         val ids = groups.map { it.id }.toSet()
         val weekday = Store.weekday(now)
         for (group in groups) {
@@ -317,6 +346,7 @@ class ScreenTimeService : AccessibilityService() {
         }
         val pkg = foreground
         if (screenOn && unlocked && pkg != null && pkg !in launchers && elapsed > 0) accrue(pkg, elapsed)
+        if (screenOn && unlocked && pkg != null && pkg in browsers && watch.due(now)) readUrl(pkg, now, evaluateAfter = false)
         if (!screenOn) return
         if (Store.read { it.focusUntil in 1..now && it.focusStarted > 0 }) worker.execute { Background.reconcile(this) }
         startBreakIfDue(now)
@@ -335,9 +365,8 @@ class ScreenTimeService : AccessibilityService() {
     }
 
     private fun accrue(pkg: String, elapsed: Long) {
-        val rules = Store.rules
-        val host = site?.first
-        val groups = rules.groupsOf(pkg, Usage.meta(this, pkg), host, site?.second.orEmpty())
+        val host = site?.host
+        val groups = groupsHere(pkg)
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         Store.edit { state ->
             val day = state.day(today)
@@ -409,8 +438,8 @@ class ScreenTimeService : AccessibilityService() {
         }
         val rules = Store.rules
         val meta = Usage.meta(this, pkg)
-        val host = site?.first
-        val path = site?.second.orEmpty()
+        val host = site?.host
+        val path = site?.path.orEmpty()
         val (breakUntil, focusActive, focusUntil) = Store.read { Triple(it.breakUntil, it.focusActive(now), it.focusUntil) }
         val day = Store.read { it.days[today] }
 
@@ -497,7 +526,7 @@ class ScreenTimeService : AccessibilityService() {
             countedBlock = key
             Store.edit { state ->
                 val day = state.day(today)
-                day.block(if (bySite) site?.first ?: pkg else pkg)
+                day.block(if (bySite) site?.host ?: pkg else pkg)
                 if (reason == Reason.FOCUS) day.focusBlocked++
             }
         }
@@ -510,7 +539,7 @@ class ScreenTimeService : AccessibilityService() {
             if (left > 0) actions.add(OverlayAction("${Rules.EXTENSION_MINUTES} more minutes") { extend(group) })
         }
         if (rules.urges.surfing) actions.add(OverlayAction("Ride the urge") { surf(name) })
-        val blocked = Store.read { it.days[today]?.blocked?.get(if (bySite) site?.first ?: pkg else pkg) ?: 0 }
+        val blocked = Store.read { it.days[today]?.blocked?.get(if (bySite) site?.host ?: pkg else pkg) ?: 0 }
         val note = if (blocked > 1) "Blocked $blocked times today" else null
         overlays.showBlock(key, title, detail, note, actions)
     }
@@ -544,7 +573,7 @@ class ScreenTimeService : AccessibilityService() {
     }
 
     private fun goBack() {
-        site = null
+        watch.forget()
         countedBlock = null
         overlays.hideFull()
         performGlobalAction(GLOBAL_ACTION_BACK)

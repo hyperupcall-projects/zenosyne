@@ -717,3 +717,27 @@ fn settings_saved_before_a_field_existed_read_with_its_default() {
 	assert!(settings.short_videos.enabled);
 	assert_eq!(settings.short_videos.apps.len(), ShortVideoApp::ALL.len());
 }
+
+#[test]
+fn time_in_browsers_without_a_website_is_known_where_websites_are_counted() {
+	let report: Report = serde_json::from_value(serde_json::json!({
+		"apps": [
+			{"package": "com.brave.browser", "browser": true},
+			{"package": "com.instagram.android"}
+		]
+	}))
+	.unwrap();
+	let mut day: report::Day = serde_json::from_value(serde_json::json!({
+		"apps": {"com.brave.browser": {"ms": 600000}, "com.instagram.android": {"ms": 900000}},
+		"sites": {"old.reddit.com": 120000, "example.com": 60000},
+		"counted": true
+	}))
+	.unwrap();
+	assert_eq!(report.without_site_ms(&day), 420_000);
+	// The two are measured apart, so websites can come out a little ahead.
+	day.sites.insert("example.org".into(), 500_000);
+	assert_eq!(report.without_site_ms(&day), 0);
+	day.sites.clear();
+	day.counted = false;
+	assert_eq!(report.without_site_ms(&day), 0);
+}

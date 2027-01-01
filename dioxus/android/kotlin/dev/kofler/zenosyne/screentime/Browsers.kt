@@ -29,21 +29,23 @@ internal object Browsers {
     /** Ids some browsers give without a package (Firefox's newer toolbar). */
     private val BARE_IDS = listOf("ADDRESSBAR_URL_BOX")
 
-    /**
-     * The host and path the browser [pkg] shows, or null when it cannot be
-     * read or is being edited (typing in the bar is not visiting a site).
-     */
-    fun read(service: AccessibilityService, pkg: String): Pair<String, String>? {
-        val root = windowOf(service, pkg) ?: return null
+    /** What the address bar of [pkg] shows. Typing in it is not visiting a site. */
+    fun read(service: AccessibilityService, pkg: String): Bar {
+        val root = windowOf(service, pkg) ?: return Bar.Hidden
+        var empty = false
         for (id in OWN_IDS.map { "$pkg:id/$it" } + BARE_IDS) {
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull() ?: continue
             for (node in nodes) {
-                if (node.isFocused) return null
-                node.text?.toString()?.let(Sites::split)?.let { return it }
+                if (node.isFocused) return Bar.Hidden
+                address(node)?.let { return it }
+                if (node.isVisibleToUser) empty = true
             }
         }
-        return search(root)
+        return search(root) ?: if (empty) Bar.Empty else Bar.Hidden
     }
+
+    private fun address(node: AccessibilityNodeInfo): Bar.At? =
+        node.text?.toString()?.let(Sites::split)?.let { (host, path) -> Bar.At(host, path) }
 
     /** The root of [pkg]'s own window, not an overlay drawn over it. */
     fun windowOf(service: AccessibilityService, pkg: String): AccessibilityNodeInfo? {
@@ -58,7 +60,7 @@ internal object Browsers {
     }
 
     /** An address-looking text in the top quarter of the window, breadth first. */
-    private fun search(root: AccessibilityNodeInfo): Pair<String, String>? {
+    private fun search(root: AccessibilityNodeInfo): Bar? {
         val bounds = android.graphics.Rect()
         root.getBoundsInScreen(bounds)
         val top = bounds.top + bounds.height() / 4
@@ -72,8 +74,8 @@ internal object Browsers {
             if (id.contains("url") || id.contains("address") || id.contains("omnibox") || id.contains("location")) {
                 node.getBoundsInScreen(bounds)
                 if (bounds.top <= top) {
-                    if (node.isFocused) return null
-                    node.text?.toString()?.let(Sites::split)?.let { return it }
+                    if (node.isFocused) return Bar.Hidden
+                    address(node)?.let { return it }
                 }
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)

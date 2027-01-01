@@ -225,13 +225,44 @@ pub fn Home() -> Element {
 			GroupUsage { day: day.clone(), date: selected }
 			AppList { day: day.clone() }
 		}
-		if !day.top_sites().is_empty() {
-			section { class: "settings-section", aria_label: "Websites",
-				h3 { class: "settings-heading", "Websites" }
-				Ranked { rows: day.top_sites().into_iter().take(10).collect::<Vec<_>>() }
+		Websites { title: "Websites", sites: day.top_sites(), shown: 10, unseen: report.without_site_ms(day) }
+		ShortVideos { report: report.clone(), date: selected }
+	}
+}
+
+/// The websites used most, and after them the rest of the time in browsers, so
+/// that the list adds up to it.
+#[component]
+pub(super) fn Websites(
+	title: &'static str,
+	sites: Vec<(String, u64)>,
+	shown: usize,
+	unseen: u64,
+) -> Element {
+	let mut rows = sites;
+	// One more would take the place of the line that it is counted in.
+	if rows.len() > shown + 1 {
+		let rest = rows.split_off(shown);
+		let ms = rest.iter().map(|(_, ms)| ms).sum();
+		rows.push((format!("{} other websites", rest.len()), ms));
+	}
+	let has_unseen = unseen >= 60_000;
+	if has_unseen {
+		rows.push(("No website seen".to_owned(), unseen));
+	}
+	if rows.is_empty() {
+		return rsx! {};
+	}
+	rsx! {
+		section { class: "settings-section", aria_label: "{title}",
+			h3 { class: "settings-heading", "{title}" }
+			Ranked { rows }
+			if has_unseen {
+				p { class: "hint",
+					"“No website seen” is time in a browser without a web address to read, as on a new tab, or while counting was off."
+				}
 			}
 		}
-		ShortVideos { report: report.clone(), date: selected }
 	}
 }
 

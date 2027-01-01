@@ -198,6 +198,20 @@ impl Report {
 		self.apps.iter().find(|app| app.package == package)
 	}
 
+	/// Time in browsers on `day` that no website was seen for, as on a new
+	/// tab or while the service was not running.
+	pub fn without_site_ms(&self, day: &Day) -> u64 {
+		if !day.counted {
+			return 0;
+		}
+		let browsers = self.apps.iter().filter(|app| app.browser);
+		let ms: u64 = browsers
+			.filter_map(|app| day.apps.get(&app.package))
+			.map(|app| app.ms)
+			.sum();
+		ms.saturating_sub(day.sites.values().sum())
+	}
+
 	/// The app's name, or a readable guess from its package.
 	pub fn label(&self, package: &str) -> String {
 		match self.app(package) {

@@ -52,7 +52,6 @@ internal object Usage {
     private const val SCREEN_OFF = 16
     private const val KEYGUARD_SHOWN = 17
     private const val KEYGUARD_HIDDEN = 18
-    private const val STOPPED = 23
     private const val SHUTDOWN = 26
 
     private val metaCache = HashMap<String, AppMeta?>()
@@ -85,10 +84,6 @@ internal object Usage {
         // Start a little early, so an app already open at `from` is seen opening.
         val events = manager.queryEvents(from - 3 * 3600_000L, to)
         val event = UsageEvents.Event()
-        var current: String? = null
-        var since = 0L
-        var lastClosed: String? = null
-        var lastEnd = 0L
 
         fun day(at: Long) = result.getOrPut(Store.date(at)) { DayUsage() }
 
@@ -110,36 +105,26 @@ internal object Usage {
             }
         }
 
-        fun close(at: Long) {
-            val open = current ?: return
-            if (at > since) add(open, since, at)
-            lastClosed = open
-            lastEnd = at
-            current = null
-        }
+        val sessions = AppSessions(
+            skip,
+            opened = { pkg, at -> if (at >= from) day(at).apps.getOrPut(pkg) { AppUsage() }.opens++ },
+            used = ::add,
+        )
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val at = event.timeStamp
             val pkg = event.packageName ?: continue
             when (event.eventType) {
-                RESUMED -> if (current != pkg) {
-                    close(at)
-                    if (pkg !in skip) {
-                        // Moving between an app's own screens is not opening it again.
-                        val reopened = pkg == lastClosed && at - lastEnd < 3_000
-                        if (!reopened && at >= from) day(at).apps.getOrPut(pkg) { AppUsage() }.opens++
-                        current = pkg
-                        since = at
-                    }
-                }
-                PAUSED, STOPPED -> if (current == pkg) close(at)
-                SCREEN_OFF, KEYGUARD_SHOWN, SHUTDOWN -> close(at)
+                RESUMED -> sessions.resumed(pkg, event.className, at)
+                // A screen also stops, but only after the next one is in front.
+                PAUSED -> sessions.paused(pkg, event.className, at)
+                SCREEN_OFF, KEYGUARD_SHOWN, SHUTDOWN -> sessions.close(at)
                 KEYGUARD_HIDDEN -> if (at >= from) day(at).unlocks++
             }
         }
         // Whatever is still open is open now.
-        if (current != null) close(to)
+        sessions.close(to)
         return result
     }
 

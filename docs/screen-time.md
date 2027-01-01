@@ -168,6 +168,10 @@ titles of held notifications never leave it.
   browsers, Firefox, Samsung Internet, Edge, Brave, Opera, Vivaldi and
   DuckDuckGo are supported; an unknown browser is searched for an address
   near the top of its window. Private tabs count like any other.
+- The address is read when the page changes and every 15 seconds. While the
+  address bar is scrolled away, the last address seen on that screen counts on.
+  Browser time without a web address, as on a new tab, in the browser's settings
+  or while the service was not running, is listed as **No website seen**.
 - Short videos are counted from the viewer's paging, so a browser's
   instagram.com is not counted, and an app update that renames its viewer can
   stop the count until Zenosyne catches up.
@@ -181,7 +185,8 @@ measurements are kept.
 ## Testing
 
 The Android service's decisions (timetables, limits, opens, focus, websites
-and delivery times) are in `screentime/Rules.kt`, which runs without a device.
+and delivery times) are in `screentime/Rules.kt`, and how it counts time on
+websites and in apps in `screentime/Counting.kt`. Both run without a device.
 Run `scripts/test-screen-time.sh` with Kotlin's `kotlinc` on PATH, or set
 `KOTLINC` to it. The rules' Rust side is tested by
 `cargo test -p zenosyne-core screen_time`, and the page by

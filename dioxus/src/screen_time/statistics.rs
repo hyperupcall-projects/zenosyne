@@ -8,7 +8,7 @@ use zenosyne_core::screen_time::report::{Day, Report, Videos};
 use zenosyne_core::screen_time::{duration_label, seconds_label, sites};
 
 use super::charts::{Column, Columns, StatTile, Unit};
-use super::home::{Ranked, day_name, hour_columns};
+use super::home::{Ranked, Websites, day_name, hour_columns};
 use super::{ScreenTime, device, worker};
 
 const PERIODS: [usize; 3] = [7, 30, 90];
@@ -104,11 +104,12 @@ struct Usage<'a> {
 	videos: Videos,
 	apps: BTreeMap<&'a str, u64>,
 	sites: BTreeMap<&'a str, u64>,
+	without_site: u64,
 	hours: [u64; 24],
 }
 
 impl<'a> Usage<'a> {
-	fn add(&mut self, day: &'a Day, screen_ms: u64) {
+	fn add(&mut self, report: &Report, day: &'a Day, screen_ms: u64) {
 		self.total += screen_ms;
 		self.recorded += 1;
 		self.unlocks += u64::from(day.unlocks);
@@ -123,16 +124,14 @@ impl<'a> Usage<'a> {
 		for (host, ms) in &day.sites {
 			*self.sites.entry(sites::domain(host)).or_default() += ms;
 		}
+		self.without_site += report.without_site_ms(day);
 	}
 }
 
-fn ranked(usage: BTreeMap<&str, u64>, label: impl Fn(&str) -> String) -> Vec<(String, u64)> {
+fn ranked(usage: BTreeMap<&str, u64>) -> Vec<(&str, u64)> {
 	let mut rows: Vec<_> = usage.into_iter().filter(|(_, ms)| *ms >= 1_000).collect();
 	rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-	rows.into_iter()
-		.take(5)
-		.map(|(key, ms)| (label(key), ms))
-		.collect()
+	rows
 }
 
 type Daily = (NaiveDate, Option<u64>);
@@ -219,7 +218,7 @@ fn overview(
 			let date = first + Duration::days(offset as i64);
 			let value = history.get(&date).map(|day| {
 				let ms = day.screen_ms();
-				usage.add(day, ms);
+				usage.add(report, day, ms);
 				ms
 			});
 			(date, value)
@@ -246,8 +245,15 @@ fn overview(
 		.into_iter()
 		.filter_map(|column| Some((column.name, column.value.filter(|ms| *ms > 0)?)))
 		.max_by_key(|(_, ms)| *ms);
-	let apps = ranked(usage.apps, |package| report.label(package));
-	let sites = ranked(usage.sites, str::to_owned);
+	let apps: Vec<_> = ranked(usage.apps)
+		.into_iter()
+		.take(5)
+		.map(|(package, ms)| (report.label(package), ms))
+		.collect();
+	let sites: Vec<_> = ranked(usage.sites)
+		.into_iter()
+		.map(|(site, ms)| (site.to_owned(), ms))
+		.collect();
 	rsx! {
 		section { class: "settings-section screen-hero", aria_label: "Screen time overview",
 			span { class: "screen-hero-label", "Total screen time · {date_range(first, today)}" }
@@ -301,11 +307,6 @@ fn overview(
 				Ranked { rows: apps }
 			}
 		}
-		if !sites.is_empty() {
-			section { class: "settings-section", aria_label: "Top websites",
-				h3 { class: "settings-heading", "Top websites" }
-				Ranked { rows: sites }
-			}
-		}
+		Websites { title: "Top websites", sites, shown: 5, unseen: usage.without_site }
 	}
 }
