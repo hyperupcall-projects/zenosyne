@@ -1,6 +1,6 @@
 //! Timing harness for the month and two-week views against a real database.
 //!
-//! TP_PERF_DB=/path/to/copy.sqlite3 cargo test --test perf_range_views -- --ignored --nocapture
+//! TP_PERF_DB=/path/to/copy.sqlite3 ICED_TEST_BACKEND=wgpu cargo test --test perf_range_views -- --ignored --nocapture
 
 zenosyne_core::init_test_storage!();
 

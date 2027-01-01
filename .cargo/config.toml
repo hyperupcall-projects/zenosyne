@@ -1,0 +1,5 @@
+# Tests of the desktop's views draw without the graphics card. Opening it takes
+# about 45 ms for every window a test simulates, and not every machine has one.
+# Only iced_test reads this. Set the variable to `wgpu` to test with the card.
+[env]
+ICED_TEST_BACKEND = "tiny-skia"

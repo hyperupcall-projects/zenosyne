@@ -1,7 +1,7 @@
 //! Timing harness for what a press in the navigation costs, frame by frame, on
 //! a made-up day. A 60 Hz screen leaves 16.7 ms for a frame, a 240 Hz one 4.2.
 //!
-//! cargo test --test perf_navigation -- --ignored --nocapture
+//! ICED_TEST_BACKEND=wgpu cargo test --test perf_navigation -- --ignored --nocapture
 //!
 //! `PERF_RADIUS` sets how round the panel's corners are.
 
