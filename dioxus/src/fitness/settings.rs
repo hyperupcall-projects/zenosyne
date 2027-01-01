@@ -19,8 +19,9 @@ use zenosyne_core::fitness::units::trimmed;
 use zenosyne_core::fitness::{DeviceSettings, Settings as Shared, osm, tiles};
 use zenosyne_core::sealed::Token;
 
-use super::{Screen as Over, ScreenHead, Tracker, configure, device, files};
+use super::{Screen as Over, ScreenHead, Tracker, configure, device, files, home};
 use crate::editor::worker;
+use crate::fan::editor::{PLUS_MENU, PLUS_MENU_NOTE};
 use crate::food::widgets::{Icon, Toggle, choices, icon, parse, row, segments};
 
 /// Where maps for the whole world can be had for nothing.
@@ -31,6 +32,7 @@ const FITOTRACK: &str = "https://codeberg.org/jannis/FitoTrack";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
+	PlusMenu,
 	Recording,
 	Voice,
 	Heart,
@@ -44,6 +46,7 @@ pub enum Page {
 impl Page {
 	fn title(self) -> &'static str {
 		match self {
+			Self::PlusMenu => PLUS_MENU,
 			Self::Recording => "Recording",
 			Self::Voice => "Announcements",
 			Self::Heart => "Heart rate sensor",
@@ -84,6 +87,7 @@ pub fn Settings() -> Element {
 				{row(Icon::Person, "Me", &weight, crate::me::open)}
 				{row(Icon::Run, "Activities", &count(own, "activity", "activities"), move || tracker.open(Over::Activities))}
 				{row(Icon::Repeat, "Intervals", &count(sets, "set", "sets"), move || tracker.open(Over::Intervals))}
+				{row(Icon::Plus, PLUS_MENU, PLUS_MENU_NOTE, open(Page::PlusMenu))}
 			}
 		}
 		section { class: "food-section",
@@ -123,6 +127,7 @@ pub fn Screen(page: Page) -> Element {
 		ScreenHead { title: page.title() }
 		div { class: "food-body",
 			match page {
+				Page::PlusMenu => rsx! { home::PlusMenu {} },
 				Page::Recording => rsx! { Recording {} },
 				Page::Voice => rsx! { Announcements {} },
 				Page::Heart => rsx! { Heart {} },

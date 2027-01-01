@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::plus_menu::{Bubbles, CardioBubble};
+
 use super::info::{Fact, Info};
 use super::steps::Threshold;
 
@@ -367,6 +369,8 @@ pub struct Settings {
 	pub osm_client: String,
 	pub osm_visibility: TraceVisibility,
 	pub osm_cut_ends: bool,
+	/// What the + between the tabs fans out.
+	pub plus_menu: Bubbles<CardioBubble>,
 }
 
 impl Settings {
@@ -414,6 +418,7 @@ impl Default for Settings {
 			osm_client: String::new(),
 			osm_visibility: TraceVisibility::Private,
 			osm_cut_ends: true,
+			plus_menu: Bubbles::default(),
 		}
 	}
 }

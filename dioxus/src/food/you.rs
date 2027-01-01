@@ -11,6 +11,7 @@ use zenosyne_core::food::profile::{
 	healthy_weights,
 };
 use zenosyne_core::food::{Settings, Weight, open_food_facts, usda};
+use zenosyne_core::plus_menu::FoodBubble;
 use zenosyne_core::units::Units;
 
 use super::detail::open_page;
@@ -19,6 +20,7 @@ use super::widgets::{
 	Dialog as Sheet, Icon, NumberField, TextField, Toggle, icon, parse, row, segments,
 };
 use super::{Data, Screen, ScreenHead, Tracker, worker};
+use crate::fan::editor::{self, PLUS_MENU, PLUS_MENU_NOTE, Tile};
 
 /// What can be changed in a sheet of its own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,6 +101,10 @@ pub fn You() -> Element {
 				on_change: move |on: bool| tracker.save(|settings| settings.hide_weight = !on),
 			}
 		}
+		h3 { class: "food-group", "Adding" }
+		div { class: "food-card food-list",
+			{row(Icon::Plus, PLUS_MENU, PLUS_MENU_NOTE, move || tracker.open(Screen::PlusMenu))}
+		}
 		h3 { class: "food-group", "Food databases" }
 		div { class: "food-card food-list",
 			{row(
@@ -125,6 +131,41 @@ pub fn You() -> Element {
 				r#type: "button",
 				onclick: move |_| open_page("https://github.com/simonoppowa/OpenNutriTracker".to_owned()),
 				"Based on OpenNutriTracker, GPL-3.0"
+			}
+		}
+	}
+}
+
+/// What the + between the tabs fans out.
+#[component]
+pub fn PlusMenu() -> Element {
+	const ADD: &str = "Add to the day";
+	const OPEN: &str = "Open";
+	let tracker = use_context::<Tracker>();
+	let settings = tracker.settings();
+	let tiles = FoodBubble::ALL
+		.into_iter()
+		.filter(|bubble| super::has_bubble(&settings, *bubble))
+		.map(|bubble| Tile {
+			value: bubble,
+			name: bubble.name().to_owned(),
+			label: bubble.label().to_owned(),
+			picture: super::bubble_picture(bubble),
+			category: if bubble.adds() { ADD } else { OPEN },
+			used: false,
+			away: false,
+		});
+	rsx! {
+		ScreenHead { title: PLUS_MENU }
+		div { class: "food-body",
+			editor::PlusMenu::<FoodBubble> {
+				bubbles: super::bubbles(&settings),
+				tiles: tiles.collect::<Vec<_>>(),
+				categories: vec![ADD, OPEN],
+				on_edit: move |edit| tracker.save(|settings| {
+					settings.plus_menu = super::bubbles(settings);
+					settings.plus_menu.edit(edit);
+				}),
 			}
 		}
 	}

@@ -45,6 +45,7 @@ pub mod ocr;
 pub mod outage;
 pub mod people;
 pub mod places;
+pub mod plus_menu;
 pub mod pomodoro;
 pub mod quick_menu;
 pub mod recurrence;

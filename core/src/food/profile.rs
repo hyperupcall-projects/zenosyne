@@ -16,6 +16,8 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use crate::plus_menu::{Bubbles, FoodBubble};
+
 use super::methods::{Body, KCAL_PER_KG, Method, Workouts};
 use super::nutrients::{CARBS_KCAL_PER_G, FAT_KCAL_PER_G, Nutrient, PROTEIN_KCAL_PER_G};
 
@@ -197,6 +199,8 @@ pub struct Settings {
 	pub hide_weight: bool,
 	/// The note about disordered eating was read, so the timer opens.
 	pub fasting_acknowledged: bool,
+	/// What the + between the tabs fans out.
+	pub plus_menu: Bubbles<FoodBubble>,
 }
 
 /// Which of the two published references apply.

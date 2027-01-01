@@ -1,11 +1,14 @@
 //! A button that fans circles out over itself: press it, slide toward one and let
 //! go, or tap it and then tap one. The quick menus in the footer are two, and so
 //! are the + buttons of the Food and the Fitness Tracker. `quick_menu.js`, which
-//! the footer loads for all of them, follows the finger.
+//! the footer loads for all of them, follows the finger. [`editor`] is where what
+//! they do is chosen.
 use dioxus::prelude::*;
 use std::rc::Rc;
 use std::time::Duration;
 use zenosyne_core::quick_menu::{REACH, Spot};
+
+pub(crate) mod editor;
 
 /// One circle, and what it does.
 pub struct Circle {

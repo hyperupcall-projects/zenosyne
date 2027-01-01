@@ -2,7 +2,7 @@
 //! appears. Tap a button, then what it should do.
 use super::*;
 use crate::app::quick_menu::picture;
-use bottom_navigation::Tile;
+use crate::fan::editor::Tile;
 use zenosyne_core::motion::Cue;
 use zenosyne_core::tilt_menu as menu;
 

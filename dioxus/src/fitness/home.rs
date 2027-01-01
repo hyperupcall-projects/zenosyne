@@ -10,9 +10,11 @@ use zenosyne_core::fitness::activity::{AUTO, OTHER, RUNNING};
 use zenosyne_core::fitness::units::duration;
 use zenosyne_core::fitness::{Activities, Activity, Workout};
 use zenosyne_core::motion::Cue;
+use zenosyne_core::plus_menu::{Bubbles, CardioBubble};
 use zenosyne_core::quick_menu;
 
 use super::{Data, Screen, Tab, Tracker, device, files, parts, record, today};
+use crate::fan::editor::{self, Tile};
 use crate::fan::{Circle, fan};
 use crate::food::widgets::{Dialog, Icon, icon};
 use crate::tracker_nav;
@@ -212,68 +214,171 @@ fn by_hand(tracker: Tracker, activity: &str) {
 	tracker.open(Screen::Edit(Box::new(super::edit::blank(activity, ago))));
 }
 
-/// The button that adds a workout. Closest to it are those done most lately,
-/// which are recorded where that can be done and entered where not. Past them are
-/// the other ways to add one.
+/// The button that adds a workout, with the bubbles chosen for it. While one is
+/// being recorded, the way back to it is there for those that would start another.
 pub fn add(tracker: Tracker) -> Element {
 	let data = tracker.data.read();
 	let usual = Activities::default();
 	let (activities, recent) = data.as_ref().map_or((&usual, &[][..]), |data| {
 		(&data.activities, &data.recent[..])
 	});
-	let mut circles: Vec<Circle> = if tracker.recording().is_some() {
-		let label = "Back to your recording";
-		let back = move || tracker.open(Screen::Record);
-		vec![Circle::new("Back", label, icon(Icon::Run, 26), back)]
-	} else {
-		activities
-			.by_use(recent)
-			.into_iter()
-			.filter(|activity| activity.id != OTHER || recent.contains(&activity.id))
-			.take(quick_menu::RING)
-			.map(|activity| begin(tracker, activity, None))
-			.collect()
+	let recording = tracker.recording().is_some();
+	let bubbles = known(&tracker.settings().plus_menu, activities);
+	let mut lately = activities.by_use(recent).into_iter().filter(|activity| {
+		let has_own = bubbles.place(&CardioBubble::Activity(activity.id.clone()));
+		has_own.is_none() && (activity.id != OTHER || recent.contains(&activity.id))
+	});
+	let mut circle = |bubble: &CardioBubble| match bubble {
+		_ if recording && starts(bubble) => None,
+		CardioBubble::Recent => lately.next().map(|activity| begin(tracker, activity, None)),
+		CardioBubble::Activity(id) => Some(begin(tracker, activities.get(id).clone(), None)),
+		CardioBubble::Detect => {
+			device::RECORDS.then(|| begin(tracker, activities.get(AUTO).clone(), Some("Detect")))
+		}
+		CardioBubble::More | CardioBubble::Enter | CardioBubble::Import => {
+			let (name, label, picture) = way(bubble);
+			let bubble = bubble.clone();
+			let on_pick = move || match bubble {
+				CardioBubble::More => {
+					let mut choosing = tracker.choosing;
+					choosing.set(true);
+				}
+				CardioBubble::Enter => by_hand(tracker, RUNNING),
+				_ => files::import_routes(tracker),
+			};
+			Some(Circle::new(name, label, picture, on_pick))
+		}
 	};
-	let inner = circles.len();
-	if device::RECORDS && tracker.recording().is_none() {
-		circles.push(begin(tracker, activities.get(AUTO).clone(), Some("Detect")));
+	let mut rungs: Vec<Vec<Circle>> = bubbles
+		.rungs()
+		.iter()
+		.map(|rung| rung.iter().filter_map(&mut circle).collect())
+		.collect();
+	if recording {
+		let back = move || tracker.open(Screen::Record);
+		let label = "Back to your recording";
+		rungs[0].insert(0, Circle::new("Back", label, icon(Icon::Run, 26), back));
 	}
-	circles.extend([
-		Circle::new(
-			"More",
-			"More activities",
-			icon(Icon::Search, 26),
-			move || {
-				let mut choosing = tracker.choosing;
-				choosing.set(true);
-			},
-		),
-		Circle::new(
-			"Enter",
-			"Enter by hand",
-			icon(Icon::Pencil, 26),
-			move || {
-				by_hand(tracker, RUNNING);
-			},
-		),
-		Circle::new(
-			"Import",
-			"Import GPX files",
-			icon(Icon::Down, 26),
-			move || {
-				files::import_routes(tracker);
-			},
-		),
-	]);
+	rungs.retain(|rung| !rung.is_empty());
+	if rungs.is_empty() {
+		// A computer cannot detect what was done, and that was all there is.
+		rungs.push(vec![begin(tracker, activities.get(RUNNING).clone(), None)]);
+	}
+	let counts: Vec<usize> = rungs.iter().map(Vec::len).collect();
 	fan(
 		"fitness-add",
 		"Record or add a workout",
 		tracker_nav::FAN,
 		std::time::Duration::ZERO,
-		&quick_menu::fan(&[inner, circles.len() - inner]),
-		circles,
+		&quick_menu::fan(&counts),
+		rungs.into_iter().flatten().collect(),
 		icon(Icon::Plus, tracker_nav::PLUS),
 	)
+}
+
+/// The bubbles without those of activities that were deleted.
+fn known(bubbles: &Bubbles<CardioBubble>, activities: &Activities) -> Bubbles<CardioBubble> {
+	bubbles.only(|bubble| match bubble {
+		CardioBubble::Activity(id) => activities.knows(id),
+		_ => true,
+	})
+}
+
+/// Whether a bubble starts a workout, which there can only be one of at a time.
+fn starts(bubble: &CardioBubble) -> bool {
+	matches!(
+		bubble,
+		CardioBubble::Recent | CardioBubble::Activity(_) | CardioBubble::Detect
+	)
+}
+
+/// The name, the label and the picture of a bubble that is not one activity.
+fn way(bubble: &CardioBubble) -> (&'static str, &'static str, Element) {
+	match bubble {
+		CardioBubble::More => ("More", "More activities", icon(Icon::Search, 26)),
+		CardioBubble::Enter => ("Enter", "Enter by hand", icon(Icon::Pencil, 26)),
+		CardioBubble::Import => ("Import", "Import GPX files", icon(Icon::Down, 26)),
+		_ => ("Recent", "Recent activity", icon(Icon::Repeat, 26)),
+	}
+}
+
+/// What the + between the tabs fans out, in the settings.
+#[component]
+pub fn PlusMenu() -> Element {
+	const WAYS: &str = "Ways to add";
+	const ACTIVITIES: &str = "Always the same activity";
+	let tracker = use_context::<Tracker>();
+	let data = tracker.data.read();
+	let Some(data) = data.as_ref() else {
+		return rsx! {};
+	};
+	let bubbles = known(&tracker.settings().plus_menu, &data.activities);
+	let activity = |activity: &Activity, value, name: Option<&str>, category| Tile {
+		value,
+		name: name.unwrap_or(&activity.name).to_owned(),
+		label: activity.name.clone(),
+		picture: parts::badge(activity, 30),
+		category,
+		used: false,
+		away: false,
+	};
+	let plain = |bubble: CardioBubble| {
+		let (name, label, picture) = way(&bubble);
+		Tile {
+			value: bubble,
+			name: name.to_owned(),
+			label: label.to_owned(),
+			picture,
+			category: WAYS,
+			used: false,
+			away: false,
+		}
+	};
+	let mut tiles = vec![plain(CardioBubble::Recent)];
+	if device::RECORDS {
+		let auto = data.activities.get(AUTO);
+		tiles.push(activity(auto, CardioBubble::Detect, Some("Detect"), WAYS));
+	}
+	tiles.extend(
+		[
+			CardioBubble::More,
+			CardioBubble::Enter,
+			CardioBubble::Import,
+		]
+		.map(plain),
+	);
+	// Those done lately and those always offered, with any that has a bubble.
+	let mut offered = data.activities.by_use(&data.recent);
+	for (_, bubble) in bubbles.places() {
+		if let CardioBubble::Activity(id) = bubble
+			&& !offered.iter().any(|activity| activity.id == *id)
+		{
+			offered.push(data.activities.get(id).clone());
+		}
+	}
+	offered.retain(|activity| activity.id != AUTO);
+	tiles.extend(offered.iter().map(|one| {
+		let bubble = CardioBubble::Activity(one.id.clone());
+		activity(one, bubble, None, ACTIVITIES)
+	}));
+	rsx! {
+		editor::PlusMenu::<CardioBubble> {
+			bubbles,
+			tiles,
+			categories: vec![WAYS, ACTIVITIES],
+			on_edit: move |edit| {
+				let data = tracker.data.peek();
+				let Some(data) = data.as_ref() else { return };
+				tracker.save(|settings| {
+					settings.plus_menu = known(&settings.plus_menu, &data.activities);
+					settings.plus_menu.edit(edit);
+				});
+			},
+		}
+		p { class: "hint",
+			"Each Recent bubble is the next activity you did lately that has no bubble of its own."
+		}
+	}
 }
 
 /// A circle that records an activity, or opens the form to enter it.

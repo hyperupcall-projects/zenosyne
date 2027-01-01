@@ -2986,6 +2986,46 @@ select.client-input:enabled {
     height: 62%;
 }
 
+/* The bar that a tracker's + is in, and that + itself. */
+.fan-bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(58 * var(--px));
+    background: var(--accent-faint);
+    border-top: 1px solid var(--edge);
+    box-sizing: border-box;
+}
+
+.fan-plus-button {
+    --at-x: 0;
+    --at-y: 0;
+    --size: 0;
+    position: absolute;
+    left: calc((var(--at-x) - var(--size) / 2) * var(--px));
+    bottom: calc((var(--at-y) - var(--size) / 2) * var(--px));
+    display: grid;
+    place-items: center;
+    width: calc(var(--size) * var(--px));
+    height: calc(var(--size) * var(--px));
+    box-sizing: border-box;
+    border: 1px solid var(--accent-edge);
+    border-radius: var(--radius-control);
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.fan-plus-button svg {
+    width: 50%;
+    height: 50%;
+}
+
+/* Every word of a name, as in the menu itself. */
+.fan-plus .quick-name {
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+}
+
 .fan-circle {
     z-index: 1;
     box-shadow: var(--shadow-round);

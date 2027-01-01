@@ -30,7 +30,8 @@ today. **Today** in the bar returns to the current day.
 ## Adding a workout
 
 **+** works as the [quick menu](./tasks.md#the-quick-menu) does: press it, slide to
-a circle and let go. The nearest four are the activities you did lately. On the
+a circle and let go. Which ones there are is [up to you](#the--button). At first the
+nearest four are the activities you did lately. On the
 phone one opens the recording screen; on a computer it opens the form to enter
 it. Past them are the other ways to add one:
 
@@ -43,6 +44,22 @@ it. Past them are the other ways to add one:
 - **Enter by hand** starts with a run. Both this and the longer list are about
   the day in view.
 - **Import GPX files** brings in routes.
+
+### The + button
+
+**Settings → + button** draws the bubbles as they open. Tap one to choose what it
+does or to **Remove** it, or a dashed **+** to add one: up to four on each of three
+rungs. What you can choose is:
+
+- **Recent**, the next activity you did lately that has no bubble of its own. There
+  can be several.
+- **Detect**, **More activities**, **Enter by hand** and **Import GPX files**.
+- One activity that always stays in its place: one you did lately, one that is always
+  offered, or [one of your own](#activities-and-intervals).
+
+Choosing what another bubble does trades the two. **Reset to default** brings the
+usual ones back. Database sync shares the choice between your devices. While a workout
+is being recorded, the way back to it is there for the bubbles that would start another.
 
 **Energy burned** is worked out from the activity, how long it took, the distance
 and your weight. Type it to use what a machine or a watch said instead.

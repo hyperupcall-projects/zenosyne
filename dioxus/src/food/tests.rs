@@ -760,7 +760,7 @@ fn each_add_choice_opens_its_screen_for_the_day_in_view() {
 	fn Root() -> Element {
 		let Route(store, handle) = use_context::<Route>();
 		let sources = offline(&store);
-		let tracker = use_tracker(use_signal(|| config(unchanged)), store, sources);
+		let tracker = use_tracker(use_signal(|| config(every_bubble)), store, sources);
 		use_hook(|| {
 			yesterday(tracker);
 			handle.set(Some(tracker));
@@ -782,6 +782,9 @@ fn each_add_choice_opens_its_screen_for_the_day_in_view() {
 			("Add Recipe", Screen::Again, "Meals from before"),
 			("Add manually", Screen::Manual, "What to add"),
 			("Upload", Screen::Upload, "Choose a picture"),
+			("Search foods", Screen::Add, "Recently"),
+			("New food", Screen::Edit(Box::default()), "New food"),
+			("Recipes", Screen::Recipes, "Recipes"),
 		] {
 			let handle = Rc::new(Cell::new(None));
 			let mut dom =
@@ -812,6 +815,57 @@ fn each_add_choice_opens_its_screen_for_the_day_in_view() {
 			assert!(html.contains(ready), "{label}: {html}");
 		}
 	});
+}
+
+#[test]
+fn the_button_fans_out_the_bubbles_that_were_chosen() {
+	use zenosyne_core::plus_menu::{Edit, Place};
+	fn chosen(config: &mut Config) {
+		let place = |rung, bubble| Place { rung, bubble };
+		let menu = &mut config.food.plus_menu;
+		menu.edit(Edit::Choose(place(0, 0), FoodBubble::Water));
+		menu.edit(Edit::Remove(place(1, 0)));
+		menu.edit(Edit::Add(1, FoodBubble::Fasting));
+	}
+	fn dry(config: &mut Config) {
+		chosen(config);
+		config.food.hide_water = true;
+	}
+	let bubbles = |html: &str| {
+		let (_, fan) = html.split_once(r#"id="food-add""#).unwrap();
+		let fan = fan.split_once("quick-caption").unwrap().0;
+		let labels = fan.split(r#"aria-label=""#).skip(2);
+		labels
+			.map(|label| label.split_once('"').unwrap().0.to_owned())
+			.collect::<Vec<_>>()
+	};
+	let html = render("plus-chosen", true, chosen, |_| {}, "Calories left");
+	let rest = ["Picture", "Add Recipe", "Add manually", "Fasting timer"];
+	assert_eq!(bubbles(&html)[0], "Glass of water");
+	assert_eq!(bubbles(&html)[1..], rest);
+	let html = render("plus-dry", true, dry, |_| {}, "Calories left");
+	assert_eq!(bubbles(&html), rest, "hidden water is nowhere");
+	render("plus-full", true, every_bubble, |_| {}, "Calories left");
+
+	let settings = |t: Tracker| show(t, Tab::Settings);
+	let html = render("settings-plus", true, unchanged, settings, "Goals");
+	assert_all(&html, &["+ button", "Choose the bubbles it opens"]);
+	let open = |tracker: Tracker| tracker.open(Screen::PlusMenu);
+	let html = render("plus-menu", true, unchanged, open, "Add a rung");
+	assert_all(
+		&html,
+		&["Voice. Rung 1, bubble 1", "Add a bubble to rung 2"],
+	);
+	assert!(!html.contains("Reset to default"), "{html}");
+	let html = render("plus-menu-dry", true, dry, open, "Reset to default");
+	assert!(!html.contains("Glass of water"), "{html}");
+	render("plus-menu-full", true, every_bubble, open, "rung 3");
+}
+
+/// Every bubble there is, on three rungs.
+fn every_bubble(config: &mut Config) {
+	let rungs = FoodBubble::ALL.chunks(4).map(<[_]>::to_vec);
+	config.food.plus_menu = Bubbles::new(rungs);
 }
 
 #[test]

@@ -1186,6 +1186,144 @@ fn nothing_recorded_is_no_dead_end() {
 	assert!(html.contains("Record or add a workout"), "{html}");
 }
 
+/// The labels of what the + fans out.
+fn fanned_out(html: &str) -> Vec<String> {
+	let (_, fan) = html.split_once(r#"id="fitness-add""#).unwrap();
+	let fan = fan.split_once("quick-caption").unwrap().0;
+	let labels = fan.split(r#"aria-label=""#).skip(2);
+	labels
+		.map(|label| label.split_once('"').unwrap().0.to_owned())
+		.collect()
+}
+
+#[test]
+fn the_button_fans_out_the_bubbles_that_were_chosen() {
+	use zenosyne_core::plus_menu::{Bubbles, CardioBubble};
+	fn of(id: &str) -> CardioBubble {
+		CardioBubble::Activity(id.into())
+	}
+	fn chosen(config: &mut Config) {
+		use CardioBubble::{Detect, Enter, Recent};
+		config.fitness.plus_menu = Bubbles::new([
+			vec![Recent, of(CYCLING), Recent, of("a deleted one")],
+			vec![Detect],
+			vec![Enter, of("own"), of("15675")],
+		]);
+	}
+	let html = render("plus-chosen", true, chosen, |_| {}, ">Log<");
+	let labels = fanned_out(&html);
+	// Cycling was done lately too, but has a bubble already.
+	assert_eq!(labels[..3], ["Running", "Cycling", "Walking"]);
+	assert_eq!(labels[3..5], ["Enter by hand", "Ski touring"]);
+	assert_eq!(labels.len(), 6, "{labels:?}");
+
+	let open = |t: Tracker| t.open(Screen::Settings(settings::Page::PlusMenu));
+	let html = render("plus-menu-chosen", true, chosen, open, "Reset to default");
+	assert_all(
+		&html,
+		&[
+			"Recent activity. Rung 1, bubble 1",
+			"Cycling. Rung 1, bubble 2",
+			"Add a bubble to rung 1",
+			"Ski touring. Rung 3, bubble 2",
+		],
+	);
+	assert!(!html.contains("Rung 1, bubble 4"), "{html}");
+
+	// A computer cannot detect anything, and there is still a way to add.
+	fn detects(config: &mut Config) {
+		config.fitness.plus_menu = Bubbles::new([vec![CardioBubble::Detect]]);
+	}
+	let html = render("plus-nothing", true, detects, |_| {}, ">Log<");
+	assert_eq!(fanned_out(&html), ["Running"]);
+}
+
+#[test]
+fn an_activity_is_given_a_bubble_in_the_settings_and_it_is_kept() {
+	#[component]
+	fn Root() -> Element {
+		let tracker = use_tracker(use_signal(Config::default), use_context::<Store>());
+		use_loading(tracker);
+		rsx! {
+			main { class: "food-page",
+				settings::Screen { page: settings::Page::PlusMenu }
+				{home::add(tracker)}
+			}
+		}
+	}
+	assert!(zenosyne_core::config::isolated());
+	let scratch = tempfile::tempdir().unwrap();
+	let path = scratch.path().join("cardio.sqlite3");
+	filled(&path);
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(Store::at(&path));
+		let mut edits = dom.rebuild_to_vec().edits;
+		let until = Instant::now() + Wait::from_secs(20);
+		while !dioxus_ssr::render(&dom).contains("Add a rung") && Instant::now() < until {
+			let _ = tokio::time::timeout(Wait::from_millis(200), dom.wait_for_work()).await;
+			edits.extend(dom.render_immediate_to_vec().edits);
+		}
+		let edits = press_named(&mut dom, &edits, |label| {
+			label == "Recent activity. Rung 1, bubble 1"
+		});
+		let html = dioxus_ssr::render(&dom);
+		preview("plus-menu-choosing", &html);
+		// Recent is there four times already, and needs no mark for it.
+		assert_all(&html, &["Ways to add", "Always the same activity"]);
+		assert!(html.contains(r#"aria-label="Recent activity""#), "{html}");
+		assert!(!html.contains(r#"aria-label="Detect""#), "{html}");
+		press_named(&mut dom, &edits, |label| label == "Ski touring");
+		let html = dioxus_ssr::render(&dom);
+		assert_all(
+			&html,
+			&["Ski touring. Rung 1, bubble 1", "Reset to default"],
+		);
+		assert!(!html.contains(r#"role="dialog""#), "{html}");
+		assert_eq!(fanned_out(&html)[..2], ["Ski touring", "Running"]);
+	});
+}
+
+#[test]
+fn while_recording_the_button_leads_back_and_starts_nothing_else() {
+	use zenosyne_core::fitness::recorder::{Phase, State};
+	#[component]
+	fn Root() -> Element {
+		let mut tracker = use_tracker(use_signal(Config::default), use_context::<Store>());
+		use_hook(|| {
+			tracker.live.set(Some(Live {
+				id: "a-ride".into(),
+				activity: Activities::default().get(CYCLING).clone(),
+				points: 0,
+				resumed: false,
+				intervals: None,
+				state: State {
+					phase: Phase::Running,
+					..State::default()
+				},
+			}));
+		});
+		home::add(tracker)
+	}
+	let scratch = tempfile::tempdir().unwrap();
+	let store = Store::at(scratch.path().join("cardio.sqlite3"));
+	let mut dom = VirtualDom::new(Root).with_root_context(store);
+	dom.rebuild_in_place();
+	assert_eq!(
+		fanned_out(&dioxus_ssr::render(&dom)),
+		[
+			"Back to your recording",
+			"More activities",
+			"Enter by hand",
+			"Import GPX files",
+		]
+	);
+}
+
 #[test]
 fn every_page_of_the_settings_can_be_opened() {
 	let html = render(
@@ -1200,7 +1338,12 @@ fn every_page_of_the_settings_can_be_opened() {
 		&["1 activity of your own", "1 set of your own", ">Steps<"],
 	);
 	type Opened = (&'static str, fn(Tracker), &'static str);
-	let pages: [Opened; 8] = [
+	let pages: [Opened; 9] = [
+		(
+			"plus-menu",
+			|t| t.open(Screen::Settings(settings::Page::PlusMenu)),
+			"Each Recent bubble",
+		),
 		(
 			"recording",
 			|t| t.open(Screen::Settings(settings::Page::Recording)),

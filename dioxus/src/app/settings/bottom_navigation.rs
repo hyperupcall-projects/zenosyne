@@ -7,7 +7,7 @@
 //! same drawing in the same place.
 use super::*;
 use crate::app::quick_menu::{button_picture, caption, picture};
-use crate::back::Back;
+use crate::fan::editor::{self, Sheet, Tile, WIDE, plus};
 use crate::food::widgets::{Icon, icon};
 use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
@@ -17,9 +17,8 @@ use zenosyne_core::quick_menu::{
 	Wide,
 };
 
-/// How wide the phone is that the drawing shows the foot of, and how tall the
-/// part of it that is shown, in the pixels the menus are laid out in.
-const WIDE: f32 = 320.0;
+/// How tall the part of the phone is that the drawing shows, in the pixels the
+/// menus are laid out in.
 const TALL: f32 = 346.0;
 /// How far up the button's middle is.
 const FOOT: f32 = 26.0;
@@ -27,20 +26,18 @@ const BUTTON: f32 = 48.0;
 /// What the wide buttons leave for a round one, as `--round` in the stylesheet.
 const ROUND: f32 = 54.0;
 
+/// Where the middle of a round button is.
+fn across(side: Side) -> f32 {
+	WIDE * side.across()
+}
+
 /// Where something `size` wide goes in the drawing, about a button's middle.
 fn at(side: Side, spot: Spot, size: f32) -> String {
-	let (x, y) = spot.middle();
-	let x = WIDE * side.across() + x;
-	format!("--at-x:{x:.2};--at-y:{:.2};--size:{size};", FOOT + y)
+	editor::at(across(side), FOOT, spot, size)
 }
 
 fn on_button(side: Side, size: f32) -> String {
-	let spot = Spot {
-		reach: 0.0,
-		x: 0.0,
-		y: 0.0,
-	};
-	at(side, spot, size)
+	editor::on_button(across(side), FOOT, size)
 }
 
 /// What a circle does and where it is, to be read out.
@@ -67,29 +64,14 @@ fn wide_picture(wide: Wide, calendar: &CalendarSettings) -> Element {
 	}
 }
 
-/// One of the things that something could do.
-pub(super) struct Tile<T> {
-	pub value: T,
-	pub name: &'static str,
-	/// What it does, to be read out.
-	pub label: String,
-	pub picture: Element,
-	/// What it is found under.
-	pub category: Category,
-	/// Another one does it, and would trade.
-	pub used: bool,
-	/// Only the desktop has it.
-	pub away: bool,
-}
-
 impl Tile<Choice> {
 	pub(super) fn of(choice: Choice, calendar: &CalendarSettings) -> Self {
 		Self {
 			value: choice,
-			name: choice.name(),
+			name: choice.name().to_owned(),
 			label: caption(choice),
 			picture: picture(choice, calendar),
-			category: choice.category(),
+			category: choice.category().title(),
 			used: false,
 			away: matches!(choice, Choice::Open(page) if !page.on_phone()),
 		}
@@ -107,10 +89,10 @@ impl Tile<Wide> {
 		};
 		Self {
 			value: wide,
-			name: wide.name(),
+			name: wide.name().to_owned(),
 			label,
 			picture: wide_picture(wide, calendar),
-			category: wide.choice().category(),
+			category: wide.choice().category().title(),
 			used: false,
 			away,
 		}
@@ -120,43 +102,14 @@ impl Tile<Wide> {
 /// Everything a circle or button, as `what` calls it, could do, in one list with a
 /// title over each category.
 pub(super) fn tiles<T: Copy + PartialEq + 'static>(
-	what: &'static str,
+	what: &str,
 	chosen: T,
 	all: impl Iterator<Item = Tile<T>>,
 	on_choose: impl Fn(T) + Copy + 'static,
 ) -> Element {
-	let mut all: Vec<_> = all.collect();
-	let categories = Category::ALL.map(|category| {
-		let under = all.extract_if(.., |tile| tile.category == category);
-		(category.title(), under.collect::<Vec<_>>())
-	});
-	rsx! {
-		div { class: "fan-choices", role: "group", aria_label: "What the {what} does",
-			for (title, tiles) in categories.into_iter().filter(|(_, tiles)| !tiles.is_empty()) {
-				div { key: "{title}", class: "fan-category", role: "group", aria_label: title,
-					h3 { class: "fan-category-title", {title} }
-					div { class: "fan-tiles",
-						for Tile { value, name, label, picture, used, away, .. } in tiles {
-							button {
-								key: "{label}", r#type: "button", class: "fan-choice",
-								aria_label: "{label}",
-								aria_pressed: (value == chosen).to_string(),
-								"data-used": used.then_some("true"),
-								"data-away": away.then_some("true"),
-								onclick: move |_| on_choose(value),
-								{picture}
-								span { class: "quick-name", "{name}" }
-							}
-						}
-					}
-				}
-			}
-		}
-	}
+	let categories = Category::ALL.map(Category::title);
+	editor::tiles(what, Some(&chosen), &categories, all, on_choose)
 }
-
-/// The title of the sheet, whatever it is choosing for.
-const CHOOSE: &str = "Choose button";
 
 /// The sheet with everything that `part` could do.
 #[component]
@@ -207,45 +160,13 @@ fn Choices(
 			)
 		}
 	};
+	let (can_remove, remove) = removed.unzip();
 	rsx! {
-		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
-			Back { undo: on_close }
-			div {
-				class: "modal", role: "dialog", aria_modal: "true", aria_label: CHOOSE,
-				onclick: move |event| event.stop_propagation(),
-				onkeydown: move |event| {
-					if event.key() == Key::Escape {
-						on_close.call(());
-					}
-				},
-				div { class: "modal-head",
-					h2 { class: "modal-title fan-title", {CHOOSE} }
-					if let Some((can, remove)) = removed {
-						button {
-							r#type: "button", class: "btn", disabled: !can,
-							onclick: move |_| on_edit.call(remove),
-							"Remove"
-						}
-					}
-					button {
-						r#type: "button", class: "modal-close", title: "Close", aria_label: "Close",
-						onmounted: move |mounted| async move { let _ = mounted.set_focus(true).await; },
-						onclick: move |_| on_close.call(()),
-						"×"
-					}
-				}
-				div { class: "modal-body", {choices} }
-			}
-		}
-	}
-}
-
-/// A dashed line along each rung.
-#[component]
-fn Arcs(side: Side, rungs: usize) -> Element {
-	rsx! {
-		for (index, reach) in menu::REACH.iter().take(rungs).enumerate() {
-			div { key: "arc-{index}", class: "fan-arc", style: on_button(side, 2.0 * reach) }
+		Sheet {
+			on_remove: remove.map(|remove| Callback::new(move |()| on_edit.call(remove))),
+			only: can_remove == Some(false),
+			on_close,
+			{choices}
 		}
 	}
 }
@@ -253,16 +174,6 @@ fn Arcs(side: Side, rungs: usize) -> Element {
 /// Marks what was just given something to do, which squashes.
 fn mark(changed: Option<Part>, part: Part) -> Option<&'static str> {
 	(changed == Some(part)).then_some("true")
-}
-
-fn plus() -> Element {
-	rsx! {
-		svg {
-			view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2.6",
-			stroke_linecap: "round", "aria-hidden": "true", "focusable": "false",
-			path { d: "M12 5v14M5 12h14" }
-		}
-	}
 }
 
 /// The circles of a round button, and what adds more.
@@ -409,7 +320,7 @@ pub(super) fn BottomNavigation(config: Signal<Config>) -> Element {
 			div {
 				class: "fan-stage", role: "group", aria_label: "{shown.title()}",
 				if let Menu::Round(side) = shown {
-					Arcs { side, rungs: settings.fan(side).counts().len() }
+					{editor::arcs(across(side), FOOT, settings.fan(side).counts().len())}
 				}
 				div { class: "fan-foot",
 					for slot in Slot::ALL {

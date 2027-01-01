@@ -46,6 +46,7 @@ use zenosyne_core::food::{
 	self, Day, Drink, Entry, Fast, Food, Goals, Recipe, Saved, Settings, Store, Unit, Weight,
 };
 use zenosyne_core::motion::Cue;
+use zenosyne_core::plus_menu::{Bubbles, FoodBubble};
 use zenosyne_core::quick_menu::Page;
 use zenosyne_core::theme::tab_icons::TabIcon;
 use zenosyne_core::units::Units;
@@ -125,6 +126,8 @@ enum Screen {
 	Setup,
 	/// The daily goal: everything it comes from, and the ways to work it out.
 	Calculation,
+	/// What the + between the tabs fans out.
+	PlusMenu,
 }
 
 /// What just happened, at the bottom of the page for a moment.
@@ -690,6 +693,7 @@ fn Shell() -> Element {
 						Screen::Fasting => rsx! { fasting::Fasting {} },
 						Screen::Setup => rsx! { you::Setup {} },
 						Screen::Calculation => rsx! { calculation::Calculation {} },
+						Screen::PlusMenu => rsx! { you::PlusMenu {} },
 					}
 				}
 			} else {
@@ -731,31 +735,52 @@ fn Tabs(message: Option<Element>) -> Element {
 	}
 }
 
-/// The ways to add food and water. All but the recipe have the pictures that they
-/// have in the calendar's quick menu.
-fn ways(tracker: Tracker) -> Vec<Circle> {
-	let recipe = crate::more::moving_icon(
-		"capture-icon",
-		"recipe",
-		footer::recipe(false),
-		Some(zenosyne_core::motion::icon::Icon::Recipe),
-	);
-	[
-		("Voice", Capture::Voice.colored_icon(), Screen::Describe),
-		("Picture", Capture::Picture.colored_icon(), Screen::Picture),
-		("Add Recipe", recipe, Screen::Again),
-		(
-			"Add manually",
-			Capture::Manual.colored_icon(),
-			Screen::Manual,
+/// The picture of what the + can do. The ways to add that the calendar's quick menu
+/// has too look as they do there.
+fn bubble_picture(bubble: FoodBubble) -> Element {
+	match bubble {
+		FoodBubble::Voice => Capture::Voice.colored_icon(),
+		FoodBubble::Picture => Capture::Picture.colored_icon(),
+		FoodBubble::Recipe => crate::more::moving_icon(
+			"capture-icon",
+			"recipe",
+			footer::recipe(false),
+			Some(zenosyne_core::motion::icon::Icon::Recipe),
 		),
-		("Upload", Capture::Upload.colored_icon(), Screen::Upload),
-	]
-	.into_iter()
-	.map(|(name, picture, screen)| {
-		Circle::new(name, name, picture, move || tracker.start(screen.clone()))
-	})
-	.collect()
+		FoodBubble::Manual => Capture::Manual.colored_icon(),
+		FoodBubble::Upload => Capture::Upload.colored_icon(),
+		FoodBubble::Search => icon(Icon::Search, 26),
+		FoodBubble::Water => icon(Icon::Drop, 26),
+		FoodBubble::NewFood => icon(Icon::Dinner, 26),
+		FoodBubble::Recipes => icon(Icon::Recipe, 26),
+		FoodBubble::Fasting => icon(Icon::Timer, 26),
+	}
+}
+
+/// Whether the + can do this. Hidden water is nowhere.
+fn has_bubble(settings: &Settings, bubble: FoodBubble) -> bool {
+	bubble != FoodBubble::Water || !settings.hide_water
+}
+
+/// What the + fans out.
+fn bubbles(settings: &Settings) -> Bubbles<FoodBubble> {
+	let has = |bubble: &FoodBubble| has_bubble(settings, *bubble);
+	settings.plus_menu.only(has)
+}
+
+fn pick(tracker: Tracker, bubble: FoodBubble) {
+	match bubble {
+		FoodBubble::Voice => tracker.start(Screen::Describe),
+		FoodBubble::Picture => tracker.start(Screen::Picture),
+		FoodBubble::Recipe => tracker.start(Screen::Again),
+		FoodBubble::Manual => tracker.start(Screen::Manual),
+		FoodBubble::Upload => tracker.start(Screen::Upload),
+		FoodBubble::Search => tracker.start(Screen::Add),
+		FoodBubble::Water => tracker.drink_glass(tracker.shown_day()),
+		FoodBubble::NewFood => tracker.start(Screen::Edit(Box::default())),
+		FoodBubble::Recipes => tracker.start(Screen::Recipes),
+		FoodBubble::Fasting => tracker.open(Screen::Fasting),
+	}
 }
 
 /// The tabs along the bottom, with the button that adds between them.
@@ -768,16 +793,20 @@ fn Navigation() -> Element {
 		label: tab.label(),
 		icon: tab.icon(),
 	});
-	let circles = ways(tracker);
-	// What does not fit around the button goes above the rest.
-	let inner = circles.len().min(quick_menu::RING);
+	let bubbles = bubbles(&tracker.settings());
+	let counts: Vec<usize> = bubbles.rungs().iter().map(Vec::len).collect();
+	let circles = bubbles.places().map(|(_, bubble)| {
+		let (bubble, picture) = (*bubble, bubble_picture(*bubble));
+		let on_pick = move || pick(tracker, bubble);
+		Circle::new(bubble.name(), bubble.label(), picture, on_pick)
+	});
 	let add = fan(
 		"food-add",
 		"Add food or water",
 		tracker_nav::FAN,
 		std::time::Duration::ZERO,
-		&quick_menu::fan(&[inner, circles.len() - inner]),
-		circles,
+		&quick_menu::fan(&counts),
+		circles.collect(),
 		icon(Icon::Plus, tracker_nav::PLUS),
 	);
 	rsx! {

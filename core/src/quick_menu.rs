@@ -220,15 +220,26 @@ pub const ADDER: f32 = 36.0;
 /// the middle of the screen, where there is always room. On an empty rung it is
 /// straight up.
 pub fn adder(side: Side, rung: usize, count: usize) -> Spot {
+	beside(Some(side), rung, count, 6.0)
+}
+
+/// The same for a menu whose button is in the middle of the screen, where it is to
+/// the right of the last circle.
+pub fn fan_adder(rung: usize, count: usize) -> Spot {
+	beside(None, rung, count, 2.0)
+}
+
+/// A place for an [`ADDER`], `gap` clear of a rung's circles.
+fn beside(side: Option<Side>, rung: usize, count: usize, gap: f32) -> Spot {
 	let reach = REACH[rung];
 	let degrees = if count == 0 {
 		90.0
 	} else {
-		let apart = (CIRCLE + ADDER) / 2.0 + 6.0;
+		let apart = (CIRCLE + ADDER) / 2.0 + gap;
 		let step = 2.0 * (apart / 2.0 / reach).asin().to_degrees();
 		match side {
-			Side::Left => angle(Some(side), rung, count - 1, count) - step,
-			Side::Right => angle(Some(side), rung, 0, count) + step,
+			Some(Side::Right) => angle(side, rung, 0, count) + step,
+			_ => angle(side, rung, count - 1, count) - step,
 		}
 	};
 	let (y, x) = degrees.to_radians().sin_cos();
@@ -1757,6 +1768,23 @@ mod tests {
 						);
 					}
 				}
+			}
+		}
+	}
+
+	#[test]
+	fn what_adds_a_circle_to_a_menu_in_the_middle_has_room_on_a_small_phone() {
+		for (rung, count) in (0..RUNGS).flat_map(|rung| (0..RING).map(move |count| (rung, count))) {
+			let size = if count == 0 { CIRCLE } else { ADDER };
+			let (x, y) = fan_adder(rung, count).middle();
+			assert!(x.abs() + size / 2.0 <= 160.0, "{rung} {count}: {x}");
+			assert!(y > 0.0, "{rung} {count}: {y}");
+			let mut counts = vec![0; rung];
+			counts.push(count);
+			for circle in fan(&counts) {
+				let (a, b) = circle.middle();
+				let apart = (a - x).hypot(b - y);
+				assert!(apart >= (CIRCLE + size) / 2.0 + 1.0, "{rung} {count}");
 			}
 		}
 	}

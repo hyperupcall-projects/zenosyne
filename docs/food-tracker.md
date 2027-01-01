@@ -18,8 +18,8 @@ one off it. **+** and everything on the page are then about the day you picked.
 **Home** in the bar goes back to today.
 
 **+** in the bar works as the [quick menu](./tasks.md#the-quick-menu) does: press it,
-slide to one of the [five ways to add](#adding-food-and-water) and let go. Your
-weight is logged under **Statistics** or on [Me](./me.md).
+slide to one of the [ways to add](#adding-food-and-water) and let go. You can
+[choose what it offers](#the--button). Your weight is logged under **Statistics** or on [Me](./me.md).
 
 At the top is the day in one card:
 
@@ -106,6 +106,20 @@ A product that may be water, by its name and energy, has **Add as water** beside
 **Add**. With water hidden in the settings, it is a food like any other.
 
 Reaching the day's water goal sends a leaf to the Life tree.
+
+### The + button
+
+**Settings → + button** draws the bubbles as they open. Tap one to choose what it
+does or to **Remove** it, or a dashed **+** to add one: up to four on each of three
+rungs. Besides the five ways above, a bubble can be:
+
+- **Search**, which [looks for a food](#searching).
+- **Glass**, which adds a glass of water at once. It is not there while water is
+  hidden.
+- **New food**, **Recipes** or **Fasting**, which open those.
+
+Choosing what another bubble does trades the two. **Reset to default** brings the
+usual ones back. Database sync shares the choice between your devices.
 
 ### Searching
 
@@ -205,6 +219,7 @@ chart has its numbers **As a table**.
   energy of a day is worked out; see [below](#how-calories-are-calculated).
 - **Water goal**.
 - **What to show** hides the energy burned, water or weight.
+- **+ button** chooses what the [**+** in the bar](#the--button) offers.
 - **Food databases** has your Open Food Facts account and a key for USDA FoodData
   Central.
 
