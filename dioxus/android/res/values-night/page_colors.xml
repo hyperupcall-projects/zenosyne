@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by the tests of dioxus/src/opening.rs, which say how when
+     it no longer matches core/src/theme. -->
+<resources>
+    <color name="page_system_cream">#1f1e1c</color>
+    <color name="page_system_blue">#171e27</color>
+    <color name="page_system_beige">#1b1916</color>
+    <color name="page_system_teal">#141c1c</color>
+    <color name="page_system_purple">#1a1824</color>
+    <color name="page_system_pink">#1e1719</color>
+    <color name="page_system_gray">#161618</color>
+    <color name="page_system_high_contrast_cream">#0a0c10</color>
+    <color name="page_system_high_contrast_blue">#0d131b</color>
+    <color name="page_system_high_contrast_beige">#0c0b09</color>
+    <color name="page_system_high_contrast_teal">#0b1414</color>
+    <color name="page_system_high_contrast_purple">#110f1a</color>
+    <color name="page_system_high_contrast_pink">#140e10</color>
+    <color name="page_system_high_contrast_gray">#0c0c0d</color>
+</resources>

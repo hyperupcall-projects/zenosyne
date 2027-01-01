@@ -83,7 +83,7 @@ are under `desktop/`, the phone's under `dioxus/src/`.
 
 | Part | `core/src/` | `desktop/` | `dioxus/src/` |
 | --- | --- | --- | --- |
-| Where the app starts | `lib` | `lib`, `main`, `app`, `app/startup`, `app/messages`, `ui` | `main`, `app`, `android_start` |
+| Where the app starts | `lib` | `lib`, `main`, `app`, `app/startup`, `app/messages`, `ui` | `main`, `app`, `android_start`, `opening` |
 | The database and its tables | `task_db`, `relational`, `database_migration`, `legacy_name`, `fsutil` | | |
 | [Backups](./backups.md) | `backups` | | |
 | Sync between devices | `database_sync`, `shared_data` | `sync_server` | `app/settings/sync_server` |

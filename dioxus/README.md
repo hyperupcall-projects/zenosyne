@@ -377,6 +377,18 @@ clean tree, because the manifest names the widget's resources.
   hour, because `RemoteViews` cannot place a view at a time of day on API 24.
 - Without Google sign-in nothing is synced, and the widget asks you to open the app.
 
+## Opening
+
+- The styles, theme and fonts are in the `<head>` of the WebView's first page, which
+  `src/opening.rs` writes. Don't add any with `document::Style`: Dioxus only adds it
+  after the elements it came with have been drawn, so they show bare first.
+- Before that page is there, Android shows the splash screen, the window and then an
+  empty WebView. `android/MainActivity.kt` and `Opening.kt` give all three the page's
+  background, from the styles in `android/res/values/page_colors.xml`. A test in
+  `src/opening.rs` writes that file, and fails when the themes no longer match it.
+- Android draws the splash screen before the app runs. From Android 12 it remembers
+  the chosen theme and hue; older versions only follow the phone's dark mode.
+
 ## Notes
 
 - Only the Dioxus crate enables the desktop/mobile renderers; the root

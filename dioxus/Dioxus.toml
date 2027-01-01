@@ -3,6 +3,8 @@ name = "Zenosyne"
 out_dir = "dist"
 # Opts out of Auto Backup; see the comment in that file.
 android_manifest = "AndroidManifest.xml"
+# Opens in the color of the page; see the comments in that file.
+android_main_activity = "android/MainActivity.kt"
 
 [web.app]
 title = "Zenosyne"
@@ -18,7 +20,7 @@ long_description = "Master the day with Zenosyne"
 min_sdk = 24
 target_sdk = 34
 compile_sdk = 34
-proguard_rules = ["android/back.pro", "android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro", "android/food.pro"]
+proguard_rules = ["android/back.pro", "android/notes-storage.pro", "android/screen-time.pro", "android/fitness.pro", "android/food.pro", "android/opening.pro"]
 # Shizuku lets screen time pause (suspend) blocked apps, so they turn gray on
 # the home screen; see android/kotlin/dev/kofler/zenosyne/screentime/Suspender.kt.
 # ML Kit reads barcodes and QR codes with the model that comes in the package,

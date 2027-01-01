@@ -79,7 +79,7 @@ struct WidgetTravel {
 	half_width: bool,
 }
 
-fn hex(color: Color) -> String {
+pub(crate) fn hex(color: Color) -> String {
 	let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
 	format!(
 		"#{:02x}{:02x}{:02x}",

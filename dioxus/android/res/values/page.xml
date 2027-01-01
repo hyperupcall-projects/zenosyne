@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the styles in page_colors.xml build on. They are for the app's window
+     and its splash screen; see kotlin/dev/kofler/zenosyne/opening/Opening.kt. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="page_status_bar">#757575</color>
+    <bool name="page_phone_is_light">true</bool>
+
+    <!-- isLightTheme is where the WebView gets prefers-color-scheme from, which
+         is only asked when the app follows the phone. So it is always the
+         phone's setting, also in a style that is light or dark by itself. -->
+    <style name="PageLight" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimaryDark">@color/page_status_bar</item>
+        <item name="android:isLightTheme" tools:targetApi="q">@bool/page_phone_is_light</item>
+    </style>
+    <style name="PageDark" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimaryDark">@color/page_status_bar</item>
+        <item name="android:isLightTheme" tools:targetApi="q">@bool/page_phone_is_light</item>
+    </style>
+    <style name="PageSystem" parent="PageLight" />
+</resources>

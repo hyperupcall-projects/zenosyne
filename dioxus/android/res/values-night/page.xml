@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode's part of values/page.xml. -->
+<resources>
+    <bool name="page_phone_is_light">false</bool>
+    <style name="PageSystem" parent="PageDark" />
+</resources>

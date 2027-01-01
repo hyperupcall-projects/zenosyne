@@ -78,8 +78,6 @@ fn Shell() -> Element {
 	use_context_provider(|| crate::motion::Tree(tree));
 	rsx! {
 		document::Title { "Zenosyne · Day" }
-		document::Style { {style::FONT_FACE.as_str()} }
-		document::Style { {style::STYLESHEET.as_str()} }
 		polling::PollLocalChanges {}
 		GrowTree {}
 		ScreenTimePublisher {}

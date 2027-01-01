@@ -46,6 +46,7 @@ mod more_menu;
 mod motion;
 mod nav_icon;
 mod notes;
+mod opening;
 mod page_tabs;
 mod page_title;
 mod pages;
@@ -119,7 +120,8 @@ fn main() {
 						.with_min_inner_size(dioxus::desktop::LogicalSize::new(760.0, 560.0)),
 				)
 				.with_menu(None::<dioxus::desktop::muda::Menu>)
-				.with_background_color(window_background()),
+				.with_background_color(window_background())
+				.with_custom_head(opening::head()),
 		)
 		.launch(App);
 }
@@ -146,7 +148,11 @@ fn main() {
 	// so that would leave the OAuth client ID and secret fields with no way to
 	// paste. Keep the context menu so those fields work.
 	dioxus::LaunchBuilder::new()
-		.with_cfg(dioxus::mobile::Config::new().with_disable_context_menu(false))
+		.with_cfg(
+			dioxus::mobile::Config::new()
+				.with_disable_context_menu(false)
+				.with_custom_head(opening::head()),
+		)
 		.launch(App);
 }
 

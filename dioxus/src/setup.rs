@@ -834,8 +834,6 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 
 	rsx! {
 		document::Title { "Zenosyne · Setup" }
-		document::Style { {crate::style::FONT_FACE.as_str()} }
-		document::Style { {crate::style::STYLESHEET.as_str()} }
 		div { class: "app",
 			div { class: "state-screen setup-screen",
 				div { class: "state-card setup-card", role: "form", aria_label: "Setup",

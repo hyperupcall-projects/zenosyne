@@ -43,10 +43,11 @@ pub(super) fn ThemePreference() -> Element {
 	// Also publish on startup, before a calendar day may be available.
 	#[cfg(target_os = "android")]
 	use_effect(move || {
-		theme();
+		let theme = theme();
 		let appearance = config.with(|config| config.appearance.clone());
 		spawn(async move {
 			let _ = editor::worker(move || {
+				crate::opening::publish(theme, &appearance);
 				widget::publish_theme(&appearance);
 				Ok(())
 			})

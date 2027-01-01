@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by the tests of dioxus/src/opening.rs, which say how when
+     it no longer matches core/src/theme. -->
+<resources>
+    <color name="page_light_cream">#f7f5f0</color>
+    <style name="Page_light_cream" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_cream</item>
+    </style>
+    <color name="page_light_blue">#e8eef5</color>
+    <style name="Page_light_blue" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_blue</item>
+    </style>
+    <color name="page_light_beige">#efeae1</color>
+    <style name="Page_light_beige" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_beige</item>
+    </style>
+    <color name="page_light_teal">#e7f0ef</color>
+    <style name="Page_light_teal" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_teal</item>
+    </style>
+    <color name="page_light_purple">#edebf3</color>
+    <style name="Page_light_purple" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_purple</item>
+    </style>
+    <color name="page_light_pink">#f4eceb</color>
+    <style name="Page_light_pink" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_pink</item>
+    </style>
+    <color name="page_light_gray">#f1f1f2</color>
+    <style name="Page_light_gray" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_gray</item>
+    </style>
+    <color name="page_light_high_contrast_cream">#ffffff</color>
+    <style name="Page_light_high_contrast_cream" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_cream</item>
+    </style>
+    <color name="page_light_high_contrast_blue">#e9f0fa</color>
+    <style name="Page_light_high_contrast_blue" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_blue</item>
+    </style>
+    <color name="page_light_high_contrast_beige">#f0eae0</color>
+    <style name="Page_light_high_contrast_beige" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_beige</item>
+    </style>
+    <color name="page_light_high_contrast_teal">#e9f3f2</color>
+    <style name="Page_light_high_contrast_teal" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_teal</item>
+    </style>
+    <color name="page_light_high_contrast_purple">#efedf7</color>
+    <style name="Page_light_high_contrast_purple" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_purple</item>
+    </style>
+    <color name="page_light_high_contrast_pink">#f6eeed</color>
+    <style name="Page_light_high_contrast_pink" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_pink</item>
+    </style>
+    <color name="page_light_high_contrast_gray">#f5f5f6</color>
+    <style name="Page_light_high_contrast_gray" parent="PageLight">
+        <item name="android:windowBackground">@color/page_light_high_contrast_gray</item>
+    </style>
+    <color name="page_dark_cream">#1f1e1c</color>
+    <style name="Page_dark_cream" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_cream</item>
+    </style>
+    <color name="page_dark_blue">#171e27</color>
+    <style name="Page_dark_blue" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_blue</item>
+    </style>
+    <color name="page_dark_beige">#1b1916</color>
+    <style name="Page_dark_beige" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_beige</item>
+    </style>
+    <color name="page_dark_teal">#141c1c</color>
+    <style name="Page_dark_teal" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_teal</item>
+    </style>
+    <color name="page_dark_purple">#1a1824</color>
+    <style name="Page_dark_purple" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_purple</item>
+    </style>
+    <color name="page_dark_pink">#1e1719</color>
+    <style name="Page_dark_pink" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_pink</item>
+    </style>
+    <color name="page_dark_gray">#161618</color>
+    <style name="Page_dark_gray" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_gray</item>
+    </style>
+    <color name="page_dark_high_contrast_cream">#0a0c10</color>
+    <style name="Page_dark_high_contrast_cream" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_cream</item>
+    </style>
+    <color name="page_dark_high_contrast_blue">#0d131b</color>
+    <style name="Page_dark_high_contrast_blue" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_blue</item>
+    </style>
+    <color name="page_dark_high_contrast_beige">#0c0b09</color>
+    <style name="Page_dark_high_contrast_beige" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_beige</item>
+    </style>
+    <color name="page_dark_high_contrast_teal">#0b1414</color>
+    <style name="Page_dark_high_contrast_teal" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_teal</item>
+    </style>
+    <color name="page_dark_high_contrast_purple">#110f1a</color>
+    <style name="Page_dark_high_contrast_purple" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_purple</item>
+    </style>
+    <color name="page_dark_high_contrast_pink">#140e10</color>
+    <style name="Page_dark_high_contrast_pink" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_pink</item>
+    </style>
+    <color name="page_dark_high_contrast_gray">#0c0c0d</color>
+    <style name="Page_dark_high_contrast_gray" parent="PageDark">
+        <item name="android:windowBackground">@color/page_dark_high_contrast_gray</item>
+    </style>
+    <color name="page_system_cream">#f7f5f0</color>
+    <style name="Page_system_cream" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_cream</item>
+    </style>
+    <color name="page_system_blue">#e8eef5</color>
+    <style name="Page_system_blue" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_blue</item>
+    </style>
+    <color name="page_system_beige">#efeae1</color>
+    <style name="Page_system_beige" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_beige</item>
+    </style>
+    <color name="page_system_teal">#e7f0ef</color>
+    <style name="Page_system_teal" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_teal</item>
+    </style>
+    <color name="page_system_purple">#edebf3</color>
+    <style name="Page_system_purple" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_purple</item>
+    </style>
+    <color name="page_system_pink">#f4eceb</color>
+    <style name="Page_system_pink" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_pink</item>
+    </style>
+    <color name="page_system_gray">#f1f1f2</color>
+    <style name="Page_system_gray" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_gray</item>
+    </style>
+    <color name="page_system_high_contrast_cream">#ffffff</color>
+    <style name="Page_system_high_contrast_cream" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_cream</item>
+    </style>
+    <color name="page_system_high_contrast_blue">#e9f0fa</color>
+    <style name="Page_system_high_contrast_blue" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_blue</item>
+    </style>
+    <color name="page_system_high_contrast_beige">#f0eae0</color>
+    <style name="Page_system_high_contrast_beige" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_beige</item>
+    </style>
+    <color name="page_system_high_contrast_teal">#e9f3f2</color>
+    <style name="Page_system_high_contrast_teal" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_teal</item>
+    </style>
+    <color name="page_system_high_contrast_purple">#efedf7</color>
+    <style name="Page_system_high_contrast_purple" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_purple</item>
+    </style>
+    <color name="page_system_high_contrast_pink">#f6eeed</color>
+    <style name="Page_system_high_contrast_pink" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_pink</item>
+    </style>
+    <color name="page_system_high_contrast_gray">#f5f5f6</color>
+    <style name="Page_system_high_contrast_gray" parent="PageSystem">
+        <item name="android:windowBackground">@color/page_system_high_contrast_gray</item>
+    </style>
+</resources>
