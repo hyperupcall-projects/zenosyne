@@ -3826,7 +3826,6 @@ select.client-input:enabled {
 .editor-close-btn {
     flex: 2;
     min-width: 0;
-    min-height: 40px;
 }
 
 .editor-save-group {
@@ -3840,7 +3839,6 @@ select.client-input:enabled {
 .summary-edit {
     flex: 3;
     min-width: 0;
-    min-height: 40px;
 }
 
 .summary-when {
@@ -3885,7 +3883,9 @@ select.client-input:enabled {
     border-radius: var(--radius-control);
     overflow: hidden;
     background: var(--card);
-    min-height: 40px;
+    /* As a button, with the line around it. */
+    min-height: 38px;
+    box-sizing: border-box;
     box-shadow: var(--shadow-button);
 }
 
@@ -8680,7 +8680,7 @@ select.client-input:enabled {
     padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--hairline);
 }
-.alarm-editor-actions .btn { min-height: 44px; min-width: 88px; }
+.alarm-editor-actions .btn { min-width: 88px; }
 /* A ringing sleep alarm, on every screen. It sits above sheets and dialogs
    so Stop is never hidden behind one. */
 .alarm-ringing-banner {
@@ -8743,7 +8743,6 @@ select.client-input:enabled {
 .placement-summary { display: grid; gap: 4px; flex: 1 1 220px; }
 .placement-summary strong { font-size: 16px; }
 .placement-actions { display: flex; gap: 8px; flex: 1 1 200px; }
-.placement-actions .btn { min-height: 44px; }
 .placement-actions .primary { flex: 1; }
 .placement-bar .error-text { flex-basis: 100%; margin: 0; }
 
@@ -8866,12 +8865,8 @@ select.client-input:enabled {
     padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
 }
 .create-actions .create-view { margin-inline-end: auto; }
-.create-actions .create-add {
-    min-width: 104px;
-    min-height: 48px;
-    font-size: 16px;
-    font-weight: 700;
-}
+/* As wide as the others leave room for, and no taller, as every main button is. */
+.create-actions .create-add { flex: 1 0 104px; max-width: 180px; }
 .create-tabs .page-tab-list { gap: clamp(8px, 4.5cqi, 22px); }
 .page-tab:disabled { opacity: 0.5; cursor: default; }
 
@@ -10083,7 +10078,6 @@ html.assist-peek .app {
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: 44px;
 }
 
 .task-triage {

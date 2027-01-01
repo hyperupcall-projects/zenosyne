@@ -582,6 +582,9 @@ fn scheme_rules() -> String {
 }
 
 #[cfg(test)]
+mod main_buttons;
+
+#[cfg(test)]
 mod tests {
 	use super::*;
 

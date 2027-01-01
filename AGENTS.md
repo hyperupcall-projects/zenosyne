@@ -98,7 +98,9 @@ for one in a view or a stylesheet; `tests/corners_and_shadows.rs` fails for it.
 - **Shadows mean height.** Use `controls::elevated` with a shared `Elevation`, or
   `var(--shadow-…)`. What lies flat in a card or joins its neighbor has none.
 - **Buttons.** Start from `primary`, `secondary`, `danger`, `ghost`, `bare` or
-  `card_button` in `desktop/ui/controls.rs`, or `.btn` on the phone.
+  `card_button` in `desktop/ui/controls.rs`, or `.btn` on the phone. The main
+  button of a screen may be wider than the others, to be easy to press, but never
+  taller and never with bigger text.
 
 # Back on the phone
 

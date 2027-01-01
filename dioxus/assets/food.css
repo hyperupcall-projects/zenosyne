@@ -1472,7 +1472,7 @@
 
 .food-wide {
     width: 100%;
-    min-height: 46px;
+    padding-block: 6px;
     white-space: normal;
 }
 
@@ -1558,19 +1558,16 @@
 .food-search > .food-icon {
     position: absolute;
     left: 14px;
-    top: 13px;
+    /* Beside the middle of the field. */
+    top: 50%;
+    translate: 0 -50%;
     color: var(--muted);
 }
 
 .food-page .food-search .client-input {
     flex: 1;
     min-width: 0;
-    min-height: 46px;
     padding-inline-start: 42px;
-}
-
-.food-search .btn {
-    min-height: 46px;
 }
 
 .food-file {
@@ -1777,7 +1774,6 @@
 
 .food-camera-buttons .btn {
     justify-content: center;
-    min-height: 48px;
 }
 
 .food-camera-buttons .primary {
@@ -1788,7 +1784,6 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 42px;
 }
 
 .food-review-head {
