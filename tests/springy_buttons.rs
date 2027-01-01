@@ -50,7 +50,7 @@ fn no_view_uses_iceds_stiff_button() {
 	assert!(files.len() > 50);
 	let stiff: Vec<_> = files
 		.into_iter()
-		.filter(|path| !path.ends_with("ui/button.rs"))
+		.filter(|path| !path.ends_with("ui/button.rs") && !path.ends_with("tests.rs"))
 		.filter(|path| {
 			let code = std::fs::read_to_string(path).unwrap();
 			// Tests may put any button inside the widget they are about.

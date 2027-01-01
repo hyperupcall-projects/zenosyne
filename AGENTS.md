@@ -12,16 +12,18 @@ alone unless the user explicitly authorizes cleanup.
 ## Fix the Inbox test leak
 
 - Start with `a_webextension_task_is_visible_in_the_inbox_on_ipc_delivery` in
-  `desktop/ui/inbox.rs` (`Read the release notes`) and
+  `desktop/ui/inbox/tests.rs` (`Read the release notes`) and
   `a_manually_created_task_joins_the_inbox_pending_and_closes_the_popup` in
-  `desktop/inbox.rs` (`File the receipt`). Both call the real Inbox creation code,
-  which reaches `task_db::open()` in `core/src/calendar/operations.rs`.
+  `desktop/inbox/tests.rs` (`File the receipt`). Both call the real Inbox creation
+  code, which reaches `task_db::open()` in `core/src/calendar/operations.rs`.
 - Trace the failing launch through `task_db::path()` and `config::project_dirs()`.
-  `core/src/config.rs` currently uses `cfg(test)` or the executable's Cargo build
-  directory to select scratch storage. `cfg(test)` is scoped to the crate under
-  test, so desktop, Dioxus, and integration tests can link core without it. Commit
-  `ca6f8f2` repaired an earlier Cargo layout break. Reproduce the current escape
-  against a fake profile before attributing it to that same cause.
+  `core/src/config.rs` asks `core/src/test_storage.rs` for scratch storage, which
+  `init_test_storage!` turns on before a harness starts its tests and `inherit`
+  passes to child processes. Don't select it by `cfg(test)`, which is scoped to the
+  crate under test, so desktop, Dioxus, and integration tests can link core without
+  it, nor by the executable's Cargo build directory, whose layout has changed before
+  (`ca6f8f2`). Reproduce an escape against a fake profile before attributing it to
+  that same cause.
 - Make isolation explicit before the first config or database lookup. Pass a
   test-owned path where the code already supports one. For tests that exercise
   default paths, initialize a shared test storage mode from the harness and pass

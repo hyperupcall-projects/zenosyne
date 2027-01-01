@@ -148,6 +148,7 @@ fn corners_and_shadows_are_the_shared_ones() {
 	let mut strays = Vec::new();
 	let mut views = vec![root().join("desktop/ui.rs")];
 	files(&root().join("desktop/ui"), "rs", &mut views);
+	views.retain(|path| !path.ends_with("tests.rs"));
 	assert!(views.len() > 50);
 	for path in views {
 		let code = std::fs::read_to_string(&path).unwrap();

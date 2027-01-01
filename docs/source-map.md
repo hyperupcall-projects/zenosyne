@@ -91,7 +91,7 @@ are under `desktop/`, the phone's under `dioxus/src/`.
 | Signing in, passwords and tokens | `secrets`, `sealed`, `calendar/oauth` | `sealed_token` | `sealed_token`, `app/authentication` |
 | Writing to Google | `calendar/operations`, `calendar/writes`, `calendar/send`, `calendar/api` | | |
 | Calling Kotlin | `android` | | |
-| For tests | `test_storage`, `clock` | `test_isolation` | |
+| For tests | `test_storage`, `clock` | `test_isolation` | `tests`, `sheet_tests` |
 
 ## Layout
 
@@ -107,7 +107,8 @@ are under `desktop/`, the phone's under `dioxus/src/`.
   each gets a part named after it. Parts begin with `use super::*`.
 - **Module docs.** Every module starts with a `//!` line that says what it is for.
 - **Tests** are in `mod tests` at the end of the file they are about, or in
-  `name/tests.rs`. Those in `tests/` only use what is public, or read the source.
+  `name/tests.rs` once there are more than a few hundred lines of them. Those in
+  `tests/` only use what is public, or read the source.
 - **Scripts of the phone app** are `.js` files beside the Rust file that runs them.
 - **Stylesheets of the phone app** are in `dioxus/assets/`, one for each part of the
   app. `dioxus/src/style.rs` joins them, and a later one wins over an earlier one, so
