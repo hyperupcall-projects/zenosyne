@@ -1,3 +1,5 @@
+//! The menu of further actions at the top of a details pane.
+
 use iced::widget::{column, container, text, tooltip};
 use iced::{Element, Fill, Theme};
 

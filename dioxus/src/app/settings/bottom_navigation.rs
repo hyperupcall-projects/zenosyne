@@ -53,12 +53,16 @@ fn described(settings: &MobileSettings, place: Place) -> String {
 /// What a wide button that does this shows.
 fn wide_picture(wide: Wide, calendar: &CalendarSettings) -> Element {
 	match wide {
-		Wide::Logs => crate::more::layered_icon("panel-footer-icon", "logs", footer::logs(false)),
+		Wide::Logs => {
+			crate::more_menu::layered_icon("panel-footer-icon", "logs", footer::logs(false))
+		}
 		Wide::Toggle => crate::app::navigation::agenda_tasks_picture(
 			crate::NavIcon::Calendar,
 			crate::NavIcon::Tasks,
 		),
-		Wide::More => crate::more::layered_icon("panel-footer-icon", "more", footer::more(false)),
+		Wide::More => {
+			crate::more_menu::layered_icon("panel-footer-icon", "more", footer::more(false))
+		}
 		Wide::Add => crate::app::footer_picture("manual", footer::MANUAL),
 		Wide::Circle(choice) => picture(choice, calendar),
 	}

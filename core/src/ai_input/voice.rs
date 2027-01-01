@@ -1,3 +1,6 @@
+//! Turning a recording or its transcript into a task's fields or events, with the
+//! chosen voice model.
+
 use super::{Settings, VoiceProvider, events::Request};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;

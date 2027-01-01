@@ -741,7 +741,7 @@ fn bubble_picture(bubble: FoodBubble) -> Element {
 	match bubble {
 		FoodBubble::Voice => Capture::Voice.colored_icon(),
 		FoodBubble::Picture => Capture::Picture.colored_icon(),
-		FoodBubble::Recipe => crate::more::moving_icon(
+		FoodBubble::Recipe => crate::more_menu::moving_icon(
 			"capture-icon",
 			"recipe",
 			footer::recipe(false),

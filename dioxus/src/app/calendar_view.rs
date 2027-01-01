@@ -745,7 +745,7 @@ pub(crate) fn footer_picture(kind: &'static str, picture: &'static [Shape]) -> E
 				path { class: "panel-footer-fill", d, stroke: "none" }
 			}
 			for shape in picture {
-				path { d: crate::more::svg_path(*shape) }
+				path { d: crate::more_menu::svg_path(*shape) }
 			}
 		}
 	}

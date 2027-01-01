@@ -1,3 +1,5 @@
+//! The habit tracker's own tabs: Home, statistics and preferences.
+
 use super::*;
 use crate::day_picker::DayPicker;
 use crate::food::widgets::{Icon, icon};

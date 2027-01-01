@@ -275,7 +275,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 
 	let more_sheet = show_more().then(|| {
 		rsx! {
-			more::MoreSheet {
+			more_menu::MoreSheet {
 				left_out: config.read().mobile.left_out().collect::<Vec<_>>(),
 				on_close: move |()| show_more.set(false),
 				on_open: move |item| {

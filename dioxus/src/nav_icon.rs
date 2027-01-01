@@ -70,7 +70,7 @@ pub(crate) fn nav_icon(icon: NavIcon) -> Element {
 				for (index, &(shape, paint)) in layout.parts().iter().enumerate() {
 					path {
 						class: Moves::Plan(layout).class(index),
-						d: more::svg_path(shape),
+						d: more_menu::svg_path(shape),
 						stroke: "none",
 						fill: match paint {
 							Paint::Plain => "currentColor",

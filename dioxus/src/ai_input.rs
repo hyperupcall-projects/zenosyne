@@ -252,7 +252,7 @@ impl CaptureIcons for Capture {
 			Capture::Picture => ("camera", footer::camera),
 			Capture::Upload => ("upload", footer::upload),
 		};
-		crate::more::layered_icon("capture-icon", name, layers(false))
+		crate::more_menu::layered_icon("capture-icon", name, layers(false))
 	}
 
 	/// The icon it is shown with on its buttons, in their ink; typing it in

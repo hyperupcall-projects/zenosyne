@@ -61,7 +61,7 @@ pub(crate) fn list<T: Copy + PartialEq + 'static>(
 								class: zenosyne_core::motion::icon::Icon::Tab(tab.icon).class(index),
 								// The Review check is drawn in, which goes by this.
 								"pathLength": "1",
-								d: crate::more::svg_path(*shape),
+								d: crate::more_menu::svg_path(*shape),
 							}
 						}
 					}

@@ -9,7 +9,7 @@ use zenosyne_core::theme as look;
 /// that is no longer needed goes.
 const EXCEPTIONS: [(&str, &str); 5] = [
 	// Not corners: circles drawn on a canvas, by their size.
-	("desktop/ui/habits_charts.rs", "const RADIUS: f32 = 9.5;"),
+	("desktop/ui/habits/charts.rs", "const RADIUS: f32 = 9.5;"),
 	(
 		"desktop/ui/calendar/preview.rs",
 		"const BADGE_RADIUS: f32 = 7.5;",

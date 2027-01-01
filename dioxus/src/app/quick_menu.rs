@@ -262,7 +262,7 @@ pub(super) fn button_picture(side: Side) -> Element {
 				path {
 					fill: "none", stroke: "currentColor", stroke_width: "{width}",
 					stroke_linecap: "round", stroke_linejoin: "round",
-					d: more::svg_path(*shape),
+					d: more_menu::svg_path(*shape),
 				}
 			}
 			for (x, y) in dots {
@@ -276,7 +276,7 @@ pub(super) fn button_picture(side: Side) -> Element {
 pub(super) fn picture(choice: Choice, settings: &CalendarSettings) -> Element {
 	match choice {
 		Choice::Add(action) => action_picture(action, settings),
-		Choice::Open(page) => more::moving_icon(
+		Choice::Open(page) => more_menu::moving_icon(
 			"quick-picture",
 			page.slug(),
 			page.picture()(false),
@@ -306,7 +306,7 @@ fn action_picture(action: QuickAction, settings: &CalendarSettings) -> Element {
 			settings.habit_color(),
 			rsx! {
 				for shape in zenosyne_core::more_menu::Item::Habits.picture() {
-					path { fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", d: more::svg_path(*shape) }
+					path { fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", d: more_menu::svg_path(*shape) }
 				}
 			},
 		),
@@ -554,7 +554,7 @@ mod tests {
 						div { style: "flex:1" }
 						footer { class: "panel-footer",
 							button { class: "panel-activity",
-								{more::layered_icon("panel-footer-icon", "logs", zenosyne_core::footer::logs(false))}
+								{more_menu::layered_icon("panel-footer-icon", "logs", zenosyne_core::footer::logs(false))}
 								span { "Logs" }
 							}
 							navigation::AgendaTasks { class: "panel-switch panel-middle" }

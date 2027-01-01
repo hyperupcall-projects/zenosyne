@@ -1,5 +1,6 @@
 //! Daily habits, statistics, and the shared habit editor and record dialog.
 
+mod charts;
 mod tracker;
 
 use std::collections::HashMap;
@@ -19,7 +20,7 @@ use zenosyne_core::habits::{
 use zenosyne_core::metrics::{Edit, MetricKey};
 
 use crate::editor::worker;
-use crate::habits_charts::{self as charts, FIRST_WEEKDAY, Mark, WEEKDAYS, habit_color};
+use charts::{FIRST_WEEKDAY, Mark, WEEKDAYS, habit_color};
 
 /// The id of a habit event that is not on Google yet. The event editor
 /// creates it when it is saved.

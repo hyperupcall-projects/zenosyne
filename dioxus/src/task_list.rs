@@ -1097,7 +1097,7 @@ fn icon(icon: TaskIcon, size: u32) -> Element {
 			stroke_linecap: "round", stroke_linejoin: "round",
 			"aria-hidden": "true", "focusable": "false",
 			for shape in icon.picture() {
-				path { d: crate::more::svg_path(*shape) }
+				path { d: crate::more_menu::svg_path(*shape) }
 			}
 		}
 	}

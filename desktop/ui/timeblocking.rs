@@ -1,3 +1,7 @@
+//! Planning a time block: its tasks, what could still go in it, and the Backlog.
+
+mod focus;
+
 use super::layout::Metrics;
 use super::section_icon::Section;
 use crate::app::{EventMessage, TaskMessage};
@@ -1651,9 +1655,9 @@ pub fn backlog<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> 
 	super::task_list::view(state, crate::app::Screen::Backlog, metrics, |_| None)
 }
 
-pub use super::timeblocking_focus::distraction_overlay;
-pub use super::timeblocking_focus::session_editor;
-pub use super::timeblocking_focus::view as focus_page;
+pub use focus::distraction_overlay;
+pub use focus::session_editor;
+pub use focus::view as focus_page;
 
 /// Every estimate entry point opens the same app-wide dialog.
 fn estimate_button<'a>(

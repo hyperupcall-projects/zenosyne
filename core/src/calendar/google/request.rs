@@ -1,3 +1,5 @@
+//! One request to Google, with its failures logged and private fields left out.
+
 use std::{fmt, time::Instant};
 
 use serde_json::{Value, json};

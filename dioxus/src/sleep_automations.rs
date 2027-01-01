@@ -1,3 +1,5 @@
+//! Changing the phone's mode at sleep and wake times, such as Do not disturb.
+
 use crate::back::Back;
 use dioxus::prelude::*;
 use zenosyne_core::{

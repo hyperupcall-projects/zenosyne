@@ -3,10 +3,10 @@
 //! Pomodoro. The block's end is drawn as a strong line with a marker that
 //! offers to extend the block, and whatever follows the block shows under
 //! it so it is not forgotten.
-use super::layout::Metrics;
 use crate::app::{EventMessage, TaskMessage};
 use crate::calendar::time_format::{self, TimeFormat};
 use crate::ui::button;
+use crate::ui::layout::Metrics;
 use crate::{
 	app::{Message, State},
 	calendar::Event,
@@ -87,13 +87,13 @@ pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 					.size(18)
 					.font(SEMIBOLD)
 					.width(Fill),
-				super::pane_actions::menu(
+				crate::ui::pane_actions::menu(
 					state,
 					crate::app::PaneMenu::Focus,
 					metrics,
 					[
 						("Plan time block", Some(msg(Action::Plan(block.id.clone())))),
-						super::pane_actions::copy("Copy title", &block.title),
+						crate::ui::pane_actions::copy("Copy title", &block.title),
 					],
 				),
 				button(text("Close").size(13))
@@ -198,7 +198,7 @@ fn status_bar<'a>(state: &'a State, block: &'a Event, narrow: bool) -> Element<'
 			..Default::default()
 		}
 	});
-	let clock = super::anchored_menu::anchored_dropdown(
+	let clock = crate::ui::anchored_menu::anchored_dropdown(
 		clock,
 		pomodoro_settings(timer),
 		open,
@@ -632,7 +632,7 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 			top,
 			geo.lane,
 			height,
-			super::anchored_menu::anchored_dropdown(
+			crate::ui::anchored_menu::anchored_dropdown(
 				mark,
 				menu,
 				open,
@@ -699,7 +699,7 @@ fn timeline<'a>(state: &'a State, block: &'a Event, size: Size) -> Element<'a, M
 		end_y - END_MARKER_HEIGHT / 2.0,
 		marker_width,
 		END_MARKER_HEIGHT,
-		super::anchored_menu::anchored_dropdown(
+		crate::ui::anchored_menu::anchored_dropdown(
 			marker,
 			end_menu(state, block, &following),
 			end_open,
@@ -867,7 +867,7 @@ fn plan_card<'a>(
 				..Default::default()
 			}
 		});
-	super::motion::squash(card, state.motion.mark(&task.id))
+	crate::ui::motion::squash(card, state.motion.mark(&task.id))
 }
 
 /// The circle that ticks a task off.
@@ -1290,8 +1290,8 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 	};
 	let clock = |end: &str, value: &str, change: fn(String) -> crate::focus::Action| {
 		let key = format!("work-session:{index}:{end}");
-		let open = super::controls::clock_state(state, &key);
-		super::controls::clock(
+		let open = crate::ui::controls::clock_state(state, &key);
+		crate::ui::controls::clock(
 			state.config.appearance.time_format,
 			value,
 			key,
@@ -1328,7 +1328,7 @@ pub fn session_editor<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Me
 						&state.work_tracking.session_start,
 						crate::focus::Action::SessionStart,
 					),
-					super::clock_dial::now_button(true, metrics.label(), |value| {
+					crate::ui::clock_dial::now_button(true, metrics.label(), |value| {
 						msg(crate::focus::Action::SessionStart(value))
 					}),
 				]

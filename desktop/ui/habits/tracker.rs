@@ -1,3 +1,5 @@
+//! The habit tracker's own pages: the days, Home, statistics and preferences.
+
 use chrono::{Datelike, Duration, NaiveDate};
 use iced::widget::{Space, column, container, row, stack, text};
 use iced::{Alignment, Element, Fill};

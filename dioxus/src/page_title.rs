@@ -8,7 +8,7 @@ use zenosyne_core::quick_menu::Page;
 pub(crate) fn view(page: Page, title: String) -> Element {
 	rsx! {
 		h2 { class: "food-title",
-			{crate::more::layered_icon("page-title-icon", page.slug(), page.picture()(false))}
+			{crate::more_menu::layered_icon("page-title-icon", page.slug(), page.picture()(false))}
 			"{title}"
 		}
 	}

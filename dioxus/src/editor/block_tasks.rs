@@ -16,7 +16,7 @@ pub fn BlockTasks(
 ) -> Element {
 	let mut busy = busy;
 	let mut error = use_signal(|| None::<String>);
-	let mut gap = use_signal(|| None::<crate::block_planner::Gap>);
+	let mut gap = use_signal(|| None::<crate::clock_rail::Gap>);
 	let mut selected = use_signal(|| None::<String>);
 	let mut query = use_signal(String::new);
 	let mut browse_habits = use_signal(|| false);
@@ -440,7 +440,7 @@ pub fn BlockTasks(
 				}
 			}
 		}
-		crate::block_planner::ClockRail {
+		crate::clock_rail::ClockRail {
 			block: block.event.clone(),
 			tasks: block.tasks.iter().map(|task| task.event.clone()).collect::<Vec<_>>(),
 			format: context.time_format,
@@ -474,7 +474,7 @@ fn move_series_into_block(
 	task: Event,
 	block: &Event,
 	context: &EditContext,
-	slot: Option<crate::block_planner::Gap>,
+	slot: Option<crate::clock_rail::Gap>,
 ) -> Result<(), String> {
 	let mut metadata = tb::metadata(&task);
 	metadata.block = None;
@@ -513,7 +513,7 @@ fn put_in_gap(
 	task: Event,
 	block: &Event,
 	context: &EditContext,
-	(stream, start, end): crate::block_planner::Gap,
+	(stream, start, end): crate::clock_rail::Gap,
 ) -> Result<Event, String> {
 	let offset = tb::planner::slot_start(block, (start, end), zenosyne_core::clock::now());
 	if task.is_recurring() {

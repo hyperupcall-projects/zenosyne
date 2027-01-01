@@ -63,7 +63,7 @@ pub(super) fn BottomBar(activity: Activity, can_create: bool) -> Element {
 					aria_haspopup: "dialog",
 					aria_expanded: show_log().to_string(),
 					onclick: move |_| show_log.set(!show_log()),
-					{more::layered_icon("panel-footer-icon", "logs", footer::logs(false))}
+					{more_menu::layered_icon("panel-footer-icon", "logs", footer::logs(false))}
 					span { "{activity.label}" }
 				}
 			},

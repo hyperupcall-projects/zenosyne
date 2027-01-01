@@ -46,7 +46,7 @@ use crate::calendar_gestures::scope_choices;
 use crate::choice_sheet::ChoiceSheet;
 use crate::css_color;
 use crate::day::{self, AssignedTask, EditContext, TaskFields, TimeBlock};
-use crate::repeat::RepeatEditor;
+use crate::recurrence::RepeatEditor;
 use crate::time_span::{
 	self, AllDay, DateChip, DurationSlider, Length, NowButton, TimeChip, TimeSpan,
 };

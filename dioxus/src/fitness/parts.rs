@@ -28,7 +28,7 @@ pub fn moving(tab: TabIcon, size: u32) -> Element {
 				path {
 					class: Moving::Tab(tab).class(index),
 					"pathLength": "1",
-					d: crate::more::svg_path(*shape),
+					d: crate::more_menu::svg_path(*shape),
 				}
 			}
 		}

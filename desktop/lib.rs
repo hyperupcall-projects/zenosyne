@@ -18,8 +18,8 @@ zenosyne_core::init_test_storage!();
 mod test_isolation;
 
 pub use zenosyne_core::{
-	calendar, clock, database_sync, fsutil, hex, recurrence, secrets, settings, shared_data,
-	task_db, task_input,
+	calendar, clock, database_sync, fsutil, hex, pomodoro, recurrence, secrets, settings,
+	shared_data, task_db, task_input, task_work,
 };
 
 pub mod activity;
@@ -34,9 +34,11 @@ pub mod config;
 pub mod dashboards;
 pub mod dock;
 pub mod editor;
+pub mod focus;
 pub mod fonts;
 pub mod google_calendars;
 pub mod habits;
+pub mod image_input;
 pub mod inbox;
 pub mod integrations;
 pub mod ipc;
@@ -57,22 +59,15 @@ pub mod sealed_token;
 pub mod slack;
 pub mod sleep_alarms;
 pub mod sync_server;
+pub mod task_bulk;
+pub mod task_editor;
+pub mod task_operations;
 pub mod theme;
+pub mod timeblocking;
 pub mod timekeeping;
 pub mod timetables;
 pub mod travel;
 pub mod ui;
+pub mod voice;
 pub mod webextension;
 pub mod window_effect;
-
-pub mod focus;
-pub mod task_bulk;
-pub mod task_editor;
-pub mod task_operations;
-pub mod timeblocking;
-
-pub mod pomodoro;
-pub mod task_work;
-
-pub mod image_input;
-pub mod voice;

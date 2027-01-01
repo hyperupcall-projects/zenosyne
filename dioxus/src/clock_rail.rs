@@ -22,7 +22,7 @@ fn Gestures(on_drop: EventHandler<Drop>) -> Element {
 	let mut handler = use_signal(|| on_drop);
 	use_effect(use_reactive!(|on_drop| handler.set(on_drop)));
 	use_future(move || async move {
-		let mut eval = document::eval(include_str!("block_planner_gestures.js"));
+		let mut eval = document::eval(include_str!("clock_rail_gestures.js"));
 		while let Ok(drop) = eval.recv::<Drop>().await {
 			handler.peek().call(drop);
 		}

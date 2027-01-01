@@ -1,5 +1,6 @@
 //! Habits tracker, statistics, and the habit editor and record dialog.
 
+mod charts;
 mod tracker;
 
 use crate::ui::button;
@@ -14,9 +15,9 @@ use crate::habits::{
 };
 use zenosyne_core::habits::{self as model, PALETTE_SIZE, palette_color};
 
-use super::habits_charts::{self as charts, CalendarChart, DayMark, FrequencyChart};
 use super::layout::Metrics;
 use super::target_editor;
+use charts::{CalendarChart, DayMark, FrequencyChart};
 use zenosyne_core::habits::day_mark;
 use zenosyne_core::metrics::Edit;
 

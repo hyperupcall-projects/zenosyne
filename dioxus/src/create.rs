@@ -24,7 +24,7 @@ use crate::editor::{
 	MeetingEditor, NotificationsEditor, PresenceEditor, ProjectsField, add_label, worker,
 };
 use crate::page_tabs::{self, Tab};
-use crate::repeat::RepeatEditor;
+use crate::recurrence::RepeatEditor;
 use crate::time_span::{AllDay, DateChip, DurationSlider, Length, NowButton, TimeChip, TimeSpan};
 use preview::CalendarPreview;
 use serde_json::json;
@@ -1021,7 +1021,7 @@ fn FromMedia(disabled: bool, on_choose: EventHandler<Capture>) -> Element {
 				aria_haspopup: "menu",
 				aria_expanded: shown.to_string(),
 				onclick: move |_| open.toggle(),
-				{crate::more::layered_icon("panel-footer-icon", "multimedia", footer::multimedia(false))}
+				{crate::more_menu::layered_icon("panel-footer-icon", "multimedia", footer::multimedia(false))}
 				{footer::FROM_MEDIA_LABEL}
 			}
 			if shown {
