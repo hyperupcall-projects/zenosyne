@@ -128,6 +128,7 @@ AI-generated product documentation:
 
 AI-generated technical documentation:
 
+- [Source map](./source-map.md)
 - [Design internals](./design-internals.md)
 - [Data model](./data-model.md)
 - [Database schema](./database-schema.md)

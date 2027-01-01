@@ -166,4 +166,5 @@ Of course, there's also week, 2-week, and month views:
 
 ## Documentation
 
-See [Documentation](./docs/index.md) for more details.
+See [Documentation](./docs/index.md) for more details, and the
+[source map](./docs/source-map.md) for where each feature is in the code.

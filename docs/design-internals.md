@@ -2,7 +2,8 @@
 
 This document explains how Zenosyne is put together and why. What is
 stored, and in what shape, is in the [data model](./data-model.md); the SQLite
-tables are in the [database schema](./database-schema.md).
+tables are in the [database schema](./database-schema.md). Where each feature is in
+the code is in the [source map](./source-map.md).
 
 ## Architecture
 
