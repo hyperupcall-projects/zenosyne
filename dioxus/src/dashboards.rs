@@ -281,7 +281,7 @@ struct Gesture {
 fn use_gestures(board: Board) {
 	use_future(move || async move {
 		let mut drag = board.drag;
-		let mut gestures = document::eval(include_str!("gestures.js"));
+		let mut gestures = document::eval(include_str!("dashboards/gestures.js"));
 		while let Ok(Gesture { kind, id }) = gestures.recv::<Gesture>().await {
 			match (kind.as_str(), id) {
 				("start", Some(widget)) => drag.set(Some(Drag { widget, over: None })),

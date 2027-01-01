@@ -66,7 +66,7 @@ pub(super) fn Main() -> Element {
 #[component]
 fn Shell() -> Element {
 	use_effect(|| {
-		let _ = document::eval(include_str!("../month_picker.js"));
+		let _ = document::eval(include_str!("month_picker.js"));
 	});
 	let config = use_context::<Session>().config;
 	crate::motion::use_motion(use_memo(move || {
