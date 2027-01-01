@@ -214,4 +214,43 @@ mod tests {
 		let first = android_style(Theme::default(), Hue::default());
 		assert!(manifest.contains(&format!("android:theme=\"@style/{first}\"")));
 	}
+
+	#[test]
+	fn no_change_to_the_phone_ends_the_app() {
+		// All that Android 14 has. Dioxus exits once its activity is made again.
+		const CHANGES: [&str; 18] = [
+			"mcc",
+			"mnc",
+			"locale",
+			"touchscreen",
+			"keyboard",
+			"keyboardHidden",
+			"navigation",
+			"orientation",
+			"screenLayout",
+			"uiMode",
+			"screenSize",
+			"smallestScreenSize",
+			"density",
+			"layoutDirection",
+			"colorMode",
+			"grammaticalGender",
+			"fontScale",
+			"fontWeightAdjustment",
+		];
+		let manifest = std::fs::read_to_string(directory().join("AndroidManifest.xml")).unwrap();
+		let (before, after) = manifest
+			.split_once("android:name=\"dev.dioxus.main.MainActivity\"")
+			.unwrap();
+		let activity = before.rsplit_once("<activity").unwrap().1.to_owned()
+			+ after.split_once('>').unwrap().0;
+		let handled: Vec<&str> = activity
+			.split_once("android:configChanges=\"")
+			.and_then(|(_, rest)| rest.split_once('"'))
+			.map(|(changes, _)| changes.split('|').collect())
+			.unwrap_or_default();
+		for change in CHANGES {
+			assert!(handled.contains(&change), "{change}");
+		}
+	}
 }

@@ -388,6 +388,9 @@ clean tree, because the manifest names the widget's resources.
   `src/opening.rs` writes that file, and fails when the themes no longer match it.
 - Android draws the splash screen before the app runs. From Android 12 it remembers
   the chosen theme and hue; older versions only follow the phone's dark mode.
+- The activity handles every change to the phone itself, such as dark mode, font size
+  and language (`android:configChanges`). Otherwise Android makes it again, and Dioxus
+  ends the app when its activity goes.
 
 ## Notes
 

@@ -102,7 +102,10 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:networkSecurityConfig="@xml/network_security_config">
-        <activity android:configChanges="orientation|screenLayout|screenSize|keyboardHidden" android:exported="true"
+        <!-- Everything Android has. It makes the activity again for a change that is
+             not here, and Dioxus ends the app when its activity goes. -->
+        <activity android:exported="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment"
             android:label="@string/app_name" android:name="dev.dioxus.main.MainActivity"
             android:theme="@style/Page_system_cream">
             <meta-data android:name="android.app.lib_name" android:value="main" />
