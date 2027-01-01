@@ -1,4 +1,4 @@
-//! Corners and shadows come from `core/src/theme/mod.rs` in both apps, where
+//! Corners and shadows come from `core/src/theme.rs` in both apps, where
 //! they are named for what a thing is, and not from numbers in a view.
 
 use std::path::{Path, PathBuf};
@@ -146,7 +146,7 @@ fn declarations(css: &str) -> Vec<String> {
 #[test]
 fn corners_and_shadows_are_the_shared_ones() {
 	let mut strays = Vec::new();
-	let mut views = Vec::new();
+	let mut views = vec![root().join("desktop/ui.rs")];
 	files(&root().join("desktop/ui"), "rs", &mut views);
 	assert!(views.len() > 50);
 	for path in views {
@@ -177,7 +177,7 @@ fn corners_and_shadows_are_the_shared_ones() {
 	}
 	assert!(
 		strays.is_empty(),
-		"take these from `core/src/theme/mod.rs`: {strays:#?}"
+		"take these from `core/src/theme.rs`: {strays:#?}"
 	);
 }
 

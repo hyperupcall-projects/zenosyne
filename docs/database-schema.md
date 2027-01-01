@@ -399,7 +399,7 @@ import the same Google task agree on one ID (`ON CONFLICT DO NOTHING` inside an
 ## Normalized habits, brain dumps and task work
 
 Schema 11 moves three former documents into typed tables. The table catalog
-and exact DDL live in `core/src/relational/mod.rs`; `codec.rs` adapts the
+and exact DDL live in `core/src/relational.rs`; `codec.rs` adapts the
 existing Rust models to scalar columns. The public document APIs dispatch
 these three legacy keys to the tables, so callers cannot recreate JSON blobs.
 

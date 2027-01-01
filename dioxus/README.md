@@ -400,7 +400,7 @@ close in the page's own scripts.
 
 ## App structure
 
-`src/app/mod.rs` composes the mobile app and provides small state handles for
+`src/app.rs` composes the mobile app and provides small state handles for
 sibling components. It does not read reactive values while rendering. Keep new
 subscriptions in the component or service that uses them:
 

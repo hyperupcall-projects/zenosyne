@@ -349,7 +349,7 @@ internal class Overlays(private val service: AccessibilityService) {
     }
 
     companion object {
-        // The apps' own corners, from `core/src/theme/mod.rs`.
+        // The apps' own corners, from `core/src/theme.rs`.
         private const val RADIUS_CARD = 8f
         private const val RADIUS_CONTROL = 6f
 

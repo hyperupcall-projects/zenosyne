@@ -39,7 +39,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// As PRESS_SCALE, PRESS and SPRING in core/src/motion/mod.rs.
+// As PRESS_SCALE, PRESS and SPRING in core/src/motion.rs.
 private const val PRESS_SCALE = 0.9f
 private const val PRESS = 220L
 private val SPRING = PathInterpolator(0.3f, 1.9f, 0.5f, 1f)

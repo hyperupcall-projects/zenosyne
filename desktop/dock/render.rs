@@ -28,7 +28,6 @@ use super::config::DockConfig;
 use super::model::{CLICK_HINT, Card, DAY_MINUTES, DayWindow, Join, Overlap, Segment};
 use crate::config::DockSide;
 
-#[path = "card.rs"]
 mod card;
 use card::{Dots, Extras};
 

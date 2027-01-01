@@ -80,7 +80,7 @@ rather than writing new ones in a view.
 # Corners and shadows
 
 Corners and shadows are the same in both apps and in the browser extension. They
-are in `core/src/theme/mod.rs`, named for what a thing is. Never write a number
+are in `core/src/theme.rs`, named for what a thing is. Never write a number
 for one in a view or a stylesheet; `tests/corners_and_shadows.rs` fails for it.
 
 - **Corners.** `RADIUS_CONTROL` for a button, field or dropdown, `RADIUS_ROW` for
