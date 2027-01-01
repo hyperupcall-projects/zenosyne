@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Jannis Scheibe <jannis@tadris.de>
-//! Steps against the goal: a day's by the hour, in Today, and those of longer
+//! Steps, against the goal if there is one: a day's by the hour, in Today, and those of longer
 //! times by the day or month, in Statistics. After FitoTrack's `ui/steps`.
 
 use chrono::{Datelike, NaiveDate};
@@ -178,7 +178,7 @@ pub fn Statistics() -> Element {
 	}
 }
 
-/// How many steps some days had against the goal, and when.
+/// How many steps some days had, against the goal if there is one, and when.
 #[component]
 fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
 	let tracker = use_context::<Tracker>();
@@ -189,7 +189,8 @@ fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
 		.map(|(.., index)| index);
 	let settings = tracker.settings();
 	let units = tracker.units();
-	let goal = settings.step_goal.max(1);
+	// 0 is none.
+	let goal = settings.step_goal;
 	let total = Total::of(&days);
 	let is_day = span == Span::Day;
 	let counted = if is_day { total.steps } else { total.mean() };
@@ -199,14 +200,23 @@ fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
 		.map(|bar| format!("{}: {}", bar.name, bar.text));
 	rsx! {
 		div { class: "fit-steps-day",
-			Ring {
-				part: f64::from(counted) / f64::from(goal),
-				size: 148,
-				stroke: 13,
-				label: format!("{counted} of {goal} steps"),
-				strong { class: "fit-steps-count", "{grouped(counted)}" }
-				span { class: "hint",
-					if is_day { "of {grouped(goal)}" } else { "a day, of {grouped(goal)}" }
+			if goal > 0 {
+				Ring {
+					part: f64::from(counted) / f64::from(goal),
+					size: 148,
+					stroke: 13,
+					label: format!("{counted} of {goal} steps"),
+					strong { class: "fit-steps-count", "{grouped(counted)}" }
+					span { class: "hint",
+						if is_day { "of {grouped(goal)}" } else { "a day, of {grouped(goal)}" }
+					}
+				}
+			} else {
+				div { class: "fit-steps-total",
+					strong { class: "fit-steps-count", "{grouped(counted)}" }
+					span { class: "hint",
+						if is_day { "steps" } else { "steps a day" }
+					}
 				}
 			}
 			dl { class: "fit-stats",
@@ -224,10 +234,12 @@ fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
 				)}
 				if !is_day {
 					{parts::stat("All steps", &grouped(total.steps))}
-					{parts::stat(
-						"Goal reached",
-						&format!("{} of {} days", days.iter().filter(|day| day.steps >= goal).count(), total.days),
-					)}
+					if goal > 0 {
+						{parts::stat(
+							"Goal reached",
+							&format!("{} of {} days", days.iter().filter(|day| day.reaches(goal)).count(), total.days),
+						)}
+					}
 				}
 			}
 		}
@@ -237,7 +249,7 @@ fn Figures(days: Vec<StepDay>, span: Span, start: NaiveDate) -> Element {
 				key: "{span.label()}",
 				title: "Steps",
 				bars,
-				goal: (!is_day).then(|| ("Goal".to_owned(), f64::from(goal))),
+				goal: (!is_day && goal > 0).then(|| ("Goal".to_owned(), f64::from(goal))),
 				picked,
 				on_pick: move |index| pressed.set(Some((span, start, index))),
 			}

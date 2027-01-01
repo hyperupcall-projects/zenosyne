@@ -623,6 +623,81 @@ fn home_opens_on_today_and_the_statistics_on_the_day_in_view() {
 }
 
 #[test]
+fn steps_are_only_counted_without_a_goal() {
+	fn without(config: &mut Config) {
+		config.fitness.step_goal = 0;
+	}
+	let html = render("home-no-goal", true, without, |_| {}, ">Log<");
+	assert_all(&html, &["Steps by hour", "--goal-fill:0.00%"]);
+	let ready = "Steps on each day";
+	let html = render("steps", true, unchanged, steps_statistics, ready);
+	assert_all(
+		&html,
+		&["a day, of 10,000", "Goal reached", "fit-bars-goal"],
+	);
+	let html = render("steps-no-goal", true, without, steps_statistics, ready);
+	assert_all(&html, &["steps a day", "All steps", "Active minutes"]);
+	assert!(!html.contains("Goal") && !html.contains("-goal"), "{html}");
+
+	let open = |t: Tracker| t.open(Screen::Settings(settings::Page::Steps));
+	let ready = "Length of a step";
+	let html = render("steps-settings", true, unchanged, open, ready);
+	assert_all(&html, &["Step goal", "Steps a day", "value=\"10000\""]);
+	let html = render("steps-settings-no-goal", true, without, open, ready);
+	assert!(html.contains("Step goal"), "{html}");
+	assert!(!html.contains("Steps a day"), "{html}");
+}
+
+#[test]
+fn a_step_goal_can_be_turned_off_and_comes_back_as_it_was() {
+	#[component]
+	fn Root() -> Element {
+		let config = use_signal(|| {
+			let mut config = Config::default();
+			config.fitness.step_goal = 7_500;
+			config
+		});
+		use_tracker(config, use_context::<Store>());
+		rsx! { settings::Screen { page: settings::Page::Steps } }
+	}
+	assert!(zenosyne_core::config::isolated());
+	let scratch = tempfile::tempdir().unwrap();
+	let store = Store::at(scratch.path().join("cardio.sqlite3"));
+	dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+	let runtime = tokio::runtime::Builder::new_current_thread()
+		.enable_time()
+		.build()
+		.unwrap();
+	runtime.block_on(async {
+		let mut dom = VirtualDom::new(Root).with_root_context(store);
+		let edits = dom.rebuild_to_vec().edits;
+		// A computer has no step sensor, so the goal's is the only switch.
+		let switch = edits
+			.iter()
+			.find_map(|edit| match edit {
+				dioxus::core::Mutation::SetAttribute {
+					name: "checked",
+					id,
+					..
+				} => Some(*id),
+				_ => None,
+			})
+			.unwrap();
+		let mut turn = |on: bool| {
+			let value = dioxus::html::SerializedFormData::new(on.to_string(), Vec::new());
+			let change = dioxus::html::PlatformEventData::new(Box::new(value));
+			send(&mut dom, "change", switch, change);
+			dioxus_ssr::render(&dom)
+		};
+		let html = turn(false);
+		assert!(html.contains("Step goal"), "{html}");
+		assert!(!html.contains("Steps a day"), "{html}");
+		let html = turn(true);
+		assert_all(&html, &["Steps a day", r#"initial_value="7500""#]);
+	});
+}
+
+#[test]
 fn times_follow_the_format_that_was_chosen() {
 	use zenosyne_core::calendar::time_format::TimeFormat;
 	let html = render(

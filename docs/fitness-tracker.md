@@ -17,7 +17,7 @@ one, swipe sideways for earlier weeks, or tap the calendar for any date up to
 today. **Today** in the bar returns to the current day.
 
 - **Steps**, logged distance and logged calories. The fill behind the step count
-  shows progress toward the daily goal. Tap a total to see it by hour in the
+  shows progress toward the step goal, if there is one. Tap a total to see it by hour in the
   chart below. Steps are counted by hour; the distance and calories of a log are
   grouped by its start hour. Tap a bar for its value or an activity marker for
   its log.
@@ -123,8 +123,13 @@ asks about it, and it can be changed later here under **Settings → Steps**.
 
 **Today** shows a day's steps, and **Statistics → Steps** those of a week, month
 or year: how many a day, in all, and how often the goal was reached. A minute is
-active when it has at least 100 steps. Reaching the goal grows the Life tree like
-a workout does. When you walk or run for a while without recording, a workout can
+active when it has at least 100 steps.
+
+The goal is 10,000 steps a day until you change it. Turn off **Step goal** under
+**Settings → Steps** to have none: steps are then only counted. Reaching the goal
+grows the Life tree like a workout does.
+
+When you walk or run for a while without recording, a workout can
 be recorded by itself.
 
 ## Statistics

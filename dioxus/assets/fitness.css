@@ -402,6 +402,14 @@
     padding: 6px 0;
 }
 
+/* The count alone, when there is no goal for a ring to fill toward. */
+.fit-steps-total {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 112px;
+}
+
 .fit-steps-day .fit-stats {
     flex: 1 1 130px;
     width: auto;

@@ -705,6 +705,8 @@ fn Steps() -> Element {
 	let phone = tracker.device();
 	let units = tracker.units();
 	let status = use_hook(device::status);
+	// What the goal was, for turning it on again.
+	let mut before = use_signal(|| Shared::STEP_GOAL);
 	rsx! {
 		section { class: "food-card",
 			if status.has_steps {
@@ -717,13 +719,25 @@ fn Steps() -> Element {
 			} else {
 				p { class: "hint", "This device has no step sensor. Steps your phone counts are shown here too." }
 			}
-			Number {
-				key: "goal",
-				label: "Goal",
-				note: "Steps a day",
-				value: settings.step_goal.to_string(),
-				range: (100.0, 100_000.0),
-				on_change: move |goal: f64| tracker.save(|settings| settings.step_goal = goal as u32),
+			Toggle {
+				label: "Step goal",
+				note: "Shows how far you are toward a number of steps each day.",
+				on: settings.step_goal > 0,
+				on_change: move |on| {
+					let goal = tracker.settings().step_goal;
+					if goal > 0 {
+						before.set(goal);
+					}
+					tracker.save(|settings| settings.step_goal = if on { before() } else { 0 });
+				},
+			}
+			if settings.step_goal > 0 {
+				Number {
+					label: "Steps a day",
+					value: settings.step_goal.to_string(),
+					range: (100.0, 100_000.0),
+					on_change: move |goal: f64| tracker.save(|settings| settings.step_goal = goal as u32),
+				}
 			}
 			Number {
 				key: "{units.step_unit()}",

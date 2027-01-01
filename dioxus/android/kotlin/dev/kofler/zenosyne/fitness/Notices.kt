@@ -64,8 +64,14 @@ internal object Notices {
         return builder.build()
     }
 
+    /** A goal of 0 is none. */
     fun steps(context: Context, steps: Int, goal: Int, active: Int): Notification {
-        val title = if (steps == 0) "Counting steps" else "%,d of %,d steps".format(steps, goal)
+        val title = when {
+            steps == 0 -> "Counting steps"
+            goal > 0 -> "%,d of %,d steps".format(steps, goal)
+            steps == 1 -> "1 step"
+            else -> "%,d steps".format(steps)
+        }
         return builder(context, STEPS).setContentTitle(title)
             .setContentText(if (active == 1) "1 active minute" else "$active active minutes")
             .setProgress(goal, minOf(steps, goal), false)

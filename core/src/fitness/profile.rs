@@ -361,6 +361,7 @@ pub struct Settings {
 	/// The numbers on a shared picture.
 	pub share: [Fact; 3],
 
+	/// Steps a day to reach, or 0 for no goal.
 	pub step_goal: u32,
 	/// Registered with OpenStreetMap by whoever uses it; see the docs.
 	pub osm_client: String,
@@ -369,6 +370,8 @@ pub struct Settings {
 }
 
 impl Settings {
+	/// The goal to begin with.
+	pub const STEP_GOAL: u32 = 10_000;
 	const GLANCE: [Info; 4] = [Info::Distance, Info::Elevation, Info::Speed, Info::Energy];
 
 	/// Adopt the current layout for the old factory preset, but keep custom slots.
@@ -407,7 +410,7 @@ impl Default for Settings {
 			route: RouteStyle::PurpleRain,
 			route_use: RouteStyleUse::Chart,
 			share: [Fact::Distance, Fact::Pace, Fact::Duration],
-			step_goal: 10_000,
+			step_goal: Self::STEP_GOAL,
 			osm_client: String::new(),
 			osm_visibility: TraceVisibility::Private,
 			osm_cut_ends: true,
