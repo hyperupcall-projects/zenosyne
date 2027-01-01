@@ -424,7 +424,7 @@ fn totals_and_route_metrics_change_their_charts_and_a_breakdown_opens() {
 		assert_all(
 			&html,
 			&[
-				"modal-backdrop centered",
+				"modal-backdrop",
 				"Goal: 10,000 steps",
 				"to go",
 				"Other steps",

@@ -202,7 +202,7 @@ pub(super) fn Sheet(on_close: Callback<()>) -> Element {
 		}
 	});
 	rsx! {
-		div { class: "modal-backdrop clock-backdrop", onclick: move |_| on_close.call(()),
+		div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
 			Back { undo: on_close }
 			section {
 				id: "clock-sheet", class: "modal clock-look clock-sheet", role: "dialog", aria_label: "Clock",

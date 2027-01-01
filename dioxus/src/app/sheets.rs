@@ -652,8 +652,7 @@ fn HiddenEvents() -> Element {
 	}
 }
 /// The log, beneath whatever warnings and errors are waiting in `children`,
-/// in a card rising from just above the footer as on the desktop. Tapping
-/// anywhere else, the Logs button included, puts it away.
+/// in a card over the page. Tapping anywhere else puts it away.
 #[component]
 pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 	let SyncState {
@@ -665,30 +664,34 @@ pub(super) fn LogSheet(#[props(default)] children: Element) -> Element {
 	let log_entries = move || merged_log(database_sync_log(), google_log());
 	rsx! {
 		if show_log() {
-			Back { undo: move |()| show_log.set(false) }
-			div { class: "log-dismiss", onclick: move |_| show_log.set(false) }
-			div { class: "log-popover", role: "dialog", aria_label: "Logs",
-				h2 { class: "log-title", "Logs" }
-				div { class: "log-body",
-					{children}
-					if log_entries().is_empty() {
-						p { class: "log-entry hint", "Nothing has been logged yet." }
+			div { class: "modal-backdrop", onclick: move |_| show_log.set(false),
+				Back { undo: move |()| show_log.set(false) }
+				div { class: "modal", role: "dialog", aria_label: "Logs", onclick: move |event| event.stop_propagation(),
+					div { class: "modal-head",
+						h2 { class: "modal-title", "Logs" }
+						button { class: "modal-close", r#type: "button", title: "Close", onclick: move |_| show_log.set(false), "×" }
 					}
-					for (time, text, failed, key) in log_entries() {
-						p { key: "{key}", class: if failed { "log-entry failed" } else { "log-entry" },
-							button {
-								class: "log-time hint",
-								r#type: "button",
-								aria_label: "Copy log entry",
-								onclick: {
-									let text = text.clone();
-									move |_| {
-										let _ = crate::media_input::copy("Log entry", &text);
-									}
-								},
-								"{time}"
+					div { class: "modal-body log-body",
+						{children}
+						if log_entries().is_empty() {
+							p { class: "log-entry hint", "Nothing has been logged yet." }
+						}
+						for (time, text, failed, key) in log_entries() {
+							p { key: "{key}", class: if failed { "log-entry failed" } else { "log-entry" },
+								button {
+									class: "log-time hint",
+									r#type: "button",
+									aria_label: "Copy log entry",
+									onclick: {
+										let text = text.clone();
+										move |_| {
+											let _ = crate::media_input::copy("Log entry", &text);
+										}
+									},
+									"{time}"
+								}
+								span { class: "log-text", "{text}" }
 							}
-							span { class: "log-text", "{text}" }
 						}
 					}
 				}

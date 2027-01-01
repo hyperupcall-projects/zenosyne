@@ -807,19 +807,24 @@ fn plan_card(card: PlanCard) -> Element {
 	}
 }
 
-/// A small sheet over the bottom of the page, with a title and Close.
+/// A small card over the page, with a title and Close.
 #[component]
 fn Popup(title: String, menu: Signal<Menu>, children: Element) -> Element {
 	let mut menu = menu;
 	rsx! {
-		Back { undo: move |()| menu.set(Menu::None) }
-		div { class: "focus-dismiss", onclick: move |_| menu.set(Menu::None) }
-		div { class: "focus-sheet", role: "dialog", aria_label: "{title}",
-			div { class: "focus-sheet-head",
-				h3 { "{title}" }
-				button { class: "btn small focus-quiet", r#type: "button", onclick: move |_| menu.set(Menu::None), "Cancel" }
+		div { class: "modal-backdrop", onclick: move |_| menu.set(Menu::None),
+			Back { undo: move |()| menu.set(Menu::None) }
+			div {
+				class: "modal focus-sheet",
+				role: "dialog",
+				aria_label: "{title}",
+				onclick: move |event| event.stop_propagation(),
+				div { class: "modal-head",
+					h2 { class: "modal-title", "{title}" }
+					button { class: "modal-close", r#type: "button", title: "Close", onclick: move |_| menu.set(Menu::None), "×" }
+				}
+				div { class: "modal-body", {children} }
 			}
-			{children}
 		}
 	}
 }

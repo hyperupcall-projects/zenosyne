@@ -1,5 +1,5 @@
-//! A question about something just done, asked from the bottom of the screen:
-//! its answers in one card, and Cancel in another under it.
+//! A question about something just done: its answers in one card, and Cancel in
+//! another under it.
 use crate::back::Back;
 use dioxus::prelude::*;
 

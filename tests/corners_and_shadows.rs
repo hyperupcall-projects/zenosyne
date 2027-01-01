@@ -204,7 +204,7 @@ fn the_trackers_keep_tight_corners_and_shadows() {
 		let css = std::fs::read_to_string(root().join("dioxus/assets").join(sheet)).unwrap();
 		for (selector, body) in rules(&css) {
 			let round = body.contains("radius: 999px") || body.contains("radius: 50%");
-			let wide = body.contains("var(--radius-sheet)") || body.contains("var(--shadow-card)");
+			let wide = body.contains("var(--shadow-card)");
 			if wide || (round && !ROUND.contains(&(sheet, selector.as_str()))) {
 				loose.push(format!("{sheet}: {selector}"));
 			}

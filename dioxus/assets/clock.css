@@ -14,17 +14,12 @@
     --clock-picker-face: color-mix(in srgb, var(--card) 75%, var(--edge));
 }
 
-/* The whole clock, joined to the bottom of the screen. It is as tall for one
-   tool as for another, so that the tools stay under the thumb. */
-.clock-backdrop { padding: 0; }
+/* The whole clock. It is as tall for one tool as for another, so that the tools
+   stay where they are. */
 .modal.clock-sheet {
     height: min(90vh, 780px);
     height: min(90dvh, 780px);
-    max-height: none;
-    border-width: 1px 0 0;
-    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    /* Its color goes on below, for when it springs a little past its place. */
-    box-shadow: 0 40px 0 var(--card), var(--shadow-floating);
+    max-height: 100%;
 }
 
 .clock-sheet > .modal-head { padding-inline: 16px; }
@@ -34,7 +29,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 14px 14px max(16px, env(safe-area-inset-bottom, 0px));
+    padding: 14px 14px 16px;
     overflow: hidden auto;
     overscroll-behavior: contain;
 }

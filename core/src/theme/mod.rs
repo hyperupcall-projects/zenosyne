@@ -89,8 +89,6 @@ impl Scheme {
 // that the curves stay parallel. `tests/corners_and_shadows.rs` holds both apps
 // to these.
 
-/// A sheet from the foot of the phone's screen.
-pub const RADIUS_SHEET: f32 = 16.0;
 /// A card, dialog or menu.
 pub const RADIUS_CARD: f32 = 8.0;
 /// An item in a list, or a tile.

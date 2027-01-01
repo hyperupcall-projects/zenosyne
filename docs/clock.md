@@ -99,10 +99,9 @@ time zone.
 
 ## On the phone
 
-**Timer** in the quick menu at the bottom right opens the clock as a panel joined
-to the bottom of the screen, with the same four tools. **×**, a tap above it, or
-Back closes it. If you take **Timer** out of the quick menus, **More** has a
-**Clock** tile instead.
+**Timer** in the quick menu at the bottom right opens the clock over the page,
+with the same four tools. **×**, a tap beside it, or Back closes it. If you take
+**Timer** out of the quick menus, **More** has a **Clock** tile instead.
 
 The navbar has a clock icon only while something is running:
 

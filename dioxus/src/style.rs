@@ -29,6 +29,10 @@ const FITNESS: &str = include_str!("../assets/fitness.css");
 const METRICS: &str = include_str!("../assets/metrics.css");
 const DASHBOARDS: &str = include_str!("../assets/dashboards.css");
 
+/// What springs up in the middle of the screen. The two that fill all of it are
+/// pages, and do not.
+const POPUP: &str = ":is(.modal:not(.create-sheet,.full-sheet),.choice-sheet,.habit-dialog)";
+
 /// How the page moves, from the same curves and pictures as the desktop.
 fn motion_rules() -> String {
 	use zenosyne_core::motion::{self, growth};
@@ -42,10 +46,8 @@ fn motion_rules() -> String {
 .day-picker-week[data-from=\"left\"]{{animation:day-picker-left {press}ms {spring}}}
 .day-picker-week[data-from=\"right\"]{{animation:day-picker-right {press}ms {spring}}}
 .day-picker-day::before{{transition:scale {press}ms {spring},opacity {press}ms {ease_out}}}
-@keyframes clock-sheet-in{{from{{translate:0 {rise}px;opacity:{faded}}}}}
 @keyframes clock-running-in{{from{{translate:0 -{slide}px;opacity:{faded}}}}}
 @keyframes nav-clock-in{{from{{scale:0;opacity:0}}}}
-.clock-sheet{{animation:clock-sheet-in {press}ms {spring}}}
 .clock-running{{animation:clock-running-in {press}ms {spring}}}
 .nav-clock{{animation:nav-clock-in {press}ms {spring}}}
 .hold-shadow::before{{transition:transform {back}ms linear}}
@@ -53,15 +55,15 @@ fn motion_rules() -> String {
 .hold-boxes{{transition:scale {back}ms {ease_out},opacity {back}ms {ease_out},visibility 0s {back}ms}}
 .hold-menu[data-open] .hold-boxes{{transition:scale {press}ms {spring},opacity 60ms}}
 @keyframes dialog-in{{from{{scale:{small};opacity:{faded}}}}}
-.modal-backdrop.centered>.modal{{animation:dialog-in {press}ms {spring}}}
+.modal-backdrop>{popup}{{animation:dialog-in {press}ms {spring}}}
 .food-camera-frame{{transition:scale {press}ms {spring},opacity {back}ms {ease_out}}}
 @keyframes food-camera-box-in{{from{{scale:{grown};opacity:0}}}}
 @keyframes food-camera-target-in{{from{{scale:{small};opacity:{faded}}}}}
 .food-camera-box{{animation:food-camera-box-in {press}ms {spring}}}
 .food-camera-box path{{transition:d {back}ms {ease_out}}}
 .food-camera-target{{animation:food-camera-target-in {press}ms {spring}}}
-@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.food-camera-box path,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}.panel-footer [data-pressed]{{background:var(--footer-pressed);transition:none}}}}
-[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-sheet,.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop.centered>.modal){{animation:none}}
+@media (prefers-reduced-motion: reduce){{[data-playing] [class*=\"mv-\"],.day-picker-week[data-from],.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop>{popup}{{animation:none}}.life-leaf,.day-picker-day::before,.food-camera-frame,.food-camera-box path,.hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}.hold-shadow{{display:none}}.panel-footer [data-pressed]{{background:var(--footer-pressed);transition:none}}}}
+[data-motion=\"off\"] [class*=\"mv-\"],[data-motion=\"off\"] :is(.day-picker-week[data-from],.clock-running,.nav-clock,.food-camera-box,.food-camera-target,.modal-backdrop>{popup}){{animation:none}}
 [data-motion=\"off\"] :is(.life-leaf,.food-camera-frame,.food-camera-box path),[data-motion=\"off\"] .day-picker-day::before,[data-motion=\"off\"] .hold-menu :is(.hold-shade,.hold-boxes){{transition:none}}
 [data-motion=\"off\"] .hold-shadow{{display:none}}
 [data-motion=\"off\"] .panel-footer [data-pressed]{{background:var(--footer-pressed);transition:none}}
@@ -70,7 +72,7 @@ fn motion_rules() -> String {
 		back = hold::BACK.as_millis(),
 		wait = hold::WAIT.as_millis(),
 		slide = 3.0 * motion::PAGE_SLIDE,
-		rise = 8.0 * motion::PAGE_SLIDE,
+		popup = POPUP,
 		small = motion::PRESS_SCALE,
 		grown = 2.0 - motion::PRESS_SCALE,
 		faded = 1.0 - motion::PAGE_FADE,
@@ -450,7 +452,6 @@ fn fixed_variables() -> String {
 	// Each More tile replaces these with its own color.
 	let mut css = String::from(":root{--tile:var(--accent);--tile-ink:var(--on-accent);");
 	for (name, value) in [
-		("radius-sheet", look::RADIUS_SHEET),
 		("radius-card", look::RADIUS_CARD),
 		("radius-row", look::RADIUS_ROW),
 		("radius-control", look::RADIUS_CONTROL),
@@ -583,6 +584,28 @@ fn scheme_rules() -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn every_popup_springs_up_in_the_middle_of_the_screen() {
+		let css = &*STYLESHEET;
+		let of = |selector: &str| {
+			let (_, rest) = css.split_once(&format!("\n{selector} {{")).unwrap();
+			rest.split_once('}').unwrap().0
+		};
+		assert!(of(".modal-backdrop").contains("align-items: center;"));
+		for rule in css.split('}') {
+			if let Some((selector, body)) = rule.split_once('{') {
+				assert!(
+					!selector.contains("backdrop") || !body.contains("flex-end"),
+					"{selector} is at the foot of the screen"
+				);
+			}
+		}
+		let popups = format!(".modal-backdrop>{POPUP}");
+		assert!(css.contains(&format!("{popups}{{animation:dialog-in ")));
+		// It is still with reduced motion, and with Animations off.
+		assert_eq!(css.matches(&popups).count(), 3);
+	}
 
 	#[test]
 	fn disabling_color_tuning_keeps_the_source_fill_in_every_scheme() {

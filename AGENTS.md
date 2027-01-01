@@ -86,9 +86,11 @@ for one in a view or a stylesheet; `tests/corners_and_shadows.rs` fails for it.
 - **Corners.** `RADIUS_CONTROL` for a button, field or dropdown, `RADIUS_ROW` for
   an item in a list, `RADIUS_CARD` for a card, dialog or menu, `RADIUS_SMALL` for
   a badge or something in a tight spot, `RADIUS_MARK` for a dab of color, and
-  `RADIUS_ROUND` for a pill, dot or swatch. The phone also has `RADIUS_SHEET`,
-  only for a sheet from the foot of its screen. In CSS they are
+  `RADIUS_ROUND` for a pill, dot or swatch. In CSS they are
   `var(--radius-control)` and so on, with `999px` or `50%` for round.
+- **Popups on the phone.** Every popup springs up in the middle of the screen,
+  never from its foot. Put a `modal` in a `modal-backdrop`, or use `Dialog` from
+  `dioxus/src/food/widgets.rs`, and it does. A menu stays beside its button.
 - **Trackers.** Habits, Food, Cardio and Screen Time are tight throughout: their
   cards take `RADIUS_CARD` with `TRACKER_CARD` as the shadow, and their chips,
   tabs and search fields take `RADIUS_CONTROL` rather than being pills.

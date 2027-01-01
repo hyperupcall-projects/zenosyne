@@ -234,7 +234,7 @@ pub(super) fn Day() -> Element {
 			}
 		}
 		if breakdown() {
-			Dialog { title: chosen.label(), centered: true, on_close: move |()| breakdown.set(false),
+			Dialog { title: chosen.label(), on_close: move |()| breakdown.set(false),
 				{contents(chosen, total(chosen), if chosen == Metric::Steps { goal } else { 0 }, &logs, data, tracker)}
 			}
 		}

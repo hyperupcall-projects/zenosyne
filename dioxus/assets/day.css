@@ -1878,20 +1878,16 @@ select.client-input:enabled {
     inset: 0;
     z-index: 60;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
-    padding: 10px;
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
     background: var(--scrim);
 }
 
-.modal-backdrop.centered {
-    align-items: center;
-    padding: 16px;
-}
-
+/* No taller than the room the keyboard leaves. */
 .modal {
     width: min(560px, 100%);
-    max-height: 88vh;
+    max-height: min(88vh, 100%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -3449,7 +3445,7 @@ select.client-input:enabled {
 .editor {
     height: 92vh;
     height: 92dvh;
-    max-height: none;
+    max-height: 100%;
 }
 
 .editor .modal-head {
@@ -4193,10 +4189,8 @@ select.client-input:enabled {
 }
 
 /* A question about what was just done: the answers in one card and Cancel in
-   its own, at the bottom of the screen where a thumb is. */
+   its own. */
 .modal-backdrop.choice-backdrop {
-    align-items: flex-end;
-    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
     background: var(--scrim-question);
 }
 
@@ -4205,6 +4199,7 @@ select.client-input:enabled {
     flex-direction: column;
     gap: 8px;
     width: min(420px, 100%);
+    max-height: 100%;
 }
 
 .choice-card {
@@ -4813,10 +4808,9 @@ select.client-input:enabled {
     cursor: default;
 }
 
-/* The preview opens over the editor, in its middle. */
+/* The preview opens over the editor. */
 .repeat-preview-backdrop {
     z-index: 10;
-    align-items: center;
 }
 
 .repeat-preview {
@@ -5166,10 +5160,6 @@ select.client-input:enabled {
     .day-body[data-view="tasks"] .sidebar {
         flex: 1;
         width: auto;
-    }
-
-    .modal-backdrop {
-        align-items: center;
     }
 
     .editor {
@@ -6002,52 +5992,8 @@ select.client-input:enabled {
     .quick-action { transition: none; }
 }
 
-/* The log, in a card floating just above the footer as on the desktop. It
-   stands clear of the footer's rule and the screen's edges so its rounded
-   corners never meet another border. A tap anywhere else puts it away. */
-.log-dismiss {
-    position: fixed;
-    inset: 0;
-    z-index: 45;
-}
-
-.log-popover {
-    position: fixed;
-    z-index: 46;
-    left: 6px;
-    right: 6px;
-    bottom: calc(var(--footer-height) + 1px + env(safe-area-inset-bottom, 0px) + 6px);
-    max-width: 560px;
-    max-height: 60vh;
-    max-height: 60dvh;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    box-sizing: border-box;
-    background: var(--card);
-    color: var(--on-card);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-menu);
-}
-
-.log-title {
-    flex: none;
-    margin: 0;
-    font-size: 30px;
-    line-height: 1.15;
-    font-weight: 600;
-}
-
 .log-body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
     overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
     gap: 6px;
 }
 
@@ -6493,13 +6439,11 @@ select.client-input:enabled {
 
 .note-attach-backdrop {
     z-index: 90;
-    align-items: center;
-    padding: 16px;
 }
 
 .note-attach-dialog {
     width: min(400px, 100%);
-    max-height: min(600px, 85dvh);
+    max-height: min(600px, 85dvh, 100%);
 }
 
 .note-attach-controls {
@@ -7423,14 +7367,9 @@ select.client-input:enabled {
 
 /* ------------------------------------------------------------------ dialogs */
 
-.habit-dialog-backdrop {
-    align-items: center;
-    padding: 16px;
-}
-
 .habit-dialog {
     width: min(340px, 100%);
-    max-height: 88vh;
+    max-height: min(88vh, 100%);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -9356,8 +9295,6 @@ html.assist-peek .app {
    lane headers are narrow scrolling columns. */
 .block-menu-backdrop {
     z-index: 95;
-    align-items: center;
-    padding: 16px;
 }
 .block-menu-dialog {
     width: min(340px, 100%);
@@ -9546,11 +9483,6 @@ html.assist-peek .app {
     display: flex;
     flex-direction: column;
     gap: 8px;
-}
-
-/* The warning sits in the middle, apart from the sheets that rise from below. */
-.bulk-backdrop {
-    align-items: center;
 }
 
 .bulk-warning {

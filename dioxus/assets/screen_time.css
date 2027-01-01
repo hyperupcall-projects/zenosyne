@@ -462,7 +462,7 @@ button.screen-ranked-row:active {
 
 /* The app picker and the checklists. */
 .screen-picker {
-    max-height: min(86vh, 720px);
+    max-height: min(86vh, 720px, 100%);
     display: flex;
     flex-direction: column;
 }

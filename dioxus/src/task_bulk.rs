@@ -852,7 +852,7 @@ pub fn BulkWarning(
 		"btn primary editor-grow"
 	};
 	rsx! {
-		div { class: "modal-backdrop bulk-backdrop", onclick: move |_| on_cancel.call(()),
+		div { class: "modal-backdrop", onclick: move |_| on_cancel.call(()),
 			Back { undo: on_cancel }
 			div {
 				class: "modal bulk-warning",

@@ -1711,7 +1711,7 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 		}
 	};
 	rsx! {
-		div { class: "modal-backdrop habit-dialog-backdrop", onclick: move |_| ui.write().day = None,
+		div { class: "modal-backdrop", onclick: move |_| ui.write().day = None,
 			Back { undo: move |()| ui.write().day = None }
 			div {
 				class: "habit-dialog",
@@ -1878,7 +1878,7 @@ fn delete_confirmation(ctx: Ctx, library: &Library, settings: CalendarSettings) 
 		});
 	};
 	rsx! {
-		div { class: "modal-backdrop habit-dialog-backdrop", onclick: move |_| ui.write().confirm_delete = None,
+		div { class: "modal-backdrop", onclick: move |_| ui.write().confirm_delete = None,
 			Back { undo: move |()| ui.write().confirm_delete = None }
 			div { class: "habit-dialog", role: "alertdialog", aria_label: "Delete this habit?",
 				onclick: move |event| event.stop_propagation(),

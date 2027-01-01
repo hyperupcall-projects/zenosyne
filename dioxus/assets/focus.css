@@ -169,9 +169,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Floating menus and sheets over the page. */
-.focus-pop,
-.focus-sheet {
+/* A floating menu over the page. */
+.focus-pop {
     z-index: 6;
     padding: 12px;
     background: var(--card);
@@ -233,26 +232,11 @@
 }
 
 .focus-sheet {
-    position: absolute;
-    left: 8px;
-    right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    width: min(420px, 100%);
 }
 
-.focus-sheet-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.focus-sheet-head h3 {
-    flex: 1;
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+.focus-sheet .modal-title {
+    font-size: 20px;
 }
 
 .focus-pop-note {
