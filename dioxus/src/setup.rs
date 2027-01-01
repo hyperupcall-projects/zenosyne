@@ -809,7 +809,7 @@ pub fn SetupFlow(on_finish: EventHandler<()>) -> Element {
 		Step::PowerButton => rsx! {
 			p { "Zenosyne can open when you press and hold the power button, in place of Google's assistant. Turn it on below, then choose Zenosyne as the digital assistant on the page that opens." }
 			p { class: "hint",
-				"You can turn this on or off later in Settings → Power button."
+				"You can turn this on or off later in Settings → Phone preferences."
 			}
 			crate::assist::PowerButtonSettings { heading: false }
 		},

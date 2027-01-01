@@ -10,7 +10,7 @@ use zenosyne_core::config::{Config, WeekRange};
 use zenosyne_core::footer::NAVIGATION_PREFERENCES;
 use zenosyne_core::quick_menu::{Choice, Edit};
 use zenosyne_core::theme::calendar::{Hue, TuneStrength};
-use zenosyne_core::tilt_menu::{Edit as TiltEdit, Speed, Tilt};
+use zenosyne_core::tilt_menu::Edit as TiltEdit;
 use zenosyne_core::units::{DistanceUnit, EnergyUnit, SpeedUnit, TemperatureUnit, WeightUnit};
 
 #[component]
@@ -93,6 +93,9 @@ pub(super) fn SettingsPage() -> Element {
 			h2 { class: "settings-page-title", "Settings" }
 			div { class: "settings-body",
 				Preferences { config }
+				if HAS_PHONE_PREFERENCES {
+					PhonePreferences { config }
+				}
 				NavigationPreferences { config }
 				section {
 					class: "settings-section",
@@ -154,13 +157,6 @@ pub(super) fn SettingsPage() -> Element {
 					reminders::ReminderSection { config }
 				}
 				Tasks { config, calendars }
-				if crate::assist::SUPPORTED {
-					section { class: "settings-section", aria_label: "Power button",
-						crate::assist::PowerButtonSettings { heading: true,
-							tilt_menu::TiltMenu { config }
-						}
-					}
-				}
 				section {
 					class: "settings-section",
 					aria_label: "Database sync",
@@ -303,6 +299,22 @@ fn use_preferences(
 	(save, error)
 }
 
+/// Only Android has anything in them. Tests show them too, to see where they are.
+const HAS_PHONE_PREFERENCES: bool = crate::assist::SUPPORTED || cfg!(test);
+
+/// What is only about the phone. The desktop has its own in the same place.
+#[component]
+fn PhonePreferences(config: Signal<Config>) -> Element {
+	rsx! {
+		section { class: "settings-section", aria_label: "Phone preferences",
+			h3 { class: "settings-heading", "Phone preferences" }
+			crate::assist::PowerButtonSettings { heading: true,
+				tilt_menu::TiltMenu { config }
+			}
+		}
+	}
+}
+
 /// The desktop has the same section, and shares what is chosen in it.
 #[component]
 fn NavigationPreferences(config: Signal<Config>) -> Element {
@@ -428,22 +440,6 @@ fn Preferences(config: Signal<Config>) -> Element {
 					settings.appearance.speed_unit,
 					move |value| save.call(PreferenceChange::SpeedUnit(value)),
 				)
-			}
-			if crate::assist::SUPPORTED {
-				{preference_choice(
-					"settings-tilt-sensitivity",
-					"Power button rotation sensitivity",
-					Tilt::ALL,
-					settings.mobile.power_menu.tilt,
-					move |value| save.call(PreferenceChange::PowerMenu(TiltEdit::Tilt(value))),
-				)}
-				{preference_choice(
-					"settings-tilt-speed",
-					"Power button opening speed",
-					Speed::ALL,
-					settings.mobile.power_menu.speed,
-					move |value| save.call(PreferenceChange::PowerMenu(TiltEdit::Speed(value))),
-				)}
 			}
 			fieldset { class: "settings-theme",
 				legend { "Theme" }
@@ -719,6 +715,7 @@ mod tests {
 		let mut previous = 0;
 		for title in [
 			"Preferences",
+			"Phone preferences",
 			"Navigation preferences",
 			"Calendar",
 			"Reminders",
@@ -742,7 +739,14 @@ mod tests {
 			"{navigation}"
 		);
 		let preferences =
-			&html[section_position("Preferences")..section_position("Navigation preferences")];
+			&html[section_position("Preferences")..section_position("Phone preferences")];
+		assert!(!preferences.contains("Power button"), "{preferences}");
+		let phone = &html
+			[section_position("Phone preferences")..section_position("Navigation preferences")];
+		assert!(
+			phone.contains("<h4 class=\"settings-subheading\">Power button</h4>"),
+			"{phone}"
+		);
 		assert!(!preferences.contains(">Borders</h4>"), "{preferences}");
 		assert!(!preferences.contains("Border depth"), "{preferences}");
 		let password = html.find("id=\"settings-encryption-password\"").unwrap();

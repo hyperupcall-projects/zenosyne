@@ -241,7 +241,7 @@ Setup leaves this page out on a device without a step sensor. The setting is per
 
 On Android, pressing and holding the power button opens the **tilt menu** instead of Google's assistant. Keep the phone tilted toward one of the eight shortcuts until the ring around it is full, and it opens. Tilting away before that stops it, and turning clockwise or anticlockwise moves toward the right or left. You can also tap a shortcut. Tap outside the menu or use Back to dismiss it. On a locked phone, choosing a shortcut asks you to unlock first.
 
-Android does not tell apps when the power button is let go of, so letting go does nothing by itself. Under **Settings → Preferences**, **Power button opening speed** is how soon a shortcut opens: Slow (1.2 seconds), Medium (0.7) or Fast (0.4). **Power button rotation sensitivity** is how far to tilt: higher sensitivity needs less movement. To change the shortcuts or turn the menu off, open **Settings → Power button**.
+Android does not tell apps when the power button is let go of, so letting go does nothing by itself. Under **Settings → Phone preferences → Power button**, **Opening speed** is how soon a shortcut opens: Slow (1.2 seconds), Medium (0.7) or Fast (0.4). **Rotation sensitivity** is how far to tilt: higher sensitivity needs less movement. You can change the shortcuts or turn the menu off there too.
 
 With the tilt menu off, holding the power button opens Zenosyne directly.
 
@@ -256,7 +256,7 @@ Android only lets the digital assistant use that gesture, so Zenosyne becomes yo
 
 How a tilt highlights and opens a button is in `TiltGrid.kt`. `scripts/test-tilt-grid.sh` checks it, and needs only `kotlinc`.
 
-To go back to another assistant, turn the switch off under **Settings → Power button** and choose it on the page that opens.
+To go back to another assistant, turn the switch off under **Settings → Phone preferences → Power button** and choose it on the page that opens.
 
 The lock screen shows the schedule from the last time the app or the widget synced. It cannot show anything after a restart until the phone has been unlocked once, because Android keeps app data encrypted until then.
 

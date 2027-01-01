@@ -213,7 +213,7 @@ await new Promise(() => {});
 	const HOW_IT_WORKS: &str = "Press and hold the power button to open Zenosyne’s shortcuts. With the tilt menu off, it opens Zenosyne directly or shows today’s schedule on the lock screen.";
 	rsx! {
 		if heading {
-			crate::sleep::InfoTitle { title: "Power button", info: HOW_IT_WORKS }
+			crate::sleep::InfoTitle { title: "Power button", info: HOW_IT_WORKS, sub: true }
 		} else {
 			p { class: "hint", "{HOW_IT_WORKS}" }
 		}

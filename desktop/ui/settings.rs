@@ -124,16 +124,17 @@ fn days_shown<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 pub fn view<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 	let content = column![
 		section("Preferences", preferences(state, metrics), metrics),
+		// The phone has its own in the same place.
+		section(
+			"Desktop preferences",
+			desktop_preferences(state, metrics),
+			metrics
+		),
 		// The phone has the same section, and shares what is chosen in it.
 		section_with_info(
 			footer::NAVIGATION_PREFERENCES,
 			super::bottom_navigation::INFO,
 			super::bottom_navigation::view(state, metrics),
-			metrics
-		),
-		section(
-			"Desktop preferences",
-			desktop_preferences(state, metrics),
 			metrics
 		),
 		section("Calendar", calendar(state, metrics), metrics),
@@ -1828,8 +1829,9 @@ mod tests {
 		let metrics = Metrics::of(size);
 		let mut ui = Simulator::with_size(Settings::default(), size, view(&state, &metrics));
 		let positions: Vec<_> = [
-			"Navigation preferences",
+			"Preferences",
 			"Desktop preferences",
+			"Navigation preferences",
 			"Google Calendar",
 			"Reminders",
 			"Google Tasks",

@@ -1,4 +1,4 @@
-//! Settings → Power button → the menu that holding it shows, drawn as it
+//! Settings → Phone preferences → Power button → the menu that holding it shows, drawn as it
 //! appears. Tap a button, then what it should do.
 use super::*;
 use crate::app::quick_menu::picture;
@@ -38,14 +38,16 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 		if picked.is_some() {
 			crate::back::Back { undo: move |()| selected.set(None) }
 		}
-		sleep::InfoTitle {
-			title: "Tilt menu",
-			info: "Hold the power button to show eight shortcuts. Keep the phone tilted toward one until the ring around it is full, and it opens. You can also tap one. How far to tilt and how soon it opens are under Preferences.",
-			sub: true,
-		}
-		label { class: "settings-field",
-			span { "Show the tilt menu" }
+		div { class: "settings-field",
+			div { class: "settings-title",
+				label { r#for: "settings-tilt-menu", "Show the tilt menu" }
+				Info {
+					title: "Tilt menu",
+					text: "Hold the power button to show eight shortcuts. Keep the phone tilted toward one until the ring around it is full, and it opens. You can also tap one.",
+				}
+			}
 			input {
+				id: "settings-tilt-menu",
 				r#type: "checkbox",
 				checked: settings.on,
 				onchange: move |event| edit.call(TiltEdit::On(event.checked())),
@@ -96,6 +98,20 @@ pub(super) fn TiltMenu(config: Signal<Config>) -> Element {
 					"Put the usual buttons back"
 				}
 			}
+			{preference_choice(
+				"settings-tilt-sensitivity",
+				"Rotation sensitivity",
+				menu::Tilt::ALL,
+				settings.tilt,
+				move |value| edit.call(TiltEdit::Tilt(value)),
+			)}
+			{preference_choice(
+				"settings-tilt-speed",
+				"Opening speed",
+				menu::Speed::ALL,
+				settings.speed,
+				move |value| edit.call(TiltEdit::Speed(value)),
+			)}
 		}
 		if let Some(message) = error() {
 			p { class: "error-text", role: "alert", "{message}" }
@@ -177,5 +193,30 @@ mod tests {
 		let html = dioxus_ssr::render(&dom);
 		assert!(html.contains("Show the tilt menu"));
 		assert!(!html.contains("tilt-button"));
+		assert!(!html.contains("Opening speed"), "{html}");
+	}
+
+	#[test]
+	fn how_far_to_tilt_and_how_soon_it_opens_are_under_the_menu() {
+		let mut settings = Settings::default();
+		settings.edit(TiltEdit::Speed(menu::Speed::Fast));
+		let mut dom = VirtualDom::new_with_props(app, settings);
+		dom.rebuild_in_place();
+		let html = dioxus_ssr::render(&dom);
+		let places = ["tilt-button", "Rotation sensitivity", "Opening speed"]
+			.map(|label| html.find(label).expect(label));
+		assert!(places.is_sorted(), "{html}");
+		for (id, chosen) in [
+			("settings-tilt-sensitivity", "Medium"),
+			("settings-tilt-speed", "Fast"),
+		] {
+			let (_, select) = html.split_once(&format!("id=\"{id}\"")).unwrap();
+			let select = select.split_once("</select>").unwrap().0;
+			assert_eq!(select.matches("<option").count(), 3, "{select}");
+			assert!(
+				select.contains(&format!("value=\"{chosen}\" selected")),
+				"{select}"
+			);
+		}
 	}
 }
