@@ -123,8 +123,8 @@ something before the form opens:
 
 The bottom bar is in thirds, on the desktop and on Android, with a wide button in
 each: **Logs**, the same switch between Tasks and the timeline as at the top left,
-and **Add**, which opens the form. [You can change all of them](#bottom-navigation).
-Where two thirds meet there is a round button. Press one and rungs of
+and **More**, which opens a menu of other pages.
+[You can change all of them](#bottom-navigation). Where two thirds meet there is a round button. Press one and rungs of
 circles fan out above it. Slide toward a circle until it is highlighted, then let
 go. For the first rung the direction is what counts, so a short flick is enough;
 slide further for the next ones. You can also tap or click the button and then a
@@ -142,8 +142,8 @@ finger cancels too.
   phone, so on the desktop their circles are dimmed and say so.
 - The **right button** has the calendar's views above it: **Multi-day**, then
   **Month**, then **Agenda**. Beside them are **Timer** and [**Me**](./me.md) on
-  the first rung, **Life** and **People** on the second, and [**Notes**](./notes.md)
-  at the top left.
+  the first rung, **Life** and **People** on the second, and [**Notes**](./notes.md),
+  **Quick Note** and [**Boards**](./dashboards.md) on the third.
 
 Each **wide button** can have a menu of its own. Hold the button, slide up from it,
 or on the desktop right-click it. A shadow rises inside the button, and then the

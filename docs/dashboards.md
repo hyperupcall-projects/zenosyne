@@ -1,6 +1,6 @@
 # Dashboards
 
-**More → Dashboards** on the desktop and the phone shows the
+**Boards** in the [quick menu](./tasks.md#the-quick-menu) of both apps shows the
 [numbers Zenosyne records](./metrics.md) as charts, side by side, on as many
 dashboards as you like.
 

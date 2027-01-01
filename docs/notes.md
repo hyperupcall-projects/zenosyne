@@ -6,8 +6,8 @@ An open note takes the whole page, and Back returns to the list. A note opened
 from an event, time block, task or habit covers the screen, and Back returns to
 what it was opened from.
 
-Notes are separate from **More → Notepad**, which is also written in Markdown
-and has the same **Edit** and **View** tabs.
+Notes are separate from **Quick Note** in the quick menu, which is also written in
+Markdown and has the same **Edit** and **View** tabs.
 
 ## Storage
 

@@ -176,7 +176,7 @@ fn toggling_travel_turns_the_day_view_trips_on_and_off() {
 	assert!(!state.travel.show);
 }
 
-/// Travel appears below Dashboards in More and opens the Travel screen.
+/// Travel appears below Measurements in More and opens the Travel screen.
 #[test]
 fn the_travel_item_is_in_the_more_menu() -> Result<(), Error> {
 	for width in WIDTHS {
@@ -185,9 +185,9 @@ fn the_travel_item_is_in_the_more_menu() -> Result<(), Error> {
 		let mut ui = render(&state, Size::new(width, 400.0));
 
 		let travel = ui.find("Travel").expect("Travel item").bounds();
-		let dashboards = ui.find("Dashboards").expect("Dashboards item").bounds();
+		let measurements = ui.find("Measurements").expect("Measurements item").bounds();
 		assert!(
-			dashboards.y + dashboards.height <= travel.y,
+			measurements.y + measurements.height <= travel.y,
 			"order at {width}px"
 		);
 
