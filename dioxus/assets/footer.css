@@ -1,0 +1,287 @@
+/* ------------------------------------------------------------- added sheets */
+
+/* The desktop's panel footer, in thirds: usually what is happening in the
+   background (or Logs), the switch between Tasks and the timeline, and the Add
+   button. A quick menu's button stands between each. */
+.panel-footer,
+.hold-menu {
+    /* What a quick menu's button and the air beside it take of the bar. */
+    --quick-space: 58px;
+    /* Half of such a button. */
+    --round: 24px;
+}
+
+.panel-footer {
+    flex: none;
+    position: relative;
+    display: flex;
+    height: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
+    box-sizing: content-box;
+    background: var(--card);
+    border-top: 1px solid var(--edge);
+    container-type: inline-size;
+    box-shadow: var(--shadow-bar-up);
+}
+
+/* The bar goes on around the round buttons where they rise out of it. Within the
+   bar there is no such ring, so that a pressed button is shaded right up to them. */
+.panel-footer::before {
+    --ring: calc(var(--round) + 4px);
+    --ring-at: calc(100% + var(--footer-height) - var(--round));
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: var(--round);
+    background:
+        radial-gradient(circle at calc(100% / 3) var(--ring-at), var(--card) calc(var(--ring) - 0.5px), transparent var(--ring)),
+        radial-gradient(circle at calc(200% / 3) var(--ring-at), var(--card) calc(var(--ring) - 0.5px), transparent var(--ring));
+    pointer-events: none;
+}
+
+/* The round buttons' middles are at a third and two thirds of the bar. The wide
+   ones meet there, underneath them, and so a background ends at a round button's
+   own edge; their contents keep clear of it. "Retrying..." and its picture need
+   about 104px, so on a phone the picture makes way while something is happening,
+   and on a bar too narrow for any label only the pictures are left. The buttons
+   keep their names in aria-label. */
+@container (max-width: 420px) {
+    .panel-activity.busy > svg {
+        display: none;
+    }
+}
+
+@container (max-width: 280px) {
+    .panel-activity.busy > svg {
+        display: block;
+    }
+
+    .panel-activity > span,
+    .panel-more > span,
+    .panel-add > span,
+    .panel-wide > .panel-wide-name {
+        display: none;
+    }
+}
+
+.panel-activity,
+.panel-switch,
+.panel-more,
+.panel-add,
+.panel-wide {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 0 0 calc(100% / 3);
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 4px;
+    overflow: hidden;
+    /* The background goes on down to the foot of the screen. */
+    border: 0 solid transparent;
+    border-bottom-width: env(safe-area-inset-bottom, 0px);
+    border-radius: 0;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    /* A tap is over before the press could be seen, so the shade fades out
+       after it rather than vanishing with it. */
+    transition: background-color 220ms ease-out;
+}
+
+.panel-switch {
+    padding: 0;
+}
+
+.panel-footer > :first-child {
+    padding-right: calc(var(--quick-space) / 2 + 4px);
+}
+
+.panel-footer > :last-child {
+    padding-left: calc(var(--quick-space) / 2 + 4px);
+}
+
+/* The middle one has less room, between two round buttons. */
+.panel-footer > .panel-middle {
+    flex: 1;
+    gap: 4px;
+    padding: 0 calc(var(--quick-space) / 2);
+    font-size: 14px;
+}
+
+.panel-footer > .panel-middle.panel-activity.busy {
+    font-size: 12px;
+}
+
+/* A name that does not fit beside its picture goes onto a second line, which
+   is out of sight below the bar. */
+.panel-wide {
+    flex-wrap: wrap;
+    align-content: flex-start;
+}
+
+.panel-wide-picture {
+    display: grid;
+    place-items: center;
+    height: 100%;
+}
+
+.panel-wide-picture svg {
+    width: 23px;
+    height: 23px;
+}
+
+.panel-wide-name {
+    line-height: var(--footer-height);
+}
+
+.panel-wide[aria-current] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+.panel-wide:enabled:active:not([data-hold]) {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-more svg {
+    flex: none;
+    width: 23px;
+    height: 23px;
+}
+
+.panel-more[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+.panel-more:active:not([data-hold]) {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+/* The switch at the top left, in a bar a little less tall. */
+.nav-agenda-tasks-icons {
+    display: contents;
+}
+
+.panel-switch .nav-agenda-tasks-icons {
+    display: block;
+    position: relative;
+    width: 38px;
+    height: 28px;
+}
+
+.panel-switch .nav-agenda-tasks-main {
+    top: 2px;
+    left: 3px;
+}
+
+.panel-switch .nav-agenda-tasks-main svg {
+    width: 23px;
+    height: 23px;
+}
+
+.panel-switch .nav-agenda-tasks-corner {
+    bottom: 0;
+}
+
+.panel-switch .nav-agenda-tasks-corner svg {
+    width: 12px;
+    height: 12px;
+}
+
+.panel-switch[data-active="true"] {
+    background: var(--accent-soft);
+}
+
+.panel-switch:active:not([data-hold]) {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-activity.attention {
+    background: var(--warning-soft);
+    color: var(--on-warning-soft);
+}
+
+/* The pictures nearly fill the bar: the logs are painted in layers of
+   color, and the hand is filled in an emoji's yellow. */
+.panel-footer-icon {
+    flex: none;
+    width: 23px;
+    height: 23px;
+}
+
+.panel-footer-icon.manual {
+    color: var(--footer-manual);
+}
+
+.panel-footer-fill {
+    fill: var(--footer-manual-fill);
+}
+
+.panel-activity:active:not([data-hold]),
+.panel-activity[aria-expanded="true"] {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+/* A failure is in the log and has not been opened yet. */
+.panel-activity.error {
+    background: color-mix(in srgb, var(--danger) 25%, var(--card));
+}
+
+.panel-activity.error:active:not([data-hold]),
+.panel-footer .panel-activity.error[data-tapped],
+.panel-activity.error[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--danger) 25%, var(--footer-pressed));
+}
+
+.panel-add:enabled:active:not([data-hold]) {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-add:disabled,
+.panel-wide:disabled {
+    background: var(--card);
+    color: var(--muted);
+    cursor: default;
+}
+
+.panel-add:disabled .panel-footer-icon,
+.panel-wide:disabled svg {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+/* A wide button that can be held is not shaded as it is pressed, as nobody can tell
+   yet what the press will be. A hold is shown by the shadow alone, a tap by the
+   shade alone as it ends. One whose boxes are open is as plain as they are. */
+.panel-footer [data-hold] {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.panel-footer [data-tapped] {
+    background: var(--footer-pressed);
+    transition: none;
+}
+
+.panel-footer [data-hold][data-held] {
+    background: var(--card);
+    transition: none;
+}
+

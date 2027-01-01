@@ -1,4 +1,5 @@
-//! The stylesheet: `assets/day.css`, under the variables it is written in.
+//! The stylesheet: the files in `assets/`, one for each part of the app, under
+//! the variables they are written in.
 //!
 //! The values come from `zenosyne_core::theme`, the same place the iced app's
 //! widget styles get them, so the two apps cannot drift apart.
@@ -20,7 +21,54 @@ use zenosyne_core::timeblocking::Priority;
 
 use crate::css_color;
 
-const LAYOUT: &str = include_str!("../assets/day.css");
+/// The app's own sheets. A later one wins over an earlier one where both style
+/// the same thing, so the order matters.
+const LAYOUT: &str = concat!(
+	include_str!("../assets/base.css"),
+	include_str!("../assets/navigation.css"),
+	include_str!("../assets/buttons.css"),
+	include_str!("../assets/day_header.css"),
+	include_str!("../assets/banners.css"),
+	include_str!("../assets/day_body.css"),
+	include_str!("../assets/day_grid.css"),
+	include_str!("../assets/tasks.css"),
+	include_str!("../assets/states.css"),
+	include_str!("../assets/dialogs.css"),
+	include_str!("../assets/calendars.css"),
+	include_str!("../assets/timetables.css"),
+	include_str!("../assets/settings.css"),
+	include_str!("../assets/fan.css"),
+	include_str!("../assets/settings_rows.css"),
+	include_str!("../assets/editors.css"),
+	include_str!("../assets/time_span.css"),
+	include_str!("../assets/recurrence.css"),
+	include_str!("../assets/people.css"),
+	include_str!("../assets/wide_windows.css"),
+	include_str!("../assets/footer.css"),
+	include_str!("../assets/hold_menu.css"),
+	include_str!("../assets/quick_menu.css"),
+	include_str!("../assets/log.css"),
+	include_str!("../assets/add_sheet.css"),
+	include_str!("../assets/more_menu.css"),
+	include_str!("../assets/travel.css"),
+	include_str!("../assets/notes.css"),
+	include_str!("../assets/habits.css"),
+	include_str!("../assets/planning.css"),
+	include_str!("../assets/sleep.css"),
+	include_str!("../assets/setup.css"),
+	include_str!("../assets/warnings.css"),
+	include_str!("../assets/calendar_gestures.css"),
+	include_str!("../assets/alarms.css"),
+	include_str!("../assets/create.css"),
+	include_str!("../assets/create_preview.css"),
+	include_str!("../assets/about.css"),
+	include_str!("../assets/reminders.css"),
+	include_str!("../assets/assist.css"),
+	include_str!("../assets/clock_rail.css"),
+	include_str!("../assets/timeline_actions.css"),
+	include_str!("../assets/task_bulk.css"),
+	include_str!("../assets/task_lists.css"),
+);
 const CLOCK: &str = include_str!("../assets/clock.css");
 const FOCUS: &str = include_str!("../assets/focus.css");
 const SCREEN_TIME: &str = include_str!("../assets/screen_time.css");
@@ -145,7 +193,7 @@ impl EventPalette {
 
 	/// Emit concrete colors so system theme changes only have to select a scheme.
 	///
-	/// Only custom properties go inline; `day.css` paints with them. Android's
+	/// Only custom properties go inline; the stylesheet paints with them. Android's
 	/// WebView dropped an inline `background:var(...)` from blocks whose style
 	/// a re-layout patched, leaving them transparent while the same variable
 	/// still painted their buttons from the stylesheet.

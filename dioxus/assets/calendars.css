@@ -1,0 +1,42 @@
+/* ---------------------------------------------------------------- calendars */
+
+.source-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.source-heading {
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.source-row {
+    appearance: none;
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.source-swatch {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 1px solid var(--event-edge);
+    border-radius: var(--radius-small);
+}
+
+.travel-source-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+

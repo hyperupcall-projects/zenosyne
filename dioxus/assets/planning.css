@@ -1,0 +1,472 @@
+/* ------------------------------------------------------------------ planning */
+
+.plan-page {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 10px 10px 84px;
+}
+
+.plan-sort {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.plan-sort .client-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.plan-section-title {
+    margin: 0;
+    font-size: 14px;
+}
+
+.plan-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.plan-card {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 6px 8px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.plan-card:active {
+    background: var(--pressed);
+}
+
+.plan-card-title {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.search-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.search-heading {
+    margin: 0;
+    font-size: 15px;
+}
+
+.search-fields .editor-label {
+    font-weight: 400;
+}
+
+.calendar-zoom {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Drop the captions before moving buttons into More. */
+@media (max-width: 520px) {
+    .nav-card {
+        padding-inline: 4px;
+    }
+
+    .nav-row {
+        gap: 2px;
+    }
+
+    .nav-card .nav-tab {
+        font-size: 13px;
+    }
+
+    .nav-card .nav-tab:not(.nav-icon),
+    .plan-main {
+        padding-inline: 4px;
+    }
+
+    .plan-toggle {
+        min-width: 30px;
+    }
+}
+
+@media (max-width: 405px) {
+    .plan-label {
+        display: none;
+    }
+
+    .plan-main {
+        padding-inline: 0;
+    }
+}
+
+/* While something is running, its button takes the place of the tree. */
+@media (max-width: 345px) {
+    .nav-row:has(.nav-clock) .nav-life {
+        display: none;
+    }
+
+    :root:has(.nav-clock) .more-tile.more-tree {
+        display: flex;
+    }
+}
+
+@media (max-width: 308px) {
+    .nav-card .nav-life,
+    .nav-card .nav-clock {
+        display: none;
+    }
+
+    .more-tile.more-tree {
+        display: flex;
+    }
+
+    .panel-footer .nav-more.life-selected {
+        background: var(--accent-soft);
+        color: var(--on-accent-soft);
+    }
+}
+
+@media (max-width: 270px) {
+    .nav-card {
+        padding-inline: 2px;
+    }
+
+    .nav-card .nav-icon,
+    .nav-card .nav-caption,
+    .plan-toggle {
+        min-width: 30px;
+        width: 30px;
+    }
+
+    .plan-menu .nav-caption {
+        width: 100%;
+    }
+
+    .nav-card .nav-agenda-tasks {
+        width: 40px;
+    }
+}
+
+@media (max-width: 219px) {
+    .nav-card > .nav-row {
+        flex-wrap: wrap;
+    }
+}
+
+/* Phone planner: a compact date navigator and one shared time gutter. Like
+   the Do grid, it runs from edge to edge and down to the footer. */
+.mobile-planner {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--card);
+    border-top: 1px solid var(--edge);
+}
+
+.planner-controls:has(> .planner-heading) {
+    flex-wrap: nowrap;
+}
+
+
+.planner-controls > .planner-heading {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.planner-controls:has(> .planner-heading) .actions-menu {
+    left: auto;
+    right: 0;
+}
+
+.planner-count { display: flex; gap: 2px; }
+.planner-count .nav-tab { min-height: 32px; padding: 4px 10px; }
+.planner-days-select { margin-left: auto; }
+.planner-weekdays, .planner-dates { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.planner-weekdays { flex: none; color: var(--muted); text-align: center; font-size: 11px; padding: 3px 0; }
+.planner-dates { flex: none; }
+.planner-date {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    min-width: 0;
+    min-height: 36px;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+}
+.planner-number { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; }
+.planner-date.outside { color: var(--muted); }
+.planner-date.today .planner-number { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.planner-date.selected .planner-number { background: var(--accent); color: var(--on-accent); }
+.planner-date:active { background: var(--edge); }
+.planner-expand {
+    flex: none;
+    border: 0;
+    border-bottom: 1px solid var(--edge);
+    background: transparent;
+    color: var(--muted);
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 10px;
+    cursor: pointer;
+}
+.planner-handle { width: 28px; height: 4px; border-radius: 999px; background: var(--edge); }
+.planner-message { padding: 8px; margin: 0; }
+.planner-schedule { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-top: 2px solid var(--edge-strong); }
+.planner-schedule[data-calendar-swipe] { touch-action: pan-y; }
+.planner-column-heads { display: grid; max-height: 22dvh; }
+.planner-swipe-window { position: relative; min-width: 0; overflow: clip; }
+.planner-swipe-window::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    border-inline-end: 1px solid var(--edge);
+    pointer-events: none;
+}
+.planner-swipe-track {
+    display: grid;
+    height: 100%;
+    grid-auto-flow: column;
+    grid-auto-columns: calc(100% / var(--planner-days));
+}
+.planner-schedule[data-calendar-swipe] .planner-swipe-track {
+    transform: translate3d(calc(-100% / var(--planner-days) + var(--calendar-swipe-x, 0px)), 0, 0);
+}
+.planner-column-head { min-width: 0; display: flex; flex-direction: column; }
+.planner-column-head .day-strip-items { flex: 1; gap: 2px; padding-inline: 3px; }
+.planner-column-head .all-day-chip { min-height: 24px; padding: 3px; font-size: 11px; }
+.planner-timeline { display: grid; }
+.planner-day-grid { border-left: 1px solid var(--edge); }
+.planner-day-grid .half-hour { border-top-style: dotted; opacity: .6; }
+.planner-schedule[data-days="3"] .event-title, .planner-schedule[data-days="3"] .event-time { font-size: 11px; }
+.planner-schedule .grid-event { padding-left: 3px; padding-right: 3px; }
+.planner-schedule .grid-event.has-check,
+.planner-column-head .all-day-chip.has-check { padding: 0; }
+
+/* The completion checkbox sits in the top-right corner of a task, as on the desktop. */
+.event-check {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    flex: none;
+}
+.event-check:disabled { cursor: not-allowed; opacity: 0.6; }
+.event-check-box {
+    width: 14px;
+    height: 14px;
+    max-width: calc(100% - 4px);
+    max-height: calc(100% - 4px);
+    box-sizing: border-box;
+    border: 1.2px solid currentColor;
+    border-radius: var(--radius-mark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.event-check-tick { width: 14px; height: 14px; opacity: 0; }
+.event-check[aria-pressed="true"] .event-check-tick,
+.event-check:active .event-check-tick { opacity: 1; }
+.event-check:focus-visible .event-check-box { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.grid-event.has-check {
+    padding: 0;
+    cursor: default;
+}
+/* The words keep out of the checkbox's lane, but the event opens from
+   anywhere but the checkbox, so the space below it is free to draw over. */
+.grid-event.has-check .event-open {
+    appearance: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0 calc(var(--check-lane) + var(--event-pad-right)) 0 var(--event-pad-left);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    overflow: hidden;
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    color: inherit;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
+/* A square in the top-right corner, as on the desktop. */
+.grid-event.has-check .event-check {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--check-lane);
+    aspect-ratio: 1;
+    max-height: 100%;
+}
+.all-day-chip.has-check {
+    display: flex;
+    align-items: stretch;
+    padding: 0;
+    cursor: default;
+}
+.all-day-chip.has-check .event-open {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    margin: 0;
+    padding: 4px 0 4px 8px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.all-day-chip.has-check .event-check { width: 36px; }
+.schedule-line { display: flex; align-items: center; min-width: 0; }
+.schedule-line .schedule-row { flex: 1; width: auto; }
+.schedule-line .event-check { width: 40px; align-self: stretch; }
+.schedule-entry:has(.schedule-row.past) .event-check { opacity: 0.4; }
+.agenda-line.editor-pick { padding: 0 0 0 10px; gap: 0; }
+.agenda-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    padding: 6px 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.agenda-line .event-check { width: 40px; }
+.month-mode .full-month { flex: 1; min-height: 0; grid-auto-rows: minmax(60px, 1fr); overflow-y: auto; padding-bottom: 64px; touch-action: pan-y; }
+.full-month .planner-date { align-items: stretch; border-top: 1px solid var(--edge); border-right: 1px solid var(--edge); }
+.full-month .planner-number { align-self: center; flex: none; }
+.month-preview { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 2px solid; padding-left: 3px; text-align: left; font-size: 10px; }
+.month-more { color: var(--muted); font-size: 9px; text-align: left; padding-left: 3px; }
+@media (max-height: 600px) {
+    .planner-date { min-height: 28px; }
+    .planner-number { width: 25px; height: 25px; }
+}
+
+/* Schedule: date gutter, calendar color, time and title. */
+.schedule-list { overflow-y: auto; min-height: 0; flex: 1; }
+.schedule-day { display: grid; grid-template-columns: 150px minmax(0, 1fr); border-bottom: 1px solid var(--edge); padding: 14px 8px; }
+.schedule-date { align-self: start; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: inherit; padding: 6px; text-transform: uppercase; font-size: 12px; cursor: pointer; }
+.schedule-day-number { font-size: 24px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; }
+.schedule-date.today { color: var(--accent); }
+.schedule-date.today .schedule-day-number { background: var(--accent); color: var(--on-accent, white); }
+.schedule-rows { min-width: 0; }
+.schedule-row { display: grid; grid-template-columns: 12px 180px minmax(0, 1fr); align-items: center; gap: 20px; width: 100%; padding: 10px 12px; min-height: 40px; background: none; color: inherit; border: 0; border-radius: var(--radius-row); text-align: left; cursor: pointer; font: inherit; }
+.schedule-row:hover, .schedule-row:focus-visible { background: var(--hover); }
+.schedule-dot { width: 12px; height: 12px; border-radius: 50%; }
+.schedule-title { overflow-wrap: anywhere; }
+.schedule-row.past { opacity: .4; }
+.schedule-now { position: relative; height: 1px; background: #e53935; margin: 2px 0; }
+.schedule-now::before { content: ''; position: absolute; top: -5px; left: -5px; width: 11px; height: 11px; border-radius: 50%; background: #e53935; }
+.schedule-empty { padding: 10px 12px; }
+@media (max-width: 600px) {
+  .schedule-day { grid-template-columns: 64px minmax(0,1fr); padding: 12px 4px; }
+  .schedule-date { flex-direction: column; gap: 2px; font-size: 10px; padding: 4px 0; }
+  .schedule-row { grid-template-columns: 10px minmax(0,1fr); gap: 4px 12px; padding: 9px 10px; border-radius: var(--radius-row); }
+  .schedule-dot { grid-row: 1 / 3; width: 10px; height: 10px; }
+  .schedule-time { grid-column: 2; font-size: 12px; }
+  .schedule-title { grid-column: 2; font-size: 14px; }
+}
+
+/* A wide window keeps the list beside the open contact, each scrolling alone. */
+@media (min-width: 821px) {
+    .people-body {
+        flex-direction: row;
+        align-items: stretch;
+        overflow: hidden;
+        padding: 0;
+        gap: 0;
+    }
+
+    .people-body > .people-list,
+    .people-body[data-open="true"] > .people-list {
+        display: flex;
+        flex: none;
+        width: 360px;
+        overflow-y: auto;
+        padding: 12px;
+        border-right: 1px solid var(--hairline);
+    }
+
+    .people-body[data-open="false"] > .people-list {
+        flex: 1;
+        width: auto;
+        border-right: none;
+    }
+
+    .people-detail {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+    }
+}
+
+[data-sending="true"] {
+  outline: 2px solid var(--pending-border);
+  outline-offset: -2px;
+  font-style: italic;
+  /* Keep the locked item hit-testable so its cursor can be displayed. */
+  cursor: not-allowed !important;
+}
+
+[data-sending="true"] * {
+  font-style: italic;
+  pointer-events: none;
+}
+
+/* A new task only on this device looks the same, but can still be used. */
+[data-unsynced="true"] {
+  outline: 2px solid var(--pending-border);
+  outline-offset: -2px;
+  font-style: italic;
+}
+
+[data-unsynced="true"] * {
+  font-style: italic;
+}
+

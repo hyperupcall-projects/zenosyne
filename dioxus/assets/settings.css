@@ -1,0 +1,259 @@
+/* ---------------------------------------------------------------- settings */
+
+.settings-page,
+.life-page {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* A page that has the whole screen between the navigation and the footer: a
+   title with its buttons, over what scrolls. */
+.full-page {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.full-page-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 4px;
+}
+
+.full-page-head h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 20px;
+}
+
+/* Centered by its padding, so that the whole width scrolls. */
+.full-page-body {
+    padding-inline: max(12px, calc(50% - 346px));
+    padding-bottom: 28px;
+}
+
+.full-page-body > * {
+    flex: none;
+}
+
+.settings-page-title {
+    flex: none;
+    margin: 0;
+    padding: 12px 12px 4px;
+    font-size: 20px;
+}
+
+.settings-form {
+    margin-top: 0;
+}
+
+.settings-form label,
+.settings-body label {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.settings-body,
+.life-areas {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    background: var(--bg);
+    color: var(--text);
+    scrollbar-gutter: stable;
+}
+
+.settings-section,
+.life-area {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+}
+
+.life-area {
+    overflow-wrap: anywhere;
+}
+
+.life-area h2,
+.life-area h3,
+.life-area p,
+.life-area ul {
+    margin: 0;
+}
+
+.life-area h2 {
+    font-size: 16px;
+}
+
+.life-area h3 {
+    font-size: 14px;
+}
+
+.life-area ul {
+    padding-inline-start: 20px;
+}
+
+.life-group {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.life-group h2,
+.life-objective :is(h3, p) {
+    margin: 0;
+}
+
+.life-group h2 {
+    padding-top: 6px;
+    font-size: 15px;
+}
+
+.life-count {
+    margin-left: 6px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.life-focus {
+    margin: 0;
+    padding-inline-start: 20px;
+}
+
+.life-objective {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+}
+
+.life-objective-head,
+.life-objective-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.life-objective h3 {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+}
+
+.life-milestones {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.life-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    margin: 0;
+}
+
+.life-facts dd {
+    margin: 0;
+    color: var(--on-card);
+}
+
+.life-objective-foot span:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.life-pace {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--hairline);
+    font-size: 12px;
+}
+
+.life-pace[data-tone="good"] { background: color-mix(in srgb, var(--success) 25%, var(--card)); }
+.life-pace[data-tone="warn"] { background: color-mix(in srgb, var(--warning) 25%, var(--card)); }
+.life-pace[data-tone="bad"] { background: color-mix(in srgb, var(--danger) 25%, var(--card)); }
+.life-pace[data-tone="accent"] { background: color-mix(in srgb, var(--accent) 25%, var(--card)); }
+
+.life-progress {
+    height: 6px;
+    overflow: hidden;
+    background: var(--hairline);
+    border-radius: 999px;
+}
+
+.life-progress div {
+    height: 100%;
+    border-radius: inherit;
+}
+
+.settings-section .settings-heading {
+    margin: 0;
+    color: var(--on-card);
+}
+
+.settings-section .hint {
+    margin: 0;
+}
+
+.settings-field {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.settings-field > label,
+.settings-field > .settings-title > label {
+    color: var(--on-card);
+    overflow-wrap: anywhere;
+}
+
+/* A box about a field opens under all of it: from the end of its label there
+   is no room to either side. */
+.settings-field:has(> .settings-title) {
+    position: relative;
+}
+
+.settings-field .settings-info {
+    position: static;
+}
+
+.settings-field .settings-info p {
+    top: 100%;
+    left: 0;
+    right: 0;
+    width: auto;
+}
+

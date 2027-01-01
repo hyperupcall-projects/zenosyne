@@ -1,0 +1,250 @@
+.note-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.note-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: var(--radius-row);
+    text-align: left;
+}
+
+.note-card-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.note-attach-button {
+    align-self: flex-start;
+}
+
+.note-attach-backdrop {
+    z-index: 90;
+}
+
+.note-attach-dialog {
+    width: min(400px, 100%);
+    max-height: min(600px, 85dvh, 100%);
+}
+
+.note-attach-controls {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+}
+
+.note-attach-list {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 12px 12px;
+}
+
+.note-attach-list .note-card {
+    flex: none;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.note-attach-dialog button:focus-visible {
+    outline: 2px solid var(--on-card);
+    outline-offset: -3px;
+}
+
+.note-card-preview,
+.note-card-state {
+    font-size: 12px;
+    opacity: 0.75;
+    overflow-wrap: anywhere;
+}
+
+.note-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.note-card > .note-tags {
+    margin-top: 4px;
+}
+
+/* Tinted from the text, so it suits every color a note can have. */
+.note-tag {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    padding: 2px 8px;
+    border: none;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.note-surface .note-tag {
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+.note-surface .note-tag:has(> .note-tag-remove) {
+    padding-right: 0;
+}
+
+.note-tag-remove {
+    align-self: stretch;
+    width: 34px;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.note-surface .note-tag-add {
+    border: 1px dashed color-mix(in srgb, currentColor 55%, transparent);
+    background: none;
+}
+
+.note-surface :is(.note-tag-add, .note-tag-remove):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+    border-radius: 999px;
+}
+
+.note-tag-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.note-tag-form .client-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.note-surface {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-row);
+}
+
+/* An open note's text takes what room the screen has left. */
+.full-page-body > .note-surface {
+    flex: 1 0 auto;
+}
+
+.note-surface > :is(.note-text, .note-view) {
+    flex: 1 0 auto;
+}
+
+.note-title {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.note-text {
+    min-height: 40vh;
+    background: transparent;
+    border-color: transparent;
+    color: inherit;
+    resize: vertical;
+}
+
+.note-text::placeholder {
+    color: inherit;
+    opacity: 0.65;
+}
+
+.note-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.note-swatch {
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--edge);
+    border-radius: 50%;
+}
+
+.note-swatch[aria-pressed="true"] {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.note-view {
+    min-height: 40vh;
+    overflow-wrap: anywhere;
+}
+
+.note-view p {
+    margin: 0 0 8px;
+}
+
+.note-view blockquote {
+    margin: 0 0 8px;
+    padding-left: 10px;
+    border-left: 3px solid rgba(0, 0, 0, 0.3);
+}
+
+.note-view pre {
+    margin: 0 0 8px;
+    padding: 8px;
+    overflow-x: auto;
+    border-radius: var(--radius-control);
+    background: rgba(0, 0, 0, 0.08);
+}
+
+.note-view pre, .note-view pre code {
+    font-family: "Zenosyne Sans Mono", monospace;
+}
+
+.note-h {
+    margin: 4px 0 8px;
+    font-weight: 700;
+}
+
+.note-h1 { font-size: 22px; }
+.note-h2 { font-size: 19px; }
+.note-h3 { font-size: 16px; }
+.note-h4 { font-size: 14px; }
+
+.note-item {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.note-mark {
+    flex: none;
+}
+
+.note-run.bold { font-weight: 700; }
+.note-run.italic { font-style: italic; }
+.note-run.strike { text-decoration: line-through; }
+
+.note-run.code {
+    padding: 0 3px;
+    border-radius: var(--radius-mark);
+    background: rgba(0, 0, 0, 0.08);
+    font-family: "Zenosyne Sans Mono", monospace;
+}
+

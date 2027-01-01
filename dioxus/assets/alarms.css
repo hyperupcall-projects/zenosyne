@@ -1,0 +1,144 @@
+/* A saved alarm. Only its dot and pill take a tap above the events. */
+.alarm-mark {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 34;
+    height: 2px;
+    background: var(--alarm);
+    pointer-events: none;
+}
+.alarm-mark-dot {
+    position: absolute;
+    left: calc(var(--needle-radius) * -1);
+    top: calc(1px - var(--needle-radius));
+    width: calc(var(--needle-radius) * 2);
+    height: calc(var(--needle-radius) * 2);
+    border-radius: 50%;
+    background: var(--alarm);
+    pointer-events: auto;
+    cursor: pointer;
+}
+.alarm-mark-dot::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+}
+.alarm-mark-pill {
+    appearance: none;
+    position: absolute;
+    right: 10px;
+    bottom: 3px;
+    max-width: calc(100% - 20px);
+    padding: 1px 6px;
+    overflow: hidden;
+    border: none;
+    border-radius: 999px;
+    background: var(--alarm);
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.alarm-mark.below .alarm-mark-pill { top: 4px; bottom: auto; }
+.alarm-line-target {
+    appearance: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 24px;
+    padding: 0;
+    transform: translateY(-50%);
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+.alarm-countdown { display: grid; gap: 2px; }
+.alarm-countdown strong { color: var(--alarm); font-size: 19px; }
+.alarm-field, .alarm-slider { display: grid; gap: 4px; font-size: 14px; }
+.alarm-slider input { width: 100%; min-height: 32px; margin: 0; accent-color: var(--alarm); }
+.alarm-editor-heading { margin: 4px 0 0; font-size: 15px; }
+.alarm-section {
+    display: grid;
+    gap: 8px;
+    padding-left: 12px;
+    border-left: 2px solid var(--hairline);
+}
+.alarm-editor-actions {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--hairline);
+}
+.alarm-editor-actions .btn { min-width: 88px; }
+/* A ringing sleep alarm, on every screen. It sits above sheets and dialogs
+   so Stop is never hidden behind one. */
+.alarm-ringing-banner {
+    position: relative;
+    z-index: 250;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 14px;
+    background: var(--alarm);
+    color: white;
+}
+.alarm-ringing-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: white;
+    animation: pulse 1.2s ease-in-out infinite;
+}
+.alarm-ringing-label {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+.alarm-ringing-stop.btn {
+    flex: none;
+    min-height: 44px;
+    min-width: 88px;
+    border-color: white;
+    background: white;
+    color: var(--alarm);
+    font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+    .alarm-ringing-dot { animation: none; }
+}
+.placement-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    background: var(--card);
+    border-top: 2px solid var(--alarm);
+    box-shadow: var(--shadow-floating);
+}
+.range-draft-bar { border-top-color: var(--muted); }
+.placement-summary { display: grid; gap: 4px; flex: 1 1 220px; }
+.placement-summary strong { font-size: 16px; }
+.placement-actions { display: flex; gap: 8px; flex: 1 1 200px; }
+.placement-actions .primary { flex: 1; }
+.placement-bar .error-text { flex-basis: 100%; margin: 0; }
+

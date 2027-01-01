@@ -1,0 +1,205 @@
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+    appearance: none;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--on-card);
+    box-shadow: var(--shadow-button);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.btn:hover {
+    background: var(--hover);
+    border-color: var(--edge-strong);
+    box-shadow: var(--shadow-button-hover);
+}
+
+.btn:active {
+    background: var(--pressed);
+    border-color: var(--edge-strong);
+    box-shadow: var(--shadow-button-press);
+}
+
+.btn:disabled {
+    background: var(--bg);
+    border-color: var(--hairline);
+    color: var(--muted);
+    box-shadow: none;
+    cursor: default;
+}
+
+.btn.icon {
+    width: 38px;
+    padding: 0;
+    font-size: 18px;
+    line-height: 1;
+}
+
+/* Back, today and forward: smaller than the buttons around them so a
+   phone's header still fits on one line. */
+.step-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
+}
+
+.step-group > .step {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.step-group > .step + .step {
+    border-inline-start: 0;
+}
+
+.step-group > .step:first-child {
+    border-start-start-radius: var(--radius-control);
+    border-end-start-radius: var(--radius-control);
+}
+
+.step-group > .step:last-child {
+    border-start-end-radius: var(--radius-control);
+    border-end-end-radius: var(--radius-control);
+}
+
+.step-group > .step:focus-visible {
+    position: relative;
+    z-index: 1;
+}
+
+.btn.step {
+    width: 32px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.step-icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+.btn.icon .step-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.btn.icon:has(.step-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn.primary {
+    background: var(--accent);
+    border-color: var(--accent-edge);
+    color: var(--on-accent);
+}
+
+.btn.primary:hover,
+.btn.primary:active {
+    background: var(--accent-hover);
+    border-color: var(--accent-edge);
+}
+
+.btn.primary:disabled,
+.btn.danger:disabled {
+    opacity: 0.45;
+}
+
+.month-anchor .btn.today {
+    background: var(--accent-faint);
+}
+
+.month-anchor .btn.today:hover {
+    background: var(--accent-faint-hover);
+}
+
+.month-anchor .btn.today:active {
+    background: var(--accent-faint-pressed);
+}
+
+.btn.danger {
+    background: var(--danger);
+    border-color: var(--danger-edge);
+    color: var(--on-danger);
+}
+
+/* Priority colors are shared with the desktop pickers and badges. */
+:is(.btn.priority, .priority-badge)[data-priority="p1"] {
+    --priority-fill: var(--priority-p1-fill);
+    --priority-ink: var(--priority-p1-ink);
+    --priority-edge: var(--priority-p1-edge);
+}
+
+:is(.btn.priority, .priority-badge)[data-priority="p2"] {
+    --priority-fill: var(--priority-p2-fill);
+    --priority-ink: var(--priority-p2-ink);
+    --priority-edge: var(--priority-p2-edge);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p1"] {
+    --priority-fill: var(--priority-p1-selected-fill);
+    --priority-ink: var(--priority-p1-selected-ink);
+    --priority-edge: var(--priority-p1-selected-edge);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p2"] {
+    --priority-fill: var(--priority-p2-selected-fill);
+    --priority-ink: var(--priority-p2-selected-ink);
+    --priority-edge: var(--priority-p2-selected-edge);
+}
+
+.btn.priority[aria-pressed="true"][data-priority="p3"] {
+    --priority-fill: var(--pressed);
+    --priority-ink: var(--on-card);
+    --priority-edge: var(--edge-strong);
+}
+
+.btn.priority[aria-pressed="true"] {
+    border-width: 2px;
+}
+
+.btn.priority:is([data-priority="p1"], [data-priority="p2"], [aria-pressed="true"]) {
+    --priority-interaction: 0%;
+    background: color-mix(in srgb-linear, var(--priority-fill), var(--priority-ink) var(--priority-interaction));
+    border-color: var(--priority-edge);
+    color: var(--priority-ink);
+}
+
+.btn.priority:hover:not(:disabled) {
+    --priority-interaction: 3%;
+}
+
+.btn.priority:active:not(:disabled) {
+    --priority-interaction: 6%;
+}
+
+.btn.priority:disabled {
+    opacity: 0.45;
+}
+
+.priority-badge {
+    padding: 0 6px;
+    border-radius: var(--radius-control);
+    background: var(--priority-fill, transparent);
+    color: var(--priority-ink, inherit);
+}
+
+.btn.small {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 13px;
+}
+

@@ -1,0 +1,517 @@
+/* The quick menus, drawn as they fan out of the foot of a phone. Everything in
+   the drawing is placed in that phone's pixels, of which `--px` is one. */
+.fan-frame {
+    /* The markup says how much of the phone is drawn. */
+    --wide: 320;
+    --tall: 346;
+    container-type: inline-size;
+    width: 100%;
+    max-width: 360px;
+    margin: 0 auto;
+}
+
+.fan-stage {
+    --px: calc(100cqw / var(--wide));
+    /* A round button and what it is cut out of. */
+    --round: 54;
+    position: relative;
+    height: calc(var(--tall) * var(--px));
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--bg);
+    box-sizing: border-box;
+}
+
+.fan-arc,
+.fan-button,
+.fan-circle,
+.fan-adder {
+    --at-x: 0;
+    --at-y: 0;
+    --size: 0;
+    position: absolute;
+    left: calc((var(--at-x) - var(--size) / 2) * var(--px));
+    bottom: calc((var(--at-y) - var(--size) / 2) * var(--px));
+    width: calc(var(--size) * var(--px));
+    height: calc(var(--size) * var(--px));
+    box-sizing: border-box;
+    border-radius: 50%;
+}
+
+.fan-arc {
+    border: 1px dashed var(--edge);
+}
+
+/* The wide buttons, which meet under the round ones as in the bar itself. */
+.fan-foot {
+    --beside: calc(var(--round) / 2 * var(--px));
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    height: calc(42 * var(--px));
+    background: var(--card);
+    border-top: 1px solid var(--edge);
+}
+
+.fan-wide {
+    border-radius: 0;
+    min-width: 0;
+}
+
+.fan-foot .fan-wide {
+    border: 0;
+    padding: 0 var(--beside);
+}
+
+.fan-foot .fan-wide:first-child { padding-left: 0; }
+.fan-foot .fan-wide:last-child { padding-right: 0; }
+
+.fan-wide svg {
+    width: 20px;
+    height: 20px;
+}
+
+.fan-wide .quick-name {
+    font-size: 10px;
+}
+
+/* The one whose boxes are drawn is filled as a round one is. Its picture keeps its
+   colors, on what it usually has behind it. */
+.fan-wide[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.fan-wide[aria-pressed="true"] > :first-child {
+    border-radius: var(--radius-small);
+    background: var(--card);
+    box-shadow: 0 0 0 2px var(--card);
+}
+
+/* What a tap on that one does. */
+.fan-tap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+}
+
+.fan-tap > :first-child {
+    flex: none;
+}
+
+.fan-tap > :first-child:is(svg) {
+    width: 22px;
+    height: 22px;
+}
+
+.fan-tap > span:not(:first-child) {
+    flex: 1;
+    min-width: 0;
+}
+
+.fan-tap > :last-child {
+    flex: none;
+    color: var(--muted);
+}
+
+/* The toggle's two pictures, the size of one. */
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-icons {
+    display: block;
+    position: relative;
+    width: 30px;
+    height: 22px;
+}
+
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-main {
+    top: 0;
+    left: 1px;
+}
+
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-main svg {
+    width: 20px;
+    height: 20px;
+}
+
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-corner {
+    right: 0;
+    bottom: 0;
+    width: 13px;
+    height: 13px;
+}
+
+:is(.fan-wide, .fan-tap, .fan-choice) .nav-agenda-tasks-corner svg {
+    width: 10px;
+    height: 10px;
+}
+
+.fan-button,
+.fan-circle,
+.fan-adder,
+.fan-wide,
+.fan-choice {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fan-button {
+    border: 0;
+    color: var(--muted);
+    box-shadow: 0 0 0 3px var(--card), inset 0 0 0 2px var(--edge);
+}
+
+.fan-button.shown {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-round), 0 0 0 3px var(--card);
+}
+
+.fan-button svg {
+    width: 62%;
+    height: 62%;
+}
+
+/* The bar that a tracker's + is in, and that + itself. */
+.fan-bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(58 * var(--px));
+    background: var(--accent-faint);
+    border-top: 1px solid var(--edge);
+    box-sizing: border-box;
+}
+
+.fan-plus-button {
+    --at-x: 0;
+    --at-y: 0;
+    --size: 0;
+    position: absolute;
+    left: calc((var(--at-x) - var(--size) / 2) * var(--px));
+    bottom: calc((var(--at-y) - var(--size) / 2) * var(--px));
+    display: grid;
+    place-items: center;
+    width: calc(var(--size) * var(--px));
+    height: calc(var(--size) * var(--px));
+    box-sizing: border-box;
+    border: 1px solid var(--accent-edge);
+    border-radius: var(--radius-control);
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.fan-plus-button svg {
+    width: 50%;
+    height: 50%;
+}
+
+/* Every word of a name, as in the menu itself. */
+.fan-plus .quick-name {
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+}
+
+.fan-circle {
+    z-index: 1;
+    box-shadow: var(--shadow-round);
+}
+
+.fan-circle[aria-expanded="true"] {
+    background: var(--accent-soft);
+    border: 3px solid var(--accent);
+    color: var(--on-accent-soft);
+}
+
+.fan-circle svg,
+.fan-choice svg {
+    width: 24px;
+    height: 24px;
+}
+
+.fan-circle .quick-name {
+    font-size: 11px;
+}
+
+.fan-adder {
+    z-index: 1;
+    border: 2px dashed var(--accent);
+    background: transparent;
+    color: var(--accent);
+}
+
+/* Easier to hit than it looks. */
+.fan-adder::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+}
+
+.fan-adder svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* The boxes over a wide button, with their neck, and what adds one on top. The
+   markup says where they are. */
+.fan-boxes {
+    --boxes: 0;
+    --boxes-wide: 0;
+    --neck-from: 0;
+    --neck-wide: 0;
+    --row: 0;
+    --neck: 0;
+    position: absolute;
+    left: calc(var(--boxes) * var(--px));
+    bottom: calc(42 * var(--px));
+    width: calc(var(--boxes-wide) * var(--px));
+    display: flex;
+    flex-direction: column-reverse;
+    padding-bottom: calc(var(--neck) * var(--px));
+}
+
+.fan-card {
+    display: flex;
+    flex-direction: column-reverse;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    overflow: hidden;
+}
+
+.fan-boxes-left .fan-card {
+    border-bottom-left-radius: 0;
+}
+
+.fan-boxes-right .fan-card {
+    border-bottom-right-radius: 0;
+}
+
+.fan-neck {
+    --curve: var(--radius-control);
+    position: absolute;
+    left: calc(var(--neck-from) * var(--px));
+    /* From the line at the foot of the boxes to over the bar's. */
+    bottom: -1px;
+    width: calc(var(--neck-wide) * var(--px));
+    height: calc(var(--neck) * var(--px) + 2px);
+    box-sizing: border-box;
+    border: 0 solid var(--edge);
+    border-width: 0 1px;
+    background: var(--card);
+}
+
+.fan-box,
+.fan-box-adder {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: calc(var(--row) * var(--px));
+    padding: 0 12px;
+    border: 0;
+    background: var(--card);
+    color: var(--on-card);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fan-box:not(:first-child) {
+    border-bottom: 1px solid var(--hairline);
+}
+
+.fan-box svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+}
+
+.fan-box[aria-expanded="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.fan-box-adder {
+    justify-content: center;
+    height: calc((var(--row) - 6) * var(--px));
+    margin: 3px;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--accent);
+}
+
+.fan-box-adder svg {
+    width: 18px;
+    height: 18px;
+}
+
+.fan-picker {
+    display: grid;
+    gap: 8px;
+}
+
+.fan-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fan-choices {
+    display: grid;
+    gap: 16px;
+}
+
+.fan-category {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.fan-category-title {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.fan-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 6px;
+}
+
+.fan-choice {
+    position: relative;
+    min-width: 0;
+    min-height: 56px;
+    border-radius: var(--radius-control);
+}
+
+.fan-choice[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border: 2px solid var(--accent);
+    color: var(--on-accent-soft);
+}
+
+.fan-choice[data-used="true"]::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+/* Only the desktop has it. It can still be chosen for there. */
+.fan-choice[data-away="true"] .quick-name {
+    color: var(--muted);
+}
+
+.modal-head .fan-title {
+    font-size: 17px;
+}
+
+.fan-reset {
+    justify-self: start;
+}
+
+/* The power button's menu, as Android draws it. */
+.tilt-menu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+    max-width: 280px;
+    margin: 0 auto;
+    padding: 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    box-shadow: var(--shadow-menu);
+    box-sizing: border-box;
+}
+
+.tilt-button {
+    min-height: 90px;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-button);
+}
+
+.tilt-button > svg {
+    width: 44px;
+    height: 44px;
+}
+
+.tilt-button .quick-name {
+    font-size: 18px;
+    white-space: normal;
+}
+
+:is(.fan-circle, .fan-button, .fan-adder, .fan-box, .fan-box-adder, .fan-wide, .fan-choice):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.settings-theme {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 5px 0 0;
+    border: 0;
+}
+
+.settings-theme legend {
+    padding: 0;
+    font-weight: 650;
+}
+
+.settings-color-tuning-control {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.settings-color-tuning-control output {
+    font-size: 13px;
+    color: var(--on-card);
+}
+
+.settings-color-tuning-control input {
+    width: 100%;
+    min-height: 32px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.settings-field > .client-input {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+}
+

@@ -1,0 +1,684 @@
+/* ---------------------------------------------------------------- editors */
+
+.editor-backdrop {
+    z-index: 70;
+}
+
+.shared-create-sheet > .editor-backdrop {
+    z-index: 110;
+}
+
+/* The add sheet, and a note opened from elsewhere, take the whole screen rather
+   than floating over it. */
+.modal-backdrop:is(.create-backdrop, .full-backdrop) {
+    padding: 0;
+    align-items: stretch;
+}
+
+.modal:is(.create-sheet, .full-sheet) {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+:is(.create-sheet, .full-sheet) > .modal-head {
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+}
+
+.editor {
+    height: 92vh;
+    height: 92dvh;
+    max-height: 100%;
+}
+
+.editor .modal-head {
+    z-index: 4;
+}
+
+.editor .modal-title-row .modal-title,
+.people-detail-head .modal-title {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.editor-title-button {
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: text;
+}
+
+.editor-title-button:hover {
+    background: var(--hover);
+}
+
+.editor-title-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.editor-title-input {
+    min-width: 0;
+    padding: 4px 6px;
+    font: inherit;
+}
+
+.editor-body {
+    gap: 14px;
+}
+
+.editor-footer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--hairline);
+}
+
+.editor-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-row);
+    background: color-mix(in srgb, currentColor 2.5%, transparent);
+}
+
+.editor-section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.section-icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+:root[data-theme$="high-contrast"] .editor-section {
+    border: 2px solid var(--edge-strong);
+    background: var(--hover);
+}
+
+:root[data-theme$="high-contrast"] .editor-section-title {
+    border-bottom-color: var(--edge-strong);
+    color: var(--text);
+}
+
+.editor-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.editor-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.editor-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.editor-row > .client-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.editor-presence {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.editor-presence .client-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.editor-presence + .editor-field {
+    margin-top: 8px;
+}
+
+.editor-reminder-default {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.editor-reminder-info,
+.settings-info {
+    position: relative;
+    color: var(--muted);
+}
+
+.editor-reminder-info summary,
+.settings-info summary {
+    display: block;
+    padding: 8px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.editor-reminder-info summary::-webkit-details-marker,
+.settings-info summary::-webkit-details-marker {
+    display: none;
+}
+
+.editor-reminder-info p,
+.settings-info p {
+    position: absolute;
+    right: 0;
+    z-index: 3;
+    width: min(250px, 70vw);
+    margin: 4px 0 0;
+    padding: 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.checkbox-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.checkbox-line input {
+    flex: none;
+    margin: 0;
+}
+
+/* The last setting on the page: below it there is no room. */
+.encryption-password .settings-info p {
+    bottom: 100%;
+    margin: 0 0 4px;
+}
+
+.editor-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.editor-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.editor-inline > .client-input {
+    width: auto;
+    flex: 1;
+    min-width: 110px;
+}
+
+.editor-inline > .client-input.editor-short {
+    flex: none;
+    width: 72px;
+    min-width: 0;
+}
+
+.editor-grow {
+    flex: 1;
+    min-width: 0;
+}
+
+.editor-wide {
+    width: 100%;
+    flex: none;
+}
+
+.editor-more {
+    flex: none;
+    width: 44px;
+}
+
+.editor-notes {
+    resize: none;
+    line-height: 1.4;
+    min-height: calc(2 * 1.4em + 16px);
+    max-height: calc(6 * 1.4em + 16px);
+}
+
+.editor-description-box {
+    display: flex;
+    flex-direction: column;
+}
+
+.editor-description-box[data-overflows="true"] {
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    background: var(--card);
+}
+
+.editor-description-box[data-overflows="true"] > .editor-notes {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.editor-description-box[data-overflows="true"]:focus-within {
+    border-color: var(--accent);
+}
+
+.editor-see-more {
+    appearance: none;
+    display: block;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    background: var(--hover);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    text-align: center;
+    cursor: pointer;
+}
+
+.editor-see-more:hover {
+    color: var(--text);
+}
+
+.editor-external-btn {
+    appearance: none;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.editor-external-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.editor-external-btn svg,
+.editor-footer-icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+.editor-meeting-guests {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+}
+
+.editor-people-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 160px;
+    overflow-y: auto;
+}
+
+.editor-footer-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+
+.editor-close-btn {
+    flex: 2;
+    min-width: 0;
+}
+
+.editor-save-group {
+    flex: 3;
+    min-width: 0;
+    display: flex;
+    align-items: stretch;
+}
+
+/* The read-only sheet an item opens with. Edit takes the Save button's place. */
+.summary-edit {
+    flex: 3;
+    min-width: 0;
+}
+
+.summary-when {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.summary-when p,
+.summary-value {
+    margin: 0;
+}
+
+.summary-date {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.summary-value {
+    overflow-wrap: anywhere;
+}
+
+.summary-value.urgent {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.summary-description {
+    white-space: pre-wrap;
+}
+
+.editor-trash-group {
+    flex: none;
+    display: flex;
+    align-items: stretch;
+}
+
+.editor-split {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    background: var(--card);
+    /* As a button, with the line around it. */
+    min-height: 38px;
+    box-sizing: border-box;
+    box-shadow: var(--shadow-button);
+}
+
+.editor-split.primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent, #fff);
+}
+
+.editor-split-main,
+.editor-split-arrow {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    min-height: 40px;
+}
+
+.editor-split-main {
+    flex: 1;
+    padding: 0 12px;
+}
+
+.editor-trash-group .editor-split-main {
+    flex: none;
+    width: 42px;
+    padding: 0;
+}
+
+.editor-split-arrow {
+    flex: none;
+    width: 34px;
+    padding: 0;
+    border-left: 1px solid var(--hairline);
+}
+
+.editor-split.primary .editor-split-arrow {
+    border-left-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.editor-split-arrow svg {
+    width: 18px;
+    height: 18px;
+}
+
+.editor-split-main:hover,
+.editor-split-arrow:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.editor-split-main:disabled,
+.editor-split-arrow:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.editor-scope-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-floating);
+}
+
+.editor-description-modal {
+    max-width: 640px;
+    width: min(640px, calc(100% - 24px));
+}
+
+.editor-description-full {
+    min-height: 240px;
+    max-height: 55vh;
+    resize: vertical;
+}
+
+.editor-value {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.editor-status {
+    margin: 0;
+}
+
+/* The actions that can fail sit far below it, so it stays in view. */
+.editor-body > .editor-error {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.editor-field .hint,
+.editor-body > .hint {
+    margin: 0;
+}
+
+.editor-check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+}
+
+.editor-check input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--accent);
+}
+
+.editor-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    min-width: 0;
+}
+
+.editor-item-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.editor-item-sub {
+    display: block;
+}
+
+.editor-pick {
+    appearance: none;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    text-align: left;
+    background: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-button);
+    cursor: pointer;
+}
+
+/* The calendar an event goes on: what is chosen, and the list that drops from
+   it over the fields below. */
+.calendar-choice {
+    position: relative;
+}
+
+.calendar-choice-button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.calendar-choice-button:enabled {
+    box-shadow: var(--shadow-button);
+}
+
+.calendar-choice-arrow {
+    display: flex;
+    flex: none;
+    color: var(--muted);
+}
+
+.calendar-choice-menu {
+    position: absolute;
+    z-index: 21;
+    top: calc(100% + 6px);
+    inset-inline: 0;
+    display: grid;
+    gap: 2px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.calendar-choice-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 6px 10px;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.calendar-choice-option:hover {
+    background: var(--hover);
+}
+
+.calendar-choice-option[aria-checked="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.calendar-choice-option[aria-checked="true"] .day-dot {
+    border-color: var(--on-accent);
+}
+
+.editor-actions,
+.editor-choices,
+.editor-reminder,
+.editor-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.editor-choices {
+    padding: 0 8px;
+}
+
+.editor-choice {
+    white-space: normal;
+    text-align: left;
+}
+
+.editor-reminder,
+.editor-confirm {
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+}
+
+.editor-confirm p {
+    margin: 0;
+}
+

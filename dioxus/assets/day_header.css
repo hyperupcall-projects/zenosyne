@@ -1,0 +1,201 @@
+/* ---------------------------------------------------------------- day header */
+
+.day-header {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 8px 5px;
+}
+
+.day-title {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.25;
+    font-weight: 700;
+    text-align: center;
+}
+
+.day-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 5px;
+}
+
+/* The Schedule's and the planner's headers share one compact size, so the
+   picker, steps, View and Actions look alike on every calendar page. */
+.compact-controls > .btn,
+.compact-controls > .month-anchor > .btn,
+.compact-controls > .step-group > .btn {
+    height: 2em;
+    min-height: 0;
+    padding: 0 8px;
+}
+
+.compact-controls > .step-group > .btn.step {
+    width: 2em;
+    padding: 0;
+}
+
+/* ---------------------------------------------------------------- month picker */
+
+/* As wide as the widest date it can show, with its padding and border, so the
+   buttons after it stay put as the date changes. `date_button_width` sets
+   the text's width on each button. */
+.compact-controls .date-button {
+    --date-width: 7em;
+    width: calc(var(--date-width) + 18px);
+}
+
+.month-anchor {
+    position: relative;
+}
+
+.month-dismiss {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+}
+
+.month-picker {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 21;
+    width: min(320px, calc(100vw - 20px));
+    padding: 8px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.month-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.month-name {
+    flex: 1;
+    font-weight: 700;
+}
+
+.month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+}
+
+.month-weekday {
+    padding: 2px 0;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+}
+
+.month-day {
+    appearance: none;
+    min-height: 38px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    cursor: pointer;
+}
+
+.month-day:active {
+    background: var(--pressed);
+}
+
+.month-day.outside {
+    color: var(--muted);
+}
+
+.month-day.selected {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    border-color: var(--accent);
+}
+
+.month-day.in-range {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+}
+
+.month-day.today {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent-edge);
+}
+
+.month-holiday {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.month-holiday-icon,
+.month-holiday-number {
+    grid-area: 1 / 1;
+}
+
+.month-holiday-icon {
+    width: min(28px, calc(100% - 4px));
+    opacity: .32;
+    pointer-events: none;
+}
+
+.month-holiday-icon svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.month-holiday-number {
+    position: relative;
+}
+
+.month-day.outside .month-holiday-icon {
+    opacity: .21;
+}
+
+.month-day.today .month-holiday-icon {
+    color: currentColor;
+    opacity: .27;
+}
+
+.month-holiday-tooltip {
+    position: fixed;
+    z-index: 1;
+    display: grid;
+    gap: 6px;
+    width: max-content;
+    max-width: min(240px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border: 1px solid #ffffff33;
+    border-radius: var(--radius-control);
+    background: #302d29;
+    color: white;
+    box-shadow: var(--shadow-menu);
+    text-align: start;
+    font-size: 13px;
+    pointer-events: none;
+}
+
+.month-holiday-tooltip[hidden] {
+    display: none;
+}
+
+.month-holiday-tooltip small {
+    display: block;
+    margin-top: 2px;
+    color: #e0dbd3;
+    font-size: 11px;
+}
+

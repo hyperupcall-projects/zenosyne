@@ -1,0 +1,255 @@
+/* ---------------------------------------------------------------- people */
+
+/* On a phone the open contact takes the page; a wide window shows both. */
+@media (max-width: 820px) {
+    .people-page[data-open="true"] > .full-page-head {
+        display: none;
+    }
+}
+
+.people-body[data-open="true"] > .people-list {
+    display: none;
+}
+
+.people-list,
+.people-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.people-section .section-title {
+    overflow-wrap: anywhere;
+}
+
+.people-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* A row, and the star beside it: two buttons, since one can't hold another. */
+.people-line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.people-row {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 10px;
+    text-align: left;
+    font: inherit;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+    cursor: pointer;
+}
+
+.people-row[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    border-color: var(--accent);
+}
+
+.people-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.people-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* The picture, or the initial in one of eight colors deep enough for white. */
+.people-avatar {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1;
+    color: #fff;
+    background: #1565c0;
+}
+
+.people-avatar.large {
+    width: 48px;
+    height: 48px;
+    font-size: 21px;
+}
+
+.people-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.people-avatar[data-tint="1"] { background: #2e7d32; }
+.people-avatar[data-tint="2"] { background: #c62828; }
+.people-avatar[data-tint="3"] { background: #6a1b9a; }
+.people-avatar[data-tint="4"] { background: #b24a00; }
+.people-avatar[data-tint="5"] { background: #00695c; }
+.people-avatar[data-tint="6"] { background: #5d4037; }
+.people-avatar[data-tint="7"] { background: #283593; }
+
+.people-star {
+    appearance: none;
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-radius: var(--radius-row);
+    cursor: pointer;
+}
+
+.people-star[aria-pressed="true"] {
+    color: var(--accent);
+}
+
+.people-star:hover:not(:disabled) {
+    background: var(--accent-soft);
+}
+
+.people-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.people-filter {
+    min-height: 34px;
+}
+
+.people-filter-count {
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.people-group-head {
+    margin: 6px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.people-label-tools,
+.people-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.people-notice .editor-error {
+    flex: 1;
+    margin: 0;
+}
+
+.people-grow {
+    flex: 1;
+    min-width: 0;
+}
+
+.people-sub {
+    font-size: 13px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.people-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.people-labels .meta-pill {
+    padding: 0 7px;
+    font-size: 12px;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+}
+
+.people-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.people-back {
+    flex: none;
+}
+
+.people-pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.people-half {
+    flex: 1 1 140px;
+}
+
+.people-kind {
+    flex: none;
+    width: 104px;
+}
+
+.people-add {
+    align-self: flex-start;
+}
+
+.people-label {
+    min-height: 34px;
+}
+
+/* Save stays reachable however long the contact is. */
+.people-footer {
+    position: sticky;
+    bottom: -12px;
+    z-index: 2;
+    margin: 0 -12px -12px;
+    padding: 10px 12px;
+    background: var(--card);
+    border-top: 1px solid var(--hairline);
+    box-shadow: var(--shadow-bar-up);
+}
+
+.people-footer.editor-confirm {
+    margin: 0;
+    bottom: 0;
+    border-top: 1px solid var(--edge);
+}
+

@@ -1,0 +1,136 @@
+/* Calendar view order: rows reorder by dragging the grip on the left. */
+.calendar-order {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.calendar-order-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 10px 4px 6px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+    user-select: none;
+}
+
+.calendar-order-row.dragging {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-floating);
+}
+
+.calendar-order-grip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.calendar-order-row.dragging .calendar-order-grip {
+    color: var(--on-card);
+    cursor: grabbing;
+}
+
+.calendar-order-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--on-card);
+}
+
+@media (max-width: 380px) {
+    .settings-field {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+}
+
+.settings-heading {
+    margin: 8px 0 0;
+    font-size: 14px;
+}
+
+.settings-form .hint {
+    margin: 4px 0 0;
+}
+
+/* Home in Travel settings: the address, the search, and its results. */
+.travel-home {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.settings-section .editor-wide {
+    white-space: normal;
+}
+
+/* A group inside a section, such as one AI input's provider and model. */
+.settings-section .settings-subheading {
+    margin: 6px 0 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--on-card);
+}
+
+.ai-settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ai-settings-group .settings-subheading {
+    margin: 0;
+}
+
+.ai-settings-group + .ai-settings-group {
+    margin-top: 2px;
+}
+
+.settings-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.settings-choices .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+}
+
+.reminder-category {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Alarm rows sit below their category, indented past the swatch. */
+.reminder-details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 0 10px 26px;
+}
+
+.reminder-blocked {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+}
+

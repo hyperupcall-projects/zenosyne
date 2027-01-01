@@ -1,0 +1,416 @@
+/* ---------------------------------------------------------------- navigation */
+
+/* Agenda/Tasks and Plan, then More, Clock, Life and Settings. */
+.nav-card {
+    --nav-edge: var(--edge);
+    flex: none;
+    position: relative;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 6px;
+    background: var(--card);
+    color: var(--on-card);
+    border-bottom: 1px solid var(--edge);
+    box-shadow: var(--shadow-bar);
+}
+
+:root[data-theme$="high-contrast"] .nav-card {
+    --nav-edge: var(--edge-strong);
+}
+
+.nav-row {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+/* A page's title, its tabs and what follows them, on one line over a rule.
+   Short of room, the icons go first, then the tabs move beneath the title. */
+.page-tabs {
+    container: page-tabs / inline-size;
+    /* An info symbol's explanation hangs from here, over the page. */
+    position: relative;
+    z-index: 4;
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 14px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--edge);
+}
+
+.page-tabs :is(h1, h2) {
+    margin: 0;
+    font-size: 20px;
+    line-height: 44px;
+}
+
+.page-tab-list {
+    flex: 1 0 auto;
+    align-self: stretch;
+    display: flex;
+    gap: 14px;
+}
+
+.page-tab {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    /* The bar beneath the tab on show covers the rule. */
+    margin-bottom: -1px;
+    padding: 2px 0 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.page-tab[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+    font-weight: 700;
+}
+
+.page-tab:active {
+    color: var(--text);
+}
+
+.page-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+.page-tab svg {
+    flex: none;
+}
+
+/* As wide as in bold, so choosing a tab does not move the others. */
+.page-tab-label {
+    display: inline-grid;
+    text-align: left;
+}
+
+.page-tab-label::after {
+    content: attr(data-label) / "";
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 700;
+}
+
+.page-tab-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--danger);
+}
+
+.page-tabs .settings-info {
+    position: static;
+    margin-right: -8px;
+}
+
+.page-tabs .settings-info p {
+    top: 100%;
+    right: 12px;
+}
+
+.modal-head.page-tabs {
+    gap: 0 10px;
+    padding-block: 0;
+}
+
+.modal-head.page-tabs .modal-close {
+    margin: 6px 0;
+}
+
+@container page-tabs (max-width: 400px) {
+    .page-tab-list {
+        gap: 10px;
+    }
+}
+
+@container page-tabs (max-width: 315px) {
+    .page-tab svg {
+        display: none;
+    }
+}
+
+/* Four tabs and the info symbol, which have to share a phone's width. */
+@media (max-width: 460px) {
+    .task-tabs {
+        column-gap: 7px;
+        padding-inline: 8px;
+    }
+
+    .task-tabs h1 {
+        font-size: 18px;
+    }
+
+    .task-tabs .page-tab-list {
+        gap: 7px;
+    }
+
+    .task-tabs .page-tab {
+        gap: 4px;
+    }
+
+    .task-tabs .page-tab svg {
+        width: 14px;
+        height: 14px;
+    }
+
+    .task-tabs .settings-info summary {
+        padding-inline: 4px;
+    }
+
+    .task-tabs .settings-info {
+        margin-right: -4px;
+    }
+}
+
+@media (max-width: 390px) {
+    .task-tabs .page-tab svg {
+        display: none;
+    }
+}
+
+@media (min-width: 341px) and (max-width: 390px) {
+    .task-tabs .page-tab-list {
+        gap: 13px;
+    }
+}
+
+/* The Plan button: the period it plans, and the menu that changes it.
+   The menu hangs from this anchor so its left edge meets the button's. */
+.plan-anchor {
+    position: relative;
+    flex: none;
+    display: flex;
+}
+
+.plan-switch {
+    flex: none;
+    display: flex;
+    align-items: stretch;
+    min-height: 36px;
+    background: transparent;
+    color: var(--on-card);
+    border: 1px solid var(--nav-edge);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    box-shadow: var(--shadow-button);
+}
+
+/* Lit like the other tabs, so Plan reads as one of them. */
+.plan-switch.active {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    box-shadow: var(--shadow-nav);
+}
+
+.plan-main,
+.plan-toggle {
+    appearance: none;
+    padding: 0 7px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* The chevron keeps its own full-size target beside the label. */
+.plan-toggle {
+    flex: none;
+    min-width: 34px;
+    min-height: 36px;
+    padding: 0;
+    border-left: 1px solid var(--nav-edge);
+    font-size: 16px;
+    line-height: 1;
+}
+
+.plan-main:active,
+.plan-toggle:active {
+    background: var(--pressed);
+}
+
+.menu-dismiss {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+}
+
+.plan-menu,
+.actions-menu {
+    position: absolute;
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 160px;
+    padding: 6px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.plan-menu {
+    top: 100%;
+    left: 0;
+    width: max-content;
+    min-width: 100%;
+    max-width: calc(100vw - 16px);
+    padding-inline: 2px;
+}
+
+.plan-menu .nav-tab {
+    width: 100%;
+    text-align: left;
+}
+
+.actions-menu {
+    top: calc(100% + 6px);
+    left: 0;
+}
+
+.nav-tab {
+    appearance: none;
+    min-height: 38px;
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.nav-caption {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 34px;
+    font-size: 13px;
+}
+
+.nav-caption svg {
+    flex: none;
+}
+
+.plan-menu .nav-caption {
+    justify-content: flex-start;
+    gap: 6px;
+}
+
+.plan-main:focus-visible,
+.plan-toggle:focus-visible,
+.nav-card .nav-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+.nav-card .nav-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+}
+
+/* Square buttons with the icon filling most of them, as on the desktop. */
+.nav-card .nav-row svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+}
+
+.nav-card .nav-agenda-tasks {
+    position: relative;
+    width: 40px;
+}
+
+.nav-agenda-tasks-main,
+.nav-agenda-tasks-corner {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    color: var(--on-card);
+}
+
+.nav-agenda-tasks-main {
+    top: 2px;
+    left: 4px;
+}
+
+.nav-agenda-tasks-corner {
+    right: 1px;
+    bottom: 1px;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--nav-edge);
+    border-radius: var(--radius-small);
+    background: var(--card);
+}
+
+.nav-card .nav-agenda-tasks-corner svg {
+    width: 12px;
+    height: 12px;
+}
+
+.nav-tab:hover,
+.nav-tab:active {
+    background: var(--hover);
+    border-color: var(--hairline);
+}
+
+.nav-tab:disabled {
+    color: var(--muted);
+    background: transparent;
+    border-color: transparent;
+    cursor: default;
+}
+
+.nav-tab[aria-pressed="true"],
+.nav-agenda-tasks[data-active="true"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-nav);
+}
+
+.nav-card .nav-tab {
+    min-height: 36px;
+    border-color: var(--nav-edge);
+}
+
+/* The boxes in the bar stand off it, and the one whose page is on show is
+   pressed in. */
+.nav-row > .nav-tab:not([aria-pressed="true"], [data-active="true"], :active) {
+    box-shadow: var(--shadow-button);
+}
+
+.nav-tab:focus-visible,
+.btn:focus-visible,
+.source-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+

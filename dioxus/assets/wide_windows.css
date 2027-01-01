@@ -1,0 +1,24 @@
+/* ---------------------------------------------------------------- wide windows */
+
+/* The Dioxus desktop build has room to keep the tasks beside the grid. The
+   Tasks page still shows only its lists. */
+@media (min-width: 821px) {
+    .day-body[data-view="calendar"] .sidebar {
+        display: flex;
+    }
+
+    .sidebar {
+        flex: none;
+        width: 344px;
+    }
+
+    .day-body[data-view="tasks"] .sidebar {
+        flex: 1;
+        width: auto;
+    }
+
+    .editor {
+        height: min(760px, 88vh);
+    }
+}
+

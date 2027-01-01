@@ -18,7 +18,7 @@ const EXCEPTIONS: [(&str, &str); 5] = [
 	("dioxus/assets/screen_time.css", "border-radius: 22%;"),
 	// These follow the outline of a picture, not a box.
 	(
-		"dioxus/assets/day.css",
+		"dioxus/assets/time_span.css",
 		"filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.15));",
 	),
 	(

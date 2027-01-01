@@ -1,6 +1,6 @@
 //! A page's title with its tabs beside it, on one line over a rule, as on the
 //! desktop. Life, Travel and the task lists share it. How it gives way on a
-//! narrow phone is up to `.page-tabs` in `day.css`.
+//! narrow phone is up to `.page-tabs` in `navigation.css`.
 
 use dioxus::prelude::*;
 use zenosyne_core::theme::tab_icons::TabIcon;

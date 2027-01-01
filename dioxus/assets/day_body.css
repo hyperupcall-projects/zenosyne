@@ -1,0 +1,301 @@
+/* ---------------------------------------------------------------- day body */
+
+.day-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.calendar-swipe-pages {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    position: relative;
+    overflow: clip;
+    touch-action: pan-y;
+}
+
+.calendar-swipe-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    transform: translate3d(var(--calendar-swipe-x, 0px), 0, 0);
+}
+
+.calendar-swipe-page[data-swipe-preview] {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+}
+
+.calendar-swipe-page[data-swipe-preview="previous"] { left: -100%; right: 100%; }
+.calendar-swipe-page[data-swipe-preview="next"] { left: 100%; right: -100%; }
+.calendar-swiping .calendar-swipe-page[data-swipe-preview] { visibility: visible; }
+.calendar-swipe-settling .calendar-swipe-page,
+.calendar-swipe-settling .planner-swipe-track {
+    transition: transform var(--calendar-swipe-duration) cubic-bezier(.2, .7, .2, 1);
+}
+
+.day-body[data-view="calendar"] .sidebar,
+.day-body[data-view="tasks"] .timeline-pane {
+    display: none;
+}
+
+/* As on the desktop, the grid runs from edge to edge and down to the footer;
+   only the unresolved-tasks bar above it is inset. */
+.timeline-pane {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* The open header carries the urgency tint and a defined edge above the rows. */
+.unresolved {
+    --urgency: var(--danger);
+    --unresolved-edge: color-mix(in srgb, var(--urgency) 45%, var(--edge));
+    flex: none;
+    margin: 0 8px;
+    border: 1px solid var(--unresolved-edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    overflow: hidden;
+    box-shadow: var(--shadow-button);
+}
+
+[data-urgency="inbox"] { --urgency: var(--accent); }
+[data-urgency="unslotted"] { --urgency: var(--warning); }
+[data-urgency="clear"] { --urgency: var(--success); }
+
+.unresolved-bar {
+    appearance: none;
+    width: 100%;
+    min-height: 34px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--urgency);
+    font-weight: 700;
+    text-align: left;
+}
+
+button.unresolved-bar {
+    cursor: pointer;
+}
+
+button.unresolved-bar[aria-expanded="false"]:active {
+    background: var(--hover);
+}
+
+.unresolved[data-open="true"] {
+    --unresolved-edge: color-mix(in srgb-linear, var(--urgency), var(--on-card) 58%);
+}
+
+.unresolved-bar[aria-expanded="true"] {
+    --unresolved-pressed: 0%;
+    background: color-mix(in srgb-linear, var(--card), var(--urgency) calc(var(--unresolved-tint) + var(--unresolved-pressed)));
+    border-bottom: 1px solid var(--unresolved-edge);
+    color: var(--on-card);
+}
+
+@media (hover: hover) {
+    .unresolved-bar[aria-expanded="true"]:hover {
+        --unresolved-pressed: 2%;
+    }
+}
+
+.unresolved-bar[aria-expanded="true"]:active {
+    --unresolved-pressed: 3%;
+}
+
+button.unresolved-bar:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.unresolved-chevron {
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s;
+}
+
+.unresolved[data-open="true"] .unresolved-chevron {
+    transform: rotate(90deg);
+}
+
+.unresolved-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--hairline);
+}
+
+.unresolved-row:first-child {
+    border-top: 0;
+}
+
+.unresolved-count {
+    width: 2ch;
+    flex: none;
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--urgency);
+}
+
+.unresolved-label {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.unresolved-label small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+.unresolved-row .btn {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.unresolved-row[data-empty="true"] .unresolved-count {
+    color: var(--muted);
+    opacity: 0.5;
+}
+
+.unresolved-row[data-empty="true"] .unresolved-label {
+    color: var(--muted);
+}
+
+/* The date strip and all-day items share the timed grid's columns. */
+.all-day-lane,
+.planner-column-heads {
+    flex: none;
+    max-height: 25dvh;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    scrollbar-gutter: stable;
+    background: var(--bg);
+    border-bottom: 1px solid var(--edge);
+}
+
+.all-day-lane {
+    --day-strip-gutter: calc(var(--gutter) + var(--timetable-rails, 0px));
+    display: grid;
+    grid-template-columns: var(--day-strip-gutter) minmax(0, 1fr);
+}
+
+.day-strip-date,
+.day-strip-gutter {
+    min-height: 32px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--edge);
+}
+
+.day-strip-date {
+    display: grid;
+    align-content: center;
+    min-width: 0;
+    padding: 3px 1px;
+    overflow: hidden;
+    border-inline-start: 1px solid var(--edge);
+    color: var(--text);
+    text-align: center;
+    white-space: nowrap;
+    font-size: clamp(12px, 4vw, 16px);
+    font-weight: 600;
+}
+
+.day-strip-date[aria-current="date"] {
+    background: var(--day-today);
+    color: var(--on-day-today);
+    font-weight: 700;
+}
+
+.day-strip-label {
+    display: block;
+    padding: 7px 2px;
+    color: var(--gutter-text);
+    text-align: center;
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.2;
+}
+
+.day-strip-items {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px 5px;
+    border-inline-start: 1px solid var(--edge);
+}
+
+/* A second gutter for the clock doubles the room left of the events. */
+.timeline-card:has(.clock-gutter) .all-day-lane {
+    --day-strip-gutter: calc(var(--gutter) * 2 + var(--timetable-rails, 0px));
+}
+
+.all-day-lane :is(.day-strip-date, .day-strip-items),
+.timeline-card .timeline > .grid {
+    border-inline-end: 1px solid var(--edge);
+}
+
+.timeline-card .timeline > .grid {
+    border-inline-start: 1px solid var(--edge);
+}
+
+.all-day-chip {
+    appearance: none;
+    flex: none;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 8px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background-color: var(--ev-fill);
+    color: var(--ev-ink);
+    border: 1px solid var(--ev-edge);
+    border-radius: var(--event-radius);
+    box-shadow: var(--shadow-chip);
+    cursor: pointer;
+}
+
+:is(.grid-event, .all-day-chip):is(:active, :focus-visible, :has(:focus-visible), [data-event-selected="true"]) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+@media (hover: hover) {
+    :is(.grid-event, .all-day-chip):hover {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
+}
+

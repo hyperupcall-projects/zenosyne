@@ -1,0 +1,58 @@
+.log-body {
+    overscroll-behavior: contain;
+    gap: 6px;
+}
+
+.log-entry {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.log-time {
+    flex: none;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* An entry's time fills in under the pointer or finger and copies the
+   entry, so an error can be pasted into a report. */
+.log-time,
+.warning-time {
+    margin: 0;
+    padding: 1px 4px;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.log-time:hover,
+.warning-time:hover {
+    background: var(--hover);
+}
+
+.log-time:active,
+.warning-time:active {
+    background: var(--pressed);
+}
+
+.log-time:focus-visible,
+.warning-time:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.log-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.log-entry.failed .log-text {
+    color: var(--danger);
+}
+

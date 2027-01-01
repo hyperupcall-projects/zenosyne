@@ -1,0 +1,515 @@
+/* ------------------------------------------------------------ start and end */
+
+/* A rail from the start's filled dot to the end's hollow one. Each end is
+   one line, its label in a column of its own so the days line up, and what
+   lies between sits in line with the days. Each dot sits in the middle of
+   its line's first chip, 23px down. */
+.time-span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.span-line {
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+}
+
+.span-rail {
+    position: relative;
+    flex: none;
+    width: 12px;
+}
+
+.span-rail.span-through::before,
+.span-rail.span-joined::before,
+.span-rail.span-end::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    width: 2px;
+    background: var(--edge);
+}
+
+.span-rail.span-through::before {
+    top: 0;
+    bottom: 0;
+}
+
+.span-rail.span-joined::before {
+    top: 27.5px;
+    bottom: 0;
+}
+
+.span-rail.span-end::before {
+    top: 0;
+    height: 18.5px;
+}
+
+.span-rail.span-start::after,
+.span-rail.span-end::after {
+    content: "";
+    position: absolute;
+    top: 18.5px;
+    left: 1.5px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.span-rail.span-end::after {
+    background: transparent;
+}
+
+.span-content {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+}
+
+.span-point {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.span-label {
+    flex: none;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.span-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+}
+
+/* A question about what was just done: the answers in one card and Cancel in
+   its own. */
+.modal-backdrop.choice-backdrop {
+    background: var(--scrim-question);
+}
+
+.choice-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(420px, 100%);
+    max-height: 100%;
+}
+
+.choice-card {
+    width: 100%;
+    gap: 10px;
+    padding: 14px;
+    overflow-y: auto;
+}
+
+.choice-card .modal-title {
+    flex: none;
+    font-size: 20px;
+    line-height: 1.2;
+}
+
+.choice-list {
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-row);
+    box-shadow: var(--shadow-row);
+}
+
+.choice-row {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 0;
+    background: var(--card);
+    color: var(--on-card);
+    text-align: left;
+    cursor: pointer;
+}
+
+.choice-row + .choice-row {
+    border-top: 1px solid var(--edge);
+}
+
+.choice-row:hover {
+    background: var(--hover);
+}
+
+.choice-row:active {
+    background: var(--pressed);
+}
+
+.choice-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.choice-go {
+    font-size: 18px;
+    line-height: 1;
+    color: var(--muted);
+}
+
+.btn.choice-cancel {
+    flex: none;
+    min-height: 48px;
+    border-radius: var(--radius-card);
+    font-weight: 600;
+    box-shadow: var(--shadow-floating);
+}
+
+/* The All-day control: Intraday, Intraday & All-day and All-day as icons
+   in one track, the chosen one raised on the card color. */
+.all-day {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.all-day-track {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: calc(var(--radius-control) + 2px);
+    background: var(--pressed);
+}
+
+.all-day-segment {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.2s cubic-bezier(0.25, 0.1, 0.25, 1), box-shadow 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.all-day-segment:hover:not([aria-checked="true"]):not(:disabled) {
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.all-day-segment[aria-checked="true"] {
+    background: var(--card);
+    box-shadow: var(--shadow-button);
+}
+
+.all-day-segment:disabled {
+    cursor: default;
+}
+
+.all-day-segment:disabled:not([aria-checked="true"]) .all-day-icon {
+    opacity: 0.45;
+}
+
+.all-day-icon {
+    display: flex;
+    width: 20px;
+    height: 20px;
+    filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.15));
+    transition: transform 0.2s ease;
+}
+
+.all-day-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.all-day-segment:active:not(:disabled) .all-day-icon {
+    transform: scale(0.92);
+}
+
+.all-day-label {
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.all-day-track:has(:disabled) + .all-day-label {
+    color: var(--muted);
+}
+
+.span-day {
+    color: var(--muted);
+}
+
+/* A day or time as the app writes it. The system picker's own input lies
+   over the whole chip, unseen, so a tap opens Android's dialog. */
+.span-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--on-card);
+    box-shadow: var(--shadow-button);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.span-chip:active {
+    background: var(--pressed);
+}
+
+.span-chip:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.span-chip.disabled {
+    opacity: 0.55;
+    box-shadow: none;
+}
+
+/* Beside a start time: sets it to the current one. */
+.span-now {
+    appearance: none;
+    flex: none;
+    justify-content: center;
+    width: 38px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.span-now:disabled {
+    cursor: default;
+}
+
+.span-now:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.span-native {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.span-native:disabled {
+    cursor: default;
+}
+
+.chip-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    opacity: 0.7;
+}
+
+.duration-resize {
+    max-width: 420px;
+    min-width: 0;
+}
+
+.duration-fine {
+    position: absolute;
+    inset-inline-end: 8px;
+    inset-block-end: 100%;
+    z-index: 2;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    box-shadow: var(--shadow-floating);
+}
+
+.duration-fine .btn {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 20px;
+}
+
+.duration-slider {
+    --duration-end: 0%;
+    position: relative;
+    height: 44px;
+    border-radius: var(--radius-control);
+}
+
+.duration-slider:has(.duration-input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.duration-slider:has(.duration-input:disabled) { opacity: 0.65; }
+
+.duration-rail {
+    position: absolute;
+    inset: 4px 8px;
+    border-radius: var(--radius-control);
+    background: var(--pressed);
+    box-shadow: inset 0 0 0 1px var(--edge);
+    pointer-events: none;
+}
+
+.duration-busy, .duration-fill, .duration-overlap, .duration-boundary, .duration-handle, .duration-value {
+    position: absolute;
+}
+
+.duration-busy {
+    inset-block: 3px;
+    border-radius: var(--radius-small);
+    background: color-mix(in srgb, var(--success) 30%, var(--card));
+}
+
+.duration-fill {
+    inset: 0 auto 0 0;
+    width: var(--duration-end);
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+    background: color-mix(in srgb, var(--accent) 38%, var(--card));
+}
+
+.duration-overlap {
+    inset-block: 1px;
+    background: repeating-linear-gradient(135deg, var(--danger-soft) 0 4px, color-mix(in srgb, var(--danger) 52%, var(--card)) 4px 7px);
+    box-shadow: inset 0 1px var(--danger), inset 0 -1px var(--danger);
+}
+
+.duration-boundary {
+    inset-block: 0;
+    border-left: 1px dashed var(--muted);
+}
+
+.duration-boundary[data-snapped="true"] { border-left: 2px solid var(--accent); }
+
+.duration-handle {
+    inset-block: 4px;
+    left: var(--duration-end);
+    width: 14px;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-small);
+    background: var(--card);
+    color: var(--accent);
+}
+
+.duration-handle::before {
+    content: "";
+    width: 4px;
+    height: 11px;
+    border-inline: 1px solid currentColor;
+}
+
+.duration-slider[data-conflict="true"] .duration-handle { color: var(--danger); }
+
+.duration-value {
+    --duration-label-width: 0ch;
+    top: 50%;
+    left: clamp(4px, calc((var(--duration-label-width) + 23px - var(--duration-end)) * 1000), calc(var(--duration-end) + 10px));
+    transform: translateY(-50%);
+    max-width: calc(100% - 7px);
+    padding: 1px 5px;
+    border-radius: var(--radius-small);
+    background: var(--card);
+    color: var(--on-card);
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.duration-input {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.duration-input::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 32px;
+}
+
+/* The `− 40 min +` stepper. */
+.span-length,
+.repeat-number,
+.repeat-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--on-card);
+}
+
+.span-length,
+.repeat-number {
+    box-shadow: var(--shadow-button);
+}
+
+.span-length {
+    width: 154px;
+}
+
+.span-length-text {
+    flex: 1;
+    text-align: center;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.span-step {
+    appearance: none;
+    flex: none;
+    width: 34px;
+    min-height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-small);
+    background: transparent;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.span-step:active {
+    background: var(--pressed);
+}
+
+.span-step:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+

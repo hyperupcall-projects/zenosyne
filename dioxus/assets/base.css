@@ -1,0 +1,52 @@
+/*
+ * The day view, laid out like the iced app's narrow panel: a navigation card,
+ * the day's heading and controls, its all-day chips, and the grid in a card.
+ *
+ * Every color, radius and shadow here is a variable from `src/style.rs`, which
+ * reads them from `zenosyne_core::theme`. Controls are taller than on the
+ * desktop, since they are pressed with a finger.
+ */
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#main {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Zenosyne Sans", "Noto Sans", Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.35;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+.app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    border: var(--app-border-width) solid var(--edge-strong);
+}
+
+.spacer {
+    flex: 1;
+}
+

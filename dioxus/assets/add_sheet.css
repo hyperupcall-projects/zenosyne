@@ -1,0 +1,167 @@
+/* From media at the top of the add sheet, and what is chosen from it at work
+   underneath. */
+.create-media {
+    display: grid;
+    flex: none;
+    gap: 8px;
+    padding: 12px 12px 4px;
+}
+
+.from-media {
+    position: relative;
+}
+
+.media-area {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    max-height: 45dvh;
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+}
+
+.media-area > .ai-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.media-area > .media-close {
+    flex: none;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+}
+
+/* The voice being recorded. Tapping anywhere on it stops the recording. */
+.ai-waves {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    white-space: nowrap;
+}
+
+.voice-waves {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    height: 32px;
+    overflow: hidden;
+}
+
+.voice-waves > span {
+    flex: none;
+    width: 3px;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: height 50ms linear;
+}
+
+.ai-picture {
+    display: block;
+    width: 100%;
+    height: 160px;
+    object-fit: contain;
+}
+
+.from-media-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+}
+
+.from-media-button:disabled .panel-footer-icon {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+/* The ways to add from voice, text or a picture, dropping over the sheet
+   from the From media button. */
+.media-menu {
+    position: absolute;
+    z-index: 21;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    gap: 2px;
+    width: min(320px, calc(100% - 16px));
+    padding: 4px;
+    background: var(--card);
+    color: var(--on-card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-menu);
+}
+
+.sheet-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sheet-row .client-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.sheet-tabs,
+.token-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.sheet-tabs {
+    flex: none;
+    padding: 4px 12px;
+}
+
+.notepad-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.notepad-title-chip {
+    padding: 6px 9px;
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.notepad-mode-action {
+    appearance: none;
+    height: 30px;
+    margin-left: auto;
+    min-width: 54px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    font: inherit;
+    font-weight: 650;
+}
+
+.editor .modal-head .modal-close {
+    margin-left: auto;
+}
+
+.sheet-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+}
+
