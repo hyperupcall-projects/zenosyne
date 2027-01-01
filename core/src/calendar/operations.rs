@@ -24,6 +24,7 @@ use std::{
 };
 
 mod execute;
+mod held;
 mod observe;
 mod overlay;
 mod record;
@@ -33,6 +34,8 @@ mod worker;
 mod write_log;
 
 use execute::*;
+#[doc(hidden)]
+pub use held::{Held, hold};
 pub(super) use observe::*;
 pub(super) use overlay::*;
 use record::*;
@@ -539,6 +542,9 @@ fn dispatch(path: &Path, writes: Vec<Write>) -> Result<(), String> {
 		log_write(format!("Saving to Google: {}", write.label), false);
 		// Test runs keep everything local: nothing may reach Google.
 		if crate::config::isolated() {
+			let Some(write) = held::keep(write) else {
+				continue;
+			};
 			let entity = write.entity.clone();
 			send_in(path, write, |job| match job {
 				Job::Create { id, calendar, .. } => Ok(Some(Mapping::Inserted {
@@ -897,8 +903,14 @@ fn create_task_at_with(
 	if let Some(metadata) = &metadata {
 		data.metadata = metadata.clone();
 	}
-	data.metadata.created_at = Some(crate::clock::utc_now());
+	let now = crate::clock::utc_now();
+	data.metadata.created_at = Some(now);
 	task.details.task_data = Some(data);
+	// Google says when its tasks were last changed. Until it does for this
+	// one, it is as new as it is, so it doesn't move once Google answers.
+	if due.is_none() {
+		task.details.task_updated_at = Some(now);
+	}
 	let submit_job = |job: Job, event: Option<&Event>, calendar: &str, id: &str| {
 		if wait {
 			submit_and_wait(job, event, calendar, id)

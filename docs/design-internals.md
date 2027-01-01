@@ -79,7 +79,9 @@ Writes go to Google straight away; only new tasks are kept while offline
 
 1. The edit is **recorded locally** in `google_entities`: the item's wanted
    state, marked as sending. The overlay shows it at once, greyed out and
-   locked.
+   locked, and in italics. Views draw this copy as soon as it is recorded,
+   ahead of the sync that follows the edit: on the phone,
+   `calendar_data::newest` picks it over what the last sync returned.
 2. A single **worker thread** sends writes one at a time, in the order they
    were made, so an edit can't overtake the creation of its item.
 3. On success the mark is cleared. On failure the local copy is dropped, so

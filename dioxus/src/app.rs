@@ -7,6 +7,8 @@ mod google_calendars;
 mod hold_menu;
 pub(crate) use calendar_view::footer_picture;
 mod navigation;
+#[cfg(test)]
+mod new_task_tests;
 mod polling;
 mod quick_menu;
 pub(crate) mod settings;

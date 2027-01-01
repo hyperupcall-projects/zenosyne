@@ -150,28 +150,19 @@ pub fn Planner(
 		}
 	});
 	let (back_label, forward_label) = step_labels(period);
-	let raw_snapshot = use_memo(use_reactive!(|dates| loaded
-		.read()
-		.as_ref()
-		.and_then(|result| result.as_ref().ok())
-		.filter(|(wanted, _)| *wanted == dates)
-		.map(|(_, snapshot)| snapshot.clone())
-		.or_else(|| {
-			disk_view
-				.read()
-				.as_ref()
-				.filter(|(wanted, _)| *wanted == dates)
-				.map(|(_, snapshot)| snapshot.clone())
-		})
-		.or_else(|| {
-			let mut snapshot = crate::calendar_data::swipe_snapshot(
-				swipe_cache.read().as_ref()?.as_ref(),
-				&dates,
-			)?
-			.clone();
-			snapshot.day = dates[0];
-			Some(snapshot)
-		})));
+	let raw_snapshot = use_memo(use_reactive!(|dates| crate::calendar_data::newest(
+		loaded.read().as_ref(),
+		disk_view.read().as_ref(),
+		&dates,
+	)
+	.cloned()
+	.or_else(|| {
+		let mut snapshot =
+			crate::calendar_data::swipe_snapshot(swipe_cache.read().as_ref()?.as_ref(), &dates)?
+				.clone();
+		snapshot.day = dates[0];
+		Some(snapshot)
+	})));
 	// Cached grids remain interactive while refreshing or offline. Keep the
 	// complete snapshot for edits, before narrowing what is drawn to a search.
 	let snapshot = use_memo(use_reactive!(|search, settings| {
@@ -419,7 +410,7 @@ fn month_grid(
 								for row in preview.into_iter().flat_map(|preview| &preview.rows) {
 									{
 										let color = if search.hides_details(&row.event) { calendar::search::PRIVATE_COLOR } else { row.color };
-										rsx! { span { class: "month-preview", style: "border-left-color: {crate::css_color(color)};", "{day::display_title(&row.event, &search)}" } }
+										rsx! { span { class: "month-preview", "data-unsynced": row.event.details.unconfirmed(), style: "border-left-color: {crate::css_color(color)};", "{day::display_title(&row.event, &search)}" } }
 									}
 								}
 								if let Some(preview) = preview.filter(|preview| preview.total > 2) { span { class: "month-more", "+{preview.total - 2} more" } }
@@ -516,13 +507,17 @@ fn schedule_grid(
 												if completable {
 													div { class: "all-day-chip has-check", "data-sending": sending, "data-unsynced": event.details.unsynced, style: "{style}",
 														button { class: "event-open", r#type: "button", disabled: sending,
-															onclick: move |_| on_open.call(open_task.clone()), "{title}"
+															onclick: move |_| on_open.call(open_task.clone()),
+															"{title}"
+															{crate::unconfirmed_note(event)}
 														}
 														{crate::completion_control(&task)}
 													}
 												} else {
 													button { class: chip_class, "data-sending": sending, "data-unsynced": event.details.unsynced, disabled: sending, style: "{style}",
-														onclick: move |_| on_open.call(opened.clone()), "{title}"
+														onclick: move |_| on_open.call(opened.clone()),
+														"{title}"
+														{crate::unconfirmed_note(event)}
 													}
 												}
 											}
@@ -726,6 +721,7 @@ fn schedule_day(
 						let task = event.clone();
 						let entry_id = event.id.clone();
 						let (sending, unsynced) = (event.details.sending, event.details.unsynced);
+						let note = crate::unconfirmed_note(&event);
 						rsx! {
 							div { key: "{entry_id}", class: "schedule-entry", "data-sending": sending, "data-unsynced": unsynced,
 								if needle == Some(index) { div { class: "schedule-now", role: "separator", aria_label: "Current time" } }
@@ -736,7 +732,7 @@ fn schedule_day(
 											onclick: move |_| on_open.call(opened.clone()),
 											span { class: "schedule-dot", style: "background:{dot}" }
 											span { class: "schedule-time", "{label}" }
-											span { class: "schedule-title", "{title}" }
+											span { class: "schedule-title", "{title}" {note} }
 										}
 										{crate::completion_control(&task)}
 									}
@@ -746,7 +742,7 @@ fn schedule_day(
 										onclick: move |_| on_open.call(event.clone()),
 										span { class: "schedule-dot", style: "background:{dot}" }
 										span { class: "schedule-time", "{label}" }
-										span { class: "schedule-title", "{title}" }
+										span { class: "schedule-title", "{title}" {note} }
 									}
 								}
 							}

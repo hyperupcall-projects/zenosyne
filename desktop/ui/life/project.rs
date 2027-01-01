@@ -145,6 +145,10 @@ pub(super) fn project_panel<'a>(
 				text("○").size(size - 1.0).style(text::secondary),
 				text(task.title.as_str())
 					.size(size)
+					.font(crate::ui::controls::pending_font(
+						iced::Font::DEFAULT,
+						task.details.unconfirmed(),
+					))
 					.wrapping(text::Wrapping::WordOrGlyph)
 					.width(Fill),
 			]

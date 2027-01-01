@@ -84,6 +84,18 @@ pub struct Event {
 }
 
 impl Event {
+	/// The order events are kept and laid out in: by start, the longer first.
+	/// Those at the very same time go by title and then ID rather than by where
+	/// they were read from, which changes once Google confirms one and would
+	/// have them trade places.
+	pub fn grid_order(&self, other: &Self) -> std::cmp::Ordering {
+		let same_time = || self.title.cmp(&other.title).then(self.id.cmp(&other.id));
+		self.start
+			.cmp(&other.start)
+			.then(other.end.cmp(&self.end))
+			.then_with(same_time)
+	}
+
 	/// A timed, unfinished event in the default event color, with no details.
 	/// Set the other fields with struct update syntax:
 	/// `Event { all_day: true, ..Event::new(..) }`.
@@ -412,7 +424,8 @@ pub struct Details {
 	pub sending: bool,
 	/// A new task that is only on this device: a try to send it to Google
 	/// failed, and a later sync sends it again. It looks like one being sent,
-	/// but can be changed. Projected like `sending`, and never stored.
+	/// but can be changed. Projected like `sending`, and never stored. Not set
+	/// where nothing has ever been synced with Google: saved here is saved.
 	#[serde(skip)]
 	pub unsynced: bool,
 	/// The key an All-day combined pair's two events share, from their
@@ -426,6 +439,15 @@ impl Details {
 	/// italics with a grey outline. Only one `sending` is locked, too.
 	pub fn unconfirmed(&self) -> bool {
 		self.sending || self.unsynced
+	}
+
+	/// The same in words, for whoever cannot see the italics.
+	pub fn unconfirmed_note(&self) -> Option<&'static str> {
+		match (self.sending, self.unsynced) {
+			(true, _) => Some("Being sent to Google"),
+			(false, true) => Some("Not on Google yet"),
+			(false, false) => None,
+		}
 	}
 }
 

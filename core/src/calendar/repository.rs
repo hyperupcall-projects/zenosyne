@@ -184,7 +184,7 @@ pub(super) fn events(
 	}
 	let mut seen = HashSet::new();
 	events.retain(|event| seen.insert((event.calendar_id.clone(), event.id.clone())));
-	events.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
+	events.sort_by(Event::grid_order);
 	Ok(events)
 }
 

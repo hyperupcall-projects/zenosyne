@@ -36,9 +36,12 @@ pub(super) fn use_day_data() -> DayData {
 	let snapshot = use_memo(move || {
 		let resource = data.read();
 		let requested_day = current_day();
-		let mut snapshot = snapshot_for_day(requested_day, resource.as_ref(), || {
-			disk_view.read().clone()
-		});
+		let mut snapshot = calendar_data::newest(
+			resource.as_ref(),
+			disk_view.read().as_ref(),
+			&[requested_day],
+		)
+		.cloned();
 		drop(resource);
 		if let Some(snapshot) = &mut snapshot {
 			let names = habit_names.read();
@@ -269,62 +272,4 @@ fn use_platform_publication() {
 			});
 		}
 	});
-}
-
-/// A retained resource can still hold the previous day while the new one loads.
-/// A failed fetch keeps the disk copy available, but only under its own heading.
-fn snapshot_for_day(
-	day: NaiveDate,
-	fetched: Option<&Result<(Vec<NaiveDate>, calendar::Snapshot), calendar_data::LoadError>>,
-	cached: impl FnOnce() -> Option<(Vec<NaiveDate>, calendar::Snapshot)>,
-) -> Option<calendar::Snapshot> {
-	match fetched {
-		Some(Ok((_, snapshot))) if snapshot.day == day => Some(snapshot.clone()),
-		_ => cached()
-			.filter(|(dates, _)| dates == &[day])
-			.map(|(_, snapshot)| snapshot),
-	}
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn navigation_uses_the_requested_days_cache_while_the_resource_retains_another_day() {
-		let previous = calendar::sample_snapshot();
-		let mut next = previous.clone();
-		next.day = previous.day.succ_opt().unwrap();
-		next.events.clear();
-		let fetched = Ok((vec![previous.day], previous.clone()));
-		let cached = (vec![next.day], next.clone());
-		assert_eq!(
-			snapshot_for_day(next.day, Some(&fetched), || Some(cached.clone())),
-			Some(next.clone())
-		);
-		assert_eq!(snapshot_for_day(next.day, Some(&fetched), || None), None);
-		assert_eq!(
-			snapshot_for_day(next.day, None, || Some((vec![previous.day], previous))),
-			None
-		);
-	}
-
-	#[test]
-	fn a_successful_fetch_replaces_cache_and_a_failure_keeps_it() {
-		let cached = calendar::sample_snapshot();
-		let day = cached.day;
-		let mut fresh = cached.clone();
-		fresh.events.clear();
-		let cache = (vec![day], cached.clone());
-		assert_eq!(
-			snapshot_for_day(day, Some(&Ok((vec![day], fresh.clone()))), || panic!(
-				"a matching fetch must not subscribe to cache"
-			)),
-			Some(fresh)
-		);
-		assert_eq!(
-			snapshot_for_day(day, Some(&Err("offline".into())), || Some(cache)),
-			Some(cached)
-		);
-	}
 }

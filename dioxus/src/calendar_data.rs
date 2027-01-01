@@ -13,7 +13,15 @@ use zenosyne_core::config::CalendarSettings;
 use zenosyne_core::outage::Outage;
 
 #[derive(Clone, Default)]
-pub struct Loader(Arc<Mutex<Refresh>>);
+pub struct Loader {
+	refresh: Arc<Mutex<Refresh>>,
+	/// Stands in for Google in tests.
+	#[cfg(test)]
+	google: Option<Google>,
+}
+
+#[cfg(test)]
+type Google = Arc<dyn Fn(&[NaiveDate]) -> Result<Snapshot, LoadError> + Send + Sync>;
 
 #[derive(Clone, Copy)]
 pub struct Changes(pub Signal<u64>);
@@ -94,6 +102,19 @@ pub fn reply_look(event: &zenosyne_core::calendar::Event) -> (bool, bool) {
 	}
 }
 
+#[cfg(test)]
+impl Loader {
+	/// A loader that asks `google` rather than Google.
+	pub fn asking(
+		google: impl Fn(&[NaiveDate]) -> Result<Snapshot, LoadError> + Send + Sync + 'static,
+	) -> Self {
+		Self {
+			google: Some(Arc::new(google)),
+			..Self::default()
+		}
+	}
+}
+
 #[derive(Default)]
 struct Refresh {
 	completed: Option<(u32, CalendarSettings)>,
@@ -107,6 +128,10 @@ impl Loader {
 		revision: u32,
 	) -> Result<(Snapshot, bool), LoadError> {
 		let path = zenosyne_core::task_db::path().ok_or("Cannot locate the local database")?;
+		#[cfg(test)]
+		if let Some(google) = &self.google {
+			return self.load_with(&path, dates, settings, revision, || google(dates));
+		}
 		self.load_with(&path, dates, settings, revision, || {
 			if !crate::day::signed_in() {
 				return Err(
@@ -127,7 +152,10 @@ impl Loader {
 	) -> Result<(Snapshot, bool), LoadError> {
 		// Hold the lock through persistence, so a request from another view
 		// observes both the new records and the completed refresh generation.
-		let mut refresh = self.0.lock().map_err(|_| "The calendar worker stopped")?;
+		let mut refresh = self
+			.refresh
+			.lock()
+			.map_err(|_| "The calendar worker stopped")?;
 		let cached = repository::read(path, dates, settings.day_start_hour());
 		let forced = match &refresh.completed {
 			Some((seen, previous)) => *seen != revision || previous != settings,
@@ -147,6 +175,25 @@ impl Loader {
 		let snapshot = fetch()?;
 		refresh.completed = Some((revision, settings.clone()));
 		Ok((snapshot, true))
+	}
+}
+
+/// What a view shows for `dates`: what was last loaded, or the copy read from
+/// the database since then if that is newer. A load keeps its last result
+/// until the next one has been to Google and back, so going by it alone would
+/// hide what was added here for as long as Google takes.
+pub fn newest<'a>(
+	loaded: Option<&'a Result<(Vec<NaiveDate>, Snapshot), LoadError>>,
+	disk: Option<&'a (Vec<NaiveDate>, Snapshot)>,
+	dates: &[NaiveDate],
+) -> Option<&'a Snapshot> {
+	let of =
+		|(wanted, snapshot): &'a (Vec<NaiveDate>, Snapshot)| (wanted == dates).then_some(snapshot);
+	let loaded = loaded.and_then(|loaded| loaded.as_ref().ok()).and_then(of);
+	let disk = disk.and_then(of);
+	match (loaded, disk) {
+		(Some(loaded), Some(disk)) if disk.revision > loaded.revision => Some(disk),
+		(loaded, disk) => loaded.or(disk),
 	}
 }
 
@@ -284,38 +331,97 @@ fn follow_outage<T>(
 	}
 }
 
+/// Leaves the database as a sync of `dates` does.
+#[cfg(test)]
+pub fn record_sync(path: &Path, snapshot: &Snapshot, dates: &[NaiveDate]) {
+	use zenosyne_core::calendar::at_clock;
+	repository::read(path, dates, 0).unwrap();
+	let mut db = rusqlite::Connection::open(path).unwrap();
+	db.busy_timeout(std::time::Duration::from_secs(10)).unwrap();
+	let tx = db
+		.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+		.unwrap();
+	tx.execute(
+		"INSERT OR REPLACE INTO caches VALUES('calendar_sync_state',?1)",
+		[serde_json::json!({
+			"fetched_at":snapshot.fetched_at, "calendars":snapshot.calendars, "notice":snapshot.notice,
+		})
+		.to_string()],
+	)
+	.unwrap();
+	for day in dates {
+		tx.execute(
+			"INSERT OR REPLACE INTO google_sync_windows VALUES(?1,?2)",
+			[
+				at_clock(*day, 0, 0)
+					.to_utc()
+					.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+				at_clock(day.succ_opt().unwrap(), 0, 0)
+					.to_utc()
+					.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+			],
+		)
+		.unwrap();
+	}
+	tx.commit().unwrap();
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use zenosyne_core::calendar::{at_clock, sample_snapshot};
+	use zenosyne_core::calendar::sample_snapshot;
 
-	fn persist(path: &Path, snapshot: &Snapshot, dates: &[NaiveDate]) {
-		repository::read(path, dates, 0).unwrap();
-		let mut db = rusqlite::Connection::open(path).unwrap();
-		let tx = db.transaction().unwrap();
-		tx.execute(
-			"INSERT OR REPLACE INTO caches VALUES('calendar_sync_state',?1)",
-			[serde_json::json!({
-				"fetched_at":snapshot.fetched_at, "calendars":snapshot.calendars, "notice":snapshot.notice,
-			})
-			.to_string()],
-		)
-		.unwrap();
-		for day in dates {
-			tx.execute(
-				"INSERT INTO google_sync_windows VALUES(?1,?2)",
-				[
-					at_clock(*day, 0, 0)
-						.to_utc()
-						.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-					at_clock(day.succ_opt().unwrap(), 0, 0)
-						.to_utc()
-						.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-				],
-			)
-			.unwrap();
+	#[test]
+	fn navigation_uses_the_requested_days_cache_while_the_resource_retains_another_day() {
+		let previous = sample_snapshot();
+		let mut next = previous.clone();
+		next.day = previous.day.succ_opt().unwrap();
+		next.events.clear();
+		let (before, after) = (previous.day, next.day);
+		let loaded = Ok((vec![before], previous.clone()));
+		let disk = (vec![after], next.clone());
+		assert_eq!(newest(Some(&loaded), Some(&disk), &[after]), Some(&next));
+		assert_eq!(newest(Some(&loaded), None, &[after]), None);
+		assert_eq!(
+			newest(None, Some(&(vec![before], previous)), &[after]),
+			None
+		);
+	}
+
+	#[test]
+	fn whichever_was_read_last_is_shown_and_a_failed_load_keeps_what_there_is() {
+		let day = sample_snapshot().day;
+		let at = |revision| {
+			let mut snapshot = sample_snapshot();
+			snapshot.revision = revision;
+			(vec![day], snapshot)
+		};
+		let (older, newer) = (at(1), at(2));
+		let loaded = |view: &(Vec<NaiveDate>, Snapshot)| Ok(view.clone());
+		// Added here since the last load, and then loaded along with it.
+		assert_eq!(
+			newest(Some(&loaded(&older)), Some(&newer), &[day]),
+			Some(&newer.1)
+		);
+		assert_eq!(
+			newest(Some(&loaded(&newer)), Some(&older), &[day]),
+			Some(&newer.1)
+		);
+		// As loaded, a sync may say more than what it stored.
+		let mut noted = loaded(&newer);
+		if let Ok((_, snapshot)) = &mut noted {
+			snapshot.notice = Some("Could not update Sleep".into());
 		}
-		tx.commit().unwrap();
+		assert!(
+			newest(Some(&noted), Some(&newer), &[day])
+				.unwrap()
+				.notice
+				.is_some()
+		);
+		assert_eq!(
+			newest(Some(&Err("offline".into())), Some(&older), &[day]),
+			Some(&older.1)
+		);
 	}
 
 	#[test]
@@ -374,7 +480,7 @@ mod tests {
 		snapshot.events.clear();
 		snapshot.fetched_at = zenosyne_core::clock::now();
 		let day = snapshot.day;
-		persist(&path, &snapshot, &[day]);
+		record_sync(&path, &snapshot, &[day]);
 		let loader = Loader::default();
 		loader
 			.load_with(&path, &[day], &CalendarSettings::default(), 0, || {
@@ -413,7 +519,7 @@ mod tests {
 		snapshot.events.clear();
 		snapshot.fetched_at = zenosyne_core::clock::now() - chrono::Duration::days(1);
 		let dates = [snapshot.day];
-		persist(&path, &snapshot, &dates);
+		record_sync(&path, &snapshot, &dates);
 		let before = repository::read(&path, &dates, 0).unwrap();
 		let loader = Loader::default();
 		assert!(
@@ -429,7 +535,7 @@ mod tests {
 		snapshot.fetched_at = zenosyne_core::clock::now();
 		loader
 			.load_with(&path, &dates, &CalendarSettings::default(), 2, || {
-				persist(&path, &snapshot, &dates);
+				record_sync(&path, &snapshot, &dates);
 				Ok(snapshot.clone())
 			})
 			.unwrap();

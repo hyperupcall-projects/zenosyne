@@ -422,7 +422,7 @@ pub(crate) fn send_inbox_task(
 	if let Some(metadata) = metadata {
 		data.metadata = metadata;
 	}
-	data.metadata.created_at = Some(created_at);
+	data.metadata.created_at.get_or_insert(created_at);
 	// Before the metadata upload, so a write that still names the local ID
 	// reaches the new task even if the upload fails.
 	database.record_remote(&event, local_id)?;

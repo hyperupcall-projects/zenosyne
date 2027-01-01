@@ -770,7 +770,7 @@ fn plan_card(card: PlanCard) -> Element {
 				}
 				div { class: "focus-card-words",
 					if height >= 15.0 {
-						button { class: "focus-card-title", r#type: "button", onclick: move |_| on_open.call(opened.clone()), "{title}" }
+						button { class: "focus-card-title", r#type: "button", onclick: move |_| on_open.call(opened.clone()), "{title}" {crate::unconfirmed_note(&task)} }
 					}
 					if size == "md" {
 						div { class: "focus-card-meta", "{meta}" }

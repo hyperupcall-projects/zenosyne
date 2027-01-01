@@ -319,7 +319,7 @@ fn map_status(state: &zenosyne_core::fitness::recorder::State) -> Element {
 				{icon(Icon::Target, 15)}
 				if good {
 					{icon(Icon::Check, 12)}
-					span { class: "fit-visually-hidden", "{text}" }
+					span { class: "visually-hidden", "{text}" }
 				} else { "{text}" }
 			}
 			if state.sensor != Sensor::None {

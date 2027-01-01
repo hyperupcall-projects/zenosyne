@@ -284,7 +284,12 @@ fn item_editor<'a>(
 	.spacing(5)
 	.wrap();
 	let mut editor = column![
-		text(task.title.clone()).size(size + 2.0),
+		text(task.title.clone())
+			.size(size + 2.0)
+			.font(super::controls::pending_font(
+				iced::Font::DEFAULT,
+				task.details.unconfirmed(),
+			)),
 		times,
 		arrows,
 		controls,
@@ -427,7 +432,14 @@ fn track<'a>(
 			};
 			let task = entry.task;
 			let resizing = resize.is_some_and(|resize| resize.id == task.id);
-			let title = button(text(task.title.clone()).size(metrics.label()).width(Fill))
+			let title = text(task.title.clone())
+				.size(metrics.label())
+				.font(super::controls::pending_font(
+					iced::Font::DEFAULT,
+					task.details.unconfirmed(),
+				))
+				.width(Fill);
+			let title = button(title)
 				.style(super::controls::ghost)
 				.padding([1, 4])
 				.width(Fill)

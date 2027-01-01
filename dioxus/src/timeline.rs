@@ -34,6 +34,23 @@ pub(crate) fn shows_completion(event: &Event, search: &Search) -> bool {
 		&& (event.is_task() || event.details.habit)
 }
 
+/// Says what the italics of an item that is not on Google yet show, to a screen
+/// reader: nothing for any other. Goes right after the title.
+pub(crate) fn unconfirmed_note(event: &Event) -> Element {
+	match event.details.unconfirmed_note() {
+		Some(note) => rsx! { span { class: "visually-hidden", ", {note}" } },
+		None => rsx! {},
+	}
+}
+
+/// An item's name as a label that hides its text: see [`unconfirmed_note`].
+pub(crate) fn spoken_name(event: &Event, name: &str) -> String {
+	match event.details.unconfirmed_note() {
+		Some(note) => format!("{name}, {note}"),
+		None => name.to_owned(),
+	}
+}
+
 /// The checkbox for one task or habit, on the right of its row.
 pub(crate) fn completion_control(event: &Event) -> Element {
 	let event = event.clone();
@@ -185,6 +202,7 @@ fn all_day_chip(
 					disabled: sending,
 					onclick: move |_| editing.set(Some(open_task.clone())),
 					"{title}"
+					{unconfirmed_note(event)}
 				}
 				{completion_control(&task)}
 			}
@@ -199,6 +217,7 @@ fn all_day_chip(
 				title: "{title}",
 				onclick: move |_| editing.set(Some(opened.clone())),
 				"{title}"
+				{unconfirmed_note(event)}
 			}
 		}
 	}
@@ -578,7 +597,7 @@ pub(crate) fn TimedGridBlock(
 	let can_start_sleep =
 		kind == Kind::Sleep && calendar::sleep::can_go_to_bed(&event, zenosyne_core::clock::now());
 	let display_title = tooltip.lines().next().unwrap_or_default().to_owned();
-	let rail_name = rail.then(|| display_title.clone());
+	let rail_name = rail.then(|| spoken_name(&event, &display_title));
 	let primary_event = event.clone();
 	let primary = move |()| {
 		if kind == Kind::TimeBlock {
@@ -615,6 +634,7 @@ pub(crate) fn TimedGridBlock(
 				title: "{tooltip}",
 				onclick: move |_| on_edit.call(()),
 				{label}
+				{unconfirmed_note(&event)}
 			}
 			TimelineActions {
 				key: "{event.id}:{event.completed}",

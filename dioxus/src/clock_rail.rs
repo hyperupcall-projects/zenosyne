@@ -272,7 +272,12 @@ fn segment(
 								"data-plan-start-y": "{rail.y(entry.start)}",
 								"data-plan-end-y": "{rail.y(entry.end)}",
 								"data-plan-blocked": (busy || entry.task.details.sending).to_string(),
-								aria_label: "Edit {entry.task.title} timing",
+								"data-sending": entry.task.details.sending,
+								"data-unsynced": entry.task.details.unsynced,
+								aria_label: crate::spoken_name(
+									entry.task,
+									&format!("Edit {} timing", entry.task.title),
+								),
 								style, disabled: busy || entry.task.details.sending,
 								onclick: {
 									let id = entry.task.id.clone();

@@ -677,7 +677,9 @@ offline or waiting for another attempt, and an unread failure reads "Error".
 **Offline.** With no connection, or signed out, a write fails at once and the
 change is undone, except for new tasks, whose row is the only copy there is.
 A new task stays in the lists as `Details::unsynced`: in italics with a grey
-outline, like an item being sent, but not locked. The local-only
+outline, like an item being sent, but not locked. Where nothing has ever been
+synced with Google, being saved here is all there is to confirm, so it looks like
+any other task. The local-only
 `google_new_tasks` document names these rows (`operations::Unsent`) from when
 the task is made until Google has it. While it does:
 

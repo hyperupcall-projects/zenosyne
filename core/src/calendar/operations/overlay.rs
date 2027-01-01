@@ -24,7 +24,8 @@ pub(super) struct OverlayEntity {
 	acknowledged_at: Option<DateTime<chrono::FixedOffset>>,
 	/// Its write is on its way to Google, so the item is shown locked.
 	sending: bool,
-	/// A new task Google does not have, with no write for it on its way.
+	/// A new task Google does not have, with no write for it on its way,
+	/// though this device does sync with Google.
 	unsynced: bool,
 	/// A fetch begun after Google confirmed the write has shown the item.
 	observed: bool,
@@ -68,6 +69,8 @@ pub(in crate::calendar) fn read_overlay(tx: &rusqlite::Connection) -> Result<Ove
 	let mut deletes = read_deletes(tx)?;
 	let mut series_edits: HashMap<String, SeriesEdit> = read_records(tx, SERIES_EDITS)?;
 	let unsent = read_unsent(tx)?;
+	// Without Google, a task saved here is saved everywhere it will be.
+	let syncs = super::super::repository::state(tx)?.is_some();
 	let settled = crate::clock::now() - SERIES_SETTLING;
 	{
 		let mut q = tx
@@ -117,7 +120,7 @@ pub(in crate::calendar) fn read_overlay(tx: &rusqlite::Connection) -> Result<Ove
 					.map_err(|e| e.to_string())?,
 				acknowledged_at,
 				sending,
-				unsynced: new && !sending,
+				unsynced: new && !sending && syncs,
 				observed,
 				deleting,
 				series,

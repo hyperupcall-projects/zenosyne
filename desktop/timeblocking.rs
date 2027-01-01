@@ -414,15 +414,6 @@ pub fn event<'a>(state: &'a State, id: &str) -> Option<&'a Event> {
 		.or_else(|| state.calendar.event(id))
 }
 
-pub(crate) fn schedule_created(
-	task: Event,
-	settings: &CalendarSettings,
-	start: DateTime<Local>,
-	end: DateTime<Local>,
-) -> Result<Event, String> {
-	save(task, settings, Change::Time(start, end), 0)
-}
-
 pub fn update(state: &mut State, action: Action) -> Task<Message> {
 	// Triaging is a review step: the task cannot leave the Inbox until every
 	// required field is filled in. Nothing is sent to Google when it is not.

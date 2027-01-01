@@ -166,6 +166,16 @@ fn new_task(path: &Path, title: &str) -> (Event, Write) {
 	let mut writes = record_in(path, job, Some(&task), &task.calendar_id, &task.id).unwrap();
 	(task, writes.remove(0))
 }
+/// Leaves the database at `path` as a first sync with Google does.
+fn synced(path: &Path) {
+	let mut db = task_db::Database::open(path).unwrap();
+	let state = super::super::repository::SyncState {
+		fetched_at: crate::clock::now(),
+		calendars: Vec::new(),
+		notice: None,
+	};
+	super::super::repository::save_state(db.connection(), &state).unwrap();
+}
 /// The items a view shows without fetching anything.
 fn shown(path: &Path) -> Vec<Event> {
 	super::super::repository::all_events(path).unwrap()
@@ -174,6 +184,7 @@ fn shown(path: &Path) -> Vec<Event> {
 #[test]
 fn a_new_task_google_never_got_stays_in_the_list() {
 	let (_dir, path) = db();
+	synced(&path);
 	let (task, write) = new_task(&path, "Buy milk");
 	send_in(&path, write, |_| Err("offline".into())).unwrap();
 	let events = shown(&path);
@@ -187,6 +198,77 @@ fn a_new_task_google_never_got_stays_in_the_list() {
 		overlay(&path, &mut fetched, Some(crate::clock::now())).unwrap();
 		assert_eq!(fetched.len(), 1);
 	}
+}
+
+#[test]
+fn where_nothing_syncs_with_google_a_saved_task_is_as_saved_as_it_gets() {
+	let (_dir, path) = db();
+	let (_, write) = new_task(&path, "Buy milk");
+	assert!(shown(&path)[0].details.sending, "until there was an answer");
+	send_in(&path, write, |_| Err("not connected".into())).unwrap();
+	assert!(!shown(&path)[0].details.unconfirmed());
+	// It is still kept for Google, and says so once there is a Google.
+	synced(&path);
+	assert!(shown(&path)[0].details.unsynced);
+	assert_eq!(
+		claim_unsent(&path, crate::clock::utc_now()).unwrap().len(),
+		1
+	);
+}
+
+#[test]
+fn a_confirmed_task_keeps_its_place_in_every_order() {
+	use super::super::task_sort::{InboxSort, sort_tasks};
+	let settings = CalendarSettings::default();
+	let held = hold("Keeps its place");
+	let titles = ["Before it", "Keeps its place", "After it"];
+	for title in titles {
+		create_task(&settings, title, "", None, None).unwrap();
+		std::thread::sleep(std::time::Duration::from_millis(2));
+	}
+	let path = task_db::path().unwrap();
+	let order = |sort| {
+		let events = shown(&path);
+		let mut tasks: Vec<_> = events
+			.iter()
+			.filter(|event| titles.contains(&event.title.as_str()))
+			.collect();
+		sort_tasks(&mut tasks, sort);
+		tasks
+			.iter()
+			.map(|task| (task.id.clone(), task.title.clone()))
+			.collect::<Vec<_>>()
+	};
+	let before = InboxSort::ALL.map(order);
+	assert_eq!(before[InboxSort::ALL.len() - 2][1].1, "Keeps its place");
+	assert_eq!(held.answer(Ok(())), 1);
+	assert_eq!(InboxSort::ALL.map(order), before);
+}
+
+#[test]
+fn tasks_at_the_same_time_keep_their_columns_when_one_is_confirmed() {
+	let held = hold("Same time b");
+	let titles = ["Same time a", "Same time b", "Same time c"];
+	let start = at_clock(crate::clock::now().date_naive(), 10, 0);
+	for title in titles {
+		let schedule = TaskSchedule {
+			time: Some((start, start + chrono::Duration::hours(1))),
+			..Default::default()
+		};
+		create_task_with_schedule(&CalendarSettings::default(), title, "", None, schedule).unwrap();
+	}
+	let path = task_db::path().unwrap();
+	let order = || {
+		let mut events = shown(&path);
+		events.retain(|event| titles.contains(&event.title.as_str()));
+		events
+			.into_iter()
+			.map(|event| event.title)
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(order(), titles);
+	assert_eq!(held.answer(Ok(())), 1);
+	assert_eq!(order(), titles);
 }
 
 /// Renames `task` as an editor does, in the database at `path`.
@@ -218,6 +300,7 @@ fn accept(job: Job, title: &str) -> Result<Option<Mapping>, google::GoogleError>
 #[test]
 fn a_later_sync_sends_a_kept_task_as_it_is_by_then() {
 	let (_dir, path) = db();
+	synced(&path);
 	let (task, write) = new_task(&path, "Buy milk");
 	send_in(&path, write, |_| Err("offline".into())).unwrap();
 	let (_, edit) = rename(&path, &task, "Buy oat milk");
@@ -244,6 +327,7 @@ fn a_later_sync_sends_a_kept_task_as_it_is_by_then() {
 #[test]
 fn a_task_google_keeps_refusing_is_tried_ever_less_often() {
 	let (_dir, path) = db();
+	synced(&path);
 	let (_, write) = new_task(&path, "Buy milk");
 	send_in(&path, write, |_| Err("refused".into())).unwrap();
 	let now = crate::clock::utc_now();
@@ -308,6 +392,7 @@ fn deleting_a_task_google_never_got_only_forgets_it() {
 #[test]
 fn a_new_task_survives_the_app_quitting_before_google_answered() {
 	let (_dir, path) = db();
+	synced(&path);
 	let (_, write) = new_task(&path, "Buy milk");
 	// As after a restart: this process has nothing on its way.
 	end(&path, &write.entity);

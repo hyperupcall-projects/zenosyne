@@ -468,7 +468,7 @@ fn face(world: &World, task: &Event) -> Element {
 	let today = day::today(&world.context.settings);
 	rsx! {
 		div { class: "task-text",
-			div { class: "tasks-title", "{task.title}" }
+			div { class: "tasks-title", "{task.title}" {crate::unconfirmed_note(task)} }
 			{meta_line(world, task, (world.tab == TaskTab::Today).then_some(today))}
 		}
 	}
@@ -953,7 +953,7 @@ fn card(
 			"data-swipe-share": "{lists::SWIPE_SHARE}",
 			span { class: "task-swipe-hint done", "aria-hidden": "true", {icon(TaskIcon::Done, 18)} "Done" }
 			span { class: "task-swipe-hint skip", "aria-hidden": "true", "Skip" }
-			h2 { "{task.title}" }
+			h2 { "{task.title}" {crate::unconfirmed_note(task)} }
 			if has_when {
 				{meta_line(world, &when, None)}
 			}

@@ -437,7 +437,7 @@ pub(super) fn execute(
 			task,
 			notes,
 			due,
-			metadata,
+			metadata: _,
 		} => {
 			let token = client.access_token()?;
 			let list = scheduled::inbox_destination(&token, s.inbox_list.as_deref())?;
@@ -468,7 +468,9 @@ pub(super) fn execute(
 				&task.title,
 				&notes,
 				due,
-				metadata,
+				// As it is shown already, when it was made included, so it
+				// keeps its place in the list.
+				Some(data.metadata.clone()),
 				local_id,
 			)?;
 			return Ok(Some(Mapping::Identity(

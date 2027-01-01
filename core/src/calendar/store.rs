@@ -814,8 +814,7 @@ impl Store {
 		self.events
 			.retain(|shown| shown.id != event.id || shown.calendar_id != event.calendar_id);
 		self.events.push(event);
-		self.events
-			.sort_by(|left, right| left.start.cmp(&right.start).then(right.end.cmp(&left.end)));
+		self.events.sort_by(Event::grid_order);
 	}
 
 	/// Google refused the write, so the event goes back to the time it had.

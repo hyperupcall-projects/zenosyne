@@ -69,19 +69,9 @@ pub fn AgendaDays(
 	let dates = dates(range, anchor, &settings);
 	let (loaded, disk_view) =
 		crate::calendar_data::use_calendar(dates.clone(), settings.clone(), revision, true);
-	let snapshot = loaded
-		.read()
-		.as_ref()
-		.and_then(|result| result.as_ref().ok())
-		.filter(|(wanted, _)| *wanted == dates)
-		.map(|(_, snapshot)| snapshot.clone())
-		.or_else(|| {
-			disk_view
-				.read()
-				.as_ref()
-				.filter(|(wanted, _)| *wanted == dates)
-				.map(|(_, snapshot)| snapshot.clone())
-		});
+	let snapshot =
+		crate::calendar_data::newest(loaded.read().as_ref(), disk_view.read().as_ref(), &dates)
+			.cloned();
 	let error = loaded
 		.read()
 		.as_ref()
@@ -129,6 +119,7 @@ pub fn AgendaDays(
 								let completable = crate::shows_completion(&event, &search);
 								let opened = event.clone();
 								let task = event.clone();
+								let note = crate::unconfirmed_note(&event);
 								let name = if done {
 									"editor-item-name task-title done"
 								} else {
@@ -149,6 +140,7 @@ pub fn AgendaDays(
 												span { class: "day-dot", style: "background: {dot};" }
 												span { class: "{name}",
 													"{event.title}"
+													{note}
 													span { class: "hint editor-item-sub", "{row.time}" }
 												}
 											}
@@ -165,6 +157,7 @@ pub fn AgendaDays(
 											span { class: "day-dot", style: "background: {dot};" }
 											span { class: "{name}",
 												"{event.title}"
+												{note}
 												span { class: "hint editor-item-sub", "{row.time}" }
 											}
 										}

@@ -604,7 +604,7 @@ fn AssignedRow(
 				onclick: move |_| on_open.call(opened.clone()),
 				span { class: "task-status {status_class}", "{crate::status_icon(task.status)}" }
 				div { class: "task-main",
-					div { class: "{title_class}", "{title}" }
+					div { class: "{title_class}", "{title}" {crate::unconfirmed_note(&task.event)} }
 					div { class: "task-meta",
 						span { class: "meta-pill", "{task.list_name}" }
 						span { class: "meta-pill", "{status_note}" }

@@ -198,6 +198,9 @@ pub enum Action {
 	Fetched(u64, Result<integrations::Details, String>),
 	Create,
 	Created(Result<Event, DraftError>),
+	/// A new task's link was read for its title: the renamed task, or `None`
+	/// where there was nothing left to rename.
+	Named(Result<Option<Event>, String>),
 	/// Open or close the day chooser under a task.
 	ChooseDay(String),
 	/// The day typed into the chooser changed.
@@ -454,6 +457,17 @@ pub fn update(state: &mut State, action: Action) -> Task<Message> {
 			}
 		}
 		Action::Created(result) => created(state, result),
+		Action::Named(result) => match result {
+			Ok(Some(event)) => {
+				state.calendar.replace_task(&event.id, &event);
+				crate::app::refresh_week_after_write(state)
+			}
+			Ok(None) => Task::none(),
+			Err(error) => {
+				log::warn!("could not read the title of a new task's link: {error}");
+				Task::none()
+			}
+		},
 		Action::ChooseDay(id) => {
 			state.inbox.error = None;
 			if state.inbox.scheduling.as_deref() == Some(id.as_str()) {
@@ -837,21 +851,13 @@ fn prepare_create(state: &mut State) -> Option<(crate::config::CalendarSettings,
 	Some((settings, task))
 }
 
-/// Records the task for Google. A link whose title was never read gets one more
-/// try here, so a task made quickly still arrives with a proper name.
+/// Records the task for Google, all of it in one write, so that it never shows
+/// half made. Nothing here waits for a network: [`name_link`] reads the title of
+/// a link that is still unread.
 pub(crate) fn write(
 	settings: &crate::config::CalendarSettings,
 	task: NewTask,
 ) -> Result<Event, String> {
-	let mut title = task.title;
-	if let Some(source) = task.source.as_ref().filter(|source| source.url == title) {
-		let auth = Auth {
-			settings: settings.clone(),
-		};
-		if let Ok(details) = integrations::fetch(source, &auth) {
-			title = details.title;
-		}
-	}
 	let mut prose = task
 		.event
 		.as_ref()
@@ -867,22 +873,68 @@ pub(crate) fn write(
 	}
 	let mut metadata = task.event.as_ref().map(tb::metadata).unwrap_or_default();
 	metadata.deadline = task.deadline;
-	let mut event = create_event_with_metadata(settings, &title, &prose, task.due, Some(metadata))?;
-	if let Some(draft) = task.event
-		&& !draft.all_day
-	{
-		event = tb::schedule_created(event, settings, draft.start, draft.end)?;
-	}
-	if let Some(rule) = task.repeat {
-		let order = tb::metadata(&event).order;
-		event = zenosyne_core::task_edit::save(
-			event,
-			settings,
-			zenosyne_core::task_edit::Change::Repeat(rule),
-			order,
-		)?;
-	}
-	Ok(event)
+	calendar::operations::create_task_with_schedule(
+		settings,
+		&task.title,
+		&prose,
+		Some(metadata),
+		calendar::operations::TaskSchedule {
+			due: task.due,
+			time: task
+				.event
+				.filter(|draft| !draft.all_day)
+				.map(|draft| (draft.start, draft.end)),
+			repeat: task.repeat,
+		},
+	)
+}
+
+/// Names a new task after the page its title links to, when nothing read that
+/// before it was added: the task is in its list by then, under its link.
+fn name_link(state: &State, event: &Event) -> Task<Message> {
+	let Some(source) =
+		integrations::recognize(&event.title).filter(|source| source.url == event.title)
+	else {
+		return Task::none();
+	};
+	let settings = state.config.calendar.clone();
+	let id = event.id.clone();
+	blocking::run(move || {
+		let auth = Auth {
+			settings: settings.clone(),
+		};
+		rename_link(&settings, &id, &source.url, || {
+			integrations::fetch(&source, &auth).map(|details| details.title)
+		})
+	})
+	.map(|result| Message::Inbox(Action::Named(result)))
+}
+
+/// Gives the task `id` the title `read` finds, unless it has been renamed or
+/// removed by then. A page that can't be read leaves the link as the title.
+fn rename_link(
+	settings: &crate::config::CalendarSettings,
+	id: &str,
+	link: &str,
+	read: impl FnOnce() -> Result<String, String>,
+) -> Result<Option<Event>, String> {
+	let title = read()?;
+	let path = task_db::path().ok_or("Cannot locate the local database")?;
+	let Some(task) = calendar::repository::all_events(&path)?
+		.into_iter()
+		.find(|event| event.id == id && event.title == link)
+	else {
+		return Ok(None);
+	};
+	let order = tb::metadata(&task).order;
+	zenosyne_core::task_edit::save(
+		task,
+		settings,
+		zenosyne_core::task_edit::Change::Title(title),
+		order,
+	)
+	.map(Some)
+	.map_err(|error| error.to_string())
 }
 
 /// Adds a task that already has its title and notes, for callers outside the
@@ -960,13 +1012,14 @@ fn created(state: &mut State, result: Result<Event, DraftError>) -> Task<Message
 			if let Some(link) = zoom {
 				crate::app::open_zoom_setup(state, &link);
 			}
+			let naming = name_link(state, &event);
 			if event.is_task() {
 				state.calendar.replace_task(&event.id, &event);
 			} else {
 				state.calendar.add_event(event);
 			}
 			// Brings the Inbox list itself, if this made it, into the app.
-			let refresh = crate::app::refresh_week_after_write(state);
+			let refresh = Task::batch([crate::app::refresh_week_after_write(state), naming]);
 			if reviewing && state.inbox.image.adding_all {
 				Task::batch([refresh, crate::image_input::add_next(state)])
 			} else {
@@ -1124,5 +1177,7 @@ pub(crate) fn apply_voice(state: &mut State, patch: crate::voice::Patch) {
 	draft.error = None;
 }
 
+#[cfg(test)]
+mod new_task_tests;
 #[cfg(test)]
 mod tests;
