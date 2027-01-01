@@ -16,9 +16,9 @@ fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
 /// The view source, without a trailing test module.
 fn production_code(code: &str) -> &str {
 	for marker in [
-		"#[cfg(test)]\nmod tests",
-		"#[cfg(test)]\npub(crate) mod tests",
-		"#[cfg(test)]\npub mod tests",
+		"#[cfg(test)]\nmod tests {",
+		"#[cfg(test)]\npub(crate) mod tests {",
+		"#[cfg(test)]\npub mod tests {",
 	] {
 		if let Some((production, _)) = code.split_once(marker) {
 			return production;
@@ -73,5 +73,8 @@ fn a_nested_import_is_noticed() {
 	));
 	assert!(!takes_iceds_button(production_code(
 		"use crate::ui::button;\n#[cfg(test)]\npub(crate) mod tests {\n\tuse iced::widget::button;\n}\n"
+	)));
+	assert!(takes_iceds_button(production_code(
+		"#[cfg(test)]\nmod tests;\nuse iced::widget::button;\n"
 	)));
 }

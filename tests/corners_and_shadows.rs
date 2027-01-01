@@ -152,7 +152,7 @@ fn corners_and_shadows_are_the_shared_ones() {
 	assert!(views.len() > 50);
 	for path in views {
 		let code = std::fs::read_to_string(&path).unwrap();
-		let code = code.split("#[cfg(test)]\nmod tests").next().unwrap();
+		let code = code.split("#[cfg(test)]\nmod tests {").next().unwrap();
 		let name = path.strip_prefix(root()).unwrap().display().to_string();
 		for line in code.lines().filter(|line| strays_in_rust(line)) {
 			strays.push((name.clone(), line.trim().to_owned()));

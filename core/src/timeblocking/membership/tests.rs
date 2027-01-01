@@ -391,7 +391,7 @@ fn nothing_else_reads_the_stored_block_key() {
 			continue;
 		}
 		let text = std::fs::read_to_string(&path).unwrap();
-		let text = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+		let text = text.split("#[cfg(test)]\nmod tests {").next().unwrap();
 		let code: String = text
 			.lines()
 			.map(|line| line.split("//").next().unwrap())
