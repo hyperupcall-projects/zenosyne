@@ -13,6 +13,12 @@ pub const HEIGHT: f32 = 22.0;
 pub const MENU_WIDTH: f32 = 22.0;
 pub const INSET: f32 = 2.0;
 pub const PRIMARY_MIN_WIDTH: f32 = 128.0;
+/// The room a task's ring takes before its words, as on the Tasks page.
+pub const RING_LANE: f32 = 24.0;
+pub const RING_SIZE: f32 = 16.0;
+/// A task narrower than this has no ring, and is finished from its menu. The
+/// phone's stylesheet writes the same width.
+pub const RING_MIN_WIDTH: f32 = 90.0;
 pub const TEXT_SIZE: f32 = 11.0;
 pub const TEXT_WEIGHT: u16 = 500;
 pub const PADDING: f32 = 4.0;
@@ -44,20 +50,40 @@ impl Kind {
 		}
 	}
 
+	/// The width of the button beside the menu. A task has its ring instead,
+	/// on the left.
 	pub fn primary_width(self) -> f32 {
-		self.primary().map_or(0.0, |label| {
-			// Task controls keep their width when a toggle updates optimistically.
-			let glyph = if self.is_task() || self.shows_check() {
-				GLYPH_SIZE + GLYPH_GAP
-			} else {
-				0.0
-			};
-			(crate::fonts::text_width(label, TEXT_SIZE, TEXT_WEIGHT) + 2.0 * PADDING + glyph).ceil()
-		})
+		self.primary()
+			.filter(|_| !self.is_task())
+			.map_or(0.0, |label| {
+				let glyph = if self.shows_check() {
+					GLYPH_SIZE + GLYPH_GAP
+				} else {
+					0.0
+				};
+				(crate::fonts::text_width(label, TEXT_SIZE, TEXT_WEIGHT) + 2.0 * PADDING + glyph)
+					.ceil()
+			})
 	}
 
+	/// Whether the first action is drawn on the block, as a button or a ring,
+	/// rather than in its menu.
 	pub fn show_primary(self, width: f32) -> bool {
-		self.primary().is_some() && width >= PRIMARY_MIN_WIDTH
+		let least = if self.is_task() {
+			RING_MIN_WIDTH
+		} else {
+			PRIMARY_MIN_WIDTH
+		};
+		self.primary().is_some() && width >= least
+	}
+
+	/// How far a task's ring moves its words right.
+	pub fn ring_lane(self, width: f32) -> f32 {
+		if self.is_task() && self.show_primary(width) {
+			RING_LANE
+		} else {
+			0.0
+		}
 	}
 
 	pub fn controls_width(self, width: f32) -> f32 {

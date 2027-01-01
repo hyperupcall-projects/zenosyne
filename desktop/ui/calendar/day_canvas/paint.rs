@@ -163,7 +163,13 @@ impl DayCanvas {
 
 			let (fill, ink) = block.paint(theme, self.tuning);
 			let high = crate::theme::is_high_contrast(theme);
-			let edge = zenosyne_core::theme::calendar::edge(fill, ink, high);
+			let kind = block.action_kind();
+			let task = kind.is_task() && !block.invitation;
+			let edge = if task {
+				crate::ui::controls::edge_color(theme)
+			} else {
+				zenosyne_core::theme::calendar::edge(fill, ink, high)
+			};
 			// Canvas fills have no shadow of their own, so faint offset
 			// copies of the block stand in for one.
 			for (drop, alpha) in EVENT_DROPS {
@@ -215,7 +221,6 @@ impl DayCanvas {
 			);
 
 			let title_size = self.title_size();
-			let kind = block.action_kind();
 			let (_, primary, more) = timeline_controls(kind, block_bounds);
 			if block.rail {
 				self.draw_rail(frame, block, block_bounds, ink, None);
@@ -223,6 +228,12 @@ impl DayCanvas {
 				return;
 			}
 			let label_bounds = label_bounds(block, block_bounds);
+			// Done, it is quieter.
+			let ink = if task && kind.shows_check() {
+				theme.extended_palette().secondary.base.color
+			} else {
+				ink
+			};
 			let text_bottom = if label_bounds.height >= MIN_LABEL_HEIGHT {
 				draw_labelled(
 					frame,
@@ -246,6 +257,13 @@ impl DayCanvas {
 				ink,
 			);
 			draw_controls(frame, theme, kind, primary, more);
+			if kind.is_task() {
+				use zenosyne_core::theme::calendar::edge;
+				let (source, on_source) = event_paint(theme, block.color, self.tuning);
+				let ring = edge(edge(source, on_source, high), ink, false);
+				let completed = kind.shows_check();
+				draw_ring(frame, theme, primary, ring, completed);
+			}
 		}
 	}
 

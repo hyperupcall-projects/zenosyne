@@ -564,7 +564,11 @@ fn fixed_variables() -> String {
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
-	let _ = write!(css, "--ring-lane:{}px;", crate::day_layout::RING_LANE);
+	let _ = write!(
+		css,
+		"--ring-lane:{}px;",
+		zenosyne_core::calendar::timeline_actions::RING_LANE
+	);
 	css.push_str("--ev-time:currentColor;--action-width:var(--action-share);");
 	// A habit's own color and the ink on it, which each habit sets for itself,
 	// and a streak's length against the longest, which each bar sets.

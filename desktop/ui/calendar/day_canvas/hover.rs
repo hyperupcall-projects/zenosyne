@@ -56,6 +56,15 @@ impl DayCanvas {
 			HoverPart::Body => {}
 			HoverPart::Action(part) => {
 				let (_, primary, more) = timeline_controls(block.action_kind(), bounds);
+				if block.action_kind().is_task() && part == primary {
+					frame.fill(
+						&Path::circle(part.center(), part.width.min(part.height) / 2.0 - 1.0),
+						crate::ui::controls::card_color(theme)
+							.text
+							.scale_alpha(0.12),
+					);
+					return;
+				}
 				let part = snap(part);
 				let radius = control_radius(snap(primary), snap(more), part);
 				frame.fill(

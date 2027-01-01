@@ -617,12 +617,12 @@ pub(crate) fn TimedGridBlock(
 		}
 	};
 	let busy = primary_busy || (can_start_sleep && sleep.is_some_and(|timer| timer.busy));
-	// A task has its ring on the left instead of a button on the right.
-	let (class, primary_width) = if kind.is_task() {
-		(format!("{class} timeline-task"), 0.0)
+	let class = if kind.is_task() {
+		format!("{class} timeline-task")
 	} else {
-		(class, kind.primary_width())
+		class
 	};
+	let primary_width = kind.primary_width();
 	let controls_width = primary_width + calendar::timeline_actions::MENU_WIDTH + 4.0;
 	rsx! {
 		div {

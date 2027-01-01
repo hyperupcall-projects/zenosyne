@@ -360,6 +360,7 @@
 .timeline-task .event-check { display: none; }
 @container timeline-block (min-width: 90px) {
     .timeline-task > .timeline-open { padding-left: var(--ring-lane); }
+    .timeline-task .timeline-menu-primary { display: none; }
     .timeline-task > .event-check {
         --ring-size: 16px;
         position: absolute;

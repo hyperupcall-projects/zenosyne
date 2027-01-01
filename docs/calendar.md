@@ -308,8 +308,9 @@ and logged in the activity log.
 
 ## Completing and deleting
 
-Tasks and habit events have a checkbox on the grid that completes them without
-opening anything. Deadline markers and ordinary events don't.
+Tasks look as they do on the Tasks page: a plain row with a round ring on its
+left, in the color the task has on the calendar. The ring completes a task
+without opening anything, and habit events have one or an Execute button. Deadline markers and ordinary events don't.
 
 Deleting asks for confirmation. On a repeating event it offers the current
 event, current and future events, or all events. A time block with planned

@@ -1976,7 +1976,7 @@ fn a_timeline_menu_stays_inside_the_scrolled_viewport() {
 		block.sleep = sleep;
 		block.completion = completion;
 		for (y, above) in [(920.0, false), (1050.0, true)] {
-			let bounds = Rectangle::new(Point::new(100.0, y), Size::new(110.0, 80.0));
+			let bounds = Rectangle::new(Point::new(100.0, y), Size::new(85.0, 80.0));
 			let (label, primary, more) = timeline_controls(block.action_kind(), bounds);
 			assert_eq!(primary.width, 0.0);
 			assert!(label.x + label.width <= more.x);
@@ -5778,7 +5778,7 @@ fn a_task_keeps_its_checkbox_in_view_under_a_later_event() {
 	);
 	assert!(canvas.arranged(600.0).stacked());
 	assert_eq!(over.x - under.x, 14.0);
-	// The checkbox sits in the top-right corner, clear of the habit.
+	// The ring sits in the top-left corner, clear of the habit.
 	let checkbox = timeline_controls(canvas.blocks[0].action_kind(), under).1;
 	assert!(checkbox.y + checkbox.height < over.y);
 	assert_eq!(

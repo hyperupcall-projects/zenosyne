@@ -121,13 +121,26 @@ pub(in crate::ui::calendar) fn timeline_controls(
 	} else {
 		0.0
 	};
-	let primary = Rectangle {
-		x: more.x - primary_width,
-		width: primary_width,
-		..more
+	let lane = kind.ring_lane(bounds.width);
+	let primary = if kind.is_task() {
+		// Its ring, level with the first line of the title.
+		Rectangle {
+			width: lane,
+			height: bounds.height.min(timeline_actions::RING_LANE),
+			..bounds
+		}
+	} else {
+		Rectangle {
+			x: more.x - primary_width,
+			width: primary_width,
+			..more
+		}
 	};
+	// The label keeps its own padding, which the lane already includes.
+	let lane = (lane - zenosyne_core::theme::BLOCK_PADDING).max(0.0);
 	let label = Rectangle {
-		width: (bounds.width - room).max(0.0),
+		x: bounds.x + lane,
+		width: (bounds.width - lane - room).max(0.0),
 		..bounds
 	};
 	(label, primary, more)
@@ -255,7 +268,7 @@ pub(super) fn draw_controls(
 	if more.width <= 0.0 || more.height <= 0.0 {
 		return;
 	}
-	let joined = primary.width > 0.0;
+	let joined = primary.width > 0.0 && !kind.is_task();
 	let whole = if joined {
 		Rectangle {
 			width: more.x + more.width - primary.x,
@@ -288,6 +301,46 @@ pub(super) fn draw_controls(
 	}
 	draw_caret(frame, more, card.text);
 	frame.stroke(&inner_outline(whole, radius, 1.0), line);
+}
+
+/// Draws the ring that finishes a task: the Tasks page's own, in the color the
+/// task has on the calendar.
+pub(super) fn draw_ring(
+	frame: &mut Frame,
+	theme: &Theme,
+	lane: Rectangle,
+	color: Color,
+	completed: bool,
+) {
+	use timeline_actions::RING_SIZE;
+
+	if lane.width <= 0.0 {
+		return;
+	}
+	let radius = (RING_SIZE / 2.0).min(lane.height / 2.0 - 1.0).max(0.0);
+	let circle = |radius| Path::circle(lane.center(), radius);
+	let card = crate::ui::controls::card_color(theme);
+	if completed {
+		let done = theme.extended_palette().secondary.base.color;
+		frame.fill(&circle(radius), done);
+		let size = timeline_actions::GLYPH_SIZE;
+		draw_action_glyph(
+			frame,
+			timeline_actions::CHECK_PATH,
+			lane.center_x() - size / 2.0,
+			lane.center_y(),
+			card.color,
+		);
+	} else {
+		frame.stroke(
+			&circle((radius - 1.0).max(0.0)),
+			Stroke {
+				style: Style::Solid(color),
+				width: 2.0,
+				..Stroke::default()
+			},
+		);
+	}
 }
 
 fn draw_primary_action(frame: &mut Frame, rect: Rectangle, kind: ActionKind, ink: Color) {
