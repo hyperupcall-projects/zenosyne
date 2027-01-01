@@ -188,11 +188,6 @@
     text-overflow: ellipsis;
 }
 
-.planner-controls:has(> .planner-heading) .actions-menu {
-    left: auto;
-    right: 0;
-}
-
 .planner-count { display: flex; gap: 2px; }
 .planner-count .nav-tab { min-height: 32px; padding: 4px 10px; }
 .planner-days-select { margin-left: auto; }

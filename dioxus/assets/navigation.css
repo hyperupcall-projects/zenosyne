@@ -283,9 +283,10 @@
     text-align: left;
 }
 
+/* Along the right edge of its button, which is near that side of the screen. */
 .actions-menu {
     top: calc(100% + 6px);
-    left: 0;
+    right: 0;
 }
 
 .nav-tab {

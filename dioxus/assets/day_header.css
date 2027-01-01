@@ -52,6 +52,30 @@
     position: relative;
 }
 
+/* On the narrowest phones they keep to one line by standing closer. */
+@media (max-width: 350px) {
+    .day-header {
+        padding-inline: 4px;
+    }
+
+    .compact-controls {
+        column-gap: 3px;
+    }
+
+    .compact-controls > .btn,
+    .compact-controls > .month-anchor > .btn {
+        padding-inline: 4px;
+    }
+
+    .compact-controls > .step-group > .btn.step {
+        width: 1.8em;
+    }
+
+    .compact-controls .date-button {
+        width: calc(var(--date-width) + 10px);
+    }
+}
+
 .month-dismiss {
     position: fixed;
     inset: 0;
