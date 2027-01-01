@@ -28,7 +28,7 @@ all your devices:
 | **Distance unit** | Kilometers or miles |
 | **Weight unit** | Kilograms or pounds |
 | **Temperature unit** | Celsius or Fahrenheit. Nothing shows a temperature yet |
-| **Energy unit** | Kilocalories or kilojoules |
+| **Energy unit** | Calories or kilojoules |
 | **Speed unit** | Kilometers per hour or miles per hour |
 
 Smaller units follow from these. With miles, short distances, climbs and heights

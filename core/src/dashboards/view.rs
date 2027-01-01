@@ -32,7 +32,7 @@ pub struct View {
 	/// The widget's ID.
 	pub id: String,
 	pub title: String,
-	/// What the numbers are, under the title: "Daily average 1,850 kcal".
+	/// What the numbers are, under the title: "Daily average 1,850 Cal".
 	pub caption: String,
 	/// What to write down here, for a metric that is written down by hand.
 	pub log: Option<Metric>,

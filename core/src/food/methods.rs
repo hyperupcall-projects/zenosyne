@@ -95,7 +95,7 @@ impl Method {
 				"First the energy your body takes at rest, by Schofield's equations for your age group, which leave out height. Then that is multiplied by a factor for your activity level. The report gives ranges, and this uses 1.4, 1.55, 1.85 or 2.2 from them. For most adults its energy at rest is higher than Henry's."
 			}
 			Self::Records => {
-				"No equation: if your weight stays the same, you eat what you use. If it falls, you used more than you ate, by about 7,700 kcal for each kilogram. This takes the average of the days you logged in the last 28 and the trend of your weight. Days with only some of the food logged make it too low."
+				"No equation: if your weight stays the same, you eat what you use. If it falls, you used more than you ate, by about 7,700 Cal for each kilogram. This takes the average of the days you logged in the last 28 and the trend of your weight. Days with only some of the food logged make it too low."
 			}
 		}
 	}

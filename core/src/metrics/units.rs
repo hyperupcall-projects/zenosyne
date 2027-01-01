@@ -83,7 +83,7 @@ units! {
 	Minute Duration "min" 60.0 ["mins", "minute", "minutes"];
 	Hour Duration "h" 3600.0 ["hr", "hrs", "hour", "hours"];
 	Second Duration "s" 1.0 ["sec", "secs", "second", "seconds"];
-	Kilocalorie Energy "kcal" 1.0 ["cal", "cals", "calorie", "calories"];
+	Kilocalorie Energy "Cal" 1.0 ["kcal", "kilocalorie", "kilocalories", "cals", "calorie", "calories"];
 	Kilojoule Energy "kJ" 0.239_005_736_137_667_3 ["kilojoule", "kilojoules"];
 	Milliliter Volume "ml" 1.0 ["milliliter", "milliliters", "millilitre", "millilitres"];
 	Liter Volume "L" 1000.0 ["liter", "liters", "litre", "litres"];
@@ -282,6 +282,8 @@ mod tests {
 	fn units_are_read_as_people_write_them_and_round_trip() {
 		assert_eq!(Unit::parse(" LBS "), Unit::Pound);
 		assert_eq!(Unit::parse("mcg"), Unit::Microgram);
+		// What was saved before it was called "Cal".
+		assert_eq!(Unit::parse("kcal"), Unit::Kilocalorie);
 		assert_eq!(Unit::parse("µg"), Unit::Microgram);
 		for unit in Unit::KNOWN.iter().cloned().chain([Unit::parse("pages")]) {
 			let json = serde_json::to_string(&unit).unwrap();
@@ -293,7 +295,7 @@ mod tests {
 	fn values_are_shown_with_the_decimals_that_matter() {
 		assert_eq!(Unit::Pound.show(199.43), "199.4 lb");
 		assert_eq!(Unit::Pound.show(200.000_000_1), "200 lb");
-		assert_eq!(Unit::Kilocalorie.show(1850.4), "1,850 kcal");
+		assert_eq!(Unit::Kilocalorie.show(1850.4), "1,850 Cal");
 		assert_eq!(Unit::Minute.show(125.0), "2h 5m");
 		assert_eq!(Unit::Minute.show(0.0), "0 min");
 		assert_eq!(Unit::Minute.show(0.5), "30 s");

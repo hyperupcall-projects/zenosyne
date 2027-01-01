@@ -30,7 +30,7 @@ pub fn count(kcal: f64, units: Units) -> String {
 	grouped(units.energy_value(kcal))
 }
 
-/// An energy such as `1,460 kcal`.
+/// An energy such as `1,460 Cal`.
 pub fn amount(kcal: f64, units: Units) -> String {
 	format!("{} {}", count(kcal, units), units.energy_unit())
 }
@@ -164,7 +164,7 @@ pub fn sums(estimate: &Estimate, units: Units) -> Vec<String> {
 		.iter()
 		.map(|(name, equation)| {
 			let sum = format!(
-				"{} = {} kcal",
+				"{} = {} Cal",
 				formula(estimate, equation),
 				whole(estimate.by(equation))
 			);
@@ -176,10 +176,7 @@ pub fn sums(estimate: &Estimate, units: Units) -> Vec<String> {
 		})
 		.collect();
 	if several {
-		sums.push(format!(
-			"The mean of both = {} kcal",
-			whole(estimate.kcal())
-		));
+		sums.push(format!("The mean of both = {} Cal", whole(estimate.kcal())));
 	}
 	sums
 }
@@ -418,13 +415,13 @@ pub fn DayEnergy(date: NaiveDate) -> Element {
 					p { class: "hint", "Method: {estimate.method.label()}, from the {RECORD_DAYS} days before." }
 					{record_steps(estimate, units)}
 				} else {
-					p { class: "hint", "Method: {estimate.method.label()}. Activity level: {settings.activity.label()}. The equation counts in kcal, cm and kg." }
+					p { class: "hint", "Method: {estimate.method.label()}. Activity level: {settings.activity.label()}. The equation counts in Cal, cm and kg." }
 				}
 				for (name, equation) in &estimate.equations {
 					{steps(name, estimate, equation)}
 				}
 				if estimate.equations.len() > 1 {
-					p { class: "food-sum", "The mean of both = {grouped(estimate.kcal().round() as i64)} kcal" }
+					p { class: "food-sum", "The mean of both = {grouped(estimate.kcal().round() as i64)} Cal" }
 				}
 				h3 { class: "food-group", "Total daily energy (TDEE)" }
 				p { class: "hint", "{used(goals, date == data.today)}" }
@@ -456,7 +453,7 @@ fn exact(kcal: f64, is_change: bool) -> String {
 		_ if is_change => "+",
 		_ => "",
 	};
-	format!("{sign}{} kcal", trimmed(kcal.abs(), 2))
+	format!("{sign}{} Cal", trimmed(kcal.abs(), 2))
 }
 
 /// What each part of the equation comes to.
@@ -564,12 +561,12 @@ mod tests {
 		assert_eq!(grouped(880), "880");
 		assert_eq!(grouped(1_234_005), "1,234,005");
 		assert_eq!(grouped(-1460), "−1,460");
-		assert_eq!(change(340.0, Units::default()), "+340 kcal");
-		assert_eq!(change(-500.0, Units::default()), "−500 kcal");
-		assert_eq!(change(0.0, Units::default()), "0 kcal");
-		assert_eq!(exact(-346.56, true), "−346.56 kcal");
-		assert_eq!(exact(1494.0, true), "+1494 kcal");
-		assert_eq!(exact(581.47, false), "581.47 kcal");
+		assert_eq!(change(340.0, Units::default()), "+340 Cal");
+		assert_eq!(change(-500.0, Units::default()), "−500 Cal");
+		assert_eq!(change(0.0, Units::default()), "0 Cal");
+		assert_eq!(exact(-346.56, true), "−346.56 Cal");
+		assert_eq!(exact(1494.0, true), "+1494 Cal");
+		assert_eq!(exact(581.47, false), "581.47 Cal");
 	}
 
 	#[test]
@@ -613,7 +610,7 @@ mod tests {
 		};
 		assert_eq!(
 			sums(&estimate, Units::default()),
-			["2,400 eaten + 385 from lost weight − 200 burned in workouts = 2,585 kcal a day"]
+			["2,400 eaten + 385 from lost weight − 200 burned in workouts = 2,585 Cal a day"]
 		);
 	}
 }

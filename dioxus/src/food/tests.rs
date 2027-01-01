@@ -399,10 +399,10 @@ fn what_the_fitness_tracker_recorded_is_burned_but_not_listed_here() {
 		true,
 		unchanged,
 		|tracker| burn(&tracker.store.peek(), tracker.today(), 412.0),
-		// With the 310 kcal there were.
+		// With the 310 Cal there were.
 		"<strong>722</strong>",
 	);
-	for gone in ["Activity", "Running", "412 kcal"] {
+	for gone in ["Activity", "Running", "412 Cal"] {
 		assert!(!html.contains(gone), "{gone}: {html}");
 	}
 }
@@ -675,7 +675,10 @@ fn imperial_units_and_kilojoules_reach_every_number() {
 		};
 		let html = render(name, true, imperial, prepare, ready);
 		assert_all(&html, shown);
-		assert!(!html.contains(" kg") && !html.contains(" kcal"), "{html}");
+		assert!(
+			!html.contains(" kg") && !html.replace("Calorie", "").contains(" Cal"),
+			"{html}"
+		);
 	}
 	// The equations themselves are in kilograms.
 	let html = render(
@@ -921,7 +924,7 @@ fn food_is_typed_in_on_a_screen_with_tabs() {
 			"Add manually",
 			"panel-footer-icon manual",
 			r#"aria-label="Quantity""#,
-			r#"aria-label="Calories (kcal)""#,
+			r#"aria-label="Calories (Cal)""#,
 			r#"aria-label="Protein (g)""#,
 			"fl oz",
 			"slice",
@@ -1734,7 +1737,7 @@ fn a_food_nobody_weighed_shows_no_weight() {
 		},
 		"per slice",
 	);
-	assert!(html.contains("285 kcal"), "{html}");
+	assert!(html.contains("285 Cal"), "{html}");
 	assert!(!html.contains("100 g"), "{html}");
 }
 
@@ -1784,12 +1787,12 @@ fn a_food_shows_its_portions_and_values() {
 		},
 		"Greek yogurt",
 	);
-	// One pot of 150 g at 97 kcal per 100 g.
+	// One pot of 150 g at 97 Cal per 100 g.
 	assert_all(
 		&html,
 		&[
 			"1 pot (150 g)",
-			"146 kcal",
+			"146 Cal",
 			"Fiber",
 			">Add</button>",
 			"Open Food Facts",
@@ -1997,7 +2000,7 @@ fn every_sheet_can_be_drawn() {
 	assert_all(&entry, &["Banana, raw", r#"type="time""#]);
 	sheet!("goal", "Daily goal", |_| Dialog::Profile(Field::Goal));
 	sheet!("level", "Low active", |_| Dialog::Profile(Field::Activity));
-	sheet!("rate", "7,700 kcal", |_| Dialog::Profile(Field::Rate));
+	sheet!("rate", "7,700 Cal", |_| Dialog::Profile(Field::Rate));
 	sheet!("target", "Healthy range", |_| Dialog::Profile(
 		Field::TargetWeight
 	));
@@ -2038,7 +2041,7 @@ fn every_sheet_can_be_drawn() {
 			"Adjusted budget",
 			"Chickpea curry",
 			"Running, 30 min",
-			"310 kcal",
+			"310 Cal",
 			"Estimated Energy Requirement (EER)",
 			"Total daily energy expenditure (TDEE)",
 		],
@@ -2052,7 +2055,7 @@ fn a_days_breakdown_leads_to_its_goal() {
 		dialog.set(Some(Dialog::Energy(tracker.today())));
 	};
 	let html = render("energy-goal", true, unchanged, open, "step by step");
-	assert_all(&html, &["Lose weight", "−500 kcal", "Daily adjustment"]);
+	assert_all(&html, &["Lose weight", "−500 Cal", "Daily adjustment"]);
 	assert!(!html.contains("keeps the goal"), "{html}");
 
 	// The day has a goal of its own, from before the profile changed.
@@ -2075,7 +2078,7 @@ fn a_days_breakdown_leads_to_its_goal() {
 		},
 		"keeps the goal",
 	);
-	assert!(html.contains("1,800 kcal"), "{html}");
+	assert!(html.contains("1,800 Cal"), "{html}");
 	assert!(!html.contains("Daily adjustment"), "{html}");
 }
 
@@ -2196,7 +2199,7 @@ fn the_breakdown_follows_the_chosen_calculation() {
 			"At rest",
 			"Activity: × 1.375",
 			"Already in maintenance",
-			"−310 kcal",
+			"−310 Cal",
 		],
 	);
 	assert!(!html.contains("keeps the goal"), "{html}");

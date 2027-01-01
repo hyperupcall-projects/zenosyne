@@ -74,7 +74,7 @@ macro_rules! nutrients {
 }
 
 nutrients! {
-	kcal Energy "Energy" "kcal" "energy-kcal" * 1.0 [2048, 2047, 1008];
+	kcal Energy "Energy" "Cal" "energy-kcal" * 1.0 [2048, 2047, 1008];
 	carbs Carbs "Carbs" "g" "carbohydrates" * 1.0 [1005];
 	fat Fat "Fat" "g" "fat" * 1.0 [1004];
 	protein Protein "Protein" "g" "proteins" * 1.0 [1003];

@@ -377,7 +377,7 @@ fn Rate() -> Element {
 			on_reset: move |()| tracker.save(|settings| settings.weekly_rate_kg = None),
 			NumberField { label: "A week", value, unit: units.weight_unit(), autofocus: true }
 			p { class: "hint",
-				"1 kg of body fat stores about 7,700 kcal, so each kg per week shifts the goal by about 1,100 kcal per day. The standard is 500 kcal a day."
+				"1 kg of body fat stores about 7,700 Cal, so each kg per week shifts the goal by about 1,100 Cal per day. The standard is 500 Cal a day."
 			}
 		}
 	}
@@ -572,7 +572,7 @@ fn MacroSplit() -> Element {
 			{slider("Fat", split().fat, |split, value| split.fat = value)}
 			{slider("Protein", split().protein, |split, value| split.protein = value)}
 			p { class: if sum == 100 { "hint" } else { "warning-text" },
-				"Together {sum}% of the day's energy. Carbohydrates and protein provide 4 kcal per gram, fat 9 kcal per gram."
+				"Together {sum}% of the day's energy. Carbohydrates and protein provide 4 Cal per gram, fat 9 Cal per gram."
 			}
 		}
 	}

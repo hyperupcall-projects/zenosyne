@@ -46,7 +46,7 @@ macro_rules! choice {
 
 choice!(WeightUnit { Kilograms = "Kilograms", Pounds = "Pounds" });
 choice!(TemperatureUnit { Celsius = "Celsius", Fahrenheit = "Fahrenheit" });
-choice!(EnergyUnit { Kilocalories = "Kilocalories", Kilojoules = "Kilojoules" });
+choice!(EnergyUnit { Kilocalories = "Calories", Kilojoules = "Kilojoules" });
 choice!(SpeedUnit {
 	KilometersPerHour = "Kilometers per hour",
 	MilesPerHour = "Miles per hour"
@@ -123,7 +123,7 @@ impl Units {
 
 	pub fn energy_unit(self) -> &'static str {
 		match self.energy {
-			EnergyUnit::Kilocalories => "kcal",
+			EnergyUnit::Kilocalories => "Cal",
 			EnergyUnit::Kilojoules => "kJ",
 		}
 	}
@@ -137,12 +137,12 @@ impl Units {
 		.round() as i64
 	}
 
-	/// An energy such as `420 kcal`.
+	/// An energy such as `420 Cal`.
 	pub fn energy(self, kcal: f64) -> String {
 		format!("{} {}", self.energy_value(kcal), self.energy_unit())
 	}
 
-	/// How fast energy is burned, such as `2.65 kcal/min`.
+	/// How fast energy is burned, such as `2.65 Cal/min`.
 	pub fn energy_rate(self, kcal_per_minute: f64) -> String {
 		let value = match self.energy {
 			EnergyUnit::Kilocalories => kcal_per_minute,
@@ -211,7 +211,7 @@ mod tests {
 	#[test]
 	fn numbers_are_shown_and_read_in_the_chosen_units() {
 		let metric = Units::default();
-		assert_eq!(metric.energy(100.4), "100 kcal");
+		assert_eq!(metric.energy(100.4), "100 Cal");
 		assert_eq!(
 			(metric.weight(80.04), metric.weight_unit()),
 			("80".into(), "kg")
