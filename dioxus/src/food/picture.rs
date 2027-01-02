@@ -16,6 +16,7 @@
 //! takes a picture of those. Such a picture is kept to be shared, if the person
 //! wants that ([`super::sharing`]).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +48,10 @@ const REST: Duration = Duration::from_millis(80);
 /// How long it rests between two looks for nutrition facts, which are much more
 /// work.
 const FACTS_REST: Duration = Duration::from_millis(400);
+/// A look that takes longer than this was lost, and the next one begins.
+const LOST: Duration = Duration::from_secs(3);
+/// This many looks in a row have to fail before the camera counts as broken.
+const MOST_FAILURES: u8 = 5;
 
 /// What is left to say when a picture or a barcode opened nothing.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -409,59 +414,91 @@ struct Outline {
 	is_target: bool,
 }
 
+/// A code in view, for as long as it is there.
+#[derive(Debug, Clone, PartialEq)]
+struct Tracked {
+	sight: Sight,
+	/// Whether it was seen twice: a blurred one is sometimes misread.
+	is_sure: bool,
+	/// Whether the last look found it.
+	is_seen: bool,
+	/// When a look last found it.
+	last: Instant,
+}
+
 /// What is in front of the camera, from many looks at it. Codes and nutrition
 /// facts are looked for apart, as the latter take longer.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Watch {
-	codes: Vec<Sight>,
-	/// The number in view, once it was seen twice in a row: a blurred one is
-	/// sometimes misread.
-	sure: Option<(String, bool)>,
-	/// How many looks in a row found no code, and no nutrition facts.
-	without: (u8, u8),
+	/// Each code by itself, the one seen first at the front. A look often finds
+	/// only some of them.
+	codes: Vec<Tracked>,
+	/// How many looks in a row found no nutrition facts.
+	without_facts: u8,
 	facts: Option<Corners>,
 }
 
 impl Watch {
-	/// After this many looks without it, a code is out of view. A single one can
-	/// miss it, and its box would flicker.
-	const CODE_GONE: u8 = 4;
-	/// The same for nutrition facts.
+	/// How long a code counts as in view after it was last seen. A hand that
+	/// moves blurs a few looks in a row, and its box would flicker.
+	const CODE_STAYS: Duration = Duration::from_millis(700);
+	/// After this many looks without them, nutrition facts are out of view.
 	const FACTS_GONE: u8 = 2;
 
-	/// Takes in what one look for codes found, the most certain first.
-	fn see(&mut self, codes: Vec<Sight>) {
-		if codes.is_empty() {
-			self.without.0 = (self.without.0 + 1).min(Self::CODE_GONE);
-			if self.without.0 == Self::CODE_GONE {
-				self.codes.clear();
-				self.sure = None;
+	/// Takes in what one look for codes found.
+	fn see(&mut self, codes: Vec<Sight>, now: Instant) {
+		for code in &mut self.codes {
+			code.is_seen = false;
+		}
+		for sight in codes {
+			let same = self.codes.iter_mut().find(|code| {
+				!code.is_seen
+					&& code.sight.product == sight.product
+					&& code.sight.is_square == sight.is_square
+			});
+			match same {
+				Some(code) => {
+					*code = Tracked {
+						sight,
+						is_sure: true,
+						is_seen: true,
+						last: now,
+					}
+				}
+				None => self.codes.push(Tracked {
+					sight,
+					is_sure: false,
+					is_seen: true,
+					last: now,
+				}),
 			}
-			return;
 		}
-		self.without.0 = 0;
-		let number = |codes: &[Sight]| {
-			let first = codes.first()?;
-			Some((first.product.clone()?, first.is_square))
-		};
-		let now = number(&codes);
-		if now.is_none() || now == number(&self.codes) {
-			self.sure = now;
-		}
-		self.codes = codes;
+		self.codes
+			.retain(|code| now.duration_since(code.last) < Self::CODE_STAYS);
 	}
 
 	/// Takes in where one look found nutrition facts.
 	fn see_facts(&mut self, facts: Option<Corners>) {
 		if facts.is_some() {
-			self.without.1 = 0;
+			self.without_facts = 0;
 			self.facts = facts;
 			return;
 		}
-		self.without.1 = (self.without.1 + 1).min(Self::FACTS_GONE);
-		if self.without.1 == Self::FACTS_GONE {
+		self.without_facts = (self.without_facts + 1).min(Self::FACTS_GONE);
+		if self.without_facts == Self::FACTS_GONE {
 			self.facts = None;
 		}
+	}
+
+	/// The number in view. That of a barcode goes before that of a QR code, and
+	/// the one seen first before a later one, so that the button does not change
+	/// with each look.
+	fn product(&self) -> Option<(&String, bool)> {
+		self.codes
+			.iter()
+			.filter(|code| code.is_sure)
+			.filter_map(|code| Some((code.sight.product.as_ref()?, code.sight.is_square)))
+			.min_by_key(|(_, is_square)| *is_square)
 	}
 
 	/// What the button adds. While the nutrition facts of a product are `wanted`,
@@ -472,12 +509,12 @@ impl Watch {
 			Of::Product(_) => return Target::Facts,
 			_ => None,
 		};
-		if let Some((code, is_square)) = &self.sure
+		if let Some((code, is_square)) = self.product()
 			&& own != Some(code)
 		{
 			return Target::Code {
 				code: code.clone(),
-				is_square: *is_square,
+				is_square,
 			};
 		}
 		if self.facts.is_some() || wanted.wants_facts() {
@@ -489,11 +526,18 @@ impl Watch {
 
 	/// The boxes to draw around it all.
 	fn outlines(&self, target: &Target) -> Vec<Outline> {
-		let codes = self.codes.iter().enumerate().filter_map(|(index, sight)| {
+		let mut keys = HashMap::new();
+		let codes = self.codes.iter().filter_map(|code| {
+			let sight = &code.sight;
+			// Two of the same are told apart by their order.
+			let name = (sight.product.as_deref().unwrap_or("other"), sight.is_square);
+			let count = keys.entry(name).or_insert(0);
+			*count += 1;
 			let is_target = matches!(target, Target::Code { code, is_square }
 				if sight.product.as_ref() == Some(code) && sight.is_square == *is_square);
-			Some(Outline {
-				key: format!("{}-{index}", sight.product.as_deref().unwrap_or("other")),
+			// What was misread once is gone with the next look.
+			(code.is_sure || code.is_seen).then_some(Outline {
+				key: format!("{}-{}-{count}", name.0, name.1),
 				corners: sight.corners?,
 				is_target,
 			})
@@ -508,9 +552,7 @@ impl Watch {
 
 	/// Whether there is only a code that does not say which product it is.
 	fn names_nothing(&self) -> bool {
-		self.codes
-			.first()
-			.is_some_and(|sight| sight.product.is_none())
+		!self.codes.is_empty() && self.codes.iter().all(|code| code.sight.product.is_none())
 	}
 }
 
@@ -625,6 +667,7 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 	let looking = use_future(move || async move {
 		camera.set(Camera::Opening);
 		let _ = document::eval(include_str!("camera.js")).await;
+		let mut failures = 0;
 		loop {
 			tokio::time::sleep(REST).await;
 			// The camera is off while a picture is read, and nobody sees it under a
@@ -632,30 +675,45 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 			if reading.is_busy() || reading.tracker.dialog.peek().is_some() {
 				continue;
 			}
-			let picture = match ask::<Look>("look()").await {
+			let look = match tokio::time::timeout(LOST, ask::<Look>("look()")).await {
+				Ok(look) => look,
+				Err(_) => {
+					log::debug!("a look through the camera was lost");
+					continue;
+				}
+			};
+			let picture = match look {
 				Ok(Look::Seen(picture)) => decoded(&picture),
 				Ok(Look::Away) => continue,
 				Ok(Look::Stopped) => {
 					camera.set(Camera::Opening);
 					reading.note(|watch| *watch = Watch::default());
-					match ask::<String>("open()").await {
+					let problem = match ask::<String>("open()").await {
 						Ok(problem) if problem.is_empty() => {
 							camera.set(Camera::Live);
 							continue;
 						}
-						Ok(problem) => Err(refusal(&problem)),
-						Err(problem) => Err(problem),
-					}
+						Ok(problem) => refusal(&problem),
+						Err(problem) => problem,
+					};
+					camera.set(Camera::Off(problem));
+					return;
 				}
 				Err(problem) => Err(problem),
 			};
 			let picture = match picture {
 				Ok(picture) => picture,
+				// One that fails says little about the next.
+				Err(_) if failures < MOST_FAILURES => {
+					failures += 1;
+					continue;
+				}
 				Err(problem) => {
 					camera.set(Camera::Off(problem));
 					return;
 				}
 			};
+			failures = 0;
 			let picture = Arc::new(picture);
 			facts.begin(reading, picture.clone());
 			// Which product it is has been decided there.
@@ -668,7 +726,7 @@ fn use_camera(reading: Reading) -> (Signal<Camera>, UseFuture) {
 				Vec::new()
 			});
 			if !reading.is_busy() {
-				reading.note(|watch| watch.see(codes));
+				reading.note(|watch| watch.see(codes, Instant::now()));
 			}
 		}
 	});

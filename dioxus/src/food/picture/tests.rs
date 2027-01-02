@@ -37,8 +37,9 @@ fn qr_code(code: Option<&str>) -> Sight {
 /// What two looks at the same things leave.
 fn seeing(codes: Vec<Sight>, facts: bool) -> Watch {
 	let mut watch = Watch::default();
-	watch.see(codes.clone());
-	watch.see(codes);
+	let now = Instant::now();
+	watch.see(codes.clone(), now);
+	watch.see(codes, now);
 	watch.see_facts(facts.then(|| at(0.1)));
 	watch
 }
@@ -82,30 +83,70 @@ fn a_known_product_only_wants_its_nutrition_facts() {
 	assert_eq!(label(&other, &product), "Add nutrition facts");
 }
 
+/// Looks at codes one after the other, a tenth of a second apart, and says what
+/// the button and the boxes are after each.
+fn looks(codes: &[&[Sight]]) -> Vec<(&'static str, usize)> {
+	let start = Instant::now();
+	let mut watch = Watch::default();
+	(0..)
+		.zip(codes)
+		.map(|(index, codes)| {
+			watch.see(codes.to_vec(), start + Duration::from_millis(100) * index);
+			let target = watch.target(&Of::Anything);
+			(target.label(), watch.outlines(&target).len())
+		})
+		.collect()
+}
+
 #[test]
 fn a_code_counts_once_it_was_seen_twice() {
-	let mut watch = Watch::default();
-	let mut see = |code: Option<&str>| {
-		watch.see(code.map(barcode).into_iter().collect());
-		label(&watch, &Of::Anything)
-	};
-	assert_eq!(see(Some(CODE)), "Add picture");
-	// A blurred look at the same package.
-	assert_eq!(see(Some(OTHER)), "Add picture");
-	assert_eq!(see(Some(CODE)), "Add picture");
-	assert_eq!(see(None), "Add picture", "it was only missed");
-	assert_eq!(see(Some(CODE)), "Add barcode");
+	let (code, misread) = ([barcode(CODE)], [barcode(OTHER)]);
+	assert_eq!(
+		looks(&[&code, &misread, &[], &code, &[]]),
+		[
+			("Add picture", 1),
+			("Add picture", 1),
+			("Add picture", 0),
+			("Add barcode", 1),
+			("Add barcode", 1),
+		]
+	);
+}
+
+#[test]
+fn a_barcode_that_is_missed_beside_a_qr_code_stays_on_the_button() {
+	let (both, qr) = ([barcode(CODE), qr_code(None)], [qr_code(None)]);
+	let seen = looks(&[&both, &both, &qr, &qr, &both, &qr]);
+	assert_eq!(seen[1..], [("Add barcode", 2); 5]);
+}
+
+#[test]
+fn a_misread_look_leaves_the_button_alone() {
+	let (code, misread) = ([barcode(CODE)], [barcode(OTHER)]);
+	let seen = looks(&[&code, &code, &misread, &code]);
+	assert!(seen[1..].iter().all(|(label, _)| *label == "Add barcode"));
+}
+
+#[test]
+fn another_package_takes_over_once_the_first_is_gone() {
+	let start = Instant::now();
+	let mut watch = seeing(vec![barcode(CODE)], false);
+	for by in [100, 200, 900] {
+		watch.see(vec![barcode(OTHER)], start + Duration::from_millis(by));
+	}
+	let target = watch.target(&Of::Anything);
+	assert!(matches!(target, Target::Code { code, .. } if code == OTHER));
+	assert_eq!(watch.codes.len(), 1);
 }
 
 #[test]
 fn what_is_only_missed_for_a_moment_keeps_its_box() {
 	let mut watch = seeing(vec![barcode(CODE)], true);
-	for _ in 1..Watch::CODE_GONE {
-		watch.see(Vec::new());
-	}
+	let last = watch.codes[0].last;
+	watch.see(Vec::new(), last + Watch::CODE_STAYS / 2);
 	watch.see_facts(None);
 	assert_eq!(watch.outlines(&Target::Picture).len(), 2);
-	watch.see(Vec::new());
+	watch.see(Vec::new(), last + Watch::CODE_STAYS);
 	watch.see_facts(None);
 	assert_eq!(watch.outlines(&Target::Picture), []);
 	assert_eq!(label(&watch, &Of::Anything), "Add picture");
@@ -129,12 +170,12 @@ fn everything_in_view_has_a_box_and_one_is_added() {
 #[test]
 fn looking_at_nothing_changes_nothing() {
 	let mut watch = Watch::default();
-	for _ in 0..Watch::CODE_GONE {
-		watch.see(Vec::new());
+	for _ in 0..Watch::FACTS_GONE {
+		watch.see(Vec::new(), Instant::now());
 		watch.see_facts(None);
 	}
 	let before = watch.clone();
-	watch.see(Vec::new());
+	watch.see(Vec::new(), Instant::now());
 	watch.see_facts(None);
 	assert_eq!(watch, before, "or the page would be drawn at every look");
 }

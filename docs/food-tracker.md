@@ -148,9 +148,11 @@ What the camera sees while it looks for these never leaves the device, and is no
   not. Values for a serving become values for 100 g. A label with kilojoules but
   without a heading in view is taken to be for 100 g or 100 ml, which is what the
   European Union requires to be there.
-- **The boxes** come from the same two. Codes are looked for several times a second. Text
-  is more work, so it is looked for less often and in a smaller picture. Three nutrients
-  with their amounts make nutrition facts.
+- **The boxes** come from the same two. Codes are looked for several times a second, for as
+  long as the camera is open. A code that was seen twice changes the button, and keeps its
+  box for 0.7 seconds after it was last seen, as a moving hand blurs the picture. Text is more
+  work, so it is looked for less often and in a smaller picture. Three nutrients with their
+  amounts make nutrition facts.
 - Both would report their use to Google and Microsoft. The parts that do so are left
   out of the app.
 
