@@ -42,7 +42,7 @@ class FitnessService : Service() {
     private val voice by lazy { Voice(applicationContext) }
     @Volatile private var recording: Recording? = null
     private var counting = false
-    private var steps = Triple(0, 10_000, 0)
+    private var steps = 0 to 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -95,7 +95,7 @@ class FitnessService : Service() {
     /** Shows the notification, with the kinds of work that go on. Returns whether Android let it. */
     private fun foreground(position: Boolean): Boolean {
         val notification = recording?.notification() ?: if (position) Notices.recording(this, "Cardio", "Getting ready", "")
-            else Notices.steps(this, steps.first, steps.second, steps.third)
+            else Notices.steps(this, steps.first, steps.second)
         val location = position && Access.location(this)
         val health = Build.VERSION.SDK_INT >= 34 && Access.steps(this)
         val type = (if (location) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
@@ -318,11 +318,11 @@ class FitnessService : Service() {
 
     private fun counted(total: Long, at: Long) {
         val told = Engine.ask(this, JSONObject().put("do", "steps").put("at", at).put("total", total))
-        val now = Triple(told.getInt("steps"), told.getInt("goal"), told.getInt("active"))
+        val now = told.getInt("steps") to told.getInt("active")
         if (now != steps) {
             steps = now
             if (recording == null) getSystemService(NotificationManager::class.java)
-                .notify(NotificationIds.FITNESS, Notices.steps(this, now.first, now.second, now.third))
+                .notify(NotificationIds.FITNESS, Notices.steps(this, now.first, now.second))
         }
         if (told.optBoolean("set_off") && recording == null && Access.background(this)) {
             val reply = Engine.ask(this, JSONObject().put("do", "alone").put("at", Engine.now()))

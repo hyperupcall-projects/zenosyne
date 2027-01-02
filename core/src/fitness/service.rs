@@ -224,7 +224,6 @@ fn count_steps(files: &Path, at: i64, total: u64) -> Result<Value, String> {
 		Ok(json!({
 			"steps": today.steps,
 			"active": today.active_minutes,
-			"goal": plan.settings.step_goal,
 			"set_off": counted.set_off,
 		}))
 	})
