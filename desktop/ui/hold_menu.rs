@@ -1118,25 +1118,34 @@ mod tests {
 	}
 
 	#[test]
-	fn the_buttons_at_the_sides_have_boxes_once_they_are_given_some() {
+	fn the_buttons_at_the_sides_open_their_boxes_as_the_middle_one_does() {
 		for (slot, id) in [(Slot::Left, "activity-status"), (Slot::Right, "nav-more")] {
 			let mut state = state();
-			press(&mut state, id, RIGHT, &[]);
-			assert_eq!(state.popup, None, "there is nothing to open");
-			state.config.mobile.edit(Edit::AddBox(slot));
+			press(&mut state, id, LEFT, &[Step::Hold(hold::HOLD)]);
+			assert_eq!(state.popup, Some(Popup::HoldMenu(slot)));
+			assert!(!state.activity.open, "it was no click");
+			escape(&mut state);
+
 			let notes = Choice::Open(Page::Notes);
 			state.config.mobile.edit(Edit::ChooseBox(slot, 0, notes));
 			press(&mut state, id, LEFT, &[Step::Hold(hold::HOLD)]);
-			assert_eq!(state.popup, Some(Popup::HoldMenu(slot)));
-			assert!(!state.activity.open);
 			click(&mut state, "hold-notes");
 			assert_eq!((state.screen, state.popup), (Screen::Notes, None));
 			let mut state = self::state();
-			state.config.mobile.edit(Edit::AddBox(slot));
 			state.config.mobile.edit(Edit::ChooseBox(slot, 0, notes));
 			press(&mut state, id, LEFT, &[Step::To(0.0, up(0))]);
 			assert_eq!((state.screen, state.popup), (Screen::Notes, None));
 		}
+	}
+
+	#[test]
+	fn a_button_without_boxes_has_nothing_to_open() {
+		let mut state = state();
+		while !state.config.mobile.held(Slot::Right).is_empty() {
+			state.config.mobile.edit(Edit::RemoveBox(Slot::Right, 0));
+		}
+		press(&mut state, "nav-more", RIGHT, &[]);
+		assert_eq!(state.popup, None);
 	}
 
 	#[test]
@@ -1233,15 +1242,6 @@ mod tests {
 				.clone();
 			for slot in Slot::ALL {
 				let mut state = state();
-				for page in [Page::Notes, Page::Food, Page::Month] {
-					if slot != Slot::Middle
-						&& let Some(zenosyne_core::quick_menu::Part::Box(_, index)) =
-							state.config.mobile.edit(Edit::AddBox(slot))
-					{
-						let edit = Edit::ChooseBox(slot, index, Choice::Open(page));
-						state.config.mobile.edit(edit);
-					}
-				}
 				state.view = CalendarView::Month;
 				state.popup = Some(Popup::HoldMenu(slot));
 				let mut ui = simulator(&state, PANEL);

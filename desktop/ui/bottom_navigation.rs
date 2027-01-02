@@ -1017,6 +1017,10 @@ mod tests {
 		let boxes = |state: &State, slot: Slot| state.config.mobile.held(slot).choices().to_vec();
 		let page = Choice::Open;
 		click(&mut state, "wide-left");
+		for _ in boxes(&state, Slot::Left) {
+			click(&mut state, "box-1");
+			click(&mut state, "remove-part");
+		}
 		assert!(simulator(&state, 380.0).find(Id::new("box-1")).is_err());
 		// A new one asks what it should do.
 		click(&mut state, "add-a-box");
@@ -1026,16 +1030,20 @@ mod tests {
 		click(&mut state, "box-1");
 		click(&mut state, "remove-part");
 		assert!(boxes(&state, Slot::Left).is_empty());
+		click_text(&mut state, "Reset to default");
 
 		click(&mut state, "wide-right");
-		for _ in 0..hold::MOST {
+		for _ in boxes(&state, Slot::Right).len()..hold::MOST {
 			click(&mut state, "add-a-box");
 			click(&mut state, "close-choices");
 		}
 		assert_eq!(boxes(&state, Slot::Right).len(), hold::MOST);
 		assert!(simulator(&state, 380.0).find(Id::new("add-a-box")).is_err());
 		click_text(&mut state, "Reset to default");
-		assert!(boxes(&state, Slot::Right).is_empty());
+		assert_eq!(
+			boxes(&state, Slot::Right),
+			hold::Stack::usual(Slot::Right).choices()
+		);
 
 		click(&mut state, "wide-middle");
 		let usual = [menu::Page::MultiDay, menu::Page::Month, menu::Page::Agenda].map(page);

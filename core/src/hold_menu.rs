@@ -87,11 +87,13 @@ impl From<Stack> for Vec<Choice> {
 
 impl Stack {
 	/// What a button has until someone chooses otherwise: the calendar's views over
-	/// the switch between the timeline and the tasks, and nothing over the others.
+	/// the switch between the timeline and the tasks. Over the others are places that
+	/// no circle opens, with the app drawers over More.
 	pub fn usual(slot: Slot) -> Self {
 		let pages: &[Page] = match slot {
 			Slot::Middle => &[Page::MultiDay, Page::Month, Page::Agenda],
-			Slot::Left | Slot::Right => &[],
+			Slot::Left => &[Page::Alarms, Page::BrainDump, Page::Travel],
+			Slot::Right => &[Page::AllApps, Page::OtherApps, Page::Settings],
 		};
 		Self(pages.iter().copied().map(Choice::Open).collect())
 	}
@@ -197,8 +199,23 @@ mod tests {
 	fn the_middle_button_has_the_views_from_the_nearest_days_up() {
 		let pages = [Page::MultiDay, Page::Month, Page::Agenda].map(Choice::Open);
 		assert_eq!(Stack::usual(Slot::Middle).choices(), pages);
-		assert!(Stack::usual(Slot::Left).is_empty());
-		assert!(Stack::usual(Slot::Right).is_empty());
+	}
+
+	#[test]
+	fn every_button_starts_with_boxes_that_both_apps_can_open() {
+		let mut seen = Vec::new();
+		for slot in Slot::ALL {
+			let stack = Stack::usual(slot);
+			assert!(!stack.is_empty() && stack.has_room(), "{slot:?}");
+			for choice in stack.choices() {
+				let Choice::Open(page) = choice else {
+					panic!("{choice} adds something");
+				};
+				assert!(page.on_phone() && page.on_desktop(), "{choice}");
+				assert!(!seen.contains(choice), "{choice}");
+				seen.push(*choice);
+			}
+		}
 	}
 
 	#[test]

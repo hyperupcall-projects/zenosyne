@@ -580,10 +580,11 @@ pub(super) mod tests {
 		assert!(!html.contains(footer::RESET_NAVIGATION));
 		write("hold-middle", &html);
 
-		// The others have none until they are given some.
+		// The others have some of their own.
 		click(&mut dom, button(&edits, "Edit the left wide button"));
 		let html = dioxus_ssr::render(&dom);
-		assert!(html.contains("Add a box") && !html.contains("fan-neck"));
+		assert!(html.contains("Add a box") && html.contains("fan-neck"));
+		assert!(html.contains("aria-label=\"Alarms. Box 1\""), "{html}");
 		write("hold-left", &html);
 
 		let mut full = MobileSettings::default();

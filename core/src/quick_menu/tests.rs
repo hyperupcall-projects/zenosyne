@@ -243,9 +243,10 @@ fn a_wide_button_has_up_to_six_boxes_and_as_few_as_none() {
 	let mut settings = MobileSettings::default();
 	let views = Stack::usual(Slot::Middle);
 	assert_eq!(settings.held(Slot::Middle), &views);
-	// The buttons at the sides have none until someone adds them.
 	for slot in [Slot::Left, Slot::Right] {
-		assert!(settings.held(slot).is_empty());
+		while !settings.held(slot).is_empty() {
+			settings.edit(Edit::RemoveBox(slot, 0));
+		}
 		let added = settings.edit(Edit::AddBox(slot));
 		assert_eq!(added, Some(Part::Box(slot, 0)));
 	}
@@ -649,6 +650,44 @@ fn each_kind_of_button_has_its_own_pace() {
 	assert_eq!(loaded.value.mobile.round_pace, Pace::Slow);
 	assert_eq!(loaded.value.mobile.wide_pace, Pace::Normal);
 	assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+}
+
+/// They were stored empty beside a change to the one in the middle.
+#[test]
+fn buttons_at_the_sides_from_before_they_had_boxes_get_the_usual_ones() {
+	let directory = tempfile::tempdir().unwrap();
+	let path = directory.path().join("test.db");
+	store(
+		&path,
+		serde_json::json!({"hold_menus": [[], ["month"], ["life"]]}),
+	);
+	let loaded = load(&path);
+	assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+	let mobile = loaded.value.mobile;
+	assert_eq!(mobile.held(Slot::Left), &Stack::usual(Slot::Left));
+	let only = |page| [Choice::Open(page)];
+	assert_eq!(mobile.held(Slot::Middle).choices(), only(Page::Month));
+	assert_eq!(mobile.held(Slot::Right).choices(), only(Page::Life));
+}
+
+#[test]
+fn boxes_that_were_all_taken_away_stay_away() {
+	for slot in Slot::ALL {
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("test.db");
+		crate::settings::update(&path, |config: &mut crate::config::Config| {
+			while !config.mobile.held(slot).is_empty() {
+				config.mobile.edit(Edit::RemoveBox(slot, 0));
+			}
+		})
+		.unwrap();
+		let loaded = load(&path);
+		assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+		for other in Slot::ALL {
+			let held = loaded.value.mobile.held(other);
+			assert_eq!(held.is_empty(), other == slot, "{slot:?} {other:?}");
+		}
+	}
 }
 
 #[test]

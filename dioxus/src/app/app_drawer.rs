@@ -217,7 +217,7 @@ mod tests {
 
 	#[test]
 	fn pressing_an_app_opens_it_and_closes_the_drawer() {
-		let setup = Setup::new(Drawer::Unplaced);
+		let setup = Setup::new(Drawer::All);
 		let (mut dom, edits) = open(&setup);
 		let apps = names(&dom);
 		let clicks = listening(&edits, "click");

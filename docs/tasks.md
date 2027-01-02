@@ -150,8 +150,9 @@ or on the desktop right-click it. A shadow rises inside the button, and then the
 page darkens and boxes open over the button. Slide to one and let go, or let go and
 then tap one. Slide back to the button or past the boxes to pick nothing. A tap
 still does what the button always does. The one in the middle starts with **Multi-day**, **Month**
-and **Agenda**, from the bottom up. The other two have no boxes until you [add
-some](#bottom-navigation).
+and **Agenda**, from the bottom up. **Logs** starts with **Alarms**, **Brain dump**
+and **Travel**, and **More** with **All apps**, **Other apps** and **Settings**. You
+can [change them all](#bottom-navigation).
 
 **View in calendar** previews the new items on the day or week before they
 are saved, on the desktop and on the phone. They have a dashed outline and a

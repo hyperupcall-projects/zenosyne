@@ -146,7 +146,7 @@ mod tests {
 	}
 
 	#[test]
-	fn the_middle_button_has_the_calendars_views_and_the_others_have_nothing() {
+	fn every_wide_button_has_boxes_and_the_middle_one_the_calendars_views() {
 		let html = drawn(MobileSettings::default(), true);
 		let middle = boxes(&html, Slot::Middle).unwrap();
 		let places = ["Multi-day", "Month", "Agenda"].map(|label| {
@@ -156,9 +156,15 @@ mod tests {
 		});
 		assert!(places.is_sorted(), "from the lowest up: {middle}");
 		assert_eq!(middle.matches("role=\"menuitem\"").count(), 3);
-		assert!(boxes(&html, Slot::Left).is_none() && boxes(&html, Slot::Right).is_none());
-		// Only the button that has boxes takes a hold, and says so.
-		assert_eq!(html.matches("data-hold=").count(), 1);
+		for (slot, label) in [(Slot::Left, "Alarms"), (Slot::Right, "All apps")] {
+			let boxes = boxes(&html, slot).unwrap();
+			assert!(
+				boxes.contains(&format!("aria-label=\"{label}\"")),
+				"{boxes}"
+			);
+		}
+		// A button that has boxes takes a hold, and says so.
+		assert_eq!(html.matches("data-hold=").count(), 3);
 		let toggle = html.split_once("panel-switch panel-middle").unwrap().1;
 		let toggle = toggle.split_once('>').unwrap().0;
 		assert!(toggle.contains("data-hold=\"hold-middle\""), "{toggle}");
@@ -176,7 +182,9 @@ mod tests {
 			assert!(boxes.contains("Notes") && boxes.contains("Record voice"));
 			assert!(html.contains(&format!("data-hold=\"{}\"", id(slot))));
 		}
-		let none = drawn(with(Slot::Middle, &[]), true);
+		let mut none = MobileSettings::default();
+		none.held = Slot::ALL.map(|_| Default::default());
+		let none = drawn(none, true);
 		assert!(!none.contains("hold-menu") && !none.contains("data-hold"));
 	}
 
@@ -253,17 +261,7 @@ mod tests {
 		let Ok(directory) = std::env::var("ZENOSYNE_HOLD_PREVIEW") else {
 			return;
 		};
-		let mut settings = MobileSettings::default();
-		for slot in [Slot::Left, Slot::Right] {
-			for (index, page) in [Target::Notes, Target::Routines, Target::Food, Target::Me]
-				.into_iter()
-				.enumerate()
-			{
-				settings.edit(Edit::AddBox(slot));
-				settings.edit(Edit::ChooseBox(slot, index, Choice::Open(page)));
-			}
-		}
-		let html = drawn(settings, true);
+		let html = drawn(MobileSettings::default(), true);
 		for theme in ["light", "dark"] {
 			let page = format!(
 				"<!doctype html><html data-theme=\"{theme}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{}</style><body>{html}</body><script type=\"module\">{}{}</script></html>",

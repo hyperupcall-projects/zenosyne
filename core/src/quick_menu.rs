@@ -1148,7 +1148,7 @@ pub struct MobileSettings {
 	#[serde(rename = "wide_buttons")]
 	pub wide: [Wide; 3],
 	/// What holding each of them opens.
-	#[serde(rename = "hold_menus")]
+	#[serde(rename = "hold_menus", with = "kept_boxes")]
 	pub held: [Stack; 3],
 	#[serde(rename = "quick_menu_pace")]
 	pub round_pace: Pace,
@@ -1156,6 +1156,51 @@ pub struct MobileSettings {
 	pub wide_pace: Pace,
 	/// What holding the power button shows.
 	pub power_menu: crate::tilt_menu::TiltMenu,
+}
+
+/// How the boxes of the three wide buttons are kept. The buttons at the sides once
+/// had none to begin with, and that was stored with any change to the others. So an
+/// empty list there means that nobody chose, and boxes that were all taken away are
+/// kept as a word instead.
+mod kept_boxes {
+	use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+	use super::{Slot, Stack};
+
+	#[derive(Serialize, Deserialize)]
+	#[serde(rename_all = "snake_case")]
+	enum Emptied {
+		None,
+	}
+
+	#[derive(Serialize, Deserialize)]
+	#[serde(untagged)]
+	enum Kept {
+		Boxes(Stack),
+		Emptied(Emptied),
+	}
+
+	pub fn serialize<S: Serializer>(held: &[Stack; 3], to: S) -> Result<S::Ok, S::Error> {
+		let kept = Slot::ALL.map(|slot| match &held[slot as usize] {
+			boxes if boxes.is_empty() && slot != Slot::Middle => Kept::Emptied(Emptied::None),
+			boxes => Kept::Boxes(boxes.clone()),
+		});
+		kept.serialize(to)
+	}
+
+	pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<[Stack; 3], D::Error> {
+		let mut slots = Slot::ALL.into_iter();
+		Ok(<[Kept; 3]>::deserialize(from)?.map(|kept| {
+			let slot = slots.next().unwrap_or(Slot::Middle);
+			match kept {
+				Kept::Boxes(boxes) if boxes.is_empty() && slot != Slot::Middle => {
+					Stack::usual(slot)
+				}
+				Kept::Boxes(boxes) => boxes,
+				Kept::Emptied(Emptied::None) => Stack::default(),
+			}
+		}))
+	}
 }
 
 impl Default for MobileSettings {
