@@ -34,7 +34,7 @@ const STAGE: Size = Size::new(320.0, 346.0);
 const FOOT: f32 = 26.0;
 /// How tall the drawn footer is.
 const BAR: f32 = 42.0;
-const BUTTON: f32 = 48.0;
+const BUTTON: f32 = menu::BUTTON;
 /// What the wide buttons leave for a round one.
 const ROUND: f32 = BUTTON + 6.0;
 /// A choice in the picker, and the space between two.
@@ -266,8 +266,8 @@ fn stage<'a>(state: &'a State, scale: f32) -> Element<'a, Message> {
 				|theme| theme.extended_palette().secondary.base.color
 			},
 		})
-		.width(28.0 * scale)
-		.height(28.0 * scale);
+		.width(menu::BUTTON_PICTURE * scale)
+		.height(menu::BUTTON_PICTURE * scale);
 		let toggle = button(container(picture).center(Fill))
 			.width(BUTTON * scale)
 			.height(BUTTON * scale)

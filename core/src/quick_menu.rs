@@ -24,9 +24,15 @@ use crate::theme::plan_layout::PlanLayout;
 pub const RING: usize = 4;
 /// How many rungs a fan can have.
 pub const RUNGS: usize = 3;
+/// How wide the footer's two round buttons are, and the picture on one.
+pub const BUTTON: f32 = 40.0;
+pub const BUTTON_PICTURE: f32 = 25.0;
+/// Where the circles fan out from, above the foot. It is a little over the middle
+/// of the button, which keeps the lowest of them clear of the footer.
+pub const SOURCE: f32 = 24.0;
 /// How wide a circle is.
 pub const CIRCLE: f32 = 64.0;
-/// From the middle of the button to the middle of each circle, by rung.
+/// From the [`SOURCE`] to the middle of each circle, by rung.
 pub const REACH: [f32; RUNGS] = [112.0, 188.0, 264.0];
 
 /// How far a slide goes before it picks, and how near it returns to let go.

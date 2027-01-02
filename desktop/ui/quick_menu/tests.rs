@@ -150,6 +150,11 @@ fn the_footer_is_in_thirds_with_a_button_where_each_two_meet() {
 		let footer = bounds("panel-footer");
 		let parts = ["activity-status", "panel-agenda-tasks", "nav-more"].map(&mut bounds);
 		let buttons = Side::ALL.map(|side| bounds(id(side)));
+		// As big as on the phone, unless the panel is too narrow for it.
+		assert_eq!(footer.height, zenosyne_core::footer::HEIGHT + 1.0);
+		if width >= 260.0 {
+			assert_eq!(buttons.map(|button| button.width), [menu::BUTTON; 2]);
+		}
 		let [logs, middle, more] = parts;
 		assert!((logs.width - more.width).abs() < 1.5, "{logs:?} {more:?}");
 		assert!((logs.x - footer.x).abs() < 1.0);

@@ -14,7 +14,7 @@ use zenosyne_core::dashboards::chart::Surface;
 use zenosyne_core::footer;
 use zenosyne_core::hold_menu as hold;
 use zenosyne_core::more_menu::{Item, OVERFLOW, PHONE_ROWS};
-use zenosyne_core::quick_menu::Page;
+use zenosyne_core::quick_menu::{self, Page};
 use zenosyne_core::theme::calendar::{self, Hue, TuneStrength};
 use zenosyne_core::theme::{self as look, Elevation, Scheme};
 use zenosyne_core::timeblocking::Priority;
@@ -523,14 +523,16 @@ fn fixed_variables() -> String {
 	);
 	// The app frame sets its own border from the joined border depth setting.
 	css.push_str("--app-border-width:0px;");
-	// The desktop's panel footer is 26px; a finger gets a little more.
-	css.push_str("--footer-height:30px;");
-	// How big the circles of a fan are.
-	let _ = write!(
-		css,
-		"--quick-circle:{}px;",
-		zenosyne_core::quick_menu::CIRCLE
-	);
+	// The footer, its round buttons and what they fan out, as big as the desktop's.
+	for (name, value) in [
+		("footer-height", zenosyne_core::footer::HEIGHT),
+		("quick-size", quick_menu::BUTTON),
+		("quick-picture", quick_menu::BUTTON_PICTURE),
+		("quick-middle", quick_menu::SOURCE),
+		("quick-circle", quick_menu::CIRCLE),
+	] {
+		let _ = write!(css, "--{name}:{value}px;");
+	}
 	// The boxes that holding a wide button opens, and for `hold_menu.js` how it
 	// follows a finger to them.
 	for (name, value) in [

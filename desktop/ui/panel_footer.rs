@@ -4,8 +4,8 @@
 use super::*;
 use iced::widget::column;
 
-/// Height of the bottom footer bar.
-pub(super) const PANEL_ACTION_HEIGHT: f32 = 26.0;
+/// Height of the bottom footer bar with the rule on top of it, as on the phone.
+pub(super) const PANEL_ACTION_HEIGHT: f32 = zenosyne_core::footer::HEIGHT + 1.0;
 
 /// The footer's pictures, and the smallest the From media list's may be.
 pub(crate) const FOOTER_ICON: f32 = 23.0;

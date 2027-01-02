@@ -11,6 +11,9 @@ use crate::theme::settings_sliders::{self, Slider};
 use crate::theme::{calendar_page, clock_icon, life_tree};
 use iced_core::Color;
 
+/// How tall the footer is below its rule.
+pub const HEIGHT: f32 = 30.0;
+
 /// What the footer's Add button says beside its hand, and the heading of the
 /// form it opens.
 pub const ADD_LABEL: &str = "Add";

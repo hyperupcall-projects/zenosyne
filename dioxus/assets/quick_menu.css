@@ -4,9 +4,7 @@
 .quick-menu {
     /* Where the button's middle is, across the menu. */
     --quick-at: 50%;
-    --quick-button: 40px;
-    /* Where the circles fan out from, above the foot. */
-    --quick-middle: 24px;
+    --quick-button: var(--quick-size);
     --quick-foot: env(safe-area-inset-bottom, 0px);
     /* The markup says how far away the last circles are. */
     --quick-outer: 0px;
@@ -79,8 +77,8 @@
 }
 
 .quick-toggle svg {
-    width: 25px;
-    height: 25px;
+    width: var(--quick-picture);
+    height: var(--quick-picture);
 }
 
 /* A thumb has 48px to press, which is more than the button shows. */

@@ -22,9 +22,9 @@ use zenosyne_core::quick_menu::{
 const TALL: f32 = 346.0;
 /// How far up the button's middle is.
 const FOOT: f32 = 26.0;
-const BUTTON: f32 = 40.0;
+const BUTTON: f32 = menu::BUTTON;
 /// What the wide buttons leave for a round one, as `--round` in the stylesheet.
-const ROUND: f32 = 46.0;
+const ROUND: f32 = BUTTON + 6.0;
 
 /// Where the middle of a round button is.
 fn across(side: Side) -> f32 {

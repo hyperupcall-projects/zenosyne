@@ -29,7 +29,7 @@ use crate::app::{CalendarView, Message, NavigationMessage, Popup, Screen, State}
 
 /// How wide a button is where there is room. It rises out of the footer, as on
 /// the phone.
-pub(super) const BUTTON: f32 = 42.0;
+const BUTTON: f32 = menu::BUTTON;
 /// The least it is on a narrow panel, which has to fit two of them.
 const SMALLEST: f32 = 26.0;
 /// The least that is left between the two for the switch in the middle.
@@ -213,7 +213,7 @@ fn fit(spots: &[Spot], side: Side, size: Size, width: f32) -> f32 {
 	let radius = menu::CIRCLE / 2.0;
 	let center = width * side.across();
 	let caption = 40.0;
-	let height = size.height - BUTTON / 2.0 - caption;
+	let height = size.height - menu::SOURCE - caption;
 	spots
 		.iter()
 		.map(|spot| {
@@ -447,7 +447,15 @@ impl QuickMenu<'_> {
 		)
 	}
 
-	/// The circle at `index` as it rests, about the button's middle.
+	/// Where the circles fan out from, which is lower on a small button.
+	fn source(&self, bounds: Rectangle) -> Point {
+		Point::new(
+			self.center(bounds).x,
+			bounds.y + bounds.height - menu::SOURCE * self.button / BUTTON,
+		)
+	}
+
+	/// The circle at `index` as it rests, about the [source](Self::source).
 	fn circle(&self, index: usize) -> Rectangle {
 		let (x, y) = self.spots[index].middle();
 		around(
@@ -463,7 +471,7 @@ impl QuickMenu<'_> {
 	/// The circle at `point`. While a slide is on the one `held`, another has to be
 	/// touched well inside its edge.
 	fn touched(&self, bounds: Rectangle, point: Point, held: Option<usize>) -> Option<usize> {
-		let at = point - self.center(bounds);
+		let at = point - self.source(bounds);
 		(0..self.circles.len()).find(|&index| {
 			let circle = self.circle(index);
 			let center = circle.center();
@@ -637,7 +645,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 	) -> layout::Node {
 		let size = limits.max();
 		let bounds = Rectangle::with_size(size);
-		let button = self.center(bounds);
+		let (button, source) = (self.center(bounds), self.source(bounds));
 		let count = self.circles.len();
 		let widest = (self.width - 2.0 * (CAPTION_PAD.0 + EDGE)).max(1.0);
 		let limits = layout::Limits::new(Size::ZERO, Size::new(widest, size.height));
@@ -654,25 +662,25 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 			.enumerate()
 			.map(|(index, node)| {
 				let text = node.size();
-				let above = |distance: f32| {
+				let above = |from: Point, distance: f32| {
 					let edge = CAPTION_PAD.0 + EDGE;
 					let last = (self.width - edge - text.width).max(edge);
 					Point::new(
-						(button.x - text.width / 2.0).clamp(edge, last),
-						(button.y - distance - text.height - CAPTION_PAD.1).max(CAPTION_PAD.1),
+						(from.x - text.width / 2.0).clamp(edge, last),
+						(from.y - distance - text.height - CAPTION_PAD.1).max(CAPTION_PAD.1),
 					)
 				};
 				let at = if index < count {
 					let (x, y) = self.spots[index].middle();
-					let center = button + Vector::new(x, -y) * self.scale;
+					let center = source + Vector::new(x, -y) * self.scale;
 					// The picture and the name stand in the middle together.
 					let below = (PICTURE + NAME_GAP) * self.scale;
 					let top = center.y - (below + text.height) / 2.0 + below;
 					Point::new(center.x - text.width / 2.0, top)
 				} else if index < 2 * count {
-					above(reach + CAPTION_GAP)
+					above(source, reach + CAPTION_GAP)
 				} else {
-					above(self.button / 2.0 + CUT + 2.0)
+					above(button, self.button / 2.0 + CUT + 2.0)
 				};
 				node.move_to(at)
 			})
@@ -882,8 +890,8 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 		let palette = theme.extended_palette();
 		let card = controls::card_color(theme);
 		let accent = palette.primary.base;
-		let button = self.center(bounds);
-		let origin = Vector::new(button.x, button.y);
+		let (button, source) = (self.center(bounds), self.source(bounds));
+		let origin = Vector::new(source.x, source.y);
 		let texts: Vec<_> = layout.children().collect();
 		let write = |renderer: &mut Renderer, index: usize, text_color: Color| {
 			self.texts[index].as_widget().draw(
@@ -918,7 +926,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 				let out = FOLDED + (1.0 - FOLDED) * state.out(rung, now);
 				let place = |index: usize| {
 					let rest = self.circle(index) + origin;
-					let center = button + (rest.center() - button) * out;
+					let center = source + (rest.center() - source) * out;
 					let size = state.sizes.get(index).map_or(1.0, |size| size.value(now));
 					(rest, center, out * size)
 				};
@@ -1022,7 +1030,7 @@ impl Widget<Message, Theme, Renderer> for QuickMenu<'_> {
 				..plain
 			};
 			fill_circle(renderer, button, self.button * scale, raised, color.color);
-			let picture = PICTURE * self.button / BUTTON;
+			let picture = menu::BUTTON_PICTURE * self.button / BUTTON;
 			let area = around(button, picture);
 			if seen(area) {
 				let mut frame = picture_frame(renderer, picture);
