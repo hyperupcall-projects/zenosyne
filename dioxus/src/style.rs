@@ -570,7 +570,10 @@ fn fixed_variables() -> String {
 		"--ring-lane:{}px;",
 		zenosyne_core::calendar::timeline_actions::RING_LANE
 	);
-	css.push_str("--ev-time:currentColor;--action-width:var(--action-share);");
+	// A row gives the ring that ticks it off a color of its own.
+	css.push_str(
+		"--ring-color:var(--edge-strong);--ev-time:currentColor;--action-width:var(--action-share);",
+	);
 	// A habit's own color and the ink on it, which each habit sets for itself,
 	// and a streak's length against the longest, which each bar sets.
 	css.push_str("--hc:var(--accent);--hc-ink:var(--on-accent);--share:1;");
@@ -703,6 +706,11 @@ mod tests {
 				.0;
 			assert!(body.contains("background-color: var(--ev-fill);"), "{rule}");
 			assert!(body.contains("color: var(--ev-ink);"), "{rule}");
+		}
+		// A task keeps that color under its ring.
+		for body in LAYOUT.split(".all-day-task {").skip(1) {
+			let body = body.split_once('}').unwrap().0;
+			assert!(!body.contains("background"), "{body}");
 		}
 	}
 

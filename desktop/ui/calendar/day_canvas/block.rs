@@ -146,8 +146,7 @@ impl Block {
 
 	/// Its fill and the ink drawn on it. An invitation waiting for an answer
 	/// takes the theme's soft primary, so it stands apart from the calendar
-	/// colors around it without shouting over them. A task is a plain card, as
-	/// on the Tasks page, and its ring has the color.
+	/// colors around it without shouting over them.
 	pub(in crate::ui::calendar) fn paint(
 		&self,
 		theme: &Theme,
@@ -156,9 +155,6 @@ impl Block {
 		if self.invitation {
 			let primary = theme.extended_palette().primary;
 			(primary.weak.color, primary.weak.text)
-		} else if self.action_kind().is_task() {
-			let card = crate::ui::controls::card_color(theme);
-			(card.color, card.text)
 		} else {
 			event_paint(theme, self.color, tuned)
 		}

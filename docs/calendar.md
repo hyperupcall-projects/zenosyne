@@ -308,9 +308,11 @@ and logged in the activity log.
 
 ## Completing and deleting
 
-Tasks look as they do on the Tasks page: a plain row with a round ring on its
-left, in the color the task has on the calendar. The ring completes a task
-without opening anything, and habit events have one or an Execute button. Deadline markers and ordinary events don't.
+Tasks have a round ring on their left, as on the Tasks page, and are filled
+with their color on the calendar, which is blue unless another was chosen,
+whether they have a time or are for the whole day. The ring completes a task
+without opening anything, and habit events have one or an Execute button.
+Deadline markers and ordinary events don't.
 
 Deleting asks for confirmation. On a repeating event it offers the current
 event, current and future events, or all events. A time block with planned

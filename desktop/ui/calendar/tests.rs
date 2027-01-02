@@ -2118,6 +2118,35 @@ fn a_task_dragged_over_a_time_block_and_off_again_only_moves() {
 }
 
 #[test]
+fn a_task_is_filled_with_its_calendar_color() {
+	let mut canvas = canvas_with_a_task_beside_a_block();
+	let task = &mut canvas.blocks[0];
+	task.color = zenosyne_core::calendar::colors::TASK;
+	for theme in [Theme::Light, Theme::Dark] {
+		for completed in [false, true] {
+			task.completion = Some(Completion::Task(completed));
+			assert_eq!(
+				task.paint(&theme, None),
+				event_paint(&theme, task.color, None)
+			);
+		}
+	}
+}
+
+#[test]
+fn an_all_day_task_is_filled_with_its_color_too() {
+	let (state, _) = detail_state();
+	let mut task = state.calendar.event("standup").unwrap().clone();
+	task.id = "task:filled".into();
+	task.calendar_id = "tasks:list".into();
+	for theme in [Theme::Light, Theme::Dark] {
+		let tuned = state.config.appearance.calendar_tuning();
+		let blue = event_paint(&theme, calendar::colors::TASK, tuned);
+		assert_eq!(task_paint(&state, &task)(&theme), blue);
+	}
+}
+
+#[test]
 fn only_tasks_and_habits_go_into_a_time_block() {
 	// An event, a night or a block of its own moves in time as before.
 	let mut canvas = canvas_with_a_task_beside_a_block();

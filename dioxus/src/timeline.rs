@@ -52,7 +52,7 @@ pub(crate) fn spoken_name(event: &Event, name: &str) -> String {
 }
 
 /// The ring that ticks off one task or habit, on the left of its row, as on the
-/// Tasks page. It takes `--ring-color` from the row, or the color of an event.
+/// Tasks page. It takes `--ring-color` from the row, or the ink of an event.
 pub(crate) fn completion_control(event: &Event) -> Element {
 	let event = event.clone();
 	rsx! { EventCheck { key: "{event.id}:{event.completed}", event } }

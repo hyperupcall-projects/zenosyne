@@ -262,7 +262,7 @@
 /* The ring that ticks off a task or habit, on the left of it: the Tasks page's
    own, in the color the item has on the calendar. */
 .event-check {
-    --ring-edge: color-mix(in srgb, var(--ring-color, var(--edge-strong)) 80%, var(--on-card));
+    --ring-edge: color-mix(in srgb, var(--ring-color) 80%, var(--on-card));
     appearance: none;
     display: flex;
     align-items: center;
@@ -304,17 +304,22 @@
 .event-check-tick { width: 65%; height: 65%; }
 .event-check:focus-visible .event-check-box { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.all-day-task, .timeline-task { --ring-color: var(--ev-edge); }
+/* In a day it stands on the item's own color, so it is drawn in the ink of the
+   words beside it. */
+:is(.all-day-task, .timeline-task) > .event-check { --ring-edge: var(--ev-ink); }
+:is(.all-day-task, .timeline-task) > .event-check:active { color: var(--ev-ink); }
+:is(.all-day-task, .timeline-task) > .event-check[aria-pressed="true"] {
+    --ring-fill: var(--ev-ink);
+    color: var(--ev-fill);
+}
+:is(.all-day-task, .timeline-task) > .event-check:focus-visible .event-check-box { outline-color: var(--ev-ink); }
 
-/* A task or habit on a day is a row as on the Tasks page, and those after one
-   another share one surface with a thin line between them. */
+/* A task or habit on a day is a row shaped as on the Tasks page, in its own
+   color, and those after one another join with a thin line between them. */
 .all-day-chip.all-day-task {
     display: flex;
     align-items: stretch;
     padding: 0;
-    background: var(--card);
-    color: var(--on-card);
-    border-color: var(--edge);
     border-radius: var(--radius-row);
     box-shadow: var(--shadow-row);
     cursor: default;
@@ -326,7 +331,6 @@
 }
 .all-day-task + .all-day-task {
     margin-top: calc(-1 * var(--day-items-gap));
-    border-top-color: var(--hairline);
     border-start-start-radius: 0;
     border-start-end-radius: 0;
 }
@@ -351,12 +355,7 @@
 .planner-column-head .all-day-task .event-check { --ring-size: 14px; width: 22px; }
 .planner-column-head .all-day-task .event-open { padding: 3px 3px 3px 0; }
 
-/* A task at a time keeps its place in the day, and looks like the same row. */
-.grid-event.timeline-task {
-    background: var(--card);
-    color: var(--on-card);
-    border-color: var(--edge);
-}
+/* A task at a time keeps its place in the day, with the same ring. */
 .timeline-task .event-check { display: none; }
 @container timeline-block (min-width: 90px) {
     .timeline-task > .timeline-open { padding-left: var(--ring-lane); }
@@ -381,8 +380,8 @@
 .timeline-task:has(> .event-check[aria-pressed="true"]) .event-title,
 .schedule-line:has(> .event-check[aria-pressed="true"]) .schedule-title {
     font-weight: 400;
-    color: var(--muted);
 }
+.schedule-line:has(> .event-check[aria-pressed="true"]) .schedule-title { color: var(--muted); }
 .schedule-line { display: flex; align-items: center; min-width: 0; }
 .schedule-line .schedule-row { flex: 1; width: auto; }
 .schedule-line .event-check { width: 32px; align-self: stretch; }

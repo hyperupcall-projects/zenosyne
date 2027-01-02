@@ -401,6 +401,16 @@ fn timed_row<'a>(
 /// and month views.
 fn task_row<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Element<'a, Message> {
 	let hidden = state.calendar.search.hides_details(task);
+	let paint = task_paint(state, task);
+	let style = move |theme: &Theme, status| {
+		let ink = paint(theme).1;
+		let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+		button::Style {
+			background: hovered.then(|| ink.scale_alpha(0.12).into()),
+			text_color: ink,
+			..crate::ui::controls::bare(theme, status)
+		}
+	};
 	let mut check = button(
 		text(if task.completed && !hidden {
 			"●"
@@ -410,7 +420,7 @@ fn task_row<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Element<'a
 		.size(metrics.label()),
 	)
 	.padding(0)
-	.style(crate::ui::controls::ghost);
+	.style(style);
 	if state.task_operations.busy.is_empty() && !hidden {
 		check = check.on_press(Message::Task(TaskMessage::TaskToggled(task.id.clone())));
 	}
@@ -432,14 +442,27 @@ fn task_row<'a>(state: &'a State, task: &Event, metrics: &Metrics) -> Element<'a
 	.width(Fill)
 	.clip(true)
 	.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
-	.style(crate::ui::controls::ghost);
+	.style(style);
 	super::super::task_drag::task_drag(
 		container(row![check, title].spacing(4).align_y(Alignment::Center))
 			.width(Fill)
 			.height(ROW_HEIGHT)
 			.padding([0, 6])
 			.align_y(Alignment::Center)
-			.clip(true),
+			.clip(true)
+			.style(move |theme: &Theme| {
+				let (fill, ink) = paint(theme);
+				let high = crate::theme::is_high_contrast(theme);
+				container::Style {
+					background: Some(fill.into()),
+					border: iced::Border {
+						color: zenosyne_core::theme::calendar::edge(fill, ink, high),
+						width: 1.0,
+						radius: EVENT_RADIUS.into(),
+					},
+					..Default::default()
+				}
+			}),
 		&task.id,
 		state.timeblocking.dragging.as_deref(),
 	)

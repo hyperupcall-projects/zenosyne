@@ -303,13 +303,13 @@ pub(super) fn draw_controls(
 	frame.stroke(&inner_outline(whole, radius, 1.0), line);
 }
 
-/// Draws the ring that finishes a task: the Tasks page's own, in the color the
-/// task has on the calendar.
+/// Draws the ring that finishes a task, shaped as on the Tasks page, in the ink
+/// of the task's words.
 pub(super) fn draw_ring(
 	frame: &mut Frame,
-	theme: &Theme,
 	lane: Rectangle,
-	color: Color,
+	fill: Color,
+	ink: Color,
 	completed: bool,
 ) {
 	use timeline_actions::RING_SIZE;
@@ -319,23 +319,21 @@ pub(super) fn draw_ring(
 	}
 	let radius = (RING_SIZE / 2.0).min(lane.height / 2.0 - 1.0).max(0.0);
 	let circle = |radius| Path::circle(lane.center(), radius);
-	let card = crate::ui::controls::card_color(theme);
 	if completed {
-		let done = theme.extended_palette().secondary.base.color;
-		frame.fill(&circle(radius), done);
+		frame.fill(&circle(radius), ink);
 		let size = timeline_actions::GLYPH_SIZE;
 		draw_action_glyph(
 			frame,
 			timeline_actions::CHECK_PATH,
 			lane.center_x() - size / 2.0,
 			lane.center_y(),
-			card.color,
+			fill,
 		);
 	} else {
 		frame.stroke(
 			&circle((radius - 1.0).max(0.0)),
 			Stroke {
-				style: Style::Solid(color),
+				style: Style::Solid(ink),
 				width: 2.0,
 				..Stroke::default()
 			},

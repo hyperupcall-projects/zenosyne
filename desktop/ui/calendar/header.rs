@@ -823,16 +823,33 @@ pub(super) fn drop_zone_style(theme: &Theme, active: bool) -> container::Style {
 	}
 }
 
+/// The fill of a task in a day and the ink on it: its own color, as at a time on
+/// the grid.
+pub(super) fn task_paint(
+	state: &State,
+	task: &Event,
+) -> impl Fn(&Theme) -> (Color, Color) + Copy + use<> {
+	let color = if state.calendar.search.hides_details(task) {
+		PRIVATE_COLOR
+	} else {
+		task.display_color(&state.config.calendar, &state.calendar.calendars)
+	};
+	let tuned = state.config.appearance.calendar_tuning();
+	move |theme| event_paint(theme, color, tuned)
+}
+
 pub(crate) fn weekly_task_chip<'a>(
 	state: &'a State,
 	task: &Event,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let hidden = state.calendar.search.hides_details(task);
+	let paint = task_paint(state, task);
 	// The checkbox and the title reach the chip's edges, so an outline of their
 	// own under the pointer would be drawn over the chip's.
-	let style = |theme: &Theme, status| button::Style {
+	let style = move |theme: &Theme, status| button::Style {
 		background: None,
+		text_color: paint(theme).1,
 		..crate::ui::controls::bare(theme, status)
 	};
 	let mut check = button(
@@ -870,9 +887,9 @@ pub(crate) fn weekly_task_chip<'a>(
 			.padding(0)
 			.width(Fill)
 			.on_press(Message::Event(EventMessage::EventOpened(task.id.clone())))
-			.style(|theme: &Theme, status| {
-				let color = theme.extended_palette().background.weakest.color;
-				event_chip_style(theme, color, on_color(color), status, false)
+			.style(move |theme: &Theme, status| {
+				let (fill, ink) = paint(theme);
+				event_chip_style(theme, fill, ink, status, false)
 			}),
 		&task.id,
 		state.timeblocking.dragging.as_deref(),
