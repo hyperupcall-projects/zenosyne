@@ -73,13 +73,22 @@ function show(menu, circle, cancels = false) {
     for (const other of menu.querySelectorAll('.quick-action')) other.toggleAttribute('data-active', other === circle);
     menu.querySelector('.quick-caption').textContent = cancels ? 'Cancel' : circle?.getAttribute('aria-label') ?? '';
 }
-// Where the circles rest, from their layout: they may still be fanning out.
-function resting(menu) {
+// The middle of a button or a circle, from its layout: it may still be moving.
+function center(menu, element) {
     const origin = menu.getBoundingClientRect();
-    const center = e => ({element: e, radius: e.offsetWidth / 2,
-        x: origin.left + e.offsetLeft + e.offsetWidth / 2, y: origin.top + e.offsetTop + e.offsetHeight / 2});
-    const from = center(toggleOf(menu));
-    return [...menu.querySelectorAll('.quick-action')].map(center)
+    return {element, radius: element.offsetWidth / 2, x: origin.left + element.offsetLeft + element.offsetWidth / 2,
+        y: origin.top + element.offsetTop + element.offsetHeight / 2};
+}
+// Where the circles fan out from: a little over the middle of a small button.
+function source(menu) {
+    const button = center(menu, toggleOf(menu));
+    const middle = parseFloat(getComputedStyle(menu).getPropertyValue('--quick-middle')) || button.radius;
+    return {x: button.x, y: button.y + button.radius - middle};
+}
+// Where the circles rest.
+function resting(menu) {
+    const from = source(menu);
+    return [...menu.querySelectorAll('.quick-action')].map(circle => center(menu, circle))
         .map(circle => ({...circle, dx: circle.x - from.x, dy: circle.y - from.y}))
         .map(circle => ({...circle, angle: degrees(circle.dx, circle.dy), reach: Math.hypot(circle.dx, circle.dy)}));
 }
@@ -105,9 +114,9 @@ function aim(x, y) {
 
 // Whether a touch is off the half circle that the fan fills.
 function beside(menu, x, y) {
-    const from = toggleOf(menu).getBoundingClientRect();
+    const from = source(menu);
     const circles = resting(menu), edge = Math.max(...circles.map(circle => circle.reach + circle.radius));
-    return Math.hypot(x - from.left - from.width / 2, y - from.top - from.height / 2) > edge;
+    return Math.hypot(x - from.x, y - from.y) > edge;
 }
 
 const listen = (name, fn, options = {}) => document.addEventListener(name, fn, {signal, ...options});

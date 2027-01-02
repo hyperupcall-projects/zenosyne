@@ -1,10 +1,12 @@
 /* The quick menus stand on the foot of the screen without taking any height.
-   Their buttons rise out of the footer, both to be big enough for a thumb and to
-   start a slide clear of Android's own gesture at the very bottom. */
+   Their buttons rise a little out of the footer, to be easy to see and to start a
+   slide clear of Android's own gesture at the very bottom. */
 .quick-menu {
     /* Where the button's middle is, across the menu. */
     --quick-at: 50%;
-    --quick-button: 48px;
+    --quick-button: 40px;
+    /* Where the circles fan out from, above the foot. */
+    --quick-middle: 24px;
     --quick-foot: env(safe-area-inset-bottom, 0px);
     /* The markup says how far away the last circles are. */
     --quick-outer: 0px;
@@ -77,8 +79,21 @@
 }
 
 .quick-toggle svg {
-    width: 30px;
-    height: 30px;
+    width: 25px;
+    height: 25px;
+}
+
+/* A thumb has 48px to press, which is more than the button shows. */
+:is(.quick-left, .quick-right) > .quick-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px 0;
+    border-radius: 50%;
+}
+
+/* A held button is lit right up to the round ones, and is pressed there too. */
+.app:has(.hold-menu[data-open]) .quick-toggle::after {
+    display: none;
 }
 
 .quick-toggle:focus-visible,
@@ -96,7 +111,7 @@
     appearance: none;
     position: absolute;
     left: calc(var(--quick-at) + var(--x) * var(--reach) - var(--quick-circle) / 2);
-    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--y) * var(--reach) - var(--quick-circle) / 2);
+    bottom: calc(var(--quick-foot) + var(--quick-middle) + var(--y) * var(--reach) - var(--quick-circle) / 2);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -183,7 +198,7 @@
 .quick-caption {
     position: absolute;
     left: var(--quick-at);
-    bottom: calc(var(--quick-foot) + var(--quick-button) / 2 + var(--quick-outer) + var(--quick-circle) / 2 + 14px);
+    bottom: calc(var(--quick-foot) + var(--quick-middle) + var(--quick-outer) + var(--quick-circle) / 2 + 14px);
     transform: translateX(-50%);
     padding: 8px 14px;
     border-radius: 999px;

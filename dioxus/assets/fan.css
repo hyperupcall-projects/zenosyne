@@ -13,7 +13,7 @@
 .fan-stage {
     --px: calc(100cqw / var(--wide));
     /* A round button and what it is cut out of. */
-    --round: 54;
+    --round: 46;
     position: relative;
     height: calc(var(--tall) * var(--px));
     overflow: hidden;

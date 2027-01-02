@@ -6,9 +6,9 @@
 .panel-footer,
 .hold-menu {
     /* What a quick menu's button and the air beside it take of the bar. */
-    --quick-space: 58px;
+    --quick-space: 50px;
     /* Half of such a button. */
-    --round: 24px;
+    --round: 20px;
 }
 
 .panel-footer {

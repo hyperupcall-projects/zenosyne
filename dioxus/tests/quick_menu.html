@@ -284,6 +284,22 @@
                     `${tab.innerText} clears the quick menus`);
             }
         },
+        'the tracker bar has the same room above its tabs as below': () => {
+            const bar = document.querySelector('.tracker-nav'), box = bar.getBoundingClientRect();
+            const rule = parseFloat(getComputedStyle(bar).borderTopWidth);
+            for (const item of [...bar.querySelectorAll('.tracker-nav-item'), document.querySelector('#tracker-menu .quick-toggle')]) {
+                const tab = item.getBoundingClientRect();
+                assert(Math.abs(tab.top - box.top - rule - (box.bottom - tab.bottom)) < 1, item.innerText || '+');
+            }
+        },
+        'the footer buttons are easier to press than they look': () => {
+            for (const button of [toggle, document.querySelector('#views-menu .quick-toggle')]) {
+                const box = button.getBoundingClientRect(), at = middle(button);
+                assert(box.width < 48, 'small');
+                for (const [x, y] of [[at.x - 23, box.bottom - 24], [at.x + 23, box.bottom - 24], [at.x, box.bottom - 47]])
+                    assert(document.elementFromPoint(x, y)?.closest('.quick-toggle') === button, `${x}, ${y}`);
+            }
+        },
         "a tracker's + is a square inside its bar": () => {
             const bar = document.querySelector('.tracker-nav').getBoundingClientRect();
             const plus = document.querySelector('#tracker-menu .quick-toggle'), box = plus.getBoundingClientRect();

@@ -169,7 +169,7 @@
             const card = menu.querySelector('.hold-card').getBoundingClientRect();
             assert(round.every(box => box.top - 4 >= card.bottom), 'clear of the round buttons');
             const neck = menu.querySelector('.hold-neck').getBoundingClientRect(), button = toggle.getBoundingClientRect();
-            assert(Math.abs(neck.width - Math.min(button.width - 58, card.width)) < 1, 'the neck has the room between the round ones, or is as wide as the boxes');
+            assert(Math.abs(neck.width - Math.min(button.width - 50, card.width)) < 1, 'the neck has the room between the round ones, or is as wide as the boxes');
             assert(neck.left >= round[0].right + 4 && neck.right <= round[1].left - 4, 'and between the round ones');
             assert(Math.abs(neck.bottom - button.top) < 1, 'and stands on it');
             const {x, y} = middle(toggle);

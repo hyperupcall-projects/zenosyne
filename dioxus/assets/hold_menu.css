@@ -42,7 +42,8 @@
 /* The dark behind open boxes comes at once, as behind the quick menus. The button
    is cut out of it, to stay lit and to be pressed again. The cut follows the lower
    part of the round buttons at its ends, a point for every 15 degrees,
-   just outside them so that no light is left along their edges. */
+   just outside them so that no light is left along their edges. It meets the top of
+   the bar at 0.883, which goes with how big they are beside the bar. */
 .hold-shade {
     position: absolute;
     left: 0;
@@ -65,8 +66,8 @@
         calc(var(--from) + var(--round-from) * var(--round) * 0.879) calc(100% - var(--foot) - var(--round) * 0.5),
         calc(var(--from) + var(--round-from) * var(--round) * 0.98) calc(100% - var(--foot) - var(--round) * 0.741),
         calc(var(--from) + var(--round-from) * var(--round) * 1.015) calc(100% - var(--foot) - var(--round) * 1),
-        calc(var(--from) + var(--round-from) * var(--round) * 0.983) calc(100% - var(--bar)),
-        calc(var(--to) - var(--round-to) * var(--round) * 0.983) calc(100% - var(--bar)),
+        calc(var(--from) + var(--round-from) * var(--round) * 0.883) calc(100% - var(--bar)),
+        calc(var(--to) - var(--round-to) * var(--round) * 0.883) calc(100% - var(--bar)),
         calc(var(--to) - var(--round-to) * var(--round) * 1.015) calc(100% - var(--foot) - var(--round) * 1),
         calc(var(--to) - var(--round-to) * var(--round) * 0.98) calc(100% - var(--foot) - var(--round) * 0.741),
         calc(var(--to) - var(--round-to) * var(--round) * 0.879) calc(100% - var(--foot) - var(--round) * 0.5),

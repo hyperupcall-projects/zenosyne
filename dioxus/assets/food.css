@@ -133,11 +133,10 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(48px, 1fr);
     align-items: center;
-    min-height: 64px;
     padding-inline: max(5px, calc(50% - 280px));
-    /* The quick menus' buttons rise out of the footer below. This keeps them clear
-       of the tabs' names, with the footer as tall as on every other page. */
-    padding-bottom: 10px;
+    /* The same above and below. The quick menus' buttons rise out of the footer
+       below, and this is enough to keep them clear of the tabs' names. */
+    padding-block: 6px;
     background: var(--accent-faint);
     border-top: 1px solid var(--edge);
     box-shadow: inset var(--shadow-button);
