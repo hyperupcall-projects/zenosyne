@@ -246,6 +246,8 @@ impl Icon {
 			Self::Page(Page::Measurements) => "page-measurements",
 			Self::Page(Page::Travel) => "page-travel",
 			Self::Page(Page::More) => "page-more",
+			Self::Page(Page::AllApps) => "page-all-apps",
+			Self::Page(Page::OtherApps) => "page-other-apps",
 			Self::Page(Page::Settings) => "page-settings",
 			Self::Page(Page::Logs) => "page-logs",
 			Self::Page(Page::About) => "page-about",
@@ -282,6 +284,7 @@ impl Icon {
 			Self::Page(Page::BrainDump) => &[0, 2, 3],
 			Self::Page(Page::Travel) => &[0, 1],
 			Self::Page(Page::Routines) => &[0, 1],
+			Self::Page(Page::OtherApps) => &[0, 3, 6],
 			Self::Recipe => &[0, 2, 6],
 			_ => return index,
 		};
@@ -733,6 +736,14 @@ fn page_part(page: Page, index: usize, t: f32) -> Part {
 			2 => Part::moved(0.0, hop(t, 2.2)),
 			_ => Part::REST,
 		},
+		// The apps come up from the top left corner to the other one.
+		Page::AllApps => {
+			let (x, y) = middle(page.picture()(false)[index].shape);
+			let scale = pop(staggered(t, index % 3 + index / 3, 5, 0.6), 0.35);
+			Part::scaled((x, y), (scale, scale))
+		}
+		// They jump up in turn to be seen, a row at a time.
+		Page::OtherApps => Part::moved(0.0, hop(staggered(t, index / 3, 3, 0.7), 1.6)),
 		Page::MultiDay
 		| Page::Week
 		| Page::TwoWeeks
@@ -980,6 +991,6 @@ mod tests {
 			let steps = rule.split_once(' ').unwrap().0;
 			assert!(css.contains(&format!("@keyframes {steps}{{")), "{steps}");
 		}
-		assert!(css.len() < 80_000, "{}", css.len());
+		assert!(css.len() < 85_000, "{}", css.len());
 	}
 }

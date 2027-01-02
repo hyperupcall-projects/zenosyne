@@ -994,6 +994,49 @@ pub fn more(dark: bool) -> Vec<Layer> {
 		.collect()
 }
 
+/// The colors of the two app drawers, row by row, on a light theme and a dark one.
+const APPS: [(u32, u32); 9] = [
+	(0xC5_30_30, 0xFC_81_81),
+	(0xC0_56_21, 0xF6_AD_55),
+	(0xB4_6A_0B, 0xF2_C1_4E),
+	(0x2F_85_5A, 0x68_D3_91),
+	(0x0F_76_6E, 0x4F_D1_C5),
+	(0x2B_6C_B0, 0x63_B3_ED),
+	(0x43_38_CA, 0x81_8C_F8),
+	(0x6B_46_C1, 0xB7_94_F4),
+	(0xB8_32_80, 0xF6_87_B3),
+];
+
+/// Where the middle of each is.
+fn app(index: usize) -> (f32, f32) {
+	let along = |place: usize| 4.8 + 7.2 * place as f32;
+	(along(index % 3), along(index / 3))
+}
+
+fn apps(dark: bool, paint: impl Fn(f32, f32, u32) -> Layer) -> Vec<Layer> {
+	let colors = APPS.into_iter().enumerate();
+	colors
+		.map(|(index, (light, night))| {
+			let (x, y) = app(index);
+			paint(x, y, if dark { night } else { light })
+		})
+		.collect()
+}
+
+/// Every app: three rows of dots.
+pub fn all_apps(dark: bool) -> Vec<Layer> {
+	apps(dark, |x, y, color| {
+		fill(Shape::Circle { x, y, radius: 2.8 }, color)
+	})
+}
+
+/// The apps without a button: the same dots, hollow.
+pub fn other_apps(dark: bool) -> Vec<Layer> {
+	apps(dark, |x, y, color| {
+		stroke(Shape::Circle { x, y, radius: 2.0 }, color, 1.6)
+	})
+}
+
 /// For each slider of the menu bar's picture: its active track, then the rest of
 /// it.
 const TRACKS: [&[(f32, f32)]; 4] = {
@@ -1269,7 +1312,7 @@ pub type Picture = fn(bool) -> Vec<Layer>;
 
 /// Every picture painted in layers, by the name the phone's stylesheet gives
 /// its colors: `--footer-{name}-{layer}`.
-pub const LAYERED: [(&str, Picture); 38] = [
+pub const LAYERED: [(&str, Picture); 40] = [
 	("logs", logs),
 	("multimedia", multimedia),
 	("voice", voice),
@@ -1297,6 +1340,8 @@ pub const LAYERED: [(&str, Picture); 38] = [
 	("tasks", tasks),
 	("toggle", toggle),
 	("more", more),
+	("all-apps", all_apps),
+	("other-apps", other_apps),
 	("settings", settings),
 	("clock", clock),
 	("alarms", alarms),

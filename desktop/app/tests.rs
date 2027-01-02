@@ -4557,6 +4557,7 @@ fn escape_puts_away_the_popup_on_show() {
 	for popup in [
 		Popup::ViewMenu,
 		Popup::MoreMenu,
+		Popup::AppDrawer(zenosyne_core::app_drawer::Drawer::All),
 		Popup::CalendarMenu,
 		Popup::CalendarSearch,
 		Popup::CalendarOther,

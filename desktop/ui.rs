@@ -7,6 +7,7 @@
 mod about;
 pub mod alarms;
 mod anchored_menu;
+pub(crate) mod app_drawer;
 pub mod bottom_navigation;
 pub mod brain_dump;
 pub mod button;
@@ -561,6 +562,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
 			Some(Popup::ViewMenu) => layers.push(view_menu(state, &nav_metrics)),
 			Some(Popup::MoreMenu) => layers.push(more_menu::view(state, &nav_metrics)),
 			Some(Popup::Clock) => layers.push(timekeeping::popup(state, &nav_metrics)),
+			Some(Popup::AppDrawer(drawer)) => {
+				layers.push(app_drawer::view(state, drawer, &nav_metrics));
+			}
 			_ => {}
 		}
 		if state.activity.open {

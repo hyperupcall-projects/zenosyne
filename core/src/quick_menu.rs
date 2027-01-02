@@ -324,6 +324,10 @@ pub enum Page {
 	Strength,
 	Flow,
 	More,
+	/// The [drawer](crate::app_drawer) of every app.
+	AllApps,
+	/// The one of the apps that nothing in the footer opens.
+	OtherApps,
 	Settings,
 	/// The log of what happens in the background.
 	Logs,
@@ -331,7 +335,7 @@ pub enum Page {
 }
 
 impl Page {
-	pub const ALL: [Self; 31] = [
+	pub const ALL: [Self; 33] = [
 		Self::MultiDay,
 		Self::Week,
 		Self::TwoWeeks,
@@ -360,6 +364,8 @@ impl Page {
 		Self::Strength,
 		Self::Flow,
 		Self::More,
+		Self::AllApps,
+		Self::OtherApps,
 		Self::Settings,
 		Self::Logs,
 		Self::About,
@@ -419,6 +425,8 @@ impl Page {
 			| Self::Tasks
 			| Self::Toggle
 			| Self::More
+			| Self::AllApps
+			| Self::OtherApps
 			| Self::Settings => return None,
 			Self::Life => Item::Tree,
 			Self::Timer | Self::Clock => Item::Clock,
@@ -452,6 +460,7 @@ impl Page {
 			Self::BrainDump => "Brain",
 			Self::Dashboards => "Boards",
 			Self::Measurements => "Measure",
+			Self::OtherApps => "Other apps",
 			_ => self.label(),
 		}
 	}
@@ -477,6 +486,8 @@ impl Page {
 			Self::Measurements => Item::Measurements.label(),
 			Self::Travel => Item::Travel.label(),
 			Self::More => "More",
+			Self::AllApps => "All apps",
+			Self::OtherApps => "Other apps without a button",
 			Self::Settings => "Settings",
 			Self::Logs => footer::LOGS_LABEL,
 			Self::About => Item::About.label(),
@@ -534,6 +545,8 @@ impl Page {
 			Self::Measurements => "measurements",
 			Self::Travel => "travel",
 			Self::More => "more",
+			Self::AllApps => "all-apps",
+			Self::OtherApps => "other-apps",
 			Self::Settings => "settings",
 			Self::Logs => "logs",
 			Self::About => "about",
@@ -571,6 +584,8 @@ impl Page {
 			Self::Measurements => footer::measurements,
 			Self::Travel => footer::travel,
 			Self::More => footer::more,
+			Self::AllApps => footer::all_apps,
+			Self::OtherApps => footer::other_apps,
 			Self::Settings => footer::settings,
 			Self::Logs => footer::logs,
 			Self::About => footer::about,
@@ -723,7 +738,12 @@ impl Choice {
 			Page::Timer | Page::Clock | Page::Alarms => Category::Clock,
 			Page::Notes | Page::Notepad | Page::BrainDump => Category::Notes,
 			Page::People | Page::Me | Page::Travel => Category::People,
-			Page::More | Page::Settings | Page::Logs | Page::About => Category::App,
+			Page::More
+			| Page::AllApps
+			| Page::OtherApps
+			| Page::Settings
+			| Page::Logs
+			| Page::About => Category::App,
 		}
 	}
 
@@ -1267,6 +1287,14 @@ impl MobileSettings {
 			.chain([Page::Logs])
 			.filter_map(Page::item)
 			.filter(|item| !self.opens().any(|page| page.item() == Some(*item)))
+	}
+
+	/// Whether something in the footer leads to `page`. The toggle leads to both
+	/// pages it goes between.
+	pub fn has_place(&self, page: Page) -> bool {
+		let toggled = matches!(page, Page::Timeline | Page::Tasks);
+		self.opens()
+			.any(|open| open == page || (toggled && open == Page::Toggle))
 	}
 
 	/// Every page that a circle, a wide button or a box leads to.

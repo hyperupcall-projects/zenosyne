@@ -121,7 +121,14 @@ fn showing(state: &State, page: Page) -> bool {
 		Page::Settings => Screen::Settings,
 		Page::About => Screen::About,
 		// These open over the page, or lead away from it.
-		Page::Toggle | Page::Timer | Page::Clock | Page::Alarms | Page::More | Page::Logs => {
+		Page::Toggle
+		| Page::Timer
+		| Page::Clock
+		| Page::Alarms
+		| Page::More
+		| Page::AllApps
+		| Page::OtherApps
+		| Page::Logs => {
 			return false;
 		}
 		Page::Food | Page::ScreenTime | Page::Fitness => return false,

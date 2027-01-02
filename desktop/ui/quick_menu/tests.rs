@@ -423,6 +423,10 @@ fn every_page_the_desktop_has_opens() {
 				assert_eq!(state.timekeeping.tab, tab);
 			}
 			Page::More => assert_eq!(state.popup, Some(Popup::MoreMenu)),
+			Page::AllApps | Page::OtherApps => {
+				let drawer = zenosyne_core::app_drawer::Drawer::of(page).unwrap();
+				assert_eq!(state.popup, Some(Popup::AppDrawer(drawer)));
+			}
 			Page::Logs => assert!(state.activity.open),
 			Page::Toggle => assert!(state.current_agenda_or_tasks().is_some()),
 			_ => assert!(showing(&state, page), "{page:?}"),

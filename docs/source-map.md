@@ -68,6 +68,7 @@ are under `desktop/`, the phone's under `dioxus/src/`.
 | The navigation and the footer | `footer` | `ui/navigation`, `ui/panel_footer`, `ui/nav_icon`, `ui/step_icon`, `ui/page_tabs` | `app/navigation`, `app/bottom_bar`, `pages`, `nav_icon`, `page_tabs`, `page_title` |
 | The quick menus and holding a footer button | `quick_menu`, `hold_menu`, `plus_menu` | `ui/quick_menu`, `ui/hold_menu`, `ui/bottom_navigation` | `fan`, `app/quick_menu`, `app/hold_menu`, `app/settings/bottom_navigation` |
 | More and About | `more_menu`, `about` | `ui/more_menu`, `ui/about` | `more_menu`, `about` |
+| The app drawers | `app_drawer` | `ui/app_drawer` | `app/app_drawer` |
 | The power button's menu | `tilt_menu` | | `assist`, `app/tilt_menu`, `app/shortcut` |
 | Settings | `config`, `settings` | `config`, `ui/settings` | `app/settings`, `setup` |
 | Movement and sound | `motion`, `sounds` | `motion`, `audio`, `ui/motion` | `motion` |

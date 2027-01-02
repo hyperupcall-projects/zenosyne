@@ -51,6 +51,7 @@ const LAYOUT: &str = concat!(
 	include_str!("../assets/log.css"),
 	include_str!("../assets/add_sheet.css"),
 	include_str!("../assets/more_menu.css"),
+	include_str!("../assets/app_drawer.css"),
 	include_str!("../assets/travel.css"),
 	include_str!("../assets/notes.css"),
 	include_str!("../assets/habits.css"),

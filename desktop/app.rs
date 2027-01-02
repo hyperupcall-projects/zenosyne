@@ -349,6 +349,8 @@ pub enum Popup {
 	ViewMenu,
 	/// The More menu under the right-hand navigation group.
 	MoreMenu,
+	/// Every app, or those without a button in the footer.
+	AppDrawer(zenosyne_core::app_drawer::Drawer),
 	/// The circles that fan out from one of the footer's two buttons.
 	QuickMenu(zenosyne_core::quick_menu::Side),
 	/// The boxes over one of the footer's wide buttons.
@@ -573,6 +575,8 @@ pub struct State {
 	disk_config: Config,
 	pub encryption_password: crate::sealed_token::PasswordEntry,
 	pub bottom_navigation: ui::bottom_navigation::Editor,
+	/// What is typed in the open app drawer.
+	pub app_search: String,
 	pub sync_server: crate::sync_server::Entry,
 	/// Why settings are not reaching the disk.
 	pub config_error: Option<String>,
@@ -713,6 +717,7 @@ impl State {
 			disk_config: config.clone(),
 			encryption_password: Default::default(),
 			bottom_navigation: Default::default(),
+			app_search: String::new(),
 			sync_server: Default::default(),
 			config_error: None,
 			errors: errors::Errors::default(),
@@ -831,9 +836,13 @@ impl State {
 		}
 	}
 
-	/// Closes whichever menu of the footer's round or wide buttons is showing.
+	/// Closes whichever menu of the footer's round or wide buttons is showing, or
+	/// the app drawer.
 	pub fn close_quick_menus(&mut self) {
-		if matches!(self.popup, Some(Popup::QuickMenu(_) | Popup::HoldMenu(_))) {
+		if matches!(
+			self.popup,
+			Some(Popup::QuickMenu(_) | Popup::HoldMenu(_) | Popup::AppDrawer(_))
+		) {
 			self.popup = None;
 		}
 	}

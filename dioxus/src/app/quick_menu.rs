@@ -6,6 +6,7 @@
 use super::*;
 use crate::ai_input::{Capture, CaptureIcons};
 use crate::fan::{Circle, fan};
+use zenosyne_core::app_drawer::Drawer;
 use zenosyne_core::calendar::colors;
 use zenosyne_core::quick_menu::{self as menu, Choice, QuickAction, Side};
 use zenosyne_core::timekeeping::Tab as ClockTab;
@@ -40,6 +41,7 @@ enum Opens {
 enum Sheet {
 	Me,
 	More,
+	Drawer(Drawer),
 	Logs,
 	Travel,
 	About,
@@ -62,6 +64,8 @@ fn opened(page: menu::Page) -> Opens {
 		menu::Page::People => Opens::Page(Page::People),
 		menu::Page::Me => Opens::Over(Sheet::Me),
 		menu::Page::More => Opens::Over(Sheet::More),
+		menu::Page::AllApps => Opens::Over(Sheet::Drawer(Drawer::All)),
+		menu::Page::OtherApps => Opens::Over(Sheet::Drawer(Drawer::Unplaced)),
 		menu::Page::Logs => Opens::Over(Sheet::Logs),
 		menu::Page::Travel => Opens::Over(Sheet::Travel),
 		menu::Page::About => Opens::Over(Sheet::About),
@@ -107,6 +111,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		mut show_clock,
 		mut show_me,
 		mut show_more,
+		mut show_drawer,
 		mut show_log,
 		mut show_travel,
 		mut show_about,
@@ -125,6 +130,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 		}
 		Choice::Open(page) => {
 			show_clock.set(None);
+			show_drawer.set(None);
 			plan_menu_open.set(false);
 			match opened(page) {
 				Opens::Page(page) => navigation.select_page(page),
@@ -139,6 +145,7 @@ pub(super) fn use_choose() -> Callback<Choice> {
 				Opens::Over(sheet) => match sheet {
 					Sheet::Me => show_me.set(true),
 					Sheet::More => show_more.set(true),
+					Sheet::Drawer(drawer) => show_drawer.set(Some(drawer)),
 					Sheet::Logs => show_log.set(true),
 					Sheet::Travel => show_travel.set(true),
 					Sheet::About => show_about.set(true),
@@ -498,6 +505,9 @@ mod tests {
 			] {
 				assert_eq!(shown, over == Some(sheet), "{target:?}");
 			}
+			let drawer = (*panels.show_drawer.peek()).map(Sheet::Drawer);
+			let wanted = over.filter(|sheet| matches!(sheet, Sheet::Drawer(_)));
+			assert!(drawer == wanted, "{target:?}");
 			let scratch = (*panels.show_scratch.peek()).map(Sheet::Scratch);
 			let wanted = over.filter(|sheet| matches!(sheet, Sheet::Scratch(_)));
 			assert!(scratch == wanted, "{target:?}");

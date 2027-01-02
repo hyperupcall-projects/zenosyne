@@ -1,4 +1,5 @@
 //! Mobile application composition. Each service and screen owns its subscriptions.
+mod app_drawer;
 mod authentication;
 mod bottom_bar;
 mod calendar_state;

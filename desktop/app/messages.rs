@@ -73,6 +73,10 @@ pub enum NavigationMessage {
 	QuickAction(zenosyne_core::quick_menu::QuickAction),
 	/// A circle that opens a page or a view of the calendar was chosen.
 	QuickPage(zenosyne_core::quick_menu::Page),
+	/// Something was typed in the search field of an app drawer.
+	AppSearched(String),
+	/// Enter was pressed there, for the first app found.
+	AppSearchEntered,
 	/// The clock icon, between More and Life.
 	ClockToggled,
 	/// The log of background work, opened from the foot of the panel.

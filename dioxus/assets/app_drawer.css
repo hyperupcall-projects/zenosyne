@@ -1,0 +1,75 @@
+/* The app drawers: each app under its picture, as many in a row as fit. */
+.app-search {
+    flex: none;
+    margin: 0;
+    padding: 12px 12px 0;
+}
+
+.app-search .client-input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 4px;
+}
+
+.app-tile {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 80px;
+    padding: 8px 0 4px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--on-card);
+    font: inherit;
+    line-height: 1.2;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.app-tile:hover,
+.app-tile:active {
+    background: color-mix(in srgb, var(--on-card) 8%, transparent);
+}
+
+.app-tile[aria-current="page"] {
+    background: var(--accent-soft);
+    color: var(--on-accent-soft);
+    font-weight: 600;
+}
+
+.app-tile:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.app-tile svg {
+    flex: none;
+    width: 40px;
+    height: 40px;
+}
+
+.app-name {
+    /* The longest word is a little wider than its picture's share of the row. */
+    margin-inline: -6px;
+    font-size: 11.5px;
+    text-align: center;
+}
+
+.app-none {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 20px 0;
+    color: var(--muted);
+    text-align: center;
+}

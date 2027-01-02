@@ -13,6 +13,7 @@ pub mod ai_input;
 pub mod alarms;
 #[cfg(target_os = "android")]
 pub mod android;
+pub mod app_drawer;
 pub mod backups;
 pub mod brain_dump;
 pub mod calendar;

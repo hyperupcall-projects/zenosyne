@@ -333,6 +333,7 @@ pub(super) fn AuxiliarySheets() -> Element {
 	rsx! {
 		{scratch_sheet} {more_sheet} {travel_sheet} {opened_note}
 		if show_me() { crate::me::MeSheet { config, on_close: move |()| show_me.set(false) } }
+		app_drawer::AppDrawer {}
 		if show_about() { about::AboutSheet { on_close: move |()| show_about.set(false) } }
 		if show_clock() == Some(timekeeping::View::Full) {
 			timekeeping::Sheet { on_close: move |()| show_clock.set(None) }

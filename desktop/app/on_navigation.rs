@@ -128,8 +128,10 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 			Task::none()
 		}
 		NavigationMessage::QuickPage(page) => {
+			use zenosyne_core::app_drawer::Drawer;
 			use zenosyne_core::quick_menu::Page;
 			use zenosyne_core::timekeeping::Tab;
+			let before = state.popup;
 			state.close_quick_menus();
 			let screen = match page {
 				Page::MultiDay => return dispatch(state, ui::plan_view_message(CalendarView::Day)),
@@ -155,6 +157,18 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 					}
 					return Task::none();
 				}
+				Page::AllApps | Page::OtherApps => {
+					let popup = Drawer::of(page).map(Popup::AppDrawer);
+					if popup == before {
+						return Task::none();
+					}
+					state.popup = popup;
+					state.activity.open = false;
+					state.app_search.clear();
+					return iced::widget::operation::focus(iced::widget::Id::new(
+						ui::app_drawer::SEARCH_INPUT,
+					));
+				}
 				Page::Logs => {
 					let log = NavigationMessage::ActivityLogToggled;
 					return dispatch(state, Message::Navigation(log));
@@ -179,6 +193,25 @@ pub(super) fn update(state: &mut State, message: NavigationMessage) -> Task<Mess
 				Page::Food | Page::ScreenTime | Page::Fitness => return Task::none(),
 			};
 			select_top_level_screen(state, screen)
+		}
+		NavigationMessage::AppSearched(typed) => {
+			state.app_search = typed;
+			Task::none()
+		}
+		NavigationMessage::AppSearchEntered => {
+			let Some(Popup::AppDrawer(drawer)) = state.popup else {
+				return Task::none();
+			};
+			if state.app_search.trim().is_empty() {
+				return Task::none();
+			}
+			let first = ui::app_drawer::found(state, drawer).first().copied();
+			first.map_or_else(Task::none, |page| {
+				dispatch(
+					state,
+					Message::Navigation(NavigationMessage::QuickPage(page)),
+				)
+			})
 		}
 		NavigationMessage::QuickAction(action) => {
 			use crate::calendar::DraftKind;

@@ -285,6 +285,7 @@ mod tests {
 					let opened = *navigation.page.peek() != Page::Do
 						|| *panels.show_me.peek()
 						|| *panels.show_more.peek()
+						|| panels.show_drawer.peek().is_some()
 						|| *panels.show_travel.peek()
 						|| *panels.show_about.peek()
 						|| panels.show_scratch.peek().is_some()

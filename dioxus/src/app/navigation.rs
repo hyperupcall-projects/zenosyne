@@ -73,6 +73,8 @@ pub(super) struct Panels {
 	pub show_agenda: Signal<bool>,
 	pub show_scratch: Signal<Option<scratch::Page>>,
 	pub show_more: Signal<bool>,
+	/// The app drawer that is open.
+	pub show_drawer: Signal<Option<zenosyne_core::app_drawer::Drawer>>,
 	pub show_me: Signal<bool>,
 	pub show_clock: Signal<Option<timekeeping::View>>,
 	pub show_travel: Signal<bool>,
@@ -140,6 +142,7 @@ pub(super) fn use_panels() -> Panels {
 	let show_agenda = use_signal(|| false);
 	let show_scratch = use_signal(|| None::<scratch::Page>);
 	let show_more = use_signal(|| false);
+	let show_drawer = use_signal(|| None);
 	let show_me = use_signal(|| false);
 	let show_clock = use_signal(|| None);
 	let show_travel = use_signal(|| false);
@@ -160,6 +163,7 @@ pub(super) fn use_panels() -> Panels {
 		show_agenda,
 		show_scratch,
 		show_more,
+		show_drawer,
 		show_me,
 		show_clock,
 		show_travel,

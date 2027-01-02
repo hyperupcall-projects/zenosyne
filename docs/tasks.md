@@ -186,6 +186,15 @@ sync shares the choices between your devices.
 ones start as Fast, which opens them as you press, and the wide ones as Normal.
 Tapping a round button, or sliding from any of them, never waits.
 
+Two of the choices, under **App**, open an app drawer over the page:
+
+- **All apps** has every page and view of the app, by name.
+- **Other apps** has only those that no wide button, circle or box opens. An app
+  leaves it as soon as you give it a button, and comes back when you take that away.
+
+Scroll through the drawer, or type in **Search apps** to narrow it down. Enter opens
+the first one found. What only the other device has is left out.
+
 They can open every page and view, **More**, **Settings** and **Logs**, switch
 between the timeline and tasks, or add something: a **Task**, an **Event**, a time
 **Block** or a **Habit**, or one of these by voice, picture, text or file. Several can do the same thing.
