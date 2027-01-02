@@ -130,9 +130,14 @@
     padding-block: 0;
 }
 
-@container page-tabs (max-width: 340px) {
+/* A popup's × takes some of the width, so its icons make way sooner. */
+@container page-tabs (max-width: 360px) {
     .modal-head .page-tab-list {
         gap: 8px;
+    }
+
+    .modal-head .page-tab svg {
+        display: none;
     }
 }
 
