@@ -20,6 +20,7 @@ use zenosyne_core::habits::{
 use zenosyne_core::metrics::{Edit, MetricKey};
 
 use crate::editor::worker;
+use crate::food::widgets::{Dialog, Icon, icon};
 use charts::{FIRST_WEEKDAY, Mark, WEEKDAYS, habit_color};
 
 /// The id of a habit event that is not on Google yet. The event editor
@@ -543,67 +544,6 @@ fn weekday_name(day: NaiveDate) -> &'static str {
 
 // --------------------------------------------------------------------- icons
 
-/// Line icons, drawn so they do not depend on the fonts installed.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Glyph {
-	Back,
-	Pencil,
-	Dots,
-	Calendar,
-}
-
-fn glyph(glyph: Glyph, size: u32) -> Element {
-	let lines: &[&[(f32, f32)]] = match glyph {
-		Glyph::Back => &[
-			&[(13.5, 8.0), (2.5, 8.0)],
-			&[(7.0, 3.5), (2.5, 8.0), (7.0, 12.5)],
-		],
-		Glyph::Pencil => &[&[
-			(2.5, 13.5),
-			(3.0, 10.5),
-			(10.5, 3.0),
-			(13.0, 5.5),
-			(5.5, 13.0),
-			(2.5, 13.5),
-		]],
-		Glyph::Dots => &[],
-		Glyph::Calendar => &[&[(5.0, 1.5), (5.0, 3.5)], &[(11.0, 1.5), (11.0, 3.5)]],
-	};
-	let paths: Vec<String> = lines
-		.iter()
-		.map(|points| {
-			points
-				.iter()
-				.map(|(x, y)| format!("{x},{y}"))
-				.collect::<Vec<_>>()
-				.join(" ")
-		})
-		.collect();
-	rsx! {
-		svg {
-			class: "habit-glyph",
-			width: "{size}",
-			height: "{size}",
-			view_box: "0 0 16 16",
-			"aria-hidden": "true",
-			if glyph == Glyph::Dots {
-				for y in [3.5, 8.0, 12.5] {
-					circle { cx: "8", cy: "{y}", r: "1.5", style: "fill: currentColor;" }
-				}
-			}
-			if glyph == Glyph::Calendar {
-				rect { x: "2", y: "3", width: "12", height: "11", rx: "1.5", style: "fill: currentColor;" }
-			}
-			for points in paths {
-				polyline {
-					points: "{points}",
-					style: "fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;",
-				}
-			}
-		}
-	}
-}
-
 fn toggle_menu(mut ui: Signal<Ui>, menu: Menu) {
 	let mut ui = ui.write();
 	ui.menu = (ui.menu != Some(menu)).then_some(menu);
@@ -718,11 +658,11 @@ fn export(mut ui: Signal<Ui>, habits: Vec<Habit>, single: Option<&str>, today: N
 // ------------------------------------------------------------- the habit page
 
 fn card(content: Element) -> Element {
-	rsx! { section { class: "habit-card", {content} } }
+	rsx! { section { class: "food-card", {content} } }
 }
 
 fn card_title(title: &'static str) -> Element {
-	rsx! { h3 { class: "habit-card-title", "{title}" } }
+	rsx! { h3 { "{title}" } }
 }
 
 fn signed_percent(value: f64) -> String {
@@ -734,18 +674,15 @@ fn signed_percent(value: f64) -> String {
 	}
 }
 
-/// Loop's colored bar: back, the name, then the actions.
-fn page_header(ctx: Ctx, title: String, unsaved: bool, actions: Element) -> Element {
+/// The top of a habit's page and of its form, as on every other screen.
+fn page_header(ctx: Ctx, title: String, unsaved: bool, actions: Option<Element>) -> Element {
 	let mut ui = ctx.ui;
 	rsx! {
-		Back { undo: move |()| ui.write().back(), unsaved }
-		header { class: "habit-bar",
-			button { class: "habit-bar-button", title: "Back", aria_label: "Back",
-				onclick: move |_| ui.write().back(),
-				{glyph(Glyph::Back, 16)}
-			}
-			h2 { class: "habit-bar-title", "{title}" }
-			{actions}
+		crate::page_title::ScreenHead {
+			title,
+			unsaved,
+			on_back: move |()| ui.write().back(),
+			actions,
 		}
 	}
 }
@@ -779,7 +716,7 @@ fn overview(ctx: Ctx, computed: &Computed) -> Element {
 	})
 }
 
-/// A card title with Loop's period spinner beside it.
+/// A card's title with the choice of a period beside it.
 fn titled_spinner(
 	title: &'static str,
 	options: &'static [Bucket],
@@ -844,9 +781,9 @@ fn habit_page(
 	let day_id = id.clone();
 
 	rsx! {
-		div { class: "habit-page", style: "{habit_color(habit.color)}",
-			{page_header(ctx, habit.name.clone(), false, rsx! {
-				button { class: "habit-bar-button", title: "Edit", aria_label: "Edit",
+		div { class: "food-page habit-page", style: "{habit_color(habit.color)}",
+			{page_header(ctx, habit.name.clone(), false, Some(rsx! {
+				button { class: "food-round", r#type: "button", title: "Edit", aria_label: "Edit",
 					onclick: move |_| {
 						let saved = ctx.saved.peek();
 						let Some(habit) = saved.library.habit(&edit_id) else { return };
@@ -856,20 +793,20 @@ fn habit_page(
 						ui.menu = None;
 						ui.page = Page::Form(Box::new(form));
 					},
-					{glyph(Glyph::Pencil, 16)}
+					{icon(Icon::Pencil, 20)}
 				}
-				button { class: "habit-bar-button", title: "More", aria_label: "More",
+				button { class: "food-round", r#type: "button", title: "More", aria_label: "More",
 					onclick: move |_| toggle_menu(ui, Menu::Habit),
-					{glyph(Glyph::Dots, 16)}
+					{icon(Icon::More, 20)}
 				}
-			})}
-			div { class: "habit-page-scroll",
+			}))}
+			div { class: "food-body",
 				{export_notice(ui)}
-				div { class: "habit-summary",
+				section { class: "food-card habit-summary",
 					if !habit.question.is_empty() {
 						p { class: "habit-question", "{habit.question}" }
 					}
-					p { class: "habit-goal", {glyph(Glyph::Calendar, 14)} span { "{goal}" } }
+					p { class: "habit-summary-line", "{goal}" }
 					if let Some(measure) = measure {
 						p { class: "habit-summary-line", "{measure}" }
 					}
@@ -880,52 +817,50 @@ fn habit_page(
 						p { class: "habit-summary-line habit-notes", "{habit.notes}" }
 					}
 				}
-				div { class: "habit-cards",
-					{overview(ctx, &computed)}
-					{card(rsx! { crate::notes::LinkedNotes { target } })}
-					{card(rsx! {
-						{titled_spinner("Score", &Bucket::SCORE, library.score_bucket, move |bucket| commit(ctx.saved, |library| library.score_bucket = bucket))}
-						charts::ScoreChart {
-							series: model::score_series(&computed, library.score_bucket, FIRST_WEEKDAY, today),
-							bucket: library.score_bucket,
-						}
-					})}
-					{card(rsx! {
-						{titled_spinner("History", &Bucket::HISTORY, library.history_bucket, move |bucket| commit(ctx.saved, |library| library.history_bucket = bucket))}
-						charts::HistoryChart {
-							series: model::history_series(&computed, library.history_bucket, FIRST_WEEKDAY, today),
-							bucket: library.history_bucket,
-							target: None,
-						}
-					})}
-					{value}
-					{card(rsx! {
-						{card_title("Calendar")}
-						charts::CalendarChart {
-							computed: computed.clone(),
-							today,
-							on_day: move |day| open_day(ctx, &day_id, day),
-						}
-					})}
-					{card(rsx! {
-						{card_title("Best streaks")}
-						if streaks.is_empty() {
-							p { class: "habit-empty", "Nothing yet" }
-						} else {
-							charts::StreakChart { streaks }
-						}
-					})}
-					{card(rsx! {
-						{card_title("Frequency")}
-						charts::FrequencyChart { computed: computed.clone(), today }
-					})}
-					// A habit to avoid has nothing to schedule.
-					if habit.kind != Kind::No {
-						{events_card(ctx, habit, settings, signed_in, on_open_event, on_show_calendar)}
+				{overview(ctx, &computed)}
+				{card(rsx! { crate::notes::LinkedNotes { target } })}
+				{card(rsx! {
+					{titled_spinner("Score", &Bucket::SCORE, library.score_bucket, move |bucket| commit(ctx.saved, |library| library.score_bucket = bucket))}
+					charts::ScoreChart {
+						series: model::score_series(&computed, library.score_bucket, FIRST_WEEKDAY, today),
+						bucket: library.score_bucket,
 					}
-					if let Some(error) = error {
-						p { class: "habit-error", role: "alert", "{error}" }
+				})}
+				{card(rsx! {
+					{titled_spinner("History", &Bucket::HISTORY, library.history_bucket, move |bucket| commit(ctx.saved, |library| library.history_bucket = bucket))}
+					charts::HistoryChart {
+						series: model::history_series(&computed, library.history_bucket, FIRST_WEEKDAY, today),
+						bucket: library.history_bucket,
+						target: None,
 					}
+				})}
+				{value}
+				{card(rsx! {
+					{card_title("Calendar")}
+					charts::CalendarChart {
+						computed: computed.clone(),
+						today,
+						on_day: move |day| open_day(ctx, &day_id, day),
+					}
+				})}
+				{card(rsx! {
+					{card_title("Best streaks")}
+					if streaks.is_empty() {
+						p { class: "habit-empty", "Nothing yet" }
+					} else {
+						charts::StreakChart { streaks }
+					}
+				})}
+				{card(rsx! {
+					{card_title("Frequency")}
+					charts::FrequencyChart { computed: computed.clone(), today }
+				})}
+				// A habit to avoid has nothing to schedule.
+				if habit.kind != Kind::No {
+					{events_card(ctx, habit, settings, signed_in, on_open_event, on_show_calendar)}
+				}
+				if let Some(error) = error {
+					p { class: "habit-error", role: "alert", "{error}" }
 				}
 			}
 			if menu == Some(Menu::Habit) {
@@ -1141,12 +1076,11 @@ fn choice_buttons<T: Copy + PartialEq + 'static>(
 	on_pick: impl Fn(T) + Copy + 'static,
 ) -> Element {
 	rsx! {
-		div { class: "habit-choices",
+		div { class: "food-segments", role: "group",
 			for (value, label) in choices {
 				button {
 					key: "{label}",
 					r#type: "button",
-					class: if value == selected { "btn primary" } else { "btn" },
 					aria_pressed: (value == selected).to_string(),
 					disabled: locked,
 					onclick: move |_| on_pick(value),
@@ -1220,12 +1154,11 @@ fn frequency_section(ui: Signal<Ui>, form: &Form) -> Element {
 				{words("days")}
 			}
 			label { class: "habit-radio", {radio(FrequencyKind::Weekdays, "On these days")} {words("On these days")} }
-			div { class: "habit-weekdays",
+			div { class: "food-segments habit-weekdays", role: "group", aria_label: "Days",
 				for (index, name) in WEEKDAYS.iter().enumerate() {
 					button {
 						key: "{name}",
 						r#type: "button",
-						class: if form.weekdays[index] { "btn small primary" } else { "btn small" },
 						aria_pressed: form.weekdays[index].to_string(),
 						onclick: move |_| edit(ui, FormAction::Weekday(index)),
 						"{name}"
@@ -1386,87 +1319,99 @@ fn form_page(ctx: Ctx, library: &Library, form: &Form) -> Element {
 	});
 
 	rsx! {
-		div { class: "habit-page", style: "{habit_color(form.color)}",
-			{page_header(ctx, title.to_owned(), unsaved, rsx! {
-				button { class: "habit-bar-save", onclick: move |_| save_form(ctx), "Save" }
-			})}
+		div { class: "food-page habit-page", style: "{habit_color(form.color)}",
+			{page_header(ctx, title.to_owned(), unsaved, None)}
 			form {
-				class: "habit-page-scroll habit-form",
+				class: "food-body habit-form",
 				onsubmit: move |event| {
 					event.prevent_default();
 					save_form(ctx);
 				},
-				{field("Type", rsx! {
-					{choice_buttons(vec![(Kind::Yes, Kind::Yes.label()), (Kind::No, Kind::No.label())], form.habit_kind, form.id.is_some(), move |kind| edit(ui, FormAction::HabitKind(kind)))}
-					{hint(kind_hint)}
-				})}
-				{field("Name", rsx! {
-					input {
-						class: "client-input",
-						r#type: "text",
-						placeholder: "e.g. Exercise",
-						aria_label: "Name",
-						autofocus: form.id.is_none(),
-						value: "{form.name}",
-						oninput: move |event| edit(ui, FormAction::Name(event.value())),
-					}
-				})}
-				{field("Question", rsx! {
-					input {
-						class: "client-input",
-						r#type: "text",
-						placeholder: "e.g. Did you exercise today?",
-						aria_label: "Question",
-						value: "{form.question}",
-						oninput: move |event| edit(ui, FormAction::Question(event.value())),
-					}
-				})}
-
-				{field("Color", rsx! {
-					div { class: "habit-swatches",
-						for index in 0..PALETTE_SIZE {
-							button {
-								key: "{index}",
-								r#type: "button",
-								class: "habit-swatch",
-								style: "background: var(--habit-{index});",
-								aria_label: "Color {index + 1}",
-								aria_pressed: (index == form.color).to_string(),
-								onclick: move |_| edit(ui, FormAction::Color(index)),
+				section { class: "food-card",
+					{field("Type", rsx! {
+						{choice_buttons(vec![(Kind::Yes, Kind::Yes.label()), (Kind::No, Kind::No.label())], form.habit_kind, form.id.is_some(), move |kind| edit(ui, FormAction::HabitKind(kind)))}
+						{hint(kind_hint)}
+					})}
+					{field("Name", rsx! {
+						input {
+							class: "client-input",
+							r#type: "text",
+							placeholder: "e.g. Exercise",
+							aria_label: "Name",
+							autofocus: form.id.is_none(),
+							value: "{form.name}",
+							oninput: move |event| edit(ui, FormAction::Name(event.value())),
+						}
+					})}
+					{field("Question", rsx! {
+						input {
+							class: "client-input",
+							r#type: "text",
+							placeholder: "e.g. Did you exercise today?",
+							aria_label: "Question",
+							value: "{form.question}",
+							oninput: move |event| edit(ui, FormAction::Question(event.value())),
+						}
+					})}
+				}
+				section { class: "food-card",
+					{field("Color", rsx! {
+						div { class: "habit-swatches",
+							for index in 0..PALETTE_SIZE {
+								button {
+									key: "{index}",
+									r#type: "button",
+									class: "habit-swatch",
+									style: "background: var(--habit-{index});",
+									aria_label: "Color {index + 1}",
+									aria_pressed: (index == form.color).to_string(),
+									onclick: move |_| edit(ui, FormAction::Color(index)),
+								}
 							}
 						}
-					}
-				})}
-				{field("Icons", rsx! {
-					{choice_buttons(vec![(Icons::Symbols, "Symbols"), (Icons::Faces, "Faces")], form.icons, false, move |icons| edit(ui, FormAction::Icons(icons)))}
-					div { class: "habit-samples", {samples.into_iter()} }
-				})}
+					})}
+					{field("Icons", rsx! {
+						{choice_buttons(vec![(Icons::Symbols, "Symbols"), (Icons::Faces, "Faces")], form.icons, false, move |icons| edit(ui, FormAction::Icons(icons)))}
+						div { class: "habit-samples", {samples.into_iter()} }
+					})}
+				}
 				if form.habit_kind == Kind::Yes {
-					{field("Frequency", frequency_section(ui, form))}
+					section { class: "food-card", {field("Frequency", frequency_section(ui, form))} }
 				}
-				{measure_section(ui, form)}
-				{rule_section(ui, form)}
-				div { class: "habit-field",
-					{toggle("Enable skip days", form.skip_days, move |value| edit(ui, FormAction::SkipDays(value)))}
-					{hint("Adds \"Skipped\" to each day's choices. Skipped days pause the score and keep the streak going, for when the habit could not be done.")}
+				section { class: "food-card",
+					{measure_section(ui, form)}
 				}
-				div { class: "habit-field",
-					{toggle("Show question mark for missing data", form.question_marks, move |value| edit(ui, FormAction::QuestionMarks(value)))}
-					{hint("Days with nothing recorded show a question mark rather than a cross, and on a habit to do, each day's choices add \"Not sure\" to return it to having no data.")}
+				section { class: "food-card",
+					{rule_section(ui, form)}
 				}
-				{field("Notes", rsx! {
-					textarea {
-						class: "client-input habit-notes-input",
-						rows: "4",
-						placeholder: "(Optional)",
-						aria_label: "Notes",
-						value: "{form.notes}",
-						oninput: move |event| edit(ui, FormAction::Notes(event.value())),
+				section { class: "food-card",
+					div { class: "habit-field",
+						{toggle("Enable skip days", form.skip_days, move |value| edit(ui, FormAction::SkipDays(value)))}
+						{hint("Adds \"Skipped\" to each day's choices. Skipped days pause the score and keep the streak going, for when the habit could not be done.")}
 					}
-				})}
+					div { class: "habit-field",
+						{toggle("Show question mark for missing data", form.question_marks, move |value| edit(ui, FormAction::QuestionMarks(value)))}
+						{hint("Days with nothing recorded show a question mark rather than a cross, and on a habit to do, each day's choices add \"Not sure\" to return it to having no data.")}
+					}
+				}
+				section { class: "food-card",
+					{field("Notes", rsx! {
+						textarea {
+							class: "client-input habit-notes-input",
+							rows: "4",
+							placeholder: "(Optional)",
+							aria_label: "Notes",
+							value: "{form.notes}",
+							oninput: move |event| edit(ui, FormAction::Notes(event.value())),
+						}
+					})}
+				}
 				if let Some(error) = &form.error {
 					p { class: "habit-error", role: "alert", "{error}" }
 				}
+			}
+			div { class: "food-foot",
+				button { class: "btn primary food-wide", r#type: "button", onclick: move |_| save_form(ctx), "Save" }
 			}
 		}
 	}
@@ -1583,7 +1528,7 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 		rsx! {
 			button {
 				key: "{label}",
-				class: if on { "btn primary" } else { "btn" },
+				r#type: "button",
 				aria_pressed: on.to_string(),
 				onclick: move |_| with_dialog(ui, |dialog| dialog.choose(outcome)),
 				"{label}"
@@ -1712,15 +1657,14 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 		}
 	};
 	rsx! {
-		div { class: "modal-backdrop", onclick: move |_| ui.write().day = None,
-			Back { undo: move |()| ui.write().day = None }
-			div {
-				class: "habit-dialog",
-				role: "dialog",
-				aria_label: "{heading}",
-				style: "{habit_color(habit.color)}",
-				onclick: move |event| event.stop_propagation(),
-				h2 { class: "habit-dialog-title", "{heading}" }
+		Dialog {
+			title: heading,
+			on_close: move |()| ui.write().day = None,
+			footer: rsx! {
+				button { class: "btn", r#type: "button", onclick: move |_| ui.write().day = None, "Cancel" }
+				button { class: "btn primary", r#type: "button", onclick: move |_| save(&events), "Save" }
+			},
+			div { class: "habit-record", style: "{habit_color(habit.color)}",
 				p { class: "habit-hint", "{question}" }
 				if let Some(target) = target {
 					p { class: "habit-hint", "Target: {target}" }
@@ -1728,15 +1672,11 @@ fn day_dialog(ctx: Ctx, library: &Library, events: Vec<Event>) -> Element {
 				if let Some(note) = habit.rule_note(dialog.day) {
 					p { class: "habit-hint", "{note}" }
 				}
-				div { class: "habit-outcomes", {outcomes} }
+				div { class: "food-segments habit-outcomes", role: "group", {outcomes} }
 				{log}
 				{value}
 				if let Some(error) = &dialog.error {
 					p { class: "habit-error", role: "alert", "{error}" }
-				}
-				div { class: "habit-dialog-actions",
-					button { class: "btn", onclick: move |_| ui.write().day = None, "Cancel" }
-					button { class: "btn primary", onclick: move |_| save(&events), "Save" }
 				}
 			}
 		}
@@ -1879,12 +1819,15 @@ fn delete_confirmation(ctx: Ctx, library: &Library, settings: CalendarSettings) 
 		});
 	};
 	rsx! {
-		div { class: "modal-backdrop", onclick: move |_| ui.write().confirm_delete = None,
-			Back { undo: move |()| ui.write().confirm_delete = None }
-			div { class: "habit-dialog", role: "alertdialog", aria_label: "Delete this habit?",
-				onclick: move |event| event.stop_propagation(),
-				h2 { class: "habit-dialog-title", "Delete this habit?" }
-				p { class: "habit-hint", "{habit.name}" }
+		Dialog {
+			title: "Delete this habit?",
+			on_close: move |()| ui.write().confirm_delete = None,
+			footer: rsx! {
+				button { class: "btn", r#type: "button", onclick: move |_| ui.write().confirm_delete = None, "Cancel" }
+				button { class: "btn danger", r#type: "button", disabled: busy, onclick: delete, "Delete" }
+			},
+			div { class: "habit-record",
+				p { "{habit.name}" }
 				p { class: "habit-hint", "Its whole record is removed. Archive it instead to keep the record." }
 				if count > 0 {
 					{check_item(
@@ -1892,10 +1835,6 @@ fn delete_confirmation(ctx: Ctx, library: &Library, settings: CalendarSettings) 
 						delete_events,
 						move |delete| ui.write().delete_events = delete,
 					)}
-				}
-				div { class: "habit-dialog-actions even",
-					button { class: "btn", onclick: move |_| ui.write().confirm_delete = None, "Cancel" }
-					button { class: "btn danger", disabled: busy, onclick: delete, "Delete" }
 				}
 			}
 		}

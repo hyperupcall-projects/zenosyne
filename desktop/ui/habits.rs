@@ -6,7 +6,7 @@ mod tracker;
 use crate::ui::button;
 use chrono::{Datelike, Duration, NaiveDate};
 use iced::widget::{Space, canvas, column, container, mouse_area, radio, row, stack, text};
-use iced::{Alignment, Color, Element, Fill, Font, Theme, font, mouse};
+use iced::{Alignment, Color, Element, Fill, Theme, mouse};
 
 use crate::app::{EventMessage, FormField, Message, State};
 use crate::habits::{
@@ -32,12 +32,6 @@ fn msg(action: Action) -> Message {
 
 fn form_msg(action: FormAction) -> Message {
 	Message::Habits(Action::Form(action))
-}
-
-fn colored(index: u8) -> impl Fn(&Theme) -> text::Style {
-	move |theme: &Theme| text::Style {
-		color: Some(palette_color(index, theme.extended_palette().is_dark)),
-	}
 }
 
 fn medium(theme: &Theme) -> text::Style {
@@ -145,24 +139,23 @@ fn card<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 		.into()
 }
 
-fn card_title<'a>(title: &'a str, color: u8, metrics: &Metrics) -> Element<'a, Message> {
+fn card_title<'a>(title: &'a str, metrics: &Metrics) -> Element<'a, Message> {
 	text(title)
 		.size(metrics.label() + 3.0)
-		.style(colored(color))
+		.font(crate::ui::quick_menu::BOLD)
 		.into()
 }
 
-/// A card title with Loop's period spinner beside it.
+/// A card's title with the choice of a period beside it.
 fn titled_spinner<'a>(
 	title: &'a str,
-	color: u8,
 	options: &'static [Bucket],
 	selected: Bucket,
 	on_select: impl Fn(Bucket) -> Action + 'a,
 	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	row![
-		container(card_title(title, color, metrics)).width(Fill),
+		container(card_title(title, metrics)).width(Fill),
 		crate::ui::controls::pick_list(options, Some(selected), move |bucket| msg(on_select(
 			bucket
 		)))
@@ -190,7 +183,7 @@ fn overview<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elemen
 		column![
 			text(value)
 				.size(metrics.label() + 2.0)
-				.style(colored(habit.color)),
+				.font(crate::ui::quick_menu::BOLD),
 			text(name).size(metrics.label()).style(medium),
 		]
 		.width(Fill)
@@ -198,7 +191,7 @@ fn overview<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elemen
 	};
 	card(
 		column![
-			card_title("Overview", habit.color, metrics),
+			card_title("Overview", metrics),
 			row![
 				container(charts::ring(now, habit.color, 44.0)).padding(iced::Padding {
 					right: 16.0,
@@ -289,21 +282,14 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 		subtitle = subtitle.push(
 			text(&habit.question)
 				.size(metrics.label() + 2.0)
-				.style(colored(color)),
+				.font(crate::ui::quick_menu::BOLD),
 		);
 	}
 	let mut goal = habit.goal_label();
 	if habit.archived {
 		goal.push_str(" · Archived");
 	}
-	subtitle = subtitle.push(
-		row![
-			canvas(GlyphIcon(Glyph::Calendar)).width(14).height(14),
-			text(goal).size(metrics.label()).style(medium),
-		]
-		.spacing(6)
-		.align_y(Alignment::Center),
-	);
+	subtitle = subtitle.push(text(goal).size(metrics.label()).style(medium));
 	if let Some(measure) = &habit.measure {
 		subtitle = subtitle.push(
 			text(measure.label(habit.kind))
@@ -345,12 +331,9 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 			.spacing(8)
 			.align_y(Alignment::Center),
 		);
-	let subtitle = container(subtitle)
-		.padding([10, 16])
-		.width(Fill)
-		.style(crate::ui::controls::summary_surface);
 
 	let mut cards = column![
+		card(subtitle.into()),
 		overview(state, habit, metrics),
 		card(crate::ui::notes::section(
 			state,
@@ -361,7 +344,6 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 			column![
 				titled_spinner(
 					"Score",
-					color,
 					&Bucket::SCORE,
 					library.score_bucket,
 					Action::ScoreBucket,
@@ -376,7 +358,6 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 			column![
 				titled_spinner(
 					"History",
-					color,
 					&Bucket::HISTORY,
 					library.history_bucket,
 					Action::HistoryBucket,
@@ -388,24 +369,24 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 			.into(),
 		),
 	]
-	.spacing(3)
+	.spacing(metrics.spacing * 1.5)
 	.width(Fill);
 	if let Some(measure) = &habit.measure {
 		cards = cards.push(value_card(habit, measure, today, metrics));
 	}
 	cards = cards
 		.push(card(
-			column![card_title("Calendar", color, metrics), calendar]
+			column![card_title("Calendar", metrics), calendar]
 				.spacing(8)
 				.into(),
 		))
 		.push(card(
-			column![card_title("Best streaks", color, metrics), streaks]
+			column![card_title("Best streaks", metrics), streaks]
 				.spacing(8)
 				.into(),
 		))
 		.push(card(
-			column![card_title("Frequency", color, metrics), frequency]
+			column![card_title("Frequency", metrics), frequency]
 				.spacing(8)
 				.into(),
 		));
@@ -415,8 +396,8 @@ fn habit_page<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Elem
 	}
 
 	let page = column![
-		page_header(&habit.name, color, habit_actions(habit)),
-		crate::ui::controls::scrollable(column![subtitle, cards].spacing(0)).height(Fill),
+		page_header(&habit.name, habit_actions(habit), metrics),
+		crate::ui::controls::scroll_pane(cards, 14).height(Fill),
 	]
 	.width(Fill)
 	.height(Fill);
@@ -454,60 +435,36 @@ fn value_card<'a>(
 		)
 	};
 	card(
-		column![card_title("Value", habit.color, metrics), chart]
+		column![card_title("Value", metrics), chart]
 			.spacing(8)
 			.into(),
 	)
 }
 
-/// Loop's colored bar: back, the name, then the actions.
+/// The top of a habit's page and of its form: the name, then the actions.
 fn page_header<'a>(
 	title: &'a str,
-	color: u8,
 	actions: Vec<Element<'a, Message>>,
+	metrics: &Metrics,
 ) -> Element<'a, Message> {
 	let mut bar = row![
-		container(
-			text(title)
-				.size(18)
-				.font(Font {
-					weight: font::Weight::Medium,
-					..Font::DEFAULT
-				})
-				.wrapping(text::Wrapping::None)
-				.color(Color::WHITE),
-		)
-		.width(Fill)
-		.clip(true),
+		container(crate::ui::controls::page_title(title, None, metrics))
+			.width(Fill)
+			.clip(true),
 	]
 	.spacing(8)
 	.align_y(Alignment::Center);
 	for action in actions {
 		bar = bar.push(action);
 	}
-	bar = bar.push(
-		button(text("Close").color(Color::WHITE))
+	bar.push(
+		button(text("Close").size(metrics.label()))
 			.padding([4, 6])
 			.style(crate::ui::controls::ghost)
 			.on_press(msg(Action::Close)),
-	);
-	container(bar)
-		.padding([6, 8])
-		.width(Fill)
-		.style(move |theme: &Theme| container::Style {
-			// Loop's dark theme keeps the bar black, as a pale color would
-			// leave its white text unreadable.
-			background: Some(
-				if theme.extended_palette().is_dark {
-					Color::BLACK
-				} else {
-					palette_color(color, false)
-				}
-				.into(),
-			),
-			..Default::default()
-		})
-		.into()
+	)
+	.padding([6, 8])
+	.into()
 }
 
 fn habit_actions<'a>(habit: &'a Habit) -> Vec<Element<'a, Message>> {
@@ -516,14 +473,8 @@ fn habit_actions<'a>(habit: &'a Habit) -> Vec<Element<'a, Message>> {
 			Glyph::Pencil,
 			"Edit",
 			msg(Action::EditHabit(habit.id.clone())),
-			habit.color,
 		),
-		header_button(
-			Glyph::Dots,
-			"More",
-			msg(Action::Menu(Menu::Habit)),
-			habit.color,
-		),
+		header_button(Glyph::Dots, "More", msg(Action::Menu(Menu::Habit))),
 	]
 }
 
@@ -566,7 +517,7 @@ impl std::fmt::Display for EventChoice {
 /// in Loop, and is what ties a habit to the calendar.
 fn events_card<'a>(state: &'a State, habit: &'a Habit, metrics: &Metrics) -> Element<'a, Message> {
 	let store = &state.habits;
-	let mut body = column![card_title("Calendar events", habit.color, metrics)]
+	let mut body = column![card_title("Calendar events", metrics)]
 		.spacing(8)
 		.width(Fill);
 	let events = store.events_of(&habit.id);
@@ -1082,7 +1033,6 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
 		);
 	}
 
-	let color = form.color;
 	let title = if form.id.is_some() {
 		"Edit habit"
 	} else {
@@ -1091,7 +1041,6 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
 	column![
 		page_header(
 			title,
-			color,
 			vec![
 				super::pane_actions::menu(
 					state,
@@ -1099,11 +1048,12 @@ fn form_page<'a>(state: &'a State, form: &'a Form, metrics: &Metrics) -> Element
 					metrics,
 					[super::pane_actions::copy("Copy name", &form.name)],
 				),
-				button(text("Save").size(metrics.label()).color(Color::WHITE))
-					.style(crate::ui::controls::ghost)
+				button(text("Save").size(metrics.label()))
+					.style(crate::ui::controls::primary)
 					.on_press(msg(Action::SaveForm))
 					.into(),
 			],
+			metrics,
 		),
 		crate::ui::controls::scroll_pane(fields, 14).height(Fill),
 	]
@@ -1467,13 +1417,9 @@ fn overlay<'a>(card: Element<'a, Message>, dismiss: Message) -> Element<'a, Mess
 enum Glyph {
 	Pencil,
 	Dots,
-	Calendar,
 }
 
 struct GlyphIcon(Glyph);
-
-/// `tint` overrides the theme's text color, for the colored header bar.
-struct TintedIcon(Glyph, Color);
 
 fn draw_glyph(
 	glyph: Glyph,
@@ -1524,18 +1470,6 @@ fn draw_glyph(
 				frame.fill(&Path::circle(p(8.0, y), 1.5 * s), color);
 			}
 		}
-		Glyph::Calendar => {
-			frame.fill(
-				&Path::rounded_rectangle(
-					p(2.0, 3.0),
-					iced::Size::new(12.0 * s, 11.0 * s),
-					(1.5 * s).into(),
-				),
-				color,
-			);
-			lines(&mut frame, &[(5.0, 1.5), (5.0, 3.5)]);
-			lines(&mut frame, &[(11.0, 1.5), (11.0, 3.5)]);
-		}
 	}
 	vec![frame.into_geometry()]
 }
@@ -1561,21 +1495,6 @@ impl canvas::Program<Message> for GlyphIcon {
 	}
 }
 
-impl canvas::Program<Message> for TintedIcon {
-	type State = ();
-
-	fn draw(
-		&self,
-		_state: &(),
-		renderer: &iced::Renderer,
-		_theme: &Theme,
-		bounds: iced::Rectangle,
-		_cursor: mouse::Cursor,
-	) -> Vec<canvas::Geometry> {
-		draw_glyph(self.0, self.1, renderer, bounds)
-	}
-}
-
 fn icon_button<'a>(
 	content: Element<'a, Message>,
 	hint: &'a str,
@@ -1593,30 +1512,12 @@ fn icon_button<'a>(
 	.into()
 }
 
-fn header_button<'a>(
-	glyph: Glyph,
-	hint: &'a str,
-	message: Message,
-	_color: u8,
-) -> Element<'a, Message> {
-	iced::widget::tooltip(
-		button(canvas(TintedIcon(glyph, Color::WHITE)).width(16).height(16))
-			.padding(6)
-			.style(|_theme: &Theme, status| button::Style {
-				background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-					.then(|| Color::WHITE.scale_alpha(0.15).into()),
-				border: iced::Border {
-					radius: crate::ui::controls::RADIUS_SMALL.into(),
-					..Default::default()
-				},
-				..Default::default()
-			})
-			.on_press(message),
-		text(hint).size(12),
-		iced::widget::tooltip::Position::Bottom,
+fn header_button<'a>(glyph: Glyph, hint: &'a str, message: Message) -> Element<'a, Message> {
+	icon_button(
+		canvas(GlyphIcon(glyph)).width(16).height(16).into(),
+		hint,
+		message,
 	)
-	.style(crate::ui::controls::surface)
-	.into()
 }
 
 #[cfg(test)]

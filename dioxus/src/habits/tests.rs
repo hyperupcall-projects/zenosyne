@@ -457,6 +457,7 @@ fn a_day_offers_everything_its_habit_can_record() {
 		..Ui::default()
 	};
 	let html = render(ui, vec![habit]);
+	preview("day", &html);
 	assert_offers(
 		&html,
 		&[
@@ -481,6 +482,7 @@ fn deleting_asks_first_and_offers_archiving_instead() {
 		..Ui::default()
 	};
 	let html = render(ui, vec![run()]);
+	preview("delete", &html);
 	assert_offers(
 		&html,
 		&[

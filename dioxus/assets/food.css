@@ -1318,7 +1318,7 @@
     border-radius: var(--radius-row);
 }
 
-.food-dialog-actions .danger {
+.food-dialog-actions .danger:not(:last-child) {
     margin-inline-end: auto;
 }
 

@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::day_picker::DayPicker;
-use crate::food::widgets::{Icon, icon};
 use crate::{page_title, tracker_nav};
 use model::tracker::{self, Tab};
 use zenosyne_core::quick_menu;
@@ -120,8 +119,6 @@ fn home(
 				div { class: "habits-timeline-line",
 					if let Some(time) = time {
 						span { class: "habits-time", "{time}" }
-					} else {
-						span { class: "habits-time", aria_hidden: "true", "•" }
 					}
 					div { id: row_id(&habit.id), class: "habit-row habits-timeline-card", style: "{habit_color(habit.color)}",
 						button { class: "habit-identity", onclick: move |_| ui.write().open(id.clone()),

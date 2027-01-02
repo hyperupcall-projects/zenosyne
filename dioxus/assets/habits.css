@@ -14,12 +14,28 @@
     position: relative;
 }
 
-.habit-page {
+/* A habit's own page and form, which are laid out as Food's screens are. */
+.habit-page h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.habit-card-head h3 {
     flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    position: relative;
+}
+
+.food-card.habit-summary {
+    gap: 4px;
+}
+
+.habit-question {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.habit-summary-line {
+    font-size: 14px;
+    color: var(--muted);
 }
 
 .habits-day-header {
@@ -42,9 +58,14 @@
 
 .habits-timeline-line {
     display: grid;
-    grid-template-columns: minmax(3.6rem, max-content) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     gap: 8px;
+}
+
+/* Only a habit with a time has one beside it. */
+.habits-timeline-line:has(> .habits-time) {
+    grid-template-columns: minmax(3.6rem, max-content) minmax(0, 1fr);
 }
 
 .habits-time {
@@ -52,7 +73,7 @@
     font-size: 12px;
 }
 
-.habits-timeline-card {
+.habit-row.habits-timeline-card {
     border-inline-start: 3px solid var(--hc);
 }
 
@@ -118,11 +139,6 @@
 .habit-icon-button:active {
     background: var(--pressed);
     border-color: var(--hairline);
-}
-
-.habit-glyph {
-    flex: none;
-    opacity: 0.65;
 }
 
 .habit-error {
@@ -198,7 +214,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 15px;
-    color: var(--hc);
+    font-weight: 600;
 }
 
 .habit-day-button {
@@ -284,114 +300,8 @@
 
 /* -------------------------------------------------------- a habit's page */
 
-/* Loop's colored bar. A dark theme keeps it black. */
-.habit-bar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    color: #fff;
-    background: color-mix(in srgb, #000 var(--habit-bar-black), var(--hc));
-}
-
-.habit-bar-title {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 18px;
-    font-weight: 500;
-}
-
-.habit-bar-button,
-.habit-bar-save {
-    appearance: none;
-    min-width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 8px;
-    color: #fff;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-control);
-    cursor: pointer;
-}
-
-.habit-bar-button:active,
-.habit-bar-save:active {
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.habit-bar .habit-glyph {
-    opacity: 1;
-}
-
-.habit-page-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-}
-
-.habit-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 10px 16px;
-    background: var(--accent-soft);
-    color: var(--on-accent-soft);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-card);
-}
-
-.habit-summary p {
-    margin: 0;
-}
-
-.habit-question {
-    font-size: 16px;
-    color: var(--hc);
-}
-
-.habit-goal {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.habit-goal,
-.habit-summary-line {
-    font-size: 14px;
-    opacity: 0.75;
-}
-
 .habit-notes {
     white-space: pre-wrap;
-}
-
-.habit-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-top: 3px;
-}
-
-.habit-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    padding: 12px 14px;
-    background: var(--card);
-    color: var(--on-card);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-tracker);
 }
 
 .habit-card-head {
@@ -400,15 +310,7 @@
     gap: 8px;
 }
 
-.habit-card-title {
-    flex: 1;
-    margin: 0;
-    font-size: 17px;
-    font-weight: 400;
-    color: var(--hc);
-}
-
-.habit-spinner {
+.food-page.habit-page .habit-spinner {
     width: auto;
     flex: none;
     min-height: 34px;
@@ -419,11 +321,12 @@
 .habit-overview {
     display: flex;
     align-items: center;
+    gap: 8px;
 }
 
 .habit-overview-ring {
     flex: none;
-    padding: 0 16px 0 6px;
+    padding-inline-end: 6px;
 }
 
 .habit-stat {
@@ -435,8 +338,8 @@
 }
 
 .habit-stat-value {
-    font-size: 16px;
-    color: var(--hc);
+    font-size: 17px;
+    font-weight: 700;
 }
 
 .habit-stat-name {
@@ -566,11 +469,28 @@
 
 /* -------------------------------------------------------- add and edit page */
 
-.habit-form {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    padding: 14px;
+.habit-form .food-card {
+    gap: 16px;
+}
+
+.food-segments.habit-weekdays,
+.food-segments.habit-outcomes {
+    width: 100%;
+}
+
+/* Every answer shows, however long they are: they break rather than scroll. */
+.food-segments.habit-outcomes button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 6px;
+    white-space: normal;
+}
+
+.food-segments.habit-weekdays button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    font-size: 13px;
 }
 
 .habit-field {
@@ -583,15 +503,6 @@
 .habit-field-label {
     font-size: 13px;
     color: var(--muted);
-}
-
-.habit-choices {
-    display: flex;
-    gap: 4px;
-}
-
-.habit-choices .btn {
-    flex: 1;
 }
 
 .habit-samples {
@@ -646,16 +557,6 @@
     text-align: center;
 }
 
-.habit-weekdays {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-}
-
-.habit-weekdays .btn {
-    min-width: 42px;
-}
-
 .habit-toggle {
     appearance: none;
     display: flex;
@@ -703,38 +604,10 @@
 
 /* ------------------------------------------------------------------ dialogs */
 
-.habit-dialog {
-    width: min(340px, 100%);
-    max-height: min(88vh, 100%);
-    overflow-y: auto;
+.habit-record {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 16px;
-    background: var(--card);
-    color: var(--on-card);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-floating);
-}
-
-.habit-dialog-title {
-    margin: 0;
-    font-size: 30px;
-    font-weight: 400;
-    line-height: 1.15;
-}
-
-.habit-outcomes {
-    display: flex;
-    gap: 4px;
-}
-
-.habit-outcomes .btn {
-    flex: 1;
-    min-width: 0;
-    padding-left: 2px;
-    padding-right: 2px;
 }
 
 .habit-log {
@@ -801,16 +674,6 @@
 
 .habit-log-note {
     width: calc(100% - 36px);
-}
-
-.habit-dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-}
-
-.habit-dialog-actions.even .btn {
-    flex: 1;
 }
 
 .scratch-text {

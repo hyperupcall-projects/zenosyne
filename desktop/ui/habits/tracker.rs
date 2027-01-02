@@ -4,7 +4,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use iced::widget::{Space, column, container, row, stack, text};
 use iced::{Alignment, Element, Fill};
 
-use super::{card, charts, colored, day_button, icon_button, medium, msg};
+use super::{card, charts, day_button, icon_button, medium, msg, palette_color};
 use crate::app::{CalendarMessage, Message, MonthPicker, State};
 use crate::habits::Action;
 use crate::ui::layout::Metrics;
@@ -169,13 +169,10 @@ fn home<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			);
 		}
 		let habit = entry.habit;
-		let time = entry.time.map_or_else(
-			|| "•".to_owned(),
-			|time| time_format::clock(time, state.config.appearance.time_format),
-		);
-		let title = text(&habit.name)
-			.size(metrics.label() + 1.0)
-			.style(colored(habit.color));
+		let time = entry
+			.time
+			.map(|time| time_format::clock(time, state.config.appearance.time_format));
+		let title = text(&habit.name).size(metrics.label() + 1.0);
 		let open = button(title)
 			.width(Fill)
 			.style(controls::ghost)
@@ -187,25 +184,41 @@ fn home<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			42.0,
 		);
 		let record = controls::locked(
-			container(row![open, mark].align_y(Alignment::Center))
+			container(row![stripe(habit.color), open, mark].align_y(Alignment::Center))
 				.width(Fill)
 				.style(controls::tracker_surface),
 			store.writing.contains(&habit.id),
 		);
 		let record = motion::squash(record, state.motion.mark(&habit.id));
+		// Only a habit with a time has one beside it.
+		let time = time.map(|time| {
+			text(time)
+				.size(metrics.label() - 2.0)
+				.style(medium)
+				.width(metrics.label() * 4.8)
+		});
 		rows = rows.push(
-			row![
-				text(time)
-					.size(metrics.label() - 2.0)
-					.style(medium)
-					.width(metrics.label() * 4.8),
-				record,
-			]
-			.spacing(4)
-			.align_y(Alignment::Center),
+			row![]
+				.push(time)
+				.push(record)
+				.spacing(4)
+				.align_y(Alignment::Center),
 		);
 	}
 	rows.into()
+}
+
+/// The habit's own color at the start of its row.
+fn stripe<'a>(color: u8) -> Element<'a, Message> {
+	container(Space::new())
+		.width(3)
+		.height(24)
+		.style(move |theme: &iced::Theme| iced::widget::container::Style {
+			background: Some(palette_color(color, theme.extended_palette().is_dark).into()),
+			border: iced::border::rounded(controls::RADIUS_MARK),
+			..Default::default()
+		})
+		.into()
 }
 
 #[derive(Clone, PartialEq)]
@@ -286,9 +299,7 @@ fn statistics<'a>(state: &'a State, metrics: &Metrics) -> Element<'a, Message> {
 			let score = computed.map_or(0.0, |computed| computed.score(last));
 			let name = row![
 				charts::ring(score, habit.color, 18.0),
-				text(&habit.name)
-					.size(metrics.label())
-					.style(colored(habit.color)),
+				text(&habit.name).size(metrics.label()),
 				text(format!("{:.0}%", score * 100.0))
 					.size(metrics.label() - 2.0)
 					.style(medium),

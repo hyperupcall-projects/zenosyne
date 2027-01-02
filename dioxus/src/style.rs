@@ -80,7 +80,7 @@ const DASHBOARDS: &str = include_str!("../assets/dashboards.css");
 
 /// What springs up in the middle of the screen. The two that fill all of it are
 /// pages, and do not.
-const POPUP: &str = ":is(.modal:not(.create-sheet,.full-sheet),.choice-sheet,.habit-dialog)";
+const POPUP: &str = ":is(.modal:not(.create-sheet,.full-sheet),.choice-sheet)";
 
 /// How the page moves, from the same curves and pictures as the desktop.
 fn motion_rules() -> String {
@@ -490,9 +490,6 @@ fn habit_variables(dark: bool) -> String {
 	] {
 		let _ = write!(css, "--{name}:{};", css_color(color));
 	}
-	// Loop's dark theme keeps the page bar black, as a pale color would leave
-	// its white text unreadable.
-	let _ = write!(css, "--habit-bar-black:{}%;", if dark { 100 } else { 0 });
 	css
 }
 
